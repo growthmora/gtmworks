@@ -92,10 +92,10 @@ const person='20000000-0000-4000-8000-000000000001';
 /** A session cookie as the app's sign-in writes it (@supabase/ssr), for the fake API's address. @param {string} token */
 const cookieOf=token=>`sb-127-auth-token=base64-${Buffer.from(JSON.stringify({access_token:token,expires_at:Math.floor(Date.now()/1000)+3600})).toString('base64url')}`;
 /** The person's own client, as far as the gate's admission asks it, counting each question. */
-const member={removed:false,asked:0,language:'en'};
+const member={removed:false,asked:0};
 const query=answer=>{ const chain={select:()=>chain,eq:()=>chain,is:()=>chain,maybeSingle:async()=>answer()}; return chain; };
 const db={
- from:table=>{ member.asked+=1; return query(()=>({data:table==='companies'?{id:company,slug:'gamma',name:'Gamma'}:table==='members'?(member.removed?null:{role:'member'}):{language:member.language,theme:'light'},error:null})); },
+ from:table=>{ member.asked+=1; return query(()=>({data:table==='companies'?{id:company,slug:'gamma',name:'Gamma'}:table==='members'?(member.removed?null:{role:'member'}):null,error:null})); },
  rpc:async name=>{ member.asked+=1; return {data:name==='plan_board_turned_on'?'2026-12-01T00:00:00.000Z':false,error:null}; },
 };
 /** A Member's request as the route makes it: a kept admission first, then the gate in full. */
@@ -190,7 +190,8 @@ test('an Add-on built with another contract is passed nothing, and the board\'s 
    assert.equal(shown.status,503);
    assert.equal(shown.headers.get('retry-after'),'10');
    const html=await shown.text();
-   assert.match(html,/<html lang="en" dir="ltr">/);
+   assert.match(html,/<html lang="en">/);
+   assert.match(html,/color-scheme:dark/);
    assert.match(html,/<meta http-equiv="refresh" content="10">/);
    assert.match(html,/The Plan board is being updated/);
    const read=await asked(`/api/boards/${board}`);
@@ -206,12 +207,9 @@ test('an Add-on built with another contract is passed nothing, and the board\'s 
   assert.equal(said.passed,asking,'the frame asks it nothing');
   // Asked on the real clock: forgotten, so the rest runs on the test's own.
   forgetContractAnswer();
-  // In Arabic, for a person who reads in it.
-  member.language='ar';
-  const arabic=await (await memberAsk(`/b/${board}`,{now,token:'session-contract-ar',...page})).text();
-  assert.match(arabic,/<html lang="ar" dir="rtl">/);
-  assert.match(arabic,/بورد الخطة بيتحدّث/);
-  member.language='en';
+  // Asked again on the test's clock, it still says the Plan board is being updated.
+  const again=await (await memberAsk(`/b/${board}`,{now,token:'session-contract-again',...page})).text();
+  assert.match(again,/The Plan board is being updated/);
   // The pinned Add-on starts: within five seconds the gate asks again, and passes the board on.
   said.contract=contractHash;
   assert.equal((await asked(`/api/boards/${board}`)).status,503,'kept for five seconds');
@@ -219,5 +217,5 @@ test('an Add-on built with another contract is passed nothing, and the board\'s 
   const before=said.passed;
   assert.equal((await asked(`/api/boards/${board}`)).status,200);
   assert.equal(said.passed,before+1);
- } finally { said.contract=contractHash; member.language='en'; forgetContractAnswer(); }
+ } finally { said.contract=contractHash; forgetContractAnswer(); }
 });

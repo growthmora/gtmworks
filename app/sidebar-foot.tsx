@@ -13,7 +13,7 @@ import { useSidebarView } from './sidebar-view';
 // The sidebar's foot (#3418): one door into Settings. The person row (their face, name and Role) opens Settings › Your
 // profile, and the gear beside it opens Settings; each remembers itself as the opener, so closing Settings brings the
 // keyboard back to it (app/settings-opener.ts). Both are links, named for the keyboard and screen readers. There is no
-// menu above them any more: language and theme are on Your account, Your voice is its own section, Team is in Members.
+// menu above them any more: Your voice is its own section, Team is in Members.
 
 export function SidebarPerson({slug,person,name,role}:{slug:string,person:string,name:string,role:string}) {
  const {t}=useI18n();

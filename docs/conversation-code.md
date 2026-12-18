@@ -98,7 +98,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A Conversation linked in a message (#1505): the list's row dragged or linked from its menu, and what the list and the box share | `linked-chat-row.tsx` | `app/shell/sidebar.css` |
 | A Conversation linked in a message (#1505): the tile and its preview, the drop layer, the line said as one is linked, the sent chip | `linked-chat.tsx` | `composer.css` |
 | An Agent's empty chat | | `empty-chat.css` |
-| The Conversation's own strings (`conversation.en.json`, `conversation.ar.json`) | `text.tsx` | |
+| The Conversation's own strings (`conversation.en.json`) | `text.tsx` | |
 
 The voice bar and reading aloud are their own modules already (`app/read-aloud.tsx`, `app/live-voice.tsx`, `app/wake-word.tsx`).
 

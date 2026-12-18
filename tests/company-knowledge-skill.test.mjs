@@ -219,11 +219,8 @@ test('a refresh the Engine cannot record leaves the save standing, logged, and s
  } finally { await fake.close(); }
 });
 
-test('the words for a refresh that could not be recorded are in both catalogues', async () => {
- for(const file of ['en','ar']) {
-  const words=appMessages[file];
-  for(const key of ['companyKnowledgeSavedOpenKept','companyKnowledgeClearedOpenKept']) assert.match(words[key],/\{0\}/,`${file} ${key}`);
- }
+test('the words for a refresh that could not be recorded are in the catalogue', async () => {
+ for(const key of ['companyKnowledgeSavedOpenKept','companyKnowledgeClearedOpenKept']) assert.match(appMessages[key],/\{0\}/,key);
 });
 
 test('an Engine whose target cannot be looked up, or none reached, reads as not read, never as an empty page (#1924)', async () => {

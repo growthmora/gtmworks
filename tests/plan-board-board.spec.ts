@@ -8,11 +8,10 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // #1368 (spec #1365, stories 12, 25, 26, 30, 31): the Plan board's boards, lists and Plan cards, each change an entry of
 // the board's activity. First at the Add-on's own HTTP interface, reached through gtmworks's gate as a signed-in person
 // (every write, as a Member who may make it, a Viewer who may not and a Member of another Company), then as a person
-// sees it in the browser, in English and in Arabic.
+// sees it in the browser, in English.
 const reviewer='20000000-0000-0000-0000-000000000003';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=catalogues.en;
-const ar=catalogues.ar;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 const company='10000000-0000-0000-0000-000000000001';
 /** The files of a Company in the storage bucket (#1375, #1719). */
@@ -191,26 +190,14 @@ test('the open card is Trello\'s dialog: 1080 wide at x 180 and y 48, its commen
   expect(narrowerMain.width).toBeGreaterThan(300);
   expect(narrowerSide.width).toBeGreaterThanOrEqual(299);
   await page.setViewportSize({ width: 1440, height: 741 });
-  // In Arabic the dialog is centred on the same page and the comments pane stands on the other side.
-  await query(`update public.people set language='ar' where id='${reviewer}'`);
-  await page.reload();
-  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
-  // The page turns right to left before the card is drawn again, so its sizes are read once it is there.
-  await expect(open).toBeVisible();
-  await expect(page.locator('.card-side')).toBeVisible();
-  const mirrored=await box('.card-window.card-back'), mirroredMain=await box('.card-main'), mirroredSide=await box('.card-side');
-  expect(Math.abs(mirrored.x-180),'the card is at x 180 in Arabic too').toBeLessThanOrEqual(2);
-  expect(Math.abs(mirrored.width-1080),'the card is 1080 wide in Arabic too').toBeLessThanOrEqual(2);
-  expect(mirroredSide.x).toBeLessThan(mirroredMain.x);
  } finally {
-  await query(`update public.people set language='en' where id='${reviewer}'`);
   await context.close();
  }
 });
 
-test('the open card\'s popovers are Trello\'s: 304 wide under their buttons, each laid out at its measured sizes, in English and Arabic (#2356)',async({browser})=>{
+test('the open card\'s popovers are Trello\'s: 304 wide under their buttons, each laid out at its measured sizes (#2356)',async({browser})=>{
  // The approved drawing (design-reference-plan-board/b/card-popovers.html, MEASURE.md 11-card-add-menu to 18-attachment):
- // every popover is 304 wide, its start edge on its button's and 8 px under it (mirrored in Arabic), kept 4 px inside the
+ // every popover is 304 wide, its start edge on its button's and 8 px under it, kept 4 px inside the
  // window; its head is 48 high with a 32 px back arrow and close; Labels and Add stand under Add, Dates holds a 270 x 292
  // calendar over 90 x 36 date boxes and a 270 x 40 select, Checklist's Add button, a member's row and the link's box are
  // 280 wide (32, 40 and 36 high), and Cover's colours are 50 x 32 tiles on a 270 x 76 palette. The capture of 11 holds
@@ -231,106 +218,101 @@ test('the open card\'s popovers are Trello\'s: 304 wide under their buttons, eac
   const open=page.locator('.card-window.card-back');
   const box=async(selector:string)=>{ let found=null as Awaited<ReturnType<ReturnType<typeof page.locator>["boundingBox"]>>; await expect.poll(async()=>{ found=await page.locator(selector).first().boundingBox(); return found!==null; }).toBe(true); return found!; };
   const rect=(of:{x:number,y:number,width:number,height:number})=>({left:of.x,right:of.x+of.width,top:of.y,bottom:of.y+of.height});
-  for(const language of ['en','ar'] as const) {
-   await query(`update public.people set language='${language}' where id='${reviewer}'`);
-   const rtl=language==='ar';
-   // Where Trello stands a popover: the button's start edge on its own, 4 px inside the window at most, 8 px under it.
-   const stands=async(popover:string,button:string,name:string)=>{
-    const pop=rect(await box(popover)), at=rect(await box(button));
-    near(pop.right-pop.left,304,`${name}: 304 wide in ${language}`);
-    const want=rtl?Math.min(Math.max(4,at.right-304),1440-304-4):Math.min(Math.max(4,at.left),1440-304-4);
-    near(pop.left,want,`${name}: its start edge on its button's in ${language}`);
-    near(pop.top,Math.min(at.bottom+8,741-4-(pop.bottom-pop.top)),`${name}: 8 under its button in ${language}`);
-    return pop;
-   };
-   const reopen=async()=>{ await page.goto(`${addon}/c/${card.id}`); await expect(open).toBeVisible(); };
-   const closePopover=async()=>{ await page.keyboard.press('Escape'); await expect(page.locator('.card-back .popover')).toHaveCount(0); };
-   await reopen();
-   await expect(page.locator('html')).toHaveAttribute('dir',rtl?'rtl':'ltr');
-   // Add's menu, and the head every popover has: 48 high, the title between a back arrow's place and the close, 32 px each.
-   await page.locator('.card-actrow [data-focus="add-action"]').click();
-   const menu=await stands('.card-add-menu','.card-actrow [data-focus="add-action"]','Add');
-   near((await box('.card-add-menu .popover-head')).height,48,'the head is 48 high');
-   near((await box('.card-add-menu .popover-head .close')).width,32,'the close is 32 wide');
-   near(rect(await box('.card-add-menu .popover-head .close')).left-menu.left,rtl?8:304-8-32,'the close is 8 in from the end side');
-   // Labels, opened from Add, stands under Add, and its edit step has the back arrow in its head.
-   await page.locator('.card-add-row[data-focus="labels-action"]').click();
-   await stands('.card-back .popover','.card-actrow [data-focus="add-action"]','Labels');
-   await expect(page.locator('.card-back .popover .picks.labels .chip').first()).toBeVisible();
-   await page.locator('.card-back .popover .edit').first().click();
-   const labels=rect(await box('.card-back .popover')), back=await box('.card-back .popover .popover-head .back');
-   near(back.width,32,'the back arrow is 32 wide');
-   near(rtl?labels.right-(back.x+back.width):back.x-labels.left,8,'the back arrow is 8 in from the start side');
-   await closePopover();
-   // Dates: its calendar 270 x 292, its boxes 90 x 36, its selects 270 x 40, the content 12 in from the start side.
-   await page.locator('.card-actrow [data-focus="add-action"]').click();
-   await page.locator('.card-add-row[data-focus="dates-action"]').click();
-   const dates=await stands('.dates-popover','.card-actrow [data-focus="add-action"]','Dates');
-   const calendar=await box('.dates-popover .dp-cal');
-   near(calendar.width,270,'the calendar is 270 wide'); near(calendar.height,292,'the calendar is 292 high');
-   near(rtl?dates.right-(calendar.x+calendar.width):calendar.x-dates.left,12,'the calendar is 12 in from the start side');
-   for(const which of ['startDateDay','dueDateDay']) {
-    const field=await page.getByLabel(catalogues[language][which]).boundingBox();
-    near(field!.width,90,`${which} is 90 wide`); near(field!.height,36,`${which} is 36 high`);
-   }
-   const select=await box('.dates-popover select');
-   near(select.width,270,'a select is 270 wide'); near(select.height,40,'a select is 40 high');
-   // A day pressed in the calendar sets the due date, and checks its box.
-   await page.locator('.dates-popover .dp-day:not(.outside)').nth(14).click();
-   await expect(page.getByRole('checkbox',{name:catalogues[language].dueDate,exact:true})).toBeChecked();
-   await expect(page.getByLabel(catalogues[language].dueDateDay)).toHaveValue(/^\d{4}-\d{2}-15$/);
-   // Another month has its one tab stop too, and a greyed day of its neighbour, pressed, takes its month and keeps the focus (so Escape still closes).
-   await page.getByRole('button',{name:catalogues[language].nextMonth}).click();
-   await expect(page.locator('.dates-popover .dp-day[tabindex="0"]')).toHaveCount(1);
-   await page.locator('.dates-popover .dp-day.outside').first().click();
-   await expect(page.locator('.dates-popover .dp-day:focus')).toHaveCount(1);
-   await closePopover();
-   // Checklist, Members and Attachment stand under their own buttons, with their content 280 wide.
-   await page.locator('.card-actrow [data-focus="checklist-action"]').click();
-   await stands('.card-back .popover','.card-actrow [data-focus="checklist-action"]','Checklist');
-   const add=await box('.card-back .popover .row button');
-   near(add.width,280,'Checklist\'s Add is 280 wide'); near(add.height,32,'Checklist\'s Add is 32 high');
-   await closePopover();
-   await page.locator('.card-actrow [data-focus="members-action"]').click();
-   await stands('.card-back .popover','.card-actrow [data-focus="members-action"]','Members');
-   const person=await box('.card-back .popover .picks button');
-   near(person.width,280,'a member row is 280 wide'); near(person.height,40,'a member row is 40 high');
-   await closePopover();
-   await page.locator('.card-actrow [data-focus="attach-action"]').click();
-   await expect(page.locator('.card-back .popover .recent-attach')).toBeVisible();
-   await stands('.card-back .popover','.card-actrow [data-focus="attach-action"]','Attachment');
-   const link=await box('.card-back .popover input[type="url"]');
-   near(link.width,278,'the link box is 278 wide'); near(link.height,36,'the link box is 36 high');
-   await closePopover();
-   // Cover: against the window's end, its colours 50 x 32 on a 270 x 76 palette.
-   await page.locator('.card-window-cover [data-focus="cover-action"], .card-tools [data-focus="cover-action"]').first().click();
-   await stands('.card-back .popover','.card-tools [data-focus="cover-action"]','Cover');
-   const palette=await box('.card-back .popover .cover-colours'), tile=await box('.card-back .popover .cover-colours .swatch');
-   near(palette.width,270,'the palette is 270 wide'); near(palette.height,76,'the palette is 76 high');
-   near(tile.width,50,'a colour tile is 50 wide'); near(tile.height,32,'a colour tile is 32 high');
-   await closePopover();
-   // A long card scrolled until its first Add is above the window (#2569): Add's popover stands 8 px under the sticky band's
-   // Add once the band has come to rest, not under where the band was while it still rose into view.
-   await call(request,'PATCH',`cards/${card.id}`,{description:Array.from({length:120},(_,n)=>`Line ${n+1}`).join('\n\n')});
-   await reopen();
-   await page.locator('.card-main').evaluate(main=>{ main.scrollTop=main.scrollHeight; });
-   await expect(page.locator('.card-sticky.is-on')).toHaveCount(1);
-   await page.locator('.card-sticky [data-focus="add-s"]').click();
-   await expect(page.locator('.card-add-menu')).toBeVisible();
-   await expect(page.locator('.card-sticky.is-on')).toHaveCount(1);
-   await expect.poll(()=>page.locator('.card-sticky').evaluate(band=>getComputedStyle(band).transform)).toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
-   await stands('.card-add-menu','.card-sticky [data-focus="add-s"]','Add from the sticky band');
-   await closePopover();
-   await call(request,'PATCH',`cards/${card.id}`,{description:''});
+  // Where Trello stands a popover: the button's start edge on its own, 4 px inside the window at most, 8 px under it.
+  const stands=async(popover:string,button:string,name:string)=>{
+   const pop=rect(await box(popover)), at=rect(await box(button));
+   near(pop.right-pop.left,304,`${name}: 304 wide`);
+   const want=Math.min(Math.max(4,at.left),1440-304-4);
+   near(pop.left,want,`${name}: its start edge on its button's`);
+   near(pop.top,Math.min(at.bottom+8,741-4-(pop.bottom-pop.top)),`${name}: 8 under its button`);
+   return pop;
+  };
+  const reopen=async()=>{ await page.goto(`${addon}/c/${card.id}`); await expect(open).toBeVisible(); };
+  const closePopover=async()=>{ await page.keyboard.press('Escape'); await expect(page.locator('.card-back .popover')).toHaveCount(0); };
+  await reopen();
+  await expect(page.locator('html')).toHaveAttribute('lang','en');
+  // Add's menu, and the head every popover has: 48 high, the title between a back arrow's place and the close, 32 px each.
+  await page.locator('.card-actrow [data-focus="add-action"]').click();
+  const menu=await stands('.card-add-menu','.card-actrow [data-focus="add-action"]','Add');
+  near((await box('.card-add-menu .popover-head')).height,48,'the head is 48 high');
+  near((await box('.card-add-menu .popover-head .close')).width,32,'the close is 32 wide');
+  near(rect(await box('.card-add-menu .popover-head .close')).left-menu.left,304-8-32,'the close is 8 in from the end side');
+  // Labels, opened from Add, stands under Add, and its edit step has the back arrow in its head.
+  await page.locator('.card-add-row[data-focus="labels-action"]').click();
+  await stands('.card-back .popover','.card-actrow [data-focus="add-action"]','Labels');
+  await expect(page.locator('.card-back .popover .picks.labels .chip').first()).toBeVisible();
+  await page.locator('.card-back .popover .edit').first().click();
+  const labels=rect(await box('.card-back .popover')), back=await box('.card-back .popover .popover-head .back');
+  near(back.width,32,'the back arrow is 32 wide');
+  near(back.x-labels.left,8,'the back arrow is 8 in from the start side');
+  await closePopover();
+  // Dates: its calendar 270 x 292, its boxes 90 x 36, its selects 270 x 40, the content 12 in from the start side.
+  await page.locator('.card-actrow [data-focus="add-action"]').click();
+  await page.locator('.card-add-row[data-focus="dates-action"]').click();
+  const dates=await stands('.dates-popover','.card-actrow [data-focus="add-action"]','Dates');
+  const calendar=await box('.dates-popover .dp-cal');
+  near(calendar.width,270,'the calendar is 270 wide'); near(calendar.height,292,'the calendar is 292 high');
+  near(calendar.x-dates.left,12,'the calendar is 12 in from the start side');
+  for(const which of ['startDateDay','dueDateDay']) {
+   const field=await page.getByLabel(catalogues.en[which]).boundingBox();
+   near(field!.width,90,`${which} is 90 wide`); near(field!.height,36,`${which} is 36 high`);
   }
+  const select=await box('.dates-popover select');
+  near(select.width,270,'a select is 270 wide'); near(select.height,40,'a select is 40 high');
+  // A day pressed in the calendar sets the due date, and checks its box.
+  await page.locator('.dates-popover .dp-day:not(.outside)').nth(14).click();
+  await expect(page.getByRole('checkbox',{name:catalogues.en.dueDate,exact:true})).toBeChecked();
+  await expect(page.getByLabel(catalogues.en.dueDateDay)).toHaveValue(/^\d{4}-\d{2}-15$/);
+  // Another month has its one tab stop too, and a greyed day of its neighbour, pressed, takes its month and keeps the focus (so Escape still closes).
+  await page.getByRole('button',{name:catalogues.en.nextMonth}).click();
+  await expect(page.locator('.dates-popover .dp-day[tabindex="0"]')).toHaveCount(1);
+  await page.locator('.dates-popover .dp-day.outside').first().click();
+  await expect(page.locator('.dates-popover .dp-day:focus')).toHaveCount(1);
+  await closePopover();
+  // Checklist, Members and Attachment stand under their own buttons, with their content 280 wide.
+  await page.locator('.card-actrow [data-focus="checklist-action"]').click();
+  await stands('.card-back .popover','.card-actrow [data-focus="checklist-action"]','Checklist');
+  const add=await box('.card-back .popover .row button');
+  near(add.width,280,'Checklist\'s Add is 280 wide'); near(add.height,32,'Checklist\'s Add is 32 high');
+  await closePopover();
+  await page.locator('.card-actrow [data-focus="members-action"]').click();
+  await stands('.card-back .popover','.card-actrow [data-focus="members-action"]','Members');
+  const person=await box('.card-back .popover .picks button');
+  near(person.width,280,'a member row is 280 wide'); near(person.height,40,'a member row is 40 high');
+  await closePopover();
+  await page.locator('.card-actrow [data-focus="attach-action"]').click();
+  await expect(page.locator('.card-back .popover .recent-attach')).toBeVisible();
+  await stands('.card-back .popover','.card-actrow [data-focus="attach-action"]','Attachment');
+  const link=await box('.card-back .popover input[type="url"]');
+  near(link.width,278,'the link box is 278 wide'); near(link.height,36,'the link box is 36 high');
+  await closePopover();
+  // Cover: against the window's end, its colours 50 x 32 on a 270 x 76 palette.
+  await page.locator('.card-window-cover [data-focus="cover-action"], .card-tools [data-focus="cover-action"]').first().click();
+  await stands('.card-back .popover','.card-tools [data-focus="cover-action"]','Cover');
+  const palette=await box('.card-back .popover .cover-colours'), tile=await box('.card-back .popover .cover-colours .swatch');
+  near(palette.width,270,'the palette is 270 wide'); near(palette.height,76,'the palette is 76 high');
+  near(tile.width,50,'a colour tile is 50 wide'); near(tile.height,32,'a colour tile is 32 high');
+  await closePopover();
+  // A long card scrolled until its first Add is above the window (#2569): Add's popover stands 8 px under the sticky band's
+  // Add once the band has come to rest, not under where the band was while it still rose into view.
+  await call(request,'PATCH',`cards/${card.id}`,{description:Array.from({length:120},(_,n)=>`Line ${n+1}`).join('\n\n')});
+  await reopen();
+  await page.locator('.card-main').evaluate(main=>{ main.scrollTop=main.scrollHeight; });
+  await expect(page.locator('.card-sticky.is-on')).toHaveCount(1);
+  await page.locator('.card-sticky [data-focus="add-s"]').click();
+  await expect(page.locator('.card-add-menu')).toBeVisible();
+  await expect(page.locator('.card-sticky.is-on')).toHaveCount(1);
+  await expect.poll(()=>page.locator('.card-sticky').evaluate(band=>getComputedStyle(band).transform)).toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
+  await stands('.card-add-menu','.card-sticky [data-focus="add-s"]','Add from the sticky band');
+  await closePopover();
+  await call(request,'PATCH',`cards/${card.id}`,{description:''});
  } finally {
-  await query(`update public.people set language='en' where id='${reviewer}'`);
   await context.close();
  }
 });
 
 
-test('the card\'s actions menu and its panels are Trello\'s: rows 232 x 32 at the ⋯\'s start edge, 304 wide panels with a back arrow, the archived banner\'s 32 px buttons, in English and Arabic (#2357)',async({browser})=>{
+test('the card\'s actions menu and its panels are Trello\'s: rows 232 x 32 at the ⋯\'s start edge, 304 wide panels with a back arrow, the archived banner\'s 32 px buttons (#2357)',async({browser})=>{
  // The approved drawing (design-reference-plan-board/b/card-actions.html, MEASURE.md 16-card-actions): each row of the menu
  // is 232 x 32 at the Actions button's start edge, in a headless popover 8 px under it (Join y 112, Move 144, Copy 176,
  // Watch 272, Share 321 and Archive 353 on a 1440 x 741 page), the two groups 17 px apart; Trello's Jira row is not drawn,
@@ -345,114 +327,108 @@ test('the card\'s actions menu and its panels are Trello\'s: rows 232 x 32 at th
   const card=(await call(request,'POST',`lists/${list.id}/cards`,{name:'A card'})).body as {id:string};
   const open=page.locator('.card-window.card-back');
   const box=async(selector:string)=>{ let found=null as Awaited<ReturnType<ReturnType<typeof page.locator>["boundingBox"]>>; await expect.poll(async()=>{ found=await page.locator(selector).first().boundingBox(); return found!==null; },{message:`${selector} is drawn`}).toBe(true); return found!; };
-  for(const language of ['en','ar'] as const) {
-   await query(`update public.people set language='${language}' where id='${reviewer}'`);
-   const rtl=language==='ar';
-   await page.goto(`${addon}/c/${card.id}`);
-   await expect(open).toBeVisible();
-   await expect(page.locator('html')).toHaveAttribute('dir',rtl?'rtl':'ltr');
-   const button=await box('.card-tools [data-focus="actions"]');
-   if(!rtl) near(button.x,1172,'the Actions button is at x 1172');
-   await page.locator('.card-tools [data-focus="actions"]').click();
-   const menu=await box('.card-menu-popover');
-   near(menu.width,232,`the menu is 232 wide in ${language}`);
-   near(menu.x,rtl?button.x+button.width-232:button.x,`the menu's start edge is the button's in ${language}`);
-   near(menu.y,button.y+button.height+8,`the menu is 8 under the button in ${language}`);
-   await expect(page.locator('.card-menu-popover .popover-head')).toHaveCount(0);
-   const row=async(focus:string)=>await box(`.card-menu-popover [data-focus="${focus}"]`);
-   const rows:Record<string,number>={'join-action':112,'move-action':144,'copy-action':176,'watch-action':272,'share-action':321,archive:353,'merge-action':385};
-   for(const [focus,top] of Object.entries(rows)) {
-    const at=await row(focus);
-    near(at.width,232,`${focus} is 232 wide in ${language}`); near(at.height,32,`${focus} is 32 high in ${language}`);
-    near(at.y,top,`${focus} is at y ${top} in ${language}`);
-    near(at.x,menu.x,`${focus} is on the menu's start edge in ${language}`);
-   }
-   await expect(page.locator('.card-menu-popover .card-action')).toHaveCount(9);
-   near((await row('share-action')).y-((await row('watch-action')).y+32),17,'the groups are 17 apart');
-   near(menu.height,325,'the menu is 325 high');
-   // A panel is the shared 304 px popover under the same button, with a back arrow that puts the menu back.
-   await page.locator('.card-menu-popover [data-focus="move-action"]').click();
-   const panel=await box('.card-back .popover');
-   near(panel.width,304,`Move is 304 wide in ${language}`);
-   near(panel.y,Math.min(button.y+button.height+8,741-4-panel.height),`Move is 8 under the button, or 4 above the window's foot, in ${language}`);
-   near((await box('.card-back .popover .popover-head .back')).width,32,'its back arrow is 32 wide');
-   const listBox=await box('.card-back .popover .place-row label:first-child select'), position=await box('.card-back .popover .place-row label:last-child select');
-   expect(Math.abs(listBox.y-position.y),'List and Position stand side by side').toBeLessThanOrEqual(2);
-   await page.locator('.card-back .popover .popover-head .back').click();
-   await expect(page.locator('.card-menu-popover')).toBeVisible();
-   // Narrow (Trello's one-column layout, measured at 500): the menu and its panels keep 232 and 304, clamped 4 px inside the window.
-   await page.setViewportSize({width:500,height:800});
-   await page.keyboard.press('Escape');
-   await expect(page.locator('.card-menu-popover')).toHaveCount(0);
-   await page.locator('.card-tools [data-focus="actions"]').click();
-   const narrowButton=await box('.card-tools [data-focus="actions"]'), narrowMenu=await box('.card-menu-popover');
-   near(narrowMenu.width,232,`the menu stays 232 wide at 500 in ${language}`);
-   near(narrowMenu.x,rtl?Math.max(4,narrowButton.x+narrowButton.width-232):Math.min(narrowButton.x,500-4-232),`the menu stands under the ⋯ at 500 in ${language}`);
-   await page.locator('.card-menu-popover [data-focus="copy-action"]').click();
-   const narrowPanel=await box('.card-back .popover');
-   near(narrowPanel.width,304,`Copy stays 304 wide at 500 in ${language}`);
-   expect(narrowPanel.x,'clamped inside the window').toBeGreaterThanOrEqual(3);
-   expect(narrowPanel.x+narrowPanel.width,'clamped inside the window').toBeLessThanOrEqual(497+1);
-   await page.locator('.card-back .popover .popover-head .back').click();
-   await expect(page.locator('.card-menu-popover')).toBeVisible();
-   await page.setViewportSize({width:1440,height:741});
-   await page.keyboard.press('Escape');
-   await expect(page.locator('.card-menu-popover')).toHaveCount(0);
-   await page.locator('.card-tools [data-focus="actions"]').click();
-   await expect(page.locator('.card-menu-popover')).toBeVisible();
-   // Archived: the banner says so and holds Send to board and Delete as 32 px buttons.
-   const saved=()=>page.waitForResponse(answer=>answer.request().method()==='PATCH'&&answer.url().includes(`/cards/${card.id}`));
-   const archiving=saved();
-   await page.locator('.card-menu-popover [data-focus="archive"]').click();
-   await expect(page.locator('.archived-note')).toBeVisible();
-   const send=await box('.archived-note [data-focus="restore"]'), remove=await box('.archived-note [data-focus="delete-banner"]');
-   near(send.height,32,'Send to board is 32 high'); near(remove.height,32,'Delete is 32 high');
-   // The measured widths are 140 and 89 with the drawing's font and English words; the font and the language decide the
-   // words' own width, so the test holds what the page decides: 46 px of icon, gap and padding around each button's words.
-   for(const [button,focus] of [[send,'restore'],[remove,'delete-banner']] as const) {
-    const words=await box(`.archived-note [data-focus="${focus}"] span:last-child`);
-    near(button.width-words.width,46,`${focus} is its words and 46 px of icon, gap and padding`);
-    // The card redraws as the archive is saved, so the words are found again at each look.
-    await expect.poll(()=>page.locator(`.archived-note [data-focus="${focus}"] span:last-child`).evaluate(span=>getComputedStyle(span).fontSize).catch(()=>''),{message:`${focus}'s words are 14 px, the size the 140 and 89 were measured at`}).toBe('14px');
-   }
-   await archiving;
-   // The banner's Delete asks under its own button, and Escape gives the focus back to it.
-   await page.locator('.archived-note [data-focus="delete-banner"]').click();
-   const sure=await box('.card-back .popover');
-   near(sure.y,remove.y+remove.height+8,`Delete's question stands 8 under the banner's button in ${language}`);
-   await page.keyboard.press('Escape');
-   await expect(page.locator('.card-back .popover')).toHaveCount(0);
-   await expect(page.locator('.archived-note [data-focus="delete-banner"]')).toBeFocused();
-   // Asked from the menu, it stands under the ⋯, and Escape gives the focus back to that.
-   await page.locator('.card-tools [data-focus="actions"]').click();
-   await page.locator('.card-menu-popover [data-focus="delete-action"]').click();
-   near((await box('.card-back .popover')).y,button.y+button.height+8,`Delete asked from the menu stands under the ⋯ in ${language}`);
-   await page.keyboard.press('Escape');
-   await expect(page.locator('.card-back .popover')).toHaveCount(0);
-   await expect(page.locator('.card-tools [data-focus="actions"]')).toBeFocused();
-   const restoring=saved();
-   await page.locator('.archived-note [data-focus="restore"]').click();
-   await expect(page.locator('.archived-note')).toHaveCount(0);
-   await restoring;
+  await page.goto(`${addon}/c/${card.id}`);
+  await expect(open).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang','en');
+  const button=await box('.card-tools [data-focus="actions"]');
+  near(button.x,1172,'the Actions button is at x 1172');
+  await page.locator('.card-tools [data-focus="actions"]').click();
+  const menu=await box('.card-menu-popover');
+  near(menu.width,232,`the menu is 232 wide`);
+  near(menu.x,button.x,`the menu's start edge is the button's`);
+  near(menu.y,button.y+button.height+8,`the menu is 8 under the button`);
+  await expect(page.locator('.card-menu-popover .popover-head')).toHaveCount(0);
+  const row=async(focus:string)=>await box(`.card-menu-popover [data-focus="${focus}"]`);
+  const rows:Record<string,number>={'join-action':112,'move-action':144,'copy-action':176,'watch-action':272,'share-action':321,archive:353,'merge-action':385};
+  for(const [focus,top] of Object.entries(rows)) {
+   const at=await row(focus);
+   near(at.width,232,`${focus} is 232 wide`); near(at.height,32,`${focus} is 32 high`);
+   near(at.y,top,`${focus} is at y ${top}`);
+   near(at.x,menu.x,`${focus} is on the menu's start edge`);
   }
+  await expect(page.locator('.card-menu-popover .card-action')).toHaveCount(9);
+  near((await row('share-action')).y-((await row('watch-action')).y+32),17,'the groups are 17 apart');
+  near(menu.height,325,'the menu is 325 high');
+  // A panel is the shared 304 px popover under the same button, with a back arrow that puts the menu back.
+  await page.locator('.card-menu-popover [data-focus="move-action"]').click();
+  const panel=await box('.card-back .popover');
+  near(panel.width,304,`Move is 304 wide`);
+  near(panel.y,Math.min(button.y+button.height+8,741-4-panel.height),`Move is 8 under the button, or 4 above the window's foot,`);
+  near((await box('.card-back .popover .popover-head .back')).width,32,'its back arrow is 32 wide');
+  const listBox=await box('.card-back .popover .place-row label:first-child select'), position=await box('.card-back .popover .place-row label:last-child select');
+  expect(Math.abs(listBox.y-position.y),'List and Position stand side by side').toBeLessThanOrEqual(2);
+  await page.locator('.card-back .popover .popover-head .back').click();
+  await expect(page.locator('.card-menu-popover')).toBeVisible();
+  // Narrow (Trello's one-column layout, measured at 500): the menu and its panels keep 232 and 304, clamped 4 px inside the window.
+  await page.setViewportSize({width:500,height:800});
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.card-menu-popover')).toHaveCount(0);
+  await page.locator('.card-tools [data-focus="actions"]').click();
+  const narrowButton=await box('.card-tools [data-focus="actions"]'), narrowMenu=await box('.card-menu-popover');
+  near(narrowMenu.width,232,`the menu stays 232 wide at 500`);
+  near(narrowMenu.x,Math.min(narrowButton.x,500-4-232),`the menu stands under the ⋯ at 500`);
+  await page.locator('.card-menu-popover [data-focus="copy-action"]').click();
+  const narrowPanel=await box('.card-back .popover');
+  near(narrowPanel.width,304,`Copy stays 304 wide at 500`);
+  expect(narrowPanel.x,'clamped inside the window').toBeGreaterThanOrEqual(3);
+  expect(narrowPanel.x+narrowPanel.width,'clamped inside the window').toBeLessThanOrEqual(497+1);
+  await page.locator('.card-back .popover .popover-head .back').click();
+  await expect(page.locator('.card-menu-popover')).toBeVisible();
+  await page.setViewportSize({width:1440,height:741});
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.card-menu-popover')).toHaveCount(0);
+  await page.locator('.card-tools [data-focus="actions"]').click();
+  await expect(page.locator('.card-menu-popover')).toBeVisible();
+  // Archived: the banner says so and holds Send to board and Delete as 32 px buttons.
+  const saved=()=>page.waitForResponse(answer=>answer.request().method()==='PATCH'&&answer.url().includes(`/cards/${card.id}`));
+  const archiving=saved();
+  await page.locator('.card-menu-popover [data-focus="archive"]').click();
+  await expect(page.locator('.archived-note')).toBeVisible();
+  const send=await box('.archived-note [data-focus="restore"]'), remove=await box('.archived-note [data-focus="delete-banner"]');
+  near(send.height,32,'Send to board is 32 high'); near(remove.height,32,'Delete is 32 high');
+  // The measured widths are 140 and 89 with the drawing's font and English words; the font and the language decide the
+  // words' own width, so the test holds what the page decides: 46 px of icon, gap and padding around each button's words.
+  for(const [button,focus] of [[send,'restore'],[remove,'delete-banner']] as const) {
+   const words=await box(`.archived-note [data-focus="${focus}"] span:last-child`);
+   near(button.width-words.width,46,`${focus} is its words and 46 px of icon, gap and padding`);
+   // The card redraws as the archive is saved, so the words are found again at each look.
+   await expect.poll(()=>page.locator(`.archived-note [data-focus="${focus}"] span:last-child`).evaluate(span=>getComputedStyle(span).fontSize).catch(()=>''),{message:`${focus}'s words are 14 px, the size the 140 and 89 were measured at`}).toBe('14px');
+  }
+  await archiving;
+  // The banner's Delete asks under its own button, and Escape gives the focus back to it.
+  await page.locator('.archived-note [data-focus="delete-banner"]').click();
+  const sure=await box('.card-back .popover');
+  near(sure.y,remove.y+remove.height+8,`Delete's question stands 8 under the banner's button`);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.card-back .popover')).toHaveCount(0);
+  await expect(page.locator('.archived-note [data-focus="delete-banner"]')).toBeFocused();
+  // Asked from the menu, it stands under the ⋯, and Escape gives the focus back to that.
+  await page.locator('.card-tools [data-focus="actions"]').click();
+  await page.locator('.card-menu-popover [data-focus="delete-action"]').click();
+  near((await box('.card-back .popover')).y,button.y+button.height+8,`Delete asked from the menu stands under the ⋯`);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.card-back .popover')).toHaveCount(0);
+  await expect(page.locator('.card-tools [data-focus="actions"]')).toBeFocused();
+  const restoring=saved();
+  await page.locator('.archived-note [data-focus="restore"]').click();
+  await expect(page.locator('.archived-note')).toHaveCount(0);
+  await restoring;
  } finally {
-  await query(`update public.people set language='en' where id='${reviewer}'`);
   await context.close();
  }
 });
 
 
-test('the filter popover and the top bar\'s menus are drawn at Trello\'s widths and anchors, in English and Arabic, light and dark (#2353)',async({browser})=>{
+test('the filter popover and the top bar\'s menus are drawn at Trello\'s widths and anchors, on the dark page (#2353)',async({browser})=>{
  // The approved drawing (design-reference-plan-board/a/filter.html and a/header-menus.html): the filter 384 px wide under
  // its button, Create and the account menu 304, the information 360, the notifications 432, the Share dialog 584, and the
  // search drop as wide as its box. Every popover starts on its button's start edge and 8 px under it, clamped 4 px inside
- // the window, mirrored in Arabic; the theme changes the popover's colour without changing a size.
+ // the window; the popover is drawn on Trello's dark overlay surface.
  test.setTimeout(120000);
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:900});
  const request=page.request;
  const near=(got:number,want:number,what:string)=>expect(Math.abs(got-want),what).toBeLessThanOrEqual(2);
  const clamp=(start:number,width:number)=>Math.min(Math.max(4,start),1440-width-4);
- const rightOf=(buttonRight:number,width:number)=>clamp(buttonRight-width,width)+width;
  const box=async(selector:string)=>(await page.locator(selector).first().boundingBox())!;
  const openFilter=async()=>{ await page.locator('#filter-button').click(); await expect(page.locator('#filter-panel')).toBeVisible(); };
  try {
@@ -481,13 +457,6 @@ test('the filter popover and the top bar\'s menus are drawn at Trello\'s widths 
    await page.keyboard.press('Escape');
    await expect(pop).toBeHidden();
   }
-  // The account menu's Theme sub-menu is the same 304 px popover, over the account's.
-  await page.locator('#tb-account').click();
-  await page.getByRole('button',{name:en.theme,exact:true}).click();
-  const theme=page.getByRole('dialog',{name:en.theme});
-  await expect(theme).toBeVisible();
-  near((await theme.boundingBox())!.width,304,'the Theme menu is 304 wide');
-  await page.keyboard.press('Escape');
   // The notifications: 432 px, four from the window's end, starting at the top bar's bottom.
   await page.locator('#bell').click();
   await expect(page.locator('#bell-panel')).toBeVisible();
@@ -519,40 +488,17 @@ test('the filter popover and the top bar\'s menus are drawn at Trello\'s widths 
   near(drop.x,search.x,'the search drop starts on its box');
   near(drop.y,search.y+search.height+8,'the search drop is 8 under its box');
   await page.keyboard.press('Escape');
-  // Arabic mirrors every anchor: the start edge is the right one, and no width changes.
-  await query(`update public.people set language='ar' where id='${reviewer}'`);
-  await page.goto(`${addon}/b/${made.id}`);
-  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
-  // The board is read before the button is measured: its members move the button along the head.
-  await expect(page.locator('.card',{hasText:'A card'})).toBeVisible();
+  // The page is dark, with no theme to choose: the filter is drawn on Trello's dark overlay surface.
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme',/./);
   await openFilter();
-  button=await box('#filter-button'); panel=await box('#filter-panel');
-  near(panel.width,384,'the Arabic filter is 384 wide');
-  near(panel.x+panel.width,rightOf(button.x+button.width,384),'the Arabic filter starts on its button\'s right edge');
-  await page.keyboard.press('Escape');
-  await page.locator('#tb-create').click();
-  await expect(page.locator('#menu-pop')).toBeVisible();
-  button=await box('#tb-create'); panel=await box('#menu-pop');
-  near(panel.width,304,'the Arabic Create menu is 304 wide');
-  near(panel.x+panel.width,rightOf(button.x+button.width,304),'the Arabic Create menu starts on its button\'s right edge');
-  await page.keyboard.press('Escape');
-  await query(`update public.people set language='en' where id='${reviewer}'`);
-  // Dark: the same sizes, Trello's overlay surface.
-  await query(`update public.people set theme='dark' where id='${reviewer}'`);
-  await page.goto(`${addon}/b/${made.id}`);
-  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
-  await openFilter();
-  panel=await box('#filter-panel');
-  near(panel.width,384,'the dark filter is 384 wide');
   await expect.poll(()=>page.locator('#filter-panel').evaluate(element=>getComputedStyle(element).backgroundColor)).toBe('rgb(43, 44, 47)');
  } finally {
-  await query(`update public.people set language='en', theme='light' where id='${reviewer}'`);
   await context.close();
  }
 });
 
 
-test('the account menu\'s Theme sub-menu saves the person\'s theme and the page takes it at once (#2353)',async({browser})=>{
+test('the notifications open under the bell on a page with body padding, and the account menu offers no theme to choose (#2460, ADR 0070)',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:900});
  try {
   await page.goto(`${addon}/`);
@@ -563,29 +509,12 @@ test('the account menu\'s Theme sub-menu saves the person\'s theme and the page 
   const panel=await page.locator('#bell-panel').boundingBox();
   expect(Math.abs(panel!.y-(bell!.y+bell!.height+8))).toBeLessThanOrEqual(2);
   await page.locator('#bell-close').click();
+  // The page is dark only: the account menu has no Theme sub-menu.
   await page.locator('#tb-account').click();
-  await page.getByRole('button',{name:en.theme,exact:true}).click();
-  await page.getByRole('radio',{name:en.themeDark}).check();
-  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
-  await expect.poll(async ()=>(await laneRowsAsync(`select theme from public.people where id='${reviewer}'`))).toEqual([{theme:'dark'}]);
-  // Saved on the person: the next page opened is dark too.
-  await page.reload();
-  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
-  // Another choice, and the light theme back.
-  await page.locator('#tb-account').click();
-  await page.getByRole('button',{name:en.theme,exact:true}).click();
-  await page.getByRole('radio',{name:en.themeSystem}).check();
-  await expect(page.locator('html')).toHaveAttribute('data-theme','device');
-  await expect.poll(async ()=>(await laneRowsAsync(`select theme from public.people where id='${reviewer}'`))).toEqual([{theme:'device'}]);
-  // A save that fails puts the saved theme back, and the open Theme sub-menu checks it again (#2460).
-  await page.route('**/api/theme',route=>route.fulfill({status:500,body:'{}'}));
-  await page.getByRole('radio',{name:en.themeDark}).check();
-  await expect(page.locator('html')).toHaveAttribute('data-theme','device');
-  await expect(page.getByRole('radio',{name:en.themeSystem})).toBeChecked();
-  await expect(page.getByRole('radio',{name:en.themeDark})).not.toBeChecked();
-  await expect.poll(async ()=>(await laneRowsAsync(`select theme from public.people where id='${reviewer}'`))).toEqual([{theme:'device'}]);
+  await expect(page.locator('#menu-pop[data-kind="account"]')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Theme',exact:true})).toHaveCount(0);
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme',/./);
  } finally {
-  await query(`update public.people set theme='light' where id='${reviewer}'`);
   await context.close();
  }
 });
@@ -1038,112 +967,107 @@ const listNames=(board:FrameLocator)=>board.locator('.list .list-name').allTextC
 const cardNames=(board:FrameLocator,list:string)=>board.locator('.list',{has:board.locator(`.list-name:text-is("${list}")`)}).locator('.card .card-title-text').allTextContents();
 const scrollLeft=(board:FrameLocator)=>board.locator('#canvas').evaluate(canvas=>canvas.scrollLeft);
 
-for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`a Member makes a board, its lists and its Plan cards, drags them, and moves sideways through it, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
-  await query(`update public.people set language='${language}' where id='${reviewer}'`);
-  const {context,page}=await signedIn(browser,'reviewer@example.com');
-  const board=inside(page);
-  try {
-   await expect(board.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   // Making a board.
-   await board.locator('#create-board-button').click();
-   await board.getByLabel(t.boardTitle).fill(`${t.planBoards} ${language}`);
-   await board.locator('form button.btn-block').click();
-   await expect(board.getByRole('heading',{level:1,name:`${t.planBoards} ${language}`})).toBeVisible();
-   await expect(page).toHaveURL(new RegExp(`${frame}/b/[0-9a-f-]{36}$`));
-   const boardId=page.url().split('/b/')[1];
-   // Lists: Enter adds and keeps the composer open for the next; Escape closes it.
-   await board.getByRole('button',{name:`+ ${t.addList}`}).click();
-   const listName=board.getByRole('textbox',{name:t.listName});
-   for(const name of ['Ideas','In progress','Done','Later']) { await listName.fill(name); await listName.press('Enter'); await expect(board.locator('.list-name',{hasText:name})).toBeVisible(); }
-   await expect(listName).toBeFocused();
-   await listName.press('Escape');
-   await expect(board.getByRole('button',{name:`+ ${t.addAnotherList}`})).toBeVisible();
-   expect(await listNames(board)).toEqual(['Ideas','In progress','Done','Later']);
-   // In Arabic the first list is on the right.
-   const [first,second]=await Promise.all([0,1].map(index=>board.locator('.list').nth(index).boundingBox()));
-   expect(language==='ar'?first!.x>second!.x:first!.x<second!.x).toBe(true);
-   // Renamed in place.
-   await board.getByRole('button',{name:fill(t.renameList,'In progress')}).click();
-   await board.getByRole('textbox',{name:t.listName}).fill('Doing');
-   await board.getByRole('textbox',{name:t.listName}).press('Enter');
-   await expect(board.getByRole('button',{name:fill(t.renameList,'Doing')})).toBeVisible();
-   // Dragged by its head to the board's start: Done goes before Ideas.
-   const done=await middle(board.locator('.list',{has:board.locator('.list-name:text-is("Done")')}).locator('.list-head'));
-   const ideas=await middle(board.locator('.list',{has:board.locator('.list-name:text-is("Ideas")')}).locator('.list-head'));
-   await drag(page,done,{x:language==='ar'?ideas.box.x+ideas.box.width-10:ideas.box.x+10,y:ideas.y});
-   await expect.poll(()=>listNames(board)).toEqual(['Done','Ideas','Doing','Later']);
-   // Archived from its menu, and restored from Archived items.
-   await board.getByRole('button',{name:fill(t.listActions,'Later')}).click();
-   await board.getByRole('menuitem',{name:t.archiveList}).click();
-   await expect.poll(()=>listNames(board)).toEqual(['Done','Ideas','Doing']);
-   await board.getByRole('button',{name:t.boardMenu,exact:true}).click();
-   await board.getByRole('button',{name:t.archivedItems,exact:true}).click();
-   await board.getByRole('tab',{name:t.archivedLists}).click();
-   await board.getByRole('button',{name:fill(t.restoreList,'Later')}).click();
-   await expect(board.getByText(t.noArchivedLists)).toBeVisible();
-   await board.getByRole('button',{name:t.close,exact:true}).click();
-   await expect.poll(()=>listNames(board)).toEqual(['Done','Ideas','Doing','Later']);
-   // Plan cards at the end of Ideas, Enter adding each and keeping the composer open; then one at its top.
-   const ideasList=board.locator('.list',{has:board.locator('.list-name:text-is("Ideas")')});
-   await ideasList.getByRole('button',{name:`+ ${t.addCard}`}).click();
-   const cardName=ideasList.getByRole('textbox',{name:t.cardName});
-   for(const name of ['One','Two','Three']) { await cardName.fill(name); await cardName.press('Enter'); await expect(ideasList.locator('.card',{hasText:name})).toBeVisible(); }
-   await expect(cardName).toBeFocused();
-   await cardName.press('Escape');
-   await ideasList.getByRole('button',{name:fill(t.listActions,'Ideas')}).click();
-   await board.getByRole('menuitem',{name:t.menuAddCard}).click();
-   await ideasList.getByRole('textbox',{name:t.cardName}).fill('Zero');
-   await ideasList.getByRole('textbox',{name:t.cardName}).press('Enter');
-   // The top composer stays below the card just added.
-   await ideasList.getByRole('textbox',{name:t.cardName}).fill('Half');
-   await ideasList.getByRole('textbox',{name:t.cardName}).press('Enter');
-   await ideasList.getByRole('textbox',{name:t.cardName}).press('Escape');
-   await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['Zero','Half','One','Two','Three']);
-   // Three dropped between Zero and Half; Two dropped into Doing.
-   const three=await middle(ideasList.locator('.card',{hasText:'Three'}));
-   const half=await middle(ideasList.locator('.card',{hasText:'Half'}));
-   await drag(page,three,{x:half.x,y:half.box.y+4});
-   await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['Zero','Three','Half','One','Two']);
-   const two=await middle(ideasList.locator('.card',{hasText:'Two'}));
-   const doing=await middle(board.locator('.list',{has:board.locator('.list-name:text-is("Doing")')}).locator('.cards'));
-   await drag(page,two,doing);
-   await expect.poll(()=>cardNames(board,'Doing')).toEqual(['Two']);
-   // After a reload every change is where it was put.
-   await expect.poll(async()=>(await activity(page.request,boardId)).map(entry=>entry.kind)).toEqual(['card.moved','card.moved',
-    'card.created','card.created','card.created','card.created','card.created','list.restored','list.archived','list.moved','list.renamed',
-    'list.created','list.created','list.created','list.created','board.created']);
-   await page.reload();
-   await expect(board.locator('.card',{hasText:'Two'})).toBeVisible();
-   expect(await listNames(board)).toEqual(['Done','Ideas','Doing','Later']);
-   expect(await cardNames(board,'Ideas')).toEqual(['Zero','Three','Half','One']);
-   expect(await cardNames(board,'Doing')).toEqual(['Two']);
-   await page.screenshot({path:test.info().outputPath(`plan-board-board-${language}.png`)});
-   // The board is wider than its page: Shift and the wheel move it toward its end, and dragging its background moves it
-   // the way the pointer goes. The point is the canvas's own top padding: empty of lists, and clear of the floating bar.
-   const canvas=await middle(board.locator('#canvas'));
-   const empty={x:canvas.x,y:canvas.box.y+5};
-   await page.mouse.move(empty.x,empty.y);
-   await page.keyboard.down('Shift');
-   await page.mouse.wheel(0,300);
-   await page.keyboard.up('Shift');
-   const forward=language==='ar'?-1:1;
-   await expect.poll(async()=>forward*await scrollLeft(board)).toBeGreaterThan(100);
-   // Back at its start, the background dragged toward the board's start shows more of its end.
-   await board.locator('#canvas').evaluate(canvas=>{ canvas.scrollLeft=0; });
-   await drag(page,empty,{x:empty.x-forward*150,y:empty.y});
-   await expect.poll(async()=>forward*await scrollLeft(board)).toBeGreaterThan(100);
-  } finally {
-   await query(`update public.people set language='en' where id='${reviewer}'`);
-   await context.close();
-  }
- });
-}
+test(`a Member makes a board, its lists and its Plan cards, drags them, and moves sideways through it`,async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const board=inside(page);
+ try {
+  await expect(board.locator('html')).toHaveAttribute('lang','en');
+  // Making a board.
+  await board.locator('#create-board-button').click();
+  await board.getByLabel(en.boardTitle).fill(`${en.planBoards} en`);
+  await board.locator('form button.btn-block').click();
+  await expect(board.getByRole('heading',{level:1,name:`${en.planBoards} en`})).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`${frame}/b/[0-9a-f-]{36}$`));
+  const boardId=page.url().split('/b/')[1];
+  // Lists: Enter adds and keeps the composer open for the next; Escape closes it.
+  await board.getByRole('button',{name:`+ ${en.addList}`}).click();
+  const listName=board.getByRole('textbox',{name:en.listName});
+  for(const name of ['Ideas','In progress','Done','Later']) { await listName.fill(name); await listName.press('Enter'); await expect(board.locator('.list-name',{hasText:name})).toBeVisible(); }
+  await expect(listName).toBeFocused();
+  await listName.press('Escape');
+  await expect(board.getByRole('button',{name:`+ ${en.addAnotherList}`})).toBeVisible();
+  expect(await listNames(board)).toEqual(['Ideas','In progress','Done','Later']);
+  // The first list is on the left.
+  const [first,second]=await Promise.all([0,1].map(index=>board.locator('.list').nth(index).boundingBox()));
+  expect(first!.x<second!.x).toBe(true);
+  // Renamed in place.
+  await board.getByRole('button',{name:fill(en.renameList,'In progress')}).click();
+  await board.getByRole('textbox',{name:en.listName}).fill('Doing');
+  await board.getByRole('textbox',{name:en.listName}).press('Enter');
+  await expect(board.getByRole('button',{name:fill(en.renameList,'Doing')})).toBeVisible();
+  // Dragged by its head to the board's start: Done goes before Ideas.
+  const done=await middle(board.locator('.list',{has:board.locator('.list-name:text-is("Done")')}).locator('.list-head'));
+  const ideas=await middle(board.locator('.list',{has:board.locator('.list-name:text-is("Ideas")')}).locator('.list-head'));
+  await drag(page,done,{x:ideas.box.x+10,y:ideas.y});
+  await expect.poll(()=>listNames(board)).toEqual(['Done','Ideas','Doing','Later']);
+  // Archived from its menu, and restored from Archived items.
+  await board.getByRole('button',{name:fill(en.listActions,'Later')}).click();
+  await board.getByRole('menuitem',{name:en.archiveList}).click();
+  await expect.poll(()=>listNames(board)).toEqual(['Done','Ideas','Doing']);
+  await board.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await board.getByRole('button',{name:en.archivedItems,exact:true}).click();
+  await board.getByRole('tab',{name:en.archivedLists}).click();
+  await board.getByRole('button',{name:fill(en.restoreList,'Later')}).click();
+  await expect(board.getByText(en.noArchivedLists)).toBeVisible();
+  await board.getByRole('button',{name:en.close,exact:true}).click();
+  await expect.poll(()=>listNames(board)).toEqual(['Done','Ideas','Doing','Later']);
+  // Plan cards at the end of Ideas, Enter adding each and keeping the composer open; then one at its top.
+  const ideasList=board.locator('.list',{has:board.locator('.list-name:text-is("Ideas")')});
+  await ideasList.getByRole('button',{name:`+ ${en.addCard}`}).click();
+  const cardName=ideasList.getByRole('textbox',{name:en.cardName});
+  for(const name of ['One','Two','Three']) { await cardName.fill(name); await cardName.press('Enter'); await expect(ideasList.locator('.card',{hasText:name})).toBeVisible(); }
+  await expect(cardName).toBeFocused();
+  await cardName.press('Escape');
+  await ideasList.getByRole('button',{name:fill(en.listActions,'Ideas')}).click();
+  await board.getByRole('menuitem',{name:en.menuAddCard}).click();
+  await ideasList.getByRole('textbox',{name:en.cardName}).fill('Zero');
+  await ideasList.getByRole('textbox',{name:en.cardName}).press('Enter');
+  // The top composer stays below the card just added.
+  await ideasList.getByRole('textbox',{name:en.cardName}).fill('Half');
+  await ideasList.getByRole('textbox',{name:en.cardName}).press('Enter');
+  await ideasList.getByRole('textbox',{name:en.cardName}).press('Escape');
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['Zero','Half','One','Two','Three']);
+  // Three dropped between Zero and Half; Two dropped into Doing.
+  const three=await middle(ideasList.locator('.card',{hasText:'Three'}));
+  const half=await middle(ideasList.locator('.card',{hasText:'Half'}));
+  await drag(page,three,{x:half.x,y:half.box.y+4});
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['Zero','Three','Half','One','Two']);
+  const two=await middle(ideasList.locator('.card',{hasText:'Two'}));
+  const doing=await middle(board.locator('.list',{has:board.locator('.list-name:text-is("Doing")')}).locator('.cards'));
+  await drag(page,two,doing);
+  await expect.poll(()=>cardNames(board,'Doing')).toEqual(['Two']);
+  // After a reload every change is where it was put.
+  await expect.poll(async()=>(await activity(page.request,boardId)).map(entry=>entry.kind)).toEqual(['card.moved','card.moved',
+   'card.created','card.created','card.created','card.created','card.created','list.restored','list.archived','list.moved','list.renamed',
+   'list.created','list.created','list.created','list.created','board.created']);
+  await page.reload();
+  await expect(board.locator('.card',{hasText:'Two'})).toBeVisible();
+  expect(await listNames(board)).toEqual(['Done','Ideas','Doing','Later']);
+  expect(await cardNames(board,'Ideas')).toEqual(['Zero','Three','Half','One']);
+  expect(await cardNames(board,'Doing')).toEqual(['Two']);
+  await page.screenshot({path:test.info().outputPath(`plan-board-board-en.png`)});
+  // The board is wider than its page: Shift and the wheel move it toward its end, and dragging its background moves it
+  // the way the pointer goes. The point is the canvas's own top padding: empty of lists, and clear of the floating bar.
+  const canvas=await middle(board.locator('#canvas'));
+  const empty={x:canvas.x,y:canvas.box.y+5};
+  await page.mouse.move(empty.x,empty.y);
+  await page.keyboard.down('Shift');
+  await page.mouse.wheel(0,300);
+  await page.keyboard.up('Shift');
+  const forward=1;
+  await expect.poll(async()=>forward*await scrollLeft(board)).toBeGreaterThan(100);
+  // Back at its start, the background dragged toward the board's start shows more of its end.
+  await board.locator('#canvas').evaluate(canvas=>{ canvas.scrollLeft=0; });
+  await drag(page,empty,{x:empty.x-forward*150,y:empty.y});
+  await expect.poll(async()=>forward*await scrollLeft(board)).toBeGreaterThan(100);
+ } finally {
+  await context.close();
+ }
+});
 
 // #1908: a card typed in a composer is on the list at once, and a card dropped beside it while its add waits may take it
 // as a neighbour. Its add refused, the dropped card stands among the saved cards in the order the person made.
 test('a card dropped beside a card whose add is then refused is saved among the saved cards, in the order the person made (#1908)',async({browser})=>{
- await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {
@@ -1178,7 +1102,6 @@ test('a card dropped beside a card whose add is then refused is saved among the 
 // made after it could land between two positions no longer next to each other. A refused move puts the card back where
 // its saved position places it, and a card that left the list anchors nothing.
 test('a card move refused puts the card back by its saved position, and a move made after it is saved among the saved cards in the order the person made (#1908)',async({browser})=>{
- await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {
@@ -1225,7 +1148,6 @@ test('a card move refused puts the card back by its saved position, and a move m
 // #1908, the same-list case: a neighbour whose own move was refused is put back, and a later move does not take its old
 // place as an anchor; it uses the saved card the neighbour now stands after.
 test('a card moved after one whose own move was refused is saved among the saved cards in the order the person made (#1908)',async({browser})=>{
- await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {
@@ -1257,7 +1179,6 @@ test('a card moved after one whose own move was refused is saved among the saved
 // #1908: an older move refused after a newer one of the same card must not put the card back over the newer placement, or
 // the page shows it in two lists until the board is read again.
 test('an older refused move does not put a card back over a newer move of it, and the page shows the card once (#1908)',async({browser})=>{
- await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {
@@ -1305,7 +1226,6 @@ test('an older refused move does not put a card back over a newer move of it, an
 type Held={page:Page,request:APIRequestContext,board:FrameLocator,boardId:string,ids:Record<string,string>,
  listNamed:(name:string)=>ReturnType<FrameLocator['locator']>,front:(name:string)=>ReturnType<FrameLocator['locator']>,refuse:()=>void,saved:(list:string)=>Promise<string[]>};
 async function pendingAfterA(browser:Browser,title:string,work:(held:Held)=>Promise<void>,{positions=false}={}) {
- await query(`update public.people set language='en' where id='${reviewer}'`);
  const context=await browser.newContext({viewport:{width:1280,height:900},permissions:['clipboard-read','clipboard-write']});
  const page=await context.newPage();
  try {
@@ -1448,7 +1368,6 @@ test('a card pasted at the end of a list after a card whose add is then refused 
 });
 
 test('a card move refused from the Move form puts the card back, and a card moved after it is saved among the saved cards (#2279)',async({browser})=>{
- await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {
@@ -1492,276 +1411,268 @@ test('a card move refused from the Move form puts the card back, and a card move
  } finally { await context.close(); }
 });
 
-for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`a Member opens a Plan card at its own address and sets its title, list, members, labels and dates, in ${language==='en'?'English':'Arabic'} (#1372)`,async({browser})=>{
-  await query(`update public.people set language='${language}' where id='${reviewer}'`);
-  const context=await browser.newContext({viewport:{width:1280,height:900},timezoneId:'Africa/Cairo'});
-  const page=await context.newPage();
-  await signIn(page,'reviewer@example.com',frame);
-  const request=page.request;
+test(`a Member opens a Plan card at its own address and sets its title, list, members, labels and dates (#1372)`,async({browser})=>{
+ const context=await browser.newContext({viewport:{width:1280,height:900},timezoneId:'Africa/Cairo'});
+ const page=await context.newPage();
+ await signIn(page,'reviewer@example.com',frame);
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:`Open card en`})).body.id;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
+  await call(request,'POST',`boards/${board}/lists`,{name:'Doing'});
+  const cards:Record<string,string>={};
+  for(const name of ['One','Two','Three']) cards[name]=(await call(request,'POST',`lists/${ideas}/cards`,{name})).body.id;
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page);
+  await expect(inner.locator('html')).toHaveAttribute('lang','en');
+  // A card front opens the card at its own address.
+  await inner.locator(`[data-card="${cards.Two}"]`).click();
+  const card=inner.getByRole('dialog',{name:'Two'});
+  await expect(card).toBeVisible();
+  await expect(page).toHaveURL(`${frame}/c/${cards.Two}`);
+  // The title, edited in place: Enter saves it, and the card front shows it.
+  await card.getByRole('textbox',{name:en.cardTitle}).fill('Two drafts');
+  await card.getByRole('textbox',{name:en.cardTitle}).press('Enter');
+  await expect(inner.locator(`[data-card="${cards.Two}"]`)).toHaveText('Two drafts');
+  // The arrow keys go to the next and the previous card of its list.
+  await page.keyboard.press('ArrowDown');
+  await expect(page).toHaveURL(`${frame}/c/${cards.Three}`);
+  await expect(inner.getByRole('dialog',{name:'Three'})).toBeVisible();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await expect(page).toHaveURL(`${frame}/c/${cards.One}`);
+  await page.keyboard.press('ArrowDown');
+  // Sideways, the arrow toward the end of the line is next.
+  const [next,previous]=['ArrowRight','ArrowLeft'];
+  await page.keyboard.press(next);
+  await expect(page).toHaveURL(`${frame}/c/${cards.Three}`);
+  await page.keyboard.press(previous);
+  await expect(page).toHaveURL(`${frame}/c/${cards.Two}`);
+  const open=inner.getByRole('dialog',{name:'Two drafts'});
+  await expect(open).toBeVisible();
+  // The arrows walk in place of the card's address: the browser's back closes the card, and forward opens it again.
+  await page.goBack();
+  await expect(open).toHaveCount(0);
+  await expect(page).toHaveURL(`${frame}/b/${board}`);
+  await page.goForward();
+  await expect(open).toBeVisible();
+  // While it is open the board behind is inert, and Tab and Shift+Tab go round the card's own controls.
+  await expect(inner.locator('#canvas')).toHaveJSProperty('inert',true);
+  await page.keyboard.press('Shift+Tab');
+  await expect(open.locator(':focus')).toHaveCount(1);
+  await page.keyboard.press('Tab');
+  await expect(open.getByRole('button',{name:fill(en.moveFromList,'Ideas')})).toBeFocused();
+  await open.focus();
+  // Space joins the card; the Members popover adds another and the face removes them.
+  await page.keyboard.press(' ');
+  await open.getByRole('button',{name:en.cardAdd,exact:true}).click();
+  await expect(open.getByRole('button',{name:en.leave})).toBeVisible();
+  await open.getByRole('dialog',{name:en.addToCard}).getByRole('button',{name:en.members,exact:true}).click();
+  await open.getByRole('searchbox',{name:en.searchMembers}).fill('مدير');
+  await open.getByRole('button',{name:'مدير'}).click();
+  await expect(open.getByRole('button',{name:fill(en.removeCardMember,'مدير')})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await open.getByRole('button',{name:fill(en.removeCardMember,'مدير')}).click();
+  await expect(open.getByRole('button',{name:fill(en.removeCardMember,'مدير')})).toHaveCount(0);
+  await expect(open.getByRole('button',{name:fill(en.removeCardMember,'مراجع')})).toBeVisible();
+  // Labels: the board's six unnamed ones, one picked; a new one made with a name and a colour, then changed.
+  await open.getByRole('button',{name:en.addLabels}).click();
+  const labels=open.getByRole('dialog',{name:en.labels});
+  await expect(labels.locator('.picks').getByRole('checkbox')).toHaveCount(6);
+  await labels.getByRole('checkbox',{name:en.hueGreen}).check();
+  await labels.getByRole('button',{name:en.createLabel}).click();
+  await open.getByRole('textbox',{name:en.labelTitle,exact:true}).fill('Video');
+  await open.getByRole('radio',{name:fill(en.shadeBold,en.hueSky)}).click();
+  await open.getByRole('button',{name:en.create,exact:true}).click();
+  await expect(labels.getByRole('checkbox',{name:'Video'})).toBeChecked();
+  await labels.getByRole('searchbox',{name:en.searchLabels}).fill('vid');
+  await expect(labels.locator('.picks').getByRole('checkbox')).toHaveCount(1);
+  await labels.getByRole('button',{name:fill(en.editLabel,'Video')}).click();
+  await open.getByRole('textbox',{name:en.labelTitle,exact:true}).fill('Videos');
+  await open.getByRole('radio',{name:fill(en.shadeSubtle,en.huePink)}).click();
+  await open.getByRole('button',{name:en.save}).click();
+  await expect(labels.getByRole('checkbox',{name:'Videos'})).toBeChecked();
+  // Colour-blind mode: every label carries its hue's pattern, and it stays the person's after a reload.
+  await labels.getByRole('checkbox',{name:en.colourBlind}).check();
+  await expect(inner.locator('#board')).toHaveClass(/colour-blind/);
+  await labels.getByRole('button',{name:en.close}).click();
+  const chips=open.locator('.chip.label');
+  await expect(chips).toHaveCount(2);
+  expect(await chips.first().evaluate(chip=>getComputedStyle(chip).backgroundImage)).toMatch(/gradient/);
+  // Dates: a start, a due date and time, a weekly repeat and a reminder a day before.
+  await open.getByRole('button',{name:en.cardAdd,exact:true}).click();
+  await open.getByRole('button',{name:en.dates,exact:true}).click();
+  const dates=open.getByRole('dialog',{name:en.dates});
+  await dates.getByRole('checkbox',{name:en.startDate,exact:true}).check();
+  await dates.getByLabel(en.startDateDay).fill('2027-01-04');
+  await dates.getByRole('checkbox',{name:en.dueDate,exact:true}).check();
+  await dates.getByLabel(en.dueDateDay).fill('2027-01-07');
+  await dates.getByLabel(en.dueDateTime).fill('10:30');
+  await dates.getByRole('combobox',{name:en.repeat}).selectOption({label:en.repeatWeekly});
+  await dates.getByRole('combobox',{name:en.setReminder}).selectOption({label:en.reminderDay});
+  await dates.getByRole('button',{name:en.save}).click();
+  await expect(open.getByText(en.repeatWeekly)).toBeVisible();
+  await expect(open.getByText(en.reminderDay)).toBeVisible();
+  await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[1]).toMatchObject({
+   start:'2027-01-03T22:00:00.000Z',due:'2027-01-07T08:30:00.000Z',repeat:'weekly',reminder:1440,members:[reviewer]});
+  // Marked done, the weekly card's due date moves on a week. Clicked once, as a person does: the mark does not stay, as
+  // the card is not left done (its next due date is not), so `check()` would click again until it saw it checked.
+  const marked=page.waitForResponse(answer=>answer.request().method()==='PATCH'&&answer.url().endsWith(`/cards/${cards.Two}`));
+  await open.getByRole('checkbox',{name:en.markDueComplete}).click();
+  await marked;
+  await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[1].due).toBe('2027-01-14T08:30:00.000Z');
+  // Moved by pressing its list's name: to Doing.
+  await open.getByRole('button',{name:fill(en.moveFromList,'Ideas')}).click();
+  await open.getByRole('combobox',{name:en.list}).selectOption({label:'Doing'});
+  await open.getByRole('dialog',{name:en.moveCard}).getByRole('button',{name:en.move,exact:true}).click();
+  await expect(open.getByRole('button',{name:fill(en.moveFromList,'Doing')})).toBeVisible();
+  await expect.poll(()=>cardNames(inner,'Doing')).toEqual(['Two drafts']);
+  await page.screenshot({path:test.info().outputPath(`plan-board-open-card-en.png`)});
+  // Escape closes it, back to the board's address; the browser's back opens it again.
+  await page.keyboard.press('Escape');
+  await expect(open).toHaveCount(0);
+  await expect(page).toHaveURL(`${frame}/b/${board}`);
+  await expect(inner.locator(`[data-card="${cards.Two}"]`)).toBeFocused();
+  await page.goBack();
+  await expect(inner.getByRole('dialog',{name:'Two drafts'})).toBeVisible();
+  // A shared link opens the card for anyone who may see its board: here the Company's Viewer, who changes nothing.
+  const viewer=await signedIn(browser,'viewer@example.com',`${frame}/c/${cards.Two}`);
   try {
-   const board=(await call(request,'POST','boards',{name:`Open card ${language}`})).body.id;
-   const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
-   await call(request,'POST',`boards/${board}/lists`,{name:'Doing'});
-   const cards:Record<string,string>={};
-   for(const name of ['One','Two','Three']) cards[name]=(await call(request,'POST',`lists/${ideas}/cards`,{name})).body.id;
-   await page.goto(`${frame}/b/${board}`);
-   const inner=inside(page);
-   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   // A card front opens the card at its own address.
-   await inner.locator(`[data-card="${cards.Two}"]`).click();
-   const card=inner.getByRole('dialog',{name:'Two'});
-   await expect(card).toBeVisible();
-   await expect(page).toHaveURL(`${frame}/c/${cards.Two}`);
-   // The title, edited in place: Enter saves it, and the card front shows it.
-   await card.getByRole('textbox',{name:t.cardTitle}).fill('Two drafts');
-   await card.getByRole('textbox',{name:t.cardTitle}).press('Enter');
-   await expect(inner.locator(`[data-card="${cards.Two}"]`)).toHaveText('Two drafts');
-   // The arrow keys go to the next and the previous card of its list.
-   await page.keyboard.press('ArrowDown');
-   await expect(page).toHaveURL(`${frame}/c/${cards.Three}`);
-   await expect(inner.getByRole('dialog',{name:'Three'})).toBeVisible();
-   await page.keyboard.press('ArrowUp');
-   await page.keyboard.press('ArrowUp');
-   await expect(page).toHaveURL(`${frame}/c/${cards.One}`);
-   await page.keyboard.press('ArrowDown');
-   // Sideways, the arrow toward the end of the line is next: right in English, left in Arabic.
-   const [next,previous]=language==='ar'?['ArrowLeft','ArrowRight']:['ArrowRight','ArrowLeft'];
-   await page.keyboard.press(next);
-   await expect(page).toHaveURL(`${frame}/c/${cards.Three}`);
-   await page.keyboard.press(previous);
-   await expect(page).toHaveURL(`${frame}/c/${cards.Two}`);
-   const open=inner.getByRole('dialog',{name:'Two drafts'});
-   await expect(open).toBeVisible();
-   // The arrows walk in place of the card's address: the browser's back closes the card, and forward opens it again.
-   await page.goBack();
-   await expect(open).toHaveCount(0);
-   await expect(page).toHaveURL(`${frame}/b/${board}`);
-   await page.goForward();
-   await expect(open).toBeVisible();
-   // While it is open the board behind is inert, and Tab and Shift+Tab go round the card's own controls.
-   await expect(inner.locator('#canvas')).toHaveJSProperty('inert',true);
-   await page.keyboard.press('Shift+Tab');
-   await expect(open.locator(':focus')).toHaveCount(1);
-   await page.keyboard.press('Tab');
-   await expect(open.getByRole('button',{name:fill(t.moveFromList,'Ideas')})).toBeFocused();
-   await open.focus();
-   // Space joins the card; the Members popover adds another and the face removes them.
-   await page.keyboard.press(' ');
-   await open.getByRole('button',{name:t.cardAdd,exact:true}).click();
-   await expect(open.getByRole('button',{name:t.leave})).toBeVisible();
-   await open.getByRole('dialog',{name:t.addToCard}).getByRole('button',{name:t.members,exact:true}).click();
-   await open.getByRole('searchbox',{name:t.searchMembers}).fill('مدير');
-   await open.getByRole('button',{name:'مدير'}).click();
-   await expect(open.getByRole('button',{name:fill(t.removeCardMember,'مدير')})).toBeVisible();
-   await page.keyboard.press('Escape');
-   await open.getByRole('button',{name:fill(t.removeCardMember,'مدير')}).click();
-   await expect(open.getByRole('button',{name:fill(t.removeCardMember,'مدير')})).toHaveCount(0);
-   await expect(open.getByRole('button',{name:fill(t.removeCardMember,'مراجع')})).toBeVisible();
-   // Labels: the board's six unnamed ones, one picked; a new one made with a name and a colour, then changed.
-   await open.getByRole('button',{name:t.addLabels}).click();
-   const labels=open.getByRole('dialog',{name:t.labels});
-   await expect(labels.locator('.picks').getByRole('checkbox')).toHaveCount(6);
-   await labels.getByRole('checkbox',{name:t.hueGreen}).check();
-   await labels.getByRole('button',{name:t.createLabel}).click();
-   await open.getByRole('textbox',{name:t.labelTitle,exact:true}).fill('Video');
-   await open.getByRole('radio',{name:fill(t.shadeBold,t.hueSky)}).click();
-   await open.getByRole('button',{name:t.create,exact:true}).click();
-   await expect(labels.getByRole('checkbox',{name:'Video'})).toBeChecked();
-   await labels.getByRole('searchbox',{name:t.searchLabels}).fill('vid');
-   await expect(labels.locator('.picks').getByRole('checkbox')).toHaveCount(1);
-   await labels.getByRole('button',{name:fill(t.editLabel,'Video')}).click();
-   await open.getByRole('textbox',{name:t.labelTitle,exact:true}).fill('Videos');
-   await open.getByRole('radio',{name:fill(t.shadeSubtle,t.huePink)}).click();
-   await open.getByRole('button',{name:t.save}).click();
-   await expect(labels.getByRole('checkbox',{name:'Videos'})).toBeChecked();
-   // Colour-blind mode: every label carries its hue's pattern, and it stays the person's after a reload.
-   await labels.getByRole('checkbox',{name:t.colourBlind}).check();
-   await expect(inner.locator('#board')).toHaveClass(/colour-blind/);
-   await labels.getByRole('button',{name:t.close}).click();
-   const chips=open.locator('.chip.label');
-   await expect(chips).toHaveCount(2);
-   expect(await chips.first().evaluate(chip=>getComputedStyle(chip).backgroundImage)).toMatch(/gradient/);
-   // Dates: a start, a due date and time, a weekly repeat and a reminder a day before.
-   await open.getByRole('button',{name:t.cardAdd,exact:true}).click();
-   await open.getByRole('button',{name:t.dates,exact:true}).click();
-   const dates=open.getByRole('dialog',{name:t.dates});
-   await dates.getByRole('checkbox',{name:t.startDate,exact:true}).check();
-   await dates.getByLabel(t.startDateDay).fill('2027-01-04');
-   await dates.getByRole('checkbox',{name:t.dueDate,exact:true}).check();
-   await dates.getByLabel(t.dueDateDay).fill('2027-01-07');
-   await dates.getByLabel(t.dueDateTime).fill('10:30');
-   await dates.getByRole('combobox',{name:t.repeat}).selectOption({label:t.repeatWeekly});
-   await dates.getByRole('combobox',{name:t.setReminder}).selectOption({label:t.reminderDay});
-   await dates.getByRole('button',{name:t.save}).click();
-   await expect(open.getByText(t.repeatWeekly)).toBeVisible();
-   await expect(open.getByText(t.reminderDay)).toBeVisible();
-   await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[1]).toMatchObject({
-    start:'2027-01-03T22:00:00.000Z',due:'2027-01-07T08:30:00.000Z',repeat:'weekly',reminder:1440,members:[reviewer]});
-   // Marked done, the weekly card's due date moves on a week. Clicked once, as a person does: the mark does not stay, as
-   // the card is not left done (its next due date is not), so `check()` would click again until it saw it checked.
-   const marked=page.waitForResponse(answer=>answer.request().method()==='PATCH'&&answer.url().endsWith(`/cards/${cards.Two}`));
-   await open.getByRole('checkbox',{name:t.markDueComplete}).click();
-   await marked;
-   await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[1].due).toBe('2027-01-14T08:30:00.000Z');
-   // Moved by pressing its list's name: to Doing.
-   await open.getByRole('button',{name:fill(t.moveFromList,'Ideas')}).click();
-   await open.getByRole('combobox',{name:t.list}).selectOption({label:'Doing'});
-   await open.getByRole('dialog',{name:t.moveCard}).getByRole('button',{name:t.move,exact:true}).click();
-   await expect(open.getByRole('button',{name:fill(t.moveFromList,'Doing')})).toBeVisible();
-   await expect.poll(()=>cardNames(inner,'Doing')).toEqual(['Two drafts']);
-   await page.screenshot({path:test.info().outputPath(`plan-board-open-card-${language}.png`)});
-   // Escape closes it, back to the board's address; the browser's back opens it again.
-   await page.keyboard.press('Escape');
-   await expect(open).toHaveCount(0);
-   await expect(page).toHaveURL(`${frame}/b/${board}`);
-   await expect(inner.locator(`[data-card="${cards.Two}"]`)).toBeFocused();
-   await page.goBack();
-   await expect(inner.getByRole('dialog',{name:'Two drafts'})).toBeVisible();
-   // A shared link opens the card for anyone who may see its board: here the Company's Viewer, who changes nothing.
-   const viewer=await signedIn(browser,'viewer@example.com',`${frame}/c/${cards.Two}`);
-   try {
-    const seen=inside(viewer.page).getByRole('dialog',{name:'Two drafts'});
-    await expect(seen).toBeVisible();
-    await expect(seen.locator('.chip.label')).toHaveCount(2);
-    await expect(seen.getByRole('button',{name:t.cardAdd,exact:true})).toHaveCount(0);
-    await expect(seen.getByRole('button',{name:t.join})).toHaveCount(0);
-    await expect(seen.getByRole('textbox')).toHaveCount(0);
-   } finally { await viewer.context.close(); }
-   // After a reload, everything is where it was put, and colour-blind mode stays on.
-   await page.reload();
-   const again=inside(page).getByRole('dialog',{name:'Two drafts'});
-   await expect(again.locator('.chip.label')).toHaveCount(2);
-   await expect(inside(page).locator('#board')).toHaveClass(/colour-blind/);
-   // A title changed and left by pressing Close is saved, and the press closes the card.
-   await again.getByRole('textbox',{name:t.cardTitle}).fill('Two final');
-   const renamed=inside(page).getByRole('dialog',{name:'Two final'});
-   await renamed.getByRole('button',{name:t.closeCard}).click();
-   await expect(renamed).toHaveCount(0);
-   await expect(inside(page).locator(`#canvas [data-card="${cards.Two}"] .card-title-text`)).toHaveText('Two final');
-   await expect(inside(page).locator('#canvas')).toHaveJSProperty('inert',false);
-   // The title redraws before its save lands, so the log is read until it holds the rename: the same list, not a looser one.
-   await expect.poll(async()=>(await activity(request,board)).map(entry=>entry.kind).slice(0,17),{message:'the card\'s changes are in the board\'s activity, newest first'}).toEqual(['card.renamed','card.moved','card.repeated','card.reminder_changed','card.repeat_changed','card.due_changed','card.start_changed',
-    'label.changed','card.label_added','label.created','card.label_added','card.member_removed','card.member_added','card.member_added','card.renamed',
-    'card.created','card.created']);
-  } finally {
-   await query(`update public.people set language='en' where id='${reviewer}'`);
-   await query(`delete from plan_board.person_settings where person_id='${reviewer}'`);
-   await context.close();
-  }
- });
-}
+   const seen=inside(viewer.page).getByRole('dialog',{name:'Two drafts'});
+   await expect(seen).toBeVisible();
+   await expect(seen.locator('.chip.label')).toHaveCount(2);
+   await expect(seen.getByRole('button',{name:en.cardAdd,exact:true})).toHaveCount(0);
+   await expect(seen.getByRole('button',{name:en.join})).toHaveCount(0);
+   await expect(seen.getByRole('textbox')).toHaveCount(0);
+  } finally { await viewer.context.close(); }
+  // After a reload, everything is where it was put, and colour-blind mode stays on.
+  await page.reload();
+  const again=inside(page).getByRole('dialog',{name:'Two drafts'});
+  await expect(again.locator('.chip.label')).toHaveCount(2);
+  await expect(inside(page).locator('#board')).toHaveClass(/colour-blind/);
+  // A title changed and left by pressing Close is saved, and the press closes the card.
+  await again.getByRole('textbox',{name:en.cardTitle}).fill('Two final');
+  const renamed=inside(page).getByRole('dialog',{name:'Two final'});
+  await renamed.getByRole('button',{name:en.closeCard}).click();
+  await expect(renamed).toHaveCount(0);
+  await expect(inside(page).locator(`#canvas [data-card="${cards.Two}"] .card-title-text`)).toHaveText('Two final');
+  await expect(inside(page).locator('#canvas')).toHaveJSProperty('inert',false);
+  // The title redraws before its save lands, so the log is read until it holds the rename: the same list, not a looser one.
+  await expect.poll(async()=>(await activity(request,board)).map(entry=>entry.kind).slice(0,17),{message:'the card\'s changes are in the board\'s activity, newest first'}).toEqual(['card.renamed','card.moved','card.repeated','card.reminder_changed','card.repeat_changed','card.due_changed','card.start_changed',
+   'label.changed','card.label_added','label.created','card.label_added','card.member_removed','card.member_added','card.member_added','card.renamed',
+   'card.created','card.created']);
+ } finally {
+  await query(`delete from plan_board.person_settings where person_id='${reviewer}'`);
+  await context.close();
+ }
+});
 
-for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`a Member writes a Plan card's description with slash commands, a mention, an emoji and images, kept as Markdown, in ${language==='en'?'English':'Arabic'} (#1373)`,async({browser})=>{
-  await query(`update public.people set language='${language}' where id='${reviewer}'`);
-  const {context,page}=await signedIn(browser,'reviewer@example.com');
-  const request=page.request;
-  const manager='20000000-0000-0000-0000-000000000002';
+test(`a Member writes a Plan card's description with slash commands, a mention, an emoji and images, kept as Markdown (#1373)`,async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ const manager='20000000-0000-0000-0000-000000000002';
+ try {
+  const board=(await call(request,'POST','boards',{name:`Described en`})).body.id;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
+  const brief=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Brief'})).body.id;
+  const plain=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Plain'})).body.id;
+  await page.goto(`${frame}/c/${brief}`);
+  const inner=inside(page);
+  await expect(inner.locator('html')).toHaveAttribute('lang','en');
+  const open=inner.getByRole('dialog',{name:'Brief'});
+  // No description yet, and no badge on the card front.
+  await expect(inner.locator(`#canvas [data-card="${brief}"] .badge-description`)).toHaveCount(0);
+  await open.getByRole('button',{name:en.addDescription}).click();
+  const text=open.getByRole('textbox',{name:en.description});
+  await expect(text).toBeFocused();
+  const options=open.getByRole('listbox');
+  // `/` lists the commands: a heading, then a bulleted list.
+  await page.keyboard.type('/');
+  await expect(options.getByRole('option')).toHaveCount(12);
+  await page.screenshot({path:test.info().outputPath(`plan-board-description-commands-en.png`)});
+  await options.getByRole('option',{name:en.commandHeading1}).click();
+  await page.keyboard.type('Plan');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('/');
+  await options.getByRole('option',{name:en.commandBulleted}).click();
+  await page.keyboard.type('First');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  // `@` lists the board's people; `:` and two letters the emoji.
+  await page.keyboard.type('Ask @مد');
+  await options.getByRole('option',{name:'مدير'}).click();
+  await page.keyboard.type(':ta');
+  await options.getByRole('option',{name:':tada:'}).click();
+  await expect(options).toBeHidden();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  // An image chosen from the toolbar, then one pasted: each is saved as the card's file and written where it was put.
+  const chooser=page.waitForEvent('filechooser');
+  await open.getByRole('button',{name:en.commandImage}).click();
+  await (await chooser).setFiles({name:'cover.png',mimeType:'image/png',buffer:pixel});
+  await expect(text).toHaveValue(/!\[cover\.png\]\(files\/[0-9a-f-]{36}\)$/);
+  await page.keyboard.press('Enter');
+  await text.evaluate((area,bytes)=>{
+   const file=new File([new Uint8Array(bytes)],'pasted.png',{type:'image/png'});
+   const clipboard=new DataTransfer();
+   clipboard.items.add(file);
+   area.dispatchEvent(new ClipboardEvent('paste',{clipboardData:clipboard,bubbles:true,cancelable:true}));
+  },[...pixel]);
+  await expect(text).toHaveValue(/!\[pasted\.png\]\(files\/[0-9a-f-]{36}\)$/);
+  // Ctrl+Enter saves it as the Markdown written.
+  await page.keyboard.press('Control+Enter');
+  await expect(text).toHaveCount(0);
+  const saved=async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].description as string;
+  await expect.poll(saved).toMatch(new RegExp(`^# Plan\\n- First\\n\\nAsk \\[@مدير\\]\\(mention:${manager}\\) 🎉\\n\\n!\\[cover\\.png\\]\\(files/[0-9a-f-]{36}\\)\\n!\\[pasted\\.png\\]\\(files/[0-9a-f-]{36}\\)$`));
+  const description=await saved();
+  // It reads as what was written: a heading, a list, a mention, the emoji and both images, shown from the card's files.
+  const shown=open.locator('.markdown');
+  await expect(shown.getByRole('heading',{name:'Plan'})).toHaveAttribute('aria-level','4');
+  await expect(shown.getByRole('listitem')).toHaveText('First');
+  await expect(shown.locator('.mention')).toHaveText('@مدير');
+  await expect(shown).toContainText('🎉');
+  for(const name of ['cover.png','pasted.png']) await expect.poll(()=>shown.getByRole('img',{name}).evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBe(1);
+  // The card front shows the description's badge; a card with none shows none.
+  await expect(inner.locator(`#canvas [data-card="${brief}"] .badge-description`)).toHaveAttribute('aria-label',en.hasDescription);
+  await expect(inner.locator(`#canvas [data-card="${plain}"] .badge-description`)).toHaveCount(0);
+  await expect(inner.locator(`#canvas [data-card="${brief}"]`)).toHaveText('Brief');
+  await page.screenshot({path:test.info().outputPath(`plan-board-description-en.png`)});
+  // Escape leaves the description as it was, and the card stays open.
+  await open.getByRole('button',{name:en.edit,exact:true}).click();
+  await expect(text).toHaveValue(description);
+  await page.keyboard.type(' dropped');
+  await page.keyboard.press('Escape');
+  await expect(text).toHaveCount(0);
+  await expect(open).toBeVisible();
+  expect(await saved()).toBe(description);
+  // What is being written is kept when the card closes, and is there when it opens again.
+  await open.getByRole('button',{name:en.edit,exact:true}).click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('\nMore to come');
+  await open.getByRole('button',{name:en.closeCard}).click();
+  await inner.locator(`#canvas [data-card="${brief}"]`).click();
+  await expect(open.getByText(en.draftKept)).toBeVisible();
+  await expect(text).toHaveValue(`${description}\nMore to come`);
+  await open.getByRole('button',{name:en.save}).click();
+  await expect.poll(saved).toBe(`${description}\nMore to come`);
+  // Each save is one entry of the board's activity, with the description before and after.
+  const entries=(await activity(request,board)).filter(entry=>entry.kind==='card.described');
+  expect(entries.map(entry=>[entry.before,entry.after])).toEqual([[{description},{description:`${description}\nMore to come`}],[{description:''},{description}]]);
+  // After a reload it reads the same, and the Company's Viewer reads it with nothing to change.
+  await page.reload();
+  await expect(inside(page).getByRole('dialog',{name:'Brief'}).locator('.markdown').getByRole('heading',{name:'Plan'})).toBeVisible();
+  const viewer=await signedIn(browser,'viewer@example.com',`${frame}/c/${brief}`);
   try {
-   const board=(await call(request,'POST','boards',{name:`Described ${language}`})).body.id;
-   const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
-   const brief=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Brief'})).body.id;
-   const plain=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Plain'})).body.id;
-   await page.goto(`${frame}/c/${brief}`);
-   const inner=inside(page);
-   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   const open=inner.getByRole('dialog',{name:'Brief'});
-   // No description yet, and no badge on the card front.
-   await expect(inner.locator(`#canvas [data-card="${brief}"] .badge-description`)).toHaveCount(0);
-   await open.getByRole('button',{name:t.addDescription}).click();
-   const text=open.getByRole('textbox',{name:t.description});
-   await expect(text).toBeFocused();
-   const options=open.getByRole('listbox');
-   // `/` lists the commands: a heading, then a bulleted list.
-   await page.keyboard.type('/');
-   await expect(options.getByRole('option')).toHaveCount(12);
-   await page.screenshot({path:test.info().outputPath(`plan-board-description-commands-${language}.png`)});
-   await options.getByRole('option',{name:t.commandHeading1}).click();
-   await page.keyboard.type('Plan');
-   await page.keyboard.press('Enter');
-   await page.keyboard.type('/');
-   await options.getByRole('option',{name:t.commandBulleted}).click();
-   await page.keyboard.type('First');
-   await page.keyboard.press('Enter');
-   await page.keyboard.press('Enter');
-   // `@` lists the board's people; `:` and two letters the emoji.
-   await page.keyboard.type('Ask @مد');
-   await options.getByRole('option',{name:'مدير'}).click();
-   await page.keyboard.type(':ta');
-   await options.getByRole('option',{name:':tada:'}).click();
-   await expect(options).toBeHidden();
-   await page.keyboard.press('Enter');
-   await page.keyboard.press('Enter');
-   // An image chosen from the toolbar, then one pasted: each is saved as the card's file and written where it was put.
-   const chooser=page.waitForEvent('filechooser');
-   await open.getByRole('button',{name:t.commandImage}).click();
-   await (await chooser).setFiles({name:'cover.png',mimeType:'image/png',buffer:pixel});
-   await expect(text).toHaveValue(/!\[cover\.png\]\(files\/[0-9a-f-]{36}\)$/);
-   await page.keyboard.press('Enter');
-   await text.evaluate((area,bytes)=>{
-    const file=new File([new Uint8Array(bytes)],'pasted.png',{type:'image/png'});
-    const clipboard=new DataTransfer();
-    clipboard.items.add(file);
-    area.dispatchEvent(new ClipboardEvent('paste',{clipboardData:clipboard,bubbles:true,cancelable:true}));
-   },[...pixel]);
-   await expect(text).toHaveValue(/!\[pasted\.png\]\(files\/[0-9a-f-]{36}\)$/);
-   // Ctrl+Enter saves it as the Markdown written.
-   await page.keyboard.press('Control+Enter');
-   await expect(text).toHaveCount(0);
-   const saved=async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].description as string;
-   await expect.poll(saved).toMatch(new RegExp(`^# Plan\\n- First\\n\\nAsk \\[@مدير\\]\\(mention:${manager}\\) 🎉\\n\\n!\\[cover\\.png\\]\\(files/[0-9a-f-]{36}\\)\\n!\\[pasted\\.png\\]\\(files/[0-9a-f-]{36}\\)$`));
-   const description=await saved();
-   // It reads as what was written: a heading, a list, a mention, the emoji and both images, shown from the card's files.
-   const shown=open.locator('.markdown');
-   await expect(shown.getByRole('heading',{name:'Plan'})).toHaveAttribute('aria-level','4');
-   await expect(shown.getByRole('listitem')).toHaveText('First');
-   await expect(shown.locator('.mention')).toHaveText('@مدير');
-   await expect(shown).toContainText('🎉');
-   for(const name of ['cover.png','pasted.png']) await expect.poll(()=>shown.getByRole('img',{name}).evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBe(1);
-   // The card front shows the description's badge; a card with none shows none.
-   await expect(inner.locator(`#canvas [data-card="${brief}"] .badge-description`)).toHaveAttribute('aria-label',t.hasDescription);
-   await expect(inner.locator(`#canvas [data-card="${plain}"] .badge-description`)).toHaveCount(0);
-   await expect(inner.locator(`#canvas [data-card="${brief}"]`)).toHaveText('Brief');
-   await page.screenshot({path:test.info().outputPath(`plan-board-description-${language}.png`)});
-   // Escape leaves the description as it was, and the card stays open.
-   await open.getByRole('button',{name:t.edit,exact:true}).click();
-   await expect(text).toHaveValue(description);
-   await page.keyboard.type(' dropped');
-   await page.keyboard.press('Escape');
-   await expect(text).toHaveCount(0);
-   await expect(open).toBeVisible();
-   expect(await saved()).toBe(description);
-   // What is being written is kept when the card closes, and is there when it opens again.
-   await open.getByRole('button',{name:t.edit,exact:true}).click();
-   await page.keyboard.press('Control+End');
-   await page.keyboard.type('\nMore to come');
-   await open.getByRole('button',{name:t.closeCard}).click();
-   await inner.locator(`#canvas [data-card="${brief}"]`).click();
-   await expect(open.getByText(t.draftKept)).toBeVisible();
-   await expect(text).toHaveValue(`${description}\nMore to come`);
-   await open.getByRole('button',{name:t.save}).click();
-   await expect.poll(saved).toBe(`${description}\nMore to come`);
-   // Each save is one entry of the board's activity, with the description before and after.
-   const entries=(await activity(request,board)).filter(entry=>entry.kind==='card.described');
-   expect(entries.map(entry=>[entry.before,entry.after])).toEqual([[{description},{description:`${description}\nMore to come`}],[{description:''},{description}]]);
-   // After a reload it reads the same, and the Company's Viewer reads it with nothing to change.
-   await page.reload();
-   await expect(inside(page).getByRole('dialog',{name:'Brief'}).locator('.markdown').getByRole('heading',{name:'Plan'})).toBeVisible();
-   const viewer=await signedIn(browser,'viewer@example.com',`${frame}/c/${brief}`);
-   try {
-    const seen=inside(viewer.page).getByRole('dialog',{name:'Brief'});
-    await expect(seen.locator('.markdown .mention')).toHaveText('@مدير');
-    await expect(seen.getByRole('button',{name:t.edit,exact:true})).toHaveCount(0);
-    await seen.locator('.markdown p').first().click();
-    await expect(seen.getByRole('textbox')).toHaveCount(0);
-   } finally { await viewer.context.close(); }
-  } finally {
-   await query(`update public.people set language='en' where id='${reviewer}'`);
-   await context.close();
-  }
- });
-}
+   const seen=inside(viewer.page).getByRole('dialog',{name:'Brief'});
+   await expect(seen.locator('.markdown .mention')).toHaveText('@مدير');
+   await expect(seen.getByRole('button',{name:en.edit,exact:true})).toHaveCount(0);
+   await seen.locator('.markdown p').first().click();
+   await expect(seen.getByRole('textbox')).toHaveCount(0);
+  } finally { await viewer.context.close(); }
+ } finally {
+  await context.close();
+ }
+});
 
 test('an image still on its way when a Plan card closes lands in the description kept for it, and the card waits for it before saving; a save that fails keeps the draft, the later of two; a mention of someone not on the board reads as the Markdown it is (#1373)',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
@@ -1973,7 +1884,6 @@ test('through the gate, a private board\'s Plan cards take as members only peopl
 });
 
 test('moves made while an earlier write is still on its way are each saved where they were dropped',async({browser})=>{
- await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:2200,height:800});
  try {
   const board=(await call(page.request,'POST','boards',{name:'Queued moves'})).body.id;
@@ -2006,7 +1916,6 @@ test('moves made while an earlier write is still on its way are each saved where
 });
 
 test('a label made on an open card while a member change is still on its way stays on the card, and taking it off then is saved (#1372)',async({browser})=>{
- await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1280,height:900});
  try {
   const board=(await call(page.request,'POST','boards',{name:'Queued label'})).body.id;
@@ -2048,7 +1957,6 @@ test('a label made on an open card while a member change is still on its way sta
 });
 
 test('a label taken off an open card before the board has saved it is taken off by the id the board gives it (#1372)',async({browser})=>{
- await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1280,height:900});
  try {
   const board=(await call(page.request,'POST','boards',{name:'Unsaved label'})).body.id;
@@ -2076,7 +1984,6 @@ test('a label taken off an open card before the board has saved it is taken off 
 });
 
 test('a Dates or Move form being filled in on an open card is kept when an earlier change is refused and the board read again (#1372)',async({browser})=>{
- await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1280,height:900});
  try {
   const board=(await call(page.request,'POST','boards',{name:'Kept forms'})).body.id;
@@ -2125,7 +2032,6 @@ test('a Dates or Move form being filled in on an open card is kept when an earli
 });
 
 test('the Dates form open on a repeating card shows the dates a mark of done saved meanwhile moved it to (#1372)',async({browser})=>{
- await query(`update public.people set language='en' where id='${reviewer}'`);
  const context=await browser.newContext({viewport:{width:1280,height:900},timezoneId:'Africa/Cairo'});
  const page=await context.newPage();
  await signIn(page,'reviewer@example.com',frame);
@@ -2160,7 +2066,6 @@ test('the Dates form open on a repeating card shows the dates a mark of done sav
 });
 
 test('a Dates form saved for an occurrence a mark of done has moved the card on from changes nothing, and the card keeps the next occurrence (#1881)',async({browser})=>{
- await query(`update public.people set language='en' where id='${reviewer}'`);
  const context=await browser.newContext({viewport:{width:1280,height:900},timezoneId:'Africa/Cairo'});
  const page=await context.newPage();
  await signIn(page,'reviewer@example.com',frame);
@@ -2196,7 +2101,6 @@ test('a Dates form saved for an occurrence a mark of done has moved the card on 
 });
 
 test('a list restored while an earlier move is still on its way goes back where the board will have it',async({browser})=>{
- await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:2200,height:800});
  try {
   const board=(await call(page.request,'POST','boards',{name:'Queued restore'})).body.id;
@@ -2236,34 +2140,36 @@ test('a list restored while an earlier move is still on its way goes back where 
 });
 
 test('a press that closes a list menu or ends a rename still does what was pressed, and authored names keep their own direction',async({browser})=>{
- await query(`update public.people set language='ar' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  try {
   const board=(await call(page.request,'POST','boards',{name:'Presses'})).body.id;
   for(const name of ['Ideas','Doing','Later']) await call(page.request,'POST',`boards/${board}/lists`,{name});
   const ideas=(await call(page.request,'GET',`boards/${board}`)).body.lists[0].id;
   await call(page.request,'POST',`lists/${ideas}/cards`,{name:'Launch (Q3)!'});
+  await call(page.request,'POST',`lists/${ideas}/cards`,{name:'إطلاق الحملة (Q3)!'});
   await page.goto(`${frame}/b/${board}`);
   const inner=inside(page);
-  // An English name on the Arabic page reads left to right.
-  await expect(inner.locator('.card',{hasText:'Launch (Q3)!'})).toHaveAttribute('dir','auto');
-  expect(await inner.locator('.card',{hasText:'Launch (Q3)!'}).evaluate(card=>getComputedStyle(card).direction)).toBe('ltr');
+  // Each name reads in its own words' direction on the English page: an English one left to right, an Arabic one right
+  // to left.
+  for(const [name,direction] of [['Launch (Q3)!','ltr'],['إطلاق الحملة (Q3)!','rtl']]) {
+   await expect(inner.locator('.card',{hasText:name})).toHaveAttribute('dir','auto');
+   expect(await inner.locator('.card',{hasText:name}).evaluate(card=>getComputedStyle(card).direction)).toBe(direction);
+  }
   // With Ideas's menu open, one press on Later's "Add a card" closes the menu and opens the composer.
-  await inner.getByRole('button',{name:fill(ar.listActions,'Ideas')}).click();
+  await inner.getByRole('button',{name:fill(en.listActions,'Ideas')}).click();
   await expect(inner.getByRole('menu')).toBeVisible();
   await inner.locator('[data-list] .add-card').nth(2).click();
   await expect(inner.getByRole('menu')).toHaveCount(0);
-  await expect(inner.getByRole('textbox',{name:ar.cardName})).toBeFocused();
-  await inner.getByRole('textbox',{name:ar.cardName}).press('Escape');
+  await expect(inner.getByRole('textbox',{name:en.cardName})).toBeFocused();
+  await inner.getByRole('textbox',{name:en.cardName}).press('Escape');
   // Renaming Ideas, one press on Later's "Add a card" saves the name and opens the composer.
-  await inner.getByRole('button',{name:fill(ar.renameList,'Ideas')}).click();
-  await inner.getByRole('textbox',{name:ar.listName}).fill('Ideas later');
+  await inner.getByRole('button',{name:fill(en.renameList,'Ideas')}).click();
+  await inner.getByRole('textbox',{name:en.listName}).fill('Ideas later');
   await inner.locator('[data-list] .add-card').nth(2).click();
-  await expect(inner.getByRole('textbox',{name:ar.cardName})).toBeFocused();
+  await expect(inner.getByRole('textbox',{name:en.cardName})).toBeFocused();
   await expect(inner.locator('.list-name',{hasText:'Ideas later'})).toBeVisible();
   await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists[0].name).toBe('Ideas later');
  } finally {
-  await query(`update public.people set language='en' where id='${reviewer}'`);
   await context.close();
  }
 });
@@ -2294,7 +2200,6 @@ test('the board menu opened over the Visibility button takes every press inside 
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1280,height:720});
  const board=inside(page);
  try {
-  await query(`update public.people set language='en' where id='${reviewer}'`);
   const made=(await call(page.request,'POST','boards',{name:'Plan boards en'})).body.id as string;
   const list=(await call(page.request,'POST',`boards/${made}/lists`,{name:'Ideas'})).body.id as string;
   const card=(await call(page.request,'POST',`lists/${list}/cards`,{name:'Old'})).body.id as string;
@@ -2346,7 +2251,6 @@ test('the board menu opened over the Visibility button takes every press inside 
   await expect(board.locator('#board-menu')).toBeVisible();
   expect(await under('#board-menu')).toBe(true);
  } finally {
-  await query(`update public.people set language='en' where id='${reviewer}'`);
   await context.close();
  }
 });

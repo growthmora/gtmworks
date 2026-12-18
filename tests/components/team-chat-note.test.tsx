@@ -2,7 +2,6 @@ import { expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import TeamChat from '@/app/c/[slug]/team/[agent]/team-chat';
-import { LanguageProvider } from '@/lib/i18n-client';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -16,11 +15,11 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 vi.stubGlobal('fetch', () => new Promise<Response>(() => {}));
 
 const record: ConversationRecord = { conversation: { id: 'cv-1', agent_id: null, agent_name: 'Mona', face: 'c-2' }, messages: [], usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false };
-const chat = (language: 'en' | 'ar', name: string, writer: boolean) => render(<LanguageProvider language={language}><TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name }} personName="Laila" record={record} writer={writer} writing={false} more={false} nextOffset={0}/></LanguageProvider>);
+const chat = (name: string, writer: boolean) => render(<><TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name }} personName="Laila" record={record} writer={writer} writing={false} more={false} nextOffset={0}/></>);
 
-for (const language of ['en', 'ar'] as const) for (const writer of [true, false]) {
- test(`${language}, ${writer ? 'a Member who may write' : 'a Viewer'}: no line under the thread sends them to a private chat`, async () => {
-  await chat(language, 'Mona', writer);
+for (const writer of [true, false]) {
+ test(`${writer ? 'a Member who may write' : 'a Viewer'}: no line under the thread sends them to a private chat`, async () => {
+  await chat('Mona', writer);
   // The chat is drawn (its Agent named), so an absence below is the note's, not an empty page's.
   await expect.poll(() => document.body.textContent).toContain('Mona');
   expect(document.querySelector('.note[data-outcome=team-chat]')).toBeNull();

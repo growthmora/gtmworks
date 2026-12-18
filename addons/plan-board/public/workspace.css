@@ -1,7 +1,7 @@
 /* The boards home's and the workspace's own states (#2458), as the reference's d.css draws them: Home's feed with its Up
    next cards and recent boards, Most popular templates' category row, the gallery's category chips, the workspace's
    Export and its list, Create Workspace's popover and Create new board's photos. Values are tokens.css's; logical
-   properties keep it mirrored in Arabic. */
+   properties throughout. */
 .d-link { color: var(--pb-page-link); text-decoration: underline; }
 .hm-sec-h .grow { flex: 1; }
 .hm-tpl-row { display: flex; align-items: center; gap: var(--pb-space-xs); flex-wrap: wrap; color: var(--pb-page-text); margin-bottom: var(--pb-space-lg); }

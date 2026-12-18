@@ -1,6 +1,6 @@
 /* The keyboard shortcuts dialog (#1391, #2362), drawn as design-reference-plan-board draws Trello's: a blanket over the
    page, a 674 px dialog with the title, the "Shortcuts enabled" switch and a close button at its head, and one row per
-   shortcut with its keys and what it does. Logical properties keep it mirrored in Arabic; the keys stay left to right.
+   shortcut with its keys and what it does. Logical properties throughout; the keys stay left to right.
    The board finder (B) and the flag that offers to undo a person's own act (#1391) are drawn here too. */
 .shortcut-blanket { position: fixed; inset: 0; z-index: 29; background: var(--pb-blanket); }
 .shortcut-blanket[hidden] { display: none; }
@@ -32,7 +32,6 @@
 
 /* The board finder (B) and the flag that offers to undo a person's own act (#1391). */
 .board-finder { position: fixed; z-index: 8; inset-block-start: 15vh; inset-inline-start: 50%; translate: -50% 0; width: min(420px, calc(100vw - 2 * var(--pb-space-lg))); padding: var(--pb-space-sm); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-lg); background: var(--pb-surface); box-shadow: var(--pb-shadow); }
-[dir="rtl"] .board-finder { translate: 50% 0; }
 .board-finder[hidden], .undo-flag[hidden] { display: none; }
 .board-finder ul { list-style: none; margin: var(--pb-space-sm) 0 0; padding: 0; max-height: 50vh; overflow-y: auto; }
 .board-finder li a { display: block; padding: 4px var(--pb-space-sm); border-radius: var(--pb-radius-md); text-decoration: none; overflow-wrap: anywhere; }

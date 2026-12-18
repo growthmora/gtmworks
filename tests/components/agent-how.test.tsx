@@ -1,7 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import type { ComponentProps } from 'react';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { AgentAbout, AgentInstructions, AgentInstructionsReadOnly, AgentSaveBar } from '@/app/settings-agent-form';
 import { ToastHost } from '@/app/toast';
 import '@/app/globals.css';
@@ -19,20 +18,20 @@ afterEach(() => { vi.restoreAllMocks(); });
 
 let count = 0;
 const agent = () => `ag-${++count}`;
-const page = (agent: string, instructions = 'Runs the team.') => render(<LanguageProvider language="en">
+const page = (agent: string, instructions = 'Runs the team.') => render(<>
  <ToastHost />
  <div>
   <AgentAbout agent={agent} name="Lead" description="Runs the team."/>
   <AgentInstructions agent={agent} name="Lead" instructions={instructions} sectionChars={100} limit={20000}/>
   <AgentSaveBar company="10000000-0000-0000-0000-000000000001" agent={agent} name="Lead"/>
  </div>
-</LanguageProvider>);
+</>);
 
 test('the counter follows the typing, counts the rules section, and the field takes no more than the Engine loads', async () => {
  const id = agent();
- const screen = await render(<LanguageProvider language="en">
+ const screen = await render(<>
   <AgentInstructions agent={id} name="Lead" instructions="abc" sectionChars={4} limit={10}/>
- </LanguageProvider>);
+ </>);
  const field = screen.getByRole('textbox', { name: 'Standing instructions for Lead' });
  await expect.element(field).toHaveValue('abc');
  await expect.element(screen.getByText('7 / 10')).toBeVisible();
@@ -46,12 +45,12 @@ test('the counter follows the typing, counts the rules section, and the field ta
 test('the save bar sends About and the instructions together when both changed', async () => {
  const id = agent();
  const fetchSpy = vi.spyOn(window, 'fetch').mockResolvedValue(new Response(JSON.stringify({ saved: { about: 'Plans the ads.', instructions: 'Tone: short.' } }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
- const screen = await render(<LanguageProvider language="en">
+ const screen = await render(<>
   <ToastHost />
   <AgentAbout agent={id} name="Lead" description="Runs the team."/>
   <AgentInstructions agent={id} name="Lead" instructions="Runs the team." sectionChars={0} limit={20000}/>
   <AgentSaveBar company="10000000-0000-0000-0000-000000000001" agent={id} name="Lead"/>
- </LanguageProvider>);
+ </>);
  await screen.getByRole('textbox', { name: 'What Lead does' }).fill('Plans the ads.');
  await screen.getByRole('textbox', { name: 'Standing instructions for Lead' }).fill('Tone: short.');
  await screen.getByRole('button', { name: 'Save', exact: true }).click();
@@ -61,16 +60,16 @@ test('the save bar sends About and the instructions together when both changed',
 });
 
 test('every other Role reads the text with its line breaks kept, or the empty line', async () => {
- const screen = await render(<LanguageProvider language="en">
+ const screen = await render(<>
   <AgentInstructionsReadOnly instructions={'Tone: short.\nNever promise a date.'} empty="No standing instructions."/>
- </LanguageProvider>);
+ </>);
  await expect.element(screen.getByText(/Tone: short\./)).toBeVisible();
  await expect.element(screen.getByText(/Never promise a date\./)).toBeVisible();
  expect(document.body.textContent).toContain('Tone: short.\nNever promise a date.');
  expect(document.querySelector('textarea')).toBeNull();
- const empty = await render(<LanguageProvider language="en">
+ const empty = await render(<>
   <AgentInstructionsReadOnly instructions="" empty="No standing instructions."/>
- </LanguageProvider>);
+ </>);
  await expect.element(empty.getByText('No standing instructions.')).toBeVisible();
 });
 

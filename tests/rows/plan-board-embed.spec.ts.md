@@ -8,6 +8,6 @@ also guarded by, framing.spec.ts (another origin frames the embed and reads the 
 decision: new (#1789)
 
 ## Cases
-| `plan-board-embed.spec.ts` "Share offers the card's embed code with a Copy button, in English (#1789)" | stays | The clipboard, the Share popover and the code's text are the browser's, and the card is the real database's through the gate. |
-| `plan-board-embed.spec.ts` "Share offers the card's embed code with a Copy button, in Arabic (#1789)" | stays | As above, right to left in the person's own words. |
+| `plan-board-embed.spec.ts` "Share offers the card's embed code with a Copy button (#1789)" | stays | The clipboard, the Share popover and the code's text are the browser's, and the card is the real database's through the gate. Since #3700 one English, dark test (ADR 0070). |
+| `plan-board-embed.spec.ts` "Share offers the card's embed code with a Copy button, in Arabic (#1789)" | removed | #3700: one interface language, English, and one theme, dark (ADR 0070); `plan-board-embed.spec.ts` "Share offers the card's embed code with a Copy button (#1789)" keeps the proof. |
 | `plan-board-embed.spec.ts` "the embed shows the card to someone who reads its board, and nothing of it to anyone else (#1789)" | stays | Who reads a board is the real database's roles through the gate, and a frame of another page is the browser's. |

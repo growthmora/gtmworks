@@ -3,8 +3,7 @@ import { render } from 'vitest-browser-react';
 import type { ComponentProps } from 'react';
 import { OverlayChrome } from '@/app/settings-overlay-chrome';
 import { BackupSection } from '@/app/settings-backup';
-import { LanguageProvider } from '@/lib/i18n-client';
-import { i18n, type Language } from '@/lib/i18n.mjs';
+import { i18n } from '@/lib/i18n.mjs';
 import { pickSection } from '@/lib/settings-overlay.mjs';
 import '@/app/globals.css';
 import '@/app/tokens.css';
@@ -23,18 +22,18 @@ afterEach(() => { writeText.mockReset(); });
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'> & { replace?: boolean }) => <a {...Object.fromEntries(Object.entries(props).filter(([name]) => name !== 'replace'))}/> }));
 
-const backup = (language: Language = 'en') => render(<LanguageProvider language={language}>
-  <BackupSection t={i18n(language).t}/>
-</LanguageProvider>);
+const backup = () => render(<>
+  <BackupSection t={i18n().t}/>
+</>);
 
 // The overlay as the server draws it for this Role and whether they are the install owner (#917).
 const overlay = (role: string, installOwner = false) => {
   const section = pickSection('backup', role, installOwner);
-  return render(<LanguageProvider language="en">
-    <OverlayChrome t={i18n('en').t} slug="rs-learning" companyName="RS Learning" role={role} installOwner={installOwner} readOnly={role !== 'owner'} section={section}>
-      {section === 'backup' ? <BackupSection t={i18n('en').t}/> : <p>{section}</p>}
+  return render(<>
+    <OverlayChrome t={i18n().t} slug="rs-learning" companyName="RS Learning" role={role} installOwner={installOwner} readOnly={role !== 'owner'} section={section}>
+      {section === 'backup' ? <BackupSection t={i18n().t}/> : <p>{section}</p>}
     </OverlayChrome>
-  </LanguageProvider>);
+  </>);
 };
 
 test('the install owner sees Backup in Settings, whatever their Role; no one else does, and the server opens another section for them', async () => {
@@ -93,13 +92,4 @@ test('every command copies on one press, and copy is the only action in the sect
   const last = screen.getByRole('button', { name: 'Copy the command sh scripts/install.sh restore <archive>' });
   await last.click();
   expect(writeText).toHaveBeenLastCalledWith('sh scripts/install.sh restore <archive>');
-});
-
-test('the section speaks Egyptian Arabic as the reference does', async () => {
-  const screen = await backup('ar');
-  await expect.element(screen.getByRole('heading', { name: 'النسخة فيها إيه' })).toBeVisible();
-  for (const text of ['فيها', 'مش فيها', 'قاعدة البيانات', 'مفاتيح التنصيبة', 'محرّك كل شركة']) {
-    await expect.element(screen.getByText(text, { exact: true })).toBeVisible();
-  }
-  expect(screen.getByRole('button').elements().filter(button => !button.classList.contains('info__btn'))).toHaveLength(4);
 });

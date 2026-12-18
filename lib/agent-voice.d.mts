@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { VoiceList } from './engine/speech.mjs';
 export const voiceSpeeds:readonly number[];
-export function voiceSample(language:string,name:unknown):string;
+export function voiceSample(name:unknown):string;
 export type AgentVoice={state:'found',own:boolean,speed:number,provider:string,voice:string|null,voiceName:string|null,list:VoiceList|null}
  |{state:'refused'|'unreachable'|'failed',own:boolean,speed:number,provider:string,voice:null,voiceName:null,list:null};
 export type VoiceValues={speed:number,voice:string|null};

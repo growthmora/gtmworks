@@ -17,7 +17,6 @@
 .gw .steer-in.is-pending .bubble--user { opacity: .72; }
 .gw .steer-in.is-pending .steer-in__tag > span { animation: gw-breathe 1.4s ease-in-out infinite; }
 /* The bend points to the end side, whichever way the page reads. */
-[dir="rtl"] .gw :is(.composer__steer, .steer-in__tag) .gw-icon, .gw[dir="rtl"] :is(.composer__steer, .steer-in__tag) .gw-icon { transform: scaleX(-1); }
 /* A phone's 44px press band, as the drawn size stays. */
 @media (max-width: 767px) {
   .gw .composer__steer { position: relative; }

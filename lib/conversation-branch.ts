@@ -7,9 +7,8 @@ import { idOf, pageMessages, textOf } from './conversation-messages';
 import { listedSessions } from './conversation-list';
 import { isAsked } from './conversations';
 import { conversationTitle } from './conversation-title.mjs';
-import { getI18n } from './i18n-server';
+import { i18n } from './i18n.mjs';
 import conversationEn from './messages/conversation.en.json';
-import conversationAr from './messages/conversation.ar.json';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 // The server's own client, the only one branch_conversation_row answers: the session it keeps is the Engine's answer here.
@@ -80,11 +79,10 @@ export async function branchConversation(db:Database,service:Service,{company,pe
  const at=messages.findLastIndex((message:SessionMessage)=>message.role==='assistant'&&idOf(message)===reply);
  const count=messages.slice(0,at+1).filter(carried).length;
  if(at<0||!count) return refused('conversationNotFound',404);
- // Named after the original as the lists name it, in its person's language; with no name free, the Engine names it.
- const {language}=await getI18n();
- const listed=(await listedSessions(db,company,found.agent_id,[found.hermes_session_id]).catch(()=>null))?.get(found.hermes_session_id);
+ // Named after the original as the lists name it; with no name free, the Engine names it.
+  const listed=(await listedSessions(db,company,found.agent_id,[found.hermes_session_id]).catch(()=>null))?.get(found.hermes_session_id);
  const title=(listed?.title||(listed?.preview&&referenceWords(listed.preview))||conversationTitle({agent:found.agent_name})).slice(0,titleMost-24);
- const name=await freeName(engine,(language==='ar'?conversationAr:conversationEn).conversationBranchName.replace('{0}',title)).catch(()=>null);
+ const name=await freeName(engine,(conversationEn).conversationBranchName.replace('{0}',title)).catch(()=>null);
  const opened=await engine.turns.open({conversation:found.id,session});
  if(opened.state==='missing') return refused('conversationAgentMissing',409);
  if(opened.state!=='open') return refused('conversationHermesFailed',502);

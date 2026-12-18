@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { getI18n } from '@/lib/i18n-server';
+import { i18n } from '@/lib/i18n.mjs';
 import { sections } from '@/lib/navigation';
 import { companyReader } from '@/lib/company-reader';
 import Page from '@/app/page-frame';
@@ -10,7 +10,7 @@ import Page from '@/app/page-frame';
 // frame with `data-settings-frame` (#3035); Next still needs this file to build that address, which answers "not found"
 // without it (#3121, measured). Signed out, it draws nothing; the slot sends the person to sign in.
 export default async function SettingsFrame({params}:{params:Promise<{slug:string}>}) {
- const {t}=await getI18n(); const {slug}=await params;
+ const {t}=i18n(); const {slug}=await params;
  const reader=await companyReader(slug);
  if(!reader) return null;
  if(!reader.company) notFound();

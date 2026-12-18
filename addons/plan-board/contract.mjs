@@ -16,8 +16,6 @@ export const gateHeaders=Object.freeze({
  // The Company's name, base64url of its UTF-8, so a workspace it names reads as the person knows it (#2360).
  companyName:'x-gtmworks-company-name',
  role:'x-gtmworks-role',
- language:'x-gtmworks-language',
- theme:'x-gtmworks-theme',
  // The path the Add-on is served under, so its links and its socket stay behind the gate.
  prefix:'x-forwarded-prefix',
  // When the Plan board was last turned on for the Company, as the gate read it when it let the request through
@@ -161,7 +159,6 @@ export const boardSettings=Object.freeze({
 export const boardFeatures=Object.freeze(/** @type {const} */(['customFields','voting','cardAging','calendarSync','map','listLimits']));
 /** The kinds a Custom Field is of (#1386). */
 export const fieldKinds=Object.freeze(/** @type {const} */(['text','number','date','checkbox','dropdown']));
-const themes=new Set(['light','dark','device']);
 /** An id as Postgres writes a uuid. */
 export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
@@ -489,24 +486,23 @@ export function cameWithKey(headers,key) {
  * receives email at, or '' while its owner set none (#1396). `agent` and `mention` name an Agent acting for the person in
  * a mention's Run (#1384), or `agent` and `act` the main Agent in an AI act's Run (#1385): the Agent with exactly one of
  * them, or none of the three, and never for a Guest or a visitor, who ask no Agent.
- * @returns {{person:string,company:string,companyName:string,role:typeof roles[number]|typeof visitor|typeof agentRole,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,makesCompanies:boolean,map:ReturnType<typeof mapLayersOf>,importHosts:string[],origin:string,docs:string,receiving:string,agent:string|null,mention:string|null,act:string|null,session:string|null}|null}
+ * @returns {{person:string,company:string,companyName:string,role:typeof roles[number]|typeof visitor|typeof agentRole,prefix:string,onSince:string|null,photos:boolean,makesCompanies:boolean,map:ReturnType<typeof mapLayersOf>,importHosts:string[],origin:string,docs:string,receiving:string,agent:string|null,mention:string|null,act:string|null,session:string|null}|null}
  */
 export function cameThroughGate(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
  if(!cameWithKey(headers,key)) return null;
  const person=read(gateHeaders.person), company=read(gateHeaders.company), role=read(gateHeaders.role);
- const language=read(gateHeaders.language), theme=read(gateHeaders.theme), prefix=read(gateHeaders.prefix), onSince=read(gateHeaders.onSince);
+ const prefix=read(gateHeaders.prefix), onSince=read(gateHeaders.onSince);
  if(!uuid.test(company)) return null;
  if(onSince&&!isInstant(onSince)) return null;
  const agent=read(gateHeaders.agent), mention=read(gateHeaders.mention), act=read(gateHeaders.act);
  // A member Agent (#3421) is its own person, with no mention and no act.
  if(role===agentRole) { if(!uuid.test(agent)||person.toLowerCase()!==agent.toLowerCase()||mention||act) return null; }
  else if(role===visitor?person!=='':!uuid.test(person)||!roles.includes(/** @type {any} */(role))) return null;
- if(language!=='en'&&language!=='ar') return null;
- if(!themes.has(theme)||!prefixPattern.test(prefix)) return null;
+ if(!prefixPattern.test(prefix)) return null;
  if((agent||mention||act)&&role!==agentRole) { if(!uuid.test(agent)||(mention?!uuid.test(mention)||act:!uuid.test(act))||role===guest||role===visitor) return null; }
  const receiving=read(gateHeaders.receiving).toLowerCase();
- return {person:role===agentRole?person.toLowerCase():person,company,companyName:companyNameOf(read(gateHeaders.companyName)),role:/** @type {typeof roles[number]|typeof visitor|typeof agentRole} */(role),language,theme,prefix,onSince:onSince||null,
+ return {person:role===agentRole?person.toLowerCase():person,company,companyName:companyNameOf(read(gateHeaders.companyName)),role:/** @type {typeof roles[number]|typeof visitor|typeof agentRole} */(role),prefix,onSince:onSince||null,
   photos:read(gateHeaders.photos)==='on',makesCompanies:read(gateHeaders.makesCompanies)==='on',map:mapLayersOf(read(gateHeaders.map)),importHosts:hostsOf(read(gateHeaders.importHosts)),origin:originOf(read(gateHeaders.origin)),docs:addressOf(read(gateHeaders.docs)),
   receiving:mailDomain.test(receiving)?receiving:'',agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null,act:act?act.toLowerCase():null,
   session:role===agentRole&&/^[A-Za-z0-9_.:-]{1,200}$/.test(read(gateHeaders.session))?read(gateHeaders.session):null};

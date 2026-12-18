@@ -7,10 +7,14 @@ adds its own file, so two pull requests never write the same file to add their e
 {
  "issue": 1141,
  "date": "2026-12-01",
- "en": { "title": "A video your agent made opens from its Library", "body": "One sentence on what changed." },
- "ar": { "title": "الفيديو اللي عمله وكيلك بيتفتح من مكتبته", "body": "جملة واحدة عن اللي اتغيّر." }
+ "en": { "title": "A video your agent made opens from its Library", "body": "One sentence on what changed." }
 }
 ```
+
+An entry is in English only: the interface has one language (ADR 0070). Entries from before ADR 0070 also carry an `ar`
+half, which nothing reads now. `3700.json`, the change that made the interface English only, carries one too, once: an
+installed server from before it reads a newer build's entries and keeps only those with both halves, so that entry is
+how it learns the update makes it English only. It shows no later entry until it has updated.
 
 The date is the merge date, by the Cairo day (`Africa/Cairo`). What's new compares it with the day an Owner joined in that
 same zone: an Owner who joins late in the UTC evening is already on the next Cairo day, so an entry dated that day did not

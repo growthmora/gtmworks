@@ -15,7 +15,7 @@ export const tokensFile='addons/plan-board/public/tokens.css';
 export const labelsFile='addons/plan-board/label-colours.mjs';
 const root=join(dirname(fileURLToPath(import.meta.url)),'..');
 const design=readDesign(root);
-const { colour, fontFamily, fontSize, fontWeight, lineHeight, radius, shadow, shadowDark, space }=designValues(design);
+const { colour, fontFamily, fontSize, fontWeight, lineHeight, radius, shadow, space }=designValues(design);
 /** The hues and shades a label takes, in the picker's order. */
 const labelHues=['green','yellow','orange','red','purple','blue','sky','lime','pink','black'];
 const shades=['subtle','plain','bold'];
@@ -49,11 +49,9 @@ export function planBoardTokens() {
   ['colour-teal',colour('pb-acc-sky-3')],['colour-rose',colour('pb-acc-pink-2')],['colour-indigo',colour('pb-acc-blue-3')],['colour-slate',colour('pb-acc-black-2')],
   // An Agent's face (#1384), in its own colour as gtmworks draws it (#2351 changes the board's look, not the Agents').
   ...['indigo','violet','sky','teal','jade','rose','dusk','slate'].map(hue=>/** @type {[string,string]} */([`agent-${hue}`,colour(`agent-${hue}`)])),
-  ['shadow',shadow('gw-shadow-popover')],['shadow-dark',shadowDark('gw-shadow-popover')],
-  ['shadow-card',shadow('gw-shadow-card')],['shadow-card-dark',shadowDark('gw-shadow-card')],
-  ['shadow-modal',shadow('gw-shadow-modal')],['shadow-modal-dark',shadowDark('gw-shadow-modal')],
-  ['shadow-overlay',shadow('pb-shadow-overlay')],['shadow-overlay-dark',shadowDark('pb-shadow-overlay')],
-  ['shadow-raised',shadow('pb-shadow-raised')],['shadow-raised-dark',shadowDark('pb-shadow-raised')],
+  // The shadows, dark as every value is (ADR 0070).
+  ['shadow',shadow('gw-shadow-popover')],['shadow-card',shadow('gw-shadow-card')],['shadow-modal',shadow('gw-shadow-modal')],
+  ['shadow-overlay',shadow('pb-shadow-overlay')],['shadow-raised',shadow('pb-shadow-raised')],
   // The Plan board's Trello look (#2351): the semantic values, sizes, radii, type and shadows of the board's screens.
   ['board-bg',colour('pb-board-bg')],['topbar-bg',colour('pb-topbar-bg')],['topbar-fg',colour('pb-topbar-fg')],
   ['topbar-hover',colour('pb-topbar-hover')],['topbar-pressed',colour('pb-topbar-pressed')],

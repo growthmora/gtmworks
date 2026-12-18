@@ -138,7 +138,7 @@ test('the database\'s refusal is the answer, and nothing is written', async () =
   for(const refusal of ['businessLineNotAllowed','businessLineEmpty','businessLineTooLong','businessLineInvalid','businessLineSecret']) {
    const db=session([],()=>({data:null,error:{message:refusal}}));
    assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'RS Learning',description:'Platform.'}),{outcome:refusal});
-   for(const language of ['en','ar']) assert.notEqual(i18n(language).t(refusal),refusal,`${language} ${refusal}`);
+   assert.notEqual(i18n().t(refusal),refusal,refusal);
   }
   assert.deepEqual(await makeBusinessLine(session(),{company:rs,name:7,description:'x'}),{outcome:'businessLineEmpty'});
   assert.equal(skillOf(fake,'business-lines'),businessLinesSkill([]));
@@ -217,7 +217,7 @@ test('an edit changing nothing writes and logs nothing; a name another line has 
   fake.settings.skills.get(space).delete('line-courses');
   assert.equal((await editBusinessLine(db,{company:rs,slug:'courses',opened:{name:'Courses',description:'Offline and live.'},name:'Courses',description:'Workshops.'})).outcome,'businessLineEdited');
   assert.equal(skillOf(fake,'line-courses'),lineSkill({slug:'courses',name:'Courses',description:'Workshops.'}));
-  for(const language of ['en','ar']) for(const key of ['businessLineEdited','businessLineUnchanged','businessLineGone']) assert.notEqual(i18n(language).t(key),key,`${language} ${key}`);
+  for(const key of ['businessLineEdited','businessLineUnchanged','businessLineGone']) assert.notEqual(i18n().t(key),key,key);
  } finally { await fake.close(); }
 });
 
@@ -248,7 +248,7 @@ test('an edit over a line changed since it was opened is refused with the line a
   for(const bad of [undefined,'RS Courses',{name:'RS Courses'},{name:1,description:'Live rounds.'}])
    assert.deepEqual(await editBusinessLine(db,{company:rs,slug:'rs-learning',opened:bad,name:'Other',description:'x'}),{outcome:'businessLineFailed'},String(bad));
   assert.equal(skillOf(fake,'business-lines'),now);
-  for(const language of ['en','ar']) assert.notEqual(i18n(language).t('businessLineChanged'),'businessLineChanged',language);
+  assert.notEqual(i18n().t('businessLineChanged'),'businessLineChanged');
  } finally { await fake.close(); }
 });
 
@@ -473,10 +473,10 @@ test('a Skill the Engine refuses for its size says which is too long, and nothin
   assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'rs-learning'}),{outcome:'businessLineTooLongTogether'});
   assert.equal(skillOf(fake,'business-lines'),all);
   assert.deepEqual(db.logged,[]);
-  // Both sentences are in both languages, and neither is the plain failure's.
-  for(const language of ['en','ar']) for(const key of ['businessLineTooLongTogether','businessLineDetailsTooLong']) {
-   assert.notEqual(i18n(language).t(key),key,`${language} ${key}`);
-   assert.notEqual(i18n(language).t(key),i18n(language).t('businessLineFailed'),`${language} ${key}`);
+  // Both sentences have words, and neither is the plain failure's.
+  for(const key of ['businessLineTooLongTogether','businessLineDetailsTooLong']) {
+   assert.notEqual(i18n().t(key),key,key);
+   assert.notEqual(i18n().t(key),i18n().t('businessLineFailed'),key);
   }
  } finally { await fake.close(); }
 });
@@ -520,7 +520,7 @@ test('a line an open Card carries is refused with how many, and nothing is writt
   assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'rs-learning'}),{outcome:'businessLineInUse',open:2});
   assert.equal(skillOf(fake,'business-lines'),all); assert.equal(skillOf(fake,'line-rs-learning'),own);
   assert.deepEqual(db.logged,[]);
-  for(const language of ['en','ar']) for(const base of ['businessLineInUse','linesRemoveOpen']) for(const count of [1,2]) assert.ok(i18n(language).t(...counted(base,count)),`${language} ${base} ${count}`);
+  for(const base of ['businessLineInUse','linesRemoveOpen']) for(const count of [1,2]) assert.ok(i18n().t(...counted(base,count)),`${base} ${count}`);
  } finally { await fake.close(); }
 });
 
@@ -544,7 +544,7 @@ test('with no open Card the line and its own Skill leave the shared space, the r
   fake.settings.kanban.tasks.filter(one=>one.tenant==='courses').forEach(one=>{ one.status='archived'; });
   assert.deepEqual(await removeBusinessLine(db,{company:rs,slug:'courses'}),{outcome:'businessLineRemoved',slug:'courses',archived:1});
   assert.deepEqual(await readBusinessLines(db,rs),{state:'found',lines:[]});
-  for(const language of ['en','ar']) for(const key of ['businessLineRemoved','logActBusinessLineRemoved']) assert.notEqual(i18n(language).t(key),key,`${language} ${key}`);
+  for(const key of ['businessLineRemoved','logActBusinessLineRemoved']) assert.notEqual(i18n().t(key),key,key);
  } finally { await fake.close(); }
 });
 
@@ -621,7 +621,7 @@ test('a refresh the Engine cannot record leaves the line\'s change standing and 
   fake.settings.promptRefreshFail=false; fake.settings.bundledPlugin=false;
   assert.deepEqual(await makeBusinessLine(db,{company:rs,name:'Courses',description:'Offline and live.'}),{outcome:'businessLineMadeOpenKept',slug:'courses'});
   assert.deepEqual(fake.settings.promptRefreshes,[]);
-  for(const language of ['en','ar']) for(const key of ['businessLineMadeOpenKept','businessLineNumberedOpenKept','businessLineEditedOpenKept','businessLineRemovedOpenKept']) assert.notEqual(i18n(language).t(key),key,`${language} ${key}`);
+  for(const key of ['businessLineMadeOpenKept','businessLineNumberedOpenKept','businessLineEditedOpenKept','businessLineRemovedOpenKept']) assert.notEqual(i18n().t(key),key,key);
  } finally { await fake.close(); }
 });
 

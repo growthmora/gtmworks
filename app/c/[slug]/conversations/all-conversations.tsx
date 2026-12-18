@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useHydrated } from '@/lib/hydrated';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
-import { counted, localeFor } from '@/lib/i18n.mjs';
+import { counted, locale } from '@/lib/i18n.mjs';
 import { recentDay } from '@/lib/sidebar.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
@@ -57,7 +57,7 @@ async function readThrough(read:ListPageReader,company:string,asking:Asked,reach
  return joined;
 }
 export default function AllConversations({slug,company,person,tab,first,conversationListPage}:{slug:string,company:string,person:string,tab:ConversationTab,first:ConversationPage|null,conversationListPage:ListPageReader}) {
- const {t,language}=useI18n();
+ const {t}=useI18n();
  const [page,setPage]=useState<ShownPage|null>(first);
  // The toolbar's counts, from the same read as the rows: every later page carries the counts of its own read (#1636).
  const counts=page?.counts??null;
@@ -184,9 +184,9 @@ export default function AllConversations({slug,company,person,tab,first,conversa
   load({...asked,show:to});
  };
  const count=useNumber();
- const tokens=(value:number)=>t(...counted('conversationsTokens',value,new Intl.NumberFormat(localeFor(language),{notation:'compact',maximumFractionDigits:1}).format(value)));
+ const tokens=(value:number)=>t(...counted('conversationsTokens',value,new Intl.NumberFormat(locale,{notation:'compact',maximumFractionDigits:1}).format(value)));
  const now=new Date();
- const time=(value:string)=>new Date(value).toLocaleString(localeFor(language),recentDay(value,now)==='earlier'?{day:'numeric',month:'short'}:{hour:'numeric',minute:'2-digit'});
+ const time=(value:string)=>new Date(value).toLocaleString(locale,recentDay(value,now)==='earlier'?{day:'numeric',month:'short'}:{hour:'numeric',minute:'2-digit'});
  // A count that could not be read is left out, never shown as a zero.
  const segment=(key:ConversationTab,icon:'chat'|'archive'|'history',label:string,n:number|null)=>{ const on=key===asked.show;
   return <button type="button" aria-pressed={on} aria-label={n==null?label:`${label} ${count(n)}`} title={on?undefined:label} onClick={()=>open(key)}><ShellIcon name={icon}/>{on&&<span>{label}</span>}{n!=null&&<span className="num chip__n" aria-hidden="true">{count(n)}</span>}</button>; };

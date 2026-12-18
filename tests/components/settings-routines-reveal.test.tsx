@@ -1,7 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { RoutinesSection } from '@/app/settings-routines';
 import type { AgentRoutines } from '@/lib/agent-routines.mjs';
 import type { Routine } from '@/lib/engine.mjs';
@@ -19,8 +18,8 @@ vi.mock('@/app/toast', () => ({ toast: vi.fn() }));
 const routine = (id: string, name: string): Routine => ({ id, name, prompt: name, schedule: { kind: 'cron', expr: '0 9 * * 1', minutes: null, display: '0 9 * * 1' }, timezone: null, on: true,
  state: 'scheduled', nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null, toTeamChat: false, model: null, skills: [] });
 const group = (agent: string, name: string, routines: Routine[]): AgentRoutines => ({ agent, name, connection: `c-${agent}`, main: agent === 'a1', state: 'found', routines });
-const draw = (agents: AgentRoutines[], agent: string, job: string, before?: React.ReactNode) => render(<LanguageProvider language="en">{before}
- <RoutinesSection company="co" state="found" agents={agents} canManage={false} now={new Date().toISOString()} agent={agent} routine={job}/></LanguageProvider>);
+const draw = (agents: AgentRoutines[], agent: string, job: string, before?: React.ReactNode) => render(<>{before}
+ <RoutinesSection company="co" state="found" agents={agents} canManage={false} now={new Date().toISOString()} agent={agent} routine={job}/></>);
 const rowOf = (agent: string, job: string) => document.querySelector<HTMLElement>(`section[aria-labelledby="rt-h-${agent}"] .rt-row[data-rt="${job}"]`)!;
 
 test('the same job id in two Agents\' profiles marks only the named Agent\'s row', async () => {

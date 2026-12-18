@@ -5,8 +5,7 @@ import { settled } from './settled';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { pushService, watchingShown } from './plan-board-push';
 import { messages as appMessages } from '../lib/i18n.mjs';
-const gtmworksEn = appMessages.en;
-const gtmworksAr = appMessages.ar;
+const gtmworksEn = appMessages;
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
 /** The views switcher opened with a finger: Trello's Views button opens its popover, and a row is pressed. */
@@ -19,7 +18,7 @@ async function showView(inner:FrameLocator,t:Record<string,string>,view:string) 
 // Plan board at a phone's size, used with a finger. A swipe scrolls; a finger held still on a list, a Plan card, a
 // checklist's item or a calendar's card picks it up and carries it, the board scrolling near its side, so a card reaches a
 // list off the screen. The Plan board installs on the home screen as its own web app, which opens on the person's boards,
-// and its notifications reach the phone by the browser's push once the person allows them. In English and in Arabic.
+// and its notifications reach the phone by the browser's push once the person allows them. In English.
 const people={ owner:'20000000-0000-0000-0000-000000000001', manager:'20000000-0000-0000-0000-000000000002' };
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const zone='Africa/Cairo';
@@ -127,271 +126,261 @@ async function fitsThePhone(inner:FrameLocator) {
  await expect.poll(()=>inner.locator('html').evaluate(html=>html.scrollWidth-html.clientWidth)).toBeLessThanOrEqual(0);
 }
 
-for(const language of ['en','ar'] as const) {
- const t=language==='ar'?catalogues.ar:catalogues.en;
- const gtmworks=language==='ar'?gtmworksAr:gtmworksEn;
- test(`on a phone a Member installs the Plan board, uses every screen with a finger, drags cards, lists, items and dates, and gets its notifications, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
-  // Every screen and every drag of the board in one journey: about a minute on a quiet machine.
-  test.setTimeout(150_000);
-  await query(`update public.people set language='${language}' where id='${people.manager}'`);
-  await query('delete from plan_board.push_subscriptions');
-  const context:BrowserContext=await browser.newContext(phone);
-  const page=await context.newPage();
-  try {
-   await signIn(page,'manager@example.com',frame);
-   await context.grantPermissions(['notifications'],{origin:new URL(page.url()).origin});
-   await context.addInitScript(pushService);
-   const request=page.request;
-   // A board with three lists, each wider than half the phone, and a card due today.
-   const name=`Phone ${language}`;
-   const board=(await call(request,'POST','boards',{name})).body.id as string;
-   const listIds:string[]=[];
-   for(const list of ['Ideas','Doing','Done']) listIds.push((await call(request,'POST',`boards/${board}/lists`,{name:list})).body.id);
-   const [ideas,doing]=listIds;
-   const card=async(list:string,cardName:string,more={})=>(await call(request,'POST',`lists/${list}/cards`,{name:cardName,...more})).body.id as string;
-   const one=await card(ideas,'One');
-   await card(ideas,'Two');
-   await card(doing,'Three');
-   const today=dayIn(0);
-   const reel=await card(doing,'Reel',{due:`${today}T10:00:00.000Z`});
-   const steps=(await call(request,'POST',`cards/${one}/checklists`,{name:'Steps'})).body.made.id as string;
-   for(const item of ['Draft','Edit','Post']) expect((await call(request,'POST',`checklists/${steps}/items`,{name:item})).status).toBe(201);
-   const spare=(await call(request,'POST',`cards/${one}/checklists`,{name:'Later'})).body.made.id as string;
-   expect((await call(request,'POST',`checklists/${spare}/items`,{name:'Boost'})).status).toBe(201);
-   const read=async()=>(await call(request,'GET',`boards/${board}`)).body as {lists:Array<{name:string,cards:Array<{name:string}>}>};
-   const order=async()=>(await read()).lists.map(list=>[list.name,list.cards.map(one=>one.name)]);
+const t=catalogues.en;
+const gtmworks=gtmworksEn;
+test(`on a phone a Member installs the Plan board, uses every screen with a finger, drags cards, lists, items and dates, and gets its notifications`,async({browser})=>{
+ // Every screen and every drag of the board in one journey: about a minute on a quiet machine.
+ test.setTimeout(150_000);
+ await query('delete from plan_board.push_subscriptions');
+ const context:BrowserContext=await browser.newContext(phone);
+ const page=await context.newPage();
+ try {
+  await signIn(page,'manager@example.com',frame);
+  await context.grantPermissions(['notifications'],{origin:new URL(page.url()).origin});
+  await context.addInitScript(pushService);
+  const request=page.request;
+  // A board with three lists, each wider than half the phone, and a card due today.
+  const name=`Phone en`;
+  const board=(await call(request,'POST','boards',{name})).body.id as string;
+  const listIds:string[]=[];
+  for(const list of ['Ideas','Doing','Done']) listIds.push((await call(request,'POST',`boards/${board}/lists`,{name:list})).body.id);
+  const [ideas,doing]=listIds;
+  const card=async(list:string,cardName:string,more={})=>(await call(request,'POST',`lists/${list}/cards`,{name:cardName,...more})).body.id as string;
+  const one=await card(ideas,'One');
+  await card(ideas,'Two');
+  await card(doing,'Three');
+  const today=dayIn(0);
+  const reel=await card(doing,'Reel',{due:`${today}T10:00:00.000Z`});
+  const steps=(await call(request,'POST',`cards/${one}/checklists`,{name:'Steps'})).body.made.id as string;
+  for(const item of ['Draft','Edit','Post']) expect((await call(request,'POST',`checklists/${steps}/items`,{name:item})).status).toBe(201);
+  const spare=(await call(request,'POST',`cards/${one}/checklists`,{name:'Later'})).body.made.id as string;
+  expect((await call(request,'POST',`checklists/${spare}/items`,{name:'Boost'})).status).toBe(201);
+  const read=async()=>(await call(request,'GET',`boards/${board}`)).body as {lists:Array<{name:string,cards:Array<{name:string}>}>};
+  const order=async()=>(await read()).lists.map(list=>[list.name,list.cards.map(one=>one.name)]);
 
-   // Installed: the page offers the Plan board's own web app, in the person's language, which opens on their boards.
-   const manifestLink=await page.locator('link[rel="manifest"]').getAttribute('href');
-   expect(manifestLink).toBe(`/api/plan-board/manifest?company=rs-learning&lang=${language}`);
-   await expect(page.locator('link[rel="manifest"]')).toHaveCount(1);
-   const manifest=await (await page.request.get(manifestLink!,{headers:{cookie:''}})).json();
-   expect(manifest).toMatchObject({name:gtmworks.planBoard,short_name:gtmworks.planBoard,description:gtmworks.planBoardInstalled,lang:language,dir:language==='ar'?'rtl':'ltr',
-    start_url:frame,scope:frame,display:'standalone'});
-   expect(manifest.icons.map((icon:{sizes:string,purpose?:string})=>`${icon.sizes}${icon.purpose?` ${icon.purpose}`:''}`)).toEqual(['192x192','512x512','512x512 maskable']);
-   expect(await page.locator('meta[name="mobile-web-app-capable"], meta[name="apple-mobile-web-app-capable"]').count()).toBeGreaterThan(0);
-   await page.goto(manifest.start_url);
-   const inner=page.frameLocator('iframe');
-   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   const tile=inner.locator(`.board-tiles a[href$="b/${board}"], .boards a[href$="b/${board}"]`).first();
-   await expect(tile).toBeVisible();
+  // Installed: the page offers the Plan board's own web app, in English, which opens on their boards.
+  const manifestLink=await page.locator('link[rel="manifest"]').getAttribute('href');
+  expect(manifestLink).toBe('/api/plan-board/manifest?company=rs-learning');
+  await expect(page.locator('link[rel="manifest"]')).toHaveCount(1);
+  const manifest=await (await page.request.get(manifestLink!,{headers:{cookie:''}})).json();
+  expect(manifest).toMatchObject({name:gtmworks.planBoard,short_name:gtmworks.planBoard,description:gtmworks.planBoardInstalled,lang:'en',dir:'ltr',
+   start_url:frame,scope:frame,display:'standalone'});
+  expect(manifest.icons.map((icon:{sizes:string,purpose?:string})=>`${icon.sizes}${icon.purpose?` ${icon.purpose}`:''}`)).toEqual(['192x192','512x512','512x512 maskable']);
+  expect(await page.locator('meta[name="mobile-web-app-capable"], meta[name="apple-mobile-web-app-capable"]').count()).toBeGreaterThan(0);
+  await page.goto(manifest.start_url);
+  const inner=page.frameLocator('iframe');
+  await expect(inner.locator('html')).toHaveAttribute('lang','en');
+  const tile=inner.locator(`.board-tiles a[href$="b/${board}"], .boards a[href$="b/${board}"]`).first();
+  await expect(tile).toBeVisible();
+  await fitsThePhone(inner);
+  await page.screenshot({path:test.info().outputPath(`home-en.png`)});
+  // The keyboard's hint is not offered to a finger.
+  await expect(inner.locator('#shortcuts-hint')).toBeHidden();
+
+  // The board, opened with a tap.
+  // A tap the page took before its scripts were all there opens nothing: it is tapped again until the board opens.
+  await expect(async()=>{
+   if(!page.url().endsWith(`/b/${board}`)) await tile.tap({timeout:2000});
+   await expect(page).toHaveURL(new RegExp(`${frame}/b/${board}$`),{timeout:3000});
+  }).toPass({timeout:20000});
+  const lists=inner.locator('.list');
+  await expect(lists).toHaveCount(3);
+  await fitsThePhone(inner);
+  const cdp=await context.newCDPSession(page);
+  const hand=finger(page,cdp,inner);
+  const canvas=inner.locator('.canvas');
+  const scrolled=()=>canvas.evaluate(element=>Math.abs(element.scrollLeft));
+  // Back at the board's start, once a swipe's glide has ended.
+  const toStart=()=>expect.poll(async()=>{ await canvas.evaluate(element=>{ element.scrollLeft=0; }); await nextFrame(page); await nextFrame(page); return scrolled(); }).toBe(0);
+  // A swipe across a card scrolls the board toward its end and moves nothing.
+  const before=await order();
+  const oneBox=(await lists.nth(0).locator('.card',{hasText:'One'}).boundingBox())!;
+  const towardEnd=-1;
+  await hand.swipe({x:oneBox.x+oneBox.width/2,y:oneBox.y+10},{x:oneBox.x+oneBox.width/2+towardEnd*160,y:oneBox.y+12});
+  await expect.poll(scrolled).toBeGreaterThan(60);
+  expect(await order()).toEqual(before);
+  await toStart();
+
+  // A card held still is picked up and carried to Doing, off the screen: the board scrolls to it at its side.
+  const endSide='right';
+  const three=lists.nth(1).locator('.card',{hasText:'Three'});
+  // The lower part of Three: the card lands after it, whatever the card fronts' new height.
+  const afterThree=async()=>{
+   const box=await three.boundingBox(), width=page.viewportSize()!.width;
+   if(!box||box.x+box.width/2<edgeClear||box.x+box.width/2>width-edgeClear) return null;
+   return {x:box.x+box.width/2,y:box.y+box.height-4};
+  };
+  await hand.carry(lists.nth(0).locator('.card',{hasText:'One'}),afterThree,endSide);
+  await expect.poll(order).toEqual([['Ideas',['Two']],['Doing',['Three','One','Reel']],['Done',[]]]);
+  await expect(lists.nth(1).locator('.card')).toHaveText([/Three/,/One/,/Reel/]);
+  // A list held by its head, in view, is carried back before Ideas, off the screen at the board's start.
+  await lists.nth(1).locator('.list-head').evaluate(head=>head.scrollIntoView({inline:'center',block:'nearest'}));
+  const startSide='left';
+  // Let go where it stands once it is the first: Ideas steps aside by a list's width as it passes it, so a finger aimed
+  // at Ideas chases a place that jumps away from it while the board still scrolls (#1950).
+  const first=inner.locator('#canvas .list').first();
+  await hand.carry(lists.nth(1).locator('.list-head'),async()=>
+   await first.evaluate(list=>list.classList.contains('is-drag-src'))?onScreen(page,first.locator('.list-head'),20)():null,startSide);
+  await expect.poll(async()=>(await read()).lists.map(list=>list.name)).toEqual(['Doing','Ideas','Done']);
+  await page.screenshot({path:test.info().outputPath(`board-en.png`)});
+
+  // The open card, a tap away, is the phone's whole width; a checklist's item held still is carried above the first.
+  await toStart();
+  await inner.locator('.card',{hasText:'One'}).locator('.card-name').tap();
+  const open=inner.getByRole('dialog',{name:'One'});
+  await expect(open).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`${frame}/c/${one}$`));
+  expect(Math.round((await open.boundingBox())!.width)).toBe(phone.viewport.width);
+  await fitsThePhone(inner);
+  const items=open.locator('section.checklist',{hasText:'Steps'}).locator('.item');
+  await expect(items).toHaveText([/Draft/,/Edit/,/Post/]);
+  // The card is taller than the phone: the items are scrolled into view, as a finger would.
+  await items.nth(2).scrollIntoViewIfNeeded();
+  await hand.carry(items.nth(2).locator('.item-handle'),async()=>{ const box=await items.nth(0).boundingBox(); return box?{x:box.x+box.width/2,y:box.y+3}:null; });
+  await expect(items).toHaveText([/Post/,/Draft/,/Edit/]);
+  await expect.poll(async ()=>(await laneRowsAsync(`select name from plan_board.checklist_items where checklist_id='${steps}' order by position`)).map(row=>row.name)).toEqual(['Post','Draft','Edit']);
+  // A checklist held still by its head is carried above the other.
+  const checklists=open.locator('section.checklist');
+  await expect(checklists.locator('.checklist-head')).toHaveText([/Steps/,/Later/]);
+  await checklists.nth(0).evaluate(section=>section.scrollIntoView({block:'start'}));
+  await hand.carry(checklists.nth(1).locator('.checklist-mark'),async()=>{ const box=await checklists.nth(0).boundingBox(); return box?{x:box.x+box.width/2,y:box.y+8}:null; });
+  await expect(checklists.locator('.checklist-head')).toHaveText([/Later/,/Steps/]);
+  await expect.poll(async ()=>(await laneRowsAsync(`select name from plan_board.checklists where card_id='${one}' order by position`)).map(row=>row.name)).toEqual(['Later','Steps']);
+  await page.screenshot({path:test.info().outputPath(`card-en.png`)});
+  // Its popovers fit the phone too.
+  for(const popover of [t.dates,t.labels]) {
+   await open.getByRole('button',{name:t.cardAdd,exact:true}).tap();
+   await open.getByRole('button',{name:popover,exact:true}).tap();
+   await expect(inner.locator('.popover')).toBeVisible();
    await fitsThePhone(inner);
-   await page.screenshot({path:test.info().outputPath(`home-${language}.png`)});
-   // The keyboard's hint is not offered to a finger.
-   await expect(inner.locator('#shortcuts-hint')).toBeHidden();
+   const box=(await inner.locator('.popover').boundingBox())!;
+   expect(box.x).toBeGreaterThanOrEqual(0);
+   expect(box.x+box.width).toBeLessThanOrEqual(phone.viewport.width);
+   await inner.locator('.popover .popover-head .close').tap();
+  }
+  await open.locator('.card-close').tap();
+  await expect(open).toBeHidden();
 
-   // The board, opened with a tap.
-   // A tap the page took before its scripts were all there opens nothing: it is tapped again until the board opens.
-   await expect(async()=>{
-    if(!page.url().endsWith(`/b/${board}`)) await tile.tap({timeout:2000});
-    await expect(page).toHaveURL(new RegExp(`${frame}/b/${board}$`),{timeout:3000});
-   }).toPass({timeout:20000});
-   const lists=inner.locator('.list');
-   await expect(lists).toHaveCount(3);
+  // The board's own panels open over it and fit the phone: its menu, Share, the filter and a list's menu.
+  for(const [button,panel] of [['#board-menu-button','.board-menu'],['#share-button','.share'],['#filter-button','.filter-panel']] as const) {
+   await inner.locator(button).tap();
+   const shown=inner.locator(panel);
+   await expect(shown).toBeVisible();
    await fitsThePhone(inner);
-   const cdp=await context.newCDPSession(page);
-   const hand=finger(page,cdp,inner);
-   const canvas=inner.locator('.canvas');
-   const scrolled=()=>canvas.evaluate(element=>Math.abs(element.scrollLeft));
-   // Back at the board's start, once a swipe's glide has ended.
-   const toStart=()=>expect.poll(async()=>{ await canvas.evaluate(element=>{ element.scrollLeft=0; }); await nextFrame(page); await nextFrame(page); return scrolled(); }).toBe(0);
-   // A swipe across a card scrolls the board toward its end and moves nothing.
-   const before=await order();
-   const oneBox=(await lists.nth(0).locator('.card',{hasText:'One'}).boundingBox())!;
-   const towardEnd=language==='ar'?1:-1;
-   await hand.swipe({x:oneBox.x+oneBox.width/2,y:oneBox.y+10},{x:oneBox.x+oneBox.width/2+towardEnd*160,y:oneBox.y+12});
-   await expect.poll(scrolled).toBeGreaterThan(60);
-   expect(await order()).toEqual(before);
-   await toStart();
+   const box=(await shown.boundingBox())!;
+   expect(box.x).toBeGreaterThanOrEqual(0);
+   expect(box.x+box.width).toBeLessThanOrEqual(phone.viewport.width+0.5);
+   // Nothing of the board's head shows through it: what is at its middle is the panel's own.
+   expect(await shown.evaluate(element=>{ const box=element.getBoundingClientRect(); const at=document.elementFromPoint(box.left+box.width/2,box.top+Math.min(box.height/2,200)); return !!at&&element.contains(at); })).toBe(true);
+   await page.screenshot({path:test.info().outputPath(`${panel.slice(1)}-en.png`)});
+   // Closed as a finger closes it: the filter by its button again, the others by their own close button.
+   if(panel==='.filter-panel') await inner.locator(button).tap(); else await shown.getByRole('button',{name:t.close,exact:true}).first().tap();
+   await expect(shown).toBeHidden();
+  }
+  await lists.nth(0).locator('.list-menu-button').tap();
+  const listMenu=inner.getByRole('menu');
+  await expect(listMenu).toBeVisible();
+  await fitsThePhone(inner);
+  // Trello's popover is taller than the phone and covers its trigger: a finger closes it by its own Close.
+  await listMenu.getByRole('button',{name:t.close,exact:true}).tap();
+  await expect(inner.locator('.list-menu')).toHaveCount(0);
 
-   // A card held still is picked up and carried to Doing, off the screen: the board scrolls to it at its side.
-   const endSide=language==='ar'?'left':'right';
-   const three=lists.nth(1).locator('.card',{hasText:'Three'});
-   // The lower part of Three: the card lands after it, whatever the card fronts' new height.
-   const afterThree=async()=>{
-    const box=await three.boundingBox(), width=page.viewportSize()!.width;
-    if(!box||box.x+box.width/2<edgeClear||box.x+box.width/2>width-edgeClear) return null;
-    return {x:box.x+box.width/2,y:box.y+box.height-4};
-   };
-   await hand.carry(lists.nth(0).locator('.card',{hasText:'One'}),afterThree,endSide);
-   await expect.poll(order).toEqual([['Ideas',['Two']],['Doing',['Three','One','Reel']],['Done',[]]]);
-   await expect(lists.nth(1).locator('.card')).toHaveText([/Three/,/One/,/Reel/]);
-   // A list held by its head, in view, is carried back before Ideas, off the screen at the board's start.
-   await lists.nth(1).locator('.list-head').evaluate(head=>head.scrollIntoView({inline:'center',block:'nearest'}));
-   const startSide=language==='ar'?'right':'left';
-   // Let go where it stands once it is the first: Ideas steps aside by a list's width as it passes it, so a finger aimed
-   // at Ideas chases a place that jumps away from it while the board still scrolls (#1950).
-   const first=inner.locator('#canvas .list').first();
-   await hand.carry(lists.nth(1).locator('.list-head'),async()=>
-    await first.evaluate(list=>list.classList.contains('is-drag-src'))?onScreen(page,first.locator('.list-head'),20)():null,startSide);
-   await expect.poll(async()=>(await read()).lists.map(list=>list.name)).toEqual(['Doing','Ideas','Done']);
-   await page.screenshot({path:test.info().outputPath(`board-${language}.png`)});
+  // The Table: a row per card, its names readable, scrolled sideways inside it, not the page.
+  await showView(inner,t,'table');
+  const table=inner.locator('.board-table');
+  await expect(table).toBeVisible();
+  await fitsThePhone(inner);
+  expect((await table.locator('tbody th').first().boundingBox())!.width).toBeGreaterThanOrEqual(150);
+  await page.screenshot({path:test.info().outputPath(`table-en.png`)});
+  // The Calendar: Reel, held still, is carried to another day, and is due that day.
+  await showView(inner,t,'calendar');
+  const calendar=inner.locator('.calendar-view');
+  await expect(calendar.locator(`[data-day="${today}"] .cal-card`)).toHaveText(['Reel']);
+  await fitsThePhone(inner);
+  // The month's last day is below the phone's screen: carried down to it, the view scrolls until it is under the finger.
+  const days=calendar.locator('[data-day]'), count=await days.count();
+  const last=days.nth((await days.nth(count-1).getAttribute('data-day'))===today?count-2:count-1);
+  const lastDay=(await last.getAttribute('data-day'))!;
+  await inner.locator('#canvas').evaluate(element=>{ element.scrollTop=0; });
+  await calendar.locator(`[data-day="${today}"] .cal-card`).scrollIntoViewIfNeeded();
+  const height=page.viewportSize()!.height;
+  const below=async()=>{ const box=await last.boundingBox(); return box&&box.y>=edgeClear&&box.y+box.height<=height-edgeClear?{x:box.x+box.width/2,y:box.y+box.height/2}:null; };
+  expect(await below()).toBeNull();
+  await hand.carry(calendar.locator(`[data-day="${today}"] .cal-card .cal-open`),below,'down');
+  await expect(calendar.locator(`[data-day="${lastDay}"] .cal-card`)).toHaveText(['Reel']);
+  await expect.poll(async ()=>(await query(`select to_char(due_at at time zone '${zone}','YYYY-MM-DD') from plan_board.cards where id='${reel}'`))).toBe(lastDay);
+  await page.screenshot({path:test.info().outputPath(`calendar-en.png`)});
+  await showView(inner,t,'board');
 
-   // The open card, a tap away, is the phone's whole width; a checklist's item held still is carried above the first.
-   await toStart();
-   await inner.locator('.card',{hasText:'One'}).locator('.card-name').tap();
-   const open=inner.getByRole('dialog',{name:'One'});
-   await expect(open).toBeVisible();
-   await expect(page).toHaveURL(new RegExp(`${frame}/c/${one}$`));
-   expect(Math.round((await open.boundingBox())!.width)).toBe(phone.viewport.width);
+  // The person's own pages and the search fit the phone.
+  for(const path of ['cards','activity','search?q=One']) {
+   await page.goto(`${frame}/${path}`);
+   await expect(inner.locator('h1')).toBeVisible();
    await fitsThePhone(inner);
-   const items=open.locator('section.checklist',{hasText:'Steps'}).locator('.item');
-   await expect(items).toHaveText([/Draft/,/Edit/,/Post/]);
-   // The card is taller than the phone: the items are scrolled into view, as a finger would.
-   await items.nth(2).scrollIntoViewIfNeeded();
-   await hand.carry(items.nth(2).locator('.item-handle'),async()=>{ const box=await items.nth(0).boundingBox(); return box?{x:box.x+box.width/2,y:box.y+3}:null; });
-   await expect(items).toHaveText([/Post/,/Draft/,/Edit/]);
-   await expect.poll(async ()=>(await laneRowsAsync(`select name from plan_board.checklist_items where checklist_id='${steps}' order by position`)).map(row=>row.name)).toEqual(['Post','Draft','Edit']);
-   // A checklist held still by its head is carried above the other.
-   const checklists=open.locator('section.checklist');
-   await expect(checklists.locator('.checklist-head')).toHaveText([/Steps/,/Later/]);
-   await checklists.nth(0).evaluate(section=>section.scrollIntoView({block:'start'}));
-   await hand.carry(checklists.nth(1).locator('.checklist-mark'),async()=>{ const box=await checklists.nth(0).boundingBox(); return box?{x:box.x+box.width/2,y:box.y+8}:null; });
-   await expect(checklists.locator('.checklist-head')).toHaveText([/Later/,/Steps/]);
-   await expect.poll(async ()=>(await laneRowsAsync(`select name from plan_board.checklists where card_id='${one}' order by position`)).map(row=>row.name)).toEqual(['Later','Steps']);
-   await page.screenshot({path:test.info().outputPath(`card-${language}.png`)});
-   // Its popovers fit the phone too.
-   for(const popover of [t.dates,t.labels]) {
-    await open.getByRole('button',{name:t.cardAdd,exact:true}).tap();
-    await open.getByRole('button',{name:popover,exact:true}).tap();
-    await expect(inner.locator('.popover')).toBeVisible();
-    await fitsThePhone(inner);
-    const box=(await inner.locator('.popover').boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x+box.width).toBeLessThanOrEqual(phone.viewport.width);
-    await inner.locator('.popover .popover-head .close').tap();
-   }
-   await open.locator('.card-close').tap();
-   await expect(open).toBeHidden();
+  }
 
-   // The board's own panels open over it and fit the phone: its menu, Share, the filter and a list's menu.
-   for(const [button,panel] of [['#board-menu-button','.board-menu'],['#share-button','.share'],['#filter-button','.filter-panel']] as const) {
-    await inner.locator(button).tap();
-    const shown=inner.locator(panel);
-    await expect(shown).toBeVisible();
-    await fitsThePhone(inner);
-    const box=(await shown.boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x+box.width).toBeLessThanOrEqual(phone.viewport.width+0.5);
-    // Nothing of the board's head shows through it: what is at its middle is the panel's own.
-    expect(await shown.evaluate(element=>{ const box=element.getBoundingClientRect(); const at=document.elementFromPoint(box.left+box.width/2,box.top+Math.min(box.height/2,200)); return !!at&&element.contains(at); })).toBe(true);
-    await page.screenshot({path:test.info().outputPath(`${panel.slice(1)}-${language}.png`)});
-    // Closed as a finger closes it: the filter by its button again, the others by their own close button.
-    if(panel==='.filter-panel') await inner.locator(button).tap(); else await shown.getByRole('button',{name:t.close,exact:true}).first().tap();
-    await expect(shown).toBeHidden();
-   }
-   await lists.nth(0).locator('.list-menu-button').tap();
-   const listMenu=inner.getByRole('menu');
-   await expect(listMenu).toBeVisible();
-   await fitsThePhone(inner);
-   // Trello's popover is taller than the phone and covers its trigger: a finger closes it by its own Close.
-   await listMenu.getByRole('button',{name:t.close,exact:true}).tap();
-   await expect(inner.locator('.list-menu')).toHaveCount(0);
+  // Notifications: the bell offers them for this phone; allowed, this phone is the Member's.
+  await page.goto(frame);
+  await inner.locator('#bell').tap();
+  const bell=inner.getByRole('dialog',{name:t.notificationsTitle});
+  await expect(bell).toBeVisible();
+  await fitsThePhone(inner);
+  await bell.getByRole('button',{name:t.phoneOn}).tap();
+  await expect(bell.getByText(t.phoneIsOn)).toBeVisible();
+  await expect(bell.getByRole('button',{name:t.phoneOff})).toBeVisible();
+  expect((await laneRowsAsync('select person_id,language,endpoint like \'https://push.invalid/send/%\' as push from plan_board.push_subscriptions')))
+   .toEqual([{person_id:people.manager,language:'en',push:true}]);
+  // A push the phone is brought is shown by the Plan board's worker, and opens its card under the Plan board's address.
+  const registrations:Array<{registrationId:string,scopeURL:string,isDeleted:boolean}>=[];
+  const versions:Array<{registrationId:string,status:string}>=[];
+  cdp.on('ServiceWorker.workerRegistrationUpdated',({registrations:updated})=>registrations.push(...updated));
+  cdp.on('ServiceWorker.workerVersionUpdated',({versions:updated})=>versions.push(...updated));
+  await cdp.send('ServiceWorker.enable');
+  await expect.poll(()=>registrations.filter(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`)).length,{timeout:10000}).toBeGreaterThan(0);
+  const registration=registrations.find(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`))!;
+  // A push delivered while the worker is still installing is dropped, so it is brought once the worker is active.
+  await expect.poll(()=>versions.some(one=>one.registrationId===registration.registrationId&&one.status==='activated'),{timeout:10000}).toBe(true);
+  // The notification is read once the worker's own showNotification has settled: a read before the browser has displayed
+  // it makes Chrome delete it, and then no read finds it (#1833, #2101).
+  const watching=await watchingShown(context,addon);
+  await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
+   data:JSON.stringify({title:name,body:'One',path:`c/${one}`,tag:`card-${one}`,lang:'en',for:people.manager})});
+  await watching.settled();
+  const addonFrame=page.frames().find(one=>one.url().includes(addon))!;
+  expect(await addonFrame.evaluate(async()=>(await (await navigator.serviceWorker.getRegistration(new URL('sw.js',document.baseURI).href))!.getNotifications()).map(one=>[one.title,one.body,one.dir,one.data.url])))
+   .toEqual([[name,'One','auto',new URL(`${frame}/c/${one}`,page.url()).href]]);
+  // The installed app's scope holds the card's address, so the notification opens in it.
+  expect(`${frame}/c/${one}`.startsWith(manifest.scope)).toBe(true);
+  await page.screenshot({path:test.info().outputPath(`bell-en.png`)});
+  await bell.getByRole('button',{name:t.phoneOff}).tap();
+  await expect(bell.getByText(t.phoneTurnedOff)).toBeVisible();
+  expect((await laneRowsAsync('select count(*)::int as n from plan_board.push_subscriptions'))).toEqual([{n:0}]);
+ } finally {
+  await context.close();
+ }
+});
 
-   // The Table: a row per card, its names readable, scrolled sideways inside it, not the page.
-   await showView(inner,t,'table');
-   const table=inner.locator('.board-table');
-   await expect(table).toBeVisible();
-   await fitsThePhone(inner);
-   expect((await table.locator('tbody th').first().boundingBox())!.width).toBeGreaterThanOrEqual(150);
-   await page.screenshot({path:test.info().outputPath(`table-${language}.png`)});
-   // The Calendar: Reel, held still, is carried to another day, and is due that day.
-   await showView(inner,t,'calendar');
-   const calendar=inner.locator('.calendar-view');
-   await expect(calendar.locator(`[data-day="${today}"] .cal-card`)).toHaveText(['Reel']);
-   await fitsThePhone(inner);
-   // The month's last day is below the phone's screen: carried down to it, the view scrolls until it is under the finger.
-   const days=calendar.locator('[data-day]'), count=await days.count();
-   const last=days.nth((await days.nth(count-1).getAttribute('data-day'))===today?count-2:count-1);
-   const lastDay=(await last.getAttribute('data-day'))!;
-   await inner.locator('#canvas').evaluate(element=>{ element.scrollTop=0; });
-   await calendar.locator(`[data-day="${today}"] .cal-card`).scrollIntoViewIfNeeded();
-   const height=page.viewportSize()!.height;
-   const below=async()=>{ const box=await last.boundingBox(); return box&&box.y>=edgeClear&&box.y+box.height<=height-edgeClear?{x:box.x+box.width/2,y:box.y+box.height/2}:null; };
-   expect(await below()).toBeNull();
-   await hand.carry(calendar.locator(`[data-day="${today}"] .cal-card .cal-open`),below,'down');
-   await expect(calendar.locator(`[data-day="${lastDay}"] .cal-card`)).toHaveText(['Reel']);
-   await expect.poll(async ()=>(await query(`select to_char(due_at at time zone '${zone}','YYYY-MM-DD') from plan_board.cards where id='${reel}'`))).toBe(lastDay);
-   await page.screenshot({path:test.info().outputPath(`calendar-${language}.png`)});
-   await showView(inner,t,'board');
-
-   // The person's own pages and the search fit the phone.
-   for(const path of ['cards','activity','search?q=One']) {
-    await page.goto(`${frame}/${path}`);
-    await expect(inner.locator('h1')).toBeVisible();
-    await fitsThePhone(inner);
-   }
-
-   // Notifications: the bell offers them for this phone; allowed, this phone is the Member's, in their language.
+test(`on a phone the Owner's guests and import pages fit the screen`,async({browser})=>{
+ const context:BrowserContext=await browser.newContext(phone);
+ const page=await context.newPage();
+ try {
+  await signIn(page,'omar@example.com',frame);
+  const inner=page.frameLocator('iframe');
+  for(const [link,path] of [[t.guests,'guests'],[t.importBoard,'import']] as const) {
    await page.goto(frame);
-   await inner.locator('#bell').tap();
-   const bell=inner.getByRole('dialog',{name:t.notificationsTitle});
-   await expect(bell).toBeVisible();
+   await inner.getByRole('link',{name:link,exact:true}).tap();
+   await expect(page).toHaveURL(new RegExp(`${frame}/${path}$`));
+   await expect(inner.locator('h1')).toBeVisible();
+   await expect(inner.locator('html')).toHaveAttribute('lang','en');
    await fitsThePhone(inner);
-   await bell.getByRole('button',{name:t.phoneOn}).tap();
-   await expect(bell.getByText(t.phoneIsOn)).toBeVisible();
-   await expect(bell.getByRole('button',{name:t.phoneOff})).toBeVisible();
-   expect((await laneRowsAsync('select person_id,language,endpoint like \'https://push.invalid/send/%\' as push from plan_board.push_subscriptions')))
-    .toEqual([{person_id:people.manager,language,push:true}]);
-   // A push the phone is brought is shown by the Plan board's worker, and opens its card under the Plan board's address.
-   const registrations:Array<{registrationId:string,scopeURL:string,isDeleted:boolean}>=[];
-   const versions:Array<{registrationId:string,status:string}>=[];
-   cdp.on('ServiceWorker.workerRegistrationUpdated',({registrations:updated})=>registrations.push(...updated));
-   cdp.on('ServiceWorker.workerVersionUpdated',({versions:updated})=>versions.push(...updated));
-   await cdp.send('ServiceWorker.enable');
-   await expect.poll(()=>registrations.filter(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`)).length,{timeout:10000}).toBeGreaterThan(0);
-   const registration=registrations.find(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`))!;
-   // A push delivered while the worker is still installing is dropped, so it is brought once the worker is active.
-   await expect.poll(()=>versions.some(one=>one.registrationId===registration.registrationId&&one.status==='activated'),{timeout:10000}).toBe(true);
-   // The notification is read once the worker's own showNotification has settled: a read before the browser has displayed
-   // it makes Chrome delete it, and then no read finds it (#1833, #2101).
-   const watching=await watchingShown(context,addon);
-   await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
-    data:JSON.stringify({title:name,body:'One',path:`c/${one}`,tag:`card-${one}`,lang:language,for:people.manager})});
-   await watching.settled();
-   const addonFrame=page.frames().find(one=>one.url().includes(addon))!;
-   expect(await addonFrame.evaluate(async()=>(await (await navigator.serviceWorker.getRegistration(new URL('sw.js',document.baseURI).href))!.getNotifications()).map(one=>[one.title,one.body,one.dir,one.data.url])))
-    .toEqual([[name,'One',language==='ar'?'rtl':'ltr',new URL(`${frame}/c/${one}`,page.url()).href]]);
-   // The installed app's scope holds the card's address, so the notification opens in it.
-   expect(`${frame}/c/${one}`.startsWith(manifest.scope)).toBe(true);
-   await page.screenshot({path:test.info().outputPath(`bell-${language}.png`)});
-   await bell.getByRole('button',{name:t.phoneOff}).tap();
-   await expect(bell.getByText(t.phoneTurnedOff)).toBeVisible();
-   expect((await laneRowsAsync('select count(*)::int as n from plan_board.push_subscriptions'))).toEqual([{n:0}]);
-  } finally {
-   await query(`update public.people set language='en' where id='${people.manager}'`);
-   await context.close();
+   await page.screenshot({path:test.info().outputPath(`${path}-en.png`)});
   }
- });
-}
-
-for(const language of ['en','ar'] as const) {
- const t=language==='ar'?catalogues.ar:catalogues.en;
- test(`on a phone the Owner's guests and import pages fit the screen, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
-  await query(`update public.people set language='${language}' where id='${people.owner}'`);
-  const context:BrowserContext=await browser.newContext(phone);
-  const page=await context.newPage();
-  try {
-   await signIn(page,'omar@example.com',frame);
-   const inner=page.frameLocator('iframe');
-   for(const [link,path] of [[t.guests,'guests'],[t.importBoard,'import']] as const) {
-    await page.goto(frame);
-    await inner.getByRole('link',{name:link,exact:true}).tap();
-    await expect(page).toHaveURL(new RegExp(`${frame}/${path}$`));
-    await expect(inner.locator('h1')).toBeVisible();
-    await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-    await fitsThePhone(inner);
-    await page.screenshot({path:test.info().outputPath(`${path}-${language}.png`)});
-   }
-  } finally {
-   await query(`update public.people set language='en' where id='${people.owner}'`);
-   await context.close();
-  }
- });
-}
+ } finally {
+  await context.close();
+ }
+});
 
 test('on a phone one finger carries at a time: a sticker pressed by another leaves a carried card alone, a card held while a sticker moves is not picked up, a second finger on a sticker or a Table row moves nothing',async({browser})=>{
- await query(`update public.people set language='en' where id='${people.manager}'`);
  const context:BrowserContext=await browser.newContext(phone);
  const page=await context.newPage();
  try {

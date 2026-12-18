@@ -47,11 +47,10 @@ export const boardExportRoutes=[
  }],
  ['GET',new RegExp(`^/api/boards/${id}/export\\.csv$`,'i'),async(store,by,[board],request)=>{
   const read=await exportedRead(store,by,board);
-  const language=request.headers[gateHeaders.language]==='ar'?'ar':'en';
   // A card's link is its own address in gtmworks's frame (/c/<slug>/plan/c/<card>), at the install's address.
   const prefix=String(request.headers[gateHeaders.prefix]??'').replace(/\/addon$/,'');
   const origin=String(request.headers[gateHeaders.origin]??'');
-  const csv=boardCsv(read,{words:wordsOf(language),link:card=>`${origin}${prefix}/c/${card}`,comments:await store.commentCounts(by,board)});
+  const csv=boardCsv(read,{words:wordsOf(),link:card=>`${origin}${prefix}/c/${card}`,comments:await store.commentCounts(by,board)});
   return [200,Buffer.from(csv,'utf8'),saved(`${fileNameOf(read.name)}.csv`,'text/csv; charset=utf-8')];
  }],
 ];

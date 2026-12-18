@@ -1,4 +1,4 @@
-import { canChange, colourOf, el, locale, rtl, t } from './shared.js';
+import { canChange, colourOf, el, locale, t } from './shared.js';
 import { current, idle, write } from './board.js';
 import { saved } from './changes.js';
 import { draw } from './lists.js';
@@ -18,7 +18,7 @@ import { dayOf, groupings, groupsOf, movedDates, scales, stepped, windowOf } fro
 /** How wide a bar must be to hold its name, and the room a shorter one keeps after it for its name, in pixels. */
 const nameRoom = 96, nameAfter = 200;
 const dayWidths = { day: 64, week: 24, month: 6, quarter: 3, year: 1.2 };
-/** The first day of a week where the person is, from their language's: Saturday in Egypt. */
+/** The first day of a week, from the page's locale's. */
 const weekStart = (() => { try { const first = /** @type {any} */ (new Intl.Locale(locale)).getWeekInfo?.()?.firstDay ?? new Intl.Locale(locale).weekInfo?.firstDay; return first ? first % 7 : 1; } catch { return 1; } })();
 Object.assign(held, { timeline: { scale: 'week', grouping: 'list', anchor: dayOf(Date.now()), open: new Set(), adding: null, scrollTop: 0 } });
 const dayText = (day, options) => new Intl.DateTimeFormat(locale, { timeZone: 'UTC', ...options }).format(new Date(day * 86400000));
@@ -156,7 +156,7 @@ function dragBar(event, look, card, width) {
   held.dragging = true;
   look.setPointerCapture?.(event.pointerId);
   const move = moved => {
-    const dx = (moved.clientX - startX) * (rtl ? -1 : 1);
+    const dx = moved.clientX - startX;
     days = Math.round(dx / width);
     if (Math.abs(dx) > 3) { dragged = true; look.classList.add('dragging'); }
     if (part === 'bar') look.style.insetInlineStart = `${left + days * width}px`;

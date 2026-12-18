@@ -17,8 +17,8 @@ export function OverlayChrome({t,slug,companyName,role,installOwner=false,readOn
   <header className="sov__bar">
    <nav className="sov-crumbs" aria-label={t('breadcrumb')}><ol>
     <li><h2 className="sov__title" id="sov-title">{t('settings')}</h2></li>
-    {group&&<li><SettingsIcon name="back"/><span>{t(group.label)}</span></li>}
-    {page&&<li aria-current="page"><SettingsIcon name="back"/><span className="sov-crumbs__cur">{t(page)}</span></li>}
+    {group&&<li><SettingsIcon name="forward"/><span>{t(group.label)}</span></li>}
+    {page&&<li aria-current="page"><SettingsIcon name="forward"/><span className="sov-crumbs__cur">{t(page)}</span></li>}
    </ol></nav>
    <span className="sov__co"><bdi>{companyName}</bdi></span><span className="od-fill"/>
    {readOnly&&<span className="badge sov-ro"><SettingsIcon name="eye"/>{t('settingsReadOnly')}</span>}

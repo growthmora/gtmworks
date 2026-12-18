@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
 import { signIn } from './sign-in';
 import { settled } from './settled';
@@ -14,15 +14,12 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=catalogues.en;
-const ar=catalogues.ar;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 // The line: a change made by one person is on the other's board within a second of being saved.
 const second=1000;
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
-const speaking=async (language:'en'|'ar')=>(await query(`update public.people set language='${language}' where id in ('${reviewer}','${manager}')`));
-test.afterEach(async ()=>{ await speaking('en'); });
 
 async function signedIn(browser:Browser,email:string,path=frame) {
  const context=await browser.newContext({viewport:{width:1600,height:800}});
@@ -93,96 +90,93 @@ test('through the gate, a Plan card is renamed, an activity entry with its name 
  } finally { await Promise.all([context.close(),viewer.context.close()]); }
 });
 
-for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`two people on one board: what one adds, moves, renames or archives appears for the other within a second, without a reload, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
-  await speaking(language);
-  const one=await signedIn(browser,'reviewer@example.com');
-  const other=await signedIn(browser,'manager@example.com');
-  try {
-   const {board}=await boardWith(one.page.request,`Together ${language}`,['Ideas','Doing','Done']);
-   for(const {page} of [one,other]) {
-    await page.goto(`${frame}/b/${board}`);
-    await expect(inside(page).locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-    await expect(inside(page).locator('#live')).toHaveText(t.live);
-    await expect.poll(()=>listNames(inside(page))).toEqual(['Ideas','Doing','Done']);
-    await mark(page);
-   }
-   const mine=inside(one.page), theirs=inside(other.page);
-   // A Plan card added at the end of Ideas.
-   await listOf(mine,'Ideas').getByRole('button',{name:`+ ${t.addCard}`}).click();
-   let answer=saved(one.page,'POST','lists/');
-   await listOf(mine,'Ideas').getByRole('textbox',{name:t.cardName}).fill('Brief');
-   await listOf(mine,'Ideas').getByRole('textbox',{name:t.cardName}).press('Enter');
-   const brief=(await (await answer).json()).id as string;
-   await expect.poll(()=>cardNames(theirs,'Ideas'),{timeout:second}).toEqual(['One','Brief']);
-   await listOf(mine,'Ideas').getByRole('textbox',{name:t.cardName}).press('Escape');
-   // Dragged into Doing, once the add's answer is drawn: a drag pressed on a card drawn over under it drops nothing (#1911, #3082).
-   await settled(mine.locator('#canvas'),'the board');
-   answer=saved(one.page,'PATCH','cards/');
-   await drag(one.page,await middle(listOf(mine,'Ideas').locator('.card',{hasText:'Brief'})),await middle(listOf(mine,'Doing').locator('.cards')));
-   await answer;
-   await expect.poll(()=>cardNames(theirs,'Doing'),{timeout:second}).toEqual(['Brief']);
-   expect(await cardNames(theirs,'Ideas')).toEqual(['One']);
-   // Renamed (the open card's title editor is #1372's; the rename goes through the same API it will use).
-   expect((await call(one.page.request,'PATCH',`cards/${brief}`,{name:'Brief for May'})).status).toBe(200);
-   await expect.poll(()=>cardNames(theirs,'Doing'),{timeout:second}).toEqual(['Brief for May']);
-   // A list renamed in place.
-   await mine.getByRole('button',{name:fill(t.renameList,'Doing')}).click();
-   answer=saved(one.page,'PATCH','lists/');
-   await mine.getByRole('textbox',{name:t.listName}).fill('In review');
-   await mine.getByRole('textbox',{name:t.listName}).press('Enter');
-   await answer;
-   await expect.poll(()=>listNames(theirs),{timeout:second}).toEqual(['Ideas','In review','Done']);
-   // A list added, archived, and restored from Archived items.
-   await mine.getByRole('button',{name:`+ ${t.addAnotherList}`}).click();
-   answer=saved(one.page,'POST',`boards/${board}/lists`);
-   await mine.getByRole('textbox',{name:t.listName}).fill('Later');
-   await mine.getByRole('textbox',{name:t.listName}).press('Enter');
-   await answer;
-   await expect.poll(()=>listNames(theirs),{timeout:second}).toEqual(['Ideas','In review','Done','Later']);
-   await mine.getByRole('textbox',{name:t.listName}).press('Escape');
-   await mine.getByRole('button',{name:fill(t.listActions,'Later')}).click();
-   answer=saved(one.page,'PATCH','lists/');
-   await mine.getByRole('menuitem',{name:t.archiveList}).click();
-   await answer;
-   await expect.poll(()=>listNames(theirs),{timeout:second}).toEqual(['Ideas','In review','Done']);
-   await theirs.getByRole('button',{name:t.boardMenu,exact:true}).click();
-   await theirs.getByRole('button',{name:t.archivedItems,exact:true}).click();
-   await theirs.getByRole('tab',{name:t.archivedLists}).click();
-   await expect(theirs.getByRole('dialog',{name:t.archivedItems}).getByText('Later')).toBeVisible();
-   await theirs.getByRole('button',{name:t.close,exact:true}).click();
-   await mine.getByRole('button',{name:t.boardMenu,exact:true}).click();
-   await mine.getByRole('button',{name:t.archivedItems,exact:true}).click();
-   await mine.getByRole('tab',{name:t.archivedLists}).click();
-   // Restored, it is back on the other's board from the list they saw archived, as quickly as any other change: their
-   // read of the whole board, which follows it, is held until it is shown (#3659).
-   let letRead=()=>{};
-   const readHeld=new Promise<void>(resolve=>{ letRead=resolve; });
-   await other.page.route(new RegExp(`/api/boards/${board}$`),async route=>{ if(route.request().method()==='GET') await readHeld; await route.continue(); });
-   answer=saved(one.page,'PATCH','lists/');
-   await mine.getByRole('button',{name:fill(t.restoreList,'Later')}).click();
-   await answer;
-   await expect.poll(()=>listNames(theirs),{timeout:second}).toEqual(['Ideas','In review','Done','Later']);
-   letRead();
-   await mine.getByRole('button',{name:t.close,exact:true}).click();
-   // And the other way: a Plan card the second person adds reaches the first.
-   await listOf(theirs,'Done').getByRole('button',{name:`+ ${t.addCard}`}).click();
-   answer=saved(other.page,'POST','lists/');
-   await listOf(theirs,'Done').getByRole('textbox',{name:t.cardName}).fill('Published');
-   await listOf(theirs,'Done').getByRole('textbox',{name:t.cardName}).press('Enter');
-   await answer;
-   await expect.poll(()=>cardNames(mine,'Done'),{timeout:second}).toEqual(['Published']);
-   // Both show the board as the store holds it, and neither page was loaded again.
-   const store=await held(one.page.request,board);
-   expect(store).toEqual([['Ideas',['One']],['In review',['Brief for May']],['Done',['Published']],['Later',[]]]);
-   for(const {page} of [one,other]) {
-    expect(await shown(inside(page))).toEqual(store);
-    expect(await stayed(page)).toBe(true);
-   }
-   await other.page.screenshot({path:test.info().outputPath(`plan-board-live-${language}.png`)});
-  } finally { await Promise.all([one.context.close(),other.context.close()]); }
- });
-}
+test(`two people on one board: what one adds, moves, renames or archives appears for the other within a second, without a reload`,async({browser})=>{
+ const one=await signedIn(browser,'reviewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
+ try {
+  const {board}=await boardWith(one.page.request,`Together en`,['Ideas','Doing','Done']);
+  for(const {page} of [one,other]) {
+   await page.goto(`${frame}/b/${board}`);
+   await expect(inside(page).locator('html')).toHaveAttribute('lang','en');
+   await expect(inside(page).locator('#live')).toHaveText(en.live);
+   await expect.poll(()=>listNames(inside(page))).toEqual(['Ideas','Doing','Done']);
+   await mark(page);
+  }
+  const mine=inside(one.page), theirs=inside(other.page);
+  // A Plan card added at the end of Ideas.
+  await listOf(mine,'Ideas').getByRole('button',{name:`+ ${en.addCard}`}).click();
+  let answer=saved(one.page,'POST','lists/');
+  await listOf(mine,'Ideas').getByRole('textbox',{name:en.cardName}).fill('Brief');
+  await listOf(mine,'Ideas').getByRole('textbox',{name:en.cardName}).press('Enter');
+  const brief=(await (await answer).json()).id as string;
+  await expect.poll(()=>cardNames(theirs,'Ideas'),{timeout:second}).toEqual(['One','Brief']);
+  await listOf(mine,'Ideas').getByRole('textbox',{name:en.cardName}).press('Escape');
+  // Dragged into Doing, once the add's answer is drawn: a drag pressed on a card drawn over under it drops nothing (#1911, #3082).
+  await settled(mine.locator('#canvas'),'the board');
+  answer=saved(one.page,'PATCH','cards/');
+  await drag(one.page,await middle(listOf(mine,'Ideas').locator('.card',{hasText:'Brief'})),await middle(listOf(mine,'Doing').locator('.cards')));
+  await answer;
+  await expect.poll(()=>cardNames(theirs,'Doing'),{timeout:second}).toEqual(['Brief']);
+  expect(await cardNames(theirs,'Ideas')).toEqual(['One']);
+  // Renamed (the open card's title editor is #1372's; the rename goes through the same API it will use).
+  expect((await call(one.page.request,'PATCH',`cards/${brief}`,{name:'Brief for May'})).status).toBe(200);
+  await expect.poll(()=>cardNames(theirs,'Doing'),{timeout:second}).toEqual(['Brief for May']);
+  // A list renamed in place.
+  await mine.getByRole('button',{name:fill(en.renameList,'Doing')}).click();
+  answer=saved(one.page,'PATCH','lists/');
+  await mine.getByRole('textbox',{name:en.listName}).fill('In review');
+  await mine.getByRole('textbox',{name:en.listName}).press('Enter');
+  await answer;
+  await expect.poll(()=>listNames(theirs),{timeout:second}).toEqual(['Ideas','In review','Done']);
+  // A list added, archived, and restored from Archived items.
+  await mine.getByRole('button',{name:`+ ${en.addAnotherList}`}).click();
+  answer=saved(one.page,'POST',`boards/${board}/lists`);
+  await mine.getByRole('textbox',{name:en.listName}).fill('Later');
+  await mine.getByRole('textbox',{name:en.listName}).press('Enter');
+  await answer;
+  await expect.poll(()=>listNames(theirs),{timeout:second}).toEqual(['Ideas','In review','Done','Later']);
+  await mine.getByRole('textbox',{name:en.listName}).press('Escape');
+  await mine.getByRole('button',{name:fill(en.listActions,'Later')}).click();
+  answer=saved(one.page,'PATCH','lists/');
+  await mine.getByRole('menuitem',{name:en.archiveList}).click();
+  await answer;
+  await expect.poll(()=>listNames(theirs),{timeout:second}).toEqual(['Ideas','In review','Done']);
+  await theirs.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await theirs.getByRole('button',{name:en.archivedItems,exact:true}).click();
+  await theirs.getByRole('tab',{name:en.archivedLists}).click();
+  await expect(theirs.getByRole('dialog',{name:en.archivedItems}).getByText('Later')).toBeVisible();
+  await theirs.getByRole('button',{name:en.close,exact:true}).click();
+  await mine.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await mine.getByRole('button',{name:en.archivedItems,exact:true}).click();
+  await mine.getByRole('tab',{name:en.archivedLists}).click();
+  // Restored, it is back on the other's board from the list they saw archived, as quickly as any other change: their
+  // read of the whole board, which follows it, is held until it is shown (#3659).
+  let letRead=()=>{};
+  const readHeld=new Promise<void>(resolve=>{ letRead=resolve; });
+  await other.page.route(new RegExp(`/api/boards/${board}$`),async route=>{ if(route.request().method()==='GET') await readHeld; await route.continue(); });
+  answer=saved(one.page,'PATCH','lists/');
+  await mine.getByRole('button',{name:fill(en.restoreList,'Later')}).click();
+  await answer;
+  await expect.poll(()=>listNames(theirs),{timeout:second}).toEqual(['Ideas','In review','Done','Later']);
+  letRead();
+  await mine.getByRole('button',{name:en.close,exact:true}).click();
+  // And the other way: a Plan card the second person adds reaches the first.
+  await listOf(theirs,'Done').getByRole('button',{name:`+ ${en.addCard}`}).click();
+  answer=saved(other.page,'POST','lists/');
+  await listOf(theirs,'Done').getByRole('textbox',{name:en.cardName}).fill('Published');
+  await listOf(theirs,'Done').getByRole('textbox',{name:en.cardName}).press('Enter');
+  await answer;
+  await expect.poll(()=>cardNames(mine,'Done'),{timeout:second}).toEqual(['Published']);
+  // Both show the board as the store holds it, and neither page was loaded again.
+  const store=await held(one.page.request,board);
+  expect(store).toEqual([['Ideas',['One']],['In review',['Brief for May']],['Done',['Published']],['Later',[]]]);
+  for(const {page} of [one,other]) {
+   expect(await shown(inside(page))).toEqual(store);
+   expect(await stayed(page)).toBe(true);
+  }
+  await other.page.screenshot({path:test.info().outputPath(`plan-board-live-en.png`)});
+ } finally { await Promise.all([one.context.close(),other.context.close()]); }
+});
 
 test('every change reaches the board\'s socket only once it is written and in the activity, and a refused write sends nothing',async({browser})=>{
  const one=await signedIn(browser,'reviewer@example.com');
@@ -238,54 +232,51 @@ test('every change reaches the board\'s socket only once it is written and in th
  } finally { await Promise.all([one.context.close(),other.context.close()]); }
 });
 
-for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`a person whose connection dropped sees, once it is back, every change made meanwhile, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
-  await speaking(language);
-  const one=await signedIn(browser,'reviewer@example.com');
-  const other=await signedIn(browser,'manager@example.com');
-  try {
-   const {board,lists,card}=await boardWith(one.page.request,`Dropped ${language}`,['Ideas','Doing']);
-   // The second person's connection to the board's socket, held here so it can be dropped and kept down.
-   let down=false;
-   const open:Array<{close:()=>Promise<void>}>=[];
-   await other.context.routeWebSocket(/\/plan\/addon\/live\?board=/,socket=>{
-    if(down) { void socket.close().catch(()=>{}); return; }
-    const server=socket.connectToServer();
-    open.push({close:async()=>{ await server.close().catch(()=>{}); await socket.close().catch(()=>{}); }});
-   });
-   await other.page.goto(`${frame}/b/${board}`);
-   const theirs=inside(other.page);
-   await expect(theirs.locator('#live')).toHaveText(t.live);
-   await expect.poll(()=>shown(theirs)).toEqual([['Ideas',['One']],['Doing',[]]]);
-   await mark(other.page);
-   // Dropped, and kept down while the first person changes the board.
-   down=true;
-   await Promise.all(open.splice(0).map(socket=>socket.close()));
-   await expect(theirs.locator('#live')).toHaveText(t.liveReconnecting);
-   await call(one.page.request,'POST',`lists/${lists.Ideas}/cards`,{name:'Two'});
-   await call(one.page.request,'PATCH',`cards/${card}`,{list:lists.Doing,position:2**47});
-   await call(one.page.request,'PATCH',`cards/${card}`,{name:'One, renamed'});
-   await call(one.page.request,'PATCH',`lists/${lists.Doing}`,{name:'Doing now'});
-   const later=(await call(one.page.request,'POST',`boards/${board}/lists`,{name:'Later'})).body.id;
-   await call(one.page.request,'PATCH',`lists/${later}`,{archived:true});
-   // Nothing of it reached the board while it was down.
-   expect(await shown(theirs)).toEqual([['Ideas',['One']],['Doing',[]]]);
-   await expect(theirs.locator('#live')).toHaveText(t.liveReconnecting);
-   await other.page.screenshot({path:test.info().outputPath(`plan-board-reconnecting-${language}.png`)});
-   // Back: every change made meanwhile is on the board, without a reload, and later ones come as they happen.
-   down=false;
-   await expect(theirs.locator('#live')).toHaveText(t.live,{timeout:20000});
-   await expect.poll(()=>shown(theirs),{timeout:second}).toEqual([['Ideas',['Two']],['Doing now',['One, renamed']]]);
-   await theirs.getByRole('button',{name:t.boardMenu,exact:true}).click();
-   await theirs.getByRole('button',{name:t.archivedItems,exact:true}).click();
-   await theirs.getByRole('tab',{name:t.archivedLists}).click();
-   await expect(theirs.getByRole('dialog',{name:t.archivedItems}).getByText('Later')).toBeVisible();
-   await call(one.page.request,'POST',`lists/${lists.Ideas}/cards`,{name:'Three'});
-   await expect.poll(()=>cardNames(theirs,'Ideas'),{timeout:second}).toEqual(['Two','Three']);
-   expect(await stayed(other.page)).toBe(true);
-  } finally { await Promise.all([one.context.close(),other.context.close()]); }
- });
-}
+test(`a person whose connection dropped sees, once it is back, every change made meanwhile`,async({browser})=>{
+ const one=await signedIn(browser,'reviewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
+ try {
+  const {board,lists,card}=await boardWith(one.page.request,`Dropped en`,['Ideas','Doing']);
+  // The second person's connection to the board's socket, held here so it can be dropped and kept down.
+  let down=false;
+  const open:Array<{close:()=>Promise<void>}>=[];
+  await other.context.routeWebSocket(/\/plan\/addon\/live\?board=/,socket=>{
+   if(down) { void socket.close().catch(()=>{}); return; }
+   const server=socket.connectToServer();
+   open.push({close:async()=>{ await server.close().catch(()=>{}); await socket.close().catch(()=>{}); }});
+  });
+  await other.page.goto(`${frame}/b/${board}`);
+  const theirs=inside(other.page);
+  await expect(theirs.locator('#live')).toHaveText(en.live);
+  await expect.poll(()=>shown(theirs)).toEqual([['Ideas',['One']],['Doing',[]]]);
+  await mark(other.page);
+  // Dropped, and kept down while the first person changes the board.
+  down=true;
+  await Promise.all(open.splice(0).map(socket=>socket.close()));
+  await expect(theirs.locator('#live')).toHaveText(en.liveReconnecting);
+  await call(one.page.request,'POST',`lists/${lists.Ideas}/cards`,{name:'Two'});
+  await call(one.page.request,'PATCH',`cards/${card}`,{list:lists.Doing,position:2**47});
+  await call(one.page.request,'PATCH',`cards/${card}`,{name:'One, renamed'});
+  await call(one.page.request,'PATCH',`lists/${lists.Doing}`,{name:'Doing now'});
+  const later=(await call(one.page.request,'POST',`boards/${board}/lists`,{name:'Later'})).body.id;
+  await call(one.page.request,'PATCH',`lists/${later}`,{archived:true});
+  // Nothing of it reached the board while it was down.
+  expect(await shown(theirs)).toEqual([['Ideas',['One']],['Doing',[]]]);
+  await expect(theirs.locator('#live')).toHaveText(en.liveReconnecting);
+  await other.page.screenshot({path:test.info().outputPath(`plan-board-reconnecting-en.png`)});
+  // Back: every change made meanwhile is on the board, without a reload, and later ones come as they happen.
+  down=false;
+  await expect(theirs.locator('#live')).toHaveText(en.live,{timeout:20000});
+  await expect.poll(()=>shown(theirs),{timeout:second}).toEqual([['Ideas',['Two']],['Doing now',['One, renamed']]]);
+  await theirs.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await theirs.getByRole('button',{name:en.archivedItems,exact:true}).click();
+  await theirs.getByRole('tab',{name:en.archivedLists}).click();
+  await expect(theirs.getByRole('dialog',{name:en.archivedItems}).getByText('Later')).toBeVisible();
+  await call(one.page.request,'POST',`lists/${lists.Ideas}/cards`,{name:'Three'});
+  await expect.poll(()=>cardNames(theirs,'Ideas'),{timeout:second}).toEqual(['Two','Three']);
+  expect(await stayed(other.page)).toBe(true);
+ } finally { await Promise.all([one.context.close(),other.context.close()]); }
+});
 
 test('a person typing a list\'s new name or a Plan card keeps what they type while others\' changes arrive, and sees them all once done',async({browser})=>{
  const one=await signedIn(browser,'reviewer@example.com');

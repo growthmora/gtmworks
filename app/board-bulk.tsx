@@ -9,7 +9,6 @@ import { toast } from '@/app/toast';
 import type { BoardAnswer } from '@/app/card-window';
 import { boardChoice, type BoardColumn } from '@/app/board-read';
 import en from '@/lib/messages/board-bulk.en.json';
-import ar from '@/lib/messages/board-bulk.ar.json';
 import './board-bulk.css';
 
 // The bulk bar (spec #2118, #2160; the Engine's own page: BulkActionBar, selectedIds, moveSelected, applyBulk): a Member who
@@ -23,8 +22,7 @@ import './board-bulk.css';
 type Say=(key:string,...values:unknown[])=>string;
 /** The words of the bulk bar and of what its acts say: its own catalogue, kept out of the one every page loads. */
 export function useBulkText():Say {
- const {language}=useI18n();
- const text:Record<string,string>=language==='ar'?ar:en;
+  const text:Record<string,string>=en;
  return (key,...values)=>(text[key]??key).replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 }
 
@@ -48,7 +46,7 @@ type Seen={id:string,title:string,column:string};
  */
 export function useBulk({company,cards,columns,manual,columnName,onBoard,refresh}:{company:string,cards:Seen[],columns:BoardColumn[],manual:Record<string,string[]>,
  columnName:(column:string)=>string,onBoard:(answer:BoardAnswer)=>void,refresh:()=>void}) {
- const b=useBulkText(); const {t,language}=useI18n();
+ const b=useBulkText(); const {t}=useI18n();
  const [left,setLeft]=useState<{why:Why,titles:string[]}[]>([]); const [busy,setBusy]=useState(false);
  // Every title the board has shown, so a Task that left it meanwhile is still named.
  const titles=useRef(new Map<string,string>());
@@ -103,7 +101,7 @@ export function useBulk({company,cards,columns,manual,columnName,onBoard,refresh
   toast(done.changed.length?b(...counted(key,done.changed.length,done.changed.length,agent)):b('bulkNothing'),done.changed.length?{}:{icon:'x'});
   return {changed:done.changed,left:done.left.map(one=>one.id)};
  }
- const quoted=(title:string)=>language==='ar'?<>«<bdi>{title}</bdi>»</>:<>“<bdi>{title}</bdi>”</>;
+ const quoted=(title:string)=><>“<bdi>{title}</bdi>”</>;
  const line=left.length>0&&<div className="bulk-left">{left.map(group=>{ const [before,after]=b(leftKey[group.why],'\u0000').split('\u0000');
   return <p key={group.why} role="alert" className="work-error">{before}{group.titles.map((title,n)=><span key={n}>{n>0&&t('boardNamesJoin')}{quoted(title)}</span>)}{after}</p>; })}</div>;
  return {move,priority,assign,busy,left:line||null,clearLeft:()=>setLeft([])};

@@ -6,7 +6,6 @@ import Waiting from '@/app/c/[slug]/[[...section]]/waiting';
 import { HomeFigures } from '@/app/c/[slug]/[[...section]]/home-board';
 import { AgentsWeek, WaitingPanel } from '@/app/c/[slug]/numbers/numbers-board';
 import { forgetBoardReads, type BoardCard } from '@/app/board-read';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { i18n } from '@/lib/i18n.mjs';
 import '@/app/globals.css';
 import '@/app/tokens.css';
@@ -51,13 +50,13 @@ const stub = () => {
  });
 };
 const show = async () => {
- const screen = await render(<LanguageProvider language="en"><div className="gw">
+ const screen = await render(<><div className="gw">
   <CountPill href="/c/rs-learning/approvals" company={company} count={0}/>
   <Waiting company={company} slug="rs-learning" writer me="p1" items={[]} people={{ slug: 'rs-learning' }}/>
-  <section className="stats" aria-label={i18n('en').t('workFigures')}><HomeFigures company={company} slug="rs-learning" rows={0}/></section>
+  <section className="stats" aria-label={i18n().t('workFigures')}><HomeFigures company={company} slug="rs-learning" rows={0}/></section>
   <main className="numbers-page"><WaitingPanel company={company} slug="rs-learning" writer count={0}><i/></WaitingPanel>
    <AgentsWeek company={company} slug="rs-learning" role="owner" logged={[]}/></main>
- </div></LanguageProvider>);
+ </div></>);
  return screen;
 };
 const tiles = () => [...document.querySelectorAll<HTMLElement>('.waiting-list .kcard')];
@@ -78,8 +77,8 @@ test('the menu, Waiting on you, Home and Numbers list the Cards of every board, 
  await expect.poll(() => tiles().length).toBe(2);
  expect(tiles().map(tile => tile.textContent)).toEqual([expect.stringContaining('Plan the launch'), expect.stringContaining('The client asked which month')]);
  for (const name of ['Default', 'Nile Academy']) expect(tiles().some(tile => tile.textContent?.includes(name)), name).toBe(true);
- await expect.element(screen.getByRole('link', { name: i18n('en').t('thingsWaitingOnYouTwo') })).toHaveTextContent('2');
- await expect.poll(() => statOf(i18n('en').t('boardColWaiting')).querySelector('strong')?.textContent).toBe('2');
+ await expect.element(screen.getByRole('link', { name: i18n().t('thingsWaitingOnYouTwo') })).toHaveTextContent('2');
+ await expect.poll(() => statOf(i18n().t('boardColWaiting')).querySelector('strong')?.textContent).toBe('2');
  await expect.poll(() => rows().length).toBe(2);
  expect(rows().map(row => row.textContent).join(' ')).toContain('Nile Academy');
  await expect.poll(() => document.querySelector('.panel--wait .panel__h .muted')?.textContent).toBe('2');
@@ -97,7 +96,7 @@ test('whichever board this browser chose, both Cards are read and listed', async
  localStorage.setItem(`gtmworks.kanban.${company}`, 'nile');
  const screen = await show();
  await expect.poll(() => tiles().length).toBe(2);
- await expect.element(screen.getByRole('link', { name: i18n('en').t('thingsWaitingOnYouTwo') })).toHaveTextContent('2');
+ await expect.element(screen.getByRole('link', { name: i18n().t('thingsWaitingOnYouTwo') })).toHaveTextContent('2');
  expect(asked.some(url => url.startsWith('/api/board?') && url.includes('board=nile')), 'the chosen board was read for Home').toBe(true);
  expect(tiles().map(tile => tile.textContent).join(' ')).toContain('Nile Academy');
 });
@@ -107,10 +106,10 @@ test('one Card answered leaves the other counted and listed, never "Nothing wait
  await expect.poll(() => tiles().length).toBe(2);
  waiting = [here];
  window.dispatchEvent(new Event('focus'));
- await expect.element(screen.getByRole('link', { name: i18n('en').t('thingsWaitingOnYouOne') })).toHaveTextContent('1');
+ await expect.element(screen.getByRole('link', { name: i18n().t('thingsWaitingOnYouOne') })).toHaveTextContent('1');
  await expect.poll(() => tiles().length).toBe(1);
- expect(document.querySelector('.waiting-view')!.textContent).not.toContain(i18n('en').t('nothingWaitingOnYou'));
- await expect.poll(() => statOf(i18n('en').t('boardColWaiting')).querySelector('strong')?.textContent).toBe('1');
+ expect(document.querySelector('.waiting-view')!.textContent).not.toContain(i18n().t('nothingWaitingOnYou'));
+ await expect.poll(() => statOf(i18n().t('boardColWaiting')).querySelector('strong')?.textContent).toBe('1');
  await expect.poll(() => document.querySelector('.panel--wait .panel__h .muted')?.textContent).toBe('1');
 });
 
@@ -138,9 +137,9 @@ test('a Card opened by an address that names its board previews that board\'s Ca
  waiting = [sand('default', 'Default', 'The default board card', 'Ads'), sand('nile', 'Nile Academy', 'The Nile card', 'Seo')];
  address.search = 'card=t_same0001&board=nile';
  // The window's own read cannot answer here, so what it draws is the preview the page passed it.
- await render(<LanguageProvider language="en"><div className="gw"><main className="content">
+ await render(<><div className="gw"><main className="content">
   <Waiting company={company} slug="rs-learning" writer me="p1" items={[]} people={{ slug: 'rs-learning' }}/>
- </main></div></LanguageProvider>);
+ </main></div></>);
  await expect.poll(() => document.querySelector('dialog')?.textContent ?? '').toContain('The Nile card');
  expect(document.querySelector('dialog')!.textContent).not.toContain('The default board card');
 });
@@ -150,11 +149,11 @@ test('a Card opened by an address that names its board previews that board\'s Ca
 test('a Company whose read never answered says it does not know, never that nothing waits', async () => {
  everyFails = true;
  const screen = await show();
- await expect.element(screen.getByRole('link', { name: i18n('en').t('approvals') })).toBeInTheDocument();
- await expect.poll(() => document.querySelector('.waiting-view')?.textContent ?? '').toContain(i18n('en').t('waitingRefreshFailed'));
- expect(document.querySelector('.waiting-view')!.textContent).not.toContain(i18n('en').t('nothingWaitingOnYou'));
+ await expect.element(screen.getByRole('link', { name: i18n().t('approvals') })).toBeInTheDocument();
+ await expect.poll(() => document.querySelector('.waiting-view')?.textContent ?? '').toContain(i18n().t('waitingRefreshFailed'));
+ expect(document.querySelector('.waiting-view')!.textContent).not.toContain(i18n().t('nothingWaitingOnYou'));
  expect(document.querySelector('.panel--wait .panel__h .muted')?.textContent).toBe('');
- await expect.poll(() => document.querySelector('.panel--wait .wait-empty')?.textContent ?? '').toContain(i18n('en').t('numbersBoardUnread'));
+ await expect.poll(() => document.querySelector('.panel--wait .wait-empty')?.textContent ?? '').toContain(i18n().t('numbersBoardUnread'));
 });
 
 // #3338 review (CWE-524): what one account's read kept is dropped when another person signs in on the tab, and the read is
@@ -167,7 +166,7 @@ test('what the last read kept is dropped when another person signs in', async ()
  everyFails = true;
  forgetBoardReads();
  await expect.poll(() => asked.filter(url => url.startsWith('/api/board/every?')).length).toBeGreaterThan(before);
- await expect.element(screen.getByRole('link', { name: i18n('en').t('approvals') })).toBeInTheDocument();
+ await expect.element(screen.getByRole('link', { name: i18n().t('approvals') })).toBeInTheDocument();
  await expect.poll(() => tiles().length).toBe(0);
- expect(document.querySelector('.waiting-view')!.textContent).not.toContain(i18n('en').t('nothingWaitingOnYou'));
+ expect(document.querySelector('.waiting-view')!.textContent).not.toContain(i18n().t('nothingWaitingOnYou'));
 });

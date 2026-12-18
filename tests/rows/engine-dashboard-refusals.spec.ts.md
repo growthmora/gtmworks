@@ -11,6 +11,6 @@ decision, extended (#2499)
 
 ## Cases
 | `engine-dashboard-refusals.spec.ts` "each of the four is refused for an Owner on its route, reaches nothing of the Engine, and names where gtmworks does it" | stays | The refusal sits in the gate between the Owner's own session and the Engine (#871): only the whole app shows a refused route reaching nothing of the Engine and its page linking to the Settings section. |
-| `engine-dashboard-refusals.spec.ts` "the refusal is in the person's own language" | stays | The refusal is in the person's stored language and direction (#871), read by the gate on the dashboard's own request. |
+| `engine-dashboard-refusals.spec.ts` "the refusal is in the person's own language" | removed | #3700: the Arabic interface, right-to-left layout and light theme are gone (ADR 0070), so there is nothing of its own left to prove. |
 | `engine-dashboard-refusals.spec.ts` "the Engine's own key appears in no answer, whichever key route is asked, and writing a key stays open" | stays | Acceptance of #871: the Engine's key is in no answer the browser gets, as text, base64 or inside an archive, while a key is still written. |
 | `engine-dashboard-refusals.spec.ts` "an Owner connects a messaging platform, adds an MCP server, installs a plugin, makes a webhook, edits a Skill and changes a model, and each takes" | stays | Acceptance of #871: everything else on the dashboard is the Owner's, and a change reaches the Engine through the gate. |

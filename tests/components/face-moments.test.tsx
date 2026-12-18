@@ -7,7 +7,6 @@ import { AgentFace } from '@/components/agent-face';
 import { Birth, Greeting } from '@/components/face-moments';
 import { MadeCard } from '@/app/agent-card';
 import { CallableAgentsProvider, MessageBox, type CallableAgent } from '@/app/conversation-composer';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import type { CompanyLooks } from '@/lib/agent-looks';
 import type { MadeAgent } from '@/lib/conversations';
@@ -28,7 +27,7 @@ beforeEach(() => { try { localStorage.clear(); } catch { /* blocked */ } });
 afterEach(async () => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); await reducedMotion(false); });
 
 const looks: CompanyLooks = { agents: {}, removed: {} };
-const Company = ({ children }: { children: React.ReactNode }) => <div className="gw"><LanguageProvider language="en"><LooksProvider looks={looks}>{children}</LooksProvider></LanguageProvider></div>;
+const Company = ({ children }: { children: React.ReactNode }) => <div className="gw"><><LooksProvider looks={looks}>{children}</LooksProvider></></div>;
 const faceOf = (selector: string) => document.querySelector<HTMLElement>(`${selector} .face--live`)!;
 // A moment plays: the face carries it, and its body moves (with reduced motion, still frames instead and nothing moves).
 const plays = (face: HTMLElement | null, moment: string) => face?.dataset.moment === moment;

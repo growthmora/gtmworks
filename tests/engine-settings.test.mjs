@@ -17,8 +17,7 @@ const DRIVER={'config':'config.read','saved':'config.readSaved','schema':'config
 // (ADR 0010). The fixture is picked from that release's own schema and defaults, so a setting the Engine does not have,
 // or one whose type changed, fails here rather than in a screen.
 const fixture=JSON.parse(readFileSync(new URL('./engine-schema.json',import.meta.url),'utf8'));
-const en=appMessages.en;
-const ar=appMessages.ar;
+const en=appMessages;
 const company='10000000-0000-0000-0000-000000000001';
 const other='10000000-0000-0000-0000-000000000002';
 const [lead,writer,helper]=['3a000000-0000-0000-0000-000000000011','3a000000-0000-0000-0000-000000000021','3a000000-0000-0000-0000-000000000041'];
@@ -98,9 +97,9 @@ test('every listed setting is in the pinned Engine schema, or names the source l
   'auxiliary.vision.model','auxiliary.vision.provider','auxiliary.made_up_job.model','auxiliary.stream_only_base_urls']) assert.equal(engineOwnsSetting(key),false,`${key} is a setting, not an approval key`);
 });
 
-test('every listed setting has its label in both catalogues, without the Engine\'s name or a config key', () => {
+test('every listed setting has its label in the catalogue, without the Engine\'s name or a config key', () => {
  for(const entry of engineSettings) {
-  for(const [language,catalogue] of [['en',en],['ar',ar]]) {
+  for(const [language,catalogue] of [['en',en]]) {
    const label=catalogue[entry.label];
    assert.ok(typeof label==='string'&&label,`${entry.key} has an ${language} label`);
    assert.doesNotMatch(label,/hermes|هيرمس|هرمس/i,`${entry.key}'s ${language} label names no engine`);
@@ -108,7 +107,7 @@ test('every listed setting has its label in both catalogues, without the Engine\
    assert.ok(!/(^|[\s“"«(])[a-z]+_[a-z_]+/.test(label),`${entry.key}'s ${language} label holds no key fragment`);
   }
  }
- assert.ok(en.settingUnknown&&ar.settingUnknown,'a setting this version no longer lists still has a word');
+ assert.ok(en.settingUnknown,'a setting this version no longer lists still has a word');
 });
 
 test('a profile reads back each listed setting with its type, choices, default, value, limits and place', async () => {

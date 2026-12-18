@@ -94,10 +94,10 @@ export function LearningPart({slug,company,canManage,stored,asked,readOnly}:{slu
 
 // One learned Skill's page (#181); a Skill this person has no page for opens Learning instead.
 export function SkillPagePart({slug,company,agent,skill,canManage,stored,asked}:{slug:string,company:string,agent:string,skill:string,canManage:boolean,stored:CompanyLearning|null,asked:number}) {
- const {t,language}=useI18n();
+ const {t}=useI18n();
  const read=useSettingsPart<CompanySkillPage|null>(partUrl(company,'skillPage',{agent,skill}),asked,always);
  if(reading(read)) return <><Head title={skill}/><ReadingLine/></>;
- return read.data?<SkillPage t={t} slug={slug} rtl={language==='ar'} data={read.data}/>:<LearningPart slug={slug} company={company} canManage={canManage} stored={stored} asked={asked}/>;
+ return read.data?<SkillPage t={t} slug={slug} data={read.data}/>:<LearningPart slug={slug} company={company} canManage={canManage} stored={stored} asked={asked}/>;
 }
 
 // Every Routine of every Agent the reader sees (#31), read from each Agent's own Engine profile; gtmworks keeps no copy.

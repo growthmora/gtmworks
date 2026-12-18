@@ -30,7 +30,7 @@ const sockets=new Set();
 before(async()=>{ addon=planBoardServer({key,store}); await new Promise(resolve=>addon.listen(0,'127.0.0.1',resolve)); port=addon.address().port; });
 after(()=>{ for(const socket of sockets) socket.destroy(); addon?.closeAllConnections(); addon?.close(); });
 const gate=person=>({'x-gtmworks-gate':key,'x-gtmworks-person':person,'x-gtmworks-company':company,'x-gtmworks-role':'contributor',
- 'x-gtmworks-language':'en','x-gtmworks-theme':'device','x-forwarded-prefix':'/c/rs-learning/plan/addon'});
+ 'x-forwarded-prefix':'/c/rs-learning/plan/addon'});
 
 /** The whole text frames in `bytes`, each parsed. */
 function textFrames(bytes) {

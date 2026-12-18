@@ -1,4 +1,4 @@
-import { canChange, canvas, rtl, shortcutsOn } from './shared.js';
+import { canChange, canvas, shortcutsOn } from './shared.js';
 import { cardOf, cardWindow, closeCard, drawCard, hovered, myself, openCard, toggleMember } from './card.js';
 import { stepViewer } from './attachments.js';
 import { toggleLabelNames } from './lists.js';
@@ -37,14 +37,14 @@ export function cardKeys(event, card, list, archived = false) {
     else closeCard();
     return;
   }
-  if (held.viewing && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) { event.preventDefault(); stepViewer(card, (event.key === 'ArrowRight') !== rtl ? 1 : -1); return; }
+  if (held.viewing && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) { event.preventDefault(); stepViewer(card, event.key === 'ArrowRight' ? 1 : -1); return; }
   // The person's setting turns the board's single-key shortcuts off (#1841); Tab and Escape still work.
   if (!shortcutsOn()) return;
   if (event.target.closest('input, textarea, select, .popover, .card-history')) return;
   if (event.key === ' ' && canChange && !archived && !card.mirrorOf && event.target === event.currentTarget) { event.preventDefault(); toggleMember(card, myself); return; }
   // The letters and marks that act on a card (#1391, shortcuts.js); Z and Shift+Z are the board's, with a card open too.
   if (!archived && event.target === event.currentTarget && cardShortcut(event, card, list, { open: true })) { event.preventDefault(); return; }
-  const step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: rtl ? 1 : -1, ArrowRight: rtl ? -1 : 1 }[event.key];
+  const step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -1, ArrowRight: 1 }[event.key];
   // An archived card is out of its list: the arrows go nowhere from it.
   if (!step || archived) return;
   // The cards the board's filter hides are passed over (#1390), the open card itself kept as the place to step from.
@@ -103,7 +103,7 @@ export function start() {
     let target = null;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') target = drawn(found.list)[index + (event.key === 'ArrowDown' ? 1 : -1)];
     else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-      const beside = lists[at + ((event.key === 'ArrowRight') !== rtl ? 1 : -1)];
+      const beside = lists[at + (event.key === 'ArrowRight' ? 1 : -1)];
       const cards = beside ? drawn(beside) : [];
       target = cards[Math.min(index, cards.length - 1)];
     } else return;

@@ -38,7 +38,7 @@ const Line=({children}:{children:ReactNode})=><div className="panel-card"><p cla
 // read fails keeps its last good read and says it is being read again, or with none shows its own line, and the other
 // parts stay as they are.
 export function ModelsParts({company,companyName,owner,names,order,asked}:{company:string,companyName:string,owner:boolean,names:Record<string,string>,order:ComponentProps<typeof CompanyProviders>['order'],asked:number}) {
- const {t,language}=useI18n(); const redraw=useSettingsRedraw();
+ const {t}=useI18n(); const redraw=useSettingsRedraw();
  // Asked in the order a person waits on them (#3216): the browser sends four reads at once, and each Provider's models only
  // fill in an account's details when its row is opened, so they are asked last and never hold a place the controls wait on.
  const signIns=usePart(company,'signIns',asked);
@@ -111,7 +111,7 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
  const groupOf:GroupOf=(provider,name)=>{
   const found=entries.filter(entry=>entry.provider===provider);
   const shown=found.find(entry=>entry.on&&entry.out===false)??found[0];
-  const state=shown?accountState(t,shown,limits,language,signIns.readAt):null;
+  const state=shown?accountState(t,shown,limits,signIns.readAt):null;
   return {name:providerName(t,provider,entries,keyRows,name),state:state?.text??'',dot:state?.dot==='out'?'part':state?.dot??'',rank:!state?2:state.dot===''?0:state.dot==='part'?1:3};
  };
  const list=listed?<CompanyProviders company={company} companyName={companyName} owner={owner} keys={keys.data??null} models={providers.data??null} names={names} order={order}

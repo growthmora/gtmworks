@@ -1,7 +1,7 @@
 'use client';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
-import { localeFor } from '@/lib/i18n.mjs';
+import { locale } from '@/lib/i18n.mjs';
 import { clockOf, useZone } from '@/app/agent-made';
 import { overlayHref } from '@/lib/settings-overlay.mjs';
 import type { ModelCause } from '@/lib/model-causes';
@@ -16,17 +16,17 @@ const refusalWords={noCredit:'modelNoCredit',keyRefused:'modelKeyRefused',modelM
 // in the reader's own zone, hidden until the page knows it, as a message's time is (#520).
 // It names the accounts that ran out (`ranOut`, as Settings › Providers names them), when the Engine's pool did (#731).
 export function ModelLine({cause,agent,slug,owner,resets,ranOut}:{cause:ModelCause,agent:string,slug:string,owner:boolean,resets?:string,ranOut?:string[]}) {
- const {t,language}=useI18n();
+ const {t}=useI18n();
  const zone=useZone();
  // Every account ran out (#622): the Owner adds one, or picks the Company's Fallback model, in Providers.
  const fix=<Link className="note__link" href={overlayHref(slug,'models')}>{t(cause==='noModel'?'noModelConnect':cause==='noAccess'?'modelNoAccessFix':'modelRefusedFix')}</Link>;
  if(cause==='noModel') return <>{t('noModelLine')} {owner?fix:t('noModelAskOwner')}</>;
  const at=cause==='noAccess'&&resets?new Date(resets):null;
  const reset=at&&!Number.isNaN(at.getTime())&&<><time dateTime={at.toISOString()} data-utc={zone}>{t('modelUsageResets',
-  at.toLocaleDateString(localeFor(language),{weekday:'short',day:'numeric',month:'short',timeZone:zone}),
-  clockOf(at,language,zone,'2-digit'))}</time>{' '}</>;
+  at.toLocaleDateString(locale,{weekday:'short',day:'numeric',month:'short',timeZone:zone}),
+  clockOf(at,zone,'2-digit'))}</time>{' '}</>;
  // Each name is the Owner's own words, so it keeps its own direction (design-reference: bx).
- const names=ranOut?.length?new Intl.ListFormat(localeFor(language),{type:'conjunction'}).formatToParts(ranOut)
+ const names=ranOut?.length?new Intl.ListFormat(locale,{type:'conjunction'}).formatToParts(ranOut)
   .map((part,index)=>part.type==='element'?<bdi key={index}>{part.value}</bdi>:part.value):null;
  const [before,after]=t('modelAccountsRanOut','{0}').split('{0}');
  const out=cause==='noAccess'&&names&&<>{before}{names}{after}{' '}</>;

@@ -9,7 +9,7 @@ import { shortcuts as shortcutRows } from '../addons/plan-board/shortcuts.mjs';
 // Activity groups what they did under the day; Cards keeps its table and filters; Search its box and filters, drawn in
 // Trello's settings frame with the sidebar of the person's own pages, its collapse chevron, the way back and the blue home
 // top bar. Their profile and settings are gtmworks's Settings since #3420: the old addresses lead there. The shortcuts
-// dialog opens with ? on any page and lists every shortcut with its keys. English and Arabic, light and dark, and no
+// dialog opens with ? on any page and lists every shortcut with its keys. English on the dark page, and no
 // billing, Premium or Upgrade anywhere.
 const omar='20000000-0000-0000-0000-000000000001', manager='20000000-0000-0000-0000-000000000002';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
@@ -32,106 +32,103 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
 
-for(const language of ['en','ar'] as const) for(const theme of ['light','dark'] as const) {
- const t=language==='en'?catalogues.en:catalogues.ar;
- test(`a Member's account pages and the shortcuts dialog are drawn as Trello's, in ${language==='en'?'English':'Arabic'}, ${theme} (#2362)`,async({browser})=>{
-  test.setTimeout(180_000);
-  await query(`update public.people set language='${language}',theme='${theme}' where id='${manager}'`);
-  await query(`delete from plan_board.person_settings where person_id='${manager}'`);
-  const {context,page}=await signedIn(browser);
-  try {
-   const inner=inside(page);
-   // A board with a list and a card, the person's own acts, for the Activity page.
-   const board=(await call(page.request,'POST','boards',{name:`Account ${language} ${theme}`})).body.id as string;
-   const ideas=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
-   expect((await call(page.request,'POST',`lists/${ideas}/cards`,{name:'A card'})).status).toBe(201);
+const t=catalogues.en;
+test(`a Member's account pages and the shortcuts dialog are drawn as Trello's (#2362)`,async({browser})=>{
+ test.setTimeout(180_000);
+ await query(`delete from plan_board.person_settings where person_id='${manager}'`);
+ const {context,page}=await signedIn(browser);
+ try {
+  const inner=inside(page);
+  // A board with a list and a card, the person's own acts, for the Activity page.
+  const board=(await call(page.request,'POST','boards',{name:'Account en dark'})).body.id as string;
+  const ideas=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  expect((await call(page.request,'POST',`lists/${ideas}/cards`,{name:'A card'})).status).toBe(201);
 
-   // Your cards: the blue Trello top bar over the settings frame, the sidebar of the person's own pages 296 wide, and the page.
-   await page.goto(`${frame}/cards`);
-   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   await expect(inner.locator('html')).toHaveAttribute('data-theme',theme);
-   await expect(inner.locator('.top-bar')).toHaveCSS('background-color','rgb(12, 102, 228)');
-   const side=inner.locator('#st-side');
-   await expect(side).toBeVisible();
-   const frameWidth=await inner.locator('html').evaluate(html=>html.clientWidth);
-   const sidebar=await side.evaluate(element=>element.getBoundingClientRect().toJSON());
-   expect(Math.round(sidebar.width)).toBe(296);
-   expect(Math.round(sidebar.x)).toBe(language==='ar'?frameWidth-296:0);
-   // Only the person's own pages are left in it (#3420): the Personal Settings pages are gtmworks's Settings now.
-   const personal=inner.getByRole('navigation',{name:t.yourPages});
-   await expect(personal.getByRole('link')).toHaveText([t.myActivity,t.myCards,t.searchTitle]);
-   await expect(personal.getByRole('link',{name:t.myCards,exact:true})).toHaveAttribute('aria-current','page');
-   await expect(inner.getByRole('heading',{level:1,name:t.myCards})).toHaveCSS('font-size','24px');
-   // The way back sits at the frame's top end, and the collapse chevron folds the sidebar to the page alone.
-   const close=inner.getByRole('link',{name:t.close});
-   await expect(close).toBeVisible();
-   const closeBox=await close.boundingBox();
-   expect(Math.round(closeBox!.width)).toBe(40);
-   const chevron=inner.locator('#st-collapse');
-   await chevron.click();
-   await expect(inner.locator('#st-app')).toHaveClass(/is-collapsed/);
-   await expect(chevron).toHaveAttribute('aria-expanded','false');
-   await chevron.click();
-   await expect(inner.locator('#st-app')).not.toHaveClass(/is-collapsed/);
-   await expect(inner.getByText(/billing|premium|upgrade|الفاتورة|بريميوم|ترقية/i)).toHaveCount(0);
-   // The keyboard shortcuts: ? opens Trello's dialog, every shortcut with its keys and what it does, the person's own
-   // "Shortcuts enabled" switch, and Escape closes it.
-   await page.keyboard.press('?');
-   const dialog=inner.getByRole('dialog',{name:t.shortcutsTitle});
-   await expect(dialog).toBeVisible();
-   await expect(dialog.locator('.sc-row')).toHaveCount(shortcutRows.length);
-   for(const [index,row] of [shortcutRows[0],shortcutRows[shortcutRows.length-1]].entries()) {
-    const found=dialog.locator('.sc-row').nth(index===0?0:shortcutRows.length-1);
-    await expect(found.locator('h3')).toHaveText(t[row.title]);
-    await expect(found.locator('kbd')).toHaveText(row.keys.map(key=>key==='@click'?t.keyClick:key));
-    await expect(found.locator('p')).toHaveText(t[row.said].split('\n'));
-   }
-   await expect(dialog.getByRole('checkbox',{name:t.shortcutsEnabled})).toBeChecked();
-   // The label-by-number help the old list named is still there (#2362).
-   await expect(dialog.getByRole('heading',{name:t.scLabelNumberTitle,exact:true})).toBeVisible();
-   await page.screenshot({path:test.info().outputPath(`account-shortcuts-${language}-${theme}.png`)});
-   await page.keyboard.press('Escape');
-   await expect(dialog).toBeHidden();
-   // gtmworks's own routes the old pages used (#2582): a body past the profile route's limit is refused before it is held
-   // whole, and /support sends the person to the project's tracker.
-   const huge=await page.request.put('/api/profile',{headers:{'Content-Type':'application/json'},data:JSON.stringify({person:'x',bio:'a'.repeat(20000)})});
-   expect(huge.status()).toBe(413);
-   const sent=await page.request.get('/support',{maxRedirects:0});
-   expect(sent.status()).toBe(307);
-   expect(sent.headers().location).toMatch(/\/issues\/new$/);
-
-   // Search, drawn in the settings frame: the sidebar marks it, the box and the narrow filters are the frame's own.
-   await personal.getByRole('link',{name:t.searchTitle}).click();
-   await expect(personal.getByRole('link',{name:t.searchTitle})).toHaveAttribute('aria-current','page');
-   await expect(inner.locator('#st-app #search-page')).toBeVisible();
-   await expect(inner.getByRole('heading',{level:1,name:t.searchTitle})).toBeVisible();
-   await expect(inner.locator('#search-page-q')).toBeVisible();
-   await expect(inner.locator('.search-filters select').first()).toHaveCSS('height','40px');
-   await inner.locator('#search-page-q').fill('A card');
-   await inner.locator('#search-page-q').press('Enter');
-   await expect(inner.locator('#search-cards .search-card-name')).not.toHaveCount(0);
-   await page.screenshot({path:test.info().outputPath(`account-search-${language}-${theme}.png`)});
-
-   // Activity: under the day it happened, each entry ending with its board.
-   await personal.getByRole('link',{name:t.myActivity}).click();
-   await expect(inner.getByRole('link',{name:t.myActivity})).toHaveAttribute('aria-current','page');
-   await expect(inner.getByRole('heading',{level:1,name:t.myActivity})).toBeVisible();
-   await expect(inner.locator('#my-activity > li.acc-day').first()).toHaveText(t.today);
-   await page.screenshot({path:test.info().outputPath(`account-activity-${language}-${theme}.png`)});
-
-   // Cards: its table and filters in the frame, the page marked in the sidebar.
-   await personal.getByRole('link',{name:t.myCards}).click();
-   await expect(inner.getByRole('link',{name:t.myCards})).toHaveAttribute('aria-current','page');
-   await expect(inner.getByRole('heading',{level:1,name:t.myCards})).toBeVisible();
-   await expect(inner.getByText(t.cardsSaid)).toBeVisible();
-   await expect(inner.getByLabel(t.keywordLabel)).toBeVisible();
-   await page.screenshot({path:test.info().outputPath(`account-cards-${language}-${theme}.png`)});
-  } finally {
-   await query(`update public.people set language='en',theme='device' where id='${manager}'`);
-   await context.close();
+  // Your cards: the blue Trello top bar over the settings frame, the sidebar of the person's own pages 296 wide, and the page.
+  await page.goto(`${frame}/cards`);
+  await expect(inner.locator('html')).toHaveAttribute('lang','en');
+  await expect(inner.locator('html')).not.toHaveAttribute('data-theme',/./);
+  await expect(inner.locator('html')).toHaveAttribute('style',/color-scheme:\s*dark/);
+  await expect(inner.locator('.top-bar')).toHaveCSS('background-color','rgb(12, 102, 228)');
+  const side=inner.locator('#st-side');
+  await expect(side).toBeVisible();
+  const frameWidth=await inner.locator('html').evaluate(html=>html.clientWidth);
+  const sidebar=await side.evaluate(element=>element.getBoundingClientRect().toJSON());
+  expect(Math.round(sidebar.width)).toBe(296);
+  expect(Math.round(sidebar.x)).toBe(0);
+  // Only the person's own pages are left in it (#3420): the Personal Settings pages are gtmworks's Settings now.
+  const personal=inner.getByRole('navigation',{name:t.yourPages});
+  await expect(personal.getByRole('link')).toHaveText([t.myActivity,t.myCards,t.searchTitle]);
+  await expect(personal.getByRole('link',{name:t.myCards,exact:true})).toHaveAttribute('aria-current','page');
+  await expect(inner.getByRole('heading',{level:1,name:t.myCards})).toHaveCSS('font-size','24px');
+  // The way back sits at the frame's top end, and the collapse chevron folds the sidebar to the page alone.
+  const close=inner.getByRole('link',{name:t.close});
+  await expect(close).toBeVisible();
+  const closeBox=await close.boundingBox();
+  expect(Math.round(closeBox!.width)).toBe(40);
+  const chevron=inner.locator('#st-collapse');
+  await chevron.click();
+  await expect(inner.locator('#st-app')).toHaveClass(/is-collapsed/);
+  await expect(chevron).toHaveAttribute('aria-expanded','false');
+  await chevron.click();
+  await expect(inner.locator('#st-app')).not.toHaveClass(/is-collapsed/);
+  await expect(inner.getByText(/billing|premium|upgrade|الفاتورة|بريميوم|ترقية/i)).toHaveCount(0);
+  // The keyboard shortcuts: ? opens Trello's dialog, every shortcut with its keys and what it does, the person's own
+  // "Shortcuts enabled" switch, and Escape closes it.
+  await page.keyboard.press('?');
+  const dialog=inner.getByRole('dialog',{name:t.shortcutsTitle});
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('.sc-row')).toHaveCount(shortcutRows.length);
+  for(const [index,row] of [shortcutRows[0],shortcutRows[shortcutRows.length-1]].entries()) {
+   const found=dialog.locator('.sc-row').nth(index===0?0:shortcutRows.length-1);
+   await expect(found.locator('h3')).toHaveText(t[row.title]);
+   await expect(found.locator('kbd')).toHaveText(row.keys.map(key=>key==='@click'?t.keyClick:key));
+   await expect(found.locator('p')).toHaveText(t[row.said].split('\n'));
   }
- });
-}
+  await expect(dialog.getByRole('checkbox',{name:t.shortcutsEnabled})).toBeChecked();
+  // The label-by-number help the old list named is still there (#2362).
+  await expect(dialog.getByRole('heading',{name:t.scLabelNumberTitle,exact:true})).toBeVisible();
+  await page.screenshot({path:test.info().outputPath(`account-shortcuts-en-dark.png`)});
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  // gtmworks's own routes the old pages used (#2582): a body past the profile route's limit is refused before it is held
+  // whole, and /support sends the person to the project's tracker.
+  const huge=await page.request.put('/api/profile',{headers:{'Content-Type':'application/json'},data:JSON.stringify({person:'x',bio:'a'.repeat(20000)})});
+  expect(huge.status()).toBe(413);
+  const sent=await page.request.get('/support',{maxRedirects:0});
+  expect(sent.status()).toBe(307);
+  expect(sent.headers().location).toMatch(/\/issues\/new$/);
+
+  // Search, drawn in the settings frame: the sidebar marks it, the box and the narrow filters are the frame's own.
+  await personal.getByRole('link',{name:t.searchTitle}).click();
+  await expect(personal.getByRole('link',{name:t.searchTitle})).toHaveAttribute('aria-current','page');
+  await expect(inner.locator('#st-app #search-page')).toBeVisible();
+  await expect(inner.getByRole('heading',{level:1,name:t.searchTitle})).toBeVisible();
+  await expect(inner.locator('#search-page-q')).toBeVisible();
+  await expect(inner.locator('.search-filters select').first()).toHaveCSS('height','40px');
+  await inner.locator('#search-page-q').fill('A card');
+  await inner.locator('#search-page-q').press('Enter');
+  await expect(inner.locator('#search-cards .search-card-name')).not.toHaveCount(0);
+  await page.screenshot({path:test.info().outputPath(`account-search-en-dark.png`)});
+
+  // Activity: under the day it happened, each entry ending with its board.
+  await personal.getByRole('link',{name:t.myActivity}).click();
+  await expect(inner.getByRole('link',{name:t.myActivity})).toHaveAttribute('aria-current','page');
+  await expect(inner.getByRole('heading',{level:1,name:t.myActivity})).toBeVisible();
+  await expect(inner.locator('#my-activity > li.acc-day').first()).toHaveText(t.today);
+  await page.screenshot({path:test.info().outputPath(`account-activity-en-dark.png`)});
+
+  // Cards: its table and filters in the frame, the page marked in the sidebar.
+  await personal.getByRole('link',{name:t.myCards}).click();
+  await expect(inner.getByRole('link',{name:t.myCards})).toHaveAttribute('aria-current','page');
+  await expect(inner.getByRole('heading',{level:1,name:t.myCards})).toBeVisible();
+  await expect(inner.getByText(t.cardsSaid)).toBeVisible();
+  await expect(inner.getByLabel(t.keywordLabel)).toBeVisible();
+  await page.screenshot({path:test.info().outputPath(`account-cards-en-dark.png`)});
+ } finally {
+  await context.close();
+ }
+});
 
 // #2583: Account and Switch accounts on gtmworks's own routes. Each case signs in as a seeded person whose standing it
 // needs; the last, which erases a person, runs after the others.

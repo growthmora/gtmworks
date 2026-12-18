@@ -2,7 +2,6 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { i18n } from '@/lib/i18n.mjs';
 import { OverlayChrome } from '@/app/settings-overlay-chrome';
 import { BackLink } from '@/app/settings-overlay-frame';
@@ -31,15 +30,15 @@ let count = 0;
 const skillsOf = (list: {name:string,description?:string,enabled?:boolean,learned?:boolean}[]): AgentSkillRow[] => list.map(skill => ({ name: skill.name, description: skill.description ?? '', enabled: skill.enabled ?? true, learned: skill.learned ?? false }));
 const agentPage = (description = 'Runs the Meta ads.', skills: AgentSkillRow[] = [], editable = true) => {
  const agent = `ag-${++count}`;
- const view = render(<LanguageProvider language="en">
+ const view = render(<>
   <ToastHost />
-  <OverlayChrome t={i18n('en').t} slug="rs-learning" companyName="RS Learning" role="owner" readOnly={false} section="agents">
+  <OverlayChrome t={i18n().t} slug="rs-learning" companyName="RS Learning" role="owner" readOnly={false} section="agents">
    <BackLink className="link-btn sov-back" id="sov-back" slug="rs-learning" agent={agent}>All agents</BackLink>
    <AgentTabs slug="rs-learning" agent={agent} tab="settings" label="Lead"/>
    <div id="sov-agent-panel"><AgentAbout agent={agent} name="Lead" description={description}/><AgentSkills agent={agent} name="Lead" slug="rs-learning" learning skills={skills} editable={editable}/></div>
    <AgentSaveBar company="10000000-0000-0000-0000-000000000001" agent={agent} name="Lead"/>
   </OverlayChrome>
- </LanguageProvider>);
+ </>);
  return Object.assign(view, { agent });
 };
 const bar = () => document.getElementById('dp-savebar')!;
@@ -109,7 +108,7 @@ test('the line saying what was not saved stays when the page is drawn again and 
  await screen.getByRole('button', { name: 'Save', exact: true }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent('Could not save the settings. Try again.');
  // The same Agent's bar, mounted anew beside the page, which then goes.
- const again = await render(<LanguageProvider language="en"><AgentSaveBar company="10000000-0000-0000-0000-000000000001" agent={`ag-${count}`} name="Lead"/></LanguageProvider>);
+ const again = await render(<><AgentSaveBar company="10000000-0000-0000-0000-000000000001" agent={`ag-${count}`} name="Lead"/></>);
  screen.unmount();
  await expect.element(again.getByRole('alert')).toHaveTextContent('Could not save the settings. Try again.');
  again.unmount();
@@ -126,7 +125,7 @@ test('a Save that answers after another Agent is opened changes nothing on that 
  // The person cancels and opens another Agent while A's save waits: the store is B's when A's answer arrives.
  const other = `ag-other-${++count}`;
  seedDraft(other, { about: 'Writes the Friday recap.' });
- const b = await render(<LanguageProvider language="en"><DraftProbe agent={other}/></LanguageProvider>);
+ const b = await render(<><DraftProbe agent={other}/></>);
  await expect.element(b.getByText('Writes the Friday recap.')).toBeVisible();
  respond(new Response(JSON.stringify({ saved: { about: 'A from the server.' } }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
  await new Promise(resolve => setTimeout(resolve, 20));

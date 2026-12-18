@@ -1,6 +1,6 @@
 /* The board's filter (#1390, #2353): Trello's icon button with its applied chip and Clear all in the board's head, and
    its 384 px popover anchored under the button. Values are tokens.css's, written by scripts/plan-board-tokens.mjs from
-   DESIGN.md's `pb-` set; logical properties keep the page mirrored in Arabic. */
+   DESIGN.md's `pb-` set; logical properties throughout. */
 .filter-chip { height: 32px; display: inline-flex; align-items: center; gap: 4px; padding: 0; border-radius: var(--pb-r-6); }
 .filter-chip.on { padding: 0 4px 0 8px; background: var(--pb-boardbar-active-bg); color: var(--pb-boardbar-active-fg); }
 .filter-button { width: 32px; height: 32px; padding: 6px; border: 0; border-radius: var(--pb-r-6); display: inline-flex; align-items: center; justify-content: center; gap: 4px;
@@ -42,7 +42,6 @@
 .filter-option input[type="checkbox"]:checked { background: var(--pb-primary-bg); border-color: var(--pb-primary-bg); }
 .filter-option input[type="checkbox"]:checked::after { content: ""; width: 8px; height: 4px; border: 2px solid var(--pb-primary-fg); border-block-start: 0; border-inline-end: 0;
   transform: translateY(-1px) rotate(-45deg); }
-[dir="rtl"] .filter-option input[type="checkbox"]:checked::after { transform: translateY(-1px) rotate(45deg) scaleX(-1); }
 .filter-option .face { width: 24px; height: 24px; font-size: var(--pb-fs-12); }
 .filter-option .chip { flex: 1; order: -1; min-height: 32px; height: 32px; padding: 0 12px; border-radius: var(--pb-r-4); }
 .filter-option:has(.chip) input[type="checkbox"] { order: 1; }

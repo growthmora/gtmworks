@@ -78,7 +78,7 @@ const kanbanDocs='https://hermes-agent.nousresearch.com/docs/user-guide/features
 type Agent={id:string,name:string};
 
 export default function Board({company,name,slug,writer,manager=false,admin=false,me='',creating=false,plan=null}:{company:string,name:string,slug:string,writer:boolean,manager?:boolean,admin?:boolean,me?:string,creating?:boolean,plan?:string|null}) {
- const {t,language}=useI18n(); const b=useBulkText(); const dl=useDeleteText();
+ const {t}=useI18n(); const b=useBulkText(); const dl=useDeleteText();
  const planAbout=t('boardAboutPlan','{0}').split('{0}');
  const read=useBoard(company); const board=useBoardChoice(company);
  // A link to a Card on another board names that board (#3338): the board page goes there before it draws, and the card
@@ -168,7 +168,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  const closeCard=()=>{ const id=open;
   if(steps.current>0) { history.go(-steps.current); steps.current=0; } else history.replaceState(null,'',boardPath);
   if(id) requestAnimationFrame(()=>document.querySelector<HTMLElement>(`#board-cols .kcard[data-card="${CSS.escape(id)}"] a`)?.focus()); };
- const columnName=(column:string)=>columnText(workflow,column,t,language==='ar');
+ const columnName=(column:string)=>columnText(workflow,column);
  const labelOf=useCardLabel(columnName);
  const bulk=useBulk({company,cards:cards??[],columns:workflow?.columns??[],manual:workflow?.manual??{},columnName,onBoard:accept,refresh:()=>rereadBoard(company)});
  // Delete for good (#2161, app/board-delete.tsx): an Administrator or a Manager (`manager`) alone is given the Trash zone, the bulk bar's
@@ -223,7 +223,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  const keys=(card:BoardCard)=>(event:KeyboardEvent<HTMLAnchorElement>)=>{
   if(!event.shiftKey||!writer||(event.key!=='ArrowLeft'&&event.key!=='ArrowRight'&&event.key!=='ArrowUp'&&event.key!=='ArrowDown')) return;
   event.preventDefault();
-  const to=moveTarget(workflow,card.column,event.key,language==='ar'); if(to) void move(card.id,to);
+  const to=moveTarget(workflow,card.column,event.key); if(to) void move(card.id,to);
  };
  // "Lanes by profile" (the Engine's own page: lanes): the Running column's Tasks grouped by their Agent, the Agents in name order
  // and the Tasks with no Agent last; each Task keeps the Engine's order inside its lane.

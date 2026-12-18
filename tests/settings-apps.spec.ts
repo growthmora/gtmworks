@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page, type Locator } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page, type Locator } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -16,7 +15,7 @@ import { repository } from '../lib/repository.mjs';
 // are in the Activity log with Lead's name. A Manager reads the
 // states only, and the server refuses them. The Connect apps sheet (#201), opened from the sidebar over any page, holds
 // the same list and pages; a Viewer reads it too. No screen names the Engine or shows a file path.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -34,12 +33,12 @@ test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id in ('${omar}','20000000-0000-0000-0000-000000000002')`);
+ await query(`update public.people set language='en' where id in ('${omar}','20000000-0000-0000-0000-000000000002')`);
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   const connection=randomUUID();
-  query(`do $$ begin
+  await query(`do $$ begin
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${connection}','Lead',true,'${profile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -175,14 +174,12 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
 });
 
 // #2516: an App that waits for its sign-in is opened from its card to see and change who uses it. The card reads Manage and
-// says it waits; the sign-in starts only from a button on the App's page. In both languages, at a phone's and a desktop's width.
-for (const [language,width,height] of [['en',390,844],['en',1440,900],['ar',390,844],['ar',1440,900]] as const) {
- test(`an App waiting for its sign-in opens to its Who uses it from a Manage card, in ${language} at ${width}`,async({page})=>{
-  const words=language==='en'
-   ?{waits:'Waits for a sign-in',manage:'Manage Notion',manageText:'Manage',who:'Who uses it',signIn:'Sign in'}
-   :{waits:'مستني الدخول',manage:'إدارة Notion',manageText:'إدارة',who:'مين يستخدمه',signIn:'ادخل'};
+// says it waits; the sign-in starts only from a button on the App's page. At a phone's and a desktop's width.
+for (const [language,width,height] of [['en',390,844],['en',1440,900]] as const) {
+ test(`an App waiting for its sign-in opens to its Who uses it from a Manage card, at ${width}`,async({page})=>{
+  const words={waits:'Waits for a sign-in',manage:'Manage Notion',manageText:'Manage',who:'Who uses it',signIn:'Sign in'};
   fake.settings.profiles.get(profile)!.config.mcp_servers={notion:installed('notion')};
-  query(`update public.people set language='${language}' where id='${omar}'`);
+  await query(`update public.people set language='${language}' where id='${omar}'`);
   try {
    await page.setViewportSize({width,height});
    await signIn(page,'omar@example.com','/c/rs-learning/home');
@@ -200,7 +197,7 @@ for (const [language,width,height] of [['en',390,844],['en',1440,900],['ar',390,
    expect(page.context().pages(),'opening the page opens no vendor window').toHaveLength(1);
    await page.screenshot({path:test.info().outputPath(`waiting-page-${language}-${width}.png`)});
   } finally {
-   query(`update public.people set language='en' where id='${omar}'`);
+   await query(`update public.people set language='en' where id='${omar}'`);
    fake.settings.profiles.get(profile)!.config.mcp_servers={};
   }
  });
@@ -234,7 +231,7 @@ test('the Owner connects an app through the vendor\'s window and disconnects it;
  await expect(card(page,'Canva').locator('.app__state')).toHaveText('Not connected');
  expect(servers().canva).toBeUndefined();
 
- expect(JSON.parse(query(`select actor_id,action,details->>'app' as app from public.company_log where company_id='${company}' and action in ('app_connected','app_disconnected') order by id`)))
+ expect((await laneRowsAsync(`select actor_id,action,details->>'app' as app from public.company_log where company_id='${company}' and action in ('app_connected','app_disconnected') order by id`)))
   .toEqual([{actor_id:omar,action:'app_connected',app:'canva'},{actor_id:omar,action:'app_disconnected',app:'canva'}]);
  await page.goto('/c/rs-learning/log');
  for(const act of ['let Lead use','stopped Lead using']) {
@@ -316,19 +313,7 @@ test('picking Open Design opens the command card filled in, in English and Arabi
   await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=apps$/);
  });
  expect(servers()['open-design'],'Remove takes the server out').toBeUndefined();
- // The same card in Egyptian Arabic: the words are the catalogue's, the command stays as typed, left to right.
- query(`update public.people set language='ar' where id='${omar}'`);
- try {
-  await page.goto('/c/rs-learning/settings?section=apps&app=open-design');
-  await expect(page.locator('#sov-h')).toHaveText('وصّل Open Design');
-  await expect(page.locator('#app-guide')).toHaveText('إزاي تحط Open Design في صندوق الشغل وتشغّله');
-  await expect(page.locator('#own-kind option:checked')).toHaveText('أمر في صندوق الشغل');
-  await expect(page.locator('#own-command')).toHaveValue('node');
-  await expect(page.locator('#own-command')).toHaveAttribute('dir','ltr');
-  await expect(page.locator('#own-args')).toHaveValue(preset.args.join('\n'));
-  await page.screenshot({path:test.info().outputPath('open-design-preset-ar.png')});
- } finally { query(`update public.people set language='en' where id='${omar}'`); }
- expect(JSON.parse(query(`select actor_id,action,details->>'app' as app from public.company_log where company_id='${company}' and action in ('app_connected','app_disconnected') and details->>'app'='open-design' order by id`)))
+ expect((await laneRowsAsync(`select actor_id,action,details->>'app' as app from public.company_log where company_id='${company}' and action in ('app_connected','app_disconnected') and details->>'app'='open-design' order by id`)))
   .toEqual([{actor_id:omar,action:'app_connected',app:'open-design'},{actor_id:omar,action:'app_disconnected',app:'open-design'}]);
 });
 
@@ -353,14 +338,14 @@ test('the Owner connects and disconnects an app from the sheet over a page, thro
  await expect(card(page,'Airtable').locator('.app__state')).toHaveText('Not connected');
  expect(servers().airtable).toBeUndefined();
  await expect(page,'the sheet never changes the address').toHaveURL(/\/c\/rs-learning\/home$/);
- expect(JSON.parse(query(`select actor_id,action,details->>'app' as app from public.company_log where company_id='${company}' and action in ('app_connected','app_disconnected') and details->>'app'='airtable' order by id`)))
+ expect((await laneRowsAsync(`select actor_id,action,details->>'app' as app from public.company_log where company_id='${company}' and action in ('app_connected','app_disconnected') and details->>'app'='airtable' order by id`)))
   .toEqual([{actor_id:omar,action:'app_connected',app:'airtable'},{actor_id:omar,action:'app_disconnected',app:'airtable'}]);
 });
 
 test('a Viewer opens the sheet and reads the states with no button',async({browser})=>{
  const context=await browser.newContext(); const viewer=await context.newPage();
  try {
-  query(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000004'`);
+  await query(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000004'`);
   await signIn(viewer,'viewer@example.com','/c/rs-learning/home');
   await viewer.locator('#btn-apps').click();
   const sheet=sheetOf(viewer);

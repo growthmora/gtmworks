@@ -9,7 +9,6 @@ export function isNewFor(agent: { is_default: boolean, requested_by?: string | n
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function companyAgents(db: any, company: string): Promise<CompanyAgent[]>;
 export function waitingLabel(count: number): [string, ...unknown[]];
-export const themeChoices: readonly ['light', 'dark', 'device'];
 export const moreSections: readonly (readonly [string, string, 'home' | 'folder' | 'bulb' | 'review' | 'cpu' | 'team' | 'gear' | 'shield'])[];
 
 // The person's own view of the sidebar (#3426).

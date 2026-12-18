@@ -7,8 +7,8 @@ import { profileConfig } from '../lib/agent-toolsets.mjs';
 import { expectDarkContrast, expectQuietContrast, type QuietCheck } from './contrast';
 
 // Text contrast on the key screens, measured from the styles the browser draws with, never from a picture (#805): every
-// visible text run keeps 4.5:1 in the dark theme, in Arabic and English at 1440 and 390, and the quiet labels of Home and
-// the board keep 4.5:1 and stay weaker than the body text in the light theme (the old board's Card page, with its comment
+// visible text run keeps 4.5:1 in the one dark theme (ADR 0070) at 1440 and 390, and the quiet labels of Home and
+// the board keep 4.5:1 and stay weaker than the body text (the old board's Card page, with its comment
 // placeholder, and Home's old charts left with the old board, #846). These checks and the screens' states
 // were the visual lane's (#257); the lane went, and contrast checks never go away (#218). First run's form is measured in
 // first-run.spec.ts, which owns the empty install.
@@ -100,59 +100,48 @@ const screens: Screen[] = [
 ];
 for (const screen of screens) if (screen.state && !screenStates[screen.state]) throw new Error(`${screen.name}: no state "${screen.state}"`);
 const widths = [1440, 390];
-const languages = ['ar', 'en'] as const;
 
-async function open(page: Page, path: string, ready: string, language: string) {
+async function open(page: Page, path: string, ready: string) {
   await page.goto(path);
-  await expect(page.locator('html')).toHaveAttribute('lang', language);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.locator(ready).first()).toBeVisible();
   await idle(page);
 }
 
-test.afterAll(async () => { await asAdmin(`update public.people set language='en' where id='${omar}'`); });
-
-for (const language of languages) {
-  test(`every key screen keeps its text at 4.5:1 in ${language}, dark and light`, async ({ page }) => {
-    test.setTimeout(300000);
-    await asAdmin(`update public.people set language='${language}' where id='${omar}'`);
-    await signIn(page, 'omar@example.com', '/c/rs-learning/home');
-    for (const screen of screens) {
-      await test.step(screen.name, async () => {
-        // A screen whose data the seed does not hold writes it first, and one whose data the Engine holds reads it from a
-        // fake Engine made for this screen alone.
-        const state = screen.state ? screenStates[screen.state] : undefined;
-        if (state) { await asAdmin(state.unset); await asAdmin(state.set); await asAdmin(givenLooks); }
-        const engine = state?.engine ? await laneHermes() : null;
-        if (engine) state!.engine!(engine);
-        try {
-          for (const width of widths) {
-            await page.setViewportSize({ width, height: 900 });
-            await page.emulateMedia({ colorScheme: 'dark' });
-            await open(page, screen.path, screen.ready, language);
-            await expectDarkContrast(page);
-            if (!screen.quiet) continue;
-            await page.emulateMedia({ colorScheme: 'light' });
-            await open(page, screen.path, screen.ready, language);
-            if (screen.quiet.some(([, selector]) => selector.startsWith('.sidebar'))) await openNavigation(page);
-            await expectQuietContrast(page, screen.quiet);
-          }
-        } finally {
-          await engine?.close();
-          if (state) await asAdmin(state.unset);
+test('every key screen keeps its text at 4.5:1 in the dark theme, and its quiet labels weaker than the body', async ({ page }) => {
+  test.setTimeout(300000);
+  await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+  for (const screen of screens) {
+    await test.step(screen.name, async () => {
+      // A screen whose data the seed does not hold writes it first, and one whose data the Engine holds reads it from a
+      // fake Engine made for this screen alone.
+      const state = screen.state ? screenStates[screen.state] : undefined;
+      if (state) { await asAdmin(state.unset); await asAdmin(state.set); await asAdmin(givenLooks); }
+      const engine = state?.engine ? await laneHermes() : null;
+      if (engine) state!.engine!(engine);
+      try {
+        for (const width of widths) {
+          await page.setViewportSize({ width, height: 900 });
+          await open(page, screen.path, screen.ready);
+          await expectDarkContrast(page);
+          if (!screen.quiet) continue;
+          if (screen.quiet.some(([, selector]) => selector.startsWith('.sidebar'))) await openNavigation(page);
+          await expectQuietContrast(page, screen.quiet);
         }
-      });
-    }
-  });
-}
+      } finally {
+        await engine?.close();
+        if (state) await asAdmin(state.unset);
+      }
+    });
+  }
+});
 
-test('the sign-in page keeps its text at 4.5:1 in the dark theme, in Arabic and English at 1440 and 390', async ({ page }) => {
-  for (const language of languages) for (const width of widths) {
-    await test.step(`${language} ${width}`, async () => {
+test('the sign-in page keeps its text at 4.5:1 in the dark theme at 1440 and 390', async ({ page }) => {
+  for (const width of widths) {
+    await test.step(`${width}`, async () => {
       await page.setViewportSize({ width, height: 900 });
-      await page.emulateMedia({ colorScheme: 'dark' });
       await page.goto('/sign-in');
-      await page.locator('select').selectOption(language);
-      await expect(page.locator('html')).toHaveAttribute('lang', language);
+      await expect(page.locator('html')).toHaveAttribute('lang', 'en');
       await expect(page.locator('input[name=email]')).toBeVisible();
       await idle(page);
       await expectDarkContrast(page);

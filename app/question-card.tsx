@@ -40,7 +40,7 @@ export function QuestionCard({card,fresh,answer,chips=false}:{card:Question,fres
  const several=card.choices.length>0&&card.multiple;
  // A chip is one pick, so a several-pick question keeps the lettered card even for the main Agent.
  const chipCard=chips&&!several;
- // One letter per choice, in the interface's language (أ ب ج د, or A B C D). Only the lettered card draws them.
+ // One letter per choice (A B C D). Only the lettered card draws them.
  const keys=Array.from(t('questionLetters'));
  const [answerKey]=useState(newId); const [picked,setPicked]=useState<number[]|null>(null); const [error,setError]=useState('');
  // The choices toggled on a several-pick question, not sent yet.

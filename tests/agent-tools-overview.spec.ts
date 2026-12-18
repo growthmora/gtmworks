@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -12,7 +11,7 @@ import appsEn from '../lib/messages/apps.en.json';
 // Apps with their states (the ones Connect apps computes), the Engine's own toolsets for its profile On then Off, and its
 // Skills. Writer has a profile of its own with Canva connected and Notion turned off; Lead's has Canva only. Every row is read
 // from the Engine and nothing on it switches an App or a toolset. A read that fails says so in its group alone.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -34,11 +33,11 @@ test.beforeAll(async({browser},testInfo)=>{
  fake.settings.appTokens.add(`${profile}:canva`);
  fake.settings.profiles.get(own)!.config.mcp_servers={canva:installed('canva'),notion:{...installed('notion'),enabled:false}};
  fake.settings.appTokens.add(`${own}:canva`);
- query(`update public.people set language='en' where id in ('${omar}','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000004')`);
+ await query(`update public.people set language='en' where id in ('${omar}','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000004')`);
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  query(`do $$ begin
+  await query(`do $$ begin
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -117,48 +116,45 @@ test('a toolsets read the Engine fails says so in its own group, and the Apps an
  await expect(view.locator('#set-h-skills')).toBeVisible();
 });
 
-// The page at the two widths, in both languages and both themes: the same rows, in the reader's direction, in the theme the
-// person's device asks for, and nothing wider than the screen.
-for(const [language,dialog,heading,apps,tools,connected,off_] of [['en','Settings','Tools and skills','Apps','Tools','Connected','Off'],['ar','الإعدادات','الأدوات والمهارات','التطبيقات','الأدوات','متوصل','مقفول']] as const)
- for(const theme of ['light','dark'] as const)
-  for(const width of [390,1440] as const)
-   test(`${language}, ${theme}, ${width}: the Apps and the Engine's tools read in one place, in the reader's direction, and fit the screen`,async({browser})=>{
-    query(`update public.people set language='${language}' where id='${omar}'`);
-    const context=await browser.newContext({viewport:{width,height:width===390?844:900},colorScheme:theme,...(width===390?{hasTouch:true,isMobile:true}:{})});
-    const page=await context.newPage();
-    try {
-     await signIn(page,'omar@example.com',agentPage(writer));
-     const view=group(page,dialog);
-     await expect(view.getByRole('heading',{name:heading})).toBeVisible();
-     await expect(page.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-     const appsHead=view.locator('section[aria-labelledby="set-h-settingsApps"] .dp-label');
-     await expect(appsHead).toHaveText(apps);
-     await expect(view.locator('section[aria-labelledby="set-h-settingsTools"] .dp-label')).toHaveText(tools);
-     await expect(appRows(page,dialog).first().locator('.panel-row__meta')).toHaveText(connected);
-     await expect(toolRows(page,dialog)).toHaveCount(on.length+off.length);
-     await expect(toolRows(page,dialog).last().locator('.panel-row__meta')).toHaveText(off_);
-     await expect(appRows(page,dialog).first()).toBeVisible();
-     // Each App links to its own page, and the tools read On first and then Off, in every language, theme and width.
-     await expect(appRows(page,dialog).first().getByRole('link')).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=apps&app=canva$/);
-     await expect(toolRows(page,dialog).first()).toHaveAttribute('data-on','true');
-     await expect(toolRows(page,dialog).last()).toHaveAttribute('data-on','false');
-     await view.locator('section[aria-labelledby="set-h-settingsTools"]').scrollIntoViewIfNeeded();
-     // The page's colours follow the theme the device asks for, and no row is wider than the screen.
-     const luminance=await view.evaluate(group=>{
-      // The first background that paints, from the group up: the page's own surface, whichever element holds it.
-      for(let element:Element|null=group;element;element=element.parentElement) {
-       const [r,g,b,a=1]=(getComputedStyle(element).backgroundColor.match(/[\d.]+/g)||[]).map(Number);
-       if(a>0.9) return (r+g+b)/3;
-      }
-      return -1;
-     });
-     expect(luminance).toBeGreaterThanOrEqual(0);
-     if(theme==='dark') expect(luminance).toBeLessThan(80); else expect(luminance).toBeGreaterThan(170);
-     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
-     const overflow=await view.locator('.panel-row').evaluateAll((rows,limit)=>rows.filter(row=>row.getBoundingClientRect().right>limit+1||row.getBoundingClientRect().left<-1).length,width);
-     expect(overflow).toBe(0);
-    } finally {
-     await context.close();
-     query(`update public.people set language='en' where id='${omar}'`);
+// The page at the two widths, in the one dark theme whatever the person's device asks for (ADR 0070): the same rows, and
+// nothing wider than the screen.
+const [dialog,heading,apps,tools,connected,off_]=['Settings','Tools and skills','Apps','Tools','Connected','Off'];
+for(const width of [390,1440] as const)
+ test(`${width}: the Apps and the Engine's tools read in one place, dark whatever the device asks, and fit the screen`,async({browser})=>{
+  const context=await browser.newContext({viewport:{width,height:width===390?844:900},colorScheme:'light',...(width===390?{hasTouch:true,isMobile:true}:{})});
+  const page=await context.newPage();
+  try {
+   await signIn(page,'omar@example.com',agentPage(writer));
+   const view=group(page,dialog);
+   await expect(view.getByRole('heading',{name:heading})).toBeVisible();
+   await expect(page.locator('html')).toHaveAttribute('dir','ltr');
+   const appsHead=view.locator('section[aria-labelledby="set-h-settingsApps"] .dp-label');
+   await expect(appsHead).toHaveText(apps);
+   await expect(view.locator('section[aria-labelledby="set-h-settingsTools"] .dp-label')).toHaveText(tools);
+   await expect(appRows(page,dialog).first().locator('.panel-row__meta')).toHaveText(connected);
+   await expect(toolRows(page,dialog)).toHaveCount(on.length+off.length);
+   await expect(toolRows(page,dialog).last().locator('.panel-row__meta')).toHaveText(off_);
+   await expect(appRows(page,dialog).first()).toBeVisible();
+   // Each App links to its own page, and the tools read On first and then Off, at every width.
+   await expect(appRows(page,dialog).first().getByRole('link')).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=apps&app=canva$/);
+   await expect(toolRows(page,dialog).first()).toHaveAttribute('data-on','true');
+   await expect(toolRows(page,dialog).last()).toHaveAttribute('data-on','false');
+   await view.locator('section[aria-labelledby="set-h-settingsTools"]').scrollIntoViewIfNeeded();
+   // The page is dark though the device asks for light, and no row is wider than the screen.
+   const luminance=await view.evaluate(group=>{
+    // The first background that paints, from the group up: the page's own surface, whichever element holds it.
+    for(let element:Element|null=group;element;element=element.parentElement) {
+     const [r,g,b,a=1]=(getComputedStyle(element).backgroundColor.match(/[\d.]+/g)||[]).map(Number);
+     if(a>0.9) return (r+g+b)/3;
     }
+    return -1;
    });
+   expect(luminance).toBeGreaterThanOrEqual(0);
+   expect(luminance).toBeLessThan(80);
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+   const overflow=await view.locator('.panel-row').evaluateAll((rows,limit)=>rows.filter(row=>row.getBoundingClientRect().right>limit+1||row.getBoundingClientRect().left<-1).length,width);
+   expect(overflow).toBe(0);
+  } finally {
+   await context.close();
+  }
+ });

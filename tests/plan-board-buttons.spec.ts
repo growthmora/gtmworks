@@ -1,7 +1,7 @@
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
-import { test, expect, freshSeed } from './fresh-seed';
+import { test, expect, freshSeed, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 
@@ -11,12 +11,10 @@ import { signIn } from './sign-in';
 // within 7 days, the cards its maker was added to, overdue cards) is an action of a scheduled rule or a board button,
 // made as a Plan card at the top of a list; a scheduled one runs on the Add-on's clock, or at once by an Admin's Run now.
 // The directory reads as the reading's side menu (Automations, Custom buttons, More), and its Activity shows every run
-// with its severity, its warnings and errors alone, or one rule's. First through the gate, then in the browser, in English
-// and in Arabic right to left.
+// with its severity, its warnings and errors alone, or one rule's. First through the gate, then in the browser, in English.
 const people={reviewer:'20000000-0000-0000-0000-000000000003',manager:'20000000-0000-0000-0000-000000000002'};
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
-const {en,ar}=cataloguesOf('addons/plan-board/messages');
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
+const {en}=cataloguesOf('addons/plan-board/messages');
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 type Run={rule:string,card:string|null,cardName:string|null,outcome:string,severity:string,why:string|null,did:string[],pressedBy:string|null};
 
@@ -117,7 +115,7 @@ test('through the gate, an Admin makes card and board buttons and reports; anyon
   // nothing twice. The run is held here by a session that has its lock, as a running press holds it.
   const runKey=`hashtext('plan_board.rule_run'),hashtext('${sorter.body.id}:')`;
   const holder=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-qc',`begin; select pg_advisory_xact_lock(${runKey}); select pg_sleep(8); commit;`],{stdio:'ignore'});
-  const held=()=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-tAqc',`select not pg_try_advisory_xact_lock(${runKey})`],{encoding:'utf8'}).trim();
+  const held=async()=>(await query(`select not pg_try_advisory_xact_lock(${runKey})`)).trim();
   await expect.poll(held).toBe('t');
   const runsBefore=await logOf(admin.request,board);
   expect(await call(member.request,'POST',`rules/${sorter.body.id}/press`,{})).toEqual({status:409,body:{error:'buttonRunning'}});
@@ -151,7 +149,7 @@ test('through the gate, an Admin makes card and board buttons and reports; anyon
   // A scheduled report runs on the Add-on's clock, as its maker.
   const weekly=await make({name:'Monday overdue',trigger:{kind:'schedule',every:'week',days:[1],time:'09:00',zone:'UTC'},actions:[{do:'report',what:'overdue',list:reports}]});
   expect(weekly.body).toMatchObject({list:null,trigger:{list:null}});
-  query(`update plan_board.rules set next_at=now()-interval '1 second' where id='${weekly.body.id}'`);
+  await query(`update plan_board.rules set next_at=now()-interval '1 second' where id='${weekly.body.id}'`);
   await expect.poll(async()=>(await logOf(admin.request,board)).find(one=>one.rule===weekly.body.id)?.outcome,{timeout:20000}).toBe('done');
   expect((await listCards(admin.request,board,reports)).map(one=>one.name).slice(0,2)).toEqual([fill(en.reportNameOverdue,today),fill(en.reportNameOverdue,today)]);
   expect((await logOf(admin.request,board)).find(one=>one.rule===weekly.body.id)).toMatchObject({card:null,did:['report'],pressedBy:null});
@@ -180,145 +178,141 @@ test('through the gate, an Admin makes card and board buttons and reports; anyon
  } finally { for(const one of [admin,member,viewer]) await one.context.close(); }
 });
 
-for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`an Admin makes a card button from a template and a board button with an icon; a Member presses them and reads the log, in ${language==='en'?'English':'Arabic'} (#1393)`,async({browser})=>{
-  test.setTimeout(120000);
-  query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}')`);
-  const admin=await signedIn(browser,'reviewer@example.com');
-  const member=await signedIn(browser,'manager@example.com');
-  try {
-   const board=(await call(admin.request,'POST','boards',{name:`Buttons ${language}`,visibility:'private'})).body.id as string;
-   expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
-   const ideas=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
-   const gone=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Gone'})).body.id as string;
-   const card=(await call(admin.request,'POST',`lists/${ideas}/cards`,{name:'Launch post'})).body.id as string;
-   await call(admin.request,'POST',`lists/${ideas}/cards`,{name:'Another'});
+test(`an Admin makes a card button from a template and a board button with an icon; a Member presses them and reads the log (#1393)`,async({browser})=>{
+ test.setTimeout(120000);
+ const admin=await signedIn(browser,'reviewer@example.com');
+ const member=await signedIn(browser,'manager@example.com');
+ try {
+  const board=(await call(admin.request,'POST','boards',{name:`Buttons en`,visibility:'private'})).body.id as string;
+  expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+  const ideas=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const gone=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Gone'})).body.id as string;
+  const card=(await call(admin.request,'POST',`lists/${ideas}/cards`,{name:'Launch post'})).body.id as string;
+  await call(admin.request,'POST',`lists/${ideas}/cards`,{name:'Another'});
 
-   await admin.page.goto(`${frame}/b/${board}`);
-   const inner=inside(admin.page);
-   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   await inner.locator('#automation-button').click();
-   const panel=inner.getByRole('dialog',{name:t.automation});
-   // A card button from the "Done" template: its name, icon and actions filled in.
-   await panel.locator('[data-auv="cardBtns"]').click();
-   await expect(panel.locator('.au-side [aria-current="page"]')).toHaveText(t.rulesCardButtons);
-   await panel.locator('#rule-new').click();
-   await expect(panel.locator('.au-head h1')).toHaveText(t.auCreateCardBtn);
-   await expect(panel.locator('#button-template option').first()).toHaveText(t.buttonTemplateNone);
-   await expect(panel.locator('label[for="rule-name"] span')).toHaveText(t.buttonTitle);
-   await panel.locator('#button-template').selectOption('0');
-   await expect(panel.locator('#rule-name')).toHaveValue(t.buttonTemplateDone);
-   await expect(panel.locator('#button-icon-check')).toHaveAttribute('aria-pressed','true');
-   await expect(panel.locator('#rule-action-0-on')).toHaveValue('true');
-   await expect(panel.locator('#rule-action-1-on')).toHaveValue('true');
-   await panel.locator('#rule-save').click();
-   await expect(panel.getByText(t.ruleMadeRunning)).toBeVisible();
-   // A board button, its icon picked, that moves each card of Ideas to Gone; then Gone is archived, so a press fails.
-   await panel.locator('[data-auv="boardBtns"]').click();
-   await panel.locator('#rule-new').click();
-   await expect(panel.locator('.au-head h1')).toHaveText(t.auCreateBoardBtn);
-   // Its templates are the board's two and its four reports.
-   await expect(panel.locator('#button-template option')).toHaveText([t.buttonTemplateNone,t.buttonTemplateSortDue,t.buttonTemplateAllDone,t.reportSnapshot,t.reportDueSoon,t.reportMine,t.reportOverdue]);
-   await panel.locator('#button-template').selectOption('4');
-   await expect(panel.locator('#rule-action-0-what')).toHaveValue('mine');
-   await expect(panel.locator('#rule-list')).toHaveValue('');
-   await panel.locator('#rule-name').fill('Clear');
-   await panel.locator('#button-icon-flag').click();
-   await expect(panel.locator('#button-icon-flag')).toHaveAttribute('aria-pressed','true');
-   await panel.locator('#rule-list').selectOption(ideas);
-   // Its one report action becomes "move the card to the bottom of Gone".
-   await panel.locator('#rule-action-0-remove').click();
-   await panel.locator('#rule-add-action').click();
-   await panel.locator('[data-cat="move"]').click();
-   await panel.locator('#pick-action-0-list').selectOption(gone);
-   await panel.locator('#pick-action-0-list').locator('xpath=ancestor::div[contains(@class,"au-sent")]').locator('.go').click();
-   await expect(panel.locator('#rule-action-0-list')).toHaveValue(gone);
-   await panel.locator('#rule-save').click();
-   await expect(panel.getByText(t.ruleMadeRunning)).toBeVisible();
-   // The list reads as the reading's side menu, each kind of button under its own view; reports are offered as templates.
-   await expect(panel.locator('.au-side h3')).toHaveText([t.rulesGroupAutomations,t.rulesGroupButtons,t.rulesGroupApps,t.rulesGroupMore]);
-   await expect(panel.locator('.au-side [aria-current="page"]')).toHaveText(t.rulesBoardButtons);
-   // No rule of the Automations group yet: the first-time explainer says so.
-   await panel.locator('[data-auv="rules"]').click();
-   await expect(panel.locator('.au-explain h2')).toHaveText(t.automationRulesSaid);
-   await panel.locator('[data-auv="cardBtns"]').click();
-   await expect(panel.locator('[data-section="cardButtons"] .rule-says')).toHaveText(`${t.ruleCardButtonSaid}: ${t.ruleComplete}${t.ruleJoiner}${t.ruleDueComplete}`);
-   await panel.locator('[data-auv="reports"]').click();
-   await expect(panel.locator('.rule-templates button')).toHaveText([t.reportSnapshot,t.reportDueSoon,t.reportMine,t.reportOverdue]);
-   await expect(panel.locator('.rule-templates li .note')).toHaveText([t.reportSnapshotAbout,t.reportDueSoonAbout,t.reportMineAbout,t.reportOverdueAbout]);
-   // Deleting a button asks first, with the reading's warning.
-   await panel.locator('[data-auv="boardBtns"]').click();
-   await panel.locator('[data-section="boardButtons"] [id^="rule-delete-"]').click();
-   await expect(panel.locator('[data-section="boardButtons"] [id^="rule-delete-"]')).toHaveText(t.buttonDeleteSure);
-   await expect(panel.locator('[data-section="boardButtons"] [role="alert"]')).toHaveText(t.buttonDeleteSaid);
-   // Read right to left in Arabic: the side menu opens at the panel's start side.
-   // Measured until it holds: a redraw replaces the panel's nodes, and a box read from one that was just replaced is null.
-   await expect(async()=>{
-    const sideBox=await panel.locator('.au-side').boundingBox(), panelBox=await panel.boundingBox();
-    expect(sideBox).not.toBeNull(); expect(panelBox).not.toBeNull();
-    if(language==='ar') expect(Math.abs(sideBox!.x+sideBox!.width-panelBox!.x-panelBox!.width)).toBeLessThan(2); else expect(Math.abs(sideBox!.x-panelBox!.x)).toBeLessThan(2);
-   }).toPass();
-   await admin.page.screenshot({path:test.info().outputPath(`buttons-directory-${language}.png`)});
-   // A delete left half-done is forgotten when the panel closes: reopened, the button deletes once more, after a press.
-   await panel.locator('#automation-close').click();
-   await inner.locator('#automation-button').click();
-   await panel.locator('[data-auv="boardBtns"]').click();
-   await expect(panel.locator('[data-section="boardButtons"] [id^="rule-delete-"]')).toHaveAttribute('aria-label',t.ruleDelete);
-   expect((await call(admin.request,'PATCH',`lists/${gone}`,{archived:true})).status).toBe(200);
+  await admin.page.goto(`${frame}/b/${board}`);
+  const inner=inside(admin.page);
+  await expect(inner.locator('html')).toHaveAttribute('lang','en');
+  await inner.locator('#automation-button').click();
+  const panel=inner.getByRole('dialog',{name:en.automation});
+  // A card button from the "Done" template: its name, icon and actions filled in.
+  await panel.locator('[data-auv="cardBtns"]').click();
+  await expect(panel.locator('.au-side [aria-current="page"]')).toHaveText(en.rulesCardButtons);
+  await panel.locator('#rule-new').click();
+  await expect(panel.locator('.au-head h1')).toHaveText(en.auCreateCardBtn);
+  await expect(panel.locator('#button-template option').first()).toHaveText(en.buttonTemplateNone);
+  await expect(panel.locator('label[for="rule-name"] span')).toHaveText(en.buttonTitle);
+  await panel.locator('#button-template').selectOption('0');
+  await expect(panel.locator('#rule-name')).toHaveValue(en.buttonTemplateDone);
+  await expect(panel.locator('#button-icon-check')).toHaveAttribute('aria-pressed','true');
+  await expect(panel.locator('#rule-action-0-on')).toHaveValue('true');
+  await expect(panel.locator('#rule-action-1-on')).toHaveValue('true');
+  await panel.locator('#rule-save').click();
+  await expect(panel.getByText(en.ruleMadeRunning)).toBeVisible();
+  // A board button, its icon picked, that moves each card of Ideas to Gone; then Gone is archived, so a press fails.
+  await panel.locator('[data-auv="boardBtns"]').click();
+  await panel.locator('#rule-new').click();
+  await expect(panel.locator('.au-head h1')).toHaveText(en.auCreateBoardBtn);
+  // Its templates are the board's two and its four reports.
+  await expect(panel.locator('#button-template option')).toHaveText([en.buttonTemplateNone,en.buttonTemplateSortDue,en.buttonTemplateAllDone,en.reportSnapshot,en.reportDueSoon,en.reportMine,en.reportOverdue]);
+  await panel.locator('#button-template').selectOption('4');
+  await expect(panel.locator('#rule-action-0-what')).toHaveValue('mine');
+  await expect(panel.locator('#rule-list')).toHaveValue('');
+  await panel.locator('#rule-name').fill('Clear');
+  await panel.locator('#button-icon-flag').click();
+  await expect(panel.locator('#button-icon-flag')).toHaveAttribute('aria-pressed','true');
+  await panel.locator('#rule-list').selectOption(ideas);
+  // Its one report action becomes "move the card to the bottom of Gone".
+  await panel.locator('#rule-action-0-remove').click();
+  await panel.locator('#rule-add-action').click();
+  await panel.locator('[data-cat="move"]').click();
+  await panel.locator('#pick-action-0-list').selectOption(gone);
+  await panel.locator('#pick-action-0-list').locator('xpath=ancestor::div[contains(@class,"au-sent")]').locator('.go').click();
+  await expect(panel.locator('#rule-action-0-list')).toHaveValue(gone);
+  await panel.locator('#rule-save').click();
+  await expect(panel.getByText(en.ruleMadeRunning)).toBeVisible();
+  // The list reads as the reading's side menu, each kind of button under its own view; reports are offered as templates.
+  await expect(panel.locator('.au-side h3')).toHaveText([en.rulesGroupAutomations,en.rulesGroupButtons,en.rulesGroupApps,en.rulesGroupMore]);
+  await expect(panel.locator('.au-side [aria-current="page"]')).toHaveText(en.rulesBoardButtons);
+  // No rule of the Automations group yet: the first-time explainer says so.
+  await panel.locator('[data-auv="rules"]').click();
+  await expect(panel.locator('.au-explain h2')).toHaveText(en.automationRulesSaid);
+  await panel.locator('[data-auv="cardBtns"]').click();
+  await expect(panel.locator('[data-section="cardButtons"] .rule-says')).toHaveText(`${en.ruleCardButtonSaid}: ${en.ruleComplete}${en.ruleJoiner}${en.ruleDueComplete}`);
+  await panel.locator('[data-auv="reports"]').click();
+  await expect(panel.locator('.rule-templates button')).toHaveText([en.reportSnapshot,en.reportDueSoon,en.reportMine,en.reportOverdue]);
+  await expect(panel.locator('.rule-templates li .note')).toHaveText([en.reportSnapshotAbout,en.reportDueSoonAbout,en.reportMineAbout,en.reportOverdueAbout]);
+  // Deleting a button asks first, with the reading's warning.
+  await panel.locator('[data-auv="boardBtns"]').click();
+  await panel.locator('[data-section="boardButtons"] [id^="rule-delete-"]').click();
+  await expect(panel.locator('[data-section="boardButtons"] [id^="rule-delete-"]')).toHaveText(en.buttonDeleteSure);
+  await expect(panel.locator('[data-section="boardButtons"] [role="alert"]')).toHaveText(en.buttonDeleteSaid);
+  // The side menu opens at the panel's start side.
+  // Measured until it holds: a redraw replaces the panel's nodes, and a box read from one that was just replaced is null.
+  await expect(async()=>{
+   const sideBox=await panel.locator('.au-side').boundingBox(), panelBox=await panel.boundingBox();
+   expect(sideBox).not.toBeNull(); expect(panelBox).not.toBeNull();
+   expect(Math.abs(sideBox!.x-panelBox!.x)).toBeLessThan(2);
+  }).toPass();
+  await admin.page.screenshot({path:test.info().outputPath('buttons-directory-en.png')});
+  // A delete left half-done is forgotten when the panel closes: reopened, the button deletes once more, after a press.
+  await panel.locator('#automation-close').click();
+  await inner.locator('#automation-button').click();
+  await panel.locator('[data-auv="boardBtns"]').click();
+  await expect(panel.locator('[data-section="boardButtons"] [id^="rule-delete-"]')).toHaveAttribute('aria-label',en.ruleDelete);
+  expect((await call(admin.request,'PATCH',`lists/${gone}`,{archived:true})).status).toBe(200);
 
-   // The Member opens the card: its button, pressed, marks it complete as the Admin.
-   await member.page.goto(`${frame}/c/${card}`);
-   const theirs=inside(member.page);
-   const open=theirs.getByRole('dialog',{name:'Launch post'});
-   await expect(open.locator('.card-buttons h3')).toHaveText(t.automation);
-   await expect(open.locator('#card-button-add')).toHaveCount(0);
-   const button=open.locator('.card-buttons').getByRole('button',{name:t.buttonTemplateDone});
-   await expect(button.locator('svg[data-icon="check"]')).toHaveCount(1);
-   await button.click();
-   await expect(open.locator('.button-said')).toHaveText(t.buttonRan);
-   await expect.poll(async()=>(await call(admin.request,'GET',`cards/${card}`)).body.complete).toBe(true);
-   await member.page.screenshot({path:test.info().outputPath(`buttons-card-${language}.png`)});
-   await open.getByRole('button',{name:t.closeCard}).click();
-   // Nothing opens the Automation panel but a press on it: the list menu's own Automation section keeps its own state.
-   await expect(theirs.locator('#automation-panel .au-panel')).toHaveCount(0);
+  // The Member opens the card: its button, pressed, marks it complete as the Admin.
+  await member.page.goto(`${frame}/c/${card}`);
+  const theirs=inside(member.page);
+  const open=theirs.getByRole('dialog',{name:'Launch post'});
+  await expect(open.locator('.card-buttons h3')).toHaveText(en.automation);
+  await expect(open.locator('#card-button-add')).toHaveCount(0);
+  const button=open.locator('.card-buttons').getByRole('button',{name:en.buttonTemplateDone});
+  await expect(button.locator('svg[data-icon="check"]')).toHaveCount(1);
+  await button.click();
+  await expect(open.locator('.button-said')).toHaveText(en.buttonRan);
+  await expect.poll(async()=>(await call(admin.request,'GET',`cards/${card}`)).body.complete).toBe(true);
+  await member.page.screenshot({path:test.info().outputPath(`buttons-card-en.png`)});
+  await open.getByRole('button',{name:en.closeCard}).click();
+  // Nothing opens the Automation panel but a press on it: the list menu's own Automation section keeps its own state.
+  await expect(theirs.locator('#automation-panel .au-panel')).toHaveCount(0);
 
-   // The board button in the board's head cannot move cards to an archived list: it says so, and leads to the log.
-   const clear=theirs.locator('.board-buttons').getByRole('button',{name:'Clear'});
-   await expect(clear.locator('svg[data-icon="flag"]')).toHaveCount(1);
-   await clear.click();
-   const said=theirs.locator('.board-buttons .button-said');
-   await expect(said).toContainText(t.buttonFailed);
-   await said.getByRole('button',{name:t.buttonGoToLog}).click();
-   const log=theirs.locator('#rule-activity .rule-log li p');
-   await expect(log).toHaveText([fill(t.rulePressedBy,fill(t.ruleRanFailedList,'Clear',t.ruleListGone),'مدير'),
-    fill(t.rulePressedBy,fill(t.ruleRanOn,t.buttonTemplateDone,'Launch post',`${t.ruleDoComplete}${t.ruleJoiner}${t.ruleDoDueComplete}`),'مدير')]);
-   await expect(theirs.locator('#rule-activity .rule-severity')).toHaveText([t.ruleSeverityError,t.ruleSeverityInfo]);
-   await expect(theirs.locator('#rule-activity')).toContainText(t.ruleLogNoMore);
-   await member.page.screenshot({path:test.info().outputPath(`buttons-log-${language}.png`)});
-   // Its warnings and errors alone, then one button's runs alone, when asked.
-   await theirs.getByLabel(t.ruleLogProblems).check();
-   await expect(theirs.locator('#rule-activity .rule-severity')).toHaveText([t.ruleSeverityError]);
-   await theirs.getByLabel(t.ruleLogProblems).uncheck();
-   await expect(log).toHaveCount(2);
-   await theirs.locator('#rule-log-of').selectOption({label:'Clear'});
-   await expect(log).toHaveCount(1);
+  // The board button in the board's head cannot move cards to an archived list: it says so, and leads to the log.
+  const clear=theirs.locator('.board-buttons').getByRole('button',{name:'Clear'});
+  await expect(clear.locator('svg[data-icon="flag"]')).toHaveCount(1);
+  await clear.click();
+  const said=theirs.locator('.board-buttons .button-said');
+  await expect(said).toContainText(en.buttonFailed);
+  await said.getByRole('button',{name:en.buttonGoToLog}).click();
+  const log=theirs.locator('#rule-activity .rule-log li p');
+  await expect(log).toHaveText([fill(en.rulePressedBy,fill(en.ruleRanFailedList,'Clear',en.ruleListGone),'مدير'),
+   fill(en.rulePressedBy,fill(en.ruleRanOn,en.buttonTemplateDone,'Launch post',`${en.ruleDoComplete}${en.ruleJoiner}${en.ruleDoDueComplete}`),'مدير')]);
+  await expect(theirs.locator('#rule-activity .rule-severity')).toHaveText([en.ruleSeverityError,en.ruleSeverityInfo]);
+  await expect(theirs.locator('#rule-activity')).toContainText(en.ruleLogNoMore);
+  await member.page.screenshot({path:test.info().outputPath(`buttons-log-en.png`)});
+  // Its warnings and errors alone, then one button's runs alone, when asked.
+  await theirs.getByLabel(en.ruleLogProblems).check();
+  await expect(theirs.locator('#rule-activity .rule-severity')).toHaveText([en.ruleSeverityError]);
+  await theirs.getByLabel(en.ruleLogProblems).uncheck();
+  await expect(log).toHaveCount(2);
+  await theirs.locator('#rule-log-of').selectOption({label:'Clear'});
+  await expect(log).toHaveCount(1);
 
-   // The Admin's open card offers Add button, which opens a new card button in the Automation panel.
-   await admin.page.goto(`${frame}/c/${card}`);
-   await inside(admin.page).locator('#card-button-add').click();
-   await expect(inside(admin.page).locator('#automation-panel .au-head h1')).toHaveText(t.auCreateCardBtn);
-   // The card closed, so the editor behind it is not inert: it takes the keyboard and its fields are filled in.
-   await expect(inside(admin.page).locator('.card-window')).toHaveCount(0);
-   await inside(admin.page).locator('#rule-name').fill('Mine');
-   await expect(inside(admin.page).locator('#rule-name')).toHaveValue('Mine');
-   // Its name is what Save was waiting for: typed, it is enabled without another redraw.
-   await expect(inside(admin.page).locator('#rule-save')).toBeEnabled();
-  } finally {
-   query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}')`);
-   for(const one of [admin,member]) await one.context.close();
-  }
- });
-}
+  // The Admin's open card offers Add button, which opens a new card button in the Automation panel.
+  await admin.page.goto(`${frame}/c/${card}`);
+  await inside(admin.page).locator('#card-button-add').click();
+  await expect(inside(admin.page).locator('#automation-panel .au-head h1')).toHaveText(en.auCreateCardBtn);
+  // The card closed, so the editor behind it is not inert: it takes the keyboard and its fields are filled in.
+  await expect(inside(admin.page).locator('.card-window')).toHaveCount(0);
+  await inside(admin.page).locator('#rule-name').fill('Mine');
+  await expect(inside(admin.page).locator('#rule-name')).toHaveValue('Mine');
+  // Its name is what Save was waiting for: typed, it is enabled without another redraw.
+  await expect(inside(admin.page).locator('#rule-save')).toBeEnabled();
+ } finally {
+  for(const one of [admin,member]) await one.context.close();
+ }
+});
 
 /**
  * A press admitted, then held where its run takes the rule's row (#2089): a session holds the row until the run waits on
@@ -344,8 +338,8 @@ test('a press runs the button as it stood when pressed, and only while its press
  const rs='10000000-0000-0000-0000-000000000001';
  const admin=await signedIn(browser,'reviewer@example.com');
  const member=await signedIn(browser,'manager@example.com');
- const [{role}]=JSON.parse(execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-tAqc',
-  `select json_agg(json_build_object('role',role::text)) from public.members where company_id='${rs}' and person_id='${people.manager}'`],{encoding:'utf8'}).trim()) as Array<{role:string}>;
+ const [{role}]=JSON.parse((await query(
+  `select json_agg(json_build_object('role',role::text)) from public.members where company_id='${rs}' and person_id='${people.manager}'`)).trim()) as Array<{role:string}>;
  try {
   const board=(await call(admin.request,'POST','boards',{name:'Pressed as it stood'})).body.id as string;
   expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
@@ -366,18 +360,18 @@ test('a press runs the button as it stood when pressed, and only while its press
   // Made a Company Viewer as the press waited: its run asks their Role again, and refuses.
   const before=await runs();
   expect(await pressedWhile(done,`update public.members set role='viewer' where company_id='${rs}' and person_id='${people.manager}'`,press)).toEqual({status:403,body:{error:'readOnly'}});
-  query(`update public.members set role='${role}' where company_id='${rs}' and person_id='${people.manager}'`);
+  await query(`update public.members set role='${role}' where company_id='${rs}' and person_id='${people.manager}'`);
   // Removed from the Company and taken off the board as it waited: with no Role, they count as a Guest, who presses only on
   // the boards they are on (as ruleRunner counts a maker gone), and this one they are not on is the missing page.
   expect(await pressedWhile(done,`update public.members set removed_at=now() where company_id='${rs}' and person_id='${people.manager}';
    delete from plan_board.members where board_id='${board}' and person_id='${people.manager}'`,press)).toEqual({status:404,body:{error:'notFound'}});
-  query(`update public.members set removed_at=null where company_id='${rs}' and person_id='${people.manager}';
+  await query(`update public.members set removed_at=null where company_id='${rs}' and person_id='${people.manager}';
    insert into plan_board.members(company_id,board_id,person_id,role,added_by) values ('${rs}','${board}','${people.manager}','member','${people.reviewer}')`);
   expect([(await call(admin.request,'GET',`cards/${card}`)).body.complete,await runs()]).toEqual([false,before]);
   // Their Role as it was: the press runs.
   expect((await press()).body).toMatchObject({outcome:'done'});
  } finally {
-  query(`update public.members set role='${role}',removed_at=null where company_id='${rs}' and person_id='${people.manager}'`);
+  await query(`update public.members set role='${role}',removed_at=null where company_id='${rs}' and person_id='${people.manager}'`);
   for(const one of [admin,member]) await one.context.close();
  }
 });
@@ -393,7 +387,7 @@ test('the Activity view pages its runs once each, follows a new filter alone, an
   const sorter=(await make('Sort')).body.id as string, other=(await make('Other')).body.id as string;
   // 120 runs of Sort and 60 of Other, the oldest first: three pages of Sort's alone, two of Other's.
   const company='10000000-0000-0000-0000-000000000001';
-  query(`insert into plan_board.rule_runs(company_id,board_id,rule_id,outcome,did) select '${company}','${board}','${sorter}','done','["sort"]' from generate_series(1,120);
+  await query(`insert into plan_board.rule_runs(company_id,board_id,rule_id,outcome,did) select '${company}','${board}','${sorter}','done','["sort"]' from generate_series(1,120);
    insert into plan_board.rule_runs(company_id,board_id,rule_id,outcome,did) select '${company}','${board}','${other}','done','["sort"]' from generate_series(1,60)`);
 
   await admin.page.goto(`${frame}/b/${board}`);

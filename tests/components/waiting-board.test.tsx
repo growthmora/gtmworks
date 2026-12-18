@@ -3,7 +3,6 @@ import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import Board, { type BoardCard } from '@/app/c/[slug]/[[...section]]/board';
 import Waiting from '@/app/c/[slug]/[[...section]]/waiting';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import type { WaitingItem } from '@/lib/approval-queue';
 import '@/app/globals.css';
@@ -41,9 +40,9 @@ beforeEach(() => {
  });
 });
 afterEach(() => { vi.unstubAllGlobals(); });
-const show = (which: 'board' | 'waiting') => render(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }}><main className="content">
+const show = (which: 'board' | 'waiting') => render(<><LooksProvider looks={{ agents: {}, removed: {} }}><main className="content">
  {which === 'board' ? <Board company={company} name="RS Learning" slug="rs-learning" writer manager me="p-1"/> : <Waiting company={company} slug="rs-learning" writer me="p-1" items={[item]} people={{ slug: 'rs-learning' }}/>}
-</main></LooksProvider></LanguageProvider>);
+</main></LooksProvider></>);
 
 test('Waiting on you is its own page: the reader\'s waiting Tasks and their other rows, and no board column', async () => {
  const screen = await show('waiting');

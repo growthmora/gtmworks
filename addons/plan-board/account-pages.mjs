@@ -17,7 +17,7 @@ const accountPages=[['activity','history','myActivity'],['cards','card','myCards
  * @param {{colourBlind:boolean,shortcuts:boolean}} settings
  */
 function accountPage(at,view,title,inner,settings) {
- const t=wordsOf(at.language);
+ const t=wordsOf();
  return page(at,title,`<div class="st-page"><div class="st-app" id="st-app">`
   +`<a class="st-skip visually-hidden" href="${view}#mine">${escape(t('skipToContent'))}</a>`
   +`<aside class="st-side" id="st-side"><h2 class="st-h">${escape(t('yourPages'))}</h2>`
@@ -37,7 +37,7 @@ function accountPage(at,view,title,inner,settings) {
  * @param {{q?:string}} [more] the words searched, for Search
  */
 export function mePage(at,which,settings,more={}) {
- const t=wordsOf(at.language);
+ const t=wordsOf();
  const title=t(accountPages.find(([name])=>name===which)?.[2]??'myCards');
  const inner=which==='search'?searchBody(at,more.q??'')
   :`<h1 class="st-title">${escape(title)}</h1>${which==='cards'?`<p class="st-lede">${escape(t('cardsSaid'))}</p>`:''}<div id="mine-body" aria-busy="true"><p class="empty">…</p></div>`;
@@ -62,7 +62,7 @@ const searchHelp=/** @type {const} */([['@membername','@','searchOpMember'],['#l
  * read unchanged. @param {import('./contract.mjs').GateAt} at @param {string} q
  */
 function searchBody(at,q) {
- const t=wordsOf(at.language);
+ const t=wordsOf();
  const choice=(/** @type {string} */ name,/** @type {string} */ label,/** @type {Array<[string,string]>} */ options)=>`<span class="search-choice"><label for="search-${name}">${escape(t(label))}</label> <select id="search-${name}" name="${name}">`
   +options.map(([value,word])=>`<option value="${value}">${escape(t(word))}</option>`).join('')+'</select></span>';
  const box=(/** @type {string} */ name,/** @type {string} */ label,checked=false)=>`<label class="search-choice"><input type="checkbox" id="search-${name}" name="${name}" value="1"${checked?' checked':''}> ${escape(t(label))}</label>`;

@@ -1,7 +1,6 @@
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { CardWindow } from '@/app/card-window';
-import { LanguageProvider } from '@/lib/i18n-client';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 
 // #1042, RS Academy's Marketing board: an Agent's or a person's own words on a Card (its waiting question, a comment, its
@@ -42,8 +41,8 @@ const styled = async () => {
 const opened = async (read: CompanyCard) => {
  await styled();
  vi.stubGlobal('fetch', async (url: string) => url.startsWith('/api/board/card?') ? Response.json({ card: read }) : new Promise<Response>(() => {}));
- const screen = await render(<LanguageProvider language="en"><div dir="ltr"><div className="gw"><CardWindow company="rs-learning" id={read.id} me="p1" seen={null} writer={false} cardHref={id => `#${id}`}
-  fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/></div></div></LanguageProvider>);
+ const screen = await render(<><div dir="ltr"><div className="gw"><CardWindow company="rs-learning" id={read.id} me="p1" seen={null} writer={false} cardHref={id => `#${id}`}
+  fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/></div></div></>);
  return screen;
 };
 const runs = (element: Element) => [...element.querySelectorAll('bdi')].map(run => [run.textContent, run.getAttribute('dir')]);

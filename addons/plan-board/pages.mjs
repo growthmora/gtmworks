@@ -11,17 +11,17 @@ import { noteFilters } from './store/notifications.mjs';
 import { shortcuts as shortcutRows } from './shortcuts.mjs';
 import { createWorkspace, homeFeed, popularTemplates, templatesGallery, workspaceExport } from './workspace-pages.mjs';
 
-// The Add-on's pages (#1366, #1370, #1371, #1381, #1701): the frame every page is drawn in, in the person's language and
-// light or dark, and the Company's boards, one board, a private board, an invite link and the Company's Guests.
+// The Add-on's pages (#1366, #1370, #1371, #1381, #1701): the frame every page is drawn in, English, left to right and
+// dark (ADR 0070), and the Company's boards, one board, a private board, an invite link and the Company's Guests.
 const here=dirname(fileURLToPath(import.meta.url));
 /** The Add-on's version, from its package. */
 export const version=JSON.parse(readFileSync(join(here,'package.json'),'utf8')).version;
-/** The Add-on's words in each language: every area's catalogue of messages/, read once (messages.mjs, #1821). */
+/** The Add-on's words: every area's catalogue of messages/, read once (messages.mjs, #1821). */
 export const catalogues=cataloguesOf(join(here,'messages'));
 
-/** @param {'en'|'ar'} language */
-export const wordsOf=language=>(/** @type {string} */ name,/** @type {string[]} */ ...values)=>{
- const said=catalogues[language][name];
+/** The Add-on's words, each {n} filled with its value. */
+export const wordsOf=()=>(/** @type {string} */ name,/** @type {string[]} */ ...values)=>{
+ const said=catalogues.en[name];
  if(said===undefined) throw new Error(`Missing message: ${name}`);
  return said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 };
@@ -117,7 +117,7 @@ export const accountIcons={
  search:'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3.25 3.25"/></svg>',
 };
 /**
- * A page of the Add-on, in the person's language and direction and their light or dark. Its script is native ES modules
+ * A page of the Add-on, English, left to right and dark (ADR 0070). Its script is native ES modules
  * (#1701): app.js on every page, and before it the page's own (`script`), bundled as one script with their chunks (#3452).
  * @param {import('./contract.mjs').GateAt} at @param {string} title @param {string} body
  * @param {boolean} [canChange] @param {''|'start'|'home'|'me'|'board-import'|'company-views'} [script] the page's own module under page/, a board's (`start`),
@@ -125,15 +125,14 @@ export const accountIcons={
  * @param {boolean} [shortcuts] whether the person's keyboard shortcuts are on (#1841), read by the shortcuts list and the board
  */
 export function page(at,title,body,canChange=writes(at.role),script='',shortcuts=true) {
- const t=wordsOf(at.language);
- const scheme=at.theme==='device'?'light dark':at.theme;
- // The words the page's script draws the board with, in the person's language.
- const said=JSON.stringify(catalogues[at.language]).replace(/</g,'\\u003c');
+ const t=wordsOf();
+ // The words the page's script draws the board with.
+ const said=JSON.stringify(catalogues.en).replace(/</g,'\\u003c');
  // The page's modules run in this order, bundled as one script (assets.mjs, #3452): its own, the board's app, and on a
  // person's page the bell (#1377), the search box beside it (#1390) and the menus; a visitor, who has no person, has none
  // of those. The last, on every page, says the page is wired (#3226): the root element is drawn `data-wired="false"` and
  // page/wired.js sets it.
- return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}" data-theme="${at.theme}" data-wired="false"><head><meta charset="utf-8">`
+ return `<!doctype html><html lang="en" style="color-scheme:dark" data-wired="false"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
   // The page's look as one stylesheet (#2801, assets.mjs sheetsOf), the bell's in it when it shows the bell.
   +`<link rel="stylesheet" href="${assetsPath}/${sheetsOf({bell:at.role!==visitor})}">`
@@ -172,7 +171,7 @@ export function page(at,title,body,canChange=writes(at.role),script='',shortcuts
  * @param {{collections?:Array<{id:string,name:string,boards:string[]}>,collection?:{id:string,name:string}|null,templates?:import('./db.mjs').Board[],shortcuts?:boolean,recent?:Array<Pick<import('./db.mjs').Board,'id'|'name'|'starred'|'background'>>,view?:'boards'|'home'|'templates'|'export',upNext?:any[],dismissed?:boolean,category?:string|null,exports?:any[]}} [more]
  */
 export function homePage(at,boards,said='',closed=[],{collections=[],collection=null,templates=[],shortcuts=true,recent=[],view='boards',upNext=[],dismissed=false,category=null,exports=[]}={}) {
- const t=wordsOf(at.language);
+ const t=wordsOf();
  const makes=makesBoards(at.role), manages=writes(at.role);
  const workspace=at.companyName||t('workspaceWord');
  const initial=[...workspace][0]??'';
@@ -263,7 +262,7 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
   +`<div class="hm-sep"></div><nav class="hm-nav" aria-label="${escape(t('yourPages'))}"><ul>`
   +navLink('cards','myCards',false,'card')+navLink('activity','myActivity',false,'clock')+(at.role===guest?navLink('views','companyViews',false,'card'):'')+(at.role===guest?'':navLink(`${settingsHref}?section=account`,'yourAccount',false,'gear',true))+'</ul></nav></aside>';
  return page(at,t('planBoards'),`<main class="home hm-wrap" id="hm-main" data-view="${view}" data-photos="${at.photos===true&&makes}">${nav}<div class="hm-content">`
-  +(view==='home'?homeFeed(t,upNext,recent,{icon,language:at.language})
+  +(view==='home'?homeFeed(t,upNext,recent,{icon})
    :view==='templates'?templatesGallery(t,templates,{category,makes,visibilityChoice,icon,dismissed})
    :view==='export'?workspaceExport(t,exports,{icon})
    // The boards page says in one line what the Plan board is for (#2940, #2789), where the approved prototype has its heading line.
@@ -302,7 +301,7 @@ function photoCredit(t,photo) {
  * mode when the person turned it on. @param {import('./contract.mjs').GateAt} at @param {{colourBlind:boolean,shortcuts:boolean}} settings
  */
 export function companyViewsPage(at,settings) {
- const t=wordsOf(at.language);
+ const t=wordsOf();
  // Trello's workspace Table and Calendar (#2360): full width, under its own head with the filter and the way back, drawn by
  // page/company-views.js from the API (store/company-views.mjs).
  return page(at,t('companyViews'),`<main class="wv company-views${settings.colourBlind?' colour-blind':''}" id="company-views"><div id="company-views-body" aria-busy="true"><p class="empty">…</p></div></main>`,writes(at.role),'company-views',settings.shortcuts);
@@ -315,7 +314,7 @@ const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:
  * @param {string|null} card the Plan card open on it, or null @param {{colourBlind:boolean,shortcuts:boolean,aiActs?:boolean}} settings
  */
 export function boardPage(at,board,card,settings) {
- const t=wordsOf(at.language);
+ const t=wordsOf();
  const name=board.name;
  const role=board.role?t('yourRole',t(roleWords[board.role])):t(at.role===visitor?'publicReadOnly':'notOnBoard');
  return page(at,name,`<main class="board${settings.colourBlind?' colour-blind':''}" id="board" data-board="${escape(board.id)}"${card?` data-card="${escape(card)}"`:''} data-person="${escape(at.person)}" data-role="${escape(board.role??'')}" data-member="${board.member}" data-ai-acts="${settings.aiActs!==false}" data-frame="${escape(at.prefix.replace(/\/addon$/,''))}"`
@@ -364,9 +363,8 @@ function markdownOf(markdown) {
  *  mirror?:{hidden:boolean,id?:string,name?:string,due?:string|null,complete?:boolean,labels?:Array<{name:string,colour:string}>}}} card
  */
 export function cardEmbedPage(at,card) {
- const t=wordsOf(at.language);
- const scheme=at.theme==='device'?'light dark':at.theme;
- const locale=at.language==='ar'?'ar-EG':'en';
+ const t=wordsOf();
+ const locale='en';
  // A mirror shows the card it mirrors, as its own view does: that card's name, labels, dates and state when the person
  // reads its board, and nothing of it but that it is hidden when they do not.
  const mirror=card.mirror??null;
@@ -393,7 +391,7 @@ export function cardEmbedPage(at,card) {
   return `<li><span class="chip label pattern-${escape(colour.hue)}" style="--label: ${escape(colour.value)}; --ink: ${escape(colour.ink)}">${label.name?`<bdi dir="auto">${escape(label.name)}</bdi>`:''}</span></li>`;
  }).join('')}</ul>`:'';
  const faces=members.length?`<ul class="faces front-faces" aria-label="${escape(t('members'))}">${members.map(person=>`<li><span class="face small" role="img" title="${escape(person.name)}" aria-label="${escape(person.name)}" data-initials="${escape(initials(person.name))}"></span></li>`).join('')}</ul>`:'';
- return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}" data-theme="${at.theme}"><head><meta charset="utf-8">`
+ return `<!doctype html><html lang="en" style="color-scheme:dark"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(name)}</title>`
   +`<link rel="stylesheet" href="${assetsPath}/${sheetsOf({embed:true})}">`
   +`</head><body class="card-embed"><main class="card-embed-window" id="card-embed" data-board="${escape(card.board.id)}" data-card="${escape(card.id)}">`
@@ -409,7 +407,7 @@ export function cardEmbedPage(at,card) {
  * @param {import('./contract.mjs').GateAt} at @param {{id:string,asked?:boolean,closed?:boolean}} board @param {boolean} [shortcuts] whether the person's keyboard shortcuts are on (#1841)
  */
 export function privatePage(at,board,shortcuts=true) {
- const t=wordsOf(at.language);
+ const t=wordsOf();
  const ask=board.asked?`<p class="asked" role="status">${escape(t('askedToJoin'))}</p>`
   // A closed board takes no request until it is reopened (#1381).
   :board.closed?`<p class="asked" role="status">${escape(t('closedNoRequests'))}</p>`
@@ -423,7 +421,7 @@ export function privatePage(at,board,shortcuts=true) {
  * @param {boolean} [shortcuts] whether the person's keyboard shortcuts are on (#1841)
  */
 export function invitationPage(at,token,invitation,shortcuts=true) {
- const t=wordsOf(at.language);
+ const t=wordsOf();
  // A closed board takes no one by its link until it is reopened (#1381).
  const act=invitation.member?`<a class="button" href="b/${escape(invitation.board)}">${escape(t('openBoard',invitation.name))}</a>`
   :invitation.closed?'':`<form method="post" action="join/${escape(token)}"><button type="submit">${escape(t('joinBoard'))}</button></form>`;
@@ -437,7 +435,7 @@ export function invitationPage(at,token,invitation,shortcuts=true) {
  * @param {import('./contract.mjs').GateAt} at @param {boolean} [shortcuts] whether the person's keyboard shortcuts are on (#1841)
  */
 export function importPage(at,shortcuts=true) {
- const t=wordsOf(at.language);
+ const t=wordsOf();
  return page(at,t('importBoard'),`<main class="home import-page" id="import"><a class="back" href="./">${escape(t('allBoards'))}</a><h1>${escape(t('importBoard'))}</h1>`
   +`<p>${escape(t('importSaid'))}</p><div id="import-body"></div></main>`,writes(at.role),'board-import',shortcuts);
 }
@@ -448,7 +446,7 @@ export function importPage(at,shortcuts=true) {
  * @param {string} [said] what the last removal did @param {boolean} [shortcuts] whether the person's keyboard shortcuts are on (#1841)
  */
 export function guestsPage(at,guests,said='',shortcuts=true) {
- const t=wordsOf(at.language);
+ const t=wordsOf();
  const rows=guests.length?`<ul class="guests" id="guests">${guests.map(one=>`<li data-guest="${escape(one.id)}"><bdi class="who">${escape(one.name)}</bdi>`
   +`<ul class="guest-boards" aria-label="${escape(t('guestBoardsOf',one.name))}">${one.boards.map(board=>`<li><a href="b/${escape(board.id)}"><bdi>${escape(board.name)}</bdi></a>`
   +` <span class="note">${escape(t(roleWords[board.role]))}</span></li>`).join('')||`<li class="note">${escape(t('guestOnNoBoard'))}</li>`}</ul>`

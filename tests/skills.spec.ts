@@ -1,7 +1,5 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { chooseLanguageInSettings } from './choose-language';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { mkdir } from 'node:fs/promises';
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -14,7 +12,7 @@ import { signIn } from './sign-in';
 // change is a line of the Company log. Since #2039 the page lists every Agent's Skills by plain name with their switches,
 // and the writes wait behind Add a skill. A SKILL.md with no usable header is refused and nothing is written. A Viewer
 // reads the skills but is offered no change.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const space=`cs-${company.replaceAll('-','')}`;
@@ -25,10 +23,6 @@ const adsProfile=`ag-${ads.replaceAll('-','')}`;
 const skill=(name:string,description:string,body:string)=>`---\nname: ${name}\ndescription: ${description}\n---\n\n${body}\n`;
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 const written=`---\nname: weekly-recap\ndescription: Writes the Friday recap of what shipped.\n---\n\n1. List the cards that moved to done this week.\n2. Write three lines about them.\n`;
-async function chooseLanguage(page:Page,language:'en'|'ar') {
- await chooseLanguageInSettings(page,language);
- await expect(page.locator('html')).toHaveAttribute('lang',language);
-}
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({browser},testInfo)=>{
@@ -48,7 +42,7 @@ test.beforeAll(async({browser},testInfo)=>{
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   const connection=randomUUID();
-  query(`do $$ begin
+  await query(`do $$ begin
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${connection}','Lead',true,'${profile}');
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${ads}','${company}','${randomUUID()}','Ads',false,'${adsProfile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
@@ -61,7 +55,6 @@ test.afterAll(async()=>{ await fake?.close(); });
 test('the skills screen lists and changes the skills in the agent\'s Hermes profile', async ({page}) => {
  await mkdir('test-results/screenshots',{recursive:true});
  await signIn(page,'omar@example.com','/c/rs-learning/skills');
- await chooseLanguage(page,'en');
  await page.goto('/c/rs-learning/skills');
  // #2039: the list comes first, each Skill by its plain name in its group; adding one waits behind Add a skill.
  await expect(page.getByRole('banner').getByRole('heading',{name:'Skills'})).toBeVisible();
@@ -133,28 +126,22 @@ test('the skills screen lists and changes the skills in the agent\'s Hermes prof
  await expect(knowledge.getByText('Shared with the team, so it can’t be switched for one agent')).toBeVisible();
  // Each change is one line of the Company log, naming the Agent and the skill; a refused one writes none, and none is
  // held for the worker's pass to log later as unconfirmed (#1360).
- const logged=JSON.parse(query(`select action,details->>'skill' as skill,details->>'agent_name' as agent from public.company_log where company_id='${company}' and agent_id='${lead}' and action like 'skill_%' order by action`));
+ const logged=(await laneRowsAsync(`select action,details->>'skill' as skill,details->>'agent_name' as agent from public.company_log where company_id='${company}' and agent_id='${lead}' and action like 'skill_%' order by action`));
  expect(logged).toEqual(['skill_disabled','skill_enabled','skill_written','skill_written'].map(action=>({action,skill:'weekly-recap',agent:'Lead'})));
- expect(JSON.parse(query(`select count(*)::int as held from public.held_agent_changes where company_id='${company}'`))).toEqual([{held:0}]);
- // The same page in Arabic, at phone and desktop width, light and dark, with All agents and with Lead picked.
- for(const copy of [{language:'en' as const,heading:'Skills',add:'Add a skill',all:'All agents'},{language:'ar' as const,heading:'المهارات',add:'ضيف مهارة',all:'كل الوكلاء'}]) {
-  await chooseLanguage(page,copy.language);
-  for(const theme of ['light','dark'] as const) {
-   await page.emulateMedia({colorScheme:theme});
-   await page.evaluate(value=>document.documentElement.setAttribute('data-theme',value),theme);
-   await page.goto('/c/rs-learning/skills');
-   await page.evaluate(value=>document.documentElement.setAttribute('data-theme',value),theme);
-   await expect(page.getByRole('banner').getByRole('heading',{name:copy.heading})).toBeVisible();
-   await expect(page.getByRole('banner').getByRole('link',{name:copy.add})).toBeVisible();
-   for(const width of [390,1440]) {
-    await page.setViewportSize({width,height:900});
-    await page.evaluate(()=>document.fonts.ready);
-    await page.screenshot({path:`test-results/screenshots/skills-page-${copy.language}-${theme}-${width}.png`,fullPage:true});
-   }
+ expect((await laneRowsAsync(`select count(*)::int as held from public.held_agent_changes where company_id='${company}'`))).toEqual([{held:0}]);
+ // The page at phone and desktop width, dark whatever the device asks (ADR 0070).
+ for(const scheme of ['light','dark'] as const) {
+  await page.emulateMedia({colorScheme:scheme});
+  await page.goto('/c/rs-learning/skills');
+  await expect(page.locator('html')).toHaveAttribute('lang','en');
+  await expect(page.getByRole('banner').getByRole('heading',{name:'Skills'})).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('link',{name:'Add a skill'})).toBeVisible();
+  for(const width of [390,1440]) {
+   await page.setViewportSize({width,height:900});
+   await page.evaluate(()=>document.fonts.ready);
+   await page.screenshot({path:`test-results/screenshots/skills-page-${scheme}-device-${width}.png`,fullPage:true});
   }
  }
- await page.emulateMedia({colorScheme:'light'});
- await chooseLanguage(page,'en');
 });
 
 // Karim's case (#2039): at 390, Write like a person (humanizer) switched off for Lead from this page in at most 3 presses;
@@ -162,7 +149,6 @@ test('the skills screen lists and changes the skills in the agent\'s Hermes prof
 test('a Skill is switched off for one Agent from the Skills page in at most 3 presses at 390', async ({page}) => {
  await page.setViewportSize({width:390,height:844});
  await signIn(page,'omar@example.com','/c/rs-learning/skills');
- await chooseLanguage(page,'en');
  await page.goto('/c/rs-learning/skills');
  let presses=0;
  await page.getByRole('group',{name:'Show the skills of'}).getByRole('button',{name:'Lead'}).click(); presses++;
@@ -179,7 +165,6 @@ test('a Skill is switched off for one Agent from the Skills page in at most 3 pr
 
 test('a Viewer reads an agent\'s skills and is offered no change', async ({page}) => {
  await signIn(page,'viewer@example.com','/c/rs-learning/skills');
- await chooseLanguage(page,'en');
  await page.goto('/c/rs-learning/skills');
  await expect(page.getByRole('region',{name:/^Installed by the team/}).getByText('Weekly recap',{exact:true})).toBeVisible();
  await page.getByRole('group',{name:'Show the skills of'}).getByRole('button',{name:'Lead'}).click();

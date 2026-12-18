@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { Auth } from '@/components/paperclip/Auth';
-import { getI18n } from '@/lib/i18n-server';
+import { i18n } from '@/lib/i18n.mjs';
 import { signedInUser, supabase } from '@/lib/supabase';
 import { outsideAssistantRoles } from '@/lib/outside-assistant.mjs';
 import { decideOutsideAssistant } from './actions';
@@ -11,7 +11,7 @@ import { decideOutsideAssistant } from './actions';
 const wordmark = <div className="brand">gtm<span>works</span></div>;
 
 export default async function Consent({ searchParams }: { searchParams: Promise<{ authorization_id?: string; failed?: string }> }) {
- const { t } = await getI18n();
+ const { t } = i18n();
  const { authorization_id: asked, failed } = await searchParams;
  const authorizationId = asked || '';
  const consent = `/oauth/consent?authorization_id=${encodeURIComponent(authorizationId)}`;

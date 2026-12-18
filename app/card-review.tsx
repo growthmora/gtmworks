@@ -30,7 +30,7 @@ const Face=({by}:{by:Review['by']})=>!by?null:'person' in by
 
 /** The callout of a Card that waits on a review, or the line saying who sent it back; null for any other Card. A kept
  * send-back reason opens its box by itself (#1746). */
-export function ReviewCallout({company,board=boardChoice(company),card,writer,person,ui,c,sym,label,onDone}:{company:string,board?:string,card:CompanyCard,writer:boolean,person:string,ui:'rtl'|'ltr',c:Say,
+export function ReviewCallout({company,board=boardChoice(company),card,writer,person,c,sym,label,onDone}:{company:string,board?:string,card:CompanyCard,writer:boolean,person:string,c:Say,
  sym:(kind:'review'|'sentBack')=>ReactNode,label:string,onDone:(answer:BoardAnswer)=>void}) {
  const kept=useKeptText(person,`card:${card.id}:sendback`); const reason=kept.text;
  const [open,setOpen]=useState(kept.restored); const [empty,setEmpty]=useState(false);
@@ -41,7 +41,7 @@ export function ReviewCallout({company,board=boardChoice(company),card,writer,pe
  const review=card.archived?null:card.review;
  if(review?.state==='sentBack') return <section className="cw-call cw-review" aria-label={c('cwSentBackBy',nameOf(review.by,c))}>
   <div className="cw-call__head">{sym('sentBack')}<span className="cw-call__face" title={nameOf(review.by,c)}><Face by={review.by}/></span>
-   <div className="cw-call__body"><p className="cw-review__by">{c('cwSentBackBy',nameOf(review.by,c))}</p>{review.text&&<div className="cw-call__q cw-review__why" dir={ownDirection(review.text)}><CardDescription body={review.text} ui={ui} c={c}/></div>}</div></div>
+   <div className="cw-call__body"><p className="cw-review__by">{c('cwSentBackBy',nameOf(review.by,c))}</p>{review.text&&<div className="cw-call__q cw-review__why" dir={ownDirection(review.text)}><CardDescription body={review.text} c={c}/></div>}</div></div>
  </section>;
  if(card.symbol?.kind!=='review'||card.archived) return null;
  async function decide(action:'pass'|'sendBack') {
@@ -59,12 +59,12 @@ export function ReviewCallout({company,board=boardChoice(company),card,writer,pe
   setSaid(c(gone?'cwNotInReview':sent.body?.error==='cardTooLong'?'cwTooLong':action==='pass'?'cwPassFailed':'cwSendBackFailed'));
   if(gone) onDone({});
  }
- const back=<ShellIcon name={ui==='rtl'?'sendBack':'sendBackLtr'}/>;
+ const back=<ShellIcon name="sendBackLtr"/>;
  const cancel=()=>{ setOpen(false); setEmpty(false); kept.clear(); requestAnimationFrame(()=>document.querySelector<HTMLElement>('.cw-sendback')?.focus()); };
  const by=review?.state==='requested'?review.by:card.agent?{agent:card.agent}:null;
  return <section className="cw-call cw-call--wait" aria-label={label}>
   <div className="cw-call__head">{sym('review')}{by&&<span className="cw-call__face" title={nameOf(by,c)}><Face by={by}/></span>}
-   <div className="cw-call__body">{review?.state==='requested'&&review.text?<div className="cw-call__q" dir={ownDirection(review.text)}><CardDescription body={review.text} ui={ui} c={c}/></div>:<p className="cw-call__q" dir="auto">{c('runReview')}</p>}</div></div>
+   <div className="cw-call__body">{review?.state==='requested'&&review.text?<div className="cw-call__q" dir={ownDirection(review.text)}><CardDescription body={review.text} c={c}/></div>:<p className="cw-call__q" dir="auto">{c('runReview')}</p>}</div></div>
   {writer&&(open?<>
    <div className="cw-ans"><label className="sr-only" htmlFor="cw-reason">{c('cwReason')}</label>
     <textarea className="set-input set-textarea" id="cw-reason" rows={2} dir="auto" placeholder={c('cwReasonHint')} value={reason} disabled={busy} maxLength={commentLimit}

@@ -2,7 +2,6 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { AgentLibrary } from '@/app/agent-library';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { fakeClock } from './fake-clock';
 import '@/app/shell.css';
 
@@ -64,11 +63,11 @@ const engine = () => vi.stubGlobal('fetch', vi.fn(async (input: string | URL | R
 }));
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); toast.mockClear(); });
 
-const drawn = (language: 'en' | 'ar' = 'en') => render(<LanguageProvider language={language}>
- <div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="details is-open">
+const drawn = () => render(<>
+ <div className="gw"><div className="details is-open">
   <AgentLibrary company="co-1" slug="rs-learning" agent="ag-1" name="Lead"/>
  </div></div>
-</LanguageProvider>);
+</>);
 const dialog = () => document.querySelector<HTMLDialogElement>('dialog.pv');
 const fileRow = (screen: Awaited<ReturnType<typeof drawn>>, name: string) => screen.getByRole('button', { name: new RegExp(`^${name.replaceAll('.', '\\.')}`) });
 const open = async (screen: Awaited<ReturnType<typeof drawn>>, name: string) => {
@@ -237,7 +236,7 @@ const headerRunsRightToLeft = () => {
 };
 test('an Arabic CSV is a right-to-left table in the English interface, its first column at the right', async () => {
  engine();
- const screen = await drawn('en');
+ const screen = await drawn();
  await open(screen, 'posts.csv');
  await expect.poll(() => dialog()!.querySelectorAll('table th').length).toBe(5);
  const table = dialog()!.querySelector('table')!;
@@ -250,7 +249,7 @@ test('an Arabic CSV is a right-to-left table in the English interface, its first
 
 test('an English CSV is a left-to-right table in the Arabic interface', async () => {
  engine();
- const screen = await drawn('ar');
+ const screen = await drawn();
  await open(screen, 'q3.csv');
  await expect.poll(() => dialog()!.querySelectorAll('table th').length).toBe(2);
  const table = dialog()!.querySelector('table')!;
@@ -273,35 +272,11 @@ test('Download in the dialog saves the same file as the row\'s button, with the 
  expect(toast).toHaveBeenCalledWith('Downloading “brief.md”', { icon: 'download' });
 });
 
-test('in Arabic the preview reads as the reference words it', async () => {
- engine();
- const screen = await drawn('ar');
- await open(screen, 'brief.md');
- await expect.element(screen.getByText('للقراية بس. لو عايز تعديل، اطلبه من Lead في الشات.')).toBeVisible();
- await expect.element(screen.getByRole('link', { name: 'نزّل' })).toBeVisible();
- await screen.getByRole('button', { name: 'اقفل' }).click();
- await expect.poll(() => dialog()).toBeNull();
- await open(screen, 'long.txt');
- await expect.element(screen.getByText('ده أول جزء بس. الملف كامل 600 KB.')).toBeVisible();
- await screen.getByRole('button', { name: 'اقفل' }).click();
- await expect.poll(() => dialog()).toBeNull();
- await open(screen, 'plan.csv');
- await expect.element(screen.getByText('أول 7 من 14 صف.')).toBeVisible();
- await screen.getByRole('button', { name: 'اقفل' }).click();
- await expect.poll(() => dialog()).toBeNull();
- await open(screen, 'course-plan.xlsx');
- await expect.element(screen.getByText('أول 4 من 9 صفوف. من أول شيت من 4 شيتات.')).toBeVisible();
-});
-
-test('a file whose work sandbox is stopped says so in the preview, in English and in Arabic, and still offers Download', async () => {
+test('a file whose work sandbox is stopped says so in the preview, and still offers Download', async () => {
  await page.viewport(1280, 900);
  engine();
  const screen = await drawn();
  await open(screen, 'kept.md');
  await expect.element(screen.getByText('This Company’s work sandbox is not running. Ask the install owner to start it.')).toBeVisible();
  await expect.element(screen.getByRole('link', { name: 'Download' })).toBeVisible();
- screen.unmount();
- const arabic = await drawn('ar');
- await open(arabic, 'kept.md');
- await expect.element(arabic.getByText('صندوق الشغل بتاع الشركة دي مش شغال. اسأل صاحب التثبيت يشغّله.')).toBeVisible();
 });

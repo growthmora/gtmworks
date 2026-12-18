@@ -98,7 +98,7 @@ export function PlanBoardChoices({slug,person}:{slug:string,person:string}) {
 // browser is signed out and goes to the sign-in page. A deletion the database refuses says why, naming the Companies the
 // person alone administers.
 export function LeaveAccount() {
- const {t,language}=useI18n(); const id=useId();
+ const {t}=useI18n(); const id=useId();
  const [asking,setAsking]=useState(false);
  const [error,setError]=useState('');
  const [pending,startTransition]=useTransition();
@@ -116,7 +116,7 @@ export function LeaveAccount() {
    const answer=await fetch('/api/account',{method:'DELETE'});
    const body=await answer.json().catch(()=>({})) as {error?:string,companies?:string[]};
    if(answer.ok) { window.location.assign('/sign-in'); return; }
-   setError(body.error==='lastOwner'?t('accountDeleteLastOwner',new Intl.ListFormat(language,{type:'conjunction'}).format(body.companies??[])):body.error==='installOwner'?t('accountDeleteInstallOwner'):t('accountDeleteFailed'));
+   setError(body.error==='lastOwner'?t('accountDeleteLastOwner',new Intl.ListFormat('en',{type:'conjunction'}).format(body.companies??[])):body.error==='installOwner'?t('accountDeleteInstallOwner'):t('accountDeleteFailed'));
   } catch { setError(t('accountDeleteFailed')); }
  }); };
  return <section className="dp-sec" aria-labelledby={`${id}-h`}>

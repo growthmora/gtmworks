@@ -1,5 +1,5 @@
 import { notFound, redirect } from 'next/navigation';
-import { getI18n } from '@/lib/i18n-server';
+import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
 import { companyReader } from '@/lib/company-reader';
 import Page from '@/app/page-frame';
@@ -28,7 +28,7 @@ type AgentRow={id:string,connection_id:string,name:string,is_default:boolean,cre
 // with no hint line and no gallery (#1012). The server decides it, as the database decides who may write.
 // ?tab=<key> opens the details on that tab.
 export default async function AgentChatPage({params,searchParams}:{params:Promise<{slug:string,agent?:string[]}>,searchParams:Promise<{new?:string,tab?:string,first?:string,invites?:string,project?:string,role?:string,back?:string}>}) {
- const {t,language}=await getI18n(); const {slug,agent:parts}=await params; const {new:mode,tab,first,invites,project,role:pickedRole,back}=await searchParams;
+ const {t}=i18n(); const {slug,agent:parts}=await params; const {new:mode,tab,first,invites,project,role:pickedRole,back}=await searchParams;
  const db=await supabase(); const reader=await companyReader(slug);
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/chat${parts?.length?`/${parts.join('/')}`:''}`)}`);
  const {user,company,person,role}=reader;
@@ -63,7 +63,7 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  // A visit asking for a project is for a new Conversation there, so it never moves to the opening.
  if(agent&&owner&&main&&!mode&&!inProject) {
   const opened=await openOnVisit(createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}}),
-   {model:modelRead,company:company.id,person:user.id,language,owner:person?.name||'',lead:agent.name,companyName:company.name});
+   {model:modelRead,company:company.id,person:user.id,owner:person?.name||'',lead:agent.name,companyName:company.name});
   // The reads already on their way are not awaited once the page moves.
   if(opened) { factsRead.catch(()=>{}); detailsRead.catch(()=>{}); redirect(`/c/${slug}/conversations/${opened}${first?`?first=${encodeURIComponent(first)}${invites?`&invites=${encodeURIComponent(invites)}`:''}`:''}`); }
  }
@@ -72,7 +72,7 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  const emptyOf=(own:EmptyChatFacts,row:AgentRow):EmptyChat=>own.state==='known'?{state:'known',example:null}
   :own.state==='fresh'?{state:'fresh'}
   :own.state==='main'?{state:'main',reader:own.reader,owners:own.owners}
-  :{state:'new',works:own.works,...newAgentStart(language),made:madeOf(row,user.id)};
+  :{state:'new',works:own.works,...newAgentStart(),made:madeOf(row,user.id)};
  const empty:EmptyChat=!agent||!facts?{state:'known',example:null}:emptyOf(facts,agent);
  // The picker offers every Agent this reader sees (#171; design-reference: visibleAgents), so an Agent's empty chat can
  // become any of theirs with no navigation: each one's state is read beside the opened Agent's and handed to the client,
@@ -89,11 +89,11 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  const [looks,marks]=mode==='ready'&&newAgent&&agent?await Promise.all([readyRoleLooks(db,company.id),readyRoleMarks(db,{company:company.id,lead:agent.id})]):[{},{}];
  // The search box opens the gallery on one role (?role=, #3075). A card a new chat's "@" named (`back=chat`, #3238)
  // closes back to that chat, whose box still holds its words.
- const gallery=mode==='ready'&&newAgent?{company:company.name,person:user.id,alone,roles:readyRoles(language,alone,looks),marks,picked:isRoleId(pickedRole)?pickedRole:null,back:back==='chat'}:null;
+ const gallery=mode==='ready'&&newAgent?{company:company.name,person:user.id,alone,roles:readyRoles(alone,looks),marks,picked:isRoleId(pickedRole)?pickedRole:null,back:back==='chat'}:null;
  // Another project, or none, is another new Conversation: the chat starts again, with no Agent picked from its chips and
  // no Conversation id kept from a send that failed in the one before.
  return <Page title={t('chats')} agent={agent?.id}>
-  <main className="convo-page h-full"><AgentChat key={inProject??''} project={inProject} slug={slug} company={company.id} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={details} writer={!!writer} team={company.work_mode==='team'} empty={empty} newAgent={newAgent} askOf={askOf} gallery={gallery} isNew={!!agent&&isNewFor(agent,user.id)} agents={pickers??[]} roles={!inProject&&owner&&writer&&agent?.is_default?readyRoleNames(language):undefined} first={first==='alone'||first==='team'?first:undefined} invites={Number.parseInt(invites||'0',10)||0} noModel={await modelRead===false?{owner}:null} importable={!inProject}/></main>
+  <main className="convo-page h-full"><AgentChat key={inProject??''} project={inProject} slug={slug} company={company.id} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={details} writer={!!writer} team={company.work_mode==='team'} empty={empty} newAgent={newAgent} askOf={askOf} gallery={gallery} isNew={!!agent&&isNewFor(agent,user.id)} agents={pickers??[]} roles={!inProject&&owner&&writer&&agent?.is_default?readyRoleNames():undefined} first={first==='alone'||first==='team'?first:undefined} invites={Number.parseInt(invites||'0',10)||0} noModel={await modelRead===false?{owner}:null} importable={!inProject}/></main>
  </Page>;
 }
 

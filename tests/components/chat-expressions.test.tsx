@@ -5,7 +5,6 @@ import { userEvent } from 'vitest/browser';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
 import { SidebarLive, AgentTile } from '@/app/sidebar-live';
 import AgentChat from '@/app/c/[slug]/chat/[[...agent]]/agent-chat';
-import { LanguageProvider } from '@/lib/i18n-client';
 import type { AgentFaceState } from '@/lib/agent-face-states';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import type { LiveLine } from '@/lib/live-steps.mjs';
@@ -50,12 +49,12 @@ function server({ shared = { ads: 'idle' } as Record<string, AgentFaceState>, re
  return { state, step: (next: Live) => line(next), end: (last?: Live) => { if (last) line(last); close(); } };
 }
 
-const Sidebar = ({ children, states = { ads: 'idle' } }: { children: ReactNode, states?: Record<string, AgentFaceState> }) => <LanguageProvider language="en"><div className="gw">
+const Sidebar = ({ children, states = { ads: 'idle' } }: { children: ReactNode, states?: Record<string, AgentFaceState> }) => <><div className="gw">
  <SidebarLive person="p-1" company="co-1" agents={Object.keys(states)} states={states}>
   <ul>{Object.keys(states).map(agent => <li key={agent}><AgentTile agent={agent} href={`/c/rs/chat/${agent}`} named={[agent]} title={agent}><bdi>{agent}</bdi></AgentTile></li>)}</ul>
   {children}
  </SidebarLive>
-</div></LanguageProvider>;
+</div></>;
 // The page draws the frame at once, and reads the messages from the Engine's session; `open`: a Run of it works. Each
 // opens a Conversation of its own, since the page keeps the last read of a Conversation in this browser.
 let opens = 0;

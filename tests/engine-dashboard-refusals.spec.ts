@@ -35,17 +35,17 @@ const sentOn=()=>fake.settings.managementRequests.filter(request=>request.prefix
 // The four, each on its route as the dashboard asks it (hermes_cli/web_routers on the pinned Engine), with where gtmworks
 // does it instead: the Settings section the page links to.
 const refused=[
- {what:'showing a key',method:'POST',path:'/api/env/reveal',body:{key:'API_SERVER_KEY',profile:'default'},section:'models',en:/key stays on the server/,ar:/المفتاح/},
- {what:'showing a model key',method:'POST',path:'/api/env/reveal',body:{key:'OPENROUTER_API_KEY',profile:'default'},section:'models',en:/key stays on the server/,ar:/المفتاح/},
- {what:'showing a provider key through gtmworks\'s batch of reads (#2499)',method:'POST',path:'/api/plugins/gtmworks/reads?profile=default',body:{paths:['/api/env/reveal?profile=default&key=OPENCODE_GO_API_KEY']},section:'models',en:/key stays on the server/,ar:/المفتاح/},
- {what:'downloading a backup, which holds the key',method:'GET',path:'/api/ops/backup/download?archive=/opt/data/backups/hermes-backup.zip',section:'backup',en:/key stays on the server/,ar:/المفتاح/},
- {what:'updating Hermes',method:'POST',path:'/api/hermes/update',body:{},section:'about',en:/gtmworks update/,ar:/gtmworks update/},
- {what:'importing a backup',method:'POST',path:'/api/ops/import',body:{archive:'/opt/data/backups/hermes-backup.zip',force:true},section:'backup',en:/gtmworks restore/,ar:/gtmworks restore/},
- {what:'uploading a backup to import',method:'POST',path:'/api/ops/import-upload',body:{},section:'backup',en:/gtmworks restore/,ar:/gtmworks restore/},
- {what:'making a profile',method:'POST',path:'/api/profiles',body:{name:'made-here'},section:'agents',en:/Agents are made/,ar:/الوكلاء/},
- {what:'importing a profile',method:'POST',path:'/api/profiles/import',body:{},section:'agents',en:/Agents are made/,ar:/الوكلاء/},
- {what:'renaming a profile',method:'PATCH',path:'/api/profiles/rs-learning-agent',body:{new_name:'renamed'},section:'agents',en:/Agents are made/,ar:/الوكلاء/},
- {what:'deleting a profile',method:'DELETE',path:'/api/profiles/rs-learning-agent',section:'agents',en:/Agents are made/,ar:/الوكلاء/},
+ {what:'showing a key',method:'POST',path:'/api/env/reveal',body:{key:'API_SERVER_KEY',profile:'default'},section:'models',en:/key stays on the server/},
+ {what:'showing a model key',method:'POST',path:'/api/env/reveal',body:{key:'OPENROUTER_API_KEY',profile:'default'},section:'models',en:/key stays on the server/},
+ {what:'showing a provider key through gtmworks\'s batch of reads (#2499)',method:'POST',path:'/api/plugins/gtmworks/reads?profile=default',body:{paths:['/api/env/reveal?profile=default&key=OPENCODE_GO_API_KEY']},section:'models',en:/key stays on the server/},
+ {what:'downloading a backup, which holds the key',method:'GET',path:'/api/ops/backup/download?archive=/opt/data/backups/hermes-backup.zip',section:'backup',en:/key stays on the server/},
+ {what:'updating Hermes',method:'POST',path:'/api/hermes/update',body:{},section:'about',en:/gtmworks update/},
+ {what:'importing a backup',method:'POST',path:'/api/ops/import',body:{archive:'/opt/data/backups/hermes-backup.zip',force:true},section:'backup',en:/gtmworks restore/},
+ {what:'uploading a backup to import',method:'POST',path:'/api/ops/import-upload',body:{},section:'backup',en:/gtmworks restore/},
+ {what:'making a profile',method:'POST',path:'/api/profiles',body:{name:'made-here'},section:'agents',en:/Agents are made/},
+ {what:'importing a profile',method:'POST',path:'/api/profiles/import',body:{},section:'agents',en:/Agents are made/},
+ {what:'renaming a profile',method:'PATCH',path:'/api/profiles/rs-learning-agent',body:{new_name:'renamed'},section:'agents',en:/Agents are made/},
+ {what:'deleting a profile',method:'DELETE',path:'/api/profiles/rs-learning-agent',section:'agents',en:/Agents are made/},
 ] as const;
 
 test('each of the four is refused for an Owner on its route, reaches nothing of the Engine, and names where gtmworks does it',async({page})=>{
@@ -79,20 +79,6 @@ test('each of the four is refused for an Owner on its route, reaches nothing of 
  await expect(page.getByText(/key stays on the server/)).toBeVisible();
  await page.getByRole('link',{name:'Settings › Backups'}).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=backup/);
-});
-
-test('the refusal is in the person\'s own language',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/settings'); await page.goto('/c/rs-learning/hermes/');
- await laneRunAsync(`update public.people set language='ar' where id='${owner}'`);
- try {
-  for(const asked of refused) {
-   const answer=await ask(page,asked.path,{method:asked.method,body:'body' in asked?asked.body:undefined});
-   expect(JSON.parse(answer.text).detail,asked.what).toMatch(asked.ar);
-  }
-  await page.goto('/c/rs-learning/hermes/api/ops/backup/download?archive=x.zip');
-  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
-  await expect(page.getByRole('heading',{name:'ده gtmworks اللي بيديره'})).toBeVisible();
- } finally { await laneRunAsync(`update public.people set language='en' where id='${owner}'`); }
 });
 
 // A zip of one file, as a backup archive holds the profile's .env: deflated, so the key is not in its bytes as written.

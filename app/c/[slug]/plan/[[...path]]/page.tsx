@@ -1,5 +1,5 @@
 import { notFound, redirect } from 'next/navigation';
-import { getI18n } from '@/lib/i18n-server';
+import { i18n } from '@/lib/i18n.mjs';
 import { companyReader } from '@/lib/company-reader';
 import { companyByAddress, planBoardGuestReads, planBoardOn, planBoardPrefix, planBoardPublic, planBoardRuns } from '@/lib/plan-board-gate.mjs';
 import { supabase } from '@/lib/supabase';
@@ -8,12 +8,12 @@ import Page from '@/app/page-frame';
 import { PlanBoardFrame } from './plan-frame';
 import type { Metadata } from 'next';
 
-// Every page of the Plan board offers it to a phone as a web app of its own (#1397): its manifest, in the person's
-// language, in place of gtmworks's; installed, it opens on the Company's boards, full screen as an iPhone's too.
+// Every page of the Plan board offers it to a phone as a web app of its own (#1397): its manifest, in place of
+// gtmworks's; installed, it opens on the Company's boards, full screen as an iPhone's too.
 export async function generateMetadata({params}:{params:Promise<{slug:string}>}):Promise<Metadata> {
  const {slug}=await params;
- const {language,t}=await getI18n();
- return {manifest:`/api/plan-board/manifest?company=${encodeURIComponent(slug)}&lang=${language}`,appleWebApp:{capable:true,title:t('planBoard'),statusBarStyle:'default'}};
+ const {t}=i18n();
+ return {manifest:`/api/plan-board/manifest?company=${encodeURIComponent(slug)}`,appleWebApp:{capable:true,title:t('planBoard'),statusBarStyle:'default'}};
 }
 
 // The Plan board (#1366, spec #1365, ADR 0045): gtmworks's own frame, the Shell and the page's top bar, with the Plan
@@ -35,7 +35,7 @@ export default async function PlanBoardPage({params,searchParams}:{params:Promis
  const page=`${path.map(segment=>`/${encodeURIComponent(segment)}`).join('')}${query?`?${query}`:''}`;
  /** The frame with nothing of the Company around it: a Guest's, or a public board's read signed out. */
  const alone=async()=>{
-  const {t}=await getI18n();
+  const {t}=i18n();
   return <div className="h-dvh"><PlanBoardFrame title={t('planBoard')} frame={`/c/${slug}/plan`} addon={planBoardPrefix(slug)} page={page}/></div>;
  };
  const reader=await companyReader(slug);
@@ -62,7 +62,7 @@ export default async function PlanBoardPage({params,searchParams}:{params:Promis
  if(!reader?.company&&path.length===2&&(path[0]==='b'||path[0]==='c')&&await planBoardPublic(await supabase(),slug,`${path[0]}/${path[1]}`)) return alone();
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/plan${page}`)}`);
  if(!reader.company||!planBoardRuns()||!await planBoardOn(await supabase(),reader.company.id)) notFound();
- const {t}=await getI18n();
+ const {t}=i18n();
  return <Page title={t('planBoard')}>
   <PlanBoardFrame title={t('planBoard')} frame={`/c/${slug}/plan`} addon={planBoardPrefix(slug)} page={page}/>
  </Page>;

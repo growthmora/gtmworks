@@ -6,7 +6,7 @@ export declare function canMove(workflow: Workflow | null, from: string, to: str
 export declare function canDrop(workflow: Workflow | null, from: string, to: string): boolean;
 /** The column a Task is on, from its Engine status: its status when the workflow has such a column, else null. */
 export declare function columnOfCard(workflow: Workflow | null, task: {status:string}): string | null;
-export declare function moveTarget(workflow: Workflow | null, column: string, key: string, rtl: boolean): string | null;
+export declare function moveTarget(workflow: Workflow | null, column: string, key: string): string | null;
 /** Why a move the board does not take is refused, in the board's words. */
 export declare function refusalKey(workflow: Workflow | null, from: string, to: string): string;
 // 'sentBack' and 'passed' are a review's outcome, which only a Task's own read knows (lib/company-card.mjs, #839).
@@ -21,8 +21,8 @@ export declare function waitsOnReader(waits: CardWaits | null, reader: {me:strin
 export declare function chatPlace(slug: string, item: {kind:string, id:number, conversation_id:string|null}): string | null;
 /** The message key of a column's name; null for one no catalogue names. */
 export declare function columnLabel(column: string): string | null;
-/** A column's name in the reader's language: the Engine's label, or the Arabic word its catalogue gives it. */
-export declare function columnText(workflow: Workflow | null, column: string, t: (key:string, ...values:unknown[]) => string, arabic: boolean): string;
+/** A column's name: the Engine's label, or its key when the workflow has no such column. */
+export declare function columnText(workflow: Workflow | null, column: string): string;
 /** A column's order once a Task is placed above `before` (null: at the column's end). */
 export declare function placeOrder<I extends string | number>(ids: I[], id: I, before: I | null): I[];
 /** Whether a drop would change the column's order at all. */

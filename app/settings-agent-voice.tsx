@@ -95,14 +95,13 @@ export function AgentVoice({company,agent,personName,voice}:{company:string,agen
 // arrow keys move it forward, which is left in Arabic and right in English. Everyone who may not change the voice reads
 // the speed as text.
 export function AgentVoiceSpeed({agent,speed:saved,editable}:{agent:string,speed:number|null,editable:boolean}) {
- const {t,language}=useI18n();
- const rtl=language==='ar';
+ const {t}=useI18n();
  const speed=useDraftValue(agent,'voice.speed',String(saved??1));
  if(!editable) return <ul className="panel-card"><li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('settingsVoiceSpeed')}</span>
   <span className="panel-row__d ro-val" id="set-speed-val">{saved===null?'—':<bdi dir="ltr">{saved}×</bdi>}</span></span></li></ul>;
  const move=(event:KeyboardEvent<HTMLButtonElement>,index:number)=>{
   if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight') return;
-  const direction=(event.key==='ArrowLeft')===rtl?1:-1;
+  const direction=event.key==='ArrowLeft'?-1:1;
   const next=Math.max(0,Math.min(voiceSteps.length-1,index+direction));
   event.preventDefault();
   setDraftValue(agent,'voice.speed',String(voiceSteps[next]));

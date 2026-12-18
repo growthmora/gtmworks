@@ -5,7 +5,7 @@ import { seededPassword, signIn } from './sign-in';
 // Settings › Your profile and the gear beside it opens Settings; the upward person menu is gone. Your profile changes the
 // person's own name and photo, and nobody else's, an Administrator included; a photo over 2 MB or a file that is not an
 // image is refused with why, and removing a photo brings the initial back. "More" opens the pages the sidebar has no entry
-// for, and Your account holds the theme, the language, the Plan board part and leaving. A changed name over a chat's
+// for, and Your account holds the theme and language (ADR 0070: none to choose), the Plan board part and leaving. A changed name over a chat's
 // messages is tests/team-chat-team.spec.ts's, and the Plan board's people view reading the name and photo is
 // supabase/tests/person_name_photo.sql's.
 const omar='20000000-0000-0000-0000-000000000001';
@@ -211,18 +211,17 @@ test('a photo is uploaded, cropped square and shown for the initial; one too lar
  await expect(person(page).locator('img')).toHaveCount(0);
 });
 
-test('Your account holds the theme, the language, the Plan board part and leaving',async({page})=>{
+test('Your account holds the theme and language, the Plan board part and leaving',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com',`/c/${slug}/settings?section=account`);
  const settings=settingsOf(page);
- await settings.locator('#ac-th-dark').click();
- await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
- await expect(settings.locator('#ac-th-dark')).toHaveAttribute('aria-checked','true');
+ // ADR 0070: no theme or language to choose, said in one held section; the page stays dark and English.
+ const held=settings.getByRole('region',{name:'Theme and language'});
+ await expect(held).toContainText('gtmworks is dark and English only, so there is no theme or language switch (ADR 0070).');
+ await expect(settings.locator('[id^="ac-lang-"], [id^="ac-th-"]')).toHaveCount(0);
+ await expect(page.locator('html')).toHaveAttribute('lang','en');
+ await expect(page.locator('html')).toHaveAttribute('dir','ltr');
  await expect(settings.getByRole('heading',{name:'Plan board'})).toBeVisible();
  await expect(settings.getByRole('button',{name:'Log out of all',exact:true})).toBeVisible();
  await expect(settings.getByRole('button',{name:'Delete account'})).toBeVisible();
- await settings.locator('#ac-lang-ar').click();
- await expect(page.locator('html')).toHaveAttribute('lang','ar');
- await expect(page.locator('html')).toHaveAttribute('dir','rtl');
- expect((await laneRowsAsync(`select theme,language from public.people where id='${omar}'`))[0]).toEqual({theme:'dark',language:'ar'});
 });

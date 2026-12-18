@@ -42,7 +42,7 @@ export function FirstRunGate({question,children}:{question:ReactNode|null,childr
 // exit and the workspace opens on the Owner's Conversation with the main Agent (#130; design-reference: closeDlg). A save
 // that fails keeps the question with its error. The action comes as a prop, so its component test needs no server.
 export default function FirstRunChoice({slug,company,companyName,person,personName,lead,brand,mark,finish}:{slug:string,company:string,companyName:string,person?:string,personName:string,lead:{id:string,name:string}|null,brand:ReactNode,mark:ReactNode,finish:FirstRunFinish}) {
- const {t,language}=useI18n();
+ const {t}=useI18n();
  const [mode,setMode]=useState<Mode|null>(null);
  const [step,setStep]=useState<'mode'|'invite'>('mode');
  // The first row is 0; each row added takes the next id.
@@ -140,7 +140,7 @@ export default function FirstRunChoice({slug,company,companyName,person,personNa
       :<button type="submit" name="choice" value="save" className="btn btn--primary" id="fr-open-done" disabled={pending} onClick={()=>{ setKeptLinks(links); setAcknowledged(true); }}>{t('firstRunOpen')}</button>}</div>
    </>:<>
     <div className="fr__head">
-     <button type="button" className="link-btn fr__back" id="fr-back" disabled={pending} onClick={back}><ShellIcon name={language==='ar'?'back':'forward'}/><span>{t('firstRunBack')}</span></button>
+     <button type="button" className="link-btn fr__back" id="fr-back" disabled={pending} onClick={back}><ShellIcon name="forward"/><span>{t('firstRunBack')}</span></button>
      <p className="fr__eyebrow">{t('firstRunStepTwo')}</p>
      <h1 className="fr__title" id="fr-title">{t('firstRunTeamTitle')}</h1>
      <p className="fr__sub">{t('firstRunTeamSub')}</p>

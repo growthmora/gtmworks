@@ -224,8 +224,8 @@ function useModal() {
 
 // Delete, with the line that the files stay (design: delDlg): Cancel has the keyboard first.
 function DeleteProject({project,cancel,confirm}:{project:Placed,cancel:()=>void,confirm:()=>void}) {
- const {t,language}=useI18n(); const box=useModal(); const chosen=useRef(false);
- const quoted=language==='ar'?<>«<bdi>{project.name}</bdi>»</>:<>“<bdi>{project.name}</bdi>”</>;
+ const {t}=useI18n(); const box=useModal(); const chosen=useRef(false);
+ const quoted=<>“<bdi>{project.name}</bdi>”</>;
  const [before,after]=t('projectDeleteTitle','{0}').split('{0}');
  return <dialog ref={box} role="alertdialog" className="gw modal modal--sm cf-dlg prj-dlg" aria-labelledby="prj-del-t" aria-describedby="prj-del-d" onClose={()=>chosen.current?confirm():cancel()}>
   <div className="modal__inner">

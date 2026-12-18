@@ -2,7 +2,6 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import type { ComponentProps } from 'react';
 import AllConversations, { type ListPageReader } from '@/app/c/[slug]/conversations/all-conversations';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { conversationViewPage } from '@/lib/conversation-filter.mjs';
 import type { ConversationPage } from '@/lib/all-conversations';
 import '@/app/globals.css';
@@ -37,7 +36,7 @@ const pageOf = (asked: object): ConversationPage => {
 const listPage = vi.fn<ListPageReader>();
 beforeEach(() => { listPage.mockReset(); listPage.mockImplementation(async (_company, tab, asked) => pageOf({ ...asked, show: tab })); });
 // Drawn as the page draws it (app/c/[slug]/conversations/page.tsx), its toolbar a row.
-const tree = (person = 'p-nour', key = 'first', tab: 'current' | 'archived' = 'current') => <LanguageProvider language="en"><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations key={key} slug="saltmarsh" company={company} person={person} tab={tab} first={pageOf({ show: tab })} conversationListPage={listPage}/></main></div></LanguageProvider>;
+const tree = (person = 'p-nour', key = 'first', tab: 'current' | 'archived' = 'current') => <><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations key={key} slug="saltmarsh" company={company} person={person} tab={tab} first={pageOf({ show: tab })} conversationListPage={listPage}/></main></div></>;
 const draw = (person?: string) => render(tree(person));
 const titles = () => [...document.querySelectorAll('.cv-list .cv-t')].map(title => title.textContent);
 
@@ -118,7 +117,7 @@ test('a page drawn before a Conversation\'s session was read is read again, and 
  const before = pageOf({});
  const first = { ...before, settling: true, items: before.items.filter(item => item.id !== 'cv-stock') };
  listPage.mockImplementation(async () => pageOf({}));
- const screen = await render(<LanguageProvider language="en"><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations slug="saltmarsh" company={company} person="p-nour" tab="current" first={first} conversationListPage={listPage}/></main></div></LanguageProvider>);
+ const screen = await render(<><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations slug="saltmarsh" company={company} person="p-nour" tab="current" first={first} conversationListPage={listPage}/></main></div></>);
  expect(titles()).toEqual(['Launch-week emails', 'Shelf photos', 'The brewing reel']);
  await vi.waitFor(() => expect(titles()).toEqual(['Launch-week emails', 'Stockist outreach list', 'Shelf photos', 'The brewing reel']), { timeout: 5000 });
  expect(listPage).toHaveBeenCalledWith(company, 'current', expect.objectContaining({ sort: 'updated' }), null);
@@ -133,7 +132,7 @@ test('a list extended with Show more keeps its rows when it is read again (#1601
  let laterReads = 0;
  const later = (): ConversationPage => { const rest = pageOf({}).items.slice(2); return { ...pageOf({}), next: null, settling: true, items: laterReads++ ? rest.map(item => item.id === 'cv-reel' ? { ...item, status: 'waiting' as const } : item) : rest }; };
  listPage.mockImplementation(async (_company, _tab, _asked, after) => after ? later() : readAgain());
- const screen = await render(<LanguageProvider language="en"><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations slug="saltmarsh" company={company} person="p-nour" tab="current" first={firstTwo()} conversationListPage={listPage}/></main></div></LanguageProvider>);
+ const screen = await render(<><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations slug="saltmarsh" company={company} person="p-nour" tab="current" first={firstTwo()} conversationListPage={listPage}/></main></div></>);
  await screen.getByRole('button', { name: 'Show more' }).click();
  await vi.waitFor(() => expect(titles()).toHaveLength(4));
  // The list is read again a moment later as far as it reached: every row, the ones Show more brought too, takes its status.

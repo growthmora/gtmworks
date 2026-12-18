@@ -25,9 +25,9 @@ export type LibraryRead={state:'found',files:LibraryFile[],agents:{id:string,nam
 // How many Conversations are read from the Engine at once.
 const lanes=4;
 
-export async function readLibrary(db:Database,{company,person}:{company:string,person:string},t:Translate,language:string):Promise<LibraryRead> {
+export async function readLibrary(db:Database,{company,person}:{company:string,person:string},t:Translate):Promise<LibraryRead> {
  const [conversations,engine,seen]=await Promise.all([
-  personConversations(db,company,t,language).catch(()=>null),
+  personConversations(db,company,t).catch(()=>null),
   companyEngine(company,{reader:db}).catch(()=>null),
   seenAgents(db,company).catch(()=>null),
  ]);

@@ -42,7 +42,7 @@ function stopsOf(cards:BoardCardSeen[]):ArchiveStop[] {
  * told after any change, so the archived list reads again.
  */
 export function useArchive({company,cards,onBoard,onChange}:{company:string,cards:BoardCardSeen[],onBoard:(answer:BoardAnswer)=>void,onChange:()=>void}) {
- const {t,language}=useI18n();
+ const {t}=useI18n();
  const [confirming,setConfirming]=useState<{ids:string[],stops:ArchiveStop[],done?:()=>void,board?:string}|null>(null);
  const [left,setLeft]=useState<{restore:boolean,titles:string[]}|null>(null);
  const [notLogged,setNotLogged]=useState<{titles:string[]}|null>(null);
@@ -81,7 +81,7 @@ export function useArchive({company,cards,onBoard,onChange}:{company:string,card
    toast(archived.length>1?t('cardsArchivedToast',archived.length):t('cardArchivedToast'),{icon:'archive',action:{label:t('cardUndo'),run:()=>void restore(archived,{undo:true,board})}});
   }
  }
- const quoted=(title:string)=>language==='ar'?<>«<bdi>{title}</bdi>»</>:<>“<bdi>{title}</bdi>”</>;
+ const quoted=(title:string)=><>“<bdi>{title}</bdi>”</>;
  const namedLine=(key:string,list:string[])=>{ const [before,after]=t(key,'\u0000').split('\u0000');
   return <p role="alert" className="work-error bsel-left">{before}{list.map((title,n)=><Fragment key={n}>{n>0&&t('boardNamesJoin')}{quoted(title)}</Fragment>)}{after}</p>; };
  const leftLine=left&&namedLine(`board${left.restore?'Restore':'Archive'}Left${left.titles.length>1?'Many':'One'}`,left.titles);

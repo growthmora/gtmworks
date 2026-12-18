@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, laneRowsAsync, type Locator, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Locator, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -13,7 +12,7 @@ import { moveServerClockOn } from './server-time';
 // held while a reply waits to be continued, and paused by Stop until Resume; a reload shows the same queue.
 // A Turn of the fake Engine holds on `DELAY` until the test releases it, and a rate limit's retry on `LIMIT` until its
 // reset, so no step here waits a fixed time.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -25,7 +24,7 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`do $$ begin
+ await query(`do $$ begin
   update public.people set language='en' where id='${omar}';
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Ads',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
@@ -39,9 +38,9 @@ const liveOf=(stored:string)=>([...fake.settings.chat.live.values()] as LiveChat
 // Read without blocking the worker: the fake Engine answers from this process, and a blocking read while the page's send
 // or its transcript's first read waits on it starves them (#1404, #1896).
 const storedOf=async(conversation:string)=>String((await laneRowsAsync<{hermes_session_id:string|null}>(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id);
-const fresh=()=>{
+const fresh=async()=>{
  const conversation=randomUUID();
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads',null)`);
+ await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads',null)`);
  return conversation;
 };
 // The words the person sent that the Engine's session holds, in its order.
@@ -65,7 +64,7 @@ const release=(stored:string)=>fake.settings.chat.release(liveOf(stored).live);
 
 test('two messages sent during a Turn show as "2 queued" in the order sent, are still there after a reload, and each runs as its own Turn in that order',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh();
+ const conversation=await fresh();
  const stored=await holding(page,conversation);
  await send(page,'REPLY second answer');
  await send(page,'REPLY third answer');
@@ -96,7 +95,7 @@ test('two messages sent during a Turn show as "2 queued" in the order sent, are 
 
 test('a queued message edited in the box runs with its new words; a deleted one never runs, and Undo brings one back in its place',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh();
+ const conversation=await fresh();
  const stored=await holding(page,conversation);
  await send(page,'REPLY to be edited');
  await send(page,'REPLY to be deleted');
@@ -132,7 +131,7 @@ test('a queued message edited in the box runs with its new words; a deleted one 
 
 test('"Send next" runs the chosen message before the others',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh();
+ const conversation=await fresh();
  const stored=await holding(page,conversation);
  await send(page,'REPLY one');
  await send(page,'REPLY two');
@@ -151,7 +150,7 @@ test('"Send next" runs the chosen message before the others',async({page})=>{
 
 test('Stop pauses the queue: nothing queued runs until Resume, and "Send next" sends one alone while the rest stay paused',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh();
+ const conversation=await fresh();
  const stored=await holding(page,conversation);
  await send(page,'REPLY after stop one');
  await send(page,'REPLY after stop two');
@@ -184,7 +183,7 @@ test('Stop pauses the queue: nothing queued runs until Resume, and "Send next" s
 
 test('a message sent while a reply waits for its rate limit\'s reset is held, then sent once that reply ends',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh();
+ const conversation=await fresh();
  // The lane's server clock moved on, as an earlier spec on the lane moves it (conversation-list, conversation-archive): the
  // fake Engine keeps the lane's time, so the reset it names is still 12 s ahead of the server's now and the retry waits
  // for it (#3153), not read as already past.
@@ -206,7 +205,7 @@ test('a message sent while a reply waits for its rate limit\'s reset is held, th
 
 test('a message with a file goes to the Engine\'s own queue, and after a reload still waits behind the reply in progress until its Turn runs',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh();
+ const conversation=await fresh();
  const stored=await holding(page,conversation);
  // A file is not kept in the browser's queue: the message goes to the Engine at once, which runs it after this Turn.
  await page.locator('.composer input[type=file]').setInputFiles({name:'week1.csv',mimeType:'text/csv',buffer:Buffer.from('week,spend\n1,100\n')});
@@ -228,7 +227,7 @@ test('a message with a file goes to the Engine\'s own queue, and after a reload 
 
 test('"Steer with this" takes a queued message out of the line and sends it into the running Turn; the rest stay queued',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh();
+ const conversation=await fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await send(page,'Write the ad copy.\nDELAY 60\nCALL skills_list {}\nREPLY never seen');
@@ -258,7 +257,7 @@ test('"Steer with this" takes a queued message out of the line and sends it into
 
 test('a queued message on its way to the Engine when the page reloads, which never arrived, is kept "Maybe sent" and runs once when sent next',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh();
+ const conversation=await fresh();
  const stored=await holding(page,conversation);
  await send(page,'REPLY after the reload');
  await expect(panel(page).locator('.queue__head')).toContainText('1 queued');
@@ -288,7 +287,7 @@ test('a queued message on its way to the Engine when the page reloads, which nev
 // The server takes a queued message's hand-off and its answer never reaches the page: the page cuts the request off once
 // the server has it, and cuts off every later hand-off too (`asked` counts them), so it can be reloaded before any other.
 const answerLost=async(page:Page,words:string)=>{
- const conversation=fresh();
+ const conversation=await fresh();
  const stored=await holding(page,conversation);
  await send(page,words);
  await expect(panel(page).locator('.queue__head')).toContainText('1 queued');
@@ -375,7 +374,7 @@ test('past the server\'s memory of its send key, a queued message the Engine too
 
 test('a queued message cut off before the server is kept "Maybe sent" when another device sent the same words: they never stand for it, and Send next sends it',async({page})=>{
  test.setTimeout(120000);
- const conversation=fresh();
+ const conversation=await fresh();
  const stored=await holding(page,conversation);
  await send(page,'REPLY said again later');
  await expect(panel(page).locator('.queue__head')).toContainText('1 queued');
@@ -412,7 +411,7 @@ const row=(page:Page,number:number)=>panel(page).locator('.qrow').nth(number-1);
 
 test('a right-click on a queued message opens its ⋯ menu at the pointer with the ⋯ items, Steer with this only while the Agent works, and its acts are the ⋯ items\'',async({page})=>{
  test.setTimeout(150000);
- const conversation=fresh();
+ const conversation=await fresh();
  const stored=await holding(page,conversation);
  await send(page,'REPLY first queued');
  await send(page,'REPLY second queued');
@@ -492,7 +491,7 @@ test('a right-click on a queued message opens its ⋯ menu at the pointer with t
 
 test('a right-click on a queued message offers Steer with this only while the Agent works, and Steer from it sends it into the Turn',async({page})=>{
  test.setTimeout(150000);
- const conversation=fresh();
+ const conversation=await fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await send(page,'Write the ad copy.\nDELAY 60\nCALL skills_list {}\nREPLY never seen');
@@ -517,7 +516,7 @@ test('a right-click on a queued message offers Steer with this only while the Ag
 
 test('with no Turn running a queued message\'s right-click menu shows Steer with this and does not choose it',async({page})=>{
  test.setTimeout(150000);
- const conversation=fresh();
+ const conversation=await fresh();
  const stored=await holding(page,conversation);
  await send(page,'REPLY only queued');
  await page.getByRole('button',{name:'Stop Ads'}).click();
@@ -538,40 +537,6 @@ test('with no Turn running a queued message\'s right-click menu shows Steer with
  await expect(queued(page)).toHaveText(['REPLY only queued']);
 });
 
-test('in Arabic a right-click on a queued message opens the same menu, right to left, ending at the pointer',async({page})=>{
- test.setTimeout(150000);
- const conversation=fresh();
- const stored=await holding(page,conversation);
- await send(page,'REPLY first queued');
- await send(page,'REPLY second queued');
- query(`update public.people set language='ar' where id='${omar}'`);
- try {
-  await page.reload();
-  expect(await page.locator('html').getAttribute('dir')).toBe('rtl');
-  const arabic=page.getByRole('region',{name:'رسايل في الطابور'});
-  await expect(arabic).toBeVisible({timeout:20000});
-  const toggle=arabic.locator('.queue__toggle'); if(await toggle.getAttribute('aria-expanded')!=='true') await toggle.click();
-  const first=arabic.locator('.qrow').nth(1);
-  await arabic.getByRole('button',{name:'اختيارات أكتر للرسالة 2 في الطابور'}).click();
-  const menu=arabic.getByRole('menu',{name:'الرسالة 2 في الطابور'});
-  await expect(menu).toBeVisible();
-  const expected=await itemsOf(menu);
-  expect(expected.map(one=>one.text)).toEqual(['وجّه بيها بتبعتها جوّه الجولة دي دلوقتي','ابعتها اللي بعدها هتتبعت على طول بعد الدور ده','عدّل','امسح']);
-  await page.keyboard.press('Escape');
-  const place=(await first.boundingBox())!;
-  const at={x:place.x+place.width-90,y:place.y+place.height/2};
-  await page.mouse.click(at.x,at.y,{button:'right'});
-  const opens=page.getByRole('menu',{name:'الرسالة 2 في الطابور'});
-  await expect(opens).toBeVisible();
-  expect(await opens.evaluate(element=>getComputedStyle(element).direction)).toBe('rtl');
-  expect(await itemsOf(opens)).toEqual(expected);
-  const placed=(await opens.boundingBox())!;
-  expect(Math.abs(placed.x+placed.width-at.x)).toBeLessThan(3);
-  expect(placed.x).toBeGreaterThanOrEqual(0);
-  await page.keyboard.press('Escape');
- } finally { query(`update public.people set language='en' where id='${omar}'`); release(stored); }
-});
-
 test.describe('on a phone',()=>{
  test.use({hasTouch:true,viewport:{width:390,height:844},isMobile:true});
  // One protocol session holds a finger from its touch start to its end.
@@ -582,7 +547,7 @@ test.describe('on a phone',()=>{
  };
  // Each gesture has a page of its own: a scroll's fling goes on firing scroll events, which end a long press.
  const phone=async(page:Page)=>{
-  const conversation=fresh();
+  const conversation=await fresh();
   const stored=await holding(page,conversation);
   await send(page,'REPLY first queued');
   await send(page,'REPLY second queued');

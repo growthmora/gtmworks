@@ -50,7 +50,6 @@ test.beforeAll(async({},testInfo)=>{
 
 test('Settings\' AI choices: the Agent the @ list offers first and the card\'s AI acts are the person\'s own, and change nothing for anyone else (#2584, #3420)',async({browser})=>{
  test.setTimeout(180_000);
- await query(`update public.people set language='en',theme='light' where id in ('${people.manager}','${people.reviewer}')`);
  await query(`delete from plan_board.person_settings where person_id in ('${people.manager}','${people.reviewer}')`);
  const manager=await signedIn(browser,'manager@example.com');
  const reviewer=await signedIn(browser,'reviewer@example.com');
@@ -130,7 +129,6 @@ test('Settings\' AI choices: the Agent the @ list offers first and the card\'s A
 
 test('the @ list offers the Agent the person chose, else the Company\'s main Agent, first, then the rest by name, and ends with the line that opens the board\'s Share (#2940)',async({browser})=>{
  test.setTimeout(120_000);
- await query(`update public.people set language='en',theme='light' where id in ('${people.manager}','${people.reviewer}')`);
  await query(`delete from plan_board.person_settings where person_id in ('${people.manager}','${people.reviewer}')`);
  // Nour is the Company's main Agent for this test, on the Company's own profile as a main Agent is: shown to everyone,
  // and first for whoever chose none.

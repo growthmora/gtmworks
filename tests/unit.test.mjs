@@ -133,12 +133,12 @@ test('local Supabase enables TOTP enrollment and verification', () => {
  assert.match(section,/^verify_enabled\s*=\s*true\s*$/m);
 });
 
-test('work dates use Arabic month names and day-first western digits', async () => {
+test('work dates use English month names and western digits, by the UTC day', async () => {
  const {workDate}=await import('../lib/work-date.mjs');
- assert.equal(workDate('2032-11-12T12:00:00Z','ar'),'12 نوفمبر');
- assert.equal(workDate('2032-11-12T00:00:00Z','ar'),'12 نوفمبر');
- assert.equal(workDate(null,'ar'),'بدون موعد');
- assert.equal(workDate('not a date','ar'),'بدون موعد');
+ assert.equal(workDate('2032-11-12T12:00:00Z'),'November 12');
+ assert.equal(workDate('2032-11-12T00:00:00Z'),'November 12');
+ assert.equal(workDate(null),'No date');
+ assert.equal(workDate('not a date'),'No date');
 });
 
 
@@ -218,42 +218,36 @@ test('Home counts a stopped or failed Card as stopped, from the board read (#155
  assert.equal(stoppedCount([]),0);
 });
 
-test('catalogues reject missing keys, empty messages and mismatched interpolation', async()=>{
+test('catalogues reject empty messages', async()=>{
  const {catalogueProblems}=await import('../scripts/check-i18n.mjs');
- assert.deepEqual(catalogueProblems({hello:'Hello {0}'},{hello:'مرحبًا {0}'}),[]);
- assert.ok(catalogueProblems({hello:'Hello'},{}).length);
- assert.ok(catalogueProblems({},{hello:'مرحبًا'}).length);
- assert.ok(catalogueProblems({hello:'Hello'},{hello:''}).length);
- assert.ok(catalogueProblems({hello:'Hello {0}'},{hello:'مرحبًا {1}'}).length);
+ assert.deepEqual(catalogueProblems({hello:'Hello {0}'}),[]);
+ assert.ok(catalogueProblems({hello:''}).length);
+ assert.ok(catalogueProblems({hello:'  '}).length);
 });
-test('catalogues never name the Administrator Role by its old name, Owner or مالك (#902)', async()=>{
+test('catalogues never name the Administrator Role by its old name, Owner (#902)', async()=>{
  const {catalogueProblems}=await import('../scripts/check-i18n.mjs');
- for(const [en,ar] of [[{a:'Ask the Owner'},{a:'اطلب من الأدمن'}],[{a:'The last owner stays'},{a:'الأدمن'}],[{a:'Owners see it'},{a:'الأدمنز'}],[{a:'Administrator'},{a:'اطلب من المالك'}],[{a:'Administrator'},{a:'بصفتك مالكًا'}],[{a:'Administrator'},{a:'المالكون'}],[{a:'Administrator'},{a:'اسأل مالكها'}],[{a:'Administrator'},{a:'صاحب الشركة بس'}],[{a:'The OWNER'},{a:'أدمن'}]]) assert.ok(catalogueProblems(en,ar).length,JSON.stringify([en,ar]));
- assert.deepEqual(catalogueProblems({a:'Ask the install owner to run gtmworks company add --owner <email>. Install owner only. Run gtmworks install-owner --email <email>.'},{a:'اطلب من صاحب التثبيت، مالكش دعوة'}),[],'the install owner, the install-owner command, a command flag and other Arabic words stay');
+ for(const en of [{a:'Ask the Owner'},{a:'The last owner stays'},{a:'Owners see it'},{a:'The OWNER'}]) assert.ok(catalogueProblems(en).length,JSON.stringify(en));
+ assert.deepEqual(catalogueProblems({a:'Ask the install owner to run gtmworks company add --owner <email>. Install owner only. Run gtmworks install-owner --email <email>.'}),[],'the install owner, the install-owner command and a command flag stay');
 });
 test('UI literal guard parses JSX text, expressions and user-facing attributes', async()=>{
  const {literalProblems}=await import('../scripts/check-i18n.mjs');
  for(const source of ['<p>Hello</p>','<p>مرحبًا</p>','<p>{"Hello"}</p>','<p>{ok?"Yes":"No"}</p>','<p>{`Welcome ${name}`}</p>','<input placeholder="Email"/>','<img alt={ok?"One":"Two"}/>','<button aria-label={`Open ${name}`}/>','<p title={"Details"}/>']) assert.ok(literalProblems('app/example.tsx',source).length,source);
  assert.deepEqual(literalProblems('app/example.tsx','<p className="panel" dir="auto" title={title}>{t("hello",name)}{content}</p>'),[]);
 });
-test('selected language controls formatting with Western digits and catalogues pass the guard', async()=>{
+test('the interface formats in English with Western digits, and the catalogues pass the guard', async()=>{
  const {i18n}=await import('../lib/i18n.mjs');
  const {workDate}=await import('../lib/work-date.mjs');
  const {agentDate}=await import('../lib/agent-date.mjs');
  const {checkI18n}=await import('../scripts/check-i18n.mjs');
  assert.deepEqual(checkI18n(),[]);
- assert.equal(i18n().language,'en');
- assert.equal(i18n('ar').t('movedTheCardFromTo','كتابة','مراجعة'),'نقل المهمة من كتابة إلى مراجعة');
+ assert.equal(i18n().locale,'en-US-u-nu-latn');
  assert.equal(workDate('2032-11-12T12:00:00Z'),'November 12');
  assert.equal(workDate(null),'No date');
  const {metricValue}=await import('../lib/home-data.mjs');
- assert.equal(metricValue(null,'ar'),'غير متاح');
- assert.equal(metricValue(1234,'en'),'1,234');
- assert.equal(metricValue(1234,'ar'),'1,234');
- for(const language of ['en','ar']) {
-  assert.match(new Intl.NumberFormat(i18n(language).locale).format(1234),/1.*234/);
-  assert.doesNotMatch(agentDate('2032-11-12T12:00:00Z',language),/[٠-٩]/);
- }
+ assert.equal(metricValue(null),'Unavailable');
+ assert.equal(metricValue(1234),'1,234');
+ assert.equal(new Intl.NumberFormat(i18n().locale).format(1234),'1,234');
+ assert.doesNotMatch(agentDate('2032-11-12T12:00:00Z'),/[٠-٩]/);
 });
 
 test('Paperclip copies ship the pinned MIT notice and a complete per-file inventory', () => {
@@ -292,13 +286,12 @@ test('public contains no font files, including renamed font binaries', () => {
 test('a work date with hour and minute shows the same instant in the zone asked for, and in the viewer zone when none is given', async () => {
  const {workDate}=await import('../lib/work-date.mjs');
  const instant='2026-11-09T04:59:00Z', time={hour:'2-digit',minute:'2-digit'};
- assert.match(workDate(instant,'en',{...time,timeZone:'UTC'}),/04:59/);
- assert.match(workDate(instant,'en',{...time,timeZone:'Africa/Cairo'}),/06:59/);
- assert.match(workDate(instant,'ar',{...time,timeZone:'Africa/Cairo'}),/06:59/);
- assert.doesNotMatch(workDate(instant,'ar',{...time,timeZone:'UTC'}),/[٠-٩]/);
+ assert.match(workDate(instant,{...time,timeZone:'UTC'}),/04:59/);
+ assert.match(workDate(instant,{...time,timeZone:'Africa/Cairo'}),/06:59/);
+ assert.doesNotMatch(workDate(instant,{...time,timeZone:'UTC'}),/[٠-٩]/);
  const viewer=new Intl.DateTimeFormat().resolvedOptions().timeZone;
- assert.equal(workDate(instant,'en',{...time,timeZone:undefined}),workDate(instant,'en',{...time,timeZone:viewer}));
- assert.equal(workDate('2026-11-09T04:59:00Z','en'),workDate('2026-11-09T23:59:00Z','en'),'without extras the date is still the UTC day');
+ assert.equal(workDate(instant,{...time,timeZone:undefined}),workDate(instant,{...time,timeZone:viewer}));
+ assert.equal(workDate('2026-11-09T04:59:00Z'),workDate('2026-11-09T23:59:00Z'),'without extras the date is still the UTC day');
 });
 
 test('a failed server action writes one structured log line with its name and no secret values', async () => {

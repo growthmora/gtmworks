@@ -1,4 +1,4 @@
-import { getI18n } from '@/lib/i18n-server';
+import { i18n } from '@/lib/i18n.mjs';
 import { notFound, redirect } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { companyReader } from '@/lib/company-reader';
@@ -20,7 +20,7 @@ import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { catalogueAddon } from '@/lib/addons.mjs';
 
-export default async function CompanyPage({params,searchParams}:{params:Promise<{slug:string,section?:string[]}>,searchParams:Promise<{message?:string,refused?:string,failed?:string,section?:string,agent?:string,period?:string,card?:string,decided?:string,item?:string,add?:string,routine?:string,app?:string,tab?:string}>}) { const {t}=await getI18n();
+export default async function CompanyPage({params,searchParams}:{params:Promise<{slug:string,section?:string[]}>,searchParams:Promise<{message?:string,refused?:string,failed?:string,section?:string,agent?:string,period?:string,card?:string,decided?:string,item?:string,add?:string,routine?:string,app?:string,tab?:string}>}) { const {t}=i18n();
  const {slug,section:parts}=await params; const asked=await searchParams;
  const oldCard=parts?.[0]==='work'&&parts?.[1]==='board'&&parts.length>2; const section=oldCard?'work/board':parts?.join('/') || 'home';
  // The Projects page is gone (#1034, #1165): where a Task's work goes is its Business line, the Engine's tenant, so an

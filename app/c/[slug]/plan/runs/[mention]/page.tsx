@@ -2,7 +2,7 @@ import { isUuid } from '@/lib/uuid.mjs';
 import '../../../../../plan-run.css';
 import { notFound, redirect } from 'next/navigation';
 import Link from '@/lib/link';
-import { getI18n } from '@/lib/i18n-server';
+import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
 import { companyReader } from '@/lib/company-reader';
 import { companyEngine } from '@/lib/engine/handle.mjs';
@@ -44,7 +44,7 @@ export default async function PlanRunPage({params}:{params:Promise<{slug:string,
   db.from('people').select('name').eq('id',run.person_id).maybeSingle(),
  ]);
  if(!agent) notFound();
- const {t}=await getI18n();
+ const {t}=i18n();
  /** What the session holds now: its steps, none while it has not started, or null when the Engine did not answer. */
  let steps:RunStep[]|null=[];
  if(run.session&&run.started_at) {

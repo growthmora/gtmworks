@@ -53,7 +53,7 @@ function server() {
  return requests;
 }
 const form=values=>{ const body=new FormData(); for(const [name,value] of Object.entries(values)) body.set(name,value); return body; };
-const owner={name:'Owner',email:'owner@example.test',company:'First Company',language:'en',code,password:'owner-password-41',confirm:'owner-password-41'};
+const owner={name:'Owner',email:'owner@example.test',company:'First Company',code,password:'owner-password-41',confirm:'owner-password-41'};
 
 test('first run signs the Owner in and redirects on APP_ORIGIN, not on the forwarded request, with no email', async () => {
  process.env.APP_ORIGIN=origin;
@@ -68,10 +68,10 @@ test('first run signs the Owner in and redirects on APP_ORIGIN, not on the forwa
 test('first run sends invalid input back to the form on APP_ORIGIN', async () => {
  process.env.APP_ORIGIN=origin;
  server();
- const response=await submit(new NextRequest('http://gateway:8080/first-run/submit',{method:'POST',headers:inside,body:form({...owner,name:'',language:'ar'})}));
+ const response=await submit(new NextRequest('http://gateway:8080/first-run/submit',{method:'POST',headers:inside,body:form({...owner,name:''})}));
  assert.equal(response.status,303);
  // The code returns in the fragment (issue #50), so the browser's next request to /first-run does not carry it.
- assert.equal(response.headers.get('location'),`${origin}/first-run?invalid=1&language=ar#code=${code}`);
+ assert.equal(response.headers.get('location'),`${origin}/first-run?invalid=1#code=${code}`);
 });
 
 test('first run takes the setup code only from the submitted body, never from the address', async () => {

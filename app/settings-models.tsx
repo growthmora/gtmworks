@@ -53,7 +53,7 @@ function reasonKey(code:string) {
 
 // The Company's speech-to-text provider (#430): the Owner picks one and pastes its key once, and every Agent transcribes
 // with it in its own speaking language. Deepgram comes first, for Arabic. As with model keys, the value is never drawn
-// back: the field starts empty and is cleared after it is sent. Provider names are their own brands, in either language.
+// back: the field starts empty and is cleared after it is sent. Provider names are their own brands.
 // Every provider whose key the Engine holds says so, and the Owner switches back to it with no new key (#862); removing
 // one takes only its key, except Groq's, which its models share.
 export type SpeechData={provider:string|null,keys:string[]|null,missing:Named[]|null};
@@ -209,7 +209,7 @@ export function FallbackModel({company,owner,agents,options:listed,readAt,groupO
 type HeldImage={name:string|null};
 const imageKey=(company:string,agent:string)=>`image:${company}:${agent}`;
 export function ImagesMadeWith({company,owner,agents,options,readAt}:{company:string,owner:boolean,agents:AgentModels[],options:ImageOption[]|null,readAt:number}) {
- const {t,language}=useI18n(); const rtl=language==='ar';
+ const {t}=useI18n();
  const rows=options??[];
  const initial=rows.find(option=>option.chatgpt)?.name??rows[0]?.name??null;
  const apply=useCompanyApply<HeldImage>({agents,readAt,applied:t('settingsImagesApplied'),initial,writable:value=>value!==null,
@@ -222,7 +222,7 @@ export function ImagesMadeWith({company,owner,agents,options,readAt}:{company:st
  const chosen=rows.findIndex(option=>option.name===apply.value);
  const heldUnavailable=typeof apply.common==='string'&&!optionsOf(apply.common)?apply.common:null;
  const move=(event:KeyboardEvent<HTMLButtonElement>,index:number)=>{
-  const step=moveChoice(event,rtl); if(step===null) return;
+  const step=moveChoice(event); if(step===null) return;
   const next=chosen<0?index:Math.max(0,Math.min(rows.length-1,chosen+step));
   apply.pick(rows[next].name);
   document.getElementById(`mdl-img-${next}`)?.focus();
@@ -343,7 +343,7 @@ function Saving({id}:{id?:string}) { const {t}=useI18n(); return <span className
 // One Agent's model rows, for its "Thinks with" section (#29): the Engine's choices for that Agent's own profile, the main
 // Agent's `co-` one included (#425). An Agent that shares a profile it does not keep has no model of its own and says so.
 export function AgentModel({company,agent,name,model,options:listed,choosable,owner,readAt}:{company:string,agent:string,name:string,model:string|null,options:ModelOption[]|null,choosable:boolean,owner:boolean,readAt:number}) {
- const {t,language}=useI18n(); const rtl=language==='ar';
+ const {t}=useI18n();
  const saved=useSave<HeldModel>(agentModelKey(company,agent),{model},readAt);
  const options=withHeld(listed??[],saved.value.model);
  const choose=async(value:string)=>{
@@ -358,7 +358,7 @@ export function AgentModel({company,agent,name,model,options:listed,choosable,ow
  const idOf=(option:ModelOption)=>`set-model-${option.provider}-${option.model}`;
  const chosenIndex=options.findIndex(option=>modelOf(option)===current);
  const move=(event:KeyboardEvent<HTMLButtonElement>,index:number)=>{
-  const step=moveChoice(event,rtl); if(step===null) return;
+  const step=moveChoice(event); if(step===null) return;
   const next=chosenIndex<0?index:Math.max(0,Math.min(options.length-1,index+step));
   if(next!==chosenIndex) choose(modelOf(options[next]));
   document.getElementById(idOf(options[next]))?.focus();

@@ -1,15 +1,14 @@
-import { test, expect, freshSeed, type Page, type Locator } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page, type Locator } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
 // #1639: every chevron that leads on points where reading goes, as the reference swaps chevron for chevronRight when
-// the page is not right to left (design-reference/app.js, FLIP): right in the English interface, left in the Arabic
-// one. The places: a folder row of an Agent's Library and the Library's breadcrumb, the projects' folder picker's open
+// the page is not right to left (design-reference/app.js, FLIP): right, as the interface is English and left to right
+// (ADR 0070), whatever language an account stored before. The places: a folder row of an Agent's Library and the Library's breadcrumb, the projects' folder picker's open
 // button and breadcrumb, the sidebar's "All conversations" and the look window's "All settings". Each is read as the
 // page draws it: the way the icon's path is drawn, turned by every transform the page puts on it and its ancestors.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const main=`co-${company.replaceAll('-','')}`;
@@ -27,7 +26,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.files.set(work,[{name:'tidewater',isFolder:true},{name:'brief.md',size:4,mtime:1763500000}]);
  fake.settings.files.set(`${work}/tidewater`,[{name:'launch',isFolder:true}]);
  fake.settings.files.set(`${work}/tidewater/launch`,[]);
- query(`do $$ begin
+ await query(`do $$ begin
   update public.people set language='en' where id='${omar}';
   insert into public.agent_profiles(agent_id,company_id) values ('${agent}','${company}');
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Mira',false,'${profile}');
@@ -36,7 +35,7 @@ test.beforeAll(async({},testInfo)=>{
  end $$;`);
 });
 test.afterAll(async()=>{
- query(`update public.people set language='en' where id='${omar}'`);
+ await query(`update public.people set language='en' where id='${omar}'`);
  await fake?.close();
 });
 
@@ -52,9 +51,9 @@ const pointing=(icon:Locator)=>icon.evaluate(svg=>{
  return way<0?'left':'right';
 });
 
-async function everyArrow(page:Page,dir:'ltr'|'rtl') {
- const forward=dir==='ltr'?'right':'left';
- await expect(page.locator('html')).toHaveAttribute('dir',dir);
+async function everyArrow(page:Page) {
+ const forward='right';
+ await expect(page.locator('html')).toHaveAttribute('dir','ltr');
  // The sidebar's "All conversations".
  expect(await pointing(page.locator('.sb-all .gw-icon').last())).toBe(forward);
 
@@ -90,11 +89,11 @@ async function everyArrow(page:Page,dir:'ltr'|'rtl') {
  expect(await pointing(all)).toBe(forward);
 }
 
-test('every forward chevron points right in English and left in Arabic',async({page})=>{
+test('every forward chevron points right, and still does for an account whose stored language was Arabic',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${agent}`);
- await everyArrow(page,'ltr');
- query(`update public.people set language='ar' where id='${omar}'`);
+ await everyArrow(page);
+ await query(`update public.people set language='ar' where id='${omar}'`);
  await page.goto(`/c/rs-learning/chat/${agent}`);
- await everyArrow(page,'rtl');
+ await everyArrow(page);
 });

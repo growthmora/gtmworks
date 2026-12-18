@@ -1,21 +1,17 @@
 import ts from 'typescript';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { areas } from '../lib/messages/areas.mjs';
 
-// The Role is Administrator / أدمن (#902). The install owner (صاحب التثبيت) and the CLI's --owner flag are not the Role.
-const oldRoleName={en:/(?<![Ii]nstall[\s-]+|--)\b[Oo]wners?\b/i,ar:/مالك(?:ًا|ون|ين|ي|ة|و|ها|ه|هم)?(?![\p{L}\u064B-\u0652])|صاحب (?:ال)?شركة/u};
-export function catalogueProblems(en, ar) {
+// The Role is Administrator (#902). The install owner and the CLI's --owner flag are not the Role.
+const oldRoleName=/(?<![Ii]nstall[\s-]+|--)\b[Oo]wners?\b/i;
+// The interface is English only (ADR 0070): a catalogue is one English file.
+export function catalogueProblems(en) {
  const problems=[];
- for(const key of new Set([...Object.keys(en),...Object.keys(ar)])) {
-  for(const [language,messages] of [['en',en],['ar',ar]]) if(typeof messages[key]!=='string'||!messages[key].trim()) problems.push(`${language}: missing or empty message ${key}`);
-  if(typeof en[key]==='string'&&typeof ar[key]==='string') {
-   const parameters=value=>[...value.matchAll(/\{\d+\}/g)].map(match=>match[0]).sort().join(',');
-   if(parameters(en[key])!==parameters(ar[key])) problems.push(`${key}: interpolation parameters differ`);
-  }
-  if(typeof en[key]==='string'&&oldRoleName.en.test(en[key])) problems.push(`en: ${key} names the Administrator Role by its old name, Owner (#902)`);
-  if(typeof ar[key]==='string'&&oldRoleName.ar.test(ar[key])) problems.push(`ar: ${key} names the Administrator Role by its old name, مالك (#902)`);
+ for(const key of Object.keys(en)) {
+  if(typeof en[key]!=='string'||!en[key].trim()) problems.push(`en: missing or empty message ${key}`);
+  else if(oldRoleName.test(en[key])) problems.push(`en: ${key} names the Administrator Role by its old name, Owner (#902)`);
  }
  return problems;
 }
@@ -56,46 +52,38 @@ export function literalProblems(file, source) {
 }
 function files(directory) {return readdirSync(directory,{withFileTypes:true}).flatMap(entry=>entry.isDirectory()?files(`${directory}/${entry.name}`):[`${directory}/${entry.name}`]);}
 // The split catalogues are found by their files, so no second list of their names can fall behind: a name is one with
-// either language's file beside the other's. `kind` names what the pair is in a problem's words.
+// its English file. `kind` names what the catalogue is in a problem's words. A file in another language is refused: the
+// interface is English only (ADR 0070).
 export function splitCatalogueProblems(directory='lib/messages', kind='split catalogue') {
- const names=new Set(readdirSync(directory).flatMap(file=>{ const match=file.match(/^(.+)\.(?:en|ar)\.json$/); return match?[match[1]]:[]; }));
  const problems=[];
- for(const name of [...names].sort()) {
-  const messages={};
-  for(const language of ['en','ar']) {
-   const file=`${directory}/${name}.${language}.json`;
-   if(!existsSync(file)) { problems.push(`${name}: a ${kind} needs both languages, and ${file} is missing`); continue; }
-   const parsed=JSON.parse(readFileSync(file,'utf8'));
-   if(!parsed||typeof parsed!=='object'||Array.isArray(parsed)) { problems.push(`${name}: ${file} holds no message catalogue`); continue; }
-   messages[language]=parsed;
-  }
-  if(messages.en&&messages.ar) problems.push(...catalogueProblems(messages.en,messages.ar).map(problem=>`${name}: ${problem}`));
+ for(const file of readdirSync(directory).sort()) {
+  const match=file.match(/^(.+)\.(\w+)\.json$/);
+  if(!match) continue;
+  const [,name,language]=match, path=`${directory}/${file}`;
+  if(language!=='en') { problems.push(`${name}: ${path} is not English, and the interface is English only (ADR 0070)`); continue; }
+  const parsed=JSON.parse(readFileSync(path,'utf8'));
+  if(!parsed||typeof parsed!=='object'||Array.isArray(parsed)) { problems.push(`${name}: ${path} holds no message catalogue`); continue; }
+  problems.push(...catalogueProblems(parsed).map(problem=>`${name}: ${problem}`));
  }
  return problems;
 }
-// The words every route loads are one pair of files per area (#2523, lib/messages/areas.mjs), so a ticket edits its own
-// area's pair and no other ticket's. `shared` is the keys `common` may hold, the words every screen says (a weekday, Save,
+// The words every route loads are one file per area (#2523, lib/messages/areas.mjs), so a ticket edits its own area's
+// file and no other ticket's. `shared` is the keys `common` may hold, the words every screen says (a weekday, Save,
 // Cancel): a new word is the area's of the screen that shows it, and joins `common` only by joining that list, on purpose.
 export function areaProblems(directory='lib/messages/areas', listed=areas, shared=[]) {
  const problems=splitCatalogueProblems(directory,'area');
- const files=readdirSync(directory),onDisk=new Set();
- for(const file of files) { const match=file.match(/^(.+)\.(?:en|ar)\.json$/); if(match) onDisk.add(match[1]); else problems.push(`${directory}/${file}: an area's words are <area>.en.json and <area>.ar.json, both`); }
- for(const name of [...onDisk].sort()) if(!Object.hasOwn(listed,name)) problems.push(`${name}: its files have no line in lib/messages/areas.mjs, so no screen shows its words`);
- const owners={};
+ const onDisk=new Set();
+ for(const file of readdirSync(directory)) { const match=file.match(/^(.+)\.en\.json$/); if(match) onDisk.add(match[1]); else if(!/^.+\.\w+\.json$/.test(file)) problems.push(`${directory}/${file}: an area's words are <area>.en.json`); }
+ for(const name of [...onDisk].sort()) if(!Object.hasOwn(listed,name)) problems.push(`${name}: its file has no line in lib/messages/areas.mjs, so no screen shows its words`);
+ const owners=new Map();
  for(const name of Object.keys(listed).sort()) {
-  if(!onDisk.has(name)) { problems.push(`${name}: lib/messages/areas.mjs lists an area with no files in ${directory}`); continue; }
-  for(const language of ['en','ar']) {
-   const file=`${directory}/${name}.${language}.json`;
-   if(!existsSync(file)) continue;
-   if(!isDeepStrictEqual(JSON.parse(readFileSync(file,'utf8')),listed[name][language])) { problems.push(`${name}: lib/messages/areas.mjs loads another file than ${file} as its ${language} words`); continue; }
-   for(const key of Object.keys(listed[name][language])) {
-    const byKey=owners[language]??(owners[language]=new Map());
-    byKey.set(key,[...(byKey.get(key)??[]),name]);
-   }
-  }
+  if(!onDisk.has(name)) { problems.push(`${name}: lib/messages/areas.mjs lists an area with no file in ${directory}`); continue; }
+  const file=`${directory}/${name}.en.json`;
+  if(!isDeepStrictEqual(JSON.parse(readFileSync(file,'utf8')),listed[name])) { problems.push(`${name}: lib/messages/areas.mjs loads another file than ${file} as its words`); continue; }
+  for(const key of Object.keys(listed[name])) owners.set(key,[...(owners.get(key)??[]),name]);
  }
- for(const [language,byKey] of Object.entries(owners)) for(const [key,names] of byKey) if(names.length>1) problems.push(`${key}: defined in more than one area (${names.join(', ')}) in ${language}; a key lives in the one area that shows it`);
- for(const language of ['en','ar']) for(const key of Object.keys(listed.common?.[language]??{})) if(!shared.includes(key)) problems.push(`common: ${key} is not a word every screen says; put it in the area of the screen that shows it, or start that area's files (lib/messages/areas.mjs). Only a word every screen says joins scripts/i18n-common-keys.json`);
+ for(const [key,names] of owners) if(names.length>1) problems.push(`${key}: defined in more than one area (${names.join(', ')}); a key lives in the one area that shows it`);
+ for(const key of Object.keys(listed.common??{})) if(!shared.includes(key)) problems.push(`common: ${key} is not a word every screen says; put it in the area of the screen that shows it, or start that area's file (lib/messages/areas.mjs). Only a word every screen says joins scripts/i18n-common-keys.json`);
  return [...new Set(problems)];
 }
 export function checkI18n() {

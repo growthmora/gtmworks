@@ -11,7 +11,7 @@ import { addOne, changeOne } from './cards.mjs';
 /** @typedef {import('./frame.mjs').Words} Words */
 
 /**
- * One report of a board, made as a card by the rule's maker `by`, in their language, on the clock of the rule's `zone`.
+ * One report of a board, made as a card by the rule's maker `by`, on the clock of the rule's `zone`.
  * @param {Connection} db @param {Asker} by @param {string} board @param {{what?:string,list?:string}} action
  * @param {{zone:string,link:(card:string)=>string,words:Words}} how the rule's zone, the address of a card the report names,
  * and the Add-on's words. The report is made only on the rule's own board: its list moved to another board since, the run
@@ -26,11 +26,10 @@ export async function reportOn(db,by,board,action,{zone,link,words}) {
    coalesce((select array_agg(m.person_id) from plan_board.card_members m where m.card_id=c.id),'{}') as members
   from plan_board.cards c where c.board_id=$1 and c.archived_at is null and not c.template and c.mirror_of is null order by c.position,c.id`,[board]))
   .filter(card=>!roleOf(card.name)).map(card=>({...card,due:card.due?new Date(card.due).toISOString():null}));
- const [maker]=await db.query('select name,language from plan_board.people where person_id=$1 and company_id=$2',[by.person,by.company]);
- const language=maker?.language==='ar'?'ar':'en';
+ const [maker]=await db.query('select name from plan_board.people where person_id=$1 and company_id=$2',[by.person,by.company]);
  // "My cards" are the cards the maker was added to.
- const {name,description}=reportOf({report:{what:/** @type {string} */(action.what),...action.what==='mine'?{person:by.person}:{}},lists,cards,at:new Date(),zone,language,
-  words:words(language),link,personName:maker?.name??undefined});
+ const {name,description}=reportOf({report:{what:/** @type {string} */(action.what),...action.what==='mine'?{person:by.person}:{}},lists,cards,at:new Date(),zone,
+  words:words(),link,personName:maker?.name??undefined});
  // Still on the rule's board once that board is locked, or the run fails as above.
  const made=await addOne(db,by,/** @type {string} */(action.list),{name,at:'top'},{onBoard:board}).catch(error=>{
   throw error instanceof Refused&&error.reason==='changed'?new Refused(404,'listGone'):error;

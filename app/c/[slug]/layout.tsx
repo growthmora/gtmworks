@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { getI18n } from '@/lib/i18n-server';
+import { i18n } from '@/lib/i18n.mjs';
 import { companyOf, companyReader } from '@/lib/company-reader';
 import Shell, { preloadShell } from '@/app/shell';
 import { AgentAboutsProvider } from '@/app/agent-abouts';
@@ -25,7 +25,7 @@ export default async function CompanyLayout({children,settings,params}:{children
  const reader=await companyReader(slug);
  const company=reader?.company;
  if(!reader||!company) return <><div className="contents" data-workspace>{children}</div>{settings}</>;
- const {t}=await getI18n();
+ const {t}=i18n();
  const roleNames:Record<string,string>={owner:t('owner'),manager:t('manager'),contributor:t('contributor'),viewer:t('viewer')};
  // Every Agent's About, from the Engine's profile list, read once for the screen after it is drawn (#2104, ADR 0030):
  // the Shell's sidebar and the page inside it share the read with the Settings overlay beside them. The people's photos

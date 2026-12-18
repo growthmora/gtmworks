@@ -32,8 +32,8 @@ const paths = {
  sun: <><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6L6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></>,
  plus: <path d="M12 5v14M5 12h14"/>,
  clock: <><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></>,
- forward: <path d="M15 6l-6 6 6 6"/>,
- back: <path d="M9 6l6 6-6 6"/>,
+ forward: <path d="M9 6l6 6-6 6"/>,
+ back: <path d="M15 6l-6 6 6 6"/>,
  up: <path d="M6 15l6-6 6 6"/>,
  down: <path d="M6 9l6 6 6-6"/>,
  // A magnifier, for a search box (#2705), drawn in the set's own 24px box and 1.75 stroke.
@@ -45,8 +45,7 @@ const paths = {
  copy: <><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 8.5V5.5a1.5 1.5 0 0 0-1.5-1.5H5.5A1.5 1.5 0 0 0 4 5.5V14a1.5 1.5 0 0 0 1.5 1.5h3"/></>,
 };
 export type SettingsIconName = keyof typeof paths;
-// `forward` points where reading goes (left in Arabic), `back` the other way; English swaps them, as the reference does.
-export function SettingsIcon({name,rtl=true,className=''}:{name:SettingsIconName,rtl?:boolean,className?:string}) {
- const shown=!rtl&&name==='forward'?'back':!rtl&&name==='back'?'forward':name;
- return <svg className={`sov-icon ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[shown]}</svg>;
+// `forward` points where reading goes (right), `back` the other way.
+export function SettingsIcon({name,className=''}:{name:SettingsIconName,className?:string}) {
+ return <svg className={`sov-icon ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }

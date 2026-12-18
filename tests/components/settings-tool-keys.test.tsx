@@ -2,7 +2,6 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { ToolKeys, type ToolKeysData } from '@/app/settings-tool-keys';
 import { PartsReader } from '@/app/settings-part-read';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { ToastHost } from '@/app/toast';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -30,7 +29,7 @@ function engine(read: ToolKeysData, answer: object = { name: 'FAL_KEY', agents: 
  });
  return sent;
 }
-const page = (language: 'en' | 'ar' = 'en') => render(<LanguageProvider language={language}><PartsReader person={`p-${Math.random()}`}/><ToolKeys company={company} asked={Date.now()}/><ToastHost/></LanguageProvider>);
+const page = () => render(<><PartsReader person={`p-${Math.random()}`}/><ToolKeys company={company} asked={Date.now()}/><ToastHost/></>);
 
 test('each key reads as the Engine lists it, with its tools, where to get it and whether it is set, and a key a change missed names its Agent', async () => {
  engine({ keys: [fal, exa], unknown: [] });
@@ -61,14 +60,6 @@ test('the keys are grouped by what the Agents can do, each group counting its ke
  // A keyless tier is said in the key's own row, in the Engine's words.
  expect(document.querySelector('#tk-keenable-api-key .panel-row__t')?.textContent).toBe(keenable.description);
  await expect.element(document.querySelector('#tk-keenable-api-key code') as HTMLElement).toHaveTextContent('KEENABLE_API_KEY');
-});
-
-test('the groups are named in Arabic in Arabic', async () => {
- engine({ keys: [fal, exa], unknown: [] });
- const screen = await page('ar');
- await expect.element(screen.getByRole('heading', { name: 'البحث في النت' })).toBeVisible();
- await expect.element(screen.getByRole('heading', { name: 'الصور والفيديو' })).toBeVisible();
- await expect.element(document.querySelector('#tk-group-web-set') as HTMLElement).toHaveTextContent('1 من 1 متحطوط');
 });
 
 test('an Administrator enters a key, the field is emptied as it is sent and never filled again, and the row reads as set', async () => {
@@ -110,14 +101,6 @@ test('a save the Engine did not confirm says so and reads the list again, never 
  await screen.getByRole('button', { name: 'Save key' }).click();
  await expect.element(screen.getByText('The Engine didn\'t confirm the change. The list shows what it holds now; try again if it\'s not what you wanted.')).toBeVisible();
  await expect.poll(() => reads).toBeGreaterThan(before);
-});
-
-test('the screen\'s own words are Arabic in Arabic, and the Engine\'s words stay as the Engine writes them', async () => {
- engine({ keys: [fal], unknown: [] });
- const screen = await page('ar');
- await expect.element(screen.getByText('تجيبه منين')).toBeVisible();
- await expect.element(screen.getByText('FAL API key for image and video generation')).toBeVisible();
- await expect.element(screen.getByRole('button', { name: 'حط مفتاح' })).toBeVisible();
 });
 
 test('an Engine that cannot be read says so', async () => {

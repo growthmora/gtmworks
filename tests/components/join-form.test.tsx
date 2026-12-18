@@ -2,8 +2,6 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import JoinForm from '@/app/join/form';
-import { LanguageProvider } from '@/lib/i18n-client';
-import type { Language } from '@/lib/i18n.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
@@ -13,13 +11,13 @@ import '@/app/settings.css';
 const secret='a'.repeat(64);
 const open=()=>vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ company: 'RS Learning', role: 'viewer', member: false }) })));
 afterEach(() => { window.location.hash=''; vi.unstubAllGlobals(); });
-const show = (language: Language = 'en', props: { invalid?: 'couldNotSignIn', signIn?: boolean } = {}) =>
- render(<LanguageProvider language={language}><JoinForm {...props}/></LanguageProvider>);
+const show = (props: { invalid?: 'couldNotSignIn', signIn?: boolean } = {}) =>
+ render(<><JoinForm {...props}/></>);
 
 test('a failed signed-in join comes back on the sign-in form, with its error and no new-account form', async () => {
  open();
  window.location.hash=`#code=${secret}`;
- const screen=await show('en',{invalid:'couldNotSignIn',signIn:true});
+ const screen=await show({invalid:'couldNotSignIn',signIn:true});
  await expect.element(screen.getByText('You’re joining RS Learning as Viewer.')).toBeVisible();
  await expect.element(screen.getByText('Could not sign in.')).toBeVisible();
  await expect.element(screen.getByRole('button',{name:'Sign in and join'})).toBeVisible();

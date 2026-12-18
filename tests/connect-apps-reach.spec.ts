@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -11,7 +10,7 @@ import { signIn } from './sign-in';
 // Engine now; a Viewer, who sees only Lead, is never shown the Writer's Skill. Every empty search offers "Your own tool
 // (MCP)" (the Owner's to add), and one no Skill answers either says nothing reaches it today. The screen keeps and writes
 // nothing: no request but a read is made.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const viewerId='20000000-0000-0000-0000-000000000004';
@@ -31,11 +30,11 @@ test.beforeAll(async({browser},testInfo)=>{
  fake.settings.profiles.set(writerProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  fake.settings.skills.set(profile,new Map([['google-workspace',skillMd('google-workspace',workspace)]]));
  fake.settings.skills.set(writerProfile,new Map([['inbox-triage',skillMd('inbox-triage','Sorts the shared Gmail inbox into who answers what.')]]));
- query(`update public.people set language='en' where id in ('${omar}','${viewerId}')`);
+ await query(`update public.people set language='en' where id in ('${omar}','${viewerId}')`);
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  query(`do $$ begin
+  await query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${writer}','${company}');
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
     ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}'),
@@ -63,7 +62,7 @@ async function searchFor(page:Page,words:string) {
  await sheetOf(page).locator('#apps-q').fill(words);
 }
 
-test('a search no App answers lists the Skills that reach it with their Agents, in English, in both themes',async({page},testInfo)=>{
+test('a search no App answers lists the Skills that reach it with their Agents',async({page},testInfo)=>{
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  // Counted from after the sign-in, which is itself a write.
  const made=writes(page);
@@ -86,11 +85,8 @@ test('a search no App answers lists the Skills that reach it with their Agents, 
  // The same words a part of the name or the description holds, in the case typed.
  await sheet.locator('#apps-q').fill('SHEETS');
  await expect(skills).toHaveText([/google-workspace/]);
- for(const theme of ['light','dark'] as const) {
-  await page.emulateMedia({colorScheme:theme});
-  await expect(reach).toBeVisible();
-  await testInfo.attach(`reach-${theme}`,{body:await page.screenshot(),contentType:'image/png'});
- }
+ await expect(reach).toBeVisible();
+ await testInfo.attach('reach',{body:await page.screenshot(),contentType:'image/png'});
  // A Skill's link leaves the sheet for the page of an Agent that has it, at its Skills.
  await skills.nth(0).locator('a').first().click();
  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?agent=${lead}`));
@@ -107,29 +103,6 @@ test('a search no App and no Skill answers says nothing reaches it today, and Yo
  await expect(sheet.locator('#apps-reach-own-line')).toContainText('Your own tool (MCP)');
  await sheet.locator('#apps-reach-own').click();
  await expect(sheet.locator('#own-name')).toBeVisible();
-});
-
-test('the same in Egyptian Arabic, in both themes',async({page},testInfo)=>{
- query(`update public.people set language='ar' where id='${omar}'`);
- try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
-  await searchFor(page,'gmail');
-  const sheet=sheetOf(page);
-  const reach=sheet.locator('#apps-reach');
-  await expect(sheet.locator('.tpl-empty b')).toHaveText('مفيش تطبيق فيه «gmail»');
-  await expect(reach.getByRole('heading',{name:'المهارات دي عند وكلائك دلوقتي، وممكن توصّل له:'})).toBeVisible();
-  await expect(reach.locator('.apps-reach__skill code')).toHaveText(['google-workspace','inbox-triage']);
-  await expect(reach).toContainText('لو ليه سيرفر MCP، ممكن تضيفه كـ«أداة بتاعتك (MCP)».');
-  await expect(reach.locator('#apps-reach-own')).toHaveText('ضيف أداة بتاعتك');
-  await sheet.locator('#apps-q').fill('whatsapp');
-  await expect(sheet.locator('#apps-reach-none')).toHaveText('مفيش حاجة في gtmworks بتوصّل لـ«whatsapp» دلوقتي.');
-  await sheet.locator('#apps-q').fill('gmail');
-  for(const theme of ['light','dark'] as const) {
-   await page.emulateMedia({colorScheme:theme});
-   await expect(reach).toBeVisible();
-   await testInfo.attach(`reach-ar-${theme}`,{body:await page.screenshot(),contentType:'image/png'});
-  }
- } finally { query(`update public.people set language='en' where id='${omar}'`); }
 });
 
 test('a Viewer is never shown a Skill of an Agent they do not see, and has no button to add a tool',async({browser})=>{

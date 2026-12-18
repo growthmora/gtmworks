@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { clockOf, useZone } from '@/app/agent-made';
 import { dateFormatter } from '@/lib/activity-log.mjs';
-import { localeFor } from '@/lib/i18n.mjs';
+import { locale } from '@/lib/i18n.mjs';
 import { useLeave } from '@/lib/motion';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/paperclip/ui/dialog';
 import { AgentFace } from '@/components/agent-face';
@@ -19,7 +19,6 @@ import { useCompanyApps } from '@/app/company-apps-read';
 import type { ReadyRole } from '@/lib/ready-roles';
 import type { RoleMark, RoleMarks } from '@/lib/ready-role-marks';
 import enText from '@/lib/messages/ready-made.en.json';
-import arText from '@/lib/messages/ready-made.ar.json';
 
 type Category=ReadyRole['category'];
 // The reference's order of categories (TPL_CATS); one with no role is not offered.
@@ -68,7 +67,7 @@ const boxedAgain:Record<string,string>={conversationRerunFailed:'againFailEngine
 // Leaving returns to ?new=agent, where the composer takes the focus, or to the chat a card was opened from (`back`, #3238),
 // whose box still holds its words. Every way out plays the dialog's leave first and moves the
 // page after it (#130; design-reference: closeModal, tpl-open); the scrim stays until the leave ends. It loads in its
-// own chunk with its strings (ready-made.en.json and ready-made.ar.json).
+// own chunk with its strings (ready-made.en.json).
 // A role's ask outlives the gallery (#2878): its Conversation and send key are kept in this browser (ready-made-asks.ts),
 // so a role asked for opens its chat instead of asking again, and a send still on its way when the person leaves is told
 // where they land, as a toast, however it ends. What the Engine holds says the rest, in any browser and on any day
@@ -80,7 +79,7 @@ const boxedAgain:Record<string,string>={conversationRerunFailed:'againFailEngine
 // (#2983): the gallery leaves first, as the "+" menu closes first (app/plus-menu-apps.tsx), and the sheet opens over Lead's
 // chat.
 export default function ReadyMade({slug,company,person,agent,companyName,alone,lead,roles,marks={},picked=null,back=false}:{slug:string,company:string,person:string,agent:string,companyName:string,alone:boolean,lead:string,roles:ReadyRole[],marks?:RoleMarks,picked?:string|null,back?:boolean}) {
- const {t:say,language}=useI18n(); const text:Record<string,string>=language==='ar'?arText:enText;
+ const {t:say}=useI18n(); const text:Record<string,string>=enText;
  const t=(key:string,...values:string[])=>text[key].replace(/\{(\d+)\}/g,(whole,index:string)=>values[Number(index)]??whole);
  const router=useRouter(); const search=useRef<HTMLInputElement>(null);
  // Opened on one role from the search box (?role=, #3075): its name is in the gallery's search, so its card is the one shown.
@@ -217,12 +216,12 @@ function RoleFoot({role,mark,ask,failed,lead,sending,t,add,leave,chat,slug}:{rol
 // What a card says of an ask the Engine ended without finishing (#3193): that no Agent was added, and, for a provider's
 // limit, when it resets in the reader's own zone (the time alone within a day, else the day with it, as the chat says it).
 function FailedLine({mark,lead,t}:{mark:Failed|undefined,lead:string,t:(key:string,...values:string[])=>string}) {
- const {language}=useI18n(); const zone=useZone();
+ const zone=useZone();
  const [now]=useState(()=>Date.now());
  if(!mark) return null;
  const when=mark.resetsAt!==undefined?new Date(mark.resetsAt):null;
- const time=when?clockOf(when,language,zone,'2-digit'):'';
+ const time=when?clockOf(when,zone,'2-digit'):'';
  const resets=!when?'':Math.abs(when.getTime()-now)<aDay?t('failedResets',time)
-  :t('failedResetsOn',dateFormatter(localeFor(language),{weekday:'long',day:'numeric',month:'short',timeZone:zone}).format(when),time);
+  :t('failedResetsOn',dateFormatter(locale,{weekday:'long',day:'numeric',month:'short',timeZone:zone}).format(when),time);
  return <p className="tpl__failed" role="status"><ShellIcon name="alert"/><span>{t(mark.cause==='rateLimit'?'failedLimit':'failed',lead)}{resets&&` ${resets}`}</span></p>;
 }

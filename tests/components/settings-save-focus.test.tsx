@@ -2,7 +2,6 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { userEvent, type Locator } from 'vitest/browser';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { i18n } from '@/lib/i18n.mjs';
 import { ToastHost } from '@/app/toast';
 import { PlanBoardChoices, LeaveAccount } from '@/app/settings-account-parts';
@@ -39,7 +38,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); Object.values(act
 const company = '10000000-0000-0000-0000-000000000001';
 const held = <T,>() => { let finish!: (answer: T) => void; const saving = new Promise<T>(resolve => { finish = resolve; }); return { saving, finish }; };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-const en = (node: React.ReactNode) => <LanguageProvider language="en"><ToastHost/><div className="gw"><div className="sov">{node}</div></div></LanguageProvider>;
+const en = (node: React.ReactNode) => <><ToastHost/><div className="gw"><div className="sov">{node}</div></div></>;
 /** The fetch the page makes: `save` answers the one held open (a write), `read` every other request. */
 function server(save: (url: string, init: RequestInit) => boolean, read: (url: string) => unknown = () => ({})) {
  const open = held<Response>();
@@ -111,7 +110,7 @@ test('Members: Password link keeps the focus while the link is made, and after a
 
 const routine: Routine = { id: 'aa000000a1', name: 'Weekly report', prompt: 'Write the weekly report.', schedule: { kind: 'cron', expr: '0 9 * * 1', minutes: null, display: '0 9 * * 1' }, timezone: null, on: true,
  state: 'scheduled', nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null, toTeamChat: false, model: null, skills: [] };
-const routineRow = (onChanged = vi.fn()) => en(<ul><RoutineRow t={i18n('en').t} company={company} agent="ag-1" agentName="Meta Ads" routine={routine} canManage now={new Date().toISOString()} onChanged={onChanged}/></ul>);
+const routineRow = (onChanged = vi.fn()) => en(<ul><RoutineRow t={i18n().t} company={company} agent="ag-1" agentName="Meta Ads" routine={routine} canManage now={new Date().toISOString()} onChanged={onChanged}/></ul>);
 
 test('Routines: the team chat switch keeps the focus while it is saved and after', async () => {
  const page = server(url => url.includes('/api/agent-routines'));

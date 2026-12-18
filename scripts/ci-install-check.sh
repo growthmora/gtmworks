@@ -1699,7 +1699,7 @@ for path in / /b/00000000-0000-4000-8000-000000000000 /api/me; do
   [[ $skipped == 404 ]] || fail "a request to the Plan board Add-on that skips the gate gets the missing page at $path (got $skipped)"
   forged=$(docker run --rm --network gtmworks-install_default "$curl_image" -s -o /dev/null -w '%{http_code}' \
     -H 'x-gtmworks-gate: 0000000000000000000000000000000000000000000000000000000000000001' -H 'x-gtmworks-person: 20000000-0000-0000-0000-000000000001' \
-    -H 'x-gtmworks-company: 10000000-0000-0000-0000-000000000001' -H 'x-gtmworks-role: owner' -H 'x-gtmworks-language: en' -H 'x-gtmworks-theme: device' \
+    -H 'x-gtmworks-company: 10000000-0000-0000-0000-000000000001' -H 'x-gtmworks-role: owner' \
     -H 'x-forwarded-prefix: /c/x/plan/addon' "http://plan-board:8080$path") || true
   [[ $forged == 404 ]] || fail "a request to the Plan board Add-on with a key of its own making gets the missing page at $path (got $forged)"
 done

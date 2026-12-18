@@ -6,13 +6,11 @@ import { AppsSheetProvider, AppsButton } from '@/app/apps-sheet';
 import { Frame, PageFrame } from '@/app/frame';
 import type { AppItem } from '@/app/settings-apps-client';
 import { ToastHost } from '@/app/toast';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { useAppsSheet } from '@/app/apps-sheet-open';
 import { appsChanged } from '@/app/company-apps-read';
 import { settingsReads } from '@/lib/settings-part-queue.mjs';
 import { settled } from '../settled';
 import en from '@/lib/messages/apps.en.json';
-import ar from '@/lib/messages/apps.ar.json';
 import { apps } from '@/lib/app-catalogue.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -83,12 +81,12 @@ function engine(first: Read, step: (body: Record<string, string>) => object = ()
 }
 // Each test draws its own Company: the browser keeps each Company's last read across the pages it is drawn on.
 let companies = 0;
-const shell = (owner = true, company = `c-${++companies}`, language: 'en' | 'ar' = 'en', person = 'p-owner') => <div className="gw"><LanguageProvider language={language}>
- <AppsSheetProvider company={company} person={person} owner={owner} rtl={language === 'ar'}>
+const shell = (owner = true, company = `c-${++companies}`, person = 'p-owner') => <div className="gw"><>
+ <AppsSheetProvider company={company} person={person} owner={owner}>
   <AppsButton/>
  </AppsSheetProvider>
  <ToastHost/>
-</LanguageProvider></div>;
+</></div>;
 const dialog = () => document.querySelector<HTMLDialogElement>('dialog.apps-sheet')!;
 const appsButton = () => document.querySelector<HTMLButtonElement>('#btn-apps')!;
 // The sheet's leave is watched from before the press that closes it (#480): a press that takes longer than the leave
@@ -144,11 +142,11 @@ test('the count on the button is the sheet\'s badge, read once after the page is
 // copy the browser held for the one before (an Owner's, with a command server's command) is neither shown nor kept.
 test('when the signed-in person changes, the apps held for the one before are not shown', async () => {
  const seen = engine([{ ...items[0], state: 'connected' }, { ...items[1], state: 'connected' }, { ...items[2], state: 'connected' }]);
- const screen = await render(shell(true, 'c-handover', 'en', 'p-owner'));
+ const screen = await render(shell(true, 'c-handover', 'p-owner'));
  await expect.element(appsButton()).toHaveTextContent('Connect apps3 connected');
  seen.read = 'hang';
  signedIn = 'p-member';
- await screen.rerender(shell(false, 'c-handover', 'en', 'p-member'));
+ await screen.rerender(shell(false, 'c-handover', 'p-member'));
  await expect.poll(() => seen.reads).toBe(2);
  expect(appsButton().textContent).toBe('Connect apps');
  await screen.getByRole('button', { name: /^Connect apps/ }).click();
@@ -159,7 +157,7 @@ test('when the signed-in person changes, the apps held for the one before are no
  // The Owner signing back in reads again rather than finding their old copy.
  seen.read = items;
  signedIn = 'p-owner';
- await screen.rerender(shell(true, 'c-handover', 'en', 'p-owner'));
+ await screen.rerender(shell(true, 'c-handover', 'p-owner'));
  // The sheet opened while the Member's read was still on its way is given that read, not a second one (#2634).
  await expect.poll(() => seen.reads).toBe(3);
  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
@@ -168,10 +166,10 @@ test('when the signed-in person changes, the apps held for the one before are no
 test('an answer for the person before, landing after the next one signed in, is dropped, not kept', async () => {
  const answers: ((apps: AppItem[]) => void)[] = [];
  stubApps((url: string) => url.endsWith('&kept=1') ? Promise.resolve(new Response('{"kept":false}', { status: 200 })) : new Promise<Response>(resolve => answers.push(apps => resolve(new Response(JSON.stringify({ apps }), { status: 200 })))));
- const screen = await render(shell(true, 'c-late', 'en', 'p-owner'));
+ const screen = await render(shell(true, 'c-late', 'p-owner'));
  await expect.poll(() => answers.length).toBe(1);
  signedIn = 'p-member';
- await screen.rerender(shell(false, 'c-late', 'en', 'p-member'));
+ await screen.rerender(shell(false, 'c-late', 'p-member'));
  await expect.poll(() => answers.length).toBe(2);
  answers[0](items);
  await new Promise(resolve => setTimeout(resolve, 100));
@@ -180,7 +178,7 @@ test('an answer for the person before, landing after the next one signed in, is 
  await expect.element(appsButton()).toHaveTextContent('Connect apps0 connected');
  // Nothing of the Owner's was held: their return reads again.
  signedIn = 'p-owner';
- await screen.rerender(shell(true, 'c-late', 'en', 'p-owner'));
+ await screen.rerender(shell(true, 'c-late', 'p-owner'));
  await expect.poll(() => answers.length).toBe(3);
  expect(appsButton().textContent).toBe('Connect apps');
 });
@@ -188,13 +186,13 @@ test('an answer for the person before, landing after the next one signed in, is 
 test('a read the Owner asked for before someone else signed in is dropped when the Owner is back, as newer reads land', async () => {
  const answers: ((apps: AppItem[]) => void)[] = [];
  stubApps((url: string) => url.endsWith('&kept=1') ? Promise.resolve(new Response('{"kept":false}', { status: 200 })) : new Promise<Response>(resolve => answers.push(apps => resolve(new Response(JSON.stringify({ apps }), { status: 200 })))));
- const screen = await render(shell(true, 'c-return', 'en', 'p-owner'));
+ const screen = await render(shell(true, 'c-return', 'p-owner'));
  await expect.poll(() => answers.length).toBe(1);
  signedIn = 'p-member';
- await screen.rerender(shell(false, 'c-return', 'en', 'p-member'));
+ await screen.rerender(shell(false, 'c-return', 'p-member'));
  await expect.poll(() => answers.length).toBe(2);
  signedIn = 'p-owner';
- await screen.rerender(shell(true, 'c-return', 'en', 'p-owner'));
+ await screen.rerender(shell(true, 'c-return', 'p-owner'));
  await expect.poll(() => answers.length).toBe(3);
  answers[2]([]);
  await expect.element(appsButton()).toHaveTextContent('Connect apps0 connected');
@@ -207,14 +205,14 @@ test('a read the Owner asked for before someone else signed in is dropped when t
 // nothing and drops nothing of the person now signed in.
 test('a change answered for the person before neither reads for them nor drops the next one\'s apps', async () => {
  const seen = engine(items);
- const screen = await render(shell(true, 'c-stale-change', 'en', 'p-owner'));
+ const screen = await render(shell(true, 'c-stale-change', 'p-owner'));
  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
  seen.read = [];
  signedIn = 'p-member';
- await screen.rerender(shell(false, 'c-stale-change', 'en', 'p-member'));
+ await screen.rerender(shell(false, 'c-stale-change', 'p-member'));
  await expect.element(appsButton()).toHaveTextContent('Connect apps0 connected');
  const reads = seen.reads;
- await appsChanged({ company: 'c-stale-change', person: 'p-owner', language: 'en' });
+ await appsChanged({ company: 'c-stale-change', person: 'p-owner' });
  expect(seen.reads).toBe(reads);
  expect(appsButton().textContent).toBe('Connect apps0 connected');
 });
@@ -319,16 +317,6 @@ test('a read that fails after a good one changes nothing: the count stays and th
  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
 });
 
-test('the apps are kept per reader\'s language: another language reads them again rather than show the first one\'s words', async () => {
- const seen = engine(items);
- const screen = await render(shell(true, 'c-language'));
- await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
- seen.read = 'hang';
- await screen.rerender(shell(true, 'c-language', 'ar'));
- await expect.poll(() => seen.reads).toBe(2);
- expect(appsButton().querySelector('.sb-apps__n'), 'no count until the Arabic read lands').toBeNull();
-});
-
 test('a Member who is not the Owner opens the sheet and reads the states with no button', async () => {
  engine(items);
  const screen = await render(shell(false));
@@ -374,7 +362,7 @@ test('an app whose test never reached the Engine says it could not be checked, a
 test('on a phone the sheet opened from the drawer holds Tab, and Escape closes the sheet alone', async () => {
  await page.viewport(390, 900);
  engine(items);
- const screen = await render(<LanguageProvider language="en"><Frame sidebar={shell()}><PageFrame title="Home"><a href="#card">A card on the page</a></PageFrame></Frame></LanguageProvider>);
+ const screen = await render(<><Frame sidebar={shell()}><PageFrame title="Home"><a href="#card">A card on the page</a></PageFrame></Frame></>);
  await screen.getByRole('button', { name: 'Open menu' }).click();
  await screen.getByRole('button', { name: /^Connect apps/ }).click();
  await expect.element(screen.getByRole('searchbox', { name: 'Search apps' })).toHaveFocus();
@@ -468,29 +456,13 @@ test('after an app is changed, each app that is on reads checking again until it
  const screen = await render(shell(true, 'c-changed'));
  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
  seen.test = hang;
- await appsChanged({ company: 'c-changed', person: 'p-owner', language: 'en' });
+ await appsChanged({ company: 'c-changed', person: 'p-owner' });
  await screen.getByRole('button', { name: /^Connect apps/ }).click();
  await expect.poll(() => dialog().querySelector('[aria-labelledby="app-t-klaviyo"] .app__state')?.textContent).toBe(text.stateChecking);
  // #2513: while a test has not answered, no connected number is told: the sidebar says none, the sheet says "Checking…".
  expect(appsButton().textContent).toBe('Connect apps');
  expect(dialog().querySelector('.apps-count')?.textContent).toBe(text.stateChecking);
  expect(dialog().querySelector('.apps-count .num')).toBeNull();
-});
-
-test('a change made in one language keeps no state in the copy read in another', async () => {
- const seen = testedEngine(answer);
- const screen = await render(shell(true, 'c-changed-ar'));
- await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
- await screen.rerender(shell(true, 'c-changed-ar', 'ar'));
- await expect.poll(() => seen.tests.length).toBe(4);
- await expect.poll(() => appsButton().querySelector('.sb-apps__n')?.textContent).toMatch(/^1 /);
- seen.test = hang;
- await screen.rerender(shell(true, 'c-changed-ar'));
- await appsChanged({ company: 'c-changed-ar', person: 'p-owner', language: 'en' });
- await screen.rerender(shell(true, 'c-changed-ar', 'ar'));
- await expect.poll(() => seen.lists).toBe(4);
- await screen.getByRole('button', { name: /^ربط التطبيقات/ }).click();
- await expect.poll(() => dialog().querySelector('[aria-labelledby="app-t-klaviyo"] .app__state')?.textContent).toBe((ar as Record<string, string>).stateChecking);
 });
 
 test('a test that never answers leaves its app checking, not the state the last test gave', async () => {
@@ -548,9 +520,9 @@ function Opener() {
 }
 test('the sheet can open at one app\'s page from outside it', async () => {
   engine(items);
-  const screen = await render(<div className="gw"><LanguageProvider language="en">
-    <AppsSheetProvider company="c-direct" person="p-owner" owner rtl={false}><Opener/></AppsSheetProvider>
-  </LanguageProvider></div>);
+  const screen = await render(<div className="gw"><>
+    <AppsSheetProvider company="c-direct" person="p-owner" owner><Opener/></AppsSheetProvider>
+  </></div>);
   await screen.getByRole('button', { name: 'Open Klaviyo' }).click();
   await expect.element(screen.getByRole('heading', { name: 'Klaviyo' })).toBeVisible();
 });
@@ -563,9 +535,9 @@ function OpenerFor({ agent }: { agent: string }) {
 test('the sheet opened for an Agent picks that Agent on the app\'s page, not the main one', async () => {
   const writer = '3a000000-0000-0000-0000-000000000012';
   engine(items.map(item => item.key !== 'airtable' ? item : { ...item, agents: [...item.agents, { id: writer, name: 'Writer', connection: 'f0000000-0000-0000-0000-000000000012', main: false, own: true, state: 'off' as const }] }));
-  const screen = await render(<div className="gw"><LanguageProvider language="en">
-    <AppsSheetProvider company="c-for-agent" person="p-owner" owner rtl={false}><OpenerFor agent={writer}/></AppsSheetProvider>
-  </LanguageProvider></div>);
+  const screen = await render(<div className="gw"><>
+    <AppsSheetProvider company="c-for-agent" person="p-owner" owner><OpenerFor agent={writer}/></AppsSheetProvider>
+  </></div>);
   await screen.getByRole('button', { name: 'Open Airtable' }).click();
   await expect.element(screen.getByRole('checkbox', { name: /Writer/ })).toHaveAttribute('aria-checked', 'true');
   await expect.element(screen.getByRole('checkbox', { name: /Lead/ })).toHaveAttribute('aria-checked', 'false');
@@ -582,7 +554,7 @@ test('a list the web process kept is shown at once while the Engine\'s read is h
  expect([seen.keptAsked > 0, seen.reads > 0], 'asked what was kept first, then the Engine\'s read, which never answers').toEqual([true, true]);
  // The Engine answers: the new read replaces what was kept.
  seen.read = read;
- await appsChanged({ company: 'c-kept-web', person: 'p-owner', language: 'en' });
+ await appsChanged({ company: 'c-kept-web', person: 'p-owner' });
  await expect.element(appsButton()).toHaveTextContent('Connect apps2 connected · 1 to reconnect');
 });
 
@@ -632,7 +604,7 @@ test('a kept list answered after an app changed is not shown, and a read that th
  });
  void render(shell(true, 'c-kept-changed'));
  await expect.poll(() => waiting.length).toBe(1);
- await appsChanged({ company: 'c-kept-changed', person: 'p-owner', language: 'en' });
+ await appsChanged({ company: 'c-kept-changed', person: 'p-owner' });
  waiting[0](new Response(JSON.stringify({ apps: items, readAt: 1, kept: true }), { status: 200 }));
  // The read behind the held ask failed, so it waited for the ask: let the page draw what the store holds after both.
  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))));

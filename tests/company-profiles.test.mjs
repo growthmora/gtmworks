@@ -573,12 +573,12 @@ test('no credential reaches an answer, a log row or the console, and a log that 
  }
 });
 
-test('a level change and a move read in the company log in both languages', () => {
+test('a level change and a move read in the company log', () => {
  const changed=describeEntry({subject:'company',action:'agent_level_changed',details:{old_level:1,new_level:3}});
  assert.deepEqual(changed,{act:['logActAgentLevel'],obj:undefined,from:{key:'agentLevel1'},to:{key:'agentLevel3'},note:undefined});
  assert.deepEqual(describeEntry({subject:'agent',action:'agent_own_profile',details:{agent_name:'Lead'}}).act,['logActAgentOwnProfile']);
- for(const language of ['en','ar']) for(const key of ['logActAgentLevel','logActAgentOwnProfile','agentLevel1','agentLevel3','signInTerminalOnly'])
-  assert.notEqual(i18n(language).t(key),key,`${language}:${key}`);
+ for(const key of ['logActAgentLevel','logActAgentOwnProfile','agentLevel1','agentLevel3','signInTerminalOnly'])
+  assert.notEqual(i18n().t(key),key,key);
 });
 
 test('the install job proves profiles per company on the pinned release, after the bundled Engine checks', async () => {

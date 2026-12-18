@@ -3,7 +3,6 @@ import type { ComponentProps, ReactNode } from 'react';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { ConversationTurns } from '@/app/conversation-thread';
-import { LanguageProvider } from '@/lib/i18n-client';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -21,9 +20,9 @@ const talk = (messages: Messages, more: Partial<ConversationRecord> = {}): Conve
  conversation: { id: 'cv-2', agent_id: null, agent_name: 'Mona', face: 'c-2' }, messages, usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false, ...more,
 });
 type Live = ComponentProps<typeof ConversationTurns>['live'];
-const transcript = (record: ConversationRecord, { language = 'en', team = false, live = { view: null, reply: '', working: false } }: { language?: 'en' | 'ar', team?: boolean, live?: Live } = {}): ReactNode =>
- <LanguageProvider language={language}><div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="chat"><div className="transcript__col">
-  <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={live} names={team}/></div></div></div></LanguageProvider>;
+const transcript = (record: ConversationRecord, { team = false, live = { view: null, reply: '', working: false } }: { team?: boolean, live?: Live } = {}): ReactNode =>
+ <><div className="gw"><div className="chat"><div className="transcript__col">
+  <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={live} names={team}/></div></div></div></>;
 const sent = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'How did launch week go?', created_at: at };
 const reply = (body: string, more: Partial<Messages[number]> = {}) => ({ id: 2, author: 'agent' as const, author_name: 'Mona', body, created_at: at, ...more });
 
@@ -94,14 +93,14 @@ test('a copy the browser refuses says it was not copied', async () => {
  await expect.element(screen.getByRole('button', { name: 'The code could not be copied. Try again' })).toHaveTextContent('Not copied');
 });
 
-test('terminal output is drawn in the system\'s colours, with its name and Copy, in Arabic too', async () => {
+test('terminal output is drawn in the system\'s colours, with its name and Copy', async () => {
  const copied: string[] = [];
  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (text: string) => { copied.push(text); } } });
- const screen = await render(transcript(talk([sent, reply('```\n\u001b[32mdone\u001b[0m \u001b[31mfailed\u001b[0m\n```')]), { language: 'ar' }));
+ const screen = await render(transcript(talk([sent, reply('```\n\u001b[32mdone\u001b[0m \u001b[31mfailed\u001b[0m\n```')])));
  await expect.element(screen.getByText('done')).toHaveClass('t-ok');
  await expect.element(screen.getByText('failed')).toHaveClass('t-err');
- await expect.element(screen.getByText('تيرمينال')).toBeVisible();
- await screen.getByRole('button', { name: 'انسخ ناتج التيرمينال' }).click();
+ await expect.element(screen.getByText('Terminal', { exact: true })).toBeVisible();
+ await screen.getByRole('button', { name: 'Copy the terminal output' }).click();
  expect(copied).toEqual(['done failed']);
 });
 
@@ -149,10 +148,6 @@ test('a reply over the fold\'s length shows folded with Expand message, and expa
  expect(bubble.clientHeight).toBe(bubble.scrollHeight);
  await collapse.click();
  await expect.element(screen.getByRole('button', { name: 'Expand message' }).last()).toBeVisible();
- // The fold is in Arabic too.
- document.body.replaceChildren();
- const ar = await render(transcript(talk([sent, reply(long)]), { language: 'ar' }));
- await expect.element(ar.getByRole('button', { name: 'اعرض الرسالة كلها' })).toBeVisible();
 });
 
 // Codex on #1573: a link or Copy under the fold is reached by Tab; the folded reply opens to show it, and one in sight

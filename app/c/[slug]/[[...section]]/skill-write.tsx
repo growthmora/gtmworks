@@ -12,7 +12,7 @@ const starter='---\nname: \ndescription: \n---\n\n';
 // One form that writes a SKILL.md into one Agent's own profile: from a file, or from the text typed in its box. The
 // answer is drawn beside the form, and the Agent chosen and the text written stay as they were after a refusal, so the
 // person changes what was refused and saves again; a saved Skill is named, and the box starts again from the header.
-// Its words come from the server component (skills.en.json, skills.ar.json), so no catalogue reaches the browser.
+// Its words come from the server component (skills.en.json), so no catalogue reaches the browser.
 export default function SkillWrite({company,slug,agents,file,words}:{company:string,slug:string,agents:{id:string,name:string}[],file:boolean,words:Record<string,string>}) {
  const s=(key:string,...values:unknown[])=>words[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)] ?? ''));
  const [agent,setAgent]=useState(agents[0]?.id||''); const [text,setText]=useState(starter);

@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
@@ -11,11 +10,11 @@ import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 // business-lines Skill of its shared space, and each Card's line is its Engine `tenant`. The board's line filter offers
 // every line (one no Card holds too), Whole Company and each name that is not a line a Card carries, and keeps only the
 // Cards of the value chosen; each Card shows its line on the board and in its details, an old name marked as not a line.
-// A line made in Settings is in the filter at once. A Company with no lines shows no filter and no line. The Arabic words
-// are «خط العمل», «كل خطوط العمل», «الشركة كلها» and «مش خط عمل», and the word Project is gone in both languages.
+// A line made in Settings is in the filter at once. A Company with no lines shows no filter and no line. The word Project
+// is gone.
 // New task (#1161) offers the lines and Whole company as a choice, never a typed name, starting on the line the board
 // is filtered by; the server refuses a slug that is not one of the Company's lines.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const space=`cs-${rs.replaceAll('-','')}`;
@@ -31,7 +30,7 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- query(`do $$ begin
+ await query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}');
    insert into public.member_agent_access(company_id,person_id,agent_id) values ('${rs}','20000000-0000-0000-0000-000000000004','${ads}');
@@ -47,7 +46,7 @@ test.beforeAll(async({},testInfo)=>{
  put('whole',{title:'Fix the Odoo invoices'});
  put('old',{title:'Spring launch ads',tenant:'Spring launch'});
 });
-test.afterAll(async()=>{ query(`update public.people set language='en' where id=${omar}`); await fake?.close(); });
+test.afterAll(async()=>{ await query(`update public.people set language='en' where id=${omar}`); await fake?.close(); });
 
 function setLines(made:typeof lines) { fake.settings.skills.get(space)!.set('business-lines',businessLinesSkill(made)); }
 const cardOn=(page:Page,id:string)=>page.locator(`#board-cols .kcard[data-card="${id}"]`);
@@ -77,6 +76,7 @@ test('the board offers every line, Whole company and a name that is not a line, 
  await page.getByRole('button',{name:'New task'}).click();
  const dialog=page.getByRole('dialog',{name:'New task'});
  await expect(dialog.getByRole('button',{name:'Business line: RS Learning'})).toBeVisible();
+ await expect(dialog).not.toContainText('Project');
  await expect(dialog.locator('input[type="text"], textarea')).toHaveCount(2);
  await dialog.getByLabel('Title').fill('Platform reel');
  await dialog.getByRole('button',{name:'Add task'}).click();
@@ -142,30 +142,6 @@ test('a line made in Settings is in the board\'s filter at once',async({page})=>
  setLines(lines);
 });
 
-test('in Arabic the filter, its values and a Card\'s line read in Egyptian Arabic, with no word for Project',async({page})=>{
- query(`update public.people set language='ar' where id=${omar}`);
- await signIn(page,'omar@example.com',board);
- await expect(cardOn(page,cards.whole).locator('.card-line')).toHaveText('الشركة كلها');
- await expect(cardOn(page,cards.old).locator('.card-line')).toHaveText('Spring launchمش خط عمل');
- await filterButton(page,'خط العمل').click();
- await expect(page.getByRole('menu',{name:'خط العمل'}).getByRole('menuitemradio')).toHaveText(['كل خطوط العمل','RS Learning','Offline courses','الشركة كلها','Spring launchمش خط عمل']);
- await page.getByRole('menu',{name:'خط العمل'}).getByRole('menuitemradio',{name:'الشركة كلها'}).click();
- await expect(filterButton(page,'خط العمل: الشركة كلها')).toBeFocused();
- await page.getByRole('button',{name:'مهمة جديدة'}).click();
- const dialog=page.getByRole('dialog',{name:'مهمة جديدة'});
- await dialog.getByRole('button',{name:'خط العمل: الشركة كلها'}).click();
- await expect(dialog.getByRole('menu',{name:'خط العمل'}).getByRole('menuitemradio')).toHaveText(['RS Learning','Offline courses','الشركة كلها']);
- await expect(dialog).not.toContainText('مشروع');
- await page.keyboard.press('Escape');
- await page.keyboard.press('Escape');
- await expect(dialog).toHaveCount(0);
- await expect(page.locator('.work-root')).not.toContainText('مشروع');
- await page.goto(`${board}?card=${cards.platform}`);
- await expect(page.getByRole('dialog').getByRole('complementary',{name:'تفاصيل المهمة'}).getByRole('button',{name:'خط العمل: RS Learning',exact:true})).toBeVisible();
- await expect(page.locator('.work-root')).not.toContainText('مشروع');
- query(`update public.people set language='en' where id=${omar}`);
-});
-
 test('a Company with no lines shows no line filter and no line on its Cards',async({page})=>{
  setLines([]);
  try {
@@ -192,7 +168,7 @@ test('a Company with no lines shows no line filter and no line on its Cards',asy
 // board takes the answer, so the Card is under its new line on the board and in the filter at once. The Engine logs the
 // change as an edit of the Card. A Card under a name that is not a line is moved under a line the same way. A Viewer reads
 // the line, and the server refuses them.
-const lineButton=(page:Page,said:string)=>page.getByRole('dialog').getByRole('complementary',{name:/^(Task details|تفاصيل المهمة)$/}).getByRole('button',{name:said,exact:true});
+const lineButton=(page:Page,said:string)=>page.getByRole('dialog').getByRole('complementary',{name:'Task details'}).getByRole('button',{name:said,exact:true});
 const commentsOf=(id:string)=>fake.settings.kanban.comments.filter(one=>one.task_id===id).map(one=>[one.author,one.body]);
 const tenantOfCard=(id:string)=>fake.settings.kanban.tasks.find(found=>found.id===id)!.tenant??null;
 
@@ -245,30 +221,18 @@ test('a Viewer reads a Card\'s line and the server refuses them a change of it',
  expect(answer.status()).toBe(403);
  expect(tenantOfCard(id)).toBe('rs-learning');
  expect(commentsOf(id)).toEqual([]);
- // In Arabic the line reads the same way, read only.
- query(`update public.people set language='ar' where id='20000000-0000-0000-0000-000000000004'`);
- try {
-  await page.reload();
-  const arabic=page.getByRole('dialog').getByRole('complementary',{name:'تفاصيل المهمة'});
-  await expect(arabic).toContainText('خط العمل:RS Learning');
-  await expect(arabic.locator('#cw-line')).toHaveCount(0);
- } finally { query(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000004'`); }
 });
 
-test('in Arabic a person changes a Card\'s line, and the comment keeps its fixed form',async({page})=>{
+test('a person moves a Card to Whole company, and the comment names no line in its fixed form',async({page})=>{
  const id=fake.settings.kanban.task({title:'March offer',status:'todo',assignee:adsProfile,tenant:'rs-learning'}).id;
- query(`update public.people set language='ar' where id=${omar}`);
- try {
-  await signIn(page,'omar@example.com',`${board}?card=${id}`);
-  await lineButton(page,'خط العمل: RS Learning').click();
-  const menu=page.getByRole('menu',{name:'خط العمل'});
-  await expect(menu.getByRole('menuitemradio')).toHaveText(['RS Learning','Offline courses','الشركة كلها']);
-  await menu.getByRole('menuitemradio',{name:'الشركة كلها'}).click();
-  await expect(lineButton(page,'خط العمل: الشركة كلها')).toBeVisible();
-  await expect.poll(()=>tenantOfCard(id)).toBe(null);
-  expect(commentsOf(id)).toEqual([['gtmworks','Line changed: rs-learning -> none, by عمر']]);
-  await page.screenshot({path:'test-results/screenshots/card-line-changed-ar.png'});
- } finally { query(`update public.people set language='en' where id=${omar}`); }
+ await signIn(page,'omar@example.com',`${board}?card=${id}`);
+ await lineButton(page,'Business line: RS Learning').click();
+ const menu=page.getByRole('menu',{name:'Business line'});
+ await expect(menu.getByRole('menuitemradio')).toHaveText(['RS Learning','Offline courses','Whole company']);
+ await menu.getByRole('menuitemradio',{name:'Whole company'}).click();
+ await expect(lineButton(page,'Business line: Whole company')).toBeVisible();
+ await expect.poll(()=>tenantOfCard(id)).toBe(null);
+ expect(commentsOf(id)).toEqual([['gtmworks','Line changed: rs-learning -> none, by عمر']]);
 });
 
 test('a Card made straight on the server carries a line\'s slug or no tenant; a name that is not a line is refused',async({page})=>{

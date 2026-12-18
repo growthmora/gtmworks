@@ -1,7 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { SidebarViewProvider, agentChoices, useSidebarView } from '@/app/sidebar-view';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { sidebarSections, sidebarView } from '@/lib/sidebar.mjs';
 
 // #3489: two browsers of one person never put back each other's older choices. Each save names the revision its view
@@ -20,9 +19,9 @@ function Probe() {
  </>;
 }
 const drawn = () => JSON.parse(document.querySelector('output')?.getAttribute('data-view') ?? 'null');
-const draw = (initial: { known: boolean, view: unknown, revision: number }) => render(<LanguageProvider language="en">
+const draw = (initial: { known: boolean, view: unknown, revision: number }) => render(<>
  <SidebarViewProvider company={company} person={person} initial={initial} agents={[]} drawn={sidebarSections}><Probe/></SidebarViewProvider>
-</LanguageProvider>);
+</>);
 
 /** The route as another browser left it: `kept` is the view and revision kept now; each save is recorded. */
 function route(kept: { view: unknown, revision: number }) {

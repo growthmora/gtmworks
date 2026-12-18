@@ -3,7 +3,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { noChange } from '@/lib/hydrated';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
-import { localeFor, type Language } from '@/lib/i18n.mjs';
+import { locale } from '@/lib/i18n.mjs';
 import { dateFormatter, dayOf } from '@/lib/activity-log.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import type { Made } from '@/lib/agent-made';
@@ -45,18 +45,18 @@ export const useZone=()=>useSyncExternalStore(noChange,()=>undefined,()=>'UTC' a
 // outside UTC (#520, #586). `orDay` gives the time today and the day another day, as a card says when it was answered;
 // `hour` is 2-digit as in a chat, numeric where the reference draws it so (the morning card's "2:40 AM").
 export function ReaderTime({at,className,orDay=false,hour='2-digit'}:{at:string,className?:string,orDay?:boolean,hour?:'2-digit'|'numeric'}) {
- const {language}=useI18n(); const zone=useZone();
- const text=orDay&&dayOf(new Date().toISOString(),zone)!==dayOf(at,zone)?madeDay(at,language,zone):clockOf(at,language,zone,hour);
+ const zone=useZone();
+ const text=orDay&&dayOf(new Date().toISOString(),zone)!==dayOf(at,zone)?madeDay(at,zone):clockOf(at,zone,hour);
  return <time className={className} dateTime={at} data-utc={zone}>{text}</time>;
 }
-// The time of day in the reader's language and zone, from a formatter built once (lib/activity-log dateFormatter), for a
+// The time of day in the reader's zone, from a formatter built once (lib/activity-log dateFormatter), for a
 // time drawn inside a longer line: the log's "Today · 2:40 PM", the made line's sentence, the usage reset's.
-export function clockOf(at:string|Date,language:Language,zone:string|undefined,hour:'2-digit'|'numeric') {
- return dateFormatter(localeFor(language),{hour,minute:'2-digit',timeZone:zone}).format(new Date(at));
+export function clockOf(at:string|Date,zone:string|undefined,hour:'2-digit'|'numeric') {
+ return dateFormatter(locale,{hour,minute:'2-digit',timeZone:zone}).format(new Date(at));
 }
-export function madeDay(at:string,language:Language,zone:string|undefined) {
+export function madeDay(at:string,zone:string|undefined) {
  const thisYear=dayOf(new Date().toISOString(),zone).slice(0,4)===dayOf(at,zone).slice(0,4);
- return dateFormatter(localeFor(language),{day:'numeric',month:language==='ar'?'long':'short',...(thisYear?{}:{year:'numeric'}),timeZone:zone}).format(new Date(at));
+ return dateFormatter(locale,{day:'numeric',month:'short',...(thisYear?{}:{year:'numeric'}),timeZone:zone}).format(new Date(at));
 }
 
 // "Made on Jun 10 at the request of Omar", or today with the time (design-reference: bornText, bornHTML). The reference's
@@ -64,22 +64,22 @@ export function madeDay(at:string,language:Language,zone:string|undefined) {
 // When a person said or allowed something, as a rule's row reads it (#18) and a standing permission's (#166): today or
 // yesterday with the time, else the day. Drawn in the reader's own zone once mounted, in UTC on the server.
 export function useSaidWhen(at:string) {
- const {t,language}=useI18n(); const zone=useZone();
+ const {t}=useI18n(); const zone=useZone();
  const day=dayOf(at,zone); const today=dayOf(new Date().toISOString(),zone);
  const yesterday=new Date(new Date(`${today}T00:00:00Z`).getTime()-86400000).toISOString().slice(0,10);
- const time=clockOf(at,language,zone,'numeric');
- return {zone,when:day===today?`${t('logToday')} · ${time}`:day===yesterday?`${t('logYesterday')} · ${time}`:madeDay(at,language,zone)};
+ const time=clockOf(at,zone,'numeric');
+ return {zone,when:day===today?`${t('logToday')} · ${time}`:day===yesterday?`${t('logYesterday')} · ${time}`:madeDay(at,zone)};
 }
 export function MadeLine({made,where}:{made:Made,where:'panel'|'sov'|'empty'}) {
- const {t,language}=useI18n(); const zone=useZone();
+ const {t}=useI18n(); const zone=useZone();
  const today=dayOf(new Date().toISOString(),zone)===dayOf(made.at,zone);
- const when=today?clockOf(made.at,language,zone,'numeric'):madeDay(made.at,language,zone);
+ const when=today?clockOf(made.at,zone,'numeric'):madeDay(made.at,zone);
  const text=made.mine?t(today?'agentMadeTodayMine':'agentMadeOnMine',when):t(today?'agentMadeToday':'agentMadeOn',when,made.by||t('member'));
  return <p className={`born born--${where}`} data-utc={zone}><ShellIcon name="spark"/><span>{text}</span></p>;
 }
 // A day and a time in the reader's own zone, as the Members change log draws each change (#1351): in UTC and hidden on
 // the server and the first browser render, then in the reader's zone once hydrated, as ReaderTime.
 export function ReaderDateTime({at,className}:{at:string,className?:string}) {
- const {language}=useI18n(); const zone=useZone();
- return <time className={className} dateTime={at} data-utc={zone}>{dateFormatter(localeFor(language),{dateStyle:'medium',timeStyle:'short',timeZone:zone}).format(new Date(at))}</time>;
+ const zone=useZone();
+ return <time className={className} dateTime={at} data-utc={zone}>{dateFormatter(locale,{dateStyle:'medium',timeStyle:'short',timeZone:zone}).format(new Date(at))}</time>;
 }

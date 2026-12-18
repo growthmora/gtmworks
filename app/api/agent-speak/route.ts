@@ -23,9 +23,9 @@ export async function POST(request:NextRequest) {
  if(!isUuid(body?.company)||!isUuid(body.agent)) return reply({error:'voiceInvalid'},400);
  if(!await routeAllowed(db,'app/api/agent-speak/route.ts','POST',body.company,user.id)) return reply({error:'voiceNotAllowed'},403);
  try {
-  const {data:reader,error}=await db.from('people').select('name,language').eq('id',user.id).single();
+  const {data:reader,error}=await db.from('people').select('name').eq('id',user.id).single();
   if(error||!reader) return reply({error:'voiceUnavailable'},500);
-  const sample=voiceSample(reader.language,reader.name);
+  const sample=voiceSample(reader.name);
   const spoken=await speakAgentSample(db,{company:body.company,agent:body.agent,text:sample});
   if(spoken.state==='spoken') return reply({dataUrl:spoken.dataUrl,mimeType:spoken.mimeType});
   if(spoken.state==='notAllowed') return reply({error:'voiceNotAllowed'},403);

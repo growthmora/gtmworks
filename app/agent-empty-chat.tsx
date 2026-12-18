@@ -1,6 +1,6 @@
 'use client';
 import { useI18n } from '@/lib/i18n-client';
-import { localeFor } from '@/lib/i18n.mjs';
+import { locale } from '@/lib/i18n.mjs';
 import { AgentFace } from '@/components/agent-face';
 import { SharedFace } from '@/app/sidebar-live';
 import { ShellIcon } from '@/components/shell-icon';
@@ -33,13 +33,13 @@ export type AgentPicker={agents:PickerAgent[],onPick:(id:string)=>void,disabled?
 // to try (design-reference: canWrite). `picker` is how this reader moves to another Agent from a known empty chat: the
 // pressed chip takes the focus back once the page has followed (#171; design-reference: pick-new-agent).
 export function AgentEmptyChat({agent,empty,askOf=null,suggest,picker}:{agent:Agent,empty:EmptyChat,askOf?:string[]|null,suggest?:(text:string)=>void,picker?:AgentPicker}) {
- const {t,language}=useI18n(); const about=useAgentAbout(agent.id);
+ const {t}=useI18n(); const about=useAgentAbout(agent.id);
  if(empty.state==='fresh') return <LeadWelcome agent={agent} askOf={askOf} suggest={suggest}/>;
  const face=<div className="empty-chat__faces" aria-hidden="true" data-greet><SharedFace agent={agent.id} size={96}/></div>;
  // design-reference: mainEmptyHTML. Its daily check-in, its handing work to another Agent and the suggestion that
  // promises it wait for those parts (gap rows 7 and 4).
  if(empty.state==='main') {
-  const line=empty.reader==='alone'?t('mainLineAlone'):empty.reader==='owner'?t('mainLineOwner'):empty.owners.length?t('mainLineMember',new Intl.ListFormat(localeFor(language),{type:'disjunction'}).format(empty.owners)):t('mainLineMemberAnyOwner');
+  const line=empty.reader==='alone'?t('mainLineAlone'):empty.reader==='owner'?t('mainLineOwner'):empty.owners.length?t('mainLineMember',new Intl.ListFormat(locale,{type:'disjunction'}).format(empty.owners)):t('mainLineMemberAnyOwner');
   // Only an Administrator adds an Agent (decision 0074, point 8): a Manager or a Contributor is told whom to ask in the
   // line above, and gets no suggestion to ask Lead, which makes none for them and keeps no request (#1202).
   const suggestions=[[t('suggestArticle'),t('suggestArticleD'),t('suggestArticleText')],

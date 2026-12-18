@@ -14,13 +14,13 @@ import { holdLeave } from './settings-draft';
 const labels: Record<AgentTab, string> = { settings: 'settings', memory: 'settingsTabMemory', advanced: 'settingsTabAdvanced' };
 
 export function AgentTabs({ slug, agent, tab, label, owner = false }: { slug: string, agent: string, tab: AgentTab, label: string, owner?: boolean }) {
- const { t, language } = useI18n(); const router = useRouter();
+ const { t } = useI18n(); const router = useRouter();
  const tabs = agentTabs(owner).map(key => ({ key, label: labels[key] }));
  const address = (key: AgentTab) => overlayHref(slug, 'agents', { agent, ...(key === 'settings' ? {} : { tab: key }) });
  const move = (event: KeyEvent<HTMLAnchorElement>) => {
   if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
   event.preventDefault();
-  const step = (event.key === 'ArrowLeft') === (language === 'ar') ? 1 : -1;
+  const step = event.key === 'ArrowRight' ? 1 : -1;
   const next = tabs[(tabs.findIndex(item => item.key === tab) + step + tabs.length) % tabs.length].key;
   if (next !== tab && holdLeave(t('settingsSaveFirst'))) return;
   router.replace(address(next));

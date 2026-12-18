@@ -20,11 +20,11 @@ const modelText=(value:string|null)=>{ if(!value) return ''; const at=value.inde
 
 export function AgentsStatus({company,owner,answering,unread,agents,readAt,providerName,keyed,checkedAt,check,openAccount,addAccount}:{company:string,owner:boolean,answering:Answering|null,unread:boolean,
  agents:AgentModels[],readAt:number,providerName:(provider:string|null)=>string,keyed:(provider:string|null)=>boolean,checkedAt:number,check:()=>void,openAccount:(provider:string)=>void,addAccount:(()=>void)|null}) {
- const {t,language}=useI18n();
+ const {t}=useI18n();
  // The Fallback model, applied to every Agent at once with Undo (app/company-apply.tsx); the Models row reads the same
  // held values, so both show the new one.
  const fallback=useFallbackApply(company,agents,readAt);
- const at=(iso:string|null)=>iso?clockOf(iso,language):'';
+ const at=(iso:string|null)=>iso?clockOf(iso):'';
  if(!answering) return <section className="dp-sec pvs" id="md-status" aria-labelledby="md-status-h">
   <div className="panel-card pvs-card" data-state={unread?'unknown':'reading'}><h3 className="pvs-head" id="md-status-h"><span className="pvs-mark pvs-mark--unknown" aria-hidden="true"/>
    <span>{unread?t('settingsStatusUnsure',t('settingsStatusTheAgents')):t('settingsStatusReading')}</span></h3>
@@ -42,7 +42,7 @@ export function AgentsStatus({company,owner,answering,unread,agents,readAt,provi
   :t(`settingsStatus${keyed(answering.provider)?'Key':''}${answering.until?'LimitUntil':'Limit'}`,provider,at(answering.until));
  const line=answering.state==='stopped'?answering.reason!=='none'&&answering.noFallback?`${reasonLine} ${t('settingsStatusNoFallback')}`:reasonLine
   :answering.state==='fallback'?t(...counted(answering.until?'settingsStatusOnFallbackUntil':'settingsStatusOnFallback',answering.count,String(answering.count),modelText(answering.fallback),provider,at(answering.until)))
-  :checkedAt?t(answering.state==='unknown'?'settingsStatusLastAnswer':'settingsStatusLastCheck',clockOf(checkedAt,language)):'';
+  :checkedAt?t(answering.state==='unknown'?'settingsStatusLastAnswer':'settingsStatusLastCheck',clockOf(checkedAt)):'';
  const suggestion=answering.suggestion;
  return <section className="dp-sec pvs" id="md-status" aria-labelledby="md-status-h">
   <div className="panel-card pvs-card" data-state={answering.state}>

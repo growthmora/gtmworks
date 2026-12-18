@@ -2,12 +2,10 @@ import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { BoardCardBody } from '@/app/board-card';
 import { RunControl } from '@/app/card-talk';
-import { LanguageProvider } from '@/lib/i18n-client';
 import en from '@/lib/messages/card-window.en.json';
 import type { BoardCard } from '@/app/board-read';
 import type { CompanyCard } from '@/lib/company-card.mjs';
 import type { CardSymbol } from '@/lib/board-columns.mjs';
-import type { Language } from '@/lib/i18n.mjs';
 
 // #906: a Card its Agent scheduled for later is not stopped. Its tile names it scheduled, in English and in Arabic, and
 // its window offers no Continue, so nothing a person presses cancels the Agent's own schedule. A Card a person stopped
@@ -22,12 +20,12 @@ const words: Record<string, string> = en;
 const c = (key: string) => words[key] ?? key;
 const Control = ({ symbol }: { symbol: CardSymbol }) =>
  <RunControl company="10000000-0000-0000-0000-000000000001" card={windowCard(symbol)} c={c} onDone={() => {}} onSaid={() => {}}/>;
-const drawn = (language: Language, symbol: CardSymbol) => render(<LanguageProvider language={language}><div dir={language === 'ar' ? 'rtl' : 'ltr'}>
- <BoardCardBody card={tile(symbol)} href="#t_post"/><Control symbol={symbol}/></div></LanguageProvider>);
+const drawn = (symbol: CardSymbol) => render(<><div>
+ <BoardCardBody card={tile(symbol)} href="#t_post"/><Control symbol={symbol}/></div></>);
 
 test('a Card its Agent scheduled reads scheduled, in English and Arabic, and offers no Continue', async () => {
- for (const [language, name] of [['en', 'Scheduled for later'], ['ar', 'متأجلة لبعدين']] as const) {
-  const screen = await drawn(language, { kind: 'scheduled' });
+ { const name = 'Scheduled for later';
+  const screen = await drawn({ kind: 'scheduled' });
   const symbol = screen.container.querySelector('[data-sym]');
   expect(symbol?.getAttribute('data-sym')).toBe('scheduled');
   expect(symbol?.getAttribute('aria-label')).toBe(name);
@@ -37,7 +35,7 @@ test('a Card its Agent scheduled reads scheduled, in English and Arabic, and off
 });
 
 test('a Card a person stopped still reads stopped and offers Start', async () => {
- const screen = await drawn('en', { kind: 'stopped' });
+ const screen = await drawn({ kind: 'stopped' });
  expect(screen.container.querySelector('[data-sym]')?.getAttribute('aria-label')).toBe('Stopped');
  expect(screen.container.querySelector('.cw-run-ctl')).not.toBeNull();
 });

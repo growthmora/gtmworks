@@ -6,7 +6,7 @@ import { signIn } from './sign-in';
 // #1865: the search page's saved searches. A person saves the search they are on, its words and the page's filters as
 // the form writes them, sees their saved searches on the search page, opens one and deletes one; they are the person's
 // own, a Company Viewer and a Guest keep theirs, at most 50 each. First at the Add-on's HTTP interface through gtmworks's
-// gate, then as a person sees it, in English and in Arabic.
+// gate, then as a person sees it, in English.
 const people={reviewer:'20000000-0000-0000-0000-000000000003',manager:'20000000-0000-0000-0000-000000000002',multi:'20000000-0000-0000-0000-000000000005'};
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const catalogues=cataloguesOf('addons/plan-board/messages');
@@ -97,77 +97,73 @@ test('through the gate, a person\'s saved searches are their own: kept once each
 });
 
 const inside=(page:Page)=>page.frameLocator('iframe');
-for(const language of ['en','ar'] as const) {
- const t=catalogues[language];
- const [email,person]=language==='en'?['manager@example.com',people.manager]:['multi@example.com',people.multi];
- test(`a Member saves a search with its filters, opens it and deletes it, in ${language==='en'?'English':'Arabic'} (#1865)`,async({browser})=>{
-  await query(`update public.people set language='${language}' where id='${person}'`);
-  const {context,page,request}=await signedIn(browser,email);
-  // A word of each run's own, so neither finds the other's cards.
-  const tag=language==='en'?'kiwi':'mango';
-  try {
-   const board=(await call(request,'POST','boards',{name:`Saving ${language}`})).body.id as string;
-   const list=(await call(request,'POST',`boards/${board}/lists`,{name:`Doing ${language}`})).body.id as string;
-   for(const name of [`Reel first ${tag}`,`Reel second ${tag}`]) expect((await call(request,'POST',`lists/${list}/cards`,{name})).status).toBe(201);
-   const archived=(await call(request,'POST',`lists/${list}/cards`,{name:`Reel archived ${tag}`})).body.id as string;
-   expect((await call(request,'PATCH',`cards/${archived}`,{archived:true})).status).toBe(200);
-   const inner=inside(page);
-   await page.goto(`${frame}/search?q=${encodeURIComponent(`reel ${tag}`)}`);
-   await expect(inner.getByRole('heading',{level:1,name:t.searchTitle})).toBeVisible();
-   await expect(inner.locator('#search-cards .search-card-name')).toHaveCount(2);
-   // Its filters: archived cards too, sorted newest first.
-   await inner.locator('#search-closed').check();
-   await expect(inner.locator('#search-cards .search-card-name')).toHaveCount(3);
-   await inner.locator('#search-sort').selectOption('created');
-   await expect.poll(()=>new URL(page.url()).searchParams.get('sort')).toBe('created');
-   const found=[`Reel archived ${tag}`,`Reel second ${tag}`,`Reel first ${tag}`];
-   await expect(inner.locator('#search-cards .search-card-name')).toHaveText(found);
-   // Nothing saved yet: no list, and the button beside Search.
-   await expect(inner.locator('#saved-searches')).toBeHidden();
-   const save=inner.getByRole('button',{name:t.savedSearchSave});
-   await save.click();
-   await expect(inner.locator('#status')).toHaveText(t.savedSearchSaved);
-   await expect(save).toBeHidden();
-   await expect(inner.locator('#search-is-saved')).toHaveText(t.savedSearchIsSaved);
-   const saved=inner.getByRole('region',{name:t.savedSearches});
-   await expect(saved.getByRole('link')).toHaveText([`reel ${tag}`]);
-   await page.screenshot({path:test.info().outputPath(`saved-searches-${language}.png`)});
-   // Another search, with no filters: not saved, so the button again.
-   await inner.locator('#search-clear').click();
-   // Clear searches again with no filters: wait for that page, else the words below are typed on the one it leaves.
-   await expect.poll(()=>[...new URL(page.url()).searchParams.entries()]).toEqual([['q',`reel ${tag}`]]);
-   await expect(inner.locator('#search-cards .search-card-name')).toHaveCount(2);
-   const field=inner.locator('#search-page-q');
-   await field.fill(`first ${tag}`);
-   await field.press('Enter');
-   await expect(inner.locator('#search-cards .search-card-name')).toHaveText([`Reel first ${tag}`]);
-   await expect(save).toBeVisible();
-   await expect(inner.locator('#search-is-saved')).toBeHidden();
-   // Words typed and not yet searched offer no save, and neither does an empty box.
-   await field.fill(`second ${tag}`);
-   await expect(save).toBeHidden();
-   await field.fill('');
-   await expect(save).toBeHidden();
-   // The saved search opens the search page on its words and its filters, and finds what it found.
-   await saved.getByRole('link',{name:`reel ${tag}`}).click();
-   await expect(inner.locator('#search-cards .search-card-name')).toHaveText(found);
-   await expect(field).toHaveValue(`reel ${tag}`);
-   await expect(inner.locator('#search-closed')).toBeChecked();
-   await expect(inner.locator('#search-sort')).toHaveValue('created');
-   await expect(inner.locator('#search-is-saved')).toBeVisible();
-   await expect.poll(()=>[...new URL(page.url()).searchParams.entries()]).toEqual([['q',`reel ${tag}`],['closed','1'],['sort','created']]);
-   // Deleted by its button, it is gone, and stays gone after a reload.
-   await saved.getByRole('button',{name:fill(t.savedSearchDelete,`reel ${tag}`)}).click();
-   await expect(inner.locator('#saved-searches')).toBeHidden();
-   await expect(save).toBeVisible();
-   await page.reload();
-   await expect(inner.locator('#search-cards .search-card-name')).toHaveText(found);
-   await expect(inner.locator('#saved-searches')).toBeHidden();
-   await expect(inner.getByRole('button',{name:t.savedSearchSave})).toBeVisible();
-   expect((await laneRowsAsync(`select count(*)::int as n from plan_board.saved_searches where person_id='${person}'`))).toEqual([{n:0}]);
-  } finally {
-   await query(`update public.people set language='en' where id='${person}'`);
-   await context.close();
-  }
- });
-}
+const t=catalogues.en;
+const [email,person]=['manager@example.com',people.manager];
+test(`a Member saves a search with its filters, opens it and deletes it (#1865)`,async({browser})=>{
+ const {context,page,request}=await signedIn(browser,email);
+ // A word of each run's own, so neither finds the other's cards.
+ const tag='kiwi';
+ try {
+  const board=(await call(request,'POST','boards',{name:`Saving en`})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:`Doing en`})).body.id as string;
+  for(const name of [`Reel first ${tag}`,`Reel second ${tag}`]) expect((await call(request,'POST',`lists/${list}/cards`,{name})).status).toBe(201);
+  const archived=(await call(request,'POST',`lists/${list}/cards`,{name:`Reel archived ${tag}`})).body.id as string;
+  expect((await call(request,'PATCH',`cards/${archived}`,{archived:true})).status).toBe(200);
+  const inner=inside(page);
+  await page.goto(`${frame}/search?q=${encodeURIComponent(`reel ${tag}`)}`);
+  await expect(inner.getByRole('heading',{level:1,name:t.searchTitle})).toBeVisible();
+  await expect(inner.locator('#search-cards .search-card-name')).toHaveCount(2);
+  // Its filters: archived cards too, sorted newest first.
+  await inner.locator('#search-closed').check();
+  await expect(inner.locator('#search-cards .search-card-name')).toHaveCount(3);
+  await inner.locator('#search-sort').selectOption('created');
+  await expect.poll(()=>new URL(page.url()).searchParams.get('sort')).toBe('created');
+  const found=[`Reel archived ${tag}`,`Reel second ${tag}`,`Reel first ${tag}`];
+  await expect(inner.locator('#search-cards .search-card-name')).toHaveText(found);
+  // Nothing saved yet: no list, and the button beside Search.
+  await expect(inner.locator('#saved-searches')).toBeHidden();
+  const save=inner.getByRole('button',{name:t.savedSearchSave});
+  await save.click();
+  await expect(inner.locator('#status')).toHaveText(t.savedSearchSaved);
+  await expect(save).toBeHidden();
+  await expect(inner.locator('#search-is-saved')).toHaveText(t.savedSearchIsSaved);
+  const saved=inner.getByRole('region',{name:t.savedSearches});
+  await expect(saved.getByRole('link')).toHaveText([`reel ${tag}`]);
+  await page.screenshot({path:test.info().outputPath(`saved-searches-en.png`)});
+  // Another search, with no filters: not saved, so the button again.
+  await inner.locator('#search-clear').click();
+  // Clear searches again with no filters: wait for that page, else the words below are typed on the one it leaves.
+  await expect.poll(()=>[...new URL(page.url()).searchParams.entries()]).toEqual([['q',`reel ${tag}`]]);
+  await expect(inner.locator('#search-cards .search-card-name')).toHaveCount(2);
+  const field=inner.locator('#search-page-q');
+  await field.fill(`first ${tag}`);
+  await field.press('Enter');
+  await expect(inner.locator('#search-cards .search-card-name')).toHaveText([`Reel first ${tag}`]);
+  await expect(save).toBeVisible();
+  await expect(inner.locator('#search-is-saved')).toBeHidden();
+  // Words typed and not yet searched offer no save, and neither does an empty box.
+  await field.fill(`second ${tag}`);
+  await expect(save).toBeHidden();
+  await field.fill('');
+  await expect(save).toBeHidden();
+  // The saved search opens the search page on its words and its filters, and finds what it found.
+  await saved.getByRole('link',{name:`reel ${tag}`}).click();
+  await expect(inner.locator('#search-cards .search-card-name')).toHaveText(found);
+  await expect(field).toHaveValue(`reel ${tag}`);
+  await expect(inner.locator('#search-closed')).toBeChecked();
+  await expect(inner.locator('#search-sort')).toHaveValue('created');
+  await expect(inner.locator('#search-is-saved')).toBeVisible();
+  await expect.poll(()=>[...new URL(page.url()).searchParams.entries()]).toEqual([['q',`reel ${tag}`],['closed','1'],['sort','created']]);
+  // Deleted by its button, it is gone, and stays gone after a reload.
+  await saved.getByRole('button',{name:fill(t.savedSearchDelete,`reel ${tag}`)}).click();
+  await expect(inner.locator('#saved-searches')).toBeHidden();
+  await expect(save).toBeVisible();
+  await page.reload();
+  await expect(inner.locator('#search-cards .search-card-name')).toHaveText(found);
+  await expect(inner.locator('#saved-searches')).toBeHidden();
+  await expect(inner.getByRole('button',{name:t.savedSearchSave})).toBeVisible();
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.saved_searches where person_id='${person}'`))).toEqual([{n:0}]);
+ } finally {
+  await context.close();
+ }
+});

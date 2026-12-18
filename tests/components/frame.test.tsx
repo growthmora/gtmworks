@@ -4,7 +4,6 @@ import { page, userEvent } from 'vitest/browser';
 import { Frame, PageFrame } from '@/app/frame';
 import { continuePage } from '@/lib/page-fade';
 import { setPageBeingOpened } from '@/lib/page-opening';
-import { LanguageProvider } from '@/lib/i18n-client';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
@@ -14,9 +13,9 @@ vi.mock('next/navigation', () => ({ usePathname: () => route.pathname }));
 // Links stay on the test page: a new page is the pathname changing, as the app's router changes it. The frame stays, as
 // the Company's layout keeps it (#789); each route draws a page frame of its own (`segment`, its key).
 const stay = (event: { preventDefault: () => void }) => event.preventDefault();
-const frame = (segment = '') => <LanguageProvider language="en"><Frame sidebar={<nav aria-label="Navigation">
+const frame = (segment = '') => <><Frame sidebar={<nav aria-label="Navigation">
  <a href="#chats" onClick={stay}>Chats</a><a href="#board" onClick={stay}>Kanban board</a><button type="button">More</button>
-</nav>}><PageFrame key={segment} title="Home"><main className="page"><a href="#card" onClick={stay}>A card on the page</a></main></PageFrame></Frame></LanguageProvider>;
+</nav>}><PageFrame key={segment} title="Home"><main className="page"><a href="#card" onClick={stay}>A card on the page</a></main></PageFrame></Frame></>;
 const show = async (width: number) => { route.pathname = '/c/rs-learning/home'; await page.viewport(width, 900); return render(frame()); };
 
 const sidebar = () => document.querySelector<HTMLElement>('.sidebar')!;
@@ -190,9 +189,9 @@ test('a new chat going on as its Conversation does not fade again, in its frame 
 
 // On a chat page the chat fades and the details panel beside it does not, as the reference's #details sits outside the
 // view that fades (#135); the panel's scrim, over the chat on a narrow screen, does not fade either.
-const chatPage = (segment: string) => <LanguageProvider language="en"><Frame chat sidebar={<nav aria-label="Navigation"><a href="#chats" onClick={stay}>Chats</a></nav>}><PageFrame key={segment} title="Chats">
+const chatPage = (segment: string) => <><Frame chat sidebar={<nav aria-label="Navigation"><a href="#chats" onClick={stay}>Chats</a></nav>}><PageFrame key={segment} title="Chats">
  <main className="convo-page"><div className="convo"><div className="chat">A chat</div><div className="dp-scrim"/><aside id="details" className="details">Lead</aside></div></main>
-</PageFrame></Frame></LanguageProvider>;
+</PageFrame></Frame></>;
 test('on a chat page the chat fades in and the details panel and its scrim do not', async () => {
  route.pathname = '/c/rs-learning/chat/lead'; await page.viewport(1440, 900);
  const screen = await render(chatPage('chat'));

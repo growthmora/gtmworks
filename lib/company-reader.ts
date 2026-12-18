@@ -4,6 +4,7 @@ import { mustRead } from './read-failed';
 import { photoHref } from './person-profile.mjs';
 import { roleAtLeast } from './member-roles.mjs';
 import { companyPageReads, startCompanyPageReads } from './company-page-reads';
+import { tokenClaims } from './session-token.mjs';
 
 type ReaderCompany={id:string,slug:string,name:string,work_mode:string|null};
 
@@ -13,6 +14,11 @@ type ReaderCompany={id:string,slug:string,name:string,work_mode:string|null};
 export const companyOf=cache(async(slug:string)=>{
  const db=await supabase();
  startCompanyPageReads(db,slug);
+ // The person's own row (lib/supabase personRow) goes out with the sign-in check, by the id their session's token names
+ // (#3672): companyReader keeps it only once the check confirms that id, which then reads the same, kept read.
+ const {data:{session}}=await db.auth.getSession();
+ const named=tokenClaims(session?.access_token)?.sub;
+ if(named) void personRow(named);
  const [{data:{user}},companiesRead]=await Promise.all([signedInUser(),db.from('companies').select('id,slug,name,work_mode').order('name')]);
  if(!user) return null;
  const companies=(mustRead(companiesRead,'companies')||[]) as ReaderCompany[];
@@ -36,7 +42,7 @@ export const companyReader=cache(async(slug:string)=>{
  // own only when those failed.
  const reads=await companyPageReads(db,company.id);
  const [{data:person},membersRead,installOwnerRead]=await Promise.all([
-  // The person's own row, which the page's language read shares (lib/supabase personRow).
+  // The person's own row (lib/supabase personRow).
   personRow(user.id),
   // The Company's Members (#3418, #3672), each with their Role and their photo: the reader's own row is their Role here,
   // and every Member's face is drawn wherever their initial was (app/person-face.tsx). Every Member is read, a photo or

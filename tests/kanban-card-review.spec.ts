@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { isEngineRead } from './fake-hermes.mjs';
 import { signIn } from './sign-in';
-import { chooseLanguageInSettings } from './choose-language';
 
 // Spec #831 (#839): a Card that needs review is passed or sent back, by an Agent as Hermes does it or by a person, in its
 // window over the Company's fake Engine (design-reference-card: cwCalloutHTML's review, cwSendBack; ADR 0033: no
@@ -11,8 +10,7 @@ import { chooseLanguageInSettings } from './choose-language';
 // Member who may write, an Administrator (the Owner Role), a Manager or a Contributor (ADR 0050 item 6, #3678), sees
 // Pass and Send back, a Viewer does not and is refused on the server; a pass moves the Card to Done and its Activity names the person; a return needs a reason, which is a
 // comment under the person's name and reaches the Agent's next Run, and the Card says it was sent back; a reviewing
-// Agent's pass or return names that Agent the same way; and neither the board nor the Card says Approval or Version, in
-// English or in Arabic.
+// Agent's pass or return names that Agent the same way; and neither the board nor the Card says Approval or Version.
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
@@ -198,7 +196,7 @@ test('a Viewer sees the review and decides nothing; the server refuses them befo
  expect(fake.settings.managed.filter(request=>request.method==='DELETE'&&String(request.path).startsWith('/api/plugins/kanban/tasks'))).toEqual([]);
 });
 
-test('neither the board nor a Card says Approval or Version, in English or in Arabic',async({page})=>{
+test('neither the board nor a Card says Approval or Version',async({page})=>{
  const kanban=fake.settings.kanban;
  const waiting=handedIn('Landing page copy');
  const passed=handedIn('December email');
@@ -208,15 +206,14 @@ test('neither the board nor a Card says Approval or Version, in English or in Ar
  kanban.claimReview(returned,criticProfile);
  kanban.reviewerReturns(returned,'Name the date.');
  await signIn(page,'omar@example.com',board);
- const words={en:/approv|version/i,ar:/موافق|وافق|نسخة|نسخه|النسخ/};
+ const words=/approv|version/i;
  // Every word a person reads: the text, and each name, tooltip and hint on the board and the Card.
  const seen=(scope:string)=>page.locator(scope).evaluateAll(nodes=>nodes.map(node=>[(node as HTMLElement).innerText,
   ...[node,...node.querySelectorAll('*')].flatMap(one=>['aria-label','title','placeholder'].map(name=>one.getAttribute(name)??''))].join('\n')).join('\n'));
- for(const language of ['en','ar'] as const) {
-  await chooseLanguageInSettings(page,language);
+ {
   await page.goto(board);
   await expect(boardCard(page,waiting)).toBeVisible();
-  expect(await seen('.board-view')).not.toMatch(words[language]);
+  expect(await seen('.board-view')).not.toMatch(words);
   for(const id of [waiting,passed,returned]) {
    await page.goto(`${board}?card=${id}`);
    const sheet=windowOf(page);
@@ -224,14 +221,13 @@ test('neither the board nor a Card says Approval or Version, in English or in Ar
    for(const tab of ['comments','activity','runs']) {
     await sheet.locator(`#cw-tab-${tab}`).click();
     await expect(sheet.locator(`#cw-tab-${tab}`)).toHaveAttribute('aria-selected','true');
-    expect(await seen('dialog.cw'),`${language} ${id} ${tab}`).not.toMatch(words[language]);
+    expect(await seen('dialog.cw'),`${id} ${tab}`).not.toMatch(words);
    }
    if(id===waiting) {
     await sheet.locator('.cw-sendback').click();
     await expect(sheet.locator('#cw-reason')).toBeVisible();
-    expect(await seen('dialog.cw'),`${language} send back`).not.toMatch(words[language]);
+    expect(await seen('dialog.cw'),'send back').not.toMatch(words);
    }
   }
  }
- await chooseLanguageInSettings(page,'en');
 });

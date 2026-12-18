@@ -1,4 +1,4 @@
-import { api, canChange, colourOf, el, rtl, t } from './shared.js';
+import { api, canChange, colourOf, el, t } from './shared.js';
 import { boardId, write } from './board.js';
 import { draw } from './lists.js';
 import { personOf } from './card.js';
@@ -106,19 +106,19 @@ function gridChart(tile, parts, marks) {
   const plot = width - left - right, plotHeight = height - top - bottom;
   const most = Math.max(1, ...parts.map(part => part.count));
   const step = niceStep(most), ceiling = Math.max(step * 4, Math.ceil(most / step) * step);
-  const x = at => rtl ? width - at : at;
+  const x = at => at;
   const slot = plot / Math.max(parts.length, 1);
   const place = { x, y: count => top + plotHeight * (1 - count / ceiling), base: top + plotHeight, slot, left, middle: at => x(left + at * slot + slot / 2) };
   const grid = [];
   for (let value = 0; value <= ceiling + 1e-9; value += step) {
     const y = place.y(value);
-    const ticks = svg('text', { x: String(rtl ? width - left + 14 : left - 14), y: String(y + 4), 'text-anchor': rtl ? 'start' : 'end' });
+    const ticks = svg('text', { x: String(left - 14), y: String(y + 4), 'text-anchor': 'end' });
     ticks.textContent = String(+value.toFixed(1));
     grid.push(svg('line', { class: 'grid-line', x1: String(x(left)), x2: String(x(width - right)), y1: String(y), y2: String(y) }), ticks);
   }
   for (const [at, part] of parts.entries()) {
     const middle = place.middle(at);
-    const label = svg('text', { x: String(middle), y: String(place.base + 14), 'text-anchor': rtl ? 'start' : 'end', transform: `rotate(${rtl ? 40 : -40} ${middle} ${place.base + 14})` });
+    const label = svg('text', { x: String(middle), y: String(place.base + 14), 'text-anchor': 'end', transform: `rotate(-40 ${middle} ${place.base + 14})` });
     label.textContent = part.name.length > 16 ? `${part.name.slice(0, 15)}…` : part.name;
     grid.push(label);
   }

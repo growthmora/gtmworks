@@ -87,9 +87,9 @@ test('a profile the Engine does not hold, a refused key and an answer that is no
  } finally { await fake.close(); }
 });
 
-test('every new word is in both languages, and Tools\' old "Soon" line is gone from the Agent\'s page', () => {
+test('every new word has its words, and Tools\' old "Soon" line is gone from the Agent\'s page', () => {
  assert.ok(!/SoonSec\b/.test(readFileSync(new URL('../app/settings-overlay.tsx',import.meta.url),'utf8')),'Tools is no longer a placeholder');
  for(const key of ['settingsAgentAppsNote','settingsAgentAppsNone','settingsAgentToolsNote','settingsAgentToolsUnread','settingsAgentToolsNone','settingsAgentToolOn','settingsAgentToolOff']) {
-  assert.ok(messages.en[key]&&messages.ar[key],`${key} has English and Egyptian Arabic words`);
+  assert.ok(messages[key],`${key} has its words`);
  }
 });

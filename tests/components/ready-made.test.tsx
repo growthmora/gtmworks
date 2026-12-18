@@ -3,10 +3,8 @@ import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import ReadyMade from '@/app/ready-made';
-import { LanguageProvider } from '@/lib/i18n-client';
-import { askedRole, readyRoleAsk, readyRoles } from '@/lib/ready-roles';
+import { askedRole, readyRoleAsk, readyRoleNames, readyRoles } from '@/lib/ready-roles';
 import { roleTemplates, type RoleId } from '@/lib/role-templates.mjs';
-import type { Language } from '@/lib/i18n.mjs';
 import type { RoleMarks } from '@/lib/ready-role-marks';
 import { untilDrawn, fakeClock } from './fake-clock';
 
@@ -24,13 +22,13 @@ const sent = vi.fn<(body: { conversation: string, role?: string, message?: strin
 afterEach(() => { vi.useRealTimers(); replace.mockReset(); push.mockReset(); toast.mockReset(); sent.mockReset(); vi.unstubAllGlobals(); localStorage.clear(); });
 // The Company's apps as Connect apps reads them (GET /api/company-apps, app/company-apps-read.ts): none can be read unless
 // a test gives them. The read is kept per Company, so a test that gives apps names a Company of its own.
-const gallery = async ({ language = 'en', person = 'p-1', company = 'c-1', apps, marks, back = false }: { language?: Language, person?: string, company?: string, apps?: { key: string, state: string }[], marks?: RoleMarks, back?: boolean } = {}) => {
+const gallery = async ({ person = 'p-1', company = 'c-1', apps, marks, back = false }: { person?: string, company?: string, apps?: { key: string, state: string }[], marks?: RoleMarks, back?: boolean } = {}) => {
  vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
   if (String(url).startsWith('/api/company-apps')) return Promise.resolve(apps && !String(url).includes('kept=1') ? Response.json({ apps: apps.map(app => ({ ...app, name: app.key, agents: [] })) }) : new Response('', { status: 404 }));
   sent(JSON.parse(String(init.body))); return new Promise<Response>((resolve, reject) => { answer = resolve; lose = () => reject(new TypeError('Failed to fetch')); });
  });
- const lead = language === 'ar' ? 'ليد' : 'Lead';
- return render(<LanguageProvider language={language}><ReadyMade slug="rs-learning" company={company} person={person} agent="lead-1" companyName="RS Learning" alone={false} lead={lead} roles={readyRoles(language, false)} marks={marks} back={back}/></LanguageProvider>);
+ const lead = 'Lead';
+ return render(<><ReadyMade slug="rs-learning" company={company} person={person} agent="lead-1" companyName="RS Learning" alone={false} lead={lead} roles={readyRoles(false)} marks={marks} back={back}/></>);
 };
 
 test('Add it asks Lead for the role and opens the Conversation once the message is sent', async () => {
@@ -54,31 +52,34 @@ const filled = (id: RoleId) => roleTemplates[id].instructions.replaceAll('{compa
 
 test('the message a pick sends Lead carries the role\'s words and its instructions, with the Company\'s name filled in', () => {
  for (const id of ids) {
-  const english = readyRoleAsk('en', id, 'RS Learning');
-  const role = readyRoles('en', false).find(card => card.id === id)!.role;
-  expect(english.startsWith(`Make me a “${role}” agent like the ready-made one\n\n`)).toBe(true);
-  expect(english).toContain(filled(id));
-  expect(english).not.toContain('{company}');
-  const arabic = readyRoleAsk('ar', id, 'RS Learning');
-  expect(arabic).toContain(filled(id));
-  expect(arabic).not.toContain('{company}');
+  const asked = readyRoleAsk(id, 'RS Learning');
+  const role = readyRoles(false).find(card => card.id === id)!.role;
+  expect(asked.startsWith(`Make me a “${role}” agent like the ready-made one\n\n`)).toBe(true);
+  expect(asked).toContain(filled(id));
+  expect(asked).not.toContain('{company}');
  }
- expect(readyRoleAsk('en', 'writer', 'RS Learning')).toBe(`Make me a “SEO content writer” agent like the ready-made one\n\nMake it with these first instructions, as they are:\n\n${filled('writer')}`);
- expect(readyRoleAsk('ar', 'meta', 'RS Learning')).toBe(`اعملي وكيل «مدير إعلانات Meta» زي اللي في الجاهزين (Meta ads manager)\n\nواعمله بالتعليمات دي كأول تعليمات ليه، زي ما هي:\n\n${filled('meta')}`);
+ expect(readyRoleAsk('writer', 'RS Learning')).toBe(`Make me a “SEO content writer” agent like the ready-made one\n\nMake it with these first instructions, as they are:\n\n${filled('writer')}`);
 });
 
 test('every role\'s instructions fit the make tool\'s instructions limit, and hold no limit of their own', () => {
  // INSTRUCTIONS_LIMIT in lib/engine/gtmworks-plugin/__init__.py.
  for (const id of ids) {
-  expect(readyRoleAsk('ar', id, 'x'.repeat(200)).length).toBeLessThan(20000);
+  expect(readyRoleAsk(id, 'x'.repeat(200)).length).toBeLessThan(20000);
   expect(roleTemplates[id]).not.toHaveProperty('limits');
   expect(roleTemplates[id].instructions).not.toMatch(/never (publish|spend|launch|merge|approve)/i);
  }
 });
 
+// ADR 0070 keeps what people write searchable: each ready-made role is found by the name a person may type in Arabic,
+// in the gallery and in the one search box (#3075), though the interface is English.
+test('a ready-made role is found by its Arabic name in the gallery and the one search box', () => {
+ expect(readyRoles(false).filter(role => role.search.includes('محلل')).map(role => role.id)).toEqual(['numbers']);
+ expect(readyRoleNames().filter(role => role.words.includes('كاتب')).map(role => role.id)).toEqual(['writer']);
+});
+
 test('the cards the browser gets hold no role\'s instructions', () => {
- for (const language of ['en', 'ar'] as const) for (const alone of [false, true]) {
-  const cards = JSON.stringify(readyRoles(language, alone));
+ for (const alone of [false, true]) {
+  const cards = JSON.stringify(readyRoles(alone));
   for (const id of ids) for (const paragraph of roleTemplates[id].instructions.split('\n\n')) expect(cards).not.toContain(paragraph.slice(0, 60));
  }
 });
@@ -121,12 +122,12 @@ test('a second press or a retry asks once: the same Conversation and the same me
 });
 
 // #1012: the gallery is the Owner's alone, so nothing in it asks for a role or says a proposal waits for approval.
-test('nothing in the gallery asks for a role, in English or in Arabic', async () => {
- for (const language of ['en', 'ar'] as const) {
-  const screen = await gallery({ language });
+test('nothing in the gallery asks for a role', async () => {
+ {
+  const screen = await gallery();
   const words = document.querySelector('[role="dialog"]')!.textContent!;
-  for (const ask of language === 'en' ? ['Ask for it', 'prepares a proposal', 'Ask Lead'] : ['اطلبه', 'هيجهّز اقتراح']) expect(words).not.toContain(ask);
-  await expect.element(screen.getByRole('button', { name: language === 'en' ? 'Add SEO content writer' : 'ضيف كاتب محتوى SEO' })).toBeVisible();
+  for (const ask of ['Ask for it', 'prepares a proposal', 'Ask Lead']) expect(words).not.toContain(ask);
+  await expect.element(screen.getByRole('button', { name: 'Add SEO content writer' })).toBeVisible();
   await screen.unmount();
  }
 });
@@ -294,12 +295,11 @@ test('a send that fails after the gallery was left says so where the person is',
 });
 
 // #2879: the gallery has no box and the person typed nothing, so its failures never point at one.
-test('a send the Engine could not take says Lead was not asked, never that a message is in a box, in English or in Arabic', async () => {
- for (const [language, role, words] of [
-  ['en', 'Add Numbers analyst', 'The agent engine could not be reached, so Lead was not asked to make “Numbers analyst”. Press Add it again once it is back.'],
-  ['ar', 'ضيف محلل أرقام', 'محرك الوكلاء مش بيرد، فما اتطلبش من ليد يعمل «محلل أرقام». دوس «ضيفه» تاني لما يرجع.'],
+test('a send the Engine could not take says Lead was not asked, never that a message is in a box', async () => {
+ for (const [role, words] of [
+  ['Add Numbers analyst', 'The agent engine could not be reached, so Lead was not asked to make “Numbers analyst”. Press Add it again once it is back.'],
  ] as const) {
-  const screen = await gallery({ language });
+  const screen = await gallery();
   await screen.getByRole('button', { name: role }).click();
   await expect.poll(() => sent.mock.calls.length).toBe(1);
   sent.mockReset();
@@ -427,7 +427,7 @@ test('a write taken after a refused one keeps what another tab wrote meanwhile',
 
 // #3075: the search box opens the gallery on one role; its name is in the search, so its card is the one shown.
 test('the gallery opened on a role from the search box shows that role\'s card alone, its name in the search', async () => {
- const screen = await render(<LanguageProvider language="en"><ReadyMade slug="rs-learning" company="c-1" person="p-1" agent="lead-1" companyName="RS Learning" alone={false} lead="Lead" roles={readyRoles('en', false)} picked="meta"/></LanguageProvider>);
+ const screen = await render(<><ReadyMade slug="rs-learning" company="c-1" person="p-1" agent="lead-1" companyName="RS Learning" alone={false} lead="Lead" roles={readyRoles(false)} picked="meta"/></>);
  await expect.element(screen.getByRole('searchbox', { name: 'Search ready-made agents' })).toHaveValue('Meta ads manager');
  await expect.element(screen.getByRole('heading', { name: 'Meta ads manager' })).toBeVisible();
  await expect.element(screen.getByRole('heading', { name: 'Ad critic' })).not.toBeInTheDocument();
@@ -562,16 +562,6 @@ test('a first press answered after its Turn failed still shows the failure; one 
  await expect.poll(() => replace.mock.calls.at(-1)?.[0]).toBe('/c/rs-learning/conversations/conv-later');
 });
 
-test('an ask that did not finish reads so in Arabic, and opens its chat', async () => {
- const screen = await gallery({ language: 'ar', marks: { writer: { state: 'failed', conversation: 'conv-w', row: null, at: Date.now() } } });
- const card = screen.getByRole('article', { name: 'كاتب محتوى SEO' });
- await expect.poll(() => card.getByRole('status').element().textContent).toBe('ليد مخلّصش عمله، فمفيش وكيل اتضاف.');
- // With no row of the ask the Engine named, it is not asked again from here: the chat says what happened.
- await expect.element(card.getByRole('button', { name: /تاني$/ })).not.toBeInTheDocument();
- await card.getByRole('button', { name: 'افتح المحادثة اللي اتطلب فيها كاتب محتوى SEO' }).click();
- await expect.poll(() => replace.mock.calls.at(-1)?.[0]).toBe('/c/rs-learning/conversations/conv-w');
-});
-
 // #2983: each App tile says whether the Company connected it, as Connect apps reads it, and names its App before the list
 // is read.
 test('an App tile says whether the Company connected its App', async () => {
@@ -587,10 +577,10 @@ test('an App tile says whether the Company connected its App', async () => {
 // #2983: the role an ask names is read back from the opening words the Engine previews a session by, in either language,
 // even when the Engine cut them just after the role's name; other words name none.
 test('the opening words of an ask name its role in either language, however the Engine cut them', () => {
- for (const id of ids) for (const language of ['en', 'ar'] as const) {
-  const ask = readyRoleAsk(language, id, 'RS Learning').replace(/\s+/g, ' ');
+ for (const id of ids) {
+  const ask = readyRoleAsk(id, 'RS Learning').replace(/\s+/g, ' ');
   expect(askedRole(`${ask.slice(0, 63)}...`)).toBe(id);
-  const role = readyRoles(language, false).find(card => card.id === id)!.role;
+  const role = readyRoles(false).find(card => card.id === id)!.role;
   expect(askedRole(ask.slice(0, ask.indexOf(role) + role.length + 1))).toBe(id);
  }
  expect(askedRole('Make me a “SEO content')).toBeNull();

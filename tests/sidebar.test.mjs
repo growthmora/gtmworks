@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arrangeConversations, arrangeProjects, projectsFiltered, moveTo, moveBy, sidebarSections, conversationsFiltered, defaultSidebarView, sidebarView, orderAgents, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, themeChoices, companyAgents, moreSections, isNewFor } from '../lib/sidebar.mjs';
+import { arrangeConversations, arrangeProjects, projectsFiltered, moveTo, moveBy, sidebarSections, conversationsFiltered, defaultSidebarView, sidebarView, orderAgents, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, companyAgents, moreSections, isNewFor } from '../lib/sidebar.mjs';
 import { beforeMidnight, runnerZone, uuid } from './clock.mjs';
 import { messages as appMessages } from '../lib/i18n.mjs';
 import { overlayHref } from '../lib/settings-overlay.mjs';
@@ -10,20 +10,12 @@ test('the Inbox entry is named at zero too, so it stays reachable when nothing w
  assert.deepEqual(waitingLabel(3), ['thingsWaitingOnYouFew', 3]);
 });
 
-test('the Inbox count takes the singular for one thing, and Arabic\'s dual and plural forms after it (#1358)', () => {
- const en = appMessages.en, ar = appMessages.ar;
+test('the Inbox count takes the singular for one thing, and its counted forms after it (#1358)', () => {
+ const en = appMessages;
  const say = (catalogue, count) => { const [key, ...values] = waitingLabel(count); return catalogue[key].replace(/\{(\d+)\}/g, (_, i) => values[i]); };
  assert.equal(say(en, 1), 'One thing waiting on you');
  assert.equal(say(en, 2), 'Two things waiting on you');
  assert.equal(say(en, 11), '11 things waiting on you');
- assert.equal(say(ar, 1), 'حاجة واحدة مستنياك');
- assert.equal(say(ar, 2), 'حاجتين مستنيينك');
- assert.equal(say(ar, 3), '3 حاجات مستنياك');
- assert.equal(say(ar, 11), '11 حاجة مستنياك');
-});
-
-test('the account menu offers Light, Dark and following the Device', () => {
- assert.deepEqual(themeChoices, ['light', 'dark', 'device']);
 });
 
 test('the sidebar reads the company’s own real Agents, the main Agent first', async () => {
@@ -90,17 +82,14 @@ test('a day with no chats has no group', () => {
  assert.deepEqual(groupRecents([{ id: 'x', at: new Date(2026, 10, 1).toISOString() }], now).map(group => group.day), ['earlier']);
 });
 
-test('"More sections" reaches every existing section the reference has no place for, each named in both languages', () => {
+test('"More sections" reaches every existing section the reference has no place for, each named', () => {
  assert.deepEqual(moreSections.map(([path, key]) => [path, key]), [['home', 'home'], ['skills', 'skills'], ['library', 'library'], ['approvals', 'approvals'], ['settings?section=usage&period=30', 'usage'], ['agents', 'agents']], 'the Library sits beside Skills (#2786)');
  // Usage opens Settings' own Usage address (#3483), as the Numbers board's link does: its old address only redirects there,
  // and a link to it leaves that redirect under Settings, which sends the router back to Settings over and over and can
  // undo the move Close makes.
  const usage = moreSections.find(([, key]) => key === 'usage')[0];
  assert.equal(`/c/x/${usage}`, overlayHref('x', 'usage', { period: '30' }));
- for (const language of ['en', 'ar']) {
-  const catalogue = appMessages[language];
-  for (const [path, key] of moreSections) assert.ok(catalogue[key], `${language}: ${path} has a name`);
- }
+ for (const [path, key] of moreSections) assert.ok(appMessages[key], `${path} has a name`);
 });
 
 test('a pinned Conversation sits in Pinned above the days, and unpinned it returns to its day (#1479)', () => {

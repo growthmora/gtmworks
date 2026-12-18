@@ -10,10 +10,9 @@ import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id
 import { ConversationTurns } from '@/app/conversation-thread';
 import { useRerun } from '@/app/conversation/rerun';
 import { appsChanged } from '@/app/company-apps-read';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import type { CompanyLooks } from '@/lib/agent-looks';
-import { localeFor } from '@/lib/i18n.mjs';
+import { locale } from '@/lib/i18n.mjs';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -36,23 +35,23 @@ const at = '2026-06-10T09:41:00Z';
 // Lead's Conversation, the frame the tests below start from.
 const lead: ConversationRecord = {
  conversation: { id: 'cv-1', agent_id: null, agent_name: 'Lead', face: 'c-1' }, messages: [],
- usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false,
+ usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false
 };
 
 const talk = (messages: ConversationRecord['messages'], more: Partial<ConversationRecord> = {}): ConversationRecord => ({
- conversation: { id: 'cv-2', agent_id: null, agent_name: 'Mona', face: 'c-2' }, messages, usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false, ...more,
+ conversation: { id: 'cv-2', agent_id: null, agent_name: 'Mona', face: 'c-2' }, messages, usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false, ...more
 });
 // The Conversation's page, its session holding the record's messages. Each is a Conversation of its own, since the page
 // keeps the last read of a Conversation in this browser.
 let opens = 0;
-const view = (initial: ConversationRecord, language: 'en' | 'ar' = 'en', { agent = null, title = '', owner = false, open = false, person }: { agent?: ComponentProps<typeof ConversationView>['agent'], title?: string, owner?: boolean, open?: boolean, person?: string } = {}) => {
+const view = (initial: ConversationRecord, { agent = null, title = '', owner = false, open = false, person }: { agent?: ComponentProps<typeof ConversationView>['agent'], title?: string, owner?: boolean, open?: boolean, person?: string } = {}) => {
  const frame = { ...initial, conversation: { ...initial.conversation, id: `${initial.conversation.id}-${++opens}` }, messages: [] };
  sessions.set(frame.conversation.id, initial.messages);
- return <LanguageProvider language={language}><ConversationView slug="rs-learning" agent={agent} details={null} company="co-1" conversation={frame.conversation} title={title} writer person={person}><EngineLoaded initial={frame} team={false} owner={owner} open={open}/></ConversationView></LanguageProvider>;
+ return <><ConversationView slug="rs-learning" agent={agent} details={null} company="co-1" conversation={frame.conversation} title={title} writer person={person}><EngineLoaded initial={frame} team={false} owner={owner} open={open}/></ConversationView></>;
 };
 // The transcript alone, drawn from the record with no Run open: what each message, card and line of it looks like.
-const transcript = (record: ConversationRecord, language: 'en' | 'ar' = 'en', working = false): ReactNode => <LanguageProvider language={language}><div className="chat">
- <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={{ view: null, reply: '', working }}/></div></LanguageProvider>;
+const transcript = (record: ConversationRecord, working = false): ReactNode => <><div className="chat">
+ <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={{ view: null, reply: '', working }}/></div></>;
 const sent = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Draft the long launch plan', created_at: at };
 
 // #2143: the usage line counts what the Engine counted as input, the cache reads and writes among it, and its hover
@@ -103,15 +102,15 @@ test('a message whose run the engine no longer knows is marked lost', async () =
 // #768, on the Engine (#875): a first read of the session's messages that fails, with no earlier read kept in this
 // browser, says the Conversation could not be read, with "Try again", which reads it again; a read that lands takes the
 // line away and draws the messages.
-for (const [language, unread, tryAgain] of [['en', 'This Conversation couldn’t be read.', 'Try again'], ['ar', 'مقدرناش نقرا المحادثة دي.', 'جرّب تاني']] as const) test(`in ${language} a Conversation whose first read fails says it could not be read, with Try again, which reads it again`, async () => {
+for (const [unread, tryAgain] of [['This Conversation couldn’t be read.', 'Try again']] as const) test(`a Conversation whose first read fails says it could not be read, with Try again, which reads it again`, async () => {
  let failing = true;
  const reads = vi.fn();
  vi.stubGlobal('fetch', async (url: string) => {
   if (url.includes('&intent=read')) { reads(); return failing ? Response.json({ error: 'conversationUnread' }, { status: 503 }) : found([sent, { id: 2, author: 'agent', author_name: 'Lead', body: 'Here is the plan.', created_at: at }]); }
   return url.includes('&intent=usage') ? Response.json({}) : never();
  });
- const frame = talk([], { conversation: { id: `cv-unread-${language}`, agent_id: null, agent_name: 'Lead', face: 'c-2' } });
- const screen = await render(<LanguageProvider language={language}><ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer><EngineLoaded initial={frame} team={false}/></ConversationView></LanguageProvider>);
+ const frame = talk([], { conversation: { id: 'cv-unread', agent_id: null, agent_name: 'Lead', face: 'c-2' } });
+ const screen = await render(<><ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer><EngineLoaded initial={frame} team={false}/></ConversationView></>);
  const line = () => screen.container.querySelector('[data-outcome="unread"]');
  await expect.poll(() => line()?.textContent).toBe(`${unread} ${tryAgain}`);
  expect(reads).toHaveBeenCalledTimes(1);
@@ -125,37 +124,36 @@ for (const [language, unread, tryAgain] of [['en', 'This Conversation couldn’t
 
 // #764: a message sent while the Agent works waits behind the current reply and says so; one about to start is an
 // ordinary message.
-for (const [language, waits] of [['en', 'It’ll read this after the current reply'], ['ar', 'هيقراها بعد الرد اللي شغال عليه']] as const) test(`in ${language} a message waiting behind the current reply says so, and one about to start is an ordinary message`, async () => {
+for (const [waits] of [['It’ll read this after the current reply']] as const) test(`a message waiting behind the current reply says so, and one about to start is an ordinary message`, async () => {
  const next = { id: 5, author: 'person' as const, author_name: 'Omar', body: 'Now the email version', created_at: at, kind: 'sending' as const };
- const waiting = await render(transcript(talk([sent, { ...next, behind: true }], { pending: true }), language));
+ const waiting = await render(transcript(talk([sent, { ...next, behind: true }], { pending: true })));
  await expect.element(waiting.getByText(waits)).toBeVisible();
  expect(waiting.container.querySelector('.is-queued')?.textContent).toContain('Now the email version');
- const starting = await render(transcript(talk([sent, next], { pending: true }), language));
+ const starting = await render(transcript(talk([sent, next], { pending: true })));
  expect(starting.container.querySelector('.is-queued'), 'a turn about to start is an ordinary message').toBeNull();
  expect(starting.container.querySelector('.queued')).toBeNull();
 });
 
 // #731: a reply that ran out of usage names the accounts that ran out, as Settings › Providers names them, each in its own
 // direction, beside when the usage resets; with none named the line stays as it was.
-for (const [language, names, line] of [
- ['en', ['ChatGPT', 'حساب عمر'], 'ChatGPT and حساب عمر ran out of usage.'],
- ['ar', ['ChatGPT', 'حساب عمر'], 'الاستخدام خلص على ChatGPT وحساب عمر.']] as const) test(`in ${language} a reply that ran out of usage names the accounts that ran out`, async () => {
- const screen = await render(transcript(talk([asking], { failed: true, modelRefused: { reason: 'access', owner: false, resetsAt: '2027-05-01T19:24:00.000Z', ranOut: [...names] } }), language));
+for (const [names, line] of [
+ [['ChatGPT', 'حساب عمر'], 'ChatGPT and حساب عمر ran out of usage.']] as const) test(`a reply that ran out of usage names the accounts that ran out`, async () => {
+ const screen = await render(transcript(talk([asking], { failed: true, modelRefused: { reason: 'access', owner: false, resetsAt: '2027-05-01T19:24:00.000Z', ranOut: [...names] } })));
  const alert = screen.getByRole('alert');
  await expect.poll(() => alert.element().textContent).toContain(line);
  expect([...alert.element().querySelectorAll('bdi')].map(name => name.textContent)).toEqual([...names]);
  expect(alert.element().querySelector('time')).not.toBeNull();
  await screen.unmount();
- const unnamed = await render(transcript(talk([asking], { failed: true, modelRefused: { reason: 'access', owner: false } }), language));
+ const unnamed = await render(transcript(talk([asking], { failed: true, modelRefused: { reason: 'access', owner: false } })));
  expect(unnamed.getByRole('alert').element().querySelector('bdi')).toBeNull();
  await unnamed.unmount();
 });
 
-for (const [language, dir, body, own] of [['en', 'ltr', 'خطة إطلاق الكورس for the Meta campaign', 'rtl'], ['ar', 'rtl', 'Plan the launch week', 'ltr']] as const) test(`in ${dir} the person's turn sits on the end side and the Agent's on the start side, and a message in the other script keeps its own direction`, async () => {
+for (const [dir, body, own] of [['ltr', 'خطة الكورس for Meta', 'rtl']] as const) test(`in ${dir} the person's turn sits on the end side and the Agent's on the start side, and a message in the other script keeps its own direction`, async () => {
  await page.viewport(1440, 900);
  document.documentElement.dir = dir;
  onTestFinished(() => { document.documentElement.dir = ''; });
- const screen = await render(<div className="gw" dir={dir}>{view(talk([{ ...sent, body }, { id: 2, author: 'agent', author_name: 'Mona', body: 'On it.', created_at: at }]), language, { title: body })}</div>);
+ const screen = await render(<div className="gw" dir={dir}>{view(talk([{ ...sent, body }, { id: 2, author: 'agent', author_name: 'Mona', body: 'On it.', created_at: at }]), { title: body })}</div>);
  const list = screen.getByRole('list'); await expect.element(list.getByText('On it.')).toBeVisible();
  const column = list.element().getBoundingClientRect();
  // The reply's words are a paragraph of its Markdown bubble (#1474): the bubble is what sits on the start side.
@@ -172,7 +170,7 @@ for (const [language, dir, body, own] of [['en', 'ltr', 'خطة إطلاق ال�
 const leadAgent = { id: 'ag-1', connection_id: 'c-1', name: 'Lead', main: true };
 test('Lead\'s sentence to try in a new workspace keeps the text already typed and follows it on the next line', async () => {
  const empty: ConversationRecord = lead;
- const screen = await render(<div className="gw">{view(empty, 'en', { agent: leadAgent, owner: true })}</div>);
+ const screen = await render(<div className="gw">{view(empty, { agent: leadAgent, owner: true })}</div>);
  const field = screen.getByRole('textbox', { name: 'Message' });
  await field.fill('First, the numbers');
  await screen.getByRole('button', { name: 'I want someone to run our Meta and Google ads' }).click();
@@ -183,7 +181,7 @@ test('Lead\'s sentence to try in a new workspace keeps the text already typed an
 // Only an Administrator adds an Agent (decision 0074, point 8): a Manager or a Contributor in an empty Conversation with
 // Lead is told to ask an Administrator, and offered no sentence asking Lead for one (#1317).
 test('a Manager or a Contributor in an empty Conversation with Lead is told to ask an Administrator, with no sentence asking Lead for an Agent', async () => {
- const screen = await render(<div className="gw">{view(lead, 'en', { agent: leadAgent })}</div>);
+ const screen = await render(<div className="gw">{view(lead, { agent: leadAgent })}</div>);
  await expect.element(screen.getByText('I’m Lead and I run your marketing work with you. Need a new agent? Tell an Administrator, who adds agents to the team.', { exact: true })).toBeVisible();
  expect(screen.container.querySelector('.try-one')).toBeNull();
 });
@@ -194,12 +192,11 @@ const asking = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'P
 // #422: a reply that failed because the Company has no model at all says so instead of offering a retry: the Owner
 // gets the way to Settings, Subscription and models; a Member is told to ask the Owner.
 const words = {
- en: { line: 'This company has no AI subscription or model key connected yet, so its agents can’t reply.', connect: 'Connect one in Providers', ask: 'Ask an Administrator of the company to connect one in Settings.', retry: 'Send the message again to retry.' },
- ar: { line: 'الشركة دي لسه مفيهاش اشتراك ذكاء اصطناعي ولا مفتاح موديل متوصّل، فالوكلاء مش هيقدروا يردّوا.', connect: 'وصّل واحد من المزوّدين', ask: 'اطلب من أدمن الشركة يوصّل واحد من الإعدادات.', retry: 'ابعت الرسالة تاني' },
+ en: { line: 'This company has no AI subscription or model key connected yet, so its agents can’t reply.', connect: 'Connect one in Providers', ask: 'Ask an Administrator of the company to connect one in Settings.', retry: 'Send the message again to retry.' }
 } as const;
-for (const language of ['en', 'ar'] as const) for (const owner of [true, false]) test(`in ${language} a reply that failed for want of a model tells ${owner ? 'the Owner where to connect one' : 'a Member to ask the Owner'}`, async () => {
- const said = words[language];
- const screen = await render(transcript(talk([asking], { failed: true, noModel: { owner } }), language));
+for (const owner of [true, false]) test(`a reply that failed for want of a model tells ${owner ? 'the Owner where to connect one' : 'a Member to ask the Owner'}`, async () => {
+ const said = words.en;
+ const screen = await render(transcript(talk([asking], { failed: true, noModel: { owner } })));
  const line = screen.getByRole('alert').filter({ hasText: said.line });
  await expect.element(line).toBeVisible();
  await expect.element(line.filter({ hasText: said.retry })).not.toBeInTheDocument();
@@ -215,13 +212,12 @@ for (const language of ['en', 'ar'] as const) for (const owner of [true, false])
 // #457: a model error a retry cannot fix names its cause, with no retry: the Owner gets the way to the Agent's model in
 // Subscription and models, a Member is told to ask the Owner, in English and Arabic.
 const refusedWords = {
- en: { credit: 'Mona could not reply: the company’s model key has no credit left.', key: 'Mona could not reply: the model provider refused the company’s key or sign-in.', model: 'Mona could not reply: its model is not available from the provider.', fix: 'Check the agent’s model in Providers', ask: 'Ask an Administrator of the company to check it in Settings.', retry: 'Send the message again to retry.' },
- ar: { credit: 'Mona مقدرش يرد: مفتاح الموديل بتاع الشركة مفيهوش رصيد.', key: 'Mona مقدرش يرد: مزوّد الموديل رفض مفتاح الشركة أو تسجيل الدخول.', model: 'Mona مقدرش يرد: الموديل بتاعه مش متاح عند المزوّد.', fix: 'اتأكد من موديل الوكيل من المزوّدين', ask: 'اطلب من أدمن الشركة يتأكد منه من الإعدادات.', retry: 'ابعت الرسالة تاني' },
+ en: { credit: 'Mona could not reply: the company’s model key has no credit left.', key: 'Mona could not reply: the model provider refused the company’s key or sign-in.', model: 'Mona could not reply: its model is not available from the provider.', fix: 'Check the agent’s model in Providers', ask: 'Ask an Administrator of the company to check it in Settings.', retry: 'Send the message again to retry.' }
 } as const;
 const refusedOutcome = { credit: 'no-credit', key: 'key-refused', model: 'model-missing' } as const;
-for (const language of ['en', 'ar'] as const) for (const reason of ['credit', 'key', 'model'] as const) for (const owner of [true, false]) test(`in ${language} a reply that failed for ${reason === 'credit' ? 'no credit' : reason === 'key' ? 'a refused key' : 'a missing model'} tells ${owner ? 'the Owner where to check it' : 'a Member to ask the Owner'}`, async () => {
- const said = refusedWords[language];
- const screen = await render(transcript(talk([asking], { failed: true, modelRefused: { reason, owner } }), language));
+for (const reason of ['credit', 'key', 'model'] as const) for (const owner of [true, false]) test(`a reply that failed for ${reason === 'credit' ? 'no credit' : reason === 'key' ? 'a refused key' : 'a missing model'} tells ${owner ? 'the Owner where to check it' : 'a Member to ask the Owner'}`, async () => {
+ const said = refusedWords.en;
+ const screen = await render(transcript(talk([asking], { failed: true, modelRefused: { reason, owner } })));
  const line = screen.getByRole('alert').filter({ hasText: said[reason] });
  await expect.element(line).toBeVisible();
  await expect.element(line).toHaveAttribute('data-outcome', refusedOutcome[reason]);
@@ -237,22 +233,21 @@ for (const language of ['en', 'ar'] as const) for (const reason of ['credit', 'k
 
 // #642: a reply that failed because every account ran out says when the usage resets, in the reader's own zone, when the
 // Engine named it, with no retry; with no reset named it says only that the accounts ran out.
-for (const [language, ran, resets, fix] of [
- ['en', 'Mona could not reply: every account it can use has run out of usage for now.', 'The usage resets on', 'Add an account or choose a fallback model in Providers'],
- ['ar', 'Mona مقدرش يرد: كل الحسابات اللي يقدر يستخدمها خلص استخدامها دلوقتي.', 'الاستخدام هيتجدّد يوم', 'ضيف حساب أو اختار موديل بديل من المزوّدين']] as const) test(`in ${language} a reply that ran out of usage says when it resets`, async () => {
+for (const [ran, resets, fix] of [
+ ['Mona could not reply: every account it can use has run out of usage for now.', 'The usage resets on', 'Add an account or choose a fallback model in Providers']] as const) test(`a reply that ran out of usage says when it resets`, async () => {
  const resetsAt = '2027-05-01T19:24:00.000Z';
- const screen = await render(transcript(talk([asking], { failed: true, modelRefused: { reason: 'access', owner: true, resetsAt } }), language));
+ const screen = await render(transcript(talk([asking], { failed: true, modelRefused: { reason: 'access', owner: true, resetsAt } })));
  const line = screen.getByRole('alert').filter({ hasText: ran });
  await expect.element(line).toHaveAttribute('data-outcome', 'no-access');
  const time = line.element().querySelector('time');
  expect(time?.getAttribute('dateTime')).toBe(resetsAt);
  const reader = new Date(resetsAt);
  expect(time?.textContent).toContain(resets);
- expect(time?.textContent).toContain(reader.toLocaleTimeString(localeFor(language), { hour: '2-digit', minute: '2-digit' }));
+ expect(time?.textContent).toContain(reader.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }));
  await expect.element(line.getByRole('link', { name: fix })).toBeVisible();
- expect(line.element().textContent).not.toContain(language === 'en' ? 'Send the message again' : 'ابعت الرسالة تاني');
+ expect(line.element().textContent).not.toContain('Send the message again');
  await screen.unmount();
- const unnamed = await render(transcript(talk([asking], { failed: true, modelRefused: { reason: 'access', owner: true } }), language));
+ const unnamed = await render(transcript(talk([asking], { failed: true, modelRefused: { reason: 'access', owner: true } })));
  await expect.element(unnamed.getByRole('alert').filter({ hasText: ran })).toBeVisible();
  expect(unnamed.getByRole('alert').element().querySelector('time')).toBeNull();
  await unnamed.unmount();
@@ -260,7 +255,7 @@ for (const [language, ran, resets, fix] of [
 
 // #530: a job command's target whose model call was refused is the Agent the line names, not the chat's own.
 test('a job command\'s target out of credit is the Agent the line names', async () => {
- const screen = await render(transcript(talk([asking], { failed: true, modelRefused: { reason: 'credit', owner: false, agent: 'Ads' } }), 'en'));
+ const screen = await render(transcript(talk([asking], { failed: true, modelRefused: { reason: 'credit', owner: false, agent: 'Ads' } })));
  await expect.element(screen.getByRole('alert').filter({ hasText: 'Ads could not reply: the company’s model key has no credit left.' })).toBeVisible();
 });
 
@@ -362,7 +357,7 @@ test('a message\'s time the server drew in UTC shows in the reader\'s own zone o
  const chat: ConversationRecord = { ...lead, messages: [
   { id: 1, author: 'person', author_name: 'Youssef', body: 'Plan this week', created_at: late },
   { id: 2, author: 'agent', author_name: 'Lead', body: 'Here is the plan.', created_at: late },
-  { id: 3, author: 'person', author_name: 'Youssef', body: 'Thanks', created_at: late },
+  { id: 3, author: 'person', author_name: 'Youssef', body: 'Thanks', created_at: late }
  ] };
  await zone('UTC');
  const host = document.body.appendChild(document.createElement('div'));
@@ -399,11 +394,11 @@ for (const [kept, face] of [['keeps her id', 'mona'], ['names no Agent', '']] as
 // Spec #831 (#844): a Card the Agent made in its Run with the Engine's own Kanban tool is one row under its reply, drawn
 // from the step the Engine reported (no Handover row): the Card's title and its Agent, and the row opens the Card over
 // the board. One given to no Agent of the Company names none.
-for (const [language, made, alone, open] of [['en', 'Task made for Ads · Plan the March ads', 'Task made · Plan the March ads', 'Open the task'], ['ar', 'اتعملت مهمة لـ Ads · Plan the March ads', 'اتعملت مهمة · Plan the March ads', 'افتح المهمة']] as const) test(`in ${language} a reply whose Run made a Card shows one row that names it and its Agent and opens it`, async () => {
+for (const [made, alone, open] of [['Task made for Ads · Plan the March ads', 'Task made · Plan the March ads', 'Open the task']] as const) test(`a reply whose Run made a Card shows one row that names it and its Agent and opens it`, async () => {
  const step = (card: { id: string, title: string, agent: { id: string, name: string, face: string } | null }) => ({ tool: 'kanban_create', preview: null, state: 'done' as const, card });
  const initial = talk([sent, { id: 2, author: 'agent', author_name: 'Mona', body: 'I gave Ads the March plan.', created_at: at,
   steps: { list: [step({ id: 't_1a2b3c4d', title: 'Plan the March ads', agent: { id: 'ag-1', name: 'Ads', face: 'c-ads' } }), { tool: 'web_search', preview: 'March intake', state: 'done' as const }, step({ id: 't_5e6f7a8b', title: 'Plan the March ads', agent: null })], seconds: 3 } }]);
- const screen = await render(transcript(initial, language));
+ const screen = await render(transcript(initial));
  await expect.element(screen.getByText('I gave Ads the March plan.')).toBeVisible();
  const rows = [...document.querySelectorAll('.turns > li')].filter(row => row.querySelector('a')?.textContent === open);
  expect(rows.map(row => row.textContent)).toEqual([`${made}${open}`, `${alone}${open}`]);
@@ -414,7 +409,7 @@ for (const [language, made, alone, open] of [['en', 'Task made for Ads · Plan t
 // #1135 (spec #1124): a reply in which the main Agent gave an Agent an App with a browser sign-in shows a row for it, and
 // its Sign in starts that Agent's sign-in through /api/company-apps, as an Agent's Connected tools does: the vendor's
 // window opens at the press and the row says the App works once the sign-in connects.
-for (const [language, waits, works, signIn] of [['en', 'Notion waits for your sign-in for Analyst', 'Notion works for Analyst', 'Sign in'], ['ar', 'Notion مستني دخولك عشان Analyst', 'Notion شغّال مع Analyst', 'ادخل']] as const) test(`in ${language} an App waiting for a sign-in is signed in from the reply`, async () => {
+for (const [waits, works, signIn] of [['Notion waits for your sign-in for Analyst', 'Notion works for Analyst', 'Sign in']] as const) test(`an App waiting for a sign-in is signed in from the reply`, async () => {
  const asked: Record<string, unknown>[] = [];
  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
   if (url === '/api/company-apps') { const body = JSON.parse(String(init?.body)); asked.push(body); return Response.json(body.action === 'connect' ? { url: 'https://vendor.example/sign-in' } : { status: 'connected' }); }
@@ -424,7 +419,7 @@ for (const [language, waits, works, signIn] of [['en', 'Notion waits for your si
  vi.stubGlobal('open', vi.fn(() => opened));
  const initial = talk([sent, { id: 2, author: 'agent', author_name: 'Lead', body: 'The Analyst has Klaviyo; Notion waits for your sign-in.', created_at: at,
   steps: { list: [{ tool: 'gtmworks_give_apps', preview: null, state: 'done' as const, signIns: [{ app: 'notion', agent: { id: 'a-analyst', name: 'Analyst' } }] }], seconds: 2 } }]);
- const screen = await render(transcript(initial, language));
+ const screen = await render(transcript(initial));
  const row = document.querySelector('.turns [data-kind="sign-in"]');
  expect(row?.textContent).toBe(`${waits}${signIn}`);
  await screen.getByRole('button', { name: signIn }).click();
@@ -435,8 +430,7 @@ for (const [language, waits, works, signIn] of [['en', 'Notion waits for your si
 
 // #2737: the line reads the Agent's Apps as its profile holds them now: an App taken from it since (Undo on the made
 // Agent's card) offers no sign-in, which would give it again, and says a new connection is the person's own.
-for (const [language, taken] of [['en', 'Analyst no longer has Notion. Giving it again is a new connection, made by you, not the one the main Agent gave.'],
- ['ar', 'Analyst مبقاش معاه Notion. لو اديته تاني ده توصيل جديد باسمك، مش اللي اداهوله الوكيل الرئيسي.']] as const) test(`in ${language} an App taken from the Agent since the reply offers no sign-in there`, async () => {
+for (const [taken] of [['Analyst no longer has Notion. Giving it again is a new connection, made by you, not the one the main Agent gave.']] as const) test(`an App taken from the Agent since the reply offers no sign-in there`, async () => {
  const asked: string[] = [];
  vi.stubGlobal('fetch', async (url: string) => {
   asked.push(url);
@@ -445,11 +439,11 @@ for (const [language, taken] of [['en', 'Analyst no longer has Notion. Giving it
  });
  const initial = talk([sent, { id: 2, author: 'agent', author_name: 'Lead', body: 'The Analyst has Klaviyo; Notion waits for your sign-in.', created_at: at,
   steps: { list: [{ tool: 'gtmworks_give_apps', preview: null, state: 'done' as const, signIns: [{ app: 'notion', agent: { id: 'a-analyst', name: 'Analyst' } }] }], seconds: 2 } }]);
- await render(transcript(initial, language));
+ await render(transcript(initial));
  await expect.poll(() => document.querySelector('.turns [data-kind="sign-in"]')?.getAttribute('data-state'), { timeout: 4000 }).toBe('taken');
  const row = document.querySelector('.turns [data-kind="sign-in"]')!;
  expect(row.querySelector('span')?.textContent).toBe(taken);
- expect(row.textContent).not.toContain(language === 'en' ? 'Sign in' : 'ادخل');
+ expect(row.textContent).not.toContain('Sign in');
  expect(asked.filter(url => url.includes('action=') || url === '/api/company-apps')).toEqual([]);
 });
 
@@ -463,31 +457,31 @@ test('an App taken from the Agent while the Conversation is open offers no sign-
  });
  const initial = talk([sent, { id: 2, author: 'agent', author_name: 'Lead', body: 'Notion waits for your sign-in.', created_at: at,
   steps: { list: [{ tool: 'gtmworks_give_apps', preview: null, state: 'done' as const, signIns: [{ app: 'notion', agent: { id: 'a-analyst', name: 'Analyst' } }] }], seconds: 2 } }]);
- await render(transcript(initial, 'en'));
+ await render(transcript(initial));
  await expect.poll(() => document.querySelector('.turns [data-kind="sign-in"]')?.textContent).toContain('Sign in');
  expect(document.querySelector('.turns [data-kind="sign-in"]')?.getAttribute('data-state')).toBeNull();
  gone = true;
- await act(async () => { void appsChanged({ company: 'company-1', person: 'person-1', language: 'en' }); });
+ await act(async () => { void appsChanged({ company: 'company-1', person: 'person-1' }); });
  await expect.poll(() => document.querySelector('.turns [data-kind="sign-in"]')?.getAttribute('data-state'), { timeout: 4000 }).toBe('taken');
  expect(document.querySelector('.turns [data-kind="sign-in"]')?.textContent).not.toContain('Sign in');
  // Given again from its page (or a read that had answered from a list kept from before the give): the next read that
  // finds the App with the Agent offers its sign-in again.
  gone = false;
- await act(async () => { void appsChanged({ company: 'company-1', person: 'person-1', language: 'en' }); });
+ await act(async () => { void appsChanged({ company: 'company-1', person: 'person-1' }); });
  await expect.poll(() => document.querySelector('.turns [data-kind="sign-in"]')?.textContent, { timeout: 4000 }).toContain('Sign in');
  expect(document.querySelector('.turns [data-kind="sign-in"]')?.getAttribute('data-state')).toBeNull();
 });
 
 // #1453: Hermes's tool search is named in words in the finished steps, never by its tool's name.
-for (const [language, search, details] of [['en', 'Searching tools · schedule', 'Reading tool details'], ['ar', 'بيدوّر على أدوات · schedule', 'بيقرا تفاصيل الأدوات']] as const) test(`in ${language} a finished tool search reads in words`, async () => {
+for (const [search, details] of [['Searching tools · schedule', 'Reading tool details']] as const) test(`a finished tool search reads in words`, async () => {
  const initial = talk([sent, { id: 2, author: 'agent', author_name: 'Lead', body: 'Done.', created_at: at,
   steps: { list: [{ tool: 'tool_search', preview: 'schedule', state: 'done' as const }, { tool: 'tool_describe', preview: null, state: 'done' as const }, { tool: 'cronjob_manage', preview: 'Excel reminder', state: 'done' as const }], seconds: 2 } }]);
- await render(transcript(initial, language));
+ await render(transcript(initial));
  expect([...document.querySelectorAll('.turns .step__label')].map(label => label.textContent)).toEqual([search, details, 'cronjob_manage · Excel reminder']);
 });
 
 // #1330: a turn its person stopped is drawn as a finished turn is, with the stop note under what it did: its name, its
-// steps and the words it had written, in English and in Arabic; one stopped before it wrote says so. While the live line
+// steps and the words it had written; one stopped before it wrote says so. While the live line
 // for the Run just stopped would say the same, the stopped turn's own note is the one note, and it offers Try again.
 test('a stopped turn keeps its name, its steps, its words and the stop note, and the live line is not drawn twice', async () => {
  const steps = { list: [{ tool: 'web_search', preview: 'last week', state: 'done' as const }, { tool: 'terminal', preview: 'npm test', state: 'done' as const }], seconds: 372 };
@@ -496,13 +490,13 @@ test('a stopped turn keeps its name, its steps, its words and the stop note, and
  const turn = screen.getByRole('list', { name: 'Messages' }).getByRole('listitem').filter({ hasText: 'Here is the plan so' });
  await expect.element(turn.getByRole('button', { name: 'Used 2 tools · 6 min 12 sec' })).toBeVisible();
  await expect.element(turn.getByText('Stopped. Mona stopped mid-reply')).toBeVisible();
- const before = await render(transcript(talk([sent, { ...stopped, id: 3, body: '' }]), 'ar'));
- expect(before.container.querySelector('[data-outcome=stopped]')?.textContent).toBe('وقّفته. Mona وقف قبل ما يرد');
+ const before = await render(transcript(talk([sent, { ...stopped, id: 3, body: '' }])));
+ expect(before.container.querySelector('[data-outcome=stopped]')?.textContent).toBe('Stopped. Mona stopped before replying');
  expect(before.container.querySelectorAll('.bubble--agent')).toHaveLength(0);
  // The Run just stopped here: its turn's note is the only one, with Try again.
  const again = vi.fn();
- const live = await render(<LanguageProvider language="en"><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent, stopped], { failed: true })} writer asked={() => {}}
-  live={{ view: null, reply: 'Here is the plan so', working: false, ending: 'unfinished', stopped: 'reply', again }}/></div></LanguageProvider>);
+ const live = await render(<><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent, stopped], { failed: true })} writer asked={() => {}}
+  live={{ view: null, reply: 'Here is the plan so', working: false, ending: 'unfinished', stopped: 'reply', again }}/></div></>);
  expect(live.container.querySelectorAll('[data-outcome=stopped]')).toHaveLength(1);
  await live.getByRole('button', { name: 'Try again' }).click();
  expect(again).toHaveBeenCalledOnce();
@@ -530,10 +524,6 @@ test('a Routine put on another Agent names that Agent and opens Settings › Rou
  expect(line?.querySelector('span')?.textContent).toBe('Routine created for Thursday Hooks: Weekly hooks · Every Thursday · 9:00 AM');
  await expect.element(screen.getByRole('link', { name: 'See it in Routines' })).toHaveAttribute('href', '/c/rs-learning/settings?section=routines');
  expect(screen.container.querySelector('[data-kind=routine] button')).toBeNull();
- const ar = await render(transcript(talk([sent, put]), 'ar'));
- expect(ar.container.querySelector('[data-kind=routine] span')?.textContent).toBe('اتعمل روتين لـ Thursday Hooks: Weekly hooks · كل خميس 9:00 الصبح');
- await expect.element(ar.getByRole('link', { name: 'شوفه في الروتينات' })).toHaveAttribute('href', '/c/rs-learning/settings?section=routines');
- expect(ar.container.querySelector('[data-kind=routine] button')).toBeNull();
 });
 
 // #1408: a turn the Engine's restart cut off is drawn as a stopped turn is: its name, its steps and the Routine it made,
@@ -543,8 +533,8 @@ test('a cut-off turn keeps its steps and the Routine it made, says it was cut of
  const steps = { list: [{ tool: 'gtmworks_make_agent', preview: null, state: 'done' as const }, { tool: 'cronjob_manage', preview: 'create', state: 'done' as const, routine: { name: 'Lead Sorter', schedule: '0 14 * * 4' } }], seconds: 7 };
  const cut = { id: 2, author: 'agent' as const, author_name: 'Mona', body: '', created_at: at, cut: true as const, steps };
  const retry = vi.fn();
- const screen = await render(<LanguageProvider language="en"><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent, cut])} writer asked={() => {}}
-  live={{ view: null, reply: '', working: false, retry }}/></div></LanguageProvider>);
+ const screen = await render(<><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent, cut])} writer asked={() => {}}
+  live={{ view: null, reply: '', working: false, retry }}/></div></>);
  const turn = screen.getByRole('list', { name: 'Messages' }).getByRole('listitem').filter({ hasText: 'Cut off.' });
  await expect.element(turn.getByRole('button', { name: 'Used 2 tools · 7 sec' })).toBeVisible();
  await expect.element(turn.getByText(/^Cut off. Mona was cut off before replying/)).toBeVisible();
@@ -552,16 +542,14 @@ test('a cut-off turn keeps its steps and the Routine it made, says it was cut of
  expect(screen.container.querySelectorAll('.bubble--agent')).toHaveLength(0);
  await turn.getByRole('button', { name: 'Try again' }).click();
  expect(retry).toHaveBeenCalledOnce();
- const ar = await render(transcript(talk([sent, cut]), 'ar'));
- expect(ar.container.querySelector('[data-outcome=cut]')?.textContent).toBe('اتقطع. Mona اتقطع قبل ما يرد');
  // A cut turn with later turns after it offers no Try again.
- const middle = await render(<LanguageProvider language="en"><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent, cut, { ...sent, id: 3, body: 'Is it on?' }])} writer asked={() => {}}
-  live={{ view: null, reply: '', working: false, retry }}/></div></LanguageProvider>);
+ const middle = await render(<><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent, cut, { ...sent, id: 3, body: 'Is it on?' }])} writer asked={() => {}}
+  live={{ view: null, reply: '', working: false, retry }}/></div></>);
  expect(middle.container.querySelector('[data-outcome=cut] button')).toBeNull();
  // The Run just seen to end without finishing: the cut turn's note is the one note, with that Run's Try again.
  const again = vi.fn();
- const live = await render(<LanguageProvider language="en"><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent, cut], { failed: true })} writer asked={() => {}}
-  live={{ view: null, reply: '', working: false, ending: 'unfinished', again }}/></div></LanguageProvider>);
+ const live = await render(<><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent, cut], { failed: true })} writer asked={() => {}}
+  live={{ view: null, reply: '', working: false, ending: 'unfinished', again }}/></div></>);
  expect(live.container.querySelectorAll('[data-outcome=cut]')).toHaveLength(1);
  expect(live.container.querySelectorAll('[data-outcome=unfinished]')).toHaveLength(0);
  live.container.querySelector<HTMLButtonElement>('[data-outcome=cut] button')?.click();
@@ -571,14 +559,11 @@ test('a cut-off turn keeps its steps and the Routine it made, says it was cut of
 // #1757: a /bg task whose end the holder stopped following says its end is not known, not that it finished, in English
 // and Arabic, and offers no Try again: the task is not a Turn this Conversation can send again.
 test('a background task whose end is not known says so, and offers no Try again', async () => {
- const screen = await render(<LanguageProvider language="en"><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent], { failed: true })} writer asked={() => {}}
-  live={{ view: null, reply: '', working: false, ending: 'unfinished', unfollowed: true }}/></div></LanguageProvider>);
+ const screen = await render(<><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent], { failed: true })} writer asked={() => {}}
+  live={{ view: null, reply: '', working: false, ending: 'unfinished', unfollowed: true }}/></div></>);
  const note = screen.container.querySelector('[data-outcome=background-lost]');
  expect(note?.textContent).toBe('The end of this task is not known yet. Its reply will show here once it is stored.');
  expect(note?.querySelector('button')).toBeNull();
- const ar = await render(<LanguageProvider language="ar"><div className="chat"><ConversationTurns slug="rs-learning" company="co-1" record={talk([sent], { failed: true })} writer asked={() => {}}
-  live={{ view: null, reply: '', working: false, ending: 'unfinished', unfollowed: true }}/></div></LanguageProvider>);
- expect(ar.container.querySelector('[data-outcome=background-lost]')?.textContent).toBe('نهاية المهمة دي لسه مش معروفة. الرد هيظهر هنا لما يتخزن.');
 });
 
 // #1468 (A10): Up in the empty box of a Conversation brings back what the person sent in it, the newest first; the
@@ -654,7 +639,7 @@ test('opening "+" while arguments are still being read keeps its menu', async ()
 // rather than running Regenerate, which stops the working Turn.
 test('a typed /retry waits while the Turn runs, even before its live stream is followed', async () => {
  const stored = { ...sent, row: 4 };
- const screen = await render(<div className="gw">{view(talk([stored]), 'en', { open: true, person: '20000000-0000-0000-0000-000000000001' })}</div>);
+ const screen = await render(<div className="gw">{view(talk([stored]), { open: true, person: '20000000-0000-0000-0000-000000000001' })}</div>);
  const field = screen.getByRole('textbox', { name: 'Message' });
  await field.fill('/retry');
  await userEvent.keyboard('{Enter}');

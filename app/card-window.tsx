@@ -23,7 +23,6 @@ import { boardChoice, boardQuery, useBoardChoice, type BoardColumn, type BoardLi
 import { boardSlugOf } from '@/lib/board-slug.mjs';
 import type { ChangeAnswer } from './card-move';
 import en from '@/lib/messages/card-window.en.json';
-import ar from '@/lib/messages/card-window.ar.json';
 import './log.css';
 import './card-window.css';
 import { counted } from '@/lib/i18n.mjs';
@@ -230,10 +229,9 @@ function AssigneeMenu({company,board=boardChoice(company),card,agent,c,onAssigne
 export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=[],manual={},cardBoard,cardHref,fileHref,showCard,onBoard,archive,restore,remove,removeLabel,onClose}:{company:string,id:string,me:string,seen:BoardCardSeen|null,writer:boolean,
  board?:{id:string,title:string,column:string}[],lines?:BoardLine[],columns?:import('@/app/board-read').BoardColumn[],manual?:Record<string,string[]>,cardBoard?:string,cardHref:(id:string)=>string,fileHref:(card:string,file:string)=>string,showCard:(id:string)=>void,onBoard:(answer:BoardAnswer)=>void,
  archive?:(id:string,done:()=>void)=>void,restore?:(id:string)=>Promise<unknown>,remove?:(id:string,title:string)=>void,removeLabel?:string,onClose:()=>void}) {
- const {t,language,locale}=useI18n();
- const text:Record<string,string>=language==='ar'?ar:en;
+ const {t,locale}=useI18n();
+ const text:Record<string,string>=en;
  const c=(key:string,...values:unknown[])=>(text[key]??key).replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
- const ui=language==='ar'?'rtl':'ltr';
  const chosenBoard=useBoardChoice(company);
  const cardOn=boardSlugOf(cardBoard)??chosenBoard;
  const read=useCard(company,id,cardOn); const card=read.card;
@@ -267,10 +265,10 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
  const saved=(answer:ChangeAnswer)=>{ onBoard(answer as BoardAnswer); read.reread(); };
  const shownColumns=columns.length?columns:read.columns??[]; const shownManual=columns.length?manual:read.manual??{};
  const workflow={columns:shownColumns,manual:shownManual,archived:'archived'};
- const columnName=column?columnText(workflow,column,t,language==='ar'):'';
+ const columnName=column?columnText(workflow,column):'';
  const symbolName=(kind:CardSymbol)=>kind.kind==='waits'?t(...counted('symWaitsN',kind.count)):t(symbolKey[kind.kind]);
  const sym=(kind:CardSymbol)=>{ const look=symbols[kind.kind]; const name=symbolName(kind);
-  return <span className={`sym sym--${look.tone}`} data-sym={kind.kind} role="img" aria-label={name} title={name}>{look.icon?<ShellIcon name={look.icon==='sendBack'&&ui==='ltr'?'sendBackLtr':look.icon}/>:<span className="sym__dot"/>}</span>; };
+  return <span className={`sym sym--${look.tone}`} data-sym={kind.kind} role="img" aria-label={name} title={name}>{look.icon?<ShellIcon name={look.icon==='sendBack'?'sendBackLtr':look.icon}/>:<span className="sym__dot"/>}</span>; };
  const at=(epoch:number|null,more:Intl.DateTimeFormatOptions={hour:'numeric',minute:'2-digit'})=>epoch==null?'':new Date(epoch*1000).toLocaleString(locale,{day:'numeric',month:'short',...more});
  const day=(epoch:number|null)=>epoch==null?'':new Date(epoch*1000).toLocaleDateString(locale,{weekday:'long',day:'numeric',month:'long'});
  const time=(epoch:number|null)=>epoch==null?'':new Date(epoch*1000).toLocaleTimeString(locale,{hour:'numeric',minute:'2-digit'});
@@ -280,7 +278,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
  const chipOpen=(other:CompanyCard['waitsFor'][number])=>other.id==null||other.title==null
   ?<span className="cw-chip__open is-hidden"><ShellIcon name="lock"/><span>{c('cwHiddenCard')}</span></span>
   :<a className="cw-chip__open" href={cardHref(other.id)} onClick={event=>{ if(!opensHere(event,event.currentTarget)) return; event.preventDefault(); showCard(other.id!); }}
-    aria-label={`${other.title} · ${other.column?columnText(workflow,other.column,t,language==='ar'):''}`} title={other.column?columnText(workflow,other.column,t,language==='ar'):undefined}>
+    aria-label={`${other.title} · ${other.column?columnText(workflow,other.column):''}`} title={other.column?columnText(workflow,other.column):undefined}>
    {other.done?<ShellIcon name="check"/>:<span className="dot" aria-hidden="true"/>}<bdi className="od-truncate" dir="auto">{other.title}</bdi></a>;
  const chip=(other:CompanyCard['waitsFor'][number],index:number)=><li key={other.id??`hidden-${index}`} className="cw-chip">{chipOpen(other)}</li>;
  // The Cards this one may wait for (design-reference-card: popHTML 'waits'): the board's other Cards not done, not already
@@ -315,7 +313,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
  const tabs:[Tab,ShellIconName,string,number|null][]=[['comments','chat',c('cwComments'),card?card.comments.length:null],['activity','history',c('cwActivity'),card?card.activity.length:null],['runs','play',c('cwRuns'),card?card.runs.length:null],['log','terminal',c('cwLog'),null]];
  const order=tabs.map(([key])=>key);
  const pick=(next:Tab)=>{ setTab(next); requestAnimationFrame(()=>document.getElementById(`cw-tab-${next}`)?.focus()); };
- const tabKeys=(event:KeyboardEvent)=>{ const now=order.indexOf(tab); const step:Record<string,number>={ArrowRight:ui==='rtl'?-1:1,ArrowLeft:ui==='rtl'?1:-1};
+ const tabKeys=(event:KeyboardEvent)=>{ const now=order.indexOf(tab); const step:Record<string,number>={ArrowRight:1,ArrowLeft:-1};
   if(event.key==='Home') { event.preventDefault(); pick(order[0]); } else if(event.key==='End') { event.preventDefault(); pick(order[order.length-1]); }
   else if(step[event.key]) { event.preventDefault(); pick(order[(now+step[event.key]+order.length)%order.length]); } };
  const empty=(key:string)=><div className="panel-card"><p className="panel-empty">{c(key)}</p></div>;
@@ -331,18 +329,18 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
   const who='person' in comment.author?comment.author.person:comment.author.agent?.name??c('cwAnAgent');
   const face='person' in comment.author?<Letter name={comment.author.person} size={28}/>:comment.author.agent?<AgentFace agent={comment.author.agent.id} size={28}/>:<NoOne size={28}/>;
   return <li key={comment.id} className="lg-row lg-row--note">{face}<div className="lg-body"><p className="lg-line"><b className="lg-name"><bdi>{who}</bdi></b> <span className="lg-act">{c('cwCommented')}</span></p>
-   {comment.body.trim()&&<div className="lg-note lg-note--md" dir={ownDirection(comment.body)}><CardDescription body={comment.body} ui={ui} c={c}/></div>}{card&&<CardFileChips files={card.files.filter(file=>file.comment===comment.id)} href={file=>fileHref(card.id,file.key)} c={c}/>}<p className="lg-meta"><span className="lg-time num">{time(comment.at)}</span></p></div></li>;
+   {comment.body.trim()&&<div className="lg-note lg-note--md" dir={ownDirection(comment.body)}><CardDescription body={comment.body} c={c}/></div>}{card&&<CardFileChips files={card.files.filter(file=>file.comment===comment.id)} href={file=>fileHref(card.id,file.key)} c={c}/>}<p className="lg-meta"><span className="lg-time num">{time(comment.at)}</span></p></div></li>;
  }):empty('cwNoComments');
  const activity=(list:CompanyCard['activity'])=>list.length?byDay(list,event=>{
   const actor=event.agent?.name??event.by??null;
   const phrase=event.kind==='assigned'?event.to?c('evAssigned',event.to.agent?.name??c('cwAnAgent')):c('evUnassigned')
    :event.kind==='edited'&&event.what?c(editedKey[event.what]):c(eventKey[event.kind]??'evStatus');
   return <li key={event.id} className="lg-row lg-row--quiet" data-event={event.kind}>{event.agent?<AgentFace agent={event.agent.id} size={20}/>:event.by?<Letter name={event.by} size={20}/>:<NoOne size={20}/>}
-   <div className="lg-body"><p className="lg-line">{phrase}</p>{event.note&&<div className="lg-note lg-note--md" dir={ownDirection(event.note)}><CardDescription body={event.note} ui={ui} c={c}/></div>}<p className="lg-meta">{actor&&<><bdi>{actor}</bdi><span aria-hidden="true">·</span></>}<span className="lg-time num">{time(event.at)}</span></p></div></li>;
+   <div className="lg-body"><p className="lg-line">{phrase}</p>{event.note&&<div className="lg-note lg-note--md" dir={ownDirection(event.note)}><CardDescription body={event.note} c={c}/></div>}<p className="lg-meta">{actor&&<><bdi>{actor}</bdi><span aria-hidden="true">·</span></>}<span className="lg-time num">{time(event.at)}</span></p></div></li>;
  }):empty('cwNoActivity');
  const runs=(list:CompanyCard['runs'])=>list.length?<ol className="cw-runs">{[...list].reverse().map(run=><li key={run.id} className="cw-run">{run.by?<Letter name={run.by.person} size={28}/>:run.agent?<AgentFace agent={run.agent.id} size={28}/>:<NoOne size={28}/>}<div className="od-field">
    <span className="cw-run__t"><span className="num">#{run.n}</span> · <bdi>{run.by?.person??run.agent?.name??c('cwAnAgent')}</bdi> · <span className={`cw-run__o${run.state==='failed'?' is-fail':run.state==='running'?' is-run':''}`}>{run.state==='running'&&<span className="dot dot--working" aria-hidden="true"/>}{c(runKey[run.state])}</span></span>
-   <span className="cw-run__d num">{at(run.startedAt)}{run.endedAt!=null&&<> {ui==='rtl'?'←':'→'} {at(run.endedAt)}</>}</span>{run.summary&&<div className="cw-run__n" dir={ownDirection(run.summary)}><CardDescription body={run.summary} ui={ui} c={c}/></div>}
+   <span className="cw-run__d num">{at(run.startedAt)}{run.endedAt!=null&&<> → {at(run.endedAt)}</>}</span>{run.summary&&<div className="cw-run__n" dir={ownDirection(run.summary)}><CardDescription body={run.summary} c={c}/></div>}
    {editable&&card&&run.state==='running'&&run.endedAt==null&&<EndRun key={`end:${run.id}`} company={company} board={cardOn} card={card.id} run={run.id} c={c} onDone={talked}/>}</div></li>)}</ol>:empty('cwNoRuns');
  // A tab the Engine has not answered for yet says so; one it answered before keeps that read and says it is not fresh.
  const panel=!card?<p className="cw-said" role={read.state==='failed'?'alert':'status'}>{read.state==='failed'?c('cwReadFailed'):read.state==='missing'?'':c('cwReading')}</p>
@@ -364,22 +362,22 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
      {read.state==='missing'&&<p className="cw-said is-bad" role="alert">{c('cwMissing')}</p>}
      {card&&read.state==='failed'&&<p className="cw-said" role="status">{c('cwRefreshFailed')}</p>}
      {card?.archived&&<ArchivedCallout restore={restore&&(()=>void restore(card.id).then(read.reread))}/>}
-     {card&&card.symbol&&<CardCallout key={card.id} company={company} board={cardOn} card={card} writer={writer} person={writer?me:''} ui={ui} c={c} sym={sym(card.symbol)} at={epoch=>at(epoch,{weekday:'short',hour:'numeric',minute:'2-digit'})} onDone={talked}/>}
-     {card&&<ReviewCallout key={`review-${card.id}`} company={company} board={cardOn} card={card} writer={writer} person={writer?me:''} ui={ui} c={c} sym={kind=>sym({kind})} label={t('symReview')} onDone={talked}/>}
-     {editable&&card&&<StatusActions key={`actions:${card.id}`} company={company} board={cardOn} card={card} c={c} columnName={value=>columnText(workflow,value,t,language==='ar')} onDone={talked} onArchive={archive?()=>archive(card.id,read.reread):undefined}/>}
+     {card&&card.symbol&&<CardCallout key={card.id} company={company} board={cardOn} card={card} writer={writer} person={writer?me:''} c={c} sym={sym(card.symbol)} at={epoch=>at(epoch,{weekday:'short',hour:'numeric',minute:'2-digit'})} onDone={talked}/>}
+     {card&&<ReviewCallout key={`review-${card.id}`} company={company} board={cardOn} card={card} writer={writer} person={writer?me:''} c={c} sym={kind=>sym({kind})} label={t('symReview')} onDone={talked}/>}
+     {editable&&card&&<StatusActions key={`actions:${card.id}`} company={company} board={cardOn} card={card} c={c} columnName={value=>columnText(workflow,value)} onDone={talked} onArchive={archive?()=>archive(card.id,read.reread):undefined}/>}
      {editable&&card&&<TaskWarnings key={`warnings:${card.id}`} company={company} board={cardOn} card={card} c={c} onDone={talked}/>}
      {editable&&card&&<TaskNotifications key={`notify:${card.id}`} company={company} board={cardOn} card={card.id} c={c}/>}
-     {editable&&card&&<DescriptionEdit key={`description:${card.id}`} company={company} board={cardOn} card={card.id} body={card.description} person={me} readAt={read.at} ui={ui} c={c} onSaved={saved}/>}
-     {!editable&&card&&card.description.trim()&&<section className="cw-sec cw-desc-sec" aria-labelledby="cw-h-desc"><h3 className="sr-only" id="cw-h-desc">{c('cwDescription')}</h3><CardDescription body={card.description} ui={ui} c={c}/></section>}
+     {editable&&card&&<DescriptionEdit key={`description:${card.id}`} company={company} board={cardOn} card={card.id} body={card.description} person={me} readAt={read.at} c={c} onSaved={saved}/>}
+     {!editable&&card&&card.description.trim()&&<section className="cw-sec cw-desc-sec" aria-labelledby="cw-h-desc"><h3 className="sr-only" id="cw-h-desc">{c('cwDescription')}</h3><CardDescription body={card.description} c={c}/></section>}
      {card&&card.column==='done'&&(card.result||card.summary||card.files.some(file=>file.from==='summary')||card.review?.state==='passed')&&<section className="cw-sec" aria-labelledby="cw-h-res"><h3 className="sr-only" id="cw-h-res">{c('cwResult')}</h3><div className="cw-result">
-      {card.result?<div className="cw-sum" dir={ownDirection(card.result)}><CardDescription body={card.result} ui={ui} c={c}/></div>
-       :card.summary&&<div className="cw-sum" dir={ownDirection(card.summary)}><CardDescription body={card.summary} ui={ui} c={c}/></div>}
+      {card.result?<div className="cw-sum" dir={ownDirection(card.result)}><CardDescription body={card.result} c={c}/></div>
+       :card.summary&&<div className="cw-sum" dir={ownDirection(card.summary)}><CardDescription body={card.summary} c={c}/></div>}
       <CardFileChips files={card.files.filter(file=>file.from==='summary')} href={file=>fileHref(card.id,file.key)} c={c}/><PassedLine card={card} c={c} sym={sym({kind:'passed'})}/></div></section>}
      {card&&card.childResults.length>0&&<section className="cw-sec cw-child-results" aria-labelledby="cw-h-children">
       <h3 className="cw-h" id="cw-h-children">{c('cwChildResults')}</h3>
       <ul className="cw-child-list">{card.childResults.map(child=><li key={child.id} className="cw-child">
-       <div className="cw-child__head"><bdi className="od-truncate" dir="auto">{child.title||child.id}</bdi><span className="cw-child__status">{columnText(workflow,child.status,t,language==='ar')}</span></div>
-       {child.result?<div className="cw-run__n" dir={ownDirection(child.result)}><CardDescription body={child.result} ui={ui} c={c}/></div>:<p className="cw-said">{c('cwChildNoResult')}</p>}
+       <div className="cw-child__head"><bdi className="od-truncate" dir="auto">{child.title||child.id}</bdi><span className="cw-child__status">{columnText(workflow,child.status)}</span></div>
+       {child.result?<div className="cw-run__n" dir={ownDirection(child.result)}><CardDescription body={child.result} c={c}/></div>:<p className="cw-said">{c('cwChildNoResult')}</p>}
       </li>)}</ul></section>}
     </div>
     {read.state!=='missing'&&side}

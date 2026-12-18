@@ -23,7 +23,6 @@
 .search-suggestions .search-icon, .search-suggestions .search-all .search-icon { flex: none; display: inline-grid; place-items: center; color: var(--pb-list-fg-subtle); }
 .search-suggestions .search-card-name mark { background: var(--pb-selected-bg); color: inherit; border-radius: 2px; }
 .search-suggestions .search-where { flex-basis: 100%; margin: 0; padding: 0 16px 6px 44px; color: var(--pb-list-fg-subtle); font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); }
-[dir="rtl"] .search-suggestions .search-where { padding: 0 44px 6px 16px; }
 .search-suggestions .search-all { display: flex; align-items: center; gap: 12px; margin-block-start: 8px; padding: 6px 16px; border-block-start: 1px solid var(--pb-divider); color: var(--pb-list-fg); font-size: var(--pb-fs-14); text-decoration: none; }
 .search-suggestions .search-all:hover { background: var(--pb-hover); }
 .search-page { max-width: 900px; }

@@ -48,7 +48,7 @@ function Phrasing({parts,rtl}:{parts:Inline[],rtl?:boolean}):ReactNode {
 
 // A Member who may write ticks a to-do in place (#837; design-reference-card: deReadHTML's is-w, the tick box a button):
 // `onTick` is given the item's place among the to-do items, its words and the state asked for.
-export function CardDescription({body,ui,c,onTick}:{body:string,ui:'rtl'|'ltr',c:(key:string)=>string,onTick?:(index:number,text:string,done:boolean)=>void}) {
+export function CardDescription({body,c,onTick}:{body:string,c:(key:string)=>string,onTick?:(index:number,text:string,done:boolean)=>void}) {
  const id=useId();
  const blocks=parseDescription(body); const runs=todoRuns(blocks);
  const todoIndex=new Map(blocks.flatMap((block,at)=>block.t==='todo'?[at]:[]).map((at,index)=>[at,index]));
@@ -63,9 +63,9 @@ export function CardDescription({body,ui,c,onTick}:{body:string,ui:'rtl'|'ltr',c
    {blocks.map((block:Block,index:number)=>{
     const run=runs.get(index);
     const own='x' in block?lineDirection(block.x):block.t==='img'?lineDirection(block.alt):block.t==='table'?lineDirection(block.rows.map(row=>row.join(' ')).join(' ')):'';
-    const dir=block.t==='code'?'ltr':own||(block.t==='hr'?ui:'auto');
-    const count=run&&<div className={`de-prog${run.done===run.total?' is-all':''}`} dir={lineDirection('x' in block?block.x:'')||ui}>
-     <span className="de-prog__t num" dir={ui}><bdi dir="ltr">{run.done}/{run.total}</bdi><span className="sr-only"> {c('deTodosDone')}</span></span>
+    const dir=block.t==='code'?'ltr':own||(block.t==='hr'?'ltr':'auto');
+    const count=run&&<div className={`de-prog${run.done===run.total?' is-all':''}`} dir={lineDirection('x' in block?block.x:'')||'ltr'}>
+     <span className="de-prog__t num" dir="ltr"><bdi dir="ltr">{run.done}/{run.total}</bdi><span className="sr-only"> {c('deTodosDone')}</span></span>
      <span className="bar de-prog__bar" aria-hidden="true"><span className="bar__fill" style={{transform:`scaleX(${run.total?run.done/run.total:0})`}}/></span></div>;
     const attrs={className:'de-b','data-t':block.t,'data-l':block.l,dir};
     let line:ReactNode;

@@ -1,4 +1,4 @@
-import { api, el, failedWith, rtl, say, t } from './shared.js';
+import { api, el, failedWith, say, t } from './shared.js';
 import { boardId } from './board.js';
 import { held } from './state.js';
 import { visibilityWord } from './activity-words.js';
@@ -140,7 +140,7 @@ async function toggleSwitcherStar(board) {
 function positionSwitcher() {
   const at = switcherButton.getBoundingClientRect();
   switcher.style.insetBlockStart = switcher.style.insetBlockEnd = '';
-  switcher.style.left = `${Math.max(8, Math.min(window.innerWidth - switcher.offsetWidth - 8, rtl ? at.right - switcher.offsetWidth : at.left))}px`;
+  switcher.style.left = `${Math.max(8, Math.min(window.innerWidth - switcher.offsetWidth - 8, at.left))}px`;
   const room = window.innerHeight - at.bottom - 12;
   switcher.style.maxHeight = `${Math.max(120, room)}px`;
   switcher.style.insetBlockStart = `${at.bottom + 4}px`;

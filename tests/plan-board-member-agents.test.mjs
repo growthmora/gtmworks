@@ -17,7 +17,7 @@ let port;
 const company='10000000-0000-0000-0000-000000000001', agent='30000000-0000-4000-8000-000000000001';
 const board='70000000-0000-4000-8000-000000000001', card='71000000-0000-4000-8000-000000000001';
 const asAgent=(over={})=>Object.fromEntries(Object.entries({'x-gtmworks-gate':key,'x-gtmworks-person':agent,'x-gtmworks-company':company,'x-gtmworks-role':agentRole,
- 'x-gtmworks-agent':agent,'x-gtmworks-session':'s1','x-gtmworks-language':'en','x-gtmworks-theme':'device','x-forwarded-prefix':'/c/rs-learning/plan/addon',...over})
+ 'x-gtmworks-agent':agent,'x-gtmworks-session':'s1','x-forwarded-prefix':'/c/rs-learning/plan/addon',...over})
  .filter(([,value])=>value!==undefined));
 
 const asked=[];

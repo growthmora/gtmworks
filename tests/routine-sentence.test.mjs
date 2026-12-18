@@ -61,10 +61,9 @@ test('the task the Engine is given is the sentence without its "when"', () => {
  assert.equal(Array.from(readRoutineSentence(`${'word '.repeat(30)}every day at 9am`)?.name??'').length,48,'a long name is cut at 48');
 });
 
-test('a monthly Routine reads back in words in both languages', () => {
- const en=i18n('en').t, ar=i18n('ar').t;
+test('a monthly Routine reads back in words', () => {
+ const en=i18n('en').t;
  assert.equal(scheduleLabel(en,{expr:'30 10 1 * *',display:null}),'1st of every month · 10:30 AM');
- assert.equal(scheduleLabel(ar,{expr:'30 10 1 * *',display:null}),'أول كل شهر 10:30 الصبح');
 });
 
 // Review of #517: a sentence is never given a time or a day it did not say.

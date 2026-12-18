@@ -1,6 +1,6 @@
 /* The boards home (#2360): Trello's 288 px left navigation, its sections 914 px wide with 220 × 108 board tiles, the
    template gallery and Create new board's popover. Values are tokens.css's, written by scripts/plan-board-tokens.mjs from
-   DESIGN.md's `pb-` set (#808); logical properties keep the page mirrored in Arabic. The workspace Table and Calendar
+   DESIGN.md's `pb-` set (#808); logical properties throughout. The workspace Table and Calendar
    (company-views.css) share its buttons and head. */
 html body:has(#hm-main) { padding: 0; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; background: var(--pb-page-bg); color: var(--pb-page-text); }
 /* The status line and the shortcut hint keep their words for a screen reader, but take no room of the page. */
@@ -34,7 +34,6 @@ body:has(#hm-main) > .shortcuts { inset-block-start: calc(var(--pb-topbar-h) + v
 .hm-sec-h h3 { color: var(--pb-page-text); font-size: var(--pb-fs-16); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-653); margin: 0; }
 .hm-sec-h > svg { width: 24px; height: 24px; color: var(--pb-page-icon-subtle); }
 .hm-caps { font-size: var(--pb-fs-16); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-653); color: var(--pb-page-text-subtle); text-transform: uppercase; margin: 56px 0 20px; }
-[dir="rtl"] .hm-caps { text-transform: none; }
 .hm-wsrow { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
 .hm-wsrow .ws-logo { width: 32px; height: 32px; }
 .hm-wsrow h3 { font-size: var(--pb-fs-16); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-653); flex: 1; min-width: 120px; margin: 0; }

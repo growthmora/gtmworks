@@ -3,12 +3,10 @@ import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import type { ComponentProps, ReactNode } from 'react';
 import { LooksProvider } from '@/lib/agent-looks-client';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { ToastHost } from '@/app/toast';
 import { MadeCard } from '@/app/agent-card';
 import { AgentSeersProvider } from '@/app/agent-seers-client';
 import { seenBy, type AgentSeers } from '@/lib/agent-seers.mjs';
-import type { Language } from '@/lib/i18n.mjs';
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -38,9 +36,9 @@ function held(start: AgentSeers) {
  });
  return { turn: (person: string, on: boolean) => { const members = now.members!.map(member => member.person === person ? { ...member, on } : member); now = { ...seenBy(members), members }; } };
 }
-function Page({ language = 'en', reader = 'p-owner', children }: { language?: Language, reader?: string, children: ReactNode }) {
- return <div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><LanguageProvider language={language}><ToastHost/>
-  <LooksProvider looks={{ agents: {}, removed: {} }} change={null}><AgentSeersProvider place={{ company: 'co-1', reader, read, save }}>{children}</AgentSeersProvider></LooksProvider></LanguageProvider></div>;
+function Page({ reader = 'p-owner', children }: { reader?: string, children: ReactNode }) {
+ return <div className="gw"><><ToastHost/>
+  <LooksProvider looks={{ agents: {}, removed: {} }} change={null}><AgentSeersProvider place={{ company: 'co-1', reader, read, save }}>{children}</AgentSeersProvider></LooksProvider></></div>;
 }
 const card = () => page.getByRole('group', { name: 'Agent made: Reels Ideas' });
 const row = () => document.querySelector('.ac-seen');
@@ -102,7 +100,7 @@ test('a Company with no Member but its Administrators has nobody to choose', asy
 });
 
 test('a card drawn under no provider reads nothing and has no row', async () => {
- await render(<div className="gw"><LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }} change={null}><MadeCard slug="agents-test" agent={made}/></LooksProvider></LanguageProvider></div>);
+ await render(<div className="gw"><><LooksProvider looks={{ agents: {}, removed: {} }} change={null}><MadeCard slug="agents-test" agent={made}/></LooksProvider></></div>);
  await expect.element(card().getByText('Job')).toBeVisible();
  expect(read).not.toHaveBeenCalled();
  expect(row()).toBeNull();
@@ -114,19 +112,6 @@ test('a read that fails draws no row rather than a guess', async () => {
  await expect.poll(() => read.mock.calls.length).toBe(1);
  await expect.element(card().getByText('Job')).toBeVisible();
  expect(row()).toBeNull();
-});
-
-test('in Arabic the row, its count and Choose are worded as the reference words them', async () => {
- held(team());
- await render(<Page language="ar"><MadeCard slug="agents-test" agent={made}/></Page>);
- const arCard = page.getByRole('group', { name: 'وكيل اتعمل: Reels Ideas' });
- await expect.element(arCard.getByText('مين يشوفه')).toBeVisible();
- await expect.element(arCard.getByText('الأدمنز بس')).toBeVisible();
- await arCard.getByRole('button', { name: 'اختار مين يشوف Reels Ideas' }).click();
- await arCard.getByRole('switch', { name: 'Mona · Reels Ideas' }).click();
- await expect.element(arCard.getByText('الأدمنز وعضو واحد')).toBeVisible();
- await arCard.getByRole('switch', { name: 'Ali · Reels Ideas' }).click();
- await expect.element(arCard.getByText('الأدمنز وعضوين')).toBeVisible();
 });
 
 test("the card reads again when Choose is opened, after each switch settles, and when Shell's place comes back from a refresh", async () => {
@@ -167,13 +152,4 @@ test("a Manager's own row in Choose reads as words, with no switch the database 
  db.turn('p-sara', true);
  await screen.rerender(<Page reader="p-sara"><MadeCard slug="agents-test" agent={made}/></Page>);
  await expect.element(card().getByText('Shown to you')).toBeVisible();
-});
-
-test("in Arabic a Manager's own row reads as words", async () => {
- held(team());
- await render(<Page language="ar" reader="p-sara"><MadeCard slug="agents-test" agent={made}/></Page>);
- const arCard = page.getByRole('group', { name: 'وكيل اتعمل: Reels Ideas' });
- await arCard.getByRole('button', { name: 'اختار مين يشوف Reels Ideas' }).click();
- await expect.element(arCard.getByText('مخفي عنك')).toBeVisible();
- expect(arCard.getByRole('switch', { name: 'Sara · Reels Ideas' }).elements()).toEqual([]);
 });

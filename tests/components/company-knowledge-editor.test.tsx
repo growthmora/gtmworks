@@ -2,7 +2,6 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import KnowledgeEditor from '@/app/company-knowledge-client';
-import { LanguageProvider } from '@/lib/i18n-client';
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -22,11 +21,11 @@ const company = '10000000-0000-0000-0000-000000000001';
 const changed = 'Someone changed this page while you were editing. Your words are still here, and the page as it is now is below: check it, then save again.';
 const together = 'All the pages together are too long for the agents to read. Shorten this page or another one, then save again.';
 // `asked`: the drawing of the page the read answers (a save's refresh draws the page again with a newer one).
-const editor = (body: string, readAt: number, fresh = true, asked = 1, at = company) => <LanguageProvider language="en">
+const editor = (body: string, readAt: number, fresh = true, asked = 1, at = company) => <>
  <div className="gw"><div className="sov">
   <KnowledgeEditor company={at} part="decisions" person="p1" title="Decisions" body={body} fresh={fresh} readAt={readAt} asked={asked}><p className="know-body">{body||'Nothing yet'}</p></KnowledgeEditor>
  </div></div>
-</LanguageProvider>;
+</>;
 
 test('a save refused as changed keeps the words, says so, shows the page read again, and the next save is made over it', async () => {
  const screen = await render(editor('', 1));

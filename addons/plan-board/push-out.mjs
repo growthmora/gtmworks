@@ -2,8 +2,8 @@ import { wordsOf } from './pages.mjs';
 import { noteSaid } from './public/page/note-words.js';
 import { pushRequest, pushSend } from './push.mjs';
 
-// Each notification sent on to the browsers its person allowed to show it (#1377): written in the language they allowed
-// it in, encrypted to each browser and sent to its push service (push.mjs). A Company the Plan board is off for is sent
+// Each notification sent on to the browsers its person allowed to show it (#1377): written in English (ADR 0070),
+// encrypted to each browser and sent to its push service (push.mjs). A Company the Plan board is off for is sent
 // nothing (#1798). A browser its push service says is gone
 // (404, 410) shows nothing more; any other failure is written to the log, and the bell still has the notification. A push
 // service is connected to only at an address on the public internet, and its redirects are not followed (pushSend). A
@@ -38,13 +38,13 @@ export function pushOut({store,install,send=pushSend}) {
  async function deliver(note) {
   if(!(await store.companyOn(note.company))) return;
   for(const browser of await store.browsersOf(note.company,note.person,note.board.id)) {
-   const t=wordsOf(browser.language);
+   const t=wordsOf();
    const {text,path}=noteSaid(note,t);
    // The board's name as its title, what happened as its text, and where a click opens, under the Plan board; with whom
    // it is for, the neutral line the service worker shows anyone else signed in to the browser, and the subscription it
    // was sent to, when it was given to the person and its mark, by which the worker has the Add-on forget it when another
    // person is signed in there (#1799).
-   const message=fittedMessage({title:note.board.name,body:[...text].slice(0,500).join(''),path,tag:note.card?`card-${note.card.id}`:`board-${note.board.id}`,id:note.id,lang:browser.language,
+   const message=fittedMessage({title:note.board.name,body:[...text].slice(0,500).join(''),path,tag:note.card?`card-${note.card.id}`:`board-${note.board.id}`,id:note.id,lang:'en',
     for:note.person,neutral:t('pushNeutral'),endpoint:browser.endpoint,made:browser.made,mark:install.mark(note.company,note.person,browser.endpoint,browser.made)});
    try {
     const answer=await send(browser.endpoint,{...pushRequest(browser.endpoint,browser,message,install),signal:AbortSignal.timeout(10000)});

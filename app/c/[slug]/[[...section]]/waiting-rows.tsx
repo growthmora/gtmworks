@@ -26,8 +26,7 @@ export function WaitingRows({items,cards,columnName,people,cardHref}:{items:Wait
 }
 
 function useRowView({slug}:WaitingPeople) {
- const {language}=useI18n();
- const when=(item:WaitingItem)=><span className="mcard__time num">{date(item.created_at,language,{month:'short'})}</span>;
+  const when=(item:WaitingItem)=><span className="mcard__time num">{date(item.created_at,{month:'short'})}</span>;
  const decidedHere:Record<string,(item:WaitingItem)=>ReactNode>={
   agent_key:item=><AgentKeyWaitCard key={`${item.kind}:${item.id}`} item={item} slug={slug}/>,
  };

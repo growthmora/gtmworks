@@ -8,7 +8,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 const terms={en:[/never presses/i,/payment on the screen stops/i],ar:[/مبيدوسش عليه لوحده/,/أي «انشر» أو دفع على الشاشة/]};
 const said=(language,text)=>terms[language].some(term=>term.test(text));
 
-test('the terms find the reference\'s own line in both languages',()=>{
+test('the terms find the reference\'s own line',()=>{
  const reference=readFileSync('design-reference/app.js','utf8');
  const note=reference.split('\n').find(line=>line.includes('class="vw-note"'));
  assert.ok(note,'the reference draws the note');

@@ -94,7 +94,7 @@ test('the Owner finds a ready-made role and adds it: Lead gets the role\'s messa
  await expect(gallery(page).locator('.tpl .tool-tile')).toHaveCount(3);
  await expect(search).toHaveAttribute('placeholder','Search by role or tool, e.g. Meta Ads');
 
- // Search reads roles, lines and apps in either language; a category narrows the list.
+ // Search reads roles, lines and apps, and a role's Arabic name as a person may type it (ADR 0070); a category narrows the list.
  await search.fill('wordpress');
  await expect(gallery(page).locator('.tpl-empty b')).toHaveText('No ready-made agent matches “wordpress”');
  await search.fill('meta ads');
@@ -199,29 +199,6 @@ test('a card\'s App tiles say which App the Company connected, and open Connect 
   await expect(sheet.locator('#apps-back')).toBeFocused();
   await expect(sheet).toContainText('Google Analytics');
  } finally { held.config=before; fake.settings.appTokens.delete(`${profile}:meta-ads`); }
-});
-
-test('in Arabic the link and the gallery speak Arabic, and the pick names the role in English too',async({page})=>{
- test.setTimeout(120000);
- await laneRunAsync(`update public.people set language='ar' where id='${omar}'`);
- try {
-  await open(page,'omar@example.com','/c/rs-learning/chat?new=agent');
-  await page.locator('.new-hint').getByRole('link',{name:'أو اختار من الجاهزين'}).click();
-  const arabic=page.getByRole('dialog',{name:'وكلاء جاهزين لـ RS Learning'});
-  await expect(arabic.locator('.tpl__role').first()).toHaveText('مدير إعلانات Meta');
-  // #2983: the writer's card in Arabic says it leaves each article a draft for the person to publish, and shows no tool.
-  const writer=arabic.locator('.tpl').filter({has:page.getByRole('heading',{name:'كاتب محتوى SEO'})});
-  await expect(writer.locator('.tpl__line')).toHaveText('بيكتب مقالات طويلة على كلمات ليها بحث، ويسيب كل مقال مسودة عشان انت تنشره.');
-  await expect(writer.locator('.tpl__hand')).toHaveText('بيسيب كل مقال مسودة، وانت اللي تنشره.');
-  await expect(writer.locator('.tool-tile')).toHaveCount(0);
-  await expect(arabic.locator('.tpl').filter({hasText:'WordPress'})).toHaveCount(0);
-  await expect(arabic.locator('.tpl .tool-tile')).toHaveCount(3);
-  await arabic.getByRole('button',{name:'ضيف مدير إعلانات Meta'}).click();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
-  const arabicAsk='اعملي وكيل «مدير إعلانات Meta» زي اللي في الجاهزين (Meta ads manager)';
-  await expect(page.locator('.msg[data-author=person]')).toContainText(arabicAsk);
-  await expect.poll(()=>sentIn(conversationOf(page)),{timeout:30000}).toEqual([pickOf(arabicAsk,'meta','واعمله بالتعليمات دي كأول تعليمات ليه، زي ما هي:')]);
- } finally { await laneRunAsync(`update public.people set language='en' where id='${omar}'`); }
 });
 
 test('a Company worked alone hears the alone wording: no team, and the coder hands its merge to the Owner',async({page})=>{

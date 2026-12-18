@@ -219,12 +219,12 @@ test('only an Administrator reads or changes the tools\' keys, checked on the se
  } finally { await fake.close(); }
 });
 
-test('a tool\'s key change reads in the Activity log by the key\'s name, in both languages, and never a value', () => {
+test('a tool\'s key change reads in the Activity log by the key\'s name, and never a value', () => {
  for(const [action,word] of [['tool_key_entered','logActToolKeyEntered'],['tool_key_replaced','logActToolKeyReplaced'],['tool_key_removed','logActToolKeyRemoved']]) {
   const entry=describeEntry({subject:'company',action,details:{keys:['FAL_KEY','not a name']}});
   assert.deepEqual(entry.act,[word]);
   assert.equal(entry.obj,'FAL_KEY');
-  for(const language of ['en','ar']) assert.ok(i18n(language).t(word)!==word,`${word} in ${language}`);
+  assert.ok(i18n().t(word)!==word,word);
  }
  const migration=readFileSync('supabase/migrations/20270521000000_tool_keys.sql','utf8');
  assert.match(migration,/'tool_key_'\|\|change,array\[key_name\]/,'the row names the key and holds no value');

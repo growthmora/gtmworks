@@ -29,10 +29,10 @@ const keeps=()=>{ try { localStorage.setItem('gtmworks.keeps','1'); localStorage
 const seenList=(person:string)=>{ try { const list=JSON.parse(read(seenKey(person))||'null'); return Array.isArray(list)?list as number[]:null; } catch { return null; } };
 
 function Lines({entries,limit=shownLines}:{entries:Entry[],limit?:number}) {
- const {t,language}=useI18n();
+ const {t}=useI18n();
  const rest=entries.length-limit;
  return <ul className="upd-lines">
-  {entries.slice(0,limit).map(item=><li key={item.issue}><b>{item[language].title}</b> {item[language].body}</li>)}
+  {entries.slice(0,limit).map(item=><li key={item.issue}><b>{item.en.title}</b> {item.en.body}</li>)}
   {!entries.length&&<li>{t('updateReadyFixes')}</li>}
   {rest>0&&<li className="upd-more">{t(...counted('updateReadyMore',rest))}</li>}
  </ul>;
@@ -55,7 +55,7 @@ type Opened={fresh:Entry[],older:Entry[],ended:boolean,at:string|null};
 // toast that leaves after 8 seconds, and pressing it opens the window. Anyone but the install owner sees none of it; a
 // failed check shows nothing.
 export default function UpdateReady({person,installOwner}:{person:string,installOwner:boolean}) {
- const {t,locale,language}=useI18n();
+ const {t,locale}=useI18n();
  const [update,setUpdate]=useState<Update|null>(null);
  const [shipped,setShipped]=useState<Entry[]>([]);
  const [fresh,setFresh]=useState<Entry[]>([]);
@@ -143,7 +143,7 @@ export default function UpdateReady({person,installOwner}:{person:string,install
       <h3 id="upd-new" className="upd-sec__title">{t('whatsNew')}</h3>
       <Lines entries={opened.fresh} limit={opened.fresh.length}/>
       {opened.older.length>0&&<details className="upd-older"><summary>{t(...counted('aboutWhatsNewOlder',opened.older.length))}</summary>
-       <ul className="upd-lines">{opened.older.map(item=><li key={item.issue}><b>{item[language].title}</b> {item[language].body}</li>)}</ul></details>}
+       <ul className="upd-lines">{opened.older.map(item=><li key={item.issue}><b>{item.en.title}</b> {item.en.body}</li>)}</ul></details>}
      </section>}
      {/* The update that runs, or how the last one ended (#3098). */}
      {progress&&<UpdateProgress update={state} lost={lost} ended={shownEnded}/>}

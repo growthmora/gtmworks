@@ -7,8 +7,8 @@ import { load } from 'js-yaml';
 import { designParts, designSections, ownerOf, readDesign, readPart } from '../lib/design-parts.mjs';
 
 // The design system's values, held as values (Omar, 2026-11-25, #805, #808): DESIGN.md's front matter is the one source
-// of them, the custom properties in app/tokens.css carry exactly those values in light and dark, the Paperclip tokens
-// the front matter names carry its values too, and no stylesheet under app/ writes a colour, a shadow, a radius or a
+// of them, the custom properties in app/tokens.css carry exactly those values in the one dark theme (ADR 0070), the
+// Paperclip tokens the front matter names carry its values too, and no stylesheet under app/ writes a colour, a shadow, a radius or a
 // font with a raw value instead of a token. The raw values that match no token are listed at the end of this file
 // (rawValueExceptions); that list only shrinks.
 
@@ -65,72 +65,50 @@ export const tokenBlocks = text => {
   return blocks;
 };
 
-/** The two halves of a light-dark() value, or the value twice. @param {string} value */
-const lightDark = value => {
-  const match = value.match(/^light-dark\((.*)\)$/);
-  if (!match) return [value, value];
-  let depth = 0;
-  for (let index = 0; index < match[1].length; index++) {
-    const char = match[1][index];
-    if (char === '(') depth++;
-    else if (char === ')') depth--;
-    else if (char === ',' && depth === 0) return [space(match[1].slice(0, index)), space(match[1].slice(index + 1))];
-  }
-  throw new Error(`light-dark() with one value: ${value}`);
-};
-
-// app/tokens.css: the theme-free scales on :root, the reference's light values on .gw, its dark values under a dark
-// theme and again under a device theme in a dark device. An Agent face's four light factors are numbers DESIGN.md's
-// Colors section names.
+// app/tokens.css: the scales on :root, the reference's dark values on .gw, and nothing else (ADR 0070: one theme, so no
+// block for another theme and no light-dark()). An Agent face's four factors are numbers DESIGN.md's Colors section names.
 const heldElsewhere = new Set(['gw-glow-k', 'gw-rim-k', 'gw-sh-l', 'gw-sh-d']);
-const darkSelector = ':root[data-theme="dark"] .gw';
-const deviceSelector = ':root[data-theme="device"] .gw';
 
 /**
- * The tokens app/tokens.css sets, as name → { light, dark }, dark only where a dark block sets it.
+ * The tokens app/tokens.css sets, as name → value.
  * @param {string} text
  */
 export const cssTokens = text => {
   const blocks = tokenBlocks(text);
+  const other = blocks.find(block => block.selector !== ':root' && block.selector !== '.gw');
+  if (other) throw new Error(`app/tokens.css sets tokens on ${other.selector}: there is one theme (ADR 0070)`);
   const one = (/** @type {string} */ selector) => {
     const found = blocks.filter(block => block.selector === selector);
     if (found.length !== 1) throw new Error(`app/tokens.css has ${found.length} blocks for ${selector}`);
     return found[0].properties;
   };
-  const dark = one(darkSelector), device = one(deviceSelector);
-  for (const [name, value] of dark) if (device.get(name) !== value) throw new Error(`app/tokens.css: --${name} is ${value} under a dark theme and ${device.get(name) ?? 'not set'} under a dark device`);
-  for (const name of device.keys()) if (!dark.has(name)) throw new Error(`app/tokens.css: --${name} is set under a dark device and not under a dark theme`);
-  /** @type {Map<string, { light: string, dark?: string }>} */
+  /** @type {Map<string, string>} */
   const tokens = new Map();
   for (const selector of [':root', '.gw']) for (const [name, value] of one(selector)) {
     if (tokens.has(name)) throw new Error(`app/tokens.css sets --${name} twice`);
-    tokens.set(name, { light: value });
-  }
-  for (const [name, value] of dark) {
-    const token = tokens.get(name);
-    if (!token) throw new Error(`app/tokens.css sets --${name} for dark only`);
-    token.dark = value;
+    if (/light-dark\(/.test(value)) throw new Error(`app/tokens.css: --${name} is ${value}: there is one theme (ADR 0070)`);
+    tokens.set(name, value);
   }
   for (const name of heldElsewhere) tokens.delete(name);
   return tokens;
 };
 
-// Where each front-matter section names a gw- token: a colour or a shadow is its value, a dark one the same name with
-// -dark; a typography entry names one property; a radius, a spacing step or a motion duration or curve is its value.
+// Where each front-matter section names a gw- token: a colour or a shadow is its value; a typography entry names one
+// property; a radius, a spacing step or a motion duration or curve is its value. No name ends in -dark: there is one theme.
 const sections = /** @type {const} */ (['colors', 'shadows', 'rounded', 'spacing', 'typography', 'motion']);
 const typographyProperty = (/** @type {string} */ name) => name === 'gw-font' || name === 'gw-font-mono' ? 'fontFamily' : name.startsWith('gw-fs-') ? 'fontSize' : name.startsWith('gw-fw-') ? 'fontWeight' : null;
 
 /**
- * The gw- tokens the front matter names, as name → { light, dark }.
+ * The gw- tokens the front matter names, as name → { value, section }.
  * @param {Record<string, Record<string, any>>} design
  */
 export const designTokens = design => {
-  /** @type {Map<string, { light?: string, dark?: string, section: string }>} */
+  /** @type {Map<string, { value: string, section: string }>} */
   const tokens = new Map();
   for (const section of sections) for (const [key, entry] of Object.entries(design[section] ?? {})) {
     if (!key.startsWith('gw-')) continue;
-    const dark = key.endsWith('-dark');
-    const name = dark ? key.slice(0, -'-dark'.length) : key;
+    if (key.endsWith('-dark')) throw new Error(`DESIGN.md ${section}.${key}: there is one theme, so no -dark value (ADR 0070)`);
+    const name = key;
     let value = entry;
     if (section === 'typography') {
       const property = typographyProperty(name);
@@ -138,10 +116,9 @@ export const designTokens = design => {
       value = entry?.[property];
     }
     if (typeof value !== 'string' && typeof value !== 'number') throw new Error(`DESIGN.md ${section}.${key} has no value`);
-    const token = tokens.get(name) ?? { section };
-    if (token.section !== section) throw new Error(`DESIGN.md names ${name} in ${token.section} and ${section}`);
-    token[dark ? 'dark' : 'light'] = space(String(value).replace(/\{colors\.([\w-]+)\}/g, 'var(--$1)'));
-    tokens.set(name, token);
+    const named = tokens.get(name);
+    if (named && named.section !== section) throw new Error(`DESIGN.md names ${name} in ${named.section} and ${section}`);
+    tokens.set(name, { section, value: space(String(value).replace(/\{colors\.([\w-]+)\}/g, 'var(--$1)')) });
   }
   return tokens;
 };
@@ -153,11 +130,10 @@ export const designTokens = design => {
 export const tokenDifferences = (design, css) => {
   /** @type {string[]} */
   const problems = [];
-  for (const [name, token] of css) {
+  for (const [name, value] of css) {
     const named = design.get(name);
-    if (!named?.light) { problems.push(`--${name} is in app/tokens.css and not in DESIGN.md`); continue; }
-    if (named.light !== token.light) problems.push(`--${name} is ${token.light} in app/tokens.css and ${named.light} in DESIGN.md`);
-    if (token.dark !== named.dark) problems.push(`--${name} is ${token.dark ?? 'not set'} in app/tokens.css's dark theme and ${named.dark ?? 'not set'} as ${name}-dark in DESIGN.md`);
+    if (!named) { problems.push(`--${name} is in app/tokens.css and not in DESIGN.md`); continue; }
+    if (named.value !== value) problems.push(`--${name} is ${value} in app/tokens.css and ${named.value} in DESIGN.md`);
   }
   for (const name of design.keys()) if (!css.has(name)) problems.push(`${name} is in DESIGN.md and not in app/tokens.css`);
   return problems;
@@ -198,9 +174,9 @@ export const paperclipDifferences = (design, sources) => {
   for (const [key, { scope, name }] of Object.entries(paperclipColours)) {
     const value = read(scope, name);
     if (!value) { problems.push(`colors.${key}: components/paperclip/theme.css sets no --${name} on ${scope}`); continue; }
-    const [light, dark] = lightDark(value);
-    if (space(design.colors?.[key]) !== light) problems.push(`colors.${key} is ${design.colors?.[key]} in DESIGN.md and ${light} as --${name} on ${scope}`);
-    if (space(design.colors?.[`${key}-dark`]) !== dark) problems.push(`colors.${key}-dark is ${design.colors?.[`${key}-dark`]} in DESIGN.md and ${dark} as --${name} on ${scope} in the dark theme`);
+    if (/light-dark\(/.test(value)) { problems.push(`--${name} on ${scope} is ${value}: there is one theme (ADR 0070)`); continue; }
+    if (space(design.colors?.[key]) !== value) problems.push(`colors.${key} is ${design.colors?.[key]} in DESIGN.md and ${value} as --${name} on ${scope}`);
+    if (design.colors?.[`${key}-dark`] !== undefined) problems.push(`colors.${key}-dark is in DESIGN.md: there is one theme (ADR 0070)`);
   }
   const tailwind = new Map(tokenBlocks(sources.tailwind).flatMap(block => [...block.properties]));
   for (const [key, hue] of Object.entries(stageTones)) {
@@ -225,7 +201,7 @@ export const paperclipDifferences = (design, sources) => {
   }
   const sans = tokenBlocks(sources.theme).find(block => block.selector === '@theme inline')?.properties.get('font-sans');
   const mono = read(':root', 'font-paper-mono');
-  const gwFont = cssTokens(sources.tokens).get('gw-font')?.light;
+  const gwFont = cssTokens(sources.tokens).get('gw-font');
   for (const [key, entry] of Object.entries(design.typography ?? {})) {
     if (key.startsWith('gw-')) continue;
     const family = space(entry.fontFamily);
@@ -319,17 +295,20 @@ const cssUnder = dir => readdirSync(dir, { withFileTypes: true })
   .flatMap(entry => (entry.isDirectory() ? cssUnder(join(dir, entry.name)) : entry.name.endsWith('.css') ? [join(dir, entry.name)] : []));
 
 test('the guard reads a token change on either side and names the token', () => {
-  const css = ':root { --gw-fs-xs: 12px; }\n.gw { --gw-text-1: #1C1C1C; --gw-dur: 200ms; }\n:root[data-theme="dark"] .gw { --gw-text-1: #F5F5F5; }\n@media (prefers-color-scheme: dark) { :root[data-theme="device"] .gw { --gw-text-1: #F5F5F5; } }';
-  const design = { colors: { 'gw-text-1': '#1C1C1C', 'gw-text-1-dark': '#F5F5F5' }, typography: { 'gw-fs-xs': { fontSize: '12px' } }, motion: { 'gw-dur': '200ms' } };
+  const css = ':root { --gw-fs-xs: 12px; }\n.gw { --gw-text-1: #F5F5F5; --gw-dur: 200ms; }';
+  const design = { colors: { 'gw-text-1': '#F5F5F5' }, typography: { 'gw-fs-xs': { fontSize: '12px' } }, motion: { 'gw-dur': '200ms' } };
   assert.deepEqual(tokenDifferences(designTokens(design), cssTokens(css)), []);
   assert.deepEqual(tokenDifferences(designTokens(design), cssTokens(css.replace('--gw-dur: 200ms', '--gw-dur: 240ms'))), ['--gw-dur is 240ms in app/tokens.css and 200ms in DESIGN.md']);
   assert.deepEqual(tokenDifferences(designTokens({ ...design, motion: {} }), cssTokens(css)), ['--gw-dur is in app/tokens.css and not in DESIGN.md']);
   assert.deepEqual(tokenDifferences(designTokens(design), cssTokens(css.replace('--gw-fs-xs: 12px', '--gw-fs-xs: 13px'))), ['--gw-fs-xs is 13px in app/tokens.css and 12px in DESIGN.md']);
-  assert.deepEqual(tokenDifferences(designTokens({ ...design, colors: { ...design.colors, 'gw-text-1-dark': '#FFFFFF' } }), cssTokens(css)),
-    ['--gw-text-1 is #F5F5F5 in app/tokens.css\'s dark theme and #FFFFFF as gw-text-1-dark in DESIGN.md']);
+  assert.deepEqual(tokenDifferences(designTokens({ ...design, colors: { 'gw-text-1': '#FFFFFF' } }), cssTokens(css)),
+    ['--gw-text-1 is #F5F5F5 in app/tokens.css and #FFFFFF in DESIGN.md']);
   assert.deepEqual(tokenDifferences(designTokens({ colors: design.colors, motion: design.motion }), cssTokens(css)), ['--gw-fs-xs is in app/tokens.css and not in DESIGN.md']);
   assert.deepEqual(tokenDifferences(designTokens({ ...design, rounded: { 'gw-r-xs': '6px' } }), cssTokens(css)), ['gw-r-xs is in DESIGN.md and not in app/tokens.css']);
-  assert.throws(() => cssTokens(css.replace('"device"] .gw { --gw-text-1: #F5F5F5', '"device"] .gw { --gw-text-1: #FFFFFF')), /--gw-text-1 is #F5F5F5 under a dark theme and #FFFFFF under a dark device/);
+  // One theme (ADR 0070): a second theme's block, a light-dark() value or a -dark name is refused, not read.
+  assert.throws(() => cssTokens(`${css}\n:root[data-theme="light"] .gw { --gw-text-1: #1C1C1C; }`), /sets tokens on :root\[data-theme="light"\] \.gw: there is one theme/);
+  assert.throws(() => cssTokens(css.replace('--gw-text-1: #F5F5F5', '--gw-text-1: light-dark(#1C1C1C, #F5F5F5)')), /--gw-text-1 is light-dark\(#1C1C1C, #F5F5F5\): there is one theme/);
+  assert.throws(() => designTokens({ colors: { 'gw-text-1-dark': '#F5F5F5' } }), /colors\.gw-text-1-dark: there is one theme/);
 });
 
 test('the guard finds a raw colour, shadow, radius or font and names the file and selector', () => {
@@ -347,7 +326,7 @@ test('the guard finds a raw colour, shadow, radius or font and names the file an
     { fresh: [found[1]], stale: ['app/x.css | .z | color | #fff'] });
 });
 
-test('DESIGN.md names every token app/tokens.css carries, with its value in light and dark, and no other', () => {
+test('DESIGN.md names every token app/tokens.css carries, with its value, and no other', () => {
   assert.deepEqual(tokenDifferences(designTokens(frontMatter(read('DESIGN.md'))), cssTokens(read('app/tokens.css'))), []);
 });
 
@@ -385,7 +364,6 @@ test('each part of the design keeps only its own names, and no name is in two pa
       assert.equal(ownerOf(key), name, `${section}.${key} is in the ${name} part and belongs to the ${ownerOf(key)} part (the one with the longest prefix it starts with, lib/design-parts.mjs)`);
   }
   assert.equal(ownerOf('pb-qe-example'), 'plan-board-card');
-  assert.equal(ownerOf('pb-card-bg-dark'), 'plan-board');
   assert.equal(ownerOf('pb-card-w'), 'plan-board');
   assert.equal(ownerOf('pb-card-warn-bg'), 'plan-board-card');
   assert.equal(ownerOf('pb-card-pane'), 'plan-board-card');
@@ -397,8 +375,8 @@ test('each part of the design keeps only its own names, and no name is in two pa
 
 test('the parts read as one design, and a name two parts both keep is an error', async () => {
   const design = readDesign('.');
-  assert.equal(design.colors['pb-board-bg'], '#0079BF');
-  assert.equal(design.colors['gw-text-1'], '#1C1C1C');
+  assert.equal(design.colors['pb-board-bg'], '#015486');
+  assert.equal(design.colors['gw-text-1'], '#F5F5F5');
   assert.ok(design.components['plan-board-topbar'] && design.components.button);
   const { designTokens: shared } = await import('../lib/design-tokens.mjs');
   assert.deepEqual(Object.keys(shared.colors).filter(key => key.startsWith('pb-')), [], 'lib/design-tokens.mjs holds the shared part only');
@@ -431,9 +409,7 @@ function rawValueExceptions() {
     ['app/apps.css', '.gw :is(.sov-apps, .apps-sheet) .app-card', 'box-shadow', 'var(--gw-border-3) 0 0 0 0.5px inset, var(--gw-border-3) 0 0 0 0.5px'],
     ['app/apps.css', '.gw :is(.sov-apps, .apps-sheet) .app-off', 'box-shadow', 'var(--gw-border-1) 0 0 0 1px inset'],
     ['app/apps.css', '.gw :is(.sov-apps, .apps-sheet) .tm-check', 'box-shadow', 'var(--gw-border-1) 0 0 0 1px inset'],
-    ['app/board.css', '.gw .board-view', '--b-bg-elevated', '#FFFFFF'],
-    ['app/board.css', ':root[data-theme="dark"] .gw .board-view', '--b-bg-elevated', '#1F1F1F'],
-    ['app/board.css', '@media (prefers-color-scheme: dark) :root[data-theme="device"] .gw .board-view', '--b-bg-elevated', '#1F1F1F'],
+    ['app/board.css', '.gw .board-view', '--b-bg-elevated', '#1F1F1F'],
     ['app/board.css', '.gw .board-view .btn--secondary', 'box-shadow', 'var(--b-btn-secondary-ring) 0 0 0 1px inset'],
     ['app/board.css', '.gw .board-view .kind-seg', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px inset'],
     ['app/board.css', '.gw .board-view .chip', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px inset'],
@@ -519,12 +495,8 @@ function rawValueExceptions() {
     ['app/settings.css', '.gw .sov :is(.set-group__h, .set-advanced__h)', 'font-size', '16px'],
     ['app/shell.css', '@keyframes gw-ring-flash 0%, 40%', 'box-shadow', 'inset 0 0 0 2px var(--text-1)'],
     ['app/shell.css', '@keyframes gw-ring-flash 100%', 'box-shadow', 'inset 0 0 0 0 transparent'],
-    ['app/shell.css', '.gw :hover::-webkit-scrollbar-thumb', 'background-color', '#1C1C1C2E'],
-    ['app/shell.css', '.gw ::-webkit-scrollbar-thumb:hover', 'background-color', '#1C1C1C52'],
-    ['app/shell.css', ':root[data-theme="dark"] .gw :hover::-webkit-scrollbar-thumb', 'background-color', '#F5F5F52E'],
-    ['app/shell.css', ':root[data-theme="dark"] .gw ::-webkit-scrollbar-thumb:hover', 'background-color', '#F5F5F552'],
-    ['app/shell.css', '@media (prefers-color-scheme: dark) :root[data-theme="device"] .gw :hover::-webkit-scrollbar-thumb', 'background-color', '#F5F5F52E'],
-    ['app/shell.css', '@media (prefers-color-scheme: dark) :root[data-theme="device"] .gw ::-webkit-scrollbar-thumb:hover', 'background-color', '#F5F5F552'],
+    ['app/shell.css', '.gw :hover::-webkit-scrollbar-thumb', 'background-color', '#F5F5F52E'],
+    ['app/shell.css', '.gw ::-webkit-scrollbar-thumb:hover', 'background-color', '#F5F5F552'],
     ['app/shell.css', '.gw .circle-btn', 'box-shadow', 'var(--gw-border-3) 0 0 0 0.5px inset, var(--gw-border-3) 0 0 0 0.5px'],
     ['app/shell.css', '.gw .agent-tile__plus', 'box-shadow', 'var(--gw-border-3) 0 0 0 0.5px inset'],
     ['app/shell.css', '.gw .me__av', 'box-shadow', 'var(--gw-border-3) 0 0 0 0.5px inset'],
@@ -554,8 +526,7 @@ function rawValueExceptions() {
     ['app/shell.css', '.gw .tool-tile', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px inset'],
     ['app/shell.css', '.gw .tool-tile', 'font-size', '10px'],
     ['app/shell.css', '.gw .tool-tile', 'font-family', 'system-ui, sans-serif'],
-    ['app/shell.css', ':root[data-theme="dark"] .gw .tool-tile:has(.tool-logo)', 'background', '#fff'],
-    ['app/shell.css', '@media (prefers-color-scheme: dark) :root[data-theme="device"] .gw .tool-tile:has(.tool-logo)', 'background', '#fff'],
+    ['app/shell.css', '.gw .tool-tile:has(.tool-logo)', 'background', '#fff'],
     ['app/shell.css', ':is(.gw.modal, .gw .reply-card) .btn--secondary', 'box-shadow', 'var(--gw-btn2-ring) 0 0 0 1px inset'],
     ['app/shell.css', '.gw .reply-card--question', 'box-shadow', 'var(--gw-border-3) 0 0 0 1px inset'],
     ['app/shell.css', '.gw .opt__key', 'box-shadow', 'var(--gw-border-3) 0 0 0 0.5px inset'],

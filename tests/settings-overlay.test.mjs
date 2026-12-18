@@ -15,9 +15,9 @@ test('the overlay lists its sections in groups, Backups, Your account, Your voic
     ['engine', ['models', 'voice', 'tools', 'usage', 'hermes']],
     [null, ['backup', 'profile', 'account', 'your-voice', 'about']],
   ]);
-  for (const [key, label] of overlaySections) for (const language of ['en', 'ar']) assert.ok(messages[language][label], `${key}: ${language} label`);
-  for (const { group, label } of overlayGroups('owner')) for (const language of ['en', 'ar']) assert.ok(group === null || messages[language][label], `${group}: ${language} label`);
-  assert.equal(messages.en.settingsModels, 'Providers');
+  for (const [key, label] of overlaySections) assert.ok(messages[label], `${key}: label`);
+  for (const { group, label } of overlayGroups('owner')) assert.ok(group === null || messages[label], `${group}: label`);
+  assert.equal(messages.settingsModels, 'Providers');
 });
 
 test('a Viewer sees only the Members, the Business lines, the Agents, their account and About; Usage is the Owner’s and the Managers’, in the same order', () => {
@@ -105,8 +105,8 @@ test('the Hermes row leaves Settings for the Company\'s dashboard', () => {
   assert.ok(visibleSections('owner', true).some(([key]) => key === 'hermes'));
   assert.equal(overlayHref('rs-learning', 'hermes'), '/c/rs-learning/hermes');
   for (const role of ['owner', 'manager', 'viewer']) assert.notEqual(pickSection('hermes', role), 'hermes', role);
-  assert.deepEqual(findSections('advanced', 'owner', key => messages.en[key], true).map(([key]) => key), ['hermes']);
-  assert.deepEqual(findSections('advanced', 'manager', key => messages.en[key], true), []);
+  assert.deepEqual(findSections('advanced', 'owner', key => messages[key], true).map(([key]) => key), ['hermes']);
+  assert.deepEqual(findSections('advanced', 'manager', key => messages[key], true), []);
 });
 
 test('a request opens the section asked for only when the person may see it, else their first one', () => {
@@ -303,14 +303,13 @@ test('Settings → Models is one lazy unit with no boundary of its own, and its 
   assert.match(parts, /from '\.\/settings-models'/);
 });
 
-// Finding a setting by name (#613): only the sections the Role sees, by the name the interface language gives them.
-test('a search finds the sections the Role sees by their name in the interface language, and nothing else', () => {
-  const en = key => messages.en[key], ar = key => messages.ar[key];
+// Finding a setting by name (#613): only the sections the Role sees, by the name the interface gives them.
+test('a search finds the sections the Role sees by their name, and nothing else', () => {
+  const en = key => messages[key];
   assert.deepEqual(findSections('', 'owner', en).map(([key]) => key), visibleSections('owner').map(([key]) => key));
   assert.deepEqual(findSections('  ', 'viewer', en).map(([key]) => key), ['members', 'lines', 'agents', 'profile', 'account', 'about']);
-  // A person's own name and photo are found on Your profile (#3418), their language and theme on Your account.
+  // A person's own name and photo are found on Your profile (#3418).
   assert.deepEqual(findSections('photo', 'viewer', en).map(([key]) => key), ['profile']);
-  assert.deepEqual(findSections('صورتك', 'viewer', ar).map(([key]) => key), ['profile']);
   assert.deepEqual(findSections('back', 'owner', en, true).map(([key]) => key), ['backup']);
   assert.deepEqual(findSections('  ACCOUNT ', 'owner', en).map(([key]) => key), ['account']);
   // The section's own name finds it.
@@ -325,50 +324,36 @@ test('a search finds the sections the Role sees by their name in the interface l
   assert.deepEqual(findSections('lines', 'viewer', en).map(([key]) => key), ['lines']);
   assert.deepEqual(findSections('members', 'viewer', en).map(([key]) => key), ['members']);
   assert.deepEqual(findSections('zzz', 'owner', en), []);
-  // Arabic: a name typed without its marks, or with another form of alef, still finds it.
-  assert.deepEqual(findSections('التعلم', 'owner', ar).map(([key]) => key), ['learning']);
-  assert.deepEqual(findSections('النسخ', 'owner', ar, true).map(([key]) => key), ['backup']);
-  assert.deepEqual(findSections('النسخ', 'owner', ar), []);
-  assert.deepEqual(findSections('الاستهلاك', 'viewer', ar), []);
-  assert.deepEqual(findSections('إستهلاك', 'manager', ar).map(([key]) => key), ['usage']);
-  // The search reads the interface language's names and words only: English words find nothing in Arabic.
-  assert.deepEqual(findSections('account', 'owner', ar), []);
 });
 
-// #1552: "Find a setting" finds a page by what a person wants to do, in plain words of the interface's language, kept
+// #1552: "Find a setting" finds a page by what a person wants to do, in plain words, kept
 // beside the name in the catalogues (settingsFind.<key>).
-test('a search finds Members by what a Member would type, in English and in Arabic', () => {
-  const en = key => messages.en[key], ar = key => messages.ar[key];
+test('a search finds Members by what a Member would type', () => {
+  const en = key => messages[key];
   for (const word of ['hide', 'show', 'who can see', 'visible', 'access', 'permission', 'private', 'invite', 'role'])
     assert.ok(findSections(word, 'owner', en).some(([key]) => key === 'members'), word);
-  // The Arabic words, as a keyboard gives them: a hamza seat, or a teh marbuta, is another letter to searchFold.
-  for (const word of ['اخفاء', 'إظهار', 'مين يشوف', 'ظاهر', 'وصول', 'صلاحية', 'خاص'])
-    assert.ok(findSections(word, 'owner', ar).some(([key]) => key === 'members'), word);
   // A page the Role may not open is not found by its words either: Backup's "restore" for a Manager.
   assert.deepEqual(findSections('restore', 'manager', en), []);
   // Each typed word may sit in a different field: “invite members” is a word of what Members does and its own name,
   // as the one search box finds it.
   assert.deepEqual(findSections('invite members', 'owner', en).map(([key]) => key), ['members']);
-  assert.deepEqual(findSections('اعزم عضو', 'owner', ar).map(([key]) => key), ['members']);
 });
 
-test('a search for what the work cost finds Usage, in English and Arabic (#3369)', () => {
-  const en = key => messages.en[key], ar = key => messages.ar[key];
+test('a search for what the work cost finds Usage (#3369)', () => {
+  const en = key => messages[key];
   for (const word of ['cost', 'spend', 'price', 'bill', 'money'])
     assert.ok(findSections(word, 'owner', en).some(([key]) => key === 'usage'), word);
-  for (const word of ['تكلفة', 'صرف', 'فلوس', 'فاتورة', 'سعر'])
-    assert.ok(findSections(word, 'owner', ar).some(([key]) => key === 'usage'), word);
   // A Role that cannot open Usage does not find it by its words either.
   assert.deepEqual(findSections('cost', 'contributor', en), []);
 });
 
-test('every Settings section has its search words in both catalogues (#1552)', () => {
-  for (const [key] of overlaySections) for (const language of ['en', 'ar'])
-    assert.ok(messages[language][`settingsFind.${key}`]?.trim(), `${key}: ${language} search words`);
+test('every Settings section has its search words in the catalogue (#1552)', () => {
+  for (const [key] of overlaySections)
+    assert.ok(messages[`settingsFind.${key}`]?.trim(), `${key}: search words`);
 });
 
 test('a search keeps the sidebar\'s groups (#612): a group named by the search keeps the pages the Role may open in it', () => {
-  const en = key => messages.en[key];
+  const en = key => messages[key];
   const shape = groups => groups.map(({ group, sections }) => [group, sections.map(([key]) => key)]);
   assert.deepEqual(shape(findGroups('', 'owner', en)), shape(overlayGroups('owner')));
   assert.deepEqual(shape(findGroups('engine', 'owner', en, true)), [['engine', ['models', 'voice', 'tools', 'usage', 'hermes']]]);
@@ -384,7 +369,7 @@ test('a search keeps the sidebar\'s groups (#612): a group named by the search k
 // #915 (decision 0081): the row that opens the Engine's own dashboard is the install owner's alone, and only where they
 // are an Administrator. Every other Administrator sees gtmworks's own settings and no such row, in the list or a search.
 test('the Engine dashboard row is shown only to an Administrator who is the install owner', () => {
-  const t = key => messages.en[key] ?? key;
+  const t = key => messages[key] ?? key;
   assert.ok(visibleSections('owner', true).some(([key]) => key === 'hermes'));
   for (const [role, installOwner] of [['owner', false], ['owner', undefined], ['manager', true], ['contributor', true], ['viewer', true]]) {
     assert.ok(!visibleSections(role, installOwner).some(([key]) => key === 'hermes'), `${role} ${installOwner}`);
@@ -394,9 +379,8 @@ test('the Engine dashboard row is shown only to an Administrator who is the inst
   // Backup is the install owner's alone too (#33, #917).
   assert.ok(!visibleSections('owner', false).some(([key]) => key === 'backup'));
   assert.ok(visibleSections('owner', true).some(([key]) => key === 'backup'));
-  // It reads as a technical tool, in both languages, and never names the Engine's product (#286).
-  assert.equal(messages.en.settingsEngineDashboard, 'Engine logs and system (advanced)');
-  assert.equal(messages.ar.settingsEngineDashboard, 'سجلات المحرك والنظام (متقدم)');
+  // It reads as a technical tool, and never names the Engine's product (#286).
+  assert.equal(messages.settingsEngineDashboard, 'Engine logs and system (advanced)');
 });
 
 // #3370: an Activity log line opens its App, its Routine's row, an Agent's page (Advanced for an Engine setting, an

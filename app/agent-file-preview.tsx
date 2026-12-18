@@ -41,7 +41,7 @@ export function AgentFilePreview({company,slug,agent,agentName,file,onClosed}:{c
  * Library's preview body), `download` serves the file, `sub` is the line under its name and `readOnly` the foot's words.
  */
 export function FilePreview({name,read:address,download,sub,readOnly,onClosed}:{name:string,read:string,download:string,sub:ReactNode,readOnly:string,onClosed:()=>void}) {
- const {t,language,locale}=useI18n();
+ const {t,locale}=useI18n();
  const [read,setRead]=useState<Read>({state:'loading'});
  const downloadButton=useRef<HTMLAnchorElement>(null);
  const file={name};
@@ -71,7 +71,7 @@ export function FilePreview({name,read:address,download,sub,readOnly,onClosed}:{
   // The table runs in its content's own direction, whatever the interface's (#1605): the first strong letter of its
   // header row, or of its first row where there is no header, so the first column sits at the start side and the
   // sideways scroll starts there. A table with no letter at all keeps the interface's direction.
-  const tableDirection=directionOf((table.head??table.rows[0]??[]).join(' '),language==='ar'?'rtl':'ltr');
+  const tableDirection=directionOf((table.head??table.rows[0]??[]).join(' '),'ltr');
   content=<div className="table-wrap" dir={tableDirection}><table className="table">
    {table.head?<thead><tr>{table.head.map((cell,at)=><th key={at}>{cell}</th>)}</tr></thead>:null}
    <tbody>{table.rows.map((row,at)=><tr key={at}>{row.map((cell,column)=><td key={column}>{cell}</td>)}</tr>)}</tbody>

@@ -221,8 +221,7 @@ test('a sample a person outside the allowed Roles asks for is refused, and no te
  } finally { await fake.close(); }
 });
 
-test('the sample is the server\'s own sentence: the reader\'s first name, in the reader\'s language', () => {
- assert.equal(voiceSample('en','Omar Hassan'),'Hi Omar, I finished the December campaign analysis and I have three new angles.');
- assert.equal(voiceSample('ar','Omar Hassan'),'أهلاً يا Omar، خلصت تحليل حملة ديسمبر وعندي تلات زوايا جديدة.');
- assert.equal(voiceSample('en','  Sara  '),'Hi Sara, I finished the December campaign analysis and I have three new angles.');
+test('the sample is the server\'s own sentence, with the reader\'s first name', () => {
+ assert.equal(voiceSample('Omar Hassan'),'Hi Omar, I finished the December campaign analysis and I have three new angles.');
+ assert.equal(voiceSample('  Sara  '),'Hi Sara, I finished the December campaign analysis and I have three new angles.');
 });

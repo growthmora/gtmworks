@@ -104,9 +104,8 @@ test('after the update every Agent\'s page shows the model its profile holds, an
  await testInfo.attach('agent-page-after-update',{body:await page.locator('#set-h-thinks').screenshot(),contentType:'image/png'});
  expect(settingWrites(from),'the update writes nothing to the Engine').toEqual([]);
  expect([modelAt(criticProfile),approvalsAt(criticProfile)]).toEqual([gpt,[false,false]]);
- // No screen says an Agent follows the Company, in either language.
- for(const language of ['en','ar']) {
-  await query(`update public.people set language='${language}' where id='${omar}'`);
+ // No screen says an Agent follows the Company.
+ {
   for(const at of ['/c/rs-learning/settings?section=models','/c/rs-learning/settings?section=learning',`/c/rs-learning/settings?section=agents&agent=${critic}`]) {
    await page.goto(at);
    await expect(page.locator('.dp-sec').first()).toBeVisible({timeout:30000});
@@ -114,10 +113,9 @@ test('after the update every Agent\'s page shows the model its profile holds, an
    while(await closed.count()) await closed.first().click();
    await page.waitForLoadState('networkidle');
    const text=await page.locator('body').innerText();
-   for(const said of ['Follows the default','Follow the company','ماشي على الافتراضي','زي الشركة']) expect(text,`${at} in ${language}`).not.toContain(said);
+   for(const said of ['Follows the default','Follow the company']) expect(text,at).not.toContain(said);
   }
  }
- await query(`update public.people set language='en' where id='${omar}'`);
 });
 
 test('an Administrator applies a default model, and each Agent\'s page shows it; nothing is stored', async({page},testInfo)=>{

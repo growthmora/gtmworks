@@ -3,7 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { headers } from 'next/headers';
 import { renderKind } from '@/lib/diagnostics.mjs';
-import { getI18n } from '@/lib/i18n-server';
+import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
 import { companyOf, companyReader } from '@/lib/company-reader';
 import Page from '@/app/page-frame';
@@ -35,7 +35,7 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  const db=await supabase();
  // The person's own Companies and the Conversation are read beside the sign-in check (RLS reads nothing without one),
  // and the Conversation is then held to the Company in the address.
- const [{t,language},reader,{data:found}]=await Promise.all([getI18n(),companyOf(slug),
+ const [{t},reader,{data:found}]=await Promise.all([i18n(),companyOf(slug),
   isUuid(id)?db.from('conversations').select(`${conversationColumns},company_id,lead_opening,person_id,created_at`).eq('id',id).maybeSingle():{data:null}]);
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/conversations/${id}`)}`);
  const {user,company}=reader;
@@ -73,11 +73,11 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  markOpen('reads',timing);
  // #434, #882: the Owner's empty Conversation with the main Agent (first run makes one) is where it opens the Company's
  // first Conversation, once the Company has a model (lib/lead-opening.mjs). The opening is no message: the row is marked,
- // and the transcript draws it in the Owner's language. Only a Conversation with no session yet asks, so every other
+ // and the transcript draws it. Only a Conversation with no session yet asks, so every other
  // open costs nothing more.
  if(!conversation.hermes_session_id&&!conversation.lead_opening&&agent?.is_default&&roleAtLeast(role,'owner'))
   await openOnVisit(createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}}),
-   {model:companyHasModel(db,{company:company.id}).catch(()=>null),company:company.id,person:user.id,conversation:id,language,owner:person?.name||'',lead:agent.name,companyName:company.name});
+   {model:companyHasModel(db,{company:company.id}).catch(()=>null),company:company.id,person:user.id,conversation:id,owner:person?.name||'',lead:agent.name,companyName:company.name});
  // The Agent's details are handed over unread: the chat is drawn without waiting for them, and they take their place
  // when read (decision 0042). The title and the archived mark are the session's own (#881), as the lists' last read of
  // the Engine holds them; a session it holds nothing of yet is named by its Agent and is not archived, as the lists draw

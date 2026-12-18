@@ -1,5 +1,5 @@
 import Link from '@/lib/link';
-import { getI18n } from '@/lib/i18n-server';
+import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
 import { agentsMainFirst, memoryAgent, overlayHref } from '@/lib/settings-overlay.mjs';
 import { knowledgeParts, pickPart } from '@/lib/company-knowledge.mjs';
@@ -29,7 +29,7 @@ export async function readKnowledgeStored(db:Awaited<ReturnType<typeof supabase>
 }
 
 export async function CompanyKnowledge({slug,company,canManage,person,stored:{part,edit,agents},asked}:{slug:string,company:string,canManage:boolean,person:string,stored:KnowledgeStored,asked:number}) {
- const {t}=await getI18n();
+ const {t}=i18n();
  const title=t(knowledgeParts.find(([key])=>key===part)![1]);
  // The Agents this reader sees (RLS): a Member is not told of an Agent hidden from them.
  // "Open the memory of {Agent}" (#193, #2067): the main Agent the reader sees, else the first Agent they see.

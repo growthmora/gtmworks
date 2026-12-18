@@ -12,14 +12,13 @@ const commentsPage=50;
 // Markdown, mentions the board's members, reacts with emoji, edits and deletes their own comment, links to it and
 // replies to it; the card's history interleaves its comments with its other activity when Show details is on; a person
 // watches a card and a list (and a board, from its menu), and an eye marks what they watch. First at the Add-on's HTTP interface through
-// gtmworks's gate, for every role, then as people see it in the browser, in English and in Arabic.
+// gtmworks's gate, for every role, then as people see it in the browser, in English.
 const people={
  omar:'20000000-0000-0000-0000-000000000001', manager:'20000000-0000-0000-0000-000000000002', reviewer:'20000000-0000-0000-0000-000000000003',
  viewer:'20000000-0000-0000-0000-000000000004', multi:'20000000-0000-0000-0000-000000000005',
 };
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=catalogues.en;
-const ar=catalogues.ar;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
 test.describe.configure({mode:'serial'});
@@ -218,170 +217,166 @@ test('the database keeps each Company to its own comments, reactions and watcher
  await expect(asAddon(aleem,`insert into plan_board.comments(company_id,board_id,card_id,person_id,body) values ('${rs}','${row.board_id}','${row.card_id}','${row.person_id}','Theirs')`)).rejects.toThrow(/row-level security/);
 });
 
-for(const language of ['en','ar'] as const) {
- const t=language==='ar'?ar:en;
- test(`a Member comments, mentions, reacts, replies, edits, deletes and links to a comment, sees the card's details, and watches a card and a list, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
-  await query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}')`);
-  const author=await signedIn(browser,'reviewer@example.com');
-  const reader=await signedIn(browser,'manager@example.com');
-  await author.context.grantPermissions(['clipboard-read','clipboard-write']);
-  try {
-   const board=(await call(author.request,'POST','boards',{name:`Comments ${language}`})).body.id as string;
-   expect((await call(author.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
-   const ideas=(await call(author.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
-   const card=(await call(author.request,'POST',`lists/${ideas}/cards`,{name:'Launch post'})).body.id as string;
-   await call(author.request,'POST',`cards/${card}/members`,{person:people.reviewer});
+const t=en;
+test(`a Member comments, mentions, reacts, replies, edits, deletes and links to a comment, sees the card's details, and watches a card and a list`,async({browser})=>{
+ const author=await signedIn(browser,'reviewer@example.com');
+ const reader=await signedIn(browser,'manager@example.com');
+ await author.context.grantPermissions(['clipboard-read','clipboard-write']);
+ try {
+  const board=(await call(author.request,'POST','boards',{name:`Comments en`})).body.id as string;
+  expect((await call(author.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+  const ideas=(await call(author.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(author.request,'POST',`lists/${ideas}/cards`,{name:'Launch post'})).body.id as string;
+  await call(author.request,'POST',`cards/${card}/members`,{person:people.reviewer});
 
-   // Both open the card at its address.
-   for(const one of [author,reader]) await one.page.goto(`${frame}/c/${card}`);
-   const mine=inside(author.page), theirs=inside(reader.page);
-   await expect(mine.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   const open=mine.getByRole('dialog',{name:'Launch post'}), seen=theirs.getByRole('dialog',{name:'Launch post'});
-   await expect(open.getByRole('heading',{name:t.commentsActivity})).toBeVisible();
-   await expect(open.getByText(t.noComments)).toBeVisible();
+  // Both open the card at its address.
+  for(const one of [author,reader]) await one.page.goto(`${frame}/c/${card}`);
+  const mine=inside(author.page), theirs=inside(reader.page);
+  await expect(mine.locator('html')).toHaveAttribute('lang','en');
+  const open=mine.getByRole('dialog',{name:'Launch post'}), seen=theirs.getByRole('dialog',{name:'Launch post'});
+  await expect(open.getByRole('heading',{name:t.commentsActivity})).toBeVisible();
+  await expect(open.getByText(t.noComments)).toBeVisible();
 
-   // A comment with bold from the formatting bar and a mention picked from the people @ offers, saved with Ctrl+Enter.
-   // The composer is a box that opens on its button (#2355).
-   await open.getByRole('button',{name:t.writeComment}).click();
-   const box=open.getByRole('textbox',{name:t.writeComment});
-   await box.click();
-   await open.getByRole('button',{name:t.bold}).click();
-   await author.page.keyboard.type('Draft');
-   await box.press('End');
-   await author.page.keyboard.type(' is ready @مد');
-   const offered=open.getByRole('listbox',{name:t.mentionSomeone});
-   await expect(offered.getByRole('option',{name:'مدير'})).toBeVisible();
-   await box.press('Enter');
-   await expect(box).toHaveValue('**Draft** is ready @مدير ');
-   await author.page.keyboard.type('please look');
-   await box.press('Control+Enter');
-   await expect(box).toHaveValue('');
-   const comment=open.locator('.history-item.comment').first();
-   await expect(comment.locator('strong')).toHaveText('Draft');
-   await expect(comment.locator('.mention')).toHaveText('@مدير');
-   const stored=(await laneRowsAsync(`select id,body from plan_board.comments where card_id='${card}'`)) as Array<{id:string,body:string}>;
-   expect(stored).toEqual([{id:expect.any(String),body:`**Draft** is ready [@مدير](mention:${people.manager}) please look`}]);
-   const id=stored[0].id;
+  // A comment with bold from the formatting bar and a mention picked from the people @ offers, saved with Ctrl+Enter.
+  // The composer is a box that opens on its button (#2355).
+  await open.getByRole('button',{name:t.writeComment}).click();
+  const box=open.getByRole('textbox',{name:t.writeComment});
+  await box.click();
+  await open.getByRole('button',{name:t.bold}).click();
+  await author.page.keyboard.type('Draft');
+  await box.press('End');
+  await author.page.keyboard.type(' is ready @مد');
+  const offered=open.getByRole('listbox',{name:t.mentionSomeone});
+  await expect(offered.getByRole('option',{name:'مدير'})).toBeVisible();
+  await box.press('Enter');
+  await expect(box).toHaveValue('**Draft** is ready @مدير ');
+  await author.page.keyboard.type('please look');
+  await box.press('Control+Enter');
+  await expect(box).toHaveValue('');
+  const comment=open.locator('.history-item.comment').first();
+  await expect(comment.locator('strong')).toHaveText('Draft');
+  await expect(comment.locator('.mention')).toHaveText('@مدير');
+  const stored=(await laneRowsAsync(`select id,body from plan_board.comments where card_id='${card}'`)) as Array<{id:string,body:string}>;
+  expect(stored).toEqual([{id:expect.any(String),body:`**Draft** is ready [@مدير](mention:${people.manager}) please look`}]);
+  const id=stored[0].id;
 
-   // It reaches the Member's open card as it happens; they react to it from the picker, and the author sees the count.
-   const theirComment=seen.locator(`[data-comment="${id}"]`);
-   await expect(theirComment.locator('.mention')).toHaveText('@مدير');
-   await theirComment.getByRole('button',{name:t.addReaction}).click();
-   await theirComment.getByRole('button',{name:'👍'}).click();
-   await expect(theirComment.getByRole('button',{name:fill(t.reactionLabel,'👍','1','مدير')})).toHaveAttribute('aria-pressed','true');
-   await expect(open.locator(`[data-comment="${id}"]`).getByRole('button',{name:fill(t.reactionLabel,'👍','1','مدير')})).toHaveAttribute('aria-pressed','false');
-   // Between the comment and the reply, the card changes: its activity goes between them with Show details.
-   expect((await call(author.request,'POST',`cards/${card}/members`,{person:people.manager})).status).toBe(200);
-   // They reply: the box opens mentioning the comment's author.
-   await theirComment.getByRole('button',{name:t.reply}).click();
-   const theirBox=seen.getByRole('textbox',{name:t.writeComment});
-   await expect(theirBox).toBeFocused();
-   await expect(theirBox).toHaveValue('@مراجع ');
-   await reader.page.keyboard.type('on it');
-   await seen.getByRole('button',{name:t.postComment,exact:true}).click();
-   await expect(open.locator('.history-item.comment').first().locator('.mention')).toHaveText('@مراجع');
-   expect((await laneRowsAsync(`select body from plan_board.comments where card_id='${card}' and person_id='${people.manager}'`))).toEqual([{body:`[@مراجع](mention:${people.reviewer}) on it`}]);
-   // Another's comment offers neither Edit nor Delete.
-   await expect(open.locator('.history-item.comment').first().getByRole('button',{name:t.edit,exact:true})).toHaveCount(0);
+  // It reaches the Member's open card as it happens; they react to it from the picker, and the author sees the count.
+  const theirComment=seen.locator(`[data-comment="${id}"]`);
+  await expect(theirComment.locator('.mention')).toHaveText('@مدير');
+  await theirComment.getByRole('button',{name:t.addReaction}).click();
+  await theirComment.getByRole('button',{name:'👍'}).click();
+  await expect(theirComment.getByRole('button',{name:fill(t.reactionLabel,'👍','1','مدير')})).toHaveAttribute('aria-pressed','true');
+  await expect(open.locator(`[data-comment="${id}"]`).getByRole('button',{name:fill(t.reactionLabel,'👍','1','مدير')})).toHaveAttribute('aria-pressed','false');
+  // Between the comment and the reply, the card changes: its activity goes between them with Show details.
+  expect((await call(author.request,'POST',`cards/${card}/members`,{person:people.manager})).status).toBe(200);
+  // They reply: the box opens mentioning the comment's author.
+  await theirComment.getByRole('button',{name:t.reply}).click();
+  const theirBox=seen.getByRole('textbox',{name:t.writeComment});
+  await expect(theirBox).toBeFocused();
+  await expect(theirBox).toHaveValue('@مراجع ');
+  await reader.page.keyboard.type('on it');
+  await seen.getByRole('button',{name:t.postComment,exact:true}).click();
+  await expect(open.locator('.history-item.comment').first().locator('.mention')).toHaveText('@مراجع');
+  expect((await laneRowsAsync(`select body from plan_board.comments where card_id='${card}' and person_id='${people.manager}'`))).toEqual([{body:`[@مراجع](mention:${people.reviewer}) on it`}]);
+  // Another's comment offers neither Edit nor Delete.
+  await expect(open.locator('.history-item.comment').first().getByRole('button',{name:t.edit,exact:true})).toHaveCount(0);
 
-   // The author edits their own: marked edited, for both.
-   const ownComment=open.locator(`[data-comment="${id}"]`);
-   await ownComment.getByRole('button',{name:t.edit,exact:true}).click();
-   const editing=ownComment.getByRole('textbox',{name:t.editComment});
-   await expect(editing).toHaveValue('**Draft** is ready @مدير please look');
-   await editing.fill('**Draft v2** is ready @مدير please look');
-   await ownComment.getByRole('button',{name:t.save}).click();
-   await expect(ownComment.locator('strong')).toHaveText('Draft v2');
-   await expect(ownComment.getByText(`(${t.edited})`)).toBeVisible();
-   await expect(theirComment.locator('strong')).toHaveText('Draft v2');
-   expect((await laneRowsAsync(`select body from plan_board.comments where id='${id}'`))).toEqual([{body:`**Draft v2** is ready [@مدير](mention:${people.manager}) please look`}]);
+  // The author edits their own: marked edited, for both.
+  const ownComment=open.locator(`[data-comment="${id}"]`);
+  await ownComment.getByRole('button',{name:t.edit,exact:true}).click();
+  const editing=ownComment.getByRole('textbox',{name:t.editComment});
+  await expect(editing).toHaveValue('**Draft** is ready @مدير please look');
+  await editing.fill('**Draft v2** is ready @مدير please look');
+  await ownComment.getByRole('button',{name:t.save}).click();
+  await expect(ownComment.locator('strong')).toHaveText('Draft v2');
+  await expect(ownComment.getByText(`(${t.edited})`)).toBeVisible();
+  await expect(theirComment.locator('strong')).toHaveText('Draft v2');
+  expect((await laneRowsAsync(`select body from plan_board.comments where id='${id}'`))).toEqual([{body:`**Draft v2** is ready [@مدير](mention:${people.manager}) please look`}]);
 
-   // Show details puts the card's other activity between the comments, newest first.
-   await open.getByRole('button',{name:t.showDetails}).click();
-   await expect(open.getByRole('button',{name:t.hideDetails})).toHaveAttribute('aria-pressed','true');
-   const items=open.locator('.history-items > li');
-   await expect(items).toHaveCount(5);
-   await expect(items.nth(0)).toHaveAttribute('data-comment',/.+/);
-   await expect(items.nth(1)).toContainText(fill(t.historyMemberAdded,'مدير'));
-   await expect(items.nth(2)).toHaveAttribute('data-comment',id);
-   await expect(items.nth(3)).toContainText(t.historyJoined);
-   await expect(items.nth(4)).toContainText(fill(t.historyCreated,'Ideas'));
-   await open.getByRole('button',{name:t.hideDetails}).click();
-   await expect(items).toHaveCount(2);
+  // Show details puts the card's other activity between the comments, newest first.
+  await open.getByRole('button',{name:t.showDetails}).click();
+  await expect(open.getByRole('button',{name:t.hideDetails})).toHaveAttribute('aria-pressed','true');
+  const items=open.locator('.history-items > li');
+  await expect(items).toHaveCount(5);
+  await expect(items.nth(0)).toHaveAttribute('data-comment',/.+/);
+  await expect(items.nth(1)).toContainText(fill(t.historyMemberAdded,'مدير'));
+  await expect(items.nth(2)).toHaveAttribute('data-comment',id);
+  await expect(items.nth(3)).toContainText(t.historyJoined);
+  await expect(items.nth(4)).toContainText(fill(t.historyCreated,'Ideas'));
+  await open.getByRole('button',{name:t.hideDetails}).click();
+  await expect(items).toHaveCount(2);
 
-   // A link to the comment: copied as gtmworks's own address, and opened, the card opens at that comment.
-   await ownComment.getByRole('button',{name:t.copyCommentLink}).click();
-   const clipboard=()=>author.page.evaluate(()=>navigator.clipboard.readText());
-   await expect.poll(clipboard).toBe(`${new URL(author.page.url()).origin}${frame}/c/${card}#comment-${id}`);
-   const link=await clipboard();
-   const visitor=await reader.context.newPage();
-   await visitor.goto(link);
-   const linked=inside(visitor).locator(`[data-comment="${id}"]`);
-   await expect(linked).toHaveClass(/linked/);
-   await expect(linked).toBeInViewport();
-   await expect(visitor).toHaveURL(link);
-   await visitor.close();
+  // A link to the comment: copied as gtmworks's own address, and opened, the card opens at that comment.
+  await ownComment.getByRole('button',{name:t.copyCommentLink}).click();
+  const clipboard=()=>author.page.evaluate(()=>navigator.clipboard.readText());
+  await expect.poll(clipboard).toBe(`${new URL(author.page.url()).origin}${frame}/c/${card}#comment-${id}`);
+  const link=await clipboard();
+  const visitor=await reader.context.newPage();
+  await visitor.goto(link);
+  const linked=inside(visitor).locator(`[data-comment="${id}"]`);
+  await expect(linked).toHaveClass(/linked/);
+  await expect(linked).toBeInViewport();
+  await expect(visitor).toHaveURL(link);
+  await visitor.close();
 
-   // The author deletes their own, once they confirm; it goes for both.
-   await ownComment.getByRole('button',{name:t.delete,exact:true}).click();
-   await expect(ownComment.getByText(t.deleteCommentSaid)).toBeVisible();
-   await ownComment.getByRole('button',{name:t.deleteComment}).click();
-   await expect(open.locator(`[data-comment="${id}"]`)).toHaveCount(0);
-   await expect(seen.locator(`[data-comment="${id}"]`)).toHaveCount(0);
-   expect((await laneRowsAsync(`select count(*)::int as n from plan_board.comments where id='${id}'`))).toEqual([{n:0}]);
+  // The author deletes their own, once they confirm; it goes for both.
+  await ownComment.getByRole('button',{name:t.delete,exact:true}).click();
+  await expect(ownComment.getByText(t.deleteCommentSaid)).toBeVisible();
+  await ownComment.getByRole('button',{name:t.deleteComment}).click();
+  await expect(open.locator(`[data-comment="${id}"]`)).toHaveCount(0);
+  await expect(seen.locator(`[data-comment="${id}"]`)).toHaveCount(0);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.comments where id='${id}'`))).toEqual([{n:0}]);
 
-   // Watching: the card from Add's menu, marked on it and on its front; a list from its menu (the board is watched from its menu, #1381).
-   await open.getByRole('button',{name:t.cardAdd,exact:true}).click();
-   await open.getByRole('button',{name:t.watch,exact:true}).click();
-   await expect(open.getByRole('button',{name:`◉ ${t.watchingButton}`})).toHaveAttribute('aria-pressed','true');
-   await expect(open.getByText(t.watchingCard)).toBeVisible();
-   // Closed once the watching is kept and has come back on the socket, so the card is not drawn again under the press.
-   await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from plan_board.card_watchers where card_id='${card}'`))).toEqual([{n:1}]);
-   await open.getByRole('button',{name:t.closeCard}).click();
-   await expect(open).toHaveCount(0);
-   await expect(mine.locator(`li.card[data-card="${card}"] .watching-mark`)).toHaveAttribute('aria-label',t.watchingCard);
-   await mine.getByRole('button',{name:fill(t.listActions,'Ideas')}).click();
-   await mine.getByRole('menuitemcheckbox',{name:t.watchList}).click();
-   await expect(mine.locator(`[data-list="${ideas}"]`).getByRole('img',{name:t.watching,exact:true})).toBeVisible();
-   // The Member watches none of them.
-   await expect(theirs.locator(`li.card[data-card="${card}"] .watching-mark`)).toHaveCount(0);
-   // Kept after a reload.
-   await author.page.reload();
-   await expect(mine.locator(`li.card[data-card="${card}"] .watching-mark`)).toBeVisible();
-   await expect(mine.locator(`[data-list="${ideas}"]`).getByRole('img',{name:t.watching,exact:true})).toBeVisible();
-   expect((await laneRowsAsync(`select (select count(*) from plan_board.card_watchers where card_id='${card}')::int as cards,(select count(*) from plan_board.list_watchers where list_id='${ideas}')::int as lists`)))
-    .toEqual([{cards:1,lists:1}]);
+  // Watching: the card from Add's menu, marked on it and on its front; a list from its menu (the board is watched from its menu, #1381).
+  await open.getByRole('button',{name:t.cardAdd,exact:true}).click();
+  await open.getByRole('button',{name:t.watch,exact:true}).click();
+  await expect(open.getByRole('button',{name:`◉ ${t.watchingButton}`})).toHaveAttribute('aria-pressed','true');
+  await expect(open.getByText(t.watchingCard)).toBeVisible();
+  // Closed once the watching is kept and has come back on the socket, so the card is not drawn again under the press.
+  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from plan_board.card_watchers where card_id='${card}'`))).toEqual([{n:1}]);
+  await open.getByRole('button',{name:t.closeCard}).click();
+  await expect(open).toHaveCount(0);
+  await expect(mine.locator(`li.card[data-card="${card}"] .watching-mark`)).toHaveAttribute('aria-label',t.watchingCard);
+  await mine.getByRole('button',{name:fill(t.listActions,'Ideas')}).click();
+  await mine.getByRole('menuitemcheckbox',{name:t.watchList}).click();
+  await expect(mine.locator(`[data-list="${ideas}"]`).getByRole('img',{name:t.watching,exact:true})).toBeVisible();
+  // The Member watches none of them.
+  await expect(theirs.locator(`li.card[data-card="${card}"] .watching-mark`)).toHaveCount(0);
+  // Kept after a reload.
+  await author.page.reload();
+  await expect(mine.locator(`li.card[data-card="${card}"] .watching-mark`)).toBeVisible();
+  await expect(mine.locator(`[data-list="${ideas}"]`).getByRole('img',{name:t.watching,exact:true})).toBeVisible();
+  expect((await laneRowsAsync(`select (select count(*) from plan_board.card_watchers where card_id='${card}')::int as cards,(select count(*) from plan_board.list_watchers where list_id='${ideas}')::int as lists`)))
+   .toEqual([{cards:1,lists:1}]);
 
-   // A card with more comments than a page shows its newest, and offers the older ones a page at a time (#1718).
-   await manyComments(board,card,commentsPage+7);
-   const total=(await laneRowsAsync(`select count(*)::int as n from plan_board.comments where card_id='${card}'`))[0].n as number;
-   await author.page.goto(`${frame}/c/${card}`);
-   const many=inside(author.page).getByRole('dialog',{name:'Launch post'});
-   const page1=many.locator('.history-item.comment');
-   await expect(page1).toHaveCount(commentsPage);
-   const more=many.getByRole('button',{name:t.loadOlderComments});
-   await expect(more).toBeVisible();
-   await more.click();
-   await expect(page1).toHaveCount(total);
-   await expect(more).toHaveCount(0);
-   // A change to the card keeps those older comments below the newest page (#1718).
-   await call(author.request,'POST',`cards/${card}/comments`,{body:'A newer comment'});
-   await expect(page1).toHaveCount(total+1);
-   // A link to a comment older than the first page opens the card at it too, reading the pages until it is in.
-   const oldest=(await laneRowsAsync(`select id from plan_board.comments where card_id='${card}' order by made_at limit 1`))[0].id;
-   const deepLink=await author.context.newPage();
-   await deepLink.goto(`${new URL(author.page.url()).origin}${frame}/c/${card}#comment-${oldest}`);
-   const atComment=inside(deepLink).locator(`[data-comment="${oldest}"]`);
-   await expect(atComment).toHaveClass(/linked/);
-   await expect(atComment).toBeInViewport();
-   await deepLink.close();
-   await author.page.screenshot({path:test.info().outputPath(`plan-board-comments-${language}.png`)});
-  } finally { await author.context.close(); await reader.context.close(); }
- });
-}
+  // A card with more comments than a page shows its newest, and offers the older ones a page at a time (#1718).
+  await manyComments(board,card,commentsPage+7);
+  const total=(await laneRowsAsync(`select count(*)::int as n from plan_board.comments where card_id='${card}'`))[0].n as number;
+  await author.page.goto(`${frame}/c/${card}`);
+  const many=inside(author.page).getByRole('dialog',{name:'Launch post'});
+  const page1=many.locator('.history-item.comment');
+  await expect(page1).toHaveCount(commentsPage);
+  const more=many.getByRole('button',{name:t.loadOlderComments});
+  await expect(more).toBeVisible();
+  await more.click();
+  await expect(page1).toHaveCount(total);
+  await expect(more).toHaveCount(0);
+  // A change to the card keeps those older comments below the newest page (#1718).
+  await call(author.request,'POST',`cards/${card}/comments`,{body:'A newer comment'});
+  await expect(page1).toHaveCount(total+1);
+  // A link to a comment older than the first page opens the card at it too, reading the pages until it is in.
+  const oldest=(await laneRowsAsync(`select id from plan_board.comments where card_id='${card}' order by made_at limit 1`))[0].id;
+  const deepLink=await author.context.newPage();
+  await deepLink.goto(`${new URL(author.page.url()).origin}${frame}/c/${card}#comment-${oldest}`);
+  const atComment=inside(deepLink).locator(`[data-comment="${oldest}"]`);
+  await expect(atComment).toHaveClass(/linked/);
+  await expect(atComment).toBeInViewport();
+  await deepLink.close();
+  await author.page.screenshot({path:test.info().outputPath(`plan-board-comments-en.png`)});
+ } finally { await author.context.close(); await reader.context.close(); }
+});
 
 test('an Observer reads a card\'s comments and watches it, and is offered no box to comment in',async({browser})=>{
- await query(`update public.people set language='en' where id='${people.multi}'`);
  const admin=await signedIn(browser,'reviewer@example.com');
  const observer=await signedIn(browser,'multi@example.com');
  try {
@@ -451,78 +446,74 @@ test('through the gate, a card or board mention is kept with no title, written o
  } finally { await Promise.all([author.context.close(),reader.context.close()]); }
 });
 
-for(const language of ['en','ar'] as const) {
- const t=language==='en'?en:ar;
- test(`a Member mentions a card and a board in a comment and in a description, each opening it, and a reader who may not see one reads no title, in ${language==='en'?'English':'Arabic'} (#2455)`,async({browser})=>{
-  test.setTimeout(150_000);
-  await query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}')`);
-  const author=await signedIn(browser,'reviewer@example.com');
-  const reader=await signedIn(browser,'manager@example.com');
-  try {
-   const board=(await call(author.request,'POST','boards',{name:`Mentions ${language}`})).body.id as string;
-   expect((await call(author.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
-   const list=(await call(author.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
-   const card=(await call(author.request,'POST',`lists/${list}/cards`,{name:'Talking'})).body.id as string;
-   const target=(await call(author.request,'POST',`lists/${list}/cards`,{name:`Zebra launch ${language}`})).body.id as string;
-   const secret=(await call(author.request,'POST','boards',{name:`Zebra secrets ${language}`,visibility:'private'})).body.id as string;
-   await author.page.goto(`${frame}/c/${card}`);
-   const open=inside(author.page).getByRole('dialog',{name:'Talking'});
-   await expect(open.getByRole('heading',{name:t.commentsActivity})).toBeVisible();
+test(`a Member mentions a card and a board in a comment and in a description, each opening it, and a reader who may not see one reads no title (#2455)`,async({browser})=>{
+ test.setTimeout(150_000);
+ const author=await signedIn(browser,'reviewer@example.com');
+ const reader=await signedIn(browser,'manager@example.com');
+ try {
+  const board=(await call(author.request,'POST','boards',{name:`Mentions en`})).body.id as string;
+  expect((await call(author.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+  const list=(await call(author.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(author.request,'POST',`lists/${list}/cards`,{name:'Talking'})).body.id as string;
+  const target=(await call(author.request,'POST',`lists/${list}/cards`,{name:`Zebra launch en`})).body.id as string;
+  const secret=(await call(author.request,'POST','boards',{name:`Zebra secrets en`,visibility:'private'})).body.id as string;
+  await author.page.goto(`${frame}/c/${card}`);
+  const open=inside(author.page).getByRole('dialog',{name:'Talking'});
+  await expect(open.getByRole('heading',{name:t.commentsActivity})).toBeVisible();
 
-   // The comment box's @ offers the card and the board beside the people, and keeps each picked.
-   await open.getByRole('button',{name:t.writeComment}).click();
-   const box=open.getByRole('textbox',{name:t.writeComment});
-   await box.click();
-   await author.page.keyboard.type('Read @Zebra la');
-   const offered=open.getByRole('listbox',{name:t.mentionSomeone});
-   const cardOption=offered.locator(`[data-card="${target}"]`);
-   await expect(cardOption).toContainText(`Zebra launch ${language}`);
-   await expect(cardOption).toContainText(fill(t.mentionCardOn,`Mentions ${language}`));
-   await author.page.screenshot({path:test.info().outputPath(`plan-board-mention-card-${language}.png`)});
-   await cardOption.click();
-   await expect(box).toHaveValue(`Read @Zebra launch ${language} `);
-   await author.page.keyboard.type('and @Zebra se');
-   await offered.locator(`[data-board="${secret}"]`).click();
-   await box.press('Control+Enter');
-   await expect(box).toHaveValue('');
-   const comment=open.locator('.history-item.comment').first();
-   await expect(comment.locator(`[data-mention-card="${target}"] a`)).toHaveText(`@Zebra launch ${language}`);
-   await expect(comment.locator(`[data-mention-board="${secret}"] a`)).toHaveText(`@Zebra secrets ${language}`);
-   await expect.poll(async ()=>(await laneRowsAsync(`select body from plan_board.comments where card_id='${card}'`))).toEqual([{body:`Read [@card](card:${target}) and [@board](board:${secret})`}]);
-   await author.page.screenshot({path:test.info().outputPath(`plan-board-mention-drawn-${language}.png`)});
+  // The comment box's @ offers the card and the board beside the people, and keeps each picked.
+  await open.getByRole('button',{name:t.writeComment}).click();
+  const box=open.getByRole('textbox',{name:t.writeComment});
+  await box.click();
+  await author.page.keyboard.type('Read @Zebra la');
+  const offered=open.getByRole('listbox',{name:t.mentionSomeone});
+  const cardOption=offered.locator(`[data-card="${target}"]`);
+  await expect(cardOption).toContainText(`Zebra launch en`);
+  await expect(cardOption).toContainText(fill(t.mentionCardOn,`Mentions en`));
+  await author.page.screenshot({path:test.info().outputPath(`plan-board-mention-card-en.png`)});
+  await cardOption.click();
+  await expect(box).toHaveValue(`Read @Zebra launch en `);
+  await author.page.keyboard.type('and @Zebra se');
+  await offered.locator(`[data-board="${secret}"]`).click();
+  await box.press('Control+Enter');
+  await expect(box).toHaveValue('');
+  const comment=open.locator('.history-item.comment').first();
+  await expect(comment.locator(`[data-mention-card="${target}"] a`)).toHaveText(`@Zebra launch en`);
+  await expect(comment.locator(`[data-mention-board="${secret}"] a`)).toHaveText(`@Zebra secrets en`);
+  await expect.poll(async ()=>(await laneRowsAsync(`select body from plan_board.comments where card_id='${card}'`))).toEqual([{body:`Read [@card](card:${target}) and [@board](board:${secret})`}]);
+  await author.page.screenshot({path:test.info().outputPath(`plan-board-mention-drawn-en.png`)});
 
-   // The description's @ offers them too.
-   await open.getByRole('button',{name:t.addDescription}).click();
-   const area=open.getByRole('textbox',{name:t.description});
-   await author.page.keyboard.type('Before @Zebra se');
-   await open.locator('#description-suggestions').getByText(`Zebra secrets ${language}`).click();
-   await expect(area).toHaveValue(`Before [@Zebra secrets ${language}](board:${secret}) `);
-   await open.getByRole('button',{name:t.save,exact:true}).click();
-   await expect(open.locator(`.card-description [data-mention-board="${secret}"] a`)).toHaveText(`@Zebra secrets ${language}`);
-   await expect.poll(async ()=>(await laneRowsAsync(`select description from plan_board.cards where id='${card}'`))).toEqual([{description:`Before [@board](board:${secret}) `}]);
+  // The description's @ offers them too.
+  await open.getByRole('button',{name:t.addDescription}).click();
+  const area=open.getByRole('textbox',{name:t.description});
+  await author.page.keyboard.type('Before @Zebra se');
+  await open.locator('#description-suggestions').getByText(`Zebra secrets en`).click();
+  await expect(area).toHaveValue(`Before [@Zebra secrets en](board:${secret}) `);
+  await open.getByRole('button',{name:t.save,exact:true}).click();
+  await expect(open.locator(`.card-description [data-mention-board="${secret}"] a`)).toHaveText(`@Zebra secrets en`);
+  await expect.poll(async ()=>(await laneRowsAsync(`select description from plan_board.cards where id='${card}'`))).toEqual([{description:`Before [@board](board:${secret}) `}]);
 
-   // The Member, not on the private board, reads the card's name and no title of the board.
-   await reader.page.goto(`${frame}/c/${card}`);
-   const seen=inside(reader.page).getByRole('dialog',{name:'Talking'});
-   const theirs=seen.locator('.history-item.comment').first();
-   await expect(theirs.locator(`[data-mention-card="${target}"] a`)).toHaveText(`@Zebra launch ${language}`);
-   await expect(theirs.locator(`[data-mention-board="${secret}"]`)).toHaveText(`@${t.mentionHiddenBoard}`);
-   await expect(theirs.locator(`[data-mention-board="${secret}"] a`)).toHaveCount(0);
-   await expect(seen.locator(`.card-description [data-mention-board="${secret}"]`)).toHaveText(`@${t.mentionHiddenBoard}`);
-   await expect(seen).not.toContainText(`Zebra secrets ${language}`);
-   await reader.page.screenshot({path:test.info().outputPath(`plan-board-mention-hidden-${language}.png`)});
-   // Their @ offers no board they may not read.
-   await seen.getByRole('button',{name:t.writeComment}).click();
-   await seen.getByRole('textbox',{name:t.writeComment}).click();
-   await reader.page.keyboard.type('@Zebra');
-   await expect(seen.getByRole('listbox',{name:t.mentionSomeone}).locator(`[data-card="${target}"]`)).toBeVisible();
-   await expect(seen.getByRole('listbox',{name:t.mentionSomeone}).locator(`[data-board="${secret}"]`)).toHaveCount(0);
-   await reader.page.keyboard.press('Escape');
+  // The Member, not on the private board, reads the card's name and no title of the board.
+  await reader.page.goto(`${frame}/c/${card}`);
+  const seen=inside(reader.page).getByRole('dialog',{name:'Talking'});
+  const theirs=seen.locator('.history-item.comment').first();
+  await expect(theirs.locator(`[data-mention-card="${target}"] a`)).toHaveText(`@Zebra launch en`);
+  await expect(theirs.locator(`[data-mention-board="${secret}"]`)).toHaveText(`@${t.mentionHiddenBoard}`);
+  await expect(theirs.locator(`[data-mention-board="${secret}"] a`)).toHaveCount(0);
+  await expect(seen.locator(`.card-description [data-mention-board="${secret}"]`)).toHaveText(`@${t.mentionHiddenBoard}`);
+  await expect(seen).not.toContainText(`Zebra secrets en`);
+  await reader.page.screenshot({path:test.info().outputPath(`plan-board-mention-hidden-en.png`)});
+  // Their @ offers no board they may not read.
+  await seen.getByRole('button',{name:t.writeComment}).click();
+  await seen.getByRole('textbox',{name:t.writeComment}).click();
+  await reader.page.keyboard.type('@Zebra');
+  await expect(seen.getByRole('listbox',{name:t.mentionSomeone}).locator(`[data-card="${target}"]`)).toBeVisible();
+  await expect(seen.getByRole('listbox',{name:t.mentionSomeone}).locator(`[data-board="${secret}"]`)).toHaveCount(0);
+  await reader.page.keyboard.press('Escape');
 
-   // The card's mention opens it.
-   await theirs.locator(`[data-mention-card="${target}"] a`).click();
-   await expect(reader.page).toHaveURL(new RegExp(`/c/${target}$`));
-   await expect(inside(reader.page).getByRole('dialog',{name:`Zebra launch ${language}`})).toBeVisible();
-  } finally { await Promise.all([author.context.close(),reader.context.close()]); }
- });
-}
+  // The card's mention opens it.
+  await theirs.locator(`[data-mention-card="${target}"] a`).click();
+  await expect(reader.page).toHaveURL(new RegExp(`/c/${target}$`));
+  await expect(inside(reader.page).getByRole('dialog',{name:`Zebra launch en`})).toBeVisible();
+ } finally { await Promise.all([author.context.close(),reader.context.close()]); }
+});

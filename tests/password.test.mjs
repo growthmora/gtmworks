@@ -5,8 +5,7 @@ import { passwordProblem, passwordNeedsSecondStep, PASSWORD_MIN_LENGTH } from '.
 import { firstRunInput } from '../lib/first-run-input.mjs';
 import { messages as appMessages } from '../lib/i18n.mjs';
 
-const en=appMessages.en;
-const ar=appMessages.ar;
+const en=appMessages;
 
 test('a password needs at least 10 characters and a matching confirmation', () => {
  assert.equal(PASSWORD_MIN_LENGTH,10);
@@ -22,19 +21,17 @@ test('a password needs at least 10 characters and a matching confirmation', () =
  assert.equal(passwordProblem('a'.repeat(10)),null);
 });
 
-test('the short-password message names the rule in English and Arabic', () => {
+test('the short-password message names the rule', () => {
  assert.equal(en.passwordTooShort,'Use at least 10 characters for your password.');
- assert.equal(ar.passwordTooShort,'استخدم 10 أحرف على الأقل لكلمة المرور.');
  for(const key of ['passwordsDoNotMatch','wrongEmailOrPassword','tooManySignInAttempts','forgotPassword','setNewPassword','passwordSaved','forgotPasswordAsk','passwordLinkNeedsNew']) {
   assert.ok(en[key]?.trim(),`en has ${key}`);
-  assert.ok(ar[key]?.trim(),`ar has ${key}`);
  }
 });
 
 test('first run takes a password with its confirmation and refuses a short or mismatched one', () => {
  const form=values=>{ const data=new FormData(); for(const [key,value] of Object.entries(values)) data.set(key,value); return data; };
- const base={name:'Owner',email:'owner@example.com',company:'Company',language:'en',password:'long-enough-1',confirm:'long-enough-1'};
- assert.deepEqual(firstRunInput(form(base)),{name:'Owner',email:'owner@example.com',company:'Company',language:'en',password:'long-enough-1'});
+ const base={name:'Owner',email:'owner@example.com',company:'Company',password:'long-enough-1',confirm:'long-enough-1'};
+ assert.deepEqual(firstRunInput(form(base)),{name:'Owner',email:'owner@example.com',company:'Company',password:'long-enough-1'});
  // The password is kept exactly as typed: spaces are characters too.
  assert.equal(firstRunInput(form({...base,password:' spaced pw ',confirm:' spaced pw '}))?.password,' spaced pw ');
  assert.equal(firstRunInput(form({...base,password:'short',confirm:'short'})),null);
@@ -82,6 +79,5 @@ test('the set-password form verifies the code before it sends the password, and 
  assert.match(form,/t\('verificationCode'\)/);
  for(const key of ['passwordNeedsVerificationCode','verificationCode','incorrectCodeTryAgain','couldNotStartVerification']) {
   assert.ok(en[key]?.trim(),`en has ${key}`);
-  assert.ok(ar[key]?.trim(),`ar has ${key}`);
  }
 });

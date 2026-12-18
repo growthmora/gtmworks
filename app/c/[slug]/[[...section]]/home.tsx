@@ -1,5 +1,5 @@
 import Link from '@/lib/link';
-import { getI18n } from '@/lib/i18n-server';
+import { i18n } from '@/lib/i18n.mjs';
 import { AgentFace } from '@/components/agent-face';
 import { sidebarReads } from '@/app/shell';
 import { AgentWork, HomeFigures, HomeNotMember, RecentCards } from './home-board';
@@ -7,7 +7,7 @@ import { AgentWork, HomeFigures, HomeNotMember, RecentCards } from './home-board
 // last, all from the Company's Engine board, read in the browser after the page has drawn (./home-board.tsx). The old
 // board's charts and log, which only its approvals and stages fed, are gone with it. An Agent's face and name are a link
 // to the person's Conversation with it that stretches over its whole card (#1550).
-export default async function Home({slug,companyId,companyName,waitingRows}:{slug:string,companyId:string,companyName:string,waitingRows:number|null}) { const {t}=await getI18n();
+export default async function Home({slug,companyId,companyName,waitingRows}:{slug:string,companyId:string,companyName:string,waitingRows:number|null}) { const {t}=i18n();
  const [[agents]]=await sidebarReads(companyId);
  return <div className="home-dashboard">
   <HomeNotMember company={companyId} name={companyName}/>

@@ -1,7 +1,5 @@
-import { test, expect, freshSeed } from './fresh-seed';
-import { chooseLanguageInSettings } from './choose-language';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { mkdir } from 'node:fs/promises';
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -12,7 +10,7 @@ import { signIn } from './sign-in';
 // anything is installed, installs it for every Agent (the Company's shared space, which Lead's profile reads), sees its
 // update and takes it, and removes it; each change is one Activity log row, and gtmworks keeps no list of the Skills. A
 // Skill the install check blocks offers no install. A Manager is offered no hub and its route refuses them.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const space=`cs-${company.replaceAll('-','')}`;
@@ -36,7 +34,7 @@ test.beforeAll(async({browser},testInfo)=>{
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  query(`do $$ begin
+  await query(`do $$ begin
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -46,12 +44,11 @@ test.beforeAll(async({browser},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 const leadSkills=async()=>(await fetch(`${fake.managementAddress}/api/skills?profile=${profile}`,{headers:{Authorization:`Bearer ${fake.settings.key}`}}).then(r=>r.json()) as {name:string}[]).map(one=>one.name);
-const hubRows=()=>JSON.parse(query(`select action,details->>'skill' as skill,details->>'for' as for from public.company_log where company_id='${company}' and action like 'skill_hub_%' order by id`));
+const hubRows=async()=>(await laneRowsAsync(`select action,details->>'skill' as skill,details->>'for' as for from public.company_log where company_id='${company}' and action like 'skill_hub_%' order by id`));
 
 test('an Administrator reads a hub Skill before installing it for every Agent, takes its update and removes it, each logged', async ({page}) => {
  await mkdir('test-results/screenshots',{recursive:true});
  await signIn(page,'omar@example.com','/c/rs-learning/skills');
- await chooseLanguageInSettings(page,'en');
  await page.goto('/c/rs-learning/skills?add=1');
  const hub=page.locator('#skill-hub');
  await expect(hub.getByRole('heading',{name:'Skills hub'})).toBeVisible();
@@ -96,24 +93,14 @@ test('an Administrator reads a hub Skill before installing it for every Agent, t
  await expect(page.getByText('one-three-one-rule is removed.')).toBeVisible();
  await expect(page.locator('#skill-hub-installed-none')).toBeVisible();
  expect(await leadSkills()).not.toContain('one-three-one-rule');
- expect(hubRows()).toEqual(['skill_hub_installed','skill_hub_updated','skill_hub_removed'].map(action=>({action,skill:'one-three-one-rule',for:'company'})));
+ expect(await hubRows()).toEqual(['skill_hub_installed','skill_hub_updated','skill_hub_removed'].map(action=>({action,skill:'one-three-one-rule',for:'company'})));
 
- // The same part in Arabic.
- await chooseLanguageInSettings(page,'ar');
- await page.goto('/c/rs-learning/skills?add=1');
- await expect(page.locator('#skill-hub').getByRole('heading',{name:'مكتبة المهارات'})).toBeVisible();
- for(const width of [390,1440]) {
-  await page.setViewportSize({width,height:900});
-  await page.screenshot({path:`test-results/screenshots/skill-hub-ar-${width}.png`,fullPage:true});
- }
- await chooseLanguageInSettings(page,'en');
 });
 
 test('a Manager is offered no hub, and its route refuses them', async ({page}) => {
  const asked=()=>fake.settings.managementRequests.filter(one=>one.path?.includes('/hub')).length;
  const before=asked();
  await signIn(page,'manager@example.com','/c/rs-learning/skills');
- await chooseLanguageInSettings(page,'en');
  await page.goto('/c/rs-learning/skills?add=1');
  await expect(page.getByRole('link',{name:'Back to skills'})).toBeVisible();
  await expect(page.locator('#skill-hub')).toHaveCount(0);

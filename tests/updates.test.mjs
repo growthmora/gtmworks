@@ -19,7 +19,8 @@ const written = [...own.map(file => file.item), ...closed];
 const whatsNew = readWhatsNew();
 
 // #442: an install tells its Owners when a newer gtmworks exists on its channel, and what it brings.
-const entry = (issue, date = '2026-11-20') => ({ issue, date, en: { title: `T${issue}`, body: `B${issue}.` }, ar: { title: `ع${issue}`, body: `ج${issue}.` } });
+// The interface is English only (ADR 0070): an entry is read by its English words.
+const entry = (issue, date = '2026-11-20') => ({ issue, date, en: { title: `T${issue}`, body: `B${issue}.` } });
 const local = [entry(2), entry(1)];
 const source = { api: 'https://api.test', raw: 'https://raw.test', registry: 'https://raw.test', image: repository };
 // The commit the published :main image was built from; its what's-new file is read at that commit.
@@ -35,7 +36,7 @@ const answering = table => async url => url in table
   ? new Response(JSON.stringify(table[url]), { status: 200 })
   : new Response('not found', { status: 404 });
 
-test('every what\'s-new entry has an issue, a date, and a title and one sentence in English and Arabic', () => {
+test('every what\'s-new entry has an issue, a date, and a title and one sentence in English', () => {
  assert.ok(written.length > 0);
  assert.equal(whatsNew.length, written.length, 'the app shows every entry written');
  const issues = new Set();
@@ -43,11 +44,8 @@ test('every what\'s-new entry has an issue, a date, and a title and one sentence
   assert.ok(Number.isInteger(item.issue) && item.issue > 0, JSON.stringify(item));
   assert.ok(!issues.has(item.issue), `#${item.issue} has one entry`); issues.add(item.issue);
   assert.match(item.date, /^\d{4}-\d{2}-\d{2}$/);
-  for (const language of ['en', 'ar']) {
-   assert.ok(item[language]?.title?.trim(), `#${item.issue} ${language} title`);
-   assert.ok(item[language]?.body?.trim(), `#${item.issue} ${language} sentence`);
-  }
-  assert.match(item.ar.title + item.ar.body, /[؀-ۿ]/, `#${item.issue} Arabic is Arabic`);
+  assert.ok(item.en?.title?.trim(), `#${item.issue} title`);
+  assert.ok(item.en?.body?.trim(), `#${item.issue} sentence`);
  }
  for (const { name, item } of own) assert.equal(name, `${item.issue}.json`, `${name} is named after its issue`);
  // Newest first: the closed list as written (the next test); an entry's own file has no place to keep, the list orders
@@ -275,10 +273,11 @@ test('offline or a failing check is a failure the caller hides, never an update'
  }
 });
 
-test('a remote entry without both languages is left out', async () => {
- const half = { issue: 9, date: '2026-11-21', en: { title: 'Only English', body: 'No Arabic.' } };
- const fetch = answering({ ...published(sha), [`https://raw.test/${sha}/lib/whats-new.json`]: [half, entry(5), ...local] });
- assert.deepEqual((await checkUpdate({ installed: 'main', local, source, fetch }))?.entries, [entry(5)]);
+test('a remote entry without English is left out, and the Arabic an older entry carries is not read', async () => {
+ const half = { issue: 9, date: '2026-11-21', ar: { title: 'عربي بس', body: 'من غير إنجليزي.' } };
+ const older = { ...entry(6), ar: { title: 'ع6', body: 'ج6.' } };
+ const fetch = answering({ ...published(sha), [`https://raw.test/${sha}/lib/whats-new.json`]: [half, older, entry(5), ...local] });
+ assert.deepEqual((await checkUpdate({ installed: 'main', local, source, fetch }))?.entries, [entry(6), entry(5)]);
 });
 
 test('what\'s new after an update: the entries this person has not seen, or, with no record, those since they joined', () => {

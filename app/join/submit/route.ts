@@ -19,17 +19,17 @@ import { cappedForm } from '@/lib/request-body.mjs';
 // address receives its secret.
 // A Guest link (#1371) is claimed the same way and makes a Guest of the Company, whom it sends to the Plan board, the one
 // part of gtmworks a Guest reaches.
-const refused=(language:'en'|'ar')=>new NextResponse(i18n(language).t('inviteLinkNeedsNew'),{status:410,headers:{'content-type':'text/plain; charset=utf-8'}});
+const refused=()=>new NextResponse(i18n().t('inviteLinkNeedsNew'),{status:410,headers:{'content-type':'text/plain; charset=utf-8'}});
 const redacted=(error:{name:string,code?:string,status?:number,message:string})=>({name:error.name,code:error.code,status:error.status,message:error.message.replace(/\S+@\S+/g,'[redacted]')});
 
 export async function POST(request:NextRequest) {
  // The form is read only up to its limit (#778): a larger body is refused before it is read.
  const form=await cappedForm(request,16000);
  if(!form) return new NextResponse(null,{status:413});
- const secret=String(form.get('code')||''), language=form.get('language')==='ar'?'ar':'en';
+ const secret=String(form.get('code')||'');
  if(!linkSecretShape.test(secret)) {
   logActionFailure('invite_link_missing',new Error('The Invite link carried no secret'));
-  return refused(language);
+  return refused();
  }
  const admin=setupAdmin(), hash=linkSecretHash(secret);
  const {data:open,error}=await admin.rpc('invite_link_open',{link_hash:hash});
@@ -40,7 +40,7 @@ export async function POST(request:NextRequest) {
  const link=(open as {company:string,role:string}[]|null)?.[0];
  if(!link) {
   logActionFailure('invite_link_refused',new Error('The Invite link is unknown, used, cancelled or ended'));
-  return refused(language);
+  return refused();
  }
  // The page asks which Company and Role wait behind its link before it shows the form, and whether the signed-in person
  // is already a Member (an answer that spends nothing). Opening the link never uses it up.
@@ -60,23 +60,23 @@ export async function POST(request:NextRequest) {
  // email the person typed go back in the fragment too, so the form shows them again after a refusal (#3466); no request
  // or log carries a fragment. The password never goes back.
  const typed=new URLSearchParams({code:secret,name:String(form.get('name')??'').slice(0,120),email:String(form.get('email')??'').slice(0,254)});
- const again=(problem:string)=>appUrl(`/join?invalid=${problem}&language=${language}#${typed}`);
+ const again=(problem:string)=>appUrl(`/join?invalid=${problem}#${typed}`);
  // A Person with an account signed in on the page, so the browser sent the form with their session and no password.
  if(form.get('mode')==='signin') {
   const db=await supabase();
   const {data:{user},error:who}=await db.auth.getUser();
   if(who || !user) {
    logActionFailure('invite_link_signin',who?redacted(who):new Error('The signed-in session was not read'));
-   return NextResponse.redirect(appUrl(`/join?invalid=signIn&mode=signin&language=${language}#code=${secret}`),303);
+   return NextResponse.redirect(appUrl(`/join?invalid=signIn&mode=signin#code=${secret}`),303);
   }
-  const {data:slug,error:failure}=await admin.rpc('claim_invite_link',{link_hash:hash,person:user.id,person_name:null,language});
+  const {data:slug,error:failure}=await admin.rpc('claim_invite_link',{link_hash:hash,person:user.id,person_name:null,language:'en'});
   if(failure || !slug) {
    logActionFailure(failure?'claim_invite_link':'invite_link_empty_slug',failure ?? new Error('The claim returned no company slug'));
    // An active Member is told so by the page's own check of this still-unused link; their Role and Agents are unchanged
    // (#775, #952).
-   if(failure?.code==='23505' || /alreadyMember/.test(failure?.message ?? '')) return NextResponse.redirect(appUrl(`/join?language=${language}#code=${secret}`),303);
-   if(failure?.code==='55000') return refused(language);
-   return NextResponse.redirect(appUrl(`/join?invalid=1&mode=signin&language=${language}#code=${secret}`),303);
+   if(failure?.code==='23505' || /alreadyMember/.test(failure?.message ?? '')) return NextResponse.redirect(appUrl(`/join#code=${secret}`),303);
+   if(failure?.code==='55000') return refused();
+   return NextResponse.redirect(appUrl(`/join?invalid=1&mode=signin#code=${secret}`),303);
   }
   return NextResponse.redirect(appUrl(landing(slug)),303);
  }
@@ -106,7 +106,7 @@ export async function POST(request:NextRequest) {
   person=unused;
   takenOver=true;
  }
- const {data:slug,error:failure}=await admin.rpc('claim_invite_link',{link_hash:hash,person,person_name:input.name,language:input.language});
+ const {data:slug,error:failure}=await admin.rpc('claim_invite_link',{link_hash:hash,person,person_name:input.name,language:'en'});
  if(failure || !slug) {
   logActionFailure(failure?'claim_invite_link':'invite_link_empty_slug',failure ?? new Error('The claim returned no company slug'));
   // Nothing half made: the account this request made goes with the claim that failed, and an unused account it took over
@@ -119,7 +119,7 @@ export async function POST(request:NextRequest) {
    throw new Error(cleanup);
   }
   // A link spent by another send at the same moment is refused in plain words; anything else goes back to the form.
-  if(failure?.code==='55000') return refused(language);
+  if(failure?.code==='55000') return refused();
   return NextResponse.redirect(again('1'),303);
  }
  // The new Member is signed in with the password just chosen. Should that fail, they are a Member and the sign-in page
@@ -128,7 +128,7 @@ export async function POST(request:NextRequest) {
  const {error:signIn}=await db.auth.signInWithPassword({email:input.email,password:input.password});
  if(signIn) {
   logActionFailure('invite_link_signIn',redacted(signIn));
-  return NextResponse.redirect(appUrl(`/sign-in?next=${encodeURIComponent(next)}&language=${input.language}`),303);
+  return NextResponse.redirect(appUrl(`/sign-in?next=${encodeURIComponent(next)}`),303);
  }
  return NextResponse.redirect(appUrl(next),303);
 }

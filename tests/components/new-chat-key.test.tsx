@@ -5,7 +5,6 @@ import { page } from 'vitest/browser';
 import { Frame, PageFrame } from '@/app/frame';
 import NewChatKey from '@/app/new-chat-key';
 import { MessageBox } from '@/app/conversation-composer';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { askComposerFocus } from '@/lib/composer-focus';
 // The composer's settings link is the app's Link, which needs Next's router; a plain link stands in.
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
@@ -20,7 +19,7 @@ afterEach(() => { push.mockReset(); address.pathname = '/c/rs-learning/work/kanb
 const chat = '/c/rs-learning/chat';
 // The "N" key by its place: on an Arabic layout it types «ى».
 const pressN = (target: Element = document.body, held: KeyboardEventInit = {}) => target.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyN', key: 'ى', bubbles: true, cancelable: true, ...held }));
-const composer = () => <LanguageProvider language="en"><MessageBox placeholder="Write" send={async () => null}/></LanguageProvider>;
+const composer = () => <><MessageBox placeholder="Write" send={async () => null}/></>;
 
 test('"N" on an Arabic layout opens the new chat, whose composer takes the focus', async () => {
  await render(<NewChatKey href={chat}/>);
@@ -34,12 +33,12 @@ test('"N" on an Arabic layout opens the new chat, whose composer takes the focus
 test('on Lead\'s chat opened for a new Agent (?new=agent), "N" leaves the focus for the plain new chat\'s composer', async () => {
  history.replaceState(history.state, '', `${chat}?new=agent`);
  address.pathname = chat; address.search = 'new=agent';
- const screen = await render(<><NewChatKey href={chat}/><LanguageProvider language="en"><MessageBox key="agent" placeholder="Write" send={async () => null}/></LanguageProvider></>);
+ const screen = await render(<><NewChatKey href={chat}/><><MessageBox key="agent" placeholder="Write" send={async () => null}/></></>);
  pressN();
  expect(push.mock.calls).toEqual([[chat]]);
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).not.toHaveFocus();
  address.search = '';
- await screen.rerender(<><NewChatKey href={chat}/><LanguageProvider language="en"><MessageBox key="plain" placeholder="Write" send={async () => null}/></LanguageProvider></>);
+ await screen.rerender(<><NewChatKey href={chat}/><><MessageBox key="plain" placeholder="Write" send={async () => null}/></></>);
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
 });
 
@@ -56,7 +55,7 @@ test('on a phone, "N" pressed in the open drawer on the new chat closes the draw
  history.replaceState(history.state, '', chat);
  address.pathname = chat;
  await page.viewport(390, 900);
- const screen = await render(<LanguageProvider language="en"><Frame sidebar={<nav aria-label="Navigation"><NewChatKey href={chat}/><a href="#board">Marketing board</a></nav>}><PageFrame title="Chats">{composer()}</PageFrame></Frame></LanguageProvider>);
+ const screen = await render(<><Frame sidebar={<nav aria-label="Navigation"><NewChatKey href={chat}/><a href="#board">Marketing board</a></nav>}><PageFrame title="Chats">{composer()}</PageFrame></Frame></>);
  const menu = screen.getByRole('button', { name: 'Open menu' });
  await menu.click();
  await expect.element(screen.getByRole('link', { name: 'Marketing board' })).toHaveFocus();
@@ -73,7 +72,7 @@ test('on a phone, words asked for the page under the open drawer land in its com
  history.replaceState(history.state, '', chat);
  address.pathname = chat;
  await page.viewport(390, 900);
- const screen = await render(<LanguageProvider language="en"><Frame sidebar={<nav aria-label="Navigation"><a href="#board">Marketing board</a></nav>}><PageFrame title="Chats">{composer()}</PageFrame></Frame></LanguageProvider>);
+ const screen = await render(<><Frame sidebar={<nav aria-label="Navigation"><a href="#board">Marketing board</a></nav>}><PageFrame title="Chats">{composer()}</PageFrame></Frame></>);
  const menu = screen.getByRole('button', { name: 'Open menu' });
  await menu.click();
  await expect.element(screen.getByRole('link', { name: 'Marketing board' })).toHaveFocus();

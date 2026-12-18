@@ -4,7 +4,6 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { ConversationTurns } from '@/app/conversation-thread';
 import TeamChat from '@/app/c/[slug]/team/[agent]/team-chat';
-import { LanguageProvider } from '@/lib/i18n-client';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -34,8 +33,8 @@ const reply = { id: 2, author: 'agent' as const, author_name: 'Mona', body: mark
 const talk = (messages: ConversationRecord['messages']): ConversationRecord => ({
  conversation: { id: 'cv-1', agent_id: null, agent_name: 'Mona', face: 'c-2' }, messages, usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false,
 });
-const transcript = (record: ConversationRecord, language: 'en' | 'ar' = 'en', writer = true) => render(<LanguageProvider language={language}><div className="chat">
- <ConversationTurns slug="rs-learning" company="co-1" record={record} writer={writer} asked={() => {}} live={{ view: null, reply: '', working: false }}/></div></LanguageProvider>);
+const transcript = (record: ConversationRecord, writer = true) => render(<><div className="chat">
+ <ConversationTurns slug="rs-learning" company="co-1" record={record} writer={writer} asked={() => {}} live={{ view: null, reply: '', working: false }}/></div></>);
 
 test('Copy puts the reply\'s Markdown source on the clipboard and says it did', async () => {
  const screen = await transcript(talk([asked, reply]));
@@ -106,19 +105,11 @@ test('the row works by keyboard: Tab reaches it, the arrows move along it, Enter
 
 test('a Viewer in the Team chat copies a reply and a Member\'s message', async () => {
  const record = talk([{ ...asked, author_name: 'Salma' }, reply]);
- const screen = await render(<LanguageProvider language="en"><TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" record={record} writer={false} writing={false} more={false} nextOffset={0}/></LanguageProvider>);
+ const screen = await render(<><TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" record={record} writer={false} writing={false} more={false} nextOffset={0}/></>);
  await expect.element(screen.getByRole('note').filter({ hasText: /view-only/ })).toBeVisible();
  await screen.getByRole('toolbar', { name: /^Actions for Mona’s .+ reply$/ }).getByRole('button', { name: 'Copy' }).click();
  await screen.getByRole('toolbar', { name: /^Actions for Salma’s .+ message$/ }).getByRole('button', { name: 'Copy' }).click();
  expect(copied).toEqual([markdown, 'Plan the *launch* week']);
-});
-
-test('the row speaks Egyptian Arabic', async () => {
- const screen = await transcript(talk([asked, { ...reply, parts: ['الأول الأرقام.', markdown] }]), 'ar');
- const row = screen.getByRole('toolbar', { name: /اختيارات رد Mona/ });
- await row.getByRole('button', { name: 'انسخ الرد كله' }).click();
- await expect.element(row.getByRole('button', { name: 'الرد كله اتنسخ' })).toBeVisible();
- await expect.element(row.getByRole('button', { name: 'انسخ آخر جزء' })).toBeVisible();
 });
 
 test('on a phone, tapping an older reply that is a file alone opens its row', async () => {

@@ -1,9 +1,8 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const contributor='20000000-0000-0000-0000-000000000003';
 const lead='a1476000-0000-0000-0000-000000000001';
@@ -24,16 +23,16 @@ test.beforeAll(async({},testInfo)=>{
   {role:'tool',tool_name:'write_file',content:'{"bytes_written": 539, "dirs_created": true, "path": "/work/briefing.md"}',timestamp:Math.floor(Date.now()/1000)-20},
   // An assistant's tool call, which the Engine indexes too (#3285): its words are found by no one's search either.
   {role:'assistant',content:'',tool_calls:[{id:'call-3285',type:'function',function:{name:'terminal',arguments:JSON.stringify({command:'whoami && pwd && which weasyprint'})}}],timestamp:Math.floor(Date.now()/1000)-10}]});
- query(`do $$ begin
+ await query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','f1476000-0000-0000-0000-000000000001','Lead',true,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
  end $$;`);
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${contributor}','${lead}','Lead','session-${conversation}')`);
+ await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${contributor}','${lead}','Lead','session-${conversation}')`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
 async function asPerson(page:Page,email:string,id:string) {
- query(`update public.people set language='en' where id='${id}'`);
+ await query(`update public.people set language='en' where id='${id}'`);
  await signIn(page,email,'/c/rs-learning/home');
 }
 // The box hears Ctrl K only once its effect has put its listener on the page, and a press before that is lost (#1617).
@@ -89,27 +88,6 @@ test('typing "skills" offers an Agent\'s Tools and skills and opens its group',a
  const group=page.getByRole('dialog',{name:'Settings'}).locator('#set-h-tools');
  await expect(group).toBeInViewport();
  await expect(group).toBeFocused();
-});
-
-// #2063: the same in Arabic, by the words the catalogue gives the group.
-test('in Arabic the box finds an Agent\'s Tools and skills and opens its group',async({page})=>{
- query(`update public.people set language='ar' where id='20000000-0000-0000-0000-000000000001'`);
- try {
-  await signIn(page,'omar@example.com','/c/rs-learning/home');
-  await pressSearchKey(page,'بحث');
-  const field=page.getByRole('combobox',{name:'بحث'});
-  for(const words of ['مهارة','مهارات','المهارات','أدوات','الأدوات']){
-   await field.fill(words);
-   await expect(page.getByRole('option',{name:/الأدوات والمهارات بتاعة Lead/})).toBeVisible();
-  }
-  await page.getByRole('option',{name:/الأدوات والمهارات بتاعة Lead/}).click();
-  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?agent=${lead}#set-h-tools$`));
-  const group=page.getByRole('dialog',{name:'الإعدادات'}).locator('#set-h-tools');
-  await expect(group).toBeInViewport();
-  await expect(group).toBeFocused();
- } finally {
-  query(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
- }
 });
 
 // #1551: words inside a Conversation's message, not its title, are found under "In messages" with the Engine's snippet,

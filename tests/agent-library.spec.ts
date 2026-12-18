@@ -1,10 +1,8 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { chooseLanguageInSettings } from './choose-language';
 import { fileSize } from '../lib/agent-details.mjs';
 
 // #194, #353, #395, #1141: the Library of an Agent is its own folder in the Company's work folder and the images and
@@ -13,7 +11,7 @@ import { fileSize } from '../lib/agent-details.mjs';
 // folder with how many files it holds and when the newest was saved, a folder inside it, a file's download and the
 // reference's toast — and a Contributor and a Viewer have none and are refused by the server. No page and no answer
 // names the Engine or a path on its disk.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const companyProfile=`co-${company.replaceAll('-','')}`;
 const agent=randomUUID();
@@ -52,7 +50,7 @@ test.beforeAll(async({},testInfo)=>{
  // And one video into the profile's own generated videos folder (#1141).
  fake.settings.videos.set(profile,[{name:'teaser.mp4',size:mp4.length,mtime:at}]);
  fake.settings.fileBytes.set(`${videos}/teaser.mp4`,{body:mp4,type:'video/mp4'});
- query(`do $$ begin
+ await query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${agent}','${company}');
    insert into public.agent_profiles(agent_id,company_id) values ('${idle}','${company}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${agent}','${company}','Librarian',false,'${profile}'),
@@ -201,30 +199,13 @@ test('a Contributor and a Viewer have no Library, and the server refuses them',a
 });
 
 // #395: an Agent that has made nothing yet has no folder in the work folder, and its Library is empty rather than
-// unreadable, promising only what the work folder and the generated images give it; the shared-folder line and the empty
-// state read in English and in Egyptian Arabic.
-test('the shared-folder line and an empty Library, in English and in Arabic',async({page})=>{
+// unreadable, promising only what the work folder and the generated images give it, under the shared-folder line.
+test('the shared-folder line and an empty Library',async({page})=>{
  const {panel}=await openFiles(page,'omar@example.com',{id:idle,name:'Archivist'});
  const library=panel.locator('.dp-library');
  await expect(library.locator('.lib-empty')).toHaveText('Nothing here yet. Files Archivist makes in its folder of the company’s work folder, and the images and videos it generates, will show here.');
  await expect(library.locator('.lib-hint').nth(1)).toHaveText('Every agent of the company can read and change these files.');
  await expect(library).not.toContainText(/card/i);
- await chooseLanguageInSettings(page,'ar');
- try {
-  await page.goto(`/c/rs-learning/chat/${idle}`);
-  const details=page.getByRole('complementary',{name:'تفاصيل Archivist',exact:true});
-  await expect(details).toBeVisible();
-  await details.getByRole('tab',{name:'ملفات',exact:true}).click();
-  const arabic=details.getByRole('tabpanel').locator('.dp-library');
-  await expect(arabic.locator('.lib-empty')).toHaveText('مفيش حاجة هنا لسه. الملفات اللي Archivist هيعملها في فولدره جوّه فولدر شغل الشركة، والصور والفيديوهات اللي هيطلّعها، هتظهر هنا.');
-  await expect(arabic.locator('.lib-hint')).toHaveText(['ملفات Archivist اللي في فولدره جوّه فولدر شغل الشركة، والصور والفيديوهات اللي عملها، بتظهر هنا. تقدر تشوفها وتنزّلها وترفع وتمسح، والتعديل اطلبه منه في الشات.',
-   'كل وكيل في الشركة يقدر يقرا الملفات دي ويغيّرها.']);
-  // The Agent with files reads the same line in Arabic beside its Library.
-  await page.goto(`/c/rs-learning/chat/${agent}`);
-  const librarian=page.getByRole('complementary',{name:'تفاصيل Librarian',exact:true});
-  await librarian.getByRole('tab',{name:'ملفات',exact:true}).click();
-  await expect(librarian.getByRole('tabpanel').locator('.dp-library .lib-hint').nth(1)).toHaveText('كل وكيل في الشركة يقدر يقرا الملفات دي ويغيّرها.');
- } finally { await chooseLanguageInSettings(page,'en'); }
 });
 
 // #1260: in the generated images folder the Owner deletes a picture after saying yes; it is gone from the Library and
@@ -249,7 +230,7 @@ test('the Owner deletes a generated image after saying yes, and the Activity log
  await expect(library.getByText('old.png')).toHaveCount(0);
  expect(fake.settings.deleted.slice(asked)).toEqual([{path:`${images}/old.png`,recursive:false}]);
  expect(fake.settings.fileBytes.has(`${images}/old.png`)).toBe(false);
- const rows=JSON.parse(query(`select actor_id,details from public.company_log where company_id='${company}' and agent_id='${agent}' and action='agent_library_deleted'`)) as {actor_id:string,details:Record<string,string>}[];
+ const rows=(await laneRowsAsync(`select actor_id,details from public.company_log where company_id='${company}' and agent_id='${agent}' and action='agent_library_deleted'`)) as {actor_id:string,details:Record<string,string>}[];
  expect(rows).toEqual([{actor_id:'20000000-0000-0000-0000-000000000001',details:{agent_name:'Librarian',root:'images',path:'old.png'}}]);
  // A root that is not the Library's is refused by the route, before the Engine is asked.
  const elsewhere=await page.request.delete('/api/agent-files',{data:{company,agent,root:'cache',name:'brief.md'}});
@@ -306,7 +287,7 @@ test('the Owner uploads to the work folder, makes a folder and deletes a file, a
  expect(fake.settings.libraryWrites.slice(writes).map(write=>[write.act,write.folder,write.name])).toEqual([['upload','','notes.md'],['upload','','logo.png'],
   ['folder','','launch'],['upload','launch','plan.txt'],['delete','launch','plan.txt']]);
  expect(fake.settings.managementRequests.some(asked=>/^\/api\/files\/(upload|mkdir)/.test(new URL(asked.path??'','http://x').pathname))).toBe(false);
- const rows=JSON.parse(query(`select actor_id,action,details from public.company_log where company_id='${company}' and agent_id='${agent}' and details->>'root'='work' order by id`)) as {actor_id:string,action:string,details:Record<string,string>}[];
+ const rows=(await laneRowsAsync(`select actor_id,action,details from public.company_log where company_id='${company}' and agent_id='${agent}' and details->>'root'='work' order by id`)) as {actor_id:string,action:string,details:Record<string,string>}[];
  expect(rows.map(row=>[row.actor_id,row.action,row.details.path])).toEqual([['20000000-0000-0000-0000-000000000001','agent_library_uploaded','notes.md'],
   ['20000000-0000-0000-0000-000000000001','agent_library_uploaded','logo.png'],['20000000-0000-0000-0000-000000000001','agent_library_folder_made','launch'],
   ['20000000-0000-0000-0000-000000000001','agent_library_uploaded','launch/plan.txt'],['20000000-0000-0000-0000-000000000001','agent_library_deleted','launch/plan.txt']]);

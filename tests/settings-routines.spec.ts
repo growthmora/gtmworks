@@ -403,17 +403,3 @@ test.describe('a routine added to an Agent far down the list', () => {
   await expect(added.getByRole('switch',{name:'Send me the cost per lead too',exact:true})).toBeFocused();
  });
 });
-
-// #2164: the screen's words are Routine in both catalogues, and the Arabic screen reads right to left.
-test('the Owner reads Routines in Egyptian Arabic, right to left',async({page})=>{
- const omar='20000000-0000-0000-0000-000000000001';
- await query(`update public.people set language='ar' where id='${omar}'`);
- try {
-  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
-  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
-  const overlay=page.getByRole('dialog',{name:'الإعدادات'});
-  await expect(overlay.getByRole('heading',{name:'الروتينات',level:3})).toBeVisible();
-  await expect(page.locator('.sidebar .sb-nav').getByRole('link',{name:'الروتينات'})).toBeVisible();
-  await expect(overlay.getByRole('button',{name:'ضيف روتين'}).first()).toBeVisible();
- } finally { await query(`update public.people set language='en' where id='${omar}'`); }
-});

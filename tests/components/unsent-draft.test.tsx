@@ -5,8 +5,6 @@ import { renderToString } from 'react-dom/server';
 import { hydrateRoot } from 'react-dom/client';
 import { userEvent } from 'vitest/browser';
 import { ComposerPlaceProvider, MessageBox } from '@/app/conversation-composer';
-import { LanguageProvider } from '@/lib/i18n-client';
-import type { Language } from '@/lib/i18n.mjs';
 import { keepDraft, keepDraftFiles, readDraft } from '@/lib/unsent-draft';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -32,10 +30,10 @@ afterEach(async () => {
  vi.restoreAllMocks();
  await new Promise(done => { const gone = indexedDB.deleteDatabase('gtmworks-unsent'); gone.onsuccess = gone.onerror = gone.onblocked = () => done(null); });
 });
-const box = async ({ place, person = 'p1', send = async () => null, attach = true, language = 'en', draws = false }: { place?: string, person?: string, send?: Send, attach?: boolean, language?: Language, draws?: boolean }) => {
- const screen = await render(<div className="gw"><LanguageProvider language={language}><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person }}>
+const box = async ({ place, person = 'p1', send = async () => null, attach = true, draws = false }: { place?: string, person?: string, send?: Send, attach?: boolean, draws?: boolean }) => {
+ const screen = await render(<div className="gw"><><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person }}>
   <MessageBox placeholder="Write" draft={place} attach={attach} drawn={draws} send={send}/>
- </ComposerPlaceProvider></LanguageProvider></div>);
+ </ComposerPlaceProvider></></div>);
  drawn.push(screen);
  return screen;
 };
@@ -165,13 +163,13 @@ test('Send waits, unavailable, while the kept files are read', async () => {
  await expect.element(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
 });
 
-test('one attachment lost is named alone, in Egyptian Arabic too', async () => {
+test('one attachment lost is named alone, and an Arabic draft comes back as written', async () => {
  keepDraft('p1', 'c1', 'النص', ['brief.png']);
- const screen = await box({ place: 'c1', language: 'ar' });
- await expect.element(screen.getByRole('textbox', { name: /.+/ })).toHaveValue('النص');
- await expect.poll(() => lines(screen)).toContain('رجّعنا رسالتك اللي ماتبعتتش');
- await expect.poll(() => lines(screen)).toContain('مرفق واحد مارجعش: brief.png. ارفقه تاني.');
- await expect.element(screen.getByRole('button', { name: 'تراجع' })).toBeVisible();
+ const screen = await box({ place: 'c1' });
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('النص');
+ await expect.poll(() => lines(screen)).toContain('Restored your unsent message');
+ await expect.poll(() => lines(screen)).toContain('1 attachment could not be restored: brief.png. Attach it again.');
+ await expect.element(screen.getByRole('button', { name: 'Undo' })).toBeVisible();
 });
 
 test('sending clears the draft', async () => {
@@ -210,9 +208,9 @@ test('a message on its way is no draft: leaving mid-send brings none of it back,
 test('a send refused after the box began drawing its message keeps its key with the draft', async () => {
  let refuse: (failure: string | null) => void = () => {};
  const send = vi.fn<Send>(() => new Promise(done => { refuse = done; }));
- const tree = (draws: boolean) => <div className="gw"><LanguageProvider language="en"><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p1' }}>
+ const tree = (draws: boolean) => <div className="gw"><><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p1' }}>
   <MessageBox placeholder="Write" draft="c1" drawn={draws} send={send}/>
- </ComposerPlaceProvider></LanguageProvider></div>;
+ </ComposerPlaceProvider></></div>;
  const screen = await render(tree(false));
  drawn.push(screen);
  await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Draft the Friday post{Enter}');
@@ -280,9 +278,9 @@ test('a refused message with an attachment added, taken off or not restored is a
 // #1417: words typed before the code arrived are this person's draft, even with another person's drafts in the browser.
 test('words typed before the page hydrates are kept for the person signed in, not refused as another person’s', async () => {
  keepDraft('p1', 'c1', 'Private words', []);
- const page = <div className="gw"><LanguageProvider language="en"><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p2' }}>
+ const page = <div className="gw"><><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p2' }}>
   <MessageBox placeholder="Write" draft="c1" send={async () => null}/>
- </ComposerPlaceProvider></LanguageProvider></div>;
+ </ComposerPlaceProvider></></div>;
  const host = document.body.appendChild(document.createElement('div'));
  host.innerHTML = renderToString(page);
  host.querySelector('textarea')!.value = 'Typed early';
@@ -298,9 +296,9 @@ test('words typed before the page hydrates are kept for the person signed in, no
 test('words typed after an early Enter in a box that draws its message are kept with a key of their own', async () => {
  let answer: (failure: string | null) => void = () => {};
  const send = vi.fn<Send>(() => new Promise(done => { answer = done; }));
- const page = <div className="gw"><LanguageProvider language="en"><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p1' }}>
+ const page = <div className="gw"><><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p1' }}>
   <MessageBox placeholder="Write" draft="c1" drawn send={send}/>
- </ComposerPlaceProvider></LanguageProvider></div>;
+ </ComposerPlaceProvider></></div>;
  const host = document.body.appendChild(document.createElement('div'));
  host.innerHTML = renderToString(page);
  const field = host.querySelector('textarea')!;
@@ -322,9 +320,9 @@ test('words typed after an early Enter in a box that draws its message are kept 
 
 test('an early message refused with words typed after it keeps both: the message with its key, the words for after it', async () => {
  const send = vi.fn<Send>(async () => 'conversationHermesFailed');
- const page = <div className="gw"><LanguageProvider language="en"><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p1' }}>
+ const page = <div className="gw"><><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p1' }}>
   <MessageBox placeholder="Write" draft="c1" drawn send={send}/>
- </ComposerPlaceProvider></LanguageProvider></div>;
+ </ComposerPlaceProvider></></div>;
  const host = document.body.appendChild(document.createElement('div'));
  host.innerHTML = renderToString(page);
  const field = host.querySelector('textarea')!;

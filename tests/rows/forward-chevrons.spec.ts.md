@@ -7,4 +7,4 @@ decision: new (#1639)
 
 ## Cases
 
-| `forward-chevrons.spec.ts` "every forward chevron points right in English and left in Arabic" | stays | New (#1639): only the whole app shows the page's direction from the account's language reaching each icon's computed transform in the details, the sidebar, the folder picker and the look window. |
+| `forward-chevrons.spec.ts` "every forward chevron points right, and still does for an account whose stored language was Arabic" | stays | New (#1639): only the whole app shows the page's direction from the account's language reaching each icon's computed transform in the details, the sidebar, the folder picker and the look window. Since #3700 one English, dark test (ADR 0070). |

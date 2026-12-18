@@ -10,12 +10,11 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 
 // #1375 (spec #1365, stories 45 to 47): a Plan card's attachments, its cover and its stickers. First at the Add-on's own
 // HTTP interface through gtmworks's gate, where a file is kept in the install's storage under its Company and read only by
-// people who may see its board; then as a person attaches, views, covers and sticks in the browser, in English and Arabic.
+// people who may see its board; then as a person attaches, views, covers and sticks in the browser, in English.
 const reviewer='20000000-0000-0000-0000-000000000003';
 const company='10000000-0000-0000-0000-000000000001';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=catalogues.en;
-const ar=catalogues.ar;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
 // Files made here: a one-pixel PNG, a one-page PDF and a text file.
@@ -446,162 +445,158 @@ test('a sticker uploaded while a request to delete the Company\'s Plan board dat
 // ---------- in the browser ----------
 const inside=(page:Page)=>page.frameLocator('iframe');
 
-for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`a Member attaches by choosing, dragging and pasting, adds a link, views an image and a PDF, sets a cover and places stickers, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
-  await query(`update public.people set language='${language}' where id='${reviewer}'`);
-  const {context,page}=await signedIn(browser,'reviewer@example.com');
-  const request=page.request;
-  try {
-   const board=(await call(request,'POST','boards',{name:`Covers ${language}`})).body.id as string;
-   const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
-   const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Launch post'})).body.id as string;
-   await page.goto(`${frame}/c/${card}`);
-   const inner=inside(page);
-   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   const open=inner.getByRole('dialog',{name:'Launch post'});
-   await expect(open).toBeVisible();
-   const attachments=open.locator('.attachments .attachment:not(.sending)');
+test(`a Member attaches by choosing, dragging and pasting, adds a link, views an image and a PDF, sets a cover and places stickers`,async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:`Covers en`})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Launch post'})).body.id as string;
+  await page.goto(`${frame}/c/${card}`);
+  const inner=inside(page);
+  await expect(inner.locator('html')).toHaveAttribute('lang','en');
+  const open=inner.getByRole('dialog',{name:'Launch post'});
+  await expect(open).toBeVisible();
+  const attachments=open.locator('.attachments .attachment:not(.sending)');
 
-   // Chosen from the Attachment popover.
-   await open.getByRole('button',{name:t.attachmentAction,exact:true}).click();
-   const popover=open.getByRole('dialog',{name:t.attachTitle});
-   await expect(popover.getByRole('button',{name:t.chooseFile})).toBeVisible();
-   await popover.locator('input[type=file]').setInputFiles({name:'photo.png',mimeType:'image/png',buffer:png});
-   await expect(attachments).toHaveCount(1);
-   await expect(open.getByRole('heading',{name:t.attachments})).toBeVisible();
-   // Dragged onto the open card.
-   await open.evaluate((box,bytes)=>{
-    const moved=new DataTransfer();
-    moved.items.add(new File([new Uint8Array(bytes)],'brief.pdf',{type:'application/pdf'}));
-    box.dispatchEvent(new DragEvent('dragover',{dataTransfer:moved,bubbles:true,cancelable:true}));
-    box.dispatchEvent(new DragEvent('drop',{dataTransfer:moved,bubbles:true,cancelable:true}));
-   },[...pdf]);
-   await expect(attachments).toHaveCount(2);
-   // Pasted while the card is open.
-   await inner.locator('.card-window').evaluate((box,bytes)=>{
-    const pasted=new DataTransfer();
-    pasted.items.add(new File([new Uint8Array(bytes)],'notes.txt',{type:'text/plain'}));
-    box.dispatchEvent(new ClipboardEvent('paste',{clipboardData:pasted,bubbles:true,cancelable:true}));
-   },[...text]);
-   await expect(attachments).toHaveCount(3);
-   // A link, its preview shown as it is typed, with its display text.
-   await open.getByRole('button',{name:t.attachmentAction,exact:true}).click();
-   await popover.getByLabel(t.linkAddress).fill('https://www.example.com/brief');
-   await popover.getByLabel(t.linkDisplay).fill('موجز الإطلاق');
-   await expect(popover.locator('.link-preview')).toContainText('موجز الإطلاق');
-   await expect(popover.locator('.link-preview')).toContainText('example.com');
-   await popover.getByRole('button',{name:t.insert}).click();
-   await expect(attachments).toHaveCount(4);
-   const linkName=open.getByRole('link',{name:fill(t.visitLink,'موجز الإطلاق')});
-   await expect(linkName).toHaveAttribute('href','https://www.example.com/brief');
-   await expect(linkName).toHaveAttribute('rel','noopener noreferrer');
-   // Renamed.
-   await open.getByRole('button',{name:fill(t.editAttachment,'notes.txt')}).click();
-   await open.getByRole('dialog',{name:t.editAttachmentTitle}).getByLabel(t.attachmentName).fill('Launch notes.txt');
-   await open.getByRole('dialog',{name:t.editAttachmentTitle}).getByRole('button',{name:t.save}).click();
-   await expect(open.getByRole('link',{name:fill(t.downloadAttachment,'Launch notes.txt')}).first()).toBeVisible();
+  // Chosen from the Attachment popover.
+  await open.getByRole('button',{name:en.attachmentAction,exact:true}).click();
+  const popover=open.getByRole('dialog',{name:en.attachTitle});
+  await expect(popover.getByRole('button',{name:en.chooseFile})).toBeVisible();
+  await popover.locator('input[type=file]').setInputFiles({name:'photo.png',mimeType:'image/png',buffer:png});
+  await expect(attachments).toHaveCount(1);
+  await expect(open.getByRole('heading',{name:en.attachments})).toBeVisible();
+  // Dragged onto the open card.
+  await open.evaluate((box,bytes)=>{
+   const moved=new DataTransfer();
+   moved.items.add(new File([new Uint8Array(bytes)],'brief.pdf',{type:'application/pdf'}));
+   box.dispatchEvent(new DragEvent('dragover',{dataTransfer:moved,bubbles:true,cancelable:true}));
+   box.dispatchEvent(new DragEvent('drop',{dataTransfer:moved,bubbles:true,cancelable:true}));
+  },[...pdf]);
+  await expect(attachments).toHaveCount(2);
+  // Pasted while the card is open.
+  await inner.locator('.card-window').evaluate((box,bytes)=>{
+   const pasted=new DataTransfer();
+   pasted.items.add(new File([new Uint8Array(bytes)],'notes.txt',{type:'text/plain'}));
+   box.dispatchEvent(new ClipboardEvent('paste',{clipboardData:pasted,bubbles:true,cancelable:true}));
+  },[...text]);
+  await expect(attachments).toHaveCount(3);
+  // A link, its preview shown as it is typed, with its display text.
+  await open.getByRole('button',{name:en.attachmentAction,exact:true}).click();
+  await popover.getByLabel(en.linkAddress).fill('https://www.example.com/brief');
+  await popover.getByLabel(en.linkDisplay).fill('موجز الإطلاق');
+  await expect(popover.locator('.link-preview')).toContainText('موجز الإطلاق');
+  await expect(popover.locator('.link-preview')).toContainText('example.com');
+  await popover.getByRole('button',{name:en.insert}).click();
+  await expect(attachments).toHaveCount(4);
+  const linkName=open.getByRole('link',{name:fill(en.visitLink,'موجز الإطلاق')});
+  await expect(linkName).toHaveAttribute('href','https://www.example.com/brief');
+  await expect(linkName).toHaveAttribute('rel','noopener noreferrer');
+  // Renamed.
+  await open.getByRole('button',{name:fill(en.editAttachment,'notes.txt')}).click();
+  await open.getByRole('dialog',{name:en.editAttachmentTitle}).getByLabel(en.attachmentName).fill('Launch notes.txt');
+  await open.getByRole('dialog',{name:en.editAttachmentTitle}).getByRole('button',{name:en.save}).click();
+  await expect(open.getByRole('link',{name:fill(en.downloadAttachment,'Launch notes.txt')}).first()).toBeVisible();
 
-   // The image and the PDF open in the viewer, one after the other.
-   // Its name opens it (its thumbnail too, #3613: the Viewer's test and the tall image's below).
-   await open.getByRole('button',{name:fill(t.openAttachment,'photo.png')}).and(open.locator('.attachment-name')).click();
-   const viewer=inner.getByRole('dialog',{name:'photo.png'});
-   await expect(viewer.locator('img')).toBeVisible();
-   await expect.poll(()=>viewer.locator('img').evaluate((image:HTMLImageElement)=>image.naturalWidth)).toBe(1);
-   await expect(viewer).toContainText(fill(t.viewerOf,'2','2'));
-   // The viewer is modal: Tab goes round its own controls, and the card behind it is out of reach.
-   for(let press=0;press<6;press++) await page.keyboard.press('Tab');
-   expect(await viewer.evaluate(box=>box.contains(document.activeElement))).toBe(true);
-   await expect(inner.locator('.card-window > .card-body')).toHaveJSProperty('inert',true);
-   await viewer.getByRole('button',{name:t.previous}).click();
-   const pdfViewer=inner.getByRole('dialog',{name:'brief.pdf'});
-   await expect(pdfViewer.locator('iframe')).toBeVisible();
-   await page.keyboard.press('Escape');
-   await expect(pdfViewer).toHaveCount(0);
-   await expect(open).toBeVisible();
+  // The image and the PDF open in the viewer, one after the other.
+  // Its name opens it (its thumbnail too, #3613: the Viewer's test and the tall image's below).
+  await open.getByRole('button',{name:fill(en.openAttachment,'photo.png')}).and(open.locator('.attachment-name')).click();
+  const viewer=inner.getByRole('dialog',{name:'photo.png'});
+  await expect(viewer.locator('img')).toBeVisible();
+  await expect.poll(()=>viewer.locator('img').evaluate((image:HTMLImageElement)=>image.naturalWidth)).toBe(1);
+  await expect(viewer).toContainText(fill(en.viewerOf,'2','2'));
+  // The viewer is modal: Tab goes round its own controls, and the card behind it is out of reach.
+  for(let press=0;press<6;press++) await page.keyboard.press('Tab');
+  expect(await viewer.evaluate(box=>box.contains(document.activeElement))).toBe(true);
+  await expect(inner.locator('.card-window > .card-body')).toHaveJSProperty('inert',true);
+  await viewer.getByRole('button',{name:en.previous}).click();
+  const pdfViewer=inner.getByRole('dialog',{name:'brief.pdf'});
+  await expect(pdfViewer.locator('iframe')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(pdfViewer).toHaveCount(0);
+  await expect(open).toBeVisible();
 
-   // The cover: the image made the cover, then full size, then a colour, then removed, then the image again.
-   const front=inner.locator(`#canvas [data-card="${card}"]`);
-   await open.getByRole('button',{name:t.makeCover}).click();
-   await expect(front.locator('.card-cover img')).toBeVisible();
-   await expect(front).toHaveClass(/cover-half/);
-   await open.getByRole('button',{name:t.cover,exact:true}).first().click();
-   const coverPopover=open.getByRole('dialog',{name:t.cover});
-   await coverPopover.getByRole('radio',{name:t.coverFull}).click();
-   await expect(front).toHaveClass(/cover-full/);
-   await coverPopover.getByRole('radio',{name:t.colourTeal}).click();
-   await expect(front).toHaveAttribute('data-cover-colour','teal');
-   await expect(front.locator('.card-cover img')).toHaveCount(0);
-   await coverPopover.getByRole('button',{name:t.removeCover}).click();
-   await expect(front).not.toHaveClass(/has-cover/);
-   await coverPopover.locator('input[type=file]').setInputFiles({name:'cover.png',mimeType:'image/png',buffer:png});
-   await expect(front.locator('.card-cover img')).toBeVisible();
-   await expect(attachments).toHaveCount(5);
-   await page.keyboard.press('Escape');
+  // The cover: the image made the cover, then full size, then a colour, then removed, then the image again.
+  const front=inner.locator(`#canvas [data-card="${card}"]`);
+  await open.getByRole('button',{name:en.makeCover}).click();
+  await expect(front.locator('.card-cover img')).toBeVisible();
+  await expect(front).toHaveClass(/cover-half/);
+  await open.getByRole('button',{name:en.cover,exact:true}).first().click();
+  const coverPopover=open.getByRole('dialog',{name:en.cover});
+  await coverPopover.getByRole('radio',{name:en.coverFull}).click();
+  await expect(front).toHaveClass(/cover-full/);
+  await coverPopover.getByRole('radio',{name:en.colourTeal}).click();
+  await expect(front).toHaveAttribute('data-cover-colour','teal');
+  await expect(front.locator('.card-cover img')).toHaveCount(0);
+  await coverPopover.getByRole('button',{name:en.removeCover}).click();
+  await expect(front).not.toHaveClass(/has-cover/);
+  await coverPopover.locator('input[type=file]').setInputFiles({name:'cover.png',mimeType:'image/png',buffer:png});
+  await expect(front.locator('.card-cover img')).toBeVisible();
+  await expect(attachments).toHaveCount(5);
+  await page.keyboard.press('Escape');
 
-   // Stickers: one of gtmworks's own placed, turned, and an upload placed.
-   await open.getByRole('button',{name:t.cardAdd,exact:true}).click();
-   await open.getByRole('button',{name:t.stickers,exact:true}).click();
-   const stickers=open.getByRole('dialog',{name:t.stickers});
-   await stickers.getByRole('button',{name:fill(t.placeSticker,t.stickerStar)}).click();
-   await expect(front.locator('img.sticker')).toHaveCount(1);
-   await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].stickers.length).toBe(1);
-   const placed=(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].stickers[0];
-   await stickers.getByRole('button',{name:fill(t.turnRight,t.stickerStar)}).click();
-   await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].stickers[0].rotate).toBe(((placed.rotate+15+540)%360)-180);
-   // Moved without dragging: a step right and a step down.
-   await stickers.getByRole('button',{name:fill(t.moveRight,t.stickerStar)}).click();
-   await stickers.getByRole('button',{name:fill(t.moveDown,t.stickerStar)}).click();
-   await expect.poll(async()=>{ const one=(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].stickers[0]; return [one.x,one.y]; })
-    .toEqual([Math.min(100,placed.x+5),Math.min(100,placed.y+5)]);
-   await stickers.locator('input[type=file]').setInputFiles({name:'mine.png',mimeType:'image/png',buffer:png});
-   await stickers.getByRole('button',{name:fill(t.placeSticker,fill(t.yourSticker,'1'))}).click();
-   await expect(front.locator('img.sticker')).toHaveCount(2);
-   await page.keyboard.press('Escape');
-   await page.keyboard.press('Escape');
-   await expect(open).toHaveCount(0);
+  // Stickers: one of gtmworks's own placed, turned, and an upload placed.
+  await open.getByRole('button',{name:en.cardAdd,exact:true}).click();
+  await open.getByRole('button',{name:en.stickers,exact:true}).click();
+  const stickers=open.getByRole('dialog',{name:en.stickers});
+  await stickers.getByRole('button',{name:fill(en.placeSticker,en.stickerStar)}).click();
+  await expect(front.locator('img.sticker')).toHaveCount(1);
+  await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].stickers.length).toBe(1);
+  const placed=(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].stickers[0];
+  await stickers.getByRole('button',{name:fill(en.turnRight,en.stickerStar)}).click();
+  await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].stickers[0].rotate).toBe(((placed.rotate+15+540)%360)-180);
+  // Moved without dragging: a step right and a step down.
+  await stickers.getByRole('button',{name:fill(en.moveRight,en.stickerStar)}).click();
+  await stickers.getByRole('button',{name:fill(en.moveDown,en.stickerStar)}).click();
+  await expect.poll(async()=>{ const one=(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].stickers[0]; return [one.x,one.y]; })
+   .toEqual([Math.min(100,placed.x+5),Math.min(100,placed.y+5)]);
+  await stickers.locator('input[type=file]').setInputFiles({name:'mine.png',mimeType:'image/png',buffer:png});
+  await stickers.getByRole('button',{name:fill(en.placeSticker,fill(en.yourSticker,'1'))}).click();
+  await expect(front.locator('img.sticker')).toHaveCount(2);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(open).toHaveCount(0);
 
-   // The card front: its cover, its attachments badge, its stickers.
-   await expect(front.getByRole('img',{name:fill(t.attachmentsBadge,'5')})).toBeVisible();
-   await expect(front.locator('.card-name')).toHaveText('Launch post');
-   // A sticker dragged on the front moves there, measured from the front's left edge whichever way the page reads, so it
-   // stands where it was put for everyone.
-   // The page's own stickers have their saved ids (a press on one still on its way moves nothing): the front is read, not the
-   // store, which never holds a pending id (#2546).
-   await expect(front.locator('img.sticker[data-sticker^="pending-"]')).toHaveCount(0);
-   // The one placed last is on top, so it is the one under the pointer.
-   const sticker=front.locator('img.sticker').last();
-   const draggedId=await sticker.getAttribute('data-sticker');
-   const box=(await front.boundingBox())!;
-   const from=(await sticker.boundingBox())!;
-   await page.mouse.move(from.x+from.width/2,from.y+from.height/2);
-   await page.mouse.down();
-   const toX=box.x+box.width*0.2;
-   for(let step=1;step<=8;step++) await page.mouse.move(from.x+from.width/2+(toX-from.x-from.width/2)*step/8,box.y+box.height*0.5);
-   await page.mouse.up();
-   await expect.poll(async()=>Math.round((await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].stickers.find((one:{id:string})=>one.id===draggedId).x)).toBe(20);
-   // The drag did not open the card.
-   await expect(inner.getByRole('dialog')).toHaveCount(0);
-   await page.screenshot({path:test.info().outputPath(`plan-board-cover-stickers-${language}.png`)});
-   // After a reload, everything is where it was put.
-   await page.reload();
-   const again=inside(page).locator(`#canvas [data-card="${card}"]`);
-   await expect(again.locator('.card-cover img')).toBeVisible();
-   await expect(again.locator('img.sticker')).toHaveCount(2);
-   await expect(again.getByRole('img',{name:fill(t.attachmentsBadge,'5')})).toBeVisible();
+  // The card front: its cover, its attachments badge, its stickers.
+  await expect(front.getByRole('img',{name:fill(en.attachmentsBadge,'5')})).toBeVisible();
+  await expect(front.locator('.card-name')).toHaveText('Launch post');
+  // A sticker dragged on the front moves there, measured from the front's left edge whichever way the page reads, so it
+  // stands where it was put for everyone.
+  // The page's own stickers have their saved ids (a press on one still on its way moves nothing): the front is read, not the
+  // store, which never holds a pending id (#2546).
+  await expect(front.locator('img.sticker[data-sticker^="pending-"]')).toHaveCount(0);
+  // The one placed last is on top, so it is the one under the pointer.
+  const sticker=front.locator('img.sticker').last();
+  const draggedId=await sticker.getAttribute('data-sticker');
+  const box=(await front.boundingBox())!;
+  const from=(await sticker.boundingBox())!;
+  await page.mouse.move(from.x+from.width/2,from.y+from.height/2);
+  await page.mouse.down();
+  const toX=box.x+box.width*0.2;
+  for(let step=1;step<=8;step++) await page.mouse.move(from.x+from.width/2+(toX-from.x-from.width/2)*step/8,box.y+box.height*0.5);
+  await page.mouse.up();
+  await expect.poll(async()=>Math.round((await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].stickers.find((one:{id:string})=>one.id===draggedId).x)).toBe(20);
+  // The drag did not open the card.
+  await expect(inner.getByRole('dialog')).toHaveCount(0);
+  await page.screenshot({path:test.info().outputPath(`plan-board-cover-stickers-en.png`)});
+  // After a reload, everything is where it was put.
+  await page.reload();
+  const again=inside(page).locator(`#canvas [data-card="${card}"]`);
+  await expect(again.locator('.card-cover img')).toBeVisible();
+  await expect(again.locator('img.sticker')).toHaveCount(2);
+  await expect(again.getByRole('img',{name:fill(en.attachmentsBadge,'5')})).toBeVisible();
 
-   // Deleted, after the person confirms.
-   await again.click();
-   const reopened=inside(page).getByRole('dialog',{name:'Launch post'});
-   await reopened.getByRole('button',{name:fill(t.deleteAttachment,'brief.pdf')}).click();
-   await reopened.getByRole('dialog',{name:t.deleteAttachmentTitle}).getByRole('button',{name:t.deleteButton}).click();
-   await expect(reopened.locator('.attachments .attachment')).toHaveCount(4);
-   await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].attachments.length).toBe(4);
-  } finally {
-   await query(`update public.people set language='en' where id='${reviewer}'`);
-   await context.close();
-  }
- });
-}
+  // Deleted, after the person confirms.
+  await again.click();
+  const reopened=inside(page).getByRole('dialog',{name:'Launch post'});
+  await reopened.getByRole('button',{name:fill(en.deleteAttachment,'brief.pdf')}).click();
+  await reopened.getByRole('dialog',{name:en.deleteAttachmentTitle}).getByRole('button',{name:en.deleteButton}).click();
+  await expect(reopened.locator('.attachments .attachment')).toHaveCount(4);
+  await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].attachments.length).toBe(4);
+ } finally {
+  await context.close();
+ }
+});
 
 test('a Viewer sees a card\'s attachments, cover and stickers, opens the viewer, and is offered nothing that changes them',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
@@ -687,89 +682,86 @@ test('a tall image\'s thumbnail opens the viewer, which shows it whole above its
 // what the Plan board keeps: the cards and boards the person opened and the links they attached, newest first and only what
 // they read; the board's built-in features with on or off, each that is on opening its part of the card and Stickers its
 // popover; the card's buttons, run from there, and the board's rules that act on the card. A Viewer has neither bar button.
-for(const [language,t,scheme] of [['en',en,'light'],['ar',ar,'dark']] as const) {
- test(`a Member attaches a recent card, board or link, opens the card's Power-Ups and Automation popovers, and a Viewer is offered neither, in ${language==='en'?'English':'Arabic'} (#2551)`,async({browser},testInfo)=>{
-  await query(`update public.people set language='${language}' where id='${reviewer}'`);
-  const context=await browser.newContext({viewport:{width:1280,height:900},colorScheme:scheme});
-  const page=await context.newPage();
-  await signIn(page,'reviewer@example.com',frame);
-  const request=page.request;
+test(`a Member attaches a recent card, board or link, opens the card's Power-Ups and Automation popovers, and a Viewer is offered neither (#2551)`,async({browser},testInfo)=>{
+ const context=await browser.newContext({viewport:{width:1280,height:900}});
+ const page=await context.newPage();
+ await signIn(page,'reviewer@example.com',frame);
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:`Recent en`})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const seen=(await call(request,'POST',`lists/${list}/cards`,{name:`Brief seen en`})).body.id as string;
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:`Launch plan en`})).body.id as string;
+  const other=(await call(request,'POST',`lists/${list}/cards`,{name:'Linked before'})).body.id as string;
+  await call(request,'POST',`cards/${other}/attachments`,{url:'https://example.com/press-kit',name:`Press kit en`});
+  // A private board of another person, which the Member opened once and then left: never offered.
+  const hidden=(await call(request,'POST','boards',{name:`Left en`,visibility:'private'})).body.id as string;
+  expect((await request.get(`${addon}/b/${hidden}`)).status()).toBe(200);
+  await query(`delete from plan_board.members where board_id='${hidden}'; update plan_board.boards set made_by='20000000-0000-0000-0000-000000000001' where id='${hidden}'`);
+  // A card button and a rule that acts on the card's comments; a rule on another list's cards does not act on it.
+  const doneList=(await call(request,'POST',`boards/${board}/lists`,{name:'Done'})).body.id as string;
+  expect((await call(request,'POST',`boards/${board}/rules`,{name:'Mark it done',trigger:{kind:'button',on:'card',icon:'check',zone:'UTC'},actions:[{do:'complete',on:true}]})).status).toBe(201);
+  expect((await call(request,'POST',`boards/${board}/rules`,{name:'Done on comment',trigger:{kind:'card',event:'commentPosted',list:null},actions:[{do:'complete',on:true}]})).status).toBe(201);
+  expect((await call(request,'POST',`boards/${board}/rules`,{name:'Only in Done',trigger:{kind:'card',event:'commentPosted',list:doneList},actions:[{do:'complete',on:true}]})).status).toBe(201);
+  await page.goto(`${frame}/c/${seen}`);
+  const inner=inside(page);
+  await expect(inner.getByRole('dialog',{name:`Brief seen en`})).toBeVisible();
+  await page.goto(`${frame}/c/${card}`);
+  await expect(inner.locator('html')).toHaveAttribute('lang','en');
+  const open=inner.getByRole('dialog',{name:`Launch plan en`});
+  await expect(open).toBeVisible();
+
+  // Attachment › Recent: the card opened, the boards viewed and the link attached, newest first; the board left is not there.
+  await open.getByRole('button',{name:en.attachmentAction,exact:true}).click();
+  const popover=open.getByRole('dialog',{name:en.attachTitle});
+  const recent=popover.locator('.recent-picks .recent-pick');
+  await expect(popover.getByRole('heading',{name:en.recentAttachTitle})).toBeVisible();
+  await expect(recent.first()).toBeVisible();
+  const names=await recent.locator('.recent-name').allTextContents();
+  expect(names).toContain(`Brief seen en`);
+  expect(names).toContain(`Recent en`);
+  expect(names).toContain(`Press kit en`);
+  expect(names).not.toContain(`Left en`);
+  expect(names).not.toContain(`Launch plan en`);
+  expect(names.indexOf(`Brief seen en`)).toBeLessThan(names.indexOf(`Press kit en`));
+  await testInfo.attach(`recent-en-dark`,{body:await page.screenshot(),contentType:'image/png'});
+  await popover.getByRole('button',{name:fill(en.recentAttach,`Brief seen en`)}).click();
+  await expect(open.locator('.attachments .attachment')).toHaveCount(1);
+  const attached=(await call(request,'GET',`boards/${board}`)).body.lists.flatMap((one:{cards:Array<{id:string,attachments:Array<{url:string|null,name:string}>}>})=>one.cards).find((one:{id:string})=>one.id===card);
+  expect(attached.attachments[0].url).toMatch(new RegExp(`/c/${seen}$`));
+  // The picked card goes by its address: its title is not copied onto this card for readers who may not read it.
+  expect(attached.attachments[0].name).not.toContain('Brief seen');
+
+  // Power-Ups: each built-in feature with on or off; Custom Fields is on and opens its popover; Stickers opens theirs.
+  expect((await call(request,'PATCH',`boards/${board}/features`,{feature:'customFields',on:true})).status).toBe(200);
+  expect((await call(request,'PATCH',`boards/${board}/features`,{feature:'map',on:false})).status).toBe(200);
+  await page.goto(`${frame}/c/${card}`);
+  await open.locator('[data-focus="nav-pu"]').click();
+  const powerUps=open.getByRole('dialog',{name:en.powerUps});
+  await expect(powerUps.locator('[data-focus="pu-customFields"]')).toHaveAttribute('data-on','true');
+  await expect(powerUps.locator('[data-focus="pu-map"]')).toHaveAttribute('data-on','false');
+  await expect(powerUps.getByRole('button',{name:en.cardPowerUpsDirectory})).toBeVisible();
+  await testInfo.attach(`power-ups-en-dark`,{body:await page.screenshot(),contentType:'image/png'});
+  await powerUps.locator('[data-focus="pu-stickers"]').click();
+  await expect(open.getByRole('dialog',{name:en.stickers})).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Automation: the card's button runs on it; the rule on its comments is listed, the one on another list's is not.
+  await open.locator('[data-focus="nav-auto"]').click();
+  const automation=open.getByRole('dialog',{name:en.automation});
+  await expect(automation.getByText('Done on comment')).toBeVisible();
+  await expect(automation.getByText('Only in Done')).toHaveCount(0);
+  await expect(automation.getByRole('button',{name:en.cardAutomationPages})).toBeVisible();
+  await testInfo.attach(`automation-en-dark`,{body:await page.screenshot(),contentType:'image/png'});
+  await automation.getByRole('button',{name:'Mark it done'}).click();
+  await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists.flatMap((one:{cards:Array<{id:string,complete:boolean}>})=>one.cards).find((one:{id:string})=>one.id===card)?.complete).toBe(true);
+
+  // A Viewer of the Company has no Power-Ups or Automation button on the card.
+  const viewer=await signedIn(browser,'viewer@example.com',`${frame}/c/${card}`);
   try {
-   const board=(await call(request,'POST','boards',{name:`Recent ${language}`})).body.id as string;
-   const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
-   const seen=(await call(request,'POST',`lists/${list}/cards`,{name:`Brief seen ${language}`})).body.id as string;
-   const card=(await call(request,'POST',`lists/${list}/cards`,{name:`Launch plan ${language}`})).body.id as string;
-   const other=(await call(request,'POST',`lists/${list}/cards`,{name:'Linked before'})).body.id as string;
-   await call(request,'POST',`cards/${other}/attachments`,{url:'https://example.com/press-kit',name:`Press kit ${language}`});
-   // A private board of another person, which the Member opened once and then left: never offered.
-   const hidden=(await call(request,'POST','boards',{name:`Left ${language}`,visibility:'private'})).body.id as string;
-   expect((await request.get(`${addon}/b/${hidden}`)).status()).toBe(200);
-   await query(`delete from plan_board.members where board_id='${hidden}'; update plan_board.boards set made_by='20000000-0000-0000-0000-000000000001' where id='${hidden}'`);
-   // A card button and a rule that acts on the card's comments; a rule on another list's cards does not act on it.
-   const doneList=(await call(request,'POST',`boards/${board}/lists`,{name:'Done'})).body.id as string;
-   expect((await call(request,'POST',`boards/${board}/rules`,{name:'Mark it done',trigger:{kind:'button',on:'card',icon:'check',zone:'UTC'},actions:[{do:'complete',on:true}]})).status).toBe(201);
-   expect((await call(request,'POST',`boards/${board}/rules`,{name:'Done on comment',trigger:{kind:'card',event:'commentPosted',list:null},actions:[{do:'complete',on:true}]})).status).toBe(201);
-   expect((await call(request,'POST',`boards/${board}/rules`,{name:'Only in Done',trigger:{kind:'card',event:'commentPosted',list:doneList},actions:[{do:'complete',on:true}]})).status).toBe(201);
-   await page.goto(`${frame}/c/${seen}`);
-   const inner=inside(page);
-   await expect(inner.getByRole('dialog',{name:`Brief seen ${language}`})).toBeVisible();
-   await page.goto(`${frame}/c/${card}`);
-   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   const open=inner.getByRole('dialog',{name:`Launch plan ${language}`});
-   await expect(open).toBeVisible();
-
-   // Attachment › Recent: the card opened, the boards viewed and the link attached, newest first; the board left is not there.
-   await open.getByRole('button',{name:t.attachmentAction,exact:true}).click();
-   const popover=open.getByRole('dialog',{name:t.attachTitle});
-   const recent=popover.locator('.recent-picks .recent-pick');
-   await expect(popover.getByRole('heading',{name:t.recentAttachTitle})).toBeVisible();
-   await expect(recent.first()).toBeVisible();
-   const names=await recent.locator('.recent-name').allTextContents();
-   expect(names).toContain(`Brief seen ${language}`);
-   expect(names).toContain(`Recent ${language}`);
-   expect(names).toContain(`Press kit ${language}`);
-   expect(names).not.toContain(`Left ${language}`);
-   expect(names).not.toContain(`Launch plan ${language}`);
-   expect(names.indexOf(`Brief seen ${language}`)).toBeLessThan(names.indexOf(`Press kit ${language}`));
-   await testInfo.attach(`recent-${language}-${scheme}`,{body:await page.screenshot(),contentType:'image/png'});
-   await popover.getByRole('button',{name:fill(t.recentAttach,`Brief seen ${language}`)}).click();
-   await expect(open.locator('.attachments .attachment')).toHaveCount(1);
-   const attached=(await call(request,'GET',`boards/${board}`)).body.lists.flatMap((one:{cards:Array<{id:string,attachments:Array<{url:string|null,name:string}>}>})=>one.cards).find((one:{id:string})=>one.id===card);
-   expect(attached.attachments[0].url).toMatch(new RegExp(`/c/${seen}$`));
-   // The picked card goes by its address: its title is not copied onto this card for readers who may not read it.
-   expect(attached.attachments[0].name).not.toContain('Brief seen');
-
-   // Power-Ups: each built-in feature with on or off; Custom Fields is on and opens its popover; Stickers opens theirs.
-   expect((await call(request,'PATCH',`boards/${board}/features`,{feature:'customFields',on:true})).status).toBe(200);
-   expect((await call(request,'PATCH',`boards/${board}/features`,{feature:'map',on:false})).status).toBe(200);
-   await page.goto(`${frame}/c/${card}`);
-   await open.locator('[data-focus="nav-pu"]').click();
-   const powerUps=open.getByRole('dialog',{name:t.powerUps});
-   await expect(powerUps.locator('[data-focus="pu-customFields"]')).toHaveAttribute('data-on','true');
-   await expect(powerUps.locator('[data-focus="pu-map"]')).toHaveAttribute('data-on','false');
-   await expect(powerUps.getByRole('button',{name:t.cardPowerUpsDirectory})).toBeVisible();
-   await testInfo.attach(`power-ups-${language}-${scheme}`,{body:await page.screenshot(),contentType:'image/png'});
-   await powerUps.locator('[data-focus="pu-stickers"]').click();
-   await expect(open.getByRole('dialog',{name:t.stickers})).toBeVisible();
-   await page.keyboard.press('Escape');
-
-   // Automation: the card's button runs on it; the rule on its comments is listed, the one on another list's is not.
-   await open.locator('[data-focus="nav-auto"]').click();
-   const automation=open.getByRole('dialog',{name:t.automation});
-   await expect(automation.getByText('Done on comment')).toBeVisible();
-   await expect(automation.getByText('Only in Done')).toHaveCount(0);
-   await expect(automation.getByRole('button',{name:t.cardAutomationPages})).toBeVisible();
-   await testInfo.attach(`automation-${language}-${scheme}`,{body:await page.screenshot(),contentType:'image/png'});
-   await automation.getByRole('button',{name:'Mark it done'}).click();
-   await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists.flatMap((one:{cards:Array<{id:string,complete:boolean}>})=>one.cards).find((one:{id:string})=>one.id===card)?.complete).toBe(true);
-
-   // A Viewer of the Company has no Power-Ups or Automation button on the card.
-   const viewer=await signedIn(browser,'viewer@example.com',`${frame}/c/${card}`);
-   try {
-    const seenBy=inside(viewer.page).getByRole('dialog',{name:`Launch plan ${language}`});
-    await expect(seenBy).toBeVisible();
-    await expect(seenBy.locator('[data-focus="nav-pu"], [data-focus="nav-auto"]')).toHaveCount(0);
-   } finally { await viewer.context.close(); }
-  } finally { await context.close(); }
- });
-}
+   const seenBy=inside(viewer.page).getByRole('dialog',{name:`Launch plan en`});
+   await expect(seenBy).toBeVisible();
+   await expect(seenBy.locator('[data-focus="nav-pu"], [data-focus="nav-auto"]')).toHaveCount(0);
+  } finally { await viewer.context.close(); }
+ } finally { await context.close(); }
+});

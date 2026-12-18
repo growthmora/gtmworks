@@ -18,7 +18,6 @@ import { reactToReply } from '@/lib/conversation-react';
 import { isReaction } from '@/lib/message-reactions.mjs';
 import { branchConversation, conversationBranches } from '@/lib/conversation-branch';
 import { rerunConversation } from '@/lib/conversation-rerun';
-import { getI18n } from '@/lib/i18n-server';
 import { isRoleId, readyRoleAsk } from '@/lib/ready-roles';
 import { isUuid } from '@/lib/uuid.mjs';
 import { messageJsonChars, messageTooLong } from '@/lib/message-length.mjs';
@@ -55,7 +54,7 @@ const steered=(done:object)=>'error' in done?refuse(String(done.error),Number((d
 async function send(db:Database,person:string,body:Record<string,unknown>,chosen:File[],companyName:string) {
  if(body.role!==undefined) {
   if(!isRoleId(body.role)||body.message!==undefined||body.rerun!==undefined||body.messageId!==undefined||chosen.length||body.links!==undefined||body.chats!==undefined) return refuse('conversationFailed',400);
-  const asked=readyRoleAsk((await getI18n()).language,body.role,companyName);
+  const asked=readyRoleAsk(body.role,companyName);
   body={...body,message:asked};
  }
  if(![body.conversation,body.sendKey].every(isUuid)||body.agent!==undefined&&!isUuid(body.agent)) return refuse('conversationFailed',400);

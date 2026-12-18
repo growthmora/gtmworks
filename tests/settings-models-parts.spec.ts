@@ -20,7 +20,7 @@ const omar='20000000-0000-0000-0000-000000000001';
 const lead=randomUUID();
 const models=['claude-opus-4-6','claude-sonnet-4-6'];
 let fake:Awaited<ReturnType<typeof laneHermes>>;
-const en=i18n('en').t, ar=i18n('ar').t;
+const en=i18n().t;
 const signInRead=(method:string,path:string)=>method==='GET'&&/^\/api\/credentials\/pool(\?|$)/.test(path);
 // The model choices' own read: the profiles and the model each runs on (the offers' reads only narrow the choices).
 const modelsRead=(method:string,path:string)=>method==='GET'&&/^\/api\/profiles(\?|$)/.test(path);
@@ -49,9 +49,8 @@ test.afterAll(async()=>{ await fake?.close(); });
 // Models and settings are closed rows (#2705): each is `#md-<name>`, opened by its head `#md-<name>-head`.
 const row=(page:Page,id:string)=>page.locator(`#md-${id}`);
 
-for(const [language,t] of [['en',en],['ar',ar]] as const) for(const width of [1440,390]) {
- test(`with the sign-in read held, the section opens at once and the other parts fill in (${language}, ${width})`,async({page},testInfo)=>{
-  await laneRunAsync(`update public.people set language='${language}' where id='${omar}'`);
+for(const [language,t] of [['en',en]] as const) for(const width of [1440,390]) {
+ test(`with the sign-in read held, the section opens at once and the other parts fill in (${width})`,async({page},testInfo)=>{
   await page.setViewportSize({width,height:900});
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   // What an earlier open left in the web process's memory is dropped: this open is a first read (#2477).
@@ -68,7 +67,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) for(const width of [14
   await expect.poll(()=>engine.held(),'the sign-in read is asked for and held').toBeGreaterThan(0);
   expect(Date.now()-opened,'the section did not wait for the held read').toBeLessThan(9000);
   await reading.first().scrollIntoViewIfNeeded();
-  // The picture of the loading part goes into the report (#791: Arabic and English at 1440 and 390).
+  // The picture of the loading part goes into the report (#791: at 1440 and 390).
   await testInfo.attach(`models-part-reading-${language}-${width}`,{body:await page.screenshot(),contentType:'image/png'});
   // The held read lands and each part takes its line's place. A loaded machine that let the first read pass its own
   // deadline before the release sees it asked again (settings-part-read.tsx), and that read lands.

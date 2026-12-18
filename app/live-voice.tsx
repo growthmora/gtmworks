@@ -12,7 +12,6 @@
 // OpenAI key: one voice model listens and speaks over WebRTC (lib/voice-live-session.ts), and every request it hands
 // to Hermes goes as the same ordinary message, its reply given back to the voice to say.
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import type { FaceState } from '@/components/face-life';
@@ -24,8 +23,6 @@ import { toast } from '@/app/toast';
 import { audioUrl, type DictationTarget } from './composer-mic';
 import { conversingIn, speakReply, stopReading, textOf, useReadAloudPlace, type Ended, type ReadAloudWhere } from './read-aloud';
 import type { LiveVoiceOptions } from '@/lib/live-voice';
-
-type Language='en'|'ar';
 
 type Phase='connecting'|'listening'|'muted'|'thinking'|'speaking';
 type Options=LiveVoiceOptions;
@@ -65,7 +62,7 @@ export function useVoiceLines(conversation:string,newest:number|null) {
 }
 /** The line over a live voice conversation's exchanges. */
 export function VoiceLine({length}:{length:string}) {
- const c=textOf(useI18n().language);
+ const c=textOf();
  return <li className="vdiv" data-voice-line><span className="vdiv__l" aria-hidden="true"/><span className="vdiv__t"><ShellIcon name="live"/><span>{c('liveLine',length)}</span></span><span className="vdiv__l" aria-hidden="true"/></li>;
 }
 
@@ -78,7 +75,7 @@ function levelOf(analyser:AnalyserNode,buffer:Uint8Array<ArrayBuffer>) {
 type Ends='ended'|'stopPhrase'|'denied'|'unavailable'|'failed'|'off'|'lost';
 // A send's failure, or every name of the request the Engine took it as (app/read-aloud requestNamesOf), where it says.
 type Sending=(text:string)=>Promise<{failure:string|null,requests:string[]}>;
-type Hooks={where:ReadAloudWhere,target:DictationTarget,options:Options,language:Language,zone:string|undefined,
+type Hooks={where:ReadAloudWhere,target:DictationTarget,options:Options,zone:string|undefined,
  send:Sending,show:(change:Partial<View>)=>void,say:(line:string)=>void,ended:(how:Ends)=>void};
 type Call={start:()=>Promise<void>,reply:(ended:Ended|null,settles?:string|null)=>boolean,mute:(muted:boolean)=>void,sendNow:()=>void,stop:()=>void,exchanges:()=>number};
 
@@ -123,7 +120,7 @@ const PRE_ROLL_MS=700;
 // A turn is sent once it has run this long, so a recording never grows past what speech-to-text takes.
 const TURN_LIMIT_MS=120000;
 function chainedCall(hooks:Hooks):Call {
- const {where,target,options,send,show,say,ended}=hooks; const c=textOf(hooks.language); const agent=where.agent.name;
+ const {where,target,options,send,show,say,ended}=hooks; const c=textOf(); const agent=where.agent.name;
  let stream:MediaStream|null=null; let context:AudioContext|null=null; let analyser:AnalyserNode|null=null;
  // The recordings running, oldest first. Until a turn starts they roll: a new one starts every `ROLL_MS` and the oldest
  // is let go. Once a turn starts, the newest that holds `PRE_ROLL_MS` before it is the turn's (its first word, with at
@@ -213,7 +210,7 @@ function chainedCall(hooks:Hooks):Call {
   set('speaking',{agent:ended.body}); say(c('liveSaidSpeaking',agent));
   // While the reply plays, only talking over it is recorded, and nothing while muted.
   if(options.bargeIn&&!muted) record(); else drop();
-  void speakReply(where,{reply:ended.id,at:ended.at,language:hooks.language,zone:hooks.zone,announce:()=>''}).then(()=>{
+  void speakReply(where,{reply:ended.id,at:ended.at,zone:hooks.zone,announce:()=>''}).then(()=>{
    if(!over&&phase==='speaking') { say(c(muted?'liveSaidFinishedMuted':'liveSaidFinished',agent)); listen(); }
   });
   return true;
@@ -286,7 +283,7 @@ function chainedCall(hooks:Hooks):Call {
 
 // GPT-Live: the voice listens and speaks; each request it hands to Hermes goes as the Conversation's message.
 function liveCall(hooks:Hooks):Call {
- const {where,options,send,show,say,ended}=hooks; const c=textOf(hooks.language); const agent=where.agent.name;
+ const {where,options,send,show,say,ended}=hooks; const c=textOf(); const agent=where.agent.name;
  let session:LiveSession|null=null; let over=false; let muted=false; let exchanges=0;
  // `asking`: a request is with Hermes, its reply not yet given back to the voice (the voice may talk meanwhile).
  let asking:(Mine&{delegation:string|null})|null=null; let you=''; let voice=''; let lastSpeaker:'user'|'assistant'|null=null;
@@ -318,7 +315,7 @@ function liveCall(hooks:Hooks):Call {
   if(!ended) { settled(); return true; }
   show({agent:ended.body});
   if(asking.delegation) session?.speak(asking.delegation,ended.body);
-  else { reading=true; void speakReply(where,{reply:ended.id,at:ended.at,language:hooks.language,zone:hooks.zone,announce:()=>''}).then(()=>{ reading=false; }); }
+  else { reading=true; void speakReply(where,{reply:ended.id,at:ended.at,zone:hooks.zone,announce:()=>''}).then(()=>{ reading=false; }); }
   settled(); return true;
  }
  return {
@@ -366,7 +363,7 @@ const endLines:Partial<Record<Ends,string>>={denied:'liveMicDenied',unavailable:
  * person's own Conversation with an Agent (where Read aloud works): `target` is the Agent the mic dictates for, `send`
  * the box's own send. `starting` lets the box finish what it was doing (a dictation). */
 export function useLiveVoice({target,send,starting}:{target?:DictationTarget,send:Sending,starting:()=>void}):{button:ReactNode,panel:ReactNode} {
- const where=useReadAloudPlace(); const {language}=useI18n(); const zone=useZone(); const c=textOf(language);
+ const where=useReadAloudPlace(); const zone=useZone(); const c=textOf();
  const [view,setView]=useState<View|null>(null);
  const [said,setSaid]=useState('');
  const call=useRef<Call|null>(null);
@@ -405,7 +402,7 @@ export function useLiveVoice({target,send,starting}:{target?:DictationTarget,sen
    options=body;
   } catch { if(call.current===placeholder) finishNow.current('failed',0); return; }
   if(call.current!==placeholder) return;
-  const hooks:Hooks={where,target,options,language,zone,send:text=>sendNow.current(text),
+  const hooks:Hooks={where,target,options,zone,send:text=>sendNow.current(text),
    show:change=>{ if(call.current===made) setView(current=>current&&{...current,...change}); },
    say:line=>{ if(call.current===made) setSaid(line); },
    ended:how=>{ if(call.current===made) finishNow.current(how,seconds.current); }};

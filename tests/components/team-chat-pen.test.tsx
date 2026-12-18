@@ -2,7 +2,6 @@ import { expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import TeamChat from '@/app/c/[slug]/team/[agent]/team-chat';
-import { LanguageProvider } from '@/lib/i18n-client';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -15,10 +14,10 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 vi.stubGlobal('fetch', () => new Promise<Response>(() => {}));
 
 const record: ConversationRecord = { conversation: { id: 'cv-1', agent_id: null, agent_name: 'Mona', face: 'c-2' }, messages: [], usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false };
-const chat = (language: 'en' | 'ar', writer: boolean) => render(<LanguageProvider language={language}><TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" record={record} writer={writer} writing={false} more={false} nextOffset={0}/></LanguageProvider>);
+const chat = (writer: boolean) => render(<><TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" record={record} writer={writer} writing={false} more={false} nextOffset={0}/></>);
 
-for (const [language, pen, line] of [['en', 'New private conversation with Mona', 'Everyone who works with Mona reads this chat.'], ['ar', 'محادثة خاصة جديدة مع Mona', 'كل اللي بيشتغلوا مع Mona بيقروا الشات ده.']] as const) test(`a writer's Team chat has a pen beside the Agent's name, and says the team reads it, in ${language}`, async () => {
- const screen = await chat(language, true);
+for (const [pen, line] of [['New private conversation with Mona', 'Everyone who works with Mona reads this chat.']] as const) test(`a writer's Team chat has a pen beside the Agent's name, and says the team reads it,`, async () => {
+ const screen = await chat(true);
  const link = screen.getByRole('link', { name: pen });
  await expect.element(link).toBeVisible();
  await expect.element(link).toHaveAttribute('href', '/c/rs-learning/chat/ag-1');
@@ -30,7 +29,7 @@ for (const [language, pen, line] of [['en', 'New private conversation with Mona'
 });
 
 test('a Viewer\'s Team chat has no pen', async () => {
- const screen = await chat('en', false);
+ const screen = await chat(false);
  await expect.element(screen.getByText('Everyone who works with Mona reads this chat.')).toBeVisible();
  expect(document.querySelector('.head-pen')).toBeNull();
  expect(document.querySelector('a[href="/c/rs-learning/chat/ag-1"][aria-label^="New private"]')).toBeNull();

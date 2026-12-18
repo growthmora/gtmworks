@@ -77,7 +77,6 @@ button.wide { width: 100%; background: var(--pb-btn2); }
 /* A card's description (#1373): drawn from its Markdown, written in its editor. A card front marks a card that has one. */
 .card .card-name { display: block; }
 .badge-description { display: inline-block; align-self: center; color: var(--pb-text-2); width: 14px; height: 12px; background: linear-gradient(currentColor 0 0) 0 1px / 100% 2px no-repeat, linear-gradient(currentColor 0 0) 0 5px / 100% 2px no-repeat, linear-gradient(currentColor 0 0) 0 9px / 65% 2px no-repeat; }
-[dir="rtl"] .badge-description { transform: scaleX(-1); }
 .card-description { margin-block-start: var(--pb-space-lg); }
 .description-head { display: flex; align-items: center; justify-content: space-between; gap: var(--pb-space-sm); margin-block-end: var(--pb-space-xs); }
 .description-head h3 { margin: 0; font-size: var(--pb-fs-xs); font-weight: var(--pb-fw-semibold); color: var(--pb-text-2); }
@@ -119,7 +118,7 @@ button.wide { width: 100%; background: var(--pb-btn2); }
 /* The open card's Trello look (#2355, spec #2350): the 1080 px dialog at x 180 and y 48 on a 1440 × 741 page, its
    160 px cover band (56 with none), the 620 + 459 columns, the 65 px band that follows the title, the sections' 36 px
    icon column, the comment composer and the floating bar. Values are tokens.css's, written by
-   scripts/plan-board-tokens.mjs from DESIGN.md's `pb-` set (#808); logical properties keep the page mirrored in Arabic. */
+   scripts/plan-board-tokens.mjs from DESIGN.md's `pb-` set (#808); logical properties throughout. */
 .card-icon { display: inline-flex; }
 .card-icon svg { display: block; }
 .card-backdrop { display: flex; justify-content: center; align-items: flex-start; padding: var(--pb-card-top) 24px var(--pb-card-bottom); overflow-y: auto; }

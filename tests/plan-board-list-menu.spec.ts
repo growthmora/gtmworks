@@ -9,11 +9,10 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // #1380 (spec #1365, stories 27 and 28): a list's menu. Add card, copy the list, move it on its board or to another,
 // move all its Plan cards, sort them by date made, name or due date, archive all of them or the complete ones, watch it,
 // pin it, give it a colour, collapse it and set a card limit that warns when passed; each act an activity entry. First at
-// the Add-on's HTTP interface through gtmworks's gate, then as a person sees it, in English and in Arabic.
+// the Add-on's HTTP interface through gtmworks's gate, then as a person sees it, in English.
 const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=catalogues.en;
-const ar=catalogues.ar;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
 test.describe.configure({mode:'serial'});
@@ -224,162 +223,157 @@ const listNames=(board:FrameLocator)=>board.locator('.list').evaluateAll(lists=>
 const listOf=(board:FrameLocator,name:string)=>board.locator(`.list[aria-label="${name}"]`);
 const cardNames=(board:FrameLocator,list:string)=>listOf(board,list).locator('.card').allTextContents();
 
-for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`a Member uses every act of a list's menu and sees each as it was recorded, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
-  await query(`update public.people set language='${language}' where id='${reviewer}'`);
-  const {context,page}=await signedIn(browser,'reviewer@example.com');
-  try {
-   const request=page.request;
-   const boardId=(await call(request,'POST','boards',{name:`List menu ${language}`})).body.id;
-   expect((await call(request,'PATCH',`boards/${boardId}/features`,{feature:'listLimits',on:true})).status).toBe(200);
-   const next=(await call(request,'POST','boards',{name:`Next quarter ${language}`})).body.id;
-   await call(request,'POST',`boards/${next}/lists`,{name:'Later'});
-   const lists:Record<string,string>={};
-   for(const name of ['Ideas','Doing','Done']) lists[name]=(await call(request,'POST',`boards/${boardId}/lists`,{name})).body.id;
-   const made:Record<string,string>={};
-   for(const name of ['Banana','apple','Cherry']) made[name]=(await call(request,'POST',`lists/${lists.Ideas}/cards`,{name})).body.id;
-   await call(request,'POST',`lists/${lists.Doing}/cards`,{name:'Draft'});
-   // Cherry is complete (the open card marks it so, a later ticket).
-   await query(`update plan_board.cards set complete=true where id='${made.Cherry}'`);
-   await page.goto(`${frame}/b/${boardId}`);
-   const board=inside(page);
-   await expect(board.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   await expect.poll(()=>listNames(board)).toEqual(['Ideas','Doing','Done']);
-   const menuOf=async(list:string)=>{ await board.getByRole('button',{name:fill(t.listActions,list),exact:true}).click(); return board.getByRole('menu',{name:fill(t.listActions,list),exact:true}); };
+test(`a Member uses every act of a list's menu and sees each as it was recorded`,async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ try {
+  const request=page.request;
+  const boardId=(await call(request,'POST','boards',{name:`List menu en`})).body.id;
+  expect((await call(request,'PATCH',`boards/${boardId}/features`,{feature:'listLimits',on:true})).status).toBe(200);
+  const next=(await call(request,'POST','boards',{name:`Next quarter en`})).body.id;
+  await call(request,'POST',`boards/${next}/lists`,{name:'Later'});
+  const lists:Record<string,string>={};
+  for(const name of ['Ideas','Doing','Done']) lists[name]=(await call(request,'POST',`boards/${boardId}/lists`,{name})).body.id;
+  const made:Record<string,string>={};
+  for(const name of ['Banana','apple','Cherry']) made[name]=(await call(request,'POST',`lists/${lists.Ideas}/cards`,{name})).body.id;
+  await call(request,'POST',`lists/${lists.Doing}/cards`,{name:'Draft'});
+  // Cherry is complete (the open card marks it so, a later ticket).
+  await query(`update plan_board.cards set complete=true where id='${made.Cherry}'`);
+  await page.goto(`${frame}/b/${boardId}`);
+  const board=inside(page);
+  await expect(board.locator('html')).toHaveAttribute('lang','en');
+  await expect.poll(()=>listNames(board)).toEqual(['Ideas','Doing','Done']);
+  const menuOf=async(list:string)=>{ await board.getByRole('button',{name:fill(en.listActions,list),exact:true}).click(); return board.getByRole('menu',{name:fill(en.listActions,list),exact:true}); };
 
-   // Trello's list menu (#2352): 304 px wide, its start edge on the list's "⋯" and its top 8 px below it (or moved up
-   // to stay inside the window), in either language.
-   const trigger=board.getByRole('button',{name:fill(t.listActions,'Doing'),exact:true});
-   await trigger.click();
-   const menuBox=await board.getByRole('menu',{name:fill(t.listActions,'Doing'),exact:true}).evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};});
-   const triggerBox=await trigger.evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};});
-   const view=await board.locator('html').evaluate(()=>({width:innerWidth,height:innerHeight}));
-   const wantedLeft=Math.min(Math.max(4,language==='ar'?triggerBox.x+triggerBox.width-menuBox.width:triggerBox.x),view.width-menuBox.width-4);
-   expect(Math.abs(menuBox.width-304)).toBeLessThanOrEqual(2);
-   expect(Math.abs(menuBox.x-wantedLeft)).toBeLessThanOrEqual(2);
-   const below=triggerBox.y+triggerBox.height+8;
-   expect(Math.abs(menuBox.y-(below+menuBox.height<=view.height-4?below:Math.max(4,view.height-4-menuBox.height)))).toBeLessThanOrEqual(2);
-   await page.keyboard.press('Escape');
+  // Trello's list menu (#2352): 304 px wide, its start edge on the list's "⋯" and its top 8 px below it (or moved up
+  // to stay inside the window).
+  const trigger=board.getByRole('button',{name:fill(en.listActions,'Doing'),exact:true});
+  await trigger.click();
+  const menuBox=await board.getByRole('menu',{name:fill(en.listActions,'Doing'),exact:true}).evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};});
+  const triggerBox=await trigger.evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};});
+  const view=await board.locator('html').evaluate(()=>({width:innerWidth,height:innerHeight}));
+  const wantedLeft=Math.min(Math.max(4,triggerBox.x),view.width-menuBox.width-4);
+  expect(Math.abs(menuBox.width-304)).toBeLessThanOrEqual(2);
+  expect(Math.abs(menuBox.x-wantedLeft)).toBeLessThanOrEqual(2);
+  const below=triggerBox.y+triggerBox.height+8;
+  expect(Math.abs(menuBox.y-(below+menuBox.height<=view.height-4?below:Math.max(4,view.height-4-menuBox.height)))).toBeLessThanOrEqual(2);
+  await page.keyboard.press('Escape');
 
-   // Sort by card name.
-   await (await menuOf('Ideas')).getByRole('menuitem',{name:t.sortBy}).click();
-   await board.getByRole('dialog',{name:t.sortBy.replace(/…$/,'')}).getByRole('button',{name:t.sortName}).click();
-   await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['apple','Banana','Cherry']);
+  // Sort by card name.
+  await (await menuOf('Ideas')).getByRole('menuitem',{name:en.sortBy}).click();
+  await board.getByRole('dialog',{name:en.sortBy.replace(/…$/,'')}).getByRole('button',{name:en.sortName}).click();
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['apple','Banana','Cherry']);
 
-   // Copy list, with its cards, right after it.
-   await (await menuOf('Ideas')).getByRole('menuitem',{name:t.copyList}).click();
-   const copyPanel=board.getByRole('dialog',{name:t.copyList.replace(/…$/,'')});
-   await expect(copyPanel.getByRole('textbox',{name:t.listName})).toHaveValue('Ideas');
-   await copyPanel.getByRole('textbox',{name:t.listName}).fill('Ideas copy');
-   await copyPanel.getByRole('button',{name:t.copyListButton}).click();
-   await expect.poll(()=>listNames(board)).toEqual(['Ideas','Ideas copy','Doing','Done']);
-   await expect.poll(()=>cardNames(board,'Ideas copy')).toEqual(['apple','Banana','Cherry']);
+  // Copy list, with its cards, right after it.
+  await (await menuOf('Ideas')).getByRole('menuitem',{name:en.copyList}).click();
+  const copyPanel=board.getByRole('dialog',{name:en.copyList.replace(/…$/,'')});
+  await expect(copyPanel.getByRole('textbox',{name:en.listName})).toHaveValue('Ideas');
+  await copyPanel.getByRole('textbox',{name:en.listName}).fill('Ideas copy');
+  await copyPanel.getByRole('button',{name:en.copyListButton}).click();
+  await expect.poll(()=>listNames(board)).toEqual(['Ideas','Ideas copy','Doing','Done']);
+  await expect.poll(()=>cardNames(board,'Ideas copy')).toEqual(['apple','Banana','Cherry']);
 
-   // Move all cards in the copy to Done.
-   await (await menuOf('Ideas copy')).getByRole('menuitem',{name:t.moveAllCards}).click();
-   await board.getByRole('dialog',{name:t.moveAllCards.replace(/…$/,'')}).getByRole('button',{name:'Done',exact:true}).click();
-   await expect.poll(()=>cardNames(board,'Done')).toEqual(['apple','Banana','Cherry']);
-   expect(await cardNames(board,'Ideas copy')).toEqual([]);
+  // Move all cards in the copy to Done.
+  await (await menuOf('Ideas copy')).getByRole('menuitem',{name:en.moveAllCards}).click();
+  await board.getByRole('dialog',{name:en.moveAllCards.replace(/…$/,'')}).getByRole('button',{name:'Done',exact:true}).click();
+  await expect.poll(()=>cardNames(board,'Done')).toEqual(['apple','Banana','Cherry']);
+  expect(await cardNames(board,'Ideas copy')).toEqual([]);
 
-   // A card limit of 2 on Done, which holds 3: the list warns.
-   await (await menuOf('Done')).getByRole('menuitem',{name:t.setCardLimit}).click();
-   const limitPanel=board.getByRole('dialog',{name:t.setCardLimit.replace(/…$/,'')});
-   await limitPanel.getByRole('spinbutton',{name:t.cardLimit}).fill('2');
-   await limitPanel.getByRole('button',{name:t.save}).click();
-   const done=listOf(board,'Done');
-   await expect(done.getByLabel(fill(t.cardCountLabel,'3','2'))).toHaveText('3 / 2');
-   await expect(done.getByText(t.overLimit)).toBeVisible();
-   await expect(done).toHaveClass(/over-limit/);
-   // Under it, no warning; passing it again by adding a card warns.
-   await (await menuOf('Done')).getByRole('menuitem',{name:t.setCardLimit}).click();
-   await limitPanel.getByRole('spinbutton',{name:t.cardLimit}).fill('4');
-   await limitPanel.getByRole('button',{name:t.save}).click();
-   await expect(done.getByText(t.overLimit)).toHaveCount(0);
-   await done.getByRole('button',{name:`+ ${t.addCard}`}).click();
-   for(const name of ['Fig','Grape']) { await done.getByRole('textbox',{name:t.cardName}).fill(name); await done.getByRole('textbox',{name:t.cardName}).press('Enter'); }
-   await done.getByRole('textbox',{name:t.cardName}).press('Escape');
-   await expect(board.locator('#status')).toHaveText(fill(t.passedLimit,'Done'));
-   await expect(done.getByText(t.overLimit)).toBeVisible();
+  // A card limit of 2 on Done, which holds 3: the list warns.
+  await (await menuOf('Done')).getByRole('menuitem',{name:en.setCardLimit}).click();
+  const limitPanel=board.getByRole('dialog',{name:en.setCardLimit.replace(/…$/,'')});
+  await limitPanel.getByRole('spinbutton',{name:en.cardLimit}).fill('2');
+  await limitPanel.getByRole('button',{name:en.save}).click();
+  const done=listOf(board,'Done');
+  await expect(done.getByLabel(fill(en.cardCountLabel,'3','2'))).toHaveText('3 / 2');
+  await expect(done.getByText(en.overLimit)).toBeVisible();
+  await expect(done).toHaveClass(/over-limit/);
+  // Under it, no warning; passing it again by adding a card warns.
+  await (await menuOf('Done')).getByRole('menuitem',{name:en.setCardLimit}).click();
+  await limitPanel.getByRole('spinbutton',{name:en.cardLimit}).fill('4');
+  await limitPanel.getByRole('button',{name:en.save}).click();
+  await expect(done.getByText(en.overLimit)).toHaveCount(0);
+  await done.getByRole('button',{name:`+ ${en.addCard}`}).click();
+  for(const name of ['Fig','Grape']) { await done.getByRole('textbox',{name:en.cardName}).fill(name); await done.getByRole('textbox',{name:en.cardName}).press('Enter'); }
+  await done.getByRole('textbox',{name:en.cardName}).press('Escape');
+  await expect(board.locator('#status')).toHaveText(fill(en.passedLimit,'Done'));
+  await expect(done.getByText(en.overLimit)).toBeVisible();
 
-   // A colour, a watch and a pin.
-   const doingMenu=await menuOf('Doing');
-   await doingMenu.getByRole('button',{name:t.listColour}).click();
-   await doingMenu.getByRole('menuitemradio',{name:t.colourTeal}).click();
-   await expect(listOf(board,'Doing')).toHaveAttribute('data-colour','teal');
-   await (await menuOf('Doing')).getByRole('menuitemcheckbox',{name:t.watchList}).click();
-   await expect(listOf(board,'Doing').getByRole('img',{name:t.watching})).toBeVisible();
-   await expect((await menuOf('Doing')).getByRole('menuitemcheckbox',{name:t.watchList})).toHaveAttribute('aria-checked','true');
-   await page.keyboard.press('Escape');
-   await (await menuOf('Done')).getByRole('menuitem',{name:t.pinList}).click();
-   await expect.poll(()=>listNames(board)).toEqual(['Done','Ideas','Ideas copy','Doing']);
-   await expect(done.getByRole('img',{name:t.pinned})).toBeVisible();
+  // A colour, a watch and a pin.
+  const doingMenu=await menuOf('Doing');
+  await doingMenu.getByRole('button',{name:en.listColour}).click();
+  await doingMenu.getByRole('menuitemradio',{name:en.colourTeal}).click();
+  await expect(listOf(board,'Doing')).toHaveAttribute('data-colour','teal');
+  await (await menuOf('Doing')).getByRole('menuitemcheckbox',{name:en.watchList}).click();
+  await expect(listOf(board,'Doing').getByRole('img',{name:en.watching})).toBeVisible();
+  await expect((await menuOf('Doing')).getByRole('menuitemcheckbox',{name:en.watchList})).toHaveAttribute('aria-checked','true');
+  await page.keyboard.press('Escape');
+  await (await menuOf('Done')).getByRole('menuitem',{name:en.pinList}).click();
+  await expect.poll(()=>listNames(board)).toEqual(['Done','Ideas','Ideas copy','Doing']);
+  await expect(done.getByRole('img',{name:en.pinned})).toBeVisible();
 
-   // Collapsed to a strip, opened, and collapsed again.
-   await (await menuOf('Doing')).getByRole('menuitem',{name:t.collapseList}).click();
-   const expand=board.getByRole('button',{name:fill(t.expandList,'Doing')});
-   await expect(expand).toBeVisible();
-   expect((await listOf(board,'Doing').boundingBox())!.width).toBeLessThan(80);
-   await expand.click();
-   await expect(listOf(board,'Doing').locator('.card',{hasText:'Draft'})).toBeVisible();
-   await (await menuOf('Doing')).getByRole('menuitem',{name:t.collapseList}).click();
-   await expect(expand).toBeVisible();
+  // Collapsed to a strip, opened, and collapsed again.
+  await (await menuOf('Doing')).getByRole('menuitem',{name:en.collapseList}).click();
+  const expand=board.getByRole('button',{name:fill(en.expandList,'Doing')});
+  await expect(expand).toBeVisible();
+  expect((await listOf(board,'Doing').boundingBox())!.width).toBeLessThan(80);
+  await expand.click();
+  await expect(listOf(board,'Doing').locator('.card',{hasText:'Draft'})).toBeVisible();
+  await (await menuOf('Doing')).getByRole('menuitem',{name:en.collapseList}).click();
+  await expect(expand).toBeVisible();
 
-   // Archive the completed cards of Done (Cherry), then all the cards of Ideas.
-   await (await menuOf('Done')).getByRole('menuitem',{name:t.archiveCompleteCards}).click();
-   await board.getByRole('dialog',{name:t.archiveCompleteCards.replace(/…$/,'')}).getByRole('button',{name:t.archiveCardsButton}).click();
-   await expect.poll(()=>cardNames(board,'Done')).toEqual(['apple','Banana','Fig','Grape']);
-   await (await menuOf('Ideas')).getByRole('menuitem',{name:t.archiveAllCards}).click();
-   await board.getByRole('dialog',{name:t.archiveAllCards.replace(/…$/,'')}).getByRole('button',{name:t.archiveCardsButton}).click();
-   await expect.poll(()=>cardNames(board,'Ideas')).toEqual([]);
+  // Archive the completed cards of Done (Cherry), then all the cards of Ideas.
+  await (await menuOf('Done')).getByRole('menuitem',{name:en.archiveCompleteCards}).click();
+  await board.getByRole('dialog',{name:en.archiveCompleteCards.replace(/…$/,'')}).getByRole('button',{name:en.archiveCardsButton}).click();
+  await expect.poll(()=>cardNames(board,'Done')).toEqual(['apple','Banana','Fig','Grape']);
+  await (await menuOf('Ideas')).getByRole('menuitem',{name:en.archiveAllCards}).click();
+  await board.getByRole('dialog',{name:en.archiveAllCards.replace(/…$/,'')}).getByRole('button',{name:en.archiveCardsButton}).click();
+  await expect.poll(()=>cardNames(board,'Ideas')).toEqual([]);
 
-   // Move the copy to the start of the other board, then Ideas after Doing on this one.
-   await (await menuOf('Ideas copy')).getByRole('menuitem',{name:t.moveList}).click();
-   const movePanel=board.getByRole('dialog',{name:t.moveList.replace(/…$/,'')});
-   await movePanel.getByRole('combobox',{name:t.boardLabel}).selectOption({label:`Next quarter ${language}`});
-   await expect(movePanel.getByRole('combobox',{name:t.positionLabel}).locator('option')).toHaveCount(2);
-   await movePanel.getByRole('combobox',{name:t.positionLabel}).selectOption('0');
-   await movePanel.getByRole('button',{name:t.moveListButton}).click();
-   await expect.poll(()=>listNames(board)).toEqual(['Done','Ideas','Doing']);
-   await (await menuOf('Ideas')).getByRole('menuitem',{name:t.moveList}).click();
-   await expect(movePanel.getByRole('combobox',{name:t.positionLabel})).toHaveValue('0');
-   await movePanel.getByRole('combobox',{name:t.positionLabel}).selectOption('1');
-   await movePanel.getByRole('button',{name:t.moveListButton}).click();
-   await expect.poll(()=>listNames(board)).toEqual(['Done','Doing','Ideas']);
+  // Move the copy to the start of the other board, then Ideas after Doing on this one.
+  await (await menuOf('Ideas copy')).getByRole('menuitem',{name:en.moveList}).click();
+  const movePanel=board.getByRole('dialog',{name:en.moveList.replace(/…$/,'')});
+  await movePanel.getByRole('combobox',{name:en.boardLabel}).selectOption({label:`Next quarter en`});
+  await expect(movePanel.getByRole('combobox',{name:en.positionLabel}).locator('option')).toHaveCount(2);
+  await movePanel.getByRole('combobox',{name:en.positionLabel}).selectOption('0');
+  await movePanel.getByRole('button',{name:en.moveListButton}).click();
+  await expect.poll(()=>listNames(board)).toEqual(['Done','Ideas','Doing']);
+  await (await menuOf('Ideas')).getByRole('menuitem',{name:en.moveList}).click();
+  await expect(movePanel.getByRole('combobox',{name:en.positionLabel})).toHaveValue('0');
+  await movePanel.getByRole('combobox',{name:en.positionLabel}).selectOption('1');
+  await movePanel.getByRole('button',{name:en.moveListButton}).click();
+  await expect.poll(()=>listNames(board)).toEqual(['Done','Doing','Ideas']);
 
-   // Every act is an entry of the activity, and after a reload each list is as it was left.
-   await expect.poll(async()=>(await activity(request,boardId)).map(entry=>entry.kind).slice(0,24),{timeout:15000}).toEqual([
-    'list.moved','list.moved','card.archived','card.archived','card.archived','card.archived','list.collapsed','list.expanded','list.collapsed',
-    'list.pinned','list.watched','list.colourChanged','card.created','card.created','list.limitChanged','list.limitChanged',
-    'card.moved','card.moved','card.moved','card.created','card.created','card.created','list.copied','list.sorted',
-   ]);
-   expect((await activity(request,next)).map(entry=>[entry.kind,entry.list]).slice(0,1)).toEqual([['list.moved',expect.any(String)]]);
-   await page.reload();
-   await expect.poll(()=>listNames(board)).toEqual(['Done','Doing','Ideas']);
-   // Done holds 4 cards again (Cherry archived), at its limit of 4 and not past it.
-   await expect(listOf(board,'Done').getByLabel(fill(t.cardCountLabel,'4','4'))).toHaveText('4 / 4');
-   await expect(listOf(board,'Done').getByText(t.overLimit)).toHaveCount(0);
-   await expect(listOf(board,'Done').getByRole('img',{name:t.pinned})).toBeVisible();
-   await expect(listOf(board,'Doing')).toHaveAttribute('data-colour','teal');
-   await expect(board.getByRole('button',{name:fill(t.expandList,'Doing')})).toBeVisible();
-   expect(await cardNames(board,'Done')).toEqual(['apple','Banana','Fig','Grape']);
-   // The pinned list is at the board's start: on the right in Arabic.
-   const [first,second]=await Promise.all([0,1].map(index=>board.locator('.list').nth(index).boundingBox()));
-   expect(language==='ar'?first!.x>second!.x:first!.x<second!.x).toBe(true);
-   await (await menuOf('Done')).getByRole('menuitem',{name:t.moveList}).click();
-   await page.screenshot({path:test.info().outputPath(`plan-board-list-menu-${language}.png`)});
-   await page.keyboard.press('Escape');
-   // On the other board, the moved list with its cards.
-   await page.goto(`${frame}/b/${next}`);
-   await expect.poll(()=>listNames(board)).toEqual(['Ideas copy','Later']);
-  } finally {
-   await query(`update public.people set language='en' where id='${reviewer}'`);
-   await context.close();
-  }
- });
-}
+  // Every act is an entry of the activity, and after a reload each list is as it was left.
+  await expect.poll(async()=>(await activity(request,boardId)).map(entry=>entry.kind).slice(0,24),{timeout:15000}).toEqual([
+   'list.moved','list.moved','card.archived','card.archived','card.archived','card.archived','list.collapsed','list.expanded','list.collapsed',
+   'list.pinned','list.watched','list.colourChanged','card.created','card.created','list.limitChanged','list.limitChanged',
+   'card.moved','card.moved','card.moved','card.created','card.created','card.created','list.copied','list.sorted',
+  ]);
+  expect((await activity(request,next)).map(entry=>[entry.kind,entry.list]).slice(0,1)).toEqual([['list.moved',expect.any(String)]]);
+  await page.reload();
+  await expect.poll(()=>listNames(board)).toEqual(['Done','Doing','Ideas']);
+  // Done holds 4 cards again (Cherry archived), at its limit of 4 and not past it.
+  await expect(listOf(board,'Done').getByLabel(fill(en.cardCountLabel,'4','4'))).toHaveText('4 / 4');
+  await expect(listOf(board,'Done').getByText(en.overLimit)).toHaveCount(0);
+  await expect(listOf(board,'Done').getByRole('img',{name:en.pinned})).toBeVisible();
+  await expect(listOf(board,'Doing')).toHaveAttribute('data-colour','teal');
+  await expect(board.getByRole('button',{name:fill(en.expandList,'Doing')})).toBeVisible();
+  expect(await cardNames(board,'Done')).toEqual(['apple','Banana','Fig','Grape']);
+  // The pinned list is at the board's start: on the left.
+  const [first,second]=await Promise.all([0,1].map(index=>board.locator('.list').nth(index).boundingBox()));
+  expect(first!.x<second!.x).toBe(true);
+  await (await menuOf('Done')).getByRole('menuitem',{name:en.moveList}).click();
+  await page.screenshot({path:test.info().outputPath(`plan-board-list-menu-en.png`)});
+  await page.keyboard.press('Escape');
+  // On the other board, the moved list with its cards.
+  await page.goto(`${frame}/b/${next}`);
+  await expect.poll(()=>listNames(board)).toEqual(['Ideas copy','Later']);
+ } finally {
+  await context.close();
+ }
+});
 
 test('a list dragged toward the board\'s start stays after the pinned ones, and a pinned one moves among them',async({browser})=>{
- await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:2200,height:800});
  try {
   const boardId=(await call(page.request,'POST','boards',{name:'Pinned drags'})).body.id;
@@ -463,7 +457,6 @@ test('a list menu act made by someone else reaches an open board: a pinned list 
 // #1908: a list added on the page is on the board at once, and a list moved from its menu while that add waits may take
 // it as a neighbour. Its add refused, the moved list stands among the saved lists in the order the person made.
 test('a list moved from its menu beside a list whose add is then refused is saved among the saved lists, in the order the person made (#1908)',async({browser})=>{
- await query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {

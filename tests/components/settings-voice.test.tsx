@@ -1,7 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { VoiceSettings } from '@/app/settings-voice';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { ToastHost } from '@/app/toast';
 import type { CompanyVoice } from '@/lib/company-speech.mjs';
 import '@/app/tokens.css';
@@ -32,7 +31,7 @@ function engine(read: CompanyVoice, failed: { agent: string | null, name: string
  });
  return sent;
 }
-const voicePage = (owner = true, language: 'en' | 'ar' = 'en') => render(<LanguageProvider language={language}><VoiceSettings company={company} slug="rs-learning" owner={owner}/><ToastHost/></LanguageProvider>);
+const voicePage = (owner = true) => render(<><VoiceSettings company={company} slug="rs-learning" owner={owner}/><ToastHost/></>);
 const optionsOf = (id: string) => [...document.querySelectorAll<HTMLOptionElement>(`#${id} option`)].map(option => [option.value, option.textContent]);
 
 // #2437: leaving Voice aborts its read, and the abort can land while the answer's body is still arriving. The page catches
@@ -94,19 +93,13 @@ test('Transcribe with offers only the providers with a key, and a switch reads t
  await expect.poll(() => optionsOf('vc-model').map(([value]) => value)).toEqual(['whisper-large-v3-turbo', 'whisper-large-v3']);
 });
 
-// Deepgram has no Hermes model and no automatic; Arabic is Egyptian there and its other Arabic variants stay, named in
-// the page's language.
-test('on Deepgram there is no model row, Arabic is Egyptian and the other Arabic variants are named in the page\'s language', async () => {
+// Deepgram has no Hermes model and no automatic; Arabic is Egyptian there and its other Arabic variants stay.
+test('on Deepgram there is no model row, and Arabic is Egyptian beside the other Arabic variants', async () => {
  engine(voice({ provider: 'deepgram', keys: ['deepgram'], language: 'ar', model: null, models: [], languages: ['ar', 'ar-SA', 'en'] }));
  const screen = await voicePage();
  await expect.element(screen.getByRole('combobox', { name: 'Language' })).toHaveValue('ar');
  expect(optionsOf('vc-language')).toEqual([['ar', 'Arabic (Egypt)'], ['ar-SA', 'Arabic (Saudi Arabia)'], ['en', 'English']]);
  expect(screen.getByRole('combobox', { name: 'Model' }).query()).toBeNull();
- await screen.unmount();
- const arabic = await voicePage(true, 'ar');
- await expect.element(arabic.getByRole('combobox', { name: 'اللغة' })).toHaveValue('ar');
- expect(optionsOf('vc-language')[0]).toEqual(['ar', 'عربي (مصري)']);
- expect(optionsOf('vc-language')[1][1]).toContain('السعودية');
 });
 
 test('a Manager reads every option with no control, and the line says only the Owner changes them', async () => {

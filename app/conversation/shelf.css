@@ -41,7 +41,6 @@
 .gw .srow__end { flex: none; display: inline-flex; align-items: center; gap: 8px; }
 .gw .sprog { display: block; width: 56px; height: 4px; flex: none; overflow: hidden; border-radius: var(--gw-r-full); background: var(--gw-bg-active); }
 .gw .sprog__fill { display: block; height: 100%; background: var(--gw-text-1); transform: scaleX(var(--p, 0)); transform-origin: 0 50%; transition: transform var(--gw-dur-slow) var(--gw-ease-out); }
-[dir="rtl"] .gw .sprog__fill { transform-origin: 100% 50%; }
 .gw .sbody { display: grid; gap: 8px; padding-block: 0 12px; padding-inline: 38px 12px; border-top: 0; animation: gw-rise var(--gw-dur) var(--gw-ease-out); }
 .gw .sbody__t { margin: 0; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-1); overflow-wrap: anywhere; }
 .gw .sbody__m, .gw .sbody__h { margin: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }

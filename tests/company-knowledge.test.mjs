@@ -4,14 +4,14 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { knowledgeBlocks, knowledgeCharacters, knowledgeEnter, knowledgeLimit, knowledgePagesOf, knowledgeParts, pickPart } from '../lib/company-knowledge.mjs';
 import { i18n } from '../lib/i18n.mjs';
 
-// The Company knowledge (#27): five parts in one order, each with a title in both languages, and a part's text read as
+// The Company knowledge (#27): five parts in one order, each with a title, and a part's text read as
 // paragraphs and bullets.
 test('the app and the database know the same parts, in the same order', () => {
  const sql = readdirSync('supabase/migrations').filter(name => !name.endsWith('.verify.sql')).sort().map(name => readFileSync(`supabase/migrations/${name}`, 'utf8')).filter(text => text.includes('function public.company_knowledge_parts')).at(-1);
  const listed = sql?.match(/function public\.company_knowledge_parts\(\)[^$]*\$\$\s*select array\[([^\]]*)\]/)?.[1];
  assert.deepEqual(listed?.split(',').map(part => part.trim().replace(/^'|'$/g, '')), knowledgeParts.map(([part]) => part));
  assert.deepEqual(knowledgeParts.map(([part]) => part), ['voice', 'audience', 'products', 'banned', 'decisions']);
- for (const language of ['en', 'ar']) for (const [, title] of knowledgeParts) assert.ok(i18n(language).t(title), `${language} ${title}`);
+ for (const [, title] of knowledgeParts) assert.ok(i18n().t(title), `${title}`);
 });
 
 // #1927: the count under the editor and the database's refusal are one limit.

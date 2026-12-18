@@ -12121,22 +12121,6 @@ $$;
 ALTER FUNCTION public.set_invitation_agent_visible(c uuid, invitation uuid, agent uuid, visible boolean) OWNER TO postgres;
 
 --
--- Name: set_language(text); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.set_language(chosen_language text) RETURNS void
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-begin
- if auth.uid() is null then raise exception 'authentication required'; end if;
- update public.people set language=chosen_language where id=auth.uid();
- if not found then raise exception 'person not found'; end if;
-end $$;
-
-ALTER FUNCTION public.set_language(chosen_language text) OWNER TO postgres;
-
---
 -- Name: set_name(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12221,22 +12205,6 @@ begin
 end $$;
 
 ALTER FUNCTION public.set_sidebar_view(c uuid, chosen jsonb, revision bigint) OWNER TO postgres;
-
---
--- Name: set_theme(text); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.set_theme(chosen_theme text) RETURNS void
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-begin
- if auth.uid() is null then raise exception 'authentication required'; end if;
- update public.people set theme=chosen_theme where id=auth.uid();
- if not found then raise exception 'person not found'; end if;
-end $$;
-
-ALTER FUNCTION public.set_theme(chosen_theme text) OWNER TO postgres;
 
 --
 -- Name: set_voice_preferences(integer, numeric, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -23876,14 +23844,6 @@ REVOKE ALL ON FUNCTION public.set_invitation_agent_visible(c uuid, invitation uu
 GRANT ALL ON FUNCTION public.set_invitation_agent_visible(c uuid, invitation uuid, agent uuid, visible boolean) TO authenticated;
 
 --
--- Name: FUNCTION set_language(chosen_language text); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.set_language(chosen_language text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.set_language(chosen_language text) TO authenticated;
-GRANT ALL ON FUNCTION public.set_language(chosen_language text) TO service_role;
-
---
 -- Name: FUNCTION set_name(chosen_name text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -23910,13 +23870,6 @@ GRANT ALL ON FUNCTION public.set_provider_model(c uuid, provider_entry text, pro
 
 REVOKE ALL ON FUNCTION public.set_sidebar_view(c uuid, chosen jsonb, revision bigint) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.set_sidebar_view(c uuid, chosen jsonb, revision bigint) TO authenticated;
-
---
--- Name: FUNCTION set_theme(chosen_theme text); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.set_theme(chosen_theme text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.set_theme(chosen_theme text) TO authenticated;
 
 --
 -- Name: FUNCTION set_voice_preferences(longest_recording integer, turn_end numeric, thinking_sound text); Type: ACL; Schema: public; Owner: postgres

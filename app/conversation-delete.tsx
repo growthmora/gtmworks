@@ -44,12 +44,12 @@ export function useConversationDelete(company:string,slug:string,deleted?:(id:st
 }
 
 function DeleteConfirm({chat,done}:{chat:Chat,done:(go:boolean)=>void}) {
- const {t,language}=useI18n();
+ const {t}=useI18n();
  const box=useRef<HTMLDialogElement>(null); const chosen=useRef(false); const pressed=useRef(false);
  useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); },[]);
  const close=(go:boolean)=>{ chosen.current=go; box.current?.close(); };
  const [before,after]=t('conversationDeleteBody','{0}').split('{0}');
- const quoted=language==='ar'?<>«<bdi>{chat.title}</bdi>»</>:<>“<bdi>{chat.title}</bdi>”</>;
+ const quoted=<>“<bdi>{chat.title}</bdi>”</>;
  return <dialog ref={box} className="gw modal modal--sm cf-dlg" aria-labelledby="cd-title" aria-describedby="cd-body"
   onMouseDown={event=>{ pressed.current=event.target===event.currentTarget; }}
   onMouseUp={event=>{ const onSurface=pressed.current&&event.target===event.currentTarget; pressed.current=false; if(onSurface) close(false); }}

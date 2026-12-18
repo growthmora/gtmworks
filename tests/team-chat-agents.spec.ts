@@ -114,12 +114,6 @@ test('a message to the Engine\'s root profile, and its reply, are plain lines na
  // The root's reply carries Mona on as any other's does.
  await expect.poll(()=>wakes(mona).length,{timeout:30000}).toBe(before+1);
  await noWrapper(page);
- // The same lines in Egyptian Arabic.
- await query(`update public.people set language='ar' where id='${omar}'`);
- await page.reload();
- await expect(page.locator('.note[data-kind=profileTo]')).toHaveText('لـ @hermes Ping from Mona.');
- await expect(page.locator('.note[data-kind=profileReply]')).toHaveText('رد من @hermes Pong.');
- await query(`update public.people set language='en' where id='${omar}'`);
 });
 
 test('a reply too long for the Engine\'s notice is drawn whole, once, on the web and to an Outside assistant, and never as undelivered',async({page,browser})=>{

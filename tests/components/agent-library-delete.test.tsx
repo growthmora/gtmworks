@@ -1,7 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { AgentLibrary } from '@/app/agent-library';
-import { LanguageProvider } from '@/lib/i18n-client';
 import '@/app/shell.css';
 
 vi.mock('@/lib/link', () => ({ default: (props: { children?: unknown }) => <a {...props as object}/> }));
@@ -37,11 +36,11 @@ const engine = (answer: (name: string) => Response = () => new Response(JSON.str
 };
 afterEach(() => { vi.unstubAllGlobals(); toast.mockClear(); });
 
-const drawn = (language: 'en' | 'ar' = 'en') => render(<LanguageProvider language={language}>
- <div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="details is-open">
+const drawn = () => render(<>
+ <div className="gw"><div className="details is-open">
   <AgentLibrary company="co-1" slug="rs-learning" agent="ag-1" name="Lead"/>
  </div></div>
-</LanguageProvider>);
+</>);
 
 test('a file of the work folder offers a delete, and the generated folders drawn at its top offer none', async () => {
  engine();
@@ -113,11 +112,12 @@ test('a delete still under way when the reader leaves the folder never asks agai
  expect(state.deletes).toHaveLength(1);
 });
 
-test('a folder that still holds files says so, and a failure says to try again, in both languages', async () => {
+test('a folder that still holds files says so, and a failure says to try again', async () => {
  engine(name => name === 'drafts' ? new Response(JSON.stringify({ error: 'agentLibraryNotEmpty' }), { status: 409 }) : new Response(JSON.stringify({ error: 'agentLibraryUnreadable' }), { status: 503 }));
  const screen = await drawn();
  await screen.getByRole('button', { name: /^Generated images/ }).click();
  await screen.getByRole('button', { name: 'Delete drafts' }).click();
+ await expect.element(screen.getByText('Delete “drafts”? It is deleted from Lead’s Library for good.')).toBeVisible();
  await screen.getByRole('button', { name: 'Delete', exact: true }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent('“drafts” has files in it. Delete them first.');
  await expect.element(screen.getByText('drafts', { exact: true })).toBeVisible();
@@ -125,11 +125,4 @@ test('a folder that still holds files says so, and a failure says to try again, 
  await screen.getByRole('button', { name: 'Delete promo.png' }).click();
  await screen.getByRole('button', { name: 'Delete', exact: true }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent('“promo.png” wasn’t deleted. Try again.');
- screen.unmount();
- const arabic = await drawn('ar');
- await arabic.getByRole('button', { name: /^الصور اللي عملها/ }).click();
- await arabic.getByRole('button', { name: 'امسح drafts' }).click();
- await expect.element(arabic.getByText('تمسح «drafts»؟ هيتمسح من مكتبة Lead ومش هيرجع تاني.')).toBeVisible();
- await arabic.getByRole('button', { name: 'امسح', exact: true }).click();
- await expect.element(arabic.getByRole('alert')).toHaveTextContent('«drafts» جواه ملفات. امسحها الأول.');
 });

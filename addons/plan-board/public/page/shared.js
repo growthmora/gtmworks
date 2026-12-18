@@ -1,15 +1,14 @@
 import { qrModules, qrPath } from '../qr.mjs';
-// What every area of the Plan board's page uses (#1366, #1368, #1701): the words in the person's language, the Add-on's
+// What every area of the Plan board's page uses (#1366, #1368, #1701): the words (English, ADR 0070), the Add-on's
 // API, elements, positions between two neighbours, and what a refusal says.
 const words = JSON.parse(document.getElementById('words')?.textContent || '{}');
 export const t = (name, ...values) => (words[name] ?? name).replace(/\{(\d+)\}/g, (_, index) => values[Number(index)] ?? '');
 export const canChange = document.body.dataset.canChange === 'true';
 // A visitor to a public board reads it alone: no Share, whose routes are not a visitor's (lib/plan-board-gate.mjs).
 export const visitor = document.getElementById('board')?.dataset.visitor === 'true';
-export const rtl = document.documentElement.dir === 'rtl';
-/** The locale dates and times are written in: Egyptian Arabic, or English. */
-export const locale = document.documentElement.lang === 'ar' ? 'ar-EG' : 'en';
-// A label's colour, and its name in the person's language for a screen reader when the label has none.
+/** The locale dates and times are written in: English, the interface's one language (ADR 0070). */
+export const locale = 'en';
+// A label's colour, and its name for a screen reader when the label has none.
 export const colours = JSON.parse(document.getElementById('colours')?.textContent || '[]');
 export const colourOf = name => colours.find(colour => colour.name === name) ?? colours[0];
 const hueWords = { green: t('hueGreen'), yellow: t('hueYellow'), orange: t('hueOrange'), red: t('hueRed'), purple: t('huePurple'),
@@ -235,8 +234,8 @@ export const boardPage = document.getElementById('board');
 export const canvas = document.getElementById('canvas');
 
 /**
- * A QR code of a link, drawn by the Add-on's own module (qr.mjs): a card's (#1379) or a board's (#1382). Dark on light in
- * either theme, so every camera reads it. Loaded with the page, not when first shown: a page left open across an update
+ * A QR code of a link, drawn by the Add-on's own module (qr.mjs): a card's (#1379) or a board's (#1382). Dark on light on
+ * the dark page, so every camera reads it. Loaded with the page, not when first shown: a page left open across an update
  * would ask for it under a name the Add-on no longer serves (#1887).
  */
 export function qrCode(link, label = 'qrCode') {

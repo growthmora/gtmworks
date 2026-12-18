@@ -1,30 +1,26 @@
 import type { Page } from '@playwright/test';
 import { readDesign } from '../lib/design-parts.mjs';
 
-// The components DESIGN.md names (the shared file and each screen's part, lib/design-parts.mjs), read from the drawn page (#808): each component's front-matter values, resolved for a
-// theme and a language, against the computed styles of the element that draws it. Nothing is compared as a picture.
+// The components DESIGN.md names (the shared file and each screen's part, lib/design-parts.mjs), read from the drawn page
+// (#808): each component's front-matter values, in the one dark theme and English (ADR 0070), against the computed
+// styles of the element that draws it. Nothing is compared as a picture.
 
 type Design = Record<string, Record<string, unknown>>;
 type Typography = { fontFamily: string, fontSize?: string, fontWeight?: string | number, lineHeight?: string | number, letterSpacing?: string };
-export type Theme = 'light' | 'dark';
-export type Language = 'en' | 'ar';
 // A component's values as CSS: background, text colour, radius, padding, height, width, shadow and the font.
 export type Expected = Partial<Record<'backgroundColor' | 'color' | 'borderRadius' | 'padding' | 'height' | 'width' | 'boxShadow' | 'fontFamily' | 'fontSize' | 'fontWeight' | 'lineHeight' | 'letterSpacing', string>>;
 
 export const design = readDesign('.') as Design;
 
-/** One front-matter reference ({section.name}) or literal, as its value in a theme; a dark value is the name with -dark. */
-const resolve = (value: unknown, theme: Theme): string => String(value).replace(/\{(\w+)\.([\w-]+)\}/g, (_, section: string, name: string) => {
-  const found = theme === 'dark' && design[section]?.[`${name}-dark`] !== undefined ? design[section][`${name}-dark`] : design[section]?.[name];
+/** One front-matter reference ({section.name}) or literal, as its value. */
+const resolve = (value: unknown): string => String(value).replace(/\{(\w+)\.([\w-]+)\}/g, (_, section: string, name: string) => {
+  const found = design[section]?.[name];
   if (found === undefined) throw new Error(`DESIGN.md has no ${section}.${name}`);
-  return resolve(found, theme);
+  return resolve(found);
 });
 
-/**
- * A component's values in a theme and a language. In Arabic the English sans stack is Vazirmatn's
- * (`var(--font-arabic), sans-serif`, DESIGN.md Typography); the reference's own face is the same in both.
- */
-export function expected(name: string, theme: Theme, language: Language): Expected {
+/** A component's values. */
+export function expected(name: string): Expected {
   const component = design.components?.[name] as Record<string, unknown> | undefined;
   if (!component) throw new Error(`DESIGN.md names no component ${name}`);
   const values: Expected = {};
@@ -33,8 +29,7 @@ export function expected(name: string, theme: Theme, language: Language): Expect
       const key = String(value).match(/^\{typography\.([\w-]+)\}$/)?.[1];
       const type = key ? design.typography?.[key] as Typography | undefined : undefined;
       if (!type) throw new Error(`components.${name}.typography names no typography: ${value}`);
-      const family = String(type.fontFamily);
-      values.fontFamily = language === 'ar' && family === (design.typography.body as Typography | undefined)?.fontFamily ? 'var(--font-arabic), sans-serif' : family;
+      values.fontFamily = String(type.fontFamily);
       if (type.fontSize !== undefined) values.fontSize = String(type.fontSize);
       if (type.fontWeight !== undefined) values.fontWeight = String(type.fontWeight);
       if (type.lineHeight !== undefined) values.lineHeight = String(type.lineHeight);
@@ -42,9 +37,9 @@ export function expected(name: string, theme: Theme, language: Language): Expect
       continue;
     }
     const css = ({ backgroundColor: 'backgroundColor', textColor: 'color', rounded: 'borderRadius', padding: 'padding', height: 'height', shadow: 'boxShadow' } as const)[property as 'backgroundColor'];
-    if (property === 'size') { values.width = values.height = resolve(value, theme); continue; }
+    if (property === 'size') { values.width = values.height = resolve(value); continue; }
     if (!css) throw new Error(`components.${name}.${property} is no property the component check reads`);
-    values[css] = resolve(value, theme);
+    values[css] = resolve(value);
   }
   return values;
 }

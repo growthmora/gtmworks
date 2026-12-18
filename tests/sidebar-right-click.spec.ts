@@ -272,30 +272,6 @@ test('"Copy link" copies the Conversation\'s address and "Open in a new tab" ope
  expect((await opened).url()).toContain(`/conversations/${chatId(2)}`);
 });
 
-test('in Arabic the menu is laid out right to left and opens toward the inside of the window',async({page})=>{
- test.setTimeout(120000);
- await laneRunAsync(`update public.people set language='ar' where id='${omar}'`);
- try {
-  await signIn(page,'omar@example.com','/c/rs-learning/chat');
-  await projectsDrawn(page);
-  const row=page.locator('.thread-row').filter({has:page.locator('a[title^="Right-click plan 2"]')}).first();
-  await expect(row).toBeVisible({timeout:20000});
-  expect(await page.locator('html').getAttribute('dir')).toBe('rtl');
-  const expected=await (async()=>{ await row.hover(); await row.locator('.thread-more').click(); const menu=page.getByRole('menu'); await expect(menu).toBeVisible(); const items=await itemsOf(menu); await page.keyboard.press('Escape'); await expect(menu).toHaveCount(0); return items; })();
-  const {x}=await centre(row);
-  await row.click({button:'right'});
-  const menu=page.getByRole('menu'); await expect(menu).toBeVisible();
-  expect(await menu.evaluate(element=>getComputedStyle(element).direction)).toBe('rtl');
-  expect(await itemsOf(menu)).toEqual(expected);
-  expect(expected).toEqual(expect.arrayContaining(['افتح في تبويب جديد','انسخ الرابط']));
-  const place=(await menu.boundingBox())!;
-  // Right to left: the menu ends at the pointer and opens toward the window's inside.
-  expect(Math.abs(place.x+place.width-x)).toBeLessThan(3);
-  expect(place.x).toBeGreaterThanOrEqual(0);
-  await page.keyboard.press('Escape');
- } finally { await laneRunAsync(`update public.people set language='en' where id='${omar}'`); }
-});
-
 test.describe('on a phone',()=>{
  test.use({hasTouch:true,viewport:{width:390,height:844},isMobile:true});
  // One protocol session holds a finger from its touch start to its end.

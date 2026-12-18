@@ -143,8 +143,8 @@ export const screens = {
    builtSteps: openSlowly('/c/rs-learning/numbers', '.numbers-page [aria-busy="true"]'), builtSettle: false },
 };
 
-export const languages = ['ar', 'en'];
-export const themes = ['light', 'dark'];
+// gtmworks is English and dark only (ADR 0070), so both sides are captured in English and dark; the frozen reference
+// still has its Arabic and light theme, which the tool never asks for.
 export const defaultBuiltUrl = 'http://127.0.0.1:3000';
 // The seeded Owner of every company.
 export const defaultSignIn = 'omar@example.com';
@@ -156,7 +156,7 @@ export class UsageError extends Error {
   }
 }
 
-const valued = { '--screen': 'screen', '--width': 'width', '--lang': 'lang', '--theme': 'theme', '--built-path': 'builtPath', '--built-url': 'builtUrl', '--sign-in': 'signIn', '--out': 'out' };
+const valued = { '--screen': 'screen', '--width': 'width', '--built-path': 'builtPath', '--built-url': 'builtUrl', '--sign-in': 'signIn', '--out': 'out' };
 
 export function parseArgs(argv) {
   const raw = {};
@@ -169,18 +169,14 @@ export function parseArgs(argv) {
     if (value === undefined || value.startsWith('--')) throw new UsageError(`${flag} needs a value.`);
     raw[valued[flag]] = value;
   }
-  for (const name of ['screen', 'width', 'lang', 'theme']) if (raw[name] === undefined) throw new UsageError(`--${name} is required.`);
+  for (const name of ['screen', 'width']) if (raw[name] === undefined) throw new UsageError(`--${name} is required.`);
   if (!Object.hasOwn(screens, raw.screen)) throw new UsageError(`Unknown screen "${raw.screen}". Valid screens: ${Object.keys(screens).join(', ')}.`);
   if (!/^[1-9]\d{1,4}$/.test(raw.width)) throw new UsageError('--width must be a whole number of pixels between 10 and 99999.');
-  if (!languages.includes(raw.lang)) throw new UsageError('--lang must be ar or en.');
-  if (!themes.includes(raw.theme)) throw new UsageError('--theme must be light or dark.');
   const builtPath = raw.builtPath ?? screens[raw.screen].builtPath;
   if (builtPath === null && !referenceOnly) throw new UsageError(`Screen "${raw.screen}" has no built equivalent yet; pass --built-path PATH or --reference-only.`);
   return {
     screen: raw.screen,
     width: Number(raw.width),
-    lang: raw.lang,
-    theme: raw.theme,
     builtPath,
     builtUrl: (raw.builtUrl ?? defaultBuiltUrl).replace(/\/+$/, ''),
     signIn: raw.signIn,
@@ -189,21 +185,10 @@ export function parseArgs(argv) {
   };
 }
 
-export function outputPaths({ screen, lang, theme, width, out }) {
-  const sideBySide = out ?? `test-results/design-compare/${screen}-${lang}-${theme}-${width}.png`;
+export function outputPaths({ screen, width, out }) {
+  const sideBySide = out ?? `test-results/design-compare/${screen}-${width}.png`;
   const stem = sideBySide.replace(/\.png$/i, '');
   return { sideBySide, reference: `${stem}-reference.png`, built: `${stem}-built.png` };
-}
-
-// The page to capture for a visitor who is not signed in. Language is an account setting, so a visitor cannot change
-// it for later pages; the sign-in page alone takes it as `?language=ar` (app/sign-in/page.tsx) and is English
-// without it. Any other page is captured where it is.
-export function anonymousCaptureUrl(landedUrl, lang) {
-  const url = new URL(landedUrl);
-  if (url.pathname !== '/sign-in') return landedUrl;
-  if (lang === 'ar') url.searchParams.set('language', 'ar');
-  else url.searchParams.delete('language');
-  return url.toString();
 }
 
 // Maps a request path to a file inside root, or null when it is malformed or would leave root.

@@ -18,7 +18,7 @@ const company='10000000-0000-0000-0000-000000000001';
 const agentOf=(n:number,name:string)=>{ const id=`a3421000-0000-4000-8000-00000000000${n}`; return {id,name,profile:`ag-${id.replaceAll('-','')}`}; };
 const nour=agentOf(1,'Nour'), sami=agentOf(2,'Sami'), tala=agentOf(3,'Tala');
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
-const {en,ar}=cataloguesOf('addons/plan-board/messages');
+const {en}=cataloguesOf('addons/plan-board/messages');
 type Agent=typeof nour;
 type Entry={kind:string,card:string|null,person:{id:string,name?:string},rule:{id:string}|null,before:Record<string,unknown>|null,after:Record<string,unknown>|null};
 
@@ -67,7 +67,7 @@ const turnedOn=async()=>String((await laneRowsAsync<{at:string}>(`select to_char
  */
 async function pastGate(agent:Agent,method:string,path:string,body:unknown,onSince:string) {
  const answer=await fetch(`http://${planBoardHostOf()}:8644/api/${path}`,{method,headers:{[gateHeaders.key]:planBoardKey,[gateHeaders.person]:agent.id,[gateHeaders.company]:company,
-  [gateHeaders.role]:agentRole,[gateHeaders.agent]:agent.id,[gateHeaders.language]:'en',[gateHeaders.theme]:'device',[gateHeaders.prefix]:addon,[gateHeaders.onSince]:onSince,
+  [gateHeaders.role]:agentRole,[gateHeaders.agent]:agent.id,[gateHeaders.prefix]:addon,[gateHeaders.onSince]:onSince,
   'content-type':'application/json'},body:JSON.stringify(body)});
  return {status:answer.status,body:read(await answer.text())};
 }
@@ -490,86 +490,79 @@ test('Invariant 8, the actor is right: a member Agent\'s comment is its own and 
 });
 
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
-for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`the rule editor offers each member, an Agent too, and anyone except one, and says the rule's sender, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
-  test.setTimeout(120000);
-  await query(`update public.people set language='${language}' where id='${people.manager}'`);
-  const admin=await signedIn(browser,'manager@example.com');
-  try {
-   const {board,lists}=await boardWith(admin.request,`Senders ${language}`,['Review','Review done'],[[nour,'member']]);
-   const rule=(await call(admin.request,'POST',`boards/${board}/rules`,{name:'Not Nour',trigger:{kind:'card',event:'added',list:lists['Review done'],by:`except:${nour.id}`},actions:[{do:'move',list:lists.Review,at:'top'}]})).body;
-   await admin.page.goto(`${frame}/b/${board}`);
-   const inside=admin.page.frameLocator('iframe');
-   await inside.locator('#automation-button').click();
-   const panel=inside.locator('#automation-panel');
-   await expect(panel.locator('.rule .rule-says')).toContainText(fill(t.ruleSaidByAnyoneExcept,fill(t.ruleWhenAdded,'Review done'),'Nour'));
-   await panel.locator(`#rule-edit-${rule.id}`).click();
-   const by=panel.locator('#rule-by');
-   await expect(by.locator('option:checked')).toHaveText(fill(t.ruleByAnyoneExcept,'Nour'));
-   const offered=await by.locator('option').allTextContents();
-   for(const choice of [t.ruleByAnyone,t.ruleByMe,fill(t.ruleByMember,'Nour'),fill(t.ruleByAnyoneExcept,t.ruleMe),fill(t.ruleByAnyoneExcept,'Nour')]) expect(offered).toContain(choice);
-   // Only Nour, then: saved and said so.
-   await by.selectOption({label:fill(t.ruleByMember,'Nour')});
-   await panel.locator('#rule-save').click();
-   await expect(panel.locator('.rule .rule-says')).toContainText(fill(t.ruleSaidByMember,fill(t.ruleWhenAdded,'Review done'),'Nour'));
-   expect(((await call(admin.request,'GET',`boards/${board}/rules`)).body.rules as Array<{id:string,trigger:{by:string}}>).find(one=>one.id===rule.id)!.trigger.by).toBe(nour.id);
-   await admin.page.screenshot({path:test.info().outputPath(`rule-senders-${language}.png`)});
-  } finally {
-   await query(`update public.people set language='en' where id='${people.manager}'`);
-   await admin.context.close();
-  }
- });
-}
+test(`the rule editor offers each member, an Agent too, and anyone except one, and says the rule's sender`,async({browser})=>{
+ test.setTimeout(120000);
+ const admin=await signedIn(browser,'manager@example.com');
+ try {
+  const {board,lists}=await boardWith(admin.request,`Senders en`,['Review','Review done'],[[nour,'member']]);
+  const rule=(await call(admin.request,'POST',`boards/${board}/rules`,{name:'Not Nour',trigger:{kind:'card',event:'added',list:lists['Review done'],by:`except:${nour.id}`},actions:[{do:'move',list:lists.Review,at:'top'}]})).body;
+  await admin.page.goto(`${frame}/b/${board}`);
+  const inside=admin.page.frameLocator('iframe');
+  await inside.locator('#automation-button').click();
+  const panel=inside.locator('#automation-panel');
+  await expect(panel.locator('.rule .rule-says')).toContainText(fill(en.ruleSaidByAnyoneExcept,fill(en.ruleWhenAdded,'Review done'),'Nour'));
+  await panel.locator(`#rule-edit-${rule.id}`).click();
+  const by=panel.locator('#rule-by');
+  await expect(by.locator('option:checked')).toHaveText(fill(en.ruleByAnyoneExcept,'Nour'));
+  const offered=await by.locator('option').allTextContents();
+  for(const choice of [en.ruleByAnyone,en.ruleByMe,fill(en.ruleByMember,'Nour'),fill(en.ruleByAnyoneExcept,en.ruleMe),fill(en.ruleByAnyoneExcept,'Nour')]) expect(offered).toContain(choice);
+  // Only Nour, then: saved and said so.
+  await by.selectOption({label:fill(en.ruleByMember,'Nour')});
+  await panel.locator('#rule-save').click();
+  await expect(panel.locator('.rule .rule-says')).toContainText(fill(en.ruleSaidByMember,fill(en.ruleWhenAdded,'Review done'),'Nour'));
+  expect(((await call(admin.request,'GET',`boards/${board}/rules`)).body.rules as Array<{id:string,trigger:{by:string}}>).find(one=>one.id===rule.id)!.trigger.by).toBe(nour.id);
+  await admin.page.screenshot({path:test.info().outputPath(`rule-senders-en.png`)});
+ } finally {
+  await admin.context.close();
+ }
+});
 
-for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`an Admin adds an Agent from the members picker, and its card is drawn live and again after a dropped connection, in ${language==='en'?'English':'Arabic'}`,async({browser,request})=>{
-  test.setTimeout(180000);
-  await query(`update public.people set language='${language}' where id='${people.manager}'`);
-  const admin=await signedIn(browser,'manager@example.com');
-  try {
-   const {board,lists}=await boardWith(admin.request,`Picker ${language}`,['Doing']);
-   // The board's live connection, held here so it can be dropped and kept down.
-   let down=false;
-   const open:Array<{close:()=>Promise<void>}>=[];
-   await admin.context.routeWebSocket(/\/plan\/addon\/live\?board=/,socket=>{
-    if(down) { void socket.close().catch(()=>{}); return; }
-    const server=socket.connectToServer();
-    open.push({close:async()=>{ await server.close().catch(()=>{}); await socket.close().catch(()=>{}); }});
-   });
-   const page=admin.page, inside=page.frameLocator('iframe');
-   await page.goto(`${frame}/b/${board}`);
-   await expect(inside.locator('#live')).toHaveText(t.live);
-   await inside.locator('#share-button').click();
-   await inside.locator('#invite-who').fill('No');
-   const offered=inside.locator('#invite-found [role="option"]',{hasText:'Nour'});
-   await expect(offered).toContainText(t.memberAgent);
-   await expect(offered.locator('.face')).toBeVisible();
-   await offered.click();
-   // An Agent is a Member or an Observer, never an Admin.
-   await expect(inside.locator('#invite-role option')).toHaveText([t.roleMember,t.roleObserver]);
-   await inside.locator('#invite-button').click();
-   await expect(inside.locator(`#share li[data-member="${nour.id}"][data-agent]`)).toContainText('Nour');
-   await expect(inside.locator(`#share li[data-member="${nour.id}"] .face`)).toBeVisible();
-   await page.screenshot({path:test.info().outputPath(`plan-board-member-agent-${language}.png`)});
-   await page.keyboard.press('Escape');
-   await inside.locator('body').evaluate(()=>{ (window as unknown as {stayed:boolean}).stayed=true; });
+test(`an Admin adds an Agent from the members picker, and its card is drawn live and again after a dropped connection`,async({browser,request})=>{
+ test.setTimeout(180000);
+ const admin=await signedIn(browser,'manager@example.com');
+ try {
+  const {board,lists}=await boardWith(admin.request,`Picker en`,['Doing']);
+  // The board's live connection, held here so it can be dropped and kept down.
+  let down=false;
+  const open:Array<{close:()=>Promise<void>}>=[];
+  await admin.context.routeWebSocket(/\/plan\/addon\/live\?board=/,socket=>{
+   if(down) { void socket.close().catch(()=>{}); return; }
+   const server=socket.connectToServer();
+   open.push({close:async()=>{ await server.close().catch(()=>{}); await socket.close().catch(()=>{}); }});
+  });
+  const page=admin.page, inside=page.frameLocator('iframe');
+  await page.goto(`${frame}/b/${board}`);
+  await expect(inside.locator('#live')).toHaveText(en.live);
+  await inside.locator('#share-button').click();
+  await inside.locator('#invite-who').fill('No');
+  const offered=inside.locator('#invite-found [role="option"]',{hasText:'Nour'});
+  await expect(offered).toContainText(en.memberAgent);
+  await expect(offered.locator('.face')).toBeVisible();
+  await offered.click();
+  // An Agent is a Member or an Observer, never an Admin.
+  await expect(inside.locator('#invite-role option')).toHaveText([en.roleMember,en.roleObserver]);
+  await inside.locator('#invite-button').click();
+  await expect(inside.locator(`#share li[data-member="${nour.id}"][data-agent]`)).toContainText('Nour');
+  await expect(inside.locator(`#share li[data-member="${nour.id}"] .face`)).toBeVisible();
+  await page.screenshot({path:test.info().outputPath(`plan-board-member-agent-en.png`)});
+  await page.keyboard.press('Escape');
+  await inside.locator('body').evaluate(()=>{ (window as unknown as {stayed:boolean}).stayed=true; });
 
-   // Its card, made with the tool, is drawn on the open board without a reload.
-   const made=(await tool(request,nour,'POST',`lists/${lists.Doing}/cards`,{name:`Live ${language}`,key:`live-${language}-0001`})).body.id as string;
-   await expect(inside.locator(`.card[data-card="${made}"]`)).toContainText(`Live ${language}`);
-   // Dropped and kept down while the Agent makes another: nothing reaches the board; back, it is drawn, with no reload.
-   down=true;
-   await Promise.all(open.splice(0).map(socket=>socket.close()));
-   await expect(inside.locator('#live')).toHaveText(t.liveReconnecting);
-   const later=(await tool(request,nour,'POST',`lists/${lists.Doing}/cards`,{name:`After ${language}`,key:`after-${language}-0001`})).body.id as string;
-   await expect(inside.locator(`.card[data-card="${later}"]`)).toHaveCount(0);
-   down=false;
-   await expect(inside.locator('#live')).toHaveText(t.live,{timeout:20000});
-   await expect(inside.locator(`.card[data-card="${later}"]`)).toContainText(`After ${language}`,{timeout:20000});
-   expect(await inside.locator('body').evaluate(()=>(window as unknown as {stayed?:boolean}).stayed===true)).toBe(true);
-  } finally { await admin.context.close(); await query(`update public.people set language='en' where id='${people.manager}'`); }
- });
-}
+  // Its card, made with the tool, is drawn on the open board without a reload.
+  const made=(await tool(request,nour,'POST',`lists/${lists.Doing}/cards`,{name:`Live en`,key:`live-en-0001`})).body.id as string;
+  await expect(inside.locator(`.card[data-card="${made}"]`)).toContainText(`Live en`);
+  // Dropped and kept down while the Agent makes another: nothing reaches the board; back, it is drawn, with no reload.
+  down=true;
+  await Promise.all(open.splice(0).map(socket=>socket.close()));
+  await expect(inside.locator('#live')).toHaveText(en.liveReconnecting);
+  const later=(await tool(request,nour,'POST',`lists/${lists.Doing}/cards`,{name:`After en`,key:`after-en-0001`})).body.id as string;
+  await expect(inside.locator(`.card[data-card="${later}"]`)).toHaveCount(0);
+  down=false;
+  await expect(inside.locator('#live')).toHaveText(en.live,{timeout:20000});
+  await expect(inside.locator(`.card[data-card="${later}"]`)).toContainText(`After en`,{timeout:20000});
+  expect(await inside.locator('body').evaluate(()=>(window as unknown as {stayed?:boolean}).stayed===true)).toBe(true);
+ } finally { await admin.context.close(); }
+});
 
 test('benchmark: a member Agent\'s make-card to the card drawn on a person\'s open board of 200 cards, with a rule\'s pass beside it',async({browser,request})=>{
  test.setTimeout(600000);

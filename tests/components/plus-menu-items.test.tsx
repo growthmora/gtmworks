@@ -6,8 +6,6 @@ import { CallableAgentsProvider, ComposerPlaceProvider, MessageBox, type Compose
 import { AppsSheetProvider, AppsButton } from '@/app/apps-sheet';
 import { ReadAloudPlace } from '@/app/read-aloud';
 import { ToastHost } from '@/app/toast';
-import { LanguageProvider } from '@/lib/i18n-client';
-import type { Language } from '@/lib/i18n.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
@@ -32,10 +30,10 @@ function engine(company: string, klaviyo = 'connected', notion = 'off') {
 }
 // Each test reads its own Company, as the apps are kept per Company once read. The Shell draws the apps sheet around
 // the page, with the sidebar's Connect apps button.
-const composer = (place: ComposerPlace, language: Language = 'en') => render(<div className="gw" style={{ paddingTop: 520 }}><div className="composer-area">
- <LanguageProvider language={language}><AppsSheetProvider company={place.company} person="p1" owner={place.owner} rtl={language === 'ar'}><CallableAgentsProvider agents={[{ id: 'a1', connection_id: 'c1', name: 'Lead' }]}><ComposerPlaceProvider place={place}>
+const composer = (place: ComposerPlace) => render(<div className="gw" style={{ paddingTop: 520 }}><div className="composer-area">
+ <><AppsSheetProvider company={place.company} person="p1" owner={place.owner}><CallableAgentsProvider agents={[{ id: 'a1', connection_id: 'c1', name: 'Lead' }]}><ComposerPlaceProvider place={place}>
   <AppsButton/><MessageBox placeholder="Write" send={async () => null}/><ToastHost/>
- </ComposerPlaceProvider></CallableAgentsProvider></AppsSheetProvider></LanguageProvider>
+ </ComposerPlaceProvider></CallableAgentsProvider></AppsSheetProvider></>
 </div></div>);
 
 test('the Owner gets Connect apps with its count, no Model and no New channel', async () => {
@@ -59,15 +57,6 @@ test.each(roles)('$who', async ({ place, id, label, sub }) => {
  await expect.element(screen.getByRole('menuitem', { name: `Connect apps ${sub}` })).toBeVisible();
  expect(screen.getByRole('menuitem', { name: /New channel/ }).elements()).toHaveLength(0);
  expect(screen.getByRole('menuitemradio').elements()).toHaveLength(0);
-});
-
-test('in Arabic the lines speak the reference\'s words', async () => {
- const place = { ...role(true), company: '10000000-0000-0000-0000-0000000000a4' }; engine(place.company);
- const screen = await composer(place, 'ar');
- await screen.getByRole('button', { name: 'إضافات: إرفاق، ربط التطبيقات، نادي حد، الأوامر' }).click();
- expect(screen.getByRole('menuitem', { name: /قناة/ }).elements()).toHaveLength(0);
- await expect.element(screen.getByRole('menuitem', { name: 'ربط التطبيقات وصّل أداة جديدة لوكيل · 1 متوصل' })).toBeVisible();
- expect(screen.getByText('الموديل', { exact: true }).elements()).toHaveLength(0);
 });
 
 // Only an Administrator adds an Agent (decision 0074, point 8), so "/agent" is theirs alone (#1202): Lead makes none for
@@ -104,22 +93,14 @@ test('a Member who is not an Administrator has no "Commands" and no /agent in th
  expect(screen.getByRole('menuitem', { name: /\/agent/ }).elements()).toHaveLength(0);
 });
 
-test('in Arabic the Administrator\'s /agent reads «اعمل وكيل جديد»', async () => {
- const place = { ...role(true), company: '10000000-0000-0000-0000-0000000000a8' }; engine(place.company);
- const screen = await composer(place, 'ar');
- await screen.getByRole('button', { name: 'إضافات: إرفاق، ربط التطبيقات، نادي حد، الأوامر' }).click();
- await expect.element(screen.getByText('الأوامر')).toBeVisible();
- await expect.element(screen.getByRole('menuitem', { name: 'اعمل وكيل جديد /agent' })).toBeVisible();
-});
-
 // #1608, #2707 (design-reference-conversation: "The + menu"): the product's own rows come first, Attach a file, Add a link
 // and Connect apps, the Agents and Commands follow after a line, and Read replies aloud stays last.
 test('the "+" menu orders Attach a file, Add a link, Connect apps, Call an agent, Commands, Read replies aloud', async () => {
  const place = { ...role(true), company: '10000000-0000-0000-0000-0000000000aa' }; engine(place.company);
  const screen = await render(<div className="gw" style={{ paddingTop: 520 }}><div className="composer-area">
-  <LanguageProvider language="en"><AppsSheetProvider company={place.company} person="p1" owner={place.owner} rtl={false}><ReadAloudPlace where={{ company: place.company, conversation: 'c1', person: 'p1', slug: 'rs-learning', agent: { id: 'a1', name: 'Lead' } }}><ComposerPlaceProvider place={place}>
+  <><AppsSheetProvider company={place.company} person="p1" owner={place.owner}><ReadAloudPlace where={{ company: place.company, conversation: 'c1', person: 'p1', slug: 'rs-learning', agent: { id: 'a1', name: 'Lead' } }}><ComposerPlaceProvider place={place}>
    <CallableAgentsProvider agents={[{ id: 'a1', connection_id: 'c1', name: 'Lead' }]}><MessageBox placeholder="Write" anyFile agent="Lead" send={async () => null}/><ToastHost/></CallableAgentsProvider>
-  </ComposerPlaceProvider></ReadAloudPlace></AppsSheetProvider></LanguageProvider>
+  </ComposerPlaceProvider></ReadAloudPlace></AppsSheetProvider></>
  </div></div>);
  await screen.getByRole('button', { name: 'More: attach, add a link, connect apps, call someone, commands' }).click();
  await expect.element(screen.getByRole('menuitem', { name: /^Connect apps/ })).toBeVisible();
@@ -134,9 +115,9 @@ test('the "+" menu orders Attach a file, Add a link, Connect apps, Call an agent
 test('with nobody to call and no Commands a Member\'s menu opens on Attach with no separator, then Connect apps', async () => {
  const place = { ...role(false), company: '10000000-0000-0000-0000-0000000000ab' }; engine(place.company);
  const screen = await render(<div className="gw" style={{ paddingTop: 520 }}><div className="composer-area">
-  <LanguageProvider language="en"><AppsSheetProvider company={place.company} person="p1" owner={place.owner} rtl={false}><ComposerPlaceProvider place={place}>
+  <><AppsSheetProvider company={place.company} person="p1" owner={place.owner}><ComposerPlaceProvider place={place}>
    <CallableAgentsProvider agents={[]}><MessageBox placeholder="Write" anyFile agent="Lead" send={async () => null}/><ToastHost/></CallableAgentsProvider>
-  </ComposerPlaceProvider></AppsSheetProvider></LanguageProvider>
+  </ComposerPlaceProvider></AppsSheetProvider></>
  </div></div>);
  await screen.getByRole('button', { name: 'More: attach, add a link, connect apps' }).click();
  await expect.element(screen.getByRole('menuitem', { name: /^Attach a file/ })).toHaveFocus();

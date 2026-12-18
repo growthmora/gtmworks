@@ -1,6 +1,5 @@
-export type Language = 'en' | 'ar';
-export type I18n = { language:Language, locale:string, t:(key:string,...values:unknown[])=>string };
-export const messages: {en:Record<string,string>,ar:Record<string,string>};
-export function localeFor(language:Language):string;
-export function i18n(language?:Language):I18n;
+export type I18n = { locale:string, t:(key:string,...values:unknown[])=>string };
+export const messages: Record<string,string>;
+export const locale: string;
+export function i18n(): I18n;
 export function counted(base:string,count:number,...values:unknown[]):[string,...unknown[]];

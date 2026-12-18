@@ -10,7 +10,7 @@ import { expectDarkContrast } from './contrast';
 
 // The install's setup code (playwright.config.ts), as the installer's setup link carries it (issue #50).
 const code=process.env.SETUP_CODE!;
-const input={name:'First owner',email:'first-owner@example.test',company:'First Company',language:'en',code,password:'first-owner-password',confirm:'first-owner-password'};
+const input={name:'First owner',email:'first-owner@example.test',company:'First Company',code,password:'first-owner-password',confirm:'first-owner-password'};
 const counts=(baseURL:string)=>localQuery(`select
  (select count(*)::int from auth.users) accounts,
  (select count(*)::int from public.people) people,
@@ -29,11 +29,11 @@ test.afterEach(async({},testInfo)=>{
 test.afterAll(({baseURL})=>resetFirstRun(baseURL,true));
 
 async function fillFirstRun(page:Page,values:typeof input) {
- await page.getByLabel(/^(Your name|اسمك)$/).fill(values.name);
- await page.getByLabel(/^(Email|البريد الإلكتروني)$/).fill(values.email);
- await page.getByLabel(/^(Password|كلمة المرور)$/).fill(values.password);
- await page.getByLabel(/^(Confirm password|تأكيد كلمة المرور)$/).fill(values.confirm);
- await page.getByLabel(/^(First company name|اسم الشركة الأولى)$/).fill(values.company);
+ await page.getByLabel('Your name',{exact:true}).fill(values.name);
+ await page.getByLabel('Email',{exact:true}).fill(values.email);
+ await page.getByLabel('Password',{exact:true}).fill(values.password);
+ await page.getByLabel('Confirm password',{exact:true}).fill(values.confirm);
+ await page.getByLabel('First company name',{exact:true}).fill(values.company);
 }
 
 test('empty install creates its first person as the Owner of its first company with a password and opens Home signed in, with no email',async({page,baseURL})=>{
@@ -48,15 +48,16 @@ test('empty install creates its first person as the Owner of its first company w
  const requests:{url:string,body:string|null}[]=[];
  page.on('request',request=>requests.push({url:request.url(),body:request.postData()}));
  await page.goto(`/first-run#code=${code}`);
- await page.locator('select').selectOption('ar');
+ // The form asks no language: the interface is English (ADR 0070).
+ await expect(page.locator('select')).toHaveCount(0);
  await fillFirstRun(page,input);
- await page.getByRole('button',{name:'إنشاء وتسجيل الدخول'}).click();
+ await page.getByRole('button',{name:'Create and sign in'}).click();
  await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/home$/);
- await expect(page.locator('html')).toHaveAttribute('lang','ar');
+ await expect(page.locator('html')).toHaveAttribute('lang','en');
  await expect(page.locator('.home-dashboard')).toBeVisible();
- await expect(page.getByLabel('اختيار الشركة')).toContainText(input.company);
+ await expect(page.getByLabel('Choose company')).toContainText(input.company);
  expect(counts(baseURL!)).toEqual({accounts:1,people:1,companies:1,owners:1});
- expect(localQuery(`select p.language,m.role,m.grant_publishing,m.grant_money_figures,m.grant_customer_data,c.name company from public.people p join public.members m on m.person_id=p.id and m.removed_at is null join public.companies c on c.id=m.company_id`,baseURL)).toEqual([{language:'ar',role:'owner',grant_publishing:false,grant_money_figures:false,grant_customer_data:false,company:input.company}]);
+ expect(localQuery(`select p.language,m.role,m.grant_publishing,m.grant_money_figures,m.grant_customer_data,c.name company from public.people p join public.members m on m.person_id=p.id and m.removed_at is null join public.companies c on c.id=m.company_id`,baseURL)).toEqual([{language:'en',role:'owner',grant_publishing:false,grant_money_figures:false,grant_customer_data:false,company:input.company}]);
  expect((await page.request.get('/first-run')).status()).toBe(404);
  // Two requests carry it, both in a submit body: the page's check that the code is right, then the submission.
  const carrying=requests.filter(request=>request.url.includes(code) || request.body?.includes(code));
@@ -103,7 +104,7 @@ test('the page shows the form only for the setup link with the right code',async
 });
 
 test('a submission with no setup code or a wrong one is refused and creates no account or company',async({request,baseURL})=>{
- const noCode={name:input.name,email:input.email,company:input.company,language:input.language};
+ const noCode={name:input.name,email:input.email,company:input.company};
  // The page's check is refused the same way, and with the right code it answers without creating anything.
  expect((await request.post('/first-run/submit',{form:{code,check:'1'},maxRedirects:0})).status()).toBe(204);
  for(const form of <Record<string,string>[]>[noCode,{...input,code:'0'.repeat(64)},{...input,code:code.slice(0,-1)},{check:'1'},{code:'0'.repeat(64),check:'1'},{code:code.slice(0,-1),check:'1'}]) {
@@ -115,17 +116,16 @@ test('a submission with no setup code or a wrong one is refused and creates no a
  expect(counts(baseURL!)).toEqual({accounts:0,people:0,companies:0,owners:0});
 });
 
-test('a password shorter than 10 characters is refused with a clear message in English and in Arabic, and creates nothing',async({page,baseURL})=>{
- for(const [language,message] of [['en','Use at least 10 characters for your password.'],['ar','استخدم 10 أحرف على الأقل لكلمة المرور.']]) {
-  await page.goto(`/first-run?language=${language}#code=${code}`);
-  await fillFirstRun(page,{...input,password:'short-pw1',confirm:'short-pw1'});
-  await page.getByRole('button',{name:/^(Create and sign in|إنشاء وتسجيل الدخول)$/}).click();
-  await expect(page).toHaveURL(new RegExp(`/first-run\\?invalid=passwordTooShort&language=${language}#code=${code}$`));
-  await expect(page.getByRole('alert').filter({hasText:message})).toHaveText(message);
- }
+test('a password shorter than 10 characters is refused with a clear message, and creates nothing',async({page,baseURL})=>{
+ const message='Use at least 10 characters for your password.';
+ await page.goto(`/first-run#code=${code}`);
+ await fillFirstRun(page,{...input,password:'short-pw1',confirm:'short-pw1'});
+ await page.getByRole('button',{name:'Create and sign in'}).click();
+ await expect(page).toHaveURL(new RegExp(`/first-run\\?invalid=passwordTooShort#code=${code}$`));
+ await expect(page.getByRole('alert').filter({hasText:message})).toHaveText(message);
  await fillFirstRun(page,{...input,confirm:'another-password'});
- await page.getByRole('button',{name:'إنشاء وتسجيل الدخول'}).click();
- await expect(page.getByRole('alert').filter({hasText:'كلمتا المرور غير متطابقتين.'})).toBeVisible();
+ await page.getByRole('button',{name:'Create and sign in'}).click();
+ await expect(page.getByRole('alert').filter({hasText:'The two passwords do not match.'})).toBeVisible();
  expect(counts(baseURL!)).toEqual({accounts:0,people:0,companies:0,owners:0});
 });
 
@@ -169,9 +169,9 @@ test('concurrent submissions leave exactly one account, person, company and Owne
 });
 
 test('invalid input creates nothing and a populated installation refuses setup',async({request,baseURL})=>{
- const invalid=await request.post('/first-run/submit',{form:{...input,name:'',language:'ar'},maxRedirects:0});
+ const invalid=await request.post('/first-run/submit',{form:{...input,name:''},maxRedirects:0});
  expect(invalid.status()).toBe(303);
- expect(invalid.headers().location).toContain('language=ar');
+ expect(invalid.headers().location).toContain('/first-run?invalid=');
  expect(invalid.headers().location).toContain(`#code=${code}`);
  expect(invalid.headers().location).not.toContain(`?code=`);
  expect(counts(baseURL!)).toEqual({accounts:0,people:0,companies:0,owners:0});
@@ -184,9 +184,9 @@ test('invalid input creates nothing and a populated installation refuses setup',
 });
 
 // #9: after setup the new Owner is asked one question, alone or with a team, and lands in one Conversation with Lead.
-const question={en:'Will you work alone or with a team?',ar:'هتشتغل لوحدك ولا مع تيم؟'};
-const choiceNames={en:['Alone','With a team'],ar:['لوحدي','مع تيم']};
-const leadLine={en:'I’m Lead and I run your marketing work with you. Need an agent for any job? Tell me in your own words and I’ll make it.',ar:'أنا Lead، بمسك شغل التسويق معاك. محتاج وكيل لأي شغلانة؟ قولّي بكلامك وأنا أعمله.'};
+const question='Will you work alone or with a team?';
+const choiceNames=['Alone','With a team'];
+const leadLine='I’m Lead and I run your marketing work with you. Need an agent for any job? Tell me in your own words and I’ll make it.';
 const workspace=(baseURL:string)=>localQuery(`select c.work_mode,
  (select string_agg(a.name||':'||a.is_default,',') from public.hermes_agents a where a.company_id=c.id) agents,
  (select count(*)::int from public.conversations v where v.company_id=c.id) conversations
@@ -198,63 +198,50 @@ const workerAddsLead=(baseURL:string)=>{
  return localQuery(`select public.attach_company_profile(id) attached from public.companies`,baseURL);
 };
 
-for(const [mode,language] of [['alone','en'],['team','ar']] as const) test(`first run asks only alone or with a team; ${mode} is stored and opens one Conversation with Lead, in ${language} (#9)`,async({page,baseURL})=>{
- await page.goto(`/first-run?language=${language}#code=${code}`);
- await page.locator('select').selectOption(language);
+for(const mode of ['alone','team'] as const) test(`first run asks only alone or with a team; ${mode} is stored and opens one Conversation with Lead (#9)`,async({page,baseURL})=>{
+ await page.goto(`/first-run#code=${code}`);
  await fillFirstRun(page,input);
- await page.getByRole('button',{name:/^(Create and sign in|إنشاء وتسجيل الدخول)$/}).click();
+ await page.getByRole('button',{name:'Create and sign in'}).click();
  await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/home$/);
  const slug=new URL(page.url()).pathname.split('/')[2];
- await expect(page.getByRole('dialog',{name:question[language]})).toBeVisible();
+ await expect(page.getByRole('dialog',{name:question})).toBeVisible();
  // Step 2 names the dialog by its own title (aria-labelledby fr-title), so it is held as the page's one dialog.
  const dialog=page.getByRole('dialog');
  // Exactly two choices and no other question; nothing is stored until one is picked.
  await expect(dialog.getByRole('radio')).toHaveCount(2);
- for(const [index,name] of choiceNames[language].entries()) await expect(dialog.getByRole('radio').nth(index)).toHaveAccessibleName(name);
+ for(const [index,name] of choiceNames.entries()) await expect(dialog.getByRole('radio').nth(index)).toHaveAccessibleName(name);
  await expect(dialog.getByRole('textbox')).toHaveCount(0);
  await expect(dialog.getByRole('combobox')).toHaveCount(0);
  expect(workspace(baseURL!)).toEqual([{work_mode:null,agents:null,conversations:0}]);
  expect(workerAddsLead(baseURL!)).toEqual([{attached:true}]);
  await page.reload();
- const open=dialog.getByRole('button',{name:language==='ar'?'افتح المساحة':'Open the workspace'});
+ const open=dialog.getByRole('button',{name:'Open the workspace'});
  await expect(open).toBeDisabled();
- await dialog.getByRole('radio',{name:choiceNames[language][mode==='alone'?0:1]}).check();
+ await dialog.getByRole('radio',{name:choiceNames[mode==='alone'?0:1]}).check();
  // A team answers a second step first: who is on it. Alone opens the workspace at once (#186).
  if(mode==='team') {
-  await dialog.getByRole('button',{name:language==='ar'?'كمّل':'Continue'}).click();
-  await expect(dialog.getByRole('heading',{name:language==='ar'?'مين معاك في التيم؟':'Who’s on your team?'})).toBeVisible();
+  await dialog.getByRole('button',{name:'Continue'}).click();
+  await expect(dialog.getByRole('heading',{name:'Who’s on your team?'})).toBeVisible();
   await expect(dialog.locator('#fr-label-0')).toBeFocused();
  }
  await open.click();
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/conversations/[0-9a-f-]{36}(\\?first=${mode})?$`));
  // The workspace says it is ready, on the page first run lands on (#169), and the one-time flag leaves the address.
- const ready={alone:{en:'Your workspace is ready: just you and Lead. Tell it what you need an agent for and it makes it',ar:'مساحتك جاهزة: انت وLead بس. قوله محتاج وكيل لإيه وهو يعمله'},
-  team:{en:'The workspace is open · start with Lead and ask it for your first agent',ar:'المساحة مفتوحة · ابدأ مع Lead واطلب منه أول وكيل'}} as const;
- await expect(page.locator('.toast')).toHaveText(ready[mode][language]);
+ const ready={alone:'Your workspace is ready: just you and Lead. Tell it what you need an agent for and it makes it',
+  team:'The workspace is open · start with Lead and ask it for your first agent'} as const;
+ await expect(page.locator('.toast')).toHaveText(ready[mode]);
  await expect.poll(()=>new URL(page.url()).search).not.toContain('first=');
  expect(workspace(baseURL!)).toEqual([{work_mode:mode,agents:'Lead:true',conversations:1}]);
  await expect(page.getByRole('dialog')).toHaveCount(0);
  // One Agent in the list, one chat in the recents, and Lead's first line, which invites asking for an Agent.
  await expect(page.locator('.agent-grid .agent-tile:not(.agent-tile--new)')).toHaveCount(1);
- await expect(page.locator('.agent-grid .agent-tile:not(.agent-tile--new)')).toHaveAccessibleName(new RegExp(`^${language==='ar'?'شات الفريق مع Lead':'Team chat with Lead'} · `));
+ await expect(page.locator('.agent-grid .agent-tile:not(.agent-tile--new)')).toHaveAccessibleName(/^Team chat with Lead · /);
  await expect(page.locator('#sb-recent .thread-item')).toHaveCount(1);
  await expect(page.locator('#sb-recent .thread-item')).toHaveAttribute('aria-current','true');
- await expect(page.locator('[data-lead-line]')).toHaveText(leadLine[language]);
+ await expect(page.locator('[data-lead-line]')).toHaveText(leadLine);
  // The sentence to try fills the composer, ready to send.
- await page.getByRole('button',{name:language==='ar'?'عايز حد يمسك إعلانات Meta وGoogle':'I want someone to run our Meta and Google ads'}).click();
- await expect(page.getByRole('textbox',{name:/^(Message|الرسالة)$/})).toHaveValue(language==='ar'?'عايز حد يمسك إعلانات Meta وGoogle':'I want someone to run our Meta and Google ads');
- const conversation=page.url();
- // The other language says the same line in its own words.
- const other=language==='ar'?'en':'ar';
- // As tests/choose-language.ts does: the account's language, chosen in the settings overlay, until the page follows it.
- await page.goto(`/c/${slug}/settings?section=account`);
- await expect(async()=>{
-  const choice=page.locator(`#ac-lang-${other}`);
-  if(await choice.getAttribute('aria-checked')!=='true') await choice.click();
-  await expect(page.locator('html')).toHaveAttribute('lang',other,{timeout:3000});
- }).toPass({timeout:30000});
- await page.goto(conversation);
- await expect(page.locator('[data-lead-line]')).toHaveText(leadLine[other]);
+ await page.getByRole('button',{name:'I want someone to run our Meta and Google ads'}).click();
+ await expect(page.getByRole('textbox',{name:'Message'})).toHaveValue('I want someone to run our Meta and Google ads');
  // The board is empty, and the question is not asked again. The board is the Company's Engine's own Kanban board
  // (#2154); this file runs no Engine, so it has no workflow to draw its columns from and holds no Task (the empty
  // board's note on a running Engine: fresh-install-journey.spec.ts).
@@ -270,7 +257,7 @@ for(const [mode,language] of [['alone','en'],['team','ar']] as const) test(`firs
 // #186: the Owner signs up and answers first run's second question, "Who’s on your team?".
 async function newOwner(page:Page) {
  await page.request.delete(inbox);
- await page.goto(`/first-run?language=en#code=${code}`);
+ await page.goto(`/first-run#code=${code}`);
  await fillFirstRun(page,input);
  await page.getByRole('button',{name:'Create and sign in'}).click();
  await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/home$/);
@@ -282,7 +269,7 @@ const linkLog=(baseURL:string)=>localQuery(`select details->>'label' label, deta
 test('"Open the workspace" with two named rows makes two Invite links with their Roles, shows each once to copy, and two log rows, saves team, and lands in the Owner\'s Conversation with Lead; no email is sent (#186, #953)',async({page,baseURL})=>{
  const labelOne='Nour Salah', labelTwo='Karim Adel';
  const slug=await newOwner(page);
- await expect(page.getByRole('dialog',{name:question.en})).toBeVisible();
+ await expect(page.getByRole('dialog',{name:question})).toBeVisible();
  // Step 2 names the dialog by its own title (aria-labelledby fr-title), so it is held as the page's one dialog.
  const dialog=page.getByRole('dialog');
  expect(workspace(baseURL!)).toEqual([{work_mode:null,agents:null,conversations:0}]);
@@ -324,7 +311,7 @@ test('"Open the workspace" with two named rows makes two Invite links with their
 
 test('"Back" and Escape return to the question with the team chosen and nothing saved; "Skip" saves team with no invitation (#186)',async({page,baseURL})=>{
  const slug=await newOwner(page);
- await expect(page.getByRole('dialog',{name:question.en})).toBeVisible();
+ await expect(page.getByRole('dialog',{name:question})).toBeVisible();
  // Step 2 names the dialog by its own title (aria-labelledby fr-title), so it is held as the page's one dialog.
  const dialog=page.getByRole('dialog');
  expect(workerAddsLead(baseURL!)).toEqual([{attached:true}]);
@@ -368,7 +355,7 @@ const recordLeave=async(page:Page)=>{
 for(const motion of ['no-preference','reduce'] as const) test(`the saved answer leaves the question ${motion==='reduce'?'at once':'with the exit'} before Lead's Conversation takes the keyboard, and a failed save stays (#130, reduced motion ${motion})`,async({page,baseURL})=>{
  await page.emulateMedia({reducedMotion:motion});
  const slug=await newOwner(page);
- const dialog=page.getByRole('dialog',{name:question.en});
+ const dialog=page.getByRole('dialog',{name:question});
  await expect(dialog).toBeVisible();
  expect(workerAddsLead(baseURL!)).toEqual([{attached:true}]);
  await page.reload();
@@ -403,16 +390,14 @@ for(const motion of ['no-preference','reduce'] as const) test(`the saved answer 
  if(motion!=='reduce') expect(seen[2]).toEqual(['composer',expect.stringMatching(new RegExp(`^/c/${slug}/conversations/`))]);
 });
 
-// Contrast is never removed (#218): first run's form keeps every text run at 4.5:1 in the dark theme, in both languages at
-// 1440 and 390. It was the visual lane's `first-run` screen (#257) until the lane went (#805); it is measured here, where
+// Contrast is never removed (#218): first run's form keeps every text run at 4.5:1 in the dark theme at 1440 and 390. It was the visual lane's `first-run` screen (#257) until the lane went (#805); it is measured here, where
 // the install is empty.
-test('the first-run form keeps its text at 4.5:1 in the dark theme, in Arabic and English at 1440 and 390',async({page})=>{
- for(const language of ['ar','en'] as const) for(const width of [1440,390]) {
+test('the first-run form keeps its text at 4.5:1 in the dark theme at 1440 and 390',async({page})=>{
+ for(const width of [1440,390]) {
   await page.setViewportSize({width,height:900});
   await page.emulateMedia({colorScheme:'dark'});
   await page.goto(`/first-run#code=${code}`);
-  await page.locator('select').first().selectOption(language);
-  await expect(page.locator('html')).toHaveAttribute('lang',language);
+  await expect(page.locator('html')).toHaveAttribute('lang','en');
   await expect(page.locator('input[name=company]')).toBeVisible();
   await expectDarkContrast(page);
  }

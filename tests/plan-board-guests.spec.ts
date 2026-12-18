@@ -16,7 +16,7 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // make an account with (or sign in), and land on the Plan board, seeing the boards they are on and nothing else: every
 // other page of gtmworks, every other board, on a page, an API route and a socket, is the missing page, and no Agent is
 // offered them. A Company Administrator lists the Company's Guests with their boards and removes one, whose sockets close
-// within five seconds. First at the interfaces through gtmworks's gate, then as people see it, in English and in Arabic.
+// within five seconds. First at the interfaces through gtmworks's gate, then as people see it, in English.
 const company='10000000-0000-0000-0000-000000000001';
 const people={ omar:'20000000-0000-0000-0000-000000000001', manager:'20000000-0000-0000-0000-000000000002', reviewer:'20000000-0000-0000-0000-000000000003', multi:'20000000-0000-0000-0000-000000000005' };
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
@@ -25,8 +25,7 @@ const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const home='/c/rs-learning/home';
 const line=5000;
 const en=catalogues.en;
-const ar=catalogues.ar;
-const app={en:appMessages.en,ar:appMessages.ar};
+const app=appMessages;
 /** An email as the page writes it inside a sentence: isolated, so it keeps its own direction. */
 const isolated=(text:string)=>`\u2068${text}\u2069`;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
@@ -361,12 +360,11 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
  } finally { for(const context of contexts) await context.close(); }
 });
 
-/** The browser journey, in one language: an Admin invites a Guest from the Share dialog, the Guest joins by the link and
+/** The browser journey: an Admin invites a Guest from the Share dialog, the Guest joins by the link and
  * works on their board alone, a Company Administrator removes them from the Guests page, and their page closes. */
-async function journey(browser:Browser,language:'en'|'ar') {
- const words=language==='ar'?ar:en, own=app[language];
- const email=`guest-${language}@example.com`, name=language==='ar'?'سارة الضيفة':'Sara Guest', boardName=language==='ar'?'خطة العميل':'Client plan';
- await query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.omar}')`);
+async function journey(browser:Browser) {
+ const words=en, own=app;
+ const email='guest-en@example.com', name='Sara Guest', boardName='Client plan';
  const admin=await signedIn(browser,'reviewer@example.com');
  let guestContext:BrowserContext|null=null;
  const owner=await signedIn(browser,'omar@example.com');
@@ -375,7 +373,7 @@ async function journey(browser:Browser,language:'en'|'ar') {
   const board=(await call(admin.request,'POST','boards',{name:boardName,visibility:'private'})).body.id as string;
   await admin.page.goto(`${frame}/b/${board}`);
   const shared=admin.page.frameLocator('iframe');
-  await expect(shared.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
+  await expect(shared.locator('html')).toHaveAttribute('lang','en');
   await shared.getByRole('button',{name:words.share,exact:true}).click();
   await shared.getByRole('textbox',{name:words.nameOrEmail,exact:true}).fill(email);
   await shared.locator('#invite-button').click();
@@ -385,12 +383,12 @@ async function journey(browser:Browser,language:'en'|'ar') {
   await expect(shared.getByText(fill(words.guestLinkSaid,isolated(email)))).toBeVisible();
   const address=await shared.getByLabel(fill(words.guestLink,isolated(email))).inputValue();
   expect(address).toMatch(new RegExp(`^${origin()}/join#code=[a-f0-9]{64}$`));
-  await admin.page.screenshot({path:test.info().outputPath(`plan-board-guest-invite-${language}.png`)});
+  await admin.page.screenshot({path:test.info().outputPath(`plan-board-guest-invite-en.png`)});
 
   // The person opens the link, is told they join as a Guest, makes their account, and lands on the Plan board.
   guestContext=await browser.newContext({viewport:{width:1280,height:800}});
   const page=await guestContext.newPage();
-  await page.goto(address.replace('/join#',`/join?language=${language}#`));
+  await page.goto(address);
   await expect(page.getByText(fill(own.joinCompanyAsGuest,'RS Learning'))).toBeVisible();
   await page.getByLabel(own.yourName,{exact:true}).fill(name);
   await page.getByLabel(own.email,{exact:true}).fill(email);
@@ -399,7 +397,7 @@ async function journey(browser:Browser,language:'en'|'ar') {
   await page.getByRole('button',{name:own.joinAndSignIn}).click();
   await expect(page).toHaveURL(new RegExp(`${frame}$`));
   const inside=page.frameLocator('iframe');
-  await expect(inside.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
+  await expect(inside.locator('html')).toHaveAttribute('lang','en');
   await expect(inside.getByRole('heading',{name:words.planBoards})).toBeAttached();
   // Their board and no other; no form to make one; nothing of gtmworks around it: no Shell, no Agent, no Conversation.
   await expect(inside.locator('.boards li')).toHaveCount(1);
@@ -413,12 +411,12 @@ async function journey(browser:Browser,language:'en'|'ar') {
   await expect(page).toHaveURL(new RegExp(`${frame}/b/${board}$`));
   await expect(inside.getByText(fill(words.yourRole,words.roleMember))).toBeVisible();
   await expect(inside.locator('#live')).toHaveText(words.live);
-  const listName=language==='ar'?'أفكار سارة':'Sara’s ideas';
+  const listName='Sara’s ideas';
   await inside.getByRole('button',{name:`+ ${words.addList}`}).click();
   await inside.getByRole('textbox',{name:words.listName}).fill(listName);
   await inside.getByRole('textbox',{name:words.listName}).press('Enter');
   await expect(inside.locator('.list-name',{hasText:listName})).toBeVisible();
-  await page.screenshot({path:test.info().outputPath(`plan-board-guest-board-${language}.png`)});
+  await page.screenshot({path:test.info().outputPath(`plan-board-guest-board-en.png`)});
   // In the Share dialog they and the Admin see them marked a Guest.
   await inside.getByRole('button',{name:words.share,exact:true}).click();
   await expect(inside.locator('#share [data-member]').filter({hasText:words.guest})).toHaveCount(1);
@@ -439,7 +437,7 @@ async function journey(browser:Browser,language:'en'|'ar') {
   const row=guests.locator('[data-guest]').filter({hasText:name});
   await expect(row.getByRole('link',{name:boardName})).toBeVisible();
   await expect(row.getByText(words.roleMember)).toBeVisible();
-  await owner.page.screenshot({path:test.info().outputPath(`plan-board-guests-${language}.png`)});
+  await owner.page.screenshot({path:test.info().outputPath(`plan-board-guests-en.png`)});
   const removed=Date.now();
   await row.getByRole('button',{name:fill(words.removeGuestNamed,name)}).click();
   await expect(guests.locator('.said[role=status]')).toHaveText(fill(words.guestRemoved,name));
@@ -450,13 +448,11 @@ async function journey(browser:Browser,language:'en'|'ar') {
   expect(Date.now()-removed).toBeLessThan(line+1000);
   expect((await page.reload())?.status()).toBe(404);
  } finally {
-  await query(`update public.people set language='en' where id in ('${people.reviewer}','${people.omar}')`);
   await admin.context.close(); await owner.context.close(); await guestContext?.close();
  }
 }
 
-test('an Admin invites a Guest from the Share dialog, who joins and works on that board alone, until a Company Administrator removes them, in English',async({browser})=>{ await journey(browser,'en'); });
-test('an Admin invites a Guest from the Share dialog, who joins and works on that board alone, until a Company Administrator removes them, in Arabic',async({browser})=>{ await journey(browser,'ar'); });
+test('an Admin invites a Guest from the Share dialog, who joins and works on that board alone, until a Company Administrator removes them',async({browser})=>{ await journey(browser); });
 
 // #1867: a Guest's own pages (#1395) through gtmworks's frame: Your cards, Your activity and Settings open, each showing
 // only the boards they are on; any other address under the Plan board that is not theirs is still the missing page.

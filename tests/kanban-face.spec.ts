@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
@@ -16,7 +15,7 @@ import { businessLinesSkill } from '../lib/business-lines-skill.mjs';
 // Business line and Agent filters (only Agents the reader sees), "Lanes by profile", Clear filters, Refresh and "Nudge
 // dispatcher", which a Viewer has no button for and the server refuses. The header says what the board is for in one line,
 // with the Engine's `?` link to its Kanban docs (#2941). Every word is in Egyptian Arabic too, right to left.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const space=`cs-${rs.replaceAll('-','')}`;
@@ -35,7 +34,7 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- query(`do $$ begin
+ await query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}'),('${seo}','${rs}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}'),
     ('${seo}','${rs}','Seo',false,'${seoProfile}');
@@ -63,7 +62,7 @@ test.beforeAll(async({},testInfo)=>{
  put('summarised',{title:'Collect testimonials',status:'review',assignee:adsProfile,latest_summary:'Found eleven quotes about the pelican workshop.'});
  put('offline',{title:'Print the flyers',status:'todo',assignee:adsProfile,tenant:'offline-courses'});
 });
-test.afterAll(async()=>{ query(`update public.people set language='en' where id=${omar}`); await fake?.close(); });
+test.afterAll(async()=>{ await query(`update public.people set language='en' where id=${omar}`); await fake?.close(); });
 
 const cardOn=(page:Page,id:string)=>page.locator(`#board-cols .kcard[data-card="${id}"]`);
 const shownCards=(page:Page)=>page.locator('#board-cols .kcard');
@@ -230,35 +229,29 @@ test('the header says what the board is for and links to the Engine\'s Kanban do
  expect(docsBox&&switcherBox&&Math.abs(docsBox.y+docsBox.height/2-(switcherBox.y+switcherBox.height/2))<8).toBe(true);
 });
 
-// #2984 (wish #3075): with the Plan board Add-on on, the header says that work for a Member goes there, with a link to it,
-// in English and in Arabic; with no Plan board it says nothing more.
+// #2984 (wish #3075): with the Plan board Add-on on, the header says that work for a Member goes there, with a link to it;
+// with no Plan board it says nothing more.
 test('with the Plan board on, the header says work for a Member goes there and links to it; with none it says nothing more',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  const planAbout=page.locator('.board-plan');
  // The seed has the Add-on on for the Company (its company_addons row on an install that has it); off, the line goes.
  const turned=(on:boolean)=>query(`update public.company_addons set turned_on=${on} where company_id='${rs}' and addon='plan-board'`);
  try {
-  turned(false);
+  await turned(false);
   await open(page);
   await expect(page.locator('.board-about')).toBeVisible();
   await expect(planAbout).toHaveCount(0);
-  turned(true);
+  await turned(true);
   await page.reload();
   await expect(planAbout).toHaveText('Work for a Member goes on the Plan board.');
   await expect(planAbout.getByRole('link',{name:'Plan board'})).toHaveAttribute('href','/c/rs-learning/plan');
-  query(`update public.people set language='ar' where id=${omar}`);
+  await turned(false);
   await page.reload();
-  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
-  await expect(planAbout).toHaveText('الشغل اللي على عضو بيتحط على بورد الخطة.');
-  await expect(planAbout.getByRole('link',{name:'بورد الخطة'})).toHaveAttribute('href','/c/rs-learning/plan');
-  turned(false);
-  await page.reload();
-  await expect(page.locator('html')).toHaveAttribute('dir','rtl');
   await expect(page.locator('.board-about')).toBeVisible();
   await expect(planAbout).toHaveCount(0);
  } finally {
-  query(`update public.people set language='en' where id=${omar}`);
-  turned(true);
+  await query(`update public.people set language='en' where id=${omar}`);
+  await turned(true);
  }
 });
 
@@ -367,44 +360,4 @@ test('on a phone the tools stay one row, and the Filter menu holds Lanes, Refres
  await expect(page.locator('.board-about')).toBeHidden();
  await expect(page.getByRole('link',{name:'Kanban board documentation'})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
-});
-
-test('every word of the face and the toolbar is in Egyptian Arabic, and the board reads right to left',async({page})=>{
- await page.setViewportSize({width:1440,height:900});
- await open(page);
- // The account's language is set where Settings keeps it: this case reads the board in Arabic, and Settings' own switch is
- // language.spec.ts's (Settings can hydrate with React #418 while it switches, #2837, #2859, #2883).
- query(`update public.people set language='ar' where id=${omar}`);
- await page.goto(board);
- await expect(page.locator('html')).toHaveAttribute('dir','rtl');
- await expect(cardOn(page,cards.parent)).toBeVisible();
- const face=cardOn(page,cards.parent);
- await expect(face.getByRole('img',{name:/تحذير/})).toBeVisible();
- await expect(face.locator('.kt-prog')).toHaveAttribute('title','1 من 2 مهام فرعية خلصت');
- await expect(face.locator('.kt-links')).toHaveAttribute('title','مرتبطة بمهمتين');
- await expect(face.locator('.kt-age')).toContainText('يومين');
- await expect(cardOn(page,cards.loose).getByText('محتاجة وكيل',{exact:true})).toBeVisible();
- await expect(page.getByRole('checkbox',{name:'حارات حسب الوكيل'})).toBeChecked();
- await expect(page.getByRole('button',{name:'نبّه الموزّع'})).toBeVisible();
- await expect(page.getByRole('button',{name:'حدّث'})).toBeVisible();
- await expect(page.getByRole('button',{name:'دوّر في المهام'})).toBeVisible();
- await expect(page.getByRole('region',{name:'مهمة واحدة محتاجة انتباه'})).toBeVisible();
- await page.getByRole('region',{name:'مهمة واحدة محتاجة انتباه'}).getByRole('button',{name:'اعرض'}).click();
- await expect(page.getByRole('listitem').filter({hasText:'بتفشل كل شوية'})).toBeVisible();
- // The ids stay left to right inside the right-to-left face, and the lane names read right to left.
- await expect(face.locator('.kt-id')).toHaveCSS('direction','ltr');
- await expect(page.locator('.lane').first()).toHaveCSS('direction','rtl');
- await page.getByRole('button',{name:'نبّه الموزّع'}).click();
- await expect(page.getByText('طلبنا من الموزّع يبدأ المهام المستنية.')).toBeVisible();
- // The header's line and its `?` link (#2941).
- await expect(page.locator('.board-about')).toHaveText('بورد شغل مشترك بين الوكلاء: اسحب المهام بين الأعمدة، اقرا التعليقات بتاعتها، وشوف أنهي وكيل شغال على إيه');
- const docs=page.getByRole('link',{name:'شرح الكانبان بورد'});
- await expect(docs).toBeVisible();
- await expect(docs).toHaveAttribute('href',kanbanDocs);
- await expect(docs).toHaveAttribute('target','_blank');
- await expect(docs).toHaveAttribute('title','افتح شرح الكانبان بورد في تاب جديدة');
- await page.getByRole('button',{name:'دوّر في المهام'}).click();
- await expect(page.getByRole('searchbox')).toHaveAttribute('placeholder','دوّر برقم المهمة أو العنوان أو الوصف أو الملخصات أو الوكيل أو خط العمل');
- await page.keyboard.press('Escape');
- for(const english of ['Needs assignee','Lanes by profile','Nudge dispatcher','Refresh','Search tasks','Kanban board documentation']) await expect(page.getByText(english,{exact:true})).toHaveCount(0);
 });

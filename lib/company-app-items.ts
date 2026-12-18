@@ -4,26 +4,24 @@ import { supabase } from './supabase';
 import { readAgentTools, readCompanyApps, readCompaniesUsage, testAgentTool, testCompanyApp, type AgentTool, type AgentsUsage } from './company-apps.mjs';
 import { appsUnreadLine } from './diagnostics.mjs';
 import { appSearchWords, presetOf } from './app-catalogue.mjs';
-import type { Language } from './i18n.mjs';
 import en from './messages/apps.en.json';
-import ar from './messages/apps.ar.json';
 import type { AppItem } from '@/app/settings-apps-client';
 import type { AgentToolItem } from '@/app/connected-tools';
 
 type Text=Record<string,string>;
-const catalogues:Text[]=[en,ar];
+const catalogues:Text[]=[en];
 
 // A Company's apps as Settings, Apps and the Connect apps sheet draw them (#30, #201): each with its state read now from
-// the Company's own profile in the Engine (lib/company-apps.mjs), in the reader's words; search reads an app's words in
-// both languages. null when the Engine or the database cannot be read; it never rejects. Settings, Apps and the sheet ask
+// the Company's own profile in the Engine (lib/company-apps.mjs), in the reader's words; search reads an app's
+// words. null when the Engine or the database cannot be read; it never rejects. Settings, Apps and the sheet ask
 // for it through GET /api/company-apps, so no page waits on the Engine (#898, ADR 0030); an app that is on reads
 // `checking` until its own test (companyAppTest) answers, so the list never waits on a test.
-export const companyAppItems=cache(async(company:string,language:Language):Promise<AppItem[]|null>=>{
+export const companyAppItems=cache(async(company:string):Promise<AppItem[]|null>=>{
  try {
   const db=await supabase();
   const [apps,owner]=await Promise.all([readCompanyApps(db,{company,test:false}),db.rpc('is_company_owner',{c:company}).then(({data,error})=>!error&&data===true)]);
   if(!apps) return null;
-  const text:Text=language==='ar'?ar:en;
+  const text:Text=en;
   return apps.map(entry=>{
    // A command server the Owner added (#459) reads as one that runs in the work sandbox; one added under a preset's name
    // (Open Design) keeps the preset's words.
@@ -55,7 +53,7 @@ const toolsKeptFor=60000;
 // and the profile's settings only, so the list shows at once; each connected app reads `checking` until its own test
 // (agentToolTest) answers (#770). null when they cannot be read and none was read in the last minute; a failed read is
 // logged once with its cause (docs/production-logs.md: apps_unread).
-export const agentToolItems=cache(async(company:string,agent:string,language:Language):Promise<AgentToolItem[]|null>=>{
+export const agentToolItems=cache(async(company:string,agent:string):Promise<AgentToolItem[]|null>=>{
  const key=`${company}:${agent}`; let why='failed';
  try {
   const tools=await readAgentTools(await supabase(),{company,agent,test:false,cause:cause=>{ why=cause; }});
@@ -65,7 +63,7 @@ export const agentToolItems=cache(async(company:string,agent:string,language:Lan
   // gone) reads nothing, so the list one reader kept never reaches another who may not see that Agent.
   const engineFailed=!tools&&why!=='noProfile'&&why!=='database';
   const shown=tools??(engineFailed?(()=>{ const kept=lastTools.get(key); return kept&&Date.now()-kept.at<toolsKeptFor?kept.tools:null; })():null);
-  const text:Text=language==='ar'?ar:en;
+  const text:Text=en;
   return shown&&shown.map(tool=>({...tool,use:text[`use.${tool.key}`]??text['use.custom']}));
  } catch { console.log(appsUnreadLine({company,agent,cause:'failed'})); return null; }
 });

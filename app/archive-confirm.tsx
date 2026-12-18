@@ -20,11 +20,11 @@ const itemSentences:Record<ArchiveStopKind,string>={run:'archiveStopRun',questio
 // when it closes. The Fallback model's apply (#937) asks with the same dialog: `lead` says what happens above the list,
 // `sentence` gives each line its own words (there, the Agent's name alone) and `confirmLabel` names its own action.
 export function ArchiveConfirm({stops,heading,sentence,lead,confirmLabel,confirm,cancel}:{stops:ArchiveStop[],heading:string,sentence?:(stop:ArchiveStop,agent:string)=>string,lead?:ReactNode,confirmLabel?:string,confirm:()=>void,cancel:()=>void}) {
- const {t,language}=useI18n();
+ const {t}=useI18n();
  const box=useRef<HTMLDialogElement>(null); const chosen=useRef(false); const pressed=useRef(false);
  useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); },[]);
  const close=(go:boolean)=>{ chosen.current=go; box.current?.close(); };
- const quoted=(title:string)=>language==='ar'?<>«<bdi>{title}</bdi>»</>:<>“<bdi>{title}</bdi>”</>;
+ const quoted=(title:string)=><>“<bdi>{title}</bdi>”</>;
  const words=sentence??((stop:ArchiveStop,agent:string)=>t(itemSentences[stop.kind],agent,'{1}'));
  const line=(stop:ArchiveStop)=>{ const [before,after]=words(stop,stop.agent||t('archiveStopAnAgent')).split('{1}');
   return after===undefined?<>{before}</>:<>{before}{quoted(stop.title)}{after}</>; };

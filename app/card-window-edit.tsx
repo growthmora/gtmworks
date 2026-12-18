@@ -46,9 +46,9 @@ function useMenu() {
  * where the Task is says why, and is not offered. */
 export function StatusMenu({company,board,card,column,lead,columns,manual,onBoard}:{company:string,board:string,card:string,column:string,lead:ReactNode,
  columns:import('./board-read').BoardColumn[],manual:Record<string,string[]>,onBoard:Done}) {
- const {t,language}=useI18n(); const {open,setOpen,buttonRef,menuRef,id,keys,close}=useMenu();
+ const {t}=useI18n(); const {open,setOpen,buttonRef,menuRef,id,keys,close}=useMenu();
  const workflow={columns,manual,archived:'archived'};
- const name=(value:string)=>columnText(workflow,value,t,language==='ar');
+ const name=(value:string)=>columnText(workflow,value);
  async function choose(to:string) {
   close();
   if(to===column) return;
@@ -150,7 +150,7 @@ export function TitleEdit({company,board=boardChoice(company),card,title,person,
  * typed is kept in the person's browser (#1746, app/kept-text.ts), and the field opens by itself when a kept description
  * waited.
  */
-export function DescriptionEdit({company,board=boardChoice(company),card,body,person,readAt,ui,c,onSaved}:{company:string,board?:string,card:string,body:string,person:string,readAt:number,ui:'rtl'|'ltr',c:Say,onSaved:Done}) {
+export function DescriptionEdit({company,board=boardChoice(company),card,body,person,readAt,c,onSaved}:{company:string,board?:string,card:string,body:string,person:string,readAt:number,c:Say,onSaved:Done}) {
  const [editing,setEditing]=useState<Editing|null>(null);
  const caught=caughtUp(editing,body,readAt,setEditing);
  const [said,setSaid]=useState(''); const [saving,setSaving]=useState(false);
@@ -197,12 +197,12 @@ export function DescriptionEdit({company,board=boardChoice(company),card,body,pe
   <span className="set-err" id="cw-desc-err" role="alert" hidden={!said}>{said}</span>
   <div className="cw-edit-row"><button type="button" className="btn btn--secondary btn--sm" onClick={leave}>{c('cwCancel')}</button>
    <button type="button" className="btn btn--primary btn--sm" disabled={saving} onClick={()=>void save()}>{c('cwDone')}</button></div>
-  {caught&&<div className="cw-now" data-now="description">{body.trim()?<CardDescription body={body} ui={ui} c={c}/>:<p className="cw-said">{c('cwNoDescription')}</p>}</div>}
+  {caught&&<div className="cw-now" data-now="description">{body.trim()?<CardDescription body={body} c={c}/>:<p className="cw-said">{c('cwNoDescription')}</p>}</div>}
  </section>;
  const shown=ticked?.body??body;
  const start=()=>{ setSaid(''); setEditing({from:body,value:body,since:nextMoment(),behind:null}); };
  return <section className={`cw-sec cw-desc-sec${shown.trim()?'':' is-empty'}`} aria-labelledby="cw-h-desc">{h}
-  {shown.trim()?<div className="cw-desc-row"><div className="de-host"><CardDescription body={shown} ui={ui} c={c} onTick={(index,text,done)=>void tick(index,text,done)}/></div>
+  {shown.trim()?<div className="cw-desc-row"><div className="de-host"><CardDescription body={shown} c={c} onTick={(index,text,done)=>void tick(index,text,done)}/></div>
    <button ref={pen} type="button" className="ib ib--sm cw-pen" aria-label={c('cwEditDescription')} title={c('cwEdit')} onClick={start}><ShellIcon name="pencil"/></button></div>
    :<button ref={pen} type="button" className="cw-empty cw-empty--btn" onClick={start}>{c('cwAddDescription')}</button>}
   {said&&<p className="cw-said is-bad" role="alert">{said}</p>}

@@ -4,7 +4,7 @@ A self-hosted marketing operating system that the person who installs it runs fo
 
 ## Language
 
-The UI defaults to English and ships a complete Arabic translation in Egyptian Arabic, worded as in the approved reference. Each person chooses their account language. Direction follows that language; authored content keeps its own direction. Every new interface string is added to both catalogues.
+The interface has one language, English, and one theme, dark (ADR 0070); nobody chooses either. Authored content keeps its own direction, Arabic included. Every new interface string is added to the English catalogue.
 
 Sidebar labels: Home / الرئيسية; Inbox / الوارد; Work / الشغل; Team / الفريق (Agents / الوكلاء والأتمتة, Skills / المهارات, Activity log / سجل النشاط); Agents / الوكلاء (Company chat / محادثة الشركة, Account manager / مدير الحساب, Writer / الكاتب, Designer / المصمم, Critic / الناقد).
 

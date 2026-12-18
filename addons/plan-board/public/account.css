@@ -1,6 +1,6 @@
 /* A person's account pages (#2362), drawn as design-reference-plan-board draws Trello's: the settings frame with its
    Personal Settings sidebar, Profile and Visibility's banner, the cards' table, the activity's days and the settings'
-   rows. Trello's values are tokens.css's; logical properties keep the frame mirrored in Arabic. */
+   rows. Trello's values are tokens.css's; logical properties throughout. */
 html body:has(#st-app) { padding: 0; overflow: hidden; background: var(--pb-settings-main-bg); }
 html body:has(#st-app) > .status, html body:has(#st-app) > .hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Trello's home top bar is the blue one; the board's own stays the darker teal (#2351). */
@@ -19,8 +19,6 @@ html body:has(#st-app) .top-bar { background: var(--pb-home-topbar-bg); color: v
 .st-app.is-collapsed .st-side > * { display: none; }
 .st-app.is-collapsed .st-collapse { inset-inline-start: 12px; }
 .st-app.is-collapsed .st-collapse svg { transform: scaleX(-1); }
-[dir="rtl"] .st-collapse svg { transform: scaleX(-1); }
-[dir="rtl"] .st-app.is-collapsed .st-collapse svg { transform: none; }
 .st-main { background: var(--pb-settings-main-bg); color: var(--pb-list-fg); overflow-y: auto; min-height: 0; min-width: 0; }
 .st-main:focus { outline: none; }
 .st-in { max-width: var(--pb-settings-content-w); padding-block: 44px 96px; padding-inline: 48px 104px; }
@@ -54,7 +52,6 @@ html body:has(#st-app) .top-bar { background: var(--pb-home-topbar-bg); color: v
 .st-main .my-activity { display: block; max-width: none; margin: 0; padding: 0; }
 .st-main .my-activity > li { padding: 12px 0; border-block-end: 1px solid var(--pb-divider); }
 .st-main .my-activity > li.acc-day { padding: 16px 0 4px; border: 0; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); font-weight: var(--pb-fw-653); color: var(--pb-list-fg-subtle); text-transform: uppercase; }
-[dir="rtl"] .st-main .my-activity > li.acc-day { text-transform: none; }
 .st-main .my-activity p { margin: 0; line-height: var(--pb-lh-20); }
 .st-main .my-activity time { display: block; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-list-fg-subtle); }
 .st-main #activity-more { margin-block-start: 16px; }

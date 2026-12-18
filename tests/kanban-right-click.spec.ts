@@ -358,41 +358,6 @@ test('Shift+F10 and the menu key open the menu on a focused Task, with the arrow
  fake.settings.kanban.status(cards.numbers,'blocked'); await page.reload(); await expect(inColumn(page,'blocked',cards.numbers)).toBeVisible();
 });
 
-test('in Arabic the menu is laid out right to left, ends at the pointer and holds the window\'s acts in Arabic',async({page})=>{
- test.setTimeout(150000);
- await query(`update public.people set language='ar' where id=${contributor}`);
- try {
-  await open(page);
-  expect(await page.locator('html').getAttribute('dir')).toBe('rtl');
-  const expected=await windowActs(page,cards.email);
-  await onBoard(page,cards.email).scrollIntoViewIfNeeded();
-  const at=(await onBoard(page,cards.email).boundingBox())!;
-  await rightClick(page,cards.email,{position:{x:at.width-30,y:20}});
-  const menu=menuOf(page); await expect(menu).toBeVisible();
-  expect(await menu.evaluate(element=>getComputedStyle(element).direction)).toBe('rtl');
-  expect(await itemsOf(menu)).toEqual(expected);
-  expect(expected.map(one=>one.name)).toEqual(expect.arrayContaining(['وقّفها','أرشفها']));
-  await expect(menu).toHaveAttribute('aria-label',/^أوامر المهمة: /);
-  const place=(await menu.boundingBox())!;
-  // Right to left: the menu ends at the pointer and opens toward the window's inside.
-  expect(Math.abs(place.x+place.width-(at.x+at.width-30))).toBeLessThan(3);
-  expect(place.x).toBeGreaterThanOrEqual(0);
-  await page.keyboard.press('Escape');
-  // The chosen Tasks' menu is Arabic too.
-  await box(page,cards.email).check(); await box(page,cards.ramadan).check();
-  await rightClick(page,cards.email);
-  await expect(menuOf(page)).toHaveAttribute('aria-label','أوامر على المهام المختارة (2)');
-  expect((await itemsOf(menuOf(page))).map(one=>one.name).slice(-2)).toEqual(['حدّد الأولوية…','اديها لوكيل…']);
-  await page.keyboard.press('Escape');
-  // Block from the menu is the window's move in Arabic as well.
-  await box(page,cards.email).uncheck(); await box(page,cards.ramadan).uncheck();
-  await rightClick(page,cards.email);
-  await menuOf(page).getByRole('menuitem',{name:'وقّفها',exact:true}).click();
-  await expect(inColumn(page,'blocked',cards.email)).toBeVisible();
-  fake.settings.kanban.status(cards.email,'ready');
- } finally { await query(`update public.people set language='en' where id=${contributor}`); }
-});
-
 test.describe('on a phone',()=>{
  test.use({hasTouch:true,viewport:{width:390,height:844},isMobile:true});
  // One protocol session holds a finger from its touch start to its end.

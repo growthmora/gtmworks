@@ -2,12 +2,11 @@
    title, close), rows 12 px in, and each popover's own layout: Add, Labels with its colour grid, Dates with its
    calendar, Checklist, Members, Attachment, Cover and Custom Fields. Where a popover stands is popover-place.js's
    (8 px under its button, the button's start edge on its own). Values are tokens.css's, written by
-   scripts/plan-board-tokens.mjs from the part's DESIGN.md (#808); logical properties keep it mirrored in Arabic. */
+   scripts/plan-board-tokens.mjs from the part's DESIGN.md (#808); logical properties throughout. */
 .popover-body { display: grid; gap: var(--pb-space-sm); min-height: 0; }
 .popover-head .back, .popover-head .close { display: inline-grid; place-items: center; width: var(--pb-pop-btn); height: var(--pb-pop-btn); padding: 0; border: 0; border-radius: var(--pb-r-4); background: none; color: var(--pb-pop-title); }
 .popover-head .back:hover, .popover-head .close:hover { background: var(--pb-hover); }
 .popover-head .back svg, .popover-head .close svg { display: block; }
-[dir="rtl"] .popover-head .back svg, [dir="rtl"] .dp-step svg { transform: scaleX(-1); }
 
 .card-back .popover { position: fixed; inset: auto; z-index: 30; display: flex; flex-direction: column; box-sizing: border-box; width: var(--pb-pop-w); max-width: calc(100vw - 8px); max-height: calc(100vh - 16px);
   padding: 0; gap: 0; overflow: hidden; border-radius: var(--pb-r-8); background: var(--pb-pop-bg); color: var(--pb-card-fg); box-shadow: var(--pb-shadow-overlay);

@@ -1,7 +1,5 @@
-import { test, expect, freshSeed } from './fresh-seed';
+import { test, expect, freshSeed, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
@@ -9,13 +7,11 @@ import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 // Calendar sync, Map) on or off in the board features panel, and one that is off is offered nowhere on the board. With
 // Custom Fields on, the board's Members make fields of five kinds, rename, order and delete them, give a dropdown its
 // options with colours and choose which show on card fronts; a card's value of each is set, changed and cleared, each an
-// activity entry. Through gtmworks's gate, in English and in Arabic right to left.
+// activity entry. Through gtmworks's gate, in English.
 const people={ reviewer:'20000000-0000-0000-0000-000000000003', manager:'20000000-0000-0000-0000-000000000002', viewer:'20000000-0000-0000-0000-000000000004' };
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const catalogues=cataloguesOf('addons/plan-board/messages');
 const en=catalogues.en;
-const ar=catalogues.ar;
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAtc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 type Field={id:string,name:string,kind:string,position:number,onFront:boolean,options:{id:string,name:string,colour:string|null,position:number}[]};
 type Entry={kind:string,person:{id:string},before:Record<string,unknown>|null,after:Record<string,unknown>|null};
@@ -169,13 +165,13 @@ test('through the gate, Custom Fields of five kinds are made, ordered and delete
   const copiedPlatform=(read.fields as Field[])[4];
   expect(copiedReel.fields[copiedPlatform.id]).toBe(copiedPlatform.options.find(option=>option.name==='Instagram')!.id);
   expect((await call(admin.request,'PATCH',`cards/${copy.id}`,{board:other,list:there,position:1})).status).toBe(200);
-  expect(query(`select count(*) from plan_board.card_field_values where card_id='${copy.id}'`).trim()).toBe('0');
+  expect((await query(`select count(*) from plan_board.card_field_values where card_id='${copy.id}'`)).trim()).toBe('0');
 
   // A field deleted takes its values; an option deleted clears the cards set to it.
   await call(admin.request,'DELETE',`options/${instagram.id}`);
   expect((await call(admin.request,'GET',`boards/${board}`)).body.lists[0].cards.find((one:{id:string})=>one.id===card).fields).toEqual({[number]:'1500.5',[date]:'2026-12-20T08:00:00.000Z'});
   expect((await call(admin.request,'DELETE',`fields/${number}`)).status).toBe(200);
-  expect(query(`select count(*) from plan_board.card_field_values where field_id='${number}'`).trim()).toBe('0');
+  expect((await query(`select count(*) from plan_board.card_field_values where field_id='${number}'`)).trim()).toBe('0');
   const kinds=((await call(admin.request,'GET',`boards/${board}/activity`)).body as Entry[]).filter(entry=>entry.kind.startsWith('field.')).map(entry=>entry.kind);
   expect(kinds.filter(kind=>kind==='field.created')).toHaveLength(5);
   expect(kinds).toContain('field.moved');
@@ -210,264 +206,260 @@ test('fifty Custom Fields fill a board, a fifty-first is refused, and no two of 
  } finally { await admin.context.close(); }
 });
 
-for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`a board Admin turns on Custom Fields, Members make and use them on a card, and features that are off are offered nowhere, in ${language==='en'?'English':'Arabic'} (#1386)`,async({browser})=>{
-  // The journey takes 28 s on a quiet runner and 54 to 59 s for the first test of each lane on a cold stack, where a minute cut 3 of 50 runs short
-  // (#2546, run 48715508373, shard 10; in the first wave of four, each page open took 5 s and each sign-in 4 s).
-  test.setTimeout(120_000);
-  query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}')`);
-  const admin=await signedIn(browser,'reviewer@example.com');
-  const member=await signedIn(browser,'manager@example.com');
-  try {
-   const board=(await call(admin.request,'POST','boards',{name:`Plan ${language}`,visibility:'private'})).body.id as string;
-   expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
-   const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
-   const card=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Reel'})).body.id as string;
-   const stale=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Stale'})).body.id as string;
-   query(`update plan_board.cards set created_at=now()-interval '20 days' where id='${stale}'; update plan_board.activity set at=now()-interval '20 days' where card_id='${stale}'`);
+test(`a board Admin turns on Custom Fields, Members make and use them on a card, and features that are off are offered nowhere (#1386)`,async({browser})=>{
+ // The journey takes 28 s on a quiet runner and 54 to 59 s for the first test of each lane on a cold stack, where a minute cut 3 of 50 runs short
+ // (#2546, run 48715508373, shard 10; in the first wave of four, each page open took 5 s and each sign-in 4 s).
+ test.setTimeout(120_000);
+ const admin=await signedIn(browser,'reviewer@example.com');
+ const member=await signedIn(browser,'manager@example.com');
+ try {
+  const board=(await call(admin.request,'POST','boards',{name:`Plan en`,visibility:'private'})).body.id as string;
+  expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+  const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Reel'})).body.id as string;
+  const stale=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Stale'})).body.id as string;
+  await query(`update plan_board.cards set created_at=now()-interval '20 days' where id='${stale}'; update plan_board.activity set at=now()-interval '20 days' where card_id='${stale}'`);
 
-   await admin.page.goto(`${frame}/b/${board}`);
-   const inner=admin.page.frameLocator('iframe');
-   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
-   // Custom Fields are off: not in the menu. The calendar link is, while Calendar sync is on.
-   await expect(inner.locator('#menu-fields')).toHaveCount(0);
-   await expect(inner.locator('#menu-calendar')).toBeVisible();
-   await inner.locator('#menu-features').click();
-   const panel=inner.getByRole('dialog',{name:t.powerUps});
-   // The six built in, List Limits among them (#2449), beside the outside services that link to Connect apps.
-   await expect(panel.locator('.pu-card:not(.pu-outside)')).toHaveCount(6);
-   await expect(panel.locator('.pu-card.pu-outside')).toHaveCount(13);
-   await expect(panel.getByText(t.featuresBuiltIn)).toBeVisible();
-   for(const [feature,on] of [['customFields',false],['voting',true],['cardAging',false],['calendarSync',true],['map',false],['listLimits',false]] as const) {
-    await expect(panel.locator(`#feature-${feature}`)).toHaveAttribute('aria-pressed',String(on));
-   }
-   // Read right to left in Arabic: the directory's side menu opens at its start side.
-   const sideBox=(await panel.locator('.pu-nav').boundingBox())!, dirBox=(await panel.boundingBox())!;
-   if(language==='ar') expect(Math.abs(sideBox.x+sideBox.width-dirBox.x-dirBox.width)).toBeLessThan(2); else expect(Math.abs(sideBox.x-dirBox.x)).toBeLessThan(2);
-
-   // Card aging on: old cards fade; the style is offered in Settings, and the second one wears them.
-   await inner.locator('#feature-cardAging').click();
-   await expect(inner.locator('#feature-cardAging')).toHaveAttribute('aria-pressed','true');
-   const front=(id:string)=>inner.locator(`.card[data-card="${id}"]`);
-   await expect(inner.locator('#canvas')).toHaveAttribute('data-aging','fade');
-   await expect(front(stale)).toHaveAttribute('data-age','2');
-   expect(await front(card).getAttribute('data-age')).toBeNull();
-   await inner.locator('#power-ups-close').click();
-   await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
-   await inner.locator('#menu-settings').click();
-   await inner.locator('#setting-cardAging').getByRole('radio',{name:t.agingWear}).check();
-   await expect(inner.locator('#canvas')).toHaveAttribute('data-aging','wear');
-   await expect.poll(()=>front(stale).evaluate(element=>getComputedStyle(element).filter)).toContain('sepia');
-   await inner.locator('#board-menu-back').click();
-   await inner.locator('#menu-features').click();
-   await inner.locator('#feature-cardAging').click();
-   await expect(inner.locator('#canvas')).toHaveAttribute('data-aging','off');
-   await expect.poll(()=>front(stale).evaluate(element=>getComputedStyle(element).filter)).toBe('none');
-   await inner.locator('#power-ups-close').click();
-   await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
-   await inner.locator('#menu-settings').click();
-   await expect(inner.locator('#setting-cardAging')).toHaveCount(0);
-
-   // Voting and Calendar sync off: no vote on the card, no calendar link in the menu.
-   await inner.locator('#board-menu-back').click();
-   await inner.locator('#menu-features').click();
-   await inner.locator('#feature-voting').click();
-   await inner.locator('#feature-calendarSync').click();
-   await expect(inner.locator('#feature-calendarSync')).toHaveAttribute('aria-pressed','false');
-   await inner.locator('#power-ups-close').click();
-   await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
-   await expect(inner.locator('#menu-calendar')).toHaveCount(0);
-   await inner.locator('#menu-features').click();
-
-   // Custom Fields on: offered in the menu, at once for the Member whose page is open too.
-   await member.page.goto(`${frame}/b/${board}`);
-   const theirs=member.page.frameLocator('iframe');
-   await expect(theirs.locator(`.card[data-card="${card}"]`)).toBeVisible();
-   await inner.locator('#feature-customFields').click();
-   await expect(inner.locator('#feature-customFields')).toHaveAttribute('aria-pressed','true');
-   await expect(inner.getByText(fill(t.powerUpsEnabledFlag,t.featureCustomFields))).toBeVisible();
-   await inner.locator('#power-ups-close').click();
-   await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
-   await inner.locator('#menu-fields').click();
-   const fields=inner.locator('#board-menu');
-   await expect(fields.getByText(t.noFields)).toBeVisible();
-   // Made: a text, a number, a checkbox and a dropdown with two options.
-   const makeField=async(name:string,kind:string)=>{
-    await inner.locator('#new-field').click();
-    await inner.locator('#new-field-name').fill(name);
-    await fields.getByRole('radio',{name:kind}).check();
-    await inner.locator('#make-field').click();
-    await expect(inner.locator('#field-name')).toHaveValue(name);
-   };
-   await makeField('Hook',t.fieldText);
-   await inner.locator('#fields-back').click();
-   // A Member makes fields too: Budget, from their own menu, reaches the Admin's list at once.
-   await theirs.getByRole('button',{name:t.boardMenu,exact:true}).click();
-   await theirs.locator('#menu-fields').click();
-   await theirs.locator('#new-field').click();
-   await theirs.locator('#new-field-name').fill('Budget');
-   await theirs.locator('#board-menu').getByRole('radio',{name:t.fieldNumber}).check();
-   await theirs.locator('#make-field').click();
-   await expect(theirs.locator('#field-name')).toHaveValue('Budget');
-   await theirs.locator('#board-menu').getByRole('button',{name:t.close}).click();
-   await expect(fields.locator('.field-row-name bdi')).toHaveText(['Hook','Budget']);
-   await makeField('Approved',t.fieldCheckbox);
-   await inner.locator('#field-on-front').check();
-   await expect(inner.locator('#field-on-front')).toBeChecked();
-   await inner.locator('#fields-back').click();
-   await makeField('Platform',t.fieldDropdown);
-   await expect(inner.locator('#new-option-name')).toBeFocused();
-   await inner.locator('#new-option-name').fill('Instagram');
-   await inner.locator('#new-option-colour').selectOption({label:t.huePink});
-   await inner.locator('#add-option').click();
-   await expect(fields.locator('.option-row')).toHaveCount(1);
-   await inner.locator('#new-option-name').fill('TikTok');
-   await inner.locator('#new-option-name').press('Enter');
-   await expect(fields.locator('.option-row')).toHaveCount(2);
-   await fields.getByRole('combobox',{name:fill(t.optionColour,'TikTok')}).selectOption({label:t.hueBlack});
-   await expect(fields.locator('.option-row').nth(1).locator('.option-swatch')).toHaveClass(/pattern-black/);
-   await inner.locator('#field-on-front').check();
-   // Back to the list: ordered with Budget moved up, and Hook renamed in place.
-   await inner.locator('#fields-back').click();
-   await expect(fields.locator('.field-row-name bdi')).toHaveText(['Hook','Budget','Approved','Platform']);
-   await fields.getByRole('button',{name:fill(t.fieldMoveUp,'Budget')}).click();
-   await expect(fields.locator('.field-row-name bdi')).toHaveText(['Budget','Hook','Approved','Platform']);
-   await expect(fields.getByRole('button',{name:fill(t.fieldMoveUp,'Budget')})).toBeDisabled();
-   await fields.getByRole('button',{name:fill(t.editField,'Hook')}).click();
-   await inner.locator('#field-name').fill('Hook line');
-   await inner.locator('#field-name').press('Enter');
-   await expect(inner.getByText(t.fieldSaved)).toBeVisible();
-   await inner.locator('#fields-back').click();
-   await expect(fields.locator('.field-row-name bdi')).toHaveText(['Budget','Hook line','Approved','Platform']);
-   await inner.locator('#board-menu').getByRole('button',{name:t.close}).click();
-
-   // The Member opens the card: each field with what sets its value, in the fields' order, and no vote.
-   await member.page.goto(`${frame}/c/${card}`);
-   const open=theirs.getByRole('dialog',{name:'Reel'});
-   const section=open.locator('.card-custom-fields');
-   await expect(section.getByRole('heading',{name:t.customFields})).toBeVisible();
-   await expect(section.locator('.custom-field label')).toHaveText(['Budget','Hook line','Approved','Platform']);
-   // Add's menu offers Custom Fields (#2356): the board's fields in a popover, each taking the person to its control.
-   await open.getByRole('button',{name:t.cardAdd,exact:true}).click();
-   await open.getByRole('button',{name:t.customFields,exact:true}).click();
-   const picker=open.getByRole('dialog',{name:t.customFields});
-   await expect(picker.locator('.picks button bdi')).toHaveText(['Budget','Hook line','Approved','Platform']);
-   await picker.getByRole('button',{name:/Platform/}).click();
-   await expect(section.getByLabel('Platform')).toBeFocused();
-   await expect(open.locator('[data-focus="vote"]')).toBeHidden();
-   await expect(open.getByRole('button',{name:t.vote,exact:true})).toHaveCount(0);
-   await section.getByLabel('Platform').selectOption({label:`Instagram (${t.huePink})`});
-   await section.getByLabel('Approved').check();
-   await section.getByLabel('Budget').fill('1500');
-   await section.getByLabel('Budget').press('Tab');
-   // The Admin's change draws the board and the open card again; this page holds another's change until its own save is
-   // answered, so that draw comes after the answer, and no redraw of the answer is left under the number typed below.
-   expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'cardAging',on:true})).status).toBe(200);
-   // The style the test set above: the board drawn again here is the Admin's change, not this page's own save.
-   await expect(theirs.locator('#canvas')).toHaveAttribute('data-aging','wear');
-   await expect(section.getByLabel('Budget')).toHaveValue('1500');
-   // A half-typed number is refused and the saved one put back: never read as a clear.
-   await section.getByLabel('Budget').click();
-   await section.getByLabel('Budget').press('ControlOrMeta+a');
-   await section.getByLabel('Budget').pressSequentially('1e');
-   await section.getByLabel('Budget').press('Tab');
-   await expect(theirs.locator('#status')).toHaveText(t.fieldNumberInvalid);
-   await expect(section.getByLabel('Budget')).toHaveValue('1500');
-   // The card drawn again under the half-typed number, by the Admin's change reaching this page, puts the saved one
-   // back too, and leaving it reads no clear (#1917).
-   await section.getByLabel('Budget').click();
-   await section.getByLabel('Budget').press('ControlOrMeta+a');
-   await section.getByLabel('Budget').pressSequentially('1e');
-   expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'cardAging',on:false})).status).toBe(200);
-   await expect(theirs.locator('#canvas')).toHaveAttribute('data-aging','off');
-   await expect(section.getByLabel('Budget')).toHaveValue('1500');
-   await section.getByLabel('Budget').press('Tab');
-   await expect(section.getByLabel('Budget')).toHaveValue('1500');
-   await section.getByLabel('Hook line').fill('Three tips in   thirty seconds');
-   await section.getByLabel('Hook line').press('Enter');
-   // Its front shows the fields shown on fronts, at once on the Admin's page too.
-   const adminFront=front(card);
-   await expect(adminFront.locator('.field-badge.dropdown')).toHaveText('Instagram');
-   await expect(adminFront.locator('.field-badge.checkbox')).toContainText('Approved');
-   await expect(adminFront.locator('.field-badge')).toHaveCount(2);
-   await section.getByLabel('Platform').selectOption({label:`TikTok (${t.hueBlack})`});
-   await expect(adminFront.locator('.field-badge.dropdown')).toHaveText('TikTok');
-   await section.getByLabel('Platform').selectOption({label:t.fieldChoose});
-   await expect(adminFront.locator('.field-badge.dropdown')).toHaveCount(0);
-
-   // The card's history, with its details, says each change as it was made.
-   await open.getByRole('button',{name:t.showDetails}).click();
-   const history=open.locator('.history-item.entry p');
-   await expect(history.filter({hasText:fill(t.historyFieldSet,'Platform','Instagram')})).toHaveCount(1);
-   await expect(history.filter({hasText:fill(t.historyFieldChanged,'Platform','TikTok')})).toHaveCount(1);
-   await expect(history.filter({hasText:fill(t.historyFieldCleared,'Platform')})).toHaveCount(1);
-   await expect(history.filter({hasText:fill(t.historyFieldChecked,'Approved')})).toHaveCount(1);
-   await expect(history.filter({hasText:fill(t.historyFieldSet,'Hook line','Three tips in thirty seconds')})).toHaveCount(1);
-   await expect(history.filter({hasText:fill(t.historyFieldSet,'Budget',new Intl.NumberFormat(language==='ar'?'ar-EG':'en').format(1500))})).toHaveCount(1);
-   await expect(history.filter({hasText:fill(t.historyFieldCleared,'Budget')})).toHaveCount(0);
-
-   // The board's Activity panel says them too, with the card's name.
-   await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
-   await inner.locator('#menu-activity').click();
-   const shown=inner.locator('#activity-list li p');
-   await expect(shown.filter({hasText:fill(t.didCardFieldSet,'مدير','Reel','','Platform','Instagram')})).toHaveCount(1);
-   await expect(shown.filter({hasText:fill(t.didCardFieldChanged,'مدير','Reel','','Platform','TikTok')})).toHaveCount(1);
-   await expect(shown.filter({hasText:fill(t.didCardFieldCleared,'مدير','Reel','','Platform')})).toHaveCount(1);
-   await expect(shown.filter({hasText:fill(t.didCardFieldChecked,'مدير','Reel','','Approved')})).toHaveCount(1);
-   await expect(shown.filter({hasText:fill(t.didFieldCreated,'مراجع','','','Hook')})).toHaveCount(1);
-   await expect(shown.filter({hasText:fill(t.didFieldRenamed,'مراجع','','','Hook','Hook line')})).toHaveCount(1);
-   await expect(shown.filter({hasText:fill(t.didFeatureOn,'مراجع','','',t.featureCustomFields)})).toHaveCount(1);
-   await expect(shown.filter({hasText:fill(t.didFeatureOff,'مراجع','','',t.featureVoting)})).toHaveCount(1);
-   // A feature turned off, and on again, while a form is open in the card: the form stays, and what the feature offers
-   // goes and comes back at once.
-   const turnVoting=async(on:boolean)=>expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'voting',on})).status).toBe(200);
-   await turnVoting(true);
-   await expect(open.getByRole('button',{name:t.vote,exact:true})).toBeVisible();
-   await open.locator('[data-focus="list"]').click();
-   await expect(open.locator('[data-focus="list"]')).toHaveAttribute('aria-expanded','true');
-   await turnVoting(false);
-   await expect(open.locator('[data-focus="vote"]')).toBeHidden();
-   await expect(open.locator('[aria-labelledby="card-votes"]')).toBeHidden();
-   await expect(open.getByRole('button',{name:t.vote,exact:true})).toHaveCount(0);
-   await turnVoting(true);
-   await expect(open.getByRole('button',{name:t.vote,exact:true})).toBeVisible();
-   await expect(open.locator('[aria-labelledby="card-votes"]')).toBeVisible();
-   await expect(open.locator('[data-focus="list"]')).toHaveAttribute('aria-expanded','true');
-   await turnVoting(false);
-   await expect(open.getByRole('button',{name:t.vote,exact:true})).toHaveCount(0);
-   await open.locator('[data-focus="list"]').click();
-
-   // A field deleted, after its confirmation: gone from the card open in the Member's browser.
-   await inner.locator('#board-menu-back').click();
-   await inner.locator('#menu-fields').click();
-   await fields.getByRole('button',{name:fill(t.editField,'Budget')}).click();
-   await inner.locator('#delete-field').click();
-   await expect(inner.getByText(fill(t.deleteFieldSaid,'Budget'))).toBeVisible();
-   // Only its name typed deletes it.
-   await expect(inner.locator('#delete-field-name')).toBeFocused();
-   await inner.getByLabel(t.deleteFieldType).fill('Budg');
-   await expect(inner.locator('#confirm-delete-field')).toBeDisabled();
-   await inner.getByLabel(t.deleteFieldType).fill('Budget');
-   await inner.locator('#confirm-delete-field').click();
-   await expect(fields.locator('.field-row-name bdi')).toHaveText(['Hook line','Approved','Platform']);
-   await expect(section.locator('.custom-field label')).toHaveText(['Hook line','Approved','Platform']);
-
-   // Custom Fields off: no section on the card, no badge on its front, no panel in the menu.
-   await inner.locator('#board-menu-back').click();
-   await inner.locator('#menu-features').click();
-   await inner.locator('#feature-customFields').click();
-   await expect(inner.locator('#feature-customFields')).toHaveAttribute('aria-pressed','false');
-   await expect(open.locator('.card-custom-fields')).toBeHidden();
-   await expect(open.getByRole('heading',{name:t.customFields})).toHaveCount(0);
-   await expect(adminFront.locator('.field-badge')).toHaveCount(0);
-   await inner.locator('#power-ups-close').click();
-   await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
-   await expect(inner.locator('#menu-fields')).toHaveCount(0);
-   await admin.page.screenshot({path:test.info().outputPath(`custom-fields-${language}.png`)});
-  } finally {
-   query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}')`);
-   for(const one of [admin,member]) await one.context.close();
+  await admin.page.goto(`${frame}/b/${board}`);
+  const inner=admin.page.frameLocator('iframe');
+  await expect(inner.locator('html')).toHaveAttribute('lang','en');
+  await inner.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  // Custom Fields are off: not in the menu. The calendar link is, while Calendar sync is on.
+  await expect(inner.locator('#menu-fields')).toHaveCount(0);
+  await expect(inner.locator('#menu-calendar')).toBeVisible();
+  await inner.locator('#menu-features').click();
+  const panel=inner.getByRole('dialog',{name:en.powerUps});
+  // The six built in, List Limits among them (#2449), beside the outside services that link to Connect apps.
+  await expect(panel.locator('.pu-card:not(.pu-outside)')).toHaveCount(6);
+  await expect(panel.locator('.pu-card.pu-outside')).toHaveCount(13);
+  await expect(panel.getByText(en.featuresBuiltIn)).toBeVisible();
+  for(const [feature,on] of [['customFields',false],['voting',true],['cardAging',false],['calendarSync',true],['map',false],['listLimits',false]] as const) {
+   await expect(panel.locator(`#feature-${feature}`)).toHaveAttribute('aria-pressed',String(on));
   }
- });
-}
+  // The directory's side menu opens at its start side.
+  const sideBox=(await panel.locator('.pu-nav').boundingBox())!, dirBox=(await panel.boundingBox())!;
+  expect(Math.abs(sideBox.x-dirBox.x)).toBeLessThan(2);
+
+  // Card aging on: old cards fade; the style is offered in Settings, and the second one wears them.
+  await inner.locator('#feature-cardAging').click();
+  await expect(inner.locator('#feature-cardAging')).toHaveAttribute('aria-pressed','true');
+  const front=(id:string)=>inner.locator(`.card[data-card="${id}"]`);
+  await expect(inner.locator('#canvas')).toHaveAttribute('data-aging','fade');
+  await expect(front(stale)).toHaveAttribute('data-age','2');
+  expect(await front(card).getAttribute('data-age')).toBeNull();
+  await inner.locator('#power-ups-close').click();
+  await inner.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await inner.locator('#menu-settings').click();
+  await inner.locator('#setting-cardAging').getByRole('radio',{name:en.agingWear}).check();
+  await expect(inner.locator('#canvas')).toHaveAttribute('data-aging','wear');
+  await expect.poll(()=>front(stale).evaluate(element=>getComputedStyle(element).filter)).toContain('sepia');
+  await inner.locator('#board-menu-back').click();
+  await inner.locator('#menu-features').click();
+  await inner.locator('#feature-cardAging').click();
+  await expect(inner.locator('#canvas')).toHaveAttribute('data-aging','off');
+  await expect.poll(()=>front(stale).evaluate(element=>getComputedStyle(element).filter)).toBe('none');
+  await inner.locator('#power-ups-close').click();
+  await inner.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await inner.locator('#menu-settings').click();
+  await expect(inner.locator('#setting-cardAging')).toHaveCount(0);
+
+  // Voting and Calendar sync off: no vote on the card, no calendar link in the menu.
+  await inner.locator('#board-menu-back').click();
+  await inner.locator('#menu-features').click();
+  await inner.locator('#feature-voting').click();
+  await inner.locator('#feature-calendarSync').click();
+  await expect(inner.locator('#feature-calendarSync')).toHaveAttribute('aria-pressed','false');
+  await inner.locator('#power-ups-close').click();
+  await inner.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await expect(inner.locator('#menu-calendar')).toHaveCount(0);
+  await inner.locator('#menu-features').click();
+
+  // Custom Fields on: offered in the menu, at once for the Member whose page is open too.
+  await member.page.goto(`${frame}/b/${board}`);
+  const theirs=member.page.frameLocator('iframe');
+  await expect(theirs.locator(`.card[data-card="${card}"]`)).toBeVisible();
+  await inner.locator('#feature-customFields').click();
+  await expect(inner.locator('#feature-customFields')).toHaveAttribute('aria-pressed','true');
+  await expect(inner.getByText(fill(en.powerUpsEnabledFlag,en.featureCustomFields))).toBeVisible();
+  await inner.locator('#power-ups-close').click();
+  await inner.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await inner.locator('#menu-fields').click();
+  const fields=inner.locator('#board-menu');
+  await expect(fields.getByText(en.noFields)).toBeVisible();
+  // Made: a text, a number, a checkbox and a dropdown with two options.
+  const makeField=async(name:string,kind:string)=>{
+   await inner.locator('#new-field').click();
+   await inner.locator('#new-field-name').fill(name);
+   await fields.getByRole('radio',{name:kind}).check();
+   await inner.locator('#make-field').click();
+   await expect(inner.locator('#field-name')).toHaveValue(name);
+  };
+  await makeField('Hook',en.fieldText);
+  await inner.locator('#fields-back').click();
+  // A Member makes fields too: Budget, from their own menu, reaches the Admin's list at once.
+  await theirs.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await theirs.locator('#menu-fields').click();
+  await theirs.locator('#new-field').click();
+  await theirs.locator('#new-field-name').fill('Budget');
+  await theirs.locator('#board-menu').getByRole('radio',{name:en.fieldNumber}).check();
+  await theirs.locator('#make-field').click();
+  await expect(theirs.locator('#field-name')).toHaveValue('Budget');
+  await theirs.locator('#board-menu').getByRole('button',{name:en.close}).click();
+  await expect(fields.locator('.field-row-name bdi')).toHaveText(['Hook','Budget']);
+  await makeField('Approved',en.fieldCheckbox);
+  await inner.locator('#field-on-front').check();
+  await expect(inner.locator('#field-on-front')).toBeChecked();
+  await inner.locator('#fields-back').click();
+  await makeField('Platform',en.fieldDropdown);
+  await expect(inner.locator('#new-option-name')).toBeFocused();
+  await inner.locator('#new-option-name').fill('Instagram');
+  await inner.locator('#new-option-colour').selectOption({label:en.huePink});
+  await inner.locator('#add-option').click();
+  await expect(fields.locator('.option-row')).toHaveCount(1);
+  await inner.locator('#new-option-name').fill('TikTok');
+  await inner.locator('#new-option-name').press('Enter');
+  await expect(fields.locator('.option-row')).toHaveCount(2);
+  await fields.getByRole('combobox',{name:fill(en.optionColour,'TikTok')}).selectOption({label:en.hueBlack});
+  await expect(fields.locator('.option-row').nth(1).locator('.option-swatch')).toHaveClass(/pattern-black/);
+  await inner.locator('#field-on-front').check();
+  // Back to the list: ordered with Budget moved up, and Hook renamed in place.
+  await inner.locator('#fields-back').click();
+  await expect(fields.locator('.field-row-name bdi')).toHaveText(['Hook','Budget','Approved','Platform']);
+  await fields.getByRole('button',{name:fill(en.fieldMoveUp,'Budget')}).click();
+  await expect(fields.locator('.field-row-name bdi')).toHaveText(['Budget','Hook','Approved','Platform']);
+  await expect(fields.getByRole('button',{name:fill(en.fieldMoveUp,'Budget')})).toBeDisabled();
+  await fields.getByRole('button',{name:fill(en.editField,'Hook')}).click();
+  await inner.locator('#field-name').fill('Hook line');
+  await inner.locator('#field-name').press('Enter');
+  await expect(inner.getByText(en.fieldSaved)).toBeVisible();
+  await inner.locator('#fields-back').click();
+  await expect(fields.locator('.field-row-name bdi')).toHaveText(['Budget','Hook line','Approved','Platform']);
+  await inner.locator('#board-menu').getByRole('button',{name:en.close}).click();
+
+  // The Member opens the card: each field with what sets its value, in the fields' order, and no vote.
+  await member.page.goto(`${frame}/c/${card}`);
+  const open=theirs.getByRole('dialog',{name:'Reel'});
+  const section=open.locator('.card-custom-fields');
+  await expect(section.getByRole('heading',{name:en.customFields})).toBeVisible();
+  await expect(section.locator('.custom-field label')).toHaveText(['Budget','Hook line','Approved','Platform']);
+  // Add's menu offers Custom Fields (#2356): the board's fields in a popover, each taking the person to its control.
+  await open.getByRole('button',{name:en.cardAdd,exact:true}).click();
+  await open.getByRole('button',{name:en.customFields,exact:true}).click();
+  const picker=open.getByRole('dialog',{name:en.customFields});
+  await expect(picker.locator('.picks button bdi')).toHaveText(['Budget','Hook line','Approved','Platform']);
+  await picker.getByRole('button',{name:/Platform/}).click();
+  await expect(section.getByLabel('Platform')).toBeFocused();
+  await expect(open.locator('[data-focus="vote"]')).toBeHidden();
+  await expect(open.getByRole('button',{name:en.vote,exact:true})).toHaveCount(0);
+  await section.getByLabel('Platform').selectOption({label:`Instagram (${en.huePink})`});
+  await section.getByLabel('Approved').check();
+  await section.getByLabel('Budget').fill('1500');
+  await section.getByLabel('Budget').press('Tab');
+  // The Admin's change draws the board and the open card again; this page holds another's change until its own save is
+  // answered, so that draw comes after the answer, and no redraw of the answer is left under the number typed below.
+  expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'cardAging',on:true})).status).toBe(200);
+  // The style the test set above: the board drawn again here is the Admin's change, not this page's own save.
+  await expect(theirs.locator('#canvas')).toHaveAttribute('data-aging','wear');
+  await expect(section.getByLabel('Budget')).toHaveValue('1500');
+  // A half-typed number is refused and the saved one put back: never read as a clear.
+  await section.getByLabel('Budget').click();
+  await section.getByLabel('Budget').press('ControlOrMeta+a');
+  await section.getByLabel('Budget').pressSequentially('1e');
+  await section.getByLabel('Budget').press('Tab');
+  await expect(theirs.locator('#status')).toHaveText(en.fieldNumberInvalid);
+  await expect(section.getByLabel('Budget')).toHaveValue('1500');
+  // The card drawn again under the half-typed number, by the Admin's change reaching this page, puts the saved one
+  // back too, and leaving it reads no clear (#1917).
+  await section.getByLabel('Budget').click();
+  await section.getByLabel('Budget').press('ControlOrMeta+a');
+  await section.getByLabel('Budget').pressSequentially('1e');
+  expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'cardAging',on:false})).status).toBe(200);
+  await expect(theirs.locator('#canvas')).toHaveAttribute('data-aging','off');
+  await expect(section.getByLabel('Budget')).toHaveValue('1500');
+  await section.getByLabel('Budget').press('Tab');
+  await expect(section.getByLabel('Budget')).toHaveValue('1500');
+  await section.getByLabel('Hook line').fill('Three tips in   thirty seconds');
+  await section.getByLabel('Hook line').press('Enter');
+  // Its front shows the fields shown on fronts, at once on the Admin's page too.
+  const adminFront=front(card);
+  await expect(adminFront.locator('.field-badge.dropdown')).toHaveText('Instagram');
+  await expect(adminFront.locator('.field-badge.checkbox')).toContainText('Approved');
+  await expect(adminFront.locator('.field-badge')).toHaveCount(2);
+  await section.getByLabel('Platform').selectOption({label:`TikTok (${en.hueBlack})`});
+  await expect(adminFront.locator('.field-badge.dropdown')).toHaveText('TikTok');
+  await section.getByLabel('Platform').selectOption({label:en.fieldChoose});
+  await expect(adminFront.locator('.field-badge.dropdown')).toHaveCount(0);
+
+  // The card's history, with its details, says each change as it was made.
+  await open.getByRole('button',{name:en.showDetails}).click();
+  const history=open.locator('.history-item.entry p');
+  await expect(history.filter({hasText:fill(en.historyFieldSet,'Platform','Instagram')})).toHaveCount(1);
+  await expect(history.filter({hasText:fill(en.historyFieldChanged,'Platform','TikTok')})).toHaveCount(1);
+  await expect(history.filter({hasText:fill(en.historyFieldCleared,'Platform')})).toHaveCount(1);
+  await expect(history.filter({hasText:fill(en.historyFieldChecked,'Approved')})).toHaveCount(1);
+  await expect(history.filter({hasText:fill(en.historyFieldSet,'Hook line','Three tips in thirty seconds')})).toHaveCount(1);
+  await expect(history.filter({hasText:fill(en.historyFieldSet,'Budget',new Intl.NumberFormat('en').format(1500))})).toHaveCount(1);
+  await expect(history.filter({hasText:fill(en.historyFieldCleared,'Budget')})).toHaveCount(0);
+
+  // The board's Activity panel says them too, with the card's name.
+  await inner.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await inner.locator('#menu-activity').click();
+  const shown=inner.locator('#activity-list li p');
+  await expect(shown.filter({hasText:fill(en.didCardFieldSet,'مدير','Reel','','Platform','Instagram')})).toHaveCount(1);
+  await expect(shown.filter({hasText:fill(en.didCardFieldChanged,'مدير','Reel','','Platform','TikTok')})).toHaveCount(1);
+  await expect(shown.filter({hasText:fill(en.didCardFieldCleared,'مدير','Reel','','Platform')})).toHaveCount(1);
+  await expect(shown.filter({hasText:fill(en.didCardFieldChecked,'مدير','Reel','','Approved')})).toHaveCount(1);
+  await expect(shown.filter({hasText:fill(en.didFieldCreated,'مراجع','','','Hook')})).toHaveCount(1);
+  await expect(shown.filter({hasText:fill(en.didFieldRenamed,'مراجع','','','Hook','Hook line')})).toHaveCount(1);
+  await expect(shown.filter({hasText:fill(en.didFeatureOn,'مراجع','','',en.featureCustomFields)})).toHaveCount(1);
+  await expect(shown.filter({hasText:fill(en.didFeatureOff,'مراجع','','',en.featureVoting)})).toHaveCount(1);
+  // A feature turned off, and on again, while a form is open in the card: the form stays, and what the feature offers
+  // goes and comes back at once.
+  const turnVoting=async(on:boolean)=>expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'voting',on})).status).toBe(200);
+  await turnVoting(true);
+  await expect(open.getByRole('button',{name:en.vote,exact:true})).toBeVisible();
+  await open.locator('[data-focus="list"]').click();
+  await expect(open.locator('[data-focus="list"]')).toHaveAttribute('aria-expanded','true');
+  await turnVoting(false);
+  await expect(open.locator('[data-focus="vote"]')).toBeHidden();
+  await expect(open.locator('[aria-labelledby="card-votes"]')).toBeHidden();
+  await expect(open.getByRole('button',{name:en.vote,exact:true})).toHaveCount(0);
+  await turnVoting(true);
+  await expect(open.getByRole('button',{name:en.vote,exact:true})).toBeVisible();
+  await expect(open.locator('[aria-labelledby="card-votes"]')).toBeVisible();
+  await expect(open.locator('[data-focus="list"]')).toHaveAttribute('aria-expanded','true');
+  await turnVoting(false);
+  await expect(open.getByRole('button',{name:en.vote,exact:true})).toHaveCount(0);
+  await open.locator('[data-focus="list"]').click();
+
+  // A field deleted, after its confirmation: gone from the card open in the Member's browser.
+  await inner.locator('#board-menu-back').click();
+  await inner.locator('#menu-fields').click();
+  await fields.getByRole('button',{name:fill(en.editField,'Budget')}).click();
+  await inner.locator('#delete-field').click();
+  await expect(inner.getByText(fill(en.deleteFieldSaid,'Budget'))).toBeVisible();
+  // Only its name typed deletes it.
+  await expect(inner.locator('#delete-field-name')).toBeFocused();
+  await inner.getByLabel(en.deleteFieldType).fill('Budg');
+  await expect(inner.locator('#confirm-delete-field')).toBeDisabled();
+  await inner.getByLabel(en.deleteFieldType).fill('Budget');
+  await inner.locator('#confirm-delete-field').click();
+  await expect(fields.locator('.field-row-name bdi')).toHaveText(['Hook line','Approved','Platform']);
+  await expect(section.locator('.custom-field label')).toHaveText(['Hook line','Approved','Platform']);
+
+  // Custom Fields off: no section on the card, no badge on its front, no panel in the menu.
+  await inner.locator('#board-menu-back').click();
+  await inner.locator('#menu-features').click();
+  await inner.locator('#feature-customFields').click();
+  await expect(inner.locator('#feature-customFields')).toHaveAttribute('aria-pressed','false');
+  await expect(open.locator('.card-custom-fields')).toBeHidden();
+  await expect(open.getByRole('heading',{name:en.customFields})).toHaveCount(0);
+  await expect(adminFront.locator('.field-badge')).toHaveCount(0);
+  await inner.locator('#power-ups-close').click();
+  await inner.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await expect(inner.locator('#menu-fields')).toHaveCount(0);
+  await admin.page.screenshot({path:test.info().outputPath(`custom-fields-en.png`)});
+ } finally {
+  for(const one of [admin,member]) await one.context.close();
+ }
+});

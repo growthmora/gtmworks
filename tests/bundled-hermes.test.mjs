@@ -167,16 +167,16 @@ test('an Engine publishes no host port, joins its install network and its work n
 // #872 (spec #866): the Engine's own dashboard is in gtmworks's colours with no choice made by the person. Every Engine,
 // new or brought up by an update, carries gtmworks's theme (read from <home>/dashboard-themes/, as Hermes reads a user
 // theme) and a hook that, at each start, makes it the dashboard's default only where none is set, so an Owner's own pick
-// in the dashboard is kept. A Hermes theme has one palette: each colour is DESIGN.md's light and dark value of one token
-// together, and the person's own scheme picks one (the gate marks the page with it). The install proof's proxy and
+// in the dashboard is kept. A Hermes theme has one palette: each colour is DESIGN.md's value of one token, dark as gtmworks
+// is (ADR 0070), and the gate marks the page dark. The install proof's proxy and
 // update areas prove it on the pinned Engine.
-test('every Engine carries gtmworks\'s dashboard theme in DESIGN.md\'s light and dark values, and a hook that makes it the default only where none is set', () => {
+test('every Engine carries gtmworks\'s dashboard theme in DESIGN.md\'s values, and a hook that makes it the default only where none is set', () => {
  const engine=template.services.engine;
  assert.ok(engine.volumes.includes('./engine-dashboard-theme.yaml:/opt/data/dashboard-themes/gtmworks.yaml:ro'),'the theme is where Hermes reads a user theme');
  assert.ok(engine.volumes.includes('./engine-dashboard-theme.sh:/etc/cont-init.d/09-engine-dashboard-theme:ro'),'the default is set at every start');
  assert.ok(statSync('scripts/engine-dashboard-theme.sh').mode&0o111,'the theme hook is executable as s6 runs it');
  const colors=load(/** @type {string[]} */(readFileSync('DESIGN.md','utf8').match(/^---\n([\s\S]*?)\n---\n/))[1]).colors;
- const both=token=>`light-dark(${colors[token]}, ${colors[`${token}-dark`]})`;
+ const both=token=>colors[token];
  const theme=load(readFileSync('scripts/engine-dashboard-theme.yaml','utf8'));
  assert.equal(theme.name,'gtmworks');
  assert.equal(theme.palette.background,both('canvas'));

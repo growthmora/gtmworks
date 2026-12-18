@@ -4,8 +4,7 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { HomeFigures } from '@/app/c/[slug]/[[...section]]/home-board';
 import type { BoardCard } from '@/app/board-read';
-import { LanguageProvider } from '@/lib/i18n-client';
-import { i18n, type Language } from '@/lib/i18n.mjs';
+import { i18n } from '@/lib/i18n.mjs';
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -36,13 +35,13 @@ beforeEach(() => {
   : url.startsWith('/api/board?') ? answer({ cards, main: null }) : answer({}, 404));
 });
 afterEach(async () => { vi.unstubAllGlobals(); Object.assign(document.documentElement, { lang: 'en', dir: 'ltr' }); await page.viewport(1440, 900); });
-const show = (language: Language, rows: number | null = 0) => render(<LanguageProvider language={language}><div className="gw"><main className="content"><div className="home-dashboard">
- <section className="stats" aria-label={i18n(language).t('workFigures')}><HomeFigures company={company} slug="rs-learning" rows={rows}/></section>
-</div></main></div></LanguageProvider>);
+const show = (rows: number | null = 0) => render(<><div className="gw"><main className="content"><div className="home-dashboard">
+ <section className="stats" aria-label={i18n().t('workFigures')}><HomeFigures company={company} slug="rs-learning" rows={rows}/></section>
+</div></main></div></>);
 const statOf = (label: string) => [...document.querySelectorAll<HTMLElement>('.stats .stat')].find(article => article.textContent?.includes(label))!;
 
 test('Stopped tasks counts the stopped and failed Cards from the board read and opens the board', async () => {
- await show('en');
+ await show();
  await expect.poll(() => statOf('Stopped tasks').querySelector('strong')?.textContent).toBe('2');
  expect(statOf('Stopped tasks').querySelector('a')?.getAttribute('href')).toBe('/c/rs-learning/work/kanban');
  await expect.poll(() => statOf('Waiting on you').querySelector('strong')?.textContent).toBe('1');
@@ -50,9 +49,9 @@ test('Stopped tasks counts the stopped and failed Cards from the board read and 
 
 test('with the board unreadable Stopped tasks says it could not be read, as Waiting on you does, and still opens the board', async () => {
  vi.stubGlobal('fetch', async (url: string) => url.startsWith('/api/board?') ? answer({ error: 'boardUnavailable' }, 503) : answer({}, 404));
- await show('en', null);
- await expect.poll(() => statOf('Stopped tasks').textContent).toContain(i18n('en').t('unavailable'));
- expect(statOf('Waiting on you').textContent).toContain(i18n('en').t('unavailable'));
+ await show(null);
+ await expect.poll(() => statOf('Stopped tasks').textContent).toContain(i18n().t('unavailable'));
+ expect(statOf('Waiting on you').textContent).toContain(i18n().t('unavailable'));
  expect(statOf('Stopped tasks').querySelector('a')?.getAttribute('href')).toBe('/c/rs-learning/work/kanban');
 });
 
@@ -61,22 +60,21 @@ test('with the board unreadable Stopped tasks says it could not be read, as Wait
 test('a board read that never answered makes the waiting figure unavailable, not a zero', async () => {
  vi.stubGlobal('fetch', async (url: string) => url.startsWith('/api/board/every?') ? answer({}, 503)
   : url.startsWith('/api/board?') ? answer({ cards: [], main: null }) : answer({}, 404));
- await show('en', 0);
- await expect.poll(() => statOf('Waiting on you').querySelector('strong')?.textContent).toBe(i18n('en').t('unavailable'));
+ await show(0);
+ await expect.poll(() => statOf('Waiting on you').querySelector('strong')?.textContent).toBe(i18n().t('unavailable'));
  expect(statOf('Waiting on you').querySelector('strong')?.textContent).not.toBe('0');
 });
 
 test('Published this week and Bookings this week say why they have no number, never a bare Unavailable', async () => {
- const screen = await show('en');
- for (const key of ['publishedNotCounted', 'bookingsNotCounted']) await expect.element(screen.getByText(i18n('en').t(key), { exact: true })).toBeVisible();
- expect(document.querySelector('.stats')!.textContent).not.toContain(i18n('en').t('unavailable'));
+ const screen = await show();
+ for (const key of ['publishedNotCounted', 'bookingsNotCounted']) await expect.element(screen.getByText(i18n().t(key), { exact: true })).toBeVisible();
+ expect(document.querySelector('.stats')!.textContent).not.toContain(i18n().t('unavailable'));
 });
 
-for (const language of ['en', 'ar'] as const) test(`at 390 in ${language} every figure draws its label, number or reason and nothing spills sideways`, async () => {
+test(`at 390 every figure draws its label, number or reason and nothing spills sideways`, async () => {
  await page.viewport(390, 900);
- Object.assign(document.documentElement, { lang: language, dir: language === 'ar' ? 'rtl' : 'ltr' });
- const screen = await show(language);
- const { t, locale } = i18n(language);
+ const screen = await show();
+ const { t, locale } = i18n();
  await expect.poll(() => statOf(t('stoppedCards')).querySelector('strong')?.textContent).toBe(new Intl.NumberFormat(locale).format(2));
  for (const key of ['boardColWaiting', 'publishedThisWeek', 'bookingsThisWeek', 'stoppedCards']) await expect.element(screen.getByText(t(key), { exact: true })).toBeVisible();
  for (const key of ['publishedNotCounted', 'bookingsNotCounted']) {
@@ -86,6 +84,6 @@ for (const language of ['en', 'ar'] as const) test(`at 390 in ${language} every 
  }
  // A figure with no number keeps the reference's 18px on a phone, in muted ink (DESIGN.md stat-figure-unavailable-mobile).
  expect(getComputedStyle(statOf(t('publishedThisWeek')).querySelector('strong')!).fontSize).toBe('18px');
- expect(getComputedStyle(statOf(t('publishedThisWeek'))).direction).toBe(language === 'ar' ? 'rtl' : 'ltr');
+ expect(getComputedStyle(statOf(t('publishedThisWeek'))).direction).toBe('ltr');
  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
 });

@@ -1,5 +1,5 @@
 import { notFound, redirect } from 'next/navigation';
-import { getI18n } from '@/lib/i18n-server';
+import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
 import { companyReader } from '@/lib/company-reader';
 import Page from '@/app/page-frame';
@@ -16,7 +16,7 @@ import { OpenedHere } from '@/app/sidebar-live';
 // gtmworks keeps no message of it.
 export default async function TeamChatPageView({params}:{params:Promise<{slug:string,agent:string}>}) {
  const {slug,agent:id}=await params;
- const [{t},db,reader]=await Promise.all([getI18n(),supabase(),companyReader(slug)]);
+ const [{t},db,reader]=await Promise.all([i18n(),supabase(),companyReader(slug)]);
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/team/${id}`)}`);
  const {company,person,user}=reader;
  if(!company||!isUuid(id)) notFound();

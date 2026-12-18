@@ -1,7 +1,7 @@
 import '../../../../../../plan-run.css';
 import { notFound, redirect } from 'next/navigation';
 import Link from '@/lib/link';
-import { getI18n } from '@/lib/i18n-server';
+import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
 import { companyReader } from '@/lib/company-reader';
 import { readRoutineRun } from '@/lib/agent-routines.mjs';
@@ -25,7 +25,7 @@ export default async function RoutineRunPage({params,searchParams}:{params:Promi
  const read=await readRoutineRun(db,{company:reader.company.id,agent,session,routine});
  // A run that is not one of the Agent's own, or an Agent the reader is not shown, is no page of theirs.
  if(read.state==='missing'||read.state==='invalid') notFound();
- const {t}=await getI18n();
+ const {t}=i18n();
  const back=`/c/${slug}/settings?section=routines`;
  if(read.state!=='found') return <Page title={t('settingsRoutines')}><main className="plan-run">
   <p className="plan-run-note" role="status">{t('routineRunUnread')}</p>

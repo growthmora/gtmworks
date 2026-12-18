@@ -1,15 +1,11 @@
 /* The Marketing board and "Waiting on you" (#34, #16), ported from the approved reference (design-reference/index.html:
    page heads, board, kcard, kind-seg, board-nav). Colours come from the gw tokens (app/tokens.css):
-   the local names below point at them, and the one value no token carries (--b-bg-elevated) is set here for both themes. */
+   the local names below point at them, and the one value no token carries (--b-bg-elevated) is set here. */
 .gw .board-view {
-  --b-wait: var(--gw-wait); --b-idle-dot: var(--gw-idle-dot); --b-bg-elevated: #FFFFFF; --b-btn-secondary-bg: var(--gw-btn2-bg); --b-btn-secondary-ring: var(--gw-btn2-ring);
+  --b-wait: var(--gw-wait); --b-idle-dot: var(--gw-idle-dot); --b-bg-elevated: #1F1F1F; --b-btn-secondary-bg: var(--gw-btn2-bg); --b-btn-secondary-ring: var(--gw-btn2-ring);
   --b-shadow-card: var(--gw-shadow-card); --b-col-w: 272px;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --s12: 48px;
   font-family: var(--gw-font); color: var(--gw-text-1); font-size: var(--gw-fs-msg); line-height: 1.6;
-}
-:root[data-theme="dark"] .gw .board-view { --b-bg-elevated: #1F1F1F; }
-@media (prefers-color-scheme: dark) {
-  :root[data-theme="device"] .gw .board-view { --b-bg-elevated: #1F1F1F; }
 }
 
 /* The board fills the page under the sidebar, as the reference's view does; its columns scroll inside. */
@@ -229,6 +225,10 @@
   .gw .board--enter .kcard .bar__fill { animation: none; }
 }
 @media (pointer: coarse) { .gw .kcard[data-card-id] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } .gw .kcard a { -webkit-user-drag: none; } }
+/* Below 1600px the tools fill the row (Boards, the two checks, Refresh, Nudge dispatcher, Orchestration, the pager and New
+   task), so the pager keeps its arrows and their names and leaves out its "Columns 1–3 of 8", as on a phone; New task
+   stays at the row's end (#3700, found when the tests' sans face resolved). */
+@media (max-width: 1599px) { .gw .board-view .board-nav__pos { display: none; } }
 @media (max-width: 1023px) {
   .gw .board-view .board-tools, .gw .board-view .board-cols { padding-inline: var(--s5); }
 }

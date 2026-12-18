@@ -33,7 +33,6 @@
 .dates-badge.done { background: var(--pb-colour-green); color: var(--pb-on-primary); }
 .badge-comments { display: inline-flex; align-items: center; gap: 3px; color: var(--pb-text-2); font-size: var(--pb-fs-xs); }
 .badge-comments .bubble { width: 11px; height: 9px; border: 1.5px solid currentColor; border-radius: 3px 3px 3px 0; }
-[dir="rtl"] .badge-comments .bubble { border-radius: 3px 3px 0 3px; }
 .front-faces { margin-inline-start: auto; gap: 2px; }
 /* Drawn here rather than written, so a front's text is its card's own (the complete box's check likewise). */
 .front-faces .face::before { content: attr(data-initials); }

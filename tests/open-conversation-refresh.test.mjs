@@ -150,12 +150,10 @@ test('a refresh that cannot be asked leaves each save written and says the chang
  }
 });
 
-test('the words for a save whose open Conversations could not be asked are in both languages', async () => {
+test('the words for a save whose open Conversations could not be asked are in the catalogue', async () => {
  const {readFileSync}=await import('node:fs');
- for(const language of ['en','ar']) {
-  const skills=JSON.parse(readFileSync(`lib/messages/skills.${language}.json`,'utf8'));
-  for(const key of ['skillSavedOpenKept','hubInstalledOpenKept','hubUpdatedOpenKept','hubRemovedOpenKept']) assert.match(skills[key],/\{\d\}/,`${language} ${key}`);
-  const agentWords=JSON.parse(readFileSync(`lib/messages/areas/settings-agent.${language}.json`,'utf8'));
-  assert.match(agentWords.settingsSavedOpenKept,/\{0\}/,`${language} settingsSavedOpenKept`);
- }
+ const skills=JSON.parse(readFileSync('lib/messages/skills.en.json','utf8'));
+ for(const key of ['skillSavedOpenKept','hubInstalledOpenKept','hubUpdatedOpenKept','hubRemovedOpenKept']) assert.match(skills[key],/\{\d\}/,key);
+ const agentWords=JSON.parse(readFileSync('lib/messages/areas/settings-agent.en.json','utf8'));
+ assert.match(agentWords.settingsSavedOpenKept,/\{0\}/,'settingsSavedOpenKept');
 });

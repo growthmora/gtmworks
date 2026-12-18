@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -8,15 +7,14 @@ import { signIn } from './sign-in';
 // board's own switcher; the choice lives in their browser alone and goes as `board` on every Kanban call, and the Engine
 // never hears `/boards/{slug}/switch`. An Administrator or a Manager makes, renames, deletes, exports and imports a board
 // from the switcher, and each act is in the Activity log under their name; a Contributor and a Viewer read the list and
-// are refused by the server. Deleting asks once and says what goes. Every word is in both catalogues, and the Arabic
-// screen reads right to left.
+// are refused by the server. Deleting asks once and says what goes.
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const omar='20000000-0000-0000-0000-000000000001';
 const contributor='20000000-0000-0000-0000-000000000003';
 const viewer='20000000-0000-0000-0000-000000000004';
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
+const query=(sql:string)=>laneRunAsync(sql);
+const rows=async(sql:string)=>await laneRowsAsync(sql);
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 const boards=(page:Page)=>page.getByRole('dialog',{name:'Boards'});
 
@@ -24,7 +22,7 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- query(`do $$ begin
+ await query(`do $$ begin
    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','${rsProfile}',true)
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   end $$;`);
@@ -32,7 +30,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.kanban.task({title:'The default board task',status:'ready'});
  fake.settings.kanban.on('launch')!.task({title:'Plan the launch',status:'ready'});
 });
-test.afterAll(async()=>{ query(`update public.people set language='en' where id='${omar}'`); await fake?.close(); });
+test.afterAll(async()=>{ await query(`update public.people set language='en' where id='${omar}'`); await fake?.close(); });
 
 test('a Member switches boards in their own browser, and every board read carries the chosen slug',async({page})=>{
  const asked:string[]=[];
@@ -99,7 +97,7 @@ test('an Administrator makes, renames, exports, imports and deletes a board, eac
  await boards(page).getByLabel('Board file').setInputFiles(String(archive));
  await boards(page).getByRole('button',{name:'Import',exact:true}).click();
  await expect(boards(page).getByRole('button',{name:/^Launch plan/})).toBeVisible();
- const logged=rows(`select action,details,actor_id from public.company_log where company_id='${rs}' and action like 'board_%' order by id`);
+ const logged=await rows(`select action,details,actor_id from public.company_log where company_id='${rs}' and action like 'board_%' order by id`);
  expect(logged.map(row=>row.action)).toEqual(['board_made','board_renamed','board_exported','board_deleted','board_imported']);
  for(const row of logged) expect(row.actor_id).toBe(omar);
  expect((logged[1].details as {old_name:string,name:string})).toMatchObject({old_name:'Product launch',name:'Launch plan'});
@@ -145,16 +143,4 @@ test('a board deleted elsewhere is replaced by the default board on the next loa
  await expect(page.getByRole('article',{name:/The default board task/})).toBeVisible();
  await expect(page.getByRole('article',{name:/Plan the launch/})).toHaveCount(0);
  await expect(boards(page)).toHaveCount(0);
-});
-
-test('the switcher reads in Egyptian Arabic, right to left',async({page})=>{
- query(`update public.people set language='ar' where id='${omar}'`);
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
- await expect(page.locator('html')).toHaveAttribute('dir','rtl');
- await page.getByRole('button',{name:'اللوحات'}).click();
- const arabic=page.getByRole('dialog',{name:'اللوحات'});
- await expect(arabic).toBeVisible();
- await expect(arabic.getByRole('button',{name:'لوحة جديدة'})).toBeVisible();
- await expect(arabic.getByText('مهمة واحدة').first()).toBeVisible();
- await page.keyboard.press('Escape');
 });

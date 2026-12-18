@@ -9,7 +9,6 @@ import type {} from '@vitest/browser-playwright';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
 import { ChatPlaceholder } from '@/app/conversation-thread';
 import { NumbersPlaceholder, PeriodSwitch } from '@/app/c/[slug]/numbers/numbers-client';
-import { LanguageProvider } from '@/lib/i18n-client';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/conversations/cv-2', useSearchParams: () => new URLSearchParams() }));
@@ -27,9 +26,9 @@ beforeAll(async () => {
 });
 
 const box = (element: Element) => element.getBoundingClientRect();
-const chat = (language: 'en' | 'ar') => render(<LanguageProvider language={language}><div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}>
+const chat = () => render(<><div className="gw">
  <div className="chat" style={{ height: 900 }}><ChatPlaceholder/></div>
-</div></LanguageProvider>);
+</div></>);
 const visibility = (element: Element) => getComputedStyle(element).visibility;
 // The placeholder as assistive technology reads it: a busy region whose one line of text, kept off the screen, says
 // what is loading, and whose grey blocks it skips.
@@ -44,9 +43,9 @@ const busyRegion = (label: string) => {
  return { region, blocks };
 };
 
-for (const [language, label, end] of [['en', 'Loading the chat', 'right'], ['ar', 'بيحمّل المحادثة', 'left']] as const) test(`in ${language} the chat's placeholder is a busy region that reads "${label}" and skips its grey blocks, and draws the person's message on the end side, a reply with its face and a reply with a card`, async () => {
+for (const [label, end] of [['Loading the chat', 'right']] as const) test(`the chat's placeholder is a busy region that reads "${label}" and skips its grey blocks, and draws the person's message on the end side, a reply with its face and a reply with a card`, async () => {
  await page.viewport(1440, 900);
- await chat(language);
+ await chat();
  const { region, blocks: [column] } = busyRegion(label);
  expect(region.classList.contains('transcript')).toBe(true);
  const blocks = [...column.children]; const width = box(column).width;
@@ -60,7 +59,7 @@ for (const [language, label, end] of [['en', 'Loading the chat', 'right'], ['ar'
 });
 
 test('each grey block shimmers as the reference\'s .sk does, once every 1.2s without end, and holds still under reduced motion', async () => {
- await chat('en');
+ await chat();
  const shimmer = () => { const { animationName, animationDuration, animationIterationCount } = getComputedStyle(document.querySelector('.sk')!, '::after'); return [animationName, animationDuration, animationIterationCount]; };
  expect(shimmer()).toEqual(['gw-shimmer', '1.2s', 'infinite']);
  await reducedMotion(true);
@@ -69,7 +68,7 @@ test('each grey block shimmers as the reference\'s .sk does, once every 1.2s wit
 
 for (const reduced of [false, true]) test(`the placeholder stays hidden for its first 400ms, so a page that arrives at once never shows it${reduced ? ', with reduced motion too' : ''}`, async () => {
  await reducedMotion(reduced);
- await chat('en');
+ await chat();
  const { region: column } = busyRegion('Loading the chat');
  // The placeholder's own clock, stopped and moved by the test.
  const [hold] = column.getAnimations();
@@ -108,9 +107,9 @@ function held({ post = async () => Response.json({}), later }: { post?: (init: R
  });
  return { arrive };
 }
-const chatPage = (initial: ConversationRecord) => <LanguageProvider language="en"><div className="gw" style={{ height: 900 }}>
+const chatPage = (initial: ConversationRecord) => <><div className="gw" style={{ height: 900 }}>
  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="Draft the long launch plan" writer><EngineLoaded initial={initial} team={false}/></ConversationView>
-</div></LanguageProvider>;
+</div></>;
 const opened = (initial: ConversationRecord) => render(chatPage(initial));
 const tops = () => ['.transcript__col', '.composer-area'].map(selector => Math.round(box(document.querySelector(selector)!).top));
 
@@ -139,9 +138,9 @@ test('while the messages are on their way the chat keeps its title and composer 
 test('text typed while the chat loads stays in the box without taking the focus from where the person moved it', async () => {
  const { arrive } = held();
  const initial = frame();
- const screen = await render(<LanguageProvider language="en"><button type="button">Elsewhere</button><div className="gw" style={{ height: 900 }}>
+ const screen = await render(<><button type="button">Elsewhere</button><div className="gw" style={{ height: 900 }}>
   <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="Draft the long launch plan" writer><EngineLoaded initial={initial} team={false}/></ConversationView>
- </div></LanguageProvider>);
+ </div></>);
  await screen.getByRole('textbox', { name: 'Message' }).fill('And the budget');
  const elsewhere = screen.getByRole('button', { name: 'Elsewhere' }).element() as HTMLElement;
  elsewhere.focus();
@@ -206,13 +205,13 @@ test('text typed into the server-drawn composer before the page is ready stays i
  } finally { act(() => root.unmount()); container.remove(); }
 });
 
-const numbers = (language: 'en' | 'ar') => render(<LanguageProvider language={language}><div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}>
+const numbers = () => render(<><div className="gw">
  <main className="numbers-page"><div className="dash"><NumbersPlaceholder/></div></main>
-</div></LanguageProvider>);
+</div></>);
 
-for (const [language, label] of [['en', 'Loading the numbers'], ['ar', 'بيحمّل الأرقام']] as const) test(`in ${language} the Numbers placeholder is a busy region that reads "${label}" and skips its grey blocks, with four 118px tiles in a row, then the Agents’ work of 150, then panels of 340 and 220, and 280 and 280`, async () => {
+for (const [label] of [['Loading the numbers']] as const) test(`the Numbers placeholder is a busy region that reads "${label}" and skips its grey blocks, with four 118px tiles in a row, then the Agents’ work of 150, then panels of 340 and 220, and 280 and 280`, async () => {
  await page.viewport(1440, 900);
- await numbers(language);
+ await numbers();
  const { region: inner, blocks: [tiles, ...rows] } = busyRegion(label);
  expect(inner.classList.contains('dash__inner')).toBe(true);
  expect([...tiles.children].map(tile => [Math.round(box(tile).height), Math.round(box(tile).top), getComputedStyle(tile).borderRadius])).toEqual(Array(4).fill([118, Math.round(box(tiles).top), '16px']));
@@ -220,19 +219,19 @@ for (const [language, label] of [['en', 'Loading the numbers'], ['ar', 'بيحم
 });
 
 test('after a period change the focus stays on the period chosen; a switch drawn without one leaves the focus where it is', async () => {
- const screen = await render(<LanguageProvider language="en"><PeriodSwitch key="7" slug="rs-learning" period="7"/></LanguageProvider>);
+ const screen = await render(<><PeriodSwitch key="7" slug="rs-learning" period="7"/></>);
  await screen.getByRole('link', { name: 'Last 30 days' }).click();
- await screen.rerender(<LanguageProvider language="en"><PeriodSwitch key="30" slug="rs-learning" period="30"/></LanguageProvider>);
+ await screen.rerender(<><PeriodSwitch key="30" slug="rs-learning" period="30"/></>);
  const chosen = screen.getByRole('link', { name: 'Last 30 days' });
  await expect.element(chosen).toHaveAttribute('aria-current', 'true');
  expect(document.activeElement).toBe(chosen.element());
  (document.activeElement as HTMLElement).blur();
- await screen.rerender(<LanguageProvider language="en"><PeriodSwitch key="30 again" slug="rs-learning" period="30"/></LanguageProvider>);
+ await screen.rerender(<><PeriodSwitch key="30 again" slug="rs-learning" period="30"/></>);
  expect(document.activeElement).toBe(document.body);
 });
 
 test('a period chosen while the person moves the focus elsewhere leaves the focus where they moved it', async () => {
- const drawn = (period: '7' | '30') => <LanguageProvider language="en"><button type="button">Elsewhere</button><PeriodSwitch key={period} slug="rs-learning" period={period}/></LanguageProvider>;
+ const drawn = (period: '7' | '30') => <><button type="button">Elsewhere</button><PeriodSwitch key={period} slug="rs-learning" period={period}/></>;
  const screen = await render(drawn('7'));
  await screen.getByRole('link', { name: 'Last 30 days' }).click();
  const elsewhere = screen.getByRole('button', { name: 'Elsewhere' }).element() as HTMLElement;

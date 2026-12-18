@@ -7,7 +7,6 @@ import { AppsList, AppDetail, type AppsPlace } from './settings-apps-client';
 import { appsTally } from '@/lib/app-catalogue.mjs';
 import { readApps, useAppsBusy, useCompanyApps, useHeldApps, useSignedIn } from './company-apps-read';
 import en from '@/lib/messages/apps.en.json';
-import ar from '@/lib/messages/apps.ar.json';
 import './sheet.css';
 import './settings.css';
 import './apps.css';
@@ -28,16 +27,16 @@ const leaveMs=190;
 
 // The apps are read by the browser after the page is drawn (app/company-apps-read.ts), again each time the sheet opens,
 // and after an app is connected or disconnected; the last good read stays shown meanwhile.
-export function AppsSheetProvider({company,slug,person,owner,rtl,children}:{company:string,slug?:string,person:string,owner:boolean,rtl:boolean,children:ReactNode}) {
- const {language}=useI18n(); const text:Record<string,string>=language==='ar'?ar:en;
+export function AppsSheetProvider({company,slug,person,owner,children}:{company:string,slug?:string,person:string,owner:boolean,children:ReactNode}) {
+ const text:Record<string,string>=en;
  useSignedIn(person);
  const [sheet,setSheet]=useState<Sheet>({phase:'closed'});
  // The open sheet shows the list, so a read it asks for (a tab come back to) goes at once (#3228); closed, it only counts it.
- const reader={company,person,language}; const items=useCompanyApps(reader,{shows:sheet.phase==='open'}); const busy=useAppsBusy(reader);
+ const reader={company,person}; const items=useCompanyApps(reader,{shows:sheet.phase==='open'}); const busy=useAppsBusy(reader);
  const box=useRef<HTMLDialogElement>(null); const stopLeaving=useRef(()=>{});
  // Where the keyboard goes once the sheet has drawn the view it moved to; after back, the app's button keeps it.
  const focusNext=useRef<string|null>(null); const kept=useRef<string|null>(null);
- const open=(opener:HTMLElement|null,app?:string,agent?:string)=>{ void readApps({company,person,language},{now:true}); focusNext.current=app?'apps-back':'apps-q'; kept.current=null; setSheet({phase:'open',view:app??null,opener,agent}); };
+ const open=(opener:HTMLElement|null,app?:string,agent?:string)=>{ void readApps({company,person},{now:true}); focusNext.current=app?'apps-back':'apps-q'; kept.current=null; setSheet({phase:'open',view:app??null,opener,agent}); };
  const close=()=>{
   const dialog=box.current; if(!dialog?.open||sheet.phase!=='open') return;
   stopLeaving.current=leave(leaveMs,()=>setSheet(now=>now.phase==='open'?{...now,phase:'closing'}:now),()=>dialog.close());
@@ -72,7 +71,7 @@ export function AppsSheetProvider({company,slug,person,owner,rtl,children}:{comp
   {sheet.phase!=='closed'&&<div className="gw" style={{display:'contents'}}><dialog ref={box} className={`sheet apps-sheet${sheet.phase==='closing'?' is-closing':''}`} id="apps" aria-labelledby="apps-title"
    onCancel={event=>{ if(event.cancelable) { event.preventDefault(); close(); } }} onClose={closed} onClick={event=>{ if(event.target===event.currentTarget) close(); }}>
    <div className="apps-inner">{item
-    ?<AppDetail key={item.key} place={place} company={company} owner={owner} rtl={rtl} item={item} text={text} failed={false} agent={sheet.agent}/>
+    ?<AppDetail key={item.key} place={place} company={company} owner={owner} item={item} text={text} failed={false} agent={sheet.agent}/>
     :<AppsList place={place} company={company} owner={owner} items={items} busy={busy} text={text}/>}</div>
   </dialog></div>}
  </AppsContext.Provider>;
@@ -86,10 +85,10 @@ function AppsCount({company,className}:{company:string,className:string}) {
  return <Count company={company} className={className}/>;
 }
 function Count({company,className}:{company:string,className:string}) {
- const {language}=useI18n(); const items=useHeldApps(useAppsReader(company));
+ const items=useHeldApps(useAppsReader(company));
  if(!items) return null;
  const tally=appsTally(items);
- const words:Record<string,string>=language==='ar'?ar:en;
+ const words:Record<string,string>=en;
  const beside=[tally.waiting>0&&words.countWaitingShort.replace('{0}',String(tally.waiting)),tally.attention>0&&words.countAttentionShort.replace('{0}',String(tally.attention))].filter(Boolean);
  const connected=tally.checking>0?[]:[`${tally.connected} ${words.connected}`];
  return connected.length+beside.length?<span className={className}>{[...connected,...beside].join(' · ')}</span>:null;

@@ -50,8 +50,8 @@ Showing Hermes data in gtmworks does not make gtmworks a second owner. Agent wor
 
 - The look is Paperclip's, per `DESIGN.md`. Existing screens are refined inside that identity.
 - New screens that Paperclip does not have (conversation, agent face, agent page) have full design freedom within the same tokens.
-- English-first, with a complete shipped Arabic translation. The interface Arabic is Egyptian, worded as in the approved reference's Arabic version (`design-reference/`); this replaces the earlier Modern Standard Arabic rule. Direction follows the language; authored content keeps its own direction.
-- Every new interface string belongs in both languages, in its area's pair of files (`lib/messages/areas/`).
+- English and dark only (ADR 0070): one interface language and one theme, with no switch for either; this replaces the earlier complete Egyptian Arabic translation and the light theme. Authored content keeps its own direction, Arabic included.
+- Every new interface string belongs in English, in its area's file (`lib/messages/areas/`).
 
 ## Accessibility & Inclusion
 

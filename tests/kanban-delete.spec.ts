@@ -193,24 +193,21 @@ test('a Contributor and a Viewer have no Trash and no Delete, and the server ref
  }
 });
 
-test('in Egyptian Arabic the Trash zone and the confirmation read right to left in the Egyptian words, and on a phone the bulk bar fits the width',async({page})=>{
- await query(`update public.people set language='ar' where id=${manager}`);
+test('on a phone the Trash zone shows, the bulk bar fits the width, and the confirmation names what goes',async({page})=>{
  await open(page,'manager@example.com');
- await expect(page.locator('html')).toHaveAttribute('dir','rtl');
- await expect(trash(page,'سلة المهملات')).toBeVisible();
+ await expect(trash(page,'Trash')).toBeVisible();
  await page.setViewportSize({width:390,height:844});
  await box(page,cards.kept).check();
- const region=bar(page,'المهام المختارة');
- await expect(region.getByRole('button',{name:'امسح',exact:true})).toBeVisible();
+ const region=bar(page,'Selected tasks');
+ await expect(region.getByRole('button',{name:'Delete',exact:true})).toBeVisible();
  const edge=await region.boundingBox();
  expect(edge!.x).toBeGreaterThanOrEqual(0); expect(edge!.x+edge!.width).toBeLessThanOrEqual(390);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
- await region.getByRole('button',{name:'امسح',exact:true}).click();
- const dialog=page.getByRole('dialog',{name:/^تمسح المهمة دي نهائياً؟/});
+ await region.getByRole('button',{name:'Delete',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:/^Delete this task for good\?/});
  await expect(dialog).toBeVisible();
- await expect(dialog).toContainText('تعليقاتها وملفاتها وتشغيلاتها هتروح معاها. مفيش رجوع بعد كده.');
- await expect(dialog.getByRole('button',{name:'امسح نهائياً'})).toBeVisible();
- await dialog.getByRole('button',{name:'إلغاء'}).click();
+ await expect(dialog).toContainText('Its comments, files and runs go with it. This can’t be undone.');
+ await expect(dialog.getByRole('button',{name:'Delete for good'})).toBeVisible();
+ await dialog.getByRole('button',{name:'Cancel'}).click();
  expect(held(cards.kept)).toBe(true);
- await query(`update public.people set language='en' where id=${manager}`);
 });

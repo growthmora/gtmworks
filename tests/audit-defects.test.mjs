@@ -48,11 +48,10 @@ test('the routes that need no sign-in read their body only through the size chec
  }
 });
 
-test('the alert shows only the product\'s own messages, in the reader\'s language', () => {
- const en = i18n('en').t, ar = i18n('ar').t;
+test('the alert shows only the product\'s own messages', () => {
+ const en = i18n('en').t;
  assert.equal(pageAlert('changeSaved', en), 'Change saved.');
- assert.notEqual(pageAlert('changeSaved', ar), pageAlert('changeSaved', en));
- for (const key of pageAlerts) { assert.ok(pageAlert(key, en) && pageAlert(key, en) !== key, key); assert.ok(pageAlert(key, ar) && pageAlert(key, ar) !== key, key); }
+ for (const key of pageAlerts) assert.ok(pageAlert(key, en) && pageAlert(key, en) !== key, key);
  assert.equal(pageAlert('Your account is locked. Send your password to the address below', en), undefined, 'a crafted text shows nothing');
  assert.equal(pageAlert('settingsInviteSent', en), undefined, 'nor does another catalogue key');
  assert.equal(pageAlert(undefined, en), undefined);
@@ -93,7 +92,7 @@ test('a Routine with a time zone the server does not know is refused when saved,
  const { whenOf } = await import('../lib/routine-schedule.mjs');
  const t = i18n('en').t;
  assert.doesNotThrow(() => whenOf(t, 'en', '2030-01-15T09:00:00Z', 'Mars/Phobos', new Date('2030-01-15T08:00:00Z')));
- for (const language of ['en', 'ar']) assert.notEqual(i18n(language).t('routineZoneUnknown'), 'routineZoneUnknown');
+ assert.notEqual(i18n().t('routineZoneUnknown'), 'routineZoneUnknown');
 });
 
 

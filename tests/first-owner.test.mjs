@@ -45,16 +45,16 @@ test('the command and the link claim make a Company and its Owner through the on
  // function makes the Company on the named Engine record together with its Owner member.
  assert.match(command,/rpc\('create_company_with_owner',\{engine:made\.id,company_name:name,person:person\.id,person_name:null,language:null,slug:companySlug\}\)/);
  assert.doesNotMatch(command,/from\('members'\)\.insert/,'no separate Owner insert is left');
- assert.match(route,/rpc\('claim_company_owner_link',\{link_hash:hash,person,person_name:input\.name,language:input\.language\}\)/);
+ assert.match(route,/rpc\('claim_company_owner_link',\{link_hash:hash,person,person_name:input\.name,language:'en'\}\)/);
 });
 
 test('the link page asks for a name, email and password, and takes no Company name from the form', () => {
- const values={name:' عمر ',email:' OWNER@example.com ',language:'ar',password:'long-enough-1',confirm:'long-enough-1'};
- assert.deepEqual(ownerLinkInput(new FormDataBuilder(values)),{name:'عمر',email:'owner@example.com',language:'ar',password:'long-enough-1'});
- for(const change of [{name:''},{email:'bad'},{language:'fr'},{name:'a'.repeat(121)},{password:'short'},{confirm:'another-password'}])
+ const values={name:' عمر ',email:' OWNER@example.com ',password:'long-enough-1',confirm:'long-enough-1'};
+ assert.deepEqual(ownerLinkInput(new FormDataBuilder(values)),{name:'عمر',email:'owner@example.com',password:'long-enough-1'});
+ for(const change of [{name:''},{email:'bad'},{name:'a'.repeat(121)},{password:'short'},{confirm:'another-password'}])
   assert.equal(ownerLinkInput(new FormDataBuilder({...values,...change})),null,JSON.stringify(change));
  // The Company is the link's, so a `company` field in the form changes nothing.
- assert.deepEqual(ownerLinkInput(new FormDataBuilder({...values,company:'Another Company'})),{name:'عمر',email:'owner@example.com',language:'ar',password:'long-enough-1'});
+ assert.deepEqual(ownerLinkInput(new FormDataBuilder({...values,company:'Another Company'})),{name:'عمر',email:'owner@example.com',password:'long-enough-1'});
  assert.match(form,/owner\?<label[^>]*>\{t\('firstOwnerCompany'\)\}<Input[^>]*value=\{checked\.company\?\?''\}[^>]*readOnly\/>/);
 });
 

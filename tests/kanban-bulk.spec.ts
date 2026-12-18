@@ -322,20 +322,17 @@ test('a Viewer has no box and no bar, and the server refuses a bulk write before
  expect(task(cards.email).priority).not.toBe(4);
 });
 
-test('in Egyptian Arabic the bar reads right to left in the Egyptian words, and on a phone it fits the width',async({page})=>{
- await query(`update public.people set language='ar' where id=${reviewer}`);
+test('on a phone the bar fits the width, its checkboxes a 44px tap area',async({page})=>{
  await page.setViewportSize({width:390,height:844});
  await signIn(page,'reviewer@example.com',board);
- await expect(page.locator('html')).toHaveAttribute('dir','rtl');
  await box(page,cards.idea).check();
- const region=bar(page,'المهام المختارة');
- await expect(region).toContainText('1 متختارين');
- await expect(region.getByRole('button',{name:'أرشفها'})).toBeVisible();
- await expect(region.getByRole('button',{name:/^←/}).first()).toBeVisible();
+ const region=bar(page);
+ await expect(region).toContainText('1 selected');
+ await expect(region.getByRole('button',{name:'Archive'})).toBeVisible();
+ await expect(region.getByRole('button',{name:/^→/}).first()).toBeVisible();
  const edge=await region.boundingBox();
  const tap=await box(page,cards.idea).boundingBox();
  expect(tap!.width).toBeGreaterThanOrEqual(44); expect(tap!.height).toBeGreaterThanOrEqual(44);
  expect(edge!.x).toBeGreaterThanOrEqual(0); expect(edge!.x+edge!.width).toBeLessThanOrEqual(390);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
- await query(`update public.people set language='en' where id=${reviewer}`);
 });

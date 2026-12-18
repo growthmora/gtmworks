@@ -6,17 +6,16 @@ import { join } from 'node:path';
 import { request } from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { parseArgs, screens, outputPaths, resolveStaticPath, startStaticServer, anonymousCaptureUrl, fixture, referenceProblems } from '../scripts/design-compare-lib.mjs';
+import { parseArgs, screens, outputPaths, resolveStaticPath, startStaticServer, fixture, referenceProblems } from '../scripts/design-compare-lib.mjs';
 import { createHash } from 'node:crypto';
 
-const valid = ['--screen', 'home', '--width', '1440', '--lang', 'ar', '--theme', 'dark'];
+const valid = ['--screen', 'home', '--width', '1440'];
 
 test('a full set of arguments gives the options with per-screen defaults', () => {
   const options = parseArgs(valid);
   assert.equal(options.screen, 'home');
   assert.equal(options.width, 1440);
-  assert.equal(options.lang, 'ar');
-  assert.equal(options.theme, 'dark');
+  assert.equal('lang' in options || 'theme' in options, false, 'English and dark only (ADR 0070): no language or theme to pick');
   assert.equal(options.builtUrl, 'http://127.0.0.1:3000');
   assert.equal(options.builtPath, screens.home.builtPath);
   assert.equal(options.referenceOnly, false);
@@ -189,10 +188,10 @@ test('every screen says how to reach it in the reference and which built page it
 });
 
 test('a screen with no built equivalent needs --built-path or --reference-only', () => {
-  const log = ['--screen', 'agent-chat', '--width', '1440', '--lang', 'en', '--theme', 'light'];
+  const log = ['--screen', 'agent-chat', '--width', '1440'];
   assert.throws(() => parseArgs(log), error => error.exitCode === 2 && /Screen "agent-chat" has no built equivalent yet; pass --built-path PATH or --reference-only\./.test(error.message));
   assert.equal(parseArgs([...log, '--reference-only']).builtPath, null);
-  const held = ['--screen', 'numbers-loading', '--width', '1440', '--lang', 'en', '--theme', 'light'];
+  const held = ['--screen', 'numbers-loading', '--width', '1440'];
   assert.deepEqual([parseArgs(held).referenceOnly, parseArgs(held).builtPath], [false, '/c/rs-learning/home'], 'a held loading state is captured on both sides');
   assert.equal(parseArgs([...log, '--built-path', '/c/rs-learning/home']).builtPath, '/c/rs-learning/home');
 });
@@ -201,10 +200,10 @@ test('bad arguments are rejected with a message naming the problem', () => {
   const rejects = (argv, pattern) => assert.throws(() => parseArgs(argv), error => error.exitCode === 2 && pattern.test(error.message));
   rejects(valid.map(v => (v === '1440' ? 'wide' : v)), /--width must be a whole number of pixels/);
   rejects(valid.map(v => (v === '1440' ? '0' : v)), /--width must be a whole number of pixels/);
-  rejects(valid.map(v => (v === 'ar' ? 'fr' : v)), /--lang must be ar or en/);
-  rejects(valid.map(v => (v === 'dark' ? 'device' : v)), /--theme must be light or dark/);
+  rejects([...valid, '--lang', 'ar'], /Unknown option --lang/);
+  rejects([...valid, '--theme', 'light'], /Unknown option --theme/);
   rejects(valid.map(v => (v === 'home' ? 'nowhere' : v)), /Unknown screen "nowhere"\. Valid screens: home/);
-  rejects(['--width', '1440', '--lang', 'ar', '--theme', 'dark'], /--screen is required/);
+  rejects(['--width', '1440'], /--screen is required/);
   rejects([...valid, '--colour', 'red'], /Unknown option --colour/);
   rejects(['--screen'], /--screen needs a value/);
 });
@@ -212,24 +211,13 @@ test('bad arguments are rejected with a message naming the problem', () => {
 test('the output name is deterministic and the single images sit next to it', () => {
   const options = parseArgs(valid);
   assert.deepEqual(outputPaths(options), {
-    sideBySide: 'test-results/design-compare/home-ar-dark-1440.png',
-    reference: 'test-results/design-compare/home-ar-dark-1440-reference.png',
-    built: 'test-results/design-compare/home-ar-dark-1440-built.png',
+    sideBySide: 'test-results/design-compare/home-1440.png',
+    reference: 'test-results/design-compare/home-1440-reference.png',
+    built: 'test-results/design-compare/home-1440-built.png',
   });
   assert.deepEqual(outputPaths(parseArgs([...valid, '--out', 'shots/a.png'])), {
     sideBySide: 'shots/a.png', reference: 'shots/a-reference.png', built: 'shots/a-built.png',
   });
-});
-
-test('a visitor who lands on sign-in is captured in the asked language through its ?language= parameter', () => {
-  // app/sign-in/page.tsx opens in Arabic for ?language=ar; without it a visitor gets the default English.
-  const landed = 'http://127.0.0.1:3000/sign-in?next=%2Fc%2Frs-learning%2Fhome';
-  assert.equal(anonymousCaptureUrl(landed, 'ar'), 'http://127.0.0.1:3000/sign-in?next=%2Fc%2Frs-learning%2Fhome&language=ar');
-  assert.equal(anonymousCaptureUrl(landed, 'en'), landed);
-  assert.equal(anonymousCaptureUrl(`${landed}&language=ar`, 'en'), landed);
-  assert.equal(anonymousCaptureUrl(`${landed}&language=ar`, 'ar'), `${landed}&language=ar`);
-  // Any other page the visitor reached is captured where it is.
-  assert.equal(anonymousCaptureUrl('http://127.0.0.1:3000/first-run', 'ar'), 'http://127.0.0.1:3000/first-run');
 });
 
 test('static paths never leave the reference folder', () => {
@@ -312,7 +300,7 @@ test('the tool stops before it captures when the reference is not its SHA256SUMS
   try {
     writeFileSync(join(root, 'index.html'), '<p>edited</p>');
     writeFileSync(join(root, 'SHA256SUMS'), `${createHash('sha256').update('<p>reference</p>').digest('hex')}  ./index.html\n`);
-    const run = spawnSync(process.execPath, ['scripts/design-compare.mjs', '--screen', 'home', '--width', '1440', '--lang', 'ar', '--theme', 'dark', '--reference-only', '--out', out], {
+    const run = spawnSync(process.execPath, ['scripts/design-compare.mjs', '--screen', 'home', '--width', '1440', '--reference-only', '--out', out], {
       encoding: 'utf8', env: { ...process.env, GTMWORKS_DESIGN_REFERENCE: root },
     });
     assert.equal(run.status, 1, run.stderr);

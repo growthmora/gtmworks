@@ -3,10 +3,9 @@ import type { ComponentProps } from 'react';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import Board, { type BoardCard } from '@/app/c/[slug]/[[...section]]/board';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import { Frame, PageFrame } from '@/app/frame';
-import { i18n, type Language } from '@/lib/i18n.mjs';
+import { i18n } from '@/lib/i18n.mjs';
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -43,12 +42,11 @@ beforeEach(() => {
   { status: url.startsWith(`/api/board?company=${company}`) ? 200 : 404, headers: { 'Content-Type': 'application/json' } }));
 });
 afterEach(async () => { vi.unstubAllGlobals(); Object.assign(document.documentElement, { lang: 'en', dir: 'ltr' }); await page.viewport(1440, 900); });
-const frame = (language: Language, body: React.ReactNode) => {
- Object.assign(document.documentElement, { lang: language, dir: language === 'ar' ? 'rtl' : 'ltr' });
- return render(<LanguageProvider language={language}><LooksProvider looks={{ agents: {}, removed: {} }}><Frame sidebar={null}>
-  <PageFrame title={i18n(language).t('marketingBoard')}><main className="content">{body}</main></PageFrame></Frame></LooksProvider></LanguageProvider>);
+const frame = (body: React.ReactNode) => {
+ return render(<><LooksProvider looks={{ agents: {}, removed: {} }}><Frame sidebar={null}>
+  <PageFrame title={i18n().t('marketingBoard')}><main className="content">{body}</main></PageFrame></Frame></LooksProvider></>);
 };
-const showBoard = (language: Language, writer = true) => frame(language, <Board company={company} name="RS Learning" slug="rs-learning" writer={writer} manager me="p-1"/>);
+const showBoard = (writer = true) => frame(<Board company={company} name="RS Learning" slug="rs-learning" writer={writer} manager me="p-1"/>);
 // As the app titles it (lib/navigation.ts sections), the board is "Marketing board".
 
 // Every tool the row draws sits on one line, inside the window: their vertical middles agree.
@@ -59,8 +57,8 @@ const oneRow = () => {
  const middles = boxes.map(box => box.top + box.height / 2);
  return Math.max(...middles) - Math.min(...middles);
 };
-const head = (language: Language) => {
- const { t } = i18n(language);
+const head = () => {
+ const { t } = i18n();
  // One h1 a screen reader reads, with the board's name: the top bar's on a phone, the board's own wider, drawn in no
  // space of its own.
  const headings = [...document.querySelectorAll('h1')].filter(heading => heading.checkVisibility());
@@ -74,25 +72,25 @@ const head = (language: Language) => {
  expect(document.querySelector('.board-tools')!.firstElementChild!.classList.contains('bt-desk')).toBe(true);
 };
 
-for (const language of ['en', 'ar'] as const) test(`in ${language} at 390×844 the board names itself once, has one row of tools and its first Card starts within the top 200px`, async () => {
+test(`at 390×844 the board names itself once, has one row of tools and its first Card starts within the top 200px`, async () => {
  await page.viewport(390, 844);
- const screen = await showBoard(language);
+ const screen = await showBoard();
  const first = screen.getByRole('article').first();
  await expect.element(first).toBeVisible();
- head(language);
+ head();
  expect(oneRow()).toBeLessThanOrEqual(2);
  expect(first.element().getBoundingClientRect().top).toBeLessThan(200);
  // "New task" shows only its plus, keeping its name and its tooltip.
- const make = screen.getByRole('button', { name: i18n(language).t('newCard') });
+ const make = screen.getByRole('button', { name: i18n().t('newCard') });
  await expect.element(make).toBeVisible();
- expect(make.element().getAttribute('title')).toBe(i18n(language).t('newCard'));
+ expect(make.element().getAttribute('title')).toBe(i18n().t('newCard'));
  expect(make.element().querySelector<HTMLElement>('.bt-new__t')!.getBoundingClientRect().width).toBe(0);
  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
 });
 
 test('on a phone the Filter menu holds Assignee, Business line and Archived, and counts what is on', async () => {
  await page.viewport(390, 844);
- const screen = await showBoard('en');
+ const screen = await showBoard();
  await expect.element(screen.getByRole('article').first()).toBeVisible();
  // The desktop's own filter buttons are not drawn there.
  await expect.element(screen.getByRole('button', { name: 'Assignee' })).not.toBeInTheDocument();
@@ -114,9 +112,9 @@ test('on a phone the Filter menu holds Assignee, Business line and Archived, and
 
 test('at 390 a Viewer\'s board also keeps one row of tools', async () => {
  await page.viewport(390, 844);
- const screen = await showBoard('en', false);
+ const screen = await showBoard(false);
  await expect.element(screen.getByRole('article').first()).toBeVisible();
- head('en');
+ head();
  expect(oneRow()).toBeLessThanOrEqual(2);
 });
 
@@ -127,7 +125,7 @@ test('a modified press on a Card\'s link leaves it to the browser and opens no C
  const stay = (event: Event) => event.preventDefault();
  window.addEventListener('click', stay);
  try {
-  const screen = await showBoard('en');
+  const screen = await showBoard();
   await expect.element(screen.getByRole('article').first()).toBeVisible();
   const link = screen.getByRole('link', { name: 'December ad copy' }).element();
   link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, altKey: true }));
@@ -144,9 +142,9 @@ test('a modified press on a Card\'s link leaves it to the browser and opens no C
 
 test('at 1440 the board keeps one row of tools, and "New task" says its name', async () => {
  await page.viewport(1440, 900);
- const screen = await showBoard('en');
+ const screen = await showBoard();
  await expect.element(screen.getByRole('article').first()).toBeVisible();
- head('en');
+ head();
  expect(oneRow()).toBeLessThanOrEqual(2);
  await expect.element(screen.getByRole('button', { name: 'New task' })).toHaveTextContent('New task');
 });

@@ -28,7 +28,7 @@ export const featureWords = {
   cardAging: ['featureCardAging', 'featureCardAgingSaid'], calendarSync: ['featureCalendarSync', 'featureCalendarSyncSaid'], map: ['featureMap', 'featureMapSaid'],
   listLimits: ['featureListLimits', 'featureListLimitsSaid'],
 };
-/** The name of a feature in the person's language. */
+/** The name of a feature. */
 export const featureWord = feature => t(featureWords[feature]?.[0] ?? 'boardFeatures');
 export const when = iso => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 export const day = iso => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(iso));

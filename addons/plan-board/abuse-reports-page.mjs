@@ -27,8 +27,8 @@ export function abuseReportsPage(at,{reports,feedback,feedbackFailed=false,befor
   if(feedbackAfter) asked.set('feedback',feedbackAfter);
   return `abuse-reports${asked.size?`?${asked}`:''}`;
  };
- const t=wordsOf(at.language);
- const when=(/** @type {string} */ iso)=>new Intl.DateTimeFormat(at.language==='ar'?'ar-EG':'en',{dateStyle:'medium',timeStyle:'short'}).format(new Date(iso));
+ const t=wordsOf();
+ const when=(/** @type {string} */ iso)=>new Intl.DateTimeFormat('en',{dateStyle:'medium',timeStyle:'short'}).format(new Date(iso));
  const someone=(/** @type {{name:string|null}} */ person)=>person.name??t('reportSomeone');
  const row=(/** @type {import('./store/abuse-reports.mjs').AbuseReport} */ report)=>`<li class="abuse-report${report.handled?' handled':''}" data-report="${escape(report.id)}">`
   +`<p class="abuse-head"><strong class="abuse-reason">${escape(t(reasonWords[/** @type {keyof typeof reasonWords} */(report.reason)]??'reportReasonOther'))}</strong>`

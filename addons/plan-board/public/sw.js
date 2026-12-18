@@ -1,5 +1,5 @@
 // The Plan board's service worker (#1377): shows a person's notification on their desktop or phone when the browser's
-// push brings it (push-out.mjs sends it, written in their language), and opens its Plan card, under the Plan board's own
+// push brings it (push-out.mjs sends it, written in English), and opens its Plan card, under the Plan board's own
 // address in gtmworks's frame, when they click it. It is served at the Add-on's root, so its scope is the Plan board.
 // The frame's address is the Add-on's without its last part (/c/<slug>/plan/addon/ is shown at /c/<slug>/plan/).
 const frame = () => self.registration.scope.replace(/addon\/$/, '');
@@ -27,8 +27,8 @@ function dropSubscription(sent, person, made, mark) {
     body: JSON.stringify({ endpoint: sent, person, made, mark }), signal: AbortSignal.timeout(30000) });
 }
 
-/** The neutral line in the push's language, for a push that carries none (one sent before #1799). */
-const neutralLine = { en: 'New activity on the Plan board', ar: 'فيه جديد على بورد الخطة' };
+/** The neutral line for a push that carries none (one sent before #1799). */
+const neutralLine = 'New activity on the Plan board';
 
 /** A notification the browser did not store (a rejection of its own, seen once in a run of fifty, #2101) is asked for once
  * more, the same tag replacing the first if it was stored after all; what failed is in the worker's console. */
@@ -47,8 +47,8 @@ self.addEventListener('push', event => {
   let message = {};
   try { message = event.data ? event.data.json() : {}; } catch { message = {}; }
   if (!message || typeof message !== 'object') message = {};
-  const lang = message.lang === 'ar' ? 'ar' : 'en';
-  const dir = lang === 'ar' ? 'rtl' : 'ltr';
+  // English, as the interface is (ADR 0070); what it says reads in its own words' direction.
+  const lang = 'en', dir = 'auto';
   event.waitUntil((async () => {
     const meant = typeof message.for === 'string' && message.for ? message.for : null;
     const person = meant ? await signedIn() : null;
@@ -62,7 +62,7 @@ self.addEventListener('push', event => {
     }
     // The neutral line is shown first; forgetting the first person's subscription never holds it back.
     const cleared = meant && person ? dropSubscription(message.endpoint, meant, message.made, message.mark).catch(() => {}) : null;
-    await show(typeof message.neutral === 'string' && message.neutral ? message.neutral : neutralLine[lang], {
+    await show(typeof message.neutral === 'string' && message.neutral ? message.neutral : neutralLine, {
       body: '', tag: 'plan-board', lang, dir, data: { url: frame() },
     });
     await cleared;

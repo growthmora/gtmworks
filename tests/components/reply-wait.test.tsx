@@ -2,7 +2,6 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
-import { LanguageProvider } from '@/lib/i18n-client';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 
 // #1066: the reply's wait (`reply_drawn`) is reported once for a reply whose Run the page followed live to its end, on the
@@ -46,8 +45,8 @@ const stream = () => {
  } });
  return { body, write: (line: object) => write(line), close: () => close(), end: (outcome?: object) => { write({ end: 'ended', ...outcome }); close(); } };
 };
-const open = (initial: ConversationRecord, live: boolean) => render(<div className="gw"><LanguageProvider language="en">
- <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={initial} team={false} open={live}/></ConversationView></LanguageProvider></div>);
+const open = (initial: ConversationRecord, live: boolean) => render(<div className="gw"><>
+ <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={initial} team={false} open={live}/></ConversationView></></div>);
 const drawnReply = () => [...document.querySelectorAll('.turns > li[data-author="agent"]')].some(turn => turn.textContent?.includes(reply.body) && !turn.hasAttribute('data-live'));
 const settle = () => new Promise(resolve => setTimeout(resolve, 300));
 // A session read held until the test lets it answer.

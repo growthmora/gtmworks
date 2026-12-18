@@ -2,13 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { firstRunInput } from '../lib/first-run-input.mjs';
 
-test('first-run accepts authored names and the chosen language, ignoring extra fields', () => {
+test('first-run accepts authored names, ignoring extra fields and a language (the interface is English only, ADR 0070)', () => {
  assert.deepEqual(firstRunInput(new FormDataBuilder({name:' عمر ',email:' OWNER@example.com ',company:' الشركة الأولى ',language:'ar',password:'long-enough-1',confirm:'long-enough-1',role:'viewer'})),
-  {name:'عمر',email:'owner@example.com',company:'الشركة الأولى',language:'ar',password:'long-enough-1'});
+  {name:'عمر',email:'owner@example.com',company:'الشركة الأولى',password:'long-enough-1'});
 });
 test('first-run refuses invalid or unbounded input before provisioning', () => {
- for (const change of [{name:''},{company:' '},{email:'bad'},{email:'owner\u0000@example.test'},{language:'fr'},{name:'a'.repeat(121)},{company:'a'.repeat(121)},{email:`${'a'.repeat(250)}@a.test`}]) {
-  assert.equal(firstRunInput(new FormDataBuilder({name:'Owner',email:'owner@example.com',company:'Company',language:'en',password:'long-enough-1',confirm:'long-enough-1',...change})),null);
+ for (const change of [{name:''},{company:' '},{email:'bad'},{email:'owner\u0000@example.test'},{name:'a'.repeat(121)},{company:'a'.repeat(121)},{email:`${'a'.repeat(250)}@a.test`}]) {
+  assert.equal(firstRunInput(new FormDataBuilder({name:'Owner',email:'owner@example.com',company:'Company',password:'long-enough-1',confirm:'long-enough-1',...change})),null);
  }
 });
 function FormDataBuilder(values) {

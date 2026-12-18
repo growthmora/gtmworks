@@ -31,12 +31,8 @@
    page's save bar when a way out is tried (#161), a new Agent's sidebar tile (#134). The frames keep the reference's own
    token name, which each part that flashes resolves to the app's colour. */
 @keyframes gw-ring-flash { 0%, 40% { box-shadow: inset 0 0 0 2px var(--text-1); } 100% { box-shadow: inset 0 0 0 0 transparent; } }
-.gw :hover::-webkit-scrollbar-thumb { background-color: #1C1C1C2E; }
-.gw ::-webkit-scrollbar-thumb:hover { background-color: #1C1C1C52; }
-:root[data-theme="dark"] .gw :hover::-webkit-scrollbar-thumb { background-color: #F5F5F52E; }
-:root[data-theme="dark"] .gw ::-webkit-scrollbar-thumb:hover { background-color: #F5F5F552; }
-@media (prefers-color-scheme: dark) { :root[data-theme="device"] .gw :hover::-webkit-scrollbar-thumb { background-color: #F5F5F52E; } }
-@media (prefers-color-scheme: dark) { :root[data-theme="device"] .gw ::-webkit-scrollbar-thumb:hover { background-color: #F5F5F552; } }
+.gw :hover::-webkit-scrollbar-thumb { background-color: #F5F5F52E; }
+.gw ::-webkit-scrollbar-thumb:hover { background-color: #F5F5F552; }
 .gw .circle-btn { box-shadow: var(--gw-border-3) 0 0 0 0.5px inset, var(--gw-border-3) 0 0 0 0.5px; }
 .gw .agent-tile__plus { box-shadow: var(--gw-border-3) 0 0 0 0.5px inset; }
 .gw .me__av { box-shadow: var(--gw-border-3) 0 0 0 0.5px inset; }
@@ -65,8 +61,7 @@
 .gw .tpl { box-shadow: var(--gw-border-3) 0 0 0 0.5px inset, var(--gw-border-3) 0 0 0 0.5px; }
 .gw .tool-tile { box-shadow: var(--gw-border-2) 0 0 0 0.5px inset; font-size: 10px; font-family: system-ui, sans-serif; }
 .gw .tool-tile--lg { font-size: var(--gw-fs-sm); }
-:root[data-theme="dark"] .gw .tool-tile:has(.tool-logo) { background: #fff; }
-@media (prefers-color-scheme: dark) { :root[data-theme="device"] .gw .tool-tile:has(.tool-logo) { background: #fff; } }
+.gw .tool-tile:has(.tool-logo) { background: #fff; }
 :is(.gw.modal, .gw .reply-card) .btn--secondary { box-shadow: var(--gw-btn2-ring) 0 0 0 1px inset; }
 .gw .reply-card--question { box-shadow: var(--gw-border-3) 0 0 0 1px inset; }
 .gw .opt__key { box-shadow: var(--gw-border-3) 0 0 0 0.5px inset; }

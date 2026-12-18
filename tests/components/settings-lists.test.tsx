@@ -2,7 +2,6 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { i18n } from '@/lib/i18n.mjs';
 import { AgentsList } from '@/app/settings-agents-list';
 import { AgentSkills, type AgentSkillRow } from '@/app/settings-agent-form';
@@ -26,7 +25,7 @@ vi.mock('@/app/board-read', () => ({ rereadBoard: vi.fn() }));
 vi.mock('@/app/business-lines-actions', () => ({ editBusinessLine: vi.fn(), makeBusinessLine: vi.fn(), countBusinessLineCards: vi.fn(), removeBusinessLine: vi.fn() }));
 afterEach(() => { vi.unstubAllGlobals(); });
 
-const inEnglish = (node: React.ReactNode) => <LanguageProvider language="en"><div className="gw">{node}</div></LanguageProvider>;
+const inEnglish = (node: React.ReactNode) => <><div className="gw">{node}</div></>;
 const texts = (selector: string) => () => [...document.querySelectorAll(selector)].map(each => each.textContent?.trim());
 const choose = async (screen: Awaited<ReturnType<typeof render>>, menu: string, item: string) => {
  await screen.getByRole('button', { name: menu }).click();
@@ -75,7 +74,7 @@ test('an Agent\'s Skills are searched by name and description, sorted by name, a
 });
 
 test('the Skills learned are searched, sorted by name and filtered to one Agent\'s', async () => {
- const t = i18n('en').t;
+ const t = i18n().t;
  const screen = await render(inEnglish(<LearningSection t={t} slug="rs-learning" canManage data={{ state: 'found', agents: [
   { id: 'a1', name: 'Lead', learned: [{ name: 'weekly-recap', description: 'Sums up the week' }, { name: 'ad-copy', description: 'Short ad lines' }] },
   { id: 'a2', name: 'Writer', learned: [{ name: 'blog-outline', description: 'Plans a post' }] },

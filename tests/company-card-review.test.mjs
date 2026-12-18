@@ -223,16 +223,12 @@ test('a Card that waits on no review is neither passed nor sent back, and one of
  } finally { await fake.close(); }
 });
 
-test('no word of the Card window\'s catalogues, or of a board symbol\'s name, says Approval or Version, in either language', async () => {
+test('no word of the Card window\'s catalogue, or of a board symbol\'s name, says Approval or Version', async () => {
  const { readFile } = await import('node:fs/promises');
- const words={en:/approv|version/i,ar:/موافق|وافق|نسخة|نسخه|النسخ/};
- for(const language of ['en','ar']) {
-  const card=JSON.parse(await readFile(new URL(`../lib/messages/card-window.${language}.json`,import.meta.url),'utf8'));
-  const shell=appMessages[language];
-  const symbols=Object.entries(shell).filter(([key])=>/^sym[A-Z]/.test(key));
-  assert.ok(symbols.some(([key])=>key==='symPassed'));
-  for(const [key,value] of [...Object.entries(card),...symbols]) assert.doesNotMatch(String(value),words[language],`${language} ${key}`);
- }
+ const card=JSON.parse(await readFile(new URL('../lib/messages/card-window.en.json',import.meta.url),'utf8'));
+ const symbols=Object.entries(appMessages).filter(([key])=>/^sym[A-Z]/.test(key));
+ assert.ok(symbols.some(([key])=>key==='symPassed'));
+ for(const [key,value] of [...Object.entries(card),...symbols]) assert.doesNotMatch(String(value),/approv|version/i,key);
 });
 
 // #1357: a restore completes a done Card again on the Engine; a person's pass still reads as theirs after it.

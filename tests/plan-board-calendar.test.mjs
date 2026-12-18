@@ -25,7 +25,7 @@ let addon;
 before(async()=>{ addon=planBoardServer({key,store}); await new Promise(resolve=>addon.listen(0,'127.0.0.1',resolve)); port=addon.address().port; });
 after(()=>{ addon?.closeAllConnections(); addon?.close(); });
 const visitor={'x-gtmworks-gate':key,'x-gtmworks-person':'','x-gtmworks-company':company,'x-gtmworks-role':'visitor',
- 'x-gtmworks-language':'en','x-gtmworks-theme':'device','x-forwarded-prefix':'/c/rs-learning/plan/addon'};
+ 'x-forwarded-prefix':'/c/rs-learning/plan/addon'};
 const ask=(path,headers=visitor)=>fetch(`http://127.0.0.1:${port}/${path}`,{headers});
 
 test('a calendar link is its id and the gate key\'s mark of it, and the gate passes it to the Add-on for a visitor alone so (#1383)',()=>{

@@ -488,8 +488,8 @@ test('the Owner makes an Invite link from the Team table, a Manager reads the pe
 });
 
 // ADR 0018: Agent levels are gone. In place of the level choice the Company section says in one line what every Agent
-// can use, in both languages, and offers nothing to pick.
-test('Company settings say what every agent can use and offer no level choice, in English and Arabic',async({page})=>{
+// can use, and offers nothing to pick.
+test('Company settings say what every agent can use and offer no level choice',async({page})=>{
  await laneRunAsync(`update public.people set language='en' where id='${owner}'`);
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/settings');
@@ -503,15 +503,6 @@ test('Company settings say what every agent can use and offer no level choice, i
   await expect(line.locator('input,select,button:not(.info__btn),[role=radio],[role=combobox],[role=slider]')).toHaveCount(0);
   await expect(overlay.getByLabel(/level/i)).toHaveCount(0);
 
-  await laneRunAsync(`update public.people set language='ar' where id='${owner}'`);
-  await page.reload();
-  await expect(page.locator('html')).toHaveAttribute('lang','ar');
-  const arabic=page.getByRole('dialog',{name:'الإعدادات'});
-  const say=arabic.locator('section[aria-labelledby="co-h-tools"]');
-  await expect(say.locator('#co-h-tools')).toHaveText('كل الوكلاء بيستخدموا إيه');
-  await expect(say).toContainText('كل وكيل في الشركة بيشتغل في صندوق شغل الشركة، ومعاه تيرمنال وملفات وتشغيل كود.');
-  await expect(say).toContainText('لسه بتستنى موافقة حد.');
-  await expect(say.locator('input,select,button:not(.info__btn),[role=radio],[role=combobox],[role=slider]')).toHaveCount(0);
  } finally { await laneRunAsync(`update public.people set language='en' where id='${owner}'`); }
 });
 
@@ -618,31 +609,23 @@ test('the Owner finds a setting by name with /, opens it with an empty search, a
  await expect(find).toHaveValue('');
 });
 
-test('in Arabic a Viewer finds their sections by their Arabic names and never one the Role may not open',async({page})=>{
- const viewer=`(select id from auth.users where email='viewer@example.com')`;
- await laneRunAsync(`update public.people set language='ar' where id=${viewer}`);
- try {
-  await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=account');
-  await expect(page.locator('html')).toHaveAttribute('lang','ar');
-  const overlay=page.getByRole('dialog',{name:'الإعدادات'});
-  const find=overlay.getByRole('searchbox',{name:'دوّر على إعداد'});
-  const shown=overlay.locator('.sov-nav .sb-item');
-  await expect(shown).toHaveText(['الأعضاء','خطوط العمل','الوكلاء','ملفك','حسابك','عن gtmworks']);
-  await expect(async()=>{ await overlay.locator('.sov__title').click(); await page.keyboard.press('/'); await expect(find).toBeFocused({timeout:2000}); }).toPass({timeout:30000});
-  await page.keyboard.type('الوكلا');
-  await expect(shown).toHaveText(['الوكلاء']);
-  await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=agents$/);
-  // The Company group holds the pages a Viewer opens, the Members (#1351) and the Business lines (#1157), and a search
-  // for the group finds them.
-  await find.fill('الشركة');
-  await expect(shown).toHaveText(['الأعضاء','خطوط العمل']);
-  for(const hidden of ['الاستهلاك','النسخ الاحتياطي','التطبيقات','معرفة الشركة']) {
-   await find.fill(hidden);
-   await expect(overlay.locator('.sov-find__none')).toHaveText(new RegExp(`مفيش إعداد فيه «${hidden}»`));
-   await expect(shown).toHaveCount(0);
-  }
-  await overlay.getByRole('button',{name:'امسح البحث'}).click();
-  await expect(shown).toHaveText(['الأعضاء','خطوط العمل','الوكلاء','ملفك','حسابك','عن gtmworks']);
- } finally { await laneRunAsync(`update public.people set language='en' where id=${viewer}`); }
+test('a Viewer finds their sections by name and never one the Role may not open',async({page})=>{
+ await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=account');
+ await expect(page.locator('html')).toHaveAttribute('lang','en');
+ const overlay=page.getByRole('dialog',{name:'Settings'});
+ const find=overlay.getByRole('searchbox',{name:'Find a setting'});
+ const shown=overlay.locator('.sov-nav .sb-item');
+ await expect(shown).toHaveText(['Members','Business lines','Agents','Your profile','Your account','About']);
+ await expect(async()=>{ await overlay.locator('.sov__title').click(); await page.keyboard.press('/'); await expect(find).toBeFocused({timeout:2000}); }).toPass({timeout:30000});
+ await page.keyboard.type('agen');
+ await expect(shown).toHaveText(['Agents']);
+ await page.keyboard.press('Enter');
+ await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=agents$/);
+ for(const hidden of ['Usage','Backups','Apps','Company knowledge']) {
+  await find.fill(hidden);
+  await expect(overlay.locator('.sov-find__none')).toHaveText(new RegExp(`No setting matches “${hidden}”\\.`));
+  await expect(shown).toHaveCount(0);
+ }
+ await overlay.getByRole('button',{name:'Clear search'}).click();
+ await expect(shown).toHaveText(['Members','Business lines','Agents','Your profile','Your account','About']);
 });

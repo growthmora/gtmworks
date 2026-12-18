@@ -13,7 +13,7 @@ import { smtpCatcher } from './smtp-catcher.mjs';
 
 // The Plan board's email (#1396) as the Add-on's own modules write, send and read it, without a database: the install's
 // sending service is read from its settings and is off until both are set; an email is sent over SMTP to a local catcher,
-// never to a real person, in the person's language and direction; and a message the install received is read for its
+// never to a real person, in English, each line in its own words' direction (ADR 0070); and a message the install received is read for its
 // sender, its addresses, its subject and what its sender wrote. Who is mailed of what, and what a message makes on a
 // board, is proved on the real database through gtmworks's gate (tests/plan-board-email.spec.ts).
 
@@ -32,13 +32,13 @@ test('the sending service is off until its address and the sender are both set, 
  assert.equal(emailAddress('<x>@example.com'),null);
 });
 
-test('an email is sent over SMTP to the catcher, signed in, in the person\'s language, and read back as it was written',async()=>{
+test('an email is sent over SMTP to the catcher, signed in, in English, and read back as it was written',async()=>{
  const catcher=await smtpCatcher();
  try {
   const settings=mailSettings({PLAN_BOARD_EMAIL_SMTP:`smtp://plan:p%40ss@127.0.0.1:${catcher.port}`,PLAN_BOARD_EMAIL_FROM:'خطة RS <plan@example.com>'});
   assert.ok(settings);
   const text='سارة علّقت على Brief\nhttps://gtm.example.com/c/rs/plan/c/1\n.a line that starts with a dot';
-  const message=composeMail({from:settings.from,to:'delivered@resend.dev',subject:'إشعار جديد',text,language:'ar',date:new Date('2026-12-06T10:00:00Z')});
+  const message=composeMail({from:settings.from,to:'delivered@resend.dev',subject:'إشعار جديد',text,date:new Date('2026-12-06T10:00:00Z')});
   await sendMail(settings,{to:'delivered@resend.dev',message});
   assert.equal(catcher.mails.length,1);
   const [mail]=catcher.mails;
@@ -50,9 +50,10 @@ test('an email is sent over SMTP to the catcher, signed in, in the person\'s lan
   const {key,...read}=readMessage(mail.message);
   assert.match(key,/^[0-9a-f]{32}@example\.com$/);
   assert.deepEqual(read,{from:'plan@example.com',to:['delivered@resend.dev'],subject:'إشعار جديد',text,files:[]});
-  // Its HTML reads right to left, each address a link.
+  // Its HTML is English, each line in its own words' direction (an Arabic comment reads right to left), each address a link.
   const html=Buffer.from(mail.message.split('Content-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n')[1].split('\r\n--')[0].replace(/\r\n/g,''),'base64').toString('utf8');
-  assert.match(html,/<html lang="ar" dir="rtl">/);
+  assert.match(html,/<html lang="en"><body style="font-family:sans-serif"><p dir="auto"/);
+  assert.match(mail.message,/^Content-Language: en$/m);
   assert.match(html,/<a href="https:\/\/gtm.example.com\/c\/rs\/plan\/c\/1">/);
   assert.match(headerWords(/^From: (.*)$/m.exec(mail.message)?.[1]??''),/^خطة RS <plan@example.com>$/);
   // A recipient the service refuses is a refusal, in its words.
@@ -347,31 +348,31 @@ test('a message is handed to no Add-on built with another contract, and the mail
  } finally { forgetContractAnswer(); }
 });
 
-test('each person\'s due notifications are one email in their language, grouped by board with links; one refused for good is not sent again',async()=>{
+test('each person\'s due notifications are one email in English, grouped by board with links; one refused for good is not sent again',async()=>{
  const card={id:'71000000-0000-4000-8000-000000000001',name:'Brief',number:3};
  const note=(id,kind,boardName='Content plan')=>({id,kind,at:'2026-12-06T10:00:00.000Z',read:false,board:{id:boardName==='Ads'?'70000000-0000-4000-8000-000000000002':'70000000-0000-4000-8000-000000000001',name:boardName},card,
   actor:{id:'20000000-0000-0000-0000-000000000002',name:'Sara'},about:{},company:'c',person:'p'});
- const one=notesMail({slug:'rs-learning',language:'en',notes:[note(1,'commented')]},'https://gtm.example.com');
+ const one=notesMail({slug:'rs-learning',notes:[note(1,'commented')]},'https://gtm.example.com');
  assert.deepEqual(one,{subject:'Sara commented on Brief',text:['Board: Content plan','- Sara commented on Brief',`  https://gtm.example.com/c/rs-learning/plan/c/${card.id}`,'',
   'Change how often you get these emails in the Plan board’s notifications.','https://gtm.example.com/c/rs-learning/plan/'].join('\n')});
  // A comment's own words come with it, its mentions by name.
- const quoted=notesMail({slug:'rs-learning',language:'en',notes:[{...note(1,'commented'),about:{comment:'x',text:'Ask [@Omar](mention:20000000-0000-0000-0000-000000000001)\nby Friday'}}]},'');
+ const quoted=notesMail({slug:'rs-learning',notes:[{...note(1,'commented'),about:{comment:'x',text:'Ask [@Omar](mention:20000000-0000-0000-0000-000000000001)\nby Friday'}}]},'');
  assert.equal(quoted.text.split('\n').slice(1,4).join('\n'),'- Sara commented on Brief\n  > Ask @Omar\n  > by Friday');
- const many=notesMail({slug:'rs-learning',language:'ar',notes:[note(1,'commented'),note(2,'mentioned','Ads')]},'');
- assert.equal(many.subject,'2 إشعارات جديدة على بورد الخطة');
- assert.equal(many.text,'البورد: Content plan\n- Sara علّق على Brief\n\nالبورد: Ads\n- Sara عملك منشن في Brief\n\nغيّر كل قد إيه بتوصلك الإيميلات دي من إشعارات بورد الخطة.');
+ const many=notesMail({slug:'rs-learning',notes:[note(1,'commented'),note(2,'mentioned','Ads')]},'');
+ assert.equal(many.subject,'2 new notifications on the Plan board');
+ assert.equal(many.text,'Board: Content plan\n- Sara commented on Brief\n\nBoard: Ads\n- Sara mentioned you on Brief\n\nChange how often you get these emails in the Plan board’s notifications.');
  // An Agent's comment is emailed under the Agent's name, for the Member it acted for; the Member it answered is told it did (#1846).
  const nour={id:'a1384000-0000-4000-8000-000000000001',agent:true,name:'Nour',colour:'slate',for:'Sara'};
- assert.equal(notesMail({slug:'rs-learning',language:'en',notes:[{...note(1,'commented'),actor:nour}]},'').subject,'Nour (for Sara) commented on Brief');
- assert.equal(notesMail({slug:'rs-learning',language:'ar',notes:[{...note(1,'agentAnswered'),actor:nour}]},'').subject,'Nour ردّ عليك في Brief');
+ assert.equal(notesMail({slug:'rs-learning',notes:[{...note(1,'commented'),actor:nour}]},'').subject,'Nour (for Sara) commented on Brief');
+ assert.equal(notesMail({slug:'rs-learning',notes:[{...note(1,'agentAnswered'),actor:nour}]},'').subject,'Nour answered you on Brief');
  const catcher=await smtpCatcher();
  try {
   const settings=mailSettings({PLAN_BOARD_EMAIL_SMTP:`smtp://127.0.0.1:${catcher.port}`,PLAN_BOARD_EMAIL_FROM:'plan@example.com'});
   /** @type {Array<[string,number[]]>} */
   const mailed=[];
-  const due=[{company:'c',slug:'rs-learning',person:'p',email:'delivered@resend.dev',language:'en',notes:[note(1,'commented'),note(4,'mentioned')]},
-   {company:'c',slug:'rs-learning',person:'q',email:'delivered+gone@resend.dev',language:'en',notes:[note(2,'commented')]},
-   {company:'c',slug:'rs-learning',person:'r',email:'delivered+left@resend.dev',language:'en',notes:[note(3,'commented')]}];
+  const due=[{company:'c',slug:'rs-learning',person:'p',email:'delivered@resend.dev',notes:[note(1,'commented'),note(4,'mentioned')]},
+   {company:'c',slug:'rs-learning',person:'q',email:'delivered+gone@resend.dev',notes:[note(2,'commented')]},
+   {company:'c',slug:'rs-learning',person:'r',email:'delivered+left@resend.dev',notes:[note(3,'commented')]}];
   catcher.refuse(0);
   // Read again just before each is sent: the first person read notification 4 meanwhile, and the third was taken off the
   // board, so nothing of theirs is still due.

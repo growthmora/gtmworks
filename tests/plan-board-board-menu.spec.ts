@@ -11,7 +11,7 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // every role; a board is renamed in place, described, starred (first in the person's boards), watched, copied with or
 // without its cards, closed, reopened and, once closed, deleted; its Activity panel has All and Comments; its Archived
 // items are searched, restored, deleted, one or many at once. First at the Add-on's HTTP interface through gtmworks's
-// gate, then as a person sees it, in English and in Arabic.
+// gate, then as a person sees it, in English.
 const people={
  omar:'20000000-0000-0000-0000-000000000001', manager:'20000000-0000-0000-0000-000000000002', reviewer:'20000000-0000-0000-0000-000000000003',
  viewer:'20000000-0000-0000-0000-000000000004', multi:'20000000-0000-0000-0000-000000000005', agent1:'30000000-0000-0000-0000-000000000001',
@@ -21,7 +21,6 @@ const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 // and each page load asks the gate's sign-in and Role checks for the Add-on's 54 files (#2216).
 const home='/c/rs-learning/home';
 const en=catalogues.en;
-const ar=catalogues.ar;
 const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 
 test.describe.configure({mode:'serial'});
@@ -438,212 +437,199 @@ async function openPanel(inner:FrameLocator,t:Record<string,string>,item:string)
 }
 const listNames=async(inner:FrameLocator)=>inner.locator('.list .list-name').allInnerTexts();
 
-for(const language of ['en','ar'] as const) {
- const t=language==='en'?en:ar;
- test(`an Admin uses the board menu and sees each change as it was recorded, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
-  const admin=await signedIn(browser,'reviewer@example.com');
-  const member=await signedIn(browser,'manager@example.com');
-  try {
-   if(language==='ar') await query(`update public.people set language='ar' where id in ('${people.reviewer}','${people.manager}')`);
-   const name=`Menu ${language}`;
-   const board=(await call(admin.request,'POST','boards',{name})).body.id as string;
-   expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
-   const ideas=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
-   const done=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Done'})).body.id as string;
-   const cards:Record<string,string>={};
-   for(const card of ['Fresh','Stale','Finished']) cards[card]=(await call(admin.request,'POST',`lists/${ideas}/cards`,{name:card})).body.id;
-   for(const card of ['Old reel','Old story']) cards[card]=(await call(admin.request,'POST',`lists/${done}/cards`,{name:card})).body.id;
-   await call(admin.request,'POST',`lists/${done}/archive-cards`,{which:'all'});
-   // A complete card (the card front's own ticket marks it) and one nobody changed for three weeks.
-   await query(`update plan_board.cards set complete=true where id='${cards.Finished}';
-    update plan_board.cards set created_at=now()-interval '21 days' where id='${cards.Stale}';
-    update plan_board.activity set at=now()-interval '21 days' where card_id='${cards.Stale}'`);
+const t=en;
+test(`an Admin uses the board menu and sees each change as it was recorded`,async({browser})=>{
+ const admin=await signedIn(browser,'reviewer@example.com');
+ const member=await signedIn(browser,'manager@example.com');
+ try {
+  const name=`Menu en`;
+  const board=(await call(admin.request,'POST','boards',{name})).body.id as string;
+  expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+  const ideas=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const done=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Done'})).body.id as string;
+  const cards:Record<string,string>={};
+  for(const card of ['Fresh','Stale','Finished']) cards[card]=(await call(admin.request,'POST',`lists/${ideas}/cards`,{name:card})).body.id;
+  for(const card of ['Old reel','Old story']) cards[card]=(await call(admin.request,'POST',`lists/${done}/cards`,{name:card})).body.id;
+  await call(admin.request,'POST',`lists/${done}/archive-cards`,{which:'all'});
+  // A complete card (the card front's own ticket marks it) and one nobody changed for three weeks.
+  await query(`update plan_board.cards set complete=true where id='${cards.Finished}';
+   update plan_board.cards set created_at=now()-interval '21 days' where id='${cards.Stale}';
+   update plan_board.activity set at=now()-interval '21 days' where card_id='${cards.Stale}'`);
 
-   const page=admin.page;
-   await page.goto(`${frame}/b/${board}`);
-   const inner=page.frameLocator('iframe');
-   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   await expect.poll(()=>listNames(inner)).toEqual(['Ideas','Done']);
-   const card=(named:string)=>inner.locator('.card',{hasText:named});
-   // The complete status shows on a front, as the board's setting says by default: its box checked (#1378).
-   await expect(card('Finished').getByRole('checkbox',{name:fill(t.markComplete,'Finished')})).toHaveAttribute('aria-checked','true');
+  const page=admin.page;
+  await page.goto(`${frame}/b/${board}`);
+  const inner=page.frameLocator('iframe');
+  await expect(inner.locator('html')).toHaveAttribute('lang','en');
+  await expect.poll(()=>listNames(inner)).toEqual(['Ideas','Done']);
+  const card=(named:string)=>inner.locator('.card',{hasText:named});
+  // The complete status shows on a front, as the board's setting says by default: its box checked (#1378).
+  await expect(card('Finished').getByRole('checkbox',{name:fill(t.markComplete,'Finished')})).toHaveAttribute('aria-checked','true');
 
-   // Renamed in place.
-   await inner.getByRole('button',{name:fill(t.renameBoard,name)}).click();
-   await inner.getByRole('textbox',{name:t.boardName}).fill(`${name} renamed`);
-   await inner.getByRole('textbox',{name:t.boardName}).press('Enter');
-   await expect(inner.getByRole('button',{name:fill(t.renameBoard,`${name} renamed`)})).toBeVisible();
-   // Starred: first in the Boards switcher, marked.
-   await inner.getByRole('button',{name:t.starBoard,exact:true}).first().click();
-   await expect(inner.locator('#star-button')).toHaveAttribute('aria-pressed','true');
-   await inner.getByRole('button',{name:t.boardsSwitcher,exact:true}).click();
-   await expect(inner.locator('#switcher a').first()).toHaveAttribute('aria-label',fill(t.openStarredBoard,`${name} renamed`));
-   await page.keyboard.press('Escape');
+  // Renamed in place.
+  await inner.getByRole('button',{name:fill(t.renameBoard,name)}).click();
+  await inner.getByRole('textbox',{name:t.boardName}).fill(`${name} renamed`);
+  await inner.getByRole('textbox',{name:t.boardName}).press('Enter');
+  await expect(inner.getByRole('button',{name:fill(t.renameBoard,`${name} renamed`)})).toBeVisible();
+  // Starred: first in the Boards switcher, marked.
+  await inner.getByRole('button',{name:t.starBoard,exact:true}).first().click();
+  await expect(inner.locator('#star-button')).toHaveAttribute('aria-pressed','true');
+  await inner.getByRole('button',{name:t.boardsSwitcher,exact:true}).click();
+  await expect(inner.locator('#switcher a').first()).toHaveAttribute('aria-label',fill(t.openStarredBoard,`${name} renamed`));
+  await page.keyboard.press('Escape');
 
-   // About: its description saved. The board's people, which About reads once, are held so that their read draws the
-   // panel again while the description is saved.
-   let releasePeople=()=>{}, releaseSave=()=>{};
-   const peopleHeld=new Promise<void>(resolve=>{ releasePeople=resolve; }), saveHeld=new Promise<void>(resolve=>{ releaseSave=resolve; });
-   const peopleRead=`**/api/boards/${board}/members`, saved=`**/api/boards/${board}`;
-   await page.route(peopleRead,async route=>{ await peopleHeld; await route.continue(); });
-   await page.route(saved,async route=>{ if(route.request().method()==='PATCH') await saveHeld; await route.continue(); });
-   await openPanel(inner,t,'about');
-   await expect(inner.getByRole('dialog',{name:t.aboutBoard})).toBeVisible();
-   // What is typed stays, with its caret, while a change from someone else draws the panel again.
-   const description=inner.getByRole('textbox',{name:t.description});
-   await description.fill('What we post');
-   const meanwhile=await call(member.request,'POST',`lists/${done}/cards`,{name:'Meanwhile'});
-   expect(meanwhile.status).toBe(201);
-   await expect(inner.locator('.card',{hasText:'Meanwhile'})).toBeVisible();
-   await expect(description).toHaveValue('What we post');
-   await expect(description).toBeFocused();
-   await page.keyboard.type(' in December.');
-   await expect(description).toHaveValue('What we post in December.');
-   // Saved while the people's read draws the panel again: the box drawn meanwhile counts what was sent as saved, so a
-   // description a Member changes after it shows.
-   await inner.locator('#save-description').click();
-   releasePeople();
-   await expect(inner.locator('.about-admins')).toContainText('مراجع');
-   releaseSave();
-   await expect(inner.getByText(t.descriptionSaved)).toBeVisible();
-   await page.unroute(peopleRead);
-   await page.unroute(saved);
-   expect((await call(member.request,'PATCH',`boards/${board}`,{description:'What we post in December, and when.'})).status).toBe(200);
-   await expect(description).toHaveValue('What we post in December, and when.');
+  // About: its description saved. The board's people, which About reads once, are held so that their read draws the
+  // panel again while the description is saved.
+  let releasePeople=()=>{}, releaseSave=()=>{};
+  const peopleHeld=new Promise<void>(resolve=>{ releasePeople=resolve; }), saveHeld=new Promise<void>(resolve=>{ releaseSave=resolve; });
+  const peopleRead=`**/api/boards/${board}/members`, saved=`**/api/boards/${board}`;
+  await page.route(peopleRead,async route=>{ await peopleHeld; await route.continue(); });
+  await page.route(saved,async route=>{ if(route.request().method()==='PATCH') await saveHeld; await route.continue(); });
+  await openPanel(inner,t,'about');
+  await expect(inner.getByRole('dialog',{name:t.aboutBoard})).toBeVisible();
+  // What is typed stays, with its caret, while a change from someone else draws the panel again.
+  const description=inner.getByRole('textbox',{name:t.description});
+  await description.fill('What we post');
+  const meanwhile=await call(member.request,'POST',`lists/${done}/cards`,{name:'Meanwhile'});
+  expect(meanwhile.status).toBe(201);
+  await expect(inner.locator('.card',{hasText:'Meanwhile'})).toBeVisible();
+  await expect(description).toHaveValue('What we post');
+  await expect(description).toBeFocused();
+  await page.keyboard.type(' in December.');
+  await expect(description).toHaveValue('What we post in December.');
+  // Saved while the people's read draws the panel again: the box drawn meanwhile counts what was sent as saved, so a
+  // description a Member changes after it shows.
+  await inner.locator('#save-description').click();
+  releasePeople();
+  await expect(inner.locator('.about-admins')).toContainText('مراجع');
+  releaseSave();
+  await expect(inner.getByText(t.descriptionSaved)).toBeVisible();
+  await page.unroute(peopleRead);
+  await page.unroute(saved);
+  expect((await call(member.request,'PATCH',`boards/${board}`,{description:'What we post in December, and when.'})).status).toBe(200);
+  await expect(description).toHaveValue('What we post in December, and when.');
 
-   // Settings: card counts on, the complete status off, card aging set to fade. Card aging is a board feature (#1386):
-   // its style is offered in Settings once the board features panel turns it on, and fade is the style it starts with.
-   await openPanel(inner,t,'settings');
-   await inner.locator('#setting-cardCounts').check();
-   await expect(inner.locator('.list',{has:inner.locator('.list-name:text-is("Ideas")')}).locator('.count')).toHaveText('3');
-   await inner.locator('#setting-showComplete').uncheck();
-   await expect(card('Finished').locator('.front-complete')).toHaveCount(0);
-   await expect(inner.locator('#setting-cardAging')).toHaveCount(0);
-   await openPanel(inner,t,'features');
-   await inner.locator('#feature-cardAging').click();
-   await expect(inner.locator('#feature-cardAging')).toHaveAttribute('aria-pressed','true');
-   await openPanel(inner,t,'settings');
-   await expect(inner.locator('#setting-cardAging').getByRole('radio',{name:t.agingFade})).toBeChecked();
-   // Its style chosen in Settings: wear, then fade again, each an entry.
-   await inner.locator('#setting-cardAging').getByRole('radio',{name:t.agingWear}).check();
-   await expect.poll(async()=>(await call(admin.request,'GET',`boards/${board}`)).body.settings.cardAging).toBe('wear');
-   await inner.locator('#setting-cardAging').getByRole('radio',{name:t.agingFade}).check();
-   await expect.poll(async()=>(await call(admin.request,'GET',`boards/${board}`)).body.settings.cardAging).toBe('fade');
-   await expect(card('Stale')).toHaveAttribute('data-age','2');
-   // Its surface fades into its list; its words keep their full colour, as readable as a fresh card's.
-   const look=(name:string)=>card(name).evaluate(element=>{ const style=getComputedStyle(element); return {opacity:style.opacity,color:style.color,background:style.backgroundColor}; });
-   // Read again until neither card is being drawn anew (the setting's save redraws the board when it is answered).
-   await expect.poll(async()=>{
-    const [stale,fresh]=[await look('Stale'),await look('Fresh')];
-    return {opacity:stale.opacity,sameColour:Boolean(fresh.color)&&stale.color===fresh.color,otherSurface:Boolean(fresh.background)&&stale.background!==fresh.background};
-   }).toEqual({opacity:'1',sameColour:true,otherSurface:true});
-   expect(await card('Fresh').getAttribute('data-age')).toBeNull();
-   await inner.locator('#setting-commenting').getByRole('radio',{name:t.commentingObservers}).check();
-   await expect.poll(async()=>(await call(admin.request,'GET',`boards/${board}`)).body.settings)
-    .toEqual({commenting:'observers',addingMembers:'admins',companyEditing:false,showComplete:false,covers:true,cardCounts:true,cardAging:'fade',votingFrom:'members',votesHidden:false});
-   // A Member reads the settings and changes none.
-   await member.page.goto(`${frame}/b/${board}`);
-   const theirs=member.page.frameLocator('iframe');
-   await openPanel(theirs,t,'settings');
-   await expect(theirs.getByText(t.settingsAdminsOnly)).toBeVisible();
-   await expect(theirs.locator('#setting-cardCounts')).toBeDisabled();
-   await expect(theirs.locator('.list',{has:theirs.locator('.list-name:text-is("Ideas")')}).locator('.count')).toHaveText('3');
+  // Settings: card counts on, the complete status off, card aging set to fade. Card aging is a board feature (#1386):
+  // its style is offered in Settings once the board features panel turns it on, and fade is the style it starts with.
+  await openPanel(inner,t,'settings');
+  await inner.locator('#setting-cardCounts').check();
+  await expect(inner.locator('.list',{has:inner.locator('.list-name:text-is("Ideas")')}).locator('.count')).toHaveText('3');
+  await inner.locator('#setting-showComplete').uncheck();
+  await expect(card('Finished').locator('.front-complete')).toHaveCount(0);
+  await expect(inner.locator('#setting-cardAging')).toHaveCount(0);
+  await openPanel(inner,t,'features');
+  await inner.locator('#feature-cardAging').click();
+  await expect(inner.locator('#feature-cardAging')).toHaveAttribute('aria-pressed','true');
+  await openPanel(inner,t,'settings');
+  await expect(inner.locator('#setting-cardAging').getByRole('radio',{name:t.agingFade})).toBeChecked();
+  // Its style chosen in Settings: wear, then fade again, each an entry.
+  await inner.locator('#setting-cardAging').getByRole('radio',{name:t.agingWear}).check();
+  await expect.poll(async()=>(await call(admin.request,'GET',`boards/${board}`)).body.settings.cardAging).toBe('wear');
+  await inner.locator('#setting-cardAging').getByRole('radio',{name:t.agingFade}).check();
+  await expect.poll(async()=>(await call(admin.request,'GET',`boards/${board}`)).body.settings.cardAging).toBe('fade');
+  await expect(card('Stale')).toHaveAttribute('data-age','2');
+  // Its surface fades into its list; its words keep their full colour, as readable as a fresh card's.
+  const look=(name:string)=>card(name).evaluate(element=>{ const style=getComputedStyle(element); return {opacity:style.opacity,color:style.color,background:style.backgroundColor}; });
+  // Read again until neither card is being drawn anew (the setting's save redraws the board when it is answered).
+  await expect.poll(async()=>{
+   const [stale,fresh]=[await look('Stale'),await look('Fresh')];
+   return {opacity:stale.opacity,sameColour:Boolean(fresh.color)&&stale.color===fresh.color,otherSurface:Boolean(fresh.background)&&stale.background!==fresh.background};
+  }).toEqual({opacity:'1',sameColour:true,otherSurface:true});
+  expect(await card('Fresh').getAttribute('data-age')).toBeNull();
+  await inner.locator('#setting-commenting').getByRole('radio',{name:t.commentingObservers}).check();
+  await expect.poll(async()=>(await call(admin.request,'GET',`boards/${board}`)).body.settings)
+   .toEqual({commenting:'observers',addingMembers:'admins',companyEditing:false,showComplete:false,covers:true,cardCounts:true,cardAging:'fade',votingFrom:'members',votesHidden:false});
+  // A Member reads the settings and changes none.
+  await member.page.goto(`${frame}/b/${board}`);
+  const theirs=member.page.frameLocator('iframe');
+  await openPanel(theirs,t,'settings');
+  await expect(theirs.getByText(t.settingsAdminsOnly)).toBeVisible();
+  await expect(theirs.locator('#setting-cardCounts')).toBeDisabled();
+  await expect(theirs.locator('.list',{has:theirs.locator('.list-name:text-is("Ideas")')}).locator('.count')).toHaveText('3');
 
-   // Watch, from the menu.
-   await openPanel(inner,t,'about');
-   await inner.locator('#board-menu-back').click();
-   await inner.locator('#menu-watch').click();
-   await expect(inner.locator('#menu-watch')).toHaveAttribute('aria-checked','true');
+  // Watch, from the menu.
+  await openPanel(inner,t,'about');
+  await inner.locator('#board-menu-back').click();
+  await inner.locator('#menu-watch').click();
+  await expect(inner.locator('#menu-watch')).toHaveAttribute('aria-checked','true');
 
-   // Activity: All in words, and Comments, none yet.
-   await openPanel(inner,t,'activity');
-   await settled(inner.locator('#activity-list'),'the board\'s Activity');
-   const shown=inner.locator('#activity-list li p');
-   await expect(shown.first()).toHaveText(fill(t.didBoardWatched,'مراجع'));
-   await expect(shown.filter({hasText:fill(t.didBoardRenamed,'مراجع','','',name)})).toHaveCount(1);
-   await expect(shown.filter({hasText:fill(t.didCardCreated,'مراجع','Fresh','Ideas')})).toHaveCount(1);
-   await expect(shown.filter({hasText:fill(t.didFeatureOn,'مراجع','','',t.featureCardAging)})).toHaveCount(1);
-   await expect(shown.filter({hasText:fill(t.didBoardSetting,'مراجع','','',t.settingCardAging,t.agingFade)})).toHaveCount(1);
-   await inner.getByRole('tab',{name:t.activityComments}).click();
-   await expect(inner.getByText(t.noComments)).toBeVisible();
+  // Activity: All in words, and Comments, none yet.
+  await openPanel(inner,t,'activity');
+  await settled(inner.locator('#activity-list'),'the board\'s Activity');
+  const shown=inner.locator('#activity-list li p');
+  await expect(shown.first()).toHaveText(fill(t.didBoardWatched,'مراجع'));
+  await expect(shown.filter({hasText:fill(t.didBoardRenamed,'مراجع','','',name)})).toHaveCount(1);
+  await expect(shown.filter({hasText:fill(t.didCardCreated,'مراجع','Fresh','Ideas')})).toHaveCount(1);
+  await expect(shown.filter({hasText:fill(t.didFeatureOn,'مراجع','','',t.featureCardAging)})).toHaveCount(1);
+  await expect(shown.filter({hasText:fill(t.didBoardSetting,'مراجع','','',t.settingCardAging,t.agingFade)})).toHaveCount(1);
+  await inner.getByRole('tab',{name:t.activityComments}).click();
+  await expect(inner.getByText(t.noComments)).toBeVisible();
 
-   // Archived items: searched, one restored, one deleted after its confirmation.
-   await openPanel(inner,t,'archived');
-   await expect(inner.locator('.archive-items li')).toHaveCount(2);
-   await inner.getByRole('searchbox',{name:t.searchArchive}).fill('REEL');
-   await expect(inner.locator('.archive-items li')).toHaveCount(1);
-   await inner.getByRole('searchbox',{name:t.searchArchive}).fill('');
-   await expect(inner.locator('.archive-items li')).toHaveCount(2);
-   await inner.getByRole('button',{name:fill(t.restoreCard,'Old reel')}).click();
-   await expect(inner.locator('.list',{has:inner.locator('.list-name:text-is("Done")')}).locator('.card',{hasText:'Old reel'})).toBeVisible();
-   await inner.getByRole('button',{name:fill(t.deleteCard,'Old story')}).click();
-   await expect(inner.getByText(fill(t.deleteCardsSure,1))).toBeVisible();
-   await inner.locator('#confirm-delete').click();
-   await expect(inner.getByText(t.noArchivedCards)).toBeVisible();
-   expect((await laneRowsAsync(`select count(*)::int as n from plan_board.cards where id='${cards['Old story']}'`))).toEqual([{n:0}]);
-   // Many at once: both lists' cards archived from their menus, then all chosen and restored together.
-   await call(admin.request,'POST',`lists/${done}/archive-cards`,{which:'all'});
-   await call(admin.request,'POST',`lists/${ideas}/archive-cards`,{which:'complete'});
-   // Done's two (the card restored above and the one added while the description was typed) and Ideas' complete one.
-   await expect(inner.locator('.archive-items li')).toHaveCount(3);
-   await inner.locator('#archive-all').check();
-   await expect(inner.getByText(fill(t.chosenCount,3))).toBeVisible();
-   await inner.locator('#restore-chosen').click();
-   await expect(inner.getByText(t.noArchivedCards)).toBeVisible();
-   await expect(card('Finished')).toBeVisible();
-   await page.screenshot({path:test.info().outputPath(`plan-board-menu-${language}.png`)});
-   if(language==='ar') {
-    // Right to left, the menu opens 12 px in from the board's end side: the left, its back arrow on the right and its
-    // close on the left, each 8 px in from the menu's own side.
-    const box=(await inner.locator('#board-menu').boundingBox())!, page=(await admin.page.locator('iframe').boundingBox())!;
-    expect(Math.abs(box.x-page.x-12)).toBeLessThan(2);
-    const back=(await inner.locator('#board-menu-back').boundingBox())!, close=(await inner.locator('#board-menu .close').boundingBox())!;
-    expect(Math.abs(box.x+box.width-(back.x+back.width)-8)).toBeLessThan(2);
-    expect(Math.abs(close.x-box.x-8)).toBeLessThan(2);
-   } else {
-    // Left to right, its back arrow on the left and its close on the right, each 8 px in from the menu's own side.
-    const box=(await inner.locator('#board-menu').boundingBox())!, page=(await admin.page.locator('iframe').boundingBox())!;
-    expect(Math.abs(page.x+page.width-(box.x+box.width)-12)).toBeLessThan(2);
-    const back=(await inner.locator('#board-menu-back').boundingBox())!, close=(await inner.locator('#board-menu .close').boundingBox())!;
-    expect(Math.abs(back.x-box.x-8)).toBeLessThan(2);
-    expect(Math.abs(box.x+box.width-(close.x+close.width)-8)).toBeLessThan(2);
-   }
+  // Archived items: searched, one restored, one deleted after its confirmation.
+  await openPanel(inner,t,'archived');
+  await expect(inner.locator('.archive-items li')).toHaveCount(2);
+  await inner.getByRole('searchbox',{name:t.searchArchive}).fill('REEL');
+  await expect(inner.locator('.archive-items li')).toHaveCount(1);
+  await inner.getByRole('searchbox',{name:t.searchArchive}).fill('');
+  await expect(inner.locator('.archive-items li')).toHaveCount(2);
+  await inner.getByRole('button',{name:fill(t.restoreCard,'Old reel')}).click();
+  await expect(inner.locator('.list',{has:inner.locator('.list-name:text-is("Done")')}).locator('.card',{hasText:'Old reel'})).toBeVisible();
+  await inner.getByRole('button',{name:fill(t.deleteCard,'Old story')}).click();
+  await expect(inner.getByText(fill(t.deleteCardsSure,1))).toBeVisible();
+  await inner.locator('#confirm-delete').click();
+  await expect(inner.getByText(t.noArchivedCards)).toBeVisible();
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.cards where id='${cards['Old story']}'`))).toEqual([{n:0}]);
+  // Many at once: both lists' cards archived from their menus, then all chosen and restored together.
+  await call(admin.request,'POST',`lists/${done}/archive-cards`,{which:'all'});
+  await call(admin.request,'POST',`lists/${ideas}/archive-cards`,{which:'complete'});
+  // Done's two (the card restored above and the one added while the description was typed) and Ideas' complete one.
+  await expect(inner.locator('.archive-items li')).toHaveCount(3);
+  await inner.locator('#archive-all').check();
+  await expect(inner.getByText(fill(t.chosenCount,3))).toBeVisible();
+  await inner.locator('#restore-chosen').click();
+  await expect(inner.getByText(t.noArchivedCards)).toBeVisible();
+  await expect(card('Finished')).toBeVisible();
+  await page.screenshot({path:test.info().outputPath(`plan-board-menu-en.png`)});
+  // The menu opens 12 px in from the board's end side, its back arrow on the left and its close on the right, each 8 px
+  // in from the menu's own side.
+  const box=(await inner.locator('#board-menu').boundingBox())!, frameBox=(await admin.page.locator('iframe').boundingBox())!;
+  expect(Math.abs(frameBox.x+frameBox.width-(box.x+box.width)-12)).toBeLessThan(2);
+  const back=(await inner.locator('#board-menu-back').boundingBox())!, close=(await inner.locator('#board-menu .close').boundingBox())!;
+  expect(Math.abs(back.x-box.x-8)).toBeLessThan(2);
+  expect(Math.abs(box.x+box.width-(close.x+close.width)-8)).toBeLessThan(2);
 
-   // Copied without its cards: the copy opens, with the lists and none of the cards.
-   await openPanel(inner,t,'copy');
-   await inner.locator('#copy-board-name').fill(`${name} copy`);
-   await inner.locator('#copy-board-cards').uncheck();
-   await inner.locator('#copy-board-button').click();
-   await expect(inner.getByRole('button',{name:fill(t.renameBoard,`${name} copy`)})).toBeVisible();
-   await expect.poll(()=>listNames(inner)).toEqual(['Ideas','Done']);
-   await expect(inner.locator('.card')).toHaveCount(0);
+  // Copied without its cards: the copy opens, with the lists and none of the cards.
+  await openPanel(inner,t,'copy');
+  await inner.locator('#copy-board-name').fill(`${name} copy`);
+  await inner.locator('#copy-board-cards').uncheck();
+  await inner.locator('#copy-board-button').click();
+  await expect(inner.getByRole('button',{name:fill(t.renameBoard,`${name} copy`)})).toBeVisible();
+  await expect.poll(()=>listNames(inner)).toEqual(['Ideas','Done']);
+  await expect(inner.locator('.card')).toHaveCount(0);
 
-   // Closed: the board says so, read only, for its Member too; reopened from the banner; closed again and deleted.
-   await page.goto(`${frame}/b/${board}`);
-   await openPanel(inner,t,'close');
-   await inner.locator('#close-board-button').click();
-   await expect(inner.locator('#closed-banner')).toContainText(t.boardClosedSaid);
-   await expect(inner.getByRole('button',{name:`+ ${t.addCard}`})).toHaveCount(0);
-   await member.page.reload();
-   await expect(theirs.locator('#closed-banner')).toContainText(t.boardClosedSaid);
-   await expect(theirs.locator('#reopen-board')).toHaveCount(0);
-   await inner.locator('#reopen-board').click();
-   await expect(inner.locator('#closed-banner')).toBeHidden();
-   await expect(inner.getByRole('button',{name:`+ ${t.addCard}`}).first()).toBeVisible();
-   await openPanel(inner,t,'close');
-   await inner.locator('#close-board-button').click();
-   await inner.locator('#delete-board').click();
-   await expect(inner.getByText(t.deleteBoardSaid)).toBeVisible();
-   await inner.locator('#delete-board-button').click();
-   await expect(inner.getByRole('heading',{name:t.planBoards})).toBeVisible();
-   await expect(inner.getByRole('link',{name:fill(t.openBoard,`${name} renamed`)})).toHaveCount(0);
-   expect((await laneRowsAsync(`select count(*)::int as n from plan_board.boards where id='${board}'`))).toEqual([{n:0}]);
-  } finally {
-   if(language==='ar') await query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}')`);
-   await Promise.all([admin.context.close(),member.context.close()]);
-  }
- });
-}
+  // Closed: the board says so, read only, for its Member too; reopened from the banner; closed again and deleted.
+  await page.goto(`${frame}/b/${board}`);
+  await openPanel(inner,t,'close');
+  await inner.locator('#close-board-button').click();
+  await expect(inner.locator('#closed-banner')).toContainText(t.boardClosedSaid);
+  await expect(inner.getByRole('button',{name:`+ ${t.addCard}`})).toHaveCount(0);
+  await member.page.reload();
+  await expect(theirs.locator('#closed-banner')).toContainText(t.boardClosedSaid);
+  await expect(theirs.locator('#reopen-board')).toHaveCount(0);
+  await inner.locator('#reopen-board').click();
+  await expect(inner.locator('#closed-banner')).toBeHidden();
+  await expect(inner.getByRole('button',{name:`+ ${t.addCard}`}).first()).toBeVisible();
+  await openPanel(inner,t,'close');
+  await inner.locator('#close-board-button').click();
+  await inner.locator('#delete-board').click();
+  await expect(inner.getByText(t.deleteBoardSaid)).toBeVisible();
+  await inner.locator('#delete-board-button').click();
+  await expect(inner.getByRole('heading',{name:t.planBoards})).toBeVisible();
+  await expect(inner.getByRole('link',{name:fill(t.openBoard,`${name} renamed`)})).toHaveCount(0);
+  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.boards where id='${board}'`))).toEqual([{n:0}]);
+ } finally {
+  await Promise.all([admin.context.close(),member.context.close()]);
+ }
+});
 
 test('through the gate, a copied board keeps its labels, and each card copied with it keeps its dates, members and labels (#1683)',async({browser})=>{
  const admin=await signedIn(browser,'reviewer@example.com');

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
-import { localeFor } from '@/lib/i18n.mjs';
+import { locale } from '@/lib/i18n.mjs';
 import { recentDay } from '@/lib/sidebar.mjs';
 import { useShellPlace } from './shell-place';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
@@ -52,7 +52,7 @@ function Marked({name,words}:{name:string,words:string[]}) {
 type Who={slug:string,company:string,person:string,role:string,writer:boolean,installOwner?:boolean,agents:{id:string,name:string,main:boolean}[],roles?:{id:string,name:string,words:string}[],conversations:(company:string)=>Promise<BoxConversation[]|null>,messages:(company:string,q:string)=>Promise<{items:BoxMessage[],failed:boolean}|null>};
 export function CommandSearch(who:Who) {
  const {slug,company,person,role,writer,installOwner,agents,roles,conversations:readConversations,messages:readMessages}=who;
- const {t,language}=useI18n(); const router=useRouter(); const place=useShellPlace(); const openApps=useAppsSheet();
+ const {t}=useI18n(); const router=useRouter(); const place=useShellPlace(); const openApps=useAppsSheet();
  const anchor=useRef<HTMLSpanElement>(null); const box=useRef<HTMLDialogElement>(null); const field=useRef<HTMLInputElement>(null); const list=useRef<HTMLDivElement>(null);
  const returnTo=useRef<HTMLElement|null>(null); const pressed=useRef(false);
  // Which opening the box is in: a read started by an earlier opening that comes back late is not this opening's.
@@ -101,7 +101,7 @@ export function CommandSearch(who:Who) {
  useEffect(()=>{ if(open) field.current?.focus(); },[open]);
 
  // The Apps an Owner added to Connect apps, by name (#3028 review): the list Connect apps read, asked for only while the box is open.
- const heldApps=useHeldApps({company,person,language});
+ const heldApps=useHeldApps({company,person});
  const added=useMemo(()=>(heldApps??[]).filter(app=>app.source==='custom').map(app=>({key:app.key,name:app.name})),[heldApps]);
  const pool=useMemo(()=>boxEntries({slug,role,writer,installOwner,agents,roles,added,t}),[slug,role,writer,installOwner,agents,roles,added,t]);
  const entries=useMemo(()=>[
@@ -189,7 +189,7 @@ export function CommandSearch(who:Who) {
  const when=(entry:BoxEntry)=>{
   if(!entry.at||Number.isNaN(Date.parse(entry.at))) return null;
   const day=recentDay(entry.at);
-  return {day:t(day),time:new Date(entry.at).toLocaleString(localeFor(language),day==='earlier'?{day:'numeric',month:'short'}:{hour:'numeric',minute:'2-digit'})};
+  return {day:t(day),time:new Date(entry.at).toLocaleString(locale,day==='earlier'?{day:'numeric',month:'short'}:{hour:'numeric',minute:'2-digit'})};
  };
  const lineOf=(entry:BoxEntry)=>{ const at=when(entry); return [entry.line,at?.day].filter(Boolean).join(' · '); };
  const option=(entry:BoxEntry,index:number,line?:string)=><div key={entry.id} id={`pal-o${index}`} role="option" aria-selected={index===current} className="pal__item"
@@ -218,7 +218,7 @@ export function CommandSearch(who:Who) {
   onMouseDown={event=>{ pressed.current=event.target===event.currentTarget; }}
   onMouseUp={event=>{ const outside=pressed.current&&event.target===event.currentTarget; pressed.current=false; if(outside) hide(); }}
   onClose={()=>{ setOpen(false); setQuery(''); const back=returnTo.current; returnTo.current=null; if(back?.isConnected) back.focus(); }}>
-  {open&&<AppsRead company={company} person={person} language={language}/>}
+  {open&&<AppsRead company={company} person={person}/>}
   {open&&<div className="pal__in-box">
    <div className="pal__top">
     <span className="pal__sic" aria-hidden="true"><ShellIcon name="search"/></span>
@@ -252,4 +252,4 @@ export function CommandSearch(who:Who) {
 }
 
 // Asks for the Company's Apps (Connect apps' own read, kept for its few seconds) while the box is open, never at every page.
-function AppsRead(reader:{company:string,person:string,language:string}) { useCompanyApps(reader,{shows:true}); return null; }
+function AppsRead(reader:{company:string,person:string}) { useCompanyApps(reader,{shows:true}); return null; }

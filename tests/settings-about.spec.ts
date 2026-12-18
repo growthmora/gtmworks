@@ -1,59 +1,34 @@
-import { test, expect } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, laneRunAsync } from './fresh-seed';
 import { readFileSync } from 'node:fs';
 import { signIn } from './sign-in';
 import { readWhatsNew } from '../lib/whats-new.mjs';
 
-// #616: Your account offers Light, Dark and System, saved to the account, System following the device; About names the
-// installed version, lists What's new from the shipped release notes in the interface language, and opens the licenses.
+// #616, ADR 0070: the page is dark whatever the device or a stored choice says; About names the installed version, lists
+// What's new from the shipped release notes, and opens the licenses.
 const viewer='20000000-0000-0000-0000-000000000004';
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const saved=()=>JSON.parse(query(`select theme,language from public.people where id='${viewer}'`))[0] as {theme:string|null,language:string|null};
+const query=(sql:string)=>laneRunAsync(sql);
 // What's new as the server reads it from its files (#1231).
 const notes=readWhatsNew();
-const dark='oklch(0.185 0 0)', light='rgb(250, 250, 250)';
+const dark='oklch(0.185 0 0)';
 
-test('Your account: System follows the device, and Light or Dark stays chosen whatever the device shows',async({page})=>{
+test('Your account holds no theme choice: the page is dark on a dark device and on a light one',async({page})=>{
  await page.emulateMedia({colorScheme:'dark'});
  await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=account');
  const overlay=page.getByRole('dialog',{name:'Settings'});
- const look=overlay.getByRole('radiogroup',{name:'Appearance'});
- await expect(look.getByRole('radio')).toHaveText(['Light','Dark','System']);
- await expect(look.getByRole('radio',{name:'System'})).toHaveAttribute('aria-checked','true');
+ await expect(overlay.getByRole('radiogroup',{name:'Appearance'})).toHaveCount(0);
+ await expect(page.locator('html')).not.toHaveAttribute('data-theme',/./);
  await expect(page.locator('.app-layout')).toHaveCSS('background-color',dark);
  await page.emulateMedia({colorScheme:'light'});
- await expect(page.locator('.app-layout')).toHaveCSS('background-color',light);
+ await expect(page.locator('.app-layout')).toHaveCSS('background-color',dark);
+ // An account that stored Light before keeps the dark page.
+ await query(`update public.people set theme='light' where id='${viewer}'`);
  try {
-  await look.getByRole('radio',{name:'Dark'}).click();
-  await expect(look.getByRole('radio',{name:'Dark'})).toHaveAttribute('aria-checked','true');
-  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
-  await expect(page.locator('.app-layout')).toHaveCSS('background-color',dark);
-  await expect.poll(()=>saved().theme).toBe('dark');
-  // The choice is the account's: a reload under a light device keeps it, and so does the keyboard's next choice.
   await page.reload();
-  await expect(look.getByRole('radio',{name:'Dark'})).toHaveAttribute('aria-checked','true');
   await expect(page.locator('.app-layout')).toHaveCSS('background-color',dark);
-  await look.getByRole('radio',{name:'Dark'}).focus();
-  await page.keyboard.press('ArrowLeft');
-  await expect(look.getByRole('radio',{name:'Light'})).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(look.getByRole('radio',{name:'Light'})).toHaveAttribute('aria-checked','true');
-  await expect.poll(()=>saved().theme).toBe('light');
-  await page.emulateMedia({colorScheme:'dark'});
-  await page.reload();
-  await expect(page.locator('html')).toHaveAttribute('data-theme','light');
-  await expect(page.locator('.app-layout')).toHaveCSS('background-color',light);
- } finally {
-  await look.getByRole('radio',{name:'System'}).click();
-  await expect.poll(()=>saved().theme).toBe('device');
- }
- await expect(page.locator('html')).toHaveAttribute('data-theme','device');
- await expect(page.locator('.app-layout')).toHaveCSS('background-color',dark);
- await page.emulateMedia({colorScheme:'light'});
- await expect(page.locator('.app-layout')).toHaveCSS('background-color',light);
+ } finally { await query(`update public.people set theme='device' where id='${viewer}'`); }
 });
 
-test('About shows the installed version, What\'s new from the release notes and the licenses, in English and Arabic',async({page})=>{
+test('About shows the installed version, What\'s new from the release notes and the licenses',async({page})=>{
  await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=account');
  const overlay=page.getByRole('dialog',{name:'Settings'});
  await overlay.locator('#sov-nav-about').click();
@@ -64,8 +39,7 @@ test('About shows the installed version, What\'s new from the release notes and 
  const news=overlay.getByRole('region',{name:'What’s new'});
  await expect(news.getByRole('listitem')).toHaveCount(5);
  for(const [at,item] of notes.slice(0,5).entries()) await expect(news.getByRole('listitem').nth(at)).toContainText(`${item.en.title}${item.en.body}`);
- // Arabic names 3 to 10 changes in the plural (تغييرات) and 11 and up in the singular (تغيير).
- const older=notes.length-5, plural=older%100>=3&&older%100<=10;
+ const older=notes.length-5;
  await news.getByText(`${older} earlier changes`).click();
  await expect(news.getByRole('listitem')).toHaveCount(notes.length);
  await expect(news.getByRole('listitem').last()).toContainText(notes.at(-1)!.en.title);
@@ -79,23 +53,7 @@ test('About shows the installed version, What\'s new from the release notes and 
  expect(await third.text()).toBe(readFileSync('THIRD_PARTY_NOTICES.md','utf8'));
  expect((await page.request.get('/licenses/..%2Fpackage.json')).status()).toBe(404);
  expect((await page.request.get('/licenses/constructor')).status()).toBe(404);
- // In Arabic the same page reads the Arabic notes, right to left.
- await overlay.locator('#sov-nav-account').click();
- await overlay.getByRole('radio',{name:/^العربية/}).click();
- await expect(page.locator('html')).toHaveAttribute('dir','rtl');
- try {
-  // The overlay is named in the interface language now.
-  const overlay=page.getByRole('dialog',{name:'الإعدادات'});
-  await overlay.locator('#sov-nav-about').click();
-  await expect(overlay.getByRole('heading',{name:'عن gtmworks',exact:true})).toBeVisible();
-  await expect(overlay.getByRole('region',{name:'الإصدار'})).toContainText('v0.0.1');
-  const arabic=overlay.getByRole('region',{name:'الجديد'});
-  await expect(arabic.getByRole('listitem').first()).toContainText(`${notes[0].ar.title}${notes[0].ar.body}`);
-  await expect(arabic).not.toContainText(notes[0].en.title);
-  await expect(arabic.getByText(`${older} ${plural?'تغييرات':'تغيير'} أقدم`)).toBeVisible();
-  await expect(overlay.getByRole('region',{name:'التراخيص'}).getByRole('link',{name:/^ملاحظات الأطراف التانية/})).toHaveAttribute('href','/licenses/third-party');
-  // Nothing sideways on a phone, in the language that reads right to left.
-  await page.setViewportSize({width:390,height:844});
-  await expect.poll(()=>page.locator('#sov-main').evaluate(node=>node.scrollWidth-node.clientWidth)).toBe(0);
- } finally { query(`update public.people set language='en' where id='${viewer}'`); }
+ // Nothing sideways on a phone.
+ await page.setViewportSize({width:390,height:844});
+ await expect.poll(()=>page.locator('#sov-main').evaluate(node=>node.scrollWidth-node.clientWidth)).toBe(0);
 });

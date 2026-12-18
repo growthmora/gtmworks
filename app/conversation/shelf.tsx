@@ -2,7 +2,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
-import { counted, localeFor } from '@/lib/i18n.mjs';
+import { counted, locale } from '@/lib/i18n.mjs';
 import { useI18n } from '@/lib/i18n-client';
 import { useConversationText } from '@/app/conversation/text';
 import { useShelfKept } from '@/app/conversation/shelf-store';
@@ -171,12 +171,11 @@ function Head({icon,title,line,open,toggle,label,end}:{icon:ReactNode,title:stri
 }
 
 function GoalRow({goal,agent,open,toggle,writer,acting,failed,confirm,setConfirm,act}:{goal:Goal,agent:string,open:boolean,toggle:()=>void,writer:boolean,acting:boolean,failed:boolean,confirm:boolean,setConfirm:(on:boolean)=>void,act:(act:'pause'|'resume'|'clear')=>void}) {
- const {c}=useConversationText(); const {language}=useI18n();
- const state={active:'shelfGoalActive',waiting:'shelfGoalWaiting',paused:'shelfGoalPaused',blocked:'shelfGoalBlocked',done:'shelfGoalDone'}[goal.state];
+ const {c}=useConversationText();  const state={active:'shelfGoalActive',waiting:'shelfGoalWaiting',paused:'shelfGoalPaused',blocked:'shelfGoalBlocked',done:'shelfGoalDone'}[goal.state];
  const tag=<span className={`tag${goal.state==='blocked'||goal.state==='waiting'?' tag--wait':goal.state==='active'?' tag--ink':''}`} data-goal-state={goal.state}>
   {goal.state==='active'&&<span className="sdot sdot--run" aria-hidden="true"/>}{c(state)}</span>;
  const waiting=goal.waiting?goal.waiting.reason?c('shelfGoalWaitingFor',goal.waiting.reason):goal.waiting.kind==='until'&&goal.waiting.until
-  ?c('shelfGoalWaitingUntil',new Date(goal.waiting.until).toLocaleTimeString(localeFor(language),{hour:'numeric',minute:'2-digit'})):c(goal.waiting.kind==='session'?'shelfGoalWaitingSession':'shelfGoalWaitingProcess'):null;
+  ?c('shelfGoalWaitingUntil',new Date(goal.waiting.until).toLocaleTimeString(locale,{hour:'numeric',minute:'2-digit'})):c(goal.waiting.kind==='session'?'shelfGoalWaitingSession':'shelfGoalWaitingProcess'):null;
  const why=goal.why?c(goal.state==='blocked'?'shelfGoalBlockedBecause':goal.state==='done'?'shelfGoalDoneBecause':'shelfGoalPausedBecause',goal.why):null;
  const label={outcome:'shelfGoalOutcome',verification:'shelfGoalVerification',constraints:'shelfGoalConstraints',boundaries:'shelfGoalBoundaries',stopWhen:'shelfGoalStopWhen'};
  return <li data-shelf-goal>

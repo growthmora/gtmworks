@@ -3,7 +3,6 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { TeamTable, type CancelLink, type ChangeMember, type SaveSwitch, type TeamLink } from '@/app/team-table';
 import type { MakePasswordLink } from '@/app/password-link-section';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { i18n } from '@/lib/i18n.mjs';
 import { roleDescription } from '@/lib/member-roles.mjs';
 import { ToastHost } from '@/app/toast';
@@ -14,10 +13,10 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 // #187: the Team table's switches. The main Agent is shown to all, so one switch stands beside it for the other Agent.
 const agents = [{ id: 'a-1', connection_id: 'c-1', name: 'Lead', is_default: true }, { id: 'a-2', connection_id: 'c-2', name: 'Meta Ads', is_default: false }];
 const save = vi.fn<SaveSwitch>(async () => '');
-const table = (allowed: string[]) => <LanguageProvider language="en">
+const table = (allowed: string[]) => <>
  <TeamTable company="co-1" members={[{ person_id: 'p-1', role: 'contributor', people: { name: 'Nour' } }]} ended={[]} agents={agents}
   allowed={new Set(allowed)} userId="p-0" owner={false} save={save}/>
-</LanguageProvider>;
+</>;
 const switchOf = () => document.querySelector<HTMLButtonElement>('.switch')!;
 
 test('a switch shows the access the table was read with again, not the value it first drew', async () => {
@@ -35,10 +34,10 @@ test('a switch shows the access the table was read with again, not the value it 
 // says in its own line that nothing was saved, and the table stays where it was.
 test('a switch whose save cannot be sent turns back and says so, keeping the table', async () => {
  const offline = vi.fn<SaveSwitch>(async () => { throw new TypeError('Failed to fetch'); });
- const screen = await render(<LanguageProvider language="en">
+ const screen = await render(<>
   <TeamTable company="co-1" members={[{ person_id: 'p-1', role: 'contributor', people: { name: 'Nour' } }]} ended={[]} agents={agents}
    allowed={new Set()} userId="p-0" owner={false} save={offline}/>
- </LanguageProvider>);
+ </>);
  await screen.getByRole('switch', { name: 'Nour · Meta Ads' }).click();
  expect(offline).toHaveBeenCalledWith('co-1', 'p-1', 'a-2', true);
  await expect.element(screen.getByRole('alert')).toHaveTextContent('Not saved: no connection. Try again.');
@@ -48,10 +47,10 @@ test('a switch whose save cannot be sent turns back and says so, keeping the tab
 
 test('a switch whose save throws for another reason turns back with the refusal line, not no connection', async () => {
  const broken = vi.fn<SaveSwitch>(async () => { throw new Error('An error occurred in the Server Components render.'); });
- const screen = await render(<LanguageProvider language="en">
+ const screen = await render(<>
   <TeamTable company="co-1" members={[{ person_id: 'p-1', role: 'contributor', people: { name: 'Nour' } }]} ended={[]} agents={agents}
    allowed={new Set()} userId="p-0" owner={false} save={broken}/>
- </LanguageProvider>);
+ </>);
  await screen.getByRole('switch', { name: 'Nour · Meta Ads' }).click();
  await expect.element(screen.getByRole('alert')).toHaveTextContent('Couldn’t change who sees this agent. Try again.');
  await expect.poll(() => switchOf().getAttribute('aria-checked')).toBe('false');
@@ -59,28 +58,27 @@ test('a switch whose save throws for another reason turns back with the refusal 
 
 // #902: the Role that can do everything reads Administrator / أدمن in the Team table and the role's description; the old
 // name, Owner / مالك, is nowhere.
-for (const [language, name, seesAll, description] of [
- ['en', 'Administrator', 'Administrators see every agent', 'Sees every agent, approves everything, and is the only Role that approves a change to any agent’s model or tools.'],
- ['ar', 'أدمن', 'الأدمنز بيشوفوا كل الوكلاء', 'بيشوف كل الوكلاء، وبيوافق على كل حاجة، والأدمن بس هو اللي يوافق على تغيير موديل أو أدوات أي وكيل.'],
-] as const) test(`in ${language} the Team table and the Invite link form name the Role ${name}`, async () => {
- const screen = await render(<LanguageProvider language={language}>
+for (const [name, seesAll, description] of [
+ ['Administrator', 'Administrators see every agent', 'Sees every agent, approves everything, and is the only Role that approves a change to any agent’s model or tools.'],
+] as const) test(`the Team table and the Invite link form name the Role ${name}`, async () => {
+ const screen = await render(<>
   <TeamTable company="co-1" members={[{ person_id: 'p-0', role: 'owner', people: { name: 'Omar' } }, { person_id: 'p-1', role: 'contributor', people: { name: 'Nour' } }]} ended={[]} agents={agents}
    allowed={new Set()} userId="p-0" owner={true} save={save}/>
- </LanguageProvider>);
+ </>);
  const omar = screen.getByRole('row').filter({ hasText: 'Omar' });
  await expect.element(omar.getByText(name, { exact: true })).toBeVisible();
  await expect.element(omar.getByText(seesAll, { exact: true })).toBeVisible();
- expect(i18n(language).t(roleDescription.owner)).toBe(description);
+ expect(i18n().t(roleDescription.owner)).toBe(description);
  expect(document.body.textContent).not.toMatch(/Owner|مالك/);
 });
 
 // #951: an Administrator sees each Invite link still waiting for its Person with its label, Role, maker and end; Cancel
 // stops it and it leaves the table, and a refusal says why and keeps it.
 const link:TeamLink={id:'l-1',label:'Nour Salah',role:'viewer',made_by_name:'Omar',ends_at:'2026-12-04T10:00:00+00:00'};
-const tableWithLinks = (cancelLink:CancelLink, links:TeamLink[] = [link]) => <LanguageProvider language="en"><ToastHost/>
+const tableWithLinks = (cancelLink:CancelLink, links:TeamLink[] = [link]) => <><ToastHost/>
  <TeamTable company="co-1" members={[]} ended={[]} links={links} agents={agents}
   allowed={new Set()} userId="p-0" owner={true} save={save} cancelLink={cancelLink}/>
-</LanguageProvider>;
+</>;
 
 test('a pending Invite link shows its label, Role, maker and end, and Cancel stops it and takes it away', async () => {
  const cancelLink=vi.fn<CancelLink>(async () => ({outcome:'cancelled'}));
@@ -121,10 +119,10 @@ test('Cancel on a link already ended says it had already ended, and never that i
 // #954: a password link per Member. An Administrator sees it on every other Member's row, a Manager on every row but
 // an Administrator's, and nobody on their own. The made link is shown once below the table; a refusal stays on the row.
 const people = [{ person_id: 'p-0', role: 'owner', people: { name: 'Omar' } }, { person_id: 'p-2', role: 'manager', people: { name: 'Mona' } }, { person_id: 'p-1', role: 'contributor', people: { name: 'Nour' } }];
-const tableWithPasswords = (userId: string, owner: boolean, makePasswordLink: MakePasswordLink) => <LanguageProvider language="en">
+const tableWithPasswords = (userId: string, owner: boolean, makePasswordLink: MakePasswordLink) => <>
  <TeamTable company="co-1" members={people} ended={[]} agents={agents} allowed={new Set()} userId={userId} owner={owner}
   save={save} makePasswordLink={makePasswordLink}/>
-</LanguageProvider>;
+</>;
 
 test('an Administrator makes a password link for another Member and sees it once to copy', async () => {
  const make = vi.fn<MakePasswordLink>(async () => ({ link: 'https://app.example.test/password#code=abc' }));
@@ -153,10 +151,10 @@ test('a Manager gets no password link for an Administrator, and a refusal says w
 // #953: an email invitation left pending at the release is ended by the migration and shows as ended; no switch is drawn
 // for it and it cannot be claimed, so the Administrator makes the person an Invite link instead.
 test('an ended email invitation shows the name made from its email, its Role and "Email invite ended", with no switch', async () => {
- const screen=await render(<LanguageProvider language="en">
+ const screen=await render(<>
   <TeamTable company="co-1" members={[]} ended={[{id:'i-1',email:'nour.salah@example.test',role:'viewer'}]} agents={agents}
    allowed={new Set()} userId="p-0" owner={true} save={save}/>
- </LanguageProvider>);
+ </>);
  const row=screen.getByRole('row').filter({hasText:'Nour'});
  await expect.element(row.getByText('Viewer · nour.salah@example.test')).toBeVisible();
  await expect.element(row.getByText('Email invite ended', {exact:true})).toBeVisible();
@@ -165,9 +163,9 @@ test('an ended email invitation shows the name made from its email, its Role and
 
 // #1351: a Member's Role and their removal on their row, offered as guard_member allows (#774): an Administrator on every
 // row, Administrator among the Roles; a Manager on no Administrator's row, not on their own, and never Administrator.
-const tableWithChanges = (userId: string, owner: boolean, change: ChangeMember) => <LanguageProvider language="en"><ToastHost/>
+const tableWithChanges = (userId: string, owner: boolean, change: ChangeMember) => <><ToastHost/>
  <TeamTable company="co-1" members={people} ended={[]} agents={agents} allowed={new Set()} userId={userId} owner={owner} save={save} change={change}/>
-</LanguageProvider>;
+</>;
 const roleSelect = (name: string) => document.querySelector<HTMLSelectElement>(`select[aria-label="Member role · ${name}"]`);
 const optionsOf = (name: string) => Array.from(roleSelect(name)!.options).map(option => option.value);
 
@@ -215,23 +213,13 @@ test('a change the database refuses says why on the row: the last Administrator 
  await expect.element(screen.getByRole('row').filter({ hasText: 'Omar' }).getByRole('alert')).toHaveTextContent('The last Administrator cannot be removed or have their role changed.');
 });
 
-test('in Arabic the Role, Remove and the line that asks first are in the catalogue\'s words', async () => {
- const screen = await render(<LanguageProvider language="ar">
-  <TeamTable company="co-1" members={people} ended={[]} agents={agents} allowed={new Set()} userId="p-0" owner={true} save={save} change={async () => ''}/>
- </LanguageProvider>);
- await expect.element(screen.getByRole('combobox', { name: 'دور العضو · Nour' })).toBeVisible();
- await screen.getByRole('button', { name: 'إزالة · Nour' }).click();
- await expect.element(screen.getByText('تشيل Nour من التيم؟ هيبطل يشوف الشركة دي ووكلاءها على طول، وسجل النشاط هيفضل فيه اسمه.')).toBeVisible();
- await expect.element(screen.getByRole('button', { name: 'شيل Nour', exact: true })).toBeVisible();
-});
-
 // #3465: a Manager's own row draws which Agents they see as words, no switch, as an Administrator's row does: one tap no
 // longer hides an Agent from themselves.
 test('a Manager\'s own row shows its Agents as words, with no switch; another Member\'s row keeps its switch', async () => {
- const screen = await render(<LanguageProvider language="en">
+ const screen = await render(<>
   <TeamTable company="co-1" members={people} ended={[]} agents={[...agents, { id: 'a-3', connection_id: 'c-3', name: 'Writer', is_default: false }]}
    allowed={new Set(['p-2:a-2'])} userId="p-2" owner={false} save={save}/>
- </LanguageProvider>);
+ </>);
  const mona = screen.getByRole('row').filter({ hasText: 'Mona' });
  await expect.element(mona.getByText('Shown', { exact: true })).toBeVisible();
  await expect.element(mona.getByText('Hidden', { exact: true })).toBeVisible();
@@ -247,10 +235,10 @@ for (const [answer, line] of [
  ['memberRowChanged', 'Nour was changed meanwhile. The list now shows it as it is.'],
 ] as const) test(`a Save, a switch and a password link answered ${answer} each say so and draw the table again`, async () => {
  const make = vi.fn<MakePasswordLink>(async () => ({ error: answer }));
- const screen = await render(<LanguageProvider language="en"><ToastHost/>
+ const screen = await render(<><ToastHost/>
   <TeamTable company="co-1" members={people} ended={[]} agents={agents} allowed={new Set()} userId="p-0" owner={true}
    save={async () => answer} change={async () => answer} makePasswordLink={make}/>
- </LanguageProvider>);
+ </>);
  for (const press of [
   async () => { await screen.getByRole('combobox', { name: 'Member role · Nour' }).selectOptions('viewer'); await screen.getByRole('button', { name: 'Save · Nour' }).click(); },
   () => screen.getByRole('switch', { name: 'Nour · Meta Ads' }).click(),
@@ -308,10 +296,10 @@ const held = <T,>() => { let finish!: (answer: T) => void; const saving = new Pr
 test('an Agent switch pressed with Space keeps the focus while its save runs and after', async () => {
  const open = held<string>();
  const slow = vi.fn<SaveSwitch>(() => open.saving);
- const screen = await render(<LanguageProvider language="en"><ToastHost/>
+ const screen = await render(<><ToastHost/>
   <TeamTable company="co-1" members={[{ person_id: 'p-1', role: 'contributor', people: { name: 'Nour' } }]} ended={[]} agents={agents}
    allowed={new Set()} userId="p-0" owner={false} save={slow}/>
- </LanguageProvider>);
+ </>);
  const toggle = screen.getByRole('switch', { name: 'Nour · Meta Ads' });
  (toggle.element() as HTMLElement).focus();
  await userEvent.keyboard(' ');
@@ -329,9 +317,9 @@ test('a Role\'s Save pressed with Enter keeps the focus while it saves, then giv
  const open = held<Awaited<ReturnType<ChangeMember>>>();
  const change = vi.fn<ChangeMember>(() => open.saving);
  const members = (role: string) => [{ person_id: 'p-1', role, people: { name: 'Nour' } }];
- const draw = (role: string) => <LanguageProvider language="en"><ToastHost/>
+ const draw = (role: string) => <><ToastHost/>
   <TeamTable company="co-1" members={members(role)} ended={[]} agents={agents} allowed={new Set()} userId="p-0" owner save={save} change={change}/>
- </LanguageProvider>;
+ </>;
  const screen = await render(draw('contributor'));
  await screen.getByRole('combobox', { name: 'Member role · Nour' }).selectOptions('viewer');
  const saveButton = screen.getByRole('button', { name: 'Save · Nour' });

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { Fragment } from 'react';
 import { render } from 'vitest-browser-react';
 import UpdateReady, { seenKey as entriesSeenKey } from '@/app/update-ready';
 import { type InstallUpdateState } from '@/app/install-update';
 import { ToastHost } from '@/app/toast';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { whatsNew } from './whats-new';
 
 // An update's progress (#3098), moved into the updates window the sidebar item opens (#3409): drawn from the state the
@@ -15,8 +15,8 @@ const idle: InstallUpdateState = { button: true, state: 'idle', version: null, c
 const updating = (stage: NonNullable<InstallUpdateState['stage']>['name'], count?: [number, number, 'engines'|'checks']): InstallUpdateState =>
  ({ ...idle, state: 'updating', attempt: 5, changedAt: '2026-12-13T10:01:00Z', stage: { name: stage, done: count?.[0] ?? null, total: count?.[1] ?? null, unit: count?.[2] ?? null, at } });
 const offer = { version: 'v1.4.0', date: new Date(Date.now() - 86400000).toISOString(), entries: [] };
-const shown = (language: 'en'|'ar', key = 0) => <LanguageProvider language={language} key={key}>
- <div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><UpdateReady person={person} installOwner/></div><ToastHost/></LanguageProvider>;
+const shown = (key = 0) => <Fragment key={key}>
+ <div className="gw"><UpdateReady person={person} installOwner/></div><ToastHost/></Fragment>;
 // The answers /api/install-update gives, one after another, the last kept; `lost` is gtmworks down (502), `refused` a
 // network failure. /api/update offers a newer version when `offered` says so, with every entry of What's new seen.
 const answering = (answers: (InstallUpdateState|null|'lost'|'refused')[], { post, offered = false }: { post?: object, offered?: boolean } = {}) => {
@@ -45,7 +45,7 @@ const itemText = (screen: Screen) => () => (screen.container.querySelector('.sb-
 
 test('a confirmed request shows in the window, waiting for the server, with one request and no second', async () => {
  const fetch = answering([idle, { ...idle, state: 'requested', attempt: 5 }], { post: { state: 'requested', attempt: 5 }, offered: true });
- const screen = await render(shown('en'));
+ const screen = await render(shown());
  const window = await openWindow(screen, /^Update ready/);
  await window.getByRole('button', { name: 'Update now' }).click();
  await window.getByRole('group').getByRole('button', { name: 'Update now' }).click();
@@ -73,7 +73,7 @@ test('a read sent before Update now and answered late never replaces the request
   if (gets === 2) return Response.json(idle);
   return new Response('', { status: 502 });
  }));
- const screen = await render(shown('en'));
+ const screen = await render(shown());
  await expect.poll(() => gets).toBe(1);
  const window = await openWindow(screen, /^Update ready/);
  await window.getByRole('button', { name: 'Update now' }).click();
@@ -88,13 +88,13 @@ test('a read sent before Update now and answered late never replaces the request
 
 test('a first read that fails is tried again until the server answers', async () => {
  answering(['lost', updating('start', [1, 3, 'engines'])]);
- const screen = await render(shown('en'));
+ const screen = await render(shown());
  await expect.element(item(screen, /^Updating gtmworks/), { timeout: 20000 }).toBeVisible();
 }, 30000);
 
 test('the host\'s stage shows in the window with a bar measured from its count, or with no percentage when it has no total, and the steps done', async () => {
  answering([updating('start', [1, 3, 'engines'])]);
- const measured = await render(shown('en'));
+ const measured = await render(shown());
  const window = await openWindow(measured, /^Updating gtmworks/);
  await expect.element(window.getByRole('heading', { name: 'Updating gtmworks' })).toBeVisible();
  const bar = window.getByRole('progressbar');
@@ -107,7 +107,7 @@ test('the host\'s stage shows in the window with a bar measured from its count, 
  expect(steps).toEqual(['Downloading the new version (done)', 'Backing up (done)', 'Installing (done)', 'Starting services (in progress)', 'Checking it is ready (not yet)']);
  await measured.unmount();
  answering([updating('backup')]);
- const unknown = await render(shown('en', 1));
+ const unknown = await render(shown(1));
  const again = await openWindow(unknown, /^Updating gtmworks/);
  await expect.element(again.getByText('The server gives no total for this step, so no percentage is shown.')).toBeVisible();
  const band = again.getByRole('progressbar');
@@ -121,7 +121,7 @@ test('a lost read shows reconnecting and keeps the last stage, an earlier attemp
  // The first read is the earlier attempt's failure, read late; then gtmworks restarts (down, then a refused connection),
  // then the update has ended.
  answering([updating('start', [2, 3, 'engines']), { ...idle, attempt: 4, state: 'failed', recovery: 'kept', changedAt: '2026-12-13T09:00:00Z' }, 'lost', 'refused', updated]);
- const screen = await render(shown('en'));
+ const screen = await render(shown());
  const window = await openWindow(screen, /^Updating gtmworks/);
  await expect.element(window.getByText(/Reconnecting… gtmworks may be restarting/), { timeout: 12000 }).toBeVisible();
  await expect.element(window.getByRole('progressbar')).toHaveAttribute('aria-valuetext', '2 of 3 Engines started');
@@ -137,7 +137,7 @@ test('a lost read shows reconnecting and keeps the last stage, an earlier attemp
  await expect.element(screen.getByRole('button', { name: /^gtmworks is updated|^Updating|^The update failed/ })).not.toBeInTheDocument();
  await screen.unmount();
  answering([updated]);
- const reloaded = await render(shown('en', 1));
+ const reloaded = await render(shown(1));
  await new Promise(resolve => setTimeout(resolve, 200));
  expect(reloaded.container.querySelector('.sb-update')).toBeNull();
 }, 45000);
@@ -161,7 +161,7 @@ test('a failure keeps its dot until the window was opened, and says where it sto
  for (const [index, [state, lines]] of cases.entries()) {
   localStorage.removeItem('gtmworks-update-seen');
   answering([state]);
-  const screen = await render(shown('en', index));
+  const screen = await render(shown(index));
   const window = await openWindow(screen, /^The update failed \(new\)$/);
   await expect.element(window).toHaveAccessibleName('Updates');
   await expect.element(window.getByRole('heading', { name: 'The update failed' })).toBeVisible();
@@ -181,26 +181,19 @@ test('a failure keeps its dot until the window was opened, and says where it sto
   }
   await screen.unmount();
  }
- localStorage.removeItem('gtmworks-update-seen');
- answering([cases[1][0]]);
- const arabic = await render(shown('ar', 9));
- const window = await openWindow(arabic, /^التحديث منجحش/);
- await expect.element(window.getByRole('heading', { name: 'التحديث منجحش' })).toBeVisible();
- await expect.poll(textOf(window.getByRole('alert'))).toContain('رجّعنا gtmworks v1.3.1 وهو شغّال.');
- await expect.poll(textOf(window.getByRole('alert'))).toContain('وقف عند: بنشغّل الخدمات.');
 }, 30000);
 
-test('an older host\'s update reads without steps or a measure, in Arabic too, and nobody else sees anything', async () => {
+test('an older host\'s update reads without steps or a measure, and nobody else sees anything', async () => {
  answering([{ button: true, state: 'updating', version: null, changedAt: at }]);
- const older = await render(shown('ar'));
- const window = await openWindow(older, /^بنحدّث gtmworks/);
- await expect.element(window.getByRole('heading', { name: 'بنحدّث gtmworks' })).toBeVisible();
- await expect.element(window.getByText('السيرفر ده مش بيقول خطوات التحديث. الشباك ده هيفضل متابعه لحد ما يخلص.')).toBeVisible();
+ const older = await render(shown());
+ const window = await openWindow(older, /^Updating gtmworks/);
+ await expect.element(window.getByRole('heading', { name: 'Updating gtmworks' })).toBeVisible();
+ await expect.element(window.getByText('This server does not report the update\'s steps. This window follows it until it ends.')).toBeVisible();
  expect(window.element().querySelector('.update-steps')).toBeNull();
  expect(window.getByRole('progressbar').element().getAttribute('aria-valuenow')).toBeNull();
  await older.unmount();
  const fetch = answering([null]);
- const nobody = await render(<LanguageProvider language="en"><div className="gw"><UpdateReady person={person} installOwner={false}/></div></LanguageProvider>);
+ const nobody = await render(<><div className="gw"><UpdateReady person={person} installOwner={false}/></div></>);
  await new Promise(resolve => setTimeout(resolve, 200));
  expect(nobody.container.querySelector('.sb-update')).toBeNull();
  expect(fetch).not.toHaveBeenCalled();

@@ -7,7 +7,6 @@
 .gw .sk-add .gw-icon { width: 16px; height: 16px; }
 .gw .sk-back { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; color: var(--gw-text-2); font-size: var(--gw-fs-sm); text-decoration: none; }
 .gw .sk-back .gw-icon { width: 16px; height: 16px; }
-[dir="rtl"] .gw .sk-back .gw-icon { transform: scaleX(-1); }
 .gw .sk-page { display: flex; flex-direction: column; gap: 16px; max-width: 752px; margin-inline: auto; }
 .gw .sk-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-block: 2px; margin-inline: -2px; padding-inline: 2px; }
 .gw .sk-chips::-webkit-scrollbar { display: none; }

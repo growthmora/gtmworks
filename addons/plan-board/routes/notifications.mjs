@@ -1,4 +1,3 @@
-import { gateHeaders } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { bodyOf } from './requests.mjs';
 
@@ -17,7 +16,7 @@ export const notificationsRoutes=[
  ['GET',/^\/api\/notifications$/,async(store,by,_,request)=>[200,await store.notifications(by,pageAsked(request))]],
  ['PUT',/^\/api\/notifications\/(\d{1,18})$/,async(store,by,[id],request)=>[200,await store.markNote(by,id,await bodyOf(request))],true],
  ['POST',/^\/api\/notifications\/read$/,async(store,by,_,request)=>[200,await store.markAllNotes(by,await bodyOf(request))],true],
- // A browser allowed, in the person's language as the gate passed it, or no longer.
- ['PUT',/^\/api\/push$/,async(store,by,_,request)=>[200,await store.subscribe({...by,language:String(request.headers[gateHeaders.language])},await bodyOf(request))],true],
+ // A browser allowed, or no longer.
+ ['PUT',/^\/api\/push$/,async(store,by,_,request)=>[200,await store.subscribe(by,await bodyOf(request))],true],
  ['DELETE',/^\/api\/push$/,async(store,by,_,request)=>[200,await store.unsubscribe(by,await bodyOf(request))],true],
 ];

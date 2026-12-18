@@ -7,7 +7,6 @@ import { OverlayFrame } from '@/app/settings-overlay-frame';
 import { ShellIcon } from '@/components/shell-icon';
 import { untilDrawn } from './fake-clock';
 import { twoFrames } from './two-frames';
-import { LanguageProvider } from '@/lib/i18n-client';
 import '@/app/settings.css';
 
 // The page the host is on; a test that opens another page sets it and draws the host again.
@@ -22,7 +21,7 @@ function Window({ title }: { title: string }) {
  useEffect(() => { box.current?.showModal(); }, []);
  return <dialog ref={box} aria-label={title}><button type="button" onClick={() => box.current?.close()}>Close</button></dialog>;
 }
-const show = (page: ReactNode = null, language: 'en' | 'ar' = 'en') => render(<LanguageProvider language={language}>{page}<ToastHost/></LanguageProvider>);
+const show = (page: ReactNode = null) => render(<>{page}<ToastHost/></>);
 const toasts = () => document.querySelectorAll('.toast');
 const leaving = () => document.querySelectorAll('.toast.is-leaving');
 // What a person sees at the toast's centre is the toast, not something drawn over it.
@@ -51,11 +50,11 @@ test('the area is announced politely; one toast shows at the top centre with a c
  expect(document.querySelector('.toast svg')!.innerHTML).toBe(drawn(1));
 });
 
-test('an Arabic line keeps a Latin name in its own direction', async () => {
- const screen = await show(null, 'ar');
- toast('اتبعت الطلب لـ Sara، وهتلاقي الرد هنا');
- await expect.element(screen.getByRole('status')).toHaveTextContent('اتبعت الطلب لـ Sara، وهتلاقي الرد هنا');
- expect([...document.querySelectorAll('.toast bdi')].map(run => [run.getAttribute('dir'), run.textContent])).toEqual([['ltr', 'Sara']]);
+test('a line keeps an Arabic name in its own direction', async () => {
+ const screen = await show(null);
+ toast('Sent the request to سارة, and the reply will be here');
+ await expect.element(screen.getByRole('status')).toHaveTextContent('Sent the request to سارة, and the reply will be here');
+ expect([...document.querySelectorAll('.toast bdi')].map(run => [run.getAttribute('dir'), run.textContent])).toEqual([['rtl', 'سارة']]);
 });
 
 test('a toast leaves after 2.8 seconds with the 140 ms leaving step, and a new toast restarts the clock', async () => {
@@ -101,7 +100,7 @@ test('a toast’s 2.8 seconds start once it is drawn, so a page that draws nothi
 test('a toast raised as its page opens another starts its 2.8 seconds once that page is shown', async () => {
  fakeClock();
  history.replaceState(null, '', '/c/rs-learning/work/kanban'); at.path = '/c/rs-learning/work/kanban';
- const page = (language: 'en' | 'ar' = 'en') => <LanguageProvider language={language}><ToastHost/></LanguageProvider>;
+ const page = () => <><ToastHost/></>;
  const screen = await render(page());
  toast('It needs your OK first. Decide here and the card moves on its own', { icon: 'hand', opensPage: true });
  await onPage();
@@ -209,9 +208,9 @@ test('a toast already showing when a Card window opens moves above it', async ()
  const screen = await show();
  toast('Moved to “Planned”');
  await expect.element(screen.getByText('Moved to “Planned”')).toBeVisible();
- await screen.rerender(<LanguageProvider language="en"><div className="gw">
+ await screen.rerender(<><div className="gw">
   <Window title="Launch post"/>
- </div><ToastHost/></LanguageProvider>);
+ </div><ToastHost/></>);
  await expect.element(screen.getByRole('dialog', { name: 'Launch post' })).toBeVisible();
  await expect.poll(onTop).toBe(true);
 });
@@ -224,7 +223,7 @@ test('a toast showing in a Card window stays on the page when the window is take
  await expect.element(screen.getByRole('dialog', { name: 'Launch post' })).toBeVisible();
  toast('Saved to the card');
  await expect.element(screen.getByText('Saved to the card')).toBeVisible();
- await screen.rerender(<LanguageProvider language="en">{null}<ToastHost/></LanguageProvider>);
+ await screen.rerender(<>{null}<ToastHost/></>);
  expect(document.querySelector('dialog')).toBeNull();
  await expect.element(screen.getByText('Saved to the card')).toBeVisible();
  expect(onTop()).toBe(true);

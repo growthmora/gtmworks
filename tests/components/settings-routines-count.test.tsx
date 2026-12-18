@@ -1,7 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { RoutinesSection } from '@/app/settings-routines';
 import type { AgentRoutines } from '@/lib/agent-routines.mjs';
 import type { Routine } from '@/lib/engine.mjs';
@@ -20,13 +19,11 @@ const two = [agent('a1', 'Lead', [routine('1', true), routine('2', false)]), age
 
 // Settings › Routines counts the routines that are on, all of them, and the Agents that have one, each count in its
 // own number's form (#1415).
-for (const [language, agents, said] of [
- ['en', one, '0 on out of 3 · across one agent.'],
- ['en', two, '2 on out of 3 · across two agents.'],
- ['ar', one, '0 شغالة من 3 · عند وكيل واحد.'],
- ['ar', two, '2 شغالة من 3 · عند وكيلين.'],
-] as const) test(`Routines reads “${said}” with ${agents.length} agent(s) in ${language}`, async () => {
- const screen = await render(<LanguageProvider language={language}><RoutinesSection company="co" state="found" agents={[...agents]} canManage={false} now={new Date().toISOString()}/></LanguageProvider>);
+for (const [agents, said] of [
+ [one, '0 on out of 3 · across one agent.'],
+ [two, '2 on out of 3 · across two agents.'],
+] as const) test(`Routines reads “${said}” with ${agents.length} agent(s)`, async () => {
+ const screen = await render(<><RoutinesSection company="co" state="found" agents={[...agents]} canManage={false} now={new Date().toISOString()}/></>);
  await expect.element(screen.getByText(said, { exact: true })).toBeVisible();
 });
 
@@ -34,11 +31,11 @@ for (const [language, agents, said] of [
 // is that Routine and never a same-named one.
 test('the Routine an Activity log line names is found by its id, also after a rename', async () => {
  const renamed = {...routine('2', true), name: 'Renamed weekly'};
- await render(<LanguageProvider language="en"><RoutinesSection company="co" state="found" agents={[agent('a1', 'Lead', [routine('1', true), renamed])]} canManage={false} now={new Date().toISOString()} agent="a1" routine="2"/></LanguageProvider>);
+ await render(<><RoutinesSection company="co" state="found" agents={[agent('a1', 'Lead', [routine('1', true), renamed])]} canManage={false} now={new Date().toISOString()} agent="a1" routine="2"/></>);
  await expect.poll(() => document.querySelector('[data-rt="2"]')?.closest('.rt-row')?.className).toContain('is-flash');
 });
 test('a Routine name where the id goes, as an old link carried, reveals no namesake', async () => {
- await render(<LanguageProvider language="en"><RoutinesSection company="co" state="found" agents={[agent('a1', 'Lead', [routine('1', true), routine('2', true)])]} canManage={false} now={new Date().toISOString()} agent="a1" routine="Task 2"/></LanguageProvider>);
+ await render(<><RoutinesSection company="co" state="found" agents={[agent('a1', 'Lead', [routine('1', true), routine('2', true)])]} canManage={false} now={new Date().toISOString()} agent="a1" routine="Task 2"/></>);
  await new Promise(resolve => setTimeout(resolve, 50));
  expect(document.querySelector('.rt-row.is-flash')).toBeNull();
 });

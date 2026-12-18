@@ -3,8 +3,6 @@ import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { InviteLinkSection, type MakeLink } from '@/app/invite-link-section';
 import { ToastHost } from '@/app/toast';
-import { LanguageProvider } from '@/lib/i18n-client';
-import type { Language } from '@/lib/i18n.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
@@ -15,9 +13,9 @@ const make = vi.fn<MakeLink>();
 afterEach(() => { make.mockReset(); vi.unstubAllGlobals(); });
 const link = `http://127.0.0.1:3000/join#code=${'c'.repeat(64)}`;
 const agents = [{ id: 'a-2', name: 'Meta Ads' }, { id: 'a-3', name: 'SEO' }];
-const show = (language: Language = 'en') => render(<LanguageProvider language={language}>
+const show = () => render(<>
  <div className="gw"><div className="sov"><InviteLinkSection company="co-1" agents={agents} make={make}/></div></div><ToastHost/>
-</LanguageProvider>);
+</>);
 
 test('the form takes a name, a Role without Administrator and the Agents, and shows the made link once with a copy button', async () => {
  const copied: string[] = [];
@@ -54,15 +52,15 @@ test('the form takes a name, a Role without Administrator and the Agents, and sh
  await expect.poll(() => document.activeElement?.id).toBe('lnk-toggle');
 });
 
-test('a refused make shows why and keeps the form; the Arabic form reads as the reference words it', async () => {
+test('a refused make shows why and keeps the form', async () => {
  make.mockResolvedValue({ error: 'inviteLinkFailed' });
- const screen = await show('ar');
- await screen.getByRole('button', { name: 'اعمل لينك دعوة' }).click();
+ const screen = await show();
+ await screen.getByRole('button', { name: 'Make an invite link' }).click();
  await userEvent.type(document.getElementById('lnk-label')!, 'نور');
- await screen.getByRole('button', { name: 'اعمل اللينك' }).click();
- await expect.element(screen.getByText('معرفناش نعمل اللينك. جرّب تاني.')).toBeVisible();
+ await screen.getByRole('button', { name: 'Make the link' }).click();
+ await expect.element(screen.getByText('Couldn’t make the link. Try again.')).toBeVisible();
  expect(document.getElementById('lnk-link')).toBeNull();
- await expect.element(screen.getByText('الوكلاء اللي هيشوفهم')).toBeVisible();
+ await expect.element(screen.getByText('Agents they’ll see')).toBeVisible();
 });
 
 // #313, #953: the form that replaced the email invitation keeps the promise its test held (#257 removed the compared
@@ -72,14 +70,14 @@ const tapArea = (node: Element) => {
  const grow = ring.content === 'none' ? 0 : -(parseFloat(ring.top) || 0) - (parseFloat(ring.bottom) || 0);
  return { reach: own.height + Math.max(0, grow), seen: node.clientHeight };
 };
-for (const language of ['en', 'ar'] as const) test(`on a phone in ${language} the Invite link form's controls reach 44px, and its small controls keep their 22px size`, async () => {
+test(`on a phone the Invite link form's controls reach 44px, and its small controls keep their 22px size`, async () => {
  await page.viewport(390, 900);
- const screen = await show(language);
+ const screen = await show();
  make.mockResolvedValue({ link });
  const closed = tapArea(document.getElementById('lnk-toggle')!);
  expect(closed.reach, '"Make an invite link" reaches 44px').toBeGreaterThanOrEqual(44);
  expect(closed.seen, '"Make an invite link" keeps at least 22px').toBeGreaterThanOrEqual(22);
- await screen.getByRole('button', { name: language === 'ar' ? 'اعمل لينك دعوة' : 'Make an invite link' }).click();
+ await screen.getByRole('button', { name: 'Make an invite link' }).click();
  const fields = [...document.querySelectorAll('.inv-sec .inv :is(input#lnk-label, select, button[type=submit])')];
  expect(fields).toHaveLength(3);
  for (const field of fields) {
@@ -91,8 +89,8 @@ for (const language of ['en', 'ar'] as const) test(`on a phone in ${language} th
  expect(cancel.reach, 'Cancel reaches 44px').toBeGreaterThanOrEqual(44);
  expect(cancel.seen, 'Cancel keeps at least 22px').toBeGreaterThanOrEqual(22);
  await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
- await screen.getByRole('button', { name: language === 'ar' ? 'اعمل اللينك' : 'Make the link' }).click();
- await expect.element(screen.getByLabelText(language === 'ar' ? 'لينك دعوة لـ Nour Salah' : 'Invite link for Nour Salah')).toHaveValue(link);
+ await screen.getByRole('button', { name: 'Make the link' }).click();
+ await expect.element(screen.getByLabelText('Invite link for Nour Salah')).toHaveValue(link);
  for (const control of [document.getElementById('lnk-link')!, document.getElementById('lnk-copy')!, document.querySelector('.inv-sec .dp-label .link-btn')!]) {
   const area = tapArea(control);
   expect(area.reach, `${control.id || control.textContent} reaches 44px`).toBeGreaterThanOrEqual(44);
@@ -105,7 +103,7 @@ for (const language of ['en', 'ar'] as const) test(`on a phone in ${language} th
 // still shows it, until Done. Another Company's section, or a section drawn later (the page left and opened again), shows none.
 test('a made link stays shown when its section is drawn anew in the same place, and another Company\'s section or one drawn later shows none', async () => {
  make.mockResolvedValue({ link });
- const drawn = (key: string, company = 'co-1') => <LanguageProvider language="en"><div className="gw"><div className="sov" key={key}><InviteLinkSection company={company} agents={agents} make={make}/></div></div><ToastHost/></LanguageProvider>;
+ const drawn = (key: string, company = 'co-1') => <><div className="gw"><div className="sov" key={key}><InviteLinkSection company={company} agents={agents} make={make}/></div></div><ToastHost/></>;
  const screen = await render(drawn('before'));
  await screen.getByRole('button', { name: 'Make an invite link' }).click();
  await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
@@ -142,7 +140,7 @@ test('a made link stays shown when its section is drawn anew in the same place, 
 
 // #3171: the focus on Copy is kept when the section is drawn anew.
 test('a section drawn anew keeps the focus on Copy', async () => {
- const drawn = (key: string) => <LanguageProvider language="en"><div className="gw"><div className="sov" key={key}><InviteLinkSection company="co-1" agents={agents} make={make}/></div></div><ToastHost/></LanguageProvider>;
+ const drawn = (key: string) => <><div className="gw"><div className="sov" key={key}><InviteLinkSection company="co-1" agents={agents} make={make}/></div></div><ToastHost/></>;
  make.mockResolvedValue({ link });
  const screen = await render(drawn('one'));
  await screen.getByRole('button', { name: 'Make an invite link' }).click();
@@ -160,8 +158,8 @@ test('a section drawn anew keeps the focus on Copy', async () => {
 // dialog open) takes none of it.
 test('a second section drawn beside one still showing a made link shows none', async () => {
  make.mockResolvedValue({ link });
- const both = (second: boolean) => <LanguageProvider language="en"><div className="gw"><div className="sov"><InviteLinkSection company="co-1" agents={agents} make={make}/></div>
-  {second && <div className="sov" id="second"><InviteLinkSection company="co-1" agents={agents} make={make}/></div>}</div><ToastHost/></LanguageProvider>;
+ const both = (second: boolean) => <><div className="gw"><div className="sov"><InviteLinkSection company="co-1" agents={agents} make={make}/></div>
+  {second && <div className="sov" id="second"><InviteLinkSection company="co-1" agents={agents} make={make}/></div>}</div><ToastHost/></>;
  const screen = await render(both(false));
  await screen.getByRole('button', { name: 'Make an invite link' }).click();
  await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');

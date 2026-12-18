@@ -99,10 +99,10 @@ test('a Member whose Role writes but who may not write a Conversation is not off
  assert.deepEqual(named(offered('contributor', false), 'actions'), ['newCard']);
 });
 
-// #1552: the one search box finds a setting by what it does too, in the interface's language, and by its group's name,
+// #1552: the one search box finds a setting by what it does too, and by its group's name,
 // as Settings' own search does.
 test('a setting answers to what it does, beside its name', () => {
- const entries = boxEntries({ slug: 'acme', role: 'owner', writer: true, agents, t: key => messages.en[key] });
+ const entries = boxEntries({ slug: 'acme', role: 'owner', writer: true, agents, t: key => messages[key] });
  for (const word of ['hide', 'show', 'who can see', 'visible', 'access', 'permission', 'private', 'invite members'])
   assert.ok(findInBox(entries, word).items.some(item => item.id === 'setting:members'), word);
  assert.ok(findInBox(entries, 'company').items.some(item => item.id === 'setting:members'));
@@ -133,19 +133,10 @@ test('an Agent\'s Tools and skills is found by "skill", "skills", "tool", "tools
  assert.ok(!findInBox(entries, 'kill').items.some(item => item.id === 'setting:agent-tools:lead'));
 });
 
-test('an Agent\'s Tools and skills is named and placed in both catalogues', () => {
- for (const [language, name, line] of [['en', 'Tools and skills of Lead', 'Settings · Agents'], ['ar', 'الأدوات والمهارات بتاعة Lead', 'الإعدادات · الوكلاء']]) {
-  const tools = boxEntries({ slug: 'acme', role: 'owner', writer: true, agents, t: i18n(language).t }).find(entry => entry.id === 'setting:agent-tools:lead');
-  assert.equal(tools.name, name, language);
-  assert.equal(tools.line, line, language);
- }
-});
-
-test('the Arabic words find an Agent\'s Tools and skills, with hamza and marks folded', () => {
- const entries = boxEntries({ slug: 'acme', role: 'owner', writer: true, agents, t: i18n('ar').t });
- for (const word of ['مهارة', 'مهارات', 'المهارات', 'أدوات', 'الأدوات', 'الأدوات والمهارات'])
-  assert.ok(findInBox(entries, word).items.some(item => item.id === 'setting:agent-tools:lead'), word);
- assert.ok(!findInBox(entries, 'هارات').items.some(item => item.id === 'setting:agent-tools:lead'));
+test('an Agent\'s Tools and skills is named and placed in the catalogue', () => {
+ const tools = boxEntries({ slug: 'acme', role: 'owner', writer: true, agents, t: i18n().t }).find(entry => entry.id === 'setting:agent-tools:lead');
+ assert.equal(tools.name, 'Tools and skills of Lead');
+ assert.equal(tools.line, 'Settings · Agents');
 });
 
 test('with five Agents the Settings group keeps four, the main Agent first', () => {
@@ -182,7 +173,7 @@ test('Recent holds the three opened last, the latest first, and drops what the R
 
 // #3075 (Omar's yes, decision 0192): the Apps of Connect apps, which every Member reads, and the ready-made roles, which
 // only the Owner adds, are found by name; "meta" leads to the Meta Ads App and the Meta ads manager role.
-const roles = [{ id: 'meta', name: 'Meta ads manager', words: 'Meta ads manager مدير إعلانات Meta' }, { id: 'writer', name: 'SEO content writer', words: 'SEO content writer' }];
+const roles = [{ id: 'meta', name: 'Meta ads manager', words: 'Meta ads manager Reach' }, { id: 'writer', name: 'SEO content writer', words: 'SEO content writer' }];
 test('"meta" finds the Meta Ads App and, for the Owner, the Meta ads manager role, each opening where it is added', () => {
  const entries = boxEntries({ slug: 'acme', role: 'owner', writer: true, agents: [], roles, t: key => key });
  const found = findInBox(entries, 'meta');
@@ -190,7 +181,7 @@ test('"meta" finds the Meta Ads App and, for the Owner, the Meta ads manager rol
  assert.ok(found.items.some(item => item.name === 'Meta Ads' && item.app === 'meta-ads' && item.line === 'searchAppLine'));
  assert.deepEqual(found.items.filter(item => item.group === 'roles').map(item => [item.name, item.href]), [['Meta ads manager', '/c/acme/chat?new=ready&role=meta']]);
  assert.deepEqual(findInBox(entries, 'ads').groups.map(({ group }) => group), ['apps', 'roles'], '"ads" leads to both');
- assert.deepEqual(findInBox(entries, 'مدير').items.map(item => item.id), ['role:meta'], 'a role answers to its name in the other language');
+ assert.deepEqual(findInBox(entries, 'reach').items.map(item => item.id), ['role:meta'], 'a role answers to its title too');
 });
 // #3028 review: an App an Owner added to Connect apps is one of its Apps too, found by its name and opening Connect apps
 // on it; one of the same key as a catalogue App is that App once.

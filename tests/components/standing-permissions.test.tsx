@@ -3,7 +3,6 @@ import { render } from 'vitest-browser-react';
 import type { ComponentProps } from 'react';
 import { StandingPermissions } from '@/app/standing-permissions';
 import { ToastHost } from '@/app/toast';
-import { LanguageProvider } from '@/lib/i18n-client';
 import type { StandingPermission } from '@/lib/standing-permissions.mjs';
 import '@/app/shell.css';
 
@@ -19,10 +18,10 @@ const permissions: StandingPermission[] = [
  { entry: 'mcp:meta-ads/create_campaign', app: { key: 'meta-ads', name: 'Meta Ads' }, tool: 'create_campaign', allowedBy: 'Omar', allowedAt: '2026-06-10T10:05:00Z' },
  { entry: 'recursive delete', app: null, tool: null, allowedBy: null, allowedAt: null },
 ];
-const view = (props: { canRevoke?: boolean, permissions?: StandingPermission[], returnTo?: string } = {}, language: 'en' | 'ar' = 'en') => render(<LanguageProvider language={language}>
- <div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><button type="button" id="dp-settings">Settings</button>
+const view = (props: { canRevoke?: boolean, permissions?: StandingPermission[], returnTo?: string } = {}) => render(<>
+ <div className="gw"><button type="button" id="dp-settings">Settings</button>
   <div className="dp-sections"><StandingPermissions company="co-1" agent="ag-1" permissions={props.permissions ?? permissions} canRevoke={props.canRevoke ?? false} returnTo={props.returnTo}/></div>
- </div><ToastHost/></LanguageProvider>);
+ </div><ToastHost/></>);
 
 test('each entry is one row: the app and the tool, then who allowed it and when; an entry with no record has one line; no Revoke for a reader', async () => {
  const screen = await view();
@@ -43,18 +42,11 @@ test('an empty list draws no section', async () => {
  expect(screen.container.textContent).not.toContain('Standing permissions');
 });
 
-test('in Arabic the section reads as the reference words it', async () => {
- const screen = await view({ canRevoke: true }, 'ar');
- const section = screen.getByRole('region', { name: 'صلاحيات دايمة' });
- await expect.element(section.getByRole('button', { name: 'إلغاء: Meta Ads · create_campaign' })).toBeVisible();
- expect(section.element().querySelector('.panel-row__d')?.textContent).toMatch(/^سمح بيها Omar · /);
-});
-
 test('Revoke sends the entry once, drops the row, says the Agent will ask again and gives the focus to the next Revoke, then to the settings tab', async () => {
  const send = vi.fn(async (url: string, init: RequestInit) => { void url; void init; return new Response(JSON.stringify({ revoked: true }), { status: 200 }); });
  vi.stubGlobal('fetch', send);
- const screen = await render(<LanguageProvider language="en"><a href="#s" id="sov-tab-settings">Settings</a>
-  <StandingPermissions company="co-1" agent="ag-1" permissions={permissions} canRevoke/><ToastHost/></LanguageProvider>);
+ const screen = await render(<><a href="#s" id="sov-tab-settings">Settings</a>
+  <StandingPermissions company="co-1" agent="ag-1" permissions={permissions} canRevoke/><ToastHost/></>);
  await screen.getByRole('button', { name: 'Revoke: Meta Ads · create_campaign' }).click();
  await expect.element(screen.getByText('Permission revoked. The agent will ask you again')).toBeVisible();
  expect(send).toHaveBeenCalledTimes(1);
@@ -86,7 +78,7 @@ test('a revoke the server refuses keeps the row and says it could not be done', 
 
 test('an entry revoked and then allowed again comes back once the server draws the list again', async () => {
  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ revoked: true }), { status: 200 })));
- const draw = (list: StandingPermission[]) => <LanguageProvider language="en"><StandingPermissions company="co-1" agent="ag-1" permissions={list} canRevoke/><ToastHost/></LanguageProvider>;
+ const draw = (list: StandingPermission[]) => <><StandingPermissions company="co-1" agent="ag-1" permissions={list} canRevoke/><ToastHost/></>;
  const screen = await render(draw(permissions));
  await screen.getByRole('button', { name: 'Revoke: recursive delete' }).click();
  await expect.poll(() => screen.container.querySelectorAll('.sp-row').length).toBe(1);

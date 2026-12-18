@@ -109,22 +109,17 @@ test('an Administrator adds a line: the Engine holds the business-lines Skill wi
  await expect(page.locator('.lgp-body .lg-row').filter({hasText:'added the business line'})).toHaveCount(2);
 });
 
-test('in Arabic an Administrator adds a line with an Arabic name, and every answer is in Egyptian Arabic',async({page})=>{
- await query(`update public.people set language='ar' where id=${omar}`);
+test('an Administrator adds a line with an Arabic name: its tasks carry line, and Arabic text is counted and compared as written',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=lines');
- const overlay=section(page,'الإعدادات');
- await expect(overlay.getByRole('heading',{name:'خطوط العمل',exact:true})).toBeVisible();
- await expect(overlay.locator('#bl-rs-learning')).toContainText('مهامه بتشيل rs-learning');
- await expect(overlay.getByLabel('الاسم',{exact:true})).toBeVisible();
- await expect(overlay.getByLabel('وصف قصير')).toBeVisible();
- await add(page,'الكورسات الأوفلاين واللايف','ورش في القاهرة ودورات لايف.','«الكورسات الأوفلاين واللايف» اتضاف. كل الوكلاء هيقروه من الشغلانة الجاية.');
- await expect(overlay.locator('#bl-line')).toContainText('مهامه بتشيل line');
- await add(page,'دورات','','اكتب اسم للخط ووصف قصير.');
- await add(page,'دورات',`وصف ${'و'.repeat(160)}`,'خلّي الاسم في حدود 40 حرف والوصف في حدود 160.');
- await add(page,'دورات','sk-proj-abcdefghijklmnopqrstuvwxyz0123456789','ده شكله باسورد أو مفتاح أو توكن. كل الوكلاء بيقروا خطوط العمل، فمتحطش فيها أسرار.');
- await add(page,'الكورسات  الأوفلاين واللايف','تاني.','فيه خط عمل بالاسم ده بالفعل.');
+ const overlay=section(page);
+ await expect(overlay.locator('#bl-rs-learning')).toContainText('Its tasks carry rs-learning');
+ await add(page,'الكورسات الأوفلاين واللايف','ورش في القاهرة ودورات لايف.','“الكورسات الأوفلاين واللايف” is added. Every agent reads it from its next job.');
+ await expect(overlay.locator('#bl-line')).toContainText('Its tasks carry line');
+ await add(page,'دورات','','Give the line a name and a short description.');
+ await add(page,'دورات',`وصف ${'و'.repeat(160)}`,'Keep the name within 40 characters and the description within 160.');
+ await add(page,'دورات','sk-proj-abcdefghijklmnopqrstuvwxyz0123456789','This looks like a password, key or token. Every agent reads the lines, so keep secrets out of them.');
+ await add(page,'الكورسات  الأوفلاين واللايف','تاني.','A line with this name already exists.');
  expect(linesOf(skill('business-lines')!).map(made=>made.name)).toEqual(['RS Learning','RS-Learning!','الكورسات الأوفلاين واللايف']);
- await query(`update public.people set language='en' where id=${omar}`);
 });
 
 
@@ -227,13 +222,6 @@ test('an Administrator edits a line: business-lines is rewritten, the slug stays
  await expect(logged).toHaveCount(1);
  await expect(logged).toContainText('RS Learning');
  await expect(logged).toContainText('RS Platform');
- // In Arabic the rename reads in «سجل النشاط».
- await query(`update public.people set language='ar' where id=${omar}`);
- try {
-  await page.goto('/c/rs-learning/log');
-  await expect(page.getByRole('heading',{name:'سجل النشاط'}).first()).toBeVisible();
-  await expect(page.locator('.lgp-body .lg-row').filter({hasText:'عدّل خط العمل «RS Platform»'})).toHaveCount(1);
- } finally { await query(`update public.people set language='en' where id=${omar}`); }
 });
 
 // The row's Remove opens its panel, and the count read for it answers, once the page has hydrated: it is clicked again
@@ -305,11 +293,6 @@ test('an Administrator removes a line: told how many Cards carry it, refused whi
  const logRow=page.locator('.lgp-body .lg-row').filter({hasText:'removed the business line “RS-Learning!”'});
  await expect(logRow).toHaveCount(1);
  await expect(logRow).toContainText('rs-learning-2');
- await query(`update public.people set language='ar' where id=${omar}`);
- try {
-  await page.goto('/c/rs-learning/log');
-  await expect(page.locator('.lgp-body .lg-row').filter({hasText:'شال خط العمل «RS-Learning!»'})).toHaveCount(1);
- } finally { await query(`update public.people set language='en' where id=${omar}`); }
 });
 
 // #3482: a line removed and made again at the same slug in another tab is a new line. The edit and the removal opened on
@@ -360,21 +343,20 @@ test('an edit and a removal opened on a line made again at its slug in another t
  }
 });
 
-test('in Arabic the removal tells the count and the refusal in Egyptian Arabic',async({page})=>{
+test('a line with an Arabic name an open task carries cannot be removed, and the server refuses it sent as the confirmation would be',async({page})=>{
  const open=fake.settings.kanban.create({title:'ورشة مايو',tenant:'line',assignee:profile});
- await query(`update public.people set language='ar' where id=${omar}`);
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/settings?section=lines');
-  const row=section(page,'الإعدادات').locator('#bl-line');
-  await expect(row.locator('#bl-line-remove')).toHaveText('شيل');
-  await openRemoval(page,'line','فيه مهمة واحدة مفتوحة تحت الخط ده، فمينفعش يتشال. انقلها لخط تاني أو أرشفها الأول.');
+  const row=section(page).locator('#bl-line');
+  await expect(row.locator('#bl-line-remove')).toHaveText('Remove');
+  await openRemoval(page,'line','One open task carries this line, so it can’t be removed. Move it under another line or archive it first.');
   await expect(row.locator('#bl-line-remove-go')).toHaveCount(0);
   // Sent as the confirmation would be, naming the line's instance (#3482).
   const instance=linesOf(skill('business-lines')!).find(line=>line.slug==='line')?.instance;
   const refused=await page.request.post(removeAction.url,{headers:removeAction.headers,data:JSON.stringify([rsLearning,'line',instance])});
   expect(await refused.text()).toContain('businessLineInUse');
   expect(linesOf(skill('business-lines')!).map(line=>line.slug)).toEqual(['rs-learning','line']);
- } finally { open.status='archived'; await query(`update public.people set language='en' where id=${omar}`); }
+ } finally { open.status='archived'; }
 });
 
 for(const view of [{role:'Manager',email:'manager@example.com'},{role:'Contributor',email:'reviewer@example.com'},{role:'Viewer',email:'viewer@example.com'}]) {
@@ -406,16 +388,3 @@ for(const view of [{role:'Manager',email:'manager@example.com'},{role:'Contribut
   expect((await removed()).length).toBe(before.removals);
  });
 }
-
-test('in Arabic a Viewer reads the lines under «خطوط العمل», read only',async({page})=>{
- const viewer=`(select id from auth.users where email='viewer@example.com')`;
- await query(`update public.people set language='ar' where id=${viewer}`);
- try {
-  await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=lines');
-  const overlay=section(page,'الإعدادات');
-  await expect(overlay.getByRole('heading',{name:'خطوط العمل',exact:true})).toBeVisible();
-  await expect(overlay.locator('.ro-note')).toHaveText('الأدمن بس هو اللي بيضيف أو بيعدّل أو بيشيل خط عمل. انت شايفها قراءة بس.');
-  await expect(overlay.locator('#bl-rs-learning')).toContainText('مهامه بتشيل rs-learning');
-  await expect(overlay.locator('#bl-new')).toHaveCount(0);
- } finally { await query(`update public.people set language='en' where id=${viewer}`); }
-});

@@ -27,9 +27,9 @@ const listedOf=(chat:PersonConversation)=>({id:chat.id,title:chat.title,line:one
 // One page of fifty of the list the choices show, the next after `after`, with the counts its panel gives. A failed read
 // is null. Whether a Turn waits on its person is read from the socket's holder (lib/conversation-list.ts), never waited
 // for.
-export async function conversationPage(db:Database,company:string,{tab='current',after=null,...asked}:ConversationAsked&{tab?:ConversationTab,after?:ConversationCursor|null},t:Translate,language:string):Promise<ConversationPage|null> {
+export async function conversationPage(db:Database,company:string,{tab='current',after=null,...asked}:ConversationAsked&{tab?:ConversationTab,after?:ConversationCursor|null},t:Translate):Promise<ConversationPage|null> {
  // The archived ones hold no work: Archived reads no Run (#1601).
- const conversations=await personConversations(db,company,t,language).catch(()=>null);
+ const conversations=await personConversations(db,company,t).catch(()=>null);
  if(!conversations) return null;
  const shelved=conversations.filter(chat=>chat.archived).length;
  const {items,...view}=conversationViewPage(conversations.map(listedOf),{...asked,show:tab},after,conversationPageSize);

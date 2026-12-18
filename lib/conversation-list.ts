@@ -175,7 +175,7 @@ async function rowsOf(db:Database,company:string):Promise<Row[]|null> {
 // gone, is none of theirs to list; one whose session the Engine's list no longer holds is gone. An Agent whose sessions
 // have never been read (its Engine down since the server started) has its Conversations drawn from their rows. Null when
 // the rows could not be read: the lists then keep what they show.
-export async function personConversations(db:Database,company:string,t:Translate,language:string,{now=Date.now()}:{now?:number}={}):Promise<PersonConversation[]|null> {
+export async function personConversations(db:Database,company:string,t:Translate,{now=Date.now()}:{now?:number}={}):Promise<PersonConversation[]|null> {
  const [data,seen,engine]=await Promise.all([
   rowsOf(db,company),
   seenAgents(db,company),

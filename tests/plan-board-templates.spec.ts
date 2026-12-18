@@ -11,14 +11,13 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // Company's templates on the boards page. The Company's Members group boards in collections and filter the boards page
 // by one. A person's calendar link to a board serves its dated Plan cards and checklist items to a calendar with no
 // sign-in, through gtmworks's gate, and stops at once when it is regenerated or switched off. First at the Add-on's HTTP
-// interface through gtmworks's gate, then as a person sees it, in English and in Arabic.
+// interface through gtmworks's gate, then as a person sees it, in English.
 const people={
  omar:'20000000-0000-0000-0000-000000000001', manager:'20000000-0000-0000-0000-000000000002', reviewer:'20000000-0000-0000-0000-000000000003',
  viewer:'20000000-0000-0000-0000-000000000004', multi:'20000000-0000-0000-0000-000000000005', agent1:'30000000-0000-0000-0000-000000000001',
 };
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=catalogues.en;
-const ar=catalogues.ar;
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
@@ -279,149 +278,141 @@ test('through the gate, a board an Administrator asked to delete is neither copi
  }
 });
 
-for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`an Admin makes a board a template, a Member makes boards from it, groups them in a collection and filters by it, and takes the board's calendar link, in ${language==='en'?'English':'Arabic'} (#1383)`,async({browser})=>{
-  await query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}')`);
-  const admin=await signedIn(browser,'reviewer@example.com');
-  const member=await signedIn(browser,'manager@example.com');
-  const calendar=await browser.newContext();
-  try {
-   const board=(await call(admin.request,'POST','boards',{name:`Weekly reel ${language}`})).body.id as string;
-   expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
-   const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Script'})).body.id as string;
-   const card=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Hook'})).body.id as string;
-   expect((await call(admin.request,'PATCH',`cards/${card}`,{dates:{start:null,due:'2026-12-18T10:00:00.000Z',repeat:null,reminder:null,zone:'Africa/Cairo'}})).status).toBe(200);
+test(`an Admin makes a board a template, a Member makes boards from it, groups them in a collection and filters by it, and takes the board's calendar link (#1383)`,async({browser})=>{
+ const admin=await signedIn(browser,'reviewer@example.com');
+ const member=await signedIn(browser,'manager@example.com');
+ const calendar=await browser.newContext();
+ try {
+  const board=(await call(admin.request,'POST','boards',{name:`Weekly reel en`})).body.id as string;
+  expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+  const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Script'})).body.id as string;
+  const card=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Hook'})).body.id as string;
+  expect((await call(admin.request,'PATCH',`cards/${card}`,{dates:{start:null,due:'2026-12-18T10:00:00.000Z',repeat:null,reminder:null,zone:'Africa/Cairo'}})).status).toBe(200);
 
-   // The Admin makes it a template from the board menu; the Member, who has it open, sees its banner come.
-   await member.page.goto(`${frame}/b/${board}`);
-   const theirs=member.page.frameLocator('iframe');
-   await expect(theirs.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
-   await expect(theirs.locator('#template-banner')).toBeHidden();
-   await admin.page.goto(`${frame}/b/${board}`);
-   const mine=admin.page.frameLocator('iframe');
-   await mine.getByRole('button',{name:t.boardMenu,exact:true}).click();
-   await mine.getByRole('button',{name:t.makeTemplate,exact:true}).click();
-   await expect(mine.locator('#template-banner')).toContainText(t.templateBanner);
-   await expect(mine.getByRole('button',{name:t.convertToBoard,exact:true})).toBeVisible();
-   await expect(theirs.locator('#template-banner')).toContainText(t.templateBanner);
-   await theirs.locator('#template-banner').screenshot({path:test.info().outputPath(`template-banner-${language}.png`)});
+  // The Admin makes it a template from the board menu; the Member, who has it open, sees its banner come.
+  await member.page.goto(`${frame}/b/${board}`);
+  const theirs=member.page.frameLocator('iframe');
+  await expect(theirs.locator('html')).toHaveAttribute('lang','en');
+  await expect(theirs.locator('#template-banner')).toBeHidden();
+  await admin.page.goto(`${frame}/b/${board}`);
+  const mine=admin.page.frameLocator('iframe');
+  await mine.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await mine.getByRole('button',{name:en.makeTemplate,exact:true}).click();
+  await expect(mine.locator('#template-banner')).toContainText(en.templateBanner);
+  await expect(mine.getByRole('button',{name:en.convertToBoard,exact:true})).toBeVisible();
+  await expect(theirs.locator('#template-banner')).toContainText(en.templateBanner);
+  await theirs.locator('#template-banner').screenshot({path:test.info().outputPath(`template-banner-en.png`)});
 
-   // The Member makes a board from it, from the banner, and lands on it with its list and card, no date on it.
-   await theirs.getByRole('button',{name:t.createBoardFromTemplate,exact:true}).click();
-   const panel=theirs.getByRole('dialog',{name:t.createBoardFromTemplate});
-   await expect(panel.getByText(t.fromTemplateSaid)).toBeVisible();
-   await panel.getByLabel(t.boardName,{exact:true}).fill(`Reel week 1 ${language}`);
-   await panel.getByRole('button',{name:t.copyBoardButton,exact:true}).click();
-   await expect(theirs.locator('#board-name')).toHaveText(`Reel week 1 ${language}`);
-   await expect(theirs.locator('.card').filter({hasText:'Hook'})).toBeVisible();
-   await expect(theirs.locator('#template-banner')).toBeHidden();
+  // The Member makes a board from it, from the banner, and lands on it with its list and card, no date on it.
+  await theirs.getByRole('button',{name:en.createBoardFromTemplate,exact:true}).click();
+  const panel=theirs.getByRole('dialog',{name:en.createBoardFromTemplate});
+  await expect(panel.getByText(en.fromTemplateSaid)).toBeVisible();
+  await panel.getByLabel(en.boardName,{exact:true}).fill(`Reel week 1 en`);
+  await panel.getByRole('button',{name:en.copyBoardButton,exact:true}).click();
+  await expect(theirs.locator('#board-name')).toHaveText(`Reel week 1 en`);
+  await expect(theirs.locator('.card').filter({hasText:'Hook'})).toBeVisible();
+  await expect(theirs.locator('#template-banner')).toBeHidden();
 
-   // The gallery on the boards page: the template, used from there.
-   await member.page.goto(frame);
-   const home=member.page.frameLocator('iframe');
-   const tile=home.locator(`[data-template="${board}"]`);
-   await expect(home.getByRole('heading',{name:t.templates})).toBeVisible();
-   await expect(tile).toContainText(`Weekly reel ${language}`);
-   await tile.getByText(t.useTemplate,{exact:true}).click();
-   await tile.getByLabel(t.boardName,{exact:true}).fill(`Reel week 2 ${language}`);
-   await home.locator('.home').screenshot({path:test.info().outputPath(`template-gallery-${language}.png`)});
-   await tile.getByRole('button',{name:t.copyBoardButton,exact:true}).click();
-   await expect(theirs.locator('#board-name')).toHaveText(`Reel week 2 ${language}`);
+  // The gallery on the boards page: the template, used from there.
+  await member.page.goto(frame);
+  const home=member.page.frameLocator('iframe');
+  const tile=home.locator(`[data-template="${board}"]`);
+  await expect(home.getByRole('heading',{name:en.templates})).toBeVisible();
+  await expect(tile).toContainText(`Weekly reel en`);
+  await tile.getByText(en.useTemplate,{exact:true}).click();
+  await tile.getByLabel(en.boardName,{exact:true}).fill(`Reel week 2 en`);
+  await home.locator('.home').screenshot({path:test.info().outputPath(`template-gallery-en.png`)});
+  await tile.getByRole('button',{name:en.copyBoardButton,exact:true}).click();
+  await expect(theirs.locator('#board-name')).toHaveText(`Reel week 2 en`);
 
-   // A collection made from the boards page, the second board put in it from its menu, and the page filtered by it.
-   await member.page.goto(frame);
-   await home.locator('details.collections summary').click();
-   await home.getByLabel(t.collectionName,{exact:true}).fill(`Reels ${language}`);
-   await home.getByRole('button',{name:t.makeCollection,exact:true}).click();
-   await expect(home.locator('.boards-title')).toHaveText(`Reels ${language}`);
-   await expect(home.getByText(t.noBoardsInCollection)).toBeVisible();
-   await member.page.goto(frame);
-   // From the Company's boards: Home lists it among the recently viewed too (#1395).
-   await home.locator('ul.boards').getByRole('link',{name:new RegExp(`Reel week 2 ${language}`)}).click();
-   await theirs.getByRole('button',{name:t.boardMenu,exact:true}).click();
-   await theirs.locator('#menu-collections').click();
-   await theirs.getByRole('dialog',{name:t.collections}).getByLabel(`Reels ${language}`).check();
-   await expect(theirs.getByRole('dialog',{name:t.collections}).getByLabel(`Reels ${language}`)).toBeChecked();
-   await member.page.goto(frame);
-   await home.getByLabel(t.collection,{exact:true}).selectOption({label:`Reels ${language}`});
-   await home.getByRole('button',{name:t.filterBoards,exact:true}).click();
-   await expect(home.locator('ul.boards a')).toHaveCount(1);
-   await expect(home.locator('ul.boards a')).toHaveText(`Reel week 2 ${language}`);
-   await home.locator('.home').screenshot({path:test.info().outputPath(`collection-${language}.png`)});
+  // A collection made from the boards page, the second board put in it from its menu, and the page filtered by it.
+  await member.page.goto(frame);
+  await home.locator('details.collections summary').click();
+  await home.getByLabel(en.collectionName,{exact:true}).fill(`Reels en`);
+  await home.getByRole('button',{name:en.makeCollection,exact:true}).click();
+  await expect(home.locator('.boards-title')).toHaveText(`Reels en`);
+  await expect(home.getByText(en.noBoardsInCollection)).toBeVisible();
+  await member.page.goto(frame);
+  // From the Company's boards: Home lists it among the recently viewed too (#1395).
+  await home.locator('ul.boards').getByRole('link',{name:new RegExp(`Reel week 2 en`)}).click();
+  await theirs.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await theirs.locator('#menu-collections').click();
+  await theirs.getByRole('dialog',{name:en.collections}).getByLabel(`Reels en`).check();
+  await expect(theirs.getByRole('dialog',{name:en.collections}).getByLabel(`Reels en`)).toBeChecked();
+  await member.page.goto(frame);
+  await home.getByLabel(en.collection,{exact:true}).selectOption({label:`Reels en`});
+  await home.getByRole('button',{name:en.filterBoards,exact:true}).click();
+  await expect(home.locator('ul.boards a')).toHaveCount(1);
+  await expect(home.locator('ul.boards a')).toHaveText(`Reel week 2 en`);
+  await home.locator('.home').screenshot({path:test.info().outputPath(`collection-en.png`)});
 
-   // The calendar link of the template's board: made, served with no sign-in, regenerated and switched off.
-   await admin.page.reload();
-   await mine.getByRole('button',{name:t.boardMenu,exact:true}).click();
-   await mine.locator('#menu-calendar').click();
-   const link=mine.getByRole('dialog',{name:t.calendarLink});
-   await expect(link.getByText(t.calendarOff)).toBeVisible();
-   await link.getByRole('button',{name:t.makeCalendarLink,exact:true}).click();
-   const url=link.getByLabel(t.yourCalendarLink,{exact:true}).first();
-   await expect(url).toHaveValue(/\/c\/rs-learning\/plan\/addon\/calendar\/[0-9a-f-]{36}\/[0-9a-f]{64}\.ics$/);
-   await expect(url).toHaveAttribute('dir','ltr');
-   const first=await url.inputValue();
-   const served=await calendar.request.get(first);
-   expect(served.status()).toBe(200);
-   expect((await served.text()).replace(/\r\n /g,'')).toContain('DTSTART:20261218T100000Z\r\nSUMMARY:Hook\r\n');
-   await link.screenshot({path:test.info().outputPath(`calendar-link-${language}.png`)});
-   await link.getByRole('button',{name:t.regenerateCalendarLink,exact:true}).click();
-   await expect(link.getByText(t.calendarRegenerated)).toBeVisible();
-   await expect(url).not.toHaveValue(first);
-   expect((await calendar.request.get(first)).status()).toBe(404);
-   const second=await url.inputValue();
-   expect((await calendar.request.get(second)).status()).toBe(200);
-   await link.getByRole('button',{name:t.switchOffCalendar,exact:true}).click();
-   await expect(link.getByText(t.calendarSwitchedOff)).toBeVisible();
-   await expect(link.getByRole('button',{name:t.makeCalendarLink,exact:true})).toBeVisible();
-   expect((await calendar.request.get(second)).status()).toBe(404);
+  // The calendar link of the template's board: made, served with no sign-in, regenerated and switched off.
+  await admin.page.reload();
+  await mine.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await mine.locator('#menu-calendar').click();
+  const link=mine.getByRole('dialog',{name:en.calendarLink});
+  await expect(link.getByText(en.calendarOff)).toBeVisible();
+  await link.getByRole('button',{name:en.makeCalendarLink,exact:true}).click();
+  const url=link.getByLabel(en.yourCalendarLink,{exact:true}).first();
+  await expect(url).toHaveValue(/\/c\/rs-learning\/plan\/addon\/calendar\/[0-9a-f-]{36}\/[0-9a-f]{64}\.ics$/);
+  await expect(url).toHaveAttribute('dir','ltr');
+  const first=await url.inputValue();
+  const served=await calendar.request.get(first);
+  expect(served.status()).toBe(200);
+  expect((await served.text()).replace(/\r\n /g,'')).toContain('DTSTART:20261218T100000Z\r\nSUMMARY:Hook\r\n');
+  await link.screenshot({path:test.info().outputPath(`calendar-link-en.png`)});
+  await link.getByRole('button',{name:en.regenerateCalendarLink,exact:true}).click();
+  await expect(link.getByText(en.calendarRegenerated)).toBeVisible();
+  await expect(url).not.toHaveValue(first);
+  expect((await calendar.request.get(first)).status()).toBe(404);
+  const second=await url.inputValue();
+  expect((await calendar.request.get(second)).status()).toBe(200);
+  await link.getByRole('button',{name:en.switchOffCalendar,exact:true}).click();
+  await expect(link.getByText(en.calendarSwitchedOff)).toBeVisible();
+  await expect(link.getByRole('button',{name:en.makeCalendarLink,exact:true})).toBeVisible();
+  expect((await calendar.request.get(second)).status()).toBe(404);
 
-   // Turned back into a board: its banner goes for everyone.
-   await link.getByRole('button',{name:new RegExp(t.back)}).click();
-   await mine.getByRole('button',{name:t.convertToBoard,exact:true}).click();
-   await expect(mine.locator('#template-banner')).toBeHidden();
-  } finally {
-   for(const one of [admin,member]) await one.context.close();
-   await calendar.close();
-   await query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}')`);
-  }
- });
-}
+  // Turned back into a board: its banner goes for everyone.
+  await link.getByRole('button',{name:new RegExp(en.back)}).click();
+  await mine.getByRole('button',{name:en.convertToBoard,exact:true}).click();
+  await expect(mine.locator('#template-banner')).toBeHidden();
+ } finally {
+  for(const one of [admin,member]) await one.context.close();
+  await calendar.close();
+ }
+});
 
-for(const [language,t] of [['en',en],['ar',ar]] as const) {
- test(`the gallery's Marketing category offers every Company the built-in Campaign plan, and a Member makes a board from it with its lists in their language, in ${language==='en'?'English':'Arabic'} (#3074)`,async({browser})=>{
-  await query(`update public.people set language='${language}' where id='${people.manager}'`);
-  const member=await signedIn(browser,'manager@example.com');
-  try {
-   // Filed under Marketing, ready-made, and in no other category.
-   await member.page.goto(`${frame}/templates?category=design`);
-   const home=member.page.frameLocator('iframe');
-   await expect(home.locator('[data-template="campaign-plan"]')).toHaveCount(0);
-   await member.page.goto(`${frame}/templates?category=marketing`);
-   const tile=home.locator('[data-template="campaign-plan"]');
-   await expect(tile).toContainText(t.builtInCampaignPlan);
-   await expect(tile).toContainText(t.templateCategoryMarketing);
-   // Made from it as from the Company's own template: its name and visibility, and the board opens with its lists in order.
-   await tile.getByText(t.useTemplate,{exact:true}).click();
-   await tile.getByLabel(t.boardName,{exact:true}).fill(`Spring launch ${language}`);
-   await member.page.screenshot({path:test.info().outputPath(`campaign-plan-${language}.png`)});
-   await tile.getByRole('button',{name:t.copyBoardButton,exact:true}).click();
-   const board=member.page.frameLocator('iframe');
-   await expect(board.locator('#board-name')).toHaveText(`Spring launch ${language}`);
-   const lists=['campaignPlanGoal','campaignPlanIdeas','campaignPlanMaking','campaignPlanReview','campaignPlanScheduled','campaignPlanLive','campaignPlanResults'].map(key=>t[key]);
-   const madeAt=()=>member.page.frames().map(one=>/\/addon\/b\/([0-9a-f-]{36})/.exec(one.url())?.[1]).find(Boolean);
-   await expect.poll(madeAt).toBeTruthy();
-   const id=madeAt()!;
-   const read=(await call(member.request,'GET',`boards/${id}`)).body as {name:string,lists:{name:string,cards:unknown[]}[]};
-   expect(read.name).toBe(`Spring launch ${language}`);
-   // Its maker is its one member, its Admin.
-   expect((await query(`select person_id||' '||role from plan_board.members where board_id='${id}'`)).trim()).toBe(`${people.manager} admin`);
-   expect(read.lists.map(list=>[list.name,list.cards.length])).toEqual(lists.map(name=>[name,0]));
-   // Its first entry names the template it was made from.
-   const [made]=((await call(member.request,'GET',`boards/${id}/activity`)).body as {kind:string,after:Record<string,unknown>}[]).slice(-1);
-   expect(made).toMatchObject({kind:'board.created',after:{name:`Spring launch ${language}`,visibility:'company',fromTemplate:'campaign-plan'}});
-  } finally {
-   await member.context.close();
-   await query(`update public.people set language='en' where id='${people.manager}'`);
-  }
- });
-}
+test(`the gallery's Marketing category offers every Company the built-in Campaign plan, and a Member makes a board from it with its lists (#3074)`,async({browser})=>{
+ const member=await signedIn(browser,'manager@example.com');
+ try {
+  // Filed under Marketing, ready-made, and in no other category.
+  await member.page.goto(`${frame}/templates?category=design`);
+  const home=member.page.frameLocator('iframe');
+  await expect(home.locator('[data-template="campaign-plan"]')).toHaveCount(0);
+  await member.page.goto(`${frame}/templates?category=marketing`);
+  const tile=home.locator('[data-template="campaign-plan"]');
+  await expect(tile).toContainText(en.builtInCampaignPlan);
+  await expect(tile).toContainText(en.templateCategoryMarketing);
+  // Made from it as from the Company's own template: its name and visibility, and the board opens with its lists in order.
+  await tile.getByText(en.useTemplate,{exact:true}).click();
+  await tile.getByLabel(en.boardName,{exact:true}).fill(`Spring launch en`);
+  await member.page.screenshot({path:test.info().outputPath(`campaign-plan-en.png`)});
+  await tile.getByRole('button',{name:en.copyBoardButton,exact:true}).click();
+  const board=member.page.frameLocator('iframe');
+  await expect(board.locator('#board-name')).toHaveText(`Spring launch en`);
+  const lists=['campaignPlanGoal','campaignPlanIdeas','campaignPlanMaking','campaignPlanReview','campaignPlanScheduled','campaignPlanLive','campaignPlanResults'].map(key=>en[key]);
+  const madeAt=()=>member.page.frames().map(one=>/\/addon\/b\/([0-9a-f-]{36})/.exec(one.url())?.[1]).find(Boolean);
+  await expect.poll(madeAt).toBeTruthy();
+  const id=madeAt()!;
+  const read=(await call(member.request,'GET',`boards/${id}`)).body as {name:string,lists:{name:string,cards:unknown[]}[]};
+  expect(read.name).toBe(`Spring launch en`);
+  // Its maker is its one member, its Admin.
+  expect((await query(`select person_id||' '||role from plan_board.members where board_id='${id}'`)).trim()).toBe(`${people.manager} admin`);
+  expect(read.lists.map(list=>[list.name,list.cards.length])).toEqual(lists.map(name=>[name,0]));
+  // Its first entry names the template it was made from.
+  const [made]=((await call(member.request,'GET',`boards/${id}/activity`)).body as {kind:string,after:Record<string,unknown>}[]).slice(-1);
+  expect(made).toMatchObject({kind:'board.created',after:{name:`Spring launch en`,visibility:'company',fromTemplate:'campaign-plan'}});
+ } finally {
+  await member.context.close();
+ }
+});

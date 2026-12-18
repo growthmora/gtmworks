@@ -6,7 +6,6 @@ import type { ComponentProps } from 'react';
 import { AgentFace } from '@/components/agent-face';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import { useReportRun } from '@/lib/live-runs';
-import { LanguageProvider } from '@/lib/i18n-client';
 import type { CompanyLooks } from '@/lib/agent-looks';
 import '@/app/globals.css';
 import '@/app/tokens.css';

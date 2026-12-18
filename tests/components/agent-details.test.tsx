@@ -8,7 +8,6 @@ import AgentChat from '@/app/c/[slug]/chat/[[...agent]]/agent-chat';
 import NewChatKey from '@/app/new-chat-key';
 import { detailsTabs } from '@/app/agent-details-tabs';
 import { AgentAboutsValue } from '@/app/agent-abouts';
-import { LanguageProvider } from '@/lib/i18n-client';
 import { i18n } from '@/lib/i18n.mjs';
 import '@/app/shell.css';
 
@@ -18,9 +17,9 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 const mona = { id: 'ag-1', connection_id: 'c-1', name: 'Mona', main: true };
 const tabs = { activity: <p>Nothing yet</p>, tasks: <p>No cards</p>, files: <p>No files</p>, memory: <p>No notes</p>, log: <p>No log</p> };
 const panel = (screen: Awaited<ReturnType<typeof render>>) => screen.getByRole('complementary', { includeHidden: true, name: 'Details: Mona' });
-const chat = (width: number) => page.viewport(width, 900).then(() => render(<div className="gw"><LanguageProvider language="en"><AgentAboutsValue abouts={{ 'ag-1': 'Marketing' }}>
+const chat = (width: number) => page.viewport(width, 900).then(() => render(<div className="gw"><><AgentAboutsValue abouts={{ 'ag-1': 'Marketing' }}>
  <AgentChat slug="rs-learning" company="co-1" agent={mona} details={{ status: 'idle', tab: 'activity', tabs }} writer/>
-</AgentAboutsValue></LanguageProvider></div>));
+</AgentAboutsValue></></div>));
 
 test('beside the chat the details start open, named for the Agent; the title pill hides and shows them, and Close gives the focus back to it', async () => {
  const screen = await chat(1440);
@@ -84,7 +83,7 @@ for (const [width, where] of [[1440, 'beside the chat'], [900, 'below 1024px, wh
 test('back from the settings on a full page load below 1024px, the details open over the chat and the gear has the focus', async () => {
  await page.viewport(900, 900);
  sessionStorage.setItem('gw-return-focus', 'dp-settings');
- const chatPage = <div className="gw"><LanguageProvider language="en"><AgentChat slug="rs-learning" company="co-1" agent={mona} details={{ status: 'idle', tab: 'activity', tabs }} writer/></LanguageProvider></div>;
+ const chatPage = <div className="gw"><><AgentChat slug="rs-learning" company="co-1" agent={mona} details={{ status: 'idle', tab: 'activity', tabs }} writer/></></div>;
  const container = document.createElement('div'); document.body.append(container);
  container.innerHTML = renderToString(chatPage);
  const root = await act(async () => hydrateRoot(container, chatPage, { onRecoverableError: () => {} }));
@@ -137,9 +136,9 @@ test('below 1024px "N" pressed in the details over the new chat closes them and 
  } finally { history.replaceState(history.state, '', start); }
 });
 
-const nothingYet = () => page.viewport(1440, 900).then(() => render(<div className="gw"><LanguageProvider language="en"><AgentAboutsValue abouts={{ 'ag-2': 'Writes the blog.' }}>
- <AgentChat slug="rs-learning" company="co-1" agent={seo} details={{ status: 'idle', tab: 'activity', tabs: detailsTabs({ t: i18n('en').t, slug: 'rs-learning', agent: seo.id, agentName: seo.name, logCount: 0 }) }} writer/>
-</AgentAboutsValue></LanguageProvider></div>));
+const nothingYet = () => page.viewport(1440, 900).then(() => render(<div className="gw"><><AgentAboutsValue abouts={{ 'ag-2': 'Writes the blog.' }}>
+ <AgentChat slug="rs-learning" company="co-1" agent={seo} details={{ status: 'idle', tab: 'activity', tabs: detailsTabs({ t: i18n().t, slug: 'rs-learning', agent: seo.id, agentName: seo.name, logCount: 0 }) }} writer/>
+</AgentAboutsValue></></div>));
 
 test('the Activity tab starts with the Agent\'s screen, asleep: the engine shows none, and nothing on it can be pressed', async () => {
  const screen = await nothingYet();
