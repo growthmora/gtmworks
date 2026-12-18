@@ -88,8 +88,8 @@
   --pb-shadow-modal: #000000 0 20px 32px -5px, #F5F5F51A 0 0 0 0.5px;
   --pb-shadow-overlay: #BDBDBD1F 0px 0px 0px 1px, #0104045C 0px 8px 12px, #01040480 0px 0px 1px 1px;
   --pb-shadow-raised: #00000000 0px 0px 0px 1px, #01040480 0px 1px 1px, #01040480 0px 0px 1px;
-  --pb-board-bg: #015486;
-  --pb-topbar-bg: #1F1F21;
+  --pb-board-bg: #161616;
+  --pb-topbar-bg: #121212;
   --pb-topbar-fg: #A9ABAF;
   --pb-topbar-hover: #CECED912;
   --pb-topbar-pressed: #E3E4F21F;
@@ -111,7 +111,7 @@
   --pb-share-hover: #C7CCD3;
   --pb-share-fg: #172B4D;
   --pb-star-on: #E2B203;
-  --pb-page-bg: #1F1F21;
+  --pb-page-bg: #161616;
   --pb-page-text: #CECFD2;
   --pb-page-text-subtle: #A9ABAF;
   --pb-page-text-subtlest: #96999E;

@@ -23,6 +23,7 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .tb-icon { width: 32px; height: 32px; padding: 6px; border: 0; border-radius: var(--pb-r-6); display: inline-flex; align-items: center; justify-content: center;
   color: inherit; background: none; flex: none; text-decoration: none; cursor: pointer; }
 .tb-icon:hover { background: var(--pb-topbar-hover); }
+.tb-icon[hidden] { display: none; }
 .tb-icon:active, .tb-icon[aria-expanded="true"] { background: var(--pb-topbar-pressed); }
 .tb-logo { height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; border-radius: var(--pb-r-6); color: var(--pb-logo-fg); text-decoration: none; }
 .tb-logo:hover { background: var(--pb-topbar-hover); }

@@ -130,10 +130,21 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 .gw.has-rail .sidebar .agent-cell__pen { top: 50%; transform: translateY(-50%); inset-inline-end: 4px; inset-block-start: 50%; }
 
 /* ---------- every page's head: one row, one height ---------- */
-.gw .page-head { height: var(--gw-head-h); min-height: var(--gw-head-h); padding: 0 12px 0 16px; background: var(--gw-bg-pane); border-bottom: 1px solid var(--gw-line-1); }
+.gw .frame-head { height: var(--gw-head-h); min-height: var(--gw-head-h); padding: 0 12px 0 16px; background: var(--gw-bg-pane); border-bottom: 1px solid var(--gw-line-1); }
 /* On a computer the rail and the panel are always there: the drawer's button is the phone's alone. */
-@media (min-width: 768px) { .gw.has-rail .page-head .mobile-menu { display: none; } }
-.gw .page-head .page-title { margin: 0; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); text-transform: none; letter-spacing: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (min-width: 768px) { .gw.has-rail .frame-head .mobile-menu { display: none; } }
+.gw .frame-head .page-title { margin: 0; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); text-transform: none; letter-spacing: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The Work page's tabs (design-reference-layout: Work › Plan and Work › Kanban), in its head: the one shown underlined. */
+.gw .work-tabs { display: flex; align-items: stretch; gap: 4px; height: var(--gw-head-h); }
+.gw .work-tab {
+  position: relative; display: inline-flex; align-items: center; padding: 0 8px; color: var(--gw-text-3); text-decoration: none;
+  font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); transition: color var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .work-tab[aria-current="page"] { color: var(--gw-text-1); }
+.gw .work-tab[aria-current="page"]::after { content: ""; position: absolute; inset-inline: 8px; bottom: -1px; height: 2px; background: var(--gw-text-1); }
+@media (hover: hover) { .gw .work-tab:hover { color: var(--gw-text-1); } }
+@media (max-width: 767px) { .gw .work-tab { min-height: 44px; } .gw .work-tabs { height: auto; } }
 
 /* ---------- Lead's dock ---------- */
 .gw .lead-dock {
@@ -178,10 +189,10 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   .gw .tab-item[aria-current="page"]::before { content: ""; position: absolute; top: 0; inset-inline: 30%; height: 2px; background: var(--gw-primary); }
   .gw .shell-tabbar .rail-pop { position: fixed; inset-inline: 8px; bottom: calc(var(--gw-tabbar-h) + 8px + env(safe-area-inset-bottom)); top: auto; }
   .gw .shell-tabbar .rail-pop .menu__item { min-height: 44px; }
-  .gw .page-head { height: auto; min-height: 52px; padding: 4px 4px 4px 4px; background: var(--gw-bg-chrome); }
-  .gw.is-chat .page-head { display: flex; }
+  .gw .frame-head { height: auto; min-height: 52px; padding: 4px 4px 4px 4px; background: var(--gw-bg-chrome); }
+  .gw.is-chat .frame-head { display: flex; }
   .gw .m-top-end { display: flex; align-items: center; margin-inline-start: auto; }
-  .gw .m-top-end .circle-btn, .gw.has-rail .page-head .mobile-menu { width: 44px; height: 44px; background: none; box-shadow: none; }
+  .gw .m-top-end .circle-btn, .gw.has-rail .frame-head .mobile-menu { width: 44px; height: 44px; background: none; box-shadow: none; }
   .gw .topbar__actions + .m-top-end { margin-inline-start: 0; }
   .gw .lead-dock { position: fixed; inset: 0; z-index: 60; width: auto; border: 0; }
   .gw .dock-head { min-height: 52px; }

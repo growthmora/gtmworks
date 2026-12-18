@@ -34,9 +34,9 @@ export function LeadDock({slug,lead,name,viewer,face}:{slug:string,lead:string,n
    {face}<span className="dock-who"><span className="dock-name">{name}</span></span>
    <div className="dock-seg" role="group" aria-label={t('dockWhoReads')}>
     {!viewer&&<button type="button" aria-pressed={shown==='private'} title={t('dockPrivateTitle',name)} onClick={()=>setMode('private')}>{t('dockPrivate')}</button>}
-    <button type="button" aria-pressed={shown==='team'} title={t('dockTeamTitle')} onClick={()=>setMode('team')}>{t('dockTeam')}</button>
+    <button type="button" aria-pressed={shown==='team'} title={t('dockTeamTitle',name)} onClick={()=>setMode('team')}>{t('dockTeam')}</button>
    </div>
-   <button type="button" className="top-btn" aria-label={t('dockFull')} title={t('dockFull')} onClick={full}><ShellIcon name="expand"/></button>
+   <button type="button" className="top-btn" aria-label={t('dockFull')} title={t('dockFull')} onClick={full}><ShellIcon name="open"/></button>
    <button type="button" className="top-btn" aria-label={t('dockClose',name)} title={t('dockClose',name)} onClick={()=>setDock(false)}><ShellIcon name="x"/></button>
   </div>
   <iframe ref={frame} key={shown} className="dock-frame" name={dockFrameName} src={src} title={t(shown==='team'?'dockTeamFrame':'dockPrivateFrame',name)}/>

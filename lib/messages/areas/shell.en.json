@@ -47,7 +47,7 @@
   "dockPrivate": "Private",
   "dockPrivateTitle": "Only you and {0}",
   "dockTeam": "Team",
-  "dockTeamTitle": "Everyone who works with Lead reads it",
+  "dockTeamTitle": "Everyone who works with {0} reads it",
   "dockFull": "Open as a full chat",
   "dockClose": "Close {0}",
   "dockTeamFrame": "Team chat with {0}",

@@ -117,15 +117,18 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // The Company knowledge the Agent is given (#2064), read after the page as every Engine-backed part is (ADR 0030):
  // current Company knowledge, never a claim about what a finished reply used. The Engine reports no use of a Skill. It is
  // a detail, so it is the first row of the newest reply's steps fold (#2476), never a line under the thread.
+ // A reader who writes nothing here (a Company Viewer) may not read Company knowledge (Settings' rule), so it is not
+ // asked for: the server's refusal would only be an error in the browser's console (#3701, the layout walk).
  const [knowledgePages,setKnowledgePages]=useState<string[]>([]);
  useEffect(()=>{
+  if(!writer) return;
   let gone=false;
   fetch(partUrl(company,'knowledgePages'),{cache:'no-store'})
    .then(response=>response.ok?response.json() as Promise<{data?:{pages?:unknown}}>:null)
    .then(body=>{ if(!gone&&Array.isArray(body?.data?.pages)) setKnowledgePages(body.data.pages.filter((page): page is string=>typeof page==='string')); })
    .catch(()=>{});
   return ()=>{ gone=true; };
- },[company]);
+ },[company,writer]);
  const knowledgeLine=knowledgePages.length?new Intl.ListFormat(locale,{type:'conjunction'}).format(knowledgeParts.flatMap(([part,title])=>knowledgePages.includes(part)?[t(title)]:[])):'';
  // The sub-agents' cards fill as they work (#1488), from the live route's relay while the page shows one.
  const subagents=useMemo(()=>messages.flatMap(message=>message.subagents??[]),[messages]);

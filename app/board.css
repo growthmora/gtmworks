@@ -16,12 +16,7 @@
 .gw .board-view:not(.board-view--page) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .gw .board-view:not(.board-view--page) > * { flex: none; }
 .gw .board-view:not(.board-view--page) > .board-cols { flex: 1 1 auto; }
-/* The reference has no title bar over the board on a wide screen; on a phone the bar is its slim menu row. */
-@media (min-width: 768px) { .gw .shell:has(.board-view) > .topbar { display: none; } }
-@media (max-width: 767px) {
-  .gw .shell:has(.board-view) > .topbar { min-height: 56px; height: auto; padding: 0 12px; background: var(--gw-bg-chrome); border: 0; font-family: var(--gw-font); }
-  .gw .shell:has(.board-view) > .topbar h1 { font-weight: var(--gw-fw-semibold); font-size: var(--gw-fs-base); text-transform: none; letter-spacing: normal; color: var(--gw-text-1); }
-}
+/* The board sits under the Work page's head (#3701), its tabs Plan and Kanban, as every page sits under its own. */
 
 .gw .board-view :is(button, .btn, .chip, .circle-btn) { font-family: inherit; }
 .gw .board-view .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

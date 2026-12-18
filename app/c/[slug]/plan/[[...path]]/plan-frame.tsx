@@ -12,6 +12,8 @@ import { useCallback, useEffect, useRef } from 'react';
 // takes it at once (the Add-on's app.js); one saved while that page is still loading, before its script listens, is kept
 // and passed on once it has loaded.
 // The frame is same-origin with no sandbox: an official Add-on is trusted in the browser as gtmworks's own code (ADR 0045 item 6, #1402).
+// The frame's name, which tells the Add-on's page it is inside gtmworks's Work page, with the rail around it (#3701).
+const planFrameName='gw-plan';
 export function PlanBoardFrame({title,frame,addon,page}:{title:string,frame:string,addon:string,page:string}) {
  const inside=useRef<HTMLIFrameElement>(null);
  const unheard=useRef<Record<string,unknown>|null>(null);
@@ -65,6 +67,6 @@ export function PlanBoardFrame({title,frame,addon,page}:{title:string,frame:stri
   try { if(inside.current?.contentDocument?.readyState==='complete'&&inside.current.contentWindow?.location.href!=='about:blank') loaded(); } catch { /* not readable */ }
  },[loaded]);
  return <main className="plan-board-frame h-full min-h-0">
-  <iframe ref={inside} title={title} src={`${addon}${page}`} onLoad={loaded} className="block h-full w-full border-0"/>
+  <iframe ref={inside} name={planFrameName} title={title} src={`${addon}${page}`} onLoad={loaded} className="block h-full w-full border-0"/>
  </main>;
 }

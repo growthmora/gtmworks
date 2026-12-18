@@ -10,6 +10,11 @@ import { el, say, t, toggleShortcuts } from './shared.js';
 // and its Help, Privacy and More pages, and the account menu's Switch accounts, Manage account, Profile and visibility,
 // Help and Log out. Create Workspace is not offered: gtmworks makes a Company from its install, not from a web page.
 const appsButton = document.getElementById('tb-apps');
+// Inside gtmworks's Work page (its frame is named `gw-plan`, app/c/[slug]/plan/[[...path]]/plan-frame.tsx), gtmworks's rail
+// covers every place the apps switcher offers (#3701): Work's Plan tab is the Plan board and its boards, the boards home
+// its Views, a board's menu its Automation and Power-Ups, You › Your account the account, and the rail gtmworks itself.
+// The switcher stays where the page is alone (a Guest's, a public board's), with no rail around it.
+if (window.name === 'gw-plan' && appsButton) appsButton.hidden = true;
 const newsButton = document.getElementById('tb-news');
 const createButton = document.getElementById('tb-create');
 const infoButton = document.getElementById('tb-info');

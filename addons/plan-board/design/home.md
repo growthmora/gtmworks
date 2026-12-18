@@ -3,7 +3,6 @@ name: gtmworks plan-board-home part
 description: "The Plan board's boards home, workspace pages, settings, shortcuts dialog, Automation and Power-Ups: their tokens and components."
 colors:
   # The boards home and the workspace pages (#2360), from design-reference-plan-board/d.css and MEASURE.md 19-boards-home.
-  pb-page-bg: '#1F1F21'
   pb-page-text: '#CECFD2'
   pb-page-text-subtle: '#A9ABAF'
   pb-page-text-subtlest: '#96999E'

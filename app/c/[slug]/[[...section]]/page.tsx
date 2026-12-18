@@ -15,10 +15,12 @@ import Skills, { mayAddSkill, skillsHead } from './skills';
 import Library from './library';
 import { companySkillsPage, companySkillWriters } from '@/lib/company-skill-items';
 import Board from './board';
+import { WorkTabs } from '@/app/work-tabs';
 import Waiting from './waiting';
 import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { catalogueAddon } from '@/lib/addons.mjs';
+import { planBoardRuns } from '@/lib/plan-board-gate.mjs';
 
 export default async function CompanyPage({params,searchParams}:{params:Promise<{slug:string,section?:string[]}>,searchParams:Promise<{message?:string,refused?:string,failed?:string,section?:string,agent?:string,period?:string,card?:string,decided?:string,item?:string,add?:string,routine?:string,app?:string,tab?:string}>}) { const {t}=i18n();
  const {slug,section:parts}=await params; const asked=await searchParams;
@@ -47,6 +49,9 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  if(section==='chats') { const {data:agents}=await db.from('hermes_agents').select('id,is_default').eq('company_id',company.id).order('name');
   const main=(agents??[]).find(agent=>agent.is_default)??agents?.[0];
   redirect(main?`/c/${slug}/team/${main.id}`:`/c/${slug}/chat`); }
+ // Work (#3701): the Plan board where the Company has its Add-on on, else the Kanban board, its two tabs.
+ if(section==='work') { const plan=await db.rpc('addons_on',{c:company.id}).then(({data})=>Array.isArray(data)&&data.includes('plan-board'),()=>false);
+  redirect(plan&&planBoardRuns()?`/c/${slug}/${catalogueAddon('plan-board')?.path??'plan'}`:`/c/${slug}/work/kanban`); }
  if(!Object.hasOwn(sections,section)) notFound(); const title=t(sections[section]);
  const canCreate=canCreateCard({role:role});
  // The Kanban board (spec #2118, #2154): the Company's Engine's own Kanban board at work/kanban. Its frame is drawn here
@@ -59,7 +64,7 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  // for a Member goes there, with a link (#2984).
  if(section==='work/new'||section==='work/kanban') {
   const plan=await db.rpc('addons_on',{c:company.id}).then(({data})=>Array.isArray(data)&&data.includes('plan-board')?`/c/${slug}/${catalogueAddon('plan-board')?.path??'plan'}`:null,()=>null);
-  return <Page title={title}><main className="content"><Board key={company.id} company={company.id} name={company.name} slug={slug} writer={canCreate} manager={manage} admin={canOwner} me={user.id} creating={section==='work/new'} plan={plan}/></main></Page>;
+  return <Page title={t('work')} tabs={<WorkTabs slug={slug} plan={!!plan}/>}><main className="content"><Board key={company.id} company={company.id} name={company.name} slug={slug} writer={canCreate} manager={manage} admin={canOwner} me={user.id} creating={section==='work/new'} plan={plan}/></main></Page>;
  }
  const {data:companyHermesAgents}=section==='agents'?await db.from('hermes_agents').select('id,connection_id,name,is_default').eq('company_id',company.id).order('name'):{data:[]};
  // The Skills page (#2039): its list, or Add a skill (`?add`) for a person who may add one, which reads no Agent's Skills.

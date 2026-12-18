@@ -28,6 +28,7 @@ import { chooseWorkMode } from './work-mode-actions';
 import NewChatKey from './new-chat-key';
 import { CommandSearch } from './command-search';
 import { searchBoxConversations, searchBoxMessages } from './all-conversations-actions';
+import { searchBoxPeople } from './search-box-actions';
 import { readyRoleNames } from '@/lib/ready-roles';
 import { Frame, PhoneTopContext } from './frame';
 import { ShellRail, ShellTabBar } from './shell-rail';
@@ -166,7 +167,7 @@ export default async function Shell({company,companies,personId,personName,role,
  const question=asking&&company?<FirstRunChoice slug={company.slug} company={company.id} companyName={company.name} person={personId} personName={personName} lead={main?{id:main.id,name:main.name}:null} mark={mark} brand={<>gtm<span>works</span></>} finish={chooseWorkMode}/>:null;
  // The one search box (#1476): Ctrl K or the sidebar's search button, over any page of the Company; what it offers is
  // the reader's Role's (lib/command-search.mjs).
- const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} installOwner={installOwner} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} roles={owner?readyRoleNames():undefined} conversations={searchBoxConversations} messages={searchBoxMessages}/>:null;
+ const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} installOwner={installOwner} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} roles={owner?readyRoleNames():undefined} plan={addonsOn.includes('plan-board')} conversations={searchBoxConversations} messages={searchBoxMessages} people={searchBoxPeople}/>:null;
  // An update's progress is in the updates window the sidebar item opens (#3409): nothing of it sits on the page.
  const framedPage=<><Frame rail={rail} top={top} tabbar={tabbar} dock={dock} drawerTop={drawerTop} drawerFoot={drawerFoot} kept={kept} sidebar={sidebar}>{children}</Frame>{search}</>;
  const phoneTop=leadAgent?{lead:leadAgent.name,viewer,face:<AgentFace agent={leadAgent.id} size={22}/>}:null;

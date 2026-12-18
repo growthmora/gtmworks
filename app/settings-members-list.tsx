@@ -26,7 +26,7 @@ export function useMembersList<T extends Listed>(members:readonly T[]) {
 export function MembersList({members,userId}:{members:Listed[],userId:string}) {
  const {t}=useI18n();
  const {shown,bar,none}=useMembersList(members);
- return <>{bar}<div className="panel-card">{none??shown.map(member=><div className="panel-row ta-member" id={`member-${member.person_id}`} key={member.person_id}>
+ return <>{bar}<div className="panel-card">{none??shown.map(member=><div className="panel-row ta-member" id={`member-${member.person_id}`} tabIndex={-1} key={member.person_id}>
   <PersonFace person={member.person_id} name={member.people?.name||t('member')} className="me__av pp-av"/>
   <span className="panel-row__text"><span className="panel-row__t"><bdi>{member.people?.name||t('member')}</bdi>{member.person_id===userId&&<> <span className="ch-you">{t('settingsYouMark')}</span></>}</span>
    <span className="panel-row__d">{t(member.role)}</span></span></div>)}</div></>;

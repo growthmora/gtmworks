@@ -64,7 +64,9 @@ export function planBoardTokens() {
   ['shadow',shadow('gw-shadow-popover')],['shadow-card',shadow('gw-shadow-card')],['shadow-modal',shadow('gw-shadow-modal')],
   ['shadow-overlay',shadow('pb-shadow-overlay')],['shadow-raised',shadow('pb-shadow-raised')],
   // The Plan board's Trello look (#2351): the semantic values, sizes, radii, type and shadows of the board's screens.
-  ['board-bg',colour('pb-board-bg')],['topbar-bg',colour('pb-topbar-bg')],['topbar-fg',colour('pb-topbar-fg')],
+  // Its frame takes the shell's surfaces (#3701, FEATURES §4 Host frame): the top bar is the shell's chrome, and the page
+  // and a board with no background of its own are the shell's pane, so the Plan tab sits in the Work page with no seam.
+  ['board-bg',colour('gw-bg-pane')],['topbar-bg',colour('gw-bg-chrome')],['topbar-fg',colour('pb-topbar-fg')],
   ['topbar-hover',colour('pb-topbar-hover')],['topbar-pressed',colour('pb-topbar-pressed')],
   ['search-bg',colour('pb-search-bg')],['search-border',colour('pb-search-border')],['search-fg',colour('pb-search-fg')],
   ['create-bg',colour('pb-create-bg')],['create-hover',colour('pb-create-hover')],['create-fg',colour('pb-create-fg')],
@@ -73,7 +75,7 @@ export function planBoardTokens() {
   ['boardbar-active-bg',colour('pb-boardbar-active-bg')],['boardbar-active-fg',colour('pb-boardbar-active-fg')],
   ['share-bg',colour('pb-share-bg')],['share-hover',colour('pb-share-hover')],['share-fg',colour('pb-share-fg')],['star-on',colour('pb-star-on')],
   // The boards home and the workspace pages (#2360), from the same set.
-  ['page-bg',colour('pb-page-bg')],['page-text',colour('pb-page-text')],['page-text-subtle',colour('pb-page-text-subtle')],
+  ['page-bg',colour('gw-bg-pane')],['page-text',colour('pb-page-text')],['page-text-subtle',colour('pb-page-text-subtle')],
   ['page-text-subtlest',colour('pb-page-text-subtlest')],['page-icon-subtle',colour('pb-page-icon-subtle')],['page-link',colour('pb-page-link')],
   ['page-hover',colour('pb-page-hover')],['page-sunken',colour('pb-page-sunken')],['input-hover',colour('pb-input-hover')],
   ['border-selected',colour('pb-border-selected')],

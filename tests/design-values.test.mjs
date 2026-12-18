@@ -375,7 +375,7 @@ test('each part of the design keeps only its own names, and no name is in two pa
 
 test('the parts read as one design, and a name two parts both keep is an error', async () => {
   const design = readDesign('.');
-  assert.equal(design.colors['pb-board-bg'], '#015486');
+  assert.equal(design.colors['pb-topbar-fg'], '#A9ABAF');
   assert.equal(design.colors['gw-text-1'], '#F5F5F5');
   assert.ok(design.components['plan-board-topbar'] && design.components.button);
   const { designTokens: shared } = await import('../lib/design-tokens.mjs');

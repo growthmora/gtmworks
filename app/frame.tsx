@@ -172,7 +172,7 @@ export function PageFrame({title,breadcrumb,actions,children}:{title:string,brea
  },[pathname]);
  const loading=opening===null?null:loadingTitle(opening,t);
  return <>
-  <header className="topbar page-head shrink-0 flex items-center gap-2">
+  <header className="topbar frame-head shrink-0 flex items-center gap-2">
    <button ref={menu} type="button" className="mobile-menu circle-btn md:hidden" aria-label={unread?t('openMenuUnread',unread):t('openMenu')} aria-controls="sidebar" aria-expanded={open} onClick={()=>setOpen(true)}><ShellIcon name="menu"/>{!!unread&&<span className="mobile-menu__dot" aria-hidden="true"/>}</button>
    <div className="contents" inert={covered}>{loading!==null?<div className="heading m-0 min-w-0"><h1 className="page-title">{loading}</h1></div>
     :breadcrumb??<div className="heading m-0 min-w-0"><h1 className="page-title">{title}</h1></div>}

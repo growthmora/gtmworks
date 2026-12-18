@@ -301,15 +301,12 @@ test(`a person uses the board menu's Stickers, Report abuse and Power-Ups and th
   await expect(front(card)).toBeVisible();
   await expect(inner.getByText(t.overLimit)).toHaveCount(0);
 
-  // #2451: the top bar. The apps switcher names the Plan board as where the person is.
-  await inner.locator('#tb-apps').click();
-  await expect(inner.locator('#menu-pop')).toBeVisible();
-  await expect(inner.locator('#apps-here')).toHaveAttribute('aria-current','page');
-  await expect(inner.locator('#menu-pop a[href="views"]')).toHaveText(t.appWorkspace);
-  await inner.locator('#apps-power-ups').click();
-  await expect(inner.locator('#power-ups-popover')).toBeVisible();
-  await inner.locator('#power-ups-popover-backdrop').click({position:{x:5,y:5}});
-  await expect(inner.locator('#power-ups-popover')).toHaveCount(0);
+  // #2451, #3701: the top bar. Inside gtmworks's Work page the rail covers every place the apps switcher offered, so the
+  // switcher is not drawn: Work's Plan tab is the Plan board, shown as the page the person is on, and the boards home
+  // still leads to the Company's views.
+  await expect(inner.locator('#tb-apps')).toBeHidden();
+  await expect(member.page.getByRole('navigation',{name:'Work'}).getByRole('link',{name:'Plan'})).toHaveAttribute('aria-current','page');
+  await expect(member.page.getByRole('navigation',{name:'Navigation'}).getByRole('link',{name:'Work'})).toHaveAttribute('aria-current','page');
   // What's new: gtmworks's own entries.
   await inner.locator('#tb-news').click();
   await expect(inner.locator('#news-list li').first()).toBeVisible();
