@@ -491,12 +491,22 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   # (keep_release_image, through scripts/docker-build.sh) and loaded under gtmworks-release:<commit>, which the area's
   # release_image then finds on the machine instead of building it there, out of reach of the session's proxy. The
   # whole proof builds one area of each fixed commit; an area with no fixed release builds nothing.
+  # With INSTALL_ROOM_SAMPLES naming a file, the run is sampled for the floor of the room check (#3681): the free space
+  # where this host's Docker keeps its data every 5 s from that check to the proof's end, with what ran marked in it (the
+  # commit and area, each fixed release built, the machine's image store, each area's start and the proof's end), which
+  # `node scripts/install-lane-room.mjs FILE` judges: only a whole run that reached its end certifies a floor.
+  if [[ -n ${INSTALL_ROOM_SAMPLES:-} ]]; then
+    INSTALL_ROOM_SAMPLES=$(realpath -m "$INSTALL_ROOM_SAMPLES"); export INSTALL_ROOM_SAMPLES
+    : > "$INSTALL_ROOM_SAMPLES"
+    bash "$lane" note "$INSTALL_ROOM_SAMPLES" run "$(git -C "$work/src" rev-parse HEAD)" "${1:-all}"
+  fi
   release_areas=${1:-update sandbox-update}
   for area in $release_areas; do
     commit=$(cd "$work/src" && bash -c '. scripts/ci-install-lib.sh; area_release_commit "$1"' _ "$area")
     [[ -n $commit ]] || continue
     (cd "$work/src" && bash -c '. scripts/ci-install-lib.sh; keep_release_image "$1"' _ "$area")
     images="$images gtmworks-release:$commit"
+    [[ -z ${INSTALL_ROOM_SAMPLES:-} ]] || bash "$lane" note "$INSTALL_ROOM_SAMPLES" release "$area" "$commit"
   done
   # The isolated pair handoff proof's candidate B (#3502): the same commit with one presentation-only change, built here
   # as the app image is, and loaded under its own tag; nothing publishes it.
@@ -524,6 +534,8 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   # The machine takes a copy of them all: on a host short of room the run stops here, saying how to free some, rather
   # than half-way through the proof (#3624).
   bash "$lane" room
+  sampler=
+  if [[ -n ${INSTALL_ROOM_SAMPLES:-} ]]; then bash "$lane" sample "$INSTALL_ROOM_SAMPLES" & sampler=$!; fi
   # The release-update area installs the latest published release with that release's own install.sh, which pulls the
   # images it pins itself (#483): this machine must reach their registries, as CI's does, or the area stops there.
   bash "$lane" start "$work" "$port"
@@ -532,6 +544,7 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   machine=tcp://127.0.0.1:$port
   for attempt in $(seq 1 60); do DOCKER_HOST=$machine docker info > /dev/null 2>&1 && break; sleep 1; done
   DOCKER_HOST=$machine docker info > /dev/null
+  [[ -z $sampler ]] || bash "$lane" note "$INSTALL_ROOM_SAMPLES" store "$(DOCKER_HOST=$machine docker info --format '{{range .DriverStatus}}{{index . 0}}={{index . 1}} {{end}}')"
   docker save $images | DOCKER_HOST=$machine docker load > /dev/null
   # The job's containers see only the checkout, so the test packages are a hard-linked copy in it, not a link out of it
   # (CI installs them there with npm ci).
@@ -545,6 +558,11 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   # its update download, which a cloud session's re-signing network would otherwise refuse.
   if [[ -n ${NODE_EXTRA_CA_CERTS:-} && -f $NODE_EXTRA_CA_CERTS ]]; then export GTMWORKS_EXTRA_CA; GTMWORKS_EXTRA_CA=$(realpath "$NODE_EXTRA_CA_CERTS"); fi
   DOCKER_HOST=$machine bash scripts/ci-install-check.sh "$@"
+  # The proof passed: its end is marked with one last reading, before the trap removes the machine.
+  if [[ -n $sampler ]]; then
+    kill "$sampler"; wait "$sampler" 2> /dev/null || true
+    bash "$lane" sample "$INSTALL_ROOM_SAMPLES" once; bash "$lane" note "$INSTALL_ROOM_SAMPLES" end
+  fi
   ;;
   *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | smoke | boot | specs | area-specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure | pair-handoff]' >&2; exit 2;;
 esac

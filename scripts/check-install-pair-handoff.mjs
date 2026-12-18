@@ -47,8 +47,9 @@ import { acknowledgedWrite, destinationsOf, evidenceFormat, failoverWitness, fai
 // the candidate's own sockets around a fault. The run also records what it ran: the revision, both apps' images and
 // builds, the pinned Add-on, the Engine, worker, gateway and database images.
 import { ownerKey, ownerKeyHeader, openTurnsPath } from '../lib/open-turns-read.mjs';
-import { logged, pairLogFile, routedConf as pairRoutedConf, slowServed } from './pair-routing.mjs';
+import { logged, pairField, pairLogFile, readGatewayLog, routedConf as pairRoutedConf, slowServed } from './pair-routing.mjs';
 import { routeBack } from './pair-route-back.mjs';
+import { generationIn, probeThread } from './pair-probes.mjs';
 
 const origin=process.env.APP_ORIGIN||'http://127.0.0.1:3000';
 const anon=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, service=process.env.SUPABASE_SERVICE_ROLE_KEY, engineKey=process.env.ENGINE_KEY;
@@ -236,10 +237,7 @@ const statics={A:new Set(),B:new Set()};
 const digests={A:new Map(),B:new Map()};
 /** The generation a page or RSC answer names by its build's identity (Next's deploymentId: the page's `data-dpl-id` and
  * every file it loads, `?dpl=<id>`), `mixed` when it names both, null when none. */
-const generationOf=(/** @type {string} */ text)=>{
- const a=Boolean(builds.A&&text.includes(builds.A)), b=Boolean(builds.B&&text.includes(builds.B));
- return a&&b?'mixed':a?'A':b?'B':null;
-};
+const generationOf=(/** @type {string} */ text)=>generationIn(text,builds);
 /** The generation a static file belongs to: the one build that has it, or null when both have it. */
 const staticOf=(/** @type {string} */ path)=>{ const a=statics.A.has(path), b=statics.B.has(path); return a&&!b?'A':b&&!a?'B':null; };
 /** A running container's build identity (scripts/pair-build-identity.mjs), read from its own `.next` folder. */
@@ -264,23 +262,6 @@ async function identityOfImage(image,name) {
  // in the evidence.
  try { await docker('POST',`/containers/${Id}/start`); return {...await buildOf(Id),key:await actionKeyOf(Id)}; }
  finally { await docker('DELETE',`/containers/${Id}?force=true`).catch(()=>null); }
-}
-
-// ---- Probes ---------------------------------------------------------------------------------------------------------
-/** A journey probed one request at a time every `cadence` ms until stopped, each sample on the run's monotonic clock. */
-function probe(name,ask) {
- const samples=[]; evidence.journeys[name]=samples;
- let running=true;
- const loop=(async()=>{
-  while(running) {
-   const at=now();
-   try { samples.push({at,...await ask(),end:now()}); }
-   catch(error) { const message=String(/** @type {Error} */ (error)?.cause?.code??/** @type {Error} */ (error)?.message??error); samples.push({at,end:now(),ok:false,error:message.slice(0,120),closed:/RESET|SOCKET|closed|terminated/i.test(message)}); }
-   const wait=cadence-(now()-at);
-   if(wait>0) await sleep(wait);
-  }
- })();
- return {samples,stop:async()=>{ running=false; await loop; }};
 }
 
 // ---- The fake model, held Turns and the Engine ----------------------------------------------------------------------
@@ -393,7 +374,8 @@ async function route(conf,why,identities=null,{during=null,after=null,settle=tru
 
 // ---- Run ------------------------------------------------------------------------------------------------------------
 const browser=await chromium.launch();
-/** @type {any[]} */ const probes=[];
+/** The journeys probed every `cadence` ms from the baseline to the end, on a thread of their own (scripts/pair-probes.mjs):
+ * the run's own work on this thread never sends a probe late or reads its answer late (#3687). @type {any[]} */ const probes=[];
 let candidate=null, model=null;
 /** The repeat build's Server Actions key, read with its identity, for the exposure scan only (never in the evidence). */
 let repeatKey=null;
@@ -421,23 +403,14 @@ try {
  // Names for every address the run sees: the install's containers, then each container the run starts.
  const names=await addressBook();
  const remember=async(/** @type {string} */ container,/** @type {string} */ name)=>{ for(const network of Object.values((await inspect(container))?.NetworkSettings?.Networks??{})) if(network.IPAddress) names.set(network.IPAddress,name); };
- /** The gateway's own log of the run (see `logged`): each line with its addresses named. */
- const gatewayLog=async()=>{
-  // A log that cannot be read throws: it is never read as one with no requests in it.
-  const read=await inside(gateway,['cat',pairLogFile],{timeout:30000});
-  assert.equal(read.code,0,`the gateway's log is read: ${read.out.slice(0,200)}`);
-  // Each destination is named by its address, as it was when the run named it (`names`, kept up to date by `remember`).
-  // Each destination's times (seconds, `-` for one never reached) as ms, in the order of `to`.
-  const timesOf=(/** @type {string|undefined} */ field)=>!field||field==='-'?null:field.split(/[ ,]+/).filter(token=>token&&token!==':').map(seconds=>/^[\d.]+$/.test(seconds)?Math.round(Number(seconds)*1000):null);
-  return read.out.split('\n').map(line=>line.split('|')).filter(parts=>parts.length>=14).map(([msec,from,method,uri,pair,upstream,status,header,dpl,action,upgrade,request,sent,took,render,connect,head,answered])=>({
-   at:Math.round(Number(msec)*1000),start:Number.isFinite(Number(took))?Math.round((Number(msec)-Number(took))*1000):null,from:names.get(from)??from,method,uri:uri.replace(/\/c\/[a-z0-9-]+\//,'/c/<slug>/'),pair,
-   to:upstream==='-'?null:upstream.split(/[ ,]+/).filter(token=>token&&token!==':').map(address=>names.get(address.split(':')[0])??address.split(':')[0]),status:Number(status),identity:header!=='-'&&header?header:dpl!=='-'?dpl:'',action:action!=='-'&&Boolean(action),upgrade:upgrade!=='-'&&Boolean(upgrade),request:request||null,render:render&&render!=='-'?render:null,
-   sent:sent==='-'||!sent?null:sent.split(/[ ,]+/).filter(token=>token&&token!==':').map(bytes=>/^\d+$/.test(bytes)?Number(bytes):null),
-   times:{connect:timesOf(connect),head:timesOf(head),answered:timesOf(answered)}}));
- };
+ /** The gateway's own log of the run (see `logged`): each line with its addresses named, as they were when the run named
+  * them (`names`, kept up to date by `remember`). While the probes run, a read names the fixed strings its lines hold, so
+  * the gateway's container filters the log and the proof parses only those lines (#3687, scripts/pair-routing.mjs
+  * gatewayLogCommand); the whole log is read only once the probes have stopped. */
+ const gatewayLog=(/** @type {string[]} */ ...match)=>readGatewayLog(cmd=>inside(gateway,cmd,{timeout:30000}),{match,names});
  /** Which containers answered the requests carrying a synthetic identifier (`?pair=<id>`); a line naming none is kept as
   * null, not observed (#3532). */
- const destinationsOfPair=async(/** @type {string} */ id)=>destinationsOf((await gatewayLog()).filter(line=>line.pair===id));
+ const destinationsOfPair=async(/** @type {string} */ id)=>destinationsOf((await gatewayLog(pairField(id))).filter(line=>line.pair===id));
  // The served routing, with the run's own log, from here on: nothing else of it changes.
  await inside(gateway,['sh','-c',`: > ${pairLogFile}`]);
  await route(logged(slowServed(servedConf)),'the served routing, with the run\'s log');
@@ -540,17 +513,18 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
 
  // ---- Probes, continuous from here to the end: warm-up, switch, recovery, adverse cases ----
  phase('baseline: A alone, no update');
- // Each visit keeps the gateway's id of its request, so its own line names where it went and how long each destination
- // took (#3672), and how much of the page came and whether it came to its end: a member's whole page, never part of one.
- const visitProbe=(cookie,path)=>async()=>{ const answer=await call('GET',path,cookie,undefined,{timeout:10000}); const text=String(answer.text??'');
-  return {ok:answer.status===200&&generationOf(text)!==null,status:answer.status,identity:generationOf(text),request:answer.headers?.get('x-pair-request')??null,bytes:Buffer.byteLength(text),whole:/<\/html>\s*$/i.test(text)}; };
- probes.push(probe('signed-out page',visitProbe('','/sign-in')));
- probes.push(probe('member page',visitProbe(member.cookie,`/c/${slug}/home`)));
- probes.push(probe('Add-on API',async()=>{ const answer=await call('GET',`${addonPath}/api/me`,member.cookie,undefined,{timeout:10000}); return {ok:answer.status===200&&answer.body?.role==='contributor',status:answer.status}; }));
- probes.push(probe('health',async()=>{ const answer=await call('GET','/api/health','',undefined,{timeout:10000}); return {ok:answer.status===200,status:answer.status}; }));
- // The Add-on's board page through the gate, which the owner keeps and which asks the pinned Add-on its contract before
- // it passes a request on (#3526): an authenticated visit of the Member's own board, its board named in the answer.
- probes.push(probe('Plan board through the gate',async()=>{ const answer=await call('GET',`${addonPath}/b/${board}`,member.cookie,undefined,{timeout:10000}); const text=String(answer.text??''); return {ok:answer.status===200&&text.includes(`data-board="${board}"`),status:answer.status,addon:text.match(/data-plan-board-version="([^"]*)"/)?.[1]??null}; }));
+ // Each journey is data the probes' thread asks and judges (#3687): a visit names its generation by the builds named here,
+ // and keeps the gateway's id of its request, so its own line names where it went and how long each destination took
+ // (#3672), and how much of the page came and whether it came to its end: a member's whole page, never part of one.
+ probes.push(probeThread({origin,cadence,clockBase:performance.timeOrigin+started,journeys:evidence.journeys,builds},[
+  {name:'signed-out page',path:'/sign-in',cookie:'',check:'visit'},
+  {name:'member page',path:`/c/${slug}/home`,cookie:member.cookie,check:'visit'},
+  {name:'Add-on API',path:`${addonPath}/api/me`,cookie:member.cookie,check:'member'},
+  {name:'health',path:'/api/health',cookie:'',check:'ok'},
+  // The Add-on's board page through the gate, which the owner keeps and which asks the pinned Add-on its contract before
+  // it passes a request on (#3526): an authenticated visit of the Member's own board, its board named in the answer.
+  {name:'Plan board through the gate',path:`${addonPath}/b/${board}`,cookie:member.cookie,check:'board',board},
+ ]));
 
  // A live board stream through the gate, opened on A before anything changes and kept open to the end: every move the
  // run makes must reach it once and in order, whichever generation took the move.
@@ -785,9 +759,12 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   if(duringDone) await duringDone;
   // A call the database declares stable or immutable is a read (`pg_proc.provolatile`); any other call through
   // `/rest/v1/rpc/` may write, so it is judged as a write (#3523).
-  const called=[...new Set((await gatewayLog()).filter(line=>line.method==='POST'&&line.uri.startsWith('/rpc/')).map(line=>line.uri.slice(5)).filter(name=>/^[a-z_][a-z0-9_]*$/.test(name)))];
+  const called=[...new Set((await gatewayLog('|POST|/rpc/')).filter(line=>line.method==='POST'&&line.uri.startsWith('/rpc/')).map(line=>line.uri.slice(5)).filter(name=>/^[a-z_][a-z0-9_]*$/.test(name)))];
   const readOnly=new Set(called.length?(await sql(`select proname from pg_proc group by proname having bool_and(provolatile in ('s','i')) and proname in (${called.map(name=>`'${name}'`).join(',')})`).catch(()=>'')).split('\n').filter(Boolean):[]);  // Through the gateway: every request from the candidate's address, its method and path (never its query).
-  const requests=(await gatewayLog()).filter(line=>ips.some(ip=>names.get(ip)===line.from||line.from===ip)&&line.at>=0).map(line=>({at:now(),kind:'request',what:`${line.method} ${line.uri}`,method:line.method==='POST'&&line.uri.startsWith('/rpc/')&&readOnly.has(line.uri.slice(5))?'CALL':line.method,stamp:line.at}));
+  // Read by every address named as one of the candidate's, its own among them: the log's second field.
+  const named=new Set(ips.map(ip=>names.get(ip)).filter(Boolean));
+  const addresses=[...new Set([...ips,...[...names].filter(([,name])=>named.has(name)).map(([address])=>address)])];
+  const requests=(addresses.length?await gatewayLog(...addresses.map(address=>`|${address}|`)):[]).filter(line=>ips.some(ip=>names.get(ip)===line.from||line.from===ip)&&line.at>=0).map(line=>({at:now(),kind:'request',what:`${line.method} ${line.uri}`,method:line.method==='POST'&&line.uri.startsWith('/rpc/')&&readOnly.has(line.uri.slice(5))?'CALL':line.method,stamp:line.at}));
   const processes=(await inside(container,['sh','-c','for f in /proc/[0-9]*/cmdline; do tr "\\0" " " < "$f"; echo; done 2>/dev/null']).catch(()=>{ unread.add('processes'); return {out:''}; })).out.split('\n').map(line=>line.trim()).filter(Boolean);
   if(!processes.length) unread.add('processes');
   // Beside the server: its own health check, this read, and `runc init`, the container runtime starting an exec (a
@@ -811,6 +788,7 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const firstStartWall=wall();
  const b=await buildOf(candidate);
  builds.B=b.identity; statics.B=new Set(b.statics);
+ for(const one of probes) one.builds(builds);
  digests.B=await digestsOf(candidate);
  const compared=compareBuilds(a,b);
  evidence.identities.B={image:await imageOf(candidate),identity:b.identity,build:b.buildId,actions:b.actions.length,actionKeyHash:b.actionKeyHash,statics:b.statics.length,digests:digests.B.size,compared,sharedActions:compared.actions.shared,aStaticsMissingInB:compared.statics.onlyA};
@@ -1125,7 +1103,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  await asSuperuser(`insert into public.plan_board_file_writes(company_id,file,bytes,type) values ('${company}','${jobFile}',convert_to('pair job ${jobFile}','UTF8'),'text/plain')`);
  let jobDone=false;
  for(let tries=0;tries<80&&!jobDone;tries++) { jobDone=await sql(`select count(*) from public.plan_board_file_writes where file='${jobFile}'`)==='0'; if(!jobDone) await sleep(500); }
- const jobLines=(await gatewayLog()).filter(line=>line.uri.includes(jobFile)&&line.method!=='GET');
+ const jobLines=(await gatewayLog(jobFile)).filter(line=>line.uri.includes(jobFile)&&line.method!=='GET');
  const jobStored=Number(await sql(`select count(*) from storage.objects where bucket_id='plan-board' and name='${company}/${jobFile}'`));
  note(`queued job: ${jobDone?'taken':'not taken within 40 s'}; ${jobLines.length} storage writes from ${[...new Set(jobLines.map(line=>line.from))].join(',')||'none'}; stored ${jobStored}`);
  // A due timer the worker keeps: a held Agent change 16 minutes old, which its "Held changes" pass logs once.
@@ -1135,7 +1113,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  let timerCount=0;
  for(let tries=0;tries<150&&!(timerCount=await timerLogged());tries++) await sleep(1000);
  await sleep(2000); timerCount=await timerLogged();
- const timerLines=(await gatewayLog()).filter(line=>line.uri==='/rpc/finish_held_agent_changes'&&line.at>=timerFrom-120000);
+ const timerLines=(await gatewayLog('|/rpc/finish_held_agent_changes|')).filter(line=>line.uri==='/rpc/finish_held_agent_changes'&&line.at>=timerFrom-120000);
  note(`due timer: logged ${timerCount} times; its pass called from ${[...new Set(timerLines.map(line=>line.from))].join(',')||'none'}`);
  // Mail to the local sink: the Add-on sends the Administrator their board's address (routes/email.mjs).
  const adminEmail='proxy-owner@example.com';
@@ -1755,6 +1733,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const auditAfter=await dbAudit();
  const workersAfter=await workerCount();
  const deniedAfter=await deniedRead();
+ // The whole log, once: every probe has stopped, so no timer waits on its parse.
  const log=await gatewayLog();
  evidence.routings=routings;
  // How the board stream ended (#3527): its close, whether a close frame came (and its code), its last data, and the

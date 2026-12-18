@@ -1,0 +1,6 @@
+{
+ "issue": 3676,
+ "date": "2026-12-18",
+ "en": { "title": "Backups keep the newest three, not until the disk is full", "body": "Every backup into the install's backups folder now keeps the newest 3 archives gtmworks made and removes the older ones, whatever the free space, so a disk the server shares with other services is never filled by backups; change the number with GTMWORKS_BACKUP_KEEP in .env.install, and copy the archives you want for longer to another machine." },
+ "ar": { "title": "النسخ الاحتياطية بتحتفظ بآخر ٣ بس، مش لحد ما الديسك يتملي", "body": "كل نسخة احتياطية في فولدر backups بتاع السيرفر بقت بتحتفظ بآخر ٣ أرشيفات عملها gtmworks وبتمسح الأقدم منهم، مهما كانت المساحة الفاضية، فالنسخ الاحتياطية مش هتملا ديسك السيرفر اللي متشارك مع خدمات تانية؛ تقدر تغيّر العدد بـGTMWORKS_BACKUP_KEEP في ‎.env.install، وانسخ الأرشيفات اللي عايزها لمدة أطول على جهاز تاني." }
+}

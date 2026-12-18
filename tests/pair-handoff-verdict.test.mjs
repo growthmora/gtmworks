@@ -265,7 +265,8 @@ test('replay requires every observation a run records, each by name and check', 
 // brokenFixture, its continuity windows over every journey it probes, and nothing else.
 test('the expected observations are exactly the ones the run records', () => {
   const driver = readFileSync(new URL('../scripts/check-install-pair-handoff.mjs', import.meta.url), 'utf8');
-  const probed = [...driver.matchAll(/probes\.push\(probe\('([^']+)'/g)].map(([, name]) => name);
+  // Each journey the probes' thread asks (scripts/pair-probes.mjs, #3687) is named in its list.
+  const probed = [...driver.matchAll(/\{name:'([^']+)',path:/g)].map(([, name]) => name);
   assert.deepEqual(probed, journeys);
   // A name as the string it is: an escaped quote (`tab\'s`) read as the quote.
   const literal = (call, prefix = '') => [...driver.matchAll(new RegExp(`\\b${call}\\('((?:[^'\\\\]|\\\\.)*)'`, 'g'))].map(([, name]) => prefix + name.replace(/\\(.)/g, '$1'));

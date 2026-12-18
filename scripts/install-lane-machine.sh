@@ -5,7 +5,11 @@
 #   reclaim WORK          removes what an earlier run left behind: its machine, and every other work folder with its
 #                         checkout and labelled machine; it runs before room, so a leftover that fills the disk is not
 #                         what stops the run (#3636)
-#   room                  stops (exit 1) when the host's Docker has less free space than floor_gb, before a machine starts
+#   room                  stops (exit 1) when the host's Docker has less free space than floor_gb, before a machine starts;
+#                         with INSTALL_ROOM_SAMPLES it writes its reading there first
+#   sample FILE [once]    appends the free space where the host's Docker keeps its data to FILE every 5 s, until stopped;
+#                         with once, one reading
+#   note FILE WORDS...    appends one marked line to FILE: what the run is, a release it built, the machine's store, its end
 #   start WORK PORT       starts this run's machine, labelled with WORK
 #   remove WORK LANE_PID  the lane's EXIT trap: stops the lane's own commands, then removes this run's machine, its
 #                         checkout and WORK
@@ -107,11 +111,29 @@ case "${1:-}" in
     echo "the install lane cannot read the free space where this host's Docker keeps its data (${root:-unknown}): it needs ${floor_gb} GB there" >&2
     exit 0
   fi
+  [[ -z ${INSTALL_ROOM_SAMPLES:-} ]] || printf '%s room %s\n' "$(date +%s)" "$free_kb" >> "$INSTALL_ROOM_SAMPLES"
   free_gb=$((free_kb / 1024 / 1024))
   if (( free_kb < floor_gb * 1024 * 1024 )); then
     echo "the install lane needs ${floor_gb} GB free where this host's Docker keeps its data ($root), which has ${free_gb} GB: free some with \`docker builder prune -af\`, then run it again" >&2
     exit 1
   fi
+  ;;
+ sample)
+  # The measurement of the floor (#3681, scripts/install-lane-room.mjs): the free space where the host's Docker keeps its
+  # data, in kB, every 5 s. A reading df cannot give is written as such, never as a number.
+  file=$2
+  root=$(docker info --format '{{.DockerRootDir}}' 2> /dev/null) || root=
+  while :; do
+    free_kb=
+    [[ -z $root ]] || free_kb=$(df -Pk "$root" 2> /dev/null | awk 'NR == 2 {print $4}')
+    printf '%s free %s\n' "$(date +%s)" "${free_kb:-unread}" >> "$file"
+    [[ ${3:-} != once ]] || break
+    sleep 5
+  done
+  ;;
+ note)
+  file=$2; shift 2
+  printf '%s %s\n' "$(date +%s)" "$*" >> "$file"
   ;;
  start)
   work=$2 port=$3
@@ -166,5 +188,5 @@ case "${1:-}" in
   else perl -MPOSIX -e 'fork and exit; POSIX::setsid() or die "setsid: $!"; exec @ARGV' bash -c "$watch" < /dev/null > /dev/null 2>&1
   fi
   ;;
- *) echo 'usage: scripts/install-lane-machine.sh reclaim WORK | room | start WORK PORT | remove WORK LANE_PID | sweep WORK [LANE_GROUP] | guard LANE_PID WORK' >&2; exit 2;;
+ *) echo 'usage: scripts/install-lane-machine.sh reclaim WORK | room | sample FILE [once] | note FILE WORDS... | start WORK PORT | remove WORK LANE_PID | sweep WORK [LANE_GROUP] | guard LANE_PID WORK' >&2; exit 2;;
 esac

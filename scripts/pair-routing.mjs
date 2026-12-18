@@ -19,6 +19,39 @@ export const pairLogFile='/var/log/nginx/pair-proof.log';
 // head came and when its answer ended, from when nginx began trying it, so a page's wait is split into the time a failed
 // candidate held it and the time A then took to draw it.
 const logFormat=`log_format pair_proof '$msec|$remote_addr|$request_method|$uri|$arg_pair|$upstream_addr|$status|$http_x_deployment_id|$arg_dpl|$http_next_action|$http_upgrade|$request_id|$upstream_bytes_sent|$request_time|$http_x_gtmworks_render|$upstream_connect_time|$upstream_header_time|$upstream_response_time';\n`;
+/** The command that reads the gateway's log in its container: the whole log, or only the lines holding one of `match`'s
+ * fixed strings (`grep -F`). The log is the whole run's, megabytes by its end, and its parse runs on the proof's own
+ * event loop: a read the proof makes while its probes run filters in the container first, so it parses its own lines
+ * only and holds that loop (a browser's events, a case's timers) no longer than its own lines take (#3687). The probes
+ * themselves keep a thread of their own (scripts/pair-probes.mjs).
+ * @param {string[]} [match] @param {string} [file] */
+export const gatewayLogCommand=(match=[],file=pairLogFile)=>match.length?['grep','-F',...match.flatMap(text=>['-e',text]),'--',file]:['cat',file];
+/** The field `pair` of a line is the run's synthetic id between two of the format's bars: a match for one id. */
+export const pairField=(/** @type {string} */ id)=>`|${id}|`;
+/** The gateway's log as the format above writes it, each line with its addresses named by `names` (an address the run
+ * has no name for stays as it is). A line with fewer fields than the format's (one cut by the read) is left out.
+ * @param {string} text @param {Map<string,string>} [names] */
+export function parseGatewayLog(text,names=new Map()) {
+ const named=(/** @type {string} */ address)=>names.get(address)??address;
+ /** A field nginx writes once per destination tried, apart by commas or ` : `. */
+ const each=(/** @type {string} */ field)=>field.split(/[ ,]+/).filter(token=>token&&token!==':');
+ /** A destination's times (#3672), seconds as ms, `-` (never reached) as null. */
+ const timesOf=(/** @type {string|undefined} */ field)=>!field||field==='-'?null:each(field).map(seconds=>/^[\d.]+$/.test(seconds)?Math.round(Number(seconds)*1000):null);
+ return text.split('\n').map(line=>line.split('|')).filter(parts=>parts.length>=14).map(([msec,from,method,uri,pair,upstream,status,header,dpl,action,upgrade,request,sent,took,render,connect,head,answered])=>({
+  at:Math.round(Number(msec)*1000),start:Number.isFinite(Number(took))?Math.round((Number(msec)-Number(took))*1000):null,from:named(from),method,uri:uri.replace(/\/c\/[a-z0-9-]+\//,'/c/<slug>/'),pair,
+  to:upstream==='-'?null:each(upstream).map(address=>named(address.split(':')[0])),status:Number(status),identity:header!=='-'&&header?header:dpl!=='-'?dpl:'',action:action!=='-'&&Boolean(action),upgrade:upgrade!=='-'&&Boolean(upgrade),request:request||null,render:render&&render!=='-'?render:null,
+  sent:sent==='-'||!sent?null:each(sent).map(bytes=>/^\d+$/.test(bytes)?Number(bytes):null),
+  times:{connect:timesOf(connect),head:timesOf(head),answered:timesOf(answered)}}));
+}
+/** Reads and parses the gateway's log through `exec` (a command in the gateway's container: its exit code and output).
+ * A log that cannot be read throws: it is never read as one with no requests in it. A filtered read that matched no line
+ * (grep's 1, with no output) is an empty one.
+ * @param {(cmd:string[])=>Promise<{code:number,out:string}>} exec @param {{match?:string[],names?:Map<string,string>,file?:string}} [options] */
+export async function readGatewayLog(exec,{match=[],names,file}={}) {
+ const read=await exec(gatewayLogCommand(match,file));
+ if(!(read.code===0||(match.length&&read.code===1&&!read.out.trim()))) throw new Error(`the gateway's log is read: ${read.code} ${read.out.slice(0,200)}`);
+ return parseGatewayLog(read.out,names);
+}
 // A request the run marks `slow-<bytes>-` is answered at that many bytes a second, so its reply is still arriving when the
 // routing changes (a delayed reply, #3525); every other request at the gateway's own pace. A page part so marked goes
 // through its own internal location that buffers it (routedConf), since a page's answer asks for none

@@ -39,14 +39,19 @@ function present(/** @type {string} */ image) {
  docker('pull','-q',image);
 }
 
-// A page process: `/sign-in` answers a page naming its build (gA or gB). `?ms=N&on=gB` waits N ms on that build only;
+// A page process: `/sign-in` answers a page naming its build (gA or gB). The candidate is a page process
+// (GTMWORKS_WEB_ROLE=page), which sends each answer whole as gtmworks's web server does (lib/whole-answer.mjs, #3687);
+// A is the owner and streams. `?ms=N&on=gB` waits N ms on that build only;
 // `?split=N` sends the head and the page's start at once and the rest, with the build, N ms later; `/seen` lists the
 // marks (`?mark=`) it was asked. It stops as gtmworks's web server stops (lib/graceful-close.mjs).
 const standIn=`
 import { createServer } from 'node:http';
 import { drainOnClose } from '/lib/graceful-close.mjs';
-const id=process.env.IDENTITY, seen=[];
+import { holdsState } from '/lib/web-role.mjs';
+import { holdWhole } from '/lib/whole-answer.mjs';
+const id=process.env.IDENTITY, seen=[], page=!holdsState();
 const server=createServer((asked,answer)=>{
+ if(page) holdWhole(answer);
  const url=new URL(asked.url,'http://x'), mark=url.searchParams.get('mark');
  if(mark) seen.push(mark);
  if(url.pathname==='/seen') return answer.end(JSON.stringify(seen));
@@ -80,16 +85,17 @@ async function page(/** @type {string} */ path,/** @type {RequestInit} */ init={
  } catch(error) { return {error:String(/** @type {any} */ (error).cause?.code??/** @type {any} */ (error).message),took:performance.now()-at}; }
 }
 /** A stand-in page process on the run's network. */
-const startPage=(/** @type {string} */ name,/** @type {string} */ identity,/** @type {string[]} */ alias=[])=>docker('run','-d','--name',name,'--network',run,...alias,'-e',`IDENTITY=${identity}`,'-e','PORT=3000',
- '-v',`${join(folder,'stand-in.mjs')}:/stand-in.mjs:ro`,'-v',`${join(root,'lib/graceful-close.mjs')}:/lib/graceful-close.mjs:ro`,/** @type {string} */ (nodeImage),'node','/stand-in.mjs');
-/** A fresh candidate B for a case, routed to at its address. */
-async function freshCandidate() {
+const startPage=(/** @type {string} */ name,/** @type {string} */ identity,/** @type {string[]} */ alias=[],role='owner')=>docker('run','-d','--name',name,'--network',run,...alias,'-e',`IDENTITY=${identity}`,'-e','PORT=3000','-e',`GTMWORKS_WEB_ROLE=${role}`,
+ '-v',`${join(folder,'stand-in.mjs')}:/stand-in.mjs:ro`,...['graceful-close','web-role','whole-answer'].flatMap(file=>['-v',`${join(root,`lib/${file}.mjs`)}:/lib/${file}.mjs:ro`]),/** @type {string} */ (nodeImage),'node','/stand-in.mjs');
+/** A fresh candidate B for a case, routed to at its address: a page process, or one that streams as the owner does. */
+async function freshCandidate(role='page') {
  spawnSync('docker',['rm','-f',`${run}-candidate`],{stdio:'ignore'});
- startPage(`${run}-candidate`,'gB');
+ startPage(`${run}-candidate`,'gB',[],role);
  candidate=docker('inspect','-f',`{{(index .NetworkSettings.Networks "${run}").IPAddress}}`,`${run}-candidate`);
  routeTo(candidate);
  reload();
- for(let tries=0;tries<100;tries++) { if((await page('/sign-in')).build==='gB') return; await sleep(50); }
+ // A container's start, not a case: on a loaded machine (the fast loop's parallel steps) it can take more than five seconds.
+ for(const end=Date.now()+30000;Date.now()<end;) { if((await page('/sign-in')).build==='gB') return; await sleep(50); }
  throw new Error('the candidate never served');
 }
 
@@ -150,7 +156,9 @@ test('a reload of the gateway never cuts a request: no connection is kept open f
 });
 
 test('a candidate killed half-way through a page: the cut page is never passed on as a whole one naming no build', { skip }, async () => {
- await freshCandidate();
+ // A page process sends nothing until its page is whole (the next case): this is the gateway's own guarantee, for an
+ // upstream that streams.
+ await freshCandidate('owner');
  // Killed once the page's head and start have reached the browser, so it is surely half-way: the rest is held 10 s, far
  // past any kill, so a slow runner can neither kill it before the request reaches it (A would answer it) nor after the
  // page has ended (it would answer whole), as a kill at a fixed time could (#3683).
@@ -159,6 +167,30 @@ test('a candidate killed half-way through a page: the cut page is never passed o
  assert.ok(killed,`the candidate was killed half-way: ${JSON.stringify(answer)}`);
  assert.ok(!('status' in answer&&answer.status===200&&answer.build===null),`a whole 200 naming no build: ${JSON.stringify(answer)}`);
  assert.ok('error' in answer,'the page the candidate was cut off in is a failed request, as it was');
+});
+
+test('a candidate frozen after a page\'s head was ready: a page process\'s read goes on to A whole, where a streamed one was cut (#3687)', { skip }, async () => {
+ /** A page whose head and start are ready at once and whose rest is held 10 s, asked while the candidate freezes
+  * 300 ms in and is killed 400 ms later, as the route back kills a frozen candidate. */
+ const frozen=async(/** @type {string} */ role,/** @type {string} */ path,/** @type {RequestInit} */ init={})=>{
+  await freshCandidate(role);
+  const asked=page(`${path}?split=10000`,init);
+  await sleep(300);
+  docker('pause',`${run}-candidate`);
+  await sleep(400);
+  docker('kill',`${run}-candidate`);
+  return asked;
+ };
+ // The sign-in page, and a Member's Company page asked signed in (Hermes on #3687: the cut hit both).
+ const visits=[['the sign-in page','/sign-in',{}],['a Member\'s Company page','/c/acme-1/home',{headers:{cookie:'sb-gtmworks-auth-token=base64-member'}}]];
+ for(const [what,path,init] of /** @type {[string,string,RequestInit][]} */ (visits)) {
+  // The code before: the candidate streamed, so its head had gone out and nginx could not send the read again.
+  const streamed=await frozen('owner',path,init);
+  assert.ok('error' in streamed||streamed.build!=='gA',`${what}: a streamed page is cut, not answered by A: ${JSON.stringify(streamed)}`);
+  // A page process had sent nothing: the read goes on to A and the visitor gets the whole page.
+  const held=await frozen('page',path,init);
+  assert.deepEqual(['status' in held&&held.status,'build' in held&&held.build],[200,'gA'],`${what}: answered by A: ${JSON.stringify(held)}`);
+ }
 });
 
 test('a frozen candidate: a read it holds goes on to A the moment it is killed, a write it holds never does, and a slow candidate keeps its page', { skip }, async () => {

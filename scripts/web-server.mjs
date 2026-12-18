@@ -47,6 +47,7 @@ const { markPeer } = await import('../lib/client-address.mjs');
 const { refuseForeignFrames } = await import('../lib/frame-ancestors.mjs');
 const { keepRenderedSearch } = await import('../lib/rendered-search.mjs');
 const { holdsState } = await import('../lib/web-role.mjs');
+const { holdWhole } = await import('../lib/whole-answer.mjs');
 const { drainOnClose } = await import('../lib/graceful-close.mjs');
 
 const app = next({ dev, dir, port, hostname: host ?? 'localhost' });
@@ -55,9 +56,12 @@ const handle = app.getRequestHandler();
 // Each request carries its own connection's address, over anything a client sent under that name (lib/client-address.mjs),
 // and every response refuses to be framed by another site but a Plan card's embed view (lib/frame-ancestors.mjs, #1954, #1789).
 // No answer carries the empty rewritten query Next 16 writes for an intercepted route (lib/rendered-search.mjs, #2886).
-const server = createServer((request, response) => { if (clock?.(new URL(request.url ?? '/', 'http://gtmworks').pathname, request, response)) return; markPeer(request); refuseForeignFrames(response, request.url); keepRenderedSearch(response); void handle(request, response); });
+// A page process (#3523) sends each answer whole, so one that freezes part-way has sent nothing and the gateway asks A
+// (lib/whole-answer.mjs, #3687); the hold comes first, so every wrapper after it writes through it.
+const page = !holdsState();
+const server = createServer((request, response) => { if (clock?.(new URL(request.url ?? '/', 'http://gtmworks').pathname, request, response)) return; if (page) holdWhole(response); markPeer(request); refuseForeignFrames(response, request.url); keepRenderedSearch(response); void handle(request, response); });
 // A page process (#3523) takes no WebSocket: every upgrade is refused (lib/web-upgrades.mjs).
-const upgrade = webUpgrades({ dev, page: !holdsState(), streams: { [screenStreamPath]: screenStreams(), [boardStreamPath]: boardStreams(), [wakeStreamPath]: wakeStreams() }, dashboard: dashboardSockets(), planBoard: planBoardSockets() });
+const upgrade = webUpgrades({ dev, page, streams: { [screenStreamPath]: screenStreams(), [boardStreamPath]: boardStreams(), [wakeStreamPath]: wakeStreams() }, dashboard: dashboardSockets(), planBoard: planBoardSockets() });
 // An upgrade this server takes is never seen by Next's own handler, which it attaches to this server on the first
 // request and which ends any upgrade on a path an app route matches (a Company's Hermes dashboard, #869).
 const emit = server.emit;

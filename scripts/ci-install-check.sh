@@ -3290,8 +3290,8 @@ grep -F 'Not enough free space in ' "$RUNNER_TEMP/low-space.log" || fail 'the lo
 grep -F 'Nothing was changed.' "$RUNNER_TEMP/low-space.log" || fail 'the low-space refusal says nothing changed'
 [[ $(cat .install-release) == "$head_before" && $(compose ps -q web) == "$web_before" ]] || fail 'the low-space refusal changes nothing'
 rm -f backups/gtmworks-*.tgz
-# The update keeps the newest 10 archives plus the newest of each of the last 7 days (#1115): 24 dated archives, four a
-# day for the six days before today, and its own become the 13 kept; the file the owner put there stays.
+# Every backup keeps the newest 3 archives gtmworks named, whatever the free space (#1115, #3676): of 24 dated archives,
+# four a day for the six days before today, the update's own and the two newest stay; the file the owner put there stays.
 keep_file='backups/not-a-backup.txt'
 : > "$keep_file"
 for age in 1 2 3 4 5 6; do
@@ -3318,26 +3318,18 @@ sandbox_images_first_update=$(image_ids_of "$sandbox_before" "$sandbox_1") || fa
 [[ $(repository_images localhost:5000/gtmworks-sandbox) == "$sandbox_images_first_update" ]] || fail 'the update keeps the work sandbox image it runs and the release before it'
 archive=$(sed -n 's/^Backup: //p' .gtmworks-updater.log | tail -n 1)
 [[ -n $archive && -f $archive ]] || fail 'the update keeps the archive it just made'
-[[ $(find backups -maxdepth 1 -name 'gtmworks-*.tgz' | wc -l) == 13 ]] || fail 'the update keeps the newest 10 archives and the newest of each of the last 7 days'
-for age in 1 2; do
-  day=$(date -u -d "$age days ago" +%Y%m%d) || fail 'date a kept backup'
-  for n in 1 2 3 4; do
-    [[ -f "backups/gtmworks-${day}T0${n}0000Z-$$.tgz" ]] || fail "the update keeps the ten newest archives (day $age, $n)"
-  done
+[[ $(find backups -maxdepth 1 -name 'gtmworks-*.tgz' | wc -l) == 3 ]] || fail 'the update keeps the newest 3 archives'
+day=$(date -u -d '1 day ago' +%Y%m%d) || fail 'date a kept backup'
+for n in 3 4; do
+  [[ -f "backups/gtmworks-${day}T0${n}0000Z-$$.tgz" ]] || fail "the update keeps the two newest archives before its own ($n)"
 done
-for age in 3 4 5 6; do
-  day=$(date -u -d "$age days ago" +%Y%m%d) || fail 'date a kept daily backup'
-  [[ -f "backups/gtmworks-${day}T040000Z-$$.tgz" ]] || fail "the update keeps the newest archive of day $age"
-  for n in 1 2 3; do
-    [[ ! -e "backups/gtmworks-${day}T0${n}0000Z-$$.tgz" ]] || fail "the update removes an older archive of day $age"
-  done
-done
+[[ ! -e "backups/gtmworks-${day}T020000Z-$$.tgz" ]] || fail 'the update removes the older archives'
 [[ -f $keep_file ]] || fail 'the update touches no file gtmworks did not make'
 [[ $(state) == 'updated v0.0.1' ]] || fail 'the updater records the version it installed'
 [[ $(owner read) == 'updated v0.0.1 button-on' ]] || fail 'the Owner reads Updated to v0.0.1'
 probe 'after the updater'
 gtmworks status | tee "$RUNNER_TEMP/updater-status-after.log" || fail 'healthy after the updater'
-grep -E '^Backups: 13 archives, .+ in .*/backups\.$' "$RUNNER_TEMP/updater-status-after.log" || fail 'gtmworks status prints the count and total size of backups'
+grep -E '^Backups: 3 archives, .+ in .*/backups\.$' "$RUNNER_TEMP/updater-status-after.log" || fail 'gtmworks status prints the count and total size of backups'
 # The button off: the Owner is refused, and a request recorded before is ignored by the updater.
 gtmworks update-button off || fail 'gtmworks update-button off'
 [[ $(owner refused) == refused ]] || fail 'with the button off the request is refused'
@@ -4196,12 +4188,15 @@ for kept in "$RUNNER_TEMP" ${PAIR_EVIDENCE_OUT:+"$PAIR_EVIDENCE_OUT"}; do cp pai
 node scripts/pair-handoff-verdict.mjs pair-handoff-evidence.json --fixtures || fail 'every deliberately broken fixture is caught'
 }
 
+# A whole run sampled for the lane's floor (./ci.sh install with INSTALL_ROOM_SAMPLES, #3681) has each area's start marked
+# in the samples, so scripts/install-lane-room.mjs sees which areas ran and where the free space was lowest.
+mark_area() { [[ -z ${INSTALL_ROOM_SAMPLES:-} ]] || printf '%s area %s\n' "$(date +%s)" "$1" >> "$INSTALL_ROOM_SAMPLES"; }
 # The area named by the one argument, or all of them in the order the proof has always run them, then the measurement
 # (#406, #408). A CI job names one area; `./ci.sh install` without one still runs the whole proof. Each area of `all` runs
 # in a subshell of its own (#411): an area's fail_prefix, EXIT trap, HOME or cwd cannot reach the next one, and an area
 # that relies on the prefix or the trap sets it at its start.
 case "${1:-all}" in
- all) (first_install); (companies); (agents); (agents_sandbox); (backup); (backup_engines); (proxy); (rollback); (update); (previous_archive); (release_update); (sandbox_update); (sandbox_update_failed); (staged_update); (staged_update_failed); (sandbox_rollback); (sizes); (engines_update); (one_line); (updater); (measure);;
+ all) mark_area first_install; (first_install); mark_area companies; (companies); mark_area agents; (agents); mark_area agents_sandbox; (agents_sandbox); mark_area backup; (backup); mark_area backup_engines; (backup_engines); mark_area proxy; (proxy); mark_area rollback; (rollback); mark_area update; (update); mark_area previous_archive; (previous_archive); mark_area release_update; (release_update); mark_area sandbox_update; (sandbox_update); mark_area sandbox_update_failed; (sandbox_update_failed); mark_area staged_update; (staged_update); mark_area staged_update_failed; (staged_update_failed); mark_area sandbox_rollback; (sandbox_rollback); mark_area sizes; (sizes); mark_area engines_update; (engines_update); mark_area one_line; (one_line); mark_area updater; (updater); mark_area measure; (measure);;
  first-install) first_install;;
  companies) companies;;
  agents) agents;;
