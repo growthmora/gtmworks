@@ -533,7 +533,7 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   images=$(bash scripts/ci-install-machine.sh pull $images)
   # The machine takes a copy of them all: on a host short of room the run stops here, saying how to free some, rather
   # than half-way through the proof (#3624).
-  bash "$lane" room
+  bash "$lane" room "${1:-}"
   sampler=
   if [[ -n ${INSTALL_ROOM_SAMPLES:-} ]]; then bash "$lane" sample "$INSTALL_ROOM_SAMPLES" & sampler=$!; fi
   # The release-update area installs the latest published release with that release's own install.sh, which pulls the

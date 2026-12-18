@@ -263,9 +263,10 @@ fresh_engines_hold_none() {
 # An area starts on a fresh isolated Docker machine (#406): whatever an earlier area or an earlier run left there is
 # removed first, settings and all, so an area never needs another one to have run and never carries its state.
 reset_install() {
-  # The release areas install a previous release in a folder of its own: one an earlier area left in the same checkout
-  # (./ci.sh install, all of them, on one Docker machine) is taken down from that folder, with its volumes, first.
-  for fixture in release-install stable-release-install sandbox-release-install staged-release-install rollback-release-install; do
+  # The release areas install a previous release in a folder of its own, and the one-line and updater areas end with
+  # their one-line installs running in one (#3681): one an earlier area left in the same checkout (./ci.sh install, all
+  # of them, on one Docker machine) is taken down from that folder, with its volumes, first.
+  for fixture in release-install stable-release-install sandbox-release-install staged-release-install rollback-release-install one-line-fresh updater-home/gtmworks; do
     [ -f "$fixture/.env.install" ] || continue
     (cd "$fixture" && remove_install) || return 1
     rm -f "$fixture/.env.install" 2> /dev/null || docker run --rm -v "$PWD/$fixture:/fixture" "$alpine_image" rm -f /fixture/.env.install

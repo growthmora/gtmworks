@@ -1,6 +1,6 @@
 // The install lane's floor (#3681): how much free space the host's Docker must have before `./ci.sh install` starts its
-// machine (scripts/install-lane-machine.sh `room`, floor_gb). The floor is the most free space a whole run takes, plus a
-// stated margin, and only a sample of one complete default run can certify it: an aborted run, one area alone, or a run
+// machine for a whole run (scripts/install-lane-machine.sh `room`, whole_floor_gb). The floor is the most free space a
+// whole run takes, plus a stated margin, and only a sample of one complete default run can certify it: an aborted run, one area alone, or a run
 // that skipped a fixed release never reached the space the rest would have taken.
 //   INSTALL_ROOM_SAMPLES=<file> ./ci.sh install      samples a whole run (ci.sh, install-lane-machine.sh `sample`)
 //   node scripts/install-lane-room.mjs <file>        judges it: what ran, the lowest free space and where, the floor
@@ -17,7 +17,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root=join(dirname(fileURLToPath(import.meta.url)),'..');
-/** GiB in kB: df's unit, and the unit floor_gb is checked in. */
+/** GiB in kB: df's unit, and the unit the floors are checked in. */
 const gib=1024*1024;
 /** The margin over the measured drop (#3681): what a later run may take beyond the one measured, from an image or an
  * area that grew since, or a slower pruning of the machine's own store. */
