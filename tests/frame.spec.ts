@@ -9,12 +9,10 @@ import { laneHermes } from './lane-hermes';
 
 const quote=(sql:string|number)=>`'${String(sql).replaceAll("'","''")}'`;
 
-// The approved reference's sidebar (#284): four entries, then the Agents with Lead first, then recent chats. The seed
-// has the Plan board Add-on on for RS Learning, so its entry follows them for every Role (#1367).
-const labels=["Chats","Kanban board","Numbers","Activity log","Plan board"];
+// The rail's places (#3701; design-reference-layout), the same for every Role.
+const labels=["Chats","Agents","Work","Inbox","Numbers"];
 async function navLabels(page:import('@playwright/test').Page) {
- await openNavigation(page);
- return page.locator('.sidebar .sb-nav .sb-item').allInnerTexts();
+ return page.locator('.shell-rail [data-place] .rail-name').allInnerTexts();
 }
 
 // Every button under the shell either is a part that moves (its row in tests/motion-table.mjs, whose own motion
@@ -120,10 +118,11 @@ test('Viewer has the same navigation, New chat included, without new card on eve
  for(const path of Object.keys(sections)) {
   await page.goto(`/c/rs-learning/${path}`);
   // Settings is the full-window overlay (#26) over the same frame, which stays behind it, inert.
-  if(path==='settings') await expect(page.locator('[inert] .sidebar .sb-nav .sb-item')).toHaveText(labels);
+  if(path==='settings') await expect(page.locator('[inert] .shell-rail [data-place] .rail-name')).toHaveText(labels);
   else {
    expect(await navLabels(page),path).toEqual(labels);
-   await expect(page.locator('.sidebar').getByRole('link',{name:"New chat",exact:true})).toBeVisible();
+   // The Work page opens with its side panel folded (#3701); every other page shows it, with New chat.
+   if(!path.startsWith('work/')) await expect(page.locator('.sidebar').getByRole('link',{name:"New chat",exact:true})).toBeVisible();
   }
   await expect(page.locator('.sidebar').getByText("New task",{exact:true})).toHaveCount(0);
   await expect(page.getByRole('button',{name:"+ New task",exact:true})).toHaveCount(0);

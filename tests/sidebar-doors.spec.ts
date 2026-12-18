@@ -65,15 +65,16 @@ test('a face, a row of the Agents list and Chats open the Team chat; the pens op
  await expect(pen(page,'Mona')).toBeVisible();
  await pen(page,'Mona').click();
  await expect(page).toHaveURL(`/c/rs-learning/chat/${lead}`);
- // The pen at the top of the sidebar is still a new private Conversation with the main Agent.
- await page.goto('/c/rs-learning/work/kanban');
+ // The pen at the top of the side panel is still a new private Conversation with the main Agent (the Work page opens
+ // with its panel folded, #3701, so it is pressed from Numbers).
+ await page.goto('/c/rs-learning/numbers');
  await sidebar(page).locator('.sb-icons').getByRole('link',{name:'New chat'}).click();
  await expect(page).toHaveURL('/c/rs-learning/chat');
- // "Chats" opens the main Agent's Team chat.
- await sidebar(page).locator('.sb-nav').getByRole('link',{name:'Chats',exact:true}).click();
+ // The rail's Chats opens the main Agent's Team chat.
+ await page.locator('.shell-rail [data-place="chats"]').click();
  await expect(page).toHaveURL(`/c/rs-learning/team/${lead}`);
  await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Mona'})).toBeVisible();
- await expect(sidebar(page).locator('.sb-nav [aria-current="page"]')).toHaveText('Chats');
+ await expect(page.locator('.shell-rail [aria-current="page"]')).toHaveAttribute('data-place','chats');
  // The Agents list: its row opens the Agent's Team chat.
  await page.goto('/c/rs-learning/agents');
  await page.locator('.company-hermes-agents').getByRole('link',{name:'Reach'}).click();

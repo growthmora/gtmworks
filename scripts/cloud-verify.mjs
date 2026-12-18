@@ -66,7 +66,9 @@ async function signIn(page,email,password) {
   await page.getByLabel('Password',{exact:true}).fill(password);
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
   const outcome=async()=>!new URL(page.url()).pathname.startsWith('/sign-in')?'signed in':await page.getByText('Wrong email or password.').isVisible()?'wrong':await page.getByText('Too many sign-in attempts. Try again later.').isVisible()?'limited':'waiting';
-  await expect.poll(outcome,{timeout:30000}).not.toBe('waiting');
+  // The app opens on Chats, the main Agent's Team chat (#3701): a cold dev server compiles that route after the sign-in's
+  // own, so the first landing is given the time both compiles take.
+  await expect.poll(outcome,{timeout:90000}).not.toBe('waiting');
   const result=await outcome();
   if(result==='signed in') {
    // The build's What's new opens over the first page an Owner sees after an update; the journey's next page is under it.

@@ -36,7 +36,7 @@ test('colour-blind mode and shortcuts switched in Settings reach the open board 
  await expect(bar).toHaveCSS('background-image','none');
  await expect(inner.locator('body')).toHaveAttribute('data-shortcuts','on');
  // Settings opens over the board, which stays loaded underneath.
- await page.locator('.sidebar #btn-settings').click();
+ await page.locator('.shell-rail #btn-settings').click();
  const settings=settingsOf(page);
  await settings.locator('#sov-nav-account').click();
  const blind=settings.getByRole('switch',{name:'Colour-blind friendly mode'}), keys=settings.getByRole('switch',{name:'Keyboard shortcuts'});
@@ -74,7 +74,7 @@ test('a choice switched in Settings while the board\'s script is still loading r
  await expect(inner.locator('main#board')).toHaveClass(/colour-blind/);
  await expect(inner.locator('html')).toHaveAttribute('data-wired','false');
  // Switched off in Settings meanwhile: the page has no script yet to take it.
- await page.locator('.sidebar #btn-settings').click();
+ await page.locator('.shell-rail #btn-settings').click();
  const settings=settingsOf(page);
  await settings.locator('#sov-nav-account').click();
  const blind=settings.getByRole('switch',{name:'Colour-blind friendly mode'});

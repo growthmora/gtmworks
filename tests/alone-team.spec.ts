@@ -1,6 +1,6 @@
 import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
-import { signIn } from './sign-in';
+import { openMore, signIn } from './sign-in';
 
 // #10: a person working alone sees no channels (nor does a team, #922), no Member permissions and no per-member
 // Agents, and keeps the Activity log; when the first invited Member accepts, the Company is a team and nothing earlier is moved or lost. RS
@@ -32,7 +32,10 @@ test.beforeAll(({},testInfo)=>{
 test('alone: the sidebar has no channels and keeps the log; settings has no members, permissions or per-member agents',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-consultations/home');
  await expect(page.locator('.home-dashboard')).toBeVisible();
- await expect(page.getByRole('link',{name:'Activity log'}).first()).toBeVisible();
+ // The log is an item of the rail's More (#3701).
+ await openMore(page);
+ await expect(page.getByRole('menu',{name:'More sections'}).getByRole('menuitem',{name:'Activity log'})).toBeVisible();
+ await page.keyboard.press('Escape');
  await expect(channels(page)).toHaveCount(0);
  await expect(page.locator('#lbl-ch')).toHaveCount(0);
 

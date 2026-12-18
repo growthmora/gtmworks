@@ -1,7 +1,7 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page, type Browser } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
-import { signIn } from './sign-in';
+import { openMoreSection, signIn } from './sign-in';
 
 // "Waiting on you" (/approvals; ADR 0013, ADR 0050, #2154, #2155): its own page, never the board's first column. It lists
 // the reader's waiting rows: the Tasks of the Company's Engine board that wait on them (a question, or a Review they may
@@ -200,7 +200,7 @@ test('with the Engine stopped the bell keeps its last count, and the list its Ta
   await expect(bell(page)).toHaveText(String(count));
   await expect(list(page).locator(`.kcard[data-card="${cards.hiddenReview}"]`)).toHaveCount(1);
   // Another page of the Company keeps it too: the Shell stays as it was drawn.
-  await page.locator('.sidebar').getByRole('link',{name:'Activity log',exact:true}).click();
+  await openMoreSection(page,'log');
   await expect(page).toHaveURL(/\/log$/);
   await expect(bell(page)).toHaveText(String(count));
   // A fresh load while the Engine does not answer still draws the page and the list's other rows; the board's Tasks are

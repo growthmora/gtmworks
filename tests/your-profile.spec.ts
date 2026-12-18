@@ -1,8 +1,9 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { seededPassword, signIn } from './sign-in';
 
-// #3418 (spec #3415): one door into Settings and a person's own profile. The person row at the sidebar's foot opens
-// Settings › Your profile and the gear beside it opens Settings; the upward person menu is gone. Your profile changes the
+// #3418 (spec #3415), #3701: one door into Settings and a person's own profile. The rail's You, named with the person and
+// their face, opens Your profile and Your account, and the gear above it opens Settings (on a phone the drawer's foot keeps
+// the person row). Your profile changes the
 // person's own name and photo, and nobody else's, an Administrator included; a photo over 2 MB or a file that is not an
 // image is refused with why, and removing a photo brings the initial back. "More" opens the pages the sidebar has no entry
 // for, and Your account holds the theme and language (ADR 0070: none to choose), the Plan board part and leaving. A changed name over a chat's
@@ -14,7 +15,9 @@ const slug='rs-learning';
 // A person who shares no Company with Omar: signed in, they are told there is no photo of his.
 const outsider={id:'34180000-0000-0000-0000-000000000001',email:'outsider-3418@example.test'};
 const settingsOf=(page:Page)=>page.getByRole('dialog',{name:'Settings'});
-const person=(page:Page)=>page.locator('.sidebar #btn-me');
+const person=(page:Page)=>page.locator('#btn-you');
+// Your profile, from the rail's You.
+const openProfile=async(page:Page)=>{ await person(page).click(); await page.getByRole('menuitem',{name:'Your profile'}).click(); };
 // A square PNG of one pixel: a photo the browser can draw and crop.
 const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==','base64');
 const nameOf=async(id:string)=>(await laneRowsAsync<{name:string}>(`select name from public.people where id='${id}'`))[0]?.name;
@@ -34,17 +37,19 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterEach(async()=>{ await laneRunAsync(`update public.people set name=case id when '${omar}' then 'Omar' else 'Nour' end,language='en',theme='device',photo=null where id in ('${omar}','${manager}')`); });
 
-test('the person row opens Your profile and the gear opens Settings, both named, with no menu above them',async({page})=>{
+test('the rail\'s You opens Your profile and Your account, and the gear opens Settings, both named',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com',`/c/${slug}/home`);
- const row=person(page), gear=page.locator('.sidebar #btn-settings');
- await expect(row).toHaveAccessibleName('Omar, your profile');
+ const row=person(page), gear=page.locator('.shell-rail #btn-settings');
+ await expect(row).toHaveAccessibleName(/^You: Omar, /);
  await expect(gear).toHaveAccessibleName('Settings');
- // Neither opens a menu: there is no upward person menu, and no theme button where the gear is.
- for(const door of [row,gear]) { await expect(door).not.toHaveAttribute('aria-haspopup',/.+/); await expect(door).not.toHaveAttribute('aria-expanded',/.+/); }
- await expect(page.locator('.sidebar #btn-theme')).toHaveCount(0);
- await expect(page.locator('.sidebar').getByRole('menu')).toHaveCount(0);
+ // The gear opens Settings itself; You opens its two pages, and no theme button is anywhere.
+ await expect(gear).not.toHaveAttribute('aria-haspopup',/.+/);
+ await expect(row).toHaveAttribute('aria-haspopup','menu');
+ await expect(page.locator('#btn-theme')).toHaveCount(0);
  await row.click();
+ await expect(page.getByRole('menuitem')).toHaveText(['Your profile','Your account']);
+ await page.getByRole('menuitem',{name:'Your profile'}).click();
  const settings=settingsOf(page);
  await expect(settings).toBeVisible();
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=profile$`));
@@ -60,22 +65,23 @@ test('the person row opens Your profile and the gear opens Settings, both named,
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings$`));
 });
 
-test('More opens Home, Skills, Library, Approvals, Usage and Agents',async({page})=>{
+// #3701: the rail's More holds the pages the rail has no place for (the Inbox and Agents are its places now).
+test('More opens Home, Skills, Library and Usage',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com',`/c/${slug}/chat`);
- const more=page.locator('.sidebar #btn-more');
- for(const [path,name] of [['home','Home'],['skills','Skills'],['library','Library'],['approvals','Approvals'],['usage','Usage'],['agents','Agents']]) {
+ const more=page.locator('#btn-more'), menu=page.getByRole('menu',{name:'More sections'});
+ for(const [path,name] of [['home','Home'],['skills','Skills'],['library','Library'],['usage','Usage']]) {
   await expect(more).toHaveAttribute('aria-expanded','false');
   await more.click();
   await expect(more).toHaveAttribute('aria-expanded','true');
-  const link=page.locator('#sb-more').getByRole('link',{name,exact:true});
+  const link=menu.getByRole('menuitem',{name,exact:true});
   // Usage opens Settings' own address, never the old /usage that only redirects there (#3483): that redirect, left under
   // Settings, sent the router back to them over and over and could undo Close, leaving the page out of reach.
   if(path==='usage') await expect(link).toHaveAttribute('href',`/c/${slug}/settings?section=usage&period=30`);
   const from=new URL(page.url()).pathname;
   await link.click();
   // Opening a page closes the list.
-  await expect(page.locator('#sb-more')).toHaveCount(0);
+  await expect(menu).toHaveCount(0);
   const settings=settingsOf(page);
   // Usage is Settings' section, drawn at Settings' address; closed, the page it was opened from is back, with More in
   // reach again.
@@ -106,8 +112,7 @@ test('Your profile changes the person\'s own name, trimmed and never empty, and 
  await expect(name).toHaveValue('Omar Said');
  expect(await nameOf(omar)).toBe('Omar Said');
  await settings.locator('#sov-close').click();
- await expect(person(page)).toContainText('Omar Said');
- await expect(person(page)).toHaveAccessibleName('Omar Said, your profile');
+ await expect(person(page)).toHaveAccessibleName(/^You: Omar Said, /);
  // Members name them as they are now, and the old name is nowhere on it.
  await page.goto(`/c/${slug}/settings?section=members`);
  await expect(settings.getByText('Omar Said').first()).toBeVisible();
@@ -202,7 +207,7 @@ test('a photo is uploaded, cropped square and shown for the initial; one too lar
  expect(await signOut()).toBe(200);
  await signIn(page,'omar@example.com',`/c/${slug}/home`);
  // Removed, the initial is drawn again.
- await person(page).click();
+ await openProfile(page);
  await settingsOf(page).getByRole('button',{name:'Remove photo'}).click();
  await expect(page.getByText('Your photo is removed.')).toBeVisible();
  expect(await photoOf(omar)).toBeNull();

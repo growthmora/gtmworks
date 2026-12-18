@@ -25,7 +25,7 @@ test('the gear opens Settings over the page, Escape and the close button return 
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  for(const close of ['button','Escape']) {
   await openNavigation(page);
-  const settings=page.locator('.sidebar #btn-settings');
+  const settings=page.locator('.shell-rail #btn-settings');
   await expect(settings).toBeVisible();
   await settings.click();
   const overlay=page.getByRole('dialog',{name:'Settings'});
@@ -58,7 +58,7 @@ test('Settings open over the board, which stays as it was left, and closing give
  // A mark only this drawing of the board carries: a board drawn again would not have it.
  await board.evaluate(node=>node.setAttribute('data-kept','yes'));
  await openNavigation(page);
- const settings=page.locator('.sidebar #btn-settings');
+ const settings=page.locator('.shell-rail #btn-settings');
  await expect(settings).toBeVisible();
  await settings.click();
  const overlay=page.getByRole('dialog',{name:'Settings'});
@@ -90,7 +90,7 @@ test('Settings open over the board, which stays as it was left, and closing give
 test('Settings opened over a page after the session ran out go to sign in, then back to Settings',async({page,context})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  await openNavigation(page);
- const settings=page.locator('.sidebar #btn-settings');
+ const settings=page.locator('.shell-rail #btn-settings');
  await expect(settings).toBeVisible();
  await context.clearCookies();
  await settings.click();
@@ -109,7 +109,7 @@ test('on a phone, closing Settings opened from the gear gives the focus to the m
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  // openNavigation waits for the phone's drawer; the gear is pressed once the drawer is open and hydrated.
  await openNavigation(page);
- const settings=page.locator('.sidebar #btn-settings');
+ const settings=page.locator('.shell-rail #btn-settings');
  await expect(settings).toBeVisible();
  await settings.click();
  const overlay=page.getByRole('dialog',{name:'Settings'});
@@ -164,7 +164,7 @@ test('Settings offer no way to connect an outside Hermes, in any section, the si
 test('the keyboard alone opens Settings from the gear, moves between sections and closes it with Escape',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  await openNavigation(page);
- const settings=page.locator('.sidebar #btn-settings');
+ const settings=page.locator('.shell-rail #btn-settings');
  // The gear is a link reached by the keyboard (#3418); Enter follows it.
  await settings.focus();
  await expect(settings).toBeFocused();
@@ -539,7 +539,7 @@ for(const who of [{role:'Owner',email:'omar@example.com',sections:['account','ag
  });
  const seen=()=>dialogRecords(page);
  await openNavigation(page);
- const settings=page.locator('.sidebar #btn-settings');
+ const settings=page.locator('.shell-rail #btn-settings');
  await expect(settings).toBeVisible();
  await settings.click();
  const overlay=page.getByRole('dialog',{name:'Settings'});
@@ -561,7 +561,7 @@ test('with reduced motion Settings leave at once, with no exit, by Escape',async
  await page.emulateMedia({reducedMotion:'reduce'});
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  await openNavigation(page);
- const settings=page.locator('.sidebar #btn-settings');
+ const settings=page.locator('.shell-rail #btn-settings');
  await expect(settings).toBeVisible();
  await settings.click();
  const overlay=page.getByRole('dialog',{name:'Settings'});

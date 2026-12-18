@@ -79,13 +79,13 @@ test('English and left to right, every section titled, and a Task title in Arabi
    await page.goto(`/c/rs-learning/${section}`);
    await expect(page.locator('.topbar')).toHaveText(t(sections[section]));
    await expect(page.locator('html')).toHaveAttribute('lang','en');
-   await expect(page.locator('.sidebar .sb-nav .sb-item').first()).toHaveText(t('chats'));
+   await expect(page.locator('.shell-rail [data-place="chats"] .rail-name')).toHaveText(t('chats'));
   }
   // The last section is Settings, whose overlay covers the shell (#1351 took the old Members page that came after it):
   // the sidebar's gear (#3418) is read from Home.
   await page.goto('/c/rs-learning/home');
-  await expect(page.locator('.sidebar #btn-settings')).toHaveAttribute('aria-label',t('settings'));
-  await expect(page.locator('.sidebar #btn-settings')).toHaveAttribute('href','/c/rs-learning/settings');
+  await expect(page.locator('.shell-rail #btn-settings')).toHaveAttribute('aria-label',t('settings'));
+  await expect(page.locator('.shell-rail #btn-settings')).toHaveAttribute('href','/c/rs-learning/settings');
   await page.goto('/c/rs-learning/work/kanban');
   for(const [index,title] of titles.entries()) {
    const link=page.locator('#board-cols .kcard').getByRole('link',{name:title,exact:true});
