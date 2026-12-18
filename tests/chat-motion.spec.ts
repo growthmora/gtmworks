@@ -50,7 +50,7 @@ async function watchStarts(page:Page) {
 const starts=(page:Page,name:string,text:string)=>page.evaluate(([name,text])=>(window as unknown as {starts:{name:string,text:string}[]}).starts.filter(start=>start.name===name&&start.text.includes(text)).length,[name,text]);
 const motionOf=(part:Locator)=>part.evaluate(element=>{ const style=getComputedStyle(element); return [style.animationName,style.animationDuration,style.animationTimingFunction,style.animationIterationCount]; });
 const motion=(page:Page,selector:string)=>motionOf(page.locator(selector).first());
-const rises=['gw-rise','0.2s','cubic-bezier(0.2, 0, 0, 1)','1'];
+const rises=['gw-rise','0.18s','cubic-bezier(0.16, 1, 0.3, 1)','1'];
 const breathes=['gw-breathe','1.4s','ease-in-out','infinite'];
 // What still runs on the page: every animation in play, by its name. The page's own entrance is left out: a page fades
 // in as it opens, a reload too (#135, design-reference setView), and that is the page, not a message moving. So is an

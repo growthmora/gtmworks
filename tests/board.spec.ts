@@ -1,5 +1,4 @@
-import { test, expect } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { signIn } from './sign-in';
 import { laneHermes } from './lane-hermes';
@@ -8,12 +7,10 @@ import { inbox } from './lane.mjs';
 // "Waiting on you" (#16; ADR 0013, ADR 0050, #2154): its own page, which holds the reader's own list, never the board's
 // first column. The board's moves, places, archive and the Tasks that wait are the Engine's own board's, in the
 // kanban-*.spec.ts files; these cases are the list's other rows. The seeded accounts read English.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const rs='10000000-0000-0000-0000-000000000001';
 // A waiting item names what it waits on; since the old board left (#1296) an item of a test kind names a Conversation of
 // its own, so it opens that chat.
-const waitOn=(person:string,title:string,body='')=>query(`with chat as (insert into public.conversations(id,company_id,person_id,agent_name) values (gen_random_uuid(),'${rs}','${person}','Lead') returning id)
+const waitOn=(person:string,title:string,body='')=>laneRunAsync(`with chat as (insert into public.conversations(id,company_id,person_id,agent_name) values (gen_random_uuid(),'${rs}','${person}','Lead') returning id)
  insert into public.waiting_items(company_id,person_id,kind,title,body,conversation_id) select '${rs}','${person}','test_kind','${title}','${body}',id from chat`);
 // The sidebar's count has come once it shows a number: the board's Cards that wait on the reader are counted after the
 // page's first content (#841), so the list is read whole only then.
@@ -26,10 +23,10 @@ test('Waiting on you shows exactly the reader\'s own list, items newest first, n
  // Omar has an item from before and one from after; the Manager has one of their own. The old board is switched off
  // (#846): none of its Cards or approvals is part of the list.
  const omar='20000000-0000-0000-0000-000000000001', manager='20000000-0000-0000-0000-000000000002', stamp=Date.now();
- waitOn(omar,`Older ${stamp}`);
- waitOn(omar,`Newer ${stamp}`);
- waitOn(manager,`For the Manager ${stamp}`);
- query(`update public.waiting_items set created_at=now()-case when title like 'Older%' then interval '2 minutes' else interval '1 minute' end where title in ('Older ${stamp}','Newer ${stamp}')`);
+ await waitOn(omar,`Older ${stamp}`);
+ await waitOn(omar,`Newer ${stamp}`);
+ await waitOn(manager,`For the Manager ${stamp}`);
+ await laneRunAsync(`update public.waiting_items set created_at=now()-case when title like 'Older%' then interval '2 minutes' else interval '1 minute' end where title in ('Older ${stamp}','Newer ${stamp}')`);
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/approvals');
   const waiting=page.locator('.waiting-list');
@@ -56,10 +53,10 @@ test('Waiting on you shows exactly the reader\'s own list, items newest first, n
    await expect(theirs.getByText(`Older ${stamp}`)).toHaveCount(0);
    await expect(theirs.getByText(`Newer ${stamp}`)).toHaveCount(0);
    const items=await theirs.locator('.mcard').count();
-   expect(Number(rows(`select count(*)::int as n from public.waiting_items where person_id='${manager}' and resolved_at is null and kind not in ('approval','mention')`)[0].n)).toBe(items);
+   expect(Number((await laneRowsAsync(`select count(*)::int as n from public.waiting_items where person_id='${manager}' and resolved_at is null and kind not in ('approval','mention')`))[0].n)).toBe(items);
   } finally { await other.close(); }
  } finally {
-  query(`update public.waiting_items set resolved_at=now() where resolved_at is null and title like '%${stamp}'`);
+  await laneRunAsync(`update public.waiting_items set resolved_at=now() where resolved_at is null and title like '%${stamp}'`);
   await fake.close();
  }
 });
@@ -79,7 +76,7 @@ test('Waiting on you lists an item of a new kind, which leaves when acted on, th
   // On the Company's own profile of the lane's Engine, confirmed, so a message to it is a Turn there (#883, #1511).
   const own=`co-${rs.replaceAll('-','')}`;
   fake.settings.profiles.set(own,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
-  query(`do $$ begin
+  await laneRunAsync(`do $$ begin
    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','co-${rs.replaceAll('-','')}',true)
     on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
    insert into public.hermes_agents(id,company_id,name,profile,is_default) select '${attachedAgent.id}','${rs}','Lead ${stamp}','${own}',not exists(select 1 from public.hermes_agents where company_id='${rs}' and is_default);
@@ -89,9 +86,9 @@ test('Waiting on you lists an item of a new kind, which leaves when acted on, th
   // Mail sent by earlier tests (an invite) may already be in the local mailbox; only a change counts.
   const mailCount=async()=>{const mail=await (await page.request.get(inbox)).json(); return Number(mail.total ?? mail.messages?.length ?? 0);};
   const mailBefore=await mailCount();
-  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${conversation}','${rs}','${manager}','${attachedAgent.id}','Lead')`);
-  waitOn(manager,`A new kind ${stamp}`,'Seeded by the test');
-  waitOn(omar,`For Omar only ${stamp}`);
+  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${conversation}','${rs}','${manager}','${attachedAgent.id}','Lead')`);
+  await waitOn(manager,`A new kind ${stamp}`,'Seeded by the test');
+  await waitOn(omar,`For Omar only ${stamp}`);
   // Nothing leaves gtmworks: no mail (there are no webhooks since #341).
   expect(await mailCount()).toBe(mailBefore);
   await page.goto('/c/rs-learning/approvals');
@@ -103,7 +100,7 @@ test('Waiting on you lists an item of a new kind, which leaves when acted on, th
   const count=await waiting.locator(':is(.kcard,.mcard)').count();
   // The item of the new kind opens the Conversation it names; it leaves once what it waited for is done.
   await expect(other).toHaveAttribute('href',/^\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
-  query(`update public.waiting_items set resolved_at=now() where title='A new kind ${stamp}'`);
+  await laneRunAsync(`update public.waiting_items set resolved_at=now() where title='A new kind ${stamp}'`);
   await page.goto('/c/rs-learning/approvals');
   await expect(other).toHaveCount(0);
   await expect(waiting.locator(':is(.kcard,.mcard)')).toHaveCount(count-1);
@@ -133,7 +130,7 @@ test('Waiting on you lists an item of a new kind, which leaves when acted on, th
   await expect(page.locator('.msg[data-author=agent]').filter({hasText:`Angle chosen ${stamp}`})).toBeVisible({timeout:20000});
   expect(fake.settings.chat.prompts.filter((prompt:string)=>prompt.includes(`angle ${stamp}`))).toHaveLength(1);
   // The chip's words are the clarify tool's answer on the Conversation's session.
-  const stored=String(rows(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id);
+  const stored=String((await laneRowsAsync(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id);
   const answered=fake.settings.sessions.get(stored)!.messages.filter((row:{role:string})=>row.role==='tool').map((row:{content:string})=>JSON.parse(row.content).responses[0].user_response);
   expect(answered).toEqual(['Excel and Odoo']);
   await page.goto('/c/rs-learning/approvals');
@@ -141,8 +138,8 @@ test('Waiting on you lists an item of a new kind, which leaves when acted on, th
   await expect(waiting.locator(':is(.kcard,.mcard)')).toHaveCount(count-1);
   await expect(sidebar).toContainText(String(count-1));
  } finally {
-  query(`update public.waiting_items set resolved_at=now() where resolved_at is null and title like '%${stamp}%'`);
-  if(attachedAgent.id) query(`delete from public.hermes_agents where id='${attachedAgent.id}'`);
+  await laneRunAsync(`update public.waiting_items set resolved_at=now() where resolved_at is null and title like '%${stamp}%'`);
+  if(attachedAgent.id) await laneRunAsync(`delete from public.hermes_agents where id='${attachedAgent.id}'`);
   await fake.close();
  }
 });

@@ -118,10 +118,11 @@ test('English and left to right, every section titled, and a Task title in Arabi
     await page.goto(`/c/rs-learning/${section}`);
     await idle(page);
     await openNavigation(page);
-    // Left to right: the rail at the left edge, the side panel just after it (#3701).
- const rail=(await page.locator('.shell-rail').boundingBox())!;
- expect(rail.x).toBe(0);
- expect((await page.locator('.sidebar').boundingBox())!.x).toBe(rail.x+rail.width);
+    // Left to right: on a computer the rail at the left edge and the side panel just after it (#3701), on a phone the
+    // drawer at the left edge.
+    const rail=width>=768?(await page.locator('.shell-rail').boundingBox())!:{x:0,width:0};
+    expect(rail.x).toBe(0);
+    expect((await page.locator('.sidebar').boundingBox())!.x).toBe(rail.x+rail.width);
     await closeNavigation(page);
     if(section==='work/kanban') {
      const columns=page.locator('#board-cols > .col');

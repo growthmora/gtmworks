@@ -53,8 +53,9 @@ for(const values of [owner,{...owner,code:'0'.repeat(63)+'1'}]) {
 }
 // First run signs the Owner in with the password just chosen: no email step.
 const home=await submit({...owner,code});
-// The app opens on Chats (#3701): the main Agent's Team chat, or a new chat while the Company has no Agent.
-assert.match(new URL(home.url).pathname,/^\/c\/[^/]+\/(?:chat|team\/[0-9a-f-]{36})$/,`first run reached ${home.url}`);
+// The app opens on Chats (#3701): the main Agent's Team chat, or a new chat while the Company has no Agent. A release
+// before it opened on the Company's Home, and the update jobs run this check on the previous release too.
+assert.match(new URL(home.url).pathname,/^\/c\/[^/]+\/(?:chat|team\/[0-9a-f-]{36}|home)$/,`first run reached ${home.url}`);
 assert.equal(home.response.status,200,`first run reached ${home.url}`);
 assert.ok((await home.response.text()).includes(owner.company),'the Company\'s first page names the company');
 console.log(`Reached ${home.url}`);
@@ -97,7 +98,7 @@ if(linksTable.ok) {
  assert.equal(joined.status,303,`the Invite link joins (HTTP ${joined.status})`);
  const joinedAt=joined.headers.get('location') || '';
  assert.ok(onOrigin(joinedAt),`the joined Person lands on ${origin}: ${joinedAt}`);
- assert.match(new URL(joinedAt).pathname,/^\/c\/[^/]+\/chats$/,`the joined Person lands in the Company: ${joinedAt}`);
+ assert.match(new URL(joinedAt).pathname,/^\/c\/[^/]+\/(?:chats|home)$/,`the joined Person lands in the Company: ${joinedAt}`);
  const [used]=await (await fetch(`${origin}/rest/v1/company_links?secret_hash=eq.${hash}&select=used_at`,{headers:restHeaders})).json();
  assert.ok(used?.used_at,'the Invite link is kept marked used');
  console.log(`Invite link joined ${joiner.email} in ${joinedAt}`);

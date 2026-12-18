@@ -156,7 +156,7 @@ export default async function Shell({company,companies,personId,personName,role,
  const work=addonsOn.includes('plan-board')&&planBoardRuns()?catalogueAddon('plan-board')?.path??'plan':'work/kanban';
  const rail=company&&slug?<ShellRail slug={slug} company={company.id} companies={companies} lead={lead} role={memberRole} count={approvalCount} person={{id:personId,name:personName,role}} installOwner={installOwner} update={update} work={work}/>:null;
  const tabbar=company&&slug?<ShellTabBar slug={slug} company={company.id} lead={lead} role={memberRole} count={approvalCount} work={work}/>:null;
- const top=company&&slug&&leadAgent?<ShellTop lead={leadAgent.name} viewer={viewer} face={leadFace}/>:null;
+ const top=company&&slug?<ShellTop lead={leadAgent?.name} viewer={viewer} face={leadFace}/>:null;
  const dock=company&&slug&&leadAgent?<LeadDock slug={slug} lead={leadAgent.id} name={leadAgent.name} viewer={viewer} face={<AgentFace agent={leadAgent.id} size={24}/>}/>:null;
  // On a phone the drawer opens with the Company and the rail's places, and ends with the person and Settings (#3418).
  const drawerTop=company&&slug?<div className="drawer-top"><div className="ws"><Switcher companies={companies} slug={company.slug}/></div></div>:null;
@@ -174,7 +174,7 @@ export default async function Shell({company,companies,personId,personName,role,
  const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} installOwner={installOwner} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} roles={owner?readyRoleNames():undefined} plan={addonsOn.includes('plan-board')} conversations={searchBoxConversations} messages={searchBoxMessages} people={searchBoxPeople}/>:null;
  // An update's progress is in the updates window the sidebar item opens (#3409): nothing of it sits on the page.
  const framedPage=<><Frame rail={rail} top={top} tabbar={tabbar} dock={dock} drawerTop={drawerTop} drawerFoot={drawerFoot} kept={kept} sidebar={sidebar}>{children}</Frame>{search}</>;
- const phoneTop=leadAgent?{lead:leadAgent.name,viewer,face:<AgentFace agent={leadAgent.id} size={22}/>}:null;
+ const phoneTop={lead:leadAgent?.name,viewer,face:leadAgent?<AgentFace agent={leadAgent.id} size={22}/>:null};
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).
  const viewed=company?.id?<SidebarViewProvider company={company.id} person={personId} initial={sidebarViewRead} agents={agents.map(agent=>({id:agent.id,name:agent.name}))} drawn={writer?sidebarSections:sidebarSections.filter(section=>section!=='projects')}><PhoneTopContext value={phoneTop}>{framedPage}</PhoneTopContext></SidebarViewProvider>:framedPage;
  const frame=company?.id&&writer?<ProjectsProvider company={company.id} slug={company.slug}>{viewed}</ProjectsProvider>:viewed;

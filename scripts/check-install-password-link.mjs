@@ -11,7 +11,7 @@ const password='password-link-administrator';
 const body=new URLSearchParams({code:secret,password,confirm:password,language:'en'});
 const answer=await fetch('http://gateway:8080/password/submit',{method:'POST',body,redirect:'manual'});
 const location=answer.headers.get('location')||'';
-if(answer.status!==303 || !/\/c\/[^/]+\/chats$/.test(location)) {
+if(answer.status!==303 || !/\/c\/[^/]+\/(?:chats|home)$/.test(location)) {
  console.error(`the password link was refused: HTTP ${answer.status}`);
  process.exit(1);
 }

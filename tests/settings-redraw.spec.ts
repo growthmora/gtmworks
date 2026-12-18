@@ -1,6 +1,6 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
-import { signIn } from './sign-in';
+import { openMore, signIn } from './sign-in';
 import { laneHermes } from './lane-hermes';
 import { drawnWithoutReload } from './drawn-without-reload';
 import { pageRequests } from './page-quiet';
@@ -256,8 +256,8 @@ test('the Company renamed in Settings opened over a page shows its new name in t
  const original=await nameOf(), renamed=`Aleem over ${Date.now()}`;
  try {
   await signIn(page,'omar@example.com','/c/aleem/home');
-  // Opened by the sidebar's link to the Company knowledge: drawn over the page, which stays under them.
-  await expect(async()=>{ await page.locator('.sidebar').getByRole('link',{name:'Company knowledge'}).click(); await expect(overlayOf(page)).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+  // Opened by the rail's More, its Company knowledge (#3701): drawn over the page, which stays under them.
+  await expect(async()=>{ await openMore(page); await page.getByRole('menu',{name:'More sections'}).getByRole('menuitem',{name:'Company knowledge'}).click(); await expect(overlayOf(page)).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
   const overlay=overlayOf(page);
   await overlay.locator('#sov-nav-company').click();
   await expect(page).toHaveURL(addressOf('company'));

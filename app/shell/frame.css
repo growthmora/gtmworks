@@ -13,8 +13,10 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   grid-template-columns: var(--gw-rail-w) var(--gw-panel-w) minmax(0, 1fr) auto;
   grid-template-rows: var(--gw-top-h) minmax(0, 1fr);
   grid-template-areas: "rail top top top" "rail panel main dock";
-  background: var(--gw-bg-pane); font-family: var(--gw-font);
+  background: var(--gw-bg-pane);
 }
+/* The shell's own parts take the shell's face; each page keeps the face its own stylesheet gives it. */
+.gw .shell-rail, .gw .shell-top, .gw .shell-tabbar, .gw .frame-head, .gw .lead-dock { font-family: var(--gw-font); }
 .gw.app-layout.has-rail[data-panel="0"] { grid-template-columns: var(--gw-rail-w) 0 minmax(0, 1fr) auto; }
 .gw.has-rail > .shell-rail { grid-area: rail; }
 .gw.has-rail > .shell-top { grid-area: top; }

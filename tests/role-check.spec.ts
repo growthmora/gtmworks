@@ -8,7 +8,8 @@ import { leaks, snapshot } from './role-check';
 // #3701: the role check of the layout design (design-reference-layout/NOTES.md, Round 10 §C9 and §E) over the shell.
 // Each of the four roles, at 1440 × 900 and at 390 × 844 with touch, presses every visible control of the shell (the rail
 // or the tab bar, the top bar, the page's head, the side panel or the drawer, and each item of each menu they open),
-// presses them with the other mouse button, drags the panel's first row onto the page, types into the search box and
+// presses them with the other mouse button, drags the panel's first row onto the page (on a phone, a finger drags the
+// drawer's first row and swipes along the tab bar), types into the search box and
 // picks what it found, presses the shell's keys (⌘K, ⌘J, Escape, N), and a Viewer asks the Team chat's address directly
 // to send. The whole public schema is read before and after (tests/role-check.ts): a Viewer changes no shared row, and
 // nobody changes another person's row. The first test plants both kinds of leak and proves the oracle names each.
@@ -79,6 +80,16 @@ async function press(page:Page,control:Control,how:'click'|'right'|'tap'='click'
  } catch { return false; }
 }
 
+// A finger dragged from one point to another, as a touch screen sends it (Playwright's touchscreen only taps).
+async function touchDrag(page:Page,from:{x:number,y:number},to:{x:number,y:number}) {
+ const cdp=await page.context().newCDPSession(page);
+ const at=(step:number)=>[{x:Math.round(from.x+(to.x-from.x)*step/8),y:Math.round(from.y+(to.y-from.y)*step/8)}];
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:at(0)});
+ for(let step=1;step<=8;step++) await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:at(step)});
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ await cdp.detach();
+}
+
 // Everything a person does to the shell, as one role at one size; the number of presses made.
 async function work(page:Page,narrow:boolean,viewer:boolean) {
  let pressed=0;
@@ -121,6 +132,14 @@ async function work(page:Page,narrow:boolean,viewer:boolean) {
   await ready('#sidebar');
   const row=page.locator('#sidebar a[href]').filter({visible:true}).first();
   if(await row.count()){ await row.dragTo(page.locator('.app-content').first()).catch(()=>{}); pressed++; }
+ } else {
+  // A finger drags the drawer's first row down onto the page, and swipes along the tab bar.
+  await ready('#sidebar');
+  const row=await page.locator('#sidebar a[href]').filter({visible:true}).first().boundingBox();
+  if(row){ await touchDrag(page,{x:row.x+row.width/2,y:row.y+row.height/2},{x:row.x+row.width/2+120,y:row.y+row.height/2+320}); pressed++; }
+  await ready('.shell-tabbar');
+  const bar=await page.locator('.shell-tabbar').boundingBox();
+  if(bar){ await touchDrag(page,{x:bar.x+40,y:bar.y+bar.height/2},{x:bar.x+bar.width-40,y:bar.y+bar.height/2}); pressed++; }
  }
  // The search box: typed into, moved through and picked from.
  await chats(page);

@@ -198,10 +198,11 @@ function PhoneTop() {
  if(!shown) return null;
  return <div className="m-top-end">
   <button type="button" className="circle-btn" aria-label={t('search')} aria-haspopup="dialog" onClick={openSearchBox}><ShellIcon name="search"/></button>
-  <button type="button" className="circle-btn m-lead" aria-label={t(shown.viewer?'dockOpenRead':'dockOpen',shown.lead)} aria-pressed={dock} onClick={()=>setDock(!dock)}>{shown.face}</button>
+  {shown.lead&&<button type="button" className="circle-btn m-lead" aria-label={t(shown.viewer?'dockOpenRead':'dockOpen',shown.lead)} aria-pressed={dock} onClick={()=>setDock(!dock)}>{shown.face}</button>}
  </div>;
 }
-export const PhoneTopContext=createContext<{lead:string,viewer:boolean,face:ReactNode}|null>(null);
+// `lead`: the main Agent's name, none while the Company has no Agent (then the head holds search alone).
+export const PhoneTopContext=createContext<{lead?:string,viewer:boolean,face:ReactNode}|null>(null);
 
 // The title of the page at `path` (below the Company's address) as its loading frame names it, or '' when only its data
 // says it (a Conversation's is "Chats", as its page's own top bar).

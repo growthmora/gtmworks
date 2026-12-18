@@ -101,8 +101,8 @@ test('a switch\'s thumb springs to the end side and fades its colour, and jumps 
   const after=getComputedStyle(element,'::after'), track=getComputedStyle(element);
   return {thumb:after.transition,track:[track.transitionProperty,track.transitionDuration,track.transitionTimingFunction].join(' '),at:after.transform};
  },{names:faceAnimations,parts:faceTransitions,life:faceParts});
- const thumbMoves='transform 0.32s cubic-bezier(0.34, 1.45, 0.64, 1), background-color 0.2s cubic-bezier(0.2, 0, 0, 1)';
- const trackMoves='background-color 0.15s cubic-bezier(0.2, 0, 0, 1)';
+ const thumbMoves='transform 0.32s cubic-bezier(0.34, 1.45, 0.64, 1), background-color 0.18s cubic-bezier(0.16, 1, 0.3, 1)';
+ const trackMoves='background-color 0.12s cubic-bezier(0.16, 1, 0.3, 1)';
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
   const toggle=page.locator('.ta-table tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · SEO'});

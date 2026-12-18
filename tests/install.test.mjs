@@ -870,7 +870,7 @@ test('the install job proves a first-Owner link holds a Company, a fresh link en
  ]) assert.ok(run.includes(text),text);
  const script=readFileSync('scripts/check-install-owner-link.mjs','utf8');
  assert.match(script,/first-owner\/submit/);
- assert.match(script,/linked-company-\[a-f0-9\]\{8\}.+home/);
+ assert.match(script,/linked-company-\[a-f0-9\]\{8\}.+chats/);
  assert.doesNotMatch(script,/console\.(log|error)\([^)]*process\.env\.LINK_SECRET/,'the proof never prints the secret');
 });
 

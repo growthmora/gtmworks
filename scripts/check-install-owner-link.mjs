@@ -10,7 +10,7 @@ if(!/^[a-f0-9]{64}$/.test(secret)) {
 const body=new URLSearchParams({code:secret,name:'Linked Owner',email:'linked-owner@example.test',password:'linked-owner-password',confirm:'linked-owner-password',language:'en'});
 const answer=await fetch('http://gateway:8080/first-owner/submit',{method:'POST',body,redirect:'manual'});
 const location=answer.headers.get('location')||'';
-if(answer.status!==303 || !/\/c\/linked-company-[a-f0-9]{8}\/chats$/.test(location)) {
+if(answer.status!==303 || !/\/c\/linked-company-[a-f0-9]{8}\/(?:chats|home)$/.test(location)) {
  console.error(`the first-Owner link was refused: HTTP ${answer.status}`);
  process.exit(1);
 }

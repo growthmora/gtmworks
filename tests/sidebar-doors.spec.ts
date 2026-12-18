@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { showPanel, signIn } from './sign-in';
@@ -9,7 +8,6 @@ import { showPanel, signIn } from './sign-in';
 // face open a new private Conversation with it, and the pen at the top of the sidebar stays a new private Conversation
 // with the main Agent. The sidebar has no Team chat section, and "All conversations" and the recent chats list private
 // Conversations only. A Viewer gets no pen.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const mainProfile=`co-${company.replaceAll('-','')}`;
@@ -26,12 +24,12 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- query(`update public.people set name=case id when '${omar}' then 'Omar' else name end,language='en' where id='${omar}'`);
- query(`update public.hermes_agents set is_default=false where company_id='${company}' and is_default`);
- query(`insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${mainProfile}',true)
+ await laneRunAsync(`update public.people set name=case id when '${omar}' then 'Omar' else name end,language='en' where id='${omar}'`);
+ await laneRunAsync(`update public.hermes_agents set is_default=false where company_id='${company}' and is_default`);
+ await laneRunAsync(`insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${mainProfile}',true)
   on conflict (company_id) do update set tools_confirmed=true,tools_pending=false`);
  lead=randomUUID(); reach=randomUUID(); fresh=randomUUID();
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${reach}','${company}',true),('${fresh}','${company}',true);
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
    ('${lead}','${company}','${randomUUID()}','Mona',true,'${profileOf(lead)}'),

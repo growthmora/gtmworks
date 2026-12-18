@@ -358,8 +358,8 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
   // The pen on its face then opens a new private Conversation with it, which the rest of the test works in.
   await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Nour'}).click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);
-  // Hovering a tile lifts its face 2px, after its 200ms transition.
-  expect(await tileFace.evaluate(element=>getComputedStyle(element).transition)).toContain('transform 0.2s cubic-bezier(0.2, 0, 0, 1)');
+  // Hovering a tile lifts its face 2px, after its 180ms transition.
+  expect(await tileFace.evaluate(element=>getComputedStyle(element).transition)).toContain('transform 0.18s cubic-bezier(0.16, 1, 0.3, 1)');
   await page.locator('.sidebar .agent-tile').filter({hasText:'Mona'}).hover();
   await expect.poll(()=>page.locator('.sidebar .agent-tile').filter({hasText:'Mona'}).locator('.face').evaluate(element=>getComputedStyle(element).transform)).toBe('matrix(1, 0, 0, 1, 0, -2)');
   // The Turn held: the chat head's face and the details' face think, their light swirling.
