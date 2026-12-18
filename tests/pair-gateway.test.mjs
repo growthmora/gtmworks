@@ -94,7 +94,8 @@ async function freshCandidate(role='page') {
  candidate=docker('inspect','-f',`{{(index .NetworkSettings.Networks "${run}").IPAddress}}`,`${run}-candidate`);
  routeTo(candidate);
  reload();
- for(let tries=0;tries<100;tries++) { if((await page('/sign-in')).build==='gB') return; await sleep(50); }
+ // A container's start, not a case: on a loaded machine (the fast loop's parallel steps) it can take more than five seconds.
+ for(const end=Date.now()+30000;Date.now()<end;) { if((await page('/sign-in')).build==='gB') return; await sleep(50); }
  throw new Error('the candidate never served');
 }
 
