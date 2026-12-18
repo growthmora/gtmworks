@@ -21,7 +21,6 @@
  "tests/conversation-follow.spec.ts",
  "tests/conversation-link.spec.ts",
  "tests/conversation-list.spec.ts",
- "tests/conversation-live-voice.spec.ts",
  "tests/conversation-private.spec.ts",
  "tests/conversation-read-aloud.spec.ts",
  "tests/conversation-read.spec.ts",

@@ -5,6 +5,13 @@ cd "$(dirname "$0")"
 # every other check uses. Each lane starts in the background and leaves its exit status beside its log.
 lanes=${GTMWORKS_TEST_LANES:-1}
 [[ $lanes =~ ^[1-7]$ ]] || { echo 'GTMWORKS_TEST_LANES must be 1 to 7' >&2; exit 2; }
+# The areas `./ci.sh install` can name, one area of the install proof each (scripts/ci-install-check.sh); the whole proof
+# is no area at all, never `all`, so a whole run is admitted only on its own measured floor and builds its fixed
+# releases (#3710).
+install_usage='install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure | pair-handoff]'
+usage() {
+  echo "usage: ./ci.sh check | fast | static | components | database | images | integration | smoke | boot | specs | area-specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | $install_usage" >&2
+}
 install_chromium() {
   # The navigation budgets' browser and its system packages, as they have always installed them (#224); the browser
   # suite's shards get theirs from the workflow's cache, and install no system package (#404). It starts in the background
@@ -439,6 +446,12 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   # its containers empty.
   # The proof is Docker only, so without a daemon say what is missing in one line, before a machine is started.
   shift
+  # An area outside the list is refused before anything is built: `all` would be taken for one area, admitted on one
+  # area's floor with no fixed release built, and fail later in an update area (#3710).
+  areas=${install_usage#install [}; areas=${areas%]}
+  # One whole name of the list: a name is letters and hyphens only, so an argument holding the list's own separator, as
+  # `update | sandbox-update`, never matches part of it.
+  [[ -z ${1:-} || ( $1 =~ ^[a-z-]+$ && " | $areas | " == *" | $1 | "* ) ]] || { usage; exit 2; }
   docker info > /dev/null 2>&1 || { echo 'the install proof needs Docker: docker info cannot reach a daemon' >&2; exit 1; }
   # The update area updates an install from HEAD's source, which an update downloads from GitHub: HEAD must be pushed to some branch.
   git fetch -q origin "$(git rev-parse HEAD)" 2> /dev/null \
@@ -564,5 +577,5 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
     bash "$lane" sample "$INSTALL_ROOM_SAMPLES" once; bash "$lane" note "$INSTALL_ROOM_SAMPLES" end
   fi
   ;;
-  *) echo 'usage: ./ci.sh check | fast | static | components | database | images | integration | smoke | boot | specs | area-specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure | pair-handoff]' >&2; exit 2;;
+  *) usage; exit 2;;
 esac

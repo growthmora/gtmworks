@@ -319,7 +319,10 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   (`scripts/install-lane-machine.sh`, #3681): one complete default `./ci.sh install`, every area on one machine (the
   `install` matrix gives each area a machine of its own, so it measures no such run), with `INSTALL_ROOM_SAMPLES`;
   `scripts/install-lane-room.mjs` judges the sample, and only a whole run that reached its end certifies a floor. With
-  `install_area` it runs that one area, as the isolated pair handoff proof (#3694). `check` does not wait for it.
+  `install_area` it runs that one area, as the isolated pair handoff proof (#3694); `all` is refused, since the whole
+  proof is `install_room` or no area (#3710). With both set, `install_room` wins: the area is cleared and the whole proof
+  runs, so an area such as `pair-handoff`, no part of a whole run, needs a dispatch of its own. `check` does not wait
+  for it.
 - A manual run (`gh workflow run ci.yml --ref <branch>`) runs the fast job and the database; the browser suite and the install
   run only with `-f e2e=true` and `-f install=true`, both off by default (like Hermes `e2e` and `e2e_upgrade`), and
   `-f full=true` (#2494) asks for the whole suite at once, as `Full suite after merge` runs it: every shard, the chat's open time, the cloud walk

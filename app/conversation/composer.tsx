@@ -266,10 +266,11 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
    // session command is never the answer to a question (#1509): it does what its button does.
    if(steer?.answer&&!files.length&&!links.length&&!chats.length&&!(queueing&&sessionCommand(typed))) return await steer.answer(message);
    // While a Turn runs, or messages already wait, a message of words alone waits in the queue for its own Turn (#1500).
-   // One with files or links, and a command, goes to the Engine as before.
+   // One with files or links, and a command, goes to the Engine as before. It waits under the box's send key (#3696): the
+   // same message sent again after its answer was lost keeps its first key, so its hand-off replays the Turn it started.
    if(queueing&&(queueing.busy||queue.entries.length>0)&&typed&&!files.length&&!links.length&&!chats.length&&!isCommand(typed)) {
     const id=crypto.randomUUID();
-    change(queue=>queueActs.add(queue,typed,id));
+    change(queue=>queueActs.add(queue,typed,id,sendKey));
     return {queued:new Promise<Accepted|null>(resolve=>handedOver.current.set(id,resolve))};
    }
    // A message that begins with "/" (not gtmworks's own /agent) is run as a command first, when it names one (#1490).
