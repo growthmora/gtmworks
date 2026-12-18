@@ -15,7 +15,7 @@ name: CI
 # superseding it only a newer whole-suite run (scripts/ci-verdict.mjs), and by whether it repeats chosen browser tests
 # (#3662), so an edit's `check` never reads that run as the head's code result (scripts/pr-edit-code-result.mjs). Every
 # other run keeps GitHub's own name: an empty name falls back.
-run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.full && 'CI, whole suite by hand' || inputs.repeat && 'CI, repeat by hand' || 'CI by hand') || '' }}
+run-name: ${{ github.event_name == 'workflow_dispatch' && (inputs.full && 'CI, whole suite by hand' || inputs.repeat && 'CI, repeat by hand' || inputs.install_room && 'CI, install room by hand' || 'CI by hand') || '' }}
 
 on:
   pull_request:
@@ -46,6 +46,10 @@ on:
         default: false
       install:
         description: Run the Docker install, update and release checks
+        type: boolean
+        default: false
+      install_room:
+        description: "Measure the install lane's floor (#3681): one complete sampled `./ci.sh install` on one runner, judged by scripts/install-lane-room.mjs"
         type: boolean
         default: false
       repeat:
@@ -1767,6 +1771,65 @@ jobs:
       - name: remove the isolated Docker machine
         if: ${{ always() && runner.environment != 'github-hosted' }}
         run: bash scripts/ci-install-machine.sh stop
+
+  # The install lane's floor (#3681): one complete default run of `./ci.sh install`, every area on one machine as a
+  # person runs the lane, sampled every 5 s for the free space where the host's Docker keeps its data, and judged by
+  # scripts/install-lane-room.mjs, which certifies a floor only from a whole run that reached its end. It runs only by
+  # hand, with `install_room`: two runs in a cloud session ran out of disk before the last areas, so it runs on the
+  # runner's emptiest disk (scripts/ci-install-room.sh). The install matrix above is no such run: each area there has a
+  # machine of its own. The sample is kept as an artifact for the floor's pull request. `check` does not wait for it.
+  install-room:
+    needs: [changes]
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.install_room == true }}
+    runs-on: ubuntu-latest
+    # Two cloud runs had reached area 15 of 21 after 73 minutes.
+    timeout-minutes: 300
+    permissions:
+      contents: read
+    steps:
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589). The whole history:
+      # the update areas build their fixed releases from it.
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: the runner's emptiest disk for Docker and the checkout
+        id: place
+        run: bash scripts/ci-install-room.sh place >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The lane copies them into its checkout; only the proxy area's browser check uses them. No install scripts: the
+      # check's image already has the browsers.
+      - name: test packages
+        working-directory: ${{ steps.place.outputs.dir }}
+        run: npm ci --ignore-scripts
+      - name: the whole install proof, sampled
+        working-directory: ${{ steps.place.outputs.dir }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INSTALL_ROOM_SAMPLES: ${{ runner.temp }}/install-room.samples
+        run: ./ci.sh install
+      - name: the floor the sample certifies
+        if: ${{ always() && steps.place.outcome == 'success' }}
+        run: node scripts/install-lane-room.mjs "$RUNNER_TEMP/install-room.samples"
+      - name: keep the sample
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: install-room-samples
+          path: ${{ runner.temp }}/install-room.samples
+          if-no-files-found: ignore
+          retention-days: 30
 
   # #2443: a title or body edited alone runs no suite, so this job waits, bounded, for the code run it raced and judges
   # its finished result (scripts/pr-edit-code-result.mjs). It is a job of its own so the wait has its own ceiling, and
