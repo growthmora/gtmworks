@@ -25,7 +25,7 @@ export const viewport: Viewport = { themeColor: '#1C1C1C' };
 // writes it again, as it does not change.
 // Every page is drawn for its request, as it was while the layout read the person's language and theme (#3700): a page
 // that reads the database through the service key alone, as /first-run does, is never drawn once at build time.
-// The person's density on this browser (#3701, Settings › Your account, app/density-choice): compact or comfortable, as
+// The person's density on this browser (#3701, Settings › Your account, app/settings-account-parts.tsx): compact or comfortable, as
 // they chose it; with no choice a computer is compact. A phone is always comfortable (app/shell/frame.css).
 const densities=new Set(['compact','comfortable']);
 export default async function Layout({children}:{children:React.ReactNode}) { await connection(); const density=(await cookies()).get('gw-density')?.value; return <html lang="en" dir="ltr" data-wired="false" data-density={density&&densities.has(density)?density:undefined} className={plex.variable}><head><script dangerouslySetInnerHTML={{__html:earlyFrameScript}}/></head><body><script dangerouslySetInnerHTML={{__html:earlyErrorsScript}}/><script dangerouslySetInnerHTML={{__html:earlyEnterScript}}/><NavigationFeedback /><FailureNotice /><ClientErrorReporter /><InstallUse /><ToastHost />{children}<Wired /></body></html>; }
