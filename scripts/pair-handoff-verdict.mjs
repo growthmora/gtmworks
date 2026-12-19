@@ -820,8 +820,8 @@ export function servedBytes(files,module=null) {
 
 /** Replies to an old tab held across a switch (#3525, #3527): each begun before the commit and finished after it, sent by
  * the gateway to A (`routed`, from its own line), answered 200 and whole: the file with A's own bytes, the RSC read a
- * component answer naming A's build and no other (`names`), whole: the bytes of the same read made on A just before and
- * after (`reference`) when those two are one fixed answer, else their one length (`referenceSizes`: a page whose answer
+ * component answer naming A's build and no other (`names`), whole: the bytes of the same read made on A twice, just
+ * before it was asked, in the state it was asked in (`reference`, #3652) when those two are one fixed answer, else their one length (`referenceSizes`: a page whose answer
  * carries per-request values of a fixed length); references that differ in length too leave it not observed.
  * @param {{commit:number|null,file:{start:number,end:number,status:number|string,digest:string|null,expected:string|null,routed:0|1|null}|null,rsc:{start:number,end:number,status:number|string,type:string|null,digest:string|null,reference:(string|null)[],routed:0|1|null}|null}} observed */
 export function delayedReplies({commit,file,rsc}) {
