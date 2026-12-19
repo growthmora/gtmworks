@@ -152,7 +152,11 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  // `turn`: the Turn a send of this page started, by its name (#1511): the read is told its end even when it already ended.
  const follow=useCallback((next=false,opened=false,turn:string|null=null)=>{
   if(turn) mineTurnRef.current=turn;
-  if(reading.current) { again.current=true; return; }
+  // A send of this page sets the Agent working at once, also while a read is still out (the one looking for the next Turn
+  // after the last one's end): until that read finds the new Turn, a read of the session holding the sent message (which
+  // then no longer stands for its send) must not draw the Agent as done, or a live voice call is told the Agent is done
+  // while its own Turn runs (#3741).
+  if(reading.current) { again.current=true; if(!next) { setWorking(true); setUnfinished(null); } return; }
   followingNow.current=[next,opened,turn];
   const stopped=new AbortController(); reading.current=stopped;
   setFollowing(true);
