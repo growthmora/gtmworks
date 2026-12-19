@@ -51,6 +51,16 @@
    "description": "Memory \u2192 Memory Char Limit",
    "category": "memory"
   },
+  "memory.user_profile_enabled": {
+   "type": "boolean",
+   "description": "Memory \u2192 User Profile Enabled",
+   "category": "memory"
+  },
+  "memory.nudge_interval": {
+   "type": "number",
+   "description": "Memory \u2192 Nudge Interval",
+   "category": "memory"
+  },
   "memory.write_approval": {
    "type": "boolean",
    "description": "Memory \u2192 Write Approval",
@@ -601,7 +611,9 @@
    "memory_enabled": true,
    "memory_char_limit": 2200,
    "write_approval": false,
-   "user_char_limit": 1375
+   "user_char_limit": 1375,
+   "user_profile_enabled": true,
+   "nudge_interval": 10
   },
   "skills": {
    "write_approval": false

@@ -27,8 +27,8 @@ type AgentRow={id:string,connection_id:string,name:string,is_default:boolean,cre
 // Only the Owner adds an Agent (decision 0074, point 8): any other Member at either address gets Lead's ordinary chat,
 // with no hint line and no gallery (#1012). The server decides it, as the database decides who may write.
 // ?tab=<key> opens the details on that tab.
-export default async function AgentChatPage({params,searchParams}:{params:Promise<{slug:string,agent?:string[]}>,searchParams:Promise<{new?:string,tab?:string,first?:string,invites?:string,project?:string,role?:string,back?:string}>}) {
- const {t}=i18n(); const {slug,agent:parts}=await params; const {new:mode,tab,first,invites,project,role:pickedRole,back}=await searchParams;
+export default async function AgentChatPage({params,searchParams}:{params:Promise<{slug:string,agent?:string[]}>,searchParams:Promise<{new?:string,tab?:string,first?:string,invites?:string,project?:string,role?:string,back?:string,say?:string}>}) {
+ const {t}=i18n(); const {slug,agent:parts}=await params; const {new:mode,tab,first,invites,project,role:pickedRole,back,say}=await searchParams;
  const db=await supabase(); const reader=await companyReader(slug);
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/chat${parts?.length?`/${parts.join('/')}`:''}`)}`);
  const {user,company,person,role}=reader;
@@ -61,7 +61,8 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  // Conversation from first run is opened the same way (app/c/[slug]/conversations/[id]/page.tsx). Until anyone writes,
  // a visit goes back to the opening, so one written by a link's prefetch (which renders this page too) is still found.
  // A visit asking for a project is for a new Conversation there, so it never moves to the opening.
- if(agent&&owner&&main&&!mode&&!inProject) {
+ // A visit that brings a learning command to write (#3707, lib/said-command.mjs) is for a new Conversation too.
+ if(agent&&owner&&main&&!mode&&!inProject&&!say) {
   const opened=await openOnVisit(createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}}),
    {model:modelRead,company:company.id,person:user.id,owner:person?.name||'',lead:agent.name,companyName:company.name});
   // The reads already on their way are not awaited once the page moves.
