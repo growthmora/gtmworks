@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { performance } from 'node:perf_hooks';
 import { probeThread } from '../scripts/pair-probes.mjs';
+import { blindness, overlapIn, probedAtCadence } from '../scripts/pair-handoff-verdict.mjs';
 
 const serve=async(handler)=>{ const server=createServer(handler); await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve)); return {server,origin:`http://127.0.0.1:${server.address().port}`}; };
 const page=(request,response)=>{
@@ -94,4 +95,38 @@ test('a refused connection is a failed sample marked closed, and the probe goes 
  assert.ok(samples.length>=3);
  assert.ok(samples.every(sample=>sample.ok===false&&typeof sample.error==='string'&&typeof sample.closed==='boolean'));
  assert.match(samples[0].error,/ECONNREFUSED/);
+});
+
+// #3652: a page drawn in about 320 ms was sampled every 320 ms by a probe that waited for each answer before the next
+// (#3527). The probe sends on time whatever an answer takes, each request judged on its own wait, at most `inFlight` of
+// one journey at once; its broken twin, one request at a time, samples at the render's pace.
+test('a journey slower than the cadence is sampled on time by requests in flight at once, each with its own wait', async () => {
+  const {server,origin}=await serve((request,response)=>{ setTimeout(()=>response.end('{}'),request.url==='/slow'?300:5); });
+  const run=async(inFlight)=>{
+    const journeys={};
+    const probes=probeThread({origin,cadence:50,clockBase:performance.timeOrigin,journeys,builds:{A:'a',B:null},inFlight},[{name:'slow page',path:'/slow',check:'ok'},{name:'quick page',path:'/quick',check:'ok'}]);
+    await new Promise(resolve=>setTimeout(resolve,1500));
+    await probes.stop();
+    return journeys;
+  };
+  const overlapping=await run(8);
+  const slow=overlapping['slow page'];
+  assert.ok(slow.every((sample,index)=>index===0||sample.at>=slow[index-1].at),'the samples are kept in the order they were sent');
+  const window={from:slow[0].at,to:slow.at(-1).end};
+  assert.ok(blindness(slow,window).cadence<=60,`sent every ${blindness(slow,window).cadence} ms, not at the answers' pace`);
+  assert.ok(overlapIn(slow,window)>=5&&overlapIn(slow,window)<=8,`${overlapIn(slow,window)} in flight at once, never over the limit`);
+  assert.ok(slow.every(sample=>sample.ok&&sample.end-sample.at>=290),'each request is judged on its own wait');
+  assert.equal(probedAtCadence(slow,[{name:'all',...window}],{cadence:50}).verdict,'pass');
+  // The journeys' sends are staggered, never at the same moment.
+  const quickFirst=overlapping['quick page'][0].at, slowFirst=slow[0].at;
+  assert.ok(Math.abs(quickFirst-slowFirst)>=15,`the second journey's first send is ${Math.abs(quickFirst-slowFirst)} ms after the first's`);
+  // Broken twin: one request at a time.
+  const single=(await run(1))['slow page'];
+  const alone={from:single[0].at,to:single.at(-1).end};
+  assert.equal(overlapIn(single,alone),1);
+  assert.ok(blindness(single,alone).cadence>=290);
+  const judged=probedAtCadence(single,[{name:'all',...alone}],{cadence:50});
+  assert.equal(judged.verdict,'fail');
+  assert.match(judged.reason,/the probe ran every \d+(\.\d+)? ms in all, over 1.5 x the 50 ms asked/);
+  server.close();
 });

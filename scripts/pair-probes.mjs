@@ -1,14 +1,18 @@
 // The pair handoff proof's probes (scripts/check-install-pair-handoff.mjs) on a thread of their own (#3687). Each
-// journey is asked one request at a time every `cadence` ms, through the gateway, and judged against a blind limit of a
-// second. The proof's own work runs on its main thread: a browser's events and bodies, the gateway's log, the evidence it
-// keeps. When a probe shared that thread, a pause of it (a parse, a garbage collection) sent the probe late and read its
-// answer late, and the proof counted its own pause as the install's wait (a probe sent 924 ms late, on the switch's
-// last read, failed every warm-up-to-recovery line of one run). Here the probes keep their own event loop and their own
-// heap: a sample's `at` is when its request was sent and `end` when its answer was read, on the run's clock (`clockBase`,
-// the main thread's start as `performance.timeOrigin + started`), and the samples reach the main thread's `journeys` in
-// order. A journey is data, not a function, so it crosses to the thread: what it asks and how its answer is judged
-// (`check`). A page's generation is the build it names among those the proof knows (`builds`, sent again once B's is
-// read).
+// journey is asked every `cadence` ms through the gateway, whatever its answers take (#3652): a new request is sent on
+// time while earlier ones are still in flight, each judged on its own wait against a blind limit of a second. A probe
+// that waited for each answer first sampled a page drawn in about 320 ms every 320 ms, not every 100 (#3527). The
+// journeys' sends are staggered across the cadence, so they never all leave at once, and at most `inFlight` requests of
+// one journey are in flight: a journey with that many waiting has one waiting past the blind limit already, which fails
+// its window whatever is sent next. The proof's own work runs on its main thread: a browser's events and bodies, the
+// gateway's log, the evidence it keeps. When a probe shared that thread, a pause of it (a parse, a garbage collection)
+// sent the probe late and read its answer late, and the proof counted its own pause as the install's wait (a probe sent
+// 924 ms late, on the switch's last read, failed every warm-up-to-recovery line of one run). Here the probes keep their
+// own event loop and their own heap: a sample's `at` is when its request was sent and `end` when its answer was read, on
+// the run's clock (`clockBase`, the main thread's start as `performance.timeOrigin + started`), and the samples reach the
+// main thread's `journeys` as they are answered, each journey's put in the order they were sent once the probes stop.
+// A journey is data, not a function, so it crosses to the thread: what it asks and how its answer is judged (`check`). A
+// page's generation is the build it names among those the proof knows (`builds`, sent again once B's is read).
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { performance } from 'node:perf_hooks';
 
@@ -31,14 +35,16 @@ function judged(/** @type {Journey} */ journey,/** @type {number} */ status,/** 
  return {ok:status===200,status};
 }
 
-/** Starts the probes on their own thread; each sample is pushed onto `journeys[name]` as it arrives. `builds(next)` names
- * the builds again; `stop()` ends every journey and resolves once its last sample is in `journeys` (again: at once), or
- * rejects when the thread itself failed, so a run whose probes stopped early is never judged go.
- * @param {{origin:string,cadence:number,clockBase:number,journeys:Record<string,any[]>,builds:Builds}} options
+/** Starts the probes on their own thread; each sample is pushed onto `journeys[name]` as it arrives, in the order its
+ * answer came. `builds(next)` names the builds again; `stop()` ends every journey and resolves once its last sample is
+ * in `journeys`, each journey's samples then in the order they were sent (again: at once), or rejects when the thread
+ * itself failed, so a run whose probes stopped early is never judged go. `inFlight` is the most requests of one journey
+ * in flight at once (one: a request at a time).
+ * @param {{origin:string,cadence:number,clockBase:number,journeys:Record<string,any[]>,builds:Builds,inFlight?:number}} options
  * @param {Journey[]} list */
-export function probeThread({origin,cadence,clockBase,journeys,builds},list) {
+export function probeThread({origin,cadence,clockBase,journeys,builds,inFlight=1},list) {
  for(const journey of list) journeys[journey.name]=[];
- const worker=new Worker(new URL(import.meta.url),{workerData:{pairProbes:true,origin,cadence,clockBase,builds,list}});
+ const worker=new Worker(new URL(import.meta.url),{workerData:{pairProbes:true,origin,cadence,clockBase,builds,list,inFlight}});
  /** @type {Promise<void>|null} */ let stopped=null;
  /** @type {unknown} */ let failed=null;
  const ended=new Promise(resolve=>{
@@ -50,13 +56,14 @@ export function probeThread({origin,cadence,clockBase,journeys,builds},list) {
   builds:(/** @type {Builds} */ next)=>{ if(!stopped) worker.postMessage({builds:next}); },
   stop:()=>stopped??=(async()=>{
    worker.postMessage({stop:true}); await ended; await worker.terminate();
+   for(const journey of list) journeys[journey.name].sort((a,b)=>a.at-b.at);
    if(failed) throw new Error(`the probe thread stopped early: ${String(/** @type {Error} */ (failed)?.message??failed).slice(0,200)}`);
   })(),
  };
 }
 
 if(!isMainThread&&workerData?.pairProbes) {
- const {origin,cadence,clockBase,list}=workerData;
+ const {origin,cadence,clockBase,list,inFlight}=workerData;
  let builds=workerData.builds, running=true;
  const now=()=>Math.round((performance.timeOrigin+performance.now()-clockBase)*10)/10;
  const sleep=(/** @type {number} */ ms)=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -64,16 +71,28 @@ if(!isMainThread&&workerData?.pairProbes) {
   const answer=await fetch(`${origin}${journey.path}`,{redirect:'manual',signal:AbortSignal.timeout(10000),headers:{...(journey.cookie?{cookie:journey.cookie}:{}),origin}});
   return judged(journey,answer.status,await answer.text(),builds,answer.headers.get('x-pair-request'));
  };
- const loops=list.map(async(/** @type {Journey} */ journey)=>{
+ /** One request of a journey, judged on its own wait, its sample sent to the main thread once answered. */
+ const once=async(/** @type {Journey} */ journey)=>{
+  const at=now();
+  let sample;
+  try { sample={at,...await ask(journey),end:now()}; }
+  catch(error) { const message=String(error?.cause?.code??error?.message??error); sample={at,end:now(),ok:false,error:message.slice(0,120),closed:/RESET|SOCKET|closed|terminated/i.test(message)}; }
+  parentPort?.postMessage({name:journey.name,sample});
+ };
+ const loops=list.map(async(/** @type {Journey} */ journey,/** @type {number} */ index)=>{
+  /** @type {Set<Promise<void>>} */ const pending=new Set();
+  // Each journey's sends start a share of the cadence after the one before it, and keep that place.
+  let next=now()+cadence*index/list.length;
   while(running) {
-   const at=now();
-   let sample;
-   try { sample={at,...await ask(journey),end:now()}; }
-   catch(error) { const message=String(error?.cause?.code??error?.message??error); sample={at,end:now(),ok:false,error:message.slice(0,120),closed:/RESET|SOCKET|closed|terminated/i.test(message)}; }
-   parentPort?.postMessage({name:journey.name,sample});
-   const wait=cadence-(now()-at);
-   if(wait>0&&running) await sleep(wait);
+   const wait=next-now();
+   if(wait>0) await sleep(wait);
+   if(!running) break;
+   if(pending.size<inFlight) { const sent=once(journey).finally(()=>pending.delete(sent)); pending.add(sent); }
+   else if(inFlight===1) await Promise.race(pending);
+   // A send the thread was too late for is never made up for by a burst: the next is a cadence from now.
+   next=Math.max(next+cadence,now());
   }
+  await Promise.all(pending);
  });
  parentPort?.on('message',message=>{
   if(message.builds) builds=message.builds;

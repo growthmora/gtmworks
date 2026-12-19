@@ -137,11 +137,12 @@ test('evidence formats are placed by the order they came, not by their ticket\'s
   // #3561 in it, which records the matrix), then #3591 (the owner read matched by its render's own id). Their numbers are
   // not that order: #3591 comes after #3615, then #3619's branch before it took in #3623, #3623 (a start's connections
   // judged by their observed end), then #3630 (#3619's branch with #3623 taken in),
-  // then #3527 (the integrated replay after them).
+  // then #3527 (the integrated replay after them), then #3652 (its measurement gaps closed).
   assert.equal(evidenceFormats.indexOf(3591), evidenceFormats.indexOf(3615) + 1);
   assert.equal(evidenceFormats.indexOf(3623), evidenceFormats.indexOf(3591) + 2);
-  assert.equal(evidenceFormat, 3527);
+  assert.equal(evidenceFormat, 3652);
   assert.equal(evidenceFormats.indexOf(3527), evidenceFormats.indexOf(3630) + 1);
+  assert.equal(evidenceFormats.indexOf(3652), evidenceFormats.indexOf(3527) + 1);
   const judged = format => judgeAgain({ format, observations: { case: refused, older: once, ownerRead: once } }, expected);
   const current = judged(3615);
   assert.equal(current.case.verdict, 'pass');
@@ -235,9 +236,10 @@ test('a write begun before the fault: reached the candidate and never sent to A 
   assert.deepEqual(heldCases, ['slow candidate, immediately after commit', 'slow candidate, after an acknowledged write']);
 });
 
-// #3619: a dead candidate is marked down within about 100 ms, so a failover is witnessed by one marked read sent right
-// after the fault, judged by its own gateway line, never by hoping another request lands in the short window.
-test('the marked read after the fault witnesses the failover only when its own line tried the candidate and A answered it', () => {
+// #3619: a dead candidate is marked down within about 100 ms, so a failover is witnessed by a marked read, judged by its
+// own gateway line, never by hoping another request lands in the short window. #3652: the marked reads are sent from the
+// moment the fault is asked, every 20 ms, so one reaches the gateway before the candidate is marked down.
+test('the marked reads around the fault witness the failover only when one\'s own line tried the candidate and A answered it', () => {
   const after = 1000, before = 2000;
   const line = over => ({ start: 1100, at: 1150, method: 'GET', status: 200, to: ['candidate', 'web'], ...over });
   assert.equal(failoverWitness([line()], { after, before }).outcome, 'fell back');
@@ -248,7 +250,19 @@ test('the marked read after the fault witnesses the failover only when its own l
   assert.equal(failoverWitness([line({ start: 900 })], { after, before }).outcome, 'outside the window', 'sent before the fault');
   assert.equal(failoverWitness([line({ start: 2100 })], { after, before }).outcome, 'outside the window', 'sent after the route back began');
   assert.equal(failoverWitness([], { after, before }).outcome, 'not seen');
-  assert.equal(failoverWitness([line(), line()], { after, before }).outcome, 'not seen', 'two lines for one read');
+  // #3652: many reads, each judged by its own line. One read answered by the candidate before the fault took effect,
+  // then one that fell back, then ones sent once it was marked down: the failover is witnessed.
+  const burst = [line({ start: 1005, to: ['candidate'] }), line({ start: 1025 }), line({ start: 1045, to: ['web'] }), line({ start: 1065, to: ['web'] }), line({ start: 990, to: ['candidate'] })];
+  const seen = failoverWitness(burst, { after, before });
+  assert.equal(seen.outcome, 'fell back');
+  assert.deepEqual(seen.reads, { 'answered by the candidate': 1, 'fell back': 1, 'straight to A': 2, 'outside the window': 1 });
+  assert.deepEqual([seen.lines, seen.to, seen.status], [5, ['candidate', 'web'], 200]);
+  // Every read in the window sent once the candidate was marked down: nothing witnessed (the five cases of #3527).
+  assert.equal(failoverWitness([line({ start: 1005, to: ['candidate'] }), line({ start: 1045, to: ['web'] })], { after, before }).outcome, 'straight to A');
+  assert.equal(failoverWitness([line({ start: 1005, to: ['candidate'] })], { after, before }).outcome, 'answered by the candidate', 'before the fault took effect');
+  // A page left unanswered is never hidden by another that fell back.
+  assert.equal(failoverWitness([...burst, line({ start: 1035, to: ['candidate'], status: 504 })], { after, before }).outcome, 'not answered by A');
+  assert.equal(failoverWitness([line({ start: 1035, to: ['candidate'], status: 500 })], { after, before }).outcome, 'not answered by A', 'the candidate\'s own error passed on');
 });
 
 test('a case whose marked read went straight to A stays inconclusive, whatever other lines show; a failure stays one', () => {
@@ -258,16 +272,29 @@ test('a case whose marked read went straight to A stays inconclusive, whatever o
   const straight = failedCandidate({ ...after, witness: { outcome: 'straight to A', to: ['web'], status: 200 } });
   assert.equal(straight.verdict, 'inconclusive', 'the candidate was already marked down');
   assert.match(straight.reason, /straight to A/);
-  for (const outcome of ['not answered by A', 'outside the window', 'not seen']) assert.equal(failedCandidate({ ...after, witness: { outcome } }).verdict, 'inconclusive', outcome);
+  for (const outcome of ['outside the window', 'not seen', 'answered by the candidate']) assert.equal(failedCandidate({ ...after, witness: { outcome } }).verdict, 'inconclusive', outcome);
+  // #3652: a marked read tried on the failed candidate and left unanswered by A is the failover seen failing.
+  const unanswered = failedCandidate({ ...after, witness: { outcome: 'not answered by A', to: ['candidate'], status: 504 } });
+  assert.equal(unanswered.verdict, 'fail');
+  assert.equal(unanswered.reason, 'a marked read after the fault was tried on the failed candidate and not answered by A');
+  // The run's own broken fixture: the no-backup routing's record, nothing in flight and no visit kept, caught for that.
+  const noBackup = { boundary: 'immediately after commit', kind: 'dead', fault: { at: 700, begun: 690 }, commit, recovery: { detected: null, routed: recovery.routed, confirmed: null, addon: null, denied: null }, visits: [], witness: { outcome: 'not answered by A', to: ['candidate'], status: 504 } };
+  assert.equal(failedCandidate(noBackup).reason, unanswered.reason);
+  assert.equal(failedCandidate({ ...noBackup, witness: { outcome: 'fell back', to: ['candidate', 'web'], status: 200 } }).verdict, 'inconclusive', 'its control, with a backup, is not a failure');
+  assert.equal(failedCandidate({ ...after, kind: 'mismatched', witness: { outcome: 'not answered by A' } }).verdict, 'pass', 'a mismatched candidate has no failover to witness');
   assert.equal(failedCandidate({ ...after, witness: undefined }).verdict, 'inconclusive', 'not recorded');
   assert.equal(failedCandidate({ ...after, witness: { outcome: 'straight to A' }, recovery: null }).verdict, 'fail', 'never routed back');
 });
 
-test('since #3619 format 3630 (before #3527\'s): the witnessed routing and the finished Server Action answers are defined by it, and neither branch before the merge certifies the other\'s observations', () => {
-  assert.deepEqual(evidenceFormats.slice(-5), [3591, 3619, 3623, 3630, 3527]);
+test('since #3619 format 3630 (before #3527\'s): the finished Server Action answers are defined by it, the witnessed routing since by #3652, and neither branch before the merge certifies the other\'s observations', () => {
+  assert.deepEqual(evidenceFormats.slice(-6), [3591, 3619, 3623, 3630, 3527, 3652]);
   const witnessed = expectedObservations.filter(found => /^failure: (slow|unready|dead) candidate, (during commit|immediately after commit|after an acknowledged write): routing$/.test(found.name));
   assert.equal(witnessed.length, 9);
-  for (const found of witnessed) assert.equal(found.defined, 3630, found.name);
+  // #3652 sends the marked reads from the moment the fault is asked: a witness recorded before then certifies nothing.
+  for (const found of witnessed) assert.equal(found.defined, 3652, found.name);
+  const witnessedCase = { check: 'failedCandidate', args: [{ boundary: 'immediately after commit', fault: { at: 700 }, validated, commit, recovery, visits, addon: pinned, held, candidateTried, kind: 'dead', fellBack, witness }] };
+  assert.equal(judgeAgain({ format: 3527, observations: { [witnessed[0].name]: witnessedCase } }, [witnessed[0]])[witnessed[0].name].verdict, 'inconclusive');
+  assert.equal(judgeAgain({ format: 3652, observations: { [witnessed[0].name]: { ...witnessedCase, args: [{ ...witnessedCase.args[0], boundary: witnessed[0].name.match(/, ([^:]+): routing$/)[1], fault: { at: witnessed[0].name.includes('during commit') ? 400 : 700 } }] } } }, [witnessed[0]])[witnessed[0].name].verdict, 'pass');
   for (const found of expectedObservations.filter(found => /^failure: (mismatched candidate|\w+ candidate, (before routing|between validation and commit)): routing$/.test(found.name))) assert.equal(found.defined, 3615, found.name);
   const answered = ['old tab: Server Action saved exactly once after the switch', 'old tab: Server Action saved exactly once after rollback',
     'old tab: every request served by the build that drew it, its API by the owner', 'candidate-era tab after rollback: files, RSC read and Server Action on its own build',
