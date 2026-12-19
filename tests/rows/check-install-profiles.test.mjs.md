@@ -12,6 +12,7 @@ promise, tested with a stand-in clock: one line of named fields as each phase en
 promise, and a failure prints the Cards as the board reads them.
 promise: The step's fake model (`lib/install-kanban.mjs`) reads what a session was told in its user turns only, never Hermes's system prompt, which lists `sdlc-review` among the bundled Skills for every session (run 45849314052): fed a board turn with `sdlc-review` in the system prompt alone it answers as Card A's or Card B's worker, a reviewer is told by the preloaded-skill line of its user turn (Card B passed, Card A held for the person)
 promise, and no tag in the system prompt alone is answered; a Card counts as sent for review only on a Run that ended `review_requested` with the worker's summary, and as passed after its review only on a later Run that ended `completed`, which the step asserts for Card B and Card A.
+promise: The person's pass sends the summary the Run that asked for Card A's second review handed in, read off the Card's Runs, never the Card's latest summary, which Hermes reads apart from its Runs, so a read while that Run commits showed the first review's summary there (#3734).
 runtime: 0.1 s
 also guarded by: the agents
 also guarded by, agents-sandbox and open-design areas and the measurement on the pinned Engines

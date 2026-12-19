@@ -188,6 +188,12 @@ line, `[IMPORTANT: The user launched this CLI session with the "sdlc-review" ski
 by the Card's Runs, not its latest summary: sent for review only once a Run ended `review_requested` with the worker's
 summary, and passed only on a later Run that ended `completed` (Card B's reviewer, Card A's person).
 
+`GET /tasks/{id}` reads the task, its `latest_summary` and its Runs one after another, outside one transaction
+(`plugins/kanban/dashboard/plugin_api.py`, `get_task`). On run 50452813761 the check read Card A while its worker's
+`kanban_request_review` committed: `running` and the first review's summary as `latest_summary`, then the second review's
+Run on the Runs, so the person's pass sent the first summary (#3734). The pass takes the summary from the Run that asked
+for the review (`handedIn`, `lib/install-kanban.mjs`), as gtmworks's own pass does (`lib/company-card-review.mjs`).
+
 | Phase | Its deadline | Expected on the fake model |
 | --- | --- | --- |
 | Both Agents on the fake model, their toolsets read | (requests) | about 2 s |
