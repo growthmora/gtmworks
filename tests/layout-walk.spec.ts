@@ -2,6 +2,7 @@ import { test, expect, freshSeed, laneRunAsync as query, laneRowsAsync, type Pag
 import type { Browser } from '@playwright/test';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { settled } from './settled';
 import { createServer, type Server } from 'node:http';
 import { photosHostOf } from './lane.mjs';
 import { consoleErrors, measure, measureLayout, measureScrolled, plantFaults, type Layout } from './layout-walk';
@@ -251,7 +252,9 @@ for(const [role,email] of roles) for(const size of sizes){
    .filter(one=>one.checkVisibility()&&!(one as HTMLButtonElement).disabled).map(one=>one.getAttribute('data-focus')!));
   const again=async()=>{ if(!await card.isVisible()) { await page.goto(`/c/${slug}/plan/c/${walkedCard}`); await expect(card).toBeVisible(); } };
   let walked=0;
-  if(role!=='Viewer') expect(await openers(),`${role} is offered a writer's Add`).toContain('add-action');
+  // The card draws its parts as its reads answer: Add is looked for once it has settled.
+  await settled(card,'the open card');
+  if(role!=='Viewer') await expect.poll(openers,{message:`${role} is offered a writer's Add`}).toContain('add-action');
   for(const look of phone?['']:['peek','full']){
    if(look==='full') await card.getByRole('button',{name:'Open full'}).click();
    await walk(`the card${look?`, ${look}`:''}`);
