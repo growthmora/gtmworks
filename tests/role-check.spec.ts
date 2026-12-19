@@ -258,12 +258,22 @@ async function work(page:Page,narrow:boolean,viewer:boolean) {
   if(await row.count()){ await row.dragTo(page.locator('.app-content').first()).catch(()=>{}); pressed++; }
  } else {
   // A finger drags the drawer's first row down onto the page, and swipes along the tab bar.
-  await ready('#sidebar');
-  const row=await page.locator('#sidebar a[href]').filter({visible:true}).first().boundingBox();
-  if(row){ await touchDrag(page,{x:row.x+row.width/2,y:row.y+row.height/2},{x:row.x+row.width/2+120,y:row.y+row.height/2+320}); pressed++; }
-  await ready('.shell-tabbar');
-  const bar=await page.locator('.shell-tabbar').boundingBox();
-  if(bar){ await touchDrag(page,{x:bar.x+40,y:bar.y+bar.height/2},{x:bar.x+bar.width-40,y:bar.y+bar.height/2}); pressed++; }
+  // Each is measured with the drawer open and a short wait, opened again until it holds: a page that lands late closes the
+  // drawer after `ready`, and an unbounded wait for its row then hung a repeat for the test's ten minutes (#3738's CI).
+  const measured=async(root:string,selector:string)=>{
+   const boxes:{x:number,y:number,width:number,height:number}[]=[];
+   await expect(async()=>{
+    await ready(root);
+    const box=await page.locator(selector).filter({visible:true}).first().boundingBox({timeout:2000});
+    expect(box,`${selector} drawn`).not.toBeNull();
+    if(box) boxes[0]=box;
+   }).toPass({timeout:30000});
+   return boxes[0];
+  };
+  const row=await measured('#sidebar','#sidebar a[href]');
+  await touchDrag(page,{x:row.x+row.width/2,y:row.y+row.height/2},{x:row.x+row.width/2+120,y:row.y+row.height/2+320}); pressed++;
+  const bar=await measured('.shell-tabbar','.shell-tabbar');
+  await touchDrag(page,{x:bar.x+40,y:bar.y+bar.height/2},{x:bar.x+bar.width-40,y:bar.y+bar.height/2}); pressed++;
  }
  // The search box: typed into, moved through and picked from.
  await chats(page);
