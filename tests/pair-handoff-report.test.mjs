@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { percentile, reportTables, savedByJourney, usableContent } from '../scripts/pair-handoff-report.mjs';
+import { fixtureCoverage, judgeAgain, overall } from '../scripts/pair-handoff-verdict.mjs';
 
 // #3652: the pair proof's report is made from its evidence alone (scripts/pair-handoff-report.mjs), so the trigger to
 // save of every write, per journey, and each journey's usable-content timings are the evidence's, never typed by hand.
@@ -32,4 +34,18 @@ test('usable content per journey by the run\'s own phases: answers, the median g
   assert.deepEqual(baseline, { journey: 'member page', span: 'baseline (A alone, no update)', samples: 20, errors: 0, closed: 0, p50: 320, p95: 320, max: 320, cadence: 100, overlap: 4 });
   assert.match(reportTables(evidence), /\| member page \| baseline \(A alone, no update\) \| 20 \| 0 \| 0 \| 320 \| 320 \| 320 \| 100 \| 4 \|/);
   assert.match(reportTables(evidence), /^\*\*Judged again: /);
+});
+
+test('the rerun posted on #3652 is judged again to its report\'s verdict, and the report\'s tables are its evidence\'s own', () => {
+  const rerun = JSON.parse(readFileSync('docs/measurements/pair-handoff-rerun/evidence-31ec5ff.json', 'utf8'));
+  const verdicts = judgeAgain(rerun);
+  const count = (/** @type {string} */ verdict) => Object.values(verdicts).filter(judged => judged.verdict === verdict).length;
+  assert.equal(overall(verdicts), 'no-go');
+  assert.deepEqual([count('pass'), count('fail'), count('inconclusive')], [271, 8, 2]);
+  assert.equal(rerun.revision, '31ec5ff93285e803e1d5ce66bb10aac1736e4b7a');
+  const coverage = fixtureCoverage(rerun);
+  assert.equal(coverage.complete, true);
+  const report = readFileSync('docs/measurements/pair-handoff-rerun.md', 'utf8');
+  assert.ok(report.endsWith(`${reportTables(rerun).trimEnd()}\n`), 'the report ends with the tables its evidence draws');
+  assert.match(report, /271 pass, 8 fail, 2 inconclusive/);
 });
