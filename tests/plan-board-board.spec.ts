@@ -314,6 +314,9 @@ test('the open card\'s popovers are Trello\'s: 304 wide under their buttons, eac
   // Add once the band has come to rest, not under where the band was while it still rose into view.
   await call(request,'PATCH',`cards/${card.id}`,{description:Array.from({length:120},(_,n)=>`Line ${n+1}`).join('\n\n')});
   await reopen();
+  // A long description folds behind Show more (#3703): unfolded, it makes the card long, as this step needs.
+  await page.getByRole('button',{name:catalogues.en.showMore}).click();
+  await expect(page.getByRole('button',{name:catalogues.en.showLess})).toBeVisible();
   // The side peek scrolls its body, the card and its comments as one column (#3703).
   await page.locator('.card-body').evaluate(body=>{ body.scrollTop=body.scrollHeight; });
   await expect(page.locator('.card-sticky.is-on')).toHaveCount(1);
