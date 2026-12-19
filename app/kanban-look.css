@@ -1,7 +1,7 @@
 /* The Kanban board in the new layout (#3705; design-reference-layout: Work › Kanban, system/components.css .kboard, .kcol,
    .task, .attn, .bulk, .board-edge, and its head's tools). Loaded after app/board.css, whose structure it keeps (the
-   columns, the tiles' parts, the switcher, the menus); here are the layout's sizes and surfaces. Every value is a token
-   of app/tokens.css. */
+   columns, the tiles' parts, the switcher, the menus); here are the layout's sizes and surfaces. Every colour, shadow,
+   radius and font is a token of app/tokens.css; the lengths are the prototype's own (system/components.css). */
 
 /* ---------- the head: the board's tools beside the Work page's tabs ---------- */
 .gw .frame-head .topbar__actions:has(> .work-head-tools) { flex: 1 1 auto; min-width: 0; margin-inline-start: 0; }
@@ -59,8 +59,7 @@
 .gw .board-view .board-cols { gap: 8px; padding: 12px 16px 12px 12px; background: var(--gw-bg-sunken); align-items: flex-start; -webkit-mask-image: none; mask-image: none; }
 .gw .board-view .col { grid-template-rows: 36px minmax(0, 1fr); max-height: 100%; background: var(--gw-bg-list); border: 1px solid var(--gw-line-1); border-radius: var(--gw-r-sm); }
 .gw .board-view .col__head { height: 36px; gap: 6px; padding-inline: 12px 4px; }
-.gw .board-view .col__name { font-size: var(--gw-fs-sm); line-height: 1.4; }
-.gw .board-view .col__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gw .board-view .col__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-sm); line-height: 1.4; }
 .gw .board-view .col__count { margin-inline: 0 2px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .board-view .col__head .col__act { width: 24px; height: 24px; min-width: 24px; padding: 0; border-radius: var(--gw-r-xs); color: var(--gw-text-3); --b-icon: 14px; }
 .gw .board-view .col__head .col__sel { width: 14px; height: 14px; margin: 0; accent-color: var(--gw-accent); }

@@ -53,7 +53,8 @@
   .gw .cw-head .circle-btn { width: 44px; height: 44px; }
   .gw .cw-body, .gw .cw.is-full .cw-body { display: flex; padding: 16px 16px 24px; }
   .gw .cw-side { margin-top: 0; padding: 0; border: 0; }
-  /* 44px targets on a phone (the layout walk, #3705). */
+  /* 44px targets on a phone (the layout walk, #3705). `.cw.cw` outweighs app/board.css's `.board-view .segmented button`,
+     which the window sits inside and which is loaded after this file. */
   .gw .cw.cw :is(button.cw-status, .cw-title-btn, .cw-empty, .cw-tab, .composer__send, .cwp__b) { min-height: 44px; min-width: 44px; }
 }
 

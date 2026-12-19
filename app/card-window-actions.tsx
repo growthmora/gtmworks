@@ -113,7 +113,8 @@ export function StatusActions({company,board=boardChoice(company),card,c,columnN
   else {
    // The Tasks Decompose made are the board's Tasks that were not on it before.
    const made=(body.cards??[]).map(one=>one.id).filter(id=>id!==card.id&&!before.ids.has(id));
-   offerUndo(c('cwDecomposedShort'),()=>true,async now=>{
+   const landed=landedOf(body,card.id)??card.column;
+   offerUndo(c('cwDecomposedShort'),now=>now.column===landed,async now=>{
     const archived=made.length?await fetch(`/api/board/archive?${boardQuery(company,board)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,cards:made,stop:true})}).then(response=>response.ok,()=>false):true;
     const moved=now.column!=='triage'?await moveBack('triage'):true;
     return archived&&moved;
