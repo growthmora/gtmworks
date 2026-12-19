@@ -61,3 +61,30 @@ What gtmworks does with it:
   Agent's profile lists (`lib/engine/skills.mjs` `readSkills`). Any other is refused, nothing is written, and the screen
   says it was not kept and why. The answer the Engine gives is read back, and the screen shows what it holds.
 - "The Agent's model" writes `model` and `provider` as `null`; "the Agent's Skills" writes `skills: []`.
+
+## How a Routine runs, one-time runs and blueprints (#3707)
+
+Read from the pinned image's source (`nousresearch/hermes-agent:v0.23.0`: `web_routers/cron.py`, `cron/jobs.py`,
+`cron/blueprint_catalog.py`) on 2026-12-19; `tests/fake-hermes.mjs` answers as these routes do, and
+`tests/routine-options.test.mjs` and `tests/routine-options.spec.ts` walk them.
+
+| Field or route | What the Engine does |
+| --- | --- |
+| `repeat` | `"forever"`, a whole number or `null` in `{updates}`; read back as `{times, completed}`. A change between a one-time and a repeating schedule derives it again: one-time is `1`, repeating from one-time with `1` is `null`. |
+| `grace_minutes` | 0 to 1440, cron schedules only: how late a missed run may still start. |
+| `catch_up` | `true`, `false` or `null`: whether one run catches up after time offline. |
+| `reasoning_effort` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra` or `null` (the model's own). |
+| `enabled_toolsets` | `null` (the profile's tools) or a list; `[]` runs with none. gtmworks offers only toolsets on for the Agent. |
+| `deliver` | Comma-joined targets: `local`, `bot-chat:<profile>` (the team chat, the row's switch) and connected platforms. |
+| `failure_deliver` | Where a failed run's notice goes; empty clears it (the result's own target). |
+| `monitor_url` | A page: a run wakes the Agent only if it changed since the last look. Exclusive with `monitor_script`. |
+| `context_from` | Ids of the same profile's other jobs whose last result a run starts with. gtmworks refuses the job's own id. |
+| One-time schedule | An ISO moment; one more than 120 s past is refused; a naive one is read in the Engine's timezone, so gtmworks always sends UTC (`2027-01-05T08:30:00Z`). |
+| `GET /api/cron/delivery-targets?profile=` | `{targets:[{id, name, home_target_set, home_env_var}]}`; gtmworks drops `local` and every `bot-chat` target, and offers a platform with no home target only if the job already holds it. |
+| `GET /api/cron/blueprints?profile=` | `{blueprints:[{key, title, description, category, fields:[{name, type, label, default, options, optional, strict, help}]}]}`, the built-ins `morning-brief`, `important-mail` and `custom-reminder` and any a plugin adds. |
+| `POST /api/cron/blueprints/instantiate?profile=` | `{blueprint, values}`: the job as made; 404 for an unknown blueprint, 422 for a slot it refuses (its words come back to the person), 400 otherwise. The `deliver` slot is the team chat's switch in gtmworks; the timezone is set after with one `PUT` when the schedule is cron. |
+
+Held, under ADR 0042 and ADR 0020: `script`, `no_agent`, `monitor_script` and `workdir` run code or read a folder inside
+the Engine's container, so gtmworks writes none of them. A job that already holds one says "Runs a script on the
+engine" on its row, and its other fields still change. `/loop`, `/heartbeat` and `/suggestions` are chat commands with
+no route of their own: the Routines tab opens the Agent's chat with the command in its box (`lib/said-command.mjs`).

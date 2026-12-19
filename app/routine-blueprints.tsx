@@ -32,7 +32,6 @@ export function BlueprintPicker({t,company,agents,agent,onClose,onAdded}:{t:T,co
  const [failed,setFailed]=useState<{key:string,reason?:string}|null>(null);
  useEffect(()=>{
   let live=true;
-  setRead({state:'loading'}); setKey('');
   void fetch(`/api/agent-routines/blueprints?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(who)}`,{cache:'no-store'})
    .then(async response=>{ const body=await response.json().catch(()=>null); return response.ok&&Array.isArray(body?.blueprints)?{state:'found' as const,blueprints:body.blueprints as RoutineBlueprint[]}:{state:'unread' as const}; })
    .catch(()=>({state:'unread' as const}))
@@ -86,7 +85,7 @@ export function BlueprintPicker({t,company,agents,agent,onClose,onAdded}:{t:T,co
  return <div className="panel-card rt-new rt-blueprints"><form className="panel-form rt-form" onSubmit={submit} aria-labelledby="rt-bp-h">
   <h5 className="rt-options__h" id="rt-bp-h">{t('routineBlueprintTitle')}</h5>
   {agents.length>1&&<div className="rt-field"><label className="rt-field__l" htmlFor="rt-bp-agent">{t('routineAgent')}</label>
-   <select className="set-input" id="rt-bp-agent" value={who} onChange={event=>setWho(event.target.value)}>{agents.map(each=><option key={each.agent} value={each.agent}>{each.name}</option>)}</select></div>}
+   <select className="set-input" id="rt-bp-agent" value={who} onChange={event=>{ setWho(event.target.value); setRead({state:'loading'}); setKey(''); setFailed(null); }}>{agents.map(each=><option key={each.agent} value={each.agent}>{each.name}</option>)}</select></div>}
   {read.state==='loading'&&<p className="set-hint shimmer" role="status">{t('routineBlueprintLoading')}</p>}
   {read.state==='unread'&&<p className="set-hint" role="status">{t('routineBlueprintUnread')}</p>}
   {read.state==='found'&&(read.blueprints.length?<div className="rt-field"><label className="rt-field__l" htmlFor="rt-bp-pick">{t('routineBlueprintPick')}</label>

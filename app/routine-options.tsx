@@ -108,7 +108,7 @@ export function RoutineOptionsForm({t,company,agent,routine,idPrefix,onClose,onC
   });
  };
  const field=(id:string)=>`${idPrefix}-${id}`;
- return <form className="panel-form rt-form rt-options" onSubmit={save} aria-labelledby={field('h')}>
+ return <form className="panel-form rt-form rt-options" noValidate onSubmit={save} aria-labelledby={field('h')}>
   <h5 className="rt-options__h" id={field('h')}>{t('routineOptionsTitle')}</h5>
   {!once&&<fieldset className="rt-field rt-group">
    <legend className="rt-field__l">{t('routineRuns')}</legend>
@@ -153,7 +153,7 @@ export function RoutineOptionsForm({t,company,agent,routine,idPrefix,onClose,onC
     {targetChoices.filter(target=>target.ready).map(target=><option key={target.id} value={target.id}>{target.name}</option>)}
     {failuresTo&&!['local','bot-chat'].includes(failuresTo)&&!targetChoices.some(target=>target.id===failuresTo)&&<option value={failuresTo}>{failuresTo}</option>}</select></div>
   <div className="rt-field"><label className="rt-field__l" htmlFor={field('watch')}>{t('routineWatch')}</label>
-   <input className="set-input" id={field('watch')} type="url" dir="ltr" inputMode="url" maxLength={2000} placeholder="https://" value={watchUrl} aria-invalid={wrong==='watch'} aria-describedby={field('watch-d')} onChange={event=>setWatchUrl(event.target.value)}/>
+   <input className="set-input" id={field('watch')} type="url" dir="ltr" inputMode="url" maxLength={2000} placeholder={t('routineWatchPlaceholder')} value={watchUrl} aria-invalid={wrong==='watch'} aria-describedby={field('watch-d')} onChange={event=>setWatchUrl(event.target.value)}/>
    <span className="set-hint" id={field('watch-d')}>{wrong==='watch'?t('routineWatchWrong'):t('routineWatchHint')}</span></div>
   <fieldset className="rt-field rt-group" aria-describedby={field('after-d')}>
    <legend className="rt-field__l">{t('routineAfter')}</legend>

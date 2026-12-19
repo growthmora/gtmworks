@@ -1,0 +1,15 @@
+file: `routine-options.spec.ts`
+promise: How a Routine runs beyond its schedule is set from its row (#3707, the Routines slice): how many times, how late a missed run may start, catching up, effort, tools, where its result and failures go, the page it watches and the Routines it follows, each the Engine's own field of the Agent's job, read back and said on the row, and one Company log row naming the parts that changed
+promise; a one-time Routine is added for a day and time not yet passed and says Once; a Routine is made from one of the Engine's blueprints at the person's own time, sent to the team chat when asked, and a slot the Engine refuses comes back in its words
+promise; the Agent's Routines tab opens its chat with /loop, /heartbeat or /suggestions in the box; a Viewer reads what differs with nothing to change, and the route refuses their change and the blueprints read.
+runtime: 12 s
+also guarded by: routine-options.test.mjs (the Engine's fields, the checks and the log, no browser)
+also guarded by, supabase/tests/agent_routines.sql (the one-time schedule, the parts and the blueprint act in the database)
+decision: new (#3707)
+
+## Cases
+
+| `routine-options.spec.ts` "a Manager sets how a Routine runs on the Agent's Routines tab, the Engine keeps it, the row says it, and it is logged once" | stays | Added with #3707. Only a browser shows the form reading the Agent's tools, connected channels and other Routines from the Engine, every part written to the Agent's own job and said on the row, the defaults put back leaving the row silent, a count out of range said under its field with nothing sent, and one log row per save naming its parts. |
+| `routine-options.spec.ts` "a one-time Routine is added and says Once, and the Activity log names how a Routine's run options changed" | stays | Added with #3707. Only a browser shows the day picked on the person's clock reaching the Engine as a one-time job that runs once, a day already past refused in the form before the Engine is asked, and the Activity log line naming the changed parts in words. |
+| `routine-options.spec.ts` "an Owner makes a Routine from a blueprint at their own time, sent to the team chat, and asks for suggestions in a chat" | stays | Added with #3707. Only a browser shows the blueprints read from the Agent's own profile with the Engine's titles, descriptions and slots, the weekday preset in words, the Routine made at the person's wall time in the team chat and logged as `routine_blueprint_used`, an empty slot asked for before sending, and the Engine's refusal reaching the person in its words. |
+| `routine-options.spec.ts` "a Manager opens the Agent's chat with /loop or /heartbeat started, and a Viewer reads how a Routine runs with nothing to change" | stays | Added with #3707. Only a browser shows the In a chat links filling the Agent's chat box with the command for the person to finish, and a Viewer reading the facts, a script Routine named as one, with no form or chat links while the route refuses their change (403). |

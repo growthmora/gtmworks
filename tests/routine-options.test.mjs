@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
-import { createRoutine, changeRoutine, readRoutines, setRoutineOptions, readDeliveryTargets, readBlueprints, useBlueprint, deliverRoutine } from '../lib/engine/routines.mjs';
+import { createRoutine, changeRoutine, readRoutines, setRoutineOptions, readDeliveryTargets, readBlueprints, instantiateBlueprint, deliverRoutine } from '../lib/engine/routines.mjs';
 
 // The Routines slice of #3707: how a Routine runs beyond its schedule (one-time runs, repeat N times, how late a missed run
 // may start, catching up, effort, toolsets), where its result and its failures go, the page it watches, the Routines it
@@ -114,18 +114,18 @@ test('a blueprint makes a Routine on the Agent\'s own profile at the person\'s w
   const brief=listed.blueprints.find(each=>each.key==='morning-brief');
   assert.ok(brief,'the built-in morning brief is offered');
   assert.deepEqual(brief.fields.map(field=>[field.name,field.type]),[['time','time'],['deliver','enum']]);
-  const made=await useBlueprint(at(fake,adsProfile),{blueprint:'morning-brief',values:{time:'07:30',deliver:'local'},timezone:'Africa/Cairo'});
+  const made=await instantiateBlueprint(at(fake,adsProfile),{blueprint:'morning-brief',values:{time:'07:30',deliver:'local'},timezone:'Africa/Cairo'});
   assert.equal(made.state,'done');
   assert.equal(made.routine.name,'Morning briefing');
   assert.equal(made.routine.schedule.expr,'30 7 * * *');
   assert.equal(made.routine.timezone,'Africa/Cairo');
   assert.deepEqual((await readRoutines(at(fake,adsProfile))).routines.map(each=>each.name),['Morning briefing']);
   assert.deepEqual((await readRoutines(at(fake,seoProfile))).routines,[]);
-  const refused=await useBlueprint(at(fake,adsProfile),{blueprint:'morning-brief',values:{time:'25:00'}});
+  const refused=await instantiateBlueprint(at(fake,adsProfile),{blueprint:'morning-brief',values:{time:'25:00'}});
   assert.equal(refused.state,'refused'); assert.match(refused.reason,/invalid time/);
-  assert.equal((await useBlueprint(at(fake,adsProfile),{blueprint:'no-such-thing',values:{}})).state,'missing');
+  assert.equal((await instantiateBlueprint(at(fake,adsProfile),{blueprint:'no-such-thing',values:{}})).state,'missing');
   for(const use of [{blueprint:'../x',values:{}},{blueprint:'morning-brief',values:{time:7}},{blueprint:'morning-brief',values:[]},{blueprint:'morning-brief',values:{}, timezone:'Not a zone!'}])
-   assert.equal((await useBlueprint(at(fake,adsProfile),use)).state,'failed',JSON.stringify(use));
+   assert.equal((await instantiateBlueprint(at(fake,adsProfile),use)).state,'failed',JSON.stringify(use));
  } finally { await fake.close(); }
 });
 
