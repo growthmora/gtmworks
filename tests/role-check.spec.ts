@@ -97,9 +97,11 @@ async function work(page:Page,narrow:boolean,viewer:boolean) {
  const ready=async(root:string)=>{
   if(new URL(page.url()).pathname!==landed||await page.locator('dialog[open], [role="dialog"]').count()) await chats(page);
   await page.keyboard.press('Escape');
-  // A press's page can land after the drawer opened, and a new page closes it: it is opened again until it stays.
+  // A press's page can land after the drawer opened, and a new page closes it, or a late dialog (Settings) covers the
+  // menu button: Chats is opened again, and the drawer, until it stays.
   if(narrow&&root==='#sidebar') await expect(async()=>{
-   if(!await page.locator('.sidebar.is-open').count()) await page.locator('.mobile-menu').click();
+   if(await page.locator('dialog[open], [role="dialog"]').count()) await chats(page);
+   if(!await page.locator('.sidebar.is-open').count()) await page.locator('.mobile-menu').click({timeout:2000});
    await expect(page.locator('.sidebar.is-open')).toBeVisible({timeout:2000});
   }).toPass({timeout:15000});
  };
