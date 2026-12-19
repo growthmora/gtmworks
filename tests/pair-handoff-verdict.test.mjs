@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { accessUnchanged, baselineLimit, blindness, caught, cleanBaseline, overlapIn, probedAtCadence, savedAfterTrigger, coherentPairs, continuity, exactlyOnce, judgeAgain, liveEvents, missedFixtures, noCandidateEffects, noForcedNavigation, overall, expectedObservations, journeys, routingGate, sameOwners, unexercised, evidenceFormat, failureCases, heldCases } from '../scripts/pair-handoff-verdict.mjs';
+import { accessUnchanged, delayedReplies, fixedReference, baselineLimit, blindness, caught, cleanBaseline, overlapIn, probedAtCadence, savedAfterTrigger, coherentPairs, continuity, exactlyOnce, judgeAgain, liveEvents, missedFixtures, noCandidateEffects, noForcedNavigation, overall, expectedObservations, journeys, routingGate, sameOwners, unexercised, evidenceFormat, failureCases, heldCases } from '../scripts/pair-handoff-verdict.mjs';
 
 // #3502: every invariant of the isolated pair handoff proof has a passing control and a deliberately broken
 // counterexample its check catches, on bounded fixtures from one fixed seed, so the checks the live run judges by are
@@ -362,3 +362,20 @@ test('the baseline gate: A alone under the probes within 700 ms is clean; one wa
   assert.equal(ungated['missing: baseline: member page, A alone under the probes'].verdict, 'inconclusive');
 });
 
+
+// #3760: the old tab's RSC page alternates between two states 48 bytes apart (run 50509558944: 41946 and 41898 bytes),
+// so the reference is the first two reads in a row that agree, and the delayed read's twin cut in half is still caught.
+test('a page alternating between two states still gives a fixed reference, and the cut RSC read is caught', () => {
+  assert.deepEqual(fixedReference(['d1', 'd2', 'd3'], [41946, 41898, 41898]), { digest: null, size: 41898 });
+  assert.deepEqual(fixedReference(['d1', 'd2', 'd2'], [41946, 41898, 41898]), { digest: 'd2', size: 41898 });
+  assert.deepEqual(fixedReference(['d1', 'd2', 'd3', 'd4', 'd5'], [41946, 41898, 41946, 41898, 41946]), { digest: null, size: null });
+  assert.deepEqual(fixedReference(['r', 'r'], undefined), { digest: 'r', size: null }, 'evidence from before sizes were recorded');
+  const file = { start: 10, end: 90, status: 200, digest: 'f', expected: 'f', routed: 1 };
+  const rsc = { start: 12, end: 95, status: 200, type: 'text/x-component', digest: 'd4', size: 41898, names: 'A', reference: ['d1', 'd2', 'd3'], referenceSizes: [41946, 41898, 41898], routed: 1 };
+  assert.equal(delayedReplies({ commit: 50, file, rsc }).verdict, 'pass');
+  const cut = delayedReplies({ commit: 50, file, rsc: { ...rsc, digest: 'd4-cut', size: Math.floor(rsc.size / 2) } });
+  assert.equal(cut.verdict, 'fail', 'the cut twin is caught');
+  assert.match(cut.reason, /20949 bytes, not A's whole 41898/);
+  // Two reads only, on both states, as before: still no fixed reference, and the twin could not be told.
+  assert.equal(delayedReplies({ commit: 50, file, rsc: { ...rsc, digest: 'd4-cut', size: 20949, reference: ['d1', 'd2'], referenceSizes: [41946, 41898] } }).verdict, 'inconclusive');
+});

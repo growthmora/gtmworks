@@ -818,12 +818,28 @@ export function servedBytes(files,module=null) {
  return pass(`${files.length} files each their build's own bytes${module?', and its deferred module ran':''}`);
 }
 
+/** The fixed reference of a page read several times in a row (#3760): the first two reads in a row that agree, by their
+ * bytes (`digests`) or, for a page carrying per-request values of a fixed length, by their length (`sizes`). Its digest
+ * is null unless that pair's bytes agree, its size null unless their lengths do; both null when no two in a row agree.
+ * @param {(string|null)[]|undefined} digests @param {(number|null)[]|undefined} sizes
+ * @returns {{digest:string|null,size:number|null}} */
+export function fixedReference(digests=[],sizes=[]) {
+ for(let at=0;at+1<Math.max(digests.length,sizes.length);at++) {
+  const digest=typeof digests[at]==='string'&&digests[at]===digests[at+1]?digests[at]:null;
+  const size=typeof sizes[at]==='number'&&sizes[at]===sizes[at+1]?sizes[at]:null;
+  if(digest!==null||size!==null) return {digest,size};
+ }
+ return {digest:null,size:null};
+}
+
 /** Replies to an old tab held across a switch (#3525, #3527): each begun before the commit and finished after it, sent by
  * the gateway to A (`routed`, from its own line), answered 200 and whole: the file with A's own bytes, the RSC read a
  * component answer naming A's build and no other (`names`), whole: the bytes of the same read made on A twice, just
  * before it was asked, in the state it was asked in (`reference`, #3652) when those two are one fixed answer, else their one length (`referenceSizes`: a page whose answer
- * carries per-request values of a fixed length); references that differ in length too leave it not observed.
- * @param {{commit:number|null,file:{start:number,end:number,status:number|string,digest:string|null,expected:string|null,routed:0|1|null}|null,rsc:{start:number,end:number,status:number|string,type:string|null,digest:string|null,reference:(string|null)[],routed:0|1|null}|null}} observed */
+ * carries per-request values of a fixed length); references that differ in length too leave it not observed. The references are
+ * every read made, in order (at most five, #3760): the first two in a row that agree are the reference (fixedReference), so a
+ * page that alternates between two states (run 50509558944: 41946 and 41898 bytes) still gives one.
+ * @param {{commit:number|null,file:{start:number,end:number,status:number|string,digest:string|null,expected:string|null,routed:0|1|null}|null,rsc:{start:number,end:number,status:number|string,type:string|null,digest:string|null,size?:number|null,reference:(string|null)[],referenceSizes?:(number|null)[],routed:0|1|null}|null}} observed */
 export function delayedReplies({commit,file,rsc}) {
  if(!commit) return unknown('the switch was never confirmed: nothing crossed it');
  const wrong=[], unread=[];
@@ -833,16 +849,14 @@ export function delayedReplies({commit,file,rsc}) {
   if(reply.routed===0) { wrong.push(`${what} sent to another build`); continue; }
   if(what==='file'&&typeof reply.expected==='string'&&typeof reply.digest==='string'&&reply.digest!==reply.expected) { wrong.push('the file is not A\'s bytes'); continue; }
   if(what==='RSC read'&&reply.type!==null&&reply.type!==undefined&&!/text\/x-component/.test(reply.type)) { wrong.push(`the RSC read answered ${reply.type}`); continue; }
-  const [first,second]=reply.reference??[];
-  if(what==='RSC read'&&typeof first==='string'&&first===second&&typeof reply.digest==='string'&&reply.digest!==first) { wrong.push('the RSC read is not A\'s whole answer'); continue; }
-  const [firstSize,secondSize]=reply.referenceSizes??[];
-  const fixedSize=typeof firstSize==='number'&&firstSize===secondSize?firstSize:null;
+  const {digest:fixedDigest,size:fixedSize}=fixedReference(reply.reference,reply.referenceSizes);
+  if(what==='RSC read'&&fixedDigest!==null&&typeof reply.digest==='string'&&reply.digest!==fixedDigest) { wrong.push('the RSC read is not A\'s whole answer'); continue; }
   if(what==='RSC read'&&fixedSize!==null&&typeof reply.size==='number'&&reply.size!==fixedSize) { wrong.push(`the RSC read is ${reply.size} bytes, not A's whole ${fixedSize}`); continue; }
   if(what==='RSC read'&&(reply.names==='B'||reply.names==='mixed')) { wrong.push(`the RSC read names ${reply.names}`); continue; }
   if(!(reply.start<commit&&reply.end>commit)) { unread.push(`${what} did not cross the commit`); continue; }
   if(reply.status!==200||reply.routed!==1||typeof reply.digest!=='string'||(what==='RSC read'&&!reply.type)) { unread.push(what); continue; }
   if(what==='file'&&typeof reply.expected!=='string') unread.push('A\'s bytes of the file');
-  if(what==='RSC read'&&!(typeof first==='string'&&first===second)&&fixedSize===null) unread.push('a fixed reference of the RSC read');
+  if(what==='RSC read'&&fixedDigest===null&&fixedSize===null) unread.push('a fixed reference of the RSC read');
   if(what==='RSC read'&&reply.names!=='A') unread.push('the build the RSC read names');
  }
  if(wrong.length) return fail(wrong.join('; '),{file,rsc});

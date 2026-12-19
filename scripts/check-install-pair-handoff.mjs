@@ -39,7 +39,7 @@ import { chromium } from 'playwright';
 import { answersRead, completeFrom, watchAnswers } from './pair-answer-whole.mjs';
 import { compareBuilds, identityFrom } from './pair-build-identity.mjs';
 import { connectionLives, tcpTable } from './pair-handoff-connections.mjs';
-import { acknowledgedWrite, baselineLimit, destinationsOf, evidenceFormat, failoverWitness, failureCases, faultBoundary, heldCases, judgeAgain, liveReadCarried, overall, ownerReadDuring, routedTo, withRequests, witnessedCases } from './pair-handoff-verdict.mjs';
+import { acknowledgedWrite, baselineLimit, destinationsOf, evidenceFormat, failoverWitness, failureCases, faultBoundary, fixedReference, heldCases, judgeAgain, liveReadCarried, overall, ownerReadDuring, routedTo, withRequests, witnessedCases } from './pair-handoff-verdict.mjs';
 // #3527, the integrated replay: every observation is recorded raw, for scripts/pair-handoff-verdict.mjs to judge again from
 // it: the bytes each file was served against its build's own manifest, each document's status and route, requests that
 // failed before an answer and whether its code ran, the install's own rows of each comment and move (never a substring
@@ -1004,11 +1004,17 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   const sizeOf=async(url,init)=>{ const body=await (await fetch(url,{...init,cache:'no-store'})).arrayBuffer(); return performance.getEntriesByName(new URL(url,location.href).href).at(-1)?.encodedBodySize||body.byteLength; };
   return {file:await sizeOf(`/_next/${file}?dpl=${identity}&pair=${pairs.file}`),read:await sizeOf(`${page}?pair=${pairs.read}`,{headers:{RSC:'1','x-deployment-id':identity}})};
  },{file:slowFile,identity:builds.A,page:oldPage,pairs:{file:token('size-file'),read:token('size-rsc')}});
- // Two reference reads back to back, in the state the delayed read is asked in (#3652): one taken after the switch, as
- // it was, met a page whose state had changed since (run 50492159937: 41946 and 41898 bytes), which left the delayed read
- // with no reference of a fixed length and its broken twin uncaught.
- const rscBefore=await rscDigest(token('reference-rsc'));
- const rscAgain=await rscDigest(token('reference-rsc'));
+ // Reference reads back to back, in the state the delayed read is asked in (#3652), until two in a row agree, at most
+ // five, every one recorded (#3760): the page alternates between two states 48 bytes apart (runs 50492159937 and
+ // 50509558944: 41946 and 41898 bytes), so two reads alone can land on both and leave the delayed read with no fixed
+ // reference and its broken twin uncaught. The verdict takes the first agreeing pair (fixedReference).
+ const rscReferences=[];
+ for(let read=0;read<5;read++) {
+  rscReferences.push(await rscDigest(token('reference-rsc')));
+  const agreed=fixedReference(rscReferences.slice(-2).map(found=>found.digest),rscReferences.slice(-2).map(found=>found.size));
+  if(agreed.digest!==null||agreed.size!==null) break;
+ }
+ note(`reference reads of the old tab's RSC page: ${rscReferences.map(found=>found.size).join(', ')} bytes`);
  const paceOf=(/** @type {number} */ bytes)=>Math.max(16,Math.floor(bytes/12));
  const delayedFrom=now();
  const delayedPairs={file:token(`slow-${paceOf(sent.file)}`),read:token(`slow-${paceOf(sent.read)}`)};
@@ -1982,7 +1988,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  // and after.
  const delayedObserved={commit:committed||null,
   file:{start:delayedFrom,end:delayedFile.at,status:delayedFile.file?.status??delayedFile.error??null,size:delayedFile.file?.size??null,expectedSize:Number(slowSize)||null,digest:delayedFile.file?.digest??null,expected:slowDigest||null,routed:routedTo(log.filter(line=>line.pair===delayedPairs.file),'web')},
-  rsc:{start:delayedFrom,end:delayedRsc.at,status:delayedRsc.status??delayedRsc.error??null,type:delayedRsc.type??null,size:delayedRsc.size??null,names:delayedRsc.names??null,digest:delayedRsc.digest??null,reference:[rscBefore.digest,rscAgain.digest],referenceSizes:[rscBefore.size,rscAgain.size],routed:routedTo(log.filter(line=>line.pair===delayedPairs.read),'web')}};
+  rsc:{start:delayedFrom,end:delayedRsc.at,status:delayedRsc.status??delayedRsc.error??null,type:delayedRsc.type??null,size:delayedRsc.size??null,names:delayedRsc.names??null,digest:delayedRsc.digest??null,reference:rscReferences.map(found=>found.digest),referenceSizes:rscReferences.map(found=>found.size),routed:routedTo(log.filter(line=>line.pair===delayedPairs.read),'web')}};
  observe('old tab: delayed replies across the switch, of its own build','delayedReplies',[delayedObserved]);
  brokenFixture('a delayed reply cut short','delayedReplies',[{...delayedObserved,rsc:{...delayedObserved.rsc,digest:`${delayedObserved.rsc.digest??''}-cut`,size:typeof delayedObserved.rsc.size==='number'?Math.floor(delayedObserved.rsc.size/2):null}}]);
  observe('old tab: lazily loaded files of its own build','servedBytes',[bytesOf(oldLazy,digests.A),oldModule]);
