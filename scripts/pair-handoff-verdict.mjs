@@ -929,10 +929,10 @@ const checks={continuity,probedAtCadence,cleanBaseline,savedAfterTrigger,coheren
  * #3623 taken in, whose pull request (#3630) records both: older evidence certifies none of #3619's observations. 3527, the integrated
  * replay after them, judges its observations from raw answers, bytes, rows and sockets. 3652 sends each journey's probes
  * overlapping, every 100 ms whatever an answer takes, sends the failover's marked reads from the moment a fault is asked,
- * and times every write from its trigger to its saved row. 99999, #3652's follow-up after CAIO's review, gates each
+ * and times every write from its trigger to its saved row. 3750, #3652's follow-up after CAIO's review (pull request #3750), gates each
  * journey's continuity on a clean baseline of A alone under the probes, and fires a fault during a commit once the commit
  * has taken effect. */
-export const evidenceFormats=[3532,3526,3561,3615,3591,3619,3623,3630,3527,3652,99999];
+export const evidenceFormats=[3532,3526,3561,3615,3591,3619,3623,3630,3527,3652,3750];
 /** The format this run writes: the last one. */
 export const evidenceFormat=evidenceFormats.at(-1);
 /** A format's place in that order: -1 for none, or one not listed. @param {unknown} format */
@@ -969,8 +969,8 @@ export const expectedObservations=[
  ...journeys.map(journey=>({name:`cadence: ${journey}, every window`,check:'probedAtCadence',defined:3652})),
  {name:'broken fixture: the member page probed at a third of the cadence',check:'probedAtCadence',fixture:true,defined:3652},
  // Each journey's baseline gate, A alone under the probes before the switch (#3652's follow-up), and a dirty one caught.
- ...journeys.map(journey=>({name:`baseline: ${journey}, A alone under the probes`,check:'cleanBaseline',defined:99999})),
- {name:'broken fixture: a dirty baseline, A alone waiting over the limit',check:'cleanBaseline',fixture:true,defined:99999},
+ ...journeys.map(journey=>({name:`baseline: ${journey}, A alone under the probes`,check:'cleanBaseline',defined:3750})),
+ {name:'broken fixture: a dirty baseline, A alone waiting over the limit',check:'cleanBaseline',fixture:true,defined:3750},
  // The page candidate's start (#3523).
  {name:'candidate start-up: first start, before traffic and while warming',check:'quietStartup',defined:3623},
  {name:'candidate start-up: repeated starts',check:'quietStartup',defined:3623},
@@ -1018,8 +1018,8 @@ export const expectedObservations=[
   // A candidate that fails at each boundary of a switch (#3526): its routing and the work in flight, each with a broken
  // twin of the case's own record the check must catch; the writes across the failure where B acknowledged one first.
  ...failureCases.flatMap(label=>[
-  // A fault during the commit lands once it has taken effect since #3652's follow-up (99999).
-  {name:`failure: ${label}: routing`,check:'failedCandidate',defined:label.endsWith(', during commit')?99999:witnessedCases.includes(label)?3652:3615},
+  // A fault during the commit lands once it has taken effect since #3652's follow-up (3750).
+  {name:`failure: ${label}: routing`,check:'failedCandidate',defined:label.endsWith(', during commit')?3750:witnessedCases.includes(label)?3652:3615},
   {name:`broken fixture: failure: ${label}: routing`,check:'failedCandidate',fixture:true,defined:3615},
   // After an acknowledged write the work in flight holds the candidate-era tab's Server Action, whose status is judged by
   // the tab's own read of its answer (#3619), so it is defined by the format that records that read.
@@ -1033,7 +1033,7 @@ export const expectedObservations=[
  {name:'failures: the Plan board gate and the denied board through every case',check:'accessUnchanged',defined:3615},
  {name:'broken fixture: no per-request failover, a dead candidate leaves pages unanswered',check:'continuity',fixture:true,defined:3615},
  {name:'broken fixture: no per-request failover, the marked reads tried on the dead candidate alone',check:'failedCandidate',fixture:true,defined:3652},
- {name:'broken fixture: a kill during the commit fired before it took effect',check:'failedCandidate',fixture:true,defined:99999},
+ {name:'broken fixture: a kill during the commit fired before it took effect',check:'failedCandidate',fixture:true,defined:3750},
  {name:'broken fixture: a write resent to A after the candidate failed',check:'inFlight',fixture:true,defined:3615},
  {name:'competing same-key writes from A and B, serialized by the one owner',check:'competingWrites',defined:3527},
  {name:'broken fixture: both competing writes refused, one of them stored',check:'competingWrites',fixture:true,defined:3527},
