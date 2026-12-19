@@ -4,15 +4,15 @@
 // that waited for each answer first sampled a page drawn in about 320 ms every 320 ms, not every 100 (#3527). The
 // journeys' sends are staggered across the cadence, so they never all leave at once, and at most `inFlight` requests of
 // one journey are in flight: a journey with that many waiting has one waiting past the blind limit already, which fails
-// its window whatever is sent next. The proof's own work runs on its main thread: a browser's events and bodies, the gateway's log, the evidence it
-// keeps. When a probe shared that thread, a pause of it (a parse, a garbage collection) sent the probe late and read its
-// answer late, and the proof counted its own pause as the install's wait (a probe sent 924 ms late, on the switch's
-// last read, failed every warm-up-to-recovery line of one run). Here the probes keep their own event loop and their own
-// heap: a sample's `at` is when its request was sent and `end` when its answer was read, on the run's clock (`clockBase`,
-// the main thread's start as `performance.timeOrigin + started`), and the samples reach the main thread's `journeys` in
-// order. A journey is data, not a function, so it crosses to the thread: what it asks and how its answer is judged
-// (`check`). A page's generation is the build it names among those the proof knows (`builds`, sent again once B's is
-// read).
+// its window whatever is sent next. The proof's own work runs on its main thread: a browser's events and bodies, the
+// gateway's log, the evidence it keeps. When a probe shared that thread, a pause of it (a parse, a garbage collection)
+// sent the probe late and read its answer late, and the proof counted its own pause as the install's wait (a probe sent
+// 924 ms late, on the switch's last read, failed every warm-up-to-recovery line of one run). Here the probes keep their
+// own event loop and their own heap: a sample's `at` is when its request was sent and `end` when its answer was read, on
+// the run's clock (`clockBase`, the main thread's start as `performance.timeOrigin + started`), and the samples reach the
+// main thread's `journeys` as they are answered, each journey's put in the order they were sent once the probes stop.
+// A journey is data, not a function, so it crosses to the thread: what it asks and how its answer is judged (`check`). A
+// page's generation is the build it names among those the proof knows (`builds`, sent again once B's is read).
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { performance } from 'node:perf_hooks';
 
