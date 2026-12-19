@@ -39,7 +39,7 @@ import { chromium } from 'playwright';
 import { answersRead, completeFrom, watchAnswers } from './pair-answer-whole.mjs';
 import { compareBuilds, identityFrom } from './pair-build-identity.mjs';
 import { connectionLives, tcpTable } from './pair-handoff-connections.mjs';
-import { acknowledgedWrite, destinationsOf, evidenceFormat, failoverWitness, failureCases, faultBoundary, heldCases, judgeAgain, liveReadCarried, overall, ownerReadDuring, routedTo, withRequests, witnessedCases } from './pair-handoff-verdict.mjs';
+import { acknowledgedWrite, baselineLimit, destinationsOf, evidenceFormat, failoverWitness, failureCases, faultBoundary, heldCases, judgeAgain, liveReadCarried, overall, ownerReadDuring, routedTo, withRequests, witnessedCases } from './pair-handoff-verdict.mjs';
 // #3527, the integrated replay: every observation is recorded raw, for scripts/pair-handoff-verdict.mjs to judge again from
 // it: the bytes each file was served against its build's own manifest, each document's status and route, requests that
 // failed before an answer and whether its code ran, the install's own rows of each comment and move (never a substring
@@ -338,6 +338,14 @@ while True:
     time.sleep(0.02)
 `;
 
+/** A page asked on a connection of its own, closed after it (#3652): a kept-alive connection stays with one nginx worker,
+ * an old one after a reload, while a fresh one is taken as a new visitor's is. Its status and text; `failed` with no
+ * text when it got no answer. @param {string} path @returns {Promise<{status:number|string,text:string}>} */
+const freshPage=path=>new Promise(resolve=>{
+ const asked=httpRequest(new URL(path,origin),{agent:false,headers:{Connection:'close'},timeout:30000},answer=>{ const chunks=[]; answer.on('data',chunk=>chunks.push(chunk)); answer.on('end',()=>resolve({status:answer.statusCode??'failed',text:Buffer.concat(chunks).toString('utf8')})); answer.on('error',()=>resolve({status:'failed',text:''})); });
+ asked.on('timeout',()=>asked.destroy(new Error('timeout'))); asked.on('error',()=>resolve({status:'failed',text:''})); asked.end();
+});
+
 // ---- The gateway's routing ------------------------------------------------------------------------------------------
 const servedConf=readFileSync(nginxConf,'utf8');
 /** The gateway's file for a pair (scripts/pair-routing.mjs), made from the served one. @param {Parameters<typeof pairRoutedConf>[1]} routing */
@@ -348,17 +356,33 @@ const routings=[];
 /** Write the gateway's file in place (the container holds it by a bind mount of this file) and reload nginx, which keeps
  * every open connection on its old workers. Returns the routing's record when the reload is done, on the monotonic
  * clock: `from` the file's write, `reloaded` the reload's end (a commit's two ends, #3526), `to` once confirmed.
- * `during` runs inside the commit, once the file is written and accepted and before the reload (a fault during it);
- * `after` runs the moment the reload is done (a fault immediately after it, #3526). `settle` false returns at once
- * after it, for a caller that watches what is served itself (a failed candidate's case). */
+ * `during` runs inside the commit (a fault during it), once the commit has taken effect and before it is acknowledged
+ * (#3652's follow-up, CAIO on #3652): the reload asked, and a fresh visit served by `during.serves`, the generation the
+ * routing sends pages to (`effective`, null when none was within 5 s). Run before the reload, as it was, the fault met
+ * the routing to A alone: run 50479894560's dead candidate was killed before its routing took effect, so no failover
+ * could be witnessed. `reloaded` is the commit acknowledged: the reload asked and, with a fault during it, the fault
+ * made. `after` runs the moment it is acknowledged (a fault immediately after it, #3526). `settle` false returns at once
+ * after it, for a caller that watches what is served itself (a failed candidate's case).
+ * @param {string} conf @param {string} why @param {string[]|null} [identities]
+ * @param {{during?:{serves:string,run:()=>Promise<void>}|null,after?:(()=>Promise<void>)|null,settle?:boolean}} [options] */
 async function route(conf,why,identities=null,{during=null,after=null,settle=true}={}) {
  const from=now();
  writeFileSync(nginxConf,conf);
  const tested=await inside(gateway,['nginx','-t']);
  assert.equal(tested.code,0,`the gateway accepts the routing for ${why}: ${tested.out.slice(0,300)}`);
- if(during) await during();
  const reload=await inside(gateway,['nginx','-s','reload']);
  assert.equal(reload.code,0,`the gateway reloads for ${why}`);
+ const signalled=now();
+ let effective=null;
+ if(during) {
+  // A fresh connection is taken by a new worker once the reload has started them, so the first such visit served by the
+  // routing's own generation is the commit in effect; each is marked so the gateway's log names it.
+  for(let n=0,deadline=now()+5000;now()<deadline;n++) {
+   if(generationOf((await freshPage(`/sign-in?pair=pair-commit-${n}`)).text)===during.serves) { effective=now(); break; }
+   await sleep(20);
+  }
+  await during.run();
+ }
  const reloaded=now();
  if(after) await after();
  // A reload is asynchronous: the new workers take new connections once the old ones are told to stop. At least 300 ms,
@@ -375,7 +399,7 @@ async function route(conf,why,identities=null,{during=null,after=null,settle=tru
    await sleep(50);
   }
  }
- const routing={from,reloaded,to:now(),why,identities,confirmed};
+ const routing={from,signalled,effective,reloaded,to:now(),why,identities,confirmed};
  routings.push(routing); note(`gateway routed: ${why}${confirmed===false?' (not confirmed within 10 s)':''}`); return routing;
 }
 
@@ -725,6 +749,20 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  note(`baseline Turn ${baselineTurn.status} ${baselineTurn.state}`);
  await sleep(4000);
 
+ // ---- The baseline gate (#3652's follow-up, CAIO on #3652): A alone under the very probes the switch is judged by ----
+ // Nothing else is asked for 35 s: the same journeys at the same cadence with the same requests in flight, so each
+ // probe's longest wait here is what the probes themselves cost the host (scripts/pair-handoff-verdict.mjs
+ // cleanBaseline). The baseline above also runs the baseline journeys, its tabs and a Turn, so it measures more than
+ // the probes.
+ // It begins after 20 s more with nothing asked, unjudged: run 50488034424's gate began 4 s after the baseline Turn's
+ // answer and its first seconds were that Turn's work still draining (A alone answered its health in 49 ms at p50 once
+ // it had), which is not the probes' cost.
+ phase('baseline gate: A alone under the probes, nothing else asked');
+ await sleep(20000);
+ const gateFrom=now();
+ await sleep(15000);
+ const baselineGate={from:gateFrom,to:now()};
+
  // ---- Warm-up: the candidate B beside A, a page process, private, with no traffic ----
  phase('warm-up: candidate B started privately as a page process (the recurring switch begins)');
  const heldWord=token('pair-event');
@@ -919,14 +957,18 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const slowDigest=(await inside(webA,['sh','-c',`sha256sum /app/.next/${slowFile}`])).out.trim().split(/\s+/)[0];
  const oldPage=new URL(oldTab.url()).pathname;
  // The RSC read's own bytes, its `pair` marker (the only part of the address that differs between reads) taken out, so a
- // read of the same page made on A before and after is the reference a delayed one must match whole (#3527).
+ // read of the same page made on A just before it is the reference a delayed one must match whole (#3527).
  const rscDigest=async(/** @type {string} */ pair)=>oldTab.evaluate(async({page,identity,pair})=>{ const answer=await fetch(`${page}?pair=${pair}`,{headers:{RSC:'1','x-deployment-id':identity},cache:'no-store'}); const text=(await answer.text()).split(pair).join('<pair>'); return {status:answer.status,digest:[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))].map(byte=>byte.toString(16).padStart(2,'0')).join(''),size:text.length}; },{page:oldPage,identity:builds.A,pair}).catch(()=>({status:'failed',digest:null,size:null}));
  const sent=await oldTab.evaluate(async({file,identity,page,pairs})=>{
   // The bytes on the wire (compressed), or the body's own when the browser does not say.
   const sizeOf=async(url,init)=>{ const body=await (await fetch(url,{...init,cache:'no-store'})).arrayBuffer(); return performance.getEntriesByName(new URL(url,location.href).href).at(-1)?.encodedBodySize||body.byteLength; };
   return {file:await sizeOf(`/_next/${file}?dpl=${identity}&pair=${pairs.file}`),read:await sizeOf(`${page}?pair=${pairs.read}`,{headers:{RSC:'1','x-deployment-id':identity}})};
  },{file:slowFile,identity:builds.A,page:oldPage,pairs:{file:token('size-file'),read:token('size-rsc')}});
+ // Two reference reads back to back, in the state the delayed read is asked in (#3652): one taken after the switch, as
+ // it was, met a page whose state had changed since (run 50492159937: 41946 and 41898 bytes), which left the delayed read
+ // with no reference of a fixed length and its broken twin uncaught.
  const rscBefore=await rscDigest(token('reference-rsc'));
+ const rscAgain=await rscDigest(token('reference-rsc'));
  const paceOf=(/** @type {number} */ bytes)=>Math.max(16,Math.floor(bytes/12));
  const delayedFrom=now();
  const delayedPairs={file:token(`slow-${paceOf(sent.file)}`),read:token(`slow-${paceOf(sent.read)}`)};
@@ -951,7 +993,6 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const lateStatus=await timed('a comment through the Plan board gate',{comment:lateComment}).send(()=>handWritten('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:lateComment},{between:async()=>{ const routed=await attemptSwitch('page parts to B','accepted',candidate,pairB,switched(),{identities:['B']}); if(routed&&routings.at(-1)?.confirmed===true) committed=now(); }}));
  note(`a comment half sent before the switch and finished after it (the switch committed at ${committed} ms): ${lateStatus}`);
  const [delayedFile,delayedRsc]=await Promise.all([delayedReplies,delayedRead]);
- const rscAfter=await rscDigest(token('reference-rsc'));
  note(`delayed replies to the old tab across the switch (${sent.file} and ${sent.read} bytes sent): file ${delayedFile.file?.status??delayedFile.error} ${delayedFile.file?.digest===slowDigest?'A\'s own':'other'}, RSC ${delayedRsc.status??delayedRsc.error}, both after the commit: ${delayedFile.at>committed&&delayedRsc.at>committed}`);
  // New visits after the commit: a new tab, then a candidate-era Settings tab of the Member, with a marker and a draft.
  const memberContext=await contextOf(member);
@@ -1293,6 +1334,10 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  // run's monotonic clock, so where each fault fell against the commit is read from them, never assumed.
  phase('failures: slow, unready, mismatched and dead candidates at each boundary of a switch, with work in flight');
  const failuresFrom=now();
+ // A board stream of the failure matrix's own (#3652's follow-up): the run's stream is judged across its own window
+ // (board stream on A), and its close there must not leave every case below without a stream in flight (run
+ // 50488034424: it closed at 195 s, so none of the 20 cases could be judged). A case counts either stream open through it.
+ const failureBoard=await liveOf(`${addonPath}/live?board=${board}&pair=${token('pair-board-stream')}`,member.cookie);
  // The mismatched candidate: a second build of A's own source (its identity is its own, neither A's nor B's), started
  // once as a page process and kept aside, which takes the candidate's name when that fault is made.
  const mismatchName=`${candidateName}-mismatch`, displacedName=`${candidateName}-displaced`;
@@ -1396,10 +1441,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   * case. Each is sent on a connection of its own, closed after it (#3652): a kept-alive connection stays with one nginx
   * worker, whose own count of failures the probes may have spent first, so a fresh one is accepted by any worker as a new
   * visitor's is. `done` gives the marker, how many were sent and their answers. */
- const freshRead=(/** @type {string} */ path)=>new Promise(resolve=>{
-  const asked=httpRequest(new URL(path,origin),{agent:false,headers:{Connection:'close'},timeout:30000},answer=>{ answer.resume(); answer.on('end',()=>resolve(answer.statusCode??'failed')); answer.on('error',()=>resolve('failed')); });
-  asked.on('timeout',()=>asked.destroy(new Error('timeout'))); asked.on('error',()=>resolve('failed')); asked.end();
- });
+ const freshRead=(/** @type {string} */ path)=>freshPage(path).then(page=>page.status);
  const witnessBurst=()=>{
   const pair=token('pair-witness');
   /** @type {Promise<number|string>[]} */ const asked=[];
@@ -1597,7 +1639,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
     const conf=routedConf({page:/** @type {string} */ (expect.address),builds:{[builds.A]:'web',[builds.B]:/** @type {string} */ (expect.address)}});
     // The held write's case watches the candidate's sockets from before the commit (#3527).
     if(heldCases.includes(label)) watching=await socketWatch();
-    record.commit=await route(conf,`page parts to the candidate at its validated address (${label})`,null,{settle:false,...boundary==='during commit'?{during:fault,after:afterFault}:boundary==='immediately after commit'?{after:faultNow}:{}});
+    record.commit=await route(conf,`page parts to the candidate at its validated address (${label})`,null,{settle:false,...boundary==='during commit'?{during:{serves:'B',run:fault},after:afterFault}:boundary==='immediately after commit'?{after:faultNow}:{}});
     if(boundary==='after an acknowledged write') {
      // Seen serving before anything is written through it, then a write it acknowledges, then the writes whose
      // answers are lost, then the failure; the candidate-era tab presses again just after it.
@@ -1631,7 +1673,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   // The work held through the whole case: the Turns the owner says are open both as the case starts and as it ends (a
   // Turn only queued is not open), and the board stream, open since the baseline.
   const openAtEnd=await openNow();
-  record.held={turns:openAtStart&&openAtEnd?failureTurns.filter(turn=>openAtStart.has(turn.conversation)&&openAtEnd.has(turn.conversation)).length:null,boardStream:boardLive.closedAt===null||boardLive.closedAt>record.to};
+  record.held={turns:openAtStart&&openAtEnd?failureTurns.filter(turn=>openAtStart.has(turn.conversation)&&openAtEnd.has(turn.conversation)).length:null,boardStream:[boardLive,failureBoard].some(live=>live.status===101&&(live.closedAt===null||live.closedAt>record.to))};
   failureRecords.push(record);
   note(`${label}: fault ${record.fault?`at ${Math.round(record.fault.at-record.from)} ms`:'not made'}; gate ${record.validated.passed?'passed':`refused (${record.validated.refused.join(', ')})`}${record.revalidated?`, look before the commit ${record.revalidated.passed?'passed':`refused (${record.revalidated.refused.join(', ')})`}`:''}; ${record.commit?`committed ${Math.round(record.commit.from-record.from)}–${Math.round(record.commit.reloaded-record.from)} ms, ${record.detected?`failure seen (${record.detected.why}) ${Math.round(record.detected.at-(record.fault?.at??0))} ms after the fault`:'no failure seen'}, routed back${record.recovery?.confirmed?' and confirmed':' (not confirmed)'}`:'nothing routed'}`);
  }
@@ -1839,7 +1881,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  for(const one of probes) await one.stop();
  const end=now();
  // The board stream is closed last, so the gateway writes its line (a socket's line is written when it closes).
- boardLive.socket?.destroy();
+ boardLive.socket?.destroy(); failureBoard.socket?.destroy();
  await sleep(1500);
  const ownersAfter=await owners();
  const auditAfter=await dbAudit();
@@ -1859,7 +1901,13 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   observe(`continuity: ${name}, warm-up to recovery`,'continuity',[samples,{from:window.from,to:evidence.phases.find(found=>found.name.startsWith('adverse')).at},{cadence,blindLimit}]);
   observe(`continuity: ${name}, an unready candidate and a broken pin`,'continuity',[samples,{from:unreadyFrom,to:unreadyTo},{cadence,blindLimit}]);
   brokenFixture(`service gap (${name})`,'continuity',[samples,{from:gapFrom,to:gapTo},{cadence,blindLimit}]);
+  observe(`baseline: ${name}, A alone under the probes`,'cleanBaseline',[samples,baselineGate]);
  }
+ // The gate's broken twin: the member page's own samples of the gate, the middle one answered 200 ms past the limit.
+ const gateSamples=evidence.journeys['member page'].filter(sample=>sample.at>=baselineGate.from&&sample.at<=baselineGate.to);
+ const gateMiddle=Math.floor(gateSamples.length/2);
+ brokenFixture('a dirty baseline, A alone waiting over the limit','cleanBaseline',[gateSamples.map((sample,index)=>index===gateMiddle?{...sample,end:sample.at+baselineLimit+200}:sample),baselineGate]);
+ evidence.baselineGate=baselineGate;
  brokenFixture('a candidate started as a second owner','quietStartup',[secondOwnerAudit]);
  const visitSamples=['signed-out page','member page'].flatMap(name=>evidence.journeys[name].filter(sample=>sample.identity&&sample.at>=window.from&&sample.at<unreadyFrom).map(sample=>({at:sample.at,identity:sample.identity})));
  const steps=[{from:0,identities:['A']}];
@@ -1880,7 +1928,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  // and after.
  const delayedObserved={commit:committed||null,
   file:{start:delayedFrom,end:delayedFile.at,status:delayedFile.file?.status??delayedFile.error??null,size:delayedFile.file?.size??null,expectedSize:Number(slowSize)||null,digest:delayedFile.file?.digest??null,expected:slowDigest||null,routed:routedTo(log.filter(line=>line.pair===delayedPairs.file),'web')},
-  rsc:{start:delayedFrom,end:delayedRsc.at,status:delayedRsc.status??delayedRsc.error??null,type:delayedRsc.type??null,size:delayedRsc.size??null,names:delayedRsc.names??null,digest:delayedRsc.digest??null,reference:[rscBefore.digest,rscAfter.digest],referenceSizes:[rscBefore.size,rscAfter.size],routed:routedTo(log.filter(line=>line.pair===delayedPairs.read),'web')}};
+  rsc:{start:delayedFrom,end:delayedRsc.at,status:delayedRsc.status??delayedRsc.error??null,type:delayedRsc.type??null,size:delayedRsc.size??null,names:delayedRsc.names??null,digest:delayedRsc.digest??null,reference:[rscBefore.digest,rscAgain.digest],referenceSizes:[rscBefore.size,rscAgain.size],routed:routedTo(log.filter(line=>line.pair===delayedPairs.read),'web')}};
  observe('old tab: delayed replies across the switch, of its own build','delayedReplies',[delayedObserved]);
  brokenFixture('a delayed reply cut short','delayedReplies',[{...delayedObserved,rsc:{...delayedObserved.rsc,digest:`${delayedObserved.rsc.digest??''}-cut`,size:typeof delayedObserved.rsc.size==='number'?Math.floor(delayedObserved.rsc.size/2):null}}]);
  observe('old tab: lazily loaded files of its own build','servedBytes',[bytesOf(oldLazy,digests.A),oldModule]);
@@ -2042,7 +2090,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   const span={from:record.from,to:record.to};
   for(const [name,samples] of Object.entries(evidence.journeys)) observe(`continuity: ${name}, ${label}`,'continuity',[samples,span,{cadence,blindLimit}]);
   const routing={boundary:record.boundary,fault:record.fault,validated:record.validated&&{at:record.validated.at,passed:record.validated.passed},revalidated:record.revalidated&&{at:record.revalidated.at,passed:record.revalidated.passed},
-   commit:record.commit&&{from:record.commit.from,reloaded:record.commit.reloaded,to:record.commit.to},candidateLines:record.commit?null:candidateLinesIn(span),recovery:record.recovery,visits:visitsIn(span),addon:record.addon,held:{...record.held,conversationStream:streamAcross({from:record.from,to:record.to})},
+   commit:record.commit&&{from:record.commit.from,effective:record.commit.effective??null,reloaded:record.commit.reloaded,to:record.commit.to},candidateLines:record.commit?null:candidateLinesIn(span),recovery:record.recovery,visits:visitsIn(span),addon:record.addon,held:{...record.held,conversationStream:streamAcross({from:record.from,to:record.to})},
    // The routing seen in use: requests the gateway sent to the candidate from the commit to the route back.
    candidateTried:record.commit?log.filter(line=>line.at>=record.commit.from+wallOffset&&line.at<=(record.recovery?.routed?.to??record.to)+wallOffset&&(line.to??[]).includes('candidate')).length:null,
    // The failover seen: requests logged after the fault whose own line tried the candidate and then A (`web`).
@@ -2057,6 +2105,9 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   // Its broken twin, the case's own record with the one thing the case proves taken away: routed back but never seen
   // serving A, or a request having reached a candidate that was never routed.
   brokenFixture(`failure: ${label}: routing`,'failedCandidate',[routing.commit?{...routing,recovery:{...routing.recovery,confirmed:false}}:{...routing,candidateLines:(routing.candidateLines??0)+1}]);
+  // The kill during the commit fired too early (#3652's follow-up): the case's own record with its fault moved to the
+  // commit's first moment, the file written and the reload not yet asked.
+  if(label==='dead candidate, during commit'&&routing.commit) brokenFixture('a kill during the commit fired before it took effect','failedCandidate',[{...routing,fault:{...routing.fault,at:routing.commit.from}}]);
   const {before,after,comment,stray,held,buffered}=record.flight;
   const requests=[
    ...(before?[inFlightOf('a page asked just before the fault','GET',before.status,linesOfPair(before.pair))]:[]),
@@ -2154,7 +2205,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  brokenFixture('a write resent to A after the candidate failed','inFlight',[[inFlightOf('a write the paused candidate held, killed, with writes allowed again','POST',resentAnswer.status,linesOfPair(resentAnswer.pair),0)]]);
  // ---- The probes at the cadence asked (#3652) ----
  // Every window a journey's continuity is judged in, each named; the probe must have sampled each at the cadence.
- const cadenceWindows=[{name:'warm-up to recovery',from:window.from,to:evidence.phases.find(found=>found.name.startsWith('adverse')).at},{name:'an unready candidate and a broken pin',from:unreadyFrom,to:unreadyTo},...failureRecords.map(record=>({name:record.label,from:record.from,to:record.to}))];
+ const cadenceWindows=[{name:'the baseline gate',...baselineGate},{name:'warm-up to recovery',from:window.from,to:evidence.phases.find(found=>found.name.startsWith('adverse')).at},{name:'an unready candidate and a broken pin',from:unreadyFrom,to:unreadyTo},...failureRecords.map(record=>({name:record.label,from:record.from,to:record.to}))];
  for(const [name,samples] of Object.entries(evidence.journeys)) observe(`cadence: ${name}, every window`,'probedAtCadence',[samples,cadenceWindows,{cadence}]);
  // Its broken twin: the member page's own samples of the first window, thinned to one every three times the cadence, as
  // a probe that fell behind would have sent them. It is made from the samples alone, never from how fast the page

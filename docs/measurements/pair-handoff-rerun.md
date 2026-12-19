@@ -19,6 +19,11 @@ node scripts/pair-handoff-report.mjs docs/measurements/pair-handoff-rerun/eviden
 node --test tests/pair-probes.test.mjs tests/pair-handoff-verdict.test.mjs tests/pair-handoff-failures.test.mjs tests/pair-handoff-report.test.mjs
 ```
 
+Judged again by a later grader the numbers differ: #3652's follow-up (CAIO's review on #3652) gates each journey's
+continuity on a clean baseline of A alone and lands a fault during the commit once it took effect, which this run
+predates. Its eight failures still fail; its gate is reported missing and its faults during the commit are not
+certified. The tables below are the grader's at `12dcd85`.
+
 ## What #3652 changed in the proof
 
 - **Cadence.** Each journey is sent every 100 ms whatever its answers take: up to 11 requests in flight at once
