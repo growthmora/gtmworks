@@ -54,7 +54,7 @@ export function reportTables(evidence) {
  const windows=Object.entries(evidence.observations??{}).filter(([name,found])=>/** @type {any} */ (found).check==='continuity'&&!name.startsWith('broken fixture'));
  out.push(details('Continuity by journey and window (samples, errors, closed, median gap ms, longest blind ms, longest wait ms)',table(['observation','verdict','samples','errors','closed','median gap ms','longest blind ms','longest wait ms'],
   windows.map(([name])=>{ const judged=/** @type {any} */ (verdicts[name]); return [name.replace(/^continuity: /,''),judged.verdict,judged.samples,judged.errors,judged.closed,ms(judged.cadence),ms(judged.longestBlind),ms(judged.longestWait)]; }))),'');
- const cadences=Object.keys(evidence.observations??{}).filter(name=>name.startsWith('cadence: ')||name==='broken fixture: the member page probed one request at a time');
+ const cadences=Object.entries(evidence.observations??{}).filter(([,found])=>/** @type {any} */ (found).check==='probedAtCadence').map(([name])=>name);
  if(cadences.length) out.push('## The probes\' cadence (#3652)','',table(['observation','verdict','reason'],cadences.map(name=>[name,verdicts[name].verdict,verdicts[name].reason])),'');
  // The failure matrix's windows, with the failover's marked reads and the member page's longest wait.
  const cases=evidence.failures?.cases??[];

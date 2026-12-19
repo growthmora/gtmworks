@@ -595,7 +595,7 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const addedFor=(/** @type {string} */ id)=>countOf(`select count(*) from plan_board.activity where kind='comment.added' and after->>'comment'='${id}'`);
  const describedAs=(/** @type {string} */ text)=>countOf(`select count(*) from plan_board.activity where card_id='${card}' and kind='card.described' and after->>'description'='${text}'`);
 
- // The old tabs: the Administrator on Settings' account choices (a Server Action and a lazily loaded stylesheet), and on the
+ // The old tabs: the Administrator on Settings' Your voice (a Server Action and a lazily loaded stylesheet), and on the
  // Company home (an in-app move). Each sets a marker a reload would lose, and the Settings tab holds a draft typed into
  // its own field, which only its document keeps (#3525).
  const contextOf=async(who)=>{ const context=await browser.newContext({baseURL:origin}); await context.addCookies([{name:cookieName,value:who.cookie.slice(cookieName.length+1),url:origin}]); return context; };
@@ -606,7 +606,10 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const watch=(page,label)=>{ const seen=[]; responses.set(label,seen);
   page.on('requestfailed',request=>{ const url=new URL(request.url()); if(url.pathname.startsWith('/_next/static/')) seen.push({at:now(),failed:url.pathname,dpl:url.searchParams.get('dpl'),error:request.failure()?.errorText??null}); });
   page.on('response',response=>{ const url=new URL(response.url()); const path=url.pathname; const headers=response.request().headers(); if(path.startsWith('/_next/static/')) { const entry={at:now(),path,dpl:url.searchParams.get('dpl'),status:response.status(),identity:staticOf(path),digest:/** @type {string|null|undefined} */ (undefined)}; seen.push(entry); response.body().then(body=>{ entry.digest=sha256(body); },()=>{ entry.digest=null; }); } else if(headers.rsc||headers['next-action']) seen.push({at:now(),rsc:Boolean(headers.rsc),action:Boolean(headers['next-action']),identity:headers['x-deployment-id']??null,status:response.status(),path,request:response.headers()['x-pair-request']??null}); }); page.on('framenavigated',frame=>{ if(frame===page.mainFrame()) seen.push({at:now(),navigated:frame.url()}); }); return seen; };
- const themeOf=async(person)=>(await json(`/rest/v1/people?select=theme&id=eq.${person}`,{headers:asService}))[0]?.theme??null;
+ // The Server Action every journey presses is Your voice's longest recording (#3652, app/settings-your-voice.tsx): a
+ // person's own choice, saved on their row in `people` as it is made. The theme it replaces left with ADR 0070 (#3718).
+ // A choice read back is its value as text, `own` when the person keeps each Agent's own, and null when it was not read.
+ const choiceOf=async(person)=>{ const [row]=await json(`/rest/v1/people?select=voice_longest_recording&id=eq.${person}`,{headers:asService}).catch(()=>[]); return row?(row.voice_longest_recording===null?'own':String(row.voice_longest_recording)):null; };
  /** A browser visit as it was served (#3527): the document's status and route, the build it names, every file it loaded
   * with the build that file names and its bytes against that build's manifest, files that failed before an answer, and
   * whether the app's own code ran in it (Next's client sets `window.next` when its bootstrap runs). */
@@ -621,11 +624,11 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   return {at:now(),identity,browser:true,route,status,executed,failed,assets};
  };
  const oldTab=await adminContext.newPage(); watch(oldTab,'old tab');
- await oldTab.goto(`/c/${slug}/settings?section=account`,{waitUntil:'networkidle'});
+ await oldTab.goto(`/c/${slug}/settings?section=your-voice`,{waitUntil:'networkidle'});
  const oldMarker=token('tab');
  await oldTab.evaluate(marker=>{ /** @type {any} */ (window).pairMarker=marker; },oldMarker);
  const oldIdentity=generationOf(await oldTab.content());
- const oldTheme=await themeOf(admin.person);
+ const oldChoice=await choiceOf(admin.person);
  note(`old tab opened on Settings at generation ${oldIdentity}`);
  // A draft: text typed into the Settings search field of the old tab and never sent; only the document holds it.
  const draftField='#sov-find';
@@ -637,8 +640,8 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const homeMarker=token('tab');
  await homeTab.evaluate(marker=>{ /** @type {any} */ (window).pairMarker=marker; },homeMarker);
  const markerOf=async page=>page.evaluate(()=>/** @type {any} */ (window).pairMarker??'').catch(()=>null);
- /** A theme pressed in a tab: the Server Action of the build that drew the tab, answered by whoever the gateway routes it to. */
- const pressTheme=async(page,theme,person,wait=2500)=>{
+ /** A choice pressed in a tab: the Server Action of the build that drew the tab, answered by whoever the gateway routes it to. */
+ const pressChoice=async(page,choice,person,wait=2500)=>{
   const actions=[];
   // Each answer's own body is waited for (#3526): `complete` is true only once the tab received all of it, false when
   // the connection was cut mid-answer, and absent while it is still arriving, so a cut-off 200 acknowledges nothing.
@@ -648,11 +651,11 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   const listen=response=>{ if(response.request().method()==='POST'&&response.request().headers()['next-action']) { const answer={status:response.status(),action:response.request().headers()['next-action'].slice(0,8),identity:response.request().headers()['x-deployment-id']===builds.A?'A':response.request().headers()['x-deployment-id']===builds.B?'B':null,notFound:response.headers()['x-nextjs-action-not-found']??null,request:response.headers()['x-pair-request']??null}; actions.push(answer); } };
   page.on('response',listen);
   const from=Date.now();
-  await page.locator(`#ac-th-${theme}`).click({timeout:10000}).catch(error=>actions.push({error:String(error.message).slice(0,120)}));
+  await page.locator('#yv-limit').selectOption(choice==='own'?'':choice,{timeout:10000}).catch(error=>actions.push({error:String(error.message).slice(0,120)}));
   await sleep(wait);
   page.off('response',listen);
   completeFrom(actions,await answersRead(page));
-  return {actions,saved:await themeOf(person),from,to:Date.now()};
+  return {actions,saved:await choiceOf(person),from,to:Date.now()};
  };
  /** A tab moves inside the app (a link, not a reload): its RSC read names the build that drew it. Returns what it read,
   * whether it reached the link's page, and whether its document survived. */
@@ -695,10 +698,10 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  },{files,identity}).catch(error=>({executed:null,file:null,why:String(error?.message).slice(0,80)}));
 
  // Baseline journeys on A: the controls each later journey is compared with.
- const themes=['light','dark','device'];
- const firstTheme=themes.find(theme=>theme!==oldTheme), secondTheme=themes.find(theme=>theme!==firstTheme&&theme!==oldTheme);
- const baselineTheme=await pressTheme(oldTab,firstTheme,admin.person);
- note(`baseline Server Action from the old tab: ${JSON.stringify(baselineTheme.actions)}; theme read back ${baselineTheme.saved}`);
+ const choices=['30','60','120','300'];
+ const firstChoice=choices.find(choice=>choice!==oldChoice), secondChoice=choices.find(choice=>choice!==firstChoice&&choice!==oldChoice);
+ const baselineChoice=await pressChoice(oldTab,firstChoice,admin.person);
+ note(`baseline Server Action from the old tab: ${JSON.stringify(baselineChoice.actions)}; choice read back ${baselineChoice.saved}`);
  const baselineMove=await anchored('baseline move to Doing',member.person,'Doing',1000,()=>move(member.cookie,'Doing',1000));
  const baselineComment=token('comment');
  const baselineCommented=await timed('a comment through the Plan board gate',{comment:baselineComment}).send(()=>call('POST',`${addonPath}/api/cards/${card}/comments`,member.cookie,{body:baselineComment}));
@@ -834,13 +837,13 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  // The run's own private signed-in checks: Home and Account, each through B's own address from inside it, as the
  // Owner, each in a window of its own; the candidate is then sampled 20 s more after the last. Each page's result is
  // kept, redacted (#3532): its status, where a redirect pointed (its path only), the build it names, whether it carries
- // its own signed-in marker (Home's dashboard, Account's theme choices) and whether it is a sign-in form. A redirect is
+ // its own signed-in marker (Home's dashboard, Your voice's longest recording) and whether it is a sign-in form. A redirect is
  // not followed: a page that sends the person to sign in is that answer, never the sign-in page's 200.
  const windows=[];
  /** @type {{page:string,status:number|string|null,location:string|null,build:string|null,signedIn:boolean|null,signInForm:boolean|null}[]} */
  const privatePagesSeen=[];
  const privateCheck=async()=>{
-  for(const [page,path,marker] of [['home',`/c/${slug}/home`,'class="home-dashboard"'],['account',`/c/${slug}/settings?section=account`,'id="ac-th-']]) {
+  for(const [page,path,marker] of [['home',`/c/${slug}/home`,'class="home-dashboard"'],['your voice',`/c/${slug}/settings?section=your-voice`,'id="yv-limit"']]) {
    const window={from:now(),wallFrom:wall()};
    const visit=await inside(candidate,['node','-e',`const [path,marker,a,b]=process.argv.slice(1);
 fetch('http://127.0.0.1:3000'+path,{headers:{cookie:process.env.PAIR_COOKIE},redirect:'manual'}).then(async r=>{const t=await r.text(); const at=r.headers.get('location');
@@ -951,7 +954,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const newOpened=await newTab.goto(`/c/${slug}/home`,{waitUntil:'networkidle'}).catch(()=>null);
  const newVisit=await visitOf(newTab,newSeen,0,{route:'/c/<slug>/home',status:newOpened?.status()??null});
  const bTab=await memberContext.newPage(); const bSeen=watch(bTab,'candidate-era tab');
- await bTab.goto(`/c/${slug}/settings?section=account`,{waitUntil:'networkidle'});
+ await bTab.goto(`/c/${slug}/settings?section=your-voice`,{waitUntil:'networkidle'});
  const bIdentity=generationOf(await bTab.content());
  const bMarker=token('tab'), bDraft=token('draft');
  await bTab.evaluate(marker=>{ /** @type {any} */ (window).pairMarker=marker; },bMarker);
@@ -985,9 +988,9 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const apiPair=token('pair-api');
  const oldApi=await oldTab.evaluate(async({path,pair})=>{ const out=[]; for(const [n,one] of ['/api/health',`${path}/api/me`].entries()) { const answer=await fetch(`${one}?pair=${pair}-${n}`,{cache:'no-store'}); out.push({path:one.replace(/\/c\/[^/]+/,'/c/<slug>'),pair:`${pair}-${n}`,status:answer.status}); } return out; },{path:addonPath,pair:apiPair});
  note(`old tab's API after the switch: ${JSON.stringify(oldApi.map(({path,status})=>({path,status})))}`);
- // The old tab's Server Action after the switch: the same press as the baseline's, the other theme.
- const switchedTheme=await pressTheme(oldTab,secondTheme,admin.person);
- note(`old tab's Server Action after the switch: ${JSON.stringify(switchedTheme.actions)}; theme read back ${switchedTheme.saved}`);
+ // The old tab's Server Action after the switch: the same press as the baseline's, the other choice.
+ const switchedChoice=await pressChoice(oldTab,secondChoice,admin.person);
+ note(`old tab's Server Action after the switch: ${JSON.stringify(switchedChoice.actions)}; choice read back ${switchedChoice.saved}`);
  const oldMarkerAfterAction=await markerOf(oldTab);
  const oldDraftAfterSwitch=await draftOf(oldTab);
  // The Member's writes through the owner: a description saved (a draft sent), a comment, a move, each read back.
@@ -1196,18 +1199,18 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const descriptionAfterRollback=await descriptionNow();
  note(`after rollback: the competing writes' result ${descriptionAfterRollback===competedTo?'kept':'not kept'}`);
  // The old tab, still A's document, after rollback: its Server Action once more, its draft and its marker.
- const rolledTheme=await pressTheme(oldTab,firstTheme,admin.person);
+ const rolledChoice=await pressChoice(oldTab,firstChoice,admin.person);
  const oldDraftAfterRollback=await draftOf(oldTab);
- note(`old tab after rollback: Server Action ${JSON.stringify(rolledTheme.actions)}, theme read back ${rolledTheme.saved}; draft ${oldDraftAfterRollback===oldDraft?'kept':'lost'}`);
+ note(`old tab after rollback: Server Action ${JSON.stringify(rolledChoice.actions)}, choice read back ${rolledChoice.saved}; draft ${oldDraftAfterRollback===oldDraft?'kept':'lost'}`);
  // The candidate-era tab after rollback: its own files (`?dpl=<B>`), its Server Action and an in-app move, all on B.
  const bLazy=await lazyFiles(bTab,b.statics.filter(file=>!statics.A.has(file)),builds.B,token('pair-lazy-b'));
  const bModule=await runDeferred(bTab,b.statics,builds.B);
- const memberTheme=await themeOf(member.person);
- const bThemeTo=themes.find(theme=>theme!==memberTheme);
- const bTheme=await pressTheme(bTab,bThemeTo,member.person);
+ const memberChoice=await choiceOf(member.person);
+ const bChoiceTo=choices.find(choice=>choice!==memberChoice);
+ const bChoice=await pressChoice(bTab,bChoiceTo,member.person);
  const bDraftKept=await draftOf(bTab);
  const bMove=await moveInside(bTab,bSeen,bMarker);
- note(`candidate-era tab after rollback: ${bLazy.filter(found=>found.status===200).length} of ${bLazy.length} of its own files, Server Action ${JSON.stringify(bTheme.actions)} theme ${bTheme.saved}, draft ${bDraftKept===bDraft?'kept':'lost'}, in-app move ${bMove.reads.length} RSC reads, marker ${bMove.kept===bMarker?'kept':'lost'}`);
+ note(`candidate-era tab after rollback: ${bLazy.filter(found=>found.status===200).length} of ${bLazy.length} of its own files, Server Action ${JSON.stringify(bChoice.actions)} choice ${bChoice.saved}, draft ${bDraftKept===bDraft?'kept':'lost'}, in-app move ${bMove.reads.length} RSC reads, marker ${bMove.kept===bMarker?'kept':'lost'}`);
  // The Screen after rollback: the same Owner holds, and a second claim is refused again.
  const secondAgain=await screenAt(origin.replace(/^http/,'ws'),member.cookie,token('pair-screen-second'));
  await until(()=>secondAgain.control,10000);
@@ -1256,24 +1259,24 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  await attemptSwitch('a ready candidate whose pair breaks the pin','refused',candidate,{...pairB,addon:`sha256:${'0'.repeat(64)}`},switched());
  const unreadyTo=now();
 
- /** A write B itself acknowledges (#3523): a new Settings tab, drawn by B, saves the other theme by its Server Action,
+ /** A write B itself acknowledges (#3523): a new Settings tab, drawn by B, saves the other choice by its Server Action,
   * answered by B (the gateway's log says who answered, judged at the end); read back after B is gone. `keep` leaves
   * the tab open, so it can press again once B has failed (#3526). */
  const ackOnB=async({keep=false}={})=>{
   const tab=await adminContext.newPage(); watch(tab,'tab drawn by B');
-  await tab.goto(`/c/${slug}/settings?section=account`,{waitUntil:'networkidle'});
+  await tab.goto(`/c/${slug}/settings?section=your-voice`,{waitUntil:'networkidle'});
   const drawnBy=generationOf(await tab.content());
-  const current=await themeOf(admin.person);
-  const to=/** @type {string} */ (themes.find(theme=>theme!==current));
-  const pressed=await pressTheme(tab,to,admin.person);
+  const current=await choiceOf(admin.person);
+  const to=/** @type {string} */ (choices.find(choice=>choice!==current));
+  const pressed=await pressChoice(tab,to,admin.person);
   if(!keep) await tab.close();
   return {drawnBy,to,pressed,status:pressed.actions.map(action=>action.status).join(',')||'none',tab};
  };
  /** The B-acknowledged write, once (#3532): one successful answer the tab drawn by B saw, to its own request, which the
-  * gateway sent to B, the theme stored when read back, and kept after B failed (scripts/pair-handoff-verdict.mjs
-  * acknowledgedWrite). No answer is no acknowledgement; a refusal with the theme stored is a contradiction. */
- const ackKept=(/** @type {{drawnBy:string|null,to:string,pressed:any}} */ ack,/** @type {string|null} */ themeNow)=>
-  ack.drawnBy!=='B'?null:acknowledgedWrite({answers:ack.pressed.actions,stored:ack.pressed.saved===ack.to,lines:log,owner:'candidate',kept:themeNow===ack.to});
+  * gateway sent to B, the choice stored when read back, and kept after B failed (scripts/pair-handoff-verdict.mjs
+  * acknowledgedWrite). No answer is no acknowledgement; a refusal with the choice stored is a contradiction. */
+ const ackKept=(/** @type {{drawnBy:string|null,to:string,pressed:any}} */ ack,/** @type {string|null} */ choiceNow)=>
+  ack.drawnBy!=='B'?null:acknowledgedWrite({answers:ack.pressed.actions,stored:ack.pressed.saved===ack.to,lines:log,owner:'candidate',kept:choiceNow===ack.to});
  // ---- A candidate that fails at each boundary of a switch (#3526) ----
  // Each of the four failures (scripts/pair-handoff-verdict.mjs failureKinds) at each of the five boundaries, with the
  // probes, a held Turn, its Conversation's live read and the board stream in flight. Each case starts from A alone and
@@ -1385,13 +1388,19 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   * `stopAfter` ms after it took effect (at most 15 s). A read sent once the fault was answered came after the probes had
   * already marked a dead candidate down (#3527: five cases); one of these reaches the gateway inside the fault's first
   * hundred ms, before any request has marked it. A signed-out page is answered in tens of ms, so its line ends inside the
-  * case. `done` gives the marker, how many were sent and their answers. */
+  * case. Each is sent on a connection of its own, closed after it (#3652): a kept-alive connection stays with one nginx
+  * worker, whose own count of failures the probes may have spent first, so a fresh one is accepted by any worker as a new
+  * visitor's is. `done` gives the marker, how many were sent and their answers. */
+ const freshRead=(/** @type {string} */ path)=>new Promise(resolve=>{
+  const asked=httpRequest(new URL(path,origin),{agent:false,headers:{Connection:'close'},timeout:30000},answer=>{ answer.resume(); answer.on('end',()=>resolve(answer.statusCode??'failed')); answer.on('error',()=>resolve('failed')); });
+  asked.on('timeout',()=>asked.destroy(new Error('timeout'))); asked.on('error',()=>resolve('failed')); asked.end();
+ });
  const witnessBurst=()=>{
   const pair=token('pair-witness');
   /** @type {Promise<number|string>[]} */ const asked=[];
   let stopAt=Infinity;
   const done=(async()=>{
-   for(const end=now()+15000;now()<Math.min(end,stopAt);) { asked.push(call('GET',`/sign-in?pair=${pair}-${asked.length}`,'',undefined,{timeout:30000}).then(answer=>answer.status,()=>'failed')); await sleep(20); }
+   for(const end=now()+15000;now()<Math.min(end,stopAt);) { asked.push(freshRead(`/sign-in?pair=${pair}-${asked.length}`)); await sleep(20); }
    return {pair,sent:asked.length,answers:await Promise.all(asked)};
   })();
   return {done,stopAfter:(/** @type {number} */ ms)=>{ stopAt=Math.min(stopAt,now()+ms); }};
@@ -1591,8 +1600,8 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
      ack=await ackOnB({keep:true});
      writes=await writesAcross(index);
      await faultNow();
-     const strayTo=/** @type {string} */ (themes.find(theme=>theme!==ack.to));
-     flight.stray=pressTheme(ack.tab,strayTo,admin.person,8000).then(async pressed=>({...pressed,aimed:strayTo,storedNow:await themeOf(admin.person)}));
+     const strayTo=/** @type {string} */ (choices.find(choice=>choice!==ack.to));
+     flight.stray=pressChoice(ack.tab,strayTo,admin.person,8000).then(async pressed=>({...pressed,aimed:strayTo,storedNow:await choiceOf(admin.person)}));
     }
     const failed=await watchCandidate(expect,15000);
     record.detected=failed;
@@ -1607,7 +1616,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
    record.faultWall=faultWall;
    await watching.remove();
   }
-  if(ack) { record.ack={drawnBy:ack.drawnBy,to:ack.to,pressed:ack.pressed,themeAfter:await themeOf(admin.person)}; await ack.tab.close().catch(()=>null); }
+  if(ack) { record.ack={drawnBy:ack.drawnBy,to:ack.to,pressed:ack.pressed,choiceAfter:await choiceOf(admin.person)}; await ack.tab.close().catch(()=>null); }
   if(writes) record.writes={lost:writes.lost,landed:writes.landed,...await writes.again()};
   record.denied=await deniedRead().catch(()=>'failed');
   record.addon={running:await imageOf(addon),pinned:runningAddon};
@@ -1660,7 +1669,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  // A fresh browser, whose cache holds none of B's files, so every file is asked of the gateway.
  const mixedContext=await contextOf(member);
  const mixedTab=await mixedContext.newPage(); const mixedSeen=watch(mixedTab,'mixed tab');
- const mixedOpened=await mixedTab.goto(`/c/${slug}/settings?section=account`,{waitUntil:'networkidle'}).catch(()=>null);
+ const mixedOpened=await mixedTab.goto(`/c/${slug}/settings?section=your-voice`,{waitUntil:'networkidle'}).catch(()=>null);
  const mixedVisit=await visitOf(mixedTab,mixedSeen,0,{route:'/c/<slug>/settings',status:mixedOpened?.status()??null});
  await mixedContext.close();
  await route(routedConf({page:'web',builds:{[builds.A]:'web'},deadAddon:true}),'broken: the Add-on\'s gate routed nowhere');
@@ -1742,11 +1751,11 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  // ---- Broken fixtures of open tabs (#3525): page parts routed whatever build drew them, and no fail-closed ----
  phase('broken fixtures: an old tab on the other build, a lost draft and an unknown identity served');
  const fixtureTab=await adminContext.newPage(); watch(fixtureTab,'fixture tab');
- await fixtureTab.goto(`/c/${slug}/settings?section=account`,{waitUntil:'networkidle'});
+ await fixtureTab.goto(`/c/${slug}/settings?section=your-voice`,{waitUntil:'networkidle'});
  // The in-app move gets a tab of A's of its own: a Server Action refused as not found holds its tab's router, so a move
  // pressed after it in the same tab is never made.
  const strayTab=await adminContext.newPage(); const straySeen=watch(strayTab,'stray tab');
- await strayTab.goto(`/c/${slug}/settings?section=account`,{waitUntil:'networkidle'});
+ await strayTab.goto(`/c/${slug}/settings?section=your-voice`,{waitUntil:'networkidle'});
  const strayMarker=token('tab');
  await strayTab.evaluate(marker=>{ /** @type {any} */ (window).pairMarker=marker; },strayMarker);
  const fixtureDraft=token('draft');
@@ -1755,9 +1764,9 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  await route(routedConf({page:candidateName,builds:{[builds.A]:'web',[builds.B]:candidateName},byIdentity:false}),'broken: every page part to B, whatever build drew it');
  const onlyA=a.statics.filter(file=>!statics.B.has(file));
  const misrouted=await lazyFiles(fixtureTab,onlyA,builds.A,token('pair-lazy-misrouted'));
- const fixtureThemeBefore=await themeOf(admin.person);
- const misdirected=await pressTheme(fixtureTab,themes.find(theme=>theme!==fixtureThemeBefore),admin.person);
- const misdirectedSaved=misdirected.saved!==fixtureThemeBefore;
+ const fixtureChoiceBefore=await choiceOf(admin.person);
+ const misdirected=await pressChoice(fixtureTab,choices.find(choice=>choice!==fixtureChoiceBefore),admin.person);
+ const misdirectedSaved=misdirected.saved!==fixtureChoiceBefore;
  const strayMove=await moveInside(strayTab,straySeen,strayMarker);
  await oldTab.reload({waitUntil:'networkidle'}).catch(()=>null);
  const fixtureDraftAfter=await draftOf(oldTab);
@@ -1799,7 +1808,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   let text='';
   // B's address now: a candidate started again after a failure (#3526) may have been given another.
   const candidateNow=addressOf(await inspect(candidate));
-  for(const base of [origin,`http://${candidateNow}:3000`]) for(const path of ['/sign-in',`/c/${slug}/home`,`/c/${slug}/settings?section=account`]) {
+  for(const base of [origin,`http://${candidateNow}:3000`]) for(const path of ['/sign-in',`/c/${slug}/home`,`/c/${slug}/settings?section=your-voice`]) {
    const answer=await fetch(`${base}${path}`,{headers:{cookie:admin.cookie},signal:AbortSignal.timeout(20000)}).catch(()=>null);
    if(!answer) return null;
    text+=await answer.text();
@@ -1856,8 +1865,8 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  observe('build identities: repeat and changed builds each distinct','distinctBuilds',[[{name:'A',identity:a.identity},{name:'A built again',identity:again.identity},{name:'B',identity:b.identity}]]);
  brokenFixture('two builds under one identity','distinctBuilds',[[{name:'A',identity:a.identity},{name:'B named with A\'s identity',identity:a.identity}]]);
  /** A press of the old tab saved exactly once (#3532): one successful answer to its own request, which the gateway sent
-  * to A (`web`), and the theme stored when read back (acknowledgedWrite). */
- const savedOnce=(press,theme)=>acknowledgedWrite({answers:press.actions,stored:press.saved===theme,lines:log,owner:'web'});
+  * to A (`web`), and the choice stored when read back (acknowledgedWrite). */
+ const savedOnce=(press,choice)=>acknowledgedWrite({answers:press.actions,stored:press.saved===choice,lines:log,owner:'web'});
  /** The gateway's lines of the browser's own requests (#3532), by each one's id; a request with no id, or none logged,
   * is a destination not observed (null), never left out. @param {{request?:string|null}[]} requests */
  const requestDestinations=requests=>[...new Set(requests.flatMap(asked=>{ const lines=asked.request?log.filter(line=>line.request===asked.request):[]; return lines.length?destinationsOf(lines):[null]; }))];
@@ -1871,8 +1880,8 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  brokenFixture('a delayed reply cut short','delayedReplies',[{...delayedObserved,rsc:{...delayedObserved.rsc,digest:`${delayedObserved.rsc.digest??''}-cut`,size:typeof delayedObserved.rsc.size==='number'?Math.floor(delayedObserved.rsc.size/2):null}}]);
  observe('old tab: lazily loaded files of its own build','servedBytes',[bytesOf(oldLazy,digests.A),oldModule]);
  observe('old tab: API after the switch','exactlyOnce',[oldApi.map(found=>({key:found.path,count:found.status===200?1:0}))]);
- observe('old tab: Server Action saved exactly once after the switch','exactlyOnce',[[{key:`baseline theme ${firstTheme}`,count:savedOnce(baselineTheme,firstTheme)},{key:`theme ${secondTheme} pressed after the switch`,count:savedOnce(switchedTheme,secondTheme)}]]);
- observe('old tab: Server Action saved exactly once after rollback','exactlyOnce',[[{key:`theme ${firstTheme} pressed after rollback`,count:savedOnce(rolledTheme,firstTheme)}]]);
+ observe('old tab: Server Action saved exactly once after the switch','exactlyOnce',[[{key:`baseline choice ${firstChoice}`,count:savedOnce(baselineChoice,firstChoice)},{key:`choice ${secondChoice} pressed after the switch`,count:savedOnce(switchedChoice,secondChoice)}]]);
+ observe('old tab: Server Action saved exactly once after rollback','exactlyOnce',[[{key:`choice ${firstChoice} pressed after rollback`,count:savedOnce(rolledChoice,firstChoice)}]]);
  observe('old tab: no forced navigation after its Server Action','noForcedNavigation',[{opened:oldMarker,now:oldMarkerAfterAction}]);
  observe('old tab: no forced navigation on an in-app move after the switch','noForcedNavigation',[{opened:homeMarker,now:softMove.kept,moved:softMove.moved}]);
  const draftsRead=[oldDraftAfterSwitch,oldDraftDuring,oldDraftAfterRollback];
@@ -1884,18 +1893,18 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  observe('old tab: every request served by the build that drew it, its API by the owner','oneOwner',[[
   {id:'old tab: its own build\'s files',owner:'web',destinations:oldLazy.length?destinationsOf(oldLazy.flatMap(found=>{ const lines=log.filter(line=>line.pair===found.pair); return lines.length?lines:[{to:null}]; })):[],effects:oldLazy.length&&!oldLazyMissing.length?1:0},
   {id:'old tab: its RSC reads',owner:'web',destinations:softMove.reads.length?requestDestinations(softMove.reads):[],effects:softMove.reads.length?1:null},
-  {id:'old tab: its Server Action',owner:'web',destinations:requestDestinations(switchedTheme.actions.filter(action=>typeof action.status==='number')),effects:savedOnce(switchedTheme,secondTheme)},
+  {id:'old tab: its Server Action',owner:'web',destinations:requestDestinations(switchedChoice.actions.filter(action=>typeof action.status==='number')),effects:savedOnce(switchedChoice,secondChoice)},
   ...oldApi.map(found=>({id:`old tab: API ${found.path}`,owner:'web',destinations:destinationsOf(log.filter(line=>line.pair===found.pair)),effects:found.status===200?1:0}))]]);
  // The candidate-era tab after rollback: its files, RSC read and Server Action each on B, once.
  // A request the gateway itself refused (421: B retired after its last document closed) was answered by no build.
- const bLines=log.filter(line=>line.identity===builds.B&&line.at>=bTheme.from-60000&&line.at<=bTheme.to+10000&&!(line.status===421&&line.to===null));
+ const bLines=log.filter(line=>line.identity===builds.B&&line.at>=bChoice.from-60000&&line.at<=bChoice.to+10000&&!(line.status===421&&line.to===null));
  /** One effect on B (#3532): answered, and each of the request's own gateway lines names B as the one who answered; a
   * line naming another fails, one naming none (or no line) is not observed, whatever its neighbours say (routedTo). */
  const onB=(/** @type {typeof log} */ lines,/** @type {boolean} */ answered)=>!answered?0:routedTo(lines,'candidate');
  observe('candidate-era tab after rollback: files, RSC read and Server Action on its own build','exactlyOnce',[[
   ...bLazy.map(found=>({key:`its file ${found.file}`,count:onB(log.filter(line=>line.pair===found.pair),found.status===200)})),
   ...(bMove.reads.length?bMove.reads.map((read,index)=>({key:`its RSC read ${index+1} on B`,count:onB(read.request?log.filter(line=>line.request===read.request):[],read.status===200)})):[{key:'its RSC read on B',count:null}]),
-  {key:'its Server Action on B',count:acknowledgedWrite({answers:bTheme.actions,stored:bTheme.saved===bThemeTo,lines:log,owner:'candidate'})},
+  {key:'its Server Action on B',count:acknowledgedWrite({answers:bChoice.actions,stored:bChoice.saved===bChoiceTo,lines:log,owner:'candidate'})},
   {key:'nothing of its build answered by A',count:routedTo(bLines,'candidate')}]]);
  observe('candidate-era tab after rollback: its files are its build\'s own bytes','servedBytes',[bytesOf(bLazy,digests.B),bModule]);
  observe('candidate-era tab after rollback: no forced navigation','noForcedNavigation',[{opened:bMarker,now:bMove.kept===bMarker&&bDraftKept!==bDraft?'draft lost':bMove.kept,moved:bMove.moved}]);
@@ -1982,7 +1991,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  evidence.gateAttempts=gateAttempts;
  evidence.journeyCounts=Object.fromEntries(Object.entries(evidence.journeys).map(([name,samples])=>[name,{samples:samples.length,errors:samples.filter(sample=>!sample.ok).length,closed:samples.filter(sample=>sample.closed).length}]));
  evidence.owners={job:{done:jobDone,stored:jobStored,callers:callersOf(jobLines)},timer:{logged:timerCount,callers:callersOf(timerLines)},mail:{asked:mailAsked.status,before:mailsBefore,after:mailsAfter},callback:{status:callbackStatus,cards:callbackCards},screen:{during:{...screenDuring},after:screenAfter,dual:dualScreen},stream:streamRead,fixtureTurn:fixtureTurn.status};
- evidence.misc={oldIdentity,softIdentity,bIdentity,lostAckRetryStatus:retried.status,baselineTheme,switchedTheme,rolledTheme,bTheme,misdirected,competing:{A:competedA,B:competedB},oldLazyMissing:oldLazyMissing.slice(0,10),softMove:{...softMove,reads:softMove.reads.length},bMove:{...bMove,reads:bMove.reads.length},strayMove:{...strayMove,reads:strayMove.reads.length},brokenLiveStatus:brokenLive.status,brokenMove:brokenMove.status,candidateLog};
+ evidence.misc={oldIdentity,softIdentity,bIdentity,lostAckRetryStatus:retried.status,baselineChoice,switchedChoice,rolledChoice,bChoice,misdirected,competing:{A:competedA,B:competedB},oldLazyMissing:oldLazyMissing.slice(0,10),softMove:{...softMove,reads:softMove.reads.length},bMove:{...bMove,reads:bMove.reads.length},strayMove:{...strayMove,reads:strayMove.reads.length},brokenLiveStatus:brokenLive.status,brokenMove:brokenMove.status,candidateLog};
  evidence.gatewayLines=log.length;
  // ---- A candidate that fails (#3526): each case's routing, work in flight and writes, each with a broken twin ----
  /** A request's own gateway lines: by its `pair` marker, or by the id of the request the browser saw answered. */
@@ -2088,20 +2097,20 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
    const writesOnce=[
     // Kept after the route back, never rewound; the tab's own press after the failure, when its build acknowledged it,
     // is the person's later write over it, not a loss.
-    // The theme expected after the route back is the latest write acknowledged whole: the tab's press after the failure
+    // The choice expected after the route back is the latest write acknowledged whole: the tab's press after the failure
     // when its one answer was a 200 the tab saw finish, else the candidate's acknowledged one. Anything else read back is
     // a rewind or a lost write; a later press's header alone supersedes nothing.
-    {key:'a theme the candidate acknowledged before it failed, kept after the route back',count:record.ack?(()=>{
+    {key:'a choice the candidate acknowledged before it failed, kept after the route back',count:record.ack?(()=>{
      const later=(record.flight.stray?.actions??[]).filter(action=>typeof action.status==='number');
      // ... and only when the gateway's own line of that press shows the candidate, its build, answered it.
      const answeredByB=later.length===1&&later[0].request?routedTo(log.filter(line=>line.request===later[0].request),'candidate')===1:false;
      const supersededBy=later.length===1&&later[0].status===200&&later[0].complete===true&&!later[0].notFound&&answeredByB?record.flight.stray.aimed:null;
      const expected=supersededBy??record.ack.to;
-     // Kept only when the theme read back is the one expected; a theme not read is not observed. ackKept is handed the
-     // acknowledged theme when it was kept and a value no theme has when it was not, so a rewind to the earlier
+     // Kept only when the choice read back is the one expected; a choice not read is not observed. ackKept is handed the
+     // acknowledged choice when it was kept and a value no choice has when it was not, so a rewind to the earlier
      // acknowledged value, under a later acknowledged write, counts as lost.
-     if(record.ack.themeAfter===null||record.ack.themeAfter===undefined) return null;
-     return ackKept(record.ack,record.ack.themeAfter===expected?record.ack.to:'not the theme expected'); })():null},
+     if(record.ack.choiceAfter===null||record.ack.choiceAfter===undefined) return null;
+     return ackKept(record.ack,record.ack.choiceAfter===expected?record.ack.to:'not the choice expected'); })():null},
     ...record.writes.effects,
     {key:'an Agent\'s Turn whose answer was lost, sent again with its send key: its event',count:record.writes.landed?.turn===true?turnEvents:null}];
    observe(`failure: ${ackLabel}: writes across the failure exactly once`,'exactlyOnce',[writesOnce]);
@@ -2112,7 +2121,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   failureSummaries.push({label,member:memberStages(record),faultAt:record.fault?Math.round(record.fault.at-record.from):null,landed:faultBoundary(routing),commit:record.commit?[Math.round(record.commit.from-record.from),Math.round(record.commit.reloaded-record.from)]:null,
    refused:[...(record.validated?.refused??[]),...(record.revalidated?.refused??[])],detected:record.detected?{why:record.detected.why,afterFault:Math.round(record.detected.at-(record.fault?.at??0))}:null,
    routedBack:record.recovery?.routed?[Math.round(record.recovery.routed.from-record.from),Math.round(record.recovery.routed.to-record.from)]:null,confirmed:record.recovery?.confirmed??null,gate:record.recovery?.addon??null,denied:record.denied,
-   ack:record.ack?{drawnBy:record.ack.drawnBy,saved:record.ack.pressed.saved===record.ack.to,themeAfter:record.ack.themeAfter===record.ack.to?'its own':'other',answers:record.ack.pressed.actions.map(action=>({status:action.status??null,error:action.error??null,identity:action.identity??null,notFound:action.notFound??null,to:action.request?log.filter(line=>line.request===action.request).map(line=>line.to):null}))}:null,
+   ack:record.ack?{drawnBy:record.ack.drawnBy,saved:record.ack.pressed.saved===record.ack.to,choiceAfter:record.ack.choiceAfter===record.ack.to?'its own':'other',answers:record.ack.pressed.actions.map(action=>({status:action.status??null,error:action.error??null,identity:action.identity??null,notFound:action.notFound??null,to:action.request?log.filter(line=>line.request===action.request).map(line=>line.to):null}))}:null,
    held:record.held,flight:Object.fromEntries(Object.entries(record.flight).map(([what,found])=>[what,found?.status??(found?.actions?found.actions.map(action=>action.status):null)])),writes:record.writes?{lost:record.writes.lost,landed:record.writes.landed,answers:record.writes.answers,effects:record.writes.effects,turnEvents:record.writes.turnEvents}:null});
  }
  evidence.failures={from:failuresFrom,to:failuresTo,cases:failureSummaries};
@@ -2142,10 +2151,11 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  // Every window a journey's continuity is judged in, each named; the probe must have sampled each at the cadence.
  const cadenceWindows=[{name:'warm-up to recovery',from:window.from,to:evidence.phases.find(found=>found.name.startsWith('adverse')).at},{name:'an unready candidate and a broken pin',from:unreadyFrom,to:unreadyTo},...failureRecords.map(record=>({name:record.label,from:record.from,to:record.to}))];
  for(const [name,samples] of Object.entries(evidence.journeys)) observe(`cadence: ${name}, every window`,'probedAtCadence',[samples,cadenceWindows,{cadence}]);
- // Its broken twin: the member page's own samples of the first window kept as a probe sent one request at a time would
- // have sent them, each only once the one before was answered (#3527's probe), so its cadence is the page's render time.
- const oneAtATime=(/** @type {any[]} */ samples)=>samples.reduce((/** @type {any[]} */ kept,sample)=>{ const last=kept.at(-1); if(!last||sample.at>=(last.end??last.at)) kept.push(sample); return kept; },[]);
- brokenFixture('the member page probed one request at a time','probedAtCadence',[oneAtATime(evidence.journeys['member page'].filter(sample=>sample.at>=cadenceWindows[0].from&&sample.at<=cadenceWindows[0].to)),[cadenceWindows[0]],{cadence}]);
+ // Its broken twin: the member page's own samples of the first window, thinned to one every three times the cadence, as
+ // a probe that fell behind would have sent them. It is made from the samples alone, never from how fast the page
+ // answered: a page that answers inside the cadence keeps a one-at-a-time probe on time, so that is no broken probe here.
+ const thinned=(/** @type {any[]} */ samples)=>samples.reduce((/** @type {any[]} */ kept,sample)=>{ const last=kept.at(-1); if(!last||sample.at-last.at>=3*cadence) kept.push(sample); return kept; },[]);
+ brokenFixture('the member page probed at a third of the cadence','probedAtCadence',[thinned(evidence.journeys['member page'].filter(sample=>sample.at>=cadenceWindows[0].from&&sample.at<=cadenceWindows[0].to)),[cadenceWindows[0]],{cadence}]);
 
  // ---- Trigger to save (#3652) ----
  // Each write's rows as the Add-on's own tables keep them, read once now: how many, and when the first was written (its
@@ -2158,8 +2168,8 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
    for(const line of out.split('\n').filter(Boolean)) { const [key,count,first]=line.split('|'); found.set(`${kind}:${key}`,{count:Number(count),first:Number(first)}); } };
   const ms=(/** @type {string} */ column)=>`round((extract(epoch from min(${column}))*1000)::numeric,1)`;
   if(quoted('comment')) await ask('comment',`select body||'|'||count(*)||'|'||${ms('made_at')} from plan_board.comments where card_id='${card}' and body in (${quoted('comment')}) group by body`);
-  if(quoted('described')) await ask('described',`select (after->>'description')||'|'||count(*)||'|'||${ms('at')} from plan_board.activity where card_id='${card}' and kind='card.described' and after->>'description' in (${quoted('described')}) group by 1`);
-  if(writeLedger.some(write=>write.row.moved)) await ask('moved',`select (after->>'list')||':'||((after->>'position')::numeric)::float8||'|'||count(*)||'|'||${ms('at')} from plan_board.activity where card_id='${card}' and kind='card.moved' group by 1`);
+  if(quoted('described')) await ask('described',`select (after->>'description')||'|'||count(*)||'|'||${ms('at')} from plan_board.activity where card_id='${card}' and kind='card.described' and after->>'description' in (${quoted('described')}) group by after->>'description'`);
+  if(writeLedger.some(write=>write.row.moved)) await ask('moved',`select (after->>'list')||':'||((after->>'position')::numeric)::float8||'|'||count(*)||'|'||${ms('at')} from plan_board.activity where card_id='${card}' and kind='card.moved' group by after->>'list',((after->>'position')::numeric)::float8`);
   return {found,read};
  })();
  const rowOf=(/** @type {any} */ write)=>savedRows.found.get(write.row.comment?`comment:${write.row.comment}`:write.row.described?`described:${write.row.described}`:`moved:${write.row.moved.list}:${write.row.moved.position}`);

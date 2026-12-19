@@ -941,9 +941,9 @@ export function identitiesRecorded(identities) {
  * now (`defined`, none for the first); replay requires each one. */
 export const expectedObservations=[
  ...journeys.flatMap(journey=>[...continuityWindows.map(window=>({name:`continuity: ${journey}, ${window}`,check:'continuity'})),{name:`broken fixture: service gap (${journey})`,check:'continuity',fixture:true}]),
- // The probes themselves at the cadence asked in every window (#3652), and a probe sent one request at a time caught.
+ // The probes themselves at the cadence asked in every window (#3652), and a probe sampling at a third of it caught.
  ...journeys.map(journey=>({name:`cadence: ${journey}, every window`,check:'probedAtCadence',defined:3652})),
- {name:'broken fixture: the member page probed one request at a time',check:'probedAtCadence',fixture:true,defined:3652},
+ {name:'broken fixture: the member page probed at a third of the cadence',check:'probedAtCadence',fixture:true,defined:3652},
  // The page candidate's start (#3523).
  {name:'candidate start-up: first start, before traffic and while warming',check:'quietStartup',defined:3623},
  {name:'candidate start-up: repeated starts',check:'quietStartup',defined:3623},
