@@ -39,6 +39,9 @@
   .gw .frame-head:has(.work-head-tools) .m-top-end { order: 2; margin-inline-start: auto; }
   .gw .frame-head .topbar__actions:has(> .work-head-tools) { order: 3; flex: 1 1 100%; border-top: 1px solid var(--gw-line-1); }
   .gw .board-view--head .bt-lead { padding-inline-start: 0; border-inline-start: 0; }
+  /* A Viewer's "Read only" keeps its eye on a phone; its words are read out, and are its tooltip. */
+  .gw .board-view--head .board-tools__summary { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: 0; }
+  .gw .board-view--head .bt-summary__t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .gw .board-view--head .bsw__button .bsw__label { display: block; }
   .gw .board-view--head .bsw__button > .gw-icon:last-child { display: inline-block; }
   .gw .board-view--head .ib, .gw .board-view--head .bsw__button, .gw .board-view--head .bt-new { min-width: 44px; height: 44px; }
@@ -112,6 +115,10 @@
 .gw .kcard:focus-within .kt-pick-hit, .gw .kcard .kt-pick-hit:has(:checked) { opacity: 1; }
 @media (max-width: 767px) {
   .gw .board-view { --b-col-w: calc(100vw - 48px); }
+  /* A finger's target: the tile's title reaches 44px down over its own first lines, with no change to how it is laid out;
+     a column's select-all box gives way to the bulk bar's "Select all visible", as the layout's phone has none. */
+  .gw .kcard .kcard__title { padding-bottom: calc(44px - 1lh); margin-bottom: calc(1lh - 44px); }
+  .gw .board-view .col__head .col__sel { display: none; }
   .gw .board-view .board-cols { scroll-snap-type: x mandatory; padding: 8px 8px 12px; }
   .gw .board-view .col { scroll-snap-align: start; }
   .gw .kcard .kt-pick-hit { opacity: 1; width: 44px; height: 44px; inset-inline-end: 0; bottom: 0; }
@@ -123,7 +130,7 @@
 .gw .board-view .waits-strip { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; background: var(--gw-wait-bg); border-bottom: 1px solid var(--gw-line-1); font-size: var(--gw-fs-sm); }
 .gw .board-view .waits-strip.is-quiet { background: transparent; }
 .gw .board-view .waits-strip__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gw-wait); flex: none; }
-.gw .board-view .waits-strip__t { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gw .board-view .waits-strip__t { flex: 1 1 auto; min-width: 0; padding-block: 6px; overflow-wrap: anywhere; }
 .gw .board-view .waits-strip__t b { font-weight: var(--gw-fw-semibold); }
 .gw .board-view .waits-strip .btn { height: 28px; padding: 0 10px; border-radius: var(--gw-r-xs); font-size: var(--gw-fs-sm); background: var(--gw-bg-tertiary); color: var(--gw-text-1); box-shadow: none; }
 .gw .board-view .waits-strip .waits-strip__hide { background: transparent; color: var(--gw-text-2); }

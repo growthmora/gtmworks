@@ -1,5 +1,5 @@
 'use client';
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useHydrated } from '@/lib/hydrated';
 import { useSearchParams } from 'next/navigation';
@@ -267,7 +267,7 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
     <BoardSwitcher company={company} manage={manager} plan={plan} onChanged={()=>rereadBoard(company)}/>
     <a className="ib board-docs" href={kanbanDocs} target="_blank" rel="noopener noreferrer" aria-label={t('boardDocs')} title={`${t('boardAbout')} · ${t('boardDocsHint')}`}><ShellIcon name="help"/></a>
    </span>
-   {!writer&&<span className="board-tools__summary" role="note"><BoardIcon name="eye"/>{t('boardReadOnly')}</span>}
+   {!writer&&<span className="board-tools__summary" role="note" title={t('boardReadOnly')}><BoardIcon name="eye"/><span className="bt-summary__t">{t('boardReadOnly')}</span></span>}
    <span className="bt-desk bt-filters">{!showArchived&&<BoardFilters cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter} onClear={clearAll} cleared={cleared}/>}
     {showArchived&&!cleared&&<button type="button" className="ib" aria-label={t('boardClearFilters')} title={t('boardClearFilters')} onClick={clearAll}><ShellIcon name="x"/></button>}</span>
    {searching||query?<div className="bt-search is-open"><ShellIcon name="search"/><label className="sr-only" htmlFor="bf-q">{t(showArchived?'boardSearchArchived':'boardSearch')}</label>
@@ -335,9 +335,9 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
 
 // The Work page's head holds the board's tools (#3705): the board draws them into its place there, found once the page is
 // in the browser; a head with no place (a page drawn without it) keeps them above the columns.
+const noChange=()=>()=>{};
 function HeadTools({children}:{children:ReactNode}) {
- const [slot,setSlot]=useState<HTMLElement|null|undefined>(undefined);
- useLayoutEffect(()=>{ setSlot(document.getElementById('work-head-tools')); },[]);
+ const slot=useSyncExternalStore(noChange,()=>document.getElementById('work-head-tools'),()=>undefined);
  if(slot===undefined) return null;
  return slot?createPortal(<div className="board-view board-view--page board-view--head">{children}</div>,slot):<>{children}</>;
 }

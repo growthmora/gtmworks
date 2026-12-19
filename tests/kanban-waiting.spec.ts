@@ -132,7 +132,7 @@ test('Waiting on you is its own page: each reader\'s list and bell hold the boar
  }
 });
 
-test('the board has no Waiting on you column: the Engine\'s eight columns, and a tag marks the Tasks that wait on the reader, in the waiting colour',async({browser})=>{
+test('the board has no Waiting on you column: the Engine\'s eight columns, and the hand marks the Tasks that wait on the reader',async({browser})=>{
  for(const who of ['omar','reviewer','viewer'] as Reader[]) {
   const page=await as(browser,who,'/c/rs-learning/work/kanban');
   try {
