@@ -1,7 +1,7 @@
 'use client';
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { useHydrated } from '@/lib/hydrated';
+import { noChange, useHydrated } from '@/lib/hydrated';
 import { useSearchParams } from 'next/navigation';
 import { counted } from '@/lib/i18n.mjs';
 import { useI18n } from '@/lib/i18n-client';
@@ -335,7 +335,6 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
 
 // The Work page's head holds the board's tools (#3705): the board draws them into its place there, found once the page is
 // in the browser; a head with no place (a page drawn without it) keeps them above the columns.
-const noChange=()=>()=>{};
 function HeadTools({children}:{children:ReactNode}) {
  const slot=useSyncExternalStore(noChange,()=>document.getElementById('work-head-tools'),()=>undefined);
  if(slot===undefined) return null;

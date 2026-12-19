@@ -234,13 +234,17 @@ async function press(page:Page,root:string,control:{name:string,href:string|null
  const target=page.locator('[data-role-check]');
  return (narrow?target.tap({timeout:3000}):target.click({timeout:3000})).then(()=>true,()=>false);
 }
-async function touchDrag(page:Page,from:{x:number,y:number},to:{x:number,y:number},hold=600) {
+// A finger held on a tile past the board's press-and-hold, then carried: the page's clock stands still and is run past the
+// hold, so the hold passes by no machine's speed (as tests/kanban-right-click.spec.ts holds one).
+async function touchDrag(page:Page,from:{x:number,y:number},to:{x:number,y:number}) {
  const cdp=await page.context().newCDPSession(page);
  const at=(step:number)=>[{x:Math.round(from.x+(to.x-from.x)*step/8),y:Math.round(from.y+(to.y-from.y)*step/8)}];
+ await page.clock.install(); await page.clock.pauseAt(new Date(Date.now()+60000));
  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:at(0)});
- await page.waitForTimeout(hold);
- for(let step=1;step<=8;step++) await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:at(step)});
+ await page.clock.runFor(800);
+ for(let step=1;step<=8;step++) { await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:at(step)}); await page.clock.runFor(16); }
  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ await page.clock.resume();
  await cdp.detach();
 }
 // A Viewer's every way to change the board: each control pressed, each typed into, each tile right-clicked, a tile dragged,

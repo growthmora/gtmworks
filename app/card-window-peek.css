@@ -8,12 +8,9 @@
   border-radius: 0; background: var(--gw-bg-raise); box-shadow: var(--gw-shadow-popover); font-size: var(--gw-fs-sm); line-height: 1.5;
 }
 .gw .cw::backdrop { background: transparent; }
-.gw .cw[open] { animation: gw-peek-in var(--gw-dur) var(--gw-ease-out); }
-.gw .cw.is-closing { animation: gw-peek-out var(--gw-dur-out) var(--gw-ease-in) forwards; }
-@keyframes gw-peek-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes gw-peek-out { to { transform: translateX(24px); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .gw .cw[open] { animation: gw-fade-in var(--gw-dur) linear; } .gw .cw.is-closing { animation: none; } }
-@keyframes gw-fade-in { from { opacity: 0; } }
+/* It slides in from the end edge as Lead's dock does (app/shell/frame.css), and leaves as the window always has. */
+.gw .cw[open] { animation: gw-dock-in var(--gw-dur) var(--gw-ease-out); }
+@media (prefers-reduced-motion: reduce) { .gw .cw[open], .gw .cw.is-closing { animation: none; } }
 .gw .cw.is-full { inset: calc(var(--gw-top-h) + var(--gw-head-h)) 0 0 calc(var(--gw-rail-w) + var(--gw-panel-w)); width: auto; box-shadow: none; }
 
 .gw .cw-head { padding: 0 8px 0 16px; border-bottom: 1px solid var(--gw-line-1); }
@@ -39,7 +36,7 @@
 
 /* An Agent's question, directly under the title, in the waiting colour (CRITIQUE Fix 2) */
 .gw .cw .cw-call { padding: 12px; border-radius: var(--gw-r-sm); }
-.gw .cw .cw-call--wait { background: var(--gw-wait-bg); box-shadow: inset 3px 0 0 var(--gw-wait); }
+.gw .cw .cw-call--wait { background: var(--gw-wait-bg); border-inline-start: 3px solid var(--gw-wait); }
 .gw .cw .cw-call__from { margin: 0 0 2px; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-wait-text); }
 .gw .cw .cw-call__q { font-size: var(--gw-fs-sm); line-height: 1.5; }
 

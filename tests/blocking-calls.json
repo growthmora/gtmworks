@@ -42,7 +42,6 @@
  "tests/kanban-archive.spec.ts",
  "tests/kanban-board.spec.ts",
  "tests/kanban-card-files.spec.ts",
- "tests/kanban-card.spec.ts",
  "tests/kanban-conversation.spec.ts",
  "tests/kanban-nudge-boards.spec.ts",
  "tests/lead-creates-agent.spec.ts",

@@ -30,9 +30,9 @@ const titles={
 };
 // Who each Task waits on, by the rules above: an Agent's question and a review wait on every Member who may answer them,
 // the Contributor included (ADR 0050 item 6, #3678, #3705), and the Manager and the Contributor do not see Seo, so its
-// review is not theirs; a Task with no Agent is the Administrator's alone to see. A Task given to nobody and moving by
-// itself waits on no one.
-const waitsOn:Record<Reader,(keyof typeof titles)[]>={omar:['given','agentAsks','makerAsks','review','hiddenReview'],manager:['agentAsks','makerAsks','review'],reviewer:['agentAsks','makerAsks','review'],viewer:[]};
+// review is not theirs; a Task with no Agent that gtmworks made is theirs to see too. A Task given to nobody and moving
+// by itself waits on no one.
+const waitsOn:Record<Reader,(keyof typeof titles)[]>={omar:['given','agentAsks','makerAsks','review','hiddenReview'],manager:['given','agentAsks','makerAsks','review'],reviewer:['given','agentAsks','makerAsks','review'],viewer:[]};
 // The tile's tag that says a Task waits on the reader (#3705): "Waiting on your answer" for a question, "Waiting on you" for a review.
 const onYou=(tile:import('@playwright/test').Locator)=>tile.getByText(/^Waiting on (you|your answer)$/);
 

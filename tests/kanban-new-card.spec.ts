@@ -191,7 +191,8 @@ test('New task cannot be opened or typed in before the page is ready, and what i
  await expect(board(page)).toHaveCount(1);
  await expect(board(page).locator('.col__name')).toHaveCount(0);
  await expect(page.locator('#nc-t, #nc-pri, #nc-skills')).toHaveCount(0);
- await expect(page.getByRole('button',{name:'New task'})).toBeDisabled();
+ // No New task to press before the page is ready: the head's tools are drawn by the page's script (#3705), held until then.
+ await expect(page.getByRole('button',{name:'New task'}).and(page.locator(':enabled'))).toHaveCount(0);
  holding=false; for(const route of held.splice(0)) await route.continue();
  await expect(board(page).locator('.col__name')).toHaveCount(8);
  const dialog=page.getByRole('dialog',{name:'New task'});

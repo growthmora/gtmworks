@@ -331,7 +331,8 @@ test('on a phone the bar fits the width, its checkboxes a 44px tap area',async({
  await expect(region.getByRole('button',{name:'Archive'})).toBeVisible();
  await expect(region.getByRole('button',{name:/^→/}).first()).toBeVisible();
  const edge=await region.boundingBox();
- const tap=await box(page,cards.idea).boundingBox();
+ // The box's tap area is its label, which takes a press for it (#3705: the layout's tile draws a small box in a 44px hit).
+ const tap=await box(page,cards.idea).locator('xpath=..').boundingBox();
  expect(tap!.width).toBeGreaterThanOrEqual(44); expect(tap!.height).toBeGreaterThanOrEqual(44);
  expect(edge!.x).toBeGreaterThanOrEqual(0); expect(edge!.x+edge!.width).toBeLessThanOrEqual(390);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

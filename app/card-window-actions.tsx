@@ -101,7 +101,7 @@ export function StatusActions({company,board=boardChoice(company),card,c,columnN
   setTriaged(say);
   if(changed&&body) onDone(body); else if(gone) onDone({});
   if(!changed||!body?.done) return;
-  if(action==='specify') offerUndo(say.text,now=>now.column!=='triage'||now.title!==before.title||now.description!==before.description,async now=>{
+  if(action==='specify') offerUndo(c('cwSpecifiedShort'),now=>now.column!=='triage'||now.title!==before.title||now.description!==before.description,async now=>{
    const steps:Promise<ChangeAnswer&{ok:boolean}>[]=[];
    if(now.title!==before.title) steps.push(changeCard(company,card.id,{title:before.title,was:now.title},board));
    if(now.description!==before.description) steps.push(changeCard(company,card.id,{description:before.description,was:now.description},board));
@@ -113,7 +113,7 @@ export function StatusActions({company,board=boardChoice(company),card,c,columnN
   else {
    // The Tasks Decompose made are the board's Tasks that were not on it before.
    const made=(body.cards??[]).map(one=>one.id).filter(id=>id!==card.id&&!before.ids.has(id));
-   offerUndo(say.text,()=>true,async now=>{
+   offerUndo(c('cwDecomposedShort'),()=>true,async now=>{
     const archived=made.length?await fetch(`/api/board/archive?${boardQuery(company,board)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,cards:made,stop:true})}).then(response=>response.ok,()=>false):true;
     const moved=now.column!=='triage'?await moveBack('triage'):true;
     return archived&&moved;

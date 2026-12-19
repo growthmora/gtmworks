@@ -17,7 +17,7 @@
 .gw .board-view--head .ib .gw-icon, .gw .board-view--head .bt-check .gw-icon, .gw .board-view--head .bsw__button .gw-icon { width: 16px; height: 16px; flex: none; }
 .gw .board-view--head .bsw__button { color: var(--gw-text-1); font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); }
 .gw .board-view--head .bsw__button > .gw-icon:first-child { display: none; }
-.gw .board-view--head .bsw__n { display: none; }
+.gw .board-view--head .bsw__button .bsw__n { display: none; }
 @media (hover: hover) { .gw .board-view--head :is(.ib, .bsw__button, .bt-check):hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
 .gw .board-view--head .ib.is-val, .gw .board-view--head .bt-check.is-on { background: var(--gw-bg-active); color: var(--gw-text-1); }
 .gw .board-view--head .bt-check input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
