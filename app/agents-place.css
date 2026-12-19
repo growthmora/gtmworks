@@ -68,3 +68,27 @@
 @media (max-width: 720px) {
   .gw .ag-panel .seg__b { min-height: 44px; min-width: 44px; }
 }
+
+/* What an Agent learned, and when, teaching it, and the curator's upkeep (#3707; design-reference-layout/app/agent-memory.js:
+   .ag-journey, "Teach it now", U.kv): the journey is a plain list with a line under each step, the teaching rows put their
+   button at the end, and the curator's facts are a two-column list. */
+.gw .ag-panel .ag-journey { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.gw .ag-panel .ag-journey__i { padding: 8px 0; border-bottom: 0.5px solid var(--gw-border-1); min-width: 0; }
+.gw .ag-panel .ag-journey__i:last-child { border-bottom: 0; }
+.gw .ag-panel .ag-journey__k { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-2); }
+.gw .ag-panel .ag-journey__k time { font-weight: var(--gw-fw-regular); color: var(--gw-text-3); }
+.gw .ag-panel .ag-journey__t { margin: 2px 0 0; overflow-wrap: anywhere; }
+.gw .ag-panel .ag-teach { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+.gw .ag-panel .ag-teach__row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; }
+.gw .ag-panel .ag-teach__row > .panel-row__text { flex: 1 1 260px; min-width: 0; }
+.gw .ag-panel .ag-teach__ask { display: flex; flex: 1 1 320px; gap: 8px; min-width: 0; }
+.gw .ag-panel .ag-teach__ask > .set-input { flex: 1 1 auto; min-width: 0; }
+.gw .ag-panel .ag-teach__end { justify-content: flex-end; padding: 8px 12px 12px; }
+.gw .ag-panel .ag-kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; padding: 12px 12px 0; }
+.gw .ag-panel .ag-kv > div { display: contents; }
+.gw .ag-panel .ag-kv dt { color: var(--gw-text-3); }
+.gw .ag-panel .ag-kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .gw .ag-panel .ag-teach .btn, .gw .ag-panel .ag-teach__end .btn, .gw .ag-panel .ag-more .btn { min-height: 44px; }
+  .gw .ag-panel .ag-teach__ask > .set-input { min-height: 44px; }
+}

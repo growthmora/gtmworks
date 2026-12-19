@@ -25,6 +25,7 @@ import { agentDetailsParts } from '@/app/agent-details-server';
 import { Empty } from '@/app/agent-details-tabs';
 import { AgentPageTabs } from '@/app/agents-place-tabs';
 import { AgentMemoryWorks } from '@/app/agent-memory-works';
+import { AgentLearning } from '@/app/agent-learning';
 import { AgentSettingsGroups } from '@/app/agent-settings-groups';
 import { AdvancedSettingsPart } from '@/app/settings-agent-advanced';
 import { AgentToolsetsPart } from '@/app/settings-agent-tools';
@@ -113,11 +114,18 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
    {owner&&<p className="ag-more"><Link className="link-btn" id="ag-advanced" href={`${agentPageHref(slug,agent.id,'settings')}?view=advanced`}>{t('agentsPlaceAdvancedOpen',agent.name)}</Link></p>}
   </>;
  }
- if(tab==='learning') return <>
-  <p className="ag-intro">{t('agentsPlaceLearningIntro',agent.name)}</p>
-  <div className="dp-sections"><SkillsPart key={agent.id} company={company} agent={agent.id} name={agent.name} slug={slug} learning={canWrite} canManage={canManage} asked={readAt}/></div>
-  {canWrite&&<p className="ag-more"><Link className="link-btn" href={overlayHref(slug,'learning')}>{t('agentsPlaceLearningAll')}</Link></p>}
- </>;
+ if(tab==='learning') {
+  // /refine reviews the chat it is sent in: the person's own last chat with this Agent, read with their session.
+  const last=canWrite?(await (await supabase()).from('conversations').select('id').eq('company_id',company).eq('agent_id',agent.id).eq('person_id',userId)
+   .is('archived_at',null).order('last_message_at',{ascending:false}).limit(1)).data?.[0]?.id:null;
+  return <>
+   <p className="ag-intro">{t('agentsPlaceLearningIntro',agent.name)}</p>
+   <div className="dp-sections"><AgentLearning company={company} agent={agent.id} name={agent.name} chatHref={`/c/${slug}/chat/${agent.id}`} lastChatHref={typeof last==='string'?`/c/${slug}/conversations/${last}`:null} writer={canWrite} owner={owner}>
+    <SkillsPart key={agent.id} company={company} agent={agent.id} name={agent.name} slug={slug} learning={canWrite} canManage={canManage} asked={readAt}/>
+   </AgentLearning></div>
+   {canWrite&&<p className="ag-more"><Link className="link-btn" href={overlayHref(slug,'learning')}>{t('agentsPlaceLearningAll')}</Link></p>}
+  </>;
+ }
  const db=await supabase();
  const {parts}=await agentDetailsParts(db,{company,companyName,agent:agent.id,name:agent.name,slug,me:userId,role});
  if(tab==='activity') return <>{parts.screen}<section className="dp-sec"><h3 className="dp-label"><span>{t('agentLatestActivity')}</span></h3>{parts.activity??<Empty text={t('agentActivityEmpty')}/>}</section></>;

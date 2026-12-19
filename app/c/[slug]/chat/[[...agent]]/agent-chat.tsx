@@ -25,6 +25,7 @@ import { ImportFromApp } from '@/app/conversation-import';
 import { ProjectEmpty, ProjectHead, ProjectTitleOf, useProjects } from '@/app/projects';
 import { useConversationRecord } from '@/app/conversation/record';
 import { ConversationTurns } from '@/app/conversation/turns';
+import { useSaidCommand } from '@/app/said-command';
 
 const ReadyMade=lazy(()=>import('@/app/ready-made'));
 
@@ -69,6 +70,8 @@ export default function AgentChat({project:projectId=null,slug,company,agent,det
  const panel=useDetailsPanel();
  const composer=useRef<HTMLDivElement>(null); const transcript=useRef<HTMLDivElement>(null); const picking=!!gallery; const wasPicking=useRef(picking);
  const box=useRef<MessageBoxHandle>(null);
+ // A chat opened from an Agent's Learning tab with /learn or /bundles written in its box (#3707).
+ useSaidCommand(text=>box.current?.fill(text),writer);
  useEffect(()=>{ if(wasPicking.current&&!picking) composer.current?.querySelector('textarea')?.focus(); wasPicking.current=picking; },[picking]);
  // The Agent on screen: the one this page opened, or the one picked from its chips. The pick draws the new state at once,
  // with no navigation, and the focus follows it.

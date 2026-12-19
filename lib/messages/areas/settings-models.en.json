@@ -24,6 +24,7 @@
   "settingMemoryNudge": "Reminds itself to save what it learned",
   "settingMemoryProvider": "Long-term memory",
   "settingCuratorPaused": "Tidying Skills paused",
+  "settingCuratorRun": "Tidying Skills run by hand",
   "settingMemoryApproval": "Ask before saving to memory",
   "settingSkillsApproval": "Ask before changing skills",
   "settingPersonality": "Personality",

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
 import { chooseMemoryProvider, readMemoryProviderFields, readMemoryStatus, saveMemoryProvider } from '../lib/engine/memory.mjs';
 import { pauseCurator, readCurator, runCurator } from '../lib/engine/curator.mjs';
+import { readLearningJourney } from '../lib/engine/skills.mjs';
 import { validProviderValues } from '../lib/agent-memory-settings.mjs';
 
 // #3707 slice 2: an Agent's long-term memory provider and the curator that tidies its Skills are the Engine's own, read and
@@ -84,5 +85,26 @@ test('the curator reads its own profile\'s state, pauses and resumes with a yes 
  const after=await readCurator(at(fake));
  assert.ok(after.state==='found'&&typeof after.lastRunAt==='string','the run left its time');
  assert.ok(fake.settings.managementRequests.some(request=>request.method==='POST'&&request.path===`/api/curator/run?profile=${profile}`),'the run names the profile');
+ } finally { await fake.close(); }
+});
+
+test('what an Agent learned is its learning graph in time order, newest first, a step with no time last', async () => {
+ const fake=await engine();
+ try {
+ fake.settings.learnedSkills.set(profile,new Set(['weekly-report']));
+ fake.settings.workedSkills.set(profile,new Set(['brand-voice']));
+ fake.settings.memory.set(profile,{memory:['Drafts go to Mona by 4 PM.'],profile:['Karim prefers short replies.']});
+ fake.settings.learnedAt.set(`${profile}:weekly-report`,1797600000);
+ fake.settings.learnedAt.set(`${profile}:brand-voice`,1797700000);
+ fake.settings.learnedAt.set(`${profile}:memory:memory:0`,1797650000);
+ const read=await readLearningJourney(at(fake));
+ assert.equal(read.state,'found');
+ assert.deepEqual(read.steps.map(step=>[step.kind,step.label,step.at,step.by]),[
+  ['skill','brand-voice',1797700000000,'learn'],
+  ['note','Drafts go to Mona by 4 PM.',1797650000000,null],
+  ['skill','weekly-report',1797600000000,'agent'],
+  ['person','Karim prefers short replies.',null,null]]);
+ // The install's own profile is never an Agent's.
+ assert.deepEqual(await readLearningJourney(at(fake,'default')),{state:'failed',steps:null});
  } finally { await fake.close(); }
 });

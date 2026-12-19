@@ -1007,6 +1007,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   skillProvenance:/** @type {Map<string,string>} */(new Map()),learnedSkills:/** @type {Map<string,Set<string>>} */(new Map()),
   // The Skills a profile wrote while it worked, whose node says `createdBy:"learn"` (#2537).
   workedSkills:/** @type {Map<string,Set<string>>} */(new Map()),
+  // When the learning graph says each step was learned, in epoch seconds (#3707: agent/learning_graph.py 118 and 180), as
+  // `profile:skill` or `profile:memory:<source>:<index>`; any other node has none.
+  learnedAt:/** @type {Map<string,number>} */(new Map()),
   // The skills hub (#1259, docs/engine-probes/skills-hub.md): what the hub's sources serve, by identifier (each with its
   // SKILL.md, its other files, its scan and a version, which a test raises to stand for an update); what each profile
   // installed from it, by name, as its hub lock file records it (the version taken, and whether its copy was changed
@@ -3107,8 +3110,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   const learned=settings.learnedSkills.get(named)||new Set(); const worked=settings.workedSkills.get(named)||new Set();
   const cards=memoryCards(named); const skillNames=[...new Set([...(settings.skills.get(named)||new Map()).keys(),...learned,...worked])];
   return send(response,200,{
-   nodes:[...skillNames.map(name=>({id:name,label:name,kind:'skill',timestamp:null,category:null,useCount:3,state:'active',createdBy:learned.has(name)?'agent':worked.has(name)?'learn':'user',pinned:false})),
-    ...cards.map(card=>({id:card.id,label:memoryTitle(card.text),kind:'memory',memorySource:card.source,timestamp:null,category:'memory',useCount:0,state:'active',createdBy:'memory',pinned:false}))],
+   nodes:[...skillNames.map(name=>({id:name,label:name,kind:'skill',timestamp:settings.learnedAt.get(`${named}:${name}`)??null,category:null,useCount:3,state:'active',createdBy:learned.has(name)?'agent':worked.has(name)?'learn':'user',pinned:false})),
+    ...cards.map(card=>({id:card.id,label:memoryTitle(card.text),kind:'memory',memorySource:card.source,timestamp:settings.learnedAt.get(`${named}:memory:${card.source}:${card.index}`)??null,category:'memory',useCount:0,state:'active',createdBy:'memory',pinned:false}))],
    edges:[],clusters:[],
    memory:cards.map(card=>({source:card.source,title:memoryTitle(card.text),body:card.text,fingerprint:card.id.split(':')[3]})),
    stats:{memory_nodes:cards.length,memory_skill_edges:0,learned_skills:skillNames.length}});
