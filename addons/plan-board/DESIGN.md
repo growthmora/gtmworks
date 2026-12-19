@@ -113,6 +113,17 @@ typography:
     fontSize: 14px
     fontWeight: 500
     lineHeight: 20px
+  # The board menu in the new look (#3704, design-reference-layout): 13 px, its head at 1.5 and its rows at 1.4.
+  pb-work-menu:
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 19.5px
+  pb-work-row:
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 18.2px
 rounded:
   pb-r-3: 3px
   pb-r-4: 4px

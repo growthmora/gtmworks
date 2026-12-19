@@ -60,16 +60,16 @@ html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
 /* a board's tile: its ground, 96 px tall, its name, its visibility and its star on it */
 .boards.btiles, .btiles { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
 .btile-cell[hidden] { display: none; }
-.btile { height: 96px; border-radius: var(--pb-r-8); box-shadow: none; display: block; color: #fff; background: var(--pb-bg-card); }
+.btile { height: 96px; border-radius: var(--pb-r-8); box-shadow: none; display: block; color: var(--pb-tile-fg); background: var(--pb-bg-card); }
 .btile-link { position: relative; display: block; height: 100%; color: inherit; }
 .btile .bg { position: absolute; inset: 0; }
 .btile .bg:not([data-ground]) { background: linear-gradient(135deg, var(--pb-bg-raise), var(--pb-bg-sunken)); }
-.btile .bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(0 0 0 / 0.18), rgb(0 0 0 / 0) 45%, rgb(0 0 0 / 0.22)); }
-.btile .nm { position: relative; display: block; padding: 10px 12px 0; font: var(--pb-fw-semibold) var(--pb-fs-sm)/18px var(--pb-font); text-shadow: 0 1px 2px rgb(0 0 0 / 0.35); }
-.btile .vis { position: absolute; inset-inline-start: 12px; inset-block-end: 10px; font-size: var(--pb-fs-2xs); line-height: 16px; color: rgb(255 255 255 / 0.86); }
+.btile .bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, var(--pb-tile-shade-top), transparent 45%, var(--pb-tile-shade-foot)); }
+.btile .nm { position: relative; display: block; padding: 10px 12px 0; font: var(--pb-fw-semibold) var(--pb-fs-sm)/18px var(--pb-font); text-shadow: 0 1px 2px var(--pb-tile-text-shadow); }
+.btile .vis { position: absolute; inset-inline-start: 12px; inset-block-end: 10px; font-size: var(--pb-fs-2xs); line-height: 16px; color: var(--pb-tile-fg-soft); }
 .btile .vis[data-visibility="private"]::before { content: "🔒︎ "; font-size: 10px; }
 .btile:hover .bg { filter: brightness(1.06); }
-.btile .star { top: auto; inset-block-end: 6px; inset-inline-end: 6px; width: 24px; height: 24px; color: rgb(255 255 255 / 0.9); font-size: 14px; opacity: 1; }
+.btile .star { top: auto; inset-block-end: 6px; inset-inline-end: 6px; width: 24px; height: 24px; color: var(--pb-tile-tag-bg); font-size: 14px; opacity: 1; }
 .btile .star[aria-pressed="true"] { color: var(--pb-wait); }
 .btile-link:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 2px; border-radius: var(--pb-r-8); }
 .btile-create { height: 96px; border: 1px dashed var(--pb-line-2); border-radius: var(--pb-r-8); background: none; box-shadow: none; color: var(--pb-text-2); font-size: var(--pb-fs-sm); }

@@ -32,7 +32,8 @@ test('the Numbers page lists what waits on its reader from their own list',async
  const tiles=page.locator('.kpis .kpi');
  await expect(tiles).toHaveCount(4);
  await page.locator('.shell-rail [data-place="work"]').click();
- await page.getByRole('navigation',{name:'Work'}).getByRole('link',{name:'Kanban'}).click();
+ // On a computer the Plan board's page draws the Work page's head row, its tabs first, inside its frame (#3704).
+ await page.frameLocator('iframe[name="gw-plan"]').getByRole('navigation',{name:'Work'}).getByRole('link',{name:'Kanban'}).click();
  await expect(page.locator('.board')).toBeVisible();
  await page.locator(`.shell-rail a[href="${numbersPath}"]`).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/numbers$/);

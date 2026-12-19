@@ -433,12 +433,13 @@ test(`a Member filters a board and searches their boards (#1390)`,async({browser
   for(const viewed of [earlier,latest]) expect((await request.get(`${addon}/b/${viewed}`)).status()).toBe(200);
 
   // Search: the box at the top offers what it finds as the person types, and Enter opens the search page. It is the
-  // top bar's, on the boards home: a board inside the Work page has gtmworks's one search box instead (#3702).
-  await page.goto(frame);
-  const away=inner.locator('#boards-purpose');
-  const box=inner.getByRole('searchbox',{name:t.search}).first();
+  // Add-on's top bar's, drawn where the page is not inside the Work page (opened at its own address here): inside it,
+  // every page has gtmworks's one search box instead (#3702, #3704).
+  await page.goto(`${addon}/`);
+  const away=page.locator('#boards-purpose');
+  const box=page.getByRole('searchbox',{name:t.search,exact:true});
   await box.fill(`mine en`);
-  const offered=inner.locator('#search-suggestions');
+  const offered=page.locator('#search-suggestions');
   await expect(offered.locator('.search-card-name')).toHaveText([`Mine late en`]);
   await expect(offered.getByRole('link',{name:t.searchAll})).toBeVisible();
   // Escape from an offered card closes them, back in the box, and the focus coming back does not open them (#1878).
@@ -459,8 +460,11 @@ test(`a Member filters a board and searches their boards (#1390)`,async({browser
   await box.fill(`mine en`);
   await expect(offered.locator('.search-card-name')).toHaveText([`Mine late en`]);
   await box.press('Enter');
+  await expect(page.getByRole('heading',{level:1,name:t.searchTitle})).toBeVisible();
+  await expect.poll(()=>new URL(page.url()).pathname).toBe(`${addon}/search`);
+  // The same search page inside the Work page, at the frame's address.
+  await page.goto(`${frame}/search?q=${encodeURIComponent('mine en')}`);
   await expect(inner.getByRole('heading',{level:1,name:t.searchTitle})).toBeVisible();
-  await expect.poll(()=>new URL(page.url()).pathname).toBe(`${frame}/search`);
   // The board filter: the person's recently opened boards first, then all of them (#1866).
   const boardPicker=inner.locator('#search-board'), boardGroups=boardPicker.locator('optgroup');
   await expect(boardGroups.first()).toHaveAttribute('label',t.searchRecentBoards);

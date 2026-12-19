@@ -452,6 +452,9 @@ test(`a board Admin turns on Custom Fields, Members make and use them on a card,
   await inner.locator('#board-menu-back').click();
   await inner.locator('#menu-features').click();
   await inner.locator('#feature-customFields').click();
+  // Turning off a Power-Up the board uses asks first, naming what it leaves (#3704).
+  await expect(inner.getByRole('group',{name:new RegExp(en.featureCustomFields)})).toBeVisible();
+  await inner.locator('#pu-off-confirm').click();
   await expect(inner.locator('#feature-customFields')).toHaveAttribute('aria-pressed','false');
   await expect(open.locator('.card-custom-fields')).toBeHidden();
   await expect(open.getByRole('heading',{name:en.customFields})).toHaveCount(0);

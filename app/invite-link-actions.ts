@@ -7,6 +7,7 @@ import { generateLinkSecret, inviteLink, linkSecretHash } from '@/lib/company-li
 import { inviteRoleKeys, roleNames } from '@/lib/member-roles.mjs';
 import { emailOf, noteOf, sendInvite } from '@/lib/invite-mail.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
+import { i18n } from '@/lib/i18n.mjs';
 import { cancelAnswer, type CancelAnswer } from '@/lib/invite-link-cancel';
 
 const roles=new Set(inviteRoleKeys);
@@ -43,7 +44,8 @@ export const makeInviteLink=withActionLog('makeInviteLink',async function makeIn
  if(!email) return {link};
  const [{data:named},{data:{user}}]=await Promise.all([db.from('companies').select('name').eq('id',company).maybeSingle(),db.auth.getUser()]);
  const {data:person}=user?await db.from('people').select('name').eq('id',user.id).maybeSingle():{data:null};
- const mail=await sendInvite({to:email,inviter:String(person?.name||'Your team'),company:String(named?.name||'the Company'),role:roleNames[role]??role,link,note});
+ const {t}=i18n();
+ const mail=await sendInvite({to:email,inviter:String(person?.name||t('inviteMailSomeone')),company:String(named?.name||t('inviteMailTheCompany')),role:roleNames[role]??role,link,note});
  return {link,mail};
 });
 

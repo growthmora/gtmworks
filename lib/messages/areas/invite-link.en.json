@@ -36,5 +36,12 @@
   "inviteLinkNoteNeedsEmail": "A note goes in the email: write the email address too, or clear the note.",
   "inviteLinkMailSent": "The link was emailed to {0}.",
   "inviteLinkMailNotSet": "No email was sent: this install has no sending service set. Copy the link and send it yourself.",
-  "inviteLinkMailNotSent": "The link is made, but the email could not be sent. Copy the link and send it yourself."
+  "inviteLinkMailNotSent": "The link is made, but the email could not be sent. Copy the link and send it yourself.",
+  "inviteMailSubject": "{0} invited you to {1} on gtmworks",
+  "inviteMailJoin": "{0} invited you to join {1} on gtmworks as {2}.",
+  "inviteMailWrote": "{0} wrote:",
+  "inviteMailOpen": "Open this link to join. It works once and ends in 7 days:",
+  "inviteMailIgnore": "If you were not expecting this, you can ignore this email: nothing happens until the link is opened.",
+  "inviteMailSomeone": "Your team",
+  "inviteMailTheCompany": "the Company"
 }

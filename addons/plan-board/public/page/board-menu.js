@@ -23,15 +23,19 @@ export const starts = { when: 'menu' };
 export const menuGraphic = name => svgIcon(name);
 const visibilityIcon = () => ({ private: 'private', company: 'people', public: 'public' })[held.visibility] ?? 'people';
 /** One row of the board menu, its icon, its words and what sits at its end. */
+// A row is named by its label alone (#3704): what its panel holds and the count at its end describe it, so a screen reader
+// says "About this board" and then the board's description, and the row is found by its name.
 const menuRow = (id, graphic, label, { sub = null, end = null, hint = null, attrs = {}, onclick } = {}) => {
-  const row = el('button', { type: 'button', class: 'menu-item', id, ...attrs, onclick }, graphic,
-    el('span', { class: 'menu-label' }, label, sub ? el('span', { class: 'menu-sub', text: sub }) : null));
-  if (hint) row.append(menuHint(hint));
-  if (end) row.append(el('span', { class: 'menu-end' }, end));
+  const row = el('button', { type: 'button', class: 'menu-item', id, 'aria-labelledby': `${id}-label`, ...attrs, onclick }, graphic,
+    el('span', { class: 'menu-label', id: `${id}-label` }, label, sub ? el('span', { class: 'menu-sub', text: sub }) : null));
+  const said = [];
+  if (hint) { row.append(menuHint(hint, `${id}-hint`)); said.push(`${id}-hint`); }
+  if (end) { row.append(el('span', { class: 'menu-end', id: `${id}-end` }, end)); said.push(`${id}-end`); }
+  if (said.length && !row.hasAttribute('aria-describedby')) row.setAttribute('aria-describedby', said.join(' '));
   return row;
 };
 /** What a row's panel holds, said at the row's end in one line (design-reference-layout, board-menus.js hint). */
-const menuHint = text => el('span', { class: 'menu-hint', dir: 'auto', title: text, text });
+const menuHint = (text, id) => el('span', { class: 'menu-hint', id, dir: 'auto', title: text, text });
 /** A switch row's end: the switch it is, on or off (design-reference-layout's `.switch`). */
 const menuSwitch = () => el('span', { class: 'menu-switch', 'aria-hidden': 'true' });
 

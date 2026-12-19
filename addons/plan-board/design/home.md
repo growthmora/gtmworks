@@ -15,6 +15,13 @@ colors:
   pb-tile-star-hover: '#00000029'
   pb-tile-tag-bg: '#FFFFFFE6'
   pb-tile-tag-fg: '#292A2E'
+  # A board tile in the new look (#3704, design-reference-layout's .btile): its words white over the board's own
+  # background, a shade at its top and foot so they read on any photo, and the visibility a little softer.
+  pb-tile-fg: '#FFFFFF'
+  pb-tile-fg-soft: '#FFFFFFDB'
+  pb-tile-shade-top: '#0000002E'
+  pb-tile-shade-foot: '#00000038'
+  pb-tile-text-shadow: '#00000059'
   # The Plan board's account pages and the keyboard shortcuts dialog (#2362): Trello's home top bar, its settings
   # frame and the dialog's surface, read from design-reference-plan-board/shared/tokens.css and d.css.
   pb-home-topbar-bg: '#0C66E4'
@@ -66,34 +73,23 @@ typography:
     fontSize: 20px
     fontWeight: 600
     lineHeight: 24px
-  # The new look's type (#3704, design-reference-layout): 13 px rows and body, a 16 px section title, the menu's 1.5 and
-  # 1.4 line heights.
-  pb-work-nav:
+  # The new look's type (#3704, design-reference-layout): 13 px rows and body, and a 16 px section title.
+  pb-home-nav:
     fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 13px
     fontWeight: 400
     lineHeight: 13px
-  pb-work-nav-current:
+  pb-home-nav-current:
     fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 13px
     fontWeight: 500
     lineHeight: 13px
-  pb-work-body:
+  pb-home-body:
     fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 13px
     fontWeight: 400
     lineHeight: 20px
-  pb-work-menu:
-    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
-    fontSize: 13px
-    fontWeight: 400
-    lineHeight: 19.5px
-  pb-work-row:
-    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
-    fontSize: 13px
-    fontWeight: 400
-    lineHeight: 18.2px
-  pb-work-section-title:
+  pb-home-section-title:
     fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 16px
     fontWeight: 600
@@ -124,10 +120,10 @@ components:
     padding: 0px 8px
     height: 28px
     rounded: '{rounded.pb-r-6}'
-    typography: '{typography.pb-work-nav}'
+    typography: '{typography.pb-home-nav}'
   plan-board-home-tile:
     backgroundColor: '{colors.pb-card-bg}'
-    textColor: '{colors.pb-card-on-cover}'
+    textColor: '{colors.pb-tile-fg}'
     rounded: '{rounded.pb-r-8}'
     height: 96px
   plan-board-home-create-tile:
@@ -136,11 +132,11 @@ components:
     rounded: '{rounded.pb-r-8}'
     padding: 8px
     height: 96px
-    typography: '{typography.pb-work-body}'
+    typography: '{typography.pb-home-body}'
   plan-board-home-section-title:
     backgroundColor: transparent
     textColor: '{colors.gw-text-1}'
-    typography: '{typography.pb-work-section-title}'
+    typography: '{typography.pb-home-section-title}'
   plan-board-workspace-table-head:
     backgroundColor: transparent
     textColor: '{colors.pb-page-text-subtle}'
@@ -159,11 +155,11 @@ components:
     rounded: '{rounded.pb-r-6}'
     padding: 0px 8px
     height: 28px
-    typography: '{typography.pb-work-nav-current}'
+    typography: '{typography.pb-home-nav-current}'
   plan-board-settings-title:
     textColor: '{colors.pb-list-fg}'
     height: 24px
-    typography: '{typography.pb-work-section-title}'
+    typography: '{typography.pb-home-section-title}'
   plan-board-shortcuts-dialog:
     backgroundColor: '{colors.pb-surface-overlay}'
     textColor: '{colors.pb-list-fg}'
