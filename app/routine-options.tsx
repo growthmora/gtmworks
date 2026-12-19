@@ -1,0 +1,171 @@
+'use client';
+// How a Routine runs beyond its schedule (#3707, the Routines slice; docs/engine-probes/routines.md): how many times it
+// runs, how late a missed run may still start and whether missed runs are caught up, the effort its run asks for, the
+// tools it may use, where its result goes besides the team chat, where a failed run's notice goes, the page it watches and
+// the Agent's other Routines it follows. Each is the Engine's own field of the job; gtmworks keeps none of it. Anyone who
+// reads the Routines sees what differs from the Engine's defaults under its schedule (`RoutineFacts`); those who may change
+// it open the form from the row, which sends the parts that changed as one change (`options`), checked and logged by the
+// database. What may be chosen is read from the Engine when the form opens (/api/agent-routines/choices).
+import { useEffect, useState, useTransition } from 'react';
+import type { Routine, RoutineOptions } from '@/lib/engine.mjs';
+import type { RoutineChoices } from '@/lib/agent-routines.mjs';
+import { toast } from './toast';
+import { send, warnUnlogged } from './settings-routines';
+import { whileSaving } from './while-saving';
+
+type T=(key:string,...values:unknown[])=>string;
+type Found=Omit<Extract<RoutineChoices,{state:'found'}>,'state'>;
+type Choices={state:'loading'}|{state:'unread'}|({state:'found'}&Found);
+const efforts=['none','minimal','low','medium','high','xhigh','max','ultra'] as const;
+
+// What differs from the Engine's defaults, in words, under the Routine's schedule. `names` names the Agent's other
+// Routines by id, for the ones it follows; one not among them is named as another Routine.
+export function RoutineFacts({t,routine,names}:{t:T,routine:Routine,names:Record<string,string>}) {
+ const options=routine.options;
+ const facts:string[]=[];
+ if(options.repeat.times!==null&&routine.schedule.kind!=='once') facts.push(t('routineFactRepeat',options.repeat.times,options.repeat.completed));
+ if(options.graceMinutes!==null) facts.push(t('routineFactGrace',options.graceMinutes));
+ if(options.catchUp!==null) facts.push(t(options.catchUp?'routineFactCatchUp':'routineFactSkipMissed'));
+ if(options.effort) facts.push(t('routineFactEffort',t(`routineEffort.${options.effort}`)));
+ if(options.toolsets) facts.push(options.toolsets.length?t('routineFactToolsets',options.toolsets.join(', ')):t('routineFactNoTools'));
+ if(options.alsoTo.length) facts.push(t('routineFactAlsoTo',options.alsoTo.join(', ')));
+ if(options.failuresTo) facts.push(t('routineFactFailuresTo',options.failuresTo==='local'?t('routineFailuresNowhere'):options.failuresTo==='bot-chat'?t('routineFailuresTeamChat'):options.failuresTo));
+ if(options.watchUrl) facts.push(t('routineFactWatch',options.watchUrl));
+ if(options.after.length) facts.push(t('routineFactAfter',options.after.map(id=>names[id]??t('routineAnother')).join(', ')));
+ if(options.onEngineDisk) facts.push(t('routineFactEngineDisk'));
+ if(!facts.length) return null;
+ return <span className="rt-uses rt-facts">{facts.map(fact=><span key={fact}><bdi>{fact}</bdi></span>)}</span>;
+}
+
+// The parts of `next` that differ from what the Routine holds: only those are sent.
+function changed(held:RoutineOptions,next:Omit<RoutineOptions,'repeat'|'onEngineDisk'>&{repeat:number|null}) {
+ const out:Record<string,unknown>={};
+ const sameList=(a:string[]|null,b:string[]|null)=>a===b||(!!a&&!!b&&a.length===b.length&&a.every(each=>b.includes(each)));
+ if(next.repeat!==held.repeat.times) out.repeat=next.repeat;
+ for(const key of ['graceMinutes','catchUp','effort','failuresTo','watchUrl'] as const) if(next[key]!==held[key]) out[key]=next[key];
+ for(const key of ['toolsets','alsoTo','after'] as const) if(!sameList(next[key],held[key])) out[key]=next[key];
+ return out;
+}
+
+export function RoutineOptionsForm({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T,company:string,agent:string,routine:Routine,idPrefix:string,onClose:()=>void,onChanged:()=>void}) {
+ const held=routine.options;
+ const [pending,startTransition]=useTransition();
+ const [choices,setChoices]=useState<Choices>({state:'loading'});
+ const [times,setTimes]=useState(held.repeat.times===null?'':String(held.repeat.times));
+ const [limited,setLimited]=useState(held.repeat.times!==null);
+ const [grace,setGrace]=useState(held.graceMinutes===null?'':String(held.graceMinutes));
+ const [catchUp,setCatchUp]=useState(held.catchUp===null?'':held.catchUp?'yes':'no');
+ const [effort,setEffort]=useState(held.effort??'');
+ const [someTools,setSomeTools]=useState(held.toolsets!==null);
+ const [toolsets,setToolsets]=useState<string[]>(held.toolsets??[]);
+ const [alsoTo,setAlsoTo]=useState<string[]>(held.alsoTo);
+ const [failuresTo,setFailuresTo]=useState(held.failuresTo??'');
+ const [watchUrl,setWatchUrl]=useState(held.watchUrl??'');
+ const [after,setAfter]=useState<string[]>(held.after);
+ const [failed,setFailed]=useState<string|null>(null);
+ const [wrong,setWrong]=useState<'times'|'grace'|'watch'|null>(null);
+ useEffect(()=>{
+  let live=true;
+  void fetch(`/api/agent-routines/choices?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store'})
+   .then(async response=>{ const body=await response.json().catch(()=>null); return response.ok&&body&&Array.isArray(body.models)?{state:'found' as const,...body}:{state:'unread' as const}; })
+   .catch(()=>({state:'unread' as const}))
+   .then(read=>{ if(live) setChoices(read); });
+  document.getElementById(`${idPrefix}-runs`)?.focus();
+  return ()=>{ live=false; };
+ },[company,agent,idPrefix]);
+ const found=choices.state==='found'?choices:null;
+ const once=routine.schedule.kind==='once';
+ const cron=routine.schedule.kind==='cron';
+ // What the Routine holds is always offered, even a toolset, a channel or a Routine the Engine no longer lists.
+ const toolChoices=[...(found?.toolsets??[]),...toolsets.filter(name=>!found?.toolsets?.some(each=>each.name===name)).map(name=>({name,label:name}))];
+ const targets=found?.targets??[];
+ const targetChoices=[...targets,...held.alsoTo.filter(id=>!targets.some(each=>each.id===id)).map(id=>({id,name:id,ready:true}))];
+ const others=(found?.routines??[]).filter(each=>each.id!==routine.id);
+ const otherChoices=[...others,...held.after.filter(id=>!others.some(each=>each.id===id)).map(id=>({id,name:t('routineAnother')}))];
+ const toggle=(list:string[],set:(next:string[])=>void,value:string,on:boolean)=>set(on?[...list.filter(each=>each!==value),value]:list.filter(each=>each!==value));
+ const save=(event:React.FormEvent)=>{
+  event.preventDefault();
+  if(pending) return;
+  setWrong(null);
+  const count=Number(times);
+  if(!once&&limited&&!(Number.isInteger(count)&&count>=1&&count<=1000)) { setWrong('times'); document.getElementById(`${idPrefix}-times`)?.focus(); return; }
+  const minutes=Number(grace);
+  if(cron&&grace.trim()&&!(Number.isInteger(minutes)&&minutes>=0&&minutes<=1440)) { setWrong('grace'); document.getElementById(`${idPrefix}-grace`)?.focus(); return; }
+  const page=watchUrl.trim();
+  if(page&&!/^https?:\/\/\S+$/i.test(page)) { setWrong('watch'); document.getElementById(`${idPrefix}-watch`)?.focus(); return; }
+  const options=changed(held,{repeat:once?held.repeat.times:limited?count:null,graceMinutes:cron&&grace.trim()?minutes:cron?null:held.graceMinutes,catchUp:catchUp===''?null:catchUp==='yes',
+   effort:effort||null,toolsets:someTools?toolsets:null,alsoTo,failuresTo:failuresTo||null,watchUrl:page||null,after});
+  if(!Object.keys(options).length) { onClose(); return; }
+  startTransition(async()=>{
+   setFailed(null);
+   const {error,unlogged}=await send(company,agent,'options',{routine:routine.id,options});
+   // Read again after a failed change too: an answer lost on its way may hide one the Engine made.
+   onChanged();
+   if(error) { setFailed(error); return; }
+   toast(t('routineOptionsSaved',routine.name||routine.prompt.slice(0,40)));
+   warnUnlogged(t,unlogged);
+   onClose();
+  });
+ };
+ const field=(id:string)=>`${idPrefix}-${id}`;
+ return <form className="panel-form rt-form rt-options" onSubmit={save} aria-labelledby={field('h')}>
+  <h5 className="rt-options__h" id={field('h')}>{t('routineOptionsTitle')}</h5>
+  {!once&&<fieldset className="rt-field rt-group">
+   <legend className="rt-field__l">{t('routineRuns')}</legend>
+   <label className="rt-skill"><input type="radio" id={field('runs')} name={field('runs')} checked={!limited} onChange={()=>setLimited(false)}/><span className="rt-skill__text">{t('routineRunsForever')}</span></label>
+   <label className="rt-skill"><input type="radio" name={field('runs')} checked={limited} onChange={()=>{ setLimited(true); if(!times) setTimes('1'); }}/><span className="rt-skill__text">{t('routineRunsTimes')}</span></label>
+   {limited&&<div className="rt-field rt-inline"><label className="rt-field__l" htmlFor={field('times')}>{t('routineRunsHowMany')}</label>
+    <input className="set-input" id={field('times')} type="number" inputMode="numeric" min={1} max={1000} value={times} aria-invalid={wrong==='times'} aria-describedby={field('times-d')} onChange={event=>setTimes(event.target.value)}/>
+    <span className="set-hint" id={field('times-d')}>{wrong==='times'?t('routineRunsWrong'):t('routineRunsDone',held.repeat.completed)}</span></div>}
+  </fieldset>}
+  {cron&&<div className="rt-when">
+   <div className="rt-field"><label className="rt-field__l" htmlFor={field('grace')}>{t('routineGrace')}</label>
+    <input className="set-input" id={field('grace')} type="number" inputMode="numeric" min={0} max={1440} placeholder={t('routineEngineDefault')} value={grace} aria-invalid={wrong==='grace'}
+     aria-describedby={field('grace-d')} onChange={event=>setGrace(event.target.value)}/>
+    <span className="set-hint" id={field('grace-d')}>{wrong==='grace'?t('routineGraceWrong'):t('routineGraceHint')}</span></div>
+   <div className="rt-field"><label className="rt-field__l" htmlFor={field('catch')}>{t('routineCatchUp')}</label>
+    <select className="set-input" id={field('catch')} value={catchUp} onChange={event=>setCatchUp(event.target.value)}>
+     <option value="">{t('routineEngineDefault')}</option><option value="yes">{t('routineCatchUpYes')}</option><option value="no">{t('routineCatchUpNo')}</option></select></div>
+  </div>}
+  <div className="rt-field"><label className="rt-field__l" htmlFor={field('effort')}>{t('routineEffort')}</label>
+   <select className="set-input" id={field('effort')} value={effort} onChange={event=>setEffort(event.target.value)}>
+    <option value="">{t('routineEffortModel')}</option>{efforts.map(level=><option key={level} value={level}>{t(`routineEffort.${level}`)}</option>)}</select></div>
+  {choices.state==='loading'&&<p className="set-hint shimmer" role="status">{t('routineChoicesLoading')}</p>}
+  {choices.state==='unread'&&<p className="set-hint" role="status">{t('routineChoicesUnread')}</p>}
+  <fieldset className="rt-field rt-group">
+   <legend className="rt-field__l">{t('routineTools')}</legend>
+   <label className="rt-skill"><input type="radio" name={field('tools')} checked={!someTools} onChange={()=>setSomeTools(false)}/><span className="rt-skill__text">{t('routineToolsAll')}</span></label>
+   <label className="rt-skill"><input type="radio" name={field('tools')} checked={someTools} disabled={!found?.toolsets&&!someTools} onChange={()=>setSomeTools(true)}/><span className="rt-skill__text">{t('routineToolsSome')}</span></label>
+   {someTools&&(toolChoices.length?<div className="rt-checks">{toolChoices.map(toolset=><label key={toolset.name} className="rt-skill"><input type="checkbox" checked={toolsets.includes(toolset.name)} onChange={event=>toggle(toolsets,setToolsets,toolset.name,event.target.checked)}/>
+     <span className="rt-skill__text"><bdi>{toolset.label}</bdi></span></label>)}</div>:<span className="set-hint">{t('routineToolsUnread')}</span>)}
+   {someTools&&!toolsets.length&&<span className="set-hint">{t('routineToolsNone')}</span>}
+  </fieldset>
+  <fieldset className="rt-field rt-group" aria-describedby={field('also-d')}>
+   <legend className="rt-field__l">{t('routineAlsoTo')}</legend>
+   <span className="set-hint" id={field('also-d')}>{t('routineAlsoToHint')}</span>
+   {targetChoices.length?targetChoices.map(target=><label key={target.id} className="rt-skill"><input type="checkbox" checked={alsoTo.includes(target.id)} disabled={!target.ready&&!alsoTo.includes(target.id)} onChange={event=>toggle(alsoTo,setAlsoTo,target.id,event.target.checked)}/>
+     <span className="rt-skill__text"><bdi>{target.name}</bdi>{!target.ready&&<span className="rt-skill__d">{t('routineTargetNoHome')}</span>}</span></label>)
+    :found&&<span className="set-hint">{found.targets?t('routineTargetsNone'):t('routineTargetsUnread')}</span>}
+  </fieldset>
+  <div className="rt-field"><label className="rt-field__l" htmlFor={field('failures')}>{t('routineFailuresTo')}</label>
+   <select className="set-input" id={field('failures')} value={failuresTo} onChange={event=>setFailuresTo(event.target.value)}>
+    <option value="">{t('routineFailuresSame')}</option><option value="local">{t('routineFailuresNowhere')}</option><option value="bot-chat">{t('routineFailuresTeamChat')}</option>
+    {targetChoices.filter(target=>target.ready).map(target=><option key={target.id} value={target.id}>{target.name}</option>)}
+    {failuresTo&&!['local','bot-chat'].includes(failuresTo)&&!targetChoices.some(target=>target.id===failuresTo)&&<option value={failuresTo}>{failuresTo}</option>}</select></div>
+  <div className="rt-field"><label className="rt-field__l" htmlFor={field('watch')}>{t('routineWatch')}</label>
+   <input className="set-input" id={field('watch')} type="url" dir="ltr" inputMode="url" maxLength={2000} placeholder="https://" value={watchUrl} aria-invalid={wrong==='watch'} aria-describedby={field('watch-d')} onChange={event=>setWatchUrl(event.target.value)}/>
+   <span className="set-hint" id={field('watch-d')}>{wrong==='watch'?t('routineWatchWrong'):t('routineWatchHint')}</span></div>
+  <fieldset className="rt-field rt-group" aria-describedby={field('after-d')}>
+   <legend className="rt-field__l">{t('routineAfter')}</legend>
+   <span className="set-hint" id={field('after-d')}>{t('routineAfterHint')}</span>
+   {otherChoices.length?otherChoices.map(other=><label key={other.id} className="rt-skill"><input type="checkbox" checked={after.includes(other.id)} onChange={event=>toggle(after,setAfter,other.id,event.target.checked)}/>
+     <span className="rt-skill__text"><bdi>{other.name}</bdi></span></label>)
+    :found&&<span className="set-hint">{t('routineAfterNone')}</span>}
+  </fieldset>
+  {held.onEngineDisk&&<p className="set-hint">{t('routineEngineDiskHint')}</p>}
+  {failed&&<span className="set-err" role="alert">{t(failed)}</span>}
+  <div className="panel-form__row panel-form__row--end">
+   <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} onClick={()=>{ if(!pending) onClose(); }}>{t('routineCancel')}</button>
+   <button type="submit" className="btn btn--primary btn--sm" {...whileSaving(pending)}>{t('routineSave')}</button></div>
+ </form>;
+}

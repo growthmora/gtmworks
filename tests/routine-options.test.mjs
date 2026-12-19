@@ -234,3 +234,19 @@ test('a Routine made from a blueprint is checked before the Engine is read, sent
   assert.equal(fake.settings.managementRequests.length,reads);
  } finally { await fake.close(); }
 });
+
+test('a one-time run chosen on the person\'s clock is the moment in UTC, read back as that day and time, and says "Once"', async () => {
+ const {cronOf,onceFormOf,scheduleLabel}=await import('../lib/routine-schedule.mjs');
+ const zone=process.env.TZ;
+ process.env.TZ='Africa/Cairo';
+ try {
+  // Cairo is two hours ahead of UTC in December.
+  assert.equal(cronOf({kind:'once',date:'2026-12-20',h:9,m:0}),'2026-12-20T07:00:00Z');
+  assert.deepEqual(onceFormOf('2026-12-20T07:00:00Z'),{kind:'once',date:'2026-12-20',h:9,m:0});
+  assert.deepEqual(onceFormOf('2026-12-20T23:30:00+00:00'),{kind:'once',date:'2026-12-21',h:1,m:30});
+  for(const form of [{kind:'once',date:'2026-02-30',h:9,m:0},{kind:'once',date:'20-12-2026',h:9,m:0},{kind:'once',date:'2026-12-20',h:24,m:0}]) assert.equal(cronOf(form),null,JSON.stringify(form));
+  assert.equal(onceFormOf('soon'),null);
+  const t=(key)=>({routineOnce:'Once'})[key]??key;
+  assert.equal(scheduleLabel(t,{kind:'once',expr:null,display:'once at 2026-12-20 07:00'}),'Once');
+ } finally { if(zone===undefined) delete process.env.TZ; else process.env.TZ=zone; }
+});

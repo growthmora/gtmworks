@@ -33,6 +33,16 @@ test('a held row names its decision, a partly shown row the slice that finishes 
     ['botRoom', 'browser', 'commandsRun', 'desktop', 'gateways', 'mcpFilters', 'plugins', 'ttsFiles', 'writeApproval']);
 });
 
+// #3707, the Routines slice: its five rows are shown where they live, and no row waits on it any more.
+test('the Routines slice leaves no row partly shown: each of its rows opens where it lives', () => {
+  assert.ok(!capabilitySlices.includes('routines'));
+  const at = id => capabilities.find(item => item.id === id);
+  for (const id of ['jobTiming', 'jobDelivery', 'watchers', 'blueprints', 'loops']) assert.equal(at(id).state, 'shown', id);
+  assert.equal(capabilityHref(at('blueprints').home, { slug: 'acme', role: 'manager', main: 'm1' }), '/c/acme/settings?section=routines');
+  assert.equal(capabilityHref(at('loops').home, { slug: 'acme', role: 'manager', main: 'm1' }), '/c/acme/agents/m1/routines#dp-rt-chat-h');
+  assert.equal(capabilityHref(at('watchers').home, { slug: 'acme', role: 'viewer', main: 'm1' }), '/c/acme/agents/m1/routines');
+});
+
 test('Archive idle conversations opens the Conversations group of the main Agent’s Settings tab', () => {
   const row = capabilities.find(item => item.id === 'autoArchive');
   assert.equal(capabilityHref(row.home, { slug: 'acme', role: 'manager', main: 'm1' }), '/c/acme/agents/m1/settings#set-h-conversations');
