@@ -196,9 +196,9 @@ test('through the gate, each notification reaches the people it is about and no 
   expect((await call(member.request,'PUT',`notifications/${mention.id}`,{read:'yes'})).status).toBe(400);
   // A card's all read, then all of them; a Viewer marks their own.
   const ofCard=mine.notifications.filter((one:{card:{id:string}|null})=>one.card?.id===card).length;
-  expect((await call(member.request,'POST','notifications/read',{card})).body).toEqual({unread:mine.unread-ofCard});
-  expect((await call(member.request,'POST','notifications/read',{})).body).toEqual({unread:0});
-  expect((await call(observer.request,'POST','notifications/read',{})).body).toEqual({unread:0});
+  expect((await call(member.request,'POST','notifications/read',{card})).body).toEqual(expect.objectContaining({unread:mine.unread-ofCard}));
+  expect((await call(member.request,'POST','notifications/read',{})).body).toEqual(expect.objectContaining({unread:0}));
+  expect((await call(observer.request,'POST','notifications/read',{})).body).toEqual(expect.objectContaining({unread:0}));
   expect((await call(viewer.request,'POST','notifications/read',{})).status).toBe(200);
 
   // A browser allowed: a push service's address on the web and the browser's keys; anything
@@ -266,6 +266,35 @@ test('through the gate, each notification reaches the people it is about and no 
   expect((await laneRowsAsync('select person_id,endpoint from plan_board.push_subscriptions'))).toEqual([{person_id:people.viewer,endpoint:remade}]);
   expect((await call(viewer.request,'DELETE','push',{endpoint:remade})).body).toEqual({subscribed:false});
  } finally { for(const one of [admin,member,observer,viewer,owner]) await one.context.close(); }
+});
+
+test('Mark all as read answers the ids it marked, one that came after the list was read included, and its Undo marks exactly those back in one write, the person\'s own alone (#3732)',async({browser})=>{
+ const member=await signedIn(browser,'manager@example.com',home);
+ try {
+  // A board the Member and the Observer both read, with a card, each with one unread notification.
+  const board=(await call(member.request,'POST','boards',{name:'Undo marks'})).body.id as string;
+  expect((await call(member.request,'POST',`boards/${board}/members`,{person:people.multi,role:'observer'})).status).toBe(201);
+  const list=(await call(member.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(member.request,'POST',`lists/${list}/cards`,{name:'Undo card'})).body.id as string;
+  const company='10000000-0000-0000-0000-000000000001';
+  const note=async(person:string,read=false)=>Number((await laneRowsAsync(`insert into plan_board.notifications(company_id,person_id,board_id,card_id,actor_id,kind,about,read_at)
+   values ('${company}','${person}','${board}','${card}','${people.multi}','commented','{}',${read?'now()':'null'}) returning id`))[0].id);
+  await query(`update plan_board.notifications set read_at=now() where person_id in ('${people.manager}','${people.multi}') and read_at is null`);
+  const first=await note(people.manager);
+  const read=(await call(member.request,'GET','notifications?unread=1')).body.notifications.map((one:{id:number})=>one.id);
+  expect(read).toEqual([first]);
+  // One comes after the bell read the list, and the Observer has one read already, on the same card.
+  const late=await note(people.manager), others=await note(people.multi,true);
+  const marked=(await call(member.request,'POST','notifications/read',{})).body;
+  expect(marked).toEqual({unread:0,marked:[first,late]});
+  // The Undo names the Observer's too: it is not the Member's, so it stays as it is.
+  expect((await call(member.request,'POST','notifications/unread',{ids:[...marked.marked,others]})).body).toEqual({unread:2,unmarked:[first,late]});
+  expect(await laneRowsAsync(`select id,read_at is null as unread from plan_board.notifications where id in (${first},${late},${others}) order by id`))
+   .toEqual([{id:String(first),unread:true},{id:String(late),unread:true},{id:String(others),unread:false}]);
+  // A card's own marks only its card's, and answers them; anything but a list of ids is refused.
+  expect((await call(member.request,'POST','notifications/read',{card})).body).toEqual({unread:0,marked:[first,late]});
+  for(const ids of [undefined,'1',[0],[1.5],['1'],Array.from({length:10001},(_,index)=>index+1)]) expect((await call(member.request,'POST','notifications/unread',{ids})).body).toEqual({error:'idsInvalid'});
+ } finally { await member.context.close(); }
 });
 
 test('the database keeps each Company to its own notifications and browsers (row-level security)',async()=>{

@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import { Frame, PageFrame } from '@/app/frame';
 import { ShellTop } from '@/app/shell-top';
+import { ToastHost } from '@/app/toast';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
@@ -28,12 +29,19 @@ function addon() {
   const path = new URL(url, location.origin).pathname.replace('/c/acme/plan/addon/api/', ''), method = init.method ?? 'GET';
   const body = init.body ? JSON.parse(String(init.body)) : undefined;
   asked.push({ method, path, body });
-  if (method === 'POST' && path === 'notifications/read') notes = notes.map(note => !body.card || note.card?.id === body.card ? { ...note, read: true } : note);
+  if (method === 'POST' && path === 'notifications/read') {
+   const marked = notes.filter(note => !note.read && (!body.card || note.card?.id === body.card)).map(note => note.id);
+   notes = notes.map(note => marked.includes(note.id) ? { ...note, read: true } : note);
+   // The Add-on answers every id it marked, one the panel never read among them (a notification that came meanwhile).
+   return json({ unread: unread(), marked: body.card ? marked : [...marked, 99].sort((a, b) => a - b) });
+  }
+  if (method === 'POST' && path === 'notifications/unread') { notes = notes.map(note => body.ids.includes(note.id) ? { ...note, read: false } : note); return json({ unread: unread(), unmarked: body.ids }); }
   const only = new URL(url, location.origin).searchParams.get('unread') === '1';
-  return new Response(JSON.stringify({ unread: unread(), notifications: notes.filter(note => !only || !note.read) }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  return json({ unread: unread(), notifications: notes.filter(note => !only || !note.read) });
  }));
 }
-const show = () => render(<Frame sidebar={<nav aria-label="Navigation"/>} top={<ShellTop slug="acme" viewer={false} bell="plan"/>}><PageFrame title="Home"><main/></PageFrame></Frame>);
+const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+const show = () => render(<><ToastHost/><Frame sidebar={<nav aria-label="Navigation"/>} top={<ShellTop slug="acme" viewer={false} bell="plan"/>}><PageFrame title="Home"><main/></PageFrame></Frame></>);
 
 test('the bell counts the person\'s unread notifications and groups them by card, each card with Mark card read', async () => {
  await page.viewport(1440, 900); addon();
@@ -52,6 +60,23 @@ test('the bell counts the person\'s unread notifications and groups them by card
  await expect.element(panel.getByRole('button', { name: 'Mark card read: December course launch email' })).toBeVisible();
  await panel.getByRole('button', { name: 'Mark all as read' }).click();
  await expect.element(screen.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible();
+});
+
+test('Undo after Mark all as read marks back, in one write, exactly the ids the Add-on answered it marked (#3732)', async () => {
+ await page.viewport(1440, 900);
+ notes = notes.map(note => ({ ...note, read: false }));
+ addon();
+ const screen = await show();
+ await screen.getByRole('button', { name: 'Notifications, 3 unread' }).click();
+ const panel = screen.getByRole('dialog', { name: 'Notifications' });
+ // A kind filter on: the Undo is still offered, since it no longer depends on what the panel read.
+ await panel.getByRole('button', { name: 'Mentions' }).click();
+ await panel.getByRole('button', { name: 'Mark all as read' }).click();
+ await screen.getByRole('button', { name: 'Undo' }).click();
+ await expect.poll(() => asked.filter(one => one.path === 'notifications/unread')).toEqual([{ method: 'POST', path: 'notifications/unread', body: { ids: [1, 2, 3, 99] } }]);
+ // One write, never one PUT per notification.
+ expect(asked.filter(one => one.method === 'PUT')).toEqual([]);
+ await expect.element(screen.getByRole('button', { name: 'Notifications, 3 unread' })).toBeVisible();
 });
 
 test('a Company whose Plan board does not answer has no bell', async () => {
