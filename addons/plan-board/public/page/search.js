@@ -1,4 +1,4 @@
-import { api, el, locale, t } from './shared.js';
+import { api, el, inWork, locale, t } from './shared.js';
 import { chip, datesBadge } from './front-parts.js';
 import { folded } from '../folded.mjs';
 import { searchFiltersOf } from '../saved-searches.mjs';
@@ -110,7 +110,11 @@ const suggest = () => reading('suggestions', async () => {
   box.setAttribute('aria-expanded', 'true');
 });
 /** Puts the focus in the search box (`/`). */
-export function focusSearch() { box?.focus(); box?.select(); }
+export function focusSearch() {
+  // Inside gtmworks's Work page a board has no top bar of its own (#3702): `/` opens gtmworks's search box, which finds cards.
+  if (!box?.getClientRects().length && inWork) { try { parent.dispatchEvent(new parent.CustomEvent('planboard:search')); } catch {} return; }
+  box?.focus(); box?.select();
+}
 
 if (box && suggestions) {
   box.addEventListener('input', () => { dismissed = false; clearTimeout(typing); typing = setTimeout(suggest, 200); });

@@ -102,7 +102,8 @@ async function currentView(inner:FrameLocator,t:Record<string,string>,view:strin
  await inner.getByRole('button',{name:t.views,exact:true}).click();
  const item=inner.locator(`.views-menu .views-item[data-view="${view}"]`);
  await expect(item).toHaveAttribute('aria-current','page');
- await expect(inner.locator('.views-menu .views-item')).toHaveCount(count);
+ // The board's own views; the workspace's views of every board follow them (#3702).
+ await expect(inner.locator('.views-menu .views-item[data-view]')).toHaveCount(count);
  await expect(inner.locator('.views-menu .views-item[aria-current="page"]')).toHaveCount(1);
  await inner.getByRole('button',{name:t.views,exact:true}).click();
 }
@@ -146,7 +147,8 @@ test(`a Member switches a board to the Table and Calendar views, sorts, moves an
   const viewsButton=inner.getByRole('button',{name:en.views,exact:true});
   await viewsButton.click();
   const viewItems=inner.locator('.views-menu .views-item');
-  await expect(viewItems).toHaveText([en.viewBoard,en.viewTable,en.viewCalendar,en.viewTimeline,en.viewDashboard]);
+  // Under them, the workspace's own views of every board (#3702).
+  await expect(viewItems).toHaveText([en.viewBoard,en.viewTable,en.viewCalendar,en.viewTimeline,en.viewDashboard,en.workspaceTable,en.workspaceCalendar]);
   await expect(inner.locator('.views-menu .views-item[aria-current="page"]')).toHaveText([en.viewBoard]);
   // Trello's measured switcher: its popover 304 px wide, its rows 32 px high, with no lock or paid mark.
   expect(Math.round((await inner.locator('.views-menu').boundingBox())!.width)).toBe(304);

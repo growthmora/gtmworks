@@ -1,5 +1,4 @@
-import { test, expect, freshSeed } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { laneHermes } from './lane-hermes';
@@ -9,8 +8,6 @@ import { signIn } from './sign-in';
 // about "@", one chip per Agent with the main Agent first and the opened one pressed, and the reference's two general
 // suggestions. Picking a chip turns the page into that Agent's empty chat with no navigation, its chip pressed and
 // focused, and a message then starts the Conversation with the picked Agent.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const company='10000000-0000-0000-0000-000000000001';
 const reviewer='20000000-0000-0000-0000-000000000003';
 const viewer='20000000-0000-0000-0000-000000000004';
@@ -27,7 +24,7 @@ let fake:Awaited<ReturnType<typeof laneHermes>>;
 test.beforeAll(async({},testInfo)=>{
  // A retry starts from the seed again: the Agents and Conversations below are inserted once per run of this file.
  freshSeed(testInfo);
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   update public.people set language='en' where id in ('${reviewer}','${viewer}');
   -- Analyst is on its own confirmed profile, one the Engine handle serves, so a message to it is a Run there (#883).
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${analyst}','${company}',true);
@@ -44,7 +41,7 @@ test.beforeAll(async({},testInfo)=>{
    ('${company}','${viewer}','${ads}'),('${company}','${viewer}','${copy}'),('${company}','${viewer}','${analyst}');
  end $$;`);
  // The Member already writes to Meta Ads and Copy; the Viewer reads Meta Ads. Analyst is new to both, SEO is hidden.
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at) values
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at) values
   ('${chat(1)}','${company}','${reviewer}','${ads}','Meta Ads','2026-06-10T09:00:00Z'),
   ('${chat(2)}','${company}','${reviewer}','${copy}','Copy','2026-06-10T09:00:00Z'),
   ('${chat(3)}','${company}','${viewer}','${ads}','Meta Ads','2026-06-10T09:00:00Z')`);
@@ -103,6 +100,14 @@ test('picking an Agent not written to yet shows the new Agent\'s empty chat',asy
  await expect(page.locator('.agent-picker')).toHaveCount(0);
 });
 
+// #3706: a first contact with a specialist has no picker, and its head still goes back to Chats (the main Agent's Team chat).
+test('an Agent not written to yet, opened directly, has no picker and its head goes back to the main Agent\'s Team chat',async({page})=>{
+ await signIn(page,'reviewer@example.com',`/c/rs-learning/chat/${analyst}`);
+ await expect(page.locator('.empty-chat h2')).toHaveText('Analyst');
+ await expect(page.locator('.agent-picker')).toHaveCount(0);
+ await expect(page.getByRole('link',{name:'Back to Chats'})).toHaveAttribute('href',`/c/rs-learning/team/${lead}`);
+});
+
 test('a Viewer sees the faces, the line and the picker, and no suggestions',async({browser})=>{
  const context=await browser.newContext(); const seen=await context.newPage();
  try {
@@ -121,5 +126,5 @@ test('a message sent after picking starts the Conversation with the picked Agent
  await page.getByRole('button',{name:'Send',exact:true}).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
  const started=page.url().split('/').pop()!;
- expect(rows(`select agent_id from public.conversations where id='${started}'`)).toEqual([{agent_id:analyst}]);
+ expect(await laneRowsAsync(`select agent_id from public.conversations where id='${started}'`)).toEqual([{agent_id:analyst}]);
 });

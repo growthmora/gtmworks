@@ -17,8 +17,8 @@ export type Layout={overlaps:string[],out:string[],ellipsis:string[],small:strin
 // The parts that are the shell's own: the rail, the top bar, the context panel (the drawer on a phone), the tab bar, the
 // page's head, Lead's dock, and what opens from them (menus, the search box, the drawer's scrim). Settings opens over the
 // page from the rail, but what it draws is its own (the Agents and Settings ticket, #3707): the walk measures the shell
-// around it.
-export const shellParts='.shell-rail, .shell-top, #sidebar, .shell-tabbar, .frame-head, .lead-dock, [role="menu"], [role="dialog"], dialog[open], .scrim';
+// around it. A list that opens from a box (the composer's "/" commands, #3706) is measured and scrolled like a menu.
+export const shellParts='.shell-rail, .shell-top, #sidebar, .shell-tabbar, .frame-head, .lead-dock, [role="menu"], [role="listbox"], [role="dialog"], dialog[open], .scrim';
 export const notShell='.sov';
 
 // It uses nothing outside its own body: Playwright sends its source to the page.

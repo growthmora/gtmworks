@@ -1,9 +1,11 @@
-import { api, boardPage, canChange, canvas, cutShort, el, failedWith, madeOf, say, t } from './shared.js';
+import { api, boardPage, canChange, canvas, cutShort, editRefusal, el, failedWith, inWork, madeOf, say, t } from './shared.js';
 import { boardId, refresh, write } from './board.js';
 import { draw } from './lists.js';
 import { archiveList, closeOpenMenu } from './list-menu.js';
 import { colourBlindSwitch, faceColour, initials, openCard, personOf } from './card.js';
 import { withPhoto } from './faces.js';
+import { icon } from './plan-icons.js';
+import { openFaceCard } from './face-card.js';
 import { chip } from './front-parts.js';
 import { labelForm } from './labels.js';
 import { askButton, changeVisibility, people, readPeople, refusal, showShare, tools } from './sharing.js';
@@ -138,10 +140,16 @@ function drawFacepile() {
   const members = (held.board?.members ?? []).map(personOf);
   const shown = members.length > 5 ? members.slice(0, 4) : members;
   const more = members.length - shown.length;
-  facepile.replaceChildren(...shown.map(person => withPhoto(el('button', { type: 'button', class: 'face', title: person.name, 'aria-label': person.name, text: initials(person.name),
-    onclick: () => openBoardMenu('about') }), person)), ...more > 0 ? [el('button', { type: 'button', class: 'face-more', 'aria-label': t('moreMembers', more), text: `+${more}`, onclick: () => openBoardMenu('about') })] : []);
+  // A face opens its person's card (#3702, face-card.js); how many more opens About this board, where they all are.
+  facepile.replaceChildren(...shown.map(person => withPhoto(el('button', { type: 'button', class: 'face', title: person.name, 'aria-label': person.name, 'aria-haspopup': 'dialog', 'aria-expanded': 'false', text: initials(person.name),
+    onclick: event => openFaceCard(person.id, event.currentTarget) }), person)), ...more > 0 ? [el('button', { type: 'button', class: 'face-more', 'aria-label': t('moreMembers', more), text: `+${more}`, onclick: () => openBoardMenu('about') })] : []);
   facepile.hidden = !members.length;
 }
+// The watching eye beside the board's name while the person watches the board (#3702, TRELLO-GAPS a/board).
+const watchEye = el('span', { class: 'watch-eye', id: 'watch-eye', role: 'img', 'aria-label': t('watchingBoard'), title: t('watchingBoard'), hidden: true }, icon('eye'));
+// What a person who may not change the board does next (#3702, CRITIQUE Fix 7): beside Join board on a computer, under
+// the head on a phone, for anyone the board is read-only for.
+const nextStep = el('p', { class: 'next-step', id: 'next-step', hidden: true });
 const drawer = el('aside', { class: 'board-menu', id: 'board-menu', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'board-menu-title', hidden: true });
 const closedBanner = el('div', { class: 'closed-banner', id: 'closed-banner', role: 'status', hidden: true });
 
@@ -150,6 +158,9 @@ export function drawHead() {
   if (!held.board) return;
   drawBoardTitle();
   drawFacepile();
+  watchEye.hidden = !held.board.you?.watching;
+  nextStep.hidden = canChange;
+  if (!canChange) { nextStep.textContent = editRefusal(); if (!nextStep.isConnected) tools.after(nextStep); }
   starButton.setAttribute('aria-pressed', String(Boolean(held.board.you?.starred)));
   starButton.setAttribute('aria-label', t(held.board.you?.starred ? 'unstarBoard' : 'starBoard'));
   starButton.title = t(held.board.you?.starred ? 'unstarBoard' : 'starBoard');
@@ -532,9 +543,15 @@ export function gone() { held.board = null; canvas.replaceChildren(el('p', { cla
 /** What this area sets going once every area of the page is read: its listeners and its first drawing. */
 export function start() {
   if (!visiting) {
-    title.after(starButton);
+    // The board's name, then the switcher of boards (B) as its chevron, the watching eye and the star (#3702,
+    // design-reference-layout: the board name opens the switcher).
+    title.after(switcherButton, watchEye, starButton);
     tools.prepend(facepile);
-    tools.append(switcherButton, menuButton);
+    tools.append(menuButton);
+    // Inside gtmworks's Work page the board's head is the page's one row (#3702): the Add-on's own top bar is not drawn,
+    // and what it holds that gtmworks's frame does not (Create, the bell, the information menu) ends this row.
+    if (inWork) boardPage.querySelector('.board-head').append(...['tb-create', 'bell', 'tb-info']
+      .map(id => document.getElementById(id)).filter(Boolean).map(found => found.closest('.bell-place') ?? found));
     boardPage.append(drawer);
     // The switcher is the page's own popover, not the board's: it must open also when the board's panel is closed (#2359).
     document.body.append(switcher);
@@ -558,5 +575,5 @@ export function start() {
   });
   if (closed) say(t('boardClosedSaid'));
 
-  if (!canChange && !closed) say(t('readOnly'));
+  if (!canChange) say(editRefusal());
 }

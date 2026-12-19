@@ -8,6 +8,8 @@ export const canChange = document.body.dataset.canChange === 'true';
 export const visitor = document.getElementById('board')?.dataset.visitor === 'true';
 /** The locale dates and times are written in: English, the interface's one language (ADR 0070). */
 export const locale = 'en';
+/** Inside gtmworks's Work page (#3702): its frame is named `gw-plan` (app/c/[slug]/plan/[[...path]]/plan-frame.tsx). */
+export const inWork = window.name === 'gw-plan';
 // A label's colour, and its name for a screen reader when the label has none.
 export const colours = JSON.parse(document.getElementById('colours')?.textContent || '[]');
 export const colourOf = name => colours.find(colour => colour.name === name) ?? colours[0];
@@ -227,7 +229,24 @@ const failures = { nameTooLong: 'nameTooLong', nameMissing: 'nameMissing', descr
   // Voting's settings and Report abuse (#2449, #2450).
   voteRefused: 'voteRefused', reportReasonInvalid: 'reportReasonInvalid',
   nothingToUndo: 'nothingToUndo', nothingToRedo: 'nothingToRedo', nothingToRepeat: 'nothingToRepeat' };
-export const failedWith = error => t(failures[error?.reason] ?? 'saveFailed');
+/**
+ * What a person who may not change the board does next, from one place (#3702, design-reference-layout GW.editRefusal,
+ * CRITIQUE Fix 7 and 10): a closed board is reopened by an Admin; a Company Viewer reads; a Member of the Company whom
+ * Company editing lets in joins; anyone else on it is made a member by an Admin from Share. `doing` is 'change' or
+ * 'comment'. The server keeps its own rules (app.mjs, store/access.mjs): this only says them.
+ * @param {'change'|'comment'} [doing]
+ */
+export function editRefusal(doing = 'change') {
+  const board = document.getElementById('board')?.dataset ?? {};
+  const comment = doing === 'comment';
+  if (board.closed === 'true') return t('nextClosed');
+  if (board.visitor === 'true') return t('nextVisitor');
+  if (document.body.dataset.role === 'viewer') return t(comment ? 'nextViewerComment' : 'nextViewer');
+  if (board.role === 'member' && board.member !== 'true') return t(comment ? 'nextJoinComment' : 'nextJoin');
+  return t(comment ? 'nextAskComment' : 'nextAsk');
+}
+const refusedWithNext = new Set(['readOnly', 'commentRefused', 'notAMember']);
+export const failedWith = error => (refusedWithNext.has(error?.reason) ? editRefusal(error.reason === 'commentRefused' ? 'comment' : 'change') : t(failures[error?.reason] ?? 'saveFailed'));
 
 // ---------- one board ----------
 export const boardPage = document.getElementById('board');

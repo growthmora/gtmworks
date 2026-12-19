@@ -93,8 +93,12 @@ test('an SVG draws as a picture, and no script in it runs', async () => {
  expect(screen.container.querySelector('.turn--agent svg script, .turn--agent iframe')).toBeNull();
 });
 
-test('a Mermaid block draws as a diagram', async () => {
+test('a Mermaid block draws as a diagram when its person asks (#3706: "The preview draws when you ask.")', async () => {
  const screen = await render(transcript(talk([sent, reply('The funnel:\n\n```mermaid\ngraph LR\n  Saw --> Saved --> Bought\n```')])));
+ const card = screen.getByRole('region', { name: 'Diagram' });
+ await expect.poll(() => words(card)).toMatch(/The preview draws when you ask\./);
+ expect(screen.container.querySelector('.turn--agent img')).toBeNull();
+ await card.getByRole('button', { name: 'Load preview' }).click();
  const diagram = screen.getByRole('img', { name: 'The diagram in the reply' });
  await expect.element(diagram, { timeout: 15000 }).toBeVisible();
  const source = decodeURIComponent(diagram.element().getAttribute('src')!);
@@ -122,6 +126,8 @@ test('a video and a link card ask first; nothing is requested before the person 
  expect(screen.container.querySelector('.turn--agent :is(video, iframe, img)')).toBeNull();
  expect(asked).toEqual([]);
 
+ // Load video carries a play icon (#3706, CRITIQUE quick win: a play glyph, not the send arrow).
+ expect(video.getByRole('button', { name: 'Load video' }).element().querySelector('svg.gw-icon[data-icon="play"]')).not.toBeNull();
  await video.getByRole('button', { name: 'Load video' }).click();
  // A video file plays in a frame of its own with no script, whose policy lets it load from video.example alone, so a
  // redirect cannot take it to a site the person did not agree to. It plays only when pressed: agreeing loaded nothing yet.

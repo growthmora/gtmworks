@@ -1,0 +1,163 @@
+'use client';
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import Link from 'next/link';
+import { useI18n } from '@/lib/i18n-client';
+import { ShellIcon } from '@/components/shell-icon';
+import { toast } from './toast';
+import { overlayHref } from '@/lib/settings-overlay.mjs';
+import { addon, noteFace, noteHref, noteWords, noteWhen as when, notesRead, onNotesRead, pageSize, type Note, type NoteWords as Words } from './plan-notes';
+
+// The bell of the top bar (#3706; design-reference-layout/system/shell.js topbar() and pops.bell, app/r8-pages.js 18,
+// app/r8-roles.js): the person's own Plan board notifications, read and marked through the Plan board Add-on's own routes
+// behind this Company's gate (addons/plan-board/routes/notifications.mjs), which answer only the signed-in person's: so the
+// bell counts, shows and clears nobody else's. It opens a panel of them grouped by Plan card (a board's own in the board's
+// group), newest first, with Only unread, a filter by kind, Mark read or unread on each, "Mark card read" on a card's group,
+// Mark all as read, Show more, and Preferences (Settings › Your account, where email notifications are chosen). Drawn only
+// while the Company has the Plan board on. A notification's words are the Plan board's own (note-words.js and its
+// catalogue), loaded when the panel first opens.
+type Group={key:string,card:Note['card'],board:Note['board'],notes:Note[]};
+const filters=[['','bellFilterAll'],['mentions','bellFilterMentions'],['comments','bellFilterComments'],['assigned','bellFilterAssigned'],
+ ['dates','bellFilterDates'],['cards','bellFilterCards'],['boards','bellFilterBoards']] as const;
+
+/** The panel's groups: a notification's card, or its board for a board's own, in the order their newest came. */
+function groupsOf(notes:Note[]):Group[] {
+ const groups=new Map<string,Group>();
+ for(const note of notes) {
+  const key=note.card?`c ${note.card.id}`:`b ${note.board.id}`;
+  const group=groups.get(key)??{key,card:note.card,board:note.board,notes:[]};
+  group.notes.push(note); groups.set(key,group);
+ }
+ return [...groups.values()];
+}
+
+const firstCountAfter=1500;
+
+export function ShellBell({slug,plan}:{slug:string,plan:string}) {
+ const {t}=useI18n(); const id=useId();
+ const [unread,setUnread]=useState<number|null>(null);
+ const [open,setOpen]=useState(false);
+ const [onlyUnread,setOnlyUnread]=useState(false);
+ const [filter,setFilter]=useState('');
+ const [notes,setNotes]=useState<Note[]|null>(null);
+ const [more,setMore]=useState(false);
+ const [failed,setFailed]=useState(false);
+ const [words,setWords]=useState<Words|null>(null);
+ const button=useRef<HTMLButtonElement>(null); const box=useRef<HTMLDivElement>(null);
+ const reads=useRef(0);
+
+ // The count, read a moment after the first draw, when the window comes back, and each minute: a Company without the
+ // Plan board's routes answering has no bell (null). The first read waits so that it never competes with what the page
+ // itself is reading as it draws (Settings › Providers shows its controls within a second, tests/settings-engine-fanout).
+ const count=useCallback(()=>{ void addon<{unread:number}>(slug,'GET','notifications?unread=1').then(answer=>setUnread(answer.unread),()=>setUnread(current=>current??null)); },[slug]);
+ useEffect(()=>{
+  const first=setTimeout(count,firstCountAfter); const every=setInterval(count,60000);
+  const back=()=>{ if(document.visibilityState==='visible') count(); };
+  document.addEventListener('visibilitychange',back);
+  return ()=>{ clearTimeout(first); clearInterval(every); document.removeEventListener('visibilitychange',back); };
+ },[count]);
+
+ const read=useCallback(async(next=false,from:Note[]=[])=>{
+  const mine=++reads.current;
+  const query=new URLSearchParams();
+  if(onlyUnread) query.set('unread','1');
+  if(filter) query.set('filter',filter);
+  const before=next?from[from.length-1]?.id:undefined;
+  if(before!==undefined) query.set('before',String(before));
+  try {
+   const answer=await addon<{unread:number,notifications:Note[]}>(slug,'GET',`notifications?${query}`);
+   if(mine!==reads.current) return;
+   setFailed(false); setUnread(answer.unread); setMore(answer.notifications.length>=pageSize);
+   setNotes(next?[...from,...answer.notifications]:answer.notifications);
+  } catch { if(mine===reads.current) setFailed(true); }
+ },[slug,onlyUnread,filter]);
+
+ // The read starts after the draw that opened the panel.
+ useEffect(()=>{ if(open) queueMicrotask(()=>void read()); },[open,read]);
+ // A read elsewhere (the Inbox) counts again; the bell's own marks tell the Inbox the same way.
+ useEffect(()=>onNotesRead(count),[count]);
+ // Opening moves the focus into the panel, to its first control.
+ useEffect(()=>{ if(open) box.current?.querySelector<HTMLElement>('button,a[href]')?.focus(); },[open]);
+ useEffect(()=>{ if(open&&!words) void noteWords().then(setWords,()=>setFailed(true)); },[open,words]);
+ useEffect(()=>{
+  if(!open) return;
+  const outside=(event:PointerEvent)=>{ const at=event.target as Node; if(!box.current?.contains(at)&&!button.current?.contains(at)) setOpen(false); };
+  document.addEventListener('pointerdown',outside);
+  return ()=>document.removeEventListener('pointerdown',outside);
+ },[open]);
+
+ if(unread===null) return null;
+ const close=()=>{ setOpen(false); button.current?.focus(); };
+ const keys=(event:KeyboardEvent)=>{ if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(); } };
+
+ // A write whose answer did not come may still have been saved: the count, the panel and the Inbox are read again.
+ const reconcile=()=>{ notesRead(); void read(); };
+ /** One notification marked read or unread, drawn from the Add-on's answer. */
+ const mark=async(note:Note,to:boolean)=>{
+  try {
+   const answer=await addon<{read:boolean,unread:number}>(slug,'PUT',`notifications/${note.id}`,{read:to});
+   setUnread(answer.unread); notesRead();
+   setNotes(list=>list&&(onlyUnread&&answer.read?list.filter(one=>one.id!==note.id):list.map(one=>one.id===note.id?{...one,read:answer.read}:one)));
+  } catch { toast(t('bellFailed'),{icon:'x'}); reconcile(); }
+ };
+ /** Every notification marked read, or one card's; Undo marks back the ones the panel holds when it holds every one (no
+  * filter by kind, no page left to read), since the Add-on marks every one of them and not only the ones shown. */
+ const markAll=async(group?:Group)=>{
+  const was=(notes??[]).filter(note=>!note.read&&(!group?.card||note.card?.id===group.card.id));
+  try {
+   const answer=await addon<{unread:number}>(slug,'POST','notifications/read',group?.card?{card:group.card.id}:{});
+   setUnread(answer.unread); notesRead();
+   setNotes(list=>list&&(onlyUnread?list.filter(note=>!was.includes(note)):list.map(note=>was.includes(note)?{...note,read:true}:note)));
+   const undo=!filter&&!more&&was.length?{label:t('bellUndo'),run:()=>{ void Promise.all(was.map(note=>addon(slug,'PUT',`notifications/${note.id}`,{read:false}))).then(reconcile,()=>{ toast(t('bellFailed'),{icon:'x'}); reconcile(); }); }}:undefined;
+   toast(group?.card?t('bellCardMarked',group.card.name||t('bellCard')):t('bellAllMarked'),{action:undo});
+  } catch { toast(t('bellFailed'),{icon:'x'}); reconcile(); }
+ };
+
+ const groups=notes&&words?groupsOf(notes):null;
+ const opens=(note:Note)=>noteHref(slug,plan,note);
+ return <div className="bell-place">
+  <button ref={button} type="button" className="top-btn bell-btn" aria-haspopup="dialog" aria-expanded={open} aria-controls={open?id:undefined}
+   aria-label={unread?t('bellUnread',String(unread)):t('bellLabel')} title={t('bellLabel')} onClick={()=>setOpen(!open)}>
+   <ShellIcon name="bell"/>{unread>0&&<span className="bell-count num" aria-hidden="true">{unread>99?t('bellMany'):unread}</span>}
+  </button>
+  {open&&<div ref={box} className="bell-pop" id={id} role="dialog" aria-label={t('bellLabel')} aria-busy={!groups&&!failed} onKeyDown={keys}>
+   <div className="bell-pop__head">
+    <h2 className="bell-pop__t">{t('bellLabel')}</h2>
+    <span className="bell-pop__only"><span id={`${id}-only`}>{t('bellOnlyUnread')}</span><button type="button" role="switch" className="switch" aria-checked={onlyUnread} aria-labelledby={`${id}-only`} onClick={()=>setOnlyUnread(!onlyUnread)}/></span>
+   </div>
+   <div className="bell-pop__kinds" role="group" aria-label={t('bellShow')}>
+    {filters.map(([value,word])=><button key={value||'all'} type="button" className="bell-kind" aria-pressed={filter===value} onClick={()=>setFilter(value)}>{t(word)}</button>)}
+   </div>
+   <div className="bell-pop__body">
+    {failed?<p className="bell-pop__empty" role="alert">{t('bellFailed')}</p>
+     :!groups?<p className="bell-pop__empty">{t('bellReading')}</p>
+     :!groups.length?<p className="bell-pop__empty">{t(onlyUnread?'bellNoneUnread':'bellNone')}</p>
+     :<ul className="bell-groups">{groups.map(group=>{
+      const left=group.notes.filter(note=>!note.read).length;
+      const name=group.card?group.card.name||t('bellCard'):t('bellBoardGroup',group.board.name);
+      return <li key={group.key} className="bell-group">
+       <div className="bell-group__head">
+        <span className="bell-group__t"><bdi dir="auto">{name}</bdi>{group.card&&<span className="bell-group__b"> · <bdi dir="auto">{group.board.name}</bdi></span>}</span>
+        {left>0&&group.card&&<button type="button" className="bell-icon-btn" aria-label={t('bellMarkCard',name)} title={t('bellMarkCard',name)} onClick={()=>void markAll(group)}><ShellIcon name="readAll"/></button>}
+       </div>
+       <ul className="bell-notes">{group.notes.map(note=><li key={note.id} className={`bell-note${note.read?'':' is-unread'}`}>
+        <span className="bell-note__face" aria-hidden="true">{noteFace(note)}</span>
+        <Link className="bell-note__t" href={opens(note)} onClick={()=>{ setOpen(false); if(!note.read) void mark(note,true); }}>
+         <span className="bell-note__said">{words!.said(note)}</span>
+         <time className="bell-note__at" dateTime={note.at}>{when(note.at,t)}</time>
+        </Link>
+        <button type="button" className="bell-icon-btn" aria-label={t(note.read?'bellMarkUnread':'bellMarkRead')} title={t(note.read?'bellMarkUnread':'bellMarkRead')} onClick={()=>void mark(note,!note.read)}>
+         <ShellIcon name={note.read?'unread':'check'}/>
+        </button>
+       </li>)}</ul>
+      </li>;
+     })}</ul>}
+   </div>
+   <div className="bell-pop__foot">
+    <button type="button" className="btn btn--primary btn--sm" disabled={!unread} onClick={()=>void markAll()}>{t('bellMarkAll')}</button>
+    {more&&<button type="button" className="btn btn--secondary btn--sm" onClick={()=>void read(true,notes??[])}>{t('bellMore')}</button>}
+    <Link className="btn btn--secondary btn--sm bell-pop__prefs" href={overlayHref(slug,'account')} onClick={()=>setOpen(false)}>{t('bellPreferences')}</Link>
+   </div>
+  </div>}
+ </div>;
+}
+

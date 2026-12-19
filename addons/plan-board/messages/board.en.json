@@ -1,7 +1,6 @@
 {
   "cancel": "Cancel",
   "openBoard": "Open {0}",
-  "readOnly": "You can see this board but not change it.",
   "lists": "Lists",
   "listName": "List name",
   "listActions": "List actions for {0}",
@@ -193,5 +192,18 @@
   "noSuchAgent": "That Agent isn't one you can add.",
   "memberAgent": "Agent",
   "boardMadeUnseen": "The board was made, but its answer was lost on the way. Look for “{0}” in your boards.",
-  "changeCutShort": "That change was saved, but its answer was lost on the way. Reload the page to see it."
+  "changeCutShort": "That change was saved, but its answer was lost on the way. Reload the page to see it.",
+  "workTabsName": "Work",
+  "workTabPlan": "Plan",
+  "workTabKanban": "Kanban",
+  "watchingBoard": "You’re watching this board",
+  "nextClosed": "This board is closed. An Admin reopens it from the board menu.",
+  "nextVisitor": "This is a public board. Sign in to gtmworks and join it to change it.",
+  "nextViewer": "Viewers read here. A Contributor or above changes cards.",
+  "nextViewerComment": "Viewers read here. A Contributor or above comments.",
+  "nextJoin": "Join the board to change it.",
+  "nextJoinComment": "Join the board to comment.",
+  "nextAsk": "An Admin can make you a member from Share.",
+  "nextAskComment": "An Admin can make you a member from Share, and then you can comment.",
+  "unreadBadge": "{0} unread notifications"
 }

@@ -123,7 +123,7 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  await field(page).fill('Clean up the exports\nCALL clean_exports {}\nHOLD\nREPLY Reply to: Clean up the exports');
  await field(page).press('Enter');
  const request=page.locator('[id^="permission-"]');
- await expect(request.getByRole('button')).toHaveText(['Don’t allow','Always allow','For the rest of this conversation','Allow once'],{timeout:20000});
+ await expect(request.getByRole('button')).toHaveText(['Deny','Always allow','For the rest of this conversation','Allow once'],{timeout:20000});
  await expect(request).toContainText('delete the old exports');
  await request.getByRole('button',{name:'Allow once'}).click();
  await expect(request.locator('.card__outcome')).toContainText('Allowed once');

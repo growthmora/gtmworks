@@ -14,7 +14,7 @@ afterEach(() => { vi.useRealTimers(); });
 type Request = Extract<Card, { kind: 'permission' }>;
 const request = (more: Partial<Request> = {}): Request => ({ id: 7, kind: 'permission', title: 'delete the old exports', description: 'delete the old exports', command: 'rm -r /srv/exports', choices: ['once', 'always', 'deny'], state: 'open', ...more } as Request);
 const words = {
- en: { label: 'Approval request: delete the old exports', command: 'Command', deny: 'Don’t allow', always: 'Always allow', once: 'Allow once', wait: 'Waiting for someone on the team to approve', closed: 'Closed with no answer',
+ en: { label: 'Approval request: delete the old exports', command: 'Command', deny: 'Deny', always: 'Always allow', once: 'Allow once', wait: 'Waiting for someone on the team to approve', closed: 'Closed with no answer',
   outcome: { once: 'Allowed once', always: 'Always allowed', deny: 'Not allowed' }, refused: 'Your role cannot start or write in a conversation.' }
 };
 const everyone: PermissionChoice[] = ['once', 'always', 'deny'];

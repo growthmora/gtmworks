@@ -19,6 +19,8 @@
 @import './conversation/steps.css';
 @import './shell/widths.css';
 @import './shell/frame.css';
+@import './shell/bell.css';
+@import './shell/inbox.css';
 @import './conversation/message-actions.css';
 @import './conversation/shelf.css';
 @import './conversation/queue.css';
@@ -37,7 +39,6 @@
 .gw .circle-btn { box-shadow: var(--gw-border-3) 0 0 0 0.5px inset, var(--gw-border-3) 0 0 0 0.5px; }
 .gw .agent-tile__plus { box-shadow: var(--gw-border-3) 0 0 0 0.5px inset; }
 .gw .me__av { box-shadow: var(--gw-border-3) 0 0 0 0.5px inset; }
-.gw .head-pill { box-shadow: var(--gw-border-3) 0 0 0 0.5px inset, var(--gw-shadow-pill); }
 .gw .corner-pill { box-shadow: var(--gw-border-3) 0 0 0 1px inset; }
 .gw .file-chip { box-shadow: var(--gw-border-2) 0 0 0 0.5px inset; }
 .gw .file-thumb img { box-shadow: var(--gw-border-2) 0 0 0 0.5px inset; }

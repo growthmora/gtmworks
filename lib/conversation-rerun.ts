@@ -6,6 +6,7 @@ import { readConversationFile } from './conversation-messages/files';
 import { stagedReferences } from './conversation-references.mjs';
 import { leadingReferences } from './reference-text.mjs';
 import { startConversationTurn } from './conversation-start.mjs';
+import { linkedAgain } from './conversation-links.mjs';
 import type { EngineSend } from './conversation-send';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -51,7 +52,12 @@ export async function rerunConversation(db:Database,service:Service,{company,per
   if(read.state!=='found') return {state:'refused',error:'conversationRerunFailed',status:502};
   files.push({name:read.name,type:read.type,body:read.body});
  }
- const refs=(said.files??[]).flatMap(file=>file.ref?[file.ref]:[]);
+ const kept=(said.files??[]).flatMap(file=>file.ref?[file.ref]:[]);
+ // The Conversations and Team chats it linked are checked again as Try again checks them (CodeRabbit on #3726): one the
+ // sender may no longer link refuses the run, and nothing goes to the Engine.
+ const again=await linkedAgain(db,{company,person,conversation,refs:kept});
+ if(again.state!=='ok') return {state:'refused',error:'conversationLinkRefused',status:403};
+ const refs=again.refs;
  // An edit changes the words only: the "@" references the message began with are the row's own, as the Engine staged
  // them, and go first as they were. Only the staged files the row named stay as they are (`kept`); any other reference
  // in the words is checked and staged as a new message's.

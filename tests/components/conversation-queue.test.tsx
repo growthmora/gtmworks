@@ -49,9 +49,9 @@ test('Delete takes a row away at once with Undo in its place, which puts it back
  queued('one', 'two', 'three');
  const { screen } = await panel();
  await screen.getByRole('button', { name: /3 queued/ }).click();
- await screen.getByRole('button', { name: 'Delete queued message 2' }).click();
+ await screen.getByRole('button', { name: 'Remove queued message 2' }).click();
  expect(words()).toEqual(['one', 'three']);
- await expect.poll(() => text(screen.getByText('Queued message deleted'))).not.toBe('');
+ await expect.poll(() => text(screen.getByText('Queued message removed'))).not.toBe('');
  expect([...screen.container.querySelectorAll('.queue__list > li')].map(row => row.className)).toEqual(['qrow', 'qundo', 'qrow']);
  await screen.getByRole('button', { name: 'Undo' }).click();
  expect(words()).toEqual(['one', 'two', 'three']);
@@ -61,7 +61,7 @@ test('Undo puts a message back among those still waiting, and a paused queue sta
  queued('one', 'two', 'three');
  const { screen } = await panel();
  await screen.getByRole('button', { name: /3 queued/ }).click();
- await screen.getByRole('button', { name: 'Delete queued message 2' }).click();
+ await screen.getByRole('button', { name: 'Remove queued message 2' }).click();
  // The first one goes to the Engine meanwhile: "two" comes back before "three", not after it.
  changeQueue('p1', 'c1', queue => queueActs.remove(queue, queue.entries[0].id));
  await screen.getByRole('button', { name: 'Undo' }).click();
@@ -70,7 +70,7 @@ test('Undo puts a message back among those still waiting, and a paused queue sta
  changeQueue('p1', 'c1', queue => queueActs.remove(queue, queue.entries[1].id));
  changeQueue('p1', 'c1', queueActs.pause);
  await expect.poll(() => text(screen.container.querySelector('.queue__head .tag'))).toBe('Paused');
- await screen.getByRole('button', { name: 'Delete queued message 1' }).click();
+ await screen.getByRole('button', { name: 'Remove queued message 1' }).click();
  expect(readQueue('p1', 'c1')).toEqual({ entries: [], paused: false });
  await screen.getByRole('button', { name: 'Undo' }).click();
  expect(readQueue('p1', 'c1').paused).toBe(true);
@@ -113,7 +113,7 @@ test('a message the Engine may have already is kept "Maybe sent" for its person 
  await expect.poll(() => text(screen.container.querySelector('.queue__next'))).toBe('two');
  await screen.getByRole('button', { name: /2 queued/ }).click();
  const mark = screen.getByText('Maybe sent');
- await expect.poll(() => mark.query()?.getAttribute('title')).toBe('Ads may have this already. Send next sends it again; Delete leaves it.');
+ await expect.poll(() => mark.query()?.getAttribute('title')).toBe('Ads may have this already. Send next sends it again; Remove leaves it.');
  changeQueue('p1', 'c1', queue => queueActs.first(queue, first.id));
  expect([readQueue('p1', 'c1').entries[0].doubt, nextUp(readQueue('p1', 'c1'))?.text]).toEqual([undefined, 'one']);
  changeQueue('p1', 'c1', queue => queueActs.edit(queueActs.doubt(queue, first.id), first.id, 'one, edited'));
@@ -134,7 +134,7 @@ test('Send next while a Turn runs puts a message first, marked Next', async () =
  expect(words()).toEqual(['three', 'one', 'two']);
  await expect.poll(() => text(screen.container.querySelector('.qrow'))).toMatch(/Next/);
  // Deleted and brought back, it is Next again.
- await screen.getByRole('button', { name: 'Delete queued message 1' }).click();
+ await screen.getByRole('button', { name: 'Remove queued message 1' }).click();
  await screen.getByRole('button', { name: 'Undo' }).click();
  expect(words()).toEqual(['three', 'one', 'two']);
  await expect.poll(() => text(screen.container.querySelector('.qrow'))).toMatch(/Next/);

@@ -83,7 +83,6 @@ test('A person reaches every Conversation of theirs from the sidebar, newest mes
  await expect(page.locator('.cv-list a[href*="/channels/"]')).toHaveCount(0);
  await expect(page.locator('.cv-list')).not.toContainText('The Manager');
  // The search reads every title, not only the rows shown, as the product's search reads Arabic.
- await page.getByRole('button',{name:'Search conversations'}).click();
  await page.getByRole('searchbox',{name:'Search conversations'}).fill('مهمه اعلانات');
  await expect(rows).toHaveCount(1);
  await expect(rows.first()).toContainText('مُــهمّة إعلانات ديسمبر');

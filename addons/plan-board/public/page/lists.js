@@ -3,17 +3,19 @@ import { drawListActs } from './acts.js';
 import { locationBadge } from './map.js';
 import { current, currentList, holdUntilDrawn, idle, openedHere, write } from './board.js';
 import { drawAddList, drawComposer, drawMenu, openComposer, placeMenu, setList } from './list-menu.js';
-import { cardOf, initials, openCard, personOf, redraw, saveCard, votesHiddenFrom } from './card.js';
+import { cardOf, initials, openCard, openPopover, personOf, redraw, saveCard, votesHiddenFrom } from './card.js';
 import { agentClass, withPhoto } from './faces.js';
 import { labelText } from './activity-words.js';
 import { roleOf } from '../card-role.mjs';
 import { drawBar, isSelected, selectFront } from './bulk.js';
+import { drawPager } from './list-pager.js';
 import { openQuick } from './quick-editor.js';
 import { startDrag } from './drag.js';
 import { drawHead } from './board-menu.js';
 import { fieldBadges } from './custom-fields.js';
 import { held } from './state.js';
 import { chip, datesBadge } from './front-parts.js';
+import { icon } from './plan-icons.js';
 import { collapsedByFilter, matchesOf, shown } from './filter.js';
 import { filterOn } from '../card-filter.mjs';
 import { drawView, keepViewFocus } from './views.js';
@@ -47,6 +49,7 @@ export function draw(focus, { keepCard = false } = {}) {
   placeMenu();
   drawHead();
   drawBar();
+  drawPager();
   if (!keepCard) redraw();
   if (focus) canvas.querySelector(focus)?.focus();
   onFront?.();
@@ -146,7 +149,8 @@ function drawList(list) {
   const making = drawListActs(list);
   if (making) item.append(making);
   if (held.composer?.list === list.id && held.composer.after === 'end') item.append(drawComposer(list));
-  else if (canChange) item.append(el('button', { type: 'button', class: 'add-card', text: `+ ${t('addCard')}`, onclick: () => openComposer(list.id, 'end') }));
+  else if (canChange) item.append(el('div', { class: 'list-foot' }, el('button', { type: 'button', class: 'add-card', text: `+ ${t('addCard')}`, onclick: () => openComposer(list.id, 'end') }),
+    templateButton(list)), held.templateMenu === list.id ? templateMenu(list) : '');
   if (canChange) head.addEventListener('pointerdown', event => startDrag(event, item, 'list'));
   if (canChange) for (const card of cards.querySelectorAll('.card')) card.addEventListener('pointerdown', event => startDrag(event, card, 'card'));
   return item;
@@ -279,6 +283,16 @@ export function toggleComplete(card) {
 /** Whether a card front shows its labels' names, as the person last chose with `;` on this browser (#1378). */
 const namesKey = 'plan-board:label-names';
 Object.assign(held, { labelNames: (() => { try { return localStorage.getItem(namesKey) === 'true'; } catch { return false; } })() });
+// The cards with unread notifications, as the bell tells them (#3702), every board's: the board is drawn again with the
+// counts only when one of its own cards' changed, so a reading about other boards' cards does not draw it again under a
+// person's pointer.
+Object.assign(held, { unreadCards: {} });
+const unreadHere = byCard => JSON.stringify(Object.entries(byCard).filter(([id]) => cardOf(id)).sort());
+document.addEventListener('planboard:unread', event => {
+  const before = unreadHere(held.unreadCards);
+  held.unreadCards = event.detail ?? {};
+  if (held.board && unreadHere(held.unreadCards) !== before) draw(undefined, { keepCard: true });
+});
 /** Label names shown on every card front, or bars alone, as `;` turns them (#1378). */
 export function toggleLabelNames() {
   held.labelNames = !held.labelNames;
@@ -393,6 +407,10 @@ export const votesSaid = count => t({ one: 'votesOne', two: 'votesTwo', few: 'vo
  */
 function badgesOf(card, mirror = null) {
   const badges = [];
+  // How many of the person's notifications about the card are unread (#3702), from the bell (bell.js tellUnread).
+  const unread = held.unreadCards?.[card.id] ?? 0;
+  if (unread) badges.push(el('span', { class: 'badge badge-unread', role: 'img', 'aria-label': t('unreadBadge', unread), title: t('unreadBadge', unread) },
+    icon('bell', 12), el('span', { 'aria-hidden': 'true', text: String(unread) })));
   if (card.watching) badges.push(el('span', { class: 'mark watching-mark', role: 'img', title: t('watchingCard'), 'aria-label': t('watchingCard'), text: '◉' }));
   // A complete card's dates say so only when the board shows complete status (#1381).
   const completeShown = held.board.settings?.showComplete !== false;
@@ -422,6 +440,20 @@ function badgesOf(card, mirror = null) {
     shown.map(id => { const person = personOf(id); return el('li', {}, withPhoto(el('span', { class: `face small${agentClass(person)}`, role: 'img', title: person.name, 'aria-label': person.name, 'data-initials': initials(person.name) }), person)); }),
     more > 0 && el('li', {}, el('span', { class: 'face small more', role: 'img', 'aria-label': t('moreMembers', more), title: t('moreMembers', more), 'data-initials': `+${more}` }))) : null;
   return badges.length || faces ? el('div', { class: 'badges' }, badges, faces) : null;
+}
+// ---------- a card from a template, at a list's foot (#3702, TRELLO-GAPS a/composer) ----------
+/** The button beside Add a card that lists the board's card templates. */
+const templateButton = list => el('button', { type: 'button', class: 'add-template', 'aria-label': t('createFromTemplateIn', list.name), title: t('createFromTemplate'),
+  'aria-haspopup': 'menu', 'aria-expanded': String(held.templateMenu === list.id),
+  onclick: () => { held.templateMenu = held.templateMenu === list.id ? null : list.id; draw(held.templateMenu ? '.template-menu button' : `[data-list="${list.id}"] .add-template`); } }, icon('template'));
+/** The board's card templates: one picked opens it with Create card from template, this list chosen (card-popovers.js). */
+function templateMenu(list) {
+  const templates = held.board.lists.flatMap(one => one.cards).filter(card => card.template && !card.id.startsWith('pending-'));
+  return el('div', { class: 'template-menu', role: 'menu', 'aria-label': t('cardTemplates') },
+    el('p', { class: 'template-menu-title', text: t('cardTemplates') }),
+    templates.length ? templates.map(card => el('button', { type: 'button', role: 'menuitem', class: 'template-pick', dir: 'auto', text: card.name,
+      onclick: () => { held.templateMenu = null; held.placeIn = list.id; draw(); openCard(card.id); openPopover('fromTemplate'); } }))
+      : el('p', { class: 'note', text: t('noCardTemplates') }));
 }
 /** A card that takes a list past its card limit says so, besides the list's own mark (#1380). */
 export const warnPast = list => { if (limitOf(list) != null && list.cards.length > limitOf(list)) say(t('passedLimit', list.name)); };

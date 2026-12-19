@@ -125,5 +125,8 @@
   "conversationRetryNotCancelledEngine": "The retry was not cancelled: the agent engine could not be reached. Try again.",
   "conversationRetryNotCancelledRole": "The retry was not cancelled: your role can no longer write in this conversation.",
   "conversationRetryNotCancelledGone": "The retry was not cancelled: this conversation or its agent is gone.",
-  "conversationRetryNotCancelledFailed": "The retry was not cancelled: the request did not go through. Try again."
+  "conversationRetryNotCancelledFailed": "The retry was not cancelled: the request did not go through. Try again.",
+  "conversationBackToAll": "Back to All conversations",
+  "conversationPrivateWith": "Private · with {0}",
+  "newChatBack": "Back to Chats"
 }

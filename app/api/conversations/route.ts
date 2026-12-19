@@ -20,6 +20,7 @@ import { branchConversation, conversationBranches } from '@/lib/conversation-bra
 import { rerunConversation } from '@/lib/conversation-rerun';
 import { isRoleId, readyRoleAsk } from '@/lib/ready-roles';
 import { isUuid } from '@/lib/uuid.mjs';
+import { linkable } from '@/lib/conversation-links.mjs';
 import { messageJsonChars, messageTooLong } from '@/lib/message-length.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -81,7 +82,7 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  const links=body.links===undefined?[]:Array.isArray(body.links)&&body.links.length<=maxLinks?body.links.map(attachedLink):null;
  if(!links||links.some(link=>link===null)) return refuse('conversationFailed',400);
  // The person's own Conversations the message links (#1505), by their ids: lib/conversation-links.mjs checks each is theirs.
- const chats=body.chats===undefined?[]:Array.isArray(body.chats)&&body.chats.length<=maxLinkedChats&&body.chats.every(isUuid)?body.chats as string[]:null;
+ const chats=body.chats===undefined?[]:Array.isArray(body.chats)&&body.chats.length<=maxLinkedChats&&body.chats.every(linkable)?body.chats as string[]:null;
  if(!chats) return refuse('conversationFailed',400);
  const company=body.company as string;
  // A file the Agent cannot read, more of them than a message carries, or a message whose words and files pass the

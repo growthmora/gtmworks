@@ -1,0 +1,67 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+import { page } from 'vitest/browser';
+import { Frame, PageFrame } from '@/app/frame';
+import { ShellTop } from '@/app/shell-top';
+import '@/app/tokens.css';
+import '@/app/shell.css';
+
+vi.mock('next/navigation', () => ({ usePathname: () => '/c/acme/home', useRouter: () => ({ back: () => {}, forward: () => {}, push: () => {} }) }));
+
+// The top bar's bell (#3706): the person's own Plan board notifications, through the Add-on's routes behind the gate,
+// grouped by card, with "Mark card read" on a card's group and Mark all as read. The Add-on answers only the person's
+// own, so the bell has nothing of anyone else's to count or clear; a Company without the Plan board has no bell.
+const board = { id: 'b1', name: 'Content Calendar' };
+const cash = { id: 'c1', name: 'Cash flow vs. profit in 60 seconds' }, email = { id: 'c2', name: 'December course launch email' };
+const mona = { name: 'Mona' };
+const at = new Date().toISOString();
+let notes = [
+ { id: 3, kind: 'addedToCard', at, read: false, board, card: email, actor: mona, about: {} },
+ { id: 2, kind: 'commented', at, read: false, board, card: cash, actor: mona, about: {} },
+ { id: 1, kind: 'mentioned', at, read: false, board, card: cash, actor: mona, about: {} },
+];
+const asked: { method: string, path: string, body?: unknown }[] = [];
+const unread = () => notes.filter(note => !note.read).length;
+afterEach(() => { vi.unstubAllGlobals(); asked.length = 0; });
+function addon() {
+ vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
+  const path = new URL(url, location.origin).pathname.replace('/c/acme/plan/addon/api/', ''), method = init.method ?? 'GET';
+  const body = init.body ? JSON.parse(String(init.body)) : undefined;
+  asked.push({ method, path, body });
+  if (method === 'POST' && path === 'notifications/read') notes = notes.map(note => !body.card || note.card?.id === body.card ? { ...note, read: true } : note);
+  const only = new URL(url, location.origin).searchParams.get('unread') === '1';
+  return new Response(JSON.stringify({ unread: unread(), notifications: notes.filter(note => !only || !note.read) }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+ }));
+}
+const show = () => render(<Frame sidebar={<nav aria-label="Navigation"/>} top={<ShellTop slug="acme" viewer={false} bell="plan"/>}><PageFrame title="Home"><main/></PageFrame></Frame>);
+
+test('the bell counts the person\'s unread notifications and groups them by card, each card with Mark card read', async () => {
+ await page.viewport(1440, 900); addon();
+ const screen = await show();
+ const bell = screen.getByRole('button', { name: 'Notifications, 3 unread' });
+ // The first count waits a moment after the page draws, out of the way of the page's own reads.
+ await expect.element(bell, { timeout: 5000 }).toBeVisible();
+ await bell.click();
+ const panel = screen.getByRole('dialog', { name: 'Notifications' });
+ await expect.element(panel.getByText('Mona mentioned you on Cash flow vs. profit in 60 seconds')).toBeVisible();
+ await expect.element(panel.getByText('Mona added you to December course launch email')).toBeVisible();
+ await panel.getByRole('button', { name: 'Mark card read: Cash flow vs. profit in 60 seconds' }).click();
+ expect(asked.find(one => one.method === 'POST')).toEqual({ method: 'POST', path: 'notifications/read', body: { card: 'c1' } });
+ await expect.element(screen.getByRole('button', { name: 'Notifications, 1 unread' })).toBeVisible();
+ await expect.element(panel.getByRole('button', { name: 'Mark card read: Cash flow vs. profit in 60 seconds' })).not.toBeInTheDocument();
+ await expect.element(panel.getByRole('button', { name: 'Mark card read: December course launch email' })).toBeVisible();
+ await panel.getByRole('button', { name: 'Mark all as read' }).click();
+ await expect.element(screen.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible();
+});
+
+test('a Company whose Plan board does not answer has no bell', async () => {
+ await page.viewport(1440, 900);
+ const fetched = vi.fn(async () => new Response('{}', { status: 404 }));
+ vi.stubGlobal('fetch', fetched);
+ const screen = await show();
+ await expect.element(screen.getByRole('button', { name: 'Hide the side panel' })).toBeVisible();
+ // The count was asked, and its refusal drew nothing.
+ await expect.poll(() => fetched.mock.calls.length, { timeout: 5000 }).toBeGreaterThan(0);
+ await new Promise(done => setTimeout(done, 200));
+ expect(document.querySelector('.bell-btn')).toBeNull();
+});

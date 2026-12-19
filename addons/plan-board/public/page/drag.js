@@ -39,9 +39,9 @@ function carry(event, source, kind, touch) {
     document.body.classList.add('dragging');
     held.dragging = true;
     ghost.style.transform = `translate(${at.x - offsetX}px, ${at.y - offsetY}px) rotate(2deg)`;
-    // A finger cannot scroll while it carries, so near the board's side or a list's end they scroll for it; a mouse or a
-    // pen drags as before.
-    if (touch) stopScrolling = scrollNearEdges(() => [{ element: canvas, axis: 'x' }, ...(kind === 'card' ? [{ element: source.closest('[data-cards]'), axis: 'y' }] : [])],
+    // Near the board's side or a list's end they scroll toward it while anything is carried (#3702: by a mouse or a pen
+    // too, as Trello does), so a card reaches a list off the screen.
+    stopScrolling = scrollNearEdges(() => [{ element: canvas, axis: 'x' }, ...(kind === 'card' ? [{ element: source.closest('[data-cards]'), axis: 'y' }] : [])],
       () => at, () => { if (kind === 'card') placeCard(at.x, at.y); else placeList(at.x); });
   };
   const move = moved => {

@@ -10,35 +10,35 @@ colors:
   pb-search-bg: '#242528'
   pb-search-border: '#7E8188'
   pb-search-fg: '#CECFD2'
-  pb-create-bg: '#669DF1'
-  pb-create-hover: '#8FB8F6'
-  pb-create-fg: '#1F1F21'
+  pb-create-bg: '#F5F5F5'
+  pb-create-hover: '#FFFFFF'
+  pb-create-fg: '#121212'
   pb-logo-fg: '#A9ABAF'
   pb-notif-bg: '#F87168'
   pb-notif-fg: '#1F1F21'
-  pb-boardbar-bg: '#0000003D'
-  pb-boardbar-fg: '#FFFFFF'
-  pb-boardbar-hover: '#FFFFFF33'
-  pb-boardbar-active-bg: '#DCDFE4'
-  pb-boardbar-active-fg: '#172B4D'
-  pb-share-bg: '#DCDFE4'
-  pb-share-hover: '#C7CCD3'
-  pb-share-fg: '#172B4D'
+  pb-boardbar-bg: '#161616'
+  pb-boardbar-fg: '#F5F5F5'
+  pb-boardbar-hover: '#F5F5F50F'
+  pb-boardbar-active-bg: '#F5F5F51A'
+  pb-boardbar-active-fg: '#F5F5F5'
+  pb-share-bg: '#00000000'
+  pb-share-hover: '#F5F5F50F'
+  pb-share-fg: '#F5F5F5CC'
   pb-star-on: '#E2B203'
-  pb-list-bg: '#101204'
-  pb-list-fg: '#CECFD2'
-  pb-list-fg-subtle: '#A9ABAF'
+  pb-list-bg: '#1B1B1B'
+  pb-list-fg: '#F5F5F5'
+  pb-list-fg-subtle: '#F5F5F59E'
   # A panel laid over the board and its sunken side (#2361), Trello's overlay and sunken surfaces.
   pb-surface-overlay: '#2B2C2F'
   pb-surface-sunken: '#18191A'
   pb-text-danger: '#FD9891'
   pb-text-subtlest: '#96999E'
-  pb-addlist-bg: '#FFFFFF3D'
-  pb-addlist-hover: '#FFFFFF29'
-  pb-addlist-fg: '#FFFFFF'
-  pb-card-bg: '#242528'
-  pb-card-fg: '#CECFD2'
-  pb-card-hover-ring: '#8FB8F6'
+  pb-addlist-bg: '#F5F5F514'
+  pb-addlist-hover: '#F5F5F521'
+  pb-addlist-fg: '#F5F5F5CC'
+  pb-card-bg: '#242424'
+  pb-card-fg: '#F5F5F5'
+  pb-card-hover-ring: '#F5F5F538'
   pb-placeholder-bg: '#E3E4F21F'
   pb-hover: '#CECED912'
   pb-pressed: '#E3E4F21F'
@@ -97,6 +97,12 @@ typography:
     fontSize: 14px
     fontWeight: 600
     lineHeight: 20px
+  # A card front's title in the layout's look (#3702, design-reference-layout's .card-title): 13 px on a computer.
+  pb-front-title:
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 18px
   pb-logo:
     fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 17px
@@ -116,8 +122,8 @@ rounded:
   pb-r-full: 9999px
 spacing:
   pb-topbar-h: 48px
-  pb-boardbar-h: 56px
-  pb-list-w: 272px
+  pb-boardbar-h: 44px
+  pb-list-w: 264px
   pb-card-w: 246px
   pb-panel-h: 56px
   pb-pop-w: 304px
@@ -142,6 +148,8 @@ spacing:
   pb-pop-tile-h: 32px
 shadows:
   pb-shadow-raised: '#00000000 0px 0px 0px 1px, #01040480 0px 1px 1px, #01040480 0px 0px 1px'
+  # A card front's lift in the layout's look (#3702, design-reference-layout's --sh-card).
+  pb-shadow-front: '#00000059 0px 1px 0px 0px'
   pb-shadow-overlay: '#BDBDBD1F 0px 0px 0px 1px, #0104045C 0px 8px 12px, #01040480 0px 0px 1px 1px'
 components:
   # The Plan board's Trello look (#2351): the board's own components, measured from design-reference-plan-board.
@@ -151,31 +159,32 @@ components:
     padding: 8px
     height: '{spacing.pb-topbar-h}'
     typography: '{typography.pb-body}'
+  # The board in the layout's look (#3702, design-reference-layout): its header one 44 px row, its lists on the shell's
+  # list surface at 8 px radius with a hairline and no lift, its card fronts 13 px, and Add a card a 28 px row.
   plan-board-header:
     backgroundColor: '{colors.pb-boardbar-bg}'
     textColor: '{colors.pb-boardbar-fg}'
-    padding: 12px
+    padding: 0px 8px 0px 12px
     height: '{spacing.pb-boardbar-h}'
     typography: '{typography.pb-body}'
   plan-board-list:
     backgroundColor: '{colors.pb-list-bg}'
     textColor: '{colors.pb-list-fg-subtle}'
-    rounded: '{rounded.pb-r-12}'
+    rounded: '{rounded.pb-r-8}'
     padding: 0px 0px 4px
-    shadow: '{shadows.pb-shadow-raised}'
   plan-board-card:
     backgroundColor: '{colors.pb-card-bg}'
     textColor: '{colors.pb-card-fg}'
     rounded: '{rounded.pb-r-8}'
-    padding: 8px 12px 4px
-    shadow: '{shadows.pb-shadow-raised}'
-    typography: '{typography.pb-body}'
+    padding: 8px 8px 4px 10px
+    shadow: '{shadows.pb-shadow-front}'
+    typography: '{typography.pb-front-title}'
   plan-board-add-card:
     backgroundColor: transparent
     textColor: '{colors.pb-list-fg-subtle}'
-    rounded: '{rounded.pb-r-8}'
-    padding: 6px 12px 6px 8px
-    height: 32px
+    rounded: '{rounded.pb-r-6}'
+    padding: 0px 8px
+    height: 28px
     typography: '{typography.pb-button}'
   plan-board-create-popover:
     backgroundColor: '{colors.pb-card-bg}'
@@ -219,7 +228,7 @@ components:
 
 # Design System, the Plan board's part
 
-The Plan board's own part of the design system (ADR 0054). `DESIGN.md` at the repo root keeps the shared system: the colours, type, spacing, radii, shadows and motion every screen draws with, and the rules that hold everywhere. The Plan board's part is itself a file per area, so tickets on different Plan board screens never edit one file (a file of the Add-on is held to 600 lines, `tests/plan-board-shape.test.mjs`). This file keeps the board, its lists and cards, the top bars, the popovers and the menus, and the rules below; `design/card.md` keeps the open card and the quick card editor, `design/home.md` the boards home, workspace pages, settings, shortcuts, Automation and Power-Ups, and `design/views.md` the views and the labels. Each is the `pb-` tokens and `plan-board-` components of its area in its front matter. A ticket on a Plan board screen edits that screen's file (and the stylesheet and the generator named below), never `DESIGN.md`, so it never conflicts with a ticket on another screen. A value the Plan board shares with the rest of gtmworks stays in `DESIGN.md` and is read by its `gw-` name (`scripts/plan-board-tokens.mjs` lists each). Its frame is gtmworks's (#3701): the top bar takes the shell's `gw-bg-chrome`, the page and a board with no background of its own the shell's `gw-bg-pane`, and the board moves on the shell's motion (`--pb-dur-fast`, `--pb-dur`, `--pb-ease-out`), so the Plan tab of the Work page sits in the one frame every page has.
+The Plan board's own part of the design system (ADR 0054). `DESIGN.md` at the repo root keeps the shared system: the colours, type, spacing, radii, shadows and motion every screen draws with, and the rules that hold everywhere. The Plan board's part is itself a file per area, so tickets on different Plan board screens never edit one file (a file of the Add-on is held to 600 lines, `tests/plan-board-shape.test.mjs`). This file keeps the board, its lists and cards, the top bars, the popovers and the menus, and the rules below; `design/card.md` keeps the open card and the quick card editor, `design/home.md` the boards home, workspace pages, settings, shortcuts, Automation and Power-Ups, and `design/views.md` the views and the labels. Each is the `pb-` tokens and `plan-board-` components of its area in its front matter. A ticket on a Plan board screen edits that screen's file (and the stylesheet and the generator named below), never `DESIGN.md`, so it never conflicts with a ticket on another screen. A value the Plan board shares with the rest of gtmworks stays in `DESIGN.md` and is read by its `gw-` name (`scripts/plan-board-tokens.mjs` lists each). Its frame is gtmworks's (#3701): the top bar takes the shell's `gw-bg-chrome`, the page and a board with no background of its own the shell's `gw-bg-pane`, and the board moves on the shell's motion (`--pb-dur-fast`, `--pb-dur`, `--pb-ease-out`), so the Plan tab of the Work page sits in the one frame every page has. Its board is the layout's too (#3702, `design-reference-layout/`): the board header is one 44 px row on the shell's pane (in the Work page it carries the Plan and Kanban tabs and the shell hides its own head row), lists are 264 px on `gw-bg-list` at 8 px radius with a hairline, card fronts on `gw-bg-card`, the board's ground is `gw-bg-sunken`, and Create is the shell's light solid button; `public/work-look.css` draws them.
 
 **Where the values live.** The front matters of this file and of the three in `design/` are the one source of the Plan board's values, as `DESIGN.md`'s is of the shared ones (#808). `node scripts/plan-board-tokens.mjs write` writes `addons/plan-board/public/tokens.css` (every `pb-` token as `--pb-<name>` on `:root`, with the shared values it reads) and `addons/plan-board/label-colours.mjs` from them and `DESIGN.md`'s; `check` fails when either differs. `lib/design-tokens.mjs` holds the shared part only, so a change to a Plan board token rewrites neither it nor the shared `DESIGN.md`. A name here that starts with `pb-` is a token; a component here starts with `plan-board-` and is read from the drawn page by `tests/design-components.spec.ts` like the shared ones. The Plan board is dark only and left to right, as gtmworks is (ADR 0070): each token holds its one dark value, and there is no `-dark` twin and no theme switch.
 

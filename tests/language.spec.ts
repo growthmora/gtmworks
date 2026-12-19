@@ -80,7 +80,8 @@ test('English and left to right, every section titled, and a Task title in Arabi
   await expect(page.locator('.topbar')).toHaveText(t('home'));
   for(const section of Object.keys(sections).filter(section=>section!=='work/new')) {
    await page.goto(`/c/rs-learning/${section}`);
-   await expect(page.locator('.topbar h1')).toHaveText(t(sections[section]));
+   // Inbox's title says what is there (#3706): Waiting on you while something waits, else Inbox.
+   await expect(page.locator('.topbar h1')).toHaveText(section==='approvals'?new RegExp(`^(${t('inbox')}|${t('waitingOnYou')})$`):t(sections[section]));
    await expect(page.locator('html')).toHaveAttribute('lang','en');
    await expect(page.locator('.shell-rail [data-place="chats"] .rail-name')).toHaveText(t('chats'));
   }

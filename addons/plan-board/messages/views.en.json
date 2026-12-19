@@ -38,5 +38,8 @@
   "pickMonth": "Choose a month",
   "viewAdd": "Add",
   "emptyCell": "Empty",
-  "mapFull": "Toggle fullscreen view"
+  "mapFull": "Toggle fullscreen view",
+  "workspaceViews": "Workspace views",
+  "workspaceTable": "Table of every board",
+  "workspaceCalendar": "Calendar of every board"
 }

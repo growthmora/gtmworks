@@ -5,6 +5,7 @@ import { personOf } from './card.js';
 import { labelText } from './activity-words.js';
 import { focusNext, viewClose, viewIcon } from './views.js';
 import { held } from './state.js';
+import { filteredBoard } from './filter.js';
 import { busyOf, hold, region } from './settled.js';
 import { readOrder } from './read-order.js';
 import { countsOf, mostTiles, tileCharts, tileData } from '../tiles.mjs';
@@ -66,7 +67,7 @@ function changeTiles(method, path, body) {
 }
 /** Each part of a tile's counts with its name and colour, in its order; a pie's parts past eight fold into Other. */
 function partsOf(tile) {
-  const counts = countsOf(held.board, tile.data, Date.now());
+  const counts = countsOf(filteredBoard(), tile.data, Date.now());
   const parts = counts.map(({ key, count }, index) => {
     if (tile.data === 'due') return { key, count, name: t(dueWords[key]), colour: stateColours[key] };
     if (key === null) return { key, count, name: t('tileUnassigned'), colour: stateColours.none };

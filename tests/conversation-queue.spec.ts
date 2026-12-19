@@ -119,10 +119,10 @@ test('a queued message edited in the box runs with its new words; a deleted one 
  await expect(page.getByText('Editing queued message')).toHaveCount(0);
  await box(page).fill('');
  // Delete asks nothing; Undo puts the row back where it was.
- await panel(page).getByRole('button',{name:'Delete queued message 3'}).click();
- await expect(panel(page).getByText('Queued message deleted')).toBeVisible();
+ await panel(page).getByRole('button',{name:'Remove queued message 3'}).click();
+ await expect(panel(page).getByText('Queued message removed')).toBeVisible();
  await panel(page).getByRole('button',{name:'Undo'}).click();
- await panel(page).getByRole('button',{name:'Delete queued message 2'}).click();
+ await panel(page).getByRole('button',{name:'Remove queued message 2'}).click();
  await expect(queued(page)).toHaveText(['REPLY edited words','REPLY deleted then kept']);
  release(stored);
  await expect(replies(page)).toHaveText([/first answer/,/edited words/,/deleted then kept/],{timeout:40000});
@@ -423,7 +423,7 @@ test('a right-click on a queued message opens its ⋯ menu at the pointer with t
  const menu=panel(page).getByRole('menu',{name:'Queued message 2'});
  await expect(menu).toBeVisible();
  const expected=await itemsOf(menu);
- expect(expected.map(one=>one.text)).toEqual(['Steer with this Sends it into this Turn now','Send next Goes right after this Turn','Edit','Delete']);
+ expect(expected.map(one=>one.text)).toEqual(['Steer with this Sends it into this Turn now','Send next Goes right after this Turn','Edit','Remove']);
  expect(expected.map(one=>one.off)).toEqual([false,false,false,false]);
  await page.keyboard.press('Escape');
  await expect(menu).toHaveCount(0);
@@ -470,8 +470,8 @@ test('a right-click on a queued message opens its ⋯ menu at the pointer with t
  await expect(row(page,1)).toContainText('Next');
  // Delete from a right-click asks nothing, and Undo puts the row back where it was.
  await row(page,2).click({button:'right',position:{x:90,y:10}});
- await page.getByRole('menuitem',{name:'Delete'}).click();
- await expect(panel(page).getByText('Queued message deleted')).toBeVisible();
+ await page.getByRole('menuitem',{name:'Remove'}).click();
+ await expect(panel(page).getByText('Queued message removed')).toBeVisible();
  await expect(queued(page)).toHaveText(['REPLY third queued','REPLY second queued']);
  await panel(page).getByRole('button',{name:'Undo'}).click();
  await expect(queued(page)).toHaveText(['REPLY third queued','REPLY first queued','REPLY second queued']);
@@ -579,7 +579,7 @@ test.describe('on a phone',()=>{
   await page.clock.runFor(200);
   const menu=page.getByRole('menu',{name:'Queued message 2'}); await expect(menu).toBeVisible();
   await hand.up();
-  expect((await itemsOf(menu)).map(one=>one.text)).toEqual(['Steer with this Sends it into this Turn now','Send next Goes right after this Turn','Edit','Delete']);
+  expect((await itemsOf(menu)).map(one=>one.text)).toEqual(['Steer with this Sends it into this Turn now','Send next Goes right after this Turn','Edit','Remove']);
   // The row's preview did not open with the lift.
   await expect(row(page,2).locator('.qrow__text.is-open')).toHaveCount(0);
   release(stored);

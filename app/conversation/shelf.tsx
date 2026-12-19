@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { counted, locale } from '@/lib/i18n.mjs';
@@ -35,6 +35,10 @@ const againAfter=5000; const runningAfter=3000;
 // A shelf shown while no Turn runs is read again at this pace (#3028 review): a goal paused or cleared from another tab
 // reaches the Engine, and no Turn's live read tells this tab, so it would show the old goal until the next Turn.
 const idleAfter=15000;
+
+// A phone's width, as the frame reads it (app/frame.tsx).
+const narrowQuery='(max-width: 767px)';
+const onNarrow=(notify:()=>void)=>{ const media=window.matchMedia(narrowQuery); media.addEventListener('change',notify); return ()=>media.removeEventListener('change',notify); };
 
 // The Turn's live read (app/conversation/engine-run.ts) says when the shelf changed (`{shelf}`, #3028), and once as it opens,
 // for a change heard before it opened: the shelf of that Conversation is read again then.
@@ -129,9 +133,22 @@ export function ShelfPanel({company,conversation,agent,agentId,person,busy,write
  if(todosActive&&!sawActive) setSawActive(true);
  const showTodos=!!todos&&(todosActive||sawActive);
  const goal=shelf?.goal??null;
+ // On a phone the shelf starts folded into one row that says what is in it (#3706, CRITIQUE Fix 6), so the transcript keeps
+ // the screen; a tap opens it for this page. A computer shows it open.
+ const narrow=useSyncExternalStore(onNarrow,()=>window.matchMedia(narrowQuery).matches,()=>false);
+ const [unfolded,setUnfolded]=useState(false);
+ // Unfolded by a tap, the focus moves to the shelf that took the fold's place, so it is not left on a button now gone.
+ const section=useRef<HTMLElement>(null);
+ useEffect(()=>{ if(unfolded) section.current?.focus(); },[unfolded]);
  if(!goal&&!showTodos&&!processes.length) return null;
  if(kept.hidden) return <div className="strip"><button type="button" className="shelf-pill" data-shelf-show onClick={()=>kept.hide(false)} title={c('shelfHiddenWhere')}>
   <ShellIcon name="eye"/>{c('shelfShow',agent)}</button></div>;
+ if(narrow&&!unfolded) {
+  const running=processes.filter(each=>each.state==='running').length;
+  const said=[c('shelfPanel',agent),goal&&c('shelfGoal'),showTodos&&todos&&c(...counted('shelfFoldSteps',todos.length)),running&&c(...counted('shelfFoldRunning',running))].filter(Boolean).join(' · ');
+  return <div className="strip"><button type="button" className="shelf-fold" aria-expanded="false" onClick={()=>setUnfolded(true)}>
+   <AgentFace agent={agentId} name={agent} size={16}/><span className="shelf-fold__t">{said}</span><ShellIcon name="chevronDown"/></button></div>;
+ }
  const resumes=busy?0:processes.filter(each=>each.resumes).length;
  const toggle=(id:string)=>setOpen(open===id?null:id);
  const stop=async(process:Process)=>{
@@ -156,7 +173,7 @@ export function ShelfPanel({company,conversation,agent,agentId,person,busy,write
  if(showTodos&&todos) rows.push(<TodosRow key="todos" todos={todos} open={open==='todos'} toggle={()=>toggle('todos')}/>);
  for(const process of processes) rows.push(<ProcessRow key={process.id} process={process} agent={agent} now={now} open={open===process.id} toggle={()=>toggle(process.id)} writer={writer}
   stopping={stopping[process.id]} stop={()=>void stop(process)} dismiss={()=>kept.dismiss(process.id)}/>);
- return <div className="strip"><section className="shelf" aria-label={c('shelfPanel',agent)} data-shelf>
+ return <div className="strip"><section ref={section} tabIndex={-1} className="shelf" aria-label={c('shelfPanel',agent)} data-shelf>
   <div className="shelf__head"><h2 className="shelf__t"><AgentFace agent={agentId} name={agent} size={16}/>{c('shelfPanel',agent)}</h2>
    <button type="button" className="link-btn" aria-label={c('shelfHideLabel',agent)} title={c('shelfHiddenWhere')} onClick={()=>kept.hide(true)}><ShellIcon name="eyeOff"/>{c('shelfHide')}</button></div>
   <ul className="shelf__rows">{rows}</ul>

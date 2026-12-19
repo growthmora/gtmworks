@@ -1,4 +1,4 @@
-import { api, el, later, say, t } from './shared.js';
+import { api, editRefusal, el, later, say, t } from './shared.js';
 import { refresh, write } from './board.js';
 import { draw, fileAddress } from './lists.js';
 import { cardOf, colourWords, day, initials, myself, personOf, redrawFront, reminderWords, repeatWords, when } from './card.js';
@@ -205,7 +205,7 @@ function drawHistory() {
   }
   // The comments older than the page held, offered a page at a time (#1718).
   // The composer is a "Write a comment…" button until it is pressed (#2355), as Trello draws it.
-  const composer = !composerEditor ? (visiting ? null : el('p', { class: 'note', text: t('commentsClosed') }))
+  const composer = !composerEditor ? (visiting ? null : el('p', { class: 'note', text: editRefusal('comment') }))
     : composing ? composerEditor.element
       : el('button', { type: 'button', class: 'comment-write', 'data-focus': 'compose', text: t('writeComment'),
         onclick: () => { composing = true; drawHistory(); historyBox.querySelector('.comment-input')?.focus(); } });
@@ -550,6 +550,21 @@ function replaceComment(made) {
   drawnChange();
   cardHistory.comments = cardHistory.comments.map(one => one.id === made.id ? made : one);
   drawHistory();
+}
+/**
+ * `@` on a card front or the open card (#3702, design-reference-layout r10 item 11): its comment box opens holding "@", with
+ * the list of who can be mentioned open under it. One who may not comment is told what to do next instead (shared.js editRefusal).
+ */
+export function mentionFromKey() {
+  if (!held.opened) return;
+  if (!composerEditor) { say(editRefusal('comment')); return; }
+  composing = true;
+  drawHistory();
+  const area = composerEditor.area;
+  area.focus();
+  area.value = area.value.trim() ? `${area.value.replace(/\s*$/, '')} @` : '@';
+  area.setSelectionRange(area.value.length, area.value.length);
+  area.dispatchEvent(new Event('input'));
 }
 /** Reply: the comment box opens mentioning the comment's author, when they are still on the board or an Agent offered. */
 function reply(comment) {

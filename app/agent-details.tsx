@@ -36,16 +36,22 @@ export function useDetailsPanel():DetailsPanel {
  return {overlay,expanded:overlay?over:beside,toggle:()=>(overlay?setOver:setBeside)(value=>!value),open,close};
 }
 
-// The chat's floating title (design-reference: .head-pill). With an Agent, or a `details` label, it is the
-// button that shows the details. `corner` sits in the bar's end corner (design-reference: .chat__end), one slot for what a
-// Conversation's head ends with: a Project's folder and idea, the wake word's ear.
+// The chat's head (design-reference-layout, #3706): one row of the page's head height, the way back first (`back`), then
+// the title. With an Agent, or a `details` label, the title is the button that shows the details. `sub` is the muted line
+// after it ("Private · with Lead"); `corner` sits at the row's end, one slot for what a Conversation's head ends with: a
+// Project's folder and idea, the wake word's ear and the chat's own menu.
 // `before`: what stands before the title, the project of a Conversation in one (#1497). `beside`: what stands next to the
 // pill, outside it: the Team chat's pen (#2080).
-export function HeadPill({panel,agent,details,face,title,titleDir,corner,before,beside}:{panel?:DetailsPanel,agent?:string,details?:string,face:ReactNode,title:string,titleDir?:'auto',corner?:ReactNode,before?:ReactNode,beside?:ReactNode}) {
+export function HeadPill({panel,agent,details,face,title,titleDir,corner,before,beside,back,sub}:{panel?:DetailsPanel,agent?:string,details?:string,face:ReactNode,title:string,titleDir?:'auto',corner?:ReactNode,before?:ReactNode,beside?:ReactNode,back?:ReactNode,sub?:ReactNode}) {
  const {t}=useI18n();
  const inside=<>{face}{before}<span className="head-pill__title" dir={titleDir}>{title}</span></>;
  const label=details??(agent?t('chatDetailsOf',agent):undefined);
- return <div className="chat__top"><h1 className="chat__h">{panel&&label?<button type="button" className="head-pill" id="btn-details" aria-controls="details" aria-expanded={panel.expanded} aria-label={`${title} · ${label}`} onClick={panel.toggle}>{inside}</button>:<span className="head-pill">{inside}</span>}</h1>{beside}{corner&&<div className="chat__end">{corner}</div>}</div>;
+ return <div className="chat__top">{back}<h1 className="chat__h">{panel&&label?<button type="button" className="head-pill" id="btn-details" aria-controls="details" aria-expanded={panel.expanded} aria-label={`${title} · ${label}`} onClick={panel.toggle}>{inside}</button>:<span className="head-pill">{inside}</span>}</h1>{sub&&<span className="chat__sub">{sub}</span>}{beside}{corner&&<div className="chat__end">{corner}</div>}</div>;
+}
+
+// The head's way back (design-reference-layout: the chevron before the title): a link to the page this one sits under.
+export function HeadBack({href,label}:{href:string,label:string}) {
+ return <Link className="chat__back circle-btn" href={href} aria-label={label} title={label}><ShellIcon name="forward"/></Link>;
 }
 
 const tabs=[{key:'activity',label:'chatTabActivity'},{key:'tasks',label:'chatTabTasks'},{key:'files',label:'chatTabFiles'},{key:'memory',label:'chatTabMemory'},{key:'log',label:'chatTabLog'}] as const;

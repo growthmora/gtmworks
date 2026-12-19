@@ -49,6 +49,7 @@ import { approvalQueue } from '@/lib/approval-queue';
 import { addonCatalogue, catalogueAddon } from '@/lib/addons.mjs';
 import { planBoardRuns } from '@/lib/plan-board-gate.mjs';
 import { SidebarAddon } from './sidebar-addons';
+import { InboxPanel, PlacePanel } from './inbox';
 import { SidebarSections, SidebarViewProvider } from './sidebar-view';
 
 // The view the Shell draws when its read failed: the default, not known, so the kept one is read before a change is kept.
@@ -126,7 +127,7 @@ export default async function Shell({company,companies,personId,personName,role,
  // The context panel (#3701; design-reference-layout: the Chats panel): its head, the place's name and a new chat, then the
  // sections in the reader's own order (#3426). The rail, the top bar and the phone's tab bar hold what the sidebar's top,
  // entries and foot held (inventory FEATURES §1); on a phone the drawer adds the rail's places and the person.
- const sidebar=<>
+ const chatsPanel=<>
   {slug&&<div className="ctx-head"><h2 className="ctx-title">{t('chats')}</h2><div className="sb-icons"><Link className="circle-btn" href={`/c/${slug}/chat`} aria-label={t('newChat')} title={t('newChat')}><ShellIcon name="compose"/></Link></div></div>}
   {slug&&writer&&<NewChatKey href={`/c/${slug}/chat`}/>}
   <nav className="sb-scroll nav" aria-label={t('chats')}>{slug&&<>
@@ -149,6 +150,8 @@ export default async function Shell({company,companies,personId,personName,role,
    }} working={['conversations','addons']}/>
   </>}</nav>
  </>;
+ // Inbox has its own panel (#3706): Waiting on you, Mentions and Board updates, the person's own.
+ const sidebar=<PlacePanel inbox={company?.id&&slug?<InboxPanel slug={slug} company={company.id} plan={addonsOn.includes('plan-board')&&planBoardRuns()} drawnCount={approvalCount}/>:null}>{chatsPanel}</PlacePanel>;
  const leadAgent=agents.find(agent=>agent.is_default)??agents[0];
  const viewer=!!slug&&!writer;
  const leadFace=leadAgent?<AgentFace agent={leadAgent.id} size={18}/>:null;
@@ -157,7 +160,7 @@ export default async function Shell({company,companies,personId,personName,role,
  const work=addonsOn.includes('plan-board')&&planBoardRuns()?catalogueAddon('plan-board')?.path??'plan':'work/kanban';
  const rail=company&&slug?<ShellRail slug={slug} company={company.id} companies={companies} lead={lead} role={memberRole} count={approvalCount} person={{id:personId,name:personName,role}} installOwner={installOwner} update={update} work={work}/>:null;
  const tabbar=company&&slug?<ShellTabBar slug={slug} company={company.id} lead={lead} role={memberRole} count={approvalCount} work={work}/>:null;
- const top=company&&slug?<ShellTop lead={leadAgent?.name} viewer={viewer} face={leadFace}/>:null;
+ const top=company&&slug?<ShellTop slug={slug} lead={leadAgent?.name} viewer={viewer} face={leadFace} bell={work==='work/kanban'?undefined:work}/>:null;
  const dock=company&&slug&&leadAgent?<LeadDock slug={slug} lead={leadAgent.id} name={leadAgent.name} viewer={viewer} face={<AgentFace agent={leadAgent.id} size={24}/>}/>:null;
  // On a phone the drawer opens with the Company and the rail's places, and ends with the person and Settings (#3418).
  const drawerTop=company&&slug?<div className="drawer-top"><div className="ws"><Switcher companies={companies} slug={company.slug}/></div></div>:null;

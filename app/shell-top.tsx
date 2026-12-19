@@ -5,12 +5,14 @@ import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { SearchBoxButton } from './command-search';
 import { useShellFrame } from './frame';
+import { ShellBell } from './shell-bell';
 
 // The top bar (#3701; design-reference-layout/system/shell.js topbar()): the wordmark, the press that folds the side
 // panel, Back and Forward, the one search box (⌘K, app/command-search), and Lead's dock (⌘J). It is the desktop's: a
 // phone's page head holds search and Lead (app/frame PhoneTop). `viewer`: a Viewer's Lead button opens the dock to read (CRITIQUE Fix 8, ROUND 10). A Company with no
-// Agent yet has the bar without Lead's button: there is nobody to ask.
-export function ShellTop({lead,viewer,face}:{lead?:string,viewer:boolean,face?:ReactNode}) {
+// Agent yet has the bar without Lead's button: there is nobody to ask. `bell`: the Company's Plan board path while it has the
+// Plan board on, whose notifications the bell holds (app/shell-bell, #3706).
+export function ShellTop({slug,lead,viewer,face,bell}:{slug:string,lead?:string,viewer:boolean,face?:ReactNode,bell?:string}) {
  const {t}=useI18n(); const router=useRouter();
  const {panel,foldable,togglePanel,dock,setDock}=useShellFrame();
  return <header className="shell-top">
@@ -21,6 +23,7 @@ export function ShellTop({lead,viewer,face}:{lead?:string,viewer:boolean,face?:R
   <div className="top-mid"><SearchBoxButton/></div>
   <div className="top-end">
    {lead&&<button type="button" className="top-lead" aria-pressed={dock} aria-keyshortcuts="Control+J Meta+J" aria-label={t(viewer?'dockOpenRead':'dockOpen',lead)} onClick={()=>setDock(!dock)}>{face}<span>{viewer?lead:t('askLead',lead)}</span><kbd className="kbd" aria-hidden="true">{t('askLeadKey')}</kbd></button>}
+   {bell&&<ShellBell slug={slug} plan={bell}/>}
   </div>
  </header>;
 }

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { useParams } from 'next/navigation';
 import { AgentFace } from '@/components/agent-face';
 import { useI18n } from '@/lib/i18n-client';
@@ -8,6 +8,8 @@ import { ShellIcon } from '@/components/shell-icon';
 import { Strip, Tile } from '@/app/composer-attachments';
 import { useSidebarChats } from '@/app/sidebar-live';
 import { maxLinkedChats } from '@/lib/attachments.mjs';
+import { isUuid } from '@/lib/uuid.mjs';
+import { toast } from '@/app/toast';
 import { chatDragType, chatLinkStore, useChatLinkStore, type LinkedChat } from '@/app/conversation/linked-chat-row';
 
 export type { LinkedChat };
@@ -36,10 +38,16 @@ export function useChatLinks({on,conversation,box,busy,added}:{on:boolean,conver
  const text=useRef(t);
  useEffect(()=>{ text.current=t; },[t]);
  const {dragged}=useChatLinkStore();
+ // The person's own Conversations, as their list holds them now, read when one is linked.
+ const chatsListed=useSidebarChats(); const listed=useRef(chatsListed);
+ useEffect(()=>{ listed.current=chatsListed; },[chatsListed]);
  useEffect(()=>{
   if(!on||!conversation) return;
   const add=(chat:LinkedChat)=>{
    if(busy||chat.id===conversation) return;
+   // Only the person's own Conversations (their list's rows) and the Team chats they read are linked (#3706, CRITIQUE Fix 1):
+   // anything else dropped is refused here, as the server refuses it (lib/conversation-links.mjs).
+   if(!linkableHere(chat.id,listed.current)) { setSaid(text.current('chatLinkOnlyOwn')); toast(text.current('chatLinkOnlyOwn'),{icon:'x'}); return; }
    const current=held.current;
    if(current.some(each=>each.id===chat.id)) { setSaid(text.current('chatLinkAlready',chat.title)); return; }
    if(current.length>=maxLinkedChats) return;
@@ -79,7 +87,8 @@ export function ChatDropLayer({chat,agent}:{chat:LinkedChat,agent:string}) {
 
 // The face of the Agent a linked Conversation is with, as the list knows it; the Conversation's mark when it does not.
 function LinkedMark({chat,size}:{chat:LinkedChat,size:number}) {
- const agent=useSidebarChats()?.find(each=>each.id===chat.id)?.agent;
+ const listed=useSidebarChats()?.find(each=>each.id===chat.id)?.agent;
+ const agent=chat.id.startsWith('team:')?chat.id.slice(5):listed;
  return agent?<AgentFace agent={agent} size={size}/>:<ShellIcon name="chat"/>;
 }
 // A linked Conversation in the box: a filled tile with its Agent's face, "Conversation · linked", whose preview says what
@@ -91,17 +100,58 @@ export function LinkedChatTile({chat,open,onOpen,onRemove}:{chat:LinkedChat,open
 export function LinkedChatPreview({chat,agent,close,remove}:{chat:LinkedChat,agent:string,close:()=>void,remove:()=>void}) {
  const {t}=useI18n(); const {slug}=useParams<{slug:string}>();
  return <Strip name={chat.title} meta={t('chatLinkMeta')} mark={<LinkedMark chat={chat} size={24}/>} close={close} remove={remove}
-  extra={<Link className="sbtn" href={`/c/${slug}/conversations/${chat.id}`}><ShellIcon name="chat"/>{t('chatLinkOpen')}</Link>}>
+  extra={<Link className="sbtn" href={chat.id.startsWith('team:')?`/c/${slug}/team/${chat.id.slice(5)}`:`/c/${slug}/conversations/${chat.id}`}><ShellIcon name="chat"/>{t('chatLinkOpen')}</Link>}>
   <div className="apv-link"><p className="apv__l"><ShellIcon name="lock"/><span>{t('chatLinkSafe',agent)}</span></p></div>
  </Strip>;
 }
 
 // A linked Conversation under a sent message: a filled chip with its title as the person's list names it, which opens it;
 // one the list does not hold now (archived, or older than the list) is named as a linked Conversation.
-export function LinkedChatChip({chat,slug}:{chat?:string,slug:string}):ReactNode {
+// A linked Team chat (`team:<Agent>`, #3706) is named for its Agent and opens the Team chat.
+export function LinkedChatChip({chat,team,slug}:{chat?:string,team?:string,slug:string}):ReactNode {
  const {t}=useI18n(); const listed=useSidebarChats();
- const title=chat?listed?.find(each=>each.id===chat)?.title:undefined;
- const inner=<><ShellIcon name="chat"/><bdi dir="auto">{title??t('chatLinked')}</bdi></>;
- return chat?<Link className="file-chip file-chip--ref" data-ref="chat" href={`/c/${slug}/conversations/${chat}`}>{inner}</Link>
+ const teamAgent=chat?.startsWith('team:')?chat.slice(5):null;
+ const title=teamAgent&&team?t('teamChatWith',team):chat?listed?.find(each=>each.id===chat)?.title:undefined;
+ const inner=<><ShellIcon name={teamAgent?'team':'chat'}/><bdi dir="auto">{title??t('chatLinked')}</bdi></>;
+ return chat?<Link className="file-chip file-chip--ref" data-ref="chat" href={teamAgent?`/c/${slug}/team/${teamAgent}`:`/c/${slug}/conversations/${chat}`}>{inner}</Link>
   :<span className="file-chip file-chip--ref" data-ref="chat">{inner}</span>;
+}
+
+// A name the box links by (#3706): one of the person's own Conversations their list holds, or a Team chat (`team:<Agent>`),
+// which the server checks they read. Before the list is read, a Conversation's id is let through for the server to check.
+const linkableHere=(id:string,listed:{id:string}[]|null|undefined)=>id.startsWith('team:')?isUuid(id.slice(5)):isUuid(id)&&(!listed||listed.some(each=>each.id===id));
+
+// "Link a conversation…" (#3706; design-reference-layout r10-homes: the + menu's picker, CRITIQUE Fix 1): the person's own
+// Conversations and the Team chats of the Agents they may talk to, never anyone else's private words. A row links it as
+// a dragged row does; Escape or Cancel closes it.
+export function LinkChatPicker({conversation,agents,close}:{conversation:string,agents:{id:string,name:string}[],close:(focus:boolean)=>void}) {
+ const {t}=useI18n(); const listed=useSidebarChats(); const menu=useRef<HTMLDivElement>(null);
+ const closing=useRef(close);
+ useEffect(()=>{ closing.current=close; },[close]);
+ useEffect(()=>{
+  menu.current?.querySelector<HTMLButtonElement>('.menu__item')?.focus();
+  // A press outside closes it, as the + menu does.
+  const outside=(event:MouseEvent)=>{ if(!menu.current?.contains(event.target as Node)) closing.current(false); };
+  document.addEventListener('click',outside);
+  return ()=>document.removeEventListener('click',outside);
+ },[]);
+ const own=(listed??[]).filter(chat=>chat.id!==conversation).slice(0,12);
+ const link=(chat:LinkedChat)=>{ close(true); for(const ask of chatLinkStore.asks) ask(chat); };
+ const keys=(event:ReactKeyboardEvent)=>{
+  const list=[...menu.current?.querySelectorAll<HTMLButtonElement>('.menu__item')??[]]; const at=list.indexOf(document.activeElement as HTMLButtonElement);
+  const move=(index:number)=>{ event.preventDefault(); list[index]?.focus(); };
+  if(event.key==='ArrowDown') move((at+1)%list.length); else if(event.key==='ArrowUp') move((at-1+list.length)%list.length);
+  else if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(true); }
+ };
+ return <div ref={menu} className="menu link-pick" role="menu" aria-label={t('chatLinkPick')} onKeyDown={keys}>
+  <div className="menu__label">{t('chatLinkYours')}</div>
+  {own.length?own.map(chat=><button key={chat.id} type="button" className="menu__item" role="menuitem" onClick={()=>link({id:chat.id,title:chat.title})}>
+   <span aria-hidden="true">{chat.agent?<AgentFace agent={chat.agent} size={20}/>:<ShellIcon name="chat"/>}</span><bdi className="menu__t" dir="auto">{chat.title}</bdi></button>)
+   :<p className="menu__d link-pick__none">{t('chatLinkNoneYours')}</p>}
+  {agents.length>0&&<><div className="menu__sep" role="separator"/><div className="menu__label">{t('chatLinkTeamChats')}</div></>}
+  {agents.map(agent=><button key={agent.id} type="button" className="menu__item" role="menuitem" onClick={()=>link({id:`team:${agent.id}`,title:t('teamChatWith',agent.name)})}>
+   <span aria-hidden="true"><AgentFace agent={agent.id} size={20}/></span><bdi className="menu__t">{t('teamChatWith',agent.name)}</bdi></button>)}
+  <div className="menu__sep" role="separator"/>
+  <button type="button" className="menu__item" role="menuitem" onClick={()=>close(true)}><ShellIcon name="x"/><span className="menu__t">{t('chatLinkCancel')}</span></button>
+ </div>;
 }

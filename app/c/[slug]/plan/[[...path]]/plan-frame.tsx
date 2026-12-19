@@ -1,5 +1,6 @@
 'use client';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { openSearchBox } from '@/app/command-search';
 
 // The Plan board Add-on's page inside gtmworks's frame (#1366). The address follows the Add-on's own pages: each page it
 // loads is written into the address bar as the frame's address (/c/<slug>/plan/<page>), replacing the entry the browser
@@ -15,8 +16,13 @@ import { useCallback, useEffect, useRef } from 'react';
 // The frame's name, which tells the Add-on's page it is inside gtmworks's Work page, with the rail around it (#3701). A
 // frame `alone` (a Guest's, or a public board's read signed out) has no rail around it, and no name.
 const planFrameName='gw-plan';
+/** Whether a page of the Add-on is a board, or a Plan card over one (`/b/…`, `/c/…`). */
+const isBoardPage=(path:string)=>/^\/[bc]\//.test(path);
 export function PlanBoardFrame({title,frame,addon,page,alone=false}:{title:string,frame:string,addon:string,page:string,alone?:boolean}) {
  const inside=useRef<HTMLIFrameElement>(null);
+ // Whether the page inside is a board (or a Plan card over it): its head is then the Work page's one head row, with the
+ // Work page's tabs in it (#3702), so on a computer gtmworks's own head row is not drawn above it (app/shell/frame.css).
+ const [board,setBoard]=useState(()=>isBoardPage(page));
  const unheard=useRef<Record<string,unknown>|null>(null);
  const loaded=useCallback(()=>{
   const at=inside.current?.contentWindow;
@@ -39,7 +45,9 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false}:{title:strin
   const follow=()=>{
    let now:Location;
    try { now=at.location; } catch { return; }
-   const address=`${frame}${now.pathname.slice(addon.length).replace(/^\/$/,'')}${now.search}${now.hash}`;
+   const inner=now.pathname.slice(addon.length);
+   setBoard(!alone&&isBoardPage(inner));
+   const address=`${frame}${inner.replace(/^\/$/,'')}${now.search}${now.hash}`;
    if(address!==`${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state,'',address);
   };
   follow();
@@ -47,7 +55,7 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false}:{title:strin
   at.addEventListener('planboard:address',follow);
   const focused=document.activeElement;
   if(!focused||focused===document.body||focused===inside.current) at.focus();
- },[frame,addon]);
+ },[frame,addon,alone]);
  useEffect(()=>{
   const pass=(event:Event)=>{
    const detail=(event as CustomEvent).detail as Record<string,unknown>;
@@ -61,13 +69,15 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false}:{title:strin
    if(!ready) unheard.current={...unheard.current,...detail};
   };
   window.addEventListener('planboard:settings',pass);
-  return ()=>window.removeEventListener('planboard:settings',pass);
+  // The page inside asks for gtmworks's search box (#3702): ⌘K, or `/` on a board, whose own top bar is not drawn here.
+  window.addEventListener('planboard:search',openSearchBox);
+  return ()=>{ window.removeEventListener('planboard:settings',pass); window.removeEventListener('planboard:search',openSearchBox); };
  },[]);
  // A page that finished loading before this frame was hydrated fired its load unheard: it is read once now.
  useEffect(()=>{
   try { if(inside.current?.contentDocument?.readyState==='complete'&&inside.current.contentWindow?.location.href!=='about:blank') loaded(); } catch { /* not readable */ }
  },[loaded]);
- return <main className="plan-board-frame h-full min-h-0">
+ return <main className="plan-board-frame h-full min-h-0" data-on={!alone&&board?'board':undefined}>
   <iframe ref={inside} name={alone?undefined:planFrameName} title={title} src={`${addon}${page}`} onLoad={loaded} className="block h-full w-full border-0"/>
  </main>;
 }

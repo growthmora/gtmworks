@@ -303,10 +303,14 @@ test(`a person uses the board menu's Stickers, Report abuse and Power-Ups and th
 
   // #2451, #3701: the top bar. Inside gtmworks's Work page the rail covers every place the apps switcher offered, so the
   // switcher is not drawn: Work's Plan tab is the Plan board, shown as the page the person is on, and the boards home
-  // still leads to the Company's views.
+  // still leads to the Company's views. On a board the board's head is the Work page's one head row (#3702), so the tab
+  // is the head's own.
   await expect(inner.locator('#tb-apps')).toBeHidden();
-  await expect(member.page.getByRole('navigation',{name:'Work'}).getByRole('link',{name:'Plan'})).toHaveAttribute('aria-current','page');
+  await expect(inner.getByRole('navigation',{name:'Work'}).getByRole('link',{name:'Plan'})).toHaveAttribute('aria-current','page');
   await expect(member.page.getByRole('navigation',{name:'Navigation'}).getByRole('link',{name:'Work',exact:true})).toHaveAttribute('aria-current','page');
+  // The top bar's menus, on the boards home: a board inside the Work page draws no top bar of its own, gtmworks's head
+  // standing for it (#3702).
+  await member.page.goto(frame);
   // What's new: gtmworks's own entries.
   await inner.locator('#tb-news').click();
   await expect(inner.locator('#news-list li').first()).toBeVisible();
@@ -338,7 +342,8 @@ test(`a person uses the board menu's Stickers, Report abuse and Power-Ups and th
   await front(other).click();
   await expect(inner.locator('.card-window')).toHaveAttribute('data-open-card',other);
   await expect.poll(async ()=>(await query(`select count(*) from plan_board.card_views where person_id='${people.manager}' and card_id='${other}'`))).toBe('1');
-  await member.page.goto(`${frame}/b/${board}`);
+  // The Plan board's own search box is its top bar's, on the boards home; on a board gtmworks's one search box stands for it (#3702).
+  await member.page.goto(frame);
   await inner.locator('#search-q').click();
   await expect(inner.locator('#search-recent-cards li').first()).toContainText('Second');
 
@@ -363,7 +368,8 @@ test(`a person uses the board menu's Stickers, Report abuse and Power-Ups and th
   await expect(seen.locator('#menu-pop')).toBeVisible();
   await expect(seen.locator('#menu-create-ai')).toHaveCount(0);
 
-  // Log out: gtmworks's sign-in, in the whole window.
+  // Log out: gtmworks's sign-in, in the whole window; from the boards home's top bar.
+  await member.page.goto(frame);
   await inner.locator('#tb-account').click();
   await inner.locator('#menu-log-out').click();
   await expect(member.page).toHaveURL(/\/sign-in/);

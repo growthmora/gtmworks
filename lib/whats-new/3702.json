@@ -1,0 +1,5 @@
+{
+ "issue": 3702,
+ "date": "2026-12-19",
+ "en": { "title": "The Plan board in the new look", "body": "A board's head is now the Work page's one row, with its lists and cards on the new surfaces; a filter says how many cards it shows with Clear in every view, @ on a card begins a mention, a list makes a card from a template, a card counts its unread notifications, a phone moves between lists by their names, and someone who cannot change a board is told their next step." }
+}

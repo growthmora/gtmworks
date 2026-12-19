@@ -3,7 +3,7 @@ import { test, expect, freshSeed, laneRunAsync as query, laneRowsAsync, type Pag
 import type { Browser } from '@playwright/test';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { consoleErrors, measure, measureScrolled, plantFaults, type Layout } from './layout-walk';
+import { consoleErrors, measure, measureLayout, measureScrolled, plantFaults, type Layout } from './layout-walk';
 
 // #3701: the layout walk of the layout design (design-reference-layout/NOTES.md, Round 10 §E) over the shell's own
 // screens: every place the rail (on a phone the tab bar) and its More menu open, and the states the shell opens over a
@@ -15,6 +15,7 @@ const company='10000000-0000-0000-0000-000000000001', slug='rs-learning', profil
 const roles=[['Administrator','omar@example.com'],['Manager','manager@example.com'],['Contributor','reviewer@example.com'],['Viewer','viewer@example.com']] as const;
 const sizes=[{width:1440,height:900},{width:390,height:844}];
 const counts=['overlaps','out','ellipsis','small','sideways'] as const;
+const planBoard='70000000-0000-4000-8000-000000003702';
 
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 // The main Agent, whose page (#3707) is walked tab by tab.
@@ -36,6 +37,17 @@ test.beforeAll(async({},testInfo)=>{
   where not exists(select 1 from public.hermes_agents where company_id='${company}' and is_default);
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${profile}',true)
   on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false`);
+ // The Plan board the walk opens in the Work page's Plan tab (#3702): three lists the whole Company sees, a card with a due
+ // date, so the Timeline and the Calendar draw it.
+ await query(`insert into plan_board.boards(id,company_id,name,made_by) values('${planBoard}','${company}','Walked board','20000000-0000-0000-0000-000000000001') on conflict do nothing;
+  insert into plan_board.lists(id,company_id,board_id,name,position,created_by) values
+   ('71000000-0000-4000-8000-000000003702','${company}','${planBoard}','Ideas',2^47,'20000000-0000-0000-0000-000000000001'),
+   ('71000000-0000-4000-8000-000000003703','${company}','${planBoard}','In production',2^47+16384,'20000000-0000-0000-0000-000000000001'),
+   ('71000000-0000-4000-8000-000000003704','${company}','${planBoard}','Scheduled',2^47+32768,'20000000-0000-0000-0000-000000000001') on conflict do nothing;
+  insert into plan_board.cards(id,company_id,board_id,list_id,name,position,created_by,due_at) values
+   ('72000000-0000-4000-8000-000000003702','${company}','${planBoard}','71000000-0000-4000-8000-000000003702','Brief the next reel',2^47,'20000000-0000-0000-0000-000000000001',now()+interval '1 day'),
+   ('72000000-0000-4000-8000-000000003703','${company}','${planBoard}','71000000-0000-4000-8000-000000003703','Design the carousel',2^47,'20000000-0000-0000-0000-000000000001',null) on conflict do nothing;
+  insert into plan_board.members(company_id,board_id,person_id,role,added_by) values('${company}','${planBoard}','20000000-0000-0000-0000-000000000001','admin','20000000-0000-0000-0000-000000000001') on conflict do nothing`);
  lead=(await laneRowsAsync<{id:string}>(`select id from public.hermes_agents where company_id='${company}' and is_default`))[0].id;
  const schema=JSON.parse(readFileSync('tests/engine-schema.json','utf8'));
  fake.settings.configDefaults=schema.defaults; fake.settings.configSchema={fields:schema.schema,category_order:[]};
@@ -80,6 +92,8 @@ test('each count goes red on a planted fault, at both sizes',async({browser})=>{
 // The states the shell opens over the Chats page, each from a fresh page: what opens it, and what shows it opened.
 type State={name:string,open:(page:Page)=>Promise<unknown>};
 const desktop:State[]=[
+ // #3706: the top bar's bell, drawn a moment after the page (its first count waits 1.5s, app/shell-bell.tsx).
+ {name:'the bell',open:async page=>{ const bell=page.locator('.shell-top').getByRole('button',{name:/^Notifications/}); await expect(bell).toBeVisible({timeout:10000}); await bell.click(); await expect(page.getByRole('dialog',{name:'Notifications'})).toBeVisible(); }},
  {name:'the search box',open:async page=>{ await page.keyboard.press('ControlOrMeta+k'); await expect(page.getByRole('dialog')).toBeVisible(); }},
  {name:'the search box, searching',open:async page=>{ await page.keyboard.press('ControlOrMeta+k'); await page.getByRole('dialog').getByRole('combobox').fill('a'); await expect(page.getByRole('option').first()).toBeVisible(); }},
  {name:"Lead's dock",open:async page=>{ await page.keyboard.press('ControlOrMeta+j'); await expect(page.locator('.lead-dock')).toBeVisible(); }},
@@ -100,7 +114,7 @@ const phone:State[]=[
 
 for(const [role,email] of roles) for(const size of sizes){
  test(`the walk, ${role} at ${size.width}`,async({browser})=>{
-  test.setTimeout(240000);
+  test.setTimeout(420000);
   const {page,errors,close}=await opened(browser,email,size);
   const narrow=size.width<768;
   const found:string[]=[];
@@ -126,10 +140,82 @@ for(const [role,email] of roles) for(const size of sizes){
    await expect(page.getByRole('form',{name:'Set up retaindb'})).toBeVisible();
    await walk('the long-term memory setup');
   }
+  // #3706: the Chats screens the rail does not name: All conversations, Inbox's Mentions and Board updates, the new-chat
+  // page; and, for a role that writes, a private Conversation of its own with its "+" menu, "Link a conversation" and
+  // the "/" list open (a Viewer has no private Conversation, GLOSSARY).
+  for(const address of [`/c/${slug}/conversations`,`/c/${slug}/approvals?view=mentions`,`/c/${slug}/approvals?view=updates`,`/c/${slug}/chat`]){
+   await page.goto(address); await expect(page.locator('.frame-head').first()).toBeAttached();
+   await walk(address);
+  }
+  if(role!=='Viewer'){
+   await page.goto(`/c/${slug}/chat`);
+   const box=page.getByRole('textbox',{name:/^(Write to|Message)/}).last();
+   await box.fill(`Walk the private conversation as ${role}.`); await box.press('Enter');
+   await page.waitForURL(/\/conversations\/[0-9a-f-]{36}/,{timeout:60000});
+   await expect(page.getByText(`Walk the private conversation as ${role}.`).filter({visible:true}).first()).toBeVisible({timeout:30000});
+   await walk('a private conversation');
+   const conversation=page.url();
+   await page.getByRole('button',{name:/^More: attach/}).click();
+   await walk('the + menu');
+   const link=page.getByRole('menuitem',{name:'Link a conversation…'});
+   if(await link.count()){ await link.click(); await expect(page.getByRole('menu',{name:'Link a conversation'})).toBeVisible(); await walk('Link a conversation'); }
+   await page.goto(conversation);
+   const again=page.getByRole('textbox',{name:/^(Write to|Message)/}).last();
+   await again.fill('/'); await expect(page.getByRole('listbox',{name:'Commands and Skills'})).toBeVisible({timeout:20000});
+   await walk('the / list');
+  }
   for(const state of narrow?phone:desktop){
    await chats(page);
    await state.open(page);
    await walk(state.name);
+  }
+  expect(found,`${role} at ${size.width}`).toEqual([]);
+  expect(errors,`the console, ${role} at ${size.width}`).toEqual([]);
+  await close();
+ });
+}
+
+// #3702: the Plan board's board and its six views in the Work page's Plan tab, walked inside its frame as the shell is:
+// its head (the Work page's one row on a computer), the list pager, the filter's banner, each list's head and foot, a view's
+// bar, and what opens from them (the Views menu, the filter, a member's card), for each role at both sizes. The Map view is
+// a Power-Up the board has off, so it is not offered.
+const boardParts='.board-head, .list-pager, .filter-banner, .board .list-head, .board .list-foot, .view-bar, #views-menu, #filter-panel, .face-card, [role="menu"]';
+const views=['table','calendar','timeline','dashboard','board'];
+for(const [role,email] of roles) for(const size of sizes){
+ test(`the Plan board's walk, ${role} at ${size.width}`,async({browser})=>{
+  test.setTimeout(240000);
+  const {page,errors,close}=await opened(browser,email,size);
+  const phone=size.width<768;
+  const found:string[]=[];
+  await page.goto(`/c/${slug}/plan/b/${planBoard}`);
+  const inner=page.frameLocator('iframe[name="gw-plan"]');
+  await expect(inner.locator('#canvas')).toHaveAttribute('aria-busy','false');
+  // The frame's document is the one the iframe holds now: its address changes as the board is drawn.
+  const frame=async()=>(await (await page.locator('iframe[name="gw-plan"]').elementHandle())!.contentFrame())!;
+  const walk=async(state:string)=>{
+   await expect.poll(async()=>(await frame()).evaluate(()=>document.getAnimations().filter(one=>one.playState==='running'&&one.effect?.getComputedTiming().iterations!==Infinity).length),{timeout:5000}).toBe(0);
+   const layout=await (await frame()).evaluate(measureLayout,{phone,parts:boardParts,beyond:':not(*)'});
+   for(const line of say(layout)) found.push(`${state}: ${line}`);
+  };
+  await walk('the board');
+  for(const view of views){
+   await inner.locator('#views-button').click();
+   await walk(`the Views menu, before ${view}`);
+   await inner.locator(`#views-menu .views-item[data-view="${view}"]`).click();
+   await expect(inner.locator('#canvas')).toHaveAttribute('data-view',view);
+   await walk(`the ${view} view`);
+  }
+  await inner.locator('#filter-button').click();
+  await expect(inner.locator('#filter-panel')).toBeVisible();
+  await walk('the filter');
+  await page.keyboard.press('Escape');
+  await page.goto(`/c/${slug}/plan/b/${planBoard}?filter=keyword:brief`);
+  await expect(inner.locator('#canvas')).toHaveAttribute('aria-busy','false');
+  await walk('the board, filtered');
+  if(!phone){
+   await inner.locator('#board-members .face').first().click();
+   await expect(inner.locator('#face-card')).toBeVisible();
+   await walk("a member's card");
   }
   expect(found,`${role} at ${size.width}`).toEqual([]);
   expect(errors,`the console, ${role} at ${size.width}`).toEqual([]);

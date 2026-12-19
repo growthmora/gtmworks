@@ -30,5 +30,10 @@
   "dueSoon": "Due soon: {0}",
   "dueOverdue": "Overdue: {0}",
   "dueDone": "Complete: {0}",
-  "moreMembers": "{0} more members"
+  "moreMembers": "{0} more members",
+  "createFromTemplateIn": "Create a card in {0} from a template",
+  "cardTemplates": "Card templates",
+  "noCardTemplates": "This board has no card templates yet. A card becomes one from its Actions › Make template.",
+  "listPagerName": "Lists on this board",
+  "listPagerChip": "{0}, cards shown: {1}"
 }
