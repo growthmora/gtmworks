@@ -750,11 +750,15 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  await sleep(4000);
 
  // ---- The baseline gate (#3652's follow-up, CAIO on #3652): A alone under the very probes the switch is judged by ----
- // Nothing else is asked for 15 s: the same journeys at the same cadence with the same requests in flight, so each
+ // Nothing else is asked for 35 s: the same journeys at the same cadence with the same requests in flight, so each
  // probe's longest wait here is what the probes themselves cost the host (scripts/pair-handoff-verdict.mjs
  // cleanBaseline). The baseline above also runs the baseline journeys, its tabs and a Turn, so it measures more than
  // the probes.
+ // It begins after 20 s more with nothing asked, unjudged: run 50488034424's gate began 4 s after the baseline Turn's
+ // answer and its first seconds were that Turn's work still draining (A alone answered its health in 49 ms at p50 once
+ // it had), which is not the probes' cost.
  phase('baseline gate: A alone under the probes, nothing else asked');
+ await sleep(20000);
  const gateFrom=now();
  await sleep(15000);
  const baselineGate={from:gateFrom,to:now()};
@@ -1327,6 +1331,10 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  // run's monotonic clock, so where each fault fell against the commit is read from them, never assumed.
  phase('failures: slow, unready, mismatched and dead candidates at each boundary of a switch, with work in flight');
  const failuresFrom=now();
+ // A board stream of the failure matrix's own (#3652's follow-up): the run's stream is judged across its own window
+ // (board stream on A), and its close there must not leave every case below without a stream in flight (run
+ // 50488034424: it closed at 195 s, so none of the 20 cases could be judged). A case counts either stream open through it.
+ const failureBoard=await liveOf(`${addonPath}/live?board=${board}&pair=${token('pair-board-stream')}`,member.cookie);
  // The mismatched candidate: a second build of A's own source (its identity is its own, neither A's nor B's), started
  // once as a page process and kept aside, which takes the candidate's name when that fault is made.
  const mismatchName=`${candidateName}-mismatch`, displacedName=`${candidateName}-displaced`;
@@ -1662,7 +1670,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   // The work held through the whole case: the Turns the owner says are open both as the case starts and as it ends (a
   // Turn only queued is not open), and the board stream, open since the baseline.
   const openAtEnd=await openNow();
-  record.held={turns:openAtStart&&openAtEnd?failureTurns.filter(turn=>openAtStart.has(turn.conversation)&&openAtEnd.has(turn.conversation)).length:null,boardStream:boardLive.closedAt===null||boardLive.closedAt>record.to};
+  record.held={turns:openAtStart&&openAtEnd?failureTurns.filter(turn=>openAtStart.has(turn.conversation)&&openAtEnd.has(turn.conversation)).length:null,boardStream:[boardLive,failureBoard].some(live=>live.status===101&&(live.closedAt===null||live.closedAt>record.to))};
   failureRecords.push(record);
   note(`${label}: fault ${record.fault?`at ${Math.round(record.fault.at-record.from)} ms`:'not made'}; gate ${record.validated.passed?'passed':`refused (${record.validated.refused.join(', ')})`}${record.revalidated?`, look before the commit ${record.revalidated.passed?'passed':`refused (${record.revalidated.refused.join(', ')})`}`:''}; ${record.commit?`committed ${Math.round(record.commit.from-record.from)}–${Math.round(record.commit.reloaded-record.from)} ms, ${record.detected?`failure seen (${record.detected.why}) ${Math.round(record.detected.at-(record.fault?.at??0))} ms after the fault`:'no failure seen'}, routed back${record.recovery?.confirmed?' and confirmed':' (not confirmed)'}`:'nothing routed'}`);
  }
@@ -1870,7 +1878,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  for(const one of probes) await one.stop();
  const end=now();
  // The board stream is closed last, so the gateway writes its line (a socket's line is written when it closes).
- boardLive.socket?.destroy();
+ boardLive.socket?.destroy(); failureBoard.socket?.destroy();
  await sleep(1500);
  const ownersAfter=await owners();
  const auditAfter=await dbAudit();
