@@ -104,9 +104,10 @@ test('through the gate, every write of a board, a list and a Plan card is made a
  } finally { await context.close(); }
 });
 
-test('the board is drawn at Trello\'s measured sizes, and a press on a card front\'s badge row opens it (#2351)',async({browser})=>{
- // The approved drawing (design-reference-plan-board/a/board.html, MEASURE.md 01-board): 48 px top bar, 56 px board
- // header, the first list at x 12 and y 116, 272 px wide, and a 246 px card front. Measured on the Add-on's own page.
+test('the board is drawn at the layout\'s sizes, and a press on a card front\'s badge row opens it (#2351, #3702)',async({browser})=>{
+ // The Add-on's own page keeps Trello's 48 px top bar (#2351); the board under it is the layout's (#3702,
+ // design-reference-layout): a 44 px board header, the first list at x 12 and y 104, 264 px wide, and a 246 px card
+ // front (the list less its hairline and 8 px each side). Measured on the Add-on's own page.
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:741});
  const request=page.request;
  try {
@@ -121,10 +122,10 @@ test('the board is drawn at Trello\'s measured sizes, and a press on a card fron
   const box=async(selector:string)=>(await inner.locator(selector).first().boundingBox())!;
   const topbar=await box('.top-bar'), header=await box('.board-head'), at=await box('.list:not(.collapsed)'), front=await box('.card');
   expect(Math.abs(topbar.height-48),'the top bar is 48 high').toBeLessThanOrEqual(2);
-  expect(Math.abs(header.height-56),'the board header is 56 high').toBeLessThanOrEqual(2);
+  expect(Math.abs(header.height-44),'the board header is 44 high').toBeLessThanOrEqual(2);
   expect(Math.abs(at.x-12),'the first list is at x 12').toBeLessThanOrEqual(2);
-  expect(Math.abs(at.y-116),'the first list is at y 116').toBeLessThanOrEqual(2);
-  expect(Math.abs(at.width-272),'the first list is 272 wide').toBeLessThanOrEqual(2);
+  expect(Math.abs(at.y-104),'the first list is at y 104').toBeLessThanOrEqual(2);
+  expect(Math.abs(at.width-264),'the first list is 264 wide').toBeLessThanOrEqual(2);
   expect(Math.abs(front.width-246),'a card front is 246 wide').toBeLessThanOrEqual(2);
   // The board menu (#2354): 354 wide, 44 from the top and 12 in from the board's end side, its 48 px header, its
   // 32 px back arrow 8 in from its side, and the 304 px Print and export panel.
@@ -2184,7 +2185,8 @@ test('a Viewer sees a board as it is and is offered nothing that changes it',asy
  try {
   const inner=inside(page);
   await expect(inner.locator('.card',{hasText:'A card'})).toBeVisible();
-  await expect(inner.getByText(en.readOnly)).toBeVisible();
+  // The head says the next step (#3702): a Viewer reads here.
+  await expect(inner.locator('#next-step')).toHaveText(en.nextViewer);
   await expect(inner.getByRole('button',{name:`+ ${en.addCard}`})).toHaveCount(0);
   await expect(inner.getByRole('button',{name:`+ ${en.addAnotherList}`})).toHaveCount(0);
   await expect(inner.getByRole('button',{name:fill(en.listActions,'Ideas')})).toHaveCount(0);
@@ -2196,7 +2198,7 @@ test('a Viewer sees a board as it is and is offered nothing that changes it',asy
  } finally { await context.close(); }
 });
 
-test('the board menu opened over the Visibility button takes every press inside its own edge, and on a phone the head stays under its panels (#1902, #1397)',async({browser})=>{
+test('the board menu takes every press inside its own edge, opening under the board\'s head row, and on a phone the head stays under its panels (#1902, #1397, #3702)',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1280,height:720});
  const board=inside(page);
  try {
@@ -2212,38 +2214,31 @@ test('the board menu opened over the Visibility button takes every press inside 
    await board.getByRole('button',{name:en.archivedItems,exact:true}).click({timeout:3000});
   }).toPass({timeout:20000});
   await expect(board.getByRole('tab',{name:en.archivedCards})).toBeVisible();
-  // The head's tools sit after its name at a width the font decides. Give the name the width, measured from this page,
-  // that keeps the tools on the head's first line and puts the Visibility button under the drawer's left edge; a real
-  // name of that width does the same, without this test depending on the font's text widths. At 1280 by 720 a press at
-  // that edge is then the drawer's, not the button's.
+  // Inside the Work page the board's head is the page's one row (#3702): the drawer opens under it, so none of the head's
+  // controls lies under it, and a press just inside its edge, level with its top, is the drawer's.
   const layout=await board.locator('.board-head').evaluate(head=>{
-   const h1=head.querySelector('h1')!, star=document.getElementById('star-button')!, views=document.getElementById('views-button')!, role=head.querySelector('.role')!, tools=document.getElementById('board-tools')!;
-   const button=document.getElementById('visibility-button')!, drawer=document.getElementById('board-menu')!;
-   const width=(element:Element)=>element.getBoundingClientRect().width, gap=parseFloat(getComputedStyle(head).columnGap)||0;
-   const box=drawer.getBoundingClientRect(), shown=button.getBoundingClientRect();
-   const filter=shown.left-tools.getBoundingClientRect().left;
-   // The name, the star, the views button, the role and the tools are the head's own line, four gaps between them.
-   const name=Math.max(0,Math.min(head.clientWidth-width(star)-width(views)-width(role)-width(tools)-4*gap-4,
-    box.left+1-head.getBoundingClientRect().left-4*gap-width(star)-width(views)-width(role)-filter-shown.width/2));
-   h1.style.width=`${name}px`;
-   const placed=button.getBoundingClientRect();
-   const at=document.elementFromPoint(box.left+1,placed.top+placed.height/2);
-   return {overlap:placed.right>box.left+1&&placed.top<box.bottom&&placed.bottom>box.top&&placed.left<box.right,
-    drawer:Boolean(at&&drawer.contains(at)),button:Boolean(at&&button.contains(at)),
-    rects:`button ${JSON.stringify(placed)} drawer ${JSON.stringify(box)} name ${name}`};
+   const drawer=document.getElementById('board-menu')!, box=drawer.getBoundingClientRect(), row=head.getBoundingClientRect();
+   const at=document.elementFromPoint(box.left+1,box.top+8);
+   return {under:box.top>=row.bottom-1,drawer:Boolean(at&&drawer.contains(at)),rects:`head ${JSON.stringify(row)} drawer ${JSON.stringify(box)}`};
   });
-  expect(layout.overlap,layout.rects).toBe(true);
-  expect({drawer:layout.drawer,button:layout.button}).toEqual({drawer:true,button:false});
-  await board.locator('.board-head h1').evaluate(h1=>h1.style.removeProperty('width'));
+  expect(layout.under,layout.rects).toBe(true);
+  expect(layout.drawer,layout.rects).toBe(true);
   // On a phone the head stays under the Share dialog and the board menu, as #1397 made it.
   await board.getByRole('button',{name:en.close,exact:true}).click();
   await page.setViewportSize({width:390,height:844});
+  // The phone's head keeps the board's name, the filter and its menu (#3702), and Share is the menu's Share row. Every
+  // head control a panel overlaps is under it: a press where they meet is the panel's, as is one just inside its top.
   const under=async(panel:string)=>board.locator(panel).evaluate(element=>{
-   const button=document.getElementById('visibility-button')!, box=button.getBoundingClientRect();
-   const at=document.elementFromPoint(box.left+box.width/2,box.top+box.height/2);
-   return Boolean(at&&element.contains(at));
+   const box=element.getBoundingClientRect();
+   const owns=(x:number,y:number)=>{ const at=document.elementFromPoint(x,y); return Boolean(at&&element.contains(at)); };
+   const parts=[...document.querySelectorAll('.board-head :is(button, a, input)')].map(part=>part.getBoundingClientRect()).filter(rect=>rect.width&&rect.height);
+   return owns(box.left+box.width/2,box.top+8)&&parts.every(rect=>{
+    const left=Math.max(rect.left,box.left), right=Math.min(rect.right,box.right), top=Math.max(rect.top,box.top), bottom=Math.min(rect.bottom,box.bottom);
+    return left>=right||top>=bottom||owns((left+right)/2,(top+bottom)/2);
+   });
   });
-  await board.getByRole('button',{name:en.share,exact:true}).click();
+  await board.getByRole('button',{name:en.boardMenu,exact:true}).click();
+  await board.locator('#menu-share').click();
   await expect(board.locator('.share')).toBeVisible();
   expect(await under('.share')).toBe(true);
   await board.locator('#share .close').click();

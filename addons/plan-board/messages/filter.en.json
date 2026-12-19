@@ -39,5 +39,7 @@
   "filterLabelsSelected": "{0} labels selected",
   "filterNoMembersFound": "No members found",
   "filterNoLabelsFound": "No labels found",
-  "filterCollapseLists": "Collapse lists with no matching cards"
+  "filterCollapseLists": "Collapse lists with no matching cards",
+  "filterClear": "Clear",
+  "filterClearShowing": "Clear the filter: {0}"
 }

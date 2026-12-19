@@ -8,7 +8,7 @@ import { signIn } from './sign-in';
 // shows, and lets the scripts go only once the press is under way: the press waits for them and takes effect. Before the
 // wait was every act's own, the press landed on the bare control and was lost.
 const company = '/c/rs-learning';
-const frame = `${company}/plan`, addon = `${company}/plan/addon`;
+const addon = `${company}/plan/addon`;
 
 /** Holds every request `match` names until `release` is called, then lets each go on. */
 async function hold(page: Page, match: RegExp | string) {
@@ -43,9 +43,11 @@ test('a Plan board top-bar menu pressed as the board shows, before its menus\' m
   // (#3452): menus.js is written into the chunk built/common.js (addons/plan-board/assets.mjs), which the board's script
   // imports, so holding that chunk holds the menus and every module after them. A hold on page/menus.js held nothing,
   // and the check below passed only when it ran before the page's scripts had (#3673).
+  // The board is opened on its own, out of gtmworks's frame: inside the Work page gtmworks's head stands for the board's
+  // top bar, which is not drawn there (#3702), and the Add-on's own top bar is the one its menus wire.
   const release = await hold(page, /\/built\/common\.js(\?|$)/);
-  await page.goto(`${frame}/b/${board}`, { waitUntil: 'commit' });
-  const inner = page.frameLocator('iframe');
+  await page.goto(`${addon}/b/${board}`, { waitUntil: 'commit' });
+  const inner = page;
   await expect(inner.locator('#board-name')).toHaveText('Pressed early');
   const account = inner.locator('#tb-account');
   await expect(account).toBeVisible();

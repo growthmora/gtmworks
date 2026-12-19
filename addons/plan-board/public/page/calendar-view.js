@@ -128,9 +128,9 @@ function carryToDay(event, card, chip, touch, seen) {
       chip.classList.add('is-drag-src');
       document.body.classList.add('dragging');
       held.dragging = true;
-      // A finger cannot scroll while it carries, so near the screen's top or bottom the view, or the page holding it, scrolls
-      // to a day off the screen.
-      if (touch) stopScrolling = scrollNearEdges(() => [{ element: chip.closest('.calendar-view')?.querySelector('.calendar-scroll'), axis: 'y' }, { element: document.scrollingElement, axis: 'y' }], () => at, aim);
+      // Near the screen's top or bottom the view, or the page holding it, scrolls to a day off the screen, for a finger and
+      // a mouse alike (#3702).
+      stopScrolling = scrollNearEdges(() => [{ element: chip.closest('.calendar-view')?.querySelector('.calendar-scroll'), axis: 'y' }, { element: document.scrollingElement, axis: 'y' }], () => at, aim);
     }
     at = { x: moved.clientX, y: moved.clientY };
     ghost.style.transform = `translate(${at.x}px, ${at.y}px)`;

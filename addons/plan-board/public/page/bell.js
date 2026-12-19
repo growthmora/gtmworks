@@ -37,7 +37,21 @@ const held = { notes: [], more: false, unread: 0, heard: 0 };
  */
 const noteReads = readOrder();
 
+/**
+ * The cards with notifications the person has not read, as the panel holds them, told to the board's fronts (lists.js)
+ * each time they change: each card front shows how many (#3702, TRELLO-GAPS a/board).
+ */
+let toldUnread = '';
+function tellUnread() {
+  const byCard = {};
+  for (const note of held.notes) if (!note.read && note.card) byCard[note.card.id] = (byCard[note.card.id] ?? 0) + 1;
+  const told = JSON.stringify(byCard);
+  if (told === toldUnread) return;
+  toldUnread = told;
+  document.dispatchEvent(new CustomEvent('planboard:unread', { detail: byCard }));
+}
 function showCount() {
+  tellUnread();
   count.textContent = held.unread > 99 ? '99+' : String(held.unread);
   count.hidden = held.unread === 0;
   bell.setAttribute('aria-label', held.unread ? t('notificationsUnread', String(held.unread)) : t('notifications'));
@@ -103,6 +117,7 @@ function grouped() {
   return [...byKey.values()];
 }
 function draw() {
+  tellUnread();
   const drawn = grouped();
   groups.replaceChildren(...drawn.map(notes => {
     const [first] = notes;

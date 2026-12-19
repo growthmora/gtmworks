@@ -221,7 +221,7 @@ test(`a Member sets a card's location, sees it on the Map view, adds a card from
 
   // ---------- the Map view ----------
   await inner.getByRole('button',{name:en.views,exact:true}).click();
-  await expect(inner.locator('.views-menu .views-item')).toHaveText([en.viewBoard,en.viewTable,en.viewCalendar,en.viewTimeline,en.viewDashboard,en.viewMap]);
+  await expect(inner.locator('.views-menu .views-item')).toHaveText([en.viewBoard,en.viewTable,en.viewCalendar,en.viewTimeline,en.viewDashboard,en.viewMap,en.workspaceTable,en.workspaceCalendar]);
   await expect(inner.locator('.views-menu')).not.toContainText(/Premium|Upgrade|بريميوم|ترقية/i);
   await inner.locator('.views-menu .views-item[data-view="map"]').click();
   const map=inner.getByRole('application',{name:en.mapOfBoard});

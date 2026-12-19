@@ -65,7 +65,7 @@
   "scShortcutsTitle": "Open shortcuts page",
   "scShortcutsSaid": "Pressing “?” opens this list of keyboard shortcuts.",
   "scMentionTitle": "Autocomplete members",
-  "scMentionSaid": "When typing a comment, typing “@” followed by a name lists the members that match.",
+  "scMentionSaid": "On a card, “@” opens its comment box with a mention begun. When typing a comment, “@” followed by a name lists the members that match.",
   "scUndoTitle": "Undo, redo, repeat",
   "scUndoSaid": "Pressing “z” undoes your last action on the board, Shift + “z” redoes it, and “r” repeats it on the card you are hovering over.",
   "scScrollTitle": "Scroll sideways",

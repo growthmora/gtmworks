@@ -262,7 +262,9 @@ test(`on a phone a Member installs the Plan board, uses every screen with a fing
   await expect(open).toBeHidden();
 
   // The board's own panels open over it and fit the phone: its menu, Share, the filter and a list's menu.
-  for(const [button,panel] of [['#board-menu-button','.board-menu'],['#share-button','.share'],['#filter-button','.filter-panel']] as const) {
+  // On a phone the head keeps the board's name, the filter and its menu (#3702): Share is the menu's Share row.
+  for(const [button,panel] of [['#board-menu-button','.board-menu'],['#menu-share','.share'],['#filter-button','.filter-panel']] as const) {
+   if(button==='#menu-share') await inner.locator('#board-menu-button').tap();
    await inner.locator(button).tap();
    const shown=inner.locator(panel);
    await expect(shown).toBeVisible();

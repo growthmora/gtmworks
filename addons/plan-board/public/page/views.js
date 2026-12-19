@@ -81,8 +81,10 @@ export function viewIcon(name, extra = '') {
 
 /** The switcher's button, as Trello draws it: 50 px, the icon of the view the board is open in, and a chevron. */
 const iconSlot = el('span', { class: 'views-icon' });
+/** The shown view's word beside its icon, as the layout draws the button ("Board ⌄", #3702). */
+const wordSlot = el('span', { class: 'views-word', 'aria-hidden': 'true' });
 const viewsButton = el('button', { type: 'button', class: 'views-button', id: 'views-button', 'aria-haspopup': 'true', 'aria-expanded': 'false',
-  'aria-controls': 'views-menu', 'aria-label': t('views'), title: t('views') }, iconSlot, viewIcon('chevronDown'));
+  'aria-controls': 'views-menu', 'aria-label': t('views'), title: t('views') }, iconSlot, wordSlot, viewIcon('chevronDown'));
 const menu = el('div', { class: 'views-menu', id: 'views-menu', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'views-menu-title', hidden: true });
 const place = el('div', { class: 'views-place' }, viewsButton, menu);
 // The person's choices are saved one after another, so the last one is the one kept.
@@ -95,7 +97,13 @@ function drawMenu() {
     el('p', { class: 'views-menu-title', id: 'views-menu-title', text: t('views') }),
     el('div', { class: 'views-menu-list', role: 'group', 'aria-labelledby': 'views-menu-title' },
       offeredViews().map(view => el('button', { type: 'button', class: 'views-item', 'data-view': view.name, 'aria-current': view.name === shown ? 'page' : undefined,
-        onclick: () => choose(view.name) }, viewIcon(view.icon), el('span', { class: 'fill', text: t(view.word) })))));
+        onclick: () => choose(view.name) }, viewIcon(view.icon), el('span', { class: 'fill', text: t(view.word) })))),
+    // Workspace views (#3702, TRELLO-GAPS c/views): the Table and the Calendar of every board the person reads, the
+    // Company views page, one press from here. A visitor, who has no person, has none.
+    visitor || !boardPage.dataset.person ? null : el('p', { class: 'views-menu-title', id: 'views-menu-workspace', text: t('workspaceViews') }),
+    visitor || !boardPage.dataset.person ? null : el('div', { class: 'views-menu-list', role: 'group', 'aria-labelledby': 'views-menu-workspace' },
+      [['table', 'table', 'workspaceTable'], ['calendar', 'calendar', 'workspaceCalendar']].map(([name, glyph, word]) => el('a', { class: 'views-item', href: `views?view=${name}` },
+        viewIcon(glyph), el('span', { class: 'fill', text: t(word) })))));
 }
 function openMenu() {
   if (!held.board) return;
@@ -148,6 +156,7 @@ export const viewFab = (label, onclick, key) => el('button', { type: 'button', c
 function drawSwitcher() {
   place.hidden = !held.board;
   iconSlot.replaceChildren(viewIcon(shownView().icon));
+  wordSlot.textContent = t(shownView().word);
   const focused = menu.contains(document.activeElement) ? document.activeElement.dataset.view : null;
   drawMenu();
   if (focused) menu.querySelector(`[data-view="${focused}"]`)?.focus();

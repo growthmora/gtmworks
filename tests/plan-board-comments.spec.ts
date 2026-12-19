@@ -389,7 +389,8 @@ test('an Observer reads a card\'s comments and watches it, and is offered no box
   const open=inside(observer.page).getByRole('dialog',{name:'Read me'});
   await expect(open.locator('.comment-text em')).toHaveText('all');
   await expect(open.getByRole('textbox',{name:en.writeComment})).toHaveCount(0);
-  await expect(open.getByText(en.commentsClosed)).toBeVisible();
+  // Where the box would be, the next step (#3702, CRITIQUE Fix 10): an Admin makes an Observer a member from Share.
+  await expect(open.getByText(en.nextAskComment)).toBeVisible();
   await expect(open.getByRole('button',{name:en.reply})).toHaveCount(0);
   await open.getByRole('button',{name:en.watch,exact:true}).click();
   await expect(open.getByRole('button',{name:`◉ ${en.watchingButton}`})).toHaveAttribute('aria-pressed','true');

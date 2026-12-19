@@ -25,6 +25,7 @@ const people={omar:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000
  reviewer:'20000000-0000-0000-0000-000000000003',viewer:'20000000-0000-0000-0000-000000000004'};
 const roles=[['Administrator','omar'],['Manager','manager'],['Contributor','reviewer'],['Viewer','viewer']] as const;
 const sizes=[{width:1440,height:900},{width:390,height:844}];
+const planBoard='70000000-0000-4000-8000-000000003712';
 
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 test.describe.configure({mode:'serial'});
@@ -37,6 +38,19 @@ test.beforeAll(async({},testInfo)=>{
   where not exists(select 1 from public.hermes_agents where company_id='${company}' and is_default);
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${profile}',true)
   on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false`);
+ // The Plan board the board's check works (#3702): Omar its Admin, Company editing on, so a Contributor or above changes it
+ // and a Company Viewer reads it; two lists, three cards and a green label for the number keys.
+ await query(`insert into plan_board.boards(id,company_id,name,made_by,company_editing) values('${planBoard}','${company}','Checked board','${people.omar}',true) on conflict do nothing;
+  insert into plan_board.members(company_id,board_id,person_id,role,added_by) values('${company}','${planBoard}','${people.omar}','admin','${people.omar}') on conflict do nothing;
+  insert into plan_board.lists(id,company_id,board_id,name,position,created_by) values
+   ('71000000-0000-4000-8000-000000003712','${company}','${planBoard}','Ideas',2^47,'${people.omar}'),
+   ('71000000-0000-4000-8000-000000003713','${company}','${planBoard}','Doing',2^47+16384,'${people.omar}') on conflict do nothing;
+  insert into plan_board.cards(id,company_id,board_id,list_id,name,position,created_by) values
+   ('72000000-0000-4000-8000-000000003712','${company}','${planBoard}','71000000-0000-4000-8000-000000003712','Brief the next reel',2^47,'${people.omar}'),
+   ('72000000-0000-4000-8000-000000003713','${company}','${planBoard}','71000000-0000-4000-8000-000000003712','Design the carousel',2^47+16384,'${people.omar}'),
+   ('72000000-0000-4000-8000-000000003714','${company}','${planBoard}','71000000-0000-4000-8000-000000003713','Schedule the post',2^47,'${people.omar}') on conflict do nothing;
+  insert into plan_board.labels(company_id,board_id,name,colour,created_by) select '${company}','${planBoard}','Video','green','${people.omar}'
+   where not exists(select 1 from plan_board.labels where board_id='${planBoard}')`);
  lead=(await laneRowsAsync<{id:string}>(`select id from public.hermes_agents where company_id='${company}' and is_default`))[0].id;
  // #3706: a Plan board card with one unread notification for each of the four people, which the top bar's bell and
  // Inbox show and clear; each role may clear only its own.
@@ -283,6 +297,80 @@ for(const [role,who] of roles) for(const size of sizes){
   expect(pressed,'the presses made').toBeGreaterThan(20);
   expect(leaks(before,after,{person:people[who],viewer:who==='viewer'}),`${role} at ${size.width}, ${pressed} presses`).toEqual([]);
   expect(noteLeaks(notesBefore,await notes(),people[who]),`${role} at ${size.width}: the bell and Inbox`).toEqual([]);
+  await close();
+ });
+}
+
+// #3702: the Plan board's board in the Work page, worked by each role at both sizes: every visible control of its head
+// pressed (a finger's tap on a phone), each card's other mouse button, a card's keys under the pointer (`@` and a
+// comment typed, the first label's 1, watch's S, Space to join it), and a card dragged to the next list. The public
+// schema and the Plan board's own are read before and after: a Viewer changes no shared row, and nobody another's.
+// What the head's menus offer (the board's visibility, closing it) is opened and left: a change there is the Admin's
+// alone, and it would change the board the next role checks.
+async function boardWork(page:Page,narrow:boolean) {
+ let pressed=0;
+ const address=`/c/${slug}/plan/b/${planBoard}`;
+ const inner=page.frameLocator('iframe[name="gw-plan"]');
+ // Each press starts from a fresh board page, as the shell's do from a fresh Chats page.
+ const ready=async()=>{
+  await page.goto(address);
+  await expect(inner.locator('#canvas')).toHaveAttribute('aria-busy','false');
+ };
+ await ready();
+ const names=await inner.locator('.board-head').evaluate((head,controls)=>[...head.querySelectorAll(controls)]
+  .filter(control=>control.checkVisibility()&&!(control as HTMLButtonElement).disabled&&control.getAttribute('target')!=='_blank')
+  .map(control=>control.id?`#${control.id}`:''),controls);
+ const count=await inner.locator('.board-head').locator(controls).count();
+ for(let index=0;index<count;index++){
+  await ready();
+  const control=names[index]?inner.locator(names[index]!):inner.locator('.board-head').locator(controls).nth(index);
+  if(!await control.isVisible().catch(()=>false)) continue;
+  if(await (narrow?control.tap({timeout:3000}):control.click({timeout:3000})).then(()=>true,()=>false)) pressed++;
+ }
+ await ready();
+ // The other mouse button on each card, its menu left.
+ if(!narrow) for(const card of await inner.locator('[data-card]').all()) { await card.click({button:'right',timeout:3000}).catch(()=>{}); pressed++; await page.keyboard.press('Escape'); }
+ // A card's keys under the pointer.
+ await ready();
+ const first=inner.locator('[data-card]').first();
+ if(!narrow){
+  for(const key of ['1','s','Space']) { await first.hover({timeout:5000}); await page.keyboard.press(key); pressed++; await ready(); }
+  await first.hover({timeout:5000}); await page.keyboard.press('@'); pressed++;
+  const comment=inner.getByRole('textbox',{name:'Write a comment…'});
+  if(await comment.isVisible().catch(()=>false)) { await comment.pressSequentially(' Role check',{delay:10}); await comment.press('Control+Enter'); }
+  await ready();
+  // A card dragged by the mouse onto the next list.
+  const from=await first.boundingBox(), to=await inner.locator('[data-list]').nth(1).boundingBox();
+  if(from&&to){ await page.mouse.move(from.x+30,from.y+10); await page.mouse.down(); await page.mouse.move(from.x+60,from.y+30,{steps:4}); await page.mouse.move(to.x+60,to.y+80,{steps:8}); await page.mouse.up(); pressed++; }
+ } else {
+  // A finger held on a card and dragged along the board.
+  const from=await first.boundingBox();
+  if(from){ await touchDrag(page,{x:from.x+30,y:from.y+12},{x:from.x+30,y:from.y+200}); pressed++; }
+ }
+ return pressed;
+}
+test('the oracle names a Plan board row a Viewer changed and another person\'s star',async()=>{
+ const before=await snapshot('plan_board');
+ await query(`update plan_board.cards set name=name||' planted' where id='72000000-0000-4000-8000-000000003714';
+  insert into plan_board.board_stars(company_id,board_id,person_id) values('${company}','${planBoard}','${people.omar}') on conflict do nothing`);
+ const found=leaks(before,await snapshot('plan_board'),{person:people.viewer,viewer:true,schema:'plan_board'});
+ await query(`update plan_board.cards set name=replace(name,' planted','') where id='72000000-0000-4000-8000-000000003714';
+  delete from plan_board.board_stars where board_id='${planBoard}' and person_id='${people.omar}'`);
+ expect(found.some(line=>line.startsWith('cards: a shared row written by a Viewer')),found.join('\n')).toBe(true);
+ expect(found.some(line=>line.startsWith(`board_stars: another person's row written (person_id ${people.omar})`)),found.join('\n')).toBe(true);
+});
+
+for(const [role,who] of roles) for(const size of sizes){
+ test(`the Plan board's role check, ${role} at ${size.width}`,async({browser})=>{
+  test.setTimeout(600000);
+  const {page,close}=await opened(browser,who,size);
+  const before={public:await snapshot(),board:await snapshot('plan_board')};
+  const pressed=await boardWork(page,size.width<768);
+  const after={public:await snapshot(),board:await snapshot('plan_board')};
+  expect(pressed,'the presses made').toBeGreaterThan(5);
+  const viewer=who==='viewer';
+  expect([...leaks(before.public,after.public,{person:people[who],viewer}),...leaks(before.board,after.board,{person:people[who],viewer,schema:'plan_board'})],
+   `${role} at ${size.width}, ${pressed} presses`).toEqual([]);
   await close();
  });
 }

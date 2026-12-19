@@ -21,6 +21,9 @@ region('company-views', () => body);
 const start = () => reading('company-views', async () => {
   try { read = await api('GET', 'company-views'); } catch { failed(); return; }
   confirmed = { picked: read.picked, view: read.view, due: read.due, completed: read.completed };
+  // Opened as one view from a board's Views menu (`?view=table` or `calendar`, #3702): that view is shown and kept.
+  const asked = new URLSearchParams(location.search).get('view');
+  if ((asked === 'table' || asked === 'calendar') && asked !== read.view) { choose({ view: asked }); return; }
   drawViews();
 });
 /** The boards picked or the view changed: shown at once, then saved and the cards read again. */

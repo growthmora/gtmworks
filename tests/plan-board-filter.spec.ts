@@ -391,8 +391,10 @@ test(`a Member filters a board and searches their boards (#1390)`,async({browser
   await expect.poll(()=>new URL(page.url()).pathname).toBe(`${frame}/b/${board}`);
   expect(filterInAddress(page)).toBe('member:none,label:none,match:exact');
   await expect(fronts).toHaveCount(2);
-  // Clear filters shows every card again, and the address holds no filter.
-  await inner.locator('#filter-clear').click();
+  // Clear filters shows every card again, and the address holds no filter: the banner's Clear, which at a computer's
+  // width stands for the head's Clear all (#3702).
+  const clear=inner.getByRole('button',{name:t.filterClear,exact:true});
+  await clear.click();
   await expect(fronts).toHaveCount(6);
   await expect(banner).toBeHidden();
   await expect(inner.locator('#status')).toHaveText(t.filterCleared);
@@ -418,7 +420,7 @@ test(`a Member filters a board and searches their boards (#1390)`,async({browser
   await panel.getByRole('checkbox',{name:t.filterCollapseLists}).uncheck();
   await expect(inner.locator('.list.collapsed')).toHaveCount(0);
   await panel.getByRole('checkbox',{name:t.filterCollapseLists}).check();
-  await inner.locator('#filter-clear').click();
+  await clear.click();
   await expect(inner.locator('.list.collapsed')).toHaveCount(0);
   expect(await storedCollapse()).toEqual([false,false]);
   // A collapsed list says how many of its cards match too (#1878).
@@ -430,7 +432,10 @@ test(`a Member filters a board and searches their boards (#1390)`,async({browser
   // The search page's Recent boards (#1866): this board was opened, then Earlier and Latest after it.
   for(const viewed of [earlier,latest]) expect((await request.get(`${addon}/b/${viewed}`)).status()).toBe(200);
 
-  // Search: the box at the top offers what it finds as the person types, and Enter opens the search page.
+  // Search: the box at the top offers what it finds as the person types, and Enter opens the search page. It is the
+  // top bar's, on the boards home: a board inside the Work page has gtmworks's one search box instead (#3702).
+  await page.goto(frame);
+  const away=inner.locator('#boards-purpose');
   const box=inner.getByRole('searchbox',{name:t.search}).first();
   await box.fill(`mine en`);
   const offered=inner.locator('#search-suggestions');
@@ -443,12 +448,12 @@ test(`a Member filters a board and searches their boards (#1390)`,async({browser
   await expect(box).toBeFocused();
   await expect(offered).toBeHidden();
   // A click away after Escape does not undo it: back in the box, still closed (#1888).
-  await inner.locator('h1').first().click();
+  await away.click();
   await box.focus();
   await expect(offered).toBeHidden();
   // Something else typed and left before it was looked up is looked up when the box has the focus again (#1888).
   await box.fill(`labelled en`);
-  await inner.locator('h1').first().click();
+  await away.click();
   await box.focus();
   await expect(offered.locator('.search-card-name')).toHaveText([`Labelled en`]);
   await box.fill(`mine en`);

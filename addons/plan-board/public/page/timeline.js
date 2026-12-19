@@ -6,6 +6,7 @@ import { initials, openCard, personOf, saveCard, saveDates, zone } from './card.
 import { labelText } from './activity-words.js';
 import { focusNext, viewBar, viewClose, viewIcon, viewSelect, viewStep } from './views.js';
 import { held } from './state.js';
+import { filteredBoard } from './filter.js';
 import { dayOf, groupings, groupsOf, movedDates, scales, stepped, windowOf } from '../timeline.mjs';
 
 // The Timeline view (#1388, spec #1365 story 71; Trello's look from spec #2350): the board's Plan cards as bars from their
@@ -53,7 +54,7 @@ export function drawTimeline() {
   const days = window.to - window.from;
   const at = day => `${(day - window.from) * width}px`;
   const today = dayOf(Date.now());
-  const groups = groupsOf(held.board, state.grouping, window, Math.ceil((nameRoom + nameAfter) / width)).map(group => {
+  const groups = groupsOf(filteredBoard(), state.grouping, window, Math.ceil((nameRoom + nameAfter) / width)).map(group => {
     const name = groupName(state.grouping, group);
     const key = String(group.key);
     const open = state.open.has(key);

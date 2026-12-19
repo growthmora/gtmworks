@@ -132,7 +132,10 @@ export function page(at,title,body,canChange=writes(at.role),script='',shortcuts
  // person's page the bell (#1377), the search box beside it (#1390) and the menus; a visitor, who has no person, has none
  // of those. The last, on every page, says the page is wired (#3226): the root element is drawn `data-wired="false"` and
  // page/wired.js sets it.
+ // Inside gtmworks's Work page (#3702) the page is marked before it is first drawn, so its own top bar, which gtmworks's
+ // head stands for there (public/work-look.css), never shows for a moment and goes: its frame is named `gw-plan`.
  return `<!doctype html><html lang="en" style="color-scheme:dark" data-wired="false"><head><meta charset="utf-8">`
+  +`<script>if(window.name==='gw-plan')document.documentElement.dataset.inWork='true'</script>`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
   // The page's look as one stylesheet (#2801, assets.mjs sheetsOf), the bell's in it when it shows the bell.
   +`<link rel="stylesheet" href="${assetsPath}/${sheetsOf({bell:at.role!==visitor})}">`
@@ -313,12 +316,18 @@ const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:
  * @param {import('./contract.mjs').GateAt} at @param {import('./db.mjs').Access} board
  * @param {string|null} card the Plan card open on it, or null @param {{colourBlind:boolean,shortcuts:boolean,aiActs?:boolean}} settings
  */
+/** The address of the Plan board in gtmworks's frame, the gate's prefix without its `/addon`. @param {import('./contract.mjs').GateAt} at */
+const frameOf=at=>at.prefix.replace(/\/addon$/,'');
 export function boardPage(at,board,card,settings) {
  const t=wordsOf();
  const name=board.name;
  const role=board.role?t('yourRole',t(roleWords[board.role])):t(at.role===visitor?'publicReadOnly':'notOnBoard');
- return page(at,name,`<main class="board${settings.colourBlind?' colour-blind':''}" id="board" data-board="${escape(board.id)}"${card?` data-card="${escape(card)}"`:''} data-person="${escape(at.person)}" data-role="${escape(board.role??'')}" data-member="${board.member}" data-ai-acts="${settings.aiActs!==false}" data-frame="${escape(at.prefix.replace(/\/addon$/,''))}"`
+ return page(at,name,`<main class="board${settings.colourBlind?' colour-blind':''}" id="board" data-board="${escape(board.id)}"${card?` data-card="${escape(card)}"`:''} data-person="${escape(at.person)}" data-role="${escape(board.role??'')}" data-member="${board.member}" data-ai-acts="${settings.aiActs!==false}" data-frame="${escape(frameOf(at))}"`
   +` data-visibility="${escape(board.visibility)}" data-visitor="${at.role===visitor}" data-closed="${board.closed}" data-photos="${at.photos===true}"${at.docs?` data-docs="${escape(at.docs)}"`:''} data-receiving="${Boolean(at.receiving)}"${at.map?` data-map="${escape(JSON.stringify(at.map))}"`:''}>${at.role===visitor?'':`<a class="back" href="./">${escape(t('allBoards'))}</a>`}<header class="board-head">`
+  // The Work page's two tabs (#3702, design-reference-layout: Work › Plan): inside gtmworks's Work page the board's head is
+  // the page's one head row, so it starts with Plan and Kanban, as gtmworks's own head does; they show there alone (work-look.css).
+  +`<nav class="work-tabs" id="work-tabs" aria-label="${escape(t('workTabsName'))}"><a class="work-tab" href="${escape(frameOf(at))}" target="_top" aria-current="page">${escape(t('workTabPlan'))}</a>`
+  +`<a class="work-tab" href="${escape(frameOf(at).replace(/\/plan$/,'/work/kanban'))}" target="_top">${escape(t('workTabKanban'))}</a></nav>`
   +`<h1 id="board-name"><bdi>${escape(name)}</bdi></h1><p class="role" id="your-role">${escape(role)}</p><div class="board-tools" id="board-tools"></div>`
   +`<p class="live" id="live" data-live="${at.role===visitor?'off':'opening'}" data-open="${escape(t('live'))}" data-reconnecting="${escape(t('liveReconnecting'))}" data-closed="${escape(t('liveClosed'))}" aria-live="polite"></p></header>`
   +`<div class="canvas" id="canvas" aria-busy="true"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'),'start',settings.shortcuts);
