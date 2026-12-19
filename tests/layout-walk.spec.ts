@@ -249,6 +249,20 @@ for(const [role,email] of roles) for(const size of sizes){
   for(const look of phone?['']:['peek','full']){
    if(look==='full') await card.getByRole('button',{name:'Open full'}).click();
    await walk(`the card${look?`, ${look}`:''}`);
+   // Each part of the card that scrolls, a screenful at a time to its end, measured at every stop; then back to the top.
+   for(let step=1;step<50;step++){
+    const moved=await (await frame()).evaluate(step=>{
+     let moved=false;
+     for(const node of [...document.querySelectorAll('.card-window, .card-window *')].filter(one=>/auto|scroll/.test(getComputedStyle(one).overflowY)&&one.scrollHeight>one.clientHeight+1)){
+      const to=Math.min(step*node.clientHeight,node.scrollHeight-node.clientHeight);
+      if(Math.abs(node.scrollTop-to)>1){ node.scrollTop=to; moved=true; }
+     }
+     return moved;
+    },step);
+    if(!moved) break;
+    await walk(`the card${look?`, ${look}`:''}, scrolled ${step}`);
+   }
+   await (await frame()).evaluate(()=>{ for(const node of document.querySelectorAll('.card-window, .card-window *')) node.scrollTop=0; });
    for(const opener of await openers()){
     const button=card.locator(`[data-focus="${opener}"]`).first();
     if(!await button.isVisible().catch(()=>false)) continue;

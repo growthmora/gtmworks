@@ -212,13 +212,13 @@ test('a Viewer\'s custom field is disabled with their next step; a comment is ed
 
   // Its author edits and deletes their own.
   window=await opened(author.page,card);
-  const own=window.locator('article, li, .comment').filter({hasText:'Mine to change'}).last();
+  const own=window.getByRole('listitem').filter({hasText:'Mine to change'}).last();
   await own.getByRole('button',{name:en.edit,exact:true}).click();
   const editing=window.getByRole('textbox').filter({hasText:'Mine to change'}).or(window.locator('textarea').filter({hasText:'Mine to change'})).first();
   await editing.fill('Mine, changed');
   await editing.press('Control+Enter');
   await expect(window.getByText('Mine, changed')).toBeVisible();
-  const changed=window.locator('article, li, .comment').filter({hasText:'Mine, changed'}).last();
+  const changed=window.getByRole('listitem').filter({hasText:'Mine, changed'}).last();
   await changed.getByRole('button',{name:en.delete,exact:true}).click();
   await window.getByRole('alertdialog',{name:en.deleteComment}).getByRole('button',{name:en.deleteComment}).click();
   await expect(window.getByText('Mine, changed')).toBeHidden();
@@ -232,7 +232,7 @@ test('a Viewer\'s custom field is disabled with their next step; a comment is ed
 
   // A Company Administrator deletes another person's comment, and is offered no Edit of it.
   window=await opened(administrator.page,card);
-  const other=window.locator('article, li, .comment').filter({hasText:'One for the Administrator'}).last();
+  const other=window.getByRole('listitem').filter({hasText:'One for the Administrator'}).last();
   await expect(other.getByRole('button',{name:en.edit,exact:true})).toHaveCount(0);
   await other.getByRole('button',{name:en.delete,exact:true}).click();
   await window.getByRole('alertdialog',{name:en.deleteComment}).getByRole('button',{name:en.deleteComment}).click();

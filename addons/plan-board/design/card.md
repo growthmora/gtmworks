@@ -40,6 +40,12 @@ typography:
     fontSize: 20px
     fontWeight: 653
     lineHeight: 24px
+  # The card's title in the layout's side peek and Open full (#3703).
+  pb-card-peek-title:
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 20px
+    fontWeight: 600
+    lineHeight: 28px
 spacing:
   pb-card-dialog-w: 1080px
   pb-card-main-w: 620px
@@ -58,6 +64,14 @@ spacing:
   # window's end; Open full fills the board, its comments a 360 px column and its main column at most 760 px wide.
   pb-card-side-w: 360px
   pb-card-full-max: 760px
+  # Its head with no cover is 48 px; its data is a 116 px column of names beside their values; a long description folds at
+  # 240 px; and a comment's full emoji grid is at most 320 px wide, its 36 px cells at most 220 px tall.
+  pb-card-peek-head-h: 48px
+  pb-card-data-label-w: 116px
+  pb-card-fold-h: 240px
+  pb-card-emoji-grid-w: 320px
+  pb-card-emoji-cell: 36px
+  pb-card-emoji-grid-h: 220px
 shadows:
   # The side peek's edge over the board (design-reference-layout's --sh-panel).
   pb-card-shadow-peek: '#F5F5F51F 0px 0px 0px 1px, #00000073 -16px 0px 40px'

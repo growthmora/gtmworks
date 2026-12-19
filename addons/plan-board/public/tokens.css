@@ -246,6 +246,14 @@
   --pb-card-side-w: 360px;
   --pb-card-full-max: 760px;
   --pb-card-shadow-peek: #F5F5F51F 0px 0px 0px 1px, #00000073 -16px 0px 40px;
+  --pb-card-peek-head-h: 48px;
+  --pb-card-data-label-w: 116px;
+  --pb-card-fold-h: 240px;
+  --pb-card-emoji-grid-w: 320px;
+  --pb-card-emoji-cell: 36px;
+  --pb-card-emoji-grid-h: 220px;
+  --pb-card-peek-title-fs: 20px;
+  --pb-card-peek-title-lh: 28px;
   --pb-card-menu-w: 232px;
   --pb-card-menu-top: 12px;
   --pb-card-menu-row-h: 32px;

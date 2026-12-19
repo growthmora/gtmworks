@@ -17,7 +17,7 @@
 
   /* The cover band is the peek's head: the list chip at its start, the eye, Open full, ⋯ and Close at its end. */
   .card-back .card-window-cover { border-radius: 0; }
-  .card-back .card-window-cover.is-none { height: 48px; background: var(--pb-bg-raise); border-block-end-color: var(--pb-line-1); }
+  .card-back .card-window-cover.is-none { height: var(--pb-card-peek-head-h); background: var(--pb-bg-raise); border-block-end-color: var(--pb-line-1); }
   .card-back .card-tools { inset-block-start: 8px; inset-inline-end: 8px; gap: 2px; }
   .card-back .card-window-cover.is-none .card-tools { inset-block-start: 8px; }
 
@@ -46,14 +46,14 @@
   /* The layout's density: a 20 px title, 28 px buttons, 13 px text, and the data as a column of names and values. */
   .card-back .card-header { padding: 16px 0 4px; margin: 0; grid-template-columns: 28px minmax(0, 1fr); }
   .card-back .card-done { width: 28px; height: 28px; margin-block-start: 2px; }
-  .card-back .card-title { min-height: 32px; padding: 2px 6px; font: var(--pb-fw-semibold) 20px/28px var(--pb-font); }
-  .card-back .watching-note { margin: 0 0 12px 34px; color: var(--pb-text-3); font-size: var(--pb-fs-xs); }
-  .card-back .card-actrow { margin: 4px 0 20px 28px; gap: 4px; }
+  .card-back .card-title { min-height: 32px; padding: 2px 6px; font: var(--pb-fw-semibold) var(--pb-card-peek-title-fs)/var(--pb-card-peek-title-lh) var(--pb-font); }
+  .card-back .watching-note { margin-block: 0 12px; margin-inline: 34px 0; color: var(--pb-text-3); font-size: var(--pb-fs-xs); }
+  .card-back .card-actrow { margin-block: 4px 20px; margin-inline: 28px 0; gap: 4px; }
   .card-back .card-back-button, .card-back .card-due-button, .card-back .description-head button, .card-back .checklist-tools button, .card-back .add-item {
     height: var(--pb-row); padding: 0 8px; gap: 6px; border-radius: var(--pb-r-6); font: var(--pb-fw-500) var(--pb-fs-sm)/1 var(--pb-font); box-shadow: none; background: var(--pb-hover); }
-  .card-back .card-data { margin: 0 0 20px 28px; gap: 4px; }
+  .card-back .card-data { margin-block: 0 20px; margin-inline: 28px 0; gap: 4px; }
   .card-back .card-data-row { display: grid; gap: 4px; }
-  .card-back .card-data-item, .card-back .card-data > .card-field { display: grid; grid-template-columns: 116px minmax(0, 1fr); align-items: center; column-gap: 8px; min-height: 32px; }
+  .card-back .card-data-item, .card-back .card-data > .card-field { display: grid; grid-template-columns: var(--pb-card-data-label-w) minmax(0, 1fr); align-items: center; column-gap: 8px; min-height: 32px; }
   .card-back .card-data-item[hidden] { display: none; }
   .card-back .card-data-title, .card-back .card-data > .card-field > h3 { margin: 0; color: var(--pb-text-3); font: var(--pb-fw-400) var(--pb-fs-sm)/1.4 var(--pb-font); }
   .card-back .card-data-item > :not(.card-data-title) { grid-column: 2; justify-self: start; }
@@ -91,7 +91,7 @@
 @media print { .card-backdrop:has(> .card-back) { position: static; } .card-window.card-back { position: static; width: 100%; box-shadow: none; } }
 
 /* The description's fold, and its editor's menus and help (#3703, TRELLO-GAPS b/card). */
-.card-back .markdown.is-folded { max-height: 240px; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
+.card-back .markdown.is-folded { max-height: var(--pb-card-fold-h); overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
 .card-back .description-fold { justify-self: start; margin-block-start: 4px; }
 .description-editor .tool-menu-place { position: relative; display: inline-flex; }
 .description-editor .tool-menu { position: absolute; inset-block-start: calc(100% + 4px); inset-inline-start: 0; z-index: 3; min-width: 168px; display: grid; padding: 4px;

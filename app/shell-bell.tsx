@@ -107,7 +107,9 @@ export function ShellBell({slug,plan}:{slug:string,plan:string}) {
    setUnread(answer.unread); notesRead();
    const marked=new Set(answer.marked);
    setNotes(list=>list&&(onlyUnread?list.filter(note=>!marked.has(note.id)):list.map(note=>marked.has(note.id)?{...note,read:true}:note)));
-   const undo=marked.size?{label:t('bellUndo'),run:()=>{ void addon(slug,'POST','notifications/unread',{ids:answer.marked}).then(reconcile,()=>{ toast(t('bellFailed'),{icon:'x'}); reconcile(); }); }}:undefined;
+   // The Add-on marks back at most 10000 ids in one write (mostUnmarked, addons/plan-board/store/notifications.mjs): more
+   // than that is no Undo it could keep, so none is offered.
+   const undo=marked.size&&marked.size<=10000?{label:t('bellUndo'),run:()=>{ void addon(slug,'POST','notifications/unread',{ids:answer.marked}).then(reconcile,()=>{ toast(t('bellFailed'),{icon:'x'}); reconcile(); }); }}:undefined;
    toast(group?.card?t('bellCardMarked',group.card.name||t('bellCard')):t('bellAllMarked'),{action:undo});
   } catch { toast(t('bellFailed'),{icon:'x'}); reconcile(); }
  };
