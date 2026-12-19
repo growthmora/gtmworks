@@ -90,7 +90,7 @@ test('the Skills learned are searched, sorted by name and filtered to one Agent\
 });
 
 const routine = (id: string, name: string, on: boolean, nextRunAt: string | null): Routine => ({ id, name, prompt: 'Write the weekly recap.', schedule: { kind: 'cron', expr: '0 9 * * 1', minutes: null, display: '0 9 * * 1' }, timezone: null, on,
- state: on ? 'scheduled' : 'paused', nextRunAt, lastRunAt: null, lastStatus: null, lastError: null, toTeamChat: false, model: null, skills: [] });
+ state: on ? 'scheduled' : 'paused', nextRunAt, lastRunAt: null, lastStatus: null, lastError: null, toTeamChat: false, model: null, skills: [], options:{repeat:{times:null,completed:0},graceMinutes:null,catchUp:null,effort:null,toolsets:null,alsoTo:[],failuresTo:null,watchUrl:null,after:[],onEngineDisk:false} });
 const agent = (id: string, name: string, routines: Routine[]): AgentRoutines => ({ agent: id, name, connection: `c-${id}`, main: id === 'a1', state: 'found', routines });
 
 test('the Routines are searched, sorted by name or next run within their Agent, and filtered on or off', async () => {

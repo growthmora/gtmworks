@@ -1040,6 +1040,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   cronHeld:/** @type {Set<()=>void>} */(new Set()),finishCronRuns(){ for(const end of [...this.cronHeld]) end(); },
   // What each run now used (#1258), and the job fields a change leaves as they were, as an Engine that did not keep them.
   cronRunsUsed:/** @type {{id:string,profile:string,prompt:string,model:string|null,provider:string|null,skills:string[]}[]} */([]),cronDrops:/** @type {Set<string>} */(new Set()),
+  // The platforms connected to the Engine a Routine's result may go to (GET /api/cron/delivery-targets, #3707): none by
+  // default, as an install whose gateways are held (ADR 0036).
+  cronTargets:/** @type {{id:string,name:string,home_target_set:boolean,home_env_var:string|null}[]} */([]),
   // A create that keeps the job without the delivery it asked for (#1824), as an Engine that dropped the field would.
   cronDropDeliver:false,
   // The Engine's Kanban boards (spec #831, #2162): the default board's tasks, links and comments (and each named board's
@@ -1770,6 +1773,12 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  const parseCron=text=>{
   const value=String(text||'').trim();
   if(/^(\S+\s+){4}\S+$/.test(value)&&value.split(/\s+/).every(part=>/^[\d*,/-]+$/.test(part))) return {kind:'cron',expr:value,display:value};
+  // A one-time run at a moment (cron/jobs.py parse_schedule): a moment more than the grace of 120 seconds past is refused.
+  if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})$/.test(value)&&!Number.isNaN(Date.parse(value))) {
+   const at=new Date(value);
+   if(at.getTime()<Date.now()-120000) throw new Error(`Requested one-shot time ${at.toISOString()} is in the past (grace window: 120s) and cannot be scheduled.`);
+   return {kind:'once',run_at:at.toISOString(),display:`once at ${at.toISOString().slice(0,16).replace('T',' ')}`};
+  }
   const every=/^every\s+(\d+)\s*(m|h)$/i.exec(value);
   if(every) { const minutes=Number(every[1])*(every[2].toLowerCase()==='h'?60:1); return {kind:'interval',minutes,display:`every ${minutes}m`}; }
   return null;
@@ -1778,8 +1787,48 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  const cronJob=({name,prompt,schedule,timezone=null,paused=false,origin=null,deliver='local'})=>{
   const parsed=parseCron(schedule); if(!parsed) throw new Error(`Invalid schedule '${schedule}'`);
   return {id:randomUUID().replaceAll('-','').slice(0,12),name:name||prompt.slice(0,50),prompt,skills:[],skill:null,model:null,provider:null,schedule:parsed,schedule_display:parsed.display,
-   repeat:{times:null,completed:0},enabled:!paused,state:paused?'paused':'scheduled',paused_at:null,paused_reason:null,created_at:new Date().toISOString(),
-   next_run_at:paused?null:nextRun(),last_run_at:null,last_status:null,last_error:null,deliver,origin,...(timezone?{timezone}:{})};
+   repeat:{times:parsed.kind==='once'?1:null,completed:0},enabled:!paused,state:paused?'paused':'scheduled',paused_at:null,paused_reason:null,created_at:new Date().toISOString(),
+   next_run_at:paused?null:parsed.kind==='once'?parsed.run_at:nextRun(),last_run_at:null,last_status:null,last_error:null,deliver,origin,...(timezone?{timezone}:{})};
+ };
+ // Three of the pinned release's built-in blueprints (cron/blueprint_catalog.py CATALOG), with their slots as its form
+ // schema gives them, and fill_blueprint's rules: an unknown slot, a missing value, a strict option not offered and a
+ // time that is not HH:MM are refused with the Engine's words.
+ const deliverSlot={name:'deliver',type:'enum',label:'Where to deliver?',default:'origin',options:['origin','local','telegram','discord','email'],optional:false,strict:false,help:'origin = the chat you set this up from (or your configured home channel when created from the dashboard); local = save only, no message; or any connected platform name'};
+ const timeSlot=value=>({name:'time',type:'time',label:'What time?',default:value,options:[],optional:false,strict:false,help:'24h local time, e.g. 08:00'});
+ const cronBlueprints=[
+  {key:'morning-brief',title:'Morning briefing',description:"A short daily briefing: today's calendar, weather, and anything urgent waiting on you.",category:'daily',schedule:'{minute} {hour} * * *',
+   prompt:"Produce a concise morning briefing for the user: today's calendar events, the local weather, and any urgent items.",fields:[timeSlot('08:00'),deliverSlot]},
+  {key:'important-mail',title:'Important-mail monitor',description:'Check your inbox periodically and ping you ONLY about mail that actually needs attention.',category:'email',schedule:'*/{interval_min} * * * *',
+   prompt:'Check the inbox for new messages since the last run. Surface ONLY mail matching: {criteria}.',fields:[{name:'interval_min',type:'enum',label:'How often?',default:'30',options:['15','30','60'],optional:false,strict:false,help:'minutes between checks'},
+    {name:'criteria',type:'text',label:'Only notify me if the mail…',default:'needs a reply today',options:[],optional:false,strict:false,help:''},deliverSlot]},
+  {key:'custom-reminder',title:'Custom reminder',description:'A recurring reminder in your own words, on your schedule.',category:'general',schedule:'{minute} {hour} * * {dow}',prompt:'Remind the user: {what}',
+   fields:[{name:'what',type:'text',label:'Remind me to…',default:'take a break and stretch',options:[],optional:false,strict:false,help:''},timeSlot('14:00'),
+    {name:'recurrence',type:'weekdays',label:'Repeat on',default:'everyday',options:['everyday','weekdays','weekends'],optional:false,strict:false,help:''},deliverSlot]},
+ ];
+ const fillBlueprint=(blueprint,values)=>{
+  const unknown=Object.keys(values).filter(name=>!blueprint.fields.some(field=>field.name===name)).sort();
+  if(unknown.length) return {error:`unknown slot${unknown.length>1?'s':''}: ${unknown.join(', ')} — valid: ${blueprint.fields.map(field=>field.name).join(', ')}`};
+  const resolved={};
+  for(const field of blueprint.fields) {
+   const raw=values[field.name]??field.default;
+   if(raw===null||raw==='') { if(field.optional) continue; return {error:`missing required value: ${field.name} (${field.label})`}; }
+   if(field.type==='enum'&&field.strict&&!field.options.includes(String(raw))) return {error:`${field.name}=${raw} not allowed — one of ${field.options.join(', ')}`};
+   resolved[field.name]=String(raw);
+  }
+  const repl={};
+  if(blueprint.schedule.includes('{hour}')) {
+   const time=/^([01]?\d|2[0-3]):([0-5]\d)$/.exec(resolved.time??'');
+   if(!time) return {error:`invalid time '${resolved.time}' — use HH:MM (24h)`};
+   Object.assign(repl,{hour:String(Number(time[1])),minute:String(Number(time[2]))});
+  }
+  if(blueprint.schedule.includes('{dow}')) {
+   const presets={everyday:'*',weekdays:'1-5',weekends:'0,6'};
+   if(!Object.hasOwn(presets,resolved.recurrence??'everyday')) return {error:`unknown recurrence '${resolved.recurrence}' — one of everyday, weekdays, weekends`};
+   repl.dow=presets[resolved.recurrence??'everyday'];
+  }
+  if(blueprint.schedule.includes('{interval_min}')) repl.interval_min=resolved.interval_min;
+  const fill=template=>template.replace(/\{(\w+)\}/g,(_,name)=>repl[name]??resolved[name]??'');
+  return {schedule:fill(blueprint.schedule),prompt:fill(blueprint.prompt),deliver:resolved.deliver==='origin'?'local':resolved.deliver};
  };
  // A job that delivers to `bot-chat` (#1029; cron/scheduler_delivery.py _deliver_to_bot_chat, the probe's question 5):
  // its result is a user turn of the profile's Bot Chat under the Engine's own wrapper, which the Agent answers; a reply
@@ -3591,6 +3640,31 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(settings.loseCronCreates>0) { settings.loseCronCreates--; request.socket.destroy(); return; }
     return send(response,200,annotated(job,named));
    }
+   // Where a job may deliver (#3707, web_routers/cron.py get_cron_delivery_targets): the connected platforms, then one Bot
+   // Chat per profile.
+   if(url.pathname==='/api/cron/delivery-targets'&&request.method==='GET') {
+    const named=url.searchParams.get('profile');
+    if(named&&!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+    return send(response,200,{targets:[...settings.cronTargets,...[...settings.profiles.keys()].map(name=>({id:`bot-chat:${name}`,name:`Bot Chat (${name})`,home_target_set:true,home_env_var:null}))]});
+   }
+   // The blueprints (#3707, web_routers/cron.py list_cron_blueprints and instantiate_blueprint; cron/blueprint_catalog.py):
+   // three of the built-ins, filled as fill_blueprint does.
+   if(url.pathname==='/api/cron/blueprints'&&request.method==='GET') {
+    const named=url.searchParams.get('profile');
+    if(named&&!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+    return send(response,200,{blueprints:cronBlueprints.map(({prompt,...entry})=>({...entry,tags:[],source:'builtin',plugin:null,scheduleHuman:entry.schedule,command:`/blueprint ${entry.key}`,appUrl:`hermes://blueprint/${entry.key}`}))});
+   }
+   if(url.pathname==='/api/cron/blueprints/instantiate'&&request.method==='POST') {
+    const named=url.searchParams.get('profile')||'default';
+    if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+    const blueprint=cronBlueprints.find(each=>each.key===body?.blueprint);
+    if(!blueprint) return send(response,404,{detail:`Unknown blueprint: ${body?.blueprint}`});
+    const filled=fillBlueprint(blueprint,body?.values??{});
+    if(filled.error) return send(response,422,{detail:filled.error});
+    let job; try { job=cronJob({name:blueprint.title,prompt:filled.prompt,schedule:filled.schedule,deliver:filled.deliver}); } catch(failure) { return send(response,400,{detail:failure.message}); }
+    cronStore(named).push(job);
+    return send(response,200,annotated(job,named));
+   }
    const cronPath=url.pathname.match(/^\/api\/cron\/jobs\/([^/]+)(?:\/(pause|resume|trigger|runs))?$/);
    if(cronPath) {
     const owner=cronOwner(decodeURIComponent(cronPath[1]),url.searchParams.get('profile'));
@@ -3610,7 +3684,30 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(!cronPath[2]&&request.method==='DELETE') { jobs.splice(jobs.indexOf(job),1); return send(response,200,{ok:true}); }
     if(!cronPath[2]&&request.method==='PUT') {
      const updates=body?.updates; if(!updates||typeof updates!=='object') return send(response,422,{detail:'updates'});
-     if('schedule' in updates) { const parsed=parseCron(updates.schedule); if(!parsed) return send(response,400,{detail:`Invalid schedule '${updates.schedule}'`}); job.schedule=parsed; job.schedule_display=parsed.display; if(job.state!=='paused') job.next_run_at=nextRun(); }
+     let parsedSchedule=null;
+     if('schedule' in updates) { try { parsedSchedule=parseCron(updates.schedule); } catch(failure) { return send(response,400,{detail:failure.message}); } if(!parsedSchedule) return send(response,400,{detail:`Invalid schedule '${updates.schedule}'`}); }
+     // How it runs beyond its schedule (#3707, cron/jobs.py _UPDATE_FIELD_NORMALIZERS, validate_schedule_knobs and
+     // web_routers/cron.py _validate_dashboard_cron_context_from), each checked before anything is written.
+     const efforts=['none','minimal','low','medium','high','xhigh','max','ultra'];
+     const kind=(parsedSchedule??job.schedule)?.kind;
+     if('reasoning_effort' in updates&&updates.reasoning_effort!==null&&!efforts.includes(String(updates.reasoning_effort).toLowerCase())) return send(response,400,{detail:`Unknown reasoning effort '${updates.reasoning_effort}'`});
+     if('grace_minutes' in updates&&updates.grace_minutes!==null) {
+      if(!Number.isInteger(updates.grace_minutes)||updates.grace_minutes<0||updates.grace_minutes>1440) return send(response,400,{detail:'grace_minutes must be a whole number of minutes from 0 to 1440'});
+      if(kind!=='cron') return send(response,400,{detail:`grace_minutes only applies to cron schedules (a fixed wall clock that can be missed); this job's schedule kind is '${kind}'.`});
+     }
+     if('catch_up' in updates&&updates.catch_up!==null&&typeof updates.catch_up!=='boolean') return send(response,400,{detail:'catch_up must be true, false, or null (use the default).'});
+     if('enabled_toolsets' in updates&&updates.enabled_toolsets!==null&&!Array.isArray(updates.enabled_toolsets)) return send(response,400,{detail:'enabled_toolsets must be a list of toolset names (or [] for none).'});
+     if('context_from' in updates&&(updates.context_from??[]).some(other=>!cronStore(owner).some(each=>each.id===other))) return send(response,400,{detail:'context_from names a job this profile does not have'});
+     if('repeat' in updates&&updates.repeat!=='forever'&&updates.repeat!==null&&!(Number.isInteger(updates.repeat)&&updates.repeat>0)) return send(response,400,{detail:'repeat must be a positive whole number or forever'});
+     if(parsedSchedule) {
+      // A schedule that flips between one-time and repeating takes the repeat that kind has (_rederive_repeat_for_schedule_change).
+      if(!('repeat' in updates)&&parsedSchedule.kind!==job.schedule?.kind) {
+       if(parsedSchedule.kind==='once'&&job.repeat?.times==null) job.repeat={...job.repeat,times:1};
+       else if(parsedSchedule.kind!=='once'&&job.schedule?.kind==='once'&&job.repeat?.times===1) job.repeat={...job.repeat,times:null};
+      }
+      job.schedule=parsedSchedule; job.schedule_display=parsedSchedule.display;
+      if(job.state!=='paused') job.next_run_at=parsedSchedule.kind==='once'?parsedSchedule.run_at:nextRun();
+     }
      // A job's own model, provider and Skills (#1258, docs/engine-probes/routines.md): any is kept as written, none is
      // checked; a blank model or provider is none, and a job left with no text and no Skill is refused.
      const skills=Array.isArray(updates.skills)?updates.skills.map(String):job.skills;
@@ -3620,6 +3717,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      for(const key of ['name','prompt','timezone']) if(typeof updates[key]==='string') job[key]=updates[key];
      for(const key of ['model','provider']) if(key in updates) job[key]=typeof updates[key]==='string'&&updates[key].trim()?updates[key].trim():null;
      if('skills' in updates) { job.skills=skills; job.skill=skills[0]??null; }
+     if('repeat' in updates) job.repeat={times:updates.repeat==='forever'?null:updates.repeat,completed:job.repeat?.completed??0};
+     for(const key of ['grace_minutes','catch_up','context_from']) if(key in updates) job[key]=updates[key];
+     if('reasoning_effort' in updates) job.reasoning_effort=updates.reasoning_effort===null||!String(updates.reasoning_effort).trim()?null:String(updates.reasoning_effort).toLowerCase();
+     if('enabled_toolsets' in updates) job.enabled_toolsets=updates.enabled_toolsets===null?null:updates.enabled_toolsets.map(String).map(each=>each.trim()).filter(Boolean);
+     for(const key of ['failure_deliver','monitor_url']) if(key in updates) job[key]=typeof updates[key]==='string'&&updates[key].trim()?updates[key].trim():null;
      for(const key of settings.cronDrops) if(key in updates) { job[key]=was[key]; if(key==='skills') job.skill=was.skill; }
      // An edit whose answer is lost after the job was changed (loseCronEdits of them): the connection closes unanswered.
      if(settings.loseCronEdits>0) { settings.loseCronEdits--; request.socket.destroy(); return; }

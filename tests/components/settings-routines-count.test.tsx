@@ -12,7 +12,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: 
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
 const routine = (id:string, on:boolean):Routine => ({ id, name: `Task ${id}`, prompt: 'Write the weekly recap.', schedule: { kind: 'cron', expr: '0 9 * * 1', minutes: null, display: '0 9 * * 1' }, timezone: null, on,
- state: on ? 'scheduled' : 'paused', nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null, toTeamChat: false, model: null, skills: [] });
+ state: on ? 'scheduled' : 'paused', nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null, toTeamChat: false, model: null, skills: [], options:{repeat:{times:null,completed:0},graceMinutes:null,catchUp:null,effort:null,toolsets:null,alsoTo:[],failuresTo:null,watchUrl:null,after:[],onEngineDisk:false} });
 const agent = (id:string, name:string, routines:Routine[]):AgentRoutines => ({ agent: id, name, connection: `c-${id}`, main: id === 'a1', state: 'found', routines });
 const one = [agent('a1', 'Lead', [routine('1', false), routine('2', false), routine('3', false)])];
 const two = [agent('a1', 'Lead', [routine('1', true), routine('2', false)]), agent('a2', 'Writer', [routine('3', true)])];

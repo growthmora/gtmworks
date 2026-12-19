@@ -88,7 +88,14 @@ export type RoutineSchedule={kind:string,expr:string|null,minutes:number|null,di
 export type Routine={id:string,name:string,prompt:string,schedule:RoutineSchedule,timezone:string|null,on:boolean,state:'scheduled'|'paused'|'running'|'completed'|'error',nextRunAt:string|null,lastRunAt:string|null,lastStatus:'ok'|'failed'|null,lastError:string|null,toTeamChat:boolean,
  // Its own model (null: the Agent's) and the Skills its run loads (none: the Agent's own), as the Engine's job holds them (#1258).
  // A provider the job holds with no model name reads as model ''.
- model:{provider:string|null,model:string}|null,skills:string[]};
+ model:{provider:string|null,model:string}|null,skills:string[],
+ // How it runs beyond its schedule (#3707, lib/engine/routines.mjs optionsOf).
+ options:RoutineOptions};
+export type RoutineOptions={repeat:{times:number|null,completed:number},graceMinutes:number|null,catchUp:boolean|null,effort:string|null,toolsets:string[]|null,
+ alsoTo:string[],failuresTo:string|null,watchUrl:string|null,after:string[],onEngineDisk:boolean};
+// One of the Engine's blueprints (#3707): a ready-made Routine, its slots the form that fills it.
+export type RoutineBlueprintField={name:string,type:'time'|'enum'|'text'|'weekdays',label:string,help:string,optional:boolean,default:string,options:string[]};
+export type RoutineBlueprint={key:string,title:string,description:string,category:string,fields:RoutineBlueprintField[]};
 // A Routine's last result (#1029), read from the Engine when a person asks for it: null when it has not run yet.
 export type RoutineLastResult={state:'found',result:{at:string|null,session:string|null,outcome:'text'|'silent'|'empty'|'failed'|'running',text:string|null}|null}|{state:'missing'|'refused'|'unreachable'|'failed'};
 export type RoutineList={state:'found',routines:Routine[]}|{state:'refused'|'unreachable'|'failed',routines:null};

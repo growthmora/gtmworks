@@ -1,16 +1,17 @@
-import type { Routine, RoutineLastResult } from './engine.mjs';
+import type { Routine, RoutineBlueprint, RoutineLastResult } from './engine.mjs';
 export type AgentRoutines = { agent: string, name: string, connection: string, main: boolean, state: 'found', routines: Routine[] }
  | { agent: string, name: string, connection: string, main: boolean, state: 'refused' | 'unreachable' | 'failed', routines: null };
 export type CompanyRoutines = { state: 'found', agents: AgentRoutines[] } | { state: 'invalid' | 'failed' | 'noEngine', agents: null };
 export type OneAgentRoutines = { state: 'found', routines: Routine[] } | { state: 'invalid' | 'failed' | 'missing' | 'noEngine' | 'refused' | 'unreachable', routines: null };
-export type RoutineAction = 'create' | 'change' | 'pause' | 'resume' | 'run' | 'delete' | 'deliver' | 'edit' | 'model' | 'skills';
+export type RoutineAction = 'create' | 'change' | 'pause' | 'resume' | 'run' | 'delete' | 'deliver' | 'edit' | 'model' | 'skills' | 'options' | 'blueprint';
 export type RoutineChangeState = { state: 'done', routine: Routine | null, logged: boolean }
  | { state: 'notKept', routine: Routine }
- | { state: 'missing' | 'invalid' | 'notAllowed' | 'noEngine' | 'busy' | 'refused' | 'unreachable' | 'failed' | 'modelNotOffered' | 'skillUnknown' };
+ | { state: 'refused', reason?: string }
+ | { state: 'missing' | 'invalid' | 'notAllowed' | 'noEngine' | 'busy' | 'refused' | 'unreachable' | 'failed' | 'modelNotOffered' | 'skillUnknown' | 'toolsetUnknown' | 'targetUnknown' | 'zoneUnknown' };
 export function readCompanyRoutines(db: unknown, request: { company: string }): Promise<CompanyRoutines>;
 export type CompanyRoutineWeek = { state: 'found', agents: import('./numbers.mjs').RoutineWeek[], partial: boolean } | { state: 'invalid' | 'failed' | 'noEngine', agents: null };
 export function readCompanyRoutineWeek(db: unknown, request: { company: string, since: number }): Promise<CompanyRoutineWeek>;
-export function changeAgentRoutine(db: unknown, request: { company: string, agent: unknown, action: unknown, routine?: unknown, name?: unknown, prompt?: unknown, schedule?: unknown, timezone?: unknown, toTeamChat?: unknown, model?: unknown, skills?: unknown, openTeamChat?: () => Promise<string>, access?: unknown }): Promise<RoutineChangeState>;
+export function changeAgentRoutine(db: unknown, request: { company: string, agent: unknown, action: unknown, routine?: unknown, name?: unknown, prompt?: unknown, schedule?: unknown, timezone?: unknown, toTeamChat?: unknown, model?: unknown, skills?: unknown, options?: unknown, blueprint?: unknown, values?: unknown, openTeamChat?: () => Promise<string>, access?: unknown }): Promise<RoutineChangeState>;
 export function readAgentRoutines(db: unknown, request: { company: string, agent: unknown }): Promise<OneAgentRoutines>;
 export function readRoutineLastResult(db: unknown, request: { company: string, agent: unknown, routine: unknown }): Promise<RoutineLastResult | { state: 'invalid' | 'noEngine' }>;
 // One run of one of an Agent's Routines (#1825), by its session: what it was asked, its steps as a reply draws them, and
@@ -24,7 +25,11 @@ export type RoutineRun = {
 export type RoutineRunRead = { state: 'found', run: RoutineRun } | { state: 'invalid' | 'missing' | 'failed' | 'noEngine' | 'refused' | 'unreachable' };
 export function readRoutineRun(db: unknown, request: { company: string, agent: unknown, session: unknown, routine: unknown }): Promise<RoutineRunRead>;
 // What a Routine may be given (#1258): the models the Company's Providers offer the Agent's profile, the Agent's own
-// model, and the Agent's Skills.
-export type RoutineChoices = { state: 'found', agentModel: { provider: string, model: string } | null, models: { provider: string, providerName: string, model: string }[], skills: { name: string, description: string }[] }
+// model, and the Agent's Skills; and how it may run (#3707): the toolsets the Agent has on, the channels connected to the
+// Engine, and the Agent's Routines another may follow, each null when it could not be read.
+export type RoutineChoices = { state: 'found', agentModel: { provider: string, model: string } | null, models: { provider: string, providerName: string, model: string }[], skills: { name: string, description: string }[],
+  toolsets: { name: string, label: string }[] | null, targets: { id: string, name: string, ready: boolean }[] | null, routines: { id: string, name: string }[] | null }
  | { state: 'invalid' | 'missing' | 'failed' | 'noEngine' | 'refused' | 'unreachable' };
 export function readRoutineChoices(db: unknown, request: { company: string, agent: unknown, access?: unknown }): Promise<RoutineChoices>;
+// The Engine's blueprints an Agent's Routine may be made from (#3707).
+export function readRoutineBlueprints(db: unknown, request: { company: string, agent: unknown }): Promise<{ state: 'found', blueprints: RoutineBlueprint[] } | { state: 'invalid' | 'missing' | 'failed' | 'noEngine' | 'refused' | 'unreachable' }>;

@@ -19,7 +19,7 @@ vi.mock('@/app/toast', () => ({ toast }));
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); toast.mockClear(); });
 
 const routine = (id: string, on: boolean): Routine => ({ id, name: `Routine ${id}`, prompt: 'Write the weekly recap.', schedule: { kind: 'cron', expr: '0 9 * * 1', minutes: null, display: '0 9 * * 1' }, timezone: null, on,
- state: on ? 'scheduled' : 'paused', nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null, toTeamChat: false, model: null, skills: [] });
+ state: on ? 'scheduled' : 'paused', nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null, toTeamChat: false, model: null, skills: [], options:{repeat:{times:null,completed:0},graceMinutes:null,catchUp:null,effort:null,toolsets:null,alsoTo:[],failuresTo:null,watchUrl:null,after:[],onEngineDisk:false} });
 const agents: AgentRoutines[] = [{ agent: 'a1', name: 'Lead', connection: 'c-a1', main: true, state: 'found', routines: [routine('1', true)] }];
 const view = (canManage: boolean) => render(<><RoutinesSection company="co" state="found" agents={agents} canManage={canManage} now={new Date().toISOString()}/></>);
 

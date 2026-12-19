@@ -16,7 +16,7 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 vi.mock('@/app/toast', () => ({ toast: vi.fn() }));
 
 const routine = (id: string, name: string): Routine => ({ id, name, prompt: name, schedule: { kind: 'cron', expr: '0 9 * * 1', minutes: null, display: '0 9 * * 1' }, timezone: null, on: true,
- state: 'scheduled', nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null, toTeamChat: false, model: null, skills: [] });
+ state: 'scheduled', nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null, toTeamChat: false, model: null, skills: [], options:{repeat:{times:null,completed:0},graceMinutes:null,catchUp:null,effort:null,toolsets:null,alsoTo:[],failuresTo:null,watchUrl:null,after:[],onEngineDisk:false} });
 const group = (agent: string, name: string, routines: Routine[]): AgentRoutines => ({ agent, name, connection: `c-${agent}`, main: agent === 'a1', state: 'found', routines });
 const draw = (agents: AgentRoutines[], agent: string, job: string, before?: React.ReactNode) => render(<>{before}
  <RoutinesSection company="co" state="found" agents={agents} canManage={false} now={new Date().toISOString()} agent={agent} routine={job}/></>);
