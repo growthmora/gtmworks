@@ -45,18 +45,15 @@ async function pinned(page:Page) {
  });
  const chip=page.locator('.kept');
  await expect(chip).toBeVisible();
- await chip.evaluate(element=>Promise.all(element.getAnimations({subtree:true}).map(animation=>animation.finished)));
+ await chip.evaluate(element=>Promise.all(element.getAnimations({subtree:true}).filter(animation=>Number.isFinite(animation.effect?.getComputedTiming().endTime)).map(animation=>animation.finished)));
 }
 
-// The whole pixels a box touches: from its first pixel row and column to its last, never one past its far edge (#3720).
-const pixelsOf=(box:{x:number,y:number,width:number,height:number})=>{
- const x=Math.floor(box.x), y=Math.floor(box.y);
- return {x,y,width:Math.ceil(box.x+box.width)-x,height:Math.ceil(box.y+box.height)-y};
-};
-
 // Whether anything is drawn in a box of the page: its pixels with the pinned question hidden, all the colour of the page.
+// The clip holds the whole pixels the box touches, from its first row and column to its last, never one past its far edge (#3720).
 async function drawn(page:Page,box:{x:number,y:number,width:number,height:number}) {
- const image=(await page.screenshot({clip:box})).toString('base64');
+ const x=Math.floor(box.x), y=Math.floor(box.y);
+ const clip={x,y,width:Math.ceil(box.x+box.width)-x,height:Math.ceil(box.y+box.height)-y};
+ const image=(await page.screenshot({clip})).toString('base64');
  return page.evaluate(async source=>{
   const bitmap=await createImageBitmap(await (await fetch(`data:image/png;base64,${source}`)).blob());
   const canvas=document.createElement('canvas'); canvas.width=bitmap.width; canvas.height=bitmap.height;
@@ -134,8 +131,8 @@ for(const width of [1920,390,360]) {
   // is drawn over the question, so the question covers none of it: it is hidden too, as its Agent's glow reaches a pixel
   // or two below the head pill since the head is 44px (#3701, #3720).
   await pinned(page);
-  const chip=(await page.locator('.kept').boundingBox())!;
+  const chipBox=(await page.locator('.kept').boundingBox())!;
   await page.addStyleTag({content:'.kept, .chat__top { visibility: hidden !important; }'});
-  expect(await drawn(page,pixelsOf(chip)),'a message drawn under the pinned question').toBe(0);
+  expect(await drawn(page,chipBox),'a message drawn under the pinned question').toBe(0);
  });
 }
