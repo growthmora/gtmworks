@@ -198,7 +198,7 @@ test('a phone pages the board\'s lists from chips under the head',async({browser
  } finally { await context.close(); }
 });
 
-test('a person who cannot change the board is told their next step, on a computer and on a phone, comments included',async({browser})=>{
+test('a person who cannot change the board is told their next step, on a computer and on a phone, comments included, and one the board rules let change it is not told to join',async({browser})=>{
  const admin=await signedIn(browser,'reviewer@example.com');
  try {
   const {board,lists}=await boardOf(admin.page.request,'Read here',['Ideas'],1);
@@ -218,6 +218,22 @@ test('a person who cannot change the board is told their next step, on a compute
      }
     } finally { await reader.context.close(); }
    }
+  }
+  // The board rules decide who is told to join (#3702, Hermes on #3702; tests/plan-board-board-menu.spec.ts): a Member of
+  // the Company on a board the Company edits changes it already, so Join board keeps its words, on a phone too, and no
+  // line tells them to join to change it.
+  expect((await call(admin.page.request,'PATCH',`boards/${board}`,{companyEditing:true})).status).toBe(200);
+  for(const [size,touch] of [[desktop,false],[phone,true]] as const) {
+   const member=await signedIn(browser,'agent1@example.com',size,touch);
+   try {
+    await member.page.goto(`${frame}/b/${board}`);
+    const inner=inside(member.page);
+    await settled(inner);
+    await expect(inner.getByRole('button',{name:en.joinBoard,exact:true})).toBeVisible();
+    await expect(inner.getByRole('button',{name:en.joinBoard,exact:true})).toHaveText(en.joinBoard);
+    await expect(inner.locator('#next-step')).toBeHidden();
+    await expect(inner.getByText(en.nextJoin)).toHaveCount(0);
+   } finally { await member.context.close(); }
   }
  } finally { await admin.context.close(); }
 });
