@@ -156,7 +156,7 @@ export function drawPopover(card, list) {
       ['comments', 'keepComments', card.comments ?? 0, false], ['fields', 'keepFields', fieldsSet]]
       .filter(([, , count]) => count > 0)
       .map(([part, key, count, checked = true]) => ({ part, box: el('input', { type: 'checkbox', checked, 'data-focus': `keep-${part}` }), text: t(key, String(count)) }));
-    const place = drawPlace(card, list, 'copy');
+    const place = drawPlace(card, list, fromTemplate ? 'fromTemplate' : 'copy');
     const go = () => {
       if (sending) return;
       const named = name.value.replace(/\s*[\r\n]+\s*/g, ' ').trim();

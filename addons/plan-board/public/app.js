@@ -8,11 +8,9 @@ import { saveSettings, shortcutsOn, showShortcuts, toggleShortcuts } from './pag
 // its file alone.
 
 // ---------- inside gtmworks's Work page (#3702) ----------
-// Its frame is named `gw-plan` (app/c/[slug]/plan/[[...path]]/plan-frame.tsx): the page is marked so, and a board's head,
-// the Work page's one head row there, shows the Work page's Plan and Kanban tabs (pages.mjs boardPage).
+// Its frame is named `gw-plan` (app/c/[slug]/plan/[[...path]]/plan-frame.tsx); the page's head marks it so before it is
+// drawn (pages.mjs page), and a board's head, the Work page's one head row there, shows its Plan and Kanban tabs.
 if (window.name === 'gw-plan') {
-  document.documentElement.dataset.inWork = 'true';
-  document.getElementById('work-tabs')?.removeAttribute('hidden');
   // ⌘K (Ctrl K) inside the page opens gtmworks's one search box, which finds boards and cards too (#3701), as it does
   // anywhere else in gtmworks: the frame hears it (plan-frame.tsx).
   addEventListener('keydown', event => {

@@ -283,9 +283,16 @@ export function toggleComplete(card) {
 /** Whether a card front shows its labels' names, as the person last chose with `;` on this browser (#1378). */
 const namesKey = 'plan-board:label-names';
 Object.assign(held, { labelNames: (() => { try { return localStorage.getItem(namesKey) === 'true'; } catch { return false; } })() });
-// The cards with unread notifications, as the bell tells them (#3702): their fronts are drawn again with the count.
+// The cards with unread notifications, as the bell tells them (#3702), every board's: the board is drawn again with the
+// counts only when one of its own cards' changed, so a reading about other boards' cards does not draw it again under a
+// person's pointer.
 Object.assign(held, { unreadCards: {} });
-document.addEventListener('planboard:unread', event => { held.unreadCards = event.detail ?? {}; if (held.board) draw(undefined, { keepCard: true }); });
+const unreadHere = byCard => JSON.stringify(Object.entries(byCard).filter(([id]) => cardOf(id)).sort());
+document.addEventListener('planboard:unread', event => {
+  const before = unreadHere(held.unreadCards);
+  held.unreadCards = event.detail ?? {};
+  if (held.board && unreadHere(held.unreadCards) !== before) draw(undefined, { keepCard: true });
+});
 /** Label names shown on every card front, or bars alone, as `;` turns them (#1378). */
 export function toggleLabelNames() {
   held.labelNames = !held.labelNames;

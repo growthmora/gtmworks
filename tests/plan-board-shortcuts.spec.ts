@@ -1,6 +1,7 @@
 import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
 import { signIn } from './sign-in';
+import search from '../lib/messages/areas/command-search.en.json';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { shortcuts as shortcutRows } from '../addons/plan-board/shortcuts.mjs';
 
@@ -534,7 +535,7 @@ test(`a Member uses every keyboard shortcut of a board, undoes, makes again and 
   /** The key sent to what has the focus as it would come from an English and from an Arabic keyboard, writing nothing there. */
   const sent=async(latin:string,arabic:string,code:string)=>{ await azerty(latin,code); await azerty(arabic,code); };
   const filterButton=inner.locator('#filter-button'), filterPanel=inner.locator('#filter-panel'), keyword=inner.locator('#filter-keyword');
-  const searchBox=inner.locator('#search-q'), mine=filterPanel.getByRole('checkbox',{name:en.filterAssignedToMe,exact:true});
+  const mine=filterPanel.getByRole('checkbox',{name:en.filterAssignedToMe,exact:true});
   const fronts=inner.locator('#canvas li.card'), every=(await read()).lists.flatMap(list=>list.cards).length;
   await expect(filterButton).toHaveAttribute('title',en.filterApplied);
   // X clears every filter on, and the Filter button's tooltip names F.
@@ -557,13 +558,19 @@ test(`a Member uses every keyboard shortcut of a board, undoes, makes again and 
   await expect(mine).not.toBeChecked();
   await page.keyboard.press('Escape');
   await expect(filterPanel).toBeHidden();
-  // `/` puts the focus in the search box in the header; there F opens no filter.
+  // `/` puts the focus in the search box: inside gtmworks's Work page a board draws no top bar of its own and its search
+  // is gtmworks's one search box (#3702), whose field takes the focus; there F opens no filter.
   await blur();
   await key('/','ظ','Slash');
+  const searchBox=page.getByRole('dialog',{name:search.search}).getByRole('combobox');
   await expect(searchBox).toBeFocused();
-  await sent('f','ب','KeyF');
+  await page.keyboard.press('f');
+  await expect(searchBox).toHaveValue('f');
   await expect(filterPanel).toBeHidden();
   await expect(searchBox).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog',{name:search.search})).toBeHidden();
+  await page.locator('iframe').focus();
   // Q shows only the cards the person is a member of, and says so; again, every card.
   expect((await call(request,'POST',`cards/${ids.Three}/members`,{person:reviewer})).status).toBe(200);
   await blur();

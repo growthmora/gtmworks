@@ -87,7 +87,8 @@ components:
     textColor: '{colors.pb-list-fg-subtle}'
     rounded: '{rounded.pb-r-4}'
     padding: 2px
-    height: 24px
+    # 20 px in the new look (#3702): the badge row under a card's title is a step tighter.
+    height: 20px
     typography: '{typography.pb-badge}'
   # The view switcher and the panel the five views are drawn in (#2358): Trello's 304 px switcher popover and its
   # white 8 px panel, inset 12 px over the board, with a 49 px bar over each view.

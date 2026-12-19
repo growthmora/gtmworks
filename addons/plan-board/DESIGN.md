@@ -98,7 +98,7 @@ typography:
     fontWeight: 600
     lineHeight: 20px
   # A card front's title in the layout's look (#3702, design-reference-layout's .card-title): 13 px on a computer.
-  pb-card-front:
+  pb-front-title:
     fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 13px
     fontWeight: 400
@@ -178,7 +178,7 @@ components:
     rounded: '{rounded.pb-r-8}'
     padding: 8px 8px 4px 10px
     shadow: '{shadows.pb-shadow-front}'
-    typography: '{typography.pb-card-front}'
+    typography: '{typography.pb-front-title}'
   plan-board-add-card:
     backgroundColor: transparent
     textColor: '{colors.pb-list-fg-subtle}'

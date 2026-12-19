@@ -9,7 +9,7 @@
 html[data-in-work] body:has(#board) > .top-bar { display: none; }
 html[data-in-work] body:has(#board) > main#board { height: 100dvh; }
 .work-tabs { display: flex; align-items: stretch; align-self: stretch; gap: 4px; margin-inline-end: 4px; padding-inline-end: 8px; border-inline-end: 1px solid var(--pb-line-2); flex: none; }
-.work-tabs[hidden] { display: none; }
+html:not([data-in-work]) .work-tabs { display: none; }
 .work-tab { position: relative; display: inline-flex; align-items: center; padding: 0 8px; color: var(--pb-text-3); font: var(--pb-fw-medium) var(--pb-fs-sm)/1 var(--pb-font); text-decoration: none; }
 .work-tab:hover { color: var(--pb-text-1); }
 .work-tab[aria-current="page"] { color: var(--pb-text-1); }
@@ -30,7 +30,7 @@ html[data-in-work] body:has(#board) > main#board { height: 100dvh; }
 .board-head .views-button { width: auto; height: var(--pb-row); padding: 0 6px; gap: 6px; color: var(--pb-text-2); font: var(--pb-fw-medium) var(--pb-fs-sm)/1 var(--pb-font); }
 /* The role stays said for a screen reader; the member's card and Share say it to the eye (design-reference-layout). */
 .board-head .role { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.board-head #board-tools { gap: 2px; flex: 0 1 auto; overflow: hidden; }
+.board-head #board-tools { gap: 2px; flex: 0 1 auto; min-width: 0; }
 .board-head #board-tools > button, .board-head #board-tools .filter-button, .board-head .board-buttons > button {
   height: var(--pb-row); padding: 0 8px; border-radius: var(--pb-r-6); color: var(--pb-text-2); font: var(--pb-fw-medium) var(--pb-fs-sm)/var(--pb-row) var(--pb-font); }
 .board-head #board-tools > button:hover, .board-head #board-tools .filter-button:hover { background: var(--pb-hover); color: var(--pb-text-1); }
@@ -75,11 +75,11 @@ body:has(#board):not([data-ground]) .board .canvas { background: var(--pb-bg-sun
 .board .list-menu-button { width: var(--pb-row); height: var(--pb-row); padding: 0; border-radius: var(--pb-r-6); font-size: 16px; }
 .board .cards { margin: 0; padding: 4px 8px; gap: 6px; }
 .board .card { width: 100%; padding: 8px 8px 4px 10px; border: 1px solid var(--pb-line-1); border-radius: var(--pb-r-8); background: var(--pb-card-bg); color: var(--pb-card-fg);
-  box-shadow: var(--pb-shadow-front); font-size: var(--pb-card-front-fs); line-height: var(--pb-card-front-lh); }
+  box-shadow: var(--pb-shadow-front); font-size: var(--pb-front-title-fs); line-height: var(--pb-front-title-lh); }
 .board .card:hover { border-color: var(--pb-card-hover-ring); box-shadow: var(--pb-shadow-front); }
 .board .card .card-name { margin-block-end: 6px; }
 .board .card .label-bar { width: 32px; min-width: 32px; height: 6px; border-radius: 3px; }
-.board .card .badges .badge, .board .card .badge { height: 20px; color: var(--pb-text-3); line-height: 20px; }
+.board .card .badges .badge, .board .card .badge { height: 20px; color: var(--pb-list-fg-subtle); line-height: 20px; }
 /* A due date and a checklist are tinted, not filled, as the layout's chips are. */
 .board .card .dates-badge.soon { background: color-mix(in oklab, var(--pb-wait) 20%, transparent); color: var(--pb-wait); }
 .board .card .dates-badge.overdue { background: color-mix(in oklab, var(--pb-danger) 20%, transparent); color: var(--pb-danger); }
@@ -147,6 +147,23 @@ body:has(#board):not([data-ground]) .board .canvas { background: var(--pb-bg-sun
   /* The next step takes its own line under the head, under Join board (CRITIQUE Fix 7). */
   .next-step { order: 99; flex: 1 0 100%; max-width: none; padding: 0 4px 6px; line-height: 16px; white-space: normal; }
   .filter-banner { display: none; }
+  /* Every control a finger reaches on the board's head, its pager and its lists' heads and feet is 44 × 44 px. */
+  .board-head :is(.board-name-button, #switcher-button, .views-button, .face, .face-more, .filter-button, .filter-clear, #join-button, #ask-button, .board-menu-button),
+  .board .list-name, .board .list-menu-button, .board .list-foot .add-card, .board .add-template, .board .template-pick, .list-chip, .board .add-list-button {
+    min-width: 44px; min-height: 44px; }
+  .board-head #board-tools > .board-menu-button { width: 44px; height: 44px; }
+  .board-head .facepile .face { width: 44px; height: 44px; box-shadow: none; }
+  .board-head .facepile > * + * { margin-inline-start: 0; }
+  .board .list-head { padding-block-start: 0; }
+  /* The Views menu is a sheet under the head, its rows a finger's height; a view's bar wraps its 44 px controls. */
+  .views-menu { position: fixed; inset-block-start: 52px; inset-inline: 8px; width: auto; max-width: none; }
+  .views-item { min-height: 44px; }
+  .view-bar { height: auto; min-height: 49px; flex-wrap: wrap; row-gap: 4px; }
+  .view-bar :is(.view-button-ob, .view-bar-title, .view-select, .view-close) { min-width: 44px; min-height: 44px; }
+  /* The filter's fields and choices, a finger's height. */
+  .filter-panel :is(input:not([type="checkbox"], [type="radio"]), select, button) { min-height: 44px; }
+  .filter-panel .filter-close { min-width: 44px; }
+  .board .list-foot { padding-block: 0 4px; }
   .board .canvas { scroll-snap-type: x proximity; scroll-padding-inline: 12px; }
   .board .list { width: calc(100vw - 40px); flex-basis: calc(100vw - 40px); max-width: none; scroll-snap-align: start; }
   .board .card { font-size: var(--pb-fs-base); }

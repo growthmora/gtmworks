@@ -258,7 +258,7 @@ export function drawPopover() {
     box.style.left = `${Math.round(Math.max(8, Math.min(rect.left, window.innerWidth - 312)))}px`;
   }
   const focused = document.activeElement?.id || null;
-  const said = held.puSaid ? el('p', { class: 'pu-said', role: 'status', text: held.puSaid }) : null;
+  const said = held.puSaid ? el('p', { class: 'pu-said', role: 'status', text: held.puSaid }) : '';
   const addButton = el('div', { class: 'pu-pop-foot' }, el('button', { type: 'button', class: 'btn btn-primary btn-block', id: 'power-ups-add', text: t('powerUpsAdd'), onclick: openDirectory }));
   if (held.puSettings) {
     const power = catalogue().find(one => one.feature === held.puSettings);
@@ -315,6 +315,8 @@ export function openPowerUps(anchor) {
 const plugButton = el('button', { type: 'button', class: 'board-menu-button', id: 'power-ups-button', 'aria-haspopup': 'dialog', 'aria-controls': 'power-ups-popover',
   'aria-expanded': 'false', 'aria-label': t('powerUps'), title: t('powerUps') }, icon('plug'));
 plugButton.addEventListener('click', () => openPowerUps(plugButton));
+// Escape from the plug closes its popover too: a person who may not change the board's Power-Ups has nothing in it to focus (#3702).
+plugButton.addEventListener('keydown', event => { if (event.key === 'Escape' && held.puOpen) { event.stopPropagation(); closePowerUps(); } });
 
 /**
  * Whether the board's address asked for the directory (#2584): Applications' Power-Up admin portal opens `b/<board>?power-ups`.
