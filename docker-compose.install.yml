@@ -159,11 +159,6 @@ services:
       # Optional (ADR 0052): when set, this app's own failures go to that Sentry project, errors only.
       SENTRY_DSN: ${SENTRY_DSN:-}
     command: [sh, -c, "node lib/install-env.mjs validate web && exec node scripts/web-server.mjs"]
-    # The owner's one event loop answers every Member's request (#3755). The host shares its CPU between containers, not
-    # between threads, so while the install was busy the owner got 0.6 of a CPU with its loop 0.9 busy, and Members waited
-    # over a second (docs/measurements/pair-handoff-load.md). Four times the default weight lets its thread take a whole CPU
-    # whenever it is ready to run; a weight takes nothing from others while the owner is idle.
-    cpu_shares: 4096
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/health').then(response=>process.exit(response.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 5s
