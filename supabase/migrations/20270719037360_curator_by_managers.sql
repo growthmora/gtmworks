@@ -6,7 +6,8 @@
 -- The curator's three acts are now held changes, as a Skill's switch is (20270415800000): hold_agent_change checks them
 -- with check_agent_setting (an active Owner or Manager who sees the Agent) and holds the record; finish_agent_change turns
 -- it into its one Company log row (action curator_paused, curator_resumed or curator_run, through log_held_change) once the
--- Engine holds the change, and the worker's pass logs one the Engine never confirmed as unconfirmed. Nothing of the
+-- Engine holds the change, and the worker's pass logs one the Engine never confirmed as unconfirmed. finish_agent_change
+-- and log_held_change need no change: log_agent_action names an act it has no word for by its own name. Nothing of the
 -- curator is kept here: its state stays the Engine's.
 --
 -- The previous app version keeps calling log_engine_setting for the curator, as an Owner; it is unchanged.
