@@ -276,3 +276,21 @@ test('one browser spec runs on its own lane, never through a local Playwright co
  }
  assert.notEqual(spawnSync('git',['check-ignore','-q','--no-index','playwright.config.ts'],{cwd:root}).status,0,'the suite config is kept');
 });
+
+// #3725: PR #3693 failed `check` seven times over about 3.5 h on one unticked line no cloud session could prove (a disk
+// bigger than the session's), while its other tickets waited. Such a line leaves the pull request at once.
+test('an acceptance line the session cannot prove moves out of the pull request at once',()=>{
+ const prs=readFileSync(join(root,'docs/agents/pull-requests.md'),'utf8');
+ const at=prs.indexOf('\n## An acceptance line this session cannot prove\n');
+ assert.ok(at>=0,'docs/agents/pull-requests.md has the section');
+ const next=prs.indexOf('\n## ',at+1);
+ const section=prs.slice(at,next<0?undefined:next).trim();
+ assert.match(section,/`ASK-HERMES:`/);
+ assert.match(section,/I open the pull request now with `Refs #<n>` for this ticket, and the line stays on the ticket/);
+ assert.match(section,/`Refs` instead of `Closes`/);
+ assert.match(section.split('\n').at(-1),/Done when[^\n]*no unticked line of a `Closes` ticket except one answered on the ticket\.$/);
+ const agents=readFileSync(join(root,'AGENTS.md'),'utf8');
+ const line=agents.split('\n').find(l=>l.startsWith('- An acceptance line you cannot prove in this session'));
+ assert.ok(line,'AGENTS.md has the pointer line, leading with its trigger');
+ assert.match(line,/docs\/agents\/pull-requests\.md/);
+});

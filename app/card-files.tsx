@@ -95,10 +95,10 @@ export function CardFilesRow({company,card,files,href,writer,c,whoOf,onAdded,onR
  const picker=<input ref={input} type="file" multiple hidden onChange={event=>{ const chosen=[...event.currentTarget.files??[]]; event.currentTarget.value=''; void add(chosen); }}/>;
  const addLabel=c('cwAddFiles');
  let row:ReactNode=null;
- if(files.length) row=<div className="cwp cwp--chips cw-files-row"><span className="cwp__ic" title={c('cwFiles')} aria-hidden="true"><ShellIcon name="clip"/></span><span className="sr-only">{c('cwFiles')}:</span>
+ if(files.length) row=<div className="cwp cwp--chips cw-files-row" data-label={c('cwFiles')}><span className="cwp__ic" title={c('cwFiles')} aria-hidden="true"><ShellIcon name="clip"/></span><span className="sr-only">{c('cwFiles')}:</span>
   <ul className="cw-fls">{files.map(file=><FileRow key={file.key} file={file} href={href(file)} c={c} who={whoOf(file)} onRemove={writer&&file.from==='person'?()=>void remove(file):undefined}/>)}</ul>
   {writer&&<button type="button" className="ib ib--sm" aria-label={addLabel} title={addLabel} disabled={adding} onClick={()=>input.current?.click()}><ShellIcon name="plus"/></button>}</div>;
- else if(writer) row=<div className="cwp cw-files-row"><button type="button" className="cwp__b is-empty" aria-label={addLabel} title={c('cwFiles')} disabled={adding} onClick={()=>input.current?.click()}>
+ else if(writer) row=<div className="cwp cw-files-row" data-label={c('cwFiles')}><button type="button" className="cwp__b is-empty" aria-label={addLabel} title={c('cwFiles')} disabled={adding} onClick={()=>input.current?.click()}>
   <span className="cwp__ic"><ShellIcon name="clip"/></span><span className="cwp__add">{c('cwAdd')}</span></button></div>;
  return <>{row}{writer&&picker}{said&&<p className={`cw-said${said.bad?' is-bad':''}`} role={said.bad?'alert':'status'}>{said.text}</p>}</>;
 }

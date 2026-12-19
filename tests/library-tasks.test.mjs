@@ -34,8 +34,9 @@ test('a Task\'s files an Agent made are listed with their Agent, Card and time; 
  try {
   const kanban=fake.settings.kanban;
   const ad=profileOf(ads);
-  // Thursday's Facebook post: Lead's Card waits on Mona, who made it, with the post as the file of Lead's question.
-  const post=kanban.task({title:'Facebook post for the Excel certificate',status:'blocked',assignee:companyProfile}).id;
+  // Thursday's Facebook post: Lead's Card stopped after two failed tries waits on Mona, who made it, with the post as the
+  // file of Lead's last Run (an Agent's question waits on every Member who may answer it, #3705, so this one is a failure).
+  const post=kanban.task({title:'Facebook post for the Excel certificate',status:'blocked',assignee:companyProfile,consecutive_failures:2}).id;
   kanban.run(post,{profile:companyProfile,status:'done',outcome:'blocked',ended_at:1797000000,summary:`Here is the draft.\nMEDIA:/work/${companyProfile}/facebook-post-excel-certificate.txt`});
   const report=kanban.task({title:'Weekly report',status:'done',assignee:ad}).id;
   kanban.run(report,{profile:ad,status:'done',outcome:'completed',ended_at:1797100000,summary:`Done.\nMEDIA:/work/${ad}/weekly-report.md\nMEDIA:/opt/data/auth.json`});

@@ -39,6 +39,23 @@ in its body; the pass adds `#<pr>` to the line's brackets. A body with no `## Ro
 Hermes's docs-only pull request applies the blocks after the merge, several merged pull requests at once, in
 `ROADMAP.md` and the README's Roadmap list.
 
+## An acceptance line this session cannot prove
+
+A line of a ticket's acceptance list that needs a machine, a credential or a measurement the session lacks (a disk
+bigger than the cloud session's, a fact from production) is moved out of the pull request at once, as soon as the
+session sees it cannot prove it, not after runs that try. The session posts one `ASK-HERMES:` comment on that
+ticket, naming the line and why it cannot be proved here, with this default:
+"I open the pull request now with `Refs #<n>` for this ticket, and the line stays on the ticket".
+When nobody has answered by the time the other lines are ticked, it opens the pull request on that default. The pull
+request is not held for the line: its body says `Refs` instead of `Closes` for that ticket and does not copy the line
+as a box (`check`, `scripts/pr-body-ticked.mjs`, fails any unticked box in the body), and the ticket stays open with
+the line. The rule of `AGENTS.md` that every acceptance line is ticked holds for each ticket the body closes.
+Why: #3693's `check` failed seven times on one unticked line of #3681 (the whole-run disk floor) that two sessions'
+complete runs on the cloud disk could not prove, and its two proved tickets waited about 3.5 h more for the line to
+leave (#3725).
+
+Done when the pull request body has no unticked line of a `Closes` ticket except one answered on the ticket.
+
 ## No CI run on the head
 
 GitHub creates no `pull_request` run while a pull request conflicts with its base, so a missing run is read as a

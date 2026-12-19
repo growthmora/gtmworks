@@ -105,14 +105,21 @@ test('an act chosen from the menu does what it does from the Task window, with t
  test.setTimeout(120000);
  await open(page);
  const kanban=fake.settings.kanban; const name=await person('reviewer@example.com');
- // Block: the Engine's own move, the person's name on the Task, and told with no Undo, as the window has none.
+ // Block: the Engine's own move, the person's name on the Task, and told with Undo, as the window's acts are (#3705):
+ // Undo puts it back where it was, with the person's name again.
  await rightClick(page,cards.email);
  await menuOf(page).getByRole('menuitem',{name:'Block',exact:true}).click();
  await expect(inColumn(page,'blocked',cards.email)).toBeVisible();
  expect(task(cards.email).status).toBe('blocked');
  await expect.poll(()=>commentsOn(cards.email)).toContain(`Status changed to blocked by ${name}`);
  await expect(toast(page)).toContainText('Moved to “Blocked”');
- await expect(toast(page).getByRole('button',{name:'Undo'})).toHaveCount(0);
+ await toast(page).getByRole('button',{name:'Undo'}).click();
+ await expect(inColumn(page,'ready',cards.email)).toBeVisible();
+ expect(task(cards.email).status).toBe('ready');
+ await expect.poll(()=>commentsOn(cards.email)).toContain(`Status changed to ready by ${name}`);
+ await rightClick(page,cards.email);
+ await menuOf(page).getByRole('menuitem',{name:'Block',exact:true}).click();
+ await expect(inColumn(page,'blocked',cards.email)).toBeVisible();
  await rightClick(page,cards.email);
  await menuOf(page).getByRole('menuitem',{name:'Unblock',exact:true}).click();
  await expect(inColumn(page,'ready',cards.email)).toBeVisible();

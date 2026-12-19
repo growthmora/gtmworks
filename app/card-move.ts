@@ -1,7 +1,7 @@
 'use client';
 import { toast } from '@/app/toast';
 import { boardChoice } from '@/app/board-read';
-import { canMove } from '@/lib/board-columns.mjs';
+import { canMove, undoTarget } from '@/lib/board-columns.mjs';
 import type { BoardColumn, BoardLine } from './board-read';
 
 // One change to a Task after it is made (spec #831, #837; the Kanban board #2154), through gtmworks's own route
@@ -24,24 +24,25 @@ const refusals:Record<string,string>={cardMoveWaits:'cardMoveWaits',cardMoveRefu
 
 /**
  * Moves a Task into a column of the Engine's workflow (design-reference-card: boardMove, cwSetCol): told with "Undo" for
- * six seconds when the Engine's manual allow-list takes the Task back, so Undo asks for its old status again (a move
- * `fromWindow` has none, as the Task window has none). A move the Engine does not take leaves the Task where it was, and says why in one line. Answers whether it moved.
+ * six seconds when the Engine's manual allow-list takes the Task back, so Undo asks for its old status again; a move
+ * `fromWindow` (the right-click menu's acts) is undone as the Task window's acts are (#3705, undoTarget: Ready for a Task
+ * taken out of Running), with the person's name. A move the Engine does not take leaves the Task where it was, and says why in one line. Answers whether it moved.
  * `board` is the Task's own board when the place that opened it reads every board (#3338), the choice on the board page.
  */
 export async function moveCard({company,card,from,to,t,columnName,workflow,onBoard,fromWindow=false,summary,board=boardChoice(company)}:{company:string,card:string,from:string,to:string,t:(key:string,...values:unknown[])=>string,
  columnName:(column:string)=>string,workflow:{columns?:BoardColumn[],manual?:Record<string,string[]>}|null,onBoard:(answer:ChangeAnswer)=>void,fromWindow?:boolean,summary?:string,board?:string}):Promise<boolean> {
  if(from===to) return false;
- // A move a Task window's act makes (the right-click menu's, #2535) is written as the window writes it: the person's name on the Task's Activity log,
- // and, as the window has none, no Undo: a later write by another person would be walked over by it.
+ // A move a Task window's act makes (the right-click menu's, #2535) is written as the window writes it: the person's name on the Task's Activity log.
  const as=fromWindow?{fromWindow:true}:{};
  const answer=await changeCard(company,card,{column:to,...as,...summary?{summary}:{}},board);
  if(!answer.ok) { toast(t(refusals[answer.error??'']??'cardMoveFailed'),{icon:'x'}); return false; }
  onBoard(answer);
  const landed=(answer.cards as {id:string,column:string}[]|undefined)?.find(found=>found.id===card)?.column??to;
  const shape={columns:answer.columns??workflow?.columns??[],manual:answer.manual??workflow?.manual??{},archived:'archived'};
- const undo=!fromWindow&&canMove(shape,landed,from)?{label:t('boardUndo'),run:()=>{ void changeCard(company,card,{column:from},board).then(back=>{
-  if(!back.ok) { toast(t('boardUndoRefused'),{icon:'x'}); return; }
-  onBoard(back); toast(t('boardBackIn',columnName(from)));
+ const back=fromWindow?undoTarget(shape,landed,from):canMove(shape,landed,from)?from:null;
+ const undo=back?{label:t('boardUndo'),run:()=>{ void changeCard(company,card,{column:back,...as},board).then(answer=>{
+  if(!answer.ok) { toast(t('boardUndoRefused'),{icon:'x'}); return; }
+  onBoard(answer); toast(t('boardBackIn',columnName(back)));
  }); }}:undefined;
  toast(t('boardMoved',columnName(landed)),{action:undo});
  return true;

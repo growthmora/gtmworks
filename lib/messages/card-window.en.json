@@ -232,10 +232,20 @@
   "cwTerminateAsk": "End this run? Its worker stops now.",
   "cwTerminateYes": "End the run",
   "cwTerminateEnded": "That run is no longer running.",
-  "cwNotify": "Notify home channels",
+  "cwNotify": "Notify the paired phone",
   "cwNotifyOn": "Sending updates to {0}. Press to stop.",
   "cwNotifyOff": "Send completed, blocked and gave-up updates to {0}.",
   "cwNotifyFailed": "That notification wasn’t changed. Try again.",
   "cwRoleChanged": "Your role changed: you can read this task but not comment.",
-  "cwNotMember": "You’re no longer a member of this Company."
+  "cwNotMember": "You’re no longer a member of this Company.",
+  "cwOpenFull": "Open full",
+  "cwSidePeek": "Side peek",
+  "cwQuestionFrom": "Question from {0}",
+  "cwChildResultsDone": "{0} of {1} done",
+  "cwNotifyWhat": "Sends this task’s completed, blocked and gave-up updates to the phone paired with the Engine, through the app you choose.",
+  "cwMovedTo": "Moved to {0}.",
+  "cwUndone": "Undone.",
+  "cwUndoChanged": "It has changed since, so Undo left it as it is.",
+  "cwSpecifiedShort": "Specified.",
+  "cwDecomposedShort": "Decomposed."
 }

@@ -17,7 +17,7 @@ const dashboardRow='Engine logs and system (advanced)';
 const toolKeysRow='Tools\' keys';
 const sections=[
  'Company', 'Members', 'Company knowledge', 'Business lines', 'Add-ons', 'Agents', 'Learning', 'Routines', 'Apps', 'Providers', 'Voice',
- toolKeysRow, 'Usage', dashboardRow, 'Backups', 'Your profile', 'Your account', 'Your voice', 'About',
+ toolKeysRow, 'Usage', 'Everything the Engine can do', dashboardRow, 'Backups', 'Your profile', 'Your account', 'Your voice', 'About',
 ];
 const staffSections=sections.filter(section=>section!=='Backups'&&section!=='Add-ons'&&section!==dashboardRow&&section!==toolKeysRow);
 

@@ -9,7 +9,7 @@ import type { AgentModel as Model, AgentFallbackModel as AgentFallback } from '.
 
 // Parts of the settings overlay that only one of its sections shows, loaded on demand so they stay out of the page chunk
 // every company route loads (page weight, #55): the Company's Providers (#617), the member's
-// note (Your account), the Company knowledge's editor and edit time, and an Agent's About, instructions, voice, model and
+// note (Your account), the list of everything the Engine can do, the Company knowledge's editor and edit time, and an Agent's About, instructions, voice, model and
 // save bar (#161, #162, #176, #179, #29), which later settings fields join. The server still draws them, and React
 // replays a click made before their code arrives; the note form stays read-only until it is hydrated (member-note.tsx).
 // Settings → Models is one lazy unit with no boundary of its own (#2564). A boundary around a lazy part makes the server send
@@ -20,6 +20,7 @@ import type { AgentModel as Model, AgentFallbackModel as AgentFallback } from '.
 // drawn directly, so each read lands in state below this one lazy.
 const LazyModelsParts=lazy(()=>import('./settings-models-parts').then(module=>({default:module.ModelsParts})));
 const LazyNote=lazy(()=>import('./member-note'));
+const LazyCapabilities=lazy(()=>import('./settings-capabilities'));
 const LazyVoiceSettings=lazy(()=>import('./settings-voice').then(module=>({default:module.VoiceSettings})));
 const LazyToolKeys=lazy(()=>import('./settings-tool-keys').then(module=>({default:module.ToolKeys})));
 const LazyKnowledge=lazy(()=>import('./company-knowledge-client'));
@@ -67,6 +68,8 @@ function Hydrated({done}:{done:()=>void}) { useLayoutEffect(()=>{ done(); },[don
 // before it hydrates (tests/settings-held-redraw.spec.ts).
 export function ModelsParts(props:ComponentProps<typeof Parts>) { return <LazyModelsParts {...props}/>; }
 export function MemberNote(props:{company:string,note:string}) { return <Held part={LazyNote} props={props}/>; }
+// Settings › Everything the Engine can do (#3707), with its hundred-odd rows and their words.
+export function EngineCapabilities(props:{slug:string,role:string,installOwner:boolean,main:{id:string,name:string}|null}) { return <Held part={LazyCapabilities} props={props}/>; }
 export function KnowledgeEditor(props:ComponentProps<typeof Knowledge>) { return <Held part={LazyKnowledge} props={props}/>; }
 export function KnowledgeEditedAt(props:{at:string}) { return <Held part={LazyEditedAt} props={props}/>; }
 /** @param {{agent:string,name:string,description:string}} props */

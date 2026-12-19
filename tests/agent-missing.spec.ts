@@ -60,8 +60,9 @@ test('the Agents page in the sidebar names the missing Agent too',async({page})=
  fake.settings.profiles.delete(own(writer));
  await agentsList(page);
  await page.goto('/c/rs-learning/agents');
- await expect(page.locator('.company-hermes-agents')).toContainText('Writer');
- await expect(page.locator('.company-hermes-agents [data-missing]')).toHaveText('Missing',{timeout:30000});
+ const list=page.getByRole('main').getByRole('list',{name:'Agents'});
+ await expect(list).toContainText('Writer');
+ await expect(list.locator('[data-missing]')).toHaveText('Missing',{timeout:30000});
  expect(fake.settings.profiles.has(own(writer))).toBe(false);
 });
 

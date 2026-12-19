@@ -1,0 +1,5 @@
+{
+ "issue": 3707,
+ "date": "2026-12-19",
+ "en": { "title": "Each Agent has its own page, and Settings shows everything the Engine can do", "body": "The rail's Agents lists your Agents, and each opens a page of its own with nine tabs: Activity, Tasks, Files, Memory, Routines, Tools, Learning, Log and Settings, each at its own address; Settings gains Everything the Engine can do, every capability with where it lives in gtmworks or the decision that holds it off." }
+}
