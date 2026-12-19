@@ -32,11 +32,10 @@ export function useWaitingCount(company:string,drawnCount?:number) {
  return rows===undefined||cards===undefined?undefined:rows+cards;
 }
 
-export function CountPill({href,company='',current:drawn,count:drawnCount}:{href:string,company?:string,current?:boolean,count?:number}) {
- const {t}=useI18n();
- // Current while Waiting on you is the page shown (app/shell-place).
- const place=useShellPlace(); const current=drawn??place.section==='approvals';
- const count=useWaitingCount(company,drawnCount);
+/** Whether a count drawn again during a visit is higher than before, so its mark pops once (#131): the pill's and the
+ * rail's Inbox badge's (#3701). The first count, one that falls or stays, and one still on its way do not pop; a second
+ * rise takes the pop off for a frame so it plays again on the same element. */
+export function useRisePop(count:number|undefined) {
  const seen=useRef<number|undefined>(undefined);
  const [pop,setPop]=useState(false);
  useEffect(()=>{
@@ -48,5 +47,14 @@ export function CountPill({href,company='',current:drawn,count:drawnCount}:{href
   const frame=requestAnimationFrame(()=>setPop(true));
   return ()=>cancelAnimationFrame(frame);
  },[count]);
+ return pop;
+}
+
+export function CountPill({href,company='',current:drawn,count:drawnCount}:{href:string,company?:string,current?:boolean,count?:number}) {
+ const {t}=useI18n();
+ // Current while Waiting on you is the page shown (app/shell-place).
+ const place=useShellPlace(); const current=drawn??place.section==='approvals';
+ const count=useWaitingCount(company,drawnCount);
+ const pop=useRisePop(count);
  return <Link className={`sb-count${count?'':' sb-count--none'}${pop?' is-pop':''}`} href={href} aria-current={current?'page':undefined} aria-label={label(t,count)}><span className="sb-count__n">{count}</span></Link>;
 }

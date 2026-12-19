@@ -10,7 +10,7 @@ import { rememberOpener } from './settings-opener';
 import { SidebarShown, useSidebarView } from './sidebar-view';
 import { AppsButton } from './apps-sheet';
 import { PersonFace } from './person-face';
-import { useWaitingCount } from './approvals-count-pill';
+import { useRisePop, useWaitingCount } from './approvals-count-pill';
 import { SidebarCompanyMenu } from '@/components/paperclip/SidebarCompanyMenu';
 import { useShellPlace } from './shell-place';
 
@@ -34,9 +34,11 @@ const placeEntry=(key:string,path:string,lead?:string)=>key==='chats'?(lead?`cha
 // The count of what waits on this person, orange only while something does (design-reference-layout: orange is waiting).
 // It holds the count from the first read, nothing before it and 0 hidden, so a reader of the page finds the number the
 // Inbox's name says.
-function InboxBadge({company,count}:{company:string,count?:number}) {
+// It pops once when more waits than before during a visit (useRisePop, #131).
+export function InboxBadge({company,count}:{company:string,count?:number}) {
  const waiting=useWaitingCount(company,count);
- return <span className="rail-badge" aria-hidden="true" hidden={!waiting}>{waiting??''}</span>;
+ const pop=useRisePop(waiting);
+ return <span className={`rail-badge${pop?' is-pop':''}`} aria-hidden="true" hidden={!waiting}>{waiting??''}</span>;
 }
 
 function Place({slug,company,keyName,path,label,icon,lead,count,work,tab=false}:{slug:string,company:string,keyName:string,path:string,label:string,icon:ShellIconName,lead?:string,count?:number,work:string,tab?:boolean}) {

@@ -73,6 +73,7 @@ export const motionTable = [
   { built: '.gw .board-view .kcard', file: 'app/board.css', html: '<div class="gw"><div class="board-view"><div class="kcard card"></div></div></div>', held: 0.985 },
   { built: '.gw .kcard .bar__fill', file: 'app/board.css', html: '<div class="gw"><div class="board-view"><div class="kcard card"><span class="bar"><span class="bar__fill"></span></span></div></div></div>' },
   { built: '.gw .sb-count.is-pop', file: 'app/shell.css', html: '<div class="gw"><aside class="sidebar"><div class="sb-row"><a class="sb-count is-pop" href="#"><span class="sb-count__n">2</span></a></div></aside></div>' },
+  { built: '.gw .rail-badge.is-pop', file: 'app/shell/frame.css', html: '<div class="gw"><nav class="shell-rail"><a class="rail-item" href="#"><span class="rail-badge is-pop">2</span></a></nav></div>' },
   // Everything a person can press fades and gives under the finger (#128), wherever it is drawn. The sidebar:
   { built: '.gw .circle-btn', file: 'app/shell.css', html: '<div class="gw"><aside class="sidebar"><div class="sb-icons"><a class="circle-btn" href="#" aria-label="New chat"></a></div></aside></div>', held: 0.96 },
   { built: '.gw .sb-item', file: 'app/shell.css', html: '<div class="gw"><aside class="sidebar"><div class="sb-row"><a class="sb-item" href="#">Board</a></div></aside></div>', held: 0.985 },
