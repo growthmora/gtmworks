@@ -121,6 +121,13 @@ test('a blueprint makes a Routine on the Agent\'s own profile at the person\'s w
   assert.equal(made.routine.timezone,'Africa/Cairo');
   assert.deepEqual((await readRoutines(at(fake,adsProfile))).routines.map(each=>each.name),['Morning briefing']);
   assert.deepEqual((await readRoutines(at(fake,seoProfile))).routines,[]);
+  // A zone the Engine answers but does not keep leaves the Routine made on the Engine's clock, and says so.
+  fake.settings.cronDrops=new Set(['timezone']);
+  const unzoned=await instantiateBlueprint(at(fake,adsProfile),{blueprint:'custom-reminder',values:{what:'stretch',time:'16:00',recurrence:'weekdays',deliver:'local'},timezone:'Africa/Cairo'});
+  fake.settings.cronDrops=new Set();
+  assert.equal(unzoned.state,'done');
+  assert.equal(unzoned.zoneUnset,true);
+  assert.equal(made.zoneUnset,undefined,'a zone the Engine kept is no warning');
   const refused=await instantiateBlueprint(at(fake,adsProfile),{blueprint:'morning-brief',values:{time:'25:00'}});
   assert.equal(refused.state,'refused'); assert.match(refused.reason,/invalid time/);
   assert.equal((await instantiateBlueprint(at(fake,adsProfile),{blueprint:'no-such-thing',values:{}})).state,'missing');

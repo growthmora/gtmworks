@@ -56,14 +56,14 @@ export function BlueprintPicker({t,company,agents,agent,onClose,onAdded}:{t:T,co
    setFailed(null);
    const response=await fetch('/api/agent-routines',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({company,agent:who,action:'blueprint',blueprint:chosen.key,values,timezone:browserZone(),toTeamChat:delivers&&toChat})}).catch(()=>null);
-   const body=await response?.json().catch(()=>null) as {error?:string,reason?:string,routine?:Routine|null,logged?:boolean}|null;
+   const body=await response?.json().catch(()=>null) as {error?:string,reason?:string,routine?:Routine|null,logged?:boolean,zoneUnset?:boolean}|null;
    if(!response?.ok) {
     // A slot the Engine refused says which, in its own words; a failed add still refreshes the list, so a Routine the
     // Engine did make shows rather than inviting a second one.
     setFailed(body?.error==='routineRefused'&&body.reason?{key:'routineBlueprintRefused',reason:body.reason}:{key:body?.error==='routineZoneUnknown'?'routineZoneUnknown':'routineFailed'});
     redraw.inPlace(); return;
    }
-   toast(t('routineBlueprintAdded',chosen.title));
+   toast(t(body?.zoneUnset?'routineBlueprintAddedNoZone':'routineBlueprintAdded',chosen.title));
    warnUnlogged(t,body?.logged===false);
    onClose(); onAdded(body?.routine??null); redraw.inPlace();
   });

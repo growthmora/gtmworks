@@ -215,5 +215,6 @@
   "routineLoopHint": "/loop repeats a prompt in the chat every so often, a set number of times or until something is true.",
   "routineHeartbeat": "Check in regularly",
   "routineHeartbeatHint": "/heartbeat checks in on the chat at an interval with the prompt you give it.",
-  "routineWatchPlaceholder": "https://"
+  "routineWatchPlaceholder": "https://",
+  "routineBlueprintAddedNoZone": "Added “{0}”, but it runs on the engine’s clock: change its time to set yours."
 }

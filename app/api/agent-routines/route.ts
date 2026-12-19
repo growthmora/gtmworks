@@ -78,6 +78,6 @@ export async function POST(request:NextRequest) {
   if(changed.state==='notKept') return reply({error:'routineNotKept',routine:changed.routine},409);
   // A blueprint's slot the Engine refused, in its own words (#3707), so the form can say which.
   if(changed.state==='refused'&&'reason' in changed&&typeof changed.reason==='string') return reply({error:'routineRefused',reason:changed.reason},400);
-  return changed.state==='done'?reply({routine:changed.routine,logged:changed.logged}):refused(changed.state);
+  return changed.state==='done'?reply({routine:changed.routine,logged:changed.logged,...(changed.zoneUnset?{zoneUnset:true}:{})}):refused(changed.state);
  } catch { return reply({error:'routineFailed'},500); }
 }

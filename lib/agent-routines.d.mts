@@ -4,7 +4,7 @@ export type AgentRoutines = { agent: string, name: string, connection: string, m
 export type CompanyRoutines = { state: 'found', agents: AgentRoutines[] } | { state: 'invalid' | 'failed' | 'noEngine', agents: null };
 export type OneAgentRoutines = { state: 'found', routines: Routine[] } | { state: 'invalid' | 'failed' | 'missing' | 'noEngine' | 'refused' | 'unreachable', routines: null };
 export type RoutineAction = 'create' | 'change' | 'pause' | 'resume' | 'run' | 'delete' | 'deliver' | 'edit' | 'model' | 'skills' | 'options' | 'blueprint';
-export type RoutineChangeState = { state: 'done', routine: Routine | null, logged: boolean }
+export type RoutineChangeState = { state: 'done', routine: Routine | null, logged: boolean, zoneUnset?: true }
  | { state: 'notKept', routine: Routine }
  | { state: 'refused', reason?: string }
  | { state: 'missing' | 'invalid' | 'notAllowed' | 'noEngine' | 'busy' | 'refused' | 'unreachable' | 'failed' | 'modelNotOffered' | 'skillUnknown' | 'toolsetUnknown' | 'targetUnknown' | 'zoneUnknown' };

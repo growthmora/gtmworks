@@ -84,7 +84,8 @@ Read from the pinned image's source (`nousresearch/hermes-agent:v0.23.0`: `web_r
 | `GET /api/cron/blueprints?profile=` | `{blueprints:[{key, title, description, category, fields:[{name, type, label, default, options, optional, strict, help}]}]}`, the built-ins `morning-brief`, `important-mail` and `custom-reminder` and any a plugin adds. |
 | `POST /api/cron/blueprints/instantiate?profile=` | `{blueprint, values}`: the job as made; 404 for an unknown blueprint, 422 for a slot it refuses (its words come back to the person), 400 otherwise. The `deliver` slot is the team chat's switch in gtmworks; the timezone is set after with one `PUT` when the schedule is cron. |
 
-Held, under ADR 0042 and ADR 0020: `script`, `no_agent`, `monitor_script` and `workdir` run code or read a folder inside
-the Engine's container, so gtmworks writes none of them. A job that already holds one says "Runs a script on the
+Held, under ADR 0018 ("the tools that run inside the Engine's container stay off", the rule ADR 0042 applies to each
+toolset): `script`, `no_agent`, `monitor_script` and `workdir` run code or read a folder inside the Engine's container,
+so gtmworks writes none of them; the two capability rows say so. A job that already holds one says "Runs a script on the
 engine" on its row, and its other fields still change. `/loop`, `/heartbeat` and `/suggestions` are chat commands with
 no route of their own: the Routines tab opens the Agent's chat with the command in its box (`lib/said-command.mjs`).
