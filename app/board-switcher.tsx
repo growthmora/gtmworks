@@ -5,6 +5,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { counted } from '@/lib/i18n.mjs';
 import { toast } from '@/app/toast';
 import { chooseBoard, useBoardChoice } from '@/app/board-read';
+import Link from '@/lib/link';
 
 // The board switcher (#2162): the Engine's boards, each by its name and how many Tasks it holds, with the one this
 // browser chose marked. A choice is kept in this browser alone and sent as `board` on every Kanban call; gtmworks never
@@ -15,7 +16,9 @@ type Board={slug:string,name:string,total:number};
 type Mode='list'|'new'|'rename'|'delete'|'import';
 const slugOf=(name:string)=>name.trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,64);
 
-export default function BoardSwitcher({company,manage,onChanged}:{company:string,manage:boolean,onChanged?:()=>void}) {
+// `plan`: the Plan board's address where the Company has the Add-on on; the list ends with where work for a Member goes
+// (#2984, wish #3075; in the new layout the switcher's last line, #3705).
+export default function BoardSwitcher({company,manage,onChanged,plan=null}:{company:string,manage:boolean,onChanged?:()=>void,plan?:string|null}) {
  const {t}=useI18n();
  const choice=useBoardChoice(company);
  const [open,setOpen]=useState(false); const [boards,setBoards]=useState<Board[]|null>(null); const [failed,setFailed]=useState(false);
@@ -142,6 +145,7 @@ export default function BoardSwitcher({company,manage,onChanged}:{company:string
      <button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ setName(''); setSlug(''); setTouchedSlug(false); setSaid(''); setMode('new'); }}><ShellIcon name="plus"/><span>{t('boardNew')}</span></button>
      <button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ setFile(null); setSaid(''); setMode('import'); }}><ShellIcon name="up"/><span>{t('boardImport')}</span></button>
     </div>}
+    {plan&&<PlanLine href={plan}/>}
    </>}
    {mode==='new'&&<form className="bsw__form" onSubmit={make}>
     <h3>{t('boardNew')}</h3>
@@ -180,4 +184,11 @@ export default function BoardSwitcher({company,manage,onChanged}:{company:string
    </form>}
   </dialog>}
  </>;
+}
+
+// "Work for a Member goes on the Plan board.", its last words a link to it.
+function PlanLine({href}:{href:string}) {
+ const {t}=useI18n();
+ const parts=t('boardAboutPlan','{0}').split('{0}');
+ return <p className="board-plan bsw__plan"><ShellIcon name="calendar"/><span>{parts.flatMap((part,at)=>at?[<Link key={at} href={href}>{t('planBoard')}</Link>,part]:[part])}</span></p>;
 }

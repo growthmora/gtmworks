@@ -174,5 +174,19 @@
   "boardNudgeMissing": "That board is no longer there, so nothing was started.",
   "boardNotMember": "You’re no longer a member of {0}.",
   "boardNotMemberHome": "Go to your Companies",
-  "boardWaitingWriters": "Waiting on an Administrator, a Manager or a Contributor"
+  "boardWaitingWriters": "Waiting on an Administrator, a Manager or a Contributor",
+  "boardTileWaitingAnswer": "Waiting on your answer",
+  "boardTileWaitingYou": "Waiting on you",
+  "boardTileStale": "Stale",
+  "boardWaitsStripOne": "1 task waits on you:",
+  "boardWaitsStripTwo": "2 tasks wait on you:",
+  "boardWaitsStripFew": "{0} tasks wait on you:",
+  "boardWaitsStripMany": "{0} tasks wait on you:",
+  "boardWaitsQuietOne": "1 task waits on you",
+  "boardWaitsQuietTwo": "2 tasks wait on you",
+  "boardWaitsQuietFew": "{0} tasks wait on you",
+  "boardWaitsQuietMany": "{0} tasks wait on you",
+  "boardWaitsShow": "Show",
+  "boardWaitsHide": "Hide",
+  "boardWaitsOpen": "Open"
 }

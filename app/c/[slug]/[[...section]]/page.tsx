@@ -64,7 +64,7 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  // for a Member goes there, with a link (#2984).
  if(section==='work/new'||section==='work/kanban') {
   const plan=await db.rpc('addons_on',{c:company.id}).then(({data})=>Array.isArray(data)&&data.includes('plan-board')?`/c/${slug}/${catalogueAddon('plan-board')?.path??'plan'}`:null,()=>null);
-  return <Page title={title} tabs={<WorkTabs slug={slug} plan={!!plan}/>}><main className="content"><Board key={company.id} company={company.id} name={company.name} slug={slug} writer={canCreate} manager={manage} admin={canOwner} me={user.id} creating={section==='work/new'} plan={plan}/></main></Page>;
+  return <Page title={title} tabs={<WorkTabs slug={slug} plan={!!plan}/>} actions={<div id="work-head-tools" className="work-head-tools"/>}><main className="content"><Board key={company.id} company={company.id} name={company.name} slug={slug} writer={canCreate} manager={manage} admin={canOwner} me={user.id} creating={section==='work/new'} plan={plan}/></main></Page>;
  }
  const {data:companyHermesAgents}=section==='agents'?await db.from('hermes_agents').select('id,connection_id,name,is_default').eq('company_id',company.id).order('name'):{data:[]};
  // The Skills page (#2039): its list, or Add a skill (`?add`) for a person who may add one, which reads no Agent's Skills.

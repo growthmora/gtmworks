@@ -76,7 +76,7 @@ function FilterMenu({id,label,value,shownValue,icon,items,onChoose=()=>{},classN
  return <span className={`bf-pick ${className}`.trim()}>
   <button ref={button} type="button" id={id} className={`ib${chosen?' is-val':''}`} aria-haspopup="menu" aria-expanded={open} aria-controls={open?menuId:undefined}
    aria-label={chosen&&shownValue?undefined:label} title={label} onClick={()=>setOpen(!open)}>
-   {icon}{chosen&&shownValue&&<><span className="sr-only">{label}: </span><bdi className="ib__v od-truncate">{shownValue}</bdi></>}</button>
+   {icon}{chosen&&shownValue?<><span className="sr-only">{label}: </span><bdi className="ib__v od-truncate">{shownValue}</bdi></>:<span className="ib__l" aria-hidden="true">{label}</span>}</button>
   {open&&<div ref={menu} className="menu bf-menu" id={menuId} role="menu" aria-label={label} onKeyDown={keys}>
    {items.map((item,index)=>item==='sep'?<div key={`sep-${index}`} className="menu__sep" role="separator"/>
     :'heading' in item?<div key={`h-${index}`} className="menu__label" role="presentation">{item.heading}</div>
@@ -121,8 +121,8 @@ export function BoardFilters({cards,lines,filter,onFilter,onClear,cleared}:{card
     Business line filters, Archived, "Lanes by profile", Refresh and, for a Member who may write,
     "Nudge dispatcher" are one Filter menu, which counts what is on. While the archived Tasks are shown, it offers only
     Archived, as the board's own tools do. */
-export function BoardFilterMenu({cards,lines,filter,onFilter,archived,lanes,refresh,nudge,onClear,cleared,button}:{cards:FilterCard[],lines:{slug:string,name:string}[],filter:BoardFilter,onFilter:(next:BoardFilter)=>void,
- archived:{on:boolean,count:number|null,toggle:()=>void},lanes:{on:boolean,toggle:()=>void},refresh:()=>void,nudge?:()=>void,onClear:()=>void,cleared:boolean,button?:RefObject<HTMLButtonElement|null>}) {
+export function BoardFilterMenu({cards,lines,filter,onFilter,archived,lanes,refresh,nudge,orchestrate,onClear,cleared,button}:{cards:FilterCard[],lines:{slug:string,name:string}[],filter:BoardFilter,onFilter:(next:BoardFilter)=>void,
+ archived:{on:boolean,count:number|null,toggle:()=>void},lanes:{on:boolean,toggle:()=>void},refresh:()=>void,nudge?:()=>void,orchestrate?:()=>void,onClear:()=>void,cleared:boolean,button?:RefObject<HTMLButtonElement|null>}) {
  const {t}=useI18n();
  const {who,whoItems,lineItems,lineValues,chosenLine}=useFilterItems(cards,lines,filter);
  const line=chosenLine?filter.line:'all';
@@ -136,6 +136,8 @@ export function BoardFilterMenu({cards,lines,filter,onFilter,archived,lanes,refr
   ...archived.on?[]:[{value:'lanes',role:'menuitemcheckbox' as const,checked:lanes.on,act:lanes.toggle,lead:<ShellIcon name="board"/>,label:t('boardLanes')}],
   'sep' as const,{value:'refresh',role:'menuitem' as const,act:refresh,lead:<ShellIcon name="regen"/>,label:t('boardRefresh')},
   ...nudge?[{value:'nudge',role:'menuitem' as const,act:nudge,lead:<ShellIcon name="bolt"/>,label:t('boardNudge')}]:[],
+  // An Administrator's orchestration settings, which the desktop's gear opens (#3705: a phone's head has no room for it).
+  ...orchestrate?[{value:'orchestrate',role:'menuitem' as const,act:orchestrate,lead:<ShellIcon name="gear"/>,label:t('orchestration')}]:[],
   ...!cleared?['sep' as const,{value:'clear',role:'menuitem' as const,act:onClear,lead:<ShellIcon name="x"/>,label:t('boardClearFilters')}]:[]];
  return <FilterMenu id="bf-all" className="bt-filter" button={button} label={t('boardFilter')} value={activeCount?'on':'all'} shownValue={activeCount?<span className="num">{activeCount}</span>:null} icon={<ShellIcon name="filter"/>} items={items}/>;
 }

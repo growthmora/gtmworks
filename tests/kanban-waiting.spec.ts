@@ -28,10 +28,13 @@ const titles={
  given:'Shoot the course reel',agentAsks:'Google Ads numbers for October',makerAsks:'Plan the December ads',review:'SEO article: online accounting course',
  hiddenReview:'Seo keywords for the diploma',planned:'Write the alumni email',passed:'Spring offer copy',
 };
-// Who each Task waits on, by the rules above: a review waits on every Member who may write, the Contributor included
-// (ADR 0050 item 6, #3678), and the Manager and the Contributor do not see Seo, so its review is not theirs. A Task given to
-// nobody and moving by itself waits on no one.
-const waitsOn:Record<Reader,(keyof typeof titles)[]>={omar:['given','agentAsks','review','hiddenReview'],manager:['agentAsks','review'],reviewer:['makerAsks','review'],viewer:[]};
+// Who each Task waits on, by the rules above: an Agent's question and a review wait on every Member who may answer them,
+// the Contributor included (ADR 0050 item 6, #3678, #3705), and the Manager and the Contributor do not see Seo, so its
+// review is not theirs; a Task with no Agent is the Administrator's alone to see. A Task given to nobody and moving by
+// itself waits on no one.
+const waitsOn:Record<Reader,(keyof typeof titles)[]>={omar:['given','agentAsks','makerAsks','review','hiddenReview'],manager:['agentAsks','makerAsks','review'],reviewer:['agentAsks','makerAsks','review'],viewer:[]};
+// The tile's tag that says a Task waits on the reader (#3705): "Waiting on your answer" for a question, "Waiting on you" for a review.
+const onYou=(tile:import('@playwright/test').Locator)=>tile.getByText(/^Waiting on (you|your answer)$/);
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
@@ -112,8 +115,8 @@ test('Waiting on you is its own page: each reader\'s list and bell hold the boar
     if(who==='omar') {
      await expect(list(page).locator('.mcard').filter({hasText:`Another kind ${stamp}`})).toBeVisible();
     }
-    // Each Task of the list wears the hand and opens over this page.
-    for(const name of waitsOn[who]) await expect(list(page).locator(`.kcard[data-card="${cards[name]}"] [data-sym="onYou"]`)).toHaveCount(1);
+    // Each Task of the list says it waits on the reader and opens over this page.
+    for(const name of waitsOn[who]) await expect(onYou(list(page).locator(`.kcard[data-card="${cards[name]}"]`))).toHaveCount(1);
     if(waitsOn[who][0]) {
      await list(page).locator(`.kcard[data-card="${cards[waitsOn[who][0]]}"] a`).click();
      await expect(page).toHaveURL(new RegExp(`/approvals\\?card=${cards[waitsOn[who][0]]}&board=default$`));
@@ -129,7 +132,7 @@ test('Waiting on you is its own page: each reader\'s list and bell hold the boar
  }
 });
 
-test('the board has no Waiting on you column: the Engine\'s eight columns, and the hand marks the Tasks that wait on the reader',async({browser})=>{
+test('the board has no Waiting on you column: the Engine\'s eight columns, and a tag marks the Tasks that wait on the reader, in the waiting colour',async({browser})=>{
  for(const who of ['omar','reviewer','viewer'] as Reader[]) {
   const page=await as(browser,who,'/c/rs-learning/work/kanban');
   try {
@@ -139,8 +142,10 @@ test('the board has no Waiting on you column: the Engine\'s eight columns, and t
     const tile=boardTile(page,cards[name]);
     await expect(tile,`${who}: ${name}`).toBeVisible();
     const mine=waitsOn[who].includes(name);
-    await expect(tile.locator('[data-sym="onYou"]'),`${who}: ${name}`).toHaveCount(mine?1:0);
-    if(mine) await expect(tile.locator('[data-sym="onYou"]')).toHaveAttribute('title','On you');
+    await expect(onYou(tile),`${who}: ${name}`).toHaveCount(mine?1:0);
+    // A question says it waits on the reader's answer (CRITIQUE Fix 2), a review on them; both in the waiting colour.
+    if(mine) await expect(onYou(tile)).toHaveText(name==='review'?'Waiting on you':'Waiting on your answer');
+    if(mine) await expect(onYou(tile)).toHaveCSS('color','rgb(240, 164, 67)');
    }
    if(who==='viewer') await expect(page.getByRole('note').filter({hasText:'Read only'})).toBeVisible();
   } finally { await page.close(); }
@@ -158,15 +163,17 @@ test('answering, finishing and passing take the row away for everyone it was sho
   await callout.getByRole('textbox',{name:'Your answer'}).fill('October, the whole month.');
   await callout.getByRole('button',{name:'Send answer'}).click();
   await expect(owner.getByRole('dialog').locator('.cw-status')).toContainText('Running');
-  // The Manager, who was shown it too, loses the row and one from the bell, with no reload.
-  await expect(lead.locator(`.waiting-list .kcard[data-card="${cards.agentAsks}"]`)).toHaveCount(0);
-  await expect(bell(lead)).toHaveText(String(counts[1]-1));
+  // The Manager and the Contributor, who were shown it too, lose the row and one from the bell, with no reload.
+  for(const [page,was] of [[lead,counts[1]],[mona,counts[2]]] as const) {
+   await expect(page.locator(`.waiting-list .kcard[data-card="${cards.agentAsks}"]`)).toHaveCount(0);
+   await expect(bell(page)).toHaveText(String(was-1));
+  }
   // The Manager passes the review in the Task's window, opened from their list: it leaves the Owner's and the
   // Contributor's lists and bells too.
   await lead.locator(`.waiting-list .kcard[data-card="${cards.review}"] a`).click();
   await lead.getByRole('dialog').getByRole('region',{name:'Needs review'}).getByRole('button',{name:'Pass'}).click();
   await expect(lead.getByRole('dialog').locator('.cw-status')).toContainText('Done');
-  for(const [page,was] of [[owner,counts[0]-1],[lead,counts[1]-1],[mona,counts[2]]] as const) {
+  for(const [page,was] of [[owner,counts[0]-1],[lead,counts[1]-1],[mona,counts[2]-1]] as const) {
    await expect(page.locator(`.waiting-list .kcard[data-card="${cards.review}"]`)).toHaveCount(0);
    await expect(bell(page)).toHaveText(String(was-1));
   }
@@ -181,9 +188,9 @@ test('a Task is given to an Agent only: nobody\'s list or bell holds it until a 
  try {
   await expect(list(mona).locator(`.kcard[data-card="${card}"]`)).toHaveCount(0);
   const before=await bellCount(mona);
-  // The Agent asks a question on it: now it waits on the person who made it, and shows until it is answered.
+  // The Agent asks a question on it: now it waits on everyone who may answer it, and shows until it is answered.
   kanban.block(card,{reason:'Which headline?'});
-  await expect(list(mona).locator(`.kcard[data-card="${card}"] [data-sym="onYou"]`)).toHaveCount(1);
+  await expect(onYou(list(mona).locator(`.kcard[data-card="${card}"]`))).toHaveText('Waiting on your answer');
   await expect(bell(mona)).toHaveText(String(before+1));
  } finally { await mona.close(); }
 });
@@ -191,7 +198,7 @@ test('a Task is given to an Agent only: nobody\'s list or bell holds it until a 
 test('with the Engine stopped the bell keeps its last count, and the list its Tasks; the page still draws without it',async({browser})=>{
  const page=await as(browser,'omar');
  try {
-  const count=await holds(page,['given','hiddenReview']);
+  const count=await holds(page,['given','makerAsks','hiddenReview','passed']);
   fake.settings.managementStatus=503;
   // The board is read again (the window comes back to it) and the Engine does not answer.
   const refused=page.waitForResponse(response=>/\/api\/board(\/every)?\?/.test(response.url())&&response.status()===503);
