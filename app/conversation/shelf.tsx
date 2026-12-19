@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { counted, locale } from '@/lib/i18n.mjs';
@@ -137,6 +137,9 @@ export function ShelfPanel({company,conversation,agent,agentId,person,busy,write
  // the screen; a tap opens it for this page. A computer shows it open.
  const narrow=useSyncExternalStore(onNarrow,()=>window.matchMedia(narrowQuery).matches,()=>false);
  const [unfolded,setUnfolded]=useState(false);
+ // Unfolded by a tap, the focus moves to the shelf that took the fold's place, so it is not left on a button now gone.
+ const section=useRef<HTMLElement>(null);
+ useEffect(()=>{ if(unfolded) section.current?.focus(); },[unfolded]);
  if(!goal&&!showTodos&&!processes.length) return null;
  if(kept.hidden) return <div className="strip"><button type="button" className="shelf-pill" data-shelf-show onClick={()=>kept.hide(false)} title={c('shelfHiddenWhere')}>
   <ShellIcon name="eye"/>{c('shelfShow',agent)}</button></div>;
@@ -170,7 +173,7 @@ export function ShelfPanel({company,conversation,agent,agentId,person,busy,write
  if(showTodos&&todos) rows.push(<TodosRow key="todos" todos={todos} open={open==='todos'} toggle={()=>toggle('todos')}/>);
  for(const process of processes) rows.push(<ProcessRow key={process.id} process={process} agent={agent} now={now} open={open===process.id} toggle={()=>toggle(process.id)} writer={writer}
   stopping={stopping[process.id]} stop={()=>void stop(process)} dismiss={()=>kept.dismiss(process.id)}/>);
- return <div className="strip"><section className="shelf" aria-label={c('shelfPanel',agent)} data-shelf>
+ return <div className="strip"><section ref={section} tabIndex={-1} className="shelf" aria-label={c('shelfPanel',agent)} data-shelf>
   <div className="shelf__head"><h2 className="shelf__t"><AgentFace agent={agentId} name={agent} size={16}/>{c('shelfPanel',agent)}</h2>
    <button type="button" className="link-btn" aria-label={c('shelfHideLabel',agent)} title={c('shelfHiddenWhere')} onClick={()=>kept.hide(true)}><ShellIcon name="eyeOff"/>{c('shelfHide')}</button></div>
   <ul className="shelf__rows">{rows}</ul>

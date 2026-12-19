@@ -113,7 +113,7 @@ test('a message the Engine may have already is kept "Maybe sent" for its person 
  await expect.poll(() => text(screen.container.querySelector('.queue__next'))).toBe('two');
  await screen.getByRole('button', { name: /2 queued/ }).click();
  const mark = screen.getByText('Maybe sent');
- await expect.poll(() => mark.query()?.getAttribute('title')).toBe('Ads may have this already. Send next sends it again; Delete leaves it.');
+ await expect.poll(() => mark.query()?.getAttribute('title')).toBe('Ads may have this already. Send next sends it again; Remove leaves it.');
  changeQueue('p1', 'c1', queue => queueActs.first(queue, first.id));
  expect([readQueue('p1', 'c1').entries[0].doubt, nextUp(readQueue('p1', 'c1'))?.text]).toEqual([undefined, 'one']);
  changeQueue('p1', 'c1', queue => queueActs.edit(queueActs.doubt(queue, first.id), first.id, 'one, edited'));

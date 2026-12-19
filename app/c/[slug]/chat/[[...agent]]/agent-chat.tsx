@@ -54,7 +54,7 @@ export type ShownAgent={agent:DetailsAgent,empty:EmptyChat,details:AgentDetailsV
 // `roles` (#3238): the ready-made roles the Owner may add, as the gallery names them, so a new chat's "@" that names no
 // Agent can point at the one the word answers to; a mention of another Agent names it in the private line and the box
 // before Send, since the first message goes to it.
-export default function AgentChat({project:projectId=null,slug,company,agent,details,writer,team=false,empty={state:'known',example:null},newAgent=false,askOf=null,isNew=false,gallery=null,agents=[],roles,first,invites,noModel=null,importable=false}:{project?:string|null,slug:string,company:string,agent:DetailsAgent|null,details:AgentDetailsView|null,writer:boolean,team?:boolean,empty?:EmptyChat,newAgent?:boolean,askOf?:string[]|null,isNew?:boolean,gallery?:{company:string,person:string,alone:boolean,roles:ReadyRole[],marks:RoleMarks,picked?:string|null,back?:boolean}|null,agents?:ShownAgent[],roles?:{id:string,name:string,words?:string}[],first?:'alone'|'team',invites?:number,noModel?:{owner:boolean}|null,importable?:boolean}) {
+export default function AgentChat({project:projectId=null,lead:mainId=null,slug,company,agent,details,writer,team=false,empty={state:'known',example:null},newAgent=false,askOf=null,isNew=false,gallery=null,agents=[],roles,first,invites,noModel=null,importable=false}:{lead?:string|null,project?:string|null,slug:string,company:string,agent:DetailsAgent|null,details:AgentDetailsView|null,writer:boolean,team?:boolean,empty?:EmptyChat,newAgent?:boolean,askOf?:string[]|null,isNew?:boolean,gallery?:{company:string,person:string,alone:boolean,roles:ReadyRole[],marks:RoleMarks,picked?:string|null,back?:boolean}|null,agents?:ShownAgent[],roles?:{id:string,name:string,words?:string}[],first?:'alone'|'team',invites?:number,noModel?:{owner:boolean}|null,importable?:boolean}) {
  const {t}=useI18n(); const router=useRouter();
  // One Conversation per Agent, made the first time it is needed: coming back to an Agent whose send failed keeps the
  // Conversation and its send key, so a retry is the same send and the Engine starts nothing twice (#355 review).
@@ -125,7 +125,8 @@ export default function AgentChat({project:projectId=null,slug,company,agent,det
  useEffect(()=>{ const box=transcript.current; if(drawing&&box) box.scrollTop=box.scrollHeight; },[drawing]);
  // "Continue from Claude Code or Codex" sits at the head's end (design-reference-layout, #3706).
  // Back goes to Chats, the main Agent's Team chat, as the rail's Chats does (app/shell-rail).
- const lead=agents.find(choice=>choice.agent.main)?.agent.id??(agent?.main?agent.id:undefined);
+ // The main Agent's Team chat, read by the page whether or not the picker is offered (a specialist's first contact has none).
+ const lead=mainId??agents.find(choice=>choice.agent.main)?.agent.id??(agent?.main?agent.id:undefined);
  const canImport=!!current&&writer&&!!importable&&!opening&&!gallery&&!sending;
  return <div className="convo">{first&&agent&&<FirstRunToast mode={first} agent={agent.name} invites={invites}/>}
   <div className="chat">

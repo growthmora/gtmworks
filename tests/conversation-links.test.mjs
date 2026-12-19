@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { linkable, linkedAgain, linkedChatLines, linkedChatsOf, linkedSession, maxLinkedChats, sessionLine } from '../lib/conversation-links.mjs';
+import { linkable, linkedAgain, linkedChatLines, linkedChatsOf, linkedSession, linkedTeamChats, maxLinkedChats, sessionLine } from '../lib/conversation-links.mjs';
 
 // A Conversation linked in a message (#1505): the server writes Hermes Desktop's `@session:<profile>/<id>` line for each
 // Conversation the page names, only for the sender's own. The database stand-in answers as the row policy does for the
@@ -98,6 +98,19 @@ test('a Team chat the person may read is linked as its Agent\'s Bot Chat session
 test('a message sent again keeps its linked Team chat while the person may still read it',async()=>{
  const refs=['@session:chat/20261201_090000_c0ffee'];
  assert.deepEqual(await linkedAgain(asPerson(),{company,person,conversation:open,refs},teamEngine),{state:'ok',refs});
+});
+test('a message sent again whose linked line is no Conversation of theirs and not the Team chat\'s session now is refused, not swapped for the Team chat (CodeRabbit on #3726)',async()=>{
+ // A Conversation of Mira's since deleted: its session is no row's, and Mira's Team chat is another session.
+ assert.deepEqual(await linkedAgain(asPerson(),{company,person,conversation:open,refs:['@session:chat/20261206_120000_0dd000']},teamEngine),{state:'refused'});
+ // The sender's Conversations could not be read: refused, never read as none.
+ const failing={...asPerson(),from:()=>{ const query={select:()=>query,eq:()=>query,in:()=>Promise.resolve({data:null,error:{message:'down'}})}; return query; }};
+ assert.deepEqual(await linkedAgain(failing,{company,person,conversation:open,refs:['@session:chat/20261201_090000_c0ffee']},teamEngine),{state:'refused'});
+});
+test('a sent message\'s linked Team chat is read as team:<Agent> with its Agent\'s name while it is that Team chat still; any other line is named only',async()=>{
+ const reader={rpc:()=>Promise.resolve({data:[{agent:mira,profile:'chat'},{agent:juno,profile:'juno'}],error:null}),
+  from:table=>{ assert.equal(table,'hermes_agents'); const query={select:()=>query,eq:()=>query,in:(_,ids)=>Promise.resolve({data:[{id:mira,name:'Mira'},{id:juno,name:'Juno'}].filter(row=>ids.includes(row.id)),error:null})}; return query; }};
+ const found=await linkedTeamChats(reader,company,['@session:chat/20261201_090000_c0ffee','@session:chat/20261206_120000_0dd000','@session:other/20261201_090000_c0ffee'],teamEngine);
+ assert.deepEqual([...found],[['20261201_090000_c0ffee',{chat:`team:${mira}`,name:'Mira'}]]);
 });
 test('the linkable names a message carries: a Conversation\'s id, or a Team chat as team:<Agent id>',()=>{
  assert.equal(linkable(own[0].id),true); assert.equal(linkable(`team:${mira}`),true);

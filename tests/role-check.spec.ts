@@ -120,14 +120,15 @@ async function clearNotes(page:Page,narrow:boolean,person:string) {
  if(!narrow){
   await chats(page);
   const bell=page.locator('.shell-top').getByRole('button',{name:/^Notifications/});
-  if(await bell.count()){
-   await bell.click();
-   const panel=page.getByRole('dialog',{name:'Notifications'});
-   await expect(panel).toBeVisible();
-   for(const name of [/^Mark card read/,/^Mark read$/,/^Mark all as read$/]){
-    const each=panel.getByRole('button',{name});
-    for(let at=await each.count();at>0;at--) if(await each.first().click({timeout:3000}).then(()=>true,()=>false)) pressed++;
-   }
+  // Drawn a moment after the page (its first count waits 1.5s), and the panel's rows once its read answers.
+  await expect(bell).toBeVisible({timeout:10000});
+  await bell.click();
+  const panel=page.getByRole('dialog',{name:'Notifications'});
+  await expect(panel).toBeVisible();
+  await expect(panel).not.toHaveAttribute('aria-busy','true',{timeout:10000});
+  for(const name of [/^Mark card read/,/^Mark read$/,/^Mark all as read$/]){
+   const each=panel.getByRole('button',{name});
+   for(let at=await each.count();at>0;at--) if(await each.first().click({timeout:3000}).then(()=>true,()=>false)) pressed++;
   }
  }
  for(const view of ['','?view=mentions','?view=updates']){

@@ -17,6 +17,7 @@
 @media (hover: hover) { .gw .frame-head .inbox-mark:hover { background: var(--gw-bg-hover); } }
 .gw .frame-head .inbox-mark .gw-icon { width: 14px; height: 14px; }
 .gw .inbox-list { display: flex; flex-direction: column; gap: 8px; max-width: 672px; margin: 0 auto; padding: 16px 16px 32px; }
+.gw .inbox-more { display: flex; justify-content: center; margin: 8px 0 0; }
 .gw .inbox-card { display: flex; gap: 12px; padding: 12px 14px; border-radius: var(--gw-r-md); background: var(--gw-bg-pane); box-shadow: var(--gw-ring-hairline); }
 .gw .inbox-card.is-unread .inbox-card__t { font-weight: var(--gw-fw-semibold); }
 .gw .inbox-card__body { flex: 1 1 0; min-width: 0; }

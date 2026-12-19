@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { toast } from './toast';
-import { addon, noteFace, noteHref, noteWords, noteWhen as when, pageSize, type Note, type NoteWords as Words } from './plan-notes';
+import { overlayHref } from '@/lib/settings-overlay.mjs';
+import { addon, noteFace, noteHref, noteWords, noteWhen as when, notesRead, onNotesRead, pageSize, type Note, type NoteWords as Words } from './plan-notes';
 
 // The bell of the top bar (#3706; design-reference-layout/system/shell.js topbar() and pops.bell, app/r8-pages.js 18,
 // app/r8-roles.js): the person's own Plan board notifications, read and marked through the Plan board Add-on's own routes
@@ -72,6 +73,10 @@ export function ShellBell({slug,plan}:{slug:string,plan:string}) {
 
  // The read starts after the draw that opened the panel.
  useEffect(()=>{ if(open) queueMicrotask(()=>void read()); },[open,read]);
+ // A read elsewhere (the Inbox) counts again; the bell's own marks tell the Inbox the same way.
+ useEffect(()=>onNotesRead(count),[count]);
+ // Opening moves the focus into the panel, to its first control.
+ useEffect(()=>{ if(open) box.current?.querySelector<HTMLElement>('button,a[href]')?.focus(); },[open]);
  useEffect(()=>{ if(open&&!words) void noteWords().then(setWords,()=>setFailed(true)); },[open,words]);
  useEffect(()=>{
   if(!open) return;
@@ -88,18 +93,19 @@ export function ShellBell({slug,plan}:{slug:string,plan:string}) {
  const mark=async(note:Note,to:boolean)=>{
   try {
    const answer=await addon<{read:boolean,unread:number}>(slug,'PUT',`notifications/${note.id}`,{read:to});
-   setUnread(answer.unread);
+   setUnread(answer.unread); notesRead();
    setNotes(list=>list&&(onlyUnread&&answer.read?list.filter(one=>one.id!==note.id):list.map(one=>one.id===note.id?{...one,read:answer.read}:one)));
   } catch { toast(t('bellFailed'),{icon:'x'}); }
  };
- /** Every notification marked read, or one card's; Undo marks back the ones the panel holds when it holds every one. */
+ /** Every notification marked read, or one card's; Undo marks back the ones the panel holds when it holds every one (no
+  * filter by kind, no page left to read), since the Add-on marks every one of them and not only the ones shown. */
  const markAll=async(group?:Group)=>{
   const was=(notes??[]).filter(note=>!note.read&&(!group?.card||note.card?.id===group.card.id));
   try {
    const answer=await addon<{unread:number}>(slug,'POST','notifications/read',group?.card?{card:group.card.id}:{});
-   setUnread(answer.unread);
+   setUnread(answer.unread); notesRead();
    setNotes(list=>list&&(onlyUnread?list.filter(note=>!was.includes(note)):list.map(note=>was.includes(note)?{...note,read:true}:note)));
-   const undo=!more&&was.length?{label:t('bellUndo'),run:()=>{ void Promise.all(was.map(note=>addon(slug,'PUT',`notifications/${note.id}`,{read:false}))).then(()=>{ count(); if(open) void read(); },()=>toast(t('bellFailed'),{icon:'x'})); }}:undefined;
+   const undo=!filter&&!more&&was.length?{label:t('bellUndo'),run:()=>{ void Promise.all(was.map(note=>addon(slug,'PUT',`notifications/${note.id}`,{read:false}))).then(()=>{ notesRead(); void read(); },()=>toast(t('bellFailed'),{icon:'x'})); }}:undefined;
    toast(group?.card?t('bellCardMarked',group.card.name||t('bellCard')):t('bellAllMarked'),{action:undo});
   } catch { toast(t('bellFailed'),{icon:'x'}); }
  };
@@ -147,7 +153,7 @@ export function ShellBell({slug,plan}:{slug:string,plan:string}) {
    <div className="bell-pop__foot">
     <button type="button" className="btn btn--primary btn--sm" disabled={!unread} onClick={()=>void markAll()}>{t('bellMarkAll')}</button>
     {more&&<button type="button" className="btn btn--secondary btn--sm" onClick={()=>void read(true,notes??[])}>{t('bellMore')}</button>}
-    <Link className="btn btn--secondary btn--sm bell-pop__prefs" href={`/c/${slug}/settings/account`} onClick={()=>setOpen(false)}>{t('bellPreferences')}</Link>
+    <Link className="btn btn--secondary btn--sm bell-pop__prefs" href={overlayHref(slug,'account')} onClick={()=>setOpen(false)}>{t('bellPreferences')}</Link>
    </div>
   </div>}
  </div>;

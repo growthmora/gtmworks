@@ -18,7 +18,7 @@ import { namedMessages, type PageMessage } from './conversation-steps';
 import { permissionAsked, questionTool, questionsAt } from './conversation-questions';
 import { agentWords, isCutRow, isFailedRow, isStopRow, limitOf, stoppedTurn } from './stopped-turn';
 import { rowReactions } from './message-reactions.mjs';
-import { linkedChatsOf, linkedSession } from './conversation-links.mjs';
+import { linkedChatsOf, linkedSession, linkedTeamChats } from './conversation-links.mjs';
 import { skillInvocationText } from './skill-invocation.mjs';
 import { changedFiles, compactedMessage, delegationRow, subagentCards } from './turn-cards.mjs';
 import { isKanbanNotice, kanbanNotice } from './kanban-notice.mjs';
@@ -541,13 +541,16 @@ async function madeAgents(db:Database,company:string,profiles:string[],person:st
 // The Conversations a page's messages link (#1505), each turned from the session it names into the reader's own
 // Conversation, which its chip opens; the session itself is not handed to the page beyond the line Try again sends.
 async function withLinkedChats(db:Database,company:string,messages:ConversationMessage[]):Promise<ConversationMessage[]> {
- const sessions=messages.flatMap(message=>(message.files??[]).flatMap(file=>typeof file.linked==='string'?[file.linked]:[]));
- if(!sessions.length) return messages;
- const chats=await linkedChatsOf(db,company,sessions).catch(()=>new Map<string,string>());
+ const linked=messages.flatMap(message=>(message.files??[]).flatMap(file=>typeof file.linked==='string'?[file]:[]));
+ if(!linked.length) return messages;
+ const chats=await linkedChatsOf(db,company,linked.map(file=>file.linked as string)).catch(()=>new Map<string,string>());
+ // One no Conversation of theirs holds may be a Team chat they read (#3706): its chip opens it, named for its Agent.
+ const others=linked.filter(file=>!chats.has(file.linked as string)&&file.ref).map(file=>file.ref as string);
+ const teams=others.length?await linkedTeamChats(db,company,others).catch(()=>new Map<string,{chat:string,name:string}>()):new Map<string,{chat:string,name:string}>();
  return messages.map(message=>message.files?.some(file=>typeof file.linked==='string')?{...message,files:message.files.map(file=>{
   if(typeof file.linked!=='string') return file;
-  const chat=chats.get(file.linked);
-  return {...file,linked:true as const,...(chat?{chat}:{})};
+  const chat=chats.get(file.linked); const team=teams.get(file.linked);
+  return {...file,linked:true as const,...(chat?{chat}:team?{chat:team.chat,team:team.name}:{})};
  })}:message);
 }
 

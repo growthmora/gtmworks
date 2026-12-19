@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 // The person's own Plan board notifications (#3706), read and marked through the Plan board Add-on's routes behind this
 // Company's gate (addons/plan-board/routes/notifications.mjs), which answer only the signed-in person's. The top bar's bell
@@ -27,20 +27,32 @@ export function noteWords():Promise<NoteWords> {
   const t=(name:string,...values:string[])=>(words[name]??name).replace(/\{(\d)\}/g,(_,at:string)=>values[Number(at)]??'');
   return {said:note=>module.noteQuote(module.noteSaid(note,t).text)};
  });
+ // A load that failed is let go, so the next one tries again.
+ wordsRead.catch(()=>{ wordsRead=null; });
  return wordsRead;
 }
 
-/** The person's notifications of one kind of the bell's filters ('' for every kind), only the unread ones or all, read
- * again with `reread`; null while reading, false when the Plan board does not answer. */
+/** The person's notifications of one kind of the bell's filters ('' for every kind), only the unread ones or all, newest
+ * first: `held` is null while reading and false when the Plan board does not answer; `more` says a page older than these
+ * waits, which `next` reads; `reread` reads them again from the newest. Only the newest request's answer is kept, and a
+ * change of kind clears what the last kind held (CodeRabbit on #3726). */
 export function usePlanNotes(slug:string,filter:string,unreadOnly:boolean,on=true) {
- const [notes,setNotes]=useState<{notes:Note[],unread:number}|null|false>(null);
- const reread=useCallback(()=>{
+ const [notes,setNotes]=useState<{notes:Note[],unread:number,more:boolean}|null|false>(null);
+ const latest=useRef(0);
+ const read=useCallback((from:Note[])=>{
   if(!on) return;
+  const ask=++latest.current;
+  if(!from.length) setNotes(null);
   const query=new URLSearchParams(); if(unreadOnly) query.set('unread','1'); if(filter) query.set('filter',filter);
-  void addon<{unread:number,notifications:Note[]}>(slug,'GET',`notifications?${query}`).then(answer=>setNotes({notes:answer.notifications,unread:answer.unread}),()=>setNotes(false));
+  const last=from.at(-1); if(last) query.set('before',String(last.id));
+  void addon<{unread:number,notifications:Note[]}>(slug,'GET',`notifications?${query}`).then(
+   answer=>{ if(ask===latest.current) setNotes({notes:[...from,...answer.notifications],unread:answer.unread,more:answer.notifications.length>=pageSize}); },
+   ()=>{ if(ask===latest.current) setNotes(false); });
  },[slug,filter,unreadOnly,on]);
- useEffect(()=>{ reread(); },[reread]);
- return {held:notes,reread};
+ const reread=useCallback(()=>read([]),[read]);
+ const next=useCallback(()=>{ if(notes&&notes.more) read(notes.notes); },[notes,read]);
+ useEffect(()=>{ queueMicrotask(reread); },[reread]);
+ return {held:notes,reread,next};
 }
 
 const short=new Intl.DateTimeFormat('en',{month:'short',day:'numeric'});

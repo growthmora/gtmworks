@@ -26,7 +26,6 @@
  "tests/conversation-seven-tasks.spec.ts",
  "tests/conversation-turn-cards.spec.ts",
  "tests/conversation-wake-word.spec.ts",
- "tests/empty-chat-picker.spec.ts",
  "tests/engine-dashboard-sockets.spec.ts",
  "tests/engine-unreachable.spec.ts",
  "tests/face-frames.spec.ts",

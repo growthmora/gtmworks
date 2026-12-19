@@ -107,11 +107,13 @@ export function LinkedChatPreview({chat,agent,close,remove}:{chat:LinkedChat,age
 
 // A linked Conversation under a sent message: a filled chip with its title as the person's list names it, which opens it;
 // one the list does not hold now (archived, or older than the list) is named as a linked Conversation.
-export function LinkedChatChip({chat,slug}:{chat?:string,slug:string}):ReactNode {
+// A linked Team chat (`team:<Agent>`, #3706) is named for its Agent and opens the Team chat.
+export function LinkedChatChip({chat,team,slug}:{chat?:string,team?:string,slug:string}):ReactNode {
  const {t}=useI18n(); const listed=useSidebarChats();
- const title=chat?listed?.find(each=>each.id===chat)?.title:undefined;
- const inner=<><ShellIcon name="chat"/><bdi dir="auto">{title??t('chatLinked')}</bdi></>;
- return chat?<Link className="file-chip file-chip--ref" data-ref="chat" href={`/c/${slug}/conversations/${chat}`}>{inner}</Link>
+ const teamAgent=chat?.startsWith('team:')?chat.slice(5):null;
+ const title=teamAgent&&team?t('teamChatWith',team):chat?listed?.find(each=>each.id===chat)?.title:undefined;
+ const inner=<><ShellIcon name={teamAgent?'team':'chat'}/><bdi dir="auto">{title??t('chatLinked')}</bdi></>;
+ return chat?<Link className="file-chip file-chip--ref" data-ref="chat" href={teamAgent?`/c/${slug}/team/${teamAgent}`:`/c/${slug}/conversations/${chat}`}>{inner}</Link>
   :<span className="file-chip file-chip--ref" data-ref="chat">{inner}</span>;
 }
 

@@ -60,8 +60,8 @@ test('each count goes red on a planted fault, at both sizes',async({browser})=>{
 // The states the shell opens over the Chats page, each from a fresh page: what opens it, and what shows it opened.
 type State={name:string,open:(page:Page)=>Promise<unknown>};
 const desktop:State[]=[
- // #3706: the top bar's bell, while the Company has the Plan board to hold the person's notifications.
- {name:'the bell',open:async page=>{ const bell=page.locator('.shell-top').getByRole('button',{name:/^Notifications/}); if(!await bell.count()) return; await bell.click(); await expect(page.getByRole('dialog',{name:'Notifications'})).toBeVisible(); }},
+ // #3706: the top bar's bell, drawn a moment after the page (its first count waits 1.5s, app/shell-bell.tsx).
+ {name:'the bell',open:async page=>{ const bell=page.locator('.shell-top').getByRole('button',{name:/^Notifications/}); await expect(bell).toBeVisible({timeout:10000}); await bell.click(); await expect(page.getByRole('dialog',{name:'Notifications'})).toBeVisible(); }},
  {name:'the search box',open:async page=>{ await page.keyboard.press('ControlOrMeta+k'); await expect(page.getByRole('dialog')).toBeVisible(); }},
  {name:'the search box, searching',open:async page=>{ await page.keyboard.press('ControlOrMeta+k'); await page.getByRole('dialog').getByRole('combobox').fill('a'); await expect(page.getByRole('option').first()).toBeVisible(); }},
  {name:"Lead's dock",open:async page=>{ await page.keyboard.press('ControlOrMeta+j'); await expect(page.locator('.lead-dock')).toBeVisible(); }},

@@ -171,6 +171,8 @@
   .gw .moves-prompts { display: inline-flex; position: absolute; z-index: 6; top: calc(var(--gw-head-h) + 8px); inset-inline-end: 12px; }
   .gw .moves-prompts::before { content: ""; position: absolute; inset: -4px; }
   .gw .moves-prompts .gw-icon { width: 18px; height: 18px; }
+  /* Below the wake word's status, which sits under the head's end on a phone (.ear-pill, 32px tall), not across it. */
+  .gw .convo:has(.chat__end .ear-pill) .moves-prompts { top: calc(var(--gw-head-h) + 48px); }
   /* Under the head's corners, whose buttons are 44px on a phone (top 14px, app/conversation/head.css), not over them (#3701). */
   .gw .kept-wrap { inset-inline: 12px; top: calc(var(--gw-head-h) + 18px); }
   .gw .kept { position: relative; }

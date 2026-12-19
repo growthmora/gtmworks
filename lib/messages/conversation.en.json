@@ -361,7 +361,7 @@
   "queueSave": "Save queued message",
   "queueSend": "Queue for its own Turn",
   "queueMaybeSent": "Maybe sent",
-  "queueMaybeSentLine": "{0} may have this already. Send next sends it again; Delete leaves it.",
+  "queueMaybeSentLine": "{0} may have this already. Send next sends it again; Remove leaves it.",
   "queueSendHeld": "Send when this reply ends",
   "messageRegenerate": "Regenerate",
   "messageEdit": "Edit",
