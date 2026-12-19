@@ -5,9 +5,9 @@ import { ruleOverviewVideo } from '../rule-video.mjs';
 /** The overview's address, from where this install says its guides are. */
 const address = () => ruleOverviewVideo(document.getElementById('board')?.dataset.docs);
 
-// The video overview of rules (#2595, spec #2350): the picture and its caption on a view with no rules yet, a link that
-// opens the video in a new tab, and the note that says so (read by a screen reader as the link's description). The
-// editor's "Watch video overview" is the same link.
+// The overview of rules (#2595, spec #2350; the Automation guide since #3704): the picture and its caption on a view with no rules yet, a link that
+// opens the guide in a new tab, and the note that says so (read by a screen reader as the link's description). The
+// editor's link is the same one.
 let noted = 0;
 /** The overview's picture, caption and note, drawn beside the examples of a view with no rules. */
 export function drawVideo() {

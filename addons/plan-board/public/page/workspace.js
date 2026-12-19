@@ -10,6 +10,8 @@ import { reading, region } from './settled.js';
 // Most popular templates: a category chosen shows its templates alone; all of them with none chosen.
 const categoryFilter = /** @type {HTMLSelectElement|null} */ (document.getElementById('template-category-filter'));
 categoryFilter?.addEventListener('change', () => {
+  // With none chosen the row shows its first four (work-home.css), as the layout draws it.
+  document.querySelector('#templates .tpl-grid')?.toggleAttribute('data-filtered', Boolean(categoryFilter.value));
   for (const tile of document.querySelectorAll('#templates .tpl-tile')) {
     /** @type {HTMLElement} */ (tile).hidden = Boolean(categoryFilter.value) && tile.getAttribute('data-category') !== categoryFilter.value;
   }

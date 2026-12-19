@@ -102,13 +102,13 @@ test(`the Automation panel's Suggestions, Send feedback, video overview, a rule'
   await expect(panel.locator('.au-side h3')).toHaveText([en.rulesGroupAutomations,en.rulesGroupButtons,en.rulesGroupApps,en.rulesGroupMore]);
   await expect(panel.locator('.au-side button').locator('.fill')).toHaveText([en.rulesTitle,en.rulesScheduled,en.rulesDue,en.rulesCardButtons,en.rulesBoardButtons,en.rulesViewApps,en.rulesSuggestions,en.rulesReports,en.ruleActivity,en.rulesFeedback]);
 
-  // The video overview on a Rules page with no rules: a link that plays in a new tab, and its note saying so.
+  // The overview on a Rules page with no rules (#3704): a link to the Automation guide in a new tab, and its note saying so.
   const video=panel.locator('.au-video-play');
   await expect(video).toBeVisible();
   await expect(video).toHaveAttribute('target','_blank');
   await expect(video).toHaveAttribute('rel',/noopener/);
-  await expect(video).toHaveAttribute('href',/^https:\/\//);
-  // A link opened as a link is, so it plays in a new tab, never in the board (the suite opens no outside address, so it is not pressed).
+  await expect(video).toHaveAttribute('href',/^https:\/\/.*\/blob\/main\/docs\/plan-board-automation\.md$/);
+  // A link opened as a link is, so it opens in a new tab, never in the board (the suite opens no outside address, so it is not pressed).
   await expect(video).toHaveAccessibleDescription(en.ruleVideoNote);
   await expect(panel.locator('.au-video-note')).toHaveText(en.ruleVideoNote);
   await expect(panel.locator('.au-video-play .cap')).toHaveText(en.ruleVideoCaption);

@@ -55,9 +55,9 @@ test('the name a suggestion makes its rule is at most 100 characters, whatever i
  assert.equal(ruleName(suggestionName(due,say)).length,100);
 });
 
-test('the video overview is linked under the install\'s own guides, and nowhere where the install tells of none',()=>{
- assert.equal(ruleOverviewVideo('https://example.test/someone/gtmworks'),'https://example.test/someone/gtmworks/tree/main/addons/plan-board');
- assert.equal(ruleOverviewVideo('https://example.test/someone/gtmworks/'),'https://example.test/someone/gtmworks/tree/main/addons/plan-board');
+test('the overview of rules is the Automation guide under the install\'s own repository, and nowhere where the install tells of none (#3704)',()=>{
+ assert.equal(ruleOverviewVideo('https://example.test/someone/gtmworks'),'https://example.test/someone/gtmworks/blob/main/docs/plan-board-automation.md');
+ assert.equal(ruleOverviewVideo('https://example.test/someone/gtmworks/'),'https://example.test/someone/gtmworks/blob/main/docs/plan-board-automation.md');
  assert.equal(ruleOverviewVideo(''),null);
  assert.equal(ruleOverviewVideo(undefined),null);
 });

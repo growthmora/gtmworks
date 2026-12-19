@@ -106,3 +106,9 @@
   .au-main .btn, .pu-body .btn, .pu-page .btn, .rule .row button, .rule button.danger { height: var(--pb-row-touch); line-height: var(--pb-row-touch); }
   .au-explain { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* the question asked before a Power-Up the board uses is turned off (#3704) */
+.pu-off-ask { display: grid; gap: 8px; padding: 8px; border: 1px solid var(--pb-line-2); border-radius: var(--pb-r-6); background: var(--pb-bg-sunken); }
+.pu-off-ask p { margin: 0; font-size: var(--pb-fs-xs); line-height: 1.45; color: var(--pb-text-2); }
+.pu-off-row { display: flex; gap: 6px; }
+.pu-off-ask .btn-danger { border: 1px solid var(--pb-danger); background: none; color: var(--pb-danger); }

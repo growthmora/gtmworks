@@ -5,7 +5,6 @@
   "chooseCategory": "choose a category",
   "browseTemplates": "Browse the full template gallery",
   "featuredCategories": "Featured categories",
-  "newTemplates": "New and notable templates",
   "noTemplatesInCategory": "No template is in this category yet.",
   "noTemplates": "Your Company has no templates yet. A board’s Admins make it a template from its menu.",
   "templatesHiddenSaid": "Most popular templates is hidden from your Home.",
@@ -33,5 +32,7 @@
   "createWorkspaceSaid": "A Workspace is a Company in gtmworks. As the install owner, you make one on the server with:",
   "createWorkspaceName": "Company name",
   "createWorkspaceLink": "It prints a link that makes its first Administrator. Send it to them.",
-  "createPhotoChosen": "The photo by {0} is the new board’s background."
+  "createPhotoChosen": "The photo by {0} is the new board’s background.",
+  "builtIntoGtmworks": "Built into gtmworks",
+  "madeByCompany": "Made by {0}"
 }

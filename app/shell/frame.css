@@ -149,7 +149,7 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 .gw .work-tab[aria-current="page"] { color: var(--gw-text-1); }
 .gw .work-tab[aria-current="page"]::after { content: ""; position: absolute; inset-inline: 8px; bottom: -1px; height: 2px; background: var(--gw-text-1); }
 @media (hover: hover) { .gw .work-tab:hover { color: var(--gw-text-1); } }
-/* A board of the Plan board draws the Work page's head itself, its tabs first, in the page inside (#3702): on a computer
+/* A page of the Plan board draws the Work page's head itself, its tabs first, in the page inside (#3702, #3704): on a computer
    gtmworks's own head row is not drawn above it. A phone keeps it: its menu button, the tabs, search and Lead. */
 @media (min-width: 768px) { .gw .frame-head:has(+ .app-content .plan-board-frame[data-on="board"]) { display: none; } }
 @media (max-width: 767px) { .gw .work-tab { min-width: 44px; min-height: 44px; justify-content: center; } .gw .work-tabs { height: auto; } }

@@ -8,6 +8,8 @@ import { builtInTemplates, templateCategories } from './store/templates.mjs';
 /** @typedef {import('./db.mjs').Board & {templateCategory?:string|null,builtIn?:boolean}} Template */
 
 export { templateCategories };
+/** The ready templates every Company has (#3074), as tiles show them. @param {Words} t @returns {Template[]} */
+const builtInsOf=t=>builtInTemplates.map(one=>/** @type {Template} */(/** @type {unknown} */({id:one.id,name:t(one.name),templateCategory:one.category,builtIn:true})));
 /** A category's words in the catalogues. @param {string} category */
 const categoryWordOf=category=>`templateCategory${category[0].toUpperCase()}${category.slice(1)}`;
 const escape=(/** @type {string} */ text)=>text.replace(/[&<>"']/g,mark=>`&#${mark.charCodeAt(0)};`);
@@ -38,7 +40,9 @@ function templateTile(t,one,{makes,visibilityChoice,prefix}) {
  * for the person until they show it again from the gallery. None while they put it away, or when there are no templates.
  * @param {Words} t @param {Template[]} templates @param {{makes:boolean,visibilityChoice:(name:string)=>string,icon:(name:string)=>string,dismissed:boolean}} options
  */
-export function popularTemplates(t,templates,{makes,visibilityChoice,icon,dismissed}) {
+export function popularTemplates(t,companys,{makes,visibilityChoice,icon,dismissed}) {
+ // The Company's own first, then the ready ones every Company has (#3704, design-reference-layout: Home's Popular templates).
+ const templates=[...companys,...builtInsOf(t)];
  if(dismissed||!templates.length) return '';
  const used=templateCategories.filter(category=>templates.some(one=>one.templateCategory===category));
  return `<section class="templates hm-sec" id="templates" aria-labelledby="templates-title"><div class="hm-sec-h">${icon('template')}<h2 id="templates-title" class="grow">${escape(t('popularTemplates'))}</h2>`
@@ -53,18 +57,20 @@ export function popularTemplates(t,templates,{makes,visibilityChoice,icon,dismis
  * The full gallery of templates (#2458), the reference's #templates: its categories to filter by, each a link the page
  * answers with that category's templates alone, and the templates; and, while the person put Home's Most popular
  * templates away, the way to show it again. @param {Words} t @param {Template[]} templates
- * @param {{category:string|null,makes:boolean,visibilityChoice:(name:string)=>string,icon:(name:string)=>string,dismissed:boolean}} options
+ * @param {{category:string|null,makes:boolean,visibilityChoice:(name:string)=>string,icon:(name:string)=>string,dismissed:boolean,workspace?:string}} options
  */
-export function templatesGallery(t,templates,{category,makes,visibilityChoice,icon,dismissed}) {
- // The built-in templates every Company has (#3074) come first.
- const all=[...builtInTemplates.map(one=>/** @type {Template} */(/** @type {unknown} */({id:one.id,name:t(one.name),templateCategory:one.category,builtIn:true}))),...templates];
- const shown=category?all.filter(one=>one.templateCategory===category):all;
+export function templatesGallery(t,templates,{category,makes,visibilityChoice,icon,dismissed,workspace=''}) {
+ // The built-in templates every Company has (#3074) first, then the Company's own (#3704, design-reference-layout:
+ // Templates › Built into gtmworks, Made by the Company), each in the category chosen.
+ const inCategory=(/** @type {Template[]} */ some)=>category?some.filter(one=>one.templateCategory===category):some;
+ const builtIn=inCategory(builtInsOf(t)), own=inCategory(templates);
+ const tiles=(/** @type {Template[]} */ some,/** @type {string} */ prefix)=>`<ul class="template-tiles tpl-grid">${some.map(one=>templateTile(t,one,{makes,visibilityChoice,prefix})).join('')}</ul>`;
  return `<section class="hm-sec templates-gallery" aria-labelledby="gallery-title"><div class="hm-sec-h">${icon('template')}<h1 id="gallery-title">${escape(t('featuredCategories'))}</h1></div>`
   +`<ul class="chips" aria-label="${escape(t('featuredCategories'))}">`+templateCategories.map(one=>`<li><a class="chip" href="templates${one===category?'':`?category=${one}`}" aria-pressed="${one===category}"`
    +` aria-current="${one===category?'true':'false'}">${escape(t(categoryWordOf(one)))}</a></li>`).join('')+'</ul>'
   +(dismissed?`<p class="note templates-hidden">${escape(t('templatesHiddenSaid'))} <button type="button" class="btn" id="templates-show">${escape(t('showTemplatesOnHome'))}</button></p>`:'')
-  +`<div class="hm-sec-h"><h2>${escape(category?t(categoryWordOf(category)):t('newTemplates'))}</h2></div>`
-  +(shown.length?`<ul class="template-tiles tpl-grid">${shown.map(one=>templateTile(t,one,{makes,visibilityChoice,prefix:'g-'})).join('')}</ul>`
+  +(builtIn.length||own.length?(builtIn.length?`<section class="tpl-group" aria-labelledby="built-in-title"><div class="hm-sec-h"><h2 id="built-in-title">${escape(t('builtIntoGtmworks'))}</h2></div>${tiles(builtIn,'g-')}</section>`:'')
+   +(own.length?`<section class="tpl-group" aria-labelledby="own-templates-title"><div class="hm-sec-h"><h2 id="own-templates-title">${escape(t('madeByCompany',workspace||t('workspaceWord')))}</h2></div>${tiles(own,'g-')}</section>`:'')
    :`<p class="empty">${escape(t(category?'noTemplatesInCategory':'noTemplates'))}</p>`)+'</section>';
 }
 

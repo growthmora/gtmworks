@@ -834,7 +834,8 @@ test('a Guest, passed by the gate with the standing guest, lands on their boards
   assert.equal(asked.length,before);
   // The Company Administrator sees the link, the page, and removes a Guest by its form.
   const owner=gate({'x-gtmworks-role':'owner'});
-  assert.match(await (await at('/',owner)).text(),/<a class="guests-link" href="guests">Guests<\/a>/);
+  // The link is the left navigation's, in its Install owner group (#3704).
+  assert.match(await (await at('/',owner)).text(),/<a href="guests">[^]*?<span>Guests<\/span><\/a>/);
   const page=await (await at('/guests',owner)).text();
   assert.match(page,/<bdi class="who">Sara &#60;Guest&#62;<\/bdi>/);
   assert.match(page,/<a href="b\/70000000-0000-4000-8000-000000000001"><bdi>Content plan<\/bdi><\/a> <span class="note">Member<\/span>/);

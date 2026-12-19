@@ -49,5 +49,11 @@
   "powerUpsCalendarLink": "Calendar sync link",
   "powerUpsCalendarManage": "Make or copy your calendar link from the board menu.",
   "powerUpsOpen": "Open",
-  "powerUpsSaved": "Power-Up settings saved"
+  "powerUpsSaved": "Power-Up settings saved",
+  "powerUpsTurnOffAsk": "Turn off {0} on this board?",
+  "powerUpsTurnOff": "Turn off",
+  "powerUpsLeaves_customFields": "{0} cards hold its fields; they show again when it is turned back on.",
+  "powerUpsLeaves_voting": "{0} cards have votes; they show again when it is turned back on.",
+  "powerUpsLeaves_map": "{0} cards have a location; they show again when it is turned back on.",
+  "powerUpsLeaves_listLimits": "{0} lists have a card limit; they apply again when it is turned back on."
 }

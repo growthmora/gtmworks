@@ -82,6 +82,9 @@ const homeIcons={
  chevron:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="m5.5 8 4.5 4.5L14.5 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
  plus:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
  download:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M10 3.5v9M6 9l4 4 4-4M4 16.5h12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+ flag:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M5 17V3.5M5 4h9l-2 3.25L14 10.5H5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+ upload:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M10 13V4M6 7.5 10 3.5l4 4M4 16.5h12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+ person:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="10" cy="7" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4 16.5c.6-2.9 3-4.5 6-4.5s5.4 1.6 6 4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
  home:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3.5 9 10 3.5 16.5 9v7.5h-4.5v-5h-4v5H3.5Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
  close:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
 };
@@ -123,9 +126,15 @@ export const accountIcons={
  * @param {boolean} [canChange] @param {''|'start'|'home'|'me'|'board-import'|'company-views'} [script] the page's own module under page/, a board's (`start`),
  * a person's own pages' (`me`, #1395) or the import's (#1398)
  * @param {boolean} [shortcuts] whether the person's keyboard shortcuts are on (#1841), read by the shortcuts list and the board
+ * @param {string} [heading] the page's name in its head row inside gtmworks's Work page (#3704), its title unless said
  */
-export function page(at,title,body,canChange=writes(at.role),script='',shortcuts=true) {
+export function page(at,title,body,canChange=writes(at.role),script='',shortcuts=true,heading=title) {
  const t=wordsOf();
+ // Inside gtmworks's Work page every page of a person's but a board, which draws its own, starts with the Work page's head
+ // row (#3704, design-reference-layout): the Work tabs, the page's name, and what the Add-on's own top bar held that
+ // gtmworks's frame does not (page/menus.js moves Create, the bell and the information menu into it). It shows there alone
+ // (work-pages.css), where gtmworks's own head row is not drawn above it.
+ const head=at.role===visitor||script==='start'?'':`<header class="work-head" id="work-head">${workTabsOf(t,at)}<p class="wh-title"><bdi>${escape(heading)}</bdi></p><div class="wh-acts" id="work-head-acts"></div></header>`;
  // The words the page's script draws the board with.
  const said=JSON.stringify(catalogues.en).replace(/</g,'\\u003c');
  // The page's modules run in this order, bundled as one script (assets.mjs, #3452): its own, the board's app, and on a
@@ -140,7 +149,7 @@ export function page(at,title,body,canChange=writes(at.role),script='',shortcuts
   // The page's look as one stylesheet (#2801, assets.mjs sheetsOf), the bell's in it when it shows the bell.
   +`<link rel="stylesheet" href="${assetsPath}/${sheetsOf({bell:at.role!==visitor})}">`
   +scriptsOf(script,at.role===visitor)+`</head>`
-  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${at.role===visitor?'':` data-person="${escape(at.person)}" data-shortcuts="${shortcuts?'on':'off'}"`}>${at.role===visitor?'':bellOf(t)}${body}`
+  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${at.role===visitor?'':` data-person="${escape(at.person)}" data-shortcuts="${shortcuts?'on':'off'}"`}>${at.role===visitor?'':bellOf(t)}${head}${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
   +`<script type="application/json" id="reactions">${JSON.stringify(quickReactions)}</script>`
@@ -185,10 +194,10 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
  const icon=(/** @type {keyof typeof homeIcons} */ name)=>homeIcons[name];
  const navLink=(/** @type {string} */ href,/** @type {string} */ word,/** @type {boolean} */ current,/** @type {string} */ iconName,/** @type {boolean} */ external=false)=>
   `<li><a href="${escape(href)}"${current?' aria-current="page"':''}${external?' target="_top"':''}>${icon(/** @type {any} */(iconName))}<span>${escape(t(word))}</span></a></li>`;
- const link=(/** @type {import('./db.mjs').Board} */ board)=>`<li class="btile-cell">${boardTile(t,board)}</li>`;
- // A Company Administrator sees and removes the Company's Guests (#1371), brings a board in (#1398) and reads the reports
- // people sent from a board's menu (#2450).
- const guests=at.role==='owner'?`<p class="hm-links"><a class="guests-link" href="guests">${escape(t('guests'))}</a><a class="import-link" href="import">${escape(t('importBoard'))}</a><a class="reports-link" href="abuse-reports">${escape(t('reportsTitle'))}</a></p>`:'';
+ const link=(/** @type {import('./db.mjs').Board} */ board)=>`<li class="btile-cell" data-name="${escape(board.name)}" data-active="${escape(board.activeAt??board.madeAt)}">${boardTile(t,board)}</li>`;
+ // A Company Administrator sees and removes the Company's Guests (#1371), reads the reports people sent from a board's menu
+ // (#2450) and brings a board in (#1398): the left navigation's Install owner group (#3704, design-reference-layout).
+ const ownerLinks=at.role==='owner'?navLink('guests','guests',false,'people')+navLink('abuse-reports','reportsTitle',false,'flag')+navLink('import','importBoard',false,'upload'):'';
  const visibilityChoice=(/** @type {string} */ name)=>`<select id="${name}" name="visibility">`
   +['company','private','public'].map(one=>`<option value="${one}">${escape(t(visibilityWords[/** @type {'company'} */(one)]))}</option>`).join('')+'</select>';
  const listed=boards.filter(board=>!board.template);
@@ -242,49 +251,56 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
    +shown.map(board=>`<li class="btile-cell">${boardTile(t,board)}</li>`).join('')+'</ul></section>':'';
  const rows=tiles('starred-boards','starredBoards','star',listed.filter(board=>board.starred))+tiles('recent','recentlyViewed','clock',recent);
  const closedBoards=closed.length?`<details class="closed-boards"><summary class="btn">${escape(t('closedBoards',String(closed.length)))}</summary><ul class="boards btiles">${closed.map(link).join('')}</ul></details>`:'';
- // The workspace's own block: its Boards, the views and gtmworks's Members and Settings, then its boards and Create new
- // board. A Guest has no workspace of the Company's; their boards are said separately.
- const workspaceRow=at.role===guest?'':`<h2 class="hm-caps">${escape(t('yourWorkspaces'))}</h2><section class="hm-ws-block" aria-label="${escape(t('companyBoards'))}">`
-  +`<div class="hm-wsrow"><span class="ws-logo" aria-hidden="true">${escape(initial)}</span><h3><bdi>${escape(workspace)}</bdi></h3><div class="acts">`
-  +`<a class="btn" href="./">${icon('board')}${escape(t('navBoards'))}</a><a class="btn" href="views">${icon('card')}${escape(t('views'))}</a>`
-  +`<a class="btn" href="${escape(membersHref)}" target="_top">${icon('people')}${escape(t('members'))}</a>${manages?`<a class="btn" href="${escape(settingsHref)}" target="_top">${icon('gear')}${escape(t('settingsTab'))}</a>`:''}</div></div>`
-  +`${filter}${heading}${list}${createPop}`
-  +(at.role===guest?`<p class="note">${escape(t('guestBoardsSaid'))}</p>`:'')+'</section>';
- const guestBlock=at.role!==guest?'':`<h2 class="hm-caps">${escape(t('guestBoards'))}</h2><section class="hm-ws-block" aria-label="${escape(t('guestBoards'))}"><p class="note">${escape(t('guestBoardsSaid'))}</p>${filter}${heading}${list}</section>`;
- // The left navigation Trello draws (#2360): Boards and Templates, the Company with its pages, and the person's own pages
- // (Trello's account menu is not built yet; its tickets #2353 and #2362 add it, and these links stay until then).
+ // The Company's boards (#3704, design-reference-layout: Home): its name, the bar that searches them by name and sorts
+ // them (most or least recently active, A to Z or Z to A, page/home.js) and filters them by collection, then its boards
+ // and Create new board. A Guest has no Company of theirs; their boards are said separately.
+ const boardsBar=listed.length>1||filter?`<div class="hm-bar"><label class="visually-hidden" for="board-search">${escape(t('searchBoards'))}</label>`
+  +`<input id="board-search" type="search" dir="auto" autocomplete="off" placeholder="${escape(t('searchBoards'))}">`
+  +`<label class="visually-hidden" for="board-sort">${escape(t('sortBoards'))}</label><select id="board-sort">`
+  +['active','inactive','az','za'].map(order=>`<option value="${order}">${escape(t(`sortBoards_${order}`))}</option>`).join('')+`</select>${filter}</div>`
+  +`<p class="note" id="board-search-none" role="status" hidden>${escape(t('searchBoardsNone'))}</p>`:'';
+ const workspaceRow=at.role===guest?'':`<section class="hm-sec hm-ws-block" id="company-boards" aria-labelledby="company-boards-title">`
+  +`<div class="hm-sec-h">${icon('board')}<h2 id="company-boards-title">${escape(t('companyBoardsOf',workspace))}</h2></div>`
+  +`${boardsBar}${heading}${list}${createPop}</section>`;
+ const guestBlock=at.role!==guest?'':`<section class="hm-sec hm-ws-block" id="company-boards" aria-labelledby="guest-boards-title"><div class="hm-sec-h">${icon('board')}<h2 id="guest-boards-title">${escape(t('guestBoards'))}</h2></div><p class="note">${escape(t('guestBoardsSaid'))}</p>${boardsBar}${heading}${list}</section>`;
+ // The left navigation (#2360), in the layout's groups (#3704, design-reference-layout: Home): Home and Templates; the
+ // Company, named, with its Boards, Views, gtmworks's Members and Settings and an Administrator's Export, and Create
+ // Workspace for the install owner; the person's own pages; and an Administrator's Guests, Reported content and Import. A
+ // Guest has no Company of theirs: their boards are the first group's.
+ const group=(/** @type {string} */ label,/** @type {string} */ links,/** @type {string} */ id)=>links?`<nav class="hm-nav" aria-labelledby="${id}"><h2 class="hm-label" id="${id}"><bdi>${escape(label)}</bdi></h2><ul>${links}</ul></nav>`:'';
  const nav=`<aside class="hm-side"><nav class="hm-nav" aria-label="${escape(t('navBoards'))}"><ul>`
-  +navLink('./','navBoards',view==='boards','board')+navLink('templates','templates',view==='templates','template')+navLink('home','homeTab',view==='home','home')+'</ul></nav>'
-  +(at.role===guest?'':`<div class="hm-sep"></div><h2 class="hm-wsh">${escape(t('workspaces'))}</h2><details class="hm-ws"><summary>`
-   +`<span class="ws-logo" aria-hidden="true">${escape(initial)}</span><span class="od-truncate"><bdi>${escape(workspace)}</bdi></span>${icon('chevron')}</summary><ul>`
-   +navLink('./','navBoards',view==='boards','board')+navLink('views','views',false,'card')
+  +navLink('home','homeTab',view==='home','home')+(at.role===guest?navLink('./','navBoards',view==='boards','board'):'')+navLink('templates','templates',view==='templates','template')+'</ul></nav>'
+  +(at.role===guest?'':group(workspace,navLink('./','navBoards',view==='boards','board')+navLink('views','views',false,'card')
    +navLink(membersHref,'members',false,'people',true)+(manages?navLink(settingsHref,'settingsTab',false,'gear',true):'')
-   +(at.role==='owner'?navLink('export','exportNav',view==='export','download'):'')+'</ul></details>'
+   +(at.role==='owner'?navLink('export','exportNav',view==='export','download'):''),'hm-company')
    // Create Workspace (#2458): a Workspace is a Company, which only the install owner makes, on gtmworks's server.
    +(at.makesCompanies?createWorkspace(t,{icon}):''))
-  +`<div class="hm-sep"></div><nav class="hm-nav" aria-label="${escape(t('yourPages'))}"><ul>`
-  +navLink('cards','myCards',false,'card')+navLink('activity','myActivity',false,'clock')+(at.role===guest?navLink('views','companyViews',false,'card'):'')+(at.role===guest?'':navLink(`${settingsHref}?section=account`,'yourAccount',false,'gear',true))+'</ul></nav></aside>';
+  +group(t('navYou'),navLink('cards','myCards',false,'card')+navLink('activity','myActivity',false,'clock')+(at.role===guest?navLink('views','companyViews',false,'card'):navLink(`${settingsHref}?section=account`,'yourAccount',false,'person',true)),'hm-you')
+  +group(t('navInstallOwner'),ownerLinks,'hm-owner')+'</aside>';
+ const pageName=t(view==='home'?'homeTab':view==='templates'?'templates':view==='export'?'exportNav':'navBoards');
  return page(at,t('planBoards'),`<main class="home hm-wrap" id="hm-main" data-view="${view}" data-photos="${at.photos===true&&makes}">${nav}<div class="hm-content">`
   +(view==='home'?homeFeed(t,upNext,recent,{icon})
-   :view==='templates'?templatesGallery(t,templates,{category,makes,visibilityChoice,icon,dismissed})
+   :view==='templates'?templatesGallery(t,templates,{category,makes,visibilityChoice,icon,dismissed,workspace:at.companyName??''})
    :view==='export'?workspaceExport(t,exports,{icon})
    // The boards page says in one line what the Plan board is for (#2940, #2789), where the approved prototype has its heading line.
-   :`<h1 class="visually-hidden">${escape(t('planBoards'))}</h1><p class="st-lede" id="boards-purpose">${escape(t('planBoardsPurpose'))}</p>${guests}${error}${gallery}${rows}${workspaceRow}${guestBlock}${closedBoards}${managed}`)
-  +'</div></main>',writes(at.role),'home',shortcuts);
+   :`<h1 class="visually-hidden">${escape(t('planBoards'))}</h1><p class="st-lede" id="boards-purpose">${escape(t('planBoardsPurpose'))}</p>${error}${gallery}${rows}${workspaceRow}${guestBlock}${closedBoards}${managed}`)
+  +'</div></main>',writes(at.role),'home',shortcuts,pageName);
 }
 /**
  * A board's tile on Home (#1395): its name on its background (a colour, an uploaded image or a library photo's small
  * size), marked when the person starred it, opening the board; a library photo with its credit beside it. @param {(name:string,...values:string[])=>string} t
- * @param {Pick<import('./db.mjs').Board,'id'|'name'|'starred'|'background'>} board
+ * @param {Pick<import('./db.mjs').Board,'id'|'name'|'starred'|'background'>&{visibility?:string}} board
  */
 function boardTile(t,board) {
  const ground=board.background??null;
+ const kind=/** @type {keyof typeof visibilityWords|undefined} */(board.visibility);
+ const seen=kind&&visibilityWords[kind]?`<span class="vis" data-visibility="${escape(kind)}">${escape(t(visibilityWords[kind]))}</span>`:'';
  const image=ground&&'image' in ground?`api/files/${ground.image}`:ground&&'photo' in ground?ground.photo.thumb:null;
  const look=ground&&'colour' in ground?` data-ground="${escape(ground.colour)}"`
   :image?` data-ground="image" style="${escape(`--board-image:url("${image.replace(/["\\]/g,'\\$&')}")`)}"`:'';
  return `<div class="btile"><button type="button" class="star" data-star-board="${escape(board.id)}" aria-pressed="${board.starred}" aria-label="${escape(t(board.starred?'unstarBoardNamed':'starBoardNamed',board.name))}">${board.starred?'★':'☆'}</button>`
   +`<a class="btile-link" href="b/${escape(board.id)}" aria-label="${escape(t(board.starred?'openStarredBoard':'openBoard',board.name))}">`
-  +`<span class="bg"${look}></span><span class="nm"><bdi>${escape(board.name)}</bdi></span></a></div>`
+  +`<span class="bg"${look}></span><span class="nm"><bdi>${escape(board.name)}</bdi></span>${seen}</a></div>`
   +(ground&&'photo' in ground?photoCredit(t,ground.photo):'');
 }
 /**
@@ -318,6 +334,13 @@ const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:
  */
 /** The address of the Plan board in gtmworks's frame, the gate's prefix without its `/addon`. @param {import('./contract.mjs').GateAt} at */
 const frameOf=at=>at.prefix.replace(/\/addon$/,'');
+/**
+ * The Work page's two tabs (#3702, design-reference-layout: Work › Plan), which start the page's one head row inside
+ * gtmworks's Work page: a board's, and every other page's of a person's (#3704). @param {(name:string,...values:string[])=>string} t
+ * @param {import('./contract.mjs').GateAt} at
+ */
+const workTabsOf=(t,at)=>`<nav class="work-tabs" id="work-tabs" aria-label="${escape(t('workTabsName'))}"><a class="work-tab" href="${escape(frameOf(at))}" target="_top" aria-current="page">${escape(t('workTabPlan'))}</a>`
+ +`<a class="work-tab" href="${escape(frameOf(at).replace(/\/plan$/,'/work/kanban'))}" target="_top">${escape(t('workTabKanban'))}</a></nav>`;
 export function boardPage(at,board,card,settings) {
  const t=wordsOf();
  const name=board.name;
@@ -326,8 +349,7 @@ export function boardPage(at,board,card,settings) {
   +` data-visibility="${escape(board.visibility)}" data-visitor="${at.role===visitor}" data-closed="${board.closed}" data-photos="${at.photos===true}"${at.docs?` data-docs="${escape(at.docs)}"`:''} data-receiving="${Boolean(at.receiving)}"${at.map?` data-map="${escape(JSON.stringify(at.map))}"`:''}>${at.role===visitor?'':`<a class="back" href="./">${escape(t('allBoards'))}</a>`}<header class="board-head">`
   // The Work page's two tabs (#3702, design-reference-layout: Work › Plan): inside gtmworks's Work page the board's head is
   // the page's one head row, so it starts with Plan and Kanban, as gtmworks's own head does; they show there alone (work-look.css).
-  +`<nav class="work-tabs" id="work-tabs" aria-label="${escape(t('workTabsName'))}"><a class="work-tab" href="${escape(frameOf(at))}" target="_top" aria-current="page">${escape(t('workTabPlan'))}</a>`
-  +`<a class="work-tab" href="${escape(frameOf(at).replace(/\/plan$/,'/work/kanban'))}" target="_top">${escape(t('workTabKanban'))}</a></nav>`
+  +workTabsOf(t,at)
   +`<h1 id="board-name"><bdi>${escape(name)}</bdi></h1><p class="role" id="your-role">${escape(role)}</p><div class="board-tools" id="board-tools"></div>`
   +`<p class="live" id="live" data-live="${at.role===visitor?'off':'opening'}" data-open="${escape(t('live'))}" data-reconnecting="${escape(t('liveReconnecting'))}" data-closed="${escape(t('liveClosed'))}" aria-live="polite"></p></header>`
   +`<div class="canvas" id="canvas" aria-busy="true"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'),'start',settings.shortcuts);
@@ -456,10 +478,15 @@ export function importPage(at,shortcuts=true) {
  */
 export function guestsPage(at,guests,said='',shortcuts=true) {
  const t=wordsOf();
- const rows=guests.length?`<ul class="guests" id="guests">${guests.map(one=>`<li data-guest="${escape(one.id)}"><bdi class="who">${escape(one.name)}</bdi>`
+ const row=(/** @type {(typeof guests)[number]} */ one)=>`<li data-guest="${escape(one.id)}"><bdi class="who">${escape(one.name)}</bdi>`
   +`<ul class="guest-boards" aria-label="${escape(t('guestBoardsOf',one.name))}">${one.boards.map(board=>`<li><a href="b/${escape(board.id)}"><bdi>${escape(board.name)}</bdi></a>`
   +` <span class="note">${escape(t(roleWords[board.role]))}</span></li>`).join('')||`<li class="note">${escape(t('guestOnNoBoard'))}</li>`}</ul>`
-  +`<form method="post" action="guests/${escape(one.id)}/remove"><button type="submit" aria-label="${escape(t('removeGuestNamed',one.name))}">${escape(t('removeGuest'))}</button></form></li>`).join('')}</ul>`
+  +`<form method="post" action="guests/${escape(one.id)}/remove"><button type="submit" aria-label="${escape(t('removeGuestNamed',one.name))}">${escape(t('removeGuest'))}</button></form></li>`;
+ // Single-board guests and Multi-board guests apart (#3704, Trello's Guests page): a Guest on two boards or more sees more
+ // of the Company's work. A Guest on no board yet is a single-board one.
+ const group=(/** @type {string} */ name,/** @type {typeof guests} */ some,/** @type {string} */ id)=>`<section class="guests-group" aria-labelledby="${id}"><h2 id="${id}">${escape(t(name,String(some.length)))}</h2>`
+  +(some.length?`<ul class="guests">${some.map(row).join('')}</ul>`:`<p class="note">${escape(t('guestsGroupNone'))}</p>`)+'</section>';
+ const rows=guests.length?`<div id="guests">${group('guestsSingleBoard',guests.filter(one=>one.boards.length<2),'guests-single')}${group('guestsMultiBoard',guests.filter(one=>one.boards.length>1),'guests-multi')}</div>`
   :`<p class="empty">${escape(t('noGuests'))}</p>`;
  return page(at,t('guests'),`<main class="home guests-page"><a class="back" href="./">${escape(t('allBoards'))}</a><h1>${escape(t('guestsTitle'))}</h1>`
   +`<p>${escape(t('guestsSaid'))}</p>${said?`<p class="said" role="status">${escape(said)}</p>`:''}${rows}</main>`,undefined,'',shortcuts);

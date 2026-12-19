@@ -123,12 +123,38 @@ function popArt() {
 const tile = (power, size) => el('span', { class: `pu-ico${size ? ` s${size}` : ''}`, style: `--pu-bg: var(--pb-acc-${power.colour}-3); color: var(--pb-acc-on-bold)`, 'aria-hidden': 'true' },
   icon(power.icon, size === 64 ? 32 : size === 24 ? 14 : 20));
 
+/**
+ * What a Power-Up leaves on the board when it is turned off (#3704, Hermes's answer on #3704): the cards holding its
+ * fields, votes or places and the lists with a card limit, said in a line; none when the board does not use it.
+ */
+function leftBy(feature) {
+  const cards = [...held.board.lists.flatMap(list => list.cards)];
+  const count = feature === 'customFields' ? cards.filter(card => Object.keys(card.fields ?? {}).length).length
+    : feature === 'voting' ? cards.filter(card => card.voters?.length).length
+    : feature === 'map' ? cards.filter(card => card.location).length
+    : feature === 'listLimits' ? held.board.lists.filter(list => list.cardLimit != null).length : 0;
+  return count ? t(`powerUpsLeaves_${feature}`, String(count)) : null;
+}
+/** The Power-Up whose turning off waits for its Admin to say yes, and from where: the directory's card or its settings. */
+let asking = null;
+/** Turns a Power-Up off, asking first when the board uses it (#3704). @param {string} feature @param {string} from */
+function turnOff(feature, from, after = () => {}) {
+  if (asking?.feature !== feature && leftBy(feature)) { asking = { feature, from }; drawPowerUps(); document.getElementById('pu-off-confirm')?.focus(); return; }
+  asking = null;
+  return turn(feature, false).then(after);
+}
+/** The question asked before a used Power-Up is turned off: what it leaves, Turn off and Cancel. */
+const askOff = (power, after) => el('div', { class: 'pu-off-ask', role: 'group', 'aria-labelledby': 'pu-off-said' },
+  el('p', { id: 'pu-off-said', text: `${t('powerUpsTurnOffAsk', nameOf(power.feature))} ${leftBy(power.feature) ?? ''}` }),
+  el('div', { class: 'pu-off-row' }, el('button', { type: 'button', class: 'btn btn-danger', id: 'pu-off-confirm', text: t('powerUpsTurnOff'), onclick: () => turnOff(power.feature, asking.from, after) }),
+    el('button', { type: 'button', class: 'btn', id: 'pu-off-cancel', text: t('cancel'), onclick: () => { asking = null; drawPowerUps(); (document.getElementById(`feature-${power.feature}`) ?? document.getElementById('power-ups-disable'))?.focus(); } })));
 /** A Power-Up's Add or Remove button: on, it is removed; off, it is added. Its id keeps the feature's own. */
 const toggleButton = power => {
   const on = featureOn(power.feature);
+  if (on && asking?.feature === power.feature && asking.from === 'directory') return askOff(power);
   return el('button', { type: 'button', class: on ? 'btn' : 'btn btn-primary', id: `feature-${power.feature}`, 'data-ptoggle': power.feature,
     'aria-pressed': String(on), disabled: !mayChange(), text: t(on ? 'powerUpsRemove' : 'powerUpsAddOne'),
-    onclick: () => turn(power.feature, !on) });
+    onclick: () => on ? turnOff(power.feature, 'directory') : turn(power.feature, true) });
 };
 
 /** One Power-Up's card in the directory: its icon, name, maker, what it does, its category and Add or Remove. */
@@ -249,8 +275,9 @@ function settingsPanel(power) {
   else if (power.feature === 'calendarSync') box.append(el('p', { class: 'pop-note', text: t('powerUpsCalendarManage') }),
     el('button', { type: 'button', class: 'btn', id: 'power-ups-open-calendar', text: t('powerUpsCalendarLink'), onclick: () => { closePowerUps(); showPanel('calendar'); } }));
   else box.append(el('p', { class: 'pop-note', text: saidOf(power.feature) }));
-  box.append(el('div', { class: 'sep' }), el('button', { type: 'button', class: 'mi danger', disabled: !mayChange(), text: t('powerUpsDisable'),
-    onclick: async () => { await turn(power.feature, false); held.puSettings = null; drawPowerUps(); } }));
+  const settled = () => { held.puSettings = null; drawPowerUps(); };
+  box.append(el('div', { class: 'sep' }), asking?.feature === power.feature && asking.from === 'settings' ? askOff(power, settled)
+    : el('button', { type: 'button', class: 'mi danger', id: 'power-ups-disable', disabled: !mayChange(), text: t('powerUpsDisable'), onclick: () => turnOff(power.feature, 'settings', settled) }));
   return box;
 }
 

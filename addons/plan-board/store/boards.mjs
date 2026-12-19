@@ -20,8 +20,8 @@ import { cardColumns, cardOf, iso, labelColumns, listColumns, linked, mirrored }
  * A board as the Company's boards are listed: with the person's role on it (null when they only read it), so a page offers
  * a board to change only to who may change it (#1642); whether they starred it, and whether it is closed (#1381).
  * A template (#1383) is listed with it, so the Company's boards page shows it in its gallery of templates. Listed, it
- * comes with its background (#1395), for its tile on Home.
- * @typedef {{id:string,name:string,madeAt:string,visibility:string,role:BoardRole|null,starred:boolean,closed:boolean,template:boolean,background?:import('./backgrounds.mjs').Background}} Board
+ * comes with its background (#1395), for its tile on Home, and when it last changed (#3704), for the boards page's Sort by.
+ * @typedef {{id:string,name:string,madeAt:string,activeAt?:string,visibility:string,role:BoardRole|null,starred:boolean,closed:boolean,template:boolean,background?:import('./backgrounds.mjs').Background}} Board
  */
 
 
@@ -54,6 +54,7 @@ export const boardsStore=({inCompany,watchers})=>({
   boards:(by,{closed=false,collection=null}={})=>inCompany(by,async db=>(await db.query(`select b.id,b.name,b.made_at,b.visibility,b.closed_at,b.template,b.template_category as "templateCategory",
    b.background_colour as "groundColour",b.background_file as "groundFile",b.background_photo as "groundPhoto",
    b.company_editing as "companyEditing",m.role as member,
+   (select a.at from plan_board.activity a where a.board_id=b.id order by a.id desc limit 1) as "activeAt",
    exists(select 1 from plan_board.board_stars s where s.board_id=b.id and s.person_id=$3::uuid) as starred from plan_board.boards b
    left join plan_board.members m on m.board_id=b.id and m.person_id=$3::uuid
    where b.company_id=$1 and ($2 or (b.visibility<>'private' and not $5) or m.role is not null)
@@ -63,7 +64,8 @@ export const boardsStore=({inCompany,watchers})=>({
   [by.company,by.role==='owner',by.person||null,closed,by.role===guest,collection&&uuid.test(collection)?collection.toLowerCase():null]))
    // Each with its background, for its tile on Home (#1395).
    // A template with its category (#2458), for the gallery's filter.
-   .map(row=>({...boardOf(row,roleWith(by,row.member,row)),templateCategory:row.templateCategory??null,background:backgroundOf({colour:row.groundColour,file:row.groundFile,photo:row.groundPhoto})}))),
+   // When it last changed (#3704), for the boards page's Sort by: its newest activity, or when it was made.
+   .map(row=>({...boardOf(row,roleWith(by,row.member,row)),activeAt:new Date(row.activeAt??row.made_at).toISOString(),templateCategory:row.templateCategory??null,background:backgroundOf({colour:row.groundColour,file:row.groundFile,photo:row.groundPhoto})}))),
   /**
    * One board of the Company and the person's access to it, or null when it is not the Company's. A private board the
    * person does not read comes back with `reads` false, no name, and whether they asked to join it, for the page that

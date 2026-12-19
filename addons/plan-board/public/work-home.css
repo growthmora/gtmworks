@@ -1,0 +1,128 @@
+/* The Plan board's pages around its boards in gtmworks's new look (#3704, spec #3698, design-reference-layout: Home,
+   Templates, Your cards): inside gtmworks's Work page each starts with the page's one 44 px head row (the Work tabs, the
+   page's name, Create, the bell and the information menu), then a column at most 1240 px wide with the 220 px left
+   navigation of 28 px rows, its groups labelled, and the page's sections. A board's tile is its ground 96 px tall with its
+   name, its visibility and its star on it. It comes after home.css, workspace.css and account.css (the sheets are joined
+   in name order, assets.mjs); the values are tokens.css's, written by scripts/plan-board-tokens.mjs (#808). */
+
+/* ───────── inside gtmworks's Work page: the page's own head row, the Add-on's top bar not drawn ───────── */
+html[data-in-work] body > .top-bar { display: none; }
+html:not([data-in-work]) .work-head { display: none; }
+.work-head { display: flex; align-items: center; gap: 8px; height: var(--pb-head-h); flex: none; padding: 0 8px 0 12px; background: var(--pb-pane); color: var(--pb-text-1); border-block-end: 1px solid var(--pb-line-1); }
+.work-head .work-tabs { height: 100%; }
+.wh-title { margin: 0; min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--pb-fw-semibold) var(--pb-fs-sm)/var(--pb-row) var(--pb-font); color: var(--pb-text-1); }
+.wh-acts { display: flex; align-items: center; gap: 4px; flex: none; }
+.wh-btn { display: inline-flex; align-items: center; gap: 6px; height: var(--pb-row); padding: 0 8px; border: 0; border-radius: var(--pb-r-6); background: none; color: var(--pb-text-1); font: var(--pb-fw-medium) var(--pb-fs-sm)/1 var(--pb-font); cursor: pointer; transition: background-color var(--pb-dur-fast) var(--pb-ease-out); }
+.wh-btn:hover { background: var(--pb-hover); }
+.wh-btn .menu-icon { display: inline-grid; color: var(--pb-text-2); }
+.wh-btn.wh-primary { background: var(--pb-primary); color: var(--pb-on-primary); }
+.wh-btn.wh-primary:hover { background: var(--pb-primary-hover); }
+.wh-plus { font-size: 16px; line-height: 1; }
+.wh-btn:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 2px; }
+.wh-acts .tb-create { height: var(--pb-row); padding: 0 10px; border-radius: var(--pb-r-6); font-size: var(--pb-fs-sm); }
+.wh-acts .tb-icon, .wh-acts .bell { width: var(--pb-row); height: var(--pb-row); border-radius: var(--pb-r-6); color: var(--pb-text-2); background: none; }
+.wh-acts .tb-icon:hover, .wh-acts .bell:hover { background: var(--pb-hover); color: var(--pb-text-1); }
+.wh-acts .bell-icon { width: 16px; height: 16px; }
+
+/* ───────── the boards home: a 1240 px column, the 220 px navigation and the sections ───────── */
+html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
+.hm-wrap { grid-template-columns: 220px minmax(0, 1fr); max-width: 1240px; width: 100%; margin-inline: auto; background: var(--pb-pane); }
+.hm-side { padding: 12px 8px 24px; border-inline-end: 1px solid var(--pb-line-1); min-height: 100%; align-self: stretch; }
+.hm-nav { margin: 0 0 12px; }
+.hm-nav ul { margin: 0; }
+.hm-nav li { margin: 0 0 2px; }
+.hm-nav a { position: relative; width: auto; height: var(--pb-row); padding: 0 8px; gap: 8px; border-radius: var(--pb-r-6); color: var(--pb-text-2); font: var(--pb-fw-regular) var(--pb-fs-sm)/1 var(--pb-font); }
+.hm-nav a svg { color: var(--pb-text-3); }
+.hm-nav a:hover { background: var(--pb-hover); color: var(--pb-text-1); }
+.hm-nav a[aria-current="page"] { background: var(--pb-active); color: var(--pb-text-1); font-weight: var(--pb-fw-medium); }
+.hm-nav a[aria-current="page"]::before { content: ""; position: absolute; inset-inline-start: 0; inset-block: 6px; width: 2px; border-radius: 2px; background: var(--pb-text-1); }
+.hm-nav a:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: -2px; }
+.hm-label { margin: 16px 0 4px; padding: 0 8px; font: var(--pb-fw-semibold) var(--pb-fs-2xs)/16px var(--pb-font); color: var(--pb-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-side .hm-create-ws { display: flex; align-items: center; gap: 8px; width: 100%; height: var(--pb-row); margin: 0 0 2px; padding: 0 8px; border: 0; border-radius: var(--pb-r-6); background: none; color: var(--pb-text-2); font: var(--pb-fw-regular) var(--pb-fs-sm)/1 var(--pb-font); cursor: pointer; }
+.hm-side .hm-create-ws:hover { background: var(--pb-hover); color: var(--pb-text-1); }
+.hm-side .hm-create-ws svg { width: 16px; height: 16px; color: var(--pb-text-3); }
+
+.hm-content { max-width: none; padding: 20px 24px 32px; }
+.hm-content > .st-lede { margin: 0 0 20px; color: var(--pb-text-3); font-size: var(--pb-fs-sm); }
+.hm-sec { margin: 0 0 28px; }
+.hm-sec-h { gap: 8px; min-height: var(--pb-row); margin: 0 0 8px; }
+.hm-sec-h h2, .hm-sec-h h3 { font: var(--pb-fw-semibold) var(--pb-fs-lg)/24px var(--pb-font); color: var(--pb-text-1); }
+.hm-sec-h > svg { width: 16px; height: 16px; color: var(--pb-text-3); }
+.hm-sec-h .grow { flex: 1; }
+.hm-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
+.hm-bar #board-search { flex: 1 1 240px; min-width: 0; height: var(--pb-row-lg); padding: 0 10px; border: 1px solid var(--pb-line-2); border-radius: var(--pb-r-6); background: var(--pb-bg-input); color: var(--pb-text-1); font-size: var(--pb-fs-sm); }
+.hm-bar select { height: var(--pb-row-lg); padding: 0 8px; border: 1px solid var(--pb-line-2); border-radius: var(--pb-r-6); background: var(--pb-bg-input); color: var(--pb-text-1); font-size: var(--pb-fs-sm); }
+.hm-bar #board-search:focus-visible, .hm-bar select:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 0; border-color: transparent; }
+.hm-bar .collection-filter { display: flex; align-items: center; gap: 8px; margin: 0; }
+.hm-bar .collection-filter label, .hm-bar .collection-filter button { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.boards-title { margin: 4px 0 8px; font: var(--pb-fw-semibold) var(--pb-fs-sm)/20px var(--pb-font); color: var(--pb-text-2); }
+
+/* a board's tile: its ground, 96 px tall, its name, its visibility and its star on it */
+.boards.btiles, .btiles { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.btile-cell[hidden] { display: none; }
+.btile { height: 96px; border-radius: var(--pb-r-8); box-shadow: none; display: block; color: #fff; background: var(--pb-bg-card); }
+.btile-link { position: relative; display: block; height: 100%; color: inherit; }
+.btile .bg { position: absolute; inset: 0; }
+.btile .bg:not([data-ground]) { background: linear-gradient(135deg, var(--pb-bg-raise), var(--pb-bg-sunken)); }
+.btile .bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(0 0 0 / 0.18), rgb(0 0 0 / 0) 45%, rgb(0 0 0 / 0.22)); }
+.btile .nm { position: relative; display: block; padding: 10px 12px 0; font: var(--pb-fw-semibold) var(--pb-fs-sm)/18px var(--pb-font); text-shadow: 0 1px 2px rgb(0 0 0 / 0.35); }
+.btile .vis { position: absolute; inset-inline-start: 12px; inset-block-end: 10px; font-size: var(--pb-fs-2xs); line-height: 16px; color: rgb(255 255 255 / 0.86); }
+.btile .vis[data-visibility="private"]::before { content: "🔒︎ "; font-size: 10px; }
+.btile:hover .bg { filter: brightness(1.06); }
+.btile .star { top: auto; inset-block-end: 6px; inset-inline-end: 6px; width: 24px; height: 24px; color: rgb(255 255 255 / 0.9); font-size: 14px; opacity: 1; }
+.btile .star[aria-pressed="true"] { color: var(--pb-wait); }
+.btile-link:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 2px; border-radius: var(--pb-r-8); }
+.btile-create { height: 96px; border: 1px dashed var(--pb-line-2); border-radius: var(--pb-r-8); background: none; box-shadow: none; color: var(--pb-text-2); font-size: var(--pb-fs-sm); }
+.btile-create:hover { background: var(--pb-hover); color: var(--pb-text-1); }
+.btile .photo-credit { color: var(--pb-text-3); }
+
+/* the folders under the boards: Collections and Closed boards */
+.hm-content > details.collections, .hm-content > details.closed-boards { margin: 0 0 12px; border: 1px solid var(--pb-line-1); border-radius: var(--pb-r-8); background: var(--pb-bg-raise); padding: 0 12px; }
+.hm-content > details > summary, .hm-content > details > summary.btn { display: flex; align-items: center; height: 40px; padding: 0; border: 0; background: none; color: var(--pb-text-1); font: var(--pb-fw-medium) var(--pb-fs-sm)/1 var(--pb-font); cursor: pointer; }
+.hm-content > details[open] { padding-block-end: 12px; }
+
+/* Create new board, as a dialog when the head row opens it */
+.create-pop[data-from="head"] { position: fixed; width: min(480px, calc(100% - 32px)); }
+
+/* ───────── Popular templates on Home: small tiles of a name and its category ───────── */
+.templates.hm-sec .tpl-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.tpl-tile { border: 1px solid var(--pb-line-1); border-radius: var(--pb-r-8); box-shadow: none; background: var(--pb-bg-raise); color: var(--pb-text-1); grid-template-rows: auto; }
+.tpl-tile .bg { display: none; }
+.tpl-tile .bd { padding: 10px 12px; gap: 2px; }
+.tpl-tile .bd strong { font-size: var(--pb-fs-sm); }
+.tpl-tile .tpl-cat, .tpl-tile .note { font-size: var(--pb-fs-xs); color: var(--pb-text-3); }
+.tpl-tile .bd summary { color: var(--pb-text-2); font-size: var(--pb-fs-xs); }
+.hm-tpl-row { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: var(--pb-fs-xs); color: var(--pb-text-3); }
+.hm-tpl-row select { height: var(--pb-row); border: 1px solid var(--pb-line-2); border-radius: var(--pb-r-6); background: var(--pb-bg-input); color: var(--pb-text-1); font-size: var(--pb-fs-xs); }
+.templates .d-link { display: inline-flex; align-items: center; height: var(--pb-row); padding: 0 6px; border-radius: var(--pb-r-6); color: var(--pb-text-2); font-size: var(--pb-fs-xs); text-decoration: none; }
+.templates .d-link:hover { background: var(--pb-hover); color: var(--pb-text-1); }
+
+/* ───────── a phone: the navigation a strip above the page, every target 44 px ───────── */
+@media (max-width: 720px) {
+  .work-head { padding: 0 4px 0 8px; gap: 4px; }
+  .wh-btn span:not(.wh-plus):not(.menu-icon) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .wh-btn, .wh-acts .tb-icon, .wh-acts .bell, .wh-acts .tb-create { min-width: var(--pb-row-touch); height: var(--pb-row-touch); justify-content: center; }
+  .work-head .work-tab { min-width: var(--pb-row-touch); justify-content: center; }
+  .hm-wrap { display: block; }
+  .hm-side { position: static; display: flex; gap: 4px; overflow-x: auto; padding: 8px 12px; border-inline-end: 0; border-block-end: 1px solid var(--pb-line-1); min-height: 0; scrollbar-width: none; }
+  .hm-side .hm-nav { margin: 0; flex: none; }
+  .hm-side .hm-nav ul { display: flex; gap: 4px; }
+  .hm-side .hm-label { display: none; }
+  .hm-nav a, .hm-side .hm-create-ws { height: var(--pb-row-touch); white-space: nowrap; }
+  .hm-nav a[aria-current="page"]::before { inset-inline: 8px; inset-block: auto 0; width: auto; height: 2px; }
+  .hm-content { padding: 16px; }
+  .hm-bar #board-search, .hm-bar select { height: var(--pb-row-touch); }
+  .boards.btiles, .btiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .btile .star { width: var(--pb-row-touch); height: var(--pb-row-touch); inset-block-end: 0; inset-inline-end: 0; }
+}
+
+/* Home's Popular templates shows its first four until a category is chosen (page/workspace.js) */
+.templates.hm-sec .tpl-grid:not([data-filtered]) > li:nth-child(n+5) { display: none; }
+.tpl-group { margin: 0 0 20px; }
+.templates-gallery .chips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0 0 20px; padding: 0; }
+.templates-gallery .chip { display: inline-flex; align-items: center; height: var(--pb-row); padding: 0 10px; border: 1px solid var(--pb-line-2); border-radius: var(--pb-r-full); background: none; color: var(--pb-text-2); font-size: var(--pb-fs-xs); text-decoration: none; }
+.templates-gallery .chip:hover { background: var(--pb-hover); color: var(--pb-text-1); }
+.templates-gallery .chip[aria-current="true"] { background: var(--pb-active); color: var(--pb-text-1); border-color: transparent; }
+.templates-gallery h1 { margin: 0; font: var(--pb-fw-semibold) var(--pb-fs-lg)/24px var(--pb-font); }
+.templates-gallery .tpl-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+@media (max-width: 720px) { .templates.hm-sec .tpl-grid, .templates-gallery .tpl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
