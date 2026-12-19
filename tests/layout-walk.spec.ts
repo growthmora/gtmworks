@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect, freshSeed, laneRunAsync as query, laneRowsAsync, type Page } from './fresh-seed';
 import type { Browser } from '@playwright/test';
 import { laneHermes } from './lane-hermes';
@@ -24,6 +25,12 @@ let fake:Awaited<ReturnType<typeof laneHermes>>;
 let library:Server;
 // The main Agent, whose page (#3707) is walked tab by tab.
 let lead='';
+// An Agent on its own profile (#3707 slice 2), since the main Agent shares the Company's: its Memory and Learning tabs draw
+// how its memory works, its long-term memory, what it learned and its curator, which a shared profile shows none of.
+const scout='a3707000-0000-4000-8000-000000000002', scoutProfile=`ag-${scout.replaceAll('-','')}`;
+// Every Role but an Administrator sees an Agent other than the main one once given it.
+const givenScout=['20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000004'];
+const scoutTabs=['/memory','/learning'];
 const agentTabs=['','/tasks','/files','/memory','/routines','/tools','/learning','/log','/settings'];
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
@@ -62,6 +69,15 @@ test.beforeAll(async({},testInfo)=>{
   insert into plan_board.checklist_items(id,company_id,board_id,checklist_id,name,position,created_by) values('75000000-0000-4000-8000-000000003702','${company}','${planBoard}','74000000-0000-4000-8000-000000003702','The opening shot',1,'${omar}') on conflict do nothing;
   insert into plan_board.comments(id,company_id,board_id,card_id,person_id,body) values('76000000-0000-4000-8000-000000003702','${company}','${planBoard}','${card}','${omar}','The script is in.') on conflict do nothing`);
  lead=(await laneRowsAsync<{id:string}>(`select id from public.hermes_agents where company_id='${company}' and is_default`))[0].id;
+ const schema=JSON.parse(readFileSync('tests/engine-schema.json','utf8'));
+ fake.settings.configDefaults=schema.defaults; fake.settings.configSchema={fields:schema.schema,category_order:[]};
+ fake.settings.profiles.set(scoutProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},display_name:'Scout'});
+ fake.settings.learnedSkills.set(scoutProfile,new Set(['weekly-report-for-the-board-and-the-team']));
+ fake.settings.memory.set(scoutProfile,{memory:['Drafts go to Mona by 4 PM, and the board pack goes out on the last Thursday of the month.'],profile:['Karim prefers short replies.']});
+ fake.settings.learnedAt.set(`${scoutProfile}:memory:memory:0`,Date.UTC(2026,11,1,9)/1000);
+ await query(`insert into public.agent_profiles(agent_id,company_id) values ('${scout}','${company}') on conflict do nothing;
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${scout}','${company}',gen_random_uuid(),'Scout',false,'${scoutProfile}') on conflict do nothing;
+  insert into public.member_agent_access(company_id,person_id,agent_id) select '${company}',person,'${scout}' from unnest(array['${givenScout.join("','")}']::uuid[]) person on conflict do nothing`);
 });
 test.afterAll(async()=>{ await fake?.close(); await new Promise(resolve=>library?.close(resolve)); });
 
@@ -136,10 +152,17 @@ for(const [role,email] of roles) for(const size of sizes){
   const fromMore=await page.locator(`${places} [role="menu"] a[href^="/c/"]`).evaluateAll(links=>links.map(link=>link.getAttribute('href')!));
   expect(new Set([...shown,...fromMore]).size,'the places walked').toBeGreaterThan(4);
   // The main Agent's page, each of its nine tabs (#3707), and Settings' Everything the Engine can do, for the Roles that have it.
-  const addresses=[...new Set([...shown,...fromMore,...agentTabs.map(tab=>`/c/${slug}/agents/${lead}${tab}`),`/c/${slug}/settings?section=capabilities`])];
+  const addresses=[...new Set([...shown,...fromMore,...agentTabs.map(tab=>`/c/${slug}/agents/${lead}${tab}`),...scoutTabs.map(tab=>`/c/${slug}/agents/${scout}${tab}`),`/c/${slug}/settings?section=capabilities`])];
   for(const address of addresses){
    await page.goto(address); await expect(page.locator('.frame-head').first()).toBeAttached();
    await walk(address);
+  }
+  // An Administrator's long-term memory setup, opened on the Agent with its own profile.
+  if(role==='Administrator') {
+   await page.goto(`/c/${slug}/agents/${scout}/memory`);
+   await page.getByRole('radiogroup',{name:'Long-term memory'}).getByRole('radio',{name:/^retaindb/}).click();
+   await expect(page.getByRole('form',{name:'Set up retaindb'})).toBeVisible();
+   await walk('the long-term memory setup');
   }
   // #3706: the Chats screens the rail does not name: All conversations, Inbox's Mentions and Board updates, the new-chat
   // page; and, for a role that writes, a private Conversation of its own with its "+" menu, "Link a conversation" and

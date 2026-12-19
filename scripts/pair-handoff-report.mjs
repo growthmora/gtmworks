@@ -14,11 +14,14 @@ const row=(/** @type {unknown[]} */ cells)=>`| ${cells.map(cell).join(' | ')} |`
 const table=(/** @type {string[]} */ head,/** @type {unknown[][]} */ rows)=>[row(head),`|${head.map(()=>'---').join('|')}|`,...rows.map(row)].join('\n');
 const details=(/** @type {string} */ summary,/** @type {string} */ body)=>`<details><summary>${summary}</summary>\n\n${body}\n\n</details>`;
 
-/** The run's spans for its usable-content timings, from its own phases: the baseline, the switch's span, the adverse
- * cases and the failure matrix. @param {any} evidence */
+/** The run's spans for its usable-content timings, from its own phases: the baseline, its gate when the run has one
+ * (A alone under the probes, nothing else asked, #3652's follow-up), the switch's span, the adverse cases and the
+ * failure matrix. @param {any} evidence */
 export function spansOf(evidence) {
  const at=(/** @type {string} */ prefix)=>evidence.phases?.find((/** @type {any} */ found)=>found.name.startsWith(prefix))?.at??null;
- return [{name:'baseline (A alone, no update)',from:at('baseline'),to:at('warm-up')},{name:'warm-up, switch, owners and rollback',from:at('warm-up'),to:at('adverse')},
+ const gate=evidence.baselineGate??null;
+ return [{name:'baseline (A alone, no update)',from:at('baseline: '),to:at('baseline gate')??at('warm-up')},
+  ...(gate?[{name:'baseline gate (A alone under the probes, nothing else asked)',from:gate.from,to:gate.to}]:[]),{name:'warm-up, switch, owners and rollback',from:at('warm-up'),to:at('adverse')},
   {name:'unready candidate and broken pin',from:at('adverse'),to:evidence.failures?.from??at('failures')},{name:'failure matrix (20 cases)',from:evidence.failures?.from??null,to:evidence.failures?.to??null}]
   .filter(span=>typeof span.from==='number'&&typeof span.to==='number');
 }
@@ -55,6 +58,8 @@ export function reportTables(evidence) {
  out.push(details('Continuity by journey and window (samples, errors, closed, median gap ms, longest blind ms, longest wait ms)',table(['observation','verdict','samples','errors','closed','median gap ms','longest blind ms','longest wait ms'],
   windows.map(([name])=>{ const judged=/** @type {any} */ (verdicts[name]); return [name.replace(/^continuity: /,''),judged.verdict,judged.samples,judged.errors,judged.closed,ms(judged.cadence),ms(judged.longestBlind),ms(judged.longestWait)]; }))),'');
  const cadences=Object.entries(evidence.observations??{}).filter(([,found])=>/** @type {any} */ (found).check==='probedAtCadence').map(([name])=>name);
+ const gates=Object.entries(evidence.observations??{}).filter(([,found])=>/** @type {any} */ (found).check==='cleanBaseline').map(([name])=>name);
+ if(gates.length) out.push('## The baseline gate: A alone under the probes (#3652\'s follow-up)','',table(['observation','verdict','samples','longest wait ms','reason'],gates.map(name=>{ const judged=/** @type {any} */ (verdicts[name]); return [name,judged.verdict,judged.samples,ms(judged.longestWait),judged.reason]; })),'');
  if(cadences.length) out.push('## The probes\' cadence (#3652)','',table(['observation','verdict','reason'],cadences.map(name=>[name,verdicts[name].verdict,verdicts[name].reason])),'');
  // The failure matrix's windows, with the failover's marked reads and the member page's longest wait.
  const cases=evidence.failures?.cases??[];

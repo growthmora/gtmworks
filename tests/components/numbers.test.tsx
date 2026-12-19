@@ -320,11 +320,17 @@ test('a period picked mid-count counts on from the number shown, not from the va
 
 test('with reduced motion the figures are drawn at their value at once', async () => {
  await reducedMotion(true);
- const frame = vi.spyOn(window, 'requestAnimationFrame');
+ // Every frame is held and none runs, so a count that moved frame by frame would still read 0. The count's own number
+ // is read, not who asked for a frame: an Agent's face set up by an earlier test (components/face-life.ts) asks for one
+ // whenever the pointer leaves the window, which is not the figures' (#3753).
+ const time = clock();
  await render(numbers('7', [ads('7', 400)]));
- await expect.poll(() => [seen('spend'), seen('leads'), seen('costPerLead'), seen('revenue')]).toEqual(['EGP12,400', '400', 'EGP31.0', '—']);
+ const counted = (name: string) => figure(name).querySelector('.kpi__count')!.textContent;
+ expect([counted('spend'), counted('leads'), counted('costPerLead')]).toEqual(['12,400', '400', '31.0']);
+ expect([seen('spend'), seen('leads'), seen('costPerLead'), seen('revenue')]).toEqual(['EGP12,400', '400', 'EGP31.0', '—']);
  expect([heard('spend'), heard('leads')]).toEqual(['EGP12,400', '400']);
- expect(frame).not.toHaveBeenCalled();
+ time.to(650);
+ expect([counted('spend'), counted('leads'), counted('costPerLead')]).toEqual(['12,400', '400', '31.0']);
 });
 
 // #3369: Numbers' Agents' work is the Agents' own figures for the page's period: the Tasks finished and stopped on from

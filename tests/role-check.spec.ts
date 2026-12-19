@@ -16,7 +16,9 @@ import { leaks, snapshot } from './role-check';
 // to send. The bell and Inbox (#3706) are pressed through, and another person's notification asked for directly; no
 // notification of another person's changes. The whole public schema is read before and after (tests/role-check.ts): a Viewer changes no shared row, and
 // nobody changes another person's row. A Contributor and a Viewer also press every control of each of the main Agent's
-// nine tabs (#3707) and ask to rename it directly, which is refused. The first test plants both kinds of leak and proves
+// nine tabs (#3707) and ask to rename it directly, which is refused; and every control of the Memory and Learning tabs of an
+// Agent on its own profile, whose memory and curator they ask to change directly, which is refused too, the fake Engine
+// asked to change nothing. The first test plants both kinds of leak and proves
 // the oracle names each.
 const company='10000000-0000-0000-0000-000000000001', slug='rs-learning', profile=`co-${company.replaceAll('-','')}`;
 // The main Agent: this spec's own, unless the lane already has one (the layout walk's).
@@ -25,6 +27,9 @@ const board='b3706000-0000-4000-8000-000000000001', list='b3706000-0000-4000-800
 const people={omar:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000-0000-0000-000000000002',
  reviewer:'20000000-0000-0000-0000-000000000003',viewer:'20000000-0000-0000-0000-000000000004'};
 const roles=[['Administrator','omar'],['Manager','manager'],['Contributor','reviewer'],['Viewer','viewer']] as const;
+// An Agent on its own profile (#3707 slice 2): the main Agent shares the Company's, which refuses every change of its
+// memory and curator to anyone, so the Role's own refusal is proved on this one, whose Memory and Learning tabs draw them.
+const scout='a3707000-0000-4000-8000-000000000003', scoutProfile=`ag-${scout.replaceAll('-','')}`;
 const sizes=[{width:1440,height:900},{width:390,height:844}];
 const planBoard='70000000-0000-4000-8000-000000003712', checkedCard='72000000-0000-4000-8000-000000003712';
 
@@ -60,6 +65,12 @@ test.beforeAll(async({},testInfo)=>{
   insert into plan_board.checklist_items(company_id,board_id,checklist_id,name,position,created_by) select '${company}','${planBoard}','74000000-0000-4000-8000-000000003712','The opening shot',1,'${people.omar}'
    where not exists(select 1 from plan_board.checklist_items where checklist_id='74000000-0000-4000-8000-000000003712')`);
  lead=(await laneRowsAsync<{id:string}>(`select id from public.hermes_agents where company_id='${company}' and is_default`))[0].id;
+ fake.settings.profiles.set(scoutProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},display_name:'Scout'});
+ fake.settings.memoryKeysSet.add('retaindb');
+ await query(`insert into public.agent_profiles(agent_id,company_id) values ('${scout}','${company}') on conflict do nothing;
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${scout}','${company}',gen_random_uuid(),'Scout',false,'${scoutProfile}') on conflict do nothing;
+  insert into public.member_agent_access(company_id,person_id,agent_id) select '${company}',person,'${scout}'
+   from unnest(array['${people.manager}','${people.reviewer}','${people.viewer}']::uuid[]) person on conflict do nothing`);
  // #3706: a Plan board card with one unread notification for each of the four people, which the top bar's bell and
  // Inbox show and clear; each role may clear only its own.
  await query(`insert into plan_board.boards(id,company_id,name,made_by) values ('${board}','${company}','Role check board','${people.omar}') on conflict do nothing;
@@ -172,10 +183,13 @@ async function clearNotes(page:Page,narrow:boolean,person:string) {
 // The main Agent's page (#3707), each of its nine tabs: every visible control on it pressed, from the tab's own address
 // each time, by a role that may not change the Agent (a Contributor or a Viewer), and the same change asked for directly.
 const agentTabs=['','/tasks','/files','/memory','/routines','/tools','/learning','/log','/settings'];
+// The Engine's own record of an Agent's memory, learning and settings is not in the database, so the fake Engine is the
+// oracle there (#3707 slice 2): a role that may not change the Agent asks it to change none of them.
+const engineWrites=()=>fake.settings.managementRequests.filter(request=>request.method!=='GET'&&/^\/api\/(curator|memory|config|skills|learning)/.test(request.path??'')).map(request=>`${request.method} ${request.path}`);
 async function agentPage(page:Page,narrow:boolean) {
  let pressed=0;
- for(const tab of agentTabs){
-  const address=`/c/${slug}/agents/${lead}${tab}`;
+ const engineBefore=engineWrites().length;
+ for(const address of [...agentTabs.map(tab=>`/c/${slug}/agents/${lead}${tab}`),`/c/${slug}/agents/${scout}/memory`,`/c/${slug}/agents/${scout}/learning`]){
   const ready=async()=>{
    if(new URL(page.url()).pathname!==address||await page.locator('dialog[open], [role="dialog"]').count()) { await page.goto(address); await expect(page.locator('#agp')).toBeVisible(); }
    await page.keyboard.press('Escape');
@@ -188,7 +202,14 @@ async function agentPage(page:Page,narrow:boolean) {
  }
  const asked=await page.request.post('/api/agent-page',{headers:{origin:new URL(page.url()).origin},data:{company,agent:lead,changes:{name:'Role check renamed'}}});
  expect(asked.ok(),'the Agent\'s name is refused to a role that may not change it').toBe(false);
- return pressed+1;
+ // How its memory works, its long-term memory and its curator, asked for directly.
+ for(const [path,data] of [['/api/agent-settings',{company,agent:scout,setting:'memory.memory_enabled',value:false}],['/api/agent-memory-settings',{company,agent:scout,provider:'retaindb'}],
+  ['/api/agent-learning',{company,agent:scout,action:'pause'}],['/api/agent-learning',{company,agent:scout,action:'run'}]] as const) {
+  const answer=await page.request.post(path,{headers:{origin:new URL(page.url()).origin},data});
+  expect(answer.ok(),`${path} ${JSON.stringify(data)} is refused to a role that may not change the Agent`).toBe(false);
+ }
+ expect(engineWrites().slice(engineBefore),'the Engine was asked to change nothing of the Agent').toEqual([]);
+ return pressed+5;
 }
 
 // Everything a person does to the shell, as one role at one size; the number of presses made.
@@ -237,12 +258,22 @@ async function work(page:Page,narrow:boolean,viewer:boolean) {
   if(await row.count()){ await row.dragTo(page.locator('.app-content').first()).catch(()=>{}); pressed++; }
  } else {
   // A finger drags the drawer's first row down onto the page, and swipes along the tab bar.
-  await ready('#sidebar');
-  const row=await page.locator('#sidebar a[href]').filter({visible:true}).first().boundingBox();
-  if(row){ await touchDrag(page,{x:row.x+row.width/2,y:row.y+row.height/2},{x:row.x+row.width/2+120,y:row.y+row.height/2+320}); pressed++; }
-  await ready('.shell-tabbar');
-  const bar=await page.locator('.shell-tabbar').boundingBox();
-  if(bar){ await touchDrag(page,{x:bar.x+40,y:bar.y+bar.height/2},{x:bar.x+bar.width-40,y:bar.y+bar.height/2}); pressed++; }
+  // Each is measured with the drawer open and a short wait, opened again until it holds: a page that lands late closes the
+  // drawer after `ready`, and an unbounded wait for its row then hung a repeat for the test's ten minutes (#3738's CI).
+  const measured=async(root:string,selector:string)=>{
+   const boxes:{x:number,y:number,width:number,height:number}[]=[];
+   await expect(async()=>{
+    await ready(root);
+    const box=await page.locator(selector).filter({visible:true}).first().boundingBox({timeout:2000});
+    expect(box,`${selector} drawn`).not.toBeNull();
+    if(box) boxes[0]=box;
+   }).toPass({timeout:30000});
+   return boxes[0];
+  };
+  const row=await measured('#sidebar','#sidebar a[href]');
+  await touchDrag(page,{x:row.x+row.width/2,y:row.y+row.height/2},{x:row.x+row.width/2+120,y:row.y+row.height/2+320}); pressed++;
+  const bar=await measured('.shell-tabbar','.shell-tabbar');
+  await touchDrag(page,{x:bar.x+40,y:bar.y+bar.height/2},{x:bar.x+bar.width-40,y:bar.y+bar.height/2}); pressed++;
  }
  // The search box: typed into, moved through and picked from.
  await chats(page);
