@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { plannedSeconds, shardTimes } from './browser-shards.mjs';
 
 // Which long suites a change needs (#76), as Hermes `detect` and T3 Code `Changes` decide it: each suite runs only when
 // the files it covers changed. Static (lint, types, catalogues, the node unit tests) runs on every change and needs no
@@ -83,17 +84,50 @@ const suites = {
 // to every fixture for one, cannot repeat in any time limit: that pull request runs the whole browser suite once, in the
 // queue's ten shards, and its own `check` waits for them (#2317). `./ci.sh specs` reads this number too.
 export const specFileBudget = 10;
+// The count alone let two slow files through (#3745): the role check and the layout walk, about 25 measured minutes
+// between them, asked for ten repeats that ran out the 90 minutes every time (PR #3738, run 50475165640). So the repeat is
+// also planned by the files' measured time (tests/browser-shard-times.json, as the shards plan theirs), ten of each on the
+// job's lanes, and a pull request past this many minutes of it runs the browser suite once in its shards, as one over the
+// count does. The rule is the `area-specs` stage's (scripts/area-specs.mjs): a setup of about 8 minutes, and a file's
+// measured time varies by half between runs, so 50 planned minutes stay inside 90 at half again plus the setup.
+export const specMinutesBudget = 50;
+/** How many times the stage runs each spec file (`ci.sh specs`, --repeat-each=10) and on how many lanes (its GTMWORKS_TEST_LANES). */
+const specRepeats = 10;
+const specLanes = 4;
 const isDocument = path => !path.startsWith('public/') && (path.startsWith('design/') || path.startsWith('docs/') || path.endsWith('.md'));
 
 /** Whether a path belongs to a suite's area, as the levels above draw it. */
 export const inArea = (suite, path) => Object.values(suites[suite]).some(patterns => patterns.some(pattern => pattern.test(path)));
 
-/** Whether a pull request changes more browser spec files than the repeated specs stage may repeat. @param {string[]} paths */
-export const overSpecBudget = paths => paths.filter(path => inArea('specs', path)).length > specFileBudget;
+const changedSpecs = paths => paths.filter(path => inArea('specs', path));
+
+/**
+ * The seconds the repeated specs stage plans for a pull request's spec files: each file ten times, each repeat whole on
+ * one of the job's lanes, by the measured times; a file with none counts as the middle measured one, as the shards count
+ * it (a new spec is unmeasured, and most are short). No measured times plan about nothing, leaving the count to decide.
+ * @param {string[]} paths @param {Record<string, number>} [times]
+ */
+export const specRepeatSeconds = (paths, times = shardTimes()) =>
+  plannedSeconds(changedSpecs(paths).flatMap(path => Array(specRepeats).fill(path.replace(/^.*\//, ''))), times, specLanes);
+
+/**
+ * Whether a pull request's browser spec files are more than the repeated specs stage may repeat: more files than its
+ * count, or more planned minutes than its budget of them.
+ * @param {string[]} paths @param {Record<string, number>} [times]
+ */
+export const overSpecBudget = (paths, times = shardTimes()) =>
+  changedSpecs(paths).length > specFileBudget || specRepeatSeconds(paths, times) > specMinutesBudget * 60;
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv[2] === '--spec-budget') {
     console.log(specFileBudget);
+    process.exit(0);
+  }
+  // `true` when the spec files named (as arguments, or NUL-separated on stdin) are past the repeat's budget of files or
+  // minutes: `ci.sh specs` and the classify step's `area-specs` plan read the one rule (#3745).
+  if (process.argv[2] === '--over-spec-budget') {
+    const named = process.argv.length > 3 ? process.argv.slice(3) : readFileSync(0, 'utf8').split('\0').filter(Boolean);
+    console.log(overSpecBudget(named));
     process.exit(0);
   }
   const main = process.argv[2] === '--main';

@@ -22,7 +22,7 @@
 //                                        A run that never plans (the queue, main, an edit) has no output: `false` to `check`.
 import { appendFileSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { browserSpecs, shardFiles, shardSeconds, shardTimes } from './browser-shards.mjs';
+import { browserSpecs, plannedSeconds, shardFiles, shardTimes } from './browser-shards.mjs';
 
 /** The specs of an area whose spec files are not named after it, as globs over tests/ (`*` is any run of characters).
  * An area not listed here has `<area>*.spec.ts`. */
@@ -96,10 +96,7 @@ export function selectSpecs(paths, { repeated = [], areas = appAreas(), specs = 
     for (const spec of specsOf(area, specs)) if (!skip.has(`tests/${spec}`)) chosen.add(spec);
   }
   const all = [...chosen].sort();
-  const known = Object.values(times).sort((a, b) => a - b);
-  const middle = known.length ? known[Math.floor((known.length - 1) / 2)] : 1;
-  const seconds = spec => times[spec.file] ?? middle;
-  const planned = files => shardSeconds(files.map(file => ({ file, tests: 1, parallel: false, firstRun: false })), seconds, lanes);
+  const planned = files => plannedSeconds(files, times, lanes);
   let run = all;
   for (let count = 2; planned(run) > budget && count <= all.length; count += 1) run = shardFiles(all, times, count, lanes)[0];
   const kept = new Set(run);

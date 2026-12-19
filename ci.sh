@@ -218,12 +218,13 @@ case "${1:-check}" in
     echo 'this pull request adds or changes no browser spec; the merge queue runs the whole suite' >&2
     exit 0
   fi
-  # Past the budget the repeat cannot finish (#2317): ten repeats of ten spec files are about a thousand test runs (the Plan
-  # board's ten specs, 960 runs, took 55.5 minutes in run 48607156510), and the first job (scripts/ci-areas.mjs, which holds
-  # the number) has already asked such a pull request for the browser suite once, in its shards, instead of this stage.
-  budget=$(node scripts/ci-areas.mjs --spec-budget)
-  if (( ${#changed[@]} > budget )); then
-    echo "this pull request changes ${#changed[@]} browser specs, more than the $budget the repeat takes; its browser verdict is the sharded suite's" >&2
+  # Past the budget the repeat cannot finish (#2317, #3745): ten repeats of ten spec files are about a thousand test runs
+  # (the Plan board's ten specs, 960 runs, took 55.5 minutes in run 48607156510), and two slow files ran out the 90 minutes
+  # alone (run 50475165640). The first job (scripts/ci-areas.mjs, which holds the budget of files and of measured minutes)
+  # has already asked such a pull request for the browser suite once, in its shards, instead of this stage.
+  over=$(node scripts/ci-areas.mjs --over-spec-budget "${changed[@]}")
+  if [[ $over == true ]]; then
+    echo "this pull request's ${#changed[@]} browser specs are past the budget of files or minutes the repeat takes; its browser verdict is the sharded suite's" >&2
     exit 0
   fi
   # Playwright takes a positional argument as a regex over the test's path, not a file name: escape each, so a path with
