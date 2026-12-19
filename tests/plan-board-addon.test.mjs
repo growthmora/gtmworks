@@ -36,6 +36,8 @@ const person='20000000-0000-0000-0000-000000000004', company='10000000-0000-0000
 const otherCompany='10000000-0000-0000-0000-000000000003';
 // The Add-on's boards, held here in place of its schema (addons/plan-board/db.mjs, which the browser spec and the install
 // proof drive on the real database): a board of this Company and one of another.
+// A due date a month after the test runs, so the embed's badge reads Due, never Due soon or Overdue, whatever the day.
+const laterDue=new Date(Date.now()+30*24*3600*1000).toISOString();
 const plan={id:'70000000-0000-4000-8000-000000000001',name:'Content plan',madeAt:'2026-12-05T00:00:00.000Z'};
 const open={id:'70000000-0000-4000-8000-000000000003',name:'Open plan',madeAt:'2026-12-05T00:00:00.000Z',visibility:'public'};
 const boards=[{company,...plan},{company:otherCompany,id:'70000000-0000-4000-8000-000000000002',name:'Aleem plan',madeAt:'2026-12-05T00:00:00.000Z'},{company,...open}];
@@ -63,7 +65,7 @@ const store={
  card:async(by,id)=>{
   const read=await store.cardBoard(by,id);
   if(!read?.reads) throw new Refused(404,'notFound');
-  return {id:id.toLowerCase(),name:'A <b>card</b>',start:null,due:'2026-12-20T10:00:00.000Z',complete:false,
+  return {id:id.toLowerCase(),name:'A <b>card</b>',start:null,due:laterDue,complete:false,
    description:'A **bold** line\n\n- one\n- <script>alert(1)</script>',labels:[{name:'Video',colour:'sky_bold'},{name:'',colour:'green'}],
    members:[{id:person,name:'Reviewer Two'}],board:{id:read.id,name:read.name}};
  },
@@ -1135,7 +1137,7 @@ test('a mirror\'s embed shows the card it mirrors, and a hidden one says only th
  const {cardEmbedPage}=await import('../addons/plan-board/pages.mjs');
  const at={prefix:'/c/rs-learning/plan/addon',role:'viewer',person,company};
  const own={id:planCard,name:null,start:null,due:null,complete:false,description:null,labels:[],members:[],board:{id:plan.id,name:plan.name}};
- const mirrored=cardEmbedPage(at,{...own,mirror:{hidden:false,id:openCard,name:'A card elsewhere',due:'2026-12-20T10:00:00.000Z',complete:false,labels:[{name:'Video',colour:'sky_bold'}]}});
+ const mirrored=cardEmbedPage(at,{...own,mirror:{hidden:false,id:openCard,name:'A card elsewhere',due:laterDue,complete:false,labels:[{name:'Video',colour:'sky_bold'}]}});
  assert.match(mirrored,/A card elsewhere/);
  assert.match(mirrored,/Video/);
  assert.match(mirrored,/class="badge dates-badge due"/);
