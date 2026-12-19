@@ -14,7 +14,9 @@ import { leaks, snapshot } from './role-check';
 // no box there), and a Viewer asks the Team chat's address directly
 // to send. The whole public schema is read before and after (tests/role-check.ts): a Viewer changes no shared row, and
 // nobody changes another person's row. A Contributor and a Viewer also press every control of each of the main Agent's
-// nine tabs (#3707) and ask to rename it directly, which is refused. The first test plants both kinds of leak and proves
+// nine tabs (#3707) and ask to rename it directly, which is refused; and every control of the Memory and Learning tabs of an
+// Agent on its own profile, whose memory and curator they ask to change directly, which is refused too, the fake Engine
+// asked to change nothing. The first test plants both kinds of leak and proves
 // the oracle names each.
 const company='10000000-0000-0000-0000-000000000001', slug='rs-learning', profile=`co-${company.replaceAll('-','')}`;
 // The main Agent: this spec's own, unless the lane already has one (the layout walk's).
@@ -22,6 +24,9 @@ let lead='a3701000-0000-4000-8000-000000000002';
 const people={omar:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000-0000-0000-000000000002',
  reviewer:'20000000-0000-0000-0000-000000000003',viewer:'20000000-0000-0000-0000-000000000004'};
 const roles=[['Administrator','omar'],['Manager','manager'],['Contributor','reviewer'],['Viewer','viewer']] as const;
+// An Agent on its own profile (#3707 slice 2): the main Agent shares the Company's, which refuses every change of its
+// memory and curator to anyone, so the Role's own refusal is proved on this one, whose Memory and Learning tabs draw them.
+const scout='a3707000-0000-4000-8000-000000000003', scoutProfile=`ag-${scout.replaceAll('-','')}`;
 const sizes=[{width:1440,height:900},{width:390,height:844}];
 
 let fake:Awaited<ReturnType<typeof laneHermes>>;
@@ -36,6 +41,12 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${profile}',true)
   on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false`);
  lead=(await laneRowsAsync<{id:string}>(`select id from public.hermes_agents where company_id='${company}' and is_default`))[0].id;
+ fake.settings.profiles.set(scoutProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},display_name:'Scout'});
+ fake.settings.memoryKeysSet.add('retaindb');
+ await query(`insert into public.agent_profiles(agent_id,company_id) values ('${scout}','${company}') on conflict do nothing;
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${scout}','${company}',gen_random_uuid(),'Scout',false,'${scoutProfile}') on conflict do nothing;
+  insert into public.member_agent_access(company_id,person_id,agent_id) select '${company}',person,'${scout}'
+   from unnest(array['${people.manager}','${people.reviewer}','${people.viewer}']::uuid[]) person on conflict do nothing`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
@@ -98,10 +109,13 @@ async function touchDrag(page:Page,from:{x:number,y:number},to:{x:number,y:numbe
 // The main Agent's page (#3707), each of its nine tabs: every visible control on it pressed, from the tab's own address
 // each time, by a role that may not change the Agent (a Contributor or a Viewer), and the same change asked for directly.
 const agentTabs=['','/tasks','/files','/memory','/routines','/tools','/learning','/log','/settings'];
+// The Engine's own record of an Agent's memory, learning and settings is not in the database, so the fake Engine is the
+// oracle there (#3707 slice 2): a role that may not change the Agent asks it to change none of them.
+const engineWrites=()=>fake.settings.managementRequests.filter(request=>request.method!=='GET'&&/^\/api\/(curator|memory|config|skills|learning)/.test(request.path??'')).map(request=>`${request.method} ${request.path}`);
 async function agentPage(page:Page,narrow:boolean) {
  let pressed=0;
- for(const tab of agentTabs){
-  const address=`/c/${slug}/agents/${lead}${tab}`;
+ const engineBefore=engineWrites().length;
+ for(const address of [...agentTabs.map(tab=>`/c/${slug}/agents/${lead}${tab}`),`/c/${slug}/agents/${scout}/memory`,`/c/${slug}/agents/${scout}/learning`]){
   const ready=async()=>{
    if(new URL(page.url()).pathname!==address||await page.locator('dialog[open], [role="dialog"]').count()) { await page.goto(address); await expect(page.locator('#agp')).toBeVisible(); }
    await page.keyboard.press('Escape');
@@ -114,7 +128,14 @@ async function agentPage(page:Page,narrow:boolean) {
  }
  const asked=await page.request.post('/api/agent-page',{headers:{origin:new URL(page.url()).origin},data:{company,agent:lead,changes:{name:'Role check renamed'}}});
  expect(asked.ok(),'the Agent\'s name is refused to a role that may not change it').toBe(false);
- return pressed+1;
+ // How its memory works, its long-term memory and its curator, asked for directly.
+ for(const [path,data] of [['/api/agent-settings',{company,agent:scout,setting:'memory.memory_enabled',value:false}],['/api/agent-memory-settings',{company,agent:scout,provider:'retaindb'}],
+  ['/api/agent-learning',{company,agent:scout,action:'pause'}],['/api/agent-learning',{company,agent:scout,action:'run'}]] as const) {
+  const answer=await page.request.post(path,{headers:{origin:new URL(page.url()).origin},data});
+  expect(answer.ok(),`${path} ${JSON.stringify(data)} is refused to a role that may not change the Agent`).toBe(false);
+ }
+ expect(engineWrites().slice(engineBefore),'the Engine was asked to change nothing of the Agent').toEqual([]);
+ return pressed+5;
 }
 
 // Everything a person does to the shell, as one role at one size; the number of presses made.

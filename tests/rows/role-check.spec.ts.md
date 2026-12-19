@@ -4,6 +4,7 @@ runtime: 12 min
 also guarded by: supabase/tests (each table's policies by Role)
 decision: new (#3701)
 decision, extended (#3707): a Contributor and a Viewer also press every control of each of the main Agent's nine tabs, and are refused renaming it directly
+decision, extended (#3707 slice 2): they also press every control of the Memory and Learning tabs of an Agent on its own profile, are refused changing its memory, long-term memory and curator directly, and the fake Engine is asked to change nothing of it (shown failing with the curator's gate opened)
 
 ## Cases
 
