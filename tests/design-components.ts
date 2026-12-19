@@ -124,7 +124,8 @@ export const placements: Record<string, Placement> = {
   button: { path: '/c/rs-learning/skills?add=1', selector: 'main #skill-hub form[role="search"] button.button' },
   'button-hover': { path: '/c/rs-learning/skills?add=1', selector: 'main #skill-hub form[role="search"] button.button', hover: true },
   // The board's toolbar opens New task (#836, #2155).
-  'button-toolbar-primary': { path: board, selector: 'main .bt-new' },
+  // Kanban's New task sits in the Work page's head since the new layout (#3705).
+  'button-toolbar-primary': { path: board, selector: '.frame-head .bt-new' },
   // The Projects page's input left with the page (#1034), and the old Members page's with it (#1351): the skills hub's
   // search field is a plain input of the design system.
   input: { path: '/c/rs-learning/skills?add=1', selector: 'main #skill-hub-q' },

@@ -157,6 +157,8 @@ test('each act of the task window is told with Undo, which puts the task back',a
   // Undo leaves a task another person changed since as it is, and says so.
   await actions.getByRole('button',{name:'Block',exact:true}).click();
   await expect.poll(status).toBe('blocked');
+  // The window has had its answer (the act's own toast) before another hand moves the task.
+  await expect(toast(page)).toContainText('Moved to Blocked.');
   fake.settings.kanban.move(cards.email,'triage');
   await toast(page).getByRole('button',{name:'Undo'}).click();
   await expect(page.getByText('It has changed since, so Undo left it as it is.')).toBeVisible();
