@@ -565,6 +565,18 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   stats:id=>docker('GET',`/containers/${id}/stats?stream=false&one-shot=true`,undefined,{quiet:true,timeout:5000}),
   runner:runnerReader(),
   loops:{A:loopOf(listed=>nameOf(listed)==='web'),B:loopOf(listed=>listed.Labels?.['gtmworks.pair-proof']==='candidate')}});
+ /** The database's own account of its work at a moment (#3755): each statement's calls and time so far, from
+  * pg_stat_statements (the busiest 200 by time, with their role), and the sessions and transactions it has served, so the
+  * report can say what the database spent between two moments. A read that fails is kept as unread, never as none. */
+ const databaseWork=async(/** @type {string} */ label)=>{
+  const statements=await sql("select coalesce(json_agg(t),'[]') from (select s.queryid::text id,r.rolname who,s.calls,round(s.total_exec_time::numeric,1) ms,left(regexp_replace(s.query,'\\s+',' ','g'),140) query from extensions.pg_stat_statements s left join pg_roles r on r.oid=s.userid order by s.total_exec_time desc limit 200) t").then(text=>JSON.parse(text),()=>null);
+  const database=await sql("select json_build_object('sessions',sum(sessions),'commits',sum(xact_commit),'rows',sum(tup_returned)+sum(tup_fetched),'active',(select count(*) from pg_stat_activity where state='active'),'connections',(select count(*) from pg_stat_activity where backend_type='client backend'),'by',(select json_object_agg(who,n) from (select coalesce(nullif(application_name,''),usename,backend_type) who,count(*) n from pg_stat_activity group by 1) c)) from pg_stat_database").then(text=>JSON.parse(text),()=>null);
+  (evidence.load.database??=[]).push({at:now(),label,statements,database});
+ };
+ // A quiet moment before the probes begin: what the install spends with nothing asked.
+ await databaseWork('before the probes');
+ await sleep(5000);
+ await databaseWork('after 5 s with nothing asked');
 
  // ---- Probes, continuous from here to the end: warm-up, switch, recovery, adverse cases ----
  phase('baseline: A alone, no update');
@@ -782,10 +794,13 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  // answer and its first seconds were that Turn's work still draining (A alone answered its health in 49 ms at p50 once
  // it had), which is not the probes' cost.
  phase('baseline gate: A alone under the probes, nothing else asked');
- await sleep(20000);
+ await sleep(18000);
+ await databaseWork('the gate\'s start');
+ await sleep(2000);
  const gateFrom=now();
  await sleep(15000);
  const baselineGate={from:gateFrom,to:now()};
+ await databaseWork('the gate\'s end');
 
  // ---- Warm-up: the candidate B beside A, a page process, private, with no traffic ----
  phase('warm-up: candidate B started privately as a page process (the recurring switch begins)');
@@ -1902,6 +1917,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  note(`exposure: ${exposure.map(({place,found})=>`${place} ${found===null?'unread':found?'FOUND':'clean'}`).join('; ')}`);
 
  // ---- Stop probing, read everything once more ----
+ await databaseWork('the run\'s end, before the probes stop');
  for(const one of probes) await one.stop();
  await sampler?.stop();
  const end=now();
