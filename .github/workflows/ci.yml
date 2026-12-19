@@ -1037,8 +1037,8 @@ jobs:
   # job's hour, and the merge queue runs those specs once. It runs only on a pull request whose files include browser
   # specs within `scripts/ci-areas.mjs`'s budget of spec files and of their measured minutes (#3745), and never in the
   # merge queue or on main, where the whole suite already runs: a pull request over the budget (a mechanical change to
-  # every fixture, #2317, or two slow files, #3745) is
-  # asked for the browser suite once, in its shards, by the first job, and this stage is skipped.
+  # every fixture, #2317, or two slow files, #3745) is asked for the browser suite once, in its shards, by the first job,
+  # and this stage is skipped.
   # It starts no image: the main suite builds the app from the checkout, as `chat-open` does.
   specs:
     needs: [changes]

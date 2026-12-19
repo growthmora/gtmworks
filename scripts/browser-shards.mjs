@@ -53,6 +53,15 @@ export function shardSeconds(files, seconds, workers) {
   return length;
 }
 
+// The seconds a run of these spec files (`tests/`-relative names, a name once per run of it, repeats included) plans on
+// `lanes` lanes, each run whole on the first free lane, by the measured times; a file with none counts as the middle
+// measured one, as the split below counts it. The `area-specs` stage and the repeated specs stage plan by it (#3745).
+export function plannedSeconds(names, times, lanes) {
+  const known = Object.values(times).sort((a, b) => a - b);
+  const middle = known.length ? known[Math.floor((known.length - 1) / 2)] : 1;
+  return shardSeconds(names.map(file => ({ file, tests: 1, parallel: false, firstRun: false })), spec => times[spec.file] ?? middle, lanes);
+}
+
 // The spec files in `count` shards for `workers` workers each, each shard's names in file order; `before` holds the
 // seconds each shard spends before its spec files. The same files and times give the same split.
 export function shardFiles(specs, times, count, workers = 1, before = []) {

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { shardSeconds, shardTimes } from './browser-shards.mjs';
+import { plannedSeconds, shardTimes } from './browser-shards.mjs';
 
 // Which long suites a change needs (#76), as Hermes `detect` and T3 Code `Changes` decide it: each suite runs only when
 // the files it covers changed. Static (lint, types, catalogues, the node unit tests) runs on every change and needs no
@@ -104,19 +104,11 @@ const changedSpecs = paths => paths.filter(path => inArea('specs', path));
 /**
  * The seconds the repeated specs stage plans for a pull request's spec files: each file ten times, each repeat whole on
  * one of the job's lanes, by the measured times; a file with none counts as the middle measured one, as the shards count
- * it (a new spec is unmeasured, and most are short). No measured times plan nothing, leaving the count alone to decide.
+ * it (a new spec is unmeasured, and most are short). No measured times plan about nothing, leaving the count to decide.
  * @param {string[]} paths @param {Record<string, number>} [times]
  */
-export function specRepeatSeconds(paths, times = shardTimes()) {
-  const known = Object.values(times).sort((a, b) => a - b);
-  if (known.length === 0) return 0;
-  const middle = known[Math.floor((known.length - 1) / 2)];
-  const repeats = changedSpecs(paths).flatMap(path => {
-    const file = path.replace(/^.*\//, '');
-    return Array.from({ length: specRepeats }, () => ({ file, tests: 1, parallel: false, firstRun: false }));
-  });
-  return shardSeconds(repeats, spec => times[spec.file] ?? middle, specLanes);
-}
+export const specRepeatSeconds = (paths, times = shardTimes()) =>
+  plannedSeconds(changedSpecs(paths).flatMap(path => Array(specRepeats).fill(path.replace(/^.*\//, ''))), times, specLanes);
 
 /**
  * Whether a pull request's browser spec files are more than the repeated specs stage may repeat: more files than its
