@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { toast } from './toast';
-import { addon, noteWords, noteWhen as when, pageSize, type Note, type NoteWords as Words } from './plan-notes';
+import { addon, noteFace, noteHref, noteWords, noteWhen as when, pageSize, type Note, type NoteWords as Words } from './plan-notes';
 
 // The bell of the top bar (#3706; design-reference-layout/system/shell.js topbar() and pops.bell, app/r8-pages.js 18,
 // app/r8-roles.js): the person's own Plan board notifications, read and marked through the Plan board Add-on's own routes
@@ -102,7 +102,7 @@ export function ShellBell({slug,plan}:{slug:string,plan:string}) {
  };
 
  const groups=notes&&words?groupsOf(notes):null;
- const opens=(note:Note)=>`/c/${slug}/${plan}/${note.card?`c/${note.card.id}`:`b/${note.board.id}`}`;
+ const opens=(note:Note)=>noteHref(slug,plan,note);
  return <div className="bell-place">
   <button ref={button} type="button" className="top-btn bell-btn" aria-haspopup="dialog" aria-expanded={open} aria-controls={open?id:undefined}
    aria-label={unread?t('bellUnread',String(unread)):t('bellLabel')} title={t('bellLabel')} onClick={()=>setOpen(!open)}>
@@ -129,7 +129,7 @@ export function ShellBell({slug,plan}:{slug:string,plan:string}) {
         {left>0&&group.card&&<button type="button" className="bell-icon-btn" aria-label={t('bellMarkCard',name)} title={t('bellMarkCard',name)} onClick={()=>void markAll(group)}><ShellIcon name="readAll"/></button>}
        </div>
        <ul className="bell-notes">{group.notes.map(note=><li key={note.id} className={`bell-note${note.read?'':' is-unread'}`}>
-        <span className="bell-note__face" aria-hidden="true">{(note.actor?.name||'·').slice(0,1).toUpperCase()}</span>
+        <span className="bell-note__face" aria-hidden="true">{noteFace(note)}</span>
         <Link className="bell-note__t" href={opens(note)} onClick={()=>{ setOpen(false); if(!note.read) void mark(note,true); }}>
          <span className="bell-note__said">{words!.said(note)}</span>
          <time className="bell-note__at" dateTime={note.at}>{when(note.at,t)}</time>

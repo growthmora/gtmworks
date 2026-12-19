@@ -6,7 +6,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { counted } from '@/lib/i18n.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { useWaitingCount } from './approvals-count-pill';
-import { addon, noteWhen, noteWords, usePlanNotes, type Note, type NoteWords } from './plan-notes';
+import { addon, noteFace, noteHref, noteWhen, noteWords, notesRead, onNotesRead, usePlanNotes, type Note, type NoteWords } from './plan-notes';
 import { toast } from './toast';
 
 // Inbox (#3706; design-reference-layout #/inbox, app/r8-roles.js "per-person Inbox", app/r9-ui.js "Inbox's head counts
@@ -21,11 +21,7 @@ const isUpdate=(note:Note)=>note.kind!=='mentioned';
 /** The person's unread mentions and board updates, while the Company has the Plan board; null while reading or without it. */
 function useUnreadNotes(slug:string,plan:boolean) {
  const {held,reread}=usePlanNotes(slug,'',true,plan);
- useEffect(()=>{
-  const again=()=>reread();
-  window.addEventListener('inbox:read',again);
-  return ()=>window.removeEventListener('inbox:read',again);
- },[reread]);
+ useEffect(()=>onNotesRead(reread),[reread]);
  if(!held) return null;
  const mentions=held.notes.filter(note=>!isUpdate(note)).length;
  return {mentions,updates:held.unread-mentions,unread:held.unread};
@@ -76,7 +72,7 @@ export function InboxMarkAll({slug,plan}:{slug:string,plan:boolean}) {
  const {t}=useI18n(); const notes=useUnreadNotes(slug,plan);
  if(!plan||!notes?.unread) return null;
  return <button type="button" className="btn btn--secondary btn--sm inbox-mark" title={t('inboxMarkAll')} onClick={()=>{
-  void addon(slug,'POST','notifications/read',{}).then(()=>{ window.dispatchEvent(new Event('inbox:read')); toast(t('inboxAllMarked')); },()=>toast(t('inboxNotesFailed'),{icon:'x'}));
+  void addon(slug,'POST','notifications/read',{}).then(()=>{ notesRead(); toast(t('inboxAllMarked')); },()=>toast(t('inboxNotesFailed'),{icon:'x'}));
  }}><ShellIcon name="check"/><span>{t('inboxMarkAll')}</span></button>;
 }
 
@@ -86,18 +82,18 @@ export function InboxNotes({slug,plan,view}:{slug:string,plan:string,view:Exclud
  const {held,reread}=usePlanNotes(slug,view==='mentions'?'mentions':'',false);
  const [words,setWords]=useState<NoteWords|null>(null);
  useEffect(()=>{ void noteWords().then(setWords,()=>{}); },[]);
- useEffect(()=>{ window.addEventListener('inbox:read',reread); return ()=>window.removeEventListener('inbox:read',reread); },[reread]);
+ useEffect(()=>onNotesRead(reread),[reread]);
  const shown=held?held.notes.filter(note=>view==='mentions'?!isUpdate(note):isUpdate(note)):null;
- const open=(note:Note)=>{ if(!note.read) void addon(slug,'PUT',`notifications/${note.id}`,{read:true}).then(()=>window.dispatchEvent(new Event('inbox:read')),()=>{}); };
+ const open=(note:Note)=>{ if(!note.read) void addon(slug,'PUT',`notifications/${note.id}`,{read:true}).then(notesRead,()=>{}); };
  return <div className="inbox-list" role="region" aria-label={t(view==='mentions'?'inboxMentions':'inboxBoardUpdates')} aria-busy={held===null||!words}>
   {held===false&&<p role="alert" className="board-status">{t('inboxNotesFailed')}</p>}
   {shown&&words&&!shown.length&&<div className="board-bare" role="note"><p>{t(view==='mentions'?'inboxNoMentions':'inboxNoUpdates')}</p></div>}
   {shown&&words&&shown.map(note=><article key={note.id} className={`inbox-card${note.read?'':' is-unread'}`}>
-   <span className="bell-note__face" aria-hidden="true">{(note.actor?.name||'·').slice(0,1).toUpperCase()}</span>
+   <span className="bell-note__face" aria-hidden="true">{noteFace(note)}</span>
    <div className="inbox-card__body">
     <p className="inbox-card__t">{words.said(note)}</p>
     <p className="inbox-card__sub"><bdi dir="auto">{note.board.name}</bdi></p>
-    <div className="inbox-card__acts"><Link className="btn btn--secondary btn--sm" href={`/c/${slug}/${plan}/${note.card?`c/${note.card.id}`:`b/${note.board.id}`}`} onClick={()=>open(note)}>{t(note.card?'inboxOpenCard':'inboxOpenBoard')}</Link></div>
+    <div className="inbox-card__acts"><Link className="btn btn--secondary btn--sm" href={noteHref(slug,plan,note)} onClick={()=>open(note)}>{t(note.card?'inboxOpenCard':'inboxOpenBoard')}</Link></div>
    </div>
    <time className="inbox-card__at" dateTime={note.at}>{noteWhen(note.at,t)}</time>
   </article>)}

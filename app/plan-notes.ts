@@ -54,3 +54,15 @@ export function noteWhen(at:string,t:(name:string,...values:string[])=>string):s
  if(then.toDateString()===yesterday.toDateString()) return t('bellYesterday');
  return short.format(then);
 }
+
+// Where a note opens on the Plan board: its card, or its board when it is about the board (#3706).
+export const noteHref=(slug:string,plan:string,note:Note)=>`/c/${slug}/${plan}/${note.card?`c/${note.card.id}`:`b/${note.board.id}`}`;
+// The first letter of who did it, for the note's face.
+export const noteFace=(note:Note)=>(note.actor?.name||'·').slice(0,1).toUpperCase();
+// Said on the window when notes were marked read, so Inbox's panel, title and list read them again.
+const notesReadEvent='inbox:read';
+export const notesRead=()=>window.dispatchEvent(new Event(notesReadEvent));
+export function onNotesRead(again:()=>void) {
+ window.addEventListener(notesReadEvent,again);
+ return ()=>window.removeEventListener(notesReadEvent,again);
+}
