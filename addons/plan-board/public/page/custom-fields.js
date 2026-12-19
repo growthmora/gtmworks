@@ -1,4 +1,4 @@
-import { canChange, colourOf, colours, colourWords, el, say, t } from './shared.js';
+import { canChange, colourOf, colours, colourWords, editRefusal, el, say, t } from './shared.js';
 import { boardId, current, write } from './board.js';
 import { draw } from './lists.js';
 import { localDate, localTime, saveCard } from './card.js';
@@ -69,6 +69,9 @@ function typedBox(card, field, value, attributes, save) {
 function controlOf(card, field, live) {
   const value = card.fields?.[field.id];
   const id = `card-field-${field.id}`;
+  // One who may not change the board sees each field as its control, disabled, with what lets them (#3703, round 9 of
+  // design-reference-layout): its value is read in it, and nothing they type reaches it. An archived card reads its values.
+  if (!live && !canChange) return disabledControl(field, value, id);
   if (!live) {
     const text = field.kind === 'checkbox' ? t(value ? 'fieldTickedShort' : 'fieldNotTicked') : value === undefined ? t('fieldEmpty') : valueWords(field, value);
     return el('p', { class: 'field-value', id, dir: 'auto', text });
@@ -99,6 +102,18 @@ function controlOf(card, field, live) {
     }
   }
 }
+/** A field's control drawn disabled, its value in it and the reason it is not open (shared.js editRefusal). */
+function disabledControl(field, value, id) {
+  const said = { id, disabled: true, title: editRefusal('change'), 'aria-labelledby': `${id}-name`, 'aria-describedby': 'card-fields-refusal' };
+  if (field.kind === 'checkbox') return el('input', { type: 'checkbox', ...said, checked: Boolean(value) });
+  if (field.kind === 'dropdown') return el('select', said, el('option', { value: '', text: value === undefined ? t('fieldChoose') : valueWords(field, value), selected: true }));
+  if (field.kind === 'date') return el('input', { type: 'datetime-local', ...said, value: typedOf(value) });
+  if (field.kind === 'number') return el('input', { type: 'number', ...said, dir: 'ltr', value: value ?? '', placeholder: t('fieldEmpty') });
+  // A text value of up to 1000 characters wraps and is read whole, where one line would cut it (#3703's review).
+  const text = el('textarea', { ...said, class: 'field-read', dir: 'auto', rows: String(Math.max(1, Math.ceil(String(value ?? '').length / 18))), placeholder: t('fieldEmpty') });
+  text.value = value ?? '';
+  return text;
+}
 /**
  * The open card's Custom Fields section: each of the board's fields in order, with its value. Hidden while they are off,
  * so it comes back when they are turned on again with a form open in the card (card.js `showFeatures`).
@@ -109,7 +124,8 @@ export function drawCardFields(card, live) {
   return el('section', { class: 'card-custom-fields card-section', 'aria-labelledby': 'card-custom-fields', 'data-feature': 'customFields', hidden: !featureOn('customFields') },
     el('div', { class: 'card-section-head' }, icon('textField', 20), el('h3', { id: 'card-custom-fields', text: t('customFields') })),
     el('div', { class: 'custom-fields-grid card-section-body' }, fields.map(field => el('div', { class: `custom-field ${field.kind}` },
-      el('label', { id: `card-field-${field.id}-name`, for: `card-field-${field.id}`, dir: 'auto', text: field.name }), controlOf(card, field, live)))));
+      el('label', { id: `card-field-${field.id}-name`, for: `card-field-${field.id}`, dir: 'auto', text: field.name }), controlOf(card, field, live)))),
+    !live && !canChange ? el('p', { class: 'muted fields-refusal', id: 'card-fields-refusal', text: editRefusal('change') }) : null);
 }
 
 // ---------- the Custom Fields panel of the board menu ----------

@@ -51,8 +51,13 @@ export function popoverTrigger(box) {
   // An attachment's edit or delete popover stands under the button on its row that opened it.
   if (held.popover === 'attachment' && held.editing) return focus(`${held.editing.deleting ? 'delete' : 'edit'}-${held.editing.id}`);
   if (held.popoverFor) return box.querySelector(`[data-anchor="${held.popover}:${held.popoverFor}"]`);
-  // Add's own button, or the sticky one the card's band keeps in view when the first has scrolled out above the window.
-  const add = () => { const first = focus('add-action'); return first && first.getBoundingClientRect().bottom < 0 ? focus('add-s') ?? first : first; };
+  // Add's own button, or the sticky one the card's band keeps in view when the first has scrolled up out of sight: above the
+  // window, or, in the side peek whose body scrolls under the board's head (#3703), up under the band.
+  const add = () => {
+    const first = focus('add-action'), band = box.querySelector('.card-sticky.is-on');
+    const out = first && first.getBoundingClientRect().bottom < (band ? band.getBoundingClientRect().bottom : 0);
+    return out ? focus('add-s') ?? first : first;
+  };
   // Add's own menu too (#2569): opened from the sticky band, it stands under the band's Add, not under the one scrolled away.
   if (held.popover === 'add' || held.popoverFrom === held.popover) return add();
   return focus(`${held.popover}-action`) ?? focus(held.popover) ?? focus(stands[held.popover]) ?? add();

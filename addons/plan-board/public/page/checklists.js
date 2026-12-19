@@ -197,7 +197,7 @@ function drawItem(card, checklist, item) {
   const actions = changes ? el('button', { type: 'button', class: 'item-actions', 'data-focus': `actions-${item.id}`, 'data-anchor': `item-actions:${item.id}`, 'aria-haspopup': 'dialog',
     'aria-label': t('itemActions', item.name), text: '⋯', onclick: () => openPopover('item-actions', item.id) }) : null;
   const row = el('li', { class: `item${item.checked ? ' checked' : ''}`, 'data-item': item.id },
-    changes ? el('span', { class: 'item-handle', 'aria-hidden': 'true', title: t('dragItem') }, icon('grip', 14)) : null, tick, name, el('span', { class: 'item-tools' }, due, member, actions));
+    changes ? el('span', { class: 'item-handle', 'aria-hidden': 'true', title: t('dragItem') }, icon('grip', 14)) : null, el('label', { class: 'tick-hit' }, tick), name, el('span', { class: 'item-tools' }, due, member, actions));
   if (changes && !item.id.startsWith('pending-')) {
     row.draggable = held.editingItem?.id !== item.id;
     row.addEventListener('dragstart', event => { if (event.target !== row) return; draggedItem = item.id; draggedChecklist = null; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', item.name); });
