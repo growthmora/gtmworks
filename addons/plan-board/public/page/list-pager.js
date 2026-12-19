@@ -34,9 +34,9 @@ export function drawPager() {
     (boardPage.querySelector('.filter-banner') ?? boardPage.querySelector('.board-head'))?.after(pager);
     canvas.addEventListener('scroll', () => requestAnimationFrame(markCurrent), { passive: true });
   }
-  pager.replaceChildren(...held.board.lists.map(list => el('button', { type: 'button', class: 'list-chip', 'data-for': list.id,
-    'aria-label': t('listPagerChip', list.name, list.cards.filter(shown).length),
+  pager.replaceChildren(...held.board.lists.map(list => [list, list.cards.filter(shown).length]).map(([list, count]) => el('button', { type: 'button', class: 'list-chip', 'data-for': list.id,
+    'aria-label': t('listPagerChip', list.name, count),
     onclick: () => canvas.querySelector(`.lists > .list[data-list="${list.id}"]`)?.scrollIntoView({ inline: 'start', block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) },
-    el('bdi', { class: 'list-chip-name', text: list.name }), el('span', { class: 'list-chip-count', text: String(list.cards.filter(shown).length) }))));
+    el('bdi', { class: 'list-chip-name', text: list.name }), el('span', { class: 'list-chip-count', text: String(count) }))));
   markCurrent();
 }

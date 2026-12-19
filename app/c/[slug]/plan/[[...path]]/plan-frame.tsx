@@ -16,11 +16,13 @@ import { openSearchBox } from '@/app/command-search';
 // The frame's name, which tells the Add-on's page it is inside gtmworks's Work page, with the rail around it (#3701). A
 // frame `alone` (a Guest's, or a public board's read signed out) has no rail around it, and no name.
 const planFrameName='gw-plan';
+/** Whether a page of the Add-on is a board, or a Plan card over one (`/b/…`, `/c/…`). */
+const isBoardPage=(path:string)=>/^\/[bc]\//.test(path);
 export function PlanBoardFrame({title,frame,addon,page,alone=false}:{title:string,frame:string,addon:string,page:string,alone?:boolean}) {
  const inside=useRef<HTMLIFrameElement>(null);
  // Whether the page inside is a board (or a Plan card over it): its head is then the Work page's one head row, with the
  // Work page's tabs in it (#3702), so on a computer gtmworks's own head row is not drawn above it (app/shell/frame.css).
- const [board,setBoard]=useState(()=>/^\/[bc]\//.test(page));
+ const [board,setBoard]=useState(()=>isBoardPage(page));
  const unheard=useRef<Record<string,unknown>|null>(null);
  const loaded=useCallback(()=>{
   const at=inside.current?.contentWindow;
@@ -44,7 +46,7 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false}:{title:strin
    let now:Location;
    try { now=at.location; } catch { return; }
    const inner=now.pathname.slice(addon.length);
-   setBoard(!alone&&/^\/[bc]\//.test(inner));
+   setBoard(!alone&&isBoardPage(inner));
    const address=`${frame}${inner.replace(/^\/$/,'')}${now.search}${now.hash}`;
    if(address!==`${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state,'',address);
   };
