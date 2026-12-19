@@ -117,7 +117,7 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
  if(tab==='learning') {
   // /refine reviews the chat it is sent in: the person's own last chat with this Agent, read with their session.
   const last=canWrite?(await (await supabase()).from('conversations').select('id').eq('company_id',company).eq('agent_id',agent.id).eq('person_id',userId)
-   .is('archived_at',null).order('last_message_at',{ascending:false}).limit(1)).data?.[0]?.id:null;
+   .order('last_message_at',{ascending:false}).limit(1)).data?.[0]?.id:null;
   return <>
    <p className="ag-intro">{t('agentsPlaceLearningIntro',agent.name)}</p>
    <div className="dp-sections"><AgentLearning company={company} agent={agent.id} name={agent.name} chatHref={`/c/${slug}/chat/${agent.id}`} lastChatHref={typeof last==='string'?`/c/${slug}/conversations/${last}`:null} writer={canWrite} owner={owner}>
