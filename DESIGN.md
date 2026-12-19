@@ -112,9 +112,9 @@ typography:
     lineHeight: 1.6
   column-title:
     fontFamily: 'var(--font-plex), "IBM Plex Sans", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
-    fontSize: 14px
+    fontSize: 13px
     fontWeight: 600
-    lineHeight: 14px
+    lineHeight: 18px
   toolbar-action:
     fontFamily: 'var(--font-plex), "IBM Plex Sans", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
     fontSize: 13px
@@ -281,9 +281,9 @@ components:
     backgroundColor: '{colors.gw-primary}'
     textColor: '{colors.gw-on-primary}'
     typography: '{typography.toolbar-action}'
-    rounded: '{rounded.gw-r-full}'
-    padding: 0px 12px
-    height: 30px
+    rounded: '{rounded.gw-r-xs}'
+    padding: 0px 10px
+    height: 28px
   input:
     backgroundColor: transparent
     rounded: '{rounded.md}'
@@ -294,11 +294,10 @@ components:
     rounded: '{rounded.lg}'
     padding: '{spacing.xl}'
   board-card:
-    backgroundColor: '{colors.gw-bg-pane}'
+    backgroundColor: '{colors.gw-bg-card}'
     textColor: '{colors.gw-text-1}'
-    rounded: '{rounded.gw-r-md}'
-    padding: 14px 16px
-    shadow: '{shadows.gw-shadow-card}'
+    rounded: '{rounded.gw-r-sm}'
+    padding: 8px 8px 8px 10px
   nav-item:
     textColor: '{colors.gw-text-1}'
     typography: '{typography.nav-item}'
@@ -402,7 +401,7 @@ A neutral palette with no brand accent. The shell (the signed-in app layout) run
 - **Subsection title** (500, 14px): `h3`, including card-detail section headings.
 - **Body** (400, 14px / 1.5): all running text and form fields.
 - **Navigation item** (`nav-item`: the reference's face, 400, 13px / 1.5, a 28px row at the compact density, #3701): the side panel's links (`.sb-item`). **Navigation group label** (`nav-group-label`: the same face, 600, 12px / 1.6, `gw-text-3`): the side panel's group names (`.sb-label`). The copied `SidebarSection` and its mono, uppercase heading are no longer drawn.
-- **Column title** (`column-title`: the reference's face, 600, 14px / 14px, `gw-text-1`; "Waiting on you" in `gw-wait-text`): board column headers (`.col__name`).
+- **Column title** (`column-title`: the reference's face, 600, 13px / 18px since the new layout (#3705), `gw-text-1`; "Waiting on you" in `gw-wait-text`): board column headers (`.col__name`).
 - **Caption** (400, 12px): dates, channels, helper lines and chips. **Identifier** (Paper Mono, 12px / 16px): card ids.
 - **Stat figure** (600, 30px / 36px, tracking -0.025em; 24px below 768px): the four Home work figures. A figure that is unavailable drops to 20px (18px below 768px) in muted ink; the acceptance meter's figure is 36px.
 - **Brand** (600, 20px, tracking -1px): the wordmark. **Micro** (400, 11px): the author chip on a card conversation.
@@ -471,7 +470,7 @@ One radius knob, `--radius: 0.5rem` (8px), drives a multiplicative ladder: `sm` 
 ### Buttons
 
 - **Shape:** `md` radius (6.4px), 36px minimum height (a multi-line label grows it; `spacing.control`), 7px 12px padding, 14px medium text.
-- **Default:** canvas fill, hairline border, text inherited from its parent (ink inside cards and panels); hover fills with hover fill. **Toolbar primary** (the New card action, `.btn--primary.btn--sm` in `app/board.css`): `gw-primary` fill, `gw-on-primary` text, fully round (`gw-r-full`), 30px high (44px on a touch screen below 768px), 12px inline padding, the reference's face at 13px semibold.
+- **Default:** canvas fill, hairline border, text inherited from its parent (ink inside cards and panels); hover fills with hover fill. **Toolbar primary** (Kanban's New task in the Work page's head, `.bt-new` in `app/kanban-look.css`, #3705): `gw-primary` fill, `gw-on-primary` text, the layout's small corner (`gw-r-xs`), 28px high (44px on a touch screen below 768px), 10px inline padding, the reference's face at 13px semibold.
 - **Paperclip `Button`** (the copied component, `data-slot="button"`): variants default, cta, destructive, outline, secondary, ghost and link, sizes xs to lg and icon; used for the shell's controls.
 - **Disabled:** 50% opacity, default cursor.
 
@@ -513,8 +512,8 @@ Settings shows names and controls, not a manual above each one (#614, spec #610)
 
 ### Board
 
-- **Column:** the reference's board column (`app/board.css`, `--b-col-w` 272px); a column header (`column-title`, count at the inline end, tabular figures) over the column's cards. An empty column says so in muted caption text and keeps its Add card action.
-- **Card:** the reference's board card (`.kcard`): `gw-bg-pane`, `gw-r-md` radius, 14px 16px padding, `gw-shadow-card` at rest (Popover over a hairline ring on hover, Modal while dragged), a `grab` cursor, label bars (24 by 4px, fully round) above the title, then channel and date, mode chip, checklist progress and assignee avatars at the inline end. Titles clamp to two lines.
+- **Column:** the board column (`app/board.css`; 256px wide on `gw-bg-list` with a `gw-line-1` border in the new layout, `app/kanban-look.css`, #3705); a column header (`column-title`, count at the inline end, tabular figures) over the column's cards. An empty column says so in muted caption text and keeps its Add card action.
+- **Card:** the board card (`.kcard`), in the new layout's task tile since #3705 (`app/kanban-look.css`): `gw-bg-card`, `gw-r-sm` radius, 8px 8px 8px 10px padding, a `gw-line-1` border and no shadow at rest (a stronger border on hover, Modal while dragged), a pointer cursor, label bars (24 by 4px, fully round) above the title, then channel and date, mode chip, checklist progress and assignee avatars at the inline end. Titles clamp to two lines.
 - **Dragging:** Paperclip's pointer sensor and overlay, with localized announcements.
 
 ### Chips, Avatars and Stats

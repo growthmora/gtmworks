@@ -160,29 +160,35 @@ export async function settled(page:Page) {
  await expect.poll(()=>page.evaluate(()=>document.getAnimations().filter(animation=>animation.playState==='running'&&animation.effect?.getComputedTiming().iterations!==Infinity).length),{timeout:5000}).toBe(0);
 }
 
-export async function measure(page:Page) {
+// `parts`: what is measured; the shell's own by default, and a page's ticket adds its own parts to them (the Kanban
+// board's, #3705).
+export async function measure(page:Page,parts=shellParts) {
  await settled(page);
  const phone=(page.viewportSize()?.width??1440)<768;
- return page.evaluate(measureLayout,{phone,parts:shellParts,beyond:notShell});
+ return page.evaluate(measureLayout,{phone,parts,beyond:notShell});
 }
 
-// Each scrolling part of the shell measured at every screenful, as a person scrolls it; then put back.
-export async function measureScrolled(page:Page) {
- const counts=[await measure(page)];
- // Every scrolling part of the shell moves down a screenful at a time, all together, and the walk measures at each stop
- // until every one is at its end: every scroll position a person can see, not only the first and the last.
- for(let step=1;step<50;step++) {
-  const moved=await page.evaluate(({parts,step})=>{
+// Each scrolling part measured at every screenful, as a person scrolls it; then put back. Down by default; `sideways`
+// also walks each part that scrolls sideways (a board's columns), a screenful at a time.
+export async function measureScrolled(page:Page,{parts=shellParts,sideways=false}:{parts?:string,sideways?:boolean}={}) {
+ const counts=[await measure(page,parts)];
+ // Every scrolling part moves a screenful at a time, all together, and the walk measures at each stop until every one is
+ // at its end: every scroll position a person can see, not only the first and the last.
+ for(const axis of sideways?['y','x'] as const:['y'] as const) for(let step=1;step<50;step++) {
+  const moved=await page.evaluate(({parts,step,axis})=>{
    const list=[...document.querySelectorAll(parts)].flatMap(root=>[root,...root.querySelectorAll('*')]).filter(node=>{ const style=getComputedStyle(node);
-    return /auto|scroll/.test(style.overflowY)&&node.scrollHeight>node.clientHeight+1; });
+    return axis==='y'?/auto|scroll/.test(style.overflowY)&&node.scrollHeight>node.clientHeight+1:/auto|scroll/.test(style.overflowX)&&node.scrollWidth>node.clientWidth+1; });
    let moved=false;
-   for(const node of list) { const to=Math.min(step*node.clientHeight,node.scrollHeight-node.clientHeight); if(Math.abs(node.scrollTop-to)>1) { node.scrollTop=to; moved=true; } }
+   for(const node of list) {
+    if(axis==='y') { const to=Math.min(step*node.clientHeight,node.scrollHeight-node.clientHeight); if(Math.abs(node.scrollTop-to)>1) { node.scrollTop=to; moved=true; } }
+    else { const to=Math.min(step*node.clientWidth,node.scrollWidth-node.clientWidth); if(Math.abs(node.scrollLeft-to)>1) { node.scrollLeft=to; moved=true; } }
+   }
    return moved;
-  },{parts:shellParts,step});
+  },{parts,step,axis});
   if(!moved) break;
-  counts.push(await measure(page));
+  counts.push(await measure(page,parts));
  }
- if(counts.length>1) await page.evaluate(parts=>{ for(const node of document.querySelectorAll(parts)) for(const inner of [node,...node.querySelectorAll('*')]) inner.scrollTop=0; },shellParts);
+ if(counts.length>1) await page.evaluate(parts=>{ for(const node of document.querySelectorAll(parts)) for(const inner of [node,...node.querySelectorAll('*')]) { inner.scrollTop=0; inner.scrollLeft=0; } },parts);
  return {overlaps:counts.flatMap(one=>one.overlaps),out:counts.flatMap(one=>one.out),ellipsis:counts.flatMap(one=>one.ellipsis),small:counts.flatMap(one=>one.small),sideways:counts.flatMap(one=>one.sideways)};
 }
 
