@@ -313,12 +313,18 @@ const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:
  * @param {import('./contract.mjs').GateAt} at @param {import('./db.mjs').Access} board
  * @param {string|null} card the Plan card open on it, or null @param {{colourBlind:boolean,shortcuts:boolean,aiActs?:boolean}} settings
  */
+/** The address of the Plan board in gtmworks's frame, the gate's prefix without its `/addon`. @param {import('./contract.mjs').GateAt} at */
+const frameOf=at=>at.prefix.replace(/\/addon$/,'');
 export function boardPage(at,board,card,settings) {
  const t=wordsOf();
  const name=board.name;
  const role=board.role?t('yourRole',t(roleWords[board.role])):t(at.role===visitor?'publicReadOnly':'notOnBoard');
- return page(at,name,`<main class="board${settings.colourBlind?' colour-blind':''}" id="board" data-board="${escape(board.id)}"${card?` data-card="${escape(card)}"`:''} data-person="${escape(at.person)}" data-role="${escape(board.role??'')}" data-member="${board.member}" data-ai-acts="${settings.aiActs!==false}" data-frame="${escape(at.prefix.replace(/\/addon$/,''))}"`
+ return page(at,name,`<main class="board${settings.colourBlind?' colour-blind':''}" id="board" data-board="${escape(board.id)}"${card?` data-card="${escape(card)}"`:''} data-person="${escape(at.person)}" data-role="${escape(board.role??'')}" data-member="${board.member}" data-ai-acts="${settings.aiActs!==false}" data-frame="${escape(frameOf(at))}"`
   +` data-visibility="${escape(board.visibility)}" data-visitor="${at.role===visitor}" data-closed="${board.closed}" data-photos="${at.photos===true}"${at.docs?` data-docs="${escape(at.docs)}"`:''} data-receiving="${Boolean(at.receiving)}"${at.map?` data-map="${escape(JSON.stringify(at.map))}"`:''}>${at.role===visitor?'':`<a class="back" href="./">${escape(t('allBoards'))}</a>`}<header class="board-head">`
+  // The Work page's two tabs (#3702, design-reference-layout: Work › Plan): inside gtmworks's Work page the board's head is
+  // the page's one head row, so it starts with Plan and Kanban, as gtmworks's own head does; app.js shows them there alone.
+  +`<nav class="work-tabs" id="work-tabs" aria-label="${escape(t('workTabsName'))}" hidden><a class="work-tab" href="${escape(frameOf(at))}" target="_top" aria-current="page">${escape(t('workTabPlan'))}</a>`
+  +`<a class="work-tab" href="${escape(frameOf(at).replace(/\/plan$/,'/work/kanban'))}" target="_top">${escape(t('workTabKanban'))}</a></nav>`
   +`<h1 id="board-name"><bdi>${escape(name)}</bdi></h1><p class="role" id="your-role">${escape(role)}</p><div class="board-tools" id="board-tools"></div>`
   +`<p class="live" id="live" data-live="${at.role===visitor?'off':'opening'}" data-open="${escape(t('live'))}" data-reconnecting="${escape(t('liveReconnecting'))}" data-closed="${escape(t('liveClosed'))}" aria-live="polite"></p></header>`
   +`<div class="canvas" id="canvas" aria-busy="true"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'),'start',settings.shortcuts);

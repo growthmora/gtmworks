@@ -124,6 +124,8 @@ export function planBoardTokens() {
   ['card-cover-h',space('pb-card-cover-h')],['card-cover-narrow-h',space('pb-card-cover-narrow-h')],
   ['card-top',space('pb-card-top')],['card-bottom',space('pb-card-bottom')],
   ['card-menu-w',space('pb-card-menu-w')],['card-menu-top',space('pb-card-menu-top')],['card-menu-row-h',space('pb-card-menu-row-h')],['card-menu-sep-h',space('pb-card-menu-sep-h')],
+  // A card front in the layout's look (#3702): its 13 px title and its lift.
+  ['card-front-fs',fontSize('pb-card-front')],['card-front-lh',lineHeight('pb-card-front')],['shadow-front',shadow('pb-shadow-front')],
   ['card-title-fs',fontSize('pb-card-title')],['card-title-lh',lineHeight('pb-card-title')],
   ['card-title-narrow-fs',fontSize('pb-card-title-narrow')],['card-title-narrow-lh',lineHeight('pb-card-title-narrow')],
   ['settings-side-w',space('pb-settings-side-w')],['settings-content-w',space('pb-settings-content-w')],['settings-control-h',space('pb-settings-control-h')],['settings-keyword-w',space('pb-settings-keyword-w')],['settings-select-w',space('pb-settings-select-w')],['shortcuts-w',space('pb-shortcuts-w')],

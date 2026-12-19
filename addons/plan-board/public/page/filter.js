@@ -39,6 +39,9 @@ export const shown = card => shownBy(card.name == null && card.mirror?.name ? { 
   personName: id => personOf(id).name,
 });
 
+/** The board as its filter shows it: each list with the cards the filter shows, for a view that counts or places cards (Timeline, Dashboard). */
+export const filteredBoard = () => (filterOn(held.filter) ? { ...held.board, lists: held.board.lists.map(list => ({ ...list, cards: list.cards.filter(shown) })) } : held.board);
+
 /** Trello's filter glyph: three narrowing lines, 16 px. */
 const filterIcon = () => {
   const drawn = document.createElement('span');
@@ -53,8 +56,9 @@ const button = el('button', { type: 'button', class: 'filter-button', id: 'filte
 const clearButton = el('button', { type: 'button', class: 'filter-clear', id: 'filter-clear', hidden: true, text: t('filterClearAll'), onclick: () => clearFilter() });
 const holder = el('span', { class: 'filter-chip', id: 'filter-chip' }, button, clearButton);
 const panel = el('section', { class: 'filter-panel', id: 'filter-panel', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'filter-title', hidden: true });
-// The count stays for a screen reader, where Trello's chip shows it to the eye (#2353).
-const banner = el('div', { class: 'filter-banner visually-hidden', id: 'filter-banner', role: 'status', hidden: true });
+// While the filter is on, a line over every view says how many cards it shows of how many, with Clear (#3702,
+// design-reference-layout r6-views.js); on a phone the head's Clear chip says it instead (filter.css).
+const banner = el('div', { class: 'filter-banner', id: 'filter-banner', role: 'status', hidden: true });
 // No card matches: the reading's words for it, in the panel under the keyword.
 const nothing = el('p', { class: 'filter-nothing', id: 'filter-nothing', hidden: true });
 
@@ -91,7 +95,10 @@ function drawState() {
   banner.hidden = !on || !held.board;
   if (banner.hidden) { banner.replaceChildren(); nothing.hidden = true; return; }
   const cards = held.board.lists.flatMap(list => list.cards), matching = cards.filter(shown).length;
-  banner.replaceChildren(el('p', { text: t('filterShowing', String(matching), String(cards.length)) }));
+  const showing = t('filterShowing', String(matching), String(cards.length));
+  banner.replaceChildren(filterIcon(), el('p', { text: showing }),
+    el('button', { type: 'button', class: 'filter-banner-clear', id: 'filter-banner-clear', text: t('filterClear'), onclick: () => clearFilter() }));
+  clearButton.setAttribute('aria-label', t('filterClearShowing', showing));
   nothing.hidden = matching !== 0;
   nothing.replaceChildren(el('strong', { text: t('filterNothing') }), ' ', t('filterNothingSaid'), ' ', t('filterTryAnother'));
 }

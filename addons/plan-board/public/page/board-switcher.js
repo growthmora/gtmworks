@@ -10,8 +10,8 @@ import { drawHead } from './board-menu.js';
 // The star beside its name, and the Boards switcher: the person's boards, their starred ones first.
 export const starButton = el('button', { type: 'button', class: 'star-button', id: 'star-button', 'aria-pressed': 'false', onclick: () => toggleStar() });
 export const switcherButton = el('button', { type: 'button', class: 'switcher-button', id: 'switcher-button', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-controls': 'switcher',
-  'aria-label': t('boardsSwitcher'), title: t('boardsSwitcher'), text: '▦',
-  onclick: () => toggleSwitcher() });
+  'aria-label': t('boardsSwitcher'), title: t('boardsSwitcher'),
+  onclick: () => toggleSwitcher() }, icon('chevDown'));
 // Trello's Switch boards (#2359): its search, its starred boards, its Recent boards (the boards the person viewed lately,
 // as Home reads them) and Your Workspaces (#2598: a Workspace is a Company in gtmworks, so the person's Company and its
 // boards), each with its background, its name and its own star, and the ways to all the boards and to a new one. Every

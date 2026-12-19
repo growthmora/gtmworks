@@ -366,7 +366,7 @@ test(`an Admin shares a private board by name, by invite link and by a request, 
   await expect(invited.getByRole('heading',{level:1,name:`Share en`})).toBeVisible();
   await expect(viewer.page).toHaveURL(new RegExp(`${frame}/b/${boardId}$`));
   await expect(invited.getByText(fill(en.yourRole,en.roleObserver))).toBeVisible();
-  await expect(invited.getByText(en.readOnly)).toBeVisible();
+  await expect(invited.locator('#next-step')).toHaveText(en.nextViewer);
   await expect(invited.getByRole('button',{name:en.addList})).toHaveCount(0);
   await expect(invited.getByRole('button',{name:fill(en.visibilityIs,en.visibilityPrivate)})).toHaveCount(0);
   // Someone of the Company not on the private board sees nothing of it, and asks to join.

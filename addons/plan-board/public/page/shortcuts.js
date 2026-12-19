@@ -2,7 +2,7 @@ import { api, boardPage, canChange, canvas, colourOf, el, failedWith, moveOf, pl
 import { boardId, current, currentList, listOf, write } from './board.js';
 import { draw, warnPast } from './lists.js';
 import { archiveCard, cardOf, cardWindow, closeCard, hovered, openCard, openPopover, saveCard, toggleLabel, vote } from './card.js';
-import { watchCard } from './comments.js';
+import { mentionFromKey, watchCard } from './comments.js';
 import { openComposer } from './list-menu.js';
 import { closeBoardMenu, showPanel } from './board-menu.js';
 import { visiting } from './who.js';
@@ -120,6 +120,8 @@ export function cardShortcut(event, card, list, { open = false } = {}) {
   const key = keyOf(event);
   if (!card || card.id.startsWith('pending-')) return false;
   if (key === 's' && !event.shiftKey && !visiting) { watchCard(card); return true; }
+  // `@` opens the card's comment box with a mention begun (#3702); by what the key types, on any keyboard.
+  if (event.key === '@' && !visiting) { if (!open) openCard(card.id); requestAnimationFrame(() => mentionFromKey()); return true; }
   // J and K go through the cards of the open card's list, as its arrows do.
   if (open && !event.shiftKey && (key === 'j' || key === 'k')) {
     const walked = list.cards.filter(one => one === card || shown(one));

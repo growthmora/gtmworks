@@ -1,4 +1,4 @@
-import { api, boardPage, canChange, canvas, el, failedWith, later, say, t } from './shared.js';
+import { api, boardPage, canChange, canvas, editRefusal, el, failedWith, later, say, t } from './shared.js';
 import { drain, letGo } from './changes.js';
 import { draw } from './lists.js';
 import { closeCard, foundOf, openCard } from './card.js';
@@ -155,7 +155,7 @@ export const load = () => {
     // Every write of this page is saved and in what was read.
     held.ownOnItsWay = 0;
     readTries = 0;
-    if (behind) { behind = false; say(canChange ? '' : t('readOnly')); }
+    if (behind) { behind = false; say(canChange ? '' : editRefusal()); }
     if (held.composer && !listOf(held.composer.list)) held.composer = null;
     draw();
     // The board's open, timed to its first Plan card drawn (#3419).

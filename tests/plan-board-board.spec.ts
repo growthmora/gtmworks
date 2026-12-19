@@ -104,9 +104,10 @@ test('through the gate, every write of a board, a list and a Plan card is made a
  } finally { await context.close(); }
 });
 
-test('the board is drawn at Trello\'s measured sizes, and a press on a card front\'s badge row opens it (#2351)',async({browser})=>{
- // The approved drawing (design-reference-plan-board/a/board.html, MEASURE.md 01-board): 48 px top bar, 56 px board
- // header, the first list at x 12 and y 116, 272 px wide, and a 246 px card front. Measured on the Add-on's own page.
+test('the board is drawn at the layout\'s sizes, and a press on a card front\'s badge row opens it (#2351, #3702)',async({browser})=>{
+ // The Add-on's own page keeps Trello's 48 px top bar (#2351); the board under it is the layout's (#3702,
+ // design-reference-layout): a 44 px board header, the first list at x 12 and y 104, 264 px wide, and a 246 px card
+ // front (the list less its hairline and 8 px each side). Measured on the Add-on's own page.
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:741});
  const request=page.request;
  try {
@@ -121,10 +122,10 @@ test('the board is drawn at Trello\'s measured sizes, and a press on a card fron
   const box=async(selector:string)=>(await inner.locator(selector).first().boundingBox())!;
   const topbar=await box('.top-bar'), header=await box('.board-head'), at=await box('.list:not(.collapsed)'), front=await box('.card');
   expect(Math.abs(topbar.height-48),'the top bar is 48 high').toBeLessThanOrEqual(2);
-  expect(Math.abs(header.height-56),'the board header is 56 high').toBeLessThanOrEqual(2);
+  expect(Math.abs(header.height-44),'the board header is 44 high').toBeLessThanOrEqual(2);
   expect(Math.abs(at.x-12),'the first list is at x 12').toBeLessThanOrEqual(2);
-  expect(Math.abs(at.y-116),'the first list is at y 116').toBeLessThanOrEqual(2);
-  expect(Math.abs(at.width-272),'the first list is 272 wide').toBeLessThanOrEqual(2);
+  expect(Math.abs(at.y-104),'the first list is at y 104').toBeLessThanOrEqual(2);
+  expect(Math.abs(at.width-264),'the first list is 264 wide').toBeLessThanOrEqual(2);
   expect(Math.abs(front.width-246),'a card front is 246 wide').toBeLessThanOrEqual(2);
   // The board menu (#2354): 354 wide, 44 from the top and 12 in from the board's end side, its 48 px header, its
   // 32 px back arrow 8 in from its side, and the 304 px Print and export panel.
@@ -2184,7 +2185,8 @@ test('a Viewer sees a board as it is and is offered nothing that changes it',asy
  try {
   const inner=inside(page);
   await expect(inner.locator('.card',{hasText:'A card'})).toBeVisible();
-  await expect(inner.getByText(en.readOnly)).toBeVisible();
+  // The head says the next step (#3702): a Viewer reads here.
+  await expect(inner.locator('#next-step')).toHaveText(en.nextViewer);
   await expect(inner.getByRole('button',{name:`+ ${en.addCard}`})).toHaveCount(0);
   await expect(inner.getByRole('button',{name:`+ ${en.addAnotherList}`})).toHaveCount(0);
   await expect(inner.getByRole('button',{name:fill(en.listActions,'Ideas')})).toHaveCount(0);

@@ -1,0 +1,154 @@
+/* The board and its views in gtmworks's new look (#3702, spec #3698, design-reference-layout/): the board header as one
+   44 px row on the shell's pane, lists 264 px on the shell's list surface at 8 px radius with a hairline, card fronts on
+   its card surface, the board's ground sunken, and the parts the layout adds (the watching eye, the unread badge, a
+   member's card, a list's template button, the filter's banner and a read-only person's next step). It comes after
+   trello.css (the sheets are joined in name order, assets.mjs), so it is the look; the values are tokens.css's, written
+   by scripts/plan-board-tokens.mjs from addons/plan-board/DESIGN.md (#808). */
+
+/* ───────── inside gtmworks's Work page: the board's head is the page's one row (app.js, board-menu.js) ───────── */
+html[data-in-work] body:has(#board) > .top-bar { display: none; }
+html[data-in-work] body:has(#board) > main#board { height: 100dvh; }
+.work-tabs { display: flex; align-items: stretch; align-self: stretch; gap: 4px; margin-inline-end: 4px; padding-inline-end: 8px; border-inline-end: 1px solid var(--pb-line-2); flex: none; }
+.work-tabs[hidden] { display: none; }
+.work-tab { position: relative; display: inline-flex; align-items: center; padding: 0 8px; color: var(--pb-text-3); font: var(--pb-fw-medium) var(--pb-fs-sm)/1 var(--pb-font); text-decoration: none; }
+.work-tab:hover { color: var(--pb-text-1); }
+.work-tab[aria-current="page"] { color: var(--pb-text-1); }
+.work-tab[aria-current="page"]::after { content: ""; position: absolute; inset-inline: 8px; inset-block-end: -1px; height: 2px; border-radius: 2px; background: var(--pb-text-1); }
+.work-tab:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: -2px; border-radius: var(--pb-r-4); }
+
+/* ───────── the board header: one 44 px row ───────── */
+.board-head { min-height: var(--pb-head-h); height: auto; padding: 0 8px 0 12px; flex-wrap: nowrap; column-gap: 4px; row-gap: 0;
+  background: var(--pb-pane); color: var(--pb-text-1); border-block-end: 1px solid var(--pb-line-1); }
+#board-name { max-width: 260px; font-size: var(--pb-fs-sm); line-height: var(--pb-row); font-weight: var(--pb-fw-semibold); }
+.board-name-button { height: var(--pb-row); padding: 0 6px; border-radius: var(--pb-r-6); }
+.board-name-input { height: var(--pb-row); font-size: var(--pb-fs-sm); line-height: var(--pb-row); }
+.board-head #switcher-button { width: 24px; height: var(--pb-row); margin-inline-start: -4px; padding: 0; display: inline-grid; place-items: center; color: var(--pb-text-3); }
+.board-head #switcher-button:hover { color: var(--pb-text-1); }
+.watch-eye { display: inline-grid; place-items: center; width: 24px; height: var(--pb-row); color: var(--pb-text-3); flex: none; }
+.watch-eye[hidden] { display: none; }
+#star-button { width: var(--pb-row); height: var(--pb-row); margin-inline: 2px; border: 1px solid var(--pb-line-2); font-size: 15px; color: var(--pb-text-2); flex: none; }
+.board-head .views-button { width: auto; height: var(--pb-row); padding: 0 6px; gap: 6px; color: var(--pb-text-2); font: var(--pb-fw-medium) var(--pb-fs-sm)/1 var(--pb-font); }
+/* The role stays said for a screen reader; the member's card and Share say it to the eye (design-reference-layout). */
+.board-head .role { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.board-head #board-tools { gap: 2px; flex: 0 1 auto; overflow: hidden; }
+.board-head #board-tools > button, .board-head #board-tools .filter-button, .board-head .board-buttons > button {
+  height: var(--pb-row); padding: 0 8px; border-radius: var(--pb-r-6); color: var(--pb-text-2); font: var(--pb-fw-medium) var(--pb-fs-sm)/var(--pb-row) var(--pb-font); }
+.board-head #board-tools > button:hover, .board-head #board-tools .filter-button:hover { background: var(--pb-hover); color: var(--pb-text-1); }
+.board-head #board-tools > .board-menu-button { width: var(--pb-row); padding: 0; display: inline-grid; place-items: center; font-size: 16px; }
+.board-head #share-button { padding: 0 8px; border-radius: var(--pb-r-6); }
+.board-head .visibility-text { padding: 0 8px; color: var(--pb-text-3); font-size: var(--pb-fs-sm); white-space: nowrap; }
+.board-head .filter-chip { height: var(--pb-row); }
+.facepile .face { width: 22px; height: 22px; font-size: 10px; box-shadow: 0 0 0 2px var(--pb-pane); }
+.face-more { height: 22px; min-width: 22px; padding: 0 4px; border-radius: var(--pb-r-full); background: var(--pb-btn2); font-size: 10px; }
+.board-head .live { display: inline-flex; align-items: center; gap: 6px; height: var(--pb-row); padding: 0 6px; border: 0; color: var(--pb-text-3); font-size: var(--pb-fs-xs); white-space: nowrap; flex: none; }
+.board-head .live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--pb-ok); }
+.board-head .live[data-live="reconnecting"]::before { background: var(--pb-wait); }
+.board-head .live[data-live="closed"]::before { background: var(--pb-text-3); }
+.board-head .live:empty { display: none; }
+/* Create, the bell and the information menu end the row inside the Work page (board-menu.js). */
+.board-head > .tb-create { height: var(--pb-row); padding: 0 10px; margin-inline-start: 4px; border-radius: var(--pb-r-6); font: var(--pb-fw-semibold) var(--pb-fs-sm)/var(--pb-row) var(--pb-font); }
+.board-head > .bell-place .bell, .board-head > .tb-icon { width: var(--pb-row); height: var(--pb-row); padding: 4px; border-radius: var(--pb-r-6); color: var(--pb-text-2); }
+.board-head > .bell-place .bell:hover, .board-head > .tb-icon:hover { background: var(--pb-hover); color: var(--pb-text-1); }
+.board-head > .bell-place .bell svg, .board-head > .tb-icon svg { width: 18px; height: 18px; }
+/* A person who cannot change the board is told what lets them (CRITIQUE Fix 7, Fix 10). */
+.next-step { margin: 0; padding: 0 6px; max-width: 34ch; color: var(--pb-text-3); font-size: var(--pb-fs-xs); line-height: var(--pb-row); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+.next-step[hidden] { display: none; }
+
+/* ───────── the filter's banner: how many cards are shown, and Clear ───────── */
+.filter-banner { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 12px; border-block-end: 1px solid var(--pb-line-1); background: var(--pb-bg-raise); color: var(--pb-text-2); font-size: var(--pb-fs-xs); flex: none; }
+.filter-banner[hidden] { display: none; }
+.filter-banner p { margin: 0; }
+.filter-banner-clear { height: 24px; padding: 0 8px; border: 0; border-radius: var(--pb-r-6); background: var(--pb-btn2); color: var(--pb-text-1); font: var(--pb-fw-medium) var(--pb-fs-xs)/24px var(--pb-font); cursor: pointer; }
+.filter-banner-clear:hover { background: var(--pb-btn2-hover); }
+/* The banner says the count and Clear on a wide page; the head's chip says them on a phone. */
+@media (min-width: 721px) { .board-head .filter-clear { display: none; } }
+
+/* ───────── the ground, the lists and the card fronts ───────── */
+body:has(#board):not([data-ground]) .board .canvas { background: var(--pb-bg-sunken); }
+.board .canvas { padding-block-start: 12px; }
+.board .lists { padding: 0 6px 72px; }
+.board .list { border: 1px solid var(--pb-line-1); border-radius: var(--pb-r-8); background: var(--pb-list-bg); color: var(--pb-list-fg-subtle); box-shadow: none; }
+.board .list[data-colour] { box-shadow: inset 0 3px 0 var(--list-hue); }
+.board .list-head { min-height: 36px; padding: 4px 4px 0 4px; align-items: center; }
+.board .list-name, .board .list-name-input { min-height: var(--pb-row); height: auto; padding: 2px 8px; font-size: var(--pb-fs-sm); line-height: 20px; }
+.board .count { height: var(--pb-row); line-height: var(--pb-row); font-size: var(--pb-fs-xs); }
+.board .list-menu-button { width: var(--pb-row); height: var(--pb-row); padding: 0; border-radius: var(--pb-r-6); font-size: 16px; }
+.board .cards { margin: 0; padding: 4px 8px; gap: 6px; }
+.board .card { width: 100%; padding: 8px 8px 4px 10px; border: 1px solid var(--pb-line-1); border-radius: var(--pb-r-8); background: var(--pb-card-bg); color: var(--pb-card-fg);
+  box-shadow: var(--pb-shadow-front); font-size: var(--pb-card-front-fs); line-height: var(--pb-card-front-lh); }
+.board .card:hover { border-color: var(--pb-card-hover-ring); box-shadow: var(--pb-shadow-front); }
+.board .card .card-name { margin-block-end: 6px; }
+.board .card .label-bar { width: 32px; min-width: 32px; height: 6px; border-radius: 3px; }
+.board .card .badges .badge, .board .card .badge { height: 20px; color: var(--pb-text-3); line-height: 20px; }
+/* A due date and a checklist are tinted, not filled, as the layout's chips are. */
+.board .card .dates-badge.soon { background: color-mix(in oklab, var(--pb-wait) 20%, transparent); color: var(--pb-wait); }
+.board .card .dates-badge.overdue { background: color-mix(in oklab, var(--pb-danger) 20%, transparent); color: var(--pb-danger); }
+.board .card .dates-badge.done, .board .card .checklist-badge.all-done { background: color-mix(in oklab, var(--pb-ok) 20%, transparent); color: var(--pb-ok); }
+.board .card .badge-unread { padding-inline: 4px; border-radius: var(--pb-r-4); background: var(--pb-btn2); color: var(--pb-text-1); }
+.board .card .front-edit, .board .card .front-edit.front-act { position: absolute; top: 4px; inset-inline-end: 4px; width: 24px; height: 24px; border-radius: var(--pb-r-6); background: var(--pb-bg-raise); }
+.board .card .front-faces .face { width: 20px; height: 20px; font-size: 10px; }
+.board .card.has-cover { padding-top: 0; }
+.board .card .card-cover { margin: 0 -8px 8px -10px; border-radius: 7px 7px 0 0; }
+.board .composer:not(.add-list) { width: 100%; }
+.board .list > .composer:not(.add-list) { margin: 4px 8px 0; width: auto; }
+.board .composer:not(.add-list) textarea { border: 1px solid var(--pb-line-2); background: var(--pb-card-bg); font-size: var(--pb-fs-sm); }
+.board .add-list { flex-basis: var(--pb-list-w); width: var(--pb-list-w); }
+.board .add-list-button { height: 40px; border-radius: var(--pb-r-8); }
+.board .add-list.composer { border: 1px solid var(--pb-line-1); border-radius: var(--pb-r-8); box-shadow: none; }
+
+/* a list's foot: Add a card, and a card from one of the board's templates (lists.js) */
+.board .list-foot { display: flex; align-items: center; gap: 4px; padding: 4px 8px 8px; }
+.board .list-foot .add-card { flex: 1 1 auto; height: var(--pb-row); margin: 0; padding: 0 8px; border-radius: var(--pb-r-6); }
+.board .add-template { flex: none; width: var(--pb-row); height: var(--pb-row); padding: 0; border: 0; border-radius: var(--pb-r-6); display: inline-grid; place-items: center; background: none; color: var(--pb-text-3); cursor: pointer; }
+.board .add-template:hover, .board .add-template[aria-expanded="true"] { background: var(--pb-hover); color: var(--pb-text-1); }
+.board .template-menu { margin: 0 8px 8px; padding: 4px; display: grid; gap: 0; border: 1px solid var(--pb-line-2); border-radius: var(--pb-r-8); background: var(--pb-pop-bg); box-shadow: var(--pb-shadow); }
+.board .template-menu-title { margin: 0; padding: 6px 8px 4px; color: var(--pb-text-3); font: var(--pb-fw-semibold) var(--pb-fs-2xs)/16px var(--pb-font); }
+.board .template-pick { height: var(--pb-row); padding: 0 8px; border: 0; border-radius: var(--pb-r-6); background: none; color: var(--pb-text-1); font: var(--pb-fs-sm)/var(--pb-row) var(--pb-font); text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.board .template-pick:hover { background: var(--pb-hover); }
+.board .template-menu .note { margin: 0; padding: 4px 8px 6px; color: var(--pb-text-3); font-size: var(--pb-fs-xs); }
+
+/* ───────── a member's card, from a face in the head (face-card.js) ───────── */
+.face-card { position: fixed; z-index: 40; width: 280px; max-width: calc(100vw - 16px); padding: 12px; display: grid; gap: 8px; border-radius: var(--pb-r-8);
+  background: var(--pb-pop-bg); color: var(--pb-text-1); box-shadow: var(--pb-shadow); }
+.face-card[hidden] { display: none; }
+.face-card-head { display: flex; align-items: center; gap: 10px; }
+.face-card-head .face.large { width: 40px; height: 40px; border-radius: var(--pb-r-full); display: inline-grid; place-items: center; background: var(--pb-agent-slate); font-weight: 600; flex: none; }
+.face-card-who { min-width: 0; }
+.face-card-who h2 { margin: 0; font: var(--pb-fw-semibold) var(--pb-fs-sm)/20px var(--pb-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.face-card-who p { margin: 0; color: var(--pb-text-3); font-size: var(--pb-fs-xs); }
+.face-card-action { display: flex; align-items: center; height: var(--pb-row); padding: 0 8px; border: 0; border-radius: var(--pb-r-6); background: var(--pb-btn2); color: var(--pb-text-1);
+  font: var(--pb-fw-medium) var(--pb-fs-sm)/var(--pb-row) var(--pb-font); text-decoration: none; cursor: pointer; }
+.face-card-action:hover { background: var(--pb-btn2-hover); }
+.face-card-action.danger { color: var(--pb-danger); }
+
+/* the list pager: a phone's row of chips, one a list (list-pager.js) */
+.list-pager { display: none; }
+@media (max-width: 720px) {
+  .board:has(> .canvas[data-view="board"]) .list-pager, .board:has(> .canvas:not([data-view])) .list-pager { display: flex; gap: 6px; padding: 8px; overflow-x: auto; scrollbar-width: none; background: var(--pb-bg-sunken); flex: none; }
+}
+.list-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--pb-line-2); border-radius: var(--pb-radius-full);
+  background: none; color: var(--pb-text-2); font: var(--pb-fw-medium) var(--pb-fs-sm)/1 var(--pb-font); white-space: nowrap; cursor: pointer; }
+.list-chip[aria-current="true"] { background: var(--pb-hover); border-color: var(--pb-line-2); color: var(--pb-text-1); }
+.list-chip-count { color: var(--pb-text-3); font-variant-numeric: tabular-nums; }
+
+/* the Views menu's workspace views (views.js) */
+.views-menu a.views-item { text-decoration: none; color: inherit; }
+
+/* ───────── a phone ───────── */
+@media (max-width: 767px) {
+  .work-tabs { display: none; }
+}
+@media (max-width: 720px) {
+  .board-head { flex-wrap: wrap; padding: 0 4px 0 8px; }
+  .board-head #star-button, .board-head .watch-eye, .board-head .live, .board-head .views-word { display: none; }
+  .board-head #board-tools { overflow: visible; }
+  .board-head #board-tools > :is(#visibility-button, #visibility-text, #share-button, #power-ups-button, #automation-button) { display: none; }
+  .board-head > .tb-create, .board-head > .bell-place, .board-head > .tb-icon { display: none; }
+  /* The next step takes its own line under the head, under Join board (CRITIQUE Fix 7). */
+  .next-step { order: 99; flex: 1 0 100%; max-width: none; padding: 0 4px 6px; line-height: 16px; white-space: normal; }
+  .filter-banner { display: none; }
+  .board .canvas { scroll-snap-type: x proximity; scroll-padding-inline: 12px; }
+  .board .list { width: calc(100vw - 40px); flex-basis: calc(100vw - 40px); max-width: none; scroll-snap-align: start; }
+  .board .card { font-size: var(--pb-fs-base); }
+  .board .card .front-edit { opacity: 1; pointer-events: auto; }
+}

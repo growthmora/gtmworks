@@ -7,6 +7,23 @@ import { saveSettings, shortcutsOn, showShortcuts, toggleShortcuts } from './pag
 // page in its own file under page/. addons/plan-board/README.md says which area lives where; a change of one area edits
 // its file alone.
 
+// ---------- inside gtmworks's Work page (#3702) ----------
+// Its frame is named `gw-plan` (app/c/[slug]/plan/[[...path]]/plan-frame.tsx): the page is marked so, and a board's head,
+// the Work page's one head row there, shows the Work page's Plan and Kanban tabs (pages.mjs boardPage).
+if (window.name === 'gw-plan') {
+  document.documentElement.dataset.inWork = 'true';
+  document.getElementById('work-tabs')?.removeAttribute('hidden');
+  // ⌘K (Ctrl K) inside the page opens gtmworks's one search box, which finds boards and cards too (#3701), as it does
+  // anywhere else in gtmworks: the frame hears it (plan-frame.tsx).
+  addEventListener('keydown', event => {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && (event.code === 'KeyK' || event.key.toLowerCase() === 'k')) { event.preventDefault(); openGtmworksSearch(); }
+  });
+}
+/** gtmworks's search box, from inside its Work page (#3702). */
+function openGtmworksSearch() {
+  try { parent.dispatchEvent(new parent.CustomEvent('planboard:search')); } catch { /* not gtmworks's frame */ }
+}
+
 // ---------- a choice made in gtmworks's Settings while the page is open (#3462) ----------
 // Settings › Your account saves the person's colour-blind mode and keyboard shortcuts beside the open page, and the
 // frame passes what it saved on to this window (plan-frame.tsx). The page takes them at once, as a reload would: its

@@ -95,7 +95,7 @@ export function openCard(id, { push = true, replace = false } = {}) {
 export function closeCard(push = true) {
   if (!held.opened) return;
   if (held.cell) return endCell();
-  const was = held.opened;
+  const was = held.opened; held.placeIn = null;
   // The quick editor has no address of its own (#1378): closing it leaves the address as it is.
   if (held.quick) { push = false; held.quick = false; held.quickDraft = null; }
   held.opened = null; held.popover = null; held.actionsOpen = false; held.editing = null; held.viewing = null; held.describing = null; held.drawnCard = null;
@@ -525,7 +525,7 @@ export function drawPlace(card, list, mode, moving = [card.id]) {
       text: mode === 'move' && target.id === held.board.id && chosen.id === here.list.id && index === at ? t('currentPosition', String(index + 1)) : String(index + 1) })));
   };
   const fillLists = () => {
-    const here = now().list.id;
+    const here = mode === 'fromTemplate' && held.placeIn && target.lists.some(one => one.id === held.placeIn) ? held.placeIn : now().list.id; // a list's foot's (#3702)
     const first = target.id === held.board.id && target.lists.some(one => one.id === here) ? here : target.lists[0]?.id;
     listSelect.replaceChildren(...target.lists.map(one => el('option', { value: one.id, dir: 'auto', selected: one.id === first, text: one.name })));
     fillPlaces();
