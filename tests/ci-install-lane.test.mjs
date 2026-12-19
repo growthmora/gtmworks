@@ -33,6 +33,9 @@ case $1 in
   for f in "$host"/*; do [ -e "$f" ] || continue; read -r _ l < "$f"; [ -z "$label" ] || [ "$l" = "$label" ] && basename "$f"; done;;
  info) [ -z "${'${FAKE_DOCKER_ROOT:-}'}" ] || echo "$FAKE_DOCKER_ROOT";;
  load) cat > /dev/null; if [ -n "${'${FAKE_DOCKER_LOAD_WAIT:-}'}" ]; then touch "$state/loading"; sleep "$FAKE_DOCKER_LOAD_WAIT"; fi;;
+ builder) echo "$*" >> "$state/prunes"; [ ! -e "$state/free-after-prune" ] || cp "$state/free-after-prune" "$state/free";;
+ image) [ "$2" != ls ] || [ ! -e "$state/images" ] || grep "^${'${@: -1}'}:" "$state/images";;
+ rmi) shift; printf '%s\n' "$@" >> "$state/removed-images";;
 esac
 exit 0
 `;
@@ -336,12 +339,12 @@ echo "/dev/vda 264000000 1000 ${gb * 1024 * 1024} 1% /var/lib/docker"
   return { PATH: `${bin}:${dir}:${process.env.PATH}`, FAKE_DOCKER_ROOT: '/var/lib/docker' };
 }
 
-test('a host Docker with less free space than the floor stops the lane before its machine starts, saying how to free some', async t => {
+test('a host Docker with less free space than the floor, even after the lane frees its own, stops the lane before its machine starts', async t => {
   const run = lane(t, { env: withFree(3) });
   const [{ code }, stderr] = await Promise.all([run.ended, run.written]);
   assert.equal(code, 1);
   assert.equal(existsSync(join(run.state, 'started')), false, 'no machine was started');
-  assert.match(stderr, new RegExp(`^the install lane needs ${floor} GB free where this host's Docker keeps its data \\(/var/lib/docker\\), which has 3 GB: free some with \`docker builder prune -af\`, then run it again$`, 'm'));
+  assert.match(stderr, new RegExp(`^the install lane needs ${floor} GB free where this host's Docker keeps its data \\(/var/lib/docker\\), which has 3 GB after it freed 0\\.0 GB of its own build cache and leftover images: free more, then run it again$`, 'm'));
   cleanedUp(run.state);
 });
 
@@ -405,6 +408,92 @@ test('a sampled run writes what ran, its releases, the room reading, the machine
     assert.equal(kinds.at(-1) === 'end', mode === 'pass', kinds.join('\n'));
     assert.equal(execFileSync('bash', ['-c', `pgrep -f -- ${JSON.stringify(`sample ${samples}`)} || true`], { encoding: 'utf8' }), '', 'no sampler is left running');
     cleanedUp(run.state);
+  }
+});
+
+// #3724: under the floor, the lane first frees what it can free by itself, the BuildKit cache and its own leftover images
+// (the pair candidates and fixed releases an earlier run built, never this run's), reads the free space again, and
+// refuses only when that second reading is still under the floor, naming what it freed. Here the stand-in `df` reads the
+// free space, in GB, from the state's `free`, which the stand-in `docker builder prune` sets to `free-after-prune`.
+function freeing(gb, afterPrune) {
+  const dir = mkdtempSync(join(root, 'df-freeing-'));
+  writeFileSync(join(dir, 'df'), `#!/bin/sh
+[ "$*" = "-Pk /var/lib/docker" ] || exec /bin/df "$@"
+echo read >> "$FAKE_DOCKER_STATE/df-reads"
+echo 'Filesystem 1024-blocks Used Available Capacity Mounted on'
+echo "/dev/vda 264000000 1000 $(( $(cat "$FAKE_DOCKER_STATE/free") * 1024 * 1024 )) 1% /var/lib/docker"
+`);
+  chmodSync(join(dir, 'df'), 0o755);
+  return {
+    env: { PATH: `${bin}:${dir}:${process.env.PATH}`, FAKE_DOCKER_ROOT: '/var/lib/docker' },
+    setup: state => {
+      writeFileSync(join(state, 'free'), `${gb}\n`);
+      writeFileSync(join(state, 'free-after-prune'), `${afterPrune}\n`);
+      writeFileSync(join(state, 'images'), ['gtmworks-release:a1', 'gtmworks-release:b2', 'gtmworks-release:0ld', 'gtmworks-release:<none>',
+        'gtmworks-pair-candidate:b', 'gtmworks-pair-candidate:repeat', 'gtmworks:ci'].join('\n') + '\n');
+    },
+  };
+}
+const lines = file => existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n') : [];
+
+test('under the floor, the lane prunes its build cache and leftover images once, reads the free space again and runs when that reading reaches the floor', async t => {
+  const run = lane(t, freeing(3, floor));
+  const [{ code }, stderr] = await Promise.all([run.ended, run.written]);
+  assert.equal(code, 0, stderr);
+  assert.doesNotMatch(stderr, /GB free/);
+  assert.deepEqual(lines(join(run.state, 'prunes')), ['builder prune -af'], 'one prune of the build cache');
+  assert.equal(lines(join(run.state, 'df-reads')).length, 2, 'a reading before the prune and one after');
+  // This whole run's fixed releases stay; an earlier run's release and pair candidates go, and nothing else.
+  assert.deepEqual(lines(join(run.state, 'removed-images')).sort(), ['gtmworks-pair-candidate:b', 'gtmworks-pair-candidate:repeat', 'gtmworks-release:0ld']);
+  assert.equal(existsSync(join(run.state, 'started')), true, 'the machine started');
+  cleanedUp(run.state);
+});
+
+test('with room at or over the floor, the lane frees nothing', async t => {
+  const run = lane(t, freeing(floor, floor + 5));
+  const [{ code }, stderr] = await Promise.all([run.ended, run.written]);
+  assert.equal(code, 0, stderr);
+  assert.equal(existsSync(join(run.state, 'prunes')), false, 'no prune');
+  assert.equal(existsSync(join(run.state, 'removed-images')), false, 'no image removed');
+  assert.equal(lines(join(run.state, 'df-reads')).length, 1);
+  cleanedUp(run.state);
+});
+
+test('still under the floor after its prune, the lane stops with exit 1, naming what it freed, the free space and the floor', async t => {
+  const run = lane(t, freeing(3, 5));
+  const [{ code }, stderr] = await Promise.all([run.ended, run.written]);
+  assert.equal(code, 1);
+  assert.deepEqual(lines(join(run.state, 'prunes')), ['builder prune -af']);
+  assert.equal(existsSync(join(run.state, 'started')), false, 'no machine was started');
+  assert.match(stderr, new RegExp(`^the install lane needs ${floor} GB free where this host's Docker keeps its data \\(/var/lib/docker\\), which has 5 GB after it freed 2\\.0 GB of its own build cache and leftover images: free more, then run it again$`, 'm'));
+  cleanedUp(run.state);
+});
+
+// #3724, #3681: a sampled run measures the drop from its room reading; freeing once sampling has begun would raise the
+// free space under the sampler and spoil the floor it certifies. `room` runs here alone, on a samples file as the lane
+// leaves it: before sampling it frees and writes the room reading after the prune; once a reading is in, it frees nothing.
+test('a sampled run frees only before its first sample: once sampling has begun, it frees nothing', () => {
+  for (const begun of [false, true]) {
+    const { env, setup } = freeing(3, floor);
+    const state = mkdtempSync(join(root, 'state-'));
+    setup(state);
+    const samples = join(state, 'room.samples');
+    writeFileSync(samples, `1 run abc all\n${begun ? `2 free ${3 * 1024 * 1024}\n` : ''}`);
+    const { DOCKER_HOST, ...inherited } = process.env;
+    const result = spawnSync('bash', [resolve('scripts/install-lane-machine.sh'), 'room', ''], {
+      encoding: 'utf8', timeout: 30000, env: { ...inherited, ...env, FAKE_DOCKER_STATE: state, INSTALL_ROOM_SAMPLES: samples } });
+    const last = lines(samples).at(-1).split(' ').slice(1).join(' ');
+    if (begun) {
+      assert.equal(result.status, 1, result.stderr);
+      assert.equal(existsSync(join(state, 'prunes')), false, 'no prune once sampling has begun');
+      assert.equal(existsSync(join(state, 'removed-images')), false, 'no image removed once sampling has begun');
+      assert.match(result.stderr, new RegExp(`needs ${floor} GB free .* which has 3 GB after it freed 0\\.0 GB`));
+      assert.equal(last, `room ${3 * 1024 * 1024}`);
+    } else {
+      assert.equal(result.status, 0, result.stderr);
+      assert.deepEqual(lines(join(state, 'prunes')), ['builder prune -af']);
+      assert.equal(last, `room ${floor * 1024 * 1024}`, 'the room reading is the one after the prune');
+    }
   }
 });
 

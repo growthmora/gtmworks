@@ -6,6 +6,7 @@ promise; `npm run cloud:up`, `cloud:down` and `cloud:verify` name their scripts,
 promise; AGENTS.md's "Cloud sessions" tells a session to ask Hermes in a comment on its issue whose first words are `ASK-HERMES:`, with its default, where Hermes's answer arrives and that it can take an hour, and the rule near the top points a cloud session there (#1518).
 promise; the journey asks the routes a Conversation uses once before it walks, so no first compile keeps the reply to its first message off the page (#2738)
 promise; AGENTS.md's "Browser spec, run locally:" line runs one spec on its own lane with `npx playwright test <file>`, `docs/agents/cloud-verify.md` says the `cloud:up` app has no email, photos or maps, and a Playwright config of a session's own (`playwright.local.*`, `playwright.*.local.*`) is ignored while `playwright.config.ts` is kept (#2868)
+promise; `docs/agents/pull-requests.md` has "An acceptance line this session cannot prove": the line leaves the pull request at once on an `ASK-HERMES:` default of `Refs #<n>` instead of `Closes`, ending with its completion criterion, and AGENTS.md's "Read when" leads a pointer line with that trigger (#3725)
 runtime: 0.5 s
 also guarded by: `npm run cloud:up` and `npm run cloud:verify`
 also guarded by, run by hand in a cloud session

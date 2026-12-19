@@ -44,7 +44,7 @@ beforeEach(() => {
 afterEach(async () => { vi.unstubAllGlobals(); Object.assign(document.documentElement, { lang: 'en', dir: 'ltr' }); await page.viewport(1440, 900); });
 const frame = (body: React.ReactNode) => {
  return render(<><LooksProvider looks={{ agents: {}, removed: {} }}><Frame sidebar={null}>
-  <PageFrame title={i18n().t('marketingBoard')}><main className="content">{body}</main></PageFrame></Frame></LooksProvider></>);
+  <PageFrame title={i18n().t('marketingBoard')} actions={<div id="work-head-tools" className="work-head-tools"/>}><main className="content">{body}</main></PageFrame></Frame></LooksProvider></>);
 };
 const showBoard = (writer = true) => frame(<Board company={company} name="RS Learning" slug="rs-learning" writer={writer} manager me="p-1"/>);
 // As the app titles it (lib/navigation.ts sections), the board is "Marketing board".
@@ -67,7 +67,11 @@ const head = () => {
  expect(document.querySelector('.page-sub')).toBeNull();
  // No views switch: the board is the one view.
  expect(document.querySelector('.work-toolbar')).toBeNull();
- expect(document.querySelector('.board-tools')!.firstElementChild!.classList.contains('bt-desk')).toBe(true);
+ // The tools sit in the page's head (#3705), the board switcher and its docs first, beside the Work page's tabs.
+ const tools = document.querySelector('.board-tools')!;
+ expect(tools.closest('.frame-head')).not.toBeNull();
+ expect(tools.firstElementChild!.classList.contains('bt-lead')).toBe(true);
+ expect(tools.firstElementChild!.querySelector('.bsw__button')).not.toBeNull();
 };
 
 test(`at 390×844 the board names itself once, has one row of tools and its first Card starts within the top 200px`, async () => {

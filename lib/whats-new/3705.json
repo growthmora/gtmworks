@@ -1,0 +1,5 @@
+{
+ "issue": 3705,
+ "date": "2026-12-19",
+ "en": { "title": "Kanban in the new look, and an Agent's question reaches everyone who may answer it", "body": "Kanban's tools sit in the Work page's head, its columns and tiles take the new look, and a task opens as a side peek you can open full. An Agent's question sits right under the task's title in orange, its tile says \"Waiting on your answer\", and it is in the Inbox of every Member who may answer it. Each act in a task's window comes with Undo, and New task can have a Specifier write the task out first." }
+}

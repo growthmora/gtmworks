@@ -1,6 +1,7 @@
 'use client';
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
-import { useHydrated } from '@/lib/hydrated';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { noChange, useHydrated } from '@/lib/hydrated';
 import { useSearchParams } from 'next/navigation';
 import { counted } from '@/lib/i18n.mjs';
 import { useI18n } from '@/lib/i18n-client';
@@ -23,11 +24,12 @@ import { BulkBar, useBulk, useBulkText } from '@/app/board-bulk';
 import TaskMenu from '@/app/board-menu';
 import { useDelete, useDeleteText } from '@/app/board-delete';
 import { BoardFilterMenu, BoardFilters, everything, matchesSearch, shown, type BoardFilter } from '@/app/board-filters';
-import { AttentionStrip } from '@/app/board-attention';
+import { AttentionStrip, WaitsStrip } from '@/app/board-attention';
 import { lineChoices, lineSlugOfKey } from '@/lib/board-lines.mjs';
 import { moveCard } from '@/app/card-move';
 import { toast } from '@/app/toast';
 import '@/app/board.css';
+import '@/app/kanban-look.css';
 import type { MadeBoard } from './new-card';
 
 // New card (#836), loaded only when it is opened, so the board's first load stays small.
@@ -79,7 +81,6 @@ type Agent={id:string,name:string};
 
 export default function Board({company,name,slug,writer,manager=false,admin=false,me='',creating=false,plan=null}:{company:string,name:string,slug:string,writer:boolean,manager?:boolean,admin?:boolean,me?:string,creating?:boolean,plan?:string|null}) {
  const {t}=useI18n(); const b=useBulkText(); const dl=useDeleteText();
- const planAbout=t('boardAboutPlan','{0}').split('{0}');
  const read=useBoard(company); const board=useBoardChoice(company);
  // A link to a Card on another board names that board (#3338): the board page goes there before it draws, and the card
  // opens on it. The switcher's fallback from a board deleted elsewhere wins: the window follows the board the page read.
@@ -255,29 +256,35 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   {/* The board names itself once (#1780): the page's head does at every width (#3701), so this heading is not drawn
       (app/board.css). The board has one row of tools (design-reference-card: renderBoard). */}
   <h1 className="board-h1">{t('kanbanBoard')}</h1>
-  <p className="board-about" title={t('boardAbout')}>{t('boardAbout')}</p>
-  {/* Where a person's work goes (#2984, wish #3075): with the Plan board Add-on on, work for a Member is planned there. */}
-  {plan&&<p className="board-plan">{planAbout.flatMap((part,at)=>at?[<Link key={at} href={plan}>{t('planBoard')}</Link>,part]:[part])}</p>}
+  {/* The board's tools sit in the Work page's head, beside its tabs (#3705; design-reference-layout: Work › Kanban's
+      head): the board switcher and its docs after the tabs, then the filters, search, Show archived, Lanes by profile,
+      Refresh, Nudge dispatcher, the orchestration settings and New task at the end. On a phone the filters and toggles
+      are one menu (BoardFilterMenu). The head holds their place (app/c/[slug]/[[...section]]/page.tsx `#work-head-tools`);
+      the board draws them there once its script runs, as their buttons wait for it anyway. */}
+  <HeadTools>
   <div className="board-tools">
-   <span className="bt-desk">{!showArchived&&<BoardFilters cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter} onClear={clearAll} cleared={cleared}/>}
+   <span className="bt-lead">
+    <BoardSwitcher company={company} manage={manager} plan={plan} onChanged={()=>rereadBoard(company)}/>
+    <a className="ib board-docs" href={kanbanDocs} target="_blank" rel="noopener noreferrer" aria-label={t('boardDocs')} title={`${t('boardAbout')} · ${t('boardDocsHint')}`}><ShellIcon name="help"/></a>
+   </span>
+   {!writer&&<span className="board-tools__summary" role="note" title={t('boardReadOnly')}><BoardIcon name="eye"/><span className="bt-summary__t">{t('boardReadOnly')}</span></span>}
+   <span className="bt-desk bt-filters">{!showArchived&&<BoardFilters cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter} onClear={clearAll} cleared={cleared}/>}
     {showArchived&&!cleared&&<button type="button" className="ib" aria-label={t('boardClearFilters')} title={t('boardClearFilters')} onClick={clearAll}><ShellIcon name="x"/></button>}</span>
-   <BoardSwitcher company={company} manage={manager} onChanged={()=>rereadBoard(company)}/>
-   <a className="ib board-docs" href={kanbanDocs} target="_blank" rel="noopener noreferrer" aria-label={t('boardDocs')} title={t('boardDocsHint')}>?</a>
-   <BoardFilterMenu button={filterMenu} cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter} archived={{on:showArchived,count:archivedTotal,toggle:toggleArchived}} lanes={{on:lanes,toggle:()=>setLanes(!lanes)}}
-    refresh={refresh} nudge={writer?()=>void nudge():undefined} onClear={clearAll} cleared={cleared}/>
-   {!writer&&<span className="board-tools__summary" role="note"><BoardIcon name="eye"/>{t('boardReadOnly')}</span>}
    {searching||query?<div className="bt-search is-open"><ShellIcon name="search"/><label className="sr-only" htmlFor="bf-q">{t(showArchived?'boardSearchArchived':'boardSearch')}</label>
     <input ref={searchField} type="search" id="bf-q" autoComplete="off" dir="auto" placeholder={t(showArchived?'boardSearchArchived':'boardSearchHint')} value={query} maxLength={200} onChange={event=>setQuery(event.target.value)}
      onBlur={()=>{ if(!query) setSearching(false); }} onKeyDown={event=>{ if(event.key==='Escape'&&!query) { event.preventDefault(); setSearching(false); } }}/></div>
     :<button type="button" className="ib" aria-label={t(showArchived?'boardSearchArchived':'boardSearch')} title={t(showArchived?'boardSearchArchived':'boardSearchHint')} onClick={()=>setSearching(true)}><ShellIcon name="search"/></button>}
-   <label className="bt-check bt-desk" title={t('showArchived')}><input type="checkbox" checked={showArchived} onChange={toggleArchived}/><span>{t('showArchived')}</span>{showArchived&&archivedTotal!=null&&<span className="num">{archivedTotal}</span>}</label>
-   {!showArchived&&<label className="bt-check bt-desk" title={t('boardLanesHint')}><input type="checkbox" checked={lanes} onChange={()=>setLanes(!lanes)}/><span>{t('boardLanes')}</span></label>}
+   <span className="vsep bt-desk" aria-hidden="true"/>
+   <label className={`bt-check bt-desk${showArchived?' is-on':''}`} title={t('showArchived')}><input type="checkbox" checked={showArchived} onChange={toggleArchived}/><ShellIcon name="archive"/><span>{t('showArchived')}</span>{showArchived&&archivedTotal!=null&&<span className="num">{archivedTotal}</span>}</label>
+   {!showArchived&&<label className={`bt-check bt-desk${lanes?' is-on':''}`} title={t('boardLanesHint')}><input type="checkbox" checked={lanes} onChange={()=>setLanes(!lanes)}/><ShellIcon name="team"/><span>{t('boardLanes')}</span></label>}
    <button type="button" className="ib bt-desk" aria-label={t('boardRefresh')} title={t('boardRefreshHint')} onClick={refresh}><ShellIcon name="regen"/></button>
-   {writer&&<button type="button" className="btn btn--secondary btn--sm bt-nudge bt-desk" title={t('boardNudgeHint')} onClick={()=>void nudge()}><ShellIcon name="bolt"/><span>{t('boardNudge')}</span></button>}
-   {admin&&<button ref={orchOpener} type="button" className="ib" aria-label={t('orchestration')} title={t('orchestration')} aria-haspopup="dialog" onClick={()=>setOrchestrating(true)}><ShellIcon name="gear"/></button>}
-   <BoardPager/>
+   {writer&&<button type="button" className="ib bt-nudge bt-desk" title={t('boardNudgeHint')} onClick={()=>void nudge()}><ShellIcon name="bolt"/><span className="ib__l">{t('boardNudge')}</span></button>}
+   {admin&&<button ref={orchOpener} type="button" className="ib bt-desk" aria-label={t('orchestration')} title={t('orchestration')} aria-haspopup="dialog" onClick={()=>setOrchestrating(true)}><ShellIcon name="gear"/></button>}
+   <BoardFilterMenu button={filterMenu} cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter} archived={{on:showArchived,count:archivedTotal,toggle:toggleArchived}} lanes={{on:lanes,toggle:()=>setLanes(!lanes)}}
+    refresh={refresh} nudge={writer?()=>void nudge():undefined} orchestrate={admin?()=>setOrchestrating(true):undefined} onClear={clearAll} cleared={cleared}/>
    {writer&&<button ref={opener} type="button" className="btn btn--primary btn--sm bt-new" aria-haspopup="dialog" aria-label={t('newCard')} title={t('newCard')} disabled={!hydrated} onClick={event=>{ formFrom.current=event.currentTarget; setMaking({}); }}><ShellIcon name="plus"/><span className="bt-new__t">{t('newCard')}</span></button>}
   </div>
+  </HeadTools>
   {writer&&!showArchived&&selected.size>0&&<BulkBar company={company} count={selected.size} columnName={columnName} busy={bulk.busy}
    onMove={to=>void act(bulk.move([...selected],to))} onComplete={summary=>void act(bulk.move([...selected],'done',{summary}))}
    onArchive={()=>void archiving.archive([...selected],{done:()=>setSelected(new Set())})}
@@ -291,8 +298,10 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
   {!showArchived&&read.state==='failed'&&(cards?<p role="status" className="board-status">{t('boardRefreshFailed')}</p>:<p role="alert" className="work-error">{t('boardReadFailed')}</p>)}
   {showArchived&&<ArchivedList key={`${company}:${board}`} company={company} writer={writer} query={query} version={version} cardHref={cardHref} openCard={openCard} restore={ids=>void archiving.restore(ids)} total={setArchivedTotal}/>}
   {!showArchived&&cards&&!cards.length&&main&&<div className="board-bare" role="note"><span aria-hidden="true"><AgentFace agent={main.id} size={32}/></span><p>{t('boardEmpty',main.name)}</p>{writer&&<Link className="btn btn--secondary btn--sm" href={`/c/${slug}/chat`}><BoardIcon name="chat"/><span>{t('boardTalkTo',main.name)}</span></Link>}</div>}
+  {!showArchived&&cards&&<WaitsStrip cards={cards} onOpen={showCard}/>}
   {!showArchived&&cards&&<AttentionStrip cards={cards} onOpen={showCard} dismissed={attentionHidden} onDismiss={()=>setAttentionHidden(true)}/>}
   {!showArchived&&writer&&<p className="sr-only" id="board-drag-hint">{t('cardDragHint')}</p>}
+  {!showArchived&&<div className="board-pager"><BoardPager/></div>}
   {!showArchived&&<KanbanBoard label={t('workBoard')} busy={read.state==='reading'} cards={drawn.map(card=>({id:card.id,title:card.title,column:card.column}))} columnName={columnName}
    renderOverlay={id=>{ const card=drawn.find(found=>found.id===id); return card?cardView(card,true):null; }} onMove={(id,to)=>move(id,to)} onTrash={manager?trashed:undefined} trash={{label:dl('deleteTrash'),hint:dl('deleteTrashHint'),drop:dl('deleteDropHint')}}
    carried={id=>selected.size>1&&selected.has(id)?selected:null}>
@@ -322,4 +331,12 @@ export default function Board({company,name,slug,writer,manager=false,admin=fals
  {orchestrating&&<Suspense fallback={null}><BoardOrchestration company={company} onClose={()=>{ setOrchestrating(false); requestAnimationFrame(()=>orchOpener.current?.focus()); }}/></Suspense>}
  {newTask}
  </div></div>;
+}
+
+// The Work page's head holds the board's tools (#3705): the board draws them into its place there, found once the page is
+// in the browser; a head with no place (a page drawn without it) keeps them above the columns.
+function HeadTools({children}:{children:ReactNode}) {
+ const slot=useSyncExternalStore(noChange,()=>document.getElementById('work-head-tools'),()=>undefined);
+ if(slot===undefined) return null;
+ return slot?createPortal(<div className="board-view board-view--page board-view--head">{children}</div>,slot):<>{children}</>;
 }

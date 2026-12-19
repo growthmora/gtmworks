@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -10,7 +9,7 @@ import { signIn } from './sign-in';
 // and symbol, what it waits for, its summary when done, and the Comments, Activity and Runs tabs. Its address opens it
 // on load, through sign-in; a Viewer reads it and is offered nothing that writes; a tab the Engine stops answering for
 // keeps what it last read while the rest of the window still draws.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=laneRunAsync;
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
@@ -25,7 +24,7 @@ test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- query(`do $$ begin
+ await query(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${ads}','${rs}'),('${seo}','${rs}');
    insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${ads}','${rs}','Ads',false,'${adsProfile}'),
     ('${seo}','${rs}','Seo',false,'${seoProfile}');
@@ -87,17 +86,25 @@ test('a click or Enter opens a Card over the board at an address that reloads; E
  await expect(cardLink(page,cards.ads)).toBeFocused();
 });
 
-test('the window opens over the board in two columns, and full screen in one column on a phone',async({page})=>{
+test('the window opens as a side peek at the board\'s end, opens full with the details beside, and full screen in one column on a phone',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await signIn(page,'omar@example.com',`${board}?card=${cards.ads}`);
  const sheet=windowOf(page);
  const details=sheet.getByRole('complementary',{name:'Task details'});
  await expect(details).toBeVisible();
- const [wide,top,side]=await Promise.all([sheet.boundingBox(),sheet.locator('.cw-top').boundingBox(),details.boundingBox()]);
- expect(wide!.width).toBeLessThan(1440);
- // The details sit beside the description, at the reading direction's end.
- expect(side!.x).toBeGreaterThanOrEqual(top!.x+top!.width-1);
- expect(Math.abs(side!.y-top!.y)).toBeLessThan(40);
+ await sheet.evaluate(element=>Promise.all(element.getAnimations().map(animation=>animation.finished)));
+ // The new layout's side peek (#3705): 600px at the page's end edge, the board beside it, one column (the details under the title).
+ const [peek,top,side]=await Promise.all([sheet.boundingBox(),sheet.locator('.cw-top').boundingBox(),details.boundingBox()]);
+ expect(Math.round(peek!.width)).toBe(600);
+ expect(Math.round(peek!.x+peek!.width)).toBe(1440);
+ expect(side!.y).toBeGreaterThan(top!.y+top!.height-1);
+ // Open full: the details sit beside the rest, at the reading direction's end.
+ await sheet.getByRole('button',{name:'Open full'}).click();
+ const [wide,fullTop,fullSide]=await Promise.all([sheet.boundingBox(),sheet.locator('.cw-top').boundingBox(),details.boundingBox()]);
+ expect(wide!.width).toBeGreaterThan(1000);
+ expect(fullSide!.x).toBeGreaterThanOrEqual(fullTop!.x+fullTop!.width-1);
+ expect(Math.abs(fullSide!.y-fullTop!.y)).toBeLessThan(40);
+ await sheet.getByRole('button',{name:'Side peek'}).click();
  await page.setViewportSize({width:390,height:844});
  await expect.poll(async()=>(await sheet.boundingBox())!.width).toBe(390);
  await sheet.evaluate(element=>Promise.all(element.getAnimations().map(animation=>animation.finished)));
@@ -198,10 +205,10 @@ test('a Viewer opens the window and is offered nothing that writes; a Card of an
  await expect(sheet.getByRole('img',{name:'Read only'})).toBeVisible();
  await expect(sheet.locator('.ro-line')).toHaveText('Read only');
  await expect(sheet.getByRole('textbox')).toHaveCount(0);
- // Its only buttons close the window and pick a tab; nothing else is a control.
- const names=await sheet.getByRole('button').evaluateAll(buttons=>buttons.map(button=>button.getAttribute('aria-label')));
- expect(names[0]).toBe('Close the task');
- expect(names.slice(1).every(name=>/^(Comments|Activity|Runs) \d+$/.test(name??''))).toBe(true);
+ // Its only buttons widen the side peek (#3705), close the window and pick a tab; nothing else is a control.
+ const names=await sheet.getByRole('button').evaluateAll(buttons=>buttons.map(button=>button.getAttribute('aria-label')??button.textContent?.trim()));
+ expect(names.slice(0,2)).toEqual(['Open full','Close the task']);
+ expect(names.slice(2).every(name=>/^(Comments|Activity|Runs) \d+$/.test(name??''))).toBe(true);
  await expect(sheet.locator('input, textarea, select, [contenteditable="true"], form')).toHaveCount(0);
  await expect(sheet.getByRole('checkbox')).toHaveCount(0);
  // A Card given to an Agent hidden from the Viewer is not on their board, on the page or on the route.

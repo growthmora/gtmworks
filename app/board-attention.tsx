@@ -46,3 +46,27 @@ export function AttentionStrip({cards,onOpen,dismissed,onDismiss}:{cards:BoardCa
   </ul>}
  </div>;
 }
+
+/**
+ * The strip of what waits on the reader (#3705; design-reference-layout: Work › Kanban's `.attn`): how many Tasks wait on
+ * their answer or decision and the first one's title, in the waiting colour, with Open, which opens that Task's window,
+ * and Hide, which folds the strip to one quiet line with Show until the page is loaded again. Nothing when none waits.
+ * The Tasks are the board's own read, with no filter of the board's applied.
+ */
+export function WaitsStrip({cards,onOpen}:{cards:BoardCard[],onOpen:(id:string)=>void}) {
+ const {t}=useI18n();
+ const [hidden,setHidden]=useState(false);
+ const mine=cards.filter(card=>card.waits?.mine);
+ if(!mine.length) return null;
+ if(hidden) return <div className="waits-strip is-quiet" role="region" aria-label={t(...counted('boardWaitsQuiet',mine.length))}>
+  <span className="waits-strip__t">{t(...counted('boardWaitsQuiet',mine.length))}</span>
+  <button type="button" className="btn btn--secondary btn--sm" aria-expanded={false} onClick={()=>setHidden(false)}>{t('boardWaitsShow')}</button>
+ </div>;
+ const first=mine[0];
+ return <div className="waits-strip" role="region" aria-label={t(...counted('boardWaitsQuiet',mine.length))}>
+  <span className="waits-strip__dot" aria-hidden="true"/>
+  <span className="waits-strip__t"><b>{t(...counted('boardWaitsStrip',mine.length))}</b> <bdi dir="auto">“{first.title}”</bdi></span>
+  <button type="button" className="btn btn--secondary btn--sm" aria-label={t('boardAttentionOpenTask',first.title)} onClick={()=>onOpen(first.id)}>{t('boardWaitsOpen')}</button>
+  <button type="button" className="btn btn--sm waits-strip__hide" aria-expanded={true} onClick={()=>setHidden(true)}>{t('boardWaitsHide')}</button>
+ </div>;
+}

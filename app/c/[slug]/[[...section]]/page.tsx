@@ -10,7 +10,6 @@ import { approvalQueue } from '@/lib/approval-queue';
 import { canCreateCard } from '@/lib/card-permissions.mjs';
 import { pageAlert } from '@/lib/page-alert.mjs';
 import Home from './home';
-import CompanyHermesAgents from './company-hermes-agents';
 import Skills, { mayAddSkill, skillsHead } from './skills';
 import Library from './library';
 import { companySkillsPage, companySkillWriters } from '@/lib/company-skill-items';
@@ -65,9 +64,8 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  // for a Member goes there, with a link (#2984).
  if(section==='work/new'||section==='work/kanban') {
   const plan=await db.rpc('addons_on',{c:company.id}).then(({data})=>Array.isArray(data)&&data.includes('plan-board')?`/c/${slug}/${catalogueAddon('plan-board')?.path??'plan'}`:null,()=>null);
-  return <Page title={title} tabs={<WorkTabs slug={slug} plan={!!plan}/>}><main className="content"><Board key={company.id} company={company.id} name={company.name} slug={slug} writer={canCreate} manager={manage} admin={canOwner} me={user.id} creating={section==='work/new'} plan={plan}/></main></Page>;
+  return <Page title={title} tabs={<WorkTabs slug={slug} plan={!!plan}/>} actions={<div id="work-head-tools" className="work-head-tools"/>}><main className="content"><Board key={company.id} company={company.id} name={company.name} slug={slug} writer={canCreate} manager={manage} admin={canOwner} me={user.id} creating={section==='work/new'} plan={plan}/></main></Page>;
  }
- const {data:companyHermesAgents}=section==='agents'?await db.from('hermes_agents').select('id,connection_id,name,is_default').eq('company_id',company.id).order('name'):{data:[]};
  // The Skills page (#2039): its list, or Add a skill (`?add`) for a person who may add one, which reads no Agent's Skills.
  if(section==='skills') {
   const writers=manage?await companySkillWriters(company.id):[];
@@ -91,5 +89,5 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  const waitingRows=section==='home'?await approvalQueue(db,company.id,user.id,role).then(({waiting,available})=>available?waiting:null):null;
  // Under Settings reached at their own address this page is the Company's frame, which `data-settings-frame` names for the
  // parts in Settings: over it they draw again by app/settings-redraw.ts's one-off address, never a refresh (#3035).
- return <Page title={title}><main className="content" data-settings-frame={section==='settings'?'':undefined}>{section==='library'?<Library key={company.id} slug={slug} company={company.id}/>:section==='agents'?<div className="stack"><CompanyHermesAgents key={company.id} company={company.id} slug={slug} owner={canOwner} initial={companyHermesAgents || []}/></div>:section==='home'?<Home slug={slug} companyId={company.id} companyName={company.name} waitingRows={waitingRows}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={t('noDataToDisplayYet')}/></section>}</main></Page>;
+ return <Page title={title}><main className="content" data-settings-frame={section==='settings'?'':undefined}>{section==='library'?<Library key={company.id} slug={slug} company={company.id}/>:section==='home'?<Home slug={slug} companyId={company.id} companyName={company.name} waitingRows={waitingRows}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={t('noDataToDisplayYet')}/></section>}</main></Page>;
 }

@@ -5,9 +5,11 @@
 #   reclaim WORK          removes what an earlier run left behind: its machine, and every other work folder with its
 #                         checkout and labelled machine; it runs before room, so a leftover that fills the disk is not
 #                         what stops the run (#3636)
-#   room [AREA]           stops (exit 1) when the host's Docker has less free space than the floor, before a machine
-#                         starts: whole_floor_gb for a whole run, floor_gb for one AREA; with INSTALL_ROOM_SAMPLES it
-#                         writes its reading there first
+#   room [AREA [IMAGES...]]
+#                         stops (exit 1) when the host's Docker has less free space than the floor, before a machine
+#                         starts: whole_floor_gb for a whole run, floor_gb for one AREA; under the floor it first prunes
+#                         the build cache and the lane's leftover images, all but this run's IMAGES, and reads again
+#                         (#3724); with INSTALL_ROOM_SAMPLES it writes its final reading there first
 #   sample FILE [once]    appends the free space where the host's Docker keeps its data to FILE every 5 s, until stopped;
 #                         with once, one reading
 #   note FILE WORDS...    appends one marked line to FILE: what the run is, a release it built, the machine's store, its end
@@ -114,16 +116,35 @@ case "${1:-}" in
   # Read where the host's Docker keeps its data; a Docker whose data this machine cannot read (in a VM of its own, as
   # Docker Desktop's is) gets a note, not a stop, since its room is not known here.
   root=$(docker info --format '{{.DockerRootDir}}' 2> /dev/null) || root=
-  free_kb=
-  [[ -z $root ]] || free_kb=$(df -Pk "$root" 2> /dev/null | awk 'NR == 2 {print $4}')
+  read_free() { free_kb=; [[ -z $root ]] || free_kb=$(df -Pk "$root" 2> /dev/null | awk 'NR == 2 {print $4}'); }
+  read_free
   if [[ ! $free_kb =~ ^[0-9]+$ ]]; then
     echo "the install lane cannot read the free space where this host's Docker keeps its data (${root:-unknown}): it needs ${floor} GB there" >&2
     exit 0
   fi
+  # Under the floor, the lane first frees what is its own to free (#3724): the BuildKit cache its builds filled, and the
+  # images an earlier run built and left, its fixed releases and pair candidates, never one this run loads (IMAGES).
+  # Then it reads the free space again. A sampled run frees nothing once its sampling has begun (#3681): room it gave
+  # back under the sampler would hide the drop the floor is measured from.
+  freed_kb=0
+  if (( free_kb < floor * 1024 * 1024 )) && ! { [[ -n ${INSTALL_ROOM_SAMPLES:-} ]] && grep -qs '^[0-9]* free ' "$INSTALL_ROOM_SAMPLES"; }; then
+    before=$free_kb keep=" ${*:3} " leftovers=()
+    docker builder prune -af > /dev/null 2>&1 || true
+    for repo in gtmworks-release gtmworks-pair-candidate; do
+      for ref in $(docker image ls --format '{{.Repository}}:{{.Tag}}' "$repo" 2> /dev/null); do
+        [[ $ref == *:\<none\> || $keep == *" $ref "* ]] || leftovers+=("$ref")
+      done
+    done
+    (( ${#leftovers[@]} == 0 )) || docker rmi "${leftovers[@]}" > /dev/null 2>&1 || true
+    read_free
+    [[ $free_kb =~ ^[0-9]+$ ]] || free_kb=$before
+    (( free_kb <= before )) || freed_kb=$((free_kb - before))
+  fi
   [[ -z ${INSTALL_ROOM_SAMPLES:-} ]] || printf '%s room %s\n' "$(date +%s)" "$free_kb" >> "$INSTALL_ROOM_SAMPLES"
   free_gb=$((free_kb / 1024 / 1024))
   if (( free_kb < floor * 1024 * 1024 )); then
-    echo "the install lane needs ${floor} GB free where this host's Docker keeps its data ($root), which has ${free_gb} GB: free some with \`docker builder prune -af\`, then run it again" >&2
+    freed=$(awk -v kb="$freed_kb" 'BEGIN { printf "%.1f", kb / 1024 / 1024 }')
+    echo "the install lane needs ${floor} GB free where this host's Docker keeps its data ($root), which has ${free_gb} GB after it freed ${freed} GB of its own build cache and leftover images: free more, then run it again" >&2
     exit 1
   fi
   ;;
@@ -197,5 +218,5 @@ case "${1:-}" in
   else perl -MPOSIX -e 'fork and exit; POSIX::setsid() or die "setsid: $!"; exec @ARGV' bash -c "$watch" < /dev/null > /dev/null 2>&1
   fi
   ;;
- *) echo 'usage: scripts/install-lane-machine.sh reclaim WORK | room [AREA] | sample FILE [once] | note FILE WORDS... | start WORK PORT | remove WORK LANE_PID | sweep WORK [LANE_GROUP] | guard LANE_PID WORK' >&2; exit 2;;
+ *) echo 'usage: scripts/install-lane-machine.sh reclaim WORK | room [AREA [IMAGES...]] | sample FILE [once] | note FILE WORDS... | start WORK PORT | remove WORK LANE_PID | sweep WORK [LANE_GROUP] | guard LANE_PID WORK' >&2; exit 2;;
 esac

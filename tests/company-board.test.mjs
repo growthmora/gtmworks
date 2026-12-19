@@ -161,19 +161,21 @@ test('each Task says whom it waits on and whether that is the reader', async () 
  const fake=await engineServing(company);
  try {
   const card=fields=>fake.settings.kanban.task(fields).id;
-  const asked=card({title:'Asks its maker',status:'blocked',assignee:profileOf(ads)});
-  const open=card({title:'Asks the leads',status:'blocked'});
+  const asked=card({title:'Asks a question',status:'blocked',assignee:profileOf(ads)});
+  const failed=card({title:'Failed twice, made by Mona',status:'blocked',assignee:profileOf(ads),consecutive_failures:2});
+  const open=card({title:'Failed twice, made by nobody',status:'blocked',consecutive_failures:2});
   const review=card({title:'Needs a decision',status:'review',assignee:profileOf(ads)});
   const idle=card({title:'Nobody on it',status:'ready'});
   const later=card({title:'Made by Mona, worked by nobody',status:'todo'});
-  const rows=[{task_id:asked,made_by:mona},{task_id:review,made_by:mona},{task_id:idle,made_by:omar},{task_id:later,made_by:mona}];
+  const rows=[{task_id:asked,made_by:mona},{task_id:failed,made_by:mona},{task_id:review,made_by:mona},{task_id:idle,made_by:omar},{task_id:later,made_by:mona}];
   const as=async me=>Object.fromEntries((await readCompanyBoard(reader(agents,rows),{company,me})).cards.map(found=>[found.id,found.waits]));
   const byMona={mine:false,person:{id:mona,name:'Mona'}}, leads={mine:false,person:null}, writers={...leads,writers:true};
-  assert.deepEqual(await as(omar),{[asked]:byMona,[open]:{...leads,mine:true},[review]:{...writers,mine:true},[idle]:null,[later]:null});
+  // An Agent's question waits on everyone who may answer it (#3705): it is in the Inbox of every Member who may write.
+  assert.deepEqual(await as(omar),{[asked]:{...writers,mine:true},[failed]:byMona,[open]:{...leads,mine:true},[review]:{...writers,mine:true},[idle]:null,[later]:null});
   // A Task with no Agent and no row is the Administrator's alone to see (#842): a Manager and below do not read it.
-  assert.deepEqual(await as(sara),{[asked]:byMona,[review]:{...writers,mine:true},[idle]:null,[later]:null});
-  assert.deepEqual(await as(mona),{[asked]:{...byMona,mine:true},[review]:{...writers,mine:true},[idle]:null,[later]:null});
-  assert.deepEqual(await as(vic),{[asked]:byMona,[review]:writers,[idle]:null,[later]:null});
+  assert.deepEqual(await as(sara),{[asked]:{...writers,mine:true},[failed]:byMona,[review]:{...writers,mine:true},[idle]:null,[later]:null});
+  assert.deepEqual(await as(mona),{[asked]:{...writers,mine:true},[failed]:{...byMona,mine:true},[review]:{...writers,mine:true},[idle]:null,[later]:null});
+  assert.deepEqual(await as(vic),{[asked]:writers,[failed]:byMona,[review]:writers,[idle]:null,[later]:null});
   // A reader the board does not know is waited on by nothing; a Members read that fails gives no board.
   assert.deepEqual(Object.values(await as(undefined)).filter(waits=>waits?.mine),[]);
   assert.deepEqual(await readCompanyBoard(reader(agents,rows,null),{company,me:omar}),{state:'failed'});

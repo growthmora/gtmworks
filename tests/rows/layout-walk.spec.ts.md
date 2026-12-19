@@ -3,6 +3,7 @@ promise: The layout walk (#3701, NOTES.md Round 10 §E): each count is shown fai
 runtime: 6 min
 also guarded by: components/motion.test.tsx (the shell's moving parts)
 decision: new (#3701)
+decision, extended (#3707): each walk also walks the main Agent's nine tabs and Settings › Everything the Engine can do
 
 ## Cases
 

@@ -109,9 +109,14 @@ test('a Task that sat too long gets the Engine\'s amber or red border, by its st
  for(const name of ['seoRun','stuck','child','waiting']) await expect(cardOn(page,cards[name]),name).not.toHaveAttribute('data-stale',/.+/);
  await expect(cardOn(page,cards.loose)).toHaveAccessibleName(/Has been stuck here for a long time/);
  await expect(cardOn(page,cards.parent)).toHaveAccessibleName(/Has waited here longer than usual/);
- const border=(name:string)=>cardOn(page,cards[name]).evaluate(element=>getComputedStyle(element).outlineColor+getComputedStyle(element).outlineStyle);
- expect(await border('loose')).not.toBe(await border('fresh'));
- expect(await border('parent')).not.toBe(await border('loose'));
+ // In the new layout (#3705) the mark is the tile's "Stale" tag (design-reference-layout's task tile), red when it is
+ // stuck, quiet when it waited longer than usual, never orange, which means "waiting on you" alone.
+ const stale=(name:string)=>cardOn(page,cards[name]).getByText('Stale',{exact:true});
+ await expect(stale('fresh')).toHaveCount(0);
+ await expect(stale('loose')).toHaveCSS('color','rgb(255, 100, 99)');
+ await expect(stale('loose')).toHaveAttribute('title','Has been stuck here for a long time');
+ await expect(stale('parent')).toHaveAttribute('title','Has waited here longer than usual');
+ expect(await stale('parent').evaluate(element=>getComputedStyle(element).color)).not.toBe(await stale('loose').evaluate(element=>getComputedStyle(element).color));
 });
 
 test('the attention strip lists the Tasks the Engine flags, and Open opens the Task\'s window',async({page})=>{
@@ -217,10 +222,11 @@ test('search reads a Task\'s result, its latest summary, its Agent and its Busin
 test('the header says what the board is for and links to the Engine\'s Kanban docs',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await open(page);
- await expect(page.locator('.board-about')).toHaveText('Multi-Agent collaboration board: drag tasks across columns, read their comment threads, see which Agent is running what');
+ // In the new layout (#3705) the board's one line is the `?`'s tooltip, beside the board switcher in the Work page's head.
  const docs=page.getByRole('link',{name:'Kanban board documentation'});
  await expect(docs).toBeVisible();
- await expect(docs).toHaveText('?');
+ await expect(docs).toHaveAttribute('title',/^Multi-Agent collaboration board: drag tasks across columns, read their comment threads, see which Agent is running what/);
+ await expect(page.locator('.frame-head').getByRole('link',{name:'Kanban board documentation'})).toBeVisible();
  await expect(docs).toHaveAttribute('href',kanbanDocs);
  await expect(docs).toHaveAttribute('target','_blank');
  await expect(docs).toHaveAttribute('rel','noopener noreferrer');
@@ -237,17 +243,20 @@ test('with the Plan board on, the header says work for a Member goes there and l
  // The seed has the Add-on on for the Company (its company_addons row on an install that has it); off, the line goes.
  const turned=(on:boolean)=>query(`update public.company_addons set turned_on=${on} where company_id='${rs}' and addon='plan-board'`);
  try {
+  // In the new layout (#3705) the line is the board switcher's last, as design-reference-layout's board menu has it.
+  const switcher=async()=>{ await page.locator('.bsw__button').click(); await expect(page.locator('.bsw__list')).toBeVisible(); };
   await turned(false);
   await open(page);
-  await expect(page.locator('.board-about')).toBeVisible();
+  await switcher();
   await expect(planAbout).toHaveCount(0);
   await turned(true);
   await page.reload();
+  await switcher();
   await expect(planAbout).toHaveText('Work for a Member goes on the Plan board.');
   await expect(planAbout.getByRole('link',{name:'Plan board'})).toHaveAttribute('href','/c/rs-learning/plan');
   await turned(false);
   await page.reload();
-  await expect(page.locator('.board-about')).toBeVisible();
+  await switcher();
   await expect(planAbout).toHaveCount(0);
  } finally {
   await query(`update public.people set language='en' where id=${omar}`);

@@ -1,0 +1,5 @@
+{
+  "settingsCapabilities": "Everything the Engine can do",
+  "settingsCapabilitiesSub": "Every capability of the agent engine, and where each one lives in gtmworks. A few are held off on purpose; each says why.",
+  "settingsFind.capabilities": "engine, capability, capabilities, everything, held, adr, where is"
+}

@@ -92,7 +92,7 @@ const screens: Screen[] = [
   { name: 'home', path: '/c/rs-learning/home', ready: '.home-dashboard', state: 'agent-details', quiet: [['sidebar heading', '.sidebar .sb-label']], phoneQuiet: [['account role', '.sidebar .me__role']] },
   { name: 'board', path: '/c/rs-learning/work/kanban', ready: '.board' },
   { name: 'chat', path: '/c/rs-learning/chat', ready: '.chat' },
-  { name: 'agents', path: '/c/rs-learning/agents', ready: '.company-hermes-agents' },
+  { name: 'agents', path: '/c/rs-learning/agents', ready: '.ag-tile', state: 'routines' },
   { name: 'agent-details', path: `/c/rs-learning/chat/${busy(5)}`, ready: '.chat', state: 'agent-details' },
   { name: 'members', path: '/c/rs-learning/settings?section=members', ready: '.ta-change' },
   { name: 'numbers', path: '/c/rs-learning/numbers', ready: '.numbers-page' },

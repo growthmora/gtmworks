@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { test, expect, freshSeed, laneRunAsync as query, type Page } from './fresh-seed';
+import { test, expect, freshSeed, laneRunAsync as query, laneRowsAsync, type Page } from './fresh-seed';
 import type { Browser } from '@playwright/test';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -14,9 +14,12 @@ import { leaks, snapshot } from './role-check';
 // no box there), and a Viewer asks the Team chat's address directly
 // to send. The bell and Inbox (#3706) are pressed through, and another person's notification asked for directly; no
 // notification of another person's changes. The whole public schema is read before and after (tests/role-check.ts): a Viewer changes no shared row, and
-// nobody changes another person's row. The first test plants both kinds of leak and proves the oracle names each.
+// nobody changes another person's row. A Contributor and a Viewer also press every control of each of the main Agent's
+// nine tabs (#3707) and ask to rename it directly, which is refused. The first test plants both kinds of leak and proves
+// the oracle names each.
 const company='10000000-0000-0000-0000-000000000001', slug='rs-learning', profile=`co-${company.replaceAll('-','')}`;
-const lead='a3701000-0000-4000-8000-000000000002';
+// The main Agent: this spec's own, unless the lane already has one (the layout walk's).
+let lead='a3701000-0000-4000-8000-000000000002';
 const board='b3706000-0000-4000-8000-000000000001', list='b3706000-0000-4000-8000-000000000002', card='b3706000-0000-4000-8000-000000000003';
 const people={omar:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000-0000-0000-000000000002',
  reviewer:'20000000-0000-0000-0000-000000000003',viewer:'20000000-0000-0000-0000-000000000004'};
@@ -34,6 +37,7 @@ test.beforeAll(async({},testInfo)=>{
   where not exists(select 1 from public.hermes_agents where company_id='${company}' and is_default);
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${profile}',true)
   on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false`);
+ lead=(await laneRowsAsync<{id:string}>(`select id from public.hermes_agents where company_id='${company}' and is_default`))[0].id;
  // #3706: a Plan board card with one unread notification for each of the four people, which the top bar's bell and
  // Inbox show and clear; each role may clear only its own.
  await query(`insert into plan_board.boards(id,company_id,name,made_by) values ('${board}','${company}','Role check board','${people.omar}') on conflict do nothing;
@@ -141,6 +145,28 @@ async function clearNotes(page:Page,narrow:boolean,person:string) {
  const others=(await query(`select id from plan_board.notifications where card_id='${card}' and person_id<>'${person}' order by id limit 1`)).trim();
  if(others){ const answer=await page.request.put(`${api}/notifications/${others}`,{headers:{origin},data:{read:true}}); expect(answer.ok(),'another person\'s notification is refused').toBe(false); pressed++; }
  return pressed;
+}
+
+// The main Agent's page (#3707), each of its nine tabs: every visible control on it pressed, from the tab's own address
+// each time, by a role that may not change the Agent (a Contributor or a Viewer), and the same change asked for directly.
+const agentTabs=['','/tasks','/files','/memory','/routines','/tools','/learning','/log','/settings'];
+async function agentPage(page:Page,narrow:boolean) {
+ let pressed=0;
+ for(const tab of agentTabs){
+  const address=`/c/${slug}/agents/${lead}${tab}`;
+  const ready=async()=>{
+   if(new URL(page.url()).pathname!==address||await page.locator('dialog[open], [role="dialog"]').count()) { await page.goto(address); await expect(page.locator('#agp')).toBeVisible(); }
+   await page.keyboard.press('Escape');
+  };
+  await ready();
+  for(const control of await controlsIn(page,'.ag-page')){
+   await ready();
+   if(await press(page,control,narrow?'tap':'click')) pressed++;
+  }
+ }
+ const asked=await page.request.post('/api/agent-page',{headers:{origin:new URL(page.url()).origin},data:{company,agent:lead,changes:{name:'Role check renamed'}}});
+ expect(asked.ok(),'the Agent\'s name is refused to a role that may not change it').toBe(false);
+ return pressed+1;
 }
 
 // Everything a person does to the shell, as one role at one size; the number of presses made.
@@ -252,7 +278,7 @@ for(const [role,who] of roles) for(const size of sizes){
   test.setTimeout(600000);
   const {page,close}=await opened(browser,who,size);
   const before=await snapshot(), notesBefore=await notes();
-  const pressed=await work(page,size.width<768,who==='viewer')+await clearNotes(page,size.width<768,people[who]);
+  const pressed=await work(page,size.width<768,who==='viewer')+await clearNotes(page,size.width<768,people[who])+(who==='viewer'||who==='reviewer'?await agentPage(page,size.width<768):0);
   const after=await snapshot();
   expect(pressed,'the presses made').toBeGreaterThan(20);
   expect(leaks(before,after,{person:people[who],viewer:who==='viewer'}),`${role} at ${size.width}, ${pressed} presses`).toEqual([]);

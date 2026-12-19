@@ -36,8 +36,10 @@ export default function NewCard({company,column='',columnName='',line:filteredBy
  const {t}=useI18n();
  const box=useRef<HTMLDialogElement>(null); const titleField=useRef<HTMLInputElement>(null); const pick=useRef<HTMLButtonElement>(null); const linePick=useRef<HTMLButtonElement>(null); const menu=useRef<HTMLDivElement>(null);
  const menuId=useId(); const lineMenuId=useId();
- // Triage's Agent is the specifier, as Hermes's form labels it.
- const triage=column==='triage';
+ // Triage's Agent is the specifier, as Hermes's form labels it. "A Specifier writes it out first" (#3705; the Engine's own
+ // form: its Triage switch) makes the Task in Triage from any column, its Agent the Specifier; it starts on for Triage's "+".
+ const [specifies,setSpecifies]=useState(column==='triage');
+ const triage=specifies;
  const [key]=useState(()=>crypto.randomUUID());
  const [read,setChoices]=useState<Choices|null>(null); const removed=removedFrom!==undefined; const choices=removed?null:read;
  const [title,setTitle]=useState(''); const [assignee,setAssignee]=useState(''); const [priority,setPriority]=useState('0'); const [skills,setSkills]=useState('');
@@ -177,6 +179,8 @@ export default function NewCard({company,column='',columnName='',line:filteredBy
      <div className="nc-field nc-priority"><label className="nc-label" htmlFor="nc-pri">{t('ncPriority')}</label>
       <input type="number" className="set-input" id="nc-pri" min={0} step={1} inputMode="numeric" title={t('ncPriorityHint')} value={priority} onChange={event=>setPriority(event.target.value)}/></div>
     </div>
+    <div className="nc-field"><label className="nc-check nc-specify"><input type="checkbox" checked={specifies} aria-describedby="nc-specify-hint" onChange={event=>{ setSpecifies(event.target.checked); setFailed(''); }}/><span>{t('ncSpecify')}</span></label>
+     <span className="nc-hint" id="nc-specify-hint">{t('ncSpecifyHint')}</span></div>
     <div className="nc-field"><label className="nc-label" htmlFor="nc-skills">{t('skills')} <span className="nc-hint">{t('ncSkillsHint')}</span></label>
      <input type="text" className="set-input" id="nc-skills" dir="auto" autoComplete="off" placeholder={t('ncSkillsPlaceholder')} value={skills} maxLength={200} onChange={event=>setSkills(event.target.value)}/></div>
     <div className="nc-field"><label className="nc-label" htmlFor="nc-ws">{t('ncWorkspace')}</label>

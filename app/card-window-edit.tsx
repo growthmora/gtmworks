@@ -235,11 +235,11 @@ export function WaitsFor({company,board=boardChoice(company),card,chips,choices,
   </div>}
  </span>;
  return <>
-  {chips.length?<div className="cwp cwp--chips"><span className="cwp__ic" title={word} aria-hidden="true"><ShellIcon name="hourglass"/></span><span className="sr-only">{word}:</span>
+  {chips.length?<div className="cwp cwp--chips" data-label={word}><span className="cwp__ic" title={word} aria-hidden="true"><ShellIcon name="hourglass"/></span><span className="sr-only">{word}:</span>
    <ul className="cw-chips">{chips.map((chip,index)=><li key={chip.id??`hidden-${index}`} className="cw-chip">{chip.node}
     {chip.id&&<button type="button" className="cw-chip__x" aria-label={c(kind==='parent'?'cwStopWaiting':'cwRemoveChild',chip.title??'')} title={c('cwRemove')}
      onClick={()=>void send(kind==='parent'?{stopWaitingFor:chip.id!}:{stopChild:chip.id!})}><ShellIcon name="x"/></button>}</li>)}</ul>{add}</div>
-   :<div className="cwp">{add}</div>}
+   :<div className="cwp" data-label={word}>{add}</div>}
   {said&&<p className="cw-said is-bad" role="alert">{said}</p>}
  </>;
 }
@@ -265,7 +265,7 @@ export function PriorityEdit({company,board=boardChoice(company),card,priority,e
   setSaid(c('cwPriorityFailed')); onSaved({});
  }
  return <>
-  <div className="cwp">
+  <div className="cwp" data-label={c('cwPriority')}>
    <span className="cwp__ic" title={c('cwPriority')} aria-hidden="true"><ShellIcon name="chart"/></span>
    <span className="sr-only">{c('cwPriority')}:</span>
    {editable&&editing!==null?<>
@@ -308,8 +308,8 @@ export function ModelEdit({company,board=boardChoice(company),card,model,provide
   if(answer.ok) { onSaved(answer); close(); return; }
   setSaid(c('cwModelFailed')); onSaved({});
  }
- if(!editable) return <div className="cwp"><span className="cwp__ic" title={c('cwModel')} aria-hidden="true"><ShellIcon name="cpu"/></span><span className="sr-only">{c('cwModel')}:</span><span className="cwp__s"><bdi dir="auto">{words}</bdi></span></div>;
- return <div className="cwp cw-menu">
+ if(!editable) return <div className="cwp" data-label={c('cwModel')}><span className="cwp__ic" title={c('cwModel')} aria-hidden="true"><ShellIcon name="cpu"/></span><span className="sr-only">{c('cwModel')}:</span><span className="cwp__s"><bdi dir="auto">{words}</bdi></span></div>;
+ return <div className="cwp cw-menu" data-label={c('cwModel')}>
   <span className="cwp__ic" title={c('cwModel')} aria-hidden="true"><ShellIcon name="cpu"/></span>
   <span className="sr-only">{c('cwModel')}:</span>
   <button ref={button} type="button" className="cwp__b" aria-haspopup="dialog" aria-expanded={open} aria-label={c('cwModelIs',words)} title={c('cwModel')} onClick={()=>setOpen(!open)}><bdi className="od-truncate">{words}</bdi></button>
@@ -369,7 +369,7 @@ export function LineMenu({company,board=boardChoice(company),card,line,lines,c,l
  const item=(one:CardLine,current:boolean)=><button key={keyOf(one)} type="button" className="menu__item" role="menuitemradio" aria-checked={current}
   aria-disabled={one.kind==='other'||undefined} onClick={()=>void choose(one)}><span className="menu__t"><CardLineName line={one} icon={false}/></span>{current&&<ShellIcon name="check"/>}</button>;
  return <>
-  <div className="cwp cw-menu">
+  <div className="cwp cw-menu" data-label={label}>
    <button ref={buttonRef} type="button" className="cwp__b" id="cw-line" aria-haspopup="menu" aria-expanded={open} aria-controls={open?id:undefined}
     aria-label={c('cwLineIs',words(shown))} title={label} onClick={()=>setOpen(!open)}>
     <span className="cwp__ic"><ShellIcon name="folder"/></span><CardLineName line={shown} icon={false}/></button>

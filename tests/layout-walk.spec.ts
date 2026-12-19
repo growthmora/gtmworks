@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, laneRunAsync as query, type Page } from './fresh-seed';
+import { test, expect, freshSeed, laneRunAsync as query, laneRowsAsync, type Page } from './fresh-seed';
 import type { Browser } from '@playwright/test';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -16,6 +16,9 @@ const sizes=[{width:1440,height:900},{width:390,height:844}];
 const counts=['overlaps','out','ellipsis','small','sideways'] as const;
 
 let fake:Awaited<ReturnType<typeof laneHermes>>;
+// The main Agent, whose page (#3707) is walked tab by tab.
+let lead='';
+const agentTabs=['','/tasks','/files','/memory','/routines','/tools','/learning','/log','/settings'];
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  // The Company's main Agent, whose Team chat the app opens on and Lead's dock shows.
@@ -26,6 +29,7 @@ test.beforeAll(async({},testInfo)=>{
   where not exists(select 1 from public.hermes_agents where company_id='${company}' and is_default);
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${profile}',true)
   on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false`);
+ lead=(await laneRowsAsync<{id:string}>(`select id from public.hermes_agents where company_id='${company}' and is_default`))[0].id;
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
@@ -94,8 +98,9 @@ for(const [role,email] of roles) for(const size of sizes){
   const shown=await page.locator(`${places} a[href^="/c/"]`).evaluateAll(links=>links.map(link=>link.getAttribute('href')!));
   await page.locator(more).click();
   const fromMore=await page.locator(`${places} [role="menu"] a[href^="/c/"]`).evaluateAll(links=>links.map(link=>link.getAttribute('href')!));
-  const addresses=[...new Set([...shown,...fromMore])];
-  expect(addresses.length,'the places walked').toBeGreaterThan(4);
+  expect(new Set([...shown,...fromMore]).size,'the places walked').toBeGreaterThan(4);
+  // The main Agent's page, each of its nine tabs (#3707), and Settings' Everything the Engine can do, for the Roles that have it.
+  const addresses=[...new Set([...shown,...fromMore,...agentTabs.map(tab=>`/c/${slug}/agents/${lead}${tab}`),`/c/${slug}/settings?section=capabilities`])];
   for(const address of addresses){
    await page.goto(address); await expect(page.locator('.frame-head').first()).toBeAttached();
    await walk(address);

@@ -202,6 +202,8 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   .gw .m-top-end .circle-btn, .gw.has-rail .frame-head .mobile-menu { width: 44px; height: 44px; background: none; box-shadow: none; }
   /* A finger's target: a page's own action in its head (Skills' Add a skill), and the panel's New chat in the drawer. */
   .gw .frame-head .topbar__actions :is(a, button) { min-height: 44px; }
+  /* A crumb of the trail (#3707: Agents › an Agent) is a finger's target too. */
+  .gw .frame-head nav li > :is(a, [role="link"]) { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
   .gw .ctx-head { height: 52px; }
   .gw .ctx-head .circle-btn { width: 44px; height: 44px; }
   .gw .topbar__actions + .m-top-end { margin-inline-start: 0; }

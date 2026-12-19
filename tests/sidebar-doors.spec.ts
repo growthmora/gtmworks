@@ -73,10 +73,12 @@ test('a face, a row of the Agents list and Chats open the Team chat; the pens op
  await expect(page).toHaveURL(`/c/rs-learning/team/${lead}`);
  await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Mona'})).toBeVisible();
  await expect(page.locator('.shell-rail [aria-current="page"]')).toHaveAttribute('data-place','chats');
- // The Agents list: its row opens the Agent's Team chat.
+ // The Agents place (#3707): its tile opens the Agent's page, whose Talk opens the Agent's chat.
  await page.goto('/c/rs-learning/agents');
- await page.locator('.company-hermes-agents').getByRole('link',{name:'Reach'}).click();
- await expect(page).toHaveURL(`/c/rs-learning/team/${reach}`);
+ await page.getByRole('main').getByRole('list',{name:'Agents'}).getByRole('link',{name:/^Reach/}).click();
+ await expect(page).toHaveURL(`/c/rs-learning/agents/${reach}`);
+ await page.getByRole('link',{name:'Talk to Reach'}).click();
+ await expect(page).toHaveURL(`/c/rs-learning/chat/${reach}`);
 });
 
 test('All conversations and the recent chats list private Conversations only',async({page})=>{

@@ -1,0 +1,47 @@
+/* The Agents place (#3707; design-reference-layout: app/agents.js, its .ag-* rules in app/round-4.css and round-5.css):
+   the list of Agents as tiles and one Agent's page, its hero, its nine tabs and the tab's panel. The parts inside a
+   panel keep their own looks, the Settings page's and the details panel's (app/settings.css, app/shell/details.css). */
+.gw .ag-page { overflow-y: auto; }
+.gw .ag-page > .ag-in { max-width: 1240px; width: 100%; min-width: 0; box-sizing: border-box; margin-inline: auto; padding: 20px 24px 32px; display: flex; flex-direction: column; gap: 16px; }
+.gw .ag-page .ag-intro { color: var(--gw-text-2); font-size: var(--gw-fs-base); line-height: 1.6; margin: 0; }
+.gw .ag-page .ag-note, .gw .ag-page .ag-more { font-size: var(--gw-fs-sm); color: var(--gw-text-3); margin: 0; }
+
+.gw .ag-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; list-style: none; margin: 0; padding: 0; }
+.gw .ag-tile { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: var(--gw-r-md); background: var(--gw-bg-raise); border: 0.5px solid var(--gw-border-2); color: var(--gw-text-1); text-decoration: none; min-height: 44px; transition: border-color var(--gw-dur-fast) var(--gw-ease-out); }
+@media (hover: hover) { .gw .ag-tile:hover { border-color: var(--gw-border-1); } }
+.gw .ag-tile:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
+.gw .ag-tile__t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gw .ag-tile__name { display: inline-flex; align-items: center; gap: 6px; font-weight: var(--gw-fw-semibold); }
+.gw .ag-tile__state, .gw .ag-tile .panel-row__d, .gw .ag-tile .panel-row__meta { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+
+.gw .ag-hero { display: flex; gap: 16px; align-items: center; }
+.gw .ag-hero__t { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.gw .ag-hero__name { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: var(--gw-fs-xl); font-weight: var(--gw-fw-semibold); line-height: 1.3; }
+.gw .ag-hero__about { margin: 0; color: var(--gw-text-2); font-size: var(--gw-fs-base); }
+.gw .ag-hero__state { margin: 0; color: var(--gw-text-3); font-size: var(--gw-fs-sm); }
+
+.gw .ag-tabs { display: flex; height: 36px; border-bottom: 0.5px solid var(--gw-border-2); overflow-x: auto; scrollbar-width: none; flex: none; min-width: 0; max-width: 100%; }
+.gw .ag-tab { position: relative; flex: none; display: inline-flex; align-items: center; padding: 0 8px; color: var(--gw-text-3); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); white-space: nowrap; text-decoration: none; }
+@media (hover: hover) { .gw .ag-tab:hover { color: var(--gw-text-1); } }
+.gw .ag-tab[aria-selected="true"] { color: var(--gw-text-1); }
+.gw .ag-tab[aria-selected="true"]::after { content: ""; position: absolute; inset-inline: 8px; bottom: -0.5px; height: 2px; background: var(--gw-text-1); }
+.gw .ag-tab:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: -2px; }
+.gw .ag-panel { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.gw .ag-panel .ag-held { list-style: none; margin: 0; padding: 0; }
+.gw .ag-panel .ag-held-intro { padding: 6px 8px; }
+
+@media (max-width: 720px) {
+  .gw .ag-page > .ag-in { padding: 12px 16px 32px; }
+  .gw .ag-hero { gap: 12px; }
+  .gw .ag-tabs { height: 44px; }
+  .gw .ag-tab { min-height: 44px; min-width: 44px; justify-content: center; }
+}
+
+/* The page head's own controls: Talk, and Ask Lead for an agent (design-reference-layout: .ph-right .btn). */
+.gw .ag-head-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: var(--gw-r-sm); color: var(--gw-text-2); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); text-decoration: none; white-space: nowrap; }
+.gw .ag-head-btn .sov-icon { width: 16px; height: 16px; flex: none; }
+@media (hover: hover) { .gw .ag-head-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+.gw .ag-head-btn:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
+@media (max-width: 720px) { .gw .ag-head-btn { min-height: 44px; min-width: 44px; justify-content: center; } }
+/* The Agent's screen keeps the design's frame height on a wide page: a picture, not a wall. */
+.gw .ag-panel .scr-card { max-width: 720px; }

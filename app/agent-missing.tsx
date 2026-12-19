@@ -20,15 +20,6 @@ export function AgentMissingMeta({company,agent,asked,children}:{company:string,
  return <>{children}</>;
 }
 
-/** The one line under an Agent's name in the Agents list, or Missing when its profile is gone. */
-export function AgentMissingLine({company,agent,asked,children}:{company:string,agent:string,asked:number,children?:ReactNode}) {
- const {t}=useI18n();
- const read=useSettingsPart<Presence>(partUrl(company,'presence'),asked,good);
- if(read.data?.state==='found'&&read.data.missing.includes(agent))
-  return <p className="agent-missing" data-missing>{t('agentMissing')}</p>;
- return <>{children}</>;
-}
-
 /** The one line on an Agent's page saying what to do about a profile the Engine lost. */
 export function AgentMissingNote({company,agent,asked}:{company:string,agent:string,asked:number}) {
  const {t}=useI18n();
