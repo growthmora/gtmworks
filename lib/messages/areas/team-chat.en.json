@@ -29,5 +29,12 @@
   "teamChatMaybeSent": "This message may have been sent already. Check the chat before you send it again.",
   "teamChatUnsettled": "The Agent's chat is not settled yet. Try again in a moment.",
   "teamChatReplyUnread": "The reply from {0} could not be read here.",
-  "teamChatPrivate": "Private"
+  "teamChatPrivate": "Private",
+  "teamChatStartFrom": "Start from",
+  "teamChatStarterPriorities": "Set priorities",
+  "teamChatStarterPrioritiesWords": "{0}, set this week’s priorities from the board and the late cards.",
+  "teamChatStarterCampaign": "Plan a campaign",
+  "teamChatStarterCampaignWords": "{0}, plan a two-week campaign: channels, posts and budget.",
+  "teamChatStarterReview": "Review a draft",
+  "teamChatStarterReviewWords": "{0}, review the latest draft and list what to fix."
 }

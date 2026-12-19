@@ -10,11 +10,15 @@ import { repliesIn, withoutTurnReply } from './team-turn-reply';
 import type { Asking } from '@/app/conversation/engine-run';
 import { AskingCard, type AskingPost } from '@/app/conversation/asking-card';
 import { referenceText, sameSentWords } from '@/lib/reference-text.mjs';
-import { MessageBox } from '@/app/conversation-composer';
+import { MessageBox, type MessageBoxHandle } from '@/app/conversation-composer';
 import NewPrivateChatLink from '@/app/new-private-chat-link';
 import { WorkingLine } from '@/app/run-activity';
 import type { ConversationMessage } from '@/lib/conversations';
 import type { ConversationRecord } from '@/lib/conversation-frame';
+
+// The Team chat's starters (#3706; design-reference-layout: Team chat starters, "they fill the box"): what each says, and
+// the words it puts in the box for the person to change or send.
+const starters=[['teamChatStarterPriorities','teamChatStarterPrioritiesWords'],['teamChatStarterCampaign','teamChatStarterCampaignWords'],['teamChatStarterReview','teamChatStarterReviewWords']] as const;
 
 // An Agent's team chat (#1027, ADR 0037) drawn with the Conversation thread's own parts: the messages, the Member's name
 // over each of their own, and the composer. A turn's Steps are drawn live (#2081, ADR 0041) by the same parts a private
@@ -278,6 +282,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   return null;
  };
 
+ const box=useRef<MessageBoxHandle>(null);
  return <div className="convo">
   <div className="chat">
    <HeadPill agent={agent.name} face={<span aria-hidden="true"><AgentFace agent={agent.id} size={24}/></span>} title={t('teamChatWith',agent.name)} beside={writer&&<NewPrivateChatLink className="head-pen" slug={slug} agent={agent.id} name={agent.name} shown={t('teamChatPrivate')}/>}/>
@@ -290,8 +295,11 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
    </div>
    <div className="composer-area">
     {open&&!live.working&&<WorkingLine view={null} writing agent={agent.name} face={agent.id} c={c} cb={cb}/>}
+    {writer&&<div className="chat-starters" role="group" aria-label={t('teamChatStartFrom')}>
+     {starters.map(([name,words])=><button key={name} type="button" className="chat-starters__btn" onClick={()=>box.current?.fill(t(words,agent.name))}>{t(name)}</button>)}
+    </div>}
     {writer
-     ?<MessageBox key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agent.name)} attach anyFile links={false} drawn voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} send={(message,sendKey,files)=>send(message,sendKey,files)}/>
+     ?<MessageBox ref={box} key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agent.name)} attach anyFile links={false} drawn voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} send={(message,sendKey,files)=>send(message,sendKey,files)}/>
      :<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
    </div>
   </div>

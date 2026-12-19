@@ -221,6 +221,7 @@ export function CommandSearch(who:Who) {
  };
  const lineOf=(entry:BoxEntry)=>{ const at=when(entry); return [entry.line,at?.day].filter(Boolean).join(' · '); };
  const option=(entry:BoxEntry,index:number,line?:string)=><div key={entry.id} id={`pal-o${index}`} role="option" aria-selected={index===current} className="pal__item"
+  title={[entry.name,line].filter(Boolean).join(' · ')}
   onMouseDown={event=>event.preventDefault()} onMouseMove={()=>{ if(index!==current) setSelected(index); }} onClick={()=>go(entry)}>
   <span className="pal__ic" aria-hidden="true">{entry.face?<AgentFace agent={entry.face} size={20}/>:entry.person?<PersonFace person={entry.person} name={entry.name}/>:<ShellIcon name={(entry.icon??'search') as ShellIconName}/>}</span>
   <span className="pal__t"><bdi dir="auto"><Marked name={entry.name} words={found.words}/></bdi>{line?<span className="pal__d" dir="auto">{line}</span>:null}</span>
