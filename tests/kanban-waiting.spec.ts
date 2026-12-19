@@ -97,7 +97,9 @@ test('Waiting on you is its own page: each reader\'s list and bell hold the boar
     // Tasks and the bell's count follow once the board has answered (ADR 0030).
     if(who==='omar') fake.settings.managedDelay=(method,path)=>method==='GET'&&path.startsWith('/api/plugins/kanban/board')?2500:null;
     await signIn(page,emails[who],inbox);
-    await expect(page.getByRole('heading',{level:1,name:'Waiting on you'})).toBeVisible();
+    // Inbox's head says what is there (#3706): Waiting on you for a reader something waits on, drawn with the page's first
+    // content for an item of the page's own (Omar's, while the board is slow); Inbox for the Viewer, on whom nothing waits.
+    await expect(page.getByRole('heading',{level:1,name:waitsOn[who].length?'Waiting on you':/^Inbox/})).toBeVisible();
     expect(await page.locator('#board-cols').count()).toBe(0);
     if(who==='omar') {
      await expect(list(page).locator('.mcard').filter({hasText:`Another kind ${stamp}`})).toBeVisible();
@@ -204,9 +206,9 @@ test('with the Engine stopped the bell keeps its last count, and the list its Ta
   await expect(page).toHaveURL(/\/log$/);
   await expect(bell(page)).toHaveText(String(count));
   // A fresh load while the Engine does not answer still draws the page and the list's other rows; the board's Tasks are
-  // not there to count.
+  // not there to count, so Inbox's head says Inbox (#3706).
   await page.goto(inbox);
-  await expect(page.getByRole('heading',{level:1,name:'Waiting on you'})).toBeVisible();
+  await expect(page.getByRole('heading',{level:1,name:/^Inbox/})).toBeVisible();
   await expect(list(page).locator('.kcard[data-card]')).toHaveCount(0);
  } finally { fake.settings.managementStatus=200; await page.close(); }
 });

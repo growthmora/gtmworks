@@ -59,9 +59,11 @@ function inboxTitle(t:(name:string,...values:string[])=>string,waiting:number,me
  return {title:mentioned?`${t('inbox')} · ${mentioned}`:t('inbox'),said:''};
 }
 
-export function InboxHead({slug,company,plan}:{slug:string,company:string,plan:boolean}) {
+/** `drawn`: the waiting items the page drew from the server, so the head says Waiting on you with the page's first content,
+ * before the board's Tasks that wait on the person are read (ADR 0030); the count with them follows. */
+export function InboxHead({slug,company,plan,drawn}:{slug:string,company:string,plan:boolean,drawn:number}) {
  const {t}=useI18n(); const view=viewOf(useSearchParams().get('view'));
- const waiting=useWaitingCount(company)??0; const notes=useUnreadNotes(slug,plan);
+ const waiting=useWaitingCount(company,drawn)??drawn; const notes=useUnreadNotes(slug,plan);
  const {title,said}=view==='waiting'?inboxTitle(t,waiting,notes?.mentions??0):{title:t(view==='mentions'?'inboxMentions':'inboxBoardUpdates'),said:''};
  useEffect(()=>{ document.title=`${title}${said?` · ${said}`:''} · gtmworks`; },[title,said]);
  return <div className="heading m-0 min-w-0 inbox-head"><h1 className="page-title">{title}</h1>{said&&<span className="inbox-pill">{said}</span>}</div>;

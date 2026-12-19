@@ -84,7 +84,7 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
   const plan=planBoardRuns()&&await db.rpc('addons_on',{c:company.id}).then(({data,error})=>!error&&Array.isArray(data)&&data.includes('plan-board'),()=>false);
   const planPath=catalogueAddon('plan-board')?.path??'plan';
   const view=asked.view==='mentions'||asked.view==='updates'?asked.view:null;
-  return <Page title={title} heading={<InboxHead slug={slug} company={company.id} plan={plan}/>} actions={<InboxMarkAll slug={slug} plan={plan}/>}><main className="content">
+  return <Page title={title} heading={<InboxHead slug={slug} company={company.id} plan={plan} drawn={items.length}/>} actions={<InboxMarkAll slug={slug} plan={plan}/>}><main className="content">
    {view&&plan?<InboxNotes slug={slug} plan={planPath} view={view}/>:<Waiting key={`${company.id}:waiting`} company={company.id} slug={slug} writer={canCreate} me={user.id} items={items} message={message}
    people={{slug}}/>}</main></Page>;
  }

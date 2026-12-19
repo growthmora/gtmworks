@@ -1,6 +1,5 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -8,8 +7,8 @@ import { signIn } from './sign-in';
 // #153, the composer's "+" menu: whom it calls in a Conversation (no channel since #922), and a new chat's first message that
 // calls an Agent, sent as the page sends it to the lane's fake Hermes (a Conversation is its Agent's Engine session since
 // #883, and each message a Turn on the Engine's chat socket since #1511). The menu's own behaviour (focus, keys, the caret) is proven in tests/components/plus-menu.test.tsx.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
+const query=(sql:string)=>laneRunAsync(sql);
+const rows=(sql:string)=>laneRowsAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const contributor='20000000-0000-0000-0000-000000000003';
@@ -30,7 +29,7 @@ test.beforeAll(async({},testInfo)=>{
  // Every Agent is on the Company's profile of the lane's fake Hermes: which Agent a Conversation is with is its row's.
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`do $$ begin
+ await query(`do $$ begin
   update public.people set language='en' where id in ('${omar}','${contributor}');
     insert into public.hermes_agents(id,company_id,connection_id,name,profile,template) values
    ('${faye}','${company}','${id(1)}','Faye','${profile}',null),('${reach}','${company}','${id(2)}','Reach','${profile}','meta'),
@@ -55,9 +54,9 @@ const send=async(page:Page,conversation:string,message:string,agent?:string)=>{
 };
 // The words of each of the person's messages on the Conversation's own Engine session, in order: each is a Turn on the
 // Engine's chat socket (#1511), and one sent while another runs waits for it, so they are read once all are in.
-const inputsOf=(conversation:string)=>{ const session=String(rows(`select hermes_session_id from public.conversations where id='${conversation}'`)[0]?.hermes_session_id);
+const inputsOf=async(conversation:string)=>{ const session=String((await rows(`select hermes_session_id from public.conversations where id='${conversation}'`))[0]?.hermes_session_id);
  return (fake.settings.sessions.get(session)?.messages??[]).filter(message=>message.role==='user').map(message=>message.content); };
-const agentOf=(conversation:string)=>rows(`select agent_id from public.conversations where id='${conversation}'`)[0]?.agent_id;
+const agentOf=async(conversation:string)=>(await rows(`select agent_id from public.conversations where id='${conversation}'`))[0]?.agent_id;
 // The menu's entries under each of its labels, in order, each by its name without the line under it. The product's own
 // rows come before any label (#1608), so they are kept under ''.
 const groups=(page:Page)=>page.getByRole('menu').evaluate(menu=>{
@@ -74,7 +73,7 @@ test('integration: on the Engine a first message from Faye\'s empty chat that ca
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  const conversation=randomUUID();
  await send(page,conversation,'@Reach plan the outreach week',faye);
- expect(agentOf(conversation)).toBe(reach);
+ expect(await agentOf(conversation)).toBe(reach);
  await expect.poll(()=>inputsOf(conversation),{timeout:20000}).toEqual(['@Reach plan the outreach week']);
 });
 
@@ -82,7 +81,7 @@ test('integration: on the Engine a call of an Agent hidden from the Contributor 
  await signIn(page,'reviewer@example.com','/c/rs-learning/home');
  const conversation=randomUUID();
  await send(page,conversation,'@Reach plan the outreach week',faye);
- expect(agentOf(conversation)).toBe(faye);
+ expect(await agentOf(conversation)).toBe(faye);
  await expect.poll(()=>inputsOf(conversation),{timeout:20000}).toEqual(['@Reach plan the outreach week']);
  conversations.contributor=conversation;
 });
@@ -92,7 +91,7 @@ test('integration: on the Engine an open Conversation keeps its Agent: a message
  const conversation=randomUUID();
  await send(page,conversation,'Plan the launch',faye);
  await send(page,conversation,'@Reach take over the outreach');
- expect(agentOf(conversation)).toBe(faye);
+ expect(await agentOf(conversation)).toBe(faye);
  await expect.poll(()=>inputsOf(conversation),{timeout:20000}).toEqual(['Plan the launch','@Reach take over the outreach']);
 });
 
@@ -109,9 +108,9 @@ test('in a Conversation the Contributor\'s "Call an agent" lists exactly the Age
   // among the product's own rows before the Agents (#2707). A Contributor has no Commands (#1202): the Agents follow under
   // their own label (#1608). A person's own Conversation also has Add a link after Attach a file, since its box takes any
   // file and links on the Engine's socket (#1494, #1511), and the Read replies aloud switch last (#1482); an Agent's empty
-  // chat has neither.
+  // chat has neither. A Conversation also has Link a conversation after Add a link (#3706, CRITIQUE Fix 1).
   const open=path.includes('/conversations/');
-  await expect.poll(()=>groups(page)).toEqual({'':['Attach a file',...(open?['Add a link']:[]),'Connect apps'],'Call an agent':[...seen,...(open?['Read replies aloud']:[])]});
+  await expect.poll(()=>groups(page)).toEqual({'':['Attach a file',...(open?['Add a link','Link a conversation…']:[]),'Connect apps'],'Call an agent':[...seen,...(open?['Read replies aloud']:[])]});
   await expect(page.getByRole('menu').locator('.menu__item .face')).toHaveCount(seen.length);
   await expect(page.getByRole('menuitem',{name:/Reach/})).toHaveCount(0);
  }
@@ -140,7 +139,7 @@ test('integration: on the Engine a command typed in an Agent\'s own Conversation
  const conversation=randomUUID();
  await send(page,conversation,'Plan the launch',faye);
  await send(page,conversation,'/campaign Launch the December ads');
- expect(agentOf(conversation)).toBe(faye);
+ expect(await agentOf(conversation)).toBe(faye);
  await expect.poll(()=>inputsOf(conversation),{timeout:20000}).toEqual(['Plan the launch','/campaign Launch the December ads']);
 });
 

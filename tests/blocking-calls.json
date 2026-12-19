@@ -50,7 +50,6 @@
  "tests/offline.spec.ts",
  "tests/one-hermes.spec.ts",
  "tests/outside-assistant.spec.ts",
- "tests/plus-menu.spec.ts",
  "tests/provider-accounts.spec.ts",
  "tests/provider-failover.spec.ts",
  "tests/provider-order.spec.ts",
