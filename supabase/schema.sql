@@ -5864,6 +5864,7 @@ begin
  elsif act in ('skill_written','skill_enabled','skill_disabled') then
   perform public.check_skill_write(c,agent,body);
   if skill is null or skill !~ '^[a-z0-9][a-z0-9_-]{0,63}$' then raise exception 'skillInvalid' using errcode='22023'; end if;
+ elsif act in ('curator_paused','curator_resumed','curator_run') then perform public.check_agent_setting(c,agent);
  else raise exception 'changeInvalid' using errcode='22023'; end if;
  insert into public.held_agent_changes(company_id,agent_id,agent_name,actor_id,act,skill)
   values(c,agent,(select a.name from public.hermes_agents a where a.id=agent),auth.uid(),act,case when act like 'skill_%' then skill end)
@@ -7124,7 +7125,7 @@ CREATE TABLE public.held_agent_changes (
     act text NOT NULL,
     skill text,
     held_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT held_agent_changes_act_check CHECK ((act = ANY (ARRAY['memory_reset'::text, 'memory_edit'::text, 'memory_forget'::text, 'skill_written'::text, 'skill_enabled'::text, 'skill_disabled'::text]))),
+    CONSTRAINT held_agent_changes_act_check CHECK ((act = ANY (ARRAY['memory_reset'::text, 'memory_edit'::text, 'memory_forget'::text, 'skill_written'::text, 'skill_enabled'::text, 'skill_disabled'::text, 'curator_paused'::text, 'curator_resumed'::text, 'curator_run'::text]))),
     CONSTRAINT held_agent_changes_check CHECK (((act ~~ 'skill_%'::text) = (skill IS NOT NULL))),
     CONSTRAINT held_agent_changes_skill_check CHECK ((skill ~ '^[a-z0-9][a-z0-9_-]{0,63}$'::text))
 );

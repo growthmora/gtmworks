@@ -6,8 +6,9 @@ import { changeAgentCurator, readAgentLearning } from '@/lib/agent-learning.mjs'
 import { isUuid } from '@/lib/uuid.mjs';
 
 // What an Agent's Learning tab shows past its Skills (#3707, lib/agent-learning.mjs): what it learned and when, and the
-// curator that tidies its Skills, read for any Member who sees the Agent. An Administrator pauses, resumes or runs the
-// curator with POST; the database checks that again (check_agent_owner_setting).
+// curator that tidies its Skills, read for any Member who sees the Agent. A Manager or an Administrator pauses, resumes or
+// runs the curator with POST, as /curator in a chat allows them (#3736); the database checks that again and holds the
+// change for its Company log row (hold_agent_change, check_agent_setting).
 const file='app/api/agent-learning/route.ts';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 function refused(state:string) {

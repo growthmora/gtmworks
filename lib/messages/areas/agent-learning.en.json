@@ -42,6 +42,6 @@
   "curatorStarted": "Tidying Skills started. What it changes shows in the Skills when it ends.",
   "curatorPausedToast": "Tidying Skills is paused. Skills stay as they are.",
   "curatorResumedToast": "Tidying Skills runs again.",
-  "curatorOwnerOnly": "Only an Administrator pauses or runs it.",
+  "curatorManagersOnly": "Only a Manager or an Administrator pauses or runs it.",
   "curatorFailed": "That didn’t work. Try again in a moment."
 }

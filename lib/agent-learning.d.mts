@@ -4,4 +4,4 @@ export type CuratorView={enabled:boolean,paused:boolean,intervalHours:number|nul
 export type AgentLearning={state:'found',own:boolean,journey:LearningStep[]|null,curator:CuratorView|null}|{state:'invalid'|'missing'|'noEngine'};
 export type CuratorAction='pause'|'resume'|'run';
 export declare function readAgentLearning(db:SupabaseClient,request:{company:unknown,agent:unknown}):Promise<AgentLearning>;
-export declare function changeAgentCurator(db:SupabaseClient,request:{company:unknown,agent:unknown,action:unknown}):Promise<{state:'paused'|'resumed'|'started'|'invalid'|'notOwn'|'notAllowed'|'noEngine'|'refused'|'unreachable'|'failed'}>;
+export declare function changeAgentCurator(db:SupabaseClient,request:{company:unknown,agent:unknown,action:unknown}):Promise<{state:'paused'|'resumed'|'started'|'invalid'|'notOwn'|'notAllowed'|'noEngine'|'refused'|'unreachable'|'failed',logPending?:true,reason?:string}>;
