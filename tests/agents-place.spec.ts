@@ -78,6 +78,12 @@ test('the rail\'s Agents lists the Agents; a tile opens the Agent\'s page, whose
   // An Administrator reaches every Engine setting of the Agent from its Settings tab.
   await page.getByRole('link',{name:'Every Engine setting of Scout Two'}).click();
   await expect(page).toHaveURL(`/c/rs-learning/agents/${scout.id}/settings?view=advanced`);
+  // On a phone the nine tabs scroll on their own: the page itself never scrolls sideways.
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(`/c/rs-learning/agents/${scout.id}`);
+  const main=page.getByRole('main');
+  await expect(main.getByRole('tablist',{name:'Scout Two’s page'})).toBeVisible();
+  expect(await main.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(0);
   // A tab that does not exist, or an Agent of no page, is not found.
   expect((await page.request.get(`/c/rs-learning/agents/${scout.id}/nope`)).status()).toBe(404);
   expect((await page.request.get(`/c/rs-learning/agents/${randomUUID()}`)).status()).toBe(404);
