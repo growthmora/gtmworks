@@ -5,6 +5,7 @@ also guarded by: components/motion.test.tsx (the shell's moving parts)
 decision: new (#3701)
 decision, extended (#3707): each walk also walks the main Agent's nine tabs and Settings › Everything the Engine can do
 decision, extended (#3707 slice 2): it also walks the Memory and Learning tabs of an Agent on its own profile, and an Administrator's long-term memory setup
+decision, extended (#3707, the Routines slice): it also walks that Agent's Routines tab and an Administrator's "How it runs" form measured with the page itself (the shell's parts do not hold them), and Settings' Start from a blueprint with its slots; shown failing first with the Agent page missing its spacing tokens and phone sizes (48 small targets named)
 
 ## Cases
 

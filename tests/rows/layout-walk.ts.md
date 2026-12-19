@@ -4,3 +4,4 @@ runtime: —
 also guarded by: —
 decision: helper
 decision, new (#3701)
+decision, extended (#3707, the Routines slice): a control's invisible ::before band, the house pattern for a control kept at the reference's size, counts as what a finger reaches
