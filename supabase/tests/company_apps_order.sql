@@ -29,7 +29,7 @@ begin
 end $$;
 -- Waits until the session's query has finished, for a check made after the lock it waited on is let go: the session may
 -- not have woken from that wait yet, so the first state seen (still waiting) is not the answer (#3733).
-create function pg_temp.finished(name text) returns text language plpgsql as $$
+create function pg_temp.wait_finished(name text) returns text language plpgsql as $$
 begin
  for i in 1..200 loop
   if extensions.dblink_is_busy(name)=0 then return 'finished'; end if;
@@ -95,10 +95,10 @@ select extensions.dblink_send_query('add',$q$/*add*/ select public.record_app_co
 select is(pg_temp.wait_state('add'),'waiting','a re-Add''s On waits for the turn-off it must sort after');
 
 select extensions.dblink_exec('repair','commit');
-select is(pg_temp.finished('off'),'finished','the turn-off goes through once the repair commits');
+select is(pg_temp.wait_finished('off'),'finished','the turn-off goes through once the repair commits');
 select pg_temp.outcome('off');
 select extensions.dblink_exec('off','commit');
-select is(pg_temp.finished('add'),'finished','and the re-Add''s On after it');
+select is(pg_temp.wait_finished('add'),'finished','and the re-Add''s On after it');
 select pg_temp.outcome('add');
 select extensions.dblink_exec('add','commit');
 
