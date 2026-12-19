@@ -39,7 +39,7 @@ import { chromium } from 'playwright';
 import { answersRead, completeFrom, watchAnswers } from './pair-answer-whole.mjs';
 import { compareBuilds, identityFrom } from './pair-build-identity.mjs';
 import { connectionLives, tcpTable } from './pair-handoff-connections.mjs';
-import { acknowledgedWrite, baselineLimit, destinationsOf, evidenceFormat, failoverWitness, failureCases, faultBoundary, heldCases, judgeAgain, liveReadCarried, overall, ownerReadDuring, routedTo, withRequests, witnessedCases } from './pair-handoff-verdict.mjs';
+import { acknowledgedWrite, baselineLimit, destinationsOf, evidenceFormat, failoverWitness, failureCases, faultBoundary, fixedReference, heldCases, judgeAgain, liveReadCarried, overall, ownerReadDuring, routedTo, withRequests, witnessedCases } from './pair-handoff-verdict.mjs';
 // #3527, the integrated replay: every observation is recorded raw, for scripts/pair-handoff-verdict.mjs to judge again from
 // it: the bytes each file was served against its build's own manifest, each document's status and route, requests that
 // failed before an answer and whether its code ran, the install's own rows of each comment and move (never a substring
@@ -1011,8 +1011,8 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const rscReferences=[];
  for(let read=0;read<5;read++) {
   rscReferences.push(await rscDigest(token('reference-rsc')));
-  const [before,again]=rscReferences.slice(-2);
-  if(again&&((before.digest!==null&&before.digest===again.digest)||(before.size!==null&&before.size===again.size))) break;
+  const agreed=fixedReference(rscReferences.slice(-2).map(found=>found.digest),rscReferences.slice(-2).map(found=>found.size));
+  if(agreed.digest!==null||agreed.size!==null) break;
  }
  note(`reference reads of the old tab's RSC page: ${rscReferences.map(found=>found.size).join(', ')} bytes`);
  const paceOf=(/** @type {number} */ bytes)=>Math.max(16,Math.floor(bytes/12));

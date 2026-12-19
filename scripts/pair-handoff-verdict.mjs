@@ -839,7 +839,7 @@ export function fixedReference(digests=[],sizes=[]) {
  * carries per-request values of a fixed length); references that differ in length too leave it not observed. The references are
  * every read made, in order (at most five, #3760): the first two in a row that agree are the reference (fixedReference), so a
  * page that alternates between two states (run 50509558944: 41946 and 41898 bytes) still gives one.
- * @param {{commit:number|null,file:{start:number,end:number,status:number|string,digest:string|null,expected:string|null,routed:0|1|null}|null,rsc:{start:number,end:number,status:number|string,type:string|null,digest:string|null,reference:(string|null)[],routed:0|1|null}|null}} observed */
+ * @param {{commit:number|null,file:{start:number,end:number,status:number|string,digest:string|null,expected:string|null,routed:0|1|null}|null,rsc:{start:number,end:number,status:number|string,type:string|null,digest:string|null,size?:number|null,reference:(string|null)[],referenceSizes?:(number|null)[],routed:0|1|null}|null}} observed */
 export function delayedReplies({commit,file,rsc}) {
  if(!commit) return unknown('the switch was never confirmed: nothing crossed it');
  const wrong=[], unread=[];
