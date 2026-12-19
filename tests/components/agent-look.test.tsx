@@ -182,5 +182,8 @@ test('chosen is never shown by colour alone, and on a phone it is a sheet from t
  await expect.poll(() => { const box = sheet.element().getBoundingClientRect(); return [Math.round(box.left), Math.round(box.width), Math.round(box.bottom)]; }).toEqual([0, 390, 844]);
  expect(getComputedStyle(sheet.element()).overflow).toBe('visible');
  await expect.element(sheet.getByRole('button', { name: 'Close' })).toBeVisible();
+ // The rise's ease (#3701's motion tokens) nears its end slowly: the Close button is measured once every animation that
+ // ends has ended (the face's glow loops).
+ await Promise.all(sheet.element().getAnimations({ subtree: true }).filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity).map(animation => animation.finished));
  expect(sheet.getByRole('button', { name: 'Close' }).element().getBoundingClientRect().height).toBe(44);
 });
