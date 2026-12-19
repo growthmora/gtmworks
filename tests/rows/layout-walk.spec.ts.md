@@ -4,6 +4,7 @@ runtime: 8 min
 also guarded by: components/motion.test.tsx (the shell's moving parts)
 decision: new (#3701)
 decision, extended (#3707): each walk also walks the main Agent's nine tabs and Settings › Everything the Engine can do
+decision, extended (#3707 slice 2): it also walks the Memory and Learning tabs of an Agent on its own profile, and an Administrator's long-term memory setup
 
 ## Cases
 
