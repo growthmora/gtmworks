@@ -154,26 +154,26 @@ test('a Task the Engine handed to a person after its Agent asked again is a ques
  assert.deepEqual(cardSymbol({ status: 'triage', failures: 0, parents: 0, blockLoop: true }), { kind: 'question' });
  assert.equal(cardSymbol({ status: 'triage', failures: 0, parents: 0, blockLoop: false }), null);
  const members = new Set(['mona', 'omar']);
- assert.deepEqual(waitsOn({ status: 'triage', blockLoop: true, maker: 'omar' }, members), { person: 'omar' });
- assert.deepEqual(waitsOn({ status: 'triage', blockLoop: true, maker: null }, members), { leads: true });
+ assert.deepEqual(waitsOn({ status: 'triage', blockLoop: true, maker: 'omar' }, members), { writers: true });
+ assert.deepEqual(waitsOn({ status: 'triage', blockLoop: true, maker: null }, members), { writers: true });
  assert.equal(waitsOn({ status: 'triage', blockLoop: false, maker: 'omar' }, members), null);
 });
 
-// Spec #831 (#841; ADR 0050 items 5 and 6): what waits on whom is worked out from the board read. A question waits on the
-// person who made it, else every Administrator and Manager; a review only on those who may decide it, every Member who may
-// write (#3678). A Task is given to an
-// Agent only, so a Task moving by itself waits on no one. A person who is no longer a Member is waited on by nobody.
-test('a question waits on its maker, else the Administrators and Managers; a review on those who decide it; nothing else waits', () => {
+// Spec #831 (#841; ADR 0050 items 5 and 6): what waits on whom is worked out from the board read. An Agent's question
+// waits on everyone who may answer it, every Member who may write (#3705, CRITIQUE Fix 2), as a review does (#3678); a
+// Task stopped after repeated failures waits on the person who made it, else every Administrator and Manager. A Task is
+// given to an Agent only, so a Task moving by itself waits on no one. A person who is no longer a Member is waited on by nobody.
+test('a question and a review wait on every Member who may answer them; a failed Task on its maker, else the Administrators and Managers; nothing else waits', () => {
  const members = new Set(['mona', 'omar', 'sara', 'vic']);
- const blocked = { status: 'blocked', maker: null };
- assert.deepEqual(waitsOn({ ...blocked, maker: 'mona' }, members), { person: 'mona' });
- assert.deepEqual(waitsOn(blocked, members), { leads: true });
- // A former Member is waited on by nobody: the question goes to the next in line.
- assert.deepEqual(waitsOn({ ...blocked, maker: 'gone' }, members), { leads: true });
- for (const card of [{ status: 'review', maker: 'mona' }, { status: 'review', maker: null }])
+ const failed = { status: 'blocked', failures: 2, maker: null };
+ assert.deepEqual(waitsOn({ ...failed, maker: 'mona' }, members), { person: 'mona' });
+ assert.deepEqual(waitsOn(failed, members), { leads: true });
+ // A former Member is waited on by nobody: the failed Task goes to the next in line.
+ assert.deepEqual(waitsOn({ ...failed, maker: 'gone' }, members), { leads: true });
+ for (const card of [{ status: 'blocked', maker: 'mona' }, { status: 'blocked', failures: 1, maker: null }, { status: 'review', maker: 'mona' }, { status: 'review', maker: null }])
   assert.deepEqual(waitsOn(card, members), { writers: true });
  // A Task the Engine handed to a person after its Agent asked again (triage, blockLoop) waits as a question does.
- assert.deepEqual(waitsOn({ status: 'triage', maker: 'mona', blockLoop: true }, members), { person: 'mona' });
+ assert.deepEqual(waitsOn({ status: 'triage', maker: 'mona', blockLoop: true }, members), { writers: true });
  for (const status of ['triage', 'todo', 'scheduled', 'ready', 'running'])
   assert.equal(waitsOn({ status, maker: 'omar' }, members), null, status);
  for (const status of ['done', 'archived']) assert.equal(waitsOn({ status, maker: 'omar' }, members), null, status);
@@ -187,5 +187,8 @@ test('a Task waits on the reader when it waits on them by name, on the Administr
  // #3678 (ADR 0050 item 6): a review waits on every Member who may write, a Contributor included, never on a Viewer.
  for (const [role, mine] of [['owner', true], ['manager', true], ['contributor', true], ['viewer', false], [null, false]])
   assert.equal(waitsOnReader(waitsOn({ status: 'review', maker: 'omar' }, new Set(['omar'])), { me: 'x', role }), mine, String(role));
+ // #3705: an Agent's question reaches the Inbox of every Member who may answer it, never a Viewer's.
+ for (const [role, mine] of [['owner', true], ['manager', true], ['contributor', true], ['viewer', false], [null, false]])
+  assert.equal(waitsOnReader(waitsOn({ status: 'blocked', failures: 0, maker: 'omar' }, new Set(['omar'])), { me: 'x', role }), mine, String(role));
  assert.equal(waitsOnReader(null, { me: 'mona', role: 'owner' }), false);
 });
