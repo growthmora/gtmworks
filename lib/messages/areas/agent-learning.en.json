@@ -4,7 +4,6 @@
   "learningShared": "This Agent still shares the Company’s Engine space, so what it learned is shown once it has its own.",
   "learningUnknown": "Not known",
   "learningJourney": "What it learned, and when",
-  "learningJourneyIntro": "{0} learns by itself: it saves notes and writes or improves its Skills as it works. Each step is in the Activity log.",
   "learningJourneyEmpty": "Nothing yet. As {0} works, the Skills it makes and the notes it saves show here, with their dates.",
   "learningStepMade": "Made a Skill on its own",
   "learningStepLearned": "Learned a Skill while working",

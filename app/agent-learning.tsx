@@ -31,7 +31,6 @@ export function AgentLearning({company,agent,name,chatHref,lastChatHref,writer,o
  return <>
   <section className="dp-sec" aria-labelledby="lj-h" aria-busy={read.state==='loading'||undefined}>
    <h3 className="dp-label" id="lj-h"><span>{t('learningJourney')}</span></h3>
-   <p className="ag-note">{t('learningJourneyIntro',name)}</p>
    {loaded?.journey?<Journey steps={loaded.journey} name={name}/>:unread}
   </section>
   {writer&&<Teach name={name} chatHref={chatHref} lastChatHref={lastChatHref}/>}
@@ -39,7 +38,7 @@ export function AgentLearning({company,agent,name,chatHref,lastChatHref,writer,o
   {writer&&<section className="dp-sec" aria-labelledby="lb-h">
    <h3 className="dp-label" id="lb-h"><span>{t('learningBundles')}</span></h3>
    <p className="ag-note">{t('learningBundlesIntro',name)}</p>
-   <p className="ag-more"><Link className="btn" href={sayHref(chatHref,'bundles')}>{t('learningBundlesList',name)}</Link></p>
+   <p className="ag-more"><Link className="btn btn--secondary btn--sm" href={sayHref(chatHref,'bundles')}>{t('learningBundlesList',name)}</Link></p>
   </section>}
   <section className="dp-sec" aria-labelledby="cu-h">
    <h3 className="dp-label" id="cu-h"><span>{t('curator')}</span></h3>
@@ -70,13 +69,13 @@ function Teach({name,chatHref,lastChatHref}:{name:string,chatHref:string,lastCha
   <div className="panel-card ag-teach">
    <div className="ag-teach__row">
     <span className="panel-row__text"><span className="panel-row__t">{t('learningRefine')}</span><span className="panel-row__d" id="lt-refine-d">{lastChatHref?t('learningRefineD',name):t('learningRefineNone',name)}</span></span>
-    {lastChatHref?<Link className="btn" href={sayHref(lastChatHref,'refine')} aria-describedby="lt-refine-d">{t('learningRefineOpen')}</Link>
-     :<button type="button" className="btn" disabled aria-describedby="lt-refine-d">{t('learningRefineOpen')}</button>}
+    {lastChatHref?<Link className="btn btn--secondary btn--sm" href={sayHref(lastChatHref,'refine')} aria-describedby="lt-refine-d">{t('learningRefineOpen')}</Link>
+     :<button type="button" className="btn btn--secondary btn--sm" disabled aria-describedby="lt-refine-d">{t('learningRefineOpen')}</button>}
    </div>
    <form className="ag-teach__row" onSubmit={event=>{ event.preventDefault(); if(about.trim()) router.push(sayHref(chatHref,'learn',about)); }}>
     <span className="panel-row__text"><label className="panel-row__t" htmlFor="lt-about">{t('learningLearnFrom')}</label><span className="panel-row__d" id="lt-about-d">{t('learningLearnFromD')}</span></span>
     <span className="ag-teach__ask"><input className="set-input" id="lt-about" dir="auto" maxLength={500} value={about} placeholder={t('learningLearnPlaceholder')} aria-describedby="lt-about-d" onChange={event=>setAbout(event.target.value)}/>
-     <button type="submit" className="btn btn-solid" disabled={!about.trim()}>{t('learningLearnMake')}</button></span>
+     <button type="submit" className="btn btn--primary btn--sm" disabled={!about.trim()}>{t('learningLearnMake')}</button></span>
    </form>
   </div>
  </section>;
@@ -101,8 +100,8 @@ function Curator({company,agent,curator,canChange,reread}:{company:string,agent:
  return <div className="panel-card" aria-busy={busy||undefined}>
   <dl className="ag-kv">{rows.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
   <div className="ag-teach__row ag-teach__end">
-   <button type="button" className="btn" disabled={!canChange||busy||!curator.enabled} onClick={()=>act('run')}>{t('curatorRun')}</button>
-   <button type="button" className="btn" disabled={!canChange||busy||!curator.enabled} onClick={()=>act(curator.paused?'resume':'pause')}>{t(curator.paused?'curatorResume':'curatorPause')}</button>
+   <button type="button" className="btn btn--secondary btn--sm" disabled={!canChange||busy||!curator.enabled} onClick={()=>act('run')}>{t('curatorRun')}</button>
+   <button type="button" className="btn btn--secondary btn--sm" disabled={!canChange||busy||!curator.enabled} onClick={()=>act(curator.paused?'resume':'pause')}>{t(curator.paused?'curatorResume':'curatorPause')}</button>
   </div>
   {error&&<p className="set-err" role="alert">{error}</p>}
  </div>;
