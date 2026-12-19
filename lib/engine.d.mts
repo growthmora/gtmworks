@@ -63,6 +63,17 @@ export type MemoryReset={state:'reset'|'refused'|'unreachable'|'failed',unsent?:
 // One note rewritten or removed by the Engine's own id (#191); a note that changed since it was read is `stale`.
 export type MemoryEdit={state:'edited'|'stale'|'refused'|'unreachable'|'failed',unsent?:true};
 export type MemoryForget={state:'forgotten'|'stale'|'refused'|'unreachable'|'failed',unsent?:true};
+// How an Agent's memory reaches past its notes (#3707): the long-term memory provider in use ('' the built-in notes alone)
+// and each one the Engine finds, with its readiness; a provider's fields, a secret's only as set or not.
+export type MemoryProviderState='ready'|'needs_config'|'unavailable'|'missing';
+export type MemoryStatus={state:'found',active:string,providers:{name:string,description:string,status:MemoryProviderState}[]}|{state:'refused'|'unreachable'|'failed'};
+export type MemoryProviderField={key:string,label:string,kind:'text'|'secret'|'select'|'integer'|'number'|'boolean',description:string,required:boolean,value:unknown,set:boolean,options:string[]};
+export type MemoryProviderFields={state:'found',fields:MemoryProviderField[]}|{state:'missing'|'refused'|'unreachable'|'failed'};
+export type MemoryProviderChange={state:'chosen',active:string}|{state:'refused'|'unreachable'|'failed',unsent?:true};
+// The Engine's upkeep of an Agent's Skills (#3707, agent/curator.py): whether it runs, whether it is paused, how often,
+// when it last ran, and its idle, stale and archive thresholds; a pause or a run asked of it.
+export type CuratorState={state:'found',enabled:boolean,paused:boolean,intervalHours:number|null,lastRunAt:string|null,minIdleHours:number|null,staleAfterDays:number|null,archiveAfterDays:number|null}|{state:'refused'|'unreachable'|'failed'};
+export type CuratorChange={state:'paused'|'resumed'|'started'|'refused'|'unreachable'|'failed',unsent?:true};
 // An Agent's standing permissions (#166): its own profile's entries, each as the Engine keeps it; revoking one is
 // revoked (read back without it), gone (it was not there), or why it could not be done.
 export type StandingPermissions={state:'found',entries:string[]}|{state:'refused'|'unreachable'|'failed',entries:null};

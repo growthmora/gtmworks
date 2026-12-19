@@ -1018,6 +1018,12 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // Each profile's memory (#350): the entries of its MEMORY.md and its USER.md, as the memory tool parses them (the
   // learning graph lists one node per entry, its id carrying the entry's position and a digest of its text).
   memory:/** @type {Map<string,{memory:string[],profile:string[]}>} */(new Map()),
+  // Each profile's long-term memory provider fields and its curator (#3707, docs/engine-probes/memory-learning.md): the two
+  // providers the pinned image finds, ByteRover never ready (it needs its own command installed) and RetainDB ready once a
+  // test says its key is set (`memoryKeysSet`), as Settings › Tools' keys would set it.
+  memoryProviderValues:/** @type {Map<string,Record<string,Record<string,unknown>>>} */(new Map()),
+  memoryKeysSet:/** @type {Set<string>} */(new Set()),
+  curator:/** @type {Map<string,{paused:boolean,last_run_at:string|null,runs:number}>} */(new Map()),
   // Each profile's Routines (#31): its cron jobs, as the pinned release keeps them in the profile's own cron/jobs.json
   // (cron/jobs.py create_job). `cronOutcome` is how a run now ends ('ok' or 'error'). `routineAsks` names the Routine a
   // chat Run's input asks for: the Run makes it with the Engine's own cronjob tool, so only on a profile whose Runs are
@@ -3143,6 +3149,78 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
 
  // A reset deletes that profile's MEMORY.md and USER.md only, and is refused without a profile while the backend serves
  // several (ops.py 535-553, _common.py destructive_profile).
+ // The long-term memory providers (#3707, docs/engine-probes/memory-learning.md M2; hermes_cli/web_routers/ops.py 498-532,
+ // memory_providers.py 547-614).
+ const providerRows=named=>{
+  const active=String(profileOf(named)?.config?.memory?.provider??'');
+  const retaindb=settings.memoryKeysSet.has('retaindb')?'ready':'needs_config';
+  return {active,providers:[
+   {name:'byterover',description:'ByteRover — persistent knowledge tree with tiered retrieval via the brv CLI.',available:false,configured:true,status:'unavailable',setup:{}},
+   {name:'retaindb',description:'RetainDB — cloud memory API with hybrid search and 7 memory types.',available:retaindb==='ready',configured:retaindb==='ready',status:retaindb,setup:{}}]};
+ };
+ const providerFields=(named,name)=>{
+  const held=settings.memoryProviderValues.get(named)?.[name]??{};
+  if(name==='byterover') return [{key:'api_key',label:'Api Key',kind:'secret',description:'ByteRover API key (optional, for cloud sync)',placeholder:'',required:false,value:'',is_set:settings.memoryKeysSet.has(name),options:[],url:'https://app.byterover.dev',when:null,minimum:null,maximum:null,step:null},
+   {key:'auto_extract',label:'Auto Extract',kind:'select',description:'Automatically curate completed turns and compression/memory hooks',placeholder:'',required:false,value:String(held.auto_extract??'true'),is_set:'auto_extract' in held,options:[{value:'true',label:'true',description:''},{value:'false',label:'false',description:''}],url:'',when:null,minimum:null,maximum:null,step:null}];
+  return [{key:'api_key',label:'Api Key',kind:'secret',description:'RetainDB API key',placeholder:'',required:true,value:'',is_set:settings.memoryKeysSet.has(name),options:[],url:'https://retaindb.com',when:null,minimum:null,maximum:null,step:null},
+   {key:'base_url',label:'Base Url',kind:'text',description:'API endpoint',placeholder:'',required:false,value:String(held.base_url??'https://api.retaindb.com'),is_set:'base_url' in held,options:[],url:'',when:null,minimum:null,maximum:null,step:null},
+   {key:'project',label:'Project',kind:'text',description:"Project identifier (optional — uses 'default' project if not set)",placeholder:'',required:false,value:String(held.project??''),is_set:'project' in held,options:[],url:'',when:null,minimum:null,maximum:null,step:null}];
+ };
+ const providerReady=(named,name)=>{
+  const row=providerRows(named).providers.find(found=>found.name===name);
+  if(!row) return `Unknown memory provider '${name}'.`;
+  return row.status==='ready'?null:`Memory provider '${name}' is not ready (${row.status.replace('_',' ')}). Configure it in the dashboard first.`;
+ };
+ const useProvider=(named,name)=>{ const held=profileOf(named); held.config={...held.config,memory:{...held.config?.memory,provider:name}}; };
+ if(url.pathname==='/api/memory'&&request.method==='GET') {
+  const named=url.searchParams.get('profile')||'default';
+  if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+  return send(response,200,{...providerRows(named),builtin_files:{memory:0,user:0}});
+ }
+ if(url.pathname==='/api/memory/provider'&&request.method==='PUT') {
+  const named=url.searchParams.get('profile')||'default';
+  if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+  const name=['','built-in','builtin'].includes(String(body?.provider??''))?'':String(body?.provider);
+  const notReady=name?providerReady(named,name):null;
+  if(notReady) return send(response,400,{detail:notReady});
+  useProvider(named,name);
+  return send(response,200,{ok:true,active:name});
+ }
+ const providerPath=/^\/api\/memory\/providers\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\/config$/.exec(url.pathname);
+ if(providerPath&&['GET','PUT'].includes(request.method)) {
+  const named=url.searchParams.get('profile')||'default'; const name=providerPath[1];
+  if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+  if(!['byterover','retaindb'].includes(name)) return send(response,request.method==='GET'?200:404,request.method==='GET'?{name,label:name,fields:[],setup:{}}:{detail:`Unknown memory provider '${name}'.`});
+  if(request.method==='GET') return send(response,200,{name,label:name.replace(/^./,first=>first.toUpperCase()),fields:providerFields(named,name),setup:{}});
+  const values=body?.values&&typeof body.values==='object'?body.values:{};
+  settings.memoryProviderValues.set(named,{...settings.memoryProviderValues.get(named),[name]:{...settings.memoryProviderValues.get(named)?.[name],...values}});
+  const notReady=providerReady(named,name);
+  if(notReady) return send(response,400,{detail:notReady});
+  useProvider(named,name);
+  return send(response,200,{ok:true,active:name});
+ }
+ // The curator (docs/engine-probes/memory-learning.md M3; hermes_cli/web_routers/status.py 698-743): any value pauses
+ // as the Engine's bool() reads it, and a run names its profile or is refused.
+ const curatorOf=named=>{ if(!settings.curator.has(named)) settings.curator.set(named,{paused:false,last_run_at:null,runs:0}); return /** @type {{paused:boolean,last_run_at:string|null,runs:number}} */(settings.curator.get(named)); };
+ if(url.pathname==='/api/curator'&&request.method==='GET') {
+  const named=url.searchParams.get('profile')||'default';
+  if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+  const held=curatorOf(named);
+  return send(response,200,{enabled:true,paused:held.paused,interval_hours:168,last_run_at:held.last_run_at,min_idle_hours:2.0,stale_after_days:14,archive_after_days:30});
+ }
+ if(url.pathname==='/api/curator/paused'&&request.method==='PUT') {
+  const named=url.searchParams.get('profile')||'default';
+  if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+  const held=curatorOf(named); held.paused=Boolean(body?.paused);
+  return send(response,200,{ok:true,paused:held.paused});
+ }
+ if(url.pathname==='/api/curator/run'&&request.method==='POST') {
+  const named=url.searchParams.get('profile');
+  if(!named) return send(response,400,{detail:'POST /api/curator/run requires an explicit profile: this backend serves several profiles, so an unnamed target would act on the wrong profile\'s data.'});
+  if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+  const held=curatorOf(named); held.runs+=1; held.last_run_at=new Date().toISOString();
+  return send(response,200,{ok:true,pid:4200+held.runs,name:'curator-run'});
+ }
  if(url.pathname==='/api/memory/reset'&&request.method==='POST') {
   const named=url.searchParams.get('profile');
   if(!named) return send(response,400,{detail:'POST /api/memory/reset requires an explicit profile: this backend serves several profiles'});
