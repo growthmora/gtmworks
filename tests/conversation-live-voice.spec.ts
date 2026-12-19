@@ -586,3 +586,53 @@ test('the call\'s own reply that lands before its send is answered is said once 
   expect(turnsOf(said)).toBe(1);
  } finally { answer(); }
 });
+
+test('the call\'s own Turn, queued behind a typed one, is not taken as done when the session is read before the live read finds it',async({page})=>{
+ test.setTimeout(180000);
+ voiceOf({silence_duration:0.5});
+ const {session}=await openConversation(page);
+ const said='Ship the deck\nDELAY 60';
+ const replies=page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Ship the deck'});
+ fake.settings.transcriptionTranscript=said;
+ let holding=false; let found=()=>{}; const foundNone=new Promise<void>(go=>{ found=go; });
+ let delivered=()=>{}; const answered=new Promise<void>(go=>{ delivered=go; });
+ try {
+  await page.getByRole('textbox',{name:'Message'}).fill(said);
+  await page.getByRole('textbox',{name:'Message'}).press('Enter');
+  await expect.poll(()=>turnsOf(said),{timeout:20000}).toBe(1);
+  await expect.poll(()=>runningOn(session),{timeout:20000}).toBe(true);
+  await startTalking(page);
+  await talk(page);
+  await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
+  await quiet(page);
+  await expect(page.getByRole('region',{name:'Queued messages'})).toContainText('Ship the deck',{timeout:20000});
+  // The order a slow network gives (#3741): the live read that looks for the next Turn after the typed one's end finds
+  // none, and its answer reaches the page only after the spoken message's hand-off is answered; the session read the
+  // page then makes holds the spoken message, before any live read told its Turn.
+  await page.route('**/api/conversation-live?**',async route=>{
+   if(!holding) { await route.fallback(); return; }
+   holding=false;
+   const response=await route.fetch(); found();
+   await answered; await route.fulfill({response});
+  });
+  await page.route('**/api/conversations',async route=>{
+   if(route.request().method()!=='POST') { await route.fallback(); return; }
+   await foundNone;
+   const response=await route.fetch();
+   await route.fulfill({response});
+   setTimeout(delivered,1000);
+  },{times:1});
+  holding=true;
+  release(session);
+  await expect(replies).toHaveCount(1,{timeout:30000});
+  await expect.poll(()=>turnsOf(said),{timeout:20000}).toBe(2);
+  await expect.poll(()=>runningOn(session),{timeout:20000}).toBe(true);
+  await answered;
+  await page.waitForResponse(response=>response.url().includes('intent=read'),{timeout:20000});
+  // The Agent is still at work on the call's own request: the call waits for its reply, and says it.
+  await expect(panel(page).getByRole('status').first()).toHaveText('Thinking');
+  release(session);
+  await expect.poll(()=>playing(page),{timeout:30000}).toBe(1);
+  await expect(replies).toHaveCount(2);
+ } finally { found(); delivered(); releaseAll(); }
+});
