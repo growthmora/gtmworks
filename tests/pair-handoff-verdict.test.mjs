@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { accessUnchanged, blindness, caught, overlapIn, probedAtCadence, savedAfterTrigger, coherentPairs, continuity, exactlyOnce, judgeAgain, liveEvents, missedFixtures, noCandidateEffects, noForcedNavigation, overall, expectedObservations, journeys, routingGate, sameOwners, unexercised, evidenceFormat, failureCases, heldCases } from '../scripts/pair-handoff-verdict.mjs';
+import { accessUnchanged, baselineLimit, blindness, caught, cleanBaseline, overlapIn, probedAtCadence, savedAfterTrigger, coherentPairs, continuity, exactlyOnce, judgeAgain, liveEvents, missedFixtures, noCandidateEffects, noForcedNavigation, overall, expectedObservations, journeys, routingGate, sameOwners, unexercised, evidenceFormat, failureCases, heldCases } from '../scripts/pair-handoff-verdict.mjs';
 
 // #3502: every invariant of the isolated pair handoff proof has a passing control and a deliberately broken
 // counterexample its check catches, on bounded fixtures from one fixed seed, so the checks the live run judges by are
@@ -50,6 +50,7 @@ const passing = {
     second: { words: 'w2', cleared: true, drawn: 1, drawnId: 'c2', persisted: [{ id: 'c2', card: 'k', author: 'p', key: 'k2' }] }, expected: { card: 'k', author: 'p' } }],
   identitiesRecorded: [{ revision: 'abc', A: { image: 'sha256:a', identity: 'ga', build: 'ba' }, B: { image: 'sha256:b', identity: 'gb', build: 'bb' }, repeat: { identity: 'gr' }, addon: { image: 'sha256:p', version: '0.8.0' }, engine: { image: 'sha256:e' }, worker: { image: 'sha256:w' }, gateway: { image: 'sha256:g' }, db: { image: 'sha256:d' } }],
   probedAtCadence: [[0, 100, 200, 300].map(at => ({ at, end: at + 320, ok: true })), [{ name: 'warm-up', from: 0, to: 700 }], { cadence: 100 }],
+  cleanBaseline: [[0, 100, 200, 300].map(at => ({ at, end: at + 650, ok: true })), { from: 0, to: 1000 }],
   savedAfterTrigger: [[{ journey: 'a card move', triggered: 10, answered: 80, statuses: [200], rows: 1, saved: 40 }, { journey: 'a comment', triggered: 20, answered: null, statuses: ['lost', 201], rows: 1, saved: 30 }, { journey: 'a comment', triggered: 30, answered: 20, statuses: [502], rows: 0, saved: null }]],
 };
 const broken = {
@@ -75,6 +76,7 @@ const broken = {
   servedBytes: [[{ file: '/_next/static/a.js', status: 200, digest: 'other', expected: 'da' }]],
   delayedReplies: [{ commit: 50, file: { start: 10, end: 90, status: 200, digest: 'f', expected: 'f', routed: 1 }, rsc: { start: 12, end: 95, status: 200, type: 'text/x-component', digest: 'cut', reference: ['r', 'r'], routed: 1 } }],
   probedAtCadence: [[0, 330, 660, 990].map(at => ({ at, end: at + 320, ok: true })), [{ name: 'warm-up', from: 0, to: 1400 }], { cadence: 100 }],
+  cleanBaseline: [[0, 100, 200, 300].map(at => ({ at, end: at + (at === 200 ? 900 : 650), ok: true })), { from: 0, to: 1400 }],
   savedAfterTrigger: [[{ journey: 'a card move', triggered: 10, answered: 80, statuses: [200], rows: 1, saved: -900 }]],
 };
 // The owners a oneOwner observation is held to (scripts/pair-handoff-verdict.mjs), each delivered once to its owner.
@@ -331,3 +333,32 @@ test('the expected observations are exactly the ones the run records', () => {
   const recorded = new Set([...literal('observe'), ...perJourney('observe'), ...literal('brokenFixture', 'broken fixture: '), ...perJourney('brokenFixture', 'broken fixture: ')]);
   assert.deepEqual([...recorded].sort(), expectedObservations.map(({ name }) => name).sort());
 });
+
+test('the baseline gate: A alone under the probes within 700 ms is clean; one wait over it, a failed answer or too few samples is not, and that probe\'s continuity is judged neither pass nor fail', () => {
+  assert.equal(baselineLimit, 700);
+  const steady = (wait, extra = {}) => Array.from({ length: 20 }, (_, index) => ({ at: index * 100, end: index * 100 + wait, ok: true, ...extra }));
+  const window = { from: 0, to: 2000 };
+  assert.equal(cleanBaseline(steady(700), window).verdict, 'pass');
+  const dirty = steady(120).map((sample, index) => index === 10 ? { ...sample, end: sample.at + 760 } : sample);
+  assert.match(cleanBaseline(dirty, window).reason, /^A alone waited 760 ms for an answer under the probes, over 700 ms: the probes load the host$/);
+  assert.equal(cleanBaseline(dirty, window).verdict, 'fail');
+  assert.equal(cleanBaseline(steady(120).map((sample, index) => index === 3 ? { ...sample, ok: false, status: 502 } : sample), window).verdict, 'fail');
+  assert.equal(cleanBaseline(steady(120).slice(0, 2), window).verdict, 'inconclusive');
+  // judgeAgain: a probe with a dirty gate has its continuity windows inconclusive, a failure among them included; a clean
+  // gate leaves them as judged; evidence with no gate leaves them as judged and reports the gate missing.
+  const slow = steady(120).map((sample, index) => index === 5 ? { ...sample, end: sample.at + 1200 } : sample);
+  const evidence = gate => ({ format: evidenceFormat, journeys: { 'member page': slow }, observations: {
+    'continuity: member page, warm-up to recovery': { check: 'continuity', args: [{ journey: 'member page' }, window, { cadence: 100, blindLimit: 1000 }] },
+    'continuity: signed-out page, warm-up to recovery': { check: 'continuity', args: [steady(120), window, { cadence: 100, blindLimit: 1000 }] },
+    ...(gate ? { 'baseline: member page, A alone under the probes': { check: 'cleanBaseline', args: [gate, window] } } : {}) } });
+  const judgedDirty = judgeAgain(evidence(dirty));
+  assert.equal(judgedDirty['continuity: member page, warm-up to recovery'].verdict, 'inconclusive');
+  assert.match(judgedDirty['continuity: member page, warm-up to recovery'].reason, /^baseline not clean: A alone waited 760 ms/);
+  assert.equal(judgedDirty['continuity: signed-out page, warm-up to recovery'].verdict, 'pass', 'another probe\'s gate is its own');
+  assert.equal(judgedDirty['baseline: member page, A alone under the probes'].verdict, 'fail', 'a dirty baseline never lets a run go');
+  assert.equal(judgeAgain(evidence(steady(120)))['continuity: member page, warm-up to recovery'].verdict, 'fail');
+  const ungated = judgeAgain(evidence(null));
+  assert.equal(ungated['continuity: member page, warm-up to recovery'].verdict, 'fail');
+  assert.equal(ungated['missing: baseline: member page, A alone under the probes'].verdict, 'inconclusive');
+});
+

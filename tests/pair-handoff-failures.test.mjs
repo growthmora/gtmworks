@@ -137,10 +137,11 @@ test('evidence formats are placed by the order they came, not by their ticket\'s
   // #3561 in it, which records the matrix), then #3591 (the owner read matched by its render's own id). Their numbers are
   // not that order: #3591 comes after #3615, then #3619's branch before it took in #3623, #3623 (a start's connections
   // judged by their observed end), then #3630 (#3619's branch with #3623 taken in),
-  // then #3527 (the integrated replay after them), then #3652 (its measurement gaps closed).
+  // then #3527 (the integrated replay after them), then #3652 (its measurement gaps closed), then #3652's follow-up
+  // (the baseline gate and a fault during the commit landing once it took effect).
   assert.equal(evidenceFormats.indexOf(3591), evidenceFormats.indexOf(3615) + 1);
   assert.equal(evidenceFormats.indexOf(3623), evidenceFormats.indexOf(3591) + 2);
-  assert.equal(evidenceFormat, 3652);
+  assert.equal(evidenceFormats.indexOf(evidenceFormat), evidenceFormats.indexOf(3652) + 1);
   assert.equal(evidenceFormats.indexOf(3527), evidenceFormats.indexOf(3630) + 1);
   assert.equal(evidenceFormats.indexOf(3652), evidenceFormats.indexOf(3527) + 1);
   const judged = format => judgeAgain({ format, observations: { case: refused, older: once, ownerRead: once } }, expected);
@@ -287,15 +288,17 @@ test('a case whose marked read went straight to A stays inconclusive, whatever o
 });
 
 test('since #3619 format 3630 (before #3527\'s): the finished Server Action answers are defined by it, the witnessed routing since by #3652, and neither branch before the merge certifies the other\'s observations', () => {
-  assert.deepEqual(evidenceFormats.slice(-6), [3591, 3619, 3623, 3630, 3527, 3652]);
+  assert.deepEqual(evidenceFormats.slice(-7), [3591, 3619, 3623, 3630, 3527, 3652, evidenceFormat]);
   const witnessed = expectedObservations.filter(found => /^failure: (slow|unready|dead) candidate, (during commit|immediately after commit|after an acknowledged write): routing$/.test(found.name));
   assert.equal(witnessed.length, 9);
   // #3652 sends the marked reads from the moment the fault is asked: a witness recorded before then certifies nothing.
-  for (const found of witnessed) assert.equal(found.defined, 3652, found.name);
+  // A fault during the commit lands once the commit took effect since #3652's follow-up, which defines those cases.
+  for (const found of witnessed) assert.equal(found.defined, found.name.includes(', during commit:') ? evidenceFormat : 3652, found.name);
   const witnessedCase = { check: 'failedCandidate', args: [{ boundary: 'immediately after commit', fault: { at: 700 }, validated, commit, recovery, visits, addon: pinned, held, candidateTried, kind: 'dead', fellBack, witness }] };
-  assert.equal(judgeAgain({ format: 3527, observations: { [witnessed[0].name]: witnessedCase } }, [witnessed[0]])[witnessed[0].name].verdict, 'inconclusive');
-  assert.equal(judgeAgain({ format: 3652, observations: { [witnessed[0].name]: { ...witnessedCase, args: [{ ...witnessedCase.args[0], boundary: witnessed[0].name.match(/, ([^:]+): routing$/)[1], fault: { at: witnessed[0].name.includes('during commit') ? 400 : 700 } }] } } }, [witnessed[0]])[witnessed[0].name].verdict, 'pass');
-  for (const found of expectedObservations.filter(found => /^failure: (mismatched candidate|\w+ candidate, (before routing|between validation and commit)): routing$/.test(found.name))) assert.equal(found.defined, 3615, found.name);
+  const afterCommit = witnessed.find(found => !found.name.includes(', during commit:'));
+  assert.equal(judgeAgain({ format: 3527, observations: { [afterCommit.name]: witnessedCase } }, [afterCommit])[afterCommit.name].verdict, 'inconclusive');
+  assert.equal(judgeAgain({ format: 3652, observations: { [afterCommit.name]: { ...witnessedCase, args: [{ ...witnessedCase.args[0], boundary: afterCommit.name.match(/, ([^:]+): routing$/)[1], fault: { at: afterCommit.name.includes('during commit') ? 400 : 700 } }] } } }, [afterCommit])[afterCommit.name].verdict, 'pass');
+  for (const found of expectedObservations.filter(found => /^failure: (mismatched candidate|\w+ candidate, (before routing|between validation and commit)): routing$/.test(found.name))) assert.equal(found.defined, found.name.includes(', during commit:') ? evidenceFormat : 3615, found.name);
   const answered = ['old tab: Server Action saved exactly once after the switch', 'old tab: Server Action saved exactly once after rollback',
     'old tab: every request served by the build that drew it, its API by the owner', 'candidate-era tab after rollback: files, RSC read and Server Action on its own build',
     ...failureCases.filter(label => label.endsWith('after an acknowledged write')).flatMap(label => [`failure: ${label}: writes across the failure exactly once`, `failure: ${label}: work in flight`])];
@@ -313,3 +316,20 @@ test('since #3619 format 3630 (before #3527\'s): the finished Server Action answ
   const ranks = format => evidenceFormats.indexOf(format);
   assert.ok(ranks(3619) < ranks(startUp.defined));
 });
+
+test('a fault during the commit lands once the commit took effect: one fired before it fails, as the run\'s early-kill fixture is caught', () => {
+  const record = (at) => ({ boundary: 'during commit', kind: 'dead', fault: { at }, validated: { at: 10, passed: true }, revalidated: { at: 20, passed: true },
+    commit: { from: 100, effective: 260, reloaded: 900, to: 950 }, candidateTried: 4,
+    recovery: { detected: 1000, routed: { from: 1100, to: 1700 }, confirmed: true, addon: { status: 200, role: 'contributor' }, denied: 404 },
+    visits: [{ at: 50, identity: 'A' }, { at: 1800, identity: 'A' }], addon: { running: 'sha256:p', pinned: 'sha256:p' }, held: { turns: 1, boardStream: true, conversationStream: true },
+    witness: { outcome: 'fell back', lines: 6, reads: { 'answered by the candidate': 2, 'fell back': 4 } }, fellBack: 3 });
+  assert.equal(faultBoundary(record(100)), 'during commit', 'landed inside the commit by its two ends');
+  const early = failedCandidate(record(100));
+  assert.equal(early.verdict, 'fail');
+  assert.match(early.reason, /^the fault landed 160 ms before the commit took effect, so the commit was not tested$/);
+  assert.equal(caught(early).verdict, 'pass');
+  assert.equal(failedCandidate(record(400)).verdict, 'pass');
+  // A commit whose effect was not recorded (evidence before it) is judged as before.
+  assert.equal(failedCandidate({ ...record(100), commit: { from: 100, reloaded: 900, to: 950 } }).verdict, 'pass');
+});
+

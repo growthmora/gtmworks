@@ -97,6 +97,23 @@ export function probedAtCadence(samples,windows,limits) {
  return pass(`every ${limits.cadence} ms or closer in ${judged.length} windows (the slowest ${Math.max(...cadences)} ms), up to ${Math.max(...judged.map(found=>found.overlap))} requests in flight at once`,{slowest:Math.max(...cadences),overlap:Math.max(...judged.map(found=>found.overlap))});
 }
 
+/** The longest one request of A alone may wait under the probes and still be a baseline the switch can be judged
+ * against (#3652, CAIO on #3652): a probe that loads the host past it measures the host, not the handoff. */
+export const baselineLimit=700;
+
+/** A journey's baseline gate (#3652): A alone, before the switch, under the very probes the switch is judged by (the
+ * same cadence, the same requests in flight), nothing else asked. Every request answered, and none waiting over
+ * `baselineLimit`. A probe whose baseline is not clean has no valid baseline: its continuity windows are judged neither
+ * pass nor fail (judgeAgain), and the gate itself fails, so a dirty baseline never lets a run go.
+ * @param {Sample[]} samples @param {{from:number,to:number}} window */
+export function cleanBaseline(samples,window) {
+ const seen=blindness(samples,window);
+ if(seen.samples<3) return unknown('too few samples of A alone to judge the baseline',seen);
+ if(seen.errors) return fail(`${seen.errors} probe answers failed with A alone`,seen);
+ if(seen.longestWait>baselineLimit) return fail(`A alone waited ${seen.longestWait} ms for an answer under the probes, over ${baselineLimit} ms: the probes load the host`,seen);
+ return pass(`A alone answered every request within ${seen.longestWait} ms under the probes (at most ${baselineLimit} ms), ${seen.samples} samples`,seen);
+}
+
 /** Every visit served one generation only, the one allowed at its time: before the switch's commit A alone, after it the
  * allowed set (B for a new visit, A or B for an old tab's own requests). @param {{at:number,identity:string|null|undefined,assets?:{identity:string|null,status:number|string}[]}[]} visits @param {(at:number)=>string[]} allowed */
 export function coherentPairs(visits,allowed,{browserVisits=0}={}) {
@@ -488,7 +505,7 @@ export function faultBoundary({fault,validated,commit}) {
  * and, after an acknowledged write, with the candidate seen serving visits before it failed. A recorded contradiction fails; a fault that did not land where its case puts it, or a part not observed, is
  * inconclusive.
  * @param {{boundary:string,fault?:{at:number|null}|null,validated?:{at:number,passed:boolean}|null,revalidated?:{at:number,passed:boolean}|null,
- *  commit?:{from:number,reloaded:number,to:number}|null,candidateLines?:number|null,
+ *  commit?:{from:number,reloaded:number,to:number,effective?:number|null}|null,candidateLines?:number|null,
  *  recovery?:{detected:number|null,routed:{from:number,to:number}|null,confirmed:boolean|null,addon:{status:number|string,role?:string|null}|null,denied:number|string|null}|null,
  *  visits?:{at:number,identity:string|null}[],addon?:{running:string|null,pinned:string|null},held?:{turns:number,boardStream:boolean,conversationStream?:boolean}|null,candidateTried?:number|null,
  *  kind?:string,fellBack?:number|null}} record */
@@ -503,6 +520,11 @@ export function failedCandidate(record) {
  if(landed==='between validation and commit'&&record.revalidated?.passed) return fail('the look before the commit passed a candidate that had failed after the gate');
  if(!commit&&typeof record.candidateLines==='number'&&record.candidateLines>0) return fail(`${record.candidateLines} requests reached a candidate that was never routed`);
  if(commit) {
+  // A fault during the commit lands once the commit has taken effect (#3652's follow-up): the gateway's new workers serving the
+  // candidate (`commit.effective`) and the commit not yet acknowledged. One that lands before it never meets the
+  // routing to the candidate, so the commit it is meant to test is not tested.
+  if(record.boundary==='during commit'&&typeof commit.effective==='number'&&typeof record.fault?.at==='number'&&record.fault.at<commit.effective)
+   return fail(`the fault landed ${Math.round(commit.effective-record.fault.at)} ms before the commit took effect, so the commit was not tested`,{effective:commit.effective,fault:record.fault.at});
   if(!recovery?.routed) return fail('routed to the failed candidate and never routed back');
   if(recovery.confirmed===false) return fail('routed back, but A was not seen serving new visits');
   if(typeof recovery.addon?.status==='number'&&recovery.addon.status!==200) return fail(`the Plan board gate answered ${recovery.addon.status} after the route back`);
@@ -798,8 +820,8 @@ export function servedBytes(files,module=null) {
 
 /** Replies to an old tab held across a switch (#3525, #3527): each begun before the commit and finished after it, sent by
  * the gateway to A (`routed`, from its own line), answered 200 and whole: the file with A's own bytes, the RSC read a
- * component answer naming A's build and no other (`names`), whole: the bytes of the same read made on A just before and
- * after (`reference`) when those two are one fixed answer, else their one length (`referenceSizes`: a page whose answer
+ * component answer naming A's build and no other (`names`), whole: the bytes of the same read made on A twice, just
+ * before it was asked, in the state it was asked in (`reference`, #3652) when those two are one fixed answer, else their one length (`referenceSizes`: a page whose answer
  * carries per-request values of a fixed length); references that differ in length too leave it not observed.
  * @param {{commit:number|null,file:{start:number,end:number,status:number|string,digest:string|null,expected:string|null,routed:0|1|null}|null,rsc:{start:number,end:number,status:number|string,type:string|null,digest:string|null,reference:(string|null)[],routed:0|1|null}|null}} observed */
 export function delayedReplies({commit,file,rsc}) {
@@ -890,7 +912,7 @@ export function overall(verdicts) {
  return 'go';
 }
 
-const checks={continuity,probedAtCadence,savedAfterTrigger,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,routingGate,ranToEnd,unexercised,quietStartup,privateStartup,oneOwner,exclusiveControl,distinctBuilds,noExposure,refusedRequests,failedCandidate,inFlight,inFlightAtFault,identitiesRecorded,composerUsable,competingWrites,retriedOnce,movesKept,servedBytes,delayedReplies};
+const checks={continuity,probedAtCadence,cleanBaseline,savedAfterTrigger,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,routingGate,ranToEnd,unexercised,quietStartup,privateStartup,oneOwner,exclusiveControl,distinctBuilds,noExposure,refusedRequests,failedCandidate,inFlight,inFlightAtFault,identitiesRecorded,composerUsable,competingWrites,retriedOnce,movesKept,servedBytes,delayedReplies};
 /** The formats of the evidence a run writes (`evidence.format`), in the order they came: each the ticket that changed how
  * an observation is recorded or scored. Tickets are not numbered in the order they land, so a
  * format is placed by its position here, never by its number. An observation `defined` by a later format than the
@@ -907,8 +929,10 @@ const checks={continuity,probedAtCadence,savedAfterTrigger,coherentPairs,exactly
  * #3623 taken in, whose pull request (#3630) records both: older evidence certifies none of #3619's observations. 3527, the integrated
  * replay after them, judges its observations from raw answers, bytes, rows and sockets. 3652 sends each journey's probes
  * overlapping, every 100 ms whatever an answer takes, sends the failover's marked reads from the moment a fault is asked,
- * and times every write from its trigger to its saved row. */
-export const evidenceFormats=[3532,3526,3561,3615,3591,3619,3623,3630,3527,3652];
+ * and times every write from its trigger to its saved row. 3750, #3652's follow-up after CAIO's review (pull request #3750), gates each
+ * journey's continuity on a clean baseline of A alone under the probes, and fires a fault during a commit once the commit
+ * has taken effect. */
+export const evidenceFormats=[3532,3526,3561,3615,3591,3619,3623,3630,3527,3652,3750];
 /** The format this run writes: the last one. */
 export const evidenceFormat=evidenceFormats.at(-1);
 /** A format's place in that order: -1 for none, or one not listed. @param {unknown} format */
@@ -944,6 +968,9 @@ export const expectedObservations=[
  // The probes themselves at the cadence asked in every window (#3652), and a probe sampling at a third of it caught.
  ...journeys.map(journey=>({name:`cadence: ${journey}, every window`,check:'probedAtCadence',defined:3652})),
  {name:'broken fixture: the member page probed at a third of the cadence',check:'probedAtCadence',fixture:true,defined:3652},
+ // Each journey's baseline gate, A alone under the probes before the switch (#3652's follow-up), and a dirty one caught.
+ ...journeys.map(journey=>({name:`baseline: ${journey}, A alone under the probes`,check:'cleanBaseline',defined:3750})),
+ {name:'broken fixture: a dirty baseline, A alone waiting over the limit',check:'cleanBaseline',fixture:true,defined:3750},
  // The page candidate's start (#3523).
  {name:'candidate start-up: first start, before traffic and while warming',check:'quietStartup',defined:3623},
  {name:'candidate start-up: repeated starts',check:'quietStartup',defined:3623},
@@ -991,7 +1018,8 @@ export const expectedObservations=[
   // A candidate that fails at each boundary of a switch (#3526): its routing and the work in flight, each with a broken
  // twin of the case's own record the check must catch; the writes across the failure where B acknowledged one first.
  ...failureCases.flatMap(label=>[
-  {name:`failure: ${label}: routing`,check:'failedCandidate',defined:witnessedCases.includes(label)?3652:3615},
+  // A fault during the commit lands once it has taken effect since #3652's follow-up (3750).
+  {name:`failure: ${label}: routing`,check:'failedCandidate',defined:label.endsWith(', during commit')?3750:witnessedCases.includes(label)?3652:3615},
   {name:`broken fixture: failure: ${label}: routing`,check:'failedCandidate',fixture:true,defined:3615},
   // After an acknowledged write the work in flight holds the candidate-era tab's Server Action, whose status is judged by
   // the tab's own read of its answer (#3619), so it is defined by the format that records that read.
@@ -1005,6 +1033,7 @@ export const expectedObservations=[
  {name:'failures: the Plan board gate and the denied board through every case',check:'accessUnchanged',defined:3615},
  {name:'broken fixture: no per-request failover, a dead candidate leaves pages unanswered',check:'continuity',fixture:true,defined:3615},
  {name:'broken fixture: no per-request failover, the marked reads tried on the dead candidate alone',check:'failedCandidate',fixture:true,defined:3652},
+ {name:'broken fixture: a kill during the commit fired before it took effect',check:'failedCandidate',fixture:true,defined:3750},
  {name:'broken fixture: a write resent to A after the candidate failed',check:'inFlight',fixture:true,defined:3615},
  {name:'competing same-key writes from A and B, serialized by the one owner',check:'competingWrites',defined:3527},
  {name:'broken fixture: both competing writes refused, one of them stored',check:'competingWrites',fixture:true,defined:3527},
@@ -1031,7 +1060,7 @@ export const expectedObservations=[
  {name:'the run reached its end',check:'ranToEnd'},
 ];
 /** The checks whose first argument is a journey's samples, which a compacted file names by their journey (#3527, #3652). */
-const sampleChecks=['continuity','probedAtCadence'];
+const sampleChecks=['continuity','probedAtCadence','cleanBaseline'];
 /** Every verdict of a run judged again from the observations its evidence file holds (`observations.<name>` is
  * `{check, args}`, with `expect: 'fail'` for a deliberately broken fixture, judged by `caught`), never from a verdict
  * written beside them. `coherentPairs`'s allowed set is recorded as `[{from, identities}]`, the identities allowed from
@@ -1066,6 +1095,14 @@ export function judgeAgain(evidence,expected=expectedObservations) {
   const found=evidence.observations?.[name];
   if(!found) verdicts[`missing: ${name}`]=unknown('the evidence does not hold this observation, so the run is incomplete');
   else if(found.check!==check||(found.expect==='fail')!==Boolean(fixture)) verdicts[`missing: ${name}`]=unknown(`recorded as ${found.check}${found.expect==='fail'?' (broken fixture)':''}, not as ${check}${fixture?' (broken fixture)':''}`);
+ }
+ // The baseline gate (#3652's follow-up): a journey whose baseline of A alone under the probes is not clean has nothing
+ // to tell the handoff's waits from the probes' own load, so each of its continuity windows is judged neither pass nor
+ // fail. A journey with no gate recorded (evidence before the gate) is left as judged, its gate reported missing.
+ for(const journey of journeys) {
+  const gate=verdicts[`baseline: ${journey}, A alone under the probes`];
+  if(!gate||gate.verdict==='pass') continue;
+  for(const [name,judged] of Object.entries(verdicts)) if(name.startsWith(`continuity: ${journey}, `)) verdicts[name]=unknown(`baseline not clean: ${gate.reason}`,{was:judged.verdict,wasReason:judged.reason});
  }
  return verdicts;
 }

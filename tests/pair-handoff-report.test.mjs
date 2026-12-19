@@ -36,16 +36,23 @@ test('usable content per journey by the run\'s own phases: answers, the median g
   assert.match(reportTables(evidence), /^\*\*Judged again: /);
 });
 
-test('the rerun posted on #3652 is judged again to its report\'s verdict, and the report\'s tables are its evidence\'s own', () => {
+test('the rerun posted on #3652 keeps its eight failures judged again, and what it predates (the baseline gate, a fault landing once the commit took effect) is never certified by it', () => {
   const rerun = JSON.parse(readFileSync('docs/measurements/pair-handoff-rerun/evidence-31ec5ff.json', 'utf8'));
   const verdicts = judgeAgain(rerun);
-  const count = (/** @type {string} */ verdict) => Object.values(verdicts).filter(judged => judged.verdict === verdict).length;
-  assert.equal(overall(verdicts), 'no-go');
-  assert.deepEqual([count('pass'), count('fail'), count('inconclusive')], [271, 8, 2]);
+  const named = (/** @type {string} */ verdict) => Object.entries(verdicts).filter(([, judged]) => judged.verdict === verdict).map(([name]) => name);
   assert.equal(rerun.revision, '31ec5ff93285e803e1d5ce66bb10aac1736e4b7a');
+  assert.equal(overall(verdicts), 'no-go');
+  // Its report (docs/measurements/pair-handoff-rerun.md) judged it 271 pass, 8 fail, 2 inconclusive with the grader of
+  // its time; the same eight waits over 1000 ms still fail.
+  assert.match(readFileSync('docs/measurements/pair-handoff-rerun.md', 'utf8'), /271 pass, 8 fail, 2 inconclusive/);
+  assert.equal(named('fail').length, 8);
+  assert.ok(named('fail').every(name => name.startsWith('continuity: ')));
+  // Recorded before the follow-up: its gate and fixtures missing, its faults during the commit not certified.
+  for (const journey of ['signed-out page', 'member page', 'Add-on API', 'health', 'Plan board through the gate']) assert.equal(verdicts[`missing: baseline: ${journey}, A alone under the probes`].verdict, 'inconclusive');
+  for (const kind of ['slow', 'unready', 'mismatched', 'dead']) assert.equal(verdicts[`failure: ${kind} candidate, during commit: routing`].verdict, 'inconclusive');
+  // Its own fixtures, the 80 of its format, were all caught.
   const coverage = fixtureCoverage(rerun);
-  assert.equal(coverage.complete, true);
-  const report = readFileSync('docs/measurements/pair-handoff-rerun.md', 'utf8');
-  assert.ok(report.endsWith(`${reportTables(rerun).trimEnd()}\n`), 'the report ends with the tables its evidence draws');
-  assert.match(report, /271 pass, 8 fail, 2 inconclusive/);
+  assert.deepEqual(coverage.missing, ['broken fixture: a dirty baseline, A alone waiting over the limit', 'broken fixture: a kill during the commit fired before it took effect']);
+  assert.deepEqual(coverage.missed, []);
+  assert.equal(coverage.caught, 80);
 });
