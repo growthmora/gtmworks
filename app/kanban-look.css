@@ -144,7 +144,10 @@
 /* ---------- the bulk bar, floating over the board's foot (design-reference-layout: .bulk) ---------- */
 .gw .board-view .bbar { position: absolute; z-index: 20; left: 50%; bottom: 16px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); margin: 0; padding: 4px 8px 4px 12px; border-radius: var(--gw-r-sm); background: var(--gw-bg-raise); box-shadow: var(--gw-shadow-popover); font-size: var(--gw-fs-sm); }
 .gw .board-view .bbar__row { flex-wrap: nowrap; gap: 4px; overflow-x: auto; }
-.gw .board-view .bbar .btn { height: 28px; padding: 0 8px; border-radius: var(--gw-r-xs); font-size: var(--gw-fs-sm); white-space: nowrap; }
+.gw .board-view .bbar .btn { height: 28px; padding: 0 8px; border-radius: var(--gw-r-xs); font-size: var(--gw-fs-sm); white-space: nowrap; background: transparent; box-shadow: none; color: var(--gw-text-1); }
+@media (hover: hover) { .gw .board-view .bbar .btn:hover { background: var(--gw-bg-hover); } }
+/* The bar floats over the column pager's corner: the pager waits under it until the choice is cleared. */
+.gw .board-view:has(.bbar) .board-pager { display: none; }
 .gw .board-view .bbar__num, .gw .board-view .bbar__select { height: 28px; }
 .gw .board-view .bulk-left { margin: 8px 16px 0 12px; }
 .gw .board-view .kcard .kt-pick { width: 14px; height: 14px; }
