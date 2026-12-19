@@ -21,6 +21,9 @@ import { mirrorsOfBoard } from '../addons/plan-board/store/activity.mjs';
 import { cardRead, mirrored } from '../addons/plan-board/store/rows.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { contractHash } from '../addons/plan-board/contract-hash.mjs';
+// The embedded card's due date, always thirty days ahead: a fixed date turned its badge from due to due soon on the
+// day before it (#3744), so its "Due" never depends on the day the suite runs.
+const embedDue=new Date(Date.now()+30*864e5).toISOString();
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
 
@@ -63,7 +66,7 @@ const store={
  card:async(by,id)=>{
   const read=await store.cardBoard(by,id);
   if(!read?.reads) throw new Refused(404,'notFound');
-  return {id:id.toLowerCase(),name:'A <b>card</b>',start:null,due:'2026-12-20T10:00:00.000Z',complete:false,
+  return {id:id.toLowerCase(),name:'A <b>card</b>',start:null,due:embedDue,complete:false,
    description:'A **bold** line\n\n- one\n- <script>alert(1)</script>',labels:[{name:'Video',colour:'sky_bold'},{name:'',colour:'green'}],
    members:[{id:person,name:'Reviewer Two'}],board:{id:read.id,name:read.name}};
  },
@@ -1130,7 +1133,7 @@ test('a mirror\'s embed shows the card it mirrors, and a hidden one says only th
  const {cardEmbedPage}=await import('../addons/plan-board/pages.mjs');
  const at={prefix:'/c/rs-learning/plan/addon',role:'viewer',person,company};
  const own={id:planCard,name:null,start:null,due:null,complete:false,description:null,labels:[],members:[],board:{id:plan.id,name:plan.name}};
- const mirrored=cardEmbedPage(at,{...own,mirror:{hidden:false,id:openCard,name:'A card elsewhere',due:'2026-12-20T10:00:00.000Z',complete:false,labels:[{name:'Video',colour:'sky_bold'}]}});
+ const mirrored=cardEmbedPage(at,{...own,mirror:{hidden:false,id:openCard,name:'A card elsewhere',due:embedDue,complete:false,labels:[{name:'Video',colour:'sky_bold'}]}});
  assert.match(mirrored,/A card elsewhere/);
  assert.match(mirrored,/Video/);
  assert.match(mirrored,/class="badge dates-badge due"/);
