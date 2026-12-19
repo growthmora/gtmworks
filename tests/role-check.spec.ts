@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, freshSeed, laneRunAsync as query, laneRowsAsync, type Page } from './fresh-seed';
-import type { Browser } from '@playwright/test';
+import type { Browser, Locator } from '@playwright/test';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { leaks, snapshot } from './role-check';
@@ -25,7 +25,7 @@ const people={omar:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000
  reviewer:'20000000-0000-0000-0000-000000000003',viewer:'20000000-0000-0000-0000-000000000004'};
 const roles=[['Administrator','omar'],['Manager','manager'],['Contributor','reviewer'],['Viewer','viewer']] as const;
 const sizes=[{width:1440,height:900},{width:390,height:844}];
-const planBoard='70000000-0000-4000-8000-000000003712';
+const planBoard='70000000-0000-4000-8000-000000003712', checkedCard='72000000-0000-4000-8000-000000003712';
 
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 test.describe.configure({mode:'serial'});
@@ -51,6 +51,13 @@ test.beforeAll(async({},testInfo)=>{
    ('72000000-0000-4000-8000-000000003714','${company}','${planBoard}','71000000-0000-4000-8000-000000003713','Schedule the post',2^47,'${people.omar}') on conflict do nothing;
   insert into plan_board.labels(company_id,board_id,name,colour,created_by) select '${company}','${planBoard}','Video','green','${people.omar}'
    where not exists(select 1 from plan_board.labels where board_id='${planBoard}')`);
+ // The card the card's check opens (#3703): a due date, a description, a checklist and a text field of the board's own.
+ await query(`update plan_board.boards set custom_fields=true where id='${planBoard}';
+  update plan_board.cards set due_at=now()+interval '2 days',description='The brief, in one line.' where id='${checkedCard}';
+  insert into plan_board.custom_fields(id,company_id,board_id,name,kind,position,on_front,created_by) values('77000000-0000-4000-8000-000000003712','${company}','${planBoard}','Budget','text',1,false,'${people.omar}') on conflict do nothing;
+  insert into plan_board.checklists(id,company_id,board_id,card_id,name,position,created_by) values('74000000-0000-4000-8000-000000003712','${company}','${planBoard}','${checkedCard}','Shots',1,'${people.omar}') on conflict do nothing;
+  insert into plan_board.checklist_items(company_id,board_id,checklist_id,name,position,created_by) select '${company}','${planBoard}','74000000-0000-4000-8000-000000003712','The opening shot',1,'${people.omar}'
+   where not exists(select 1 from plan_board.checklist_items where checklist_id='74000000-0000-4000-8000-000000003712')`);
  lead=(await laneRowsAsync<{id:string}>(`select id from public.hermes_agents where company_id='${company}' and is_default`))[0].id;
  // #3706: a Plan board card with one unread notification for each of the four people, which the top bar's bell and
  // Inbox show and clear; each role may clear only its own.
@@ -368,6 +375,59 @@ for(const [role,who] of roles) for(const size of sizes){
   const pressed=await boardWork(page,size.width<768);
   const after={public:await snapshot(),board:await snapshot('plan_board')};
   expect(pressed,'the presses made').toBeGreaterThan(5);
+  const viewer=who==='viewer';
+  expect([...leaks(before.public,after.public,{person:people[who],viewer}),...leaks(before.board,after.board,{person:people[who],viewer,schema:'plan_board'})],
+   `${role} at ${size.width}, ${pressed} presses`).toEqual([]);
+  await close();
+ });
+}
+
+// #3703: the card in the new look, worked by each role at both sizes: every button of the open card pressed (a finger's
+// tap on a phone) and the first choice of what it opens, then the places the card saves itself typed into: its title in
+// place, its description, its custom field, and a comment. What would take the card from the next role's check (delete,
+// archive, move, copy, leave, closing it) is left. A Viewer's typing changes nothing: no shared row, and nobody's another's.
+const leftAlone=/delete|archive|remove|leave|close|move|copy|mirror|template|share|print|export|upload|report|sign out/i;
+async function cardWork(page:Page,narrow:boolean) {
+ let pressed=0;
+ const inner=page.frameLocator('iframe[name="gw-plan"]'), card=inner.locator('.card-window');
+ const ready=async()=>{ await page.goto(`/c/${slug}/plan/c/${checkedCard}`); await expect(card.getByRole('button',{name:'Close the card'})).toBeVisible({timeout:15000}); };
+ const press=async(target:Locator)=>(narrow?target.tap({timeout:3000}):target.click({timeout:3000})).then(()=>true,()=>false);
+ await ready();
+ const buttons=await card.evaluate(box=>[...box.querySelectorAll('button[data-focus], input[type="checkbox"][data-focus]')]
+  .filter(one=>one.checkVisibility()&&!(one as HTMLButtonElement).disabled)
+  .map(one=>[one.getAttribute('data-focus')!,(one.getAttribute('aria-label')||one.textContent||'').trim()]));
+ for(const [focus,name] of buttons){
+  if(leftAlone.test(name)||leftAlone.test(focus)) continue;
+  await ready();
+  if(!await press(card.locator(`[data-focus="${focus}"]`).first())) continue;
+  pressed++;
+  const choice=card.locator('.popover, [role="menu"]').locator('input[type="checkbox"], [role="menuitem"], .popover-body button').first();
+  if(await choice.isVisible().catch(()=>false)&&!leftAlone.test((await choice.getAttribute('aria-label'))||(await choice.textContent())||'')&&await press(choice)) pressed++;
+  await page.keyboard.press('Escape');
+ }
+ // Typed where the card saves itself.
+ await ready();
+ const typed=async(box:Locator,text:string,done:(box:Locator)=>Promise<unknown>)=>{
+  if(!await box.isVisible().catch(()=>false)) return;
+  if(await box.isDisabled()) { await box.pressSequentially(text,{timeout:2000}).catch(()=>{}); pressed++; return; }
+  await box.pressSequentially(text,{delay:10}); await done(box); pressed++;
+ };
+ await typed(card.getByRole('textbox',{name:'Card title'}),' ·',box=>box.press('Enter'));
+ await typed(card.getByRole('textbox',{name:'Budget'}),'1200',box=>box.press('Tab'));
+ if(await press(card.getByRole('button',{name:'Edit',exact:true}))) await typed(card.getByRole('textbox',{name:/description/i}).first(),' More.',()=>card.getByRole('button',{name:'Save',exact:true}).click());
+ // The comment box opens from its folded line.
+ if(await press(card.getByRole('button',{name:'Write a comment…'}))) await typed(card.getByRole('textbox',{name:'Write a comment…'}),'Role check',box=>box.press('Control+Enter'));
+ await ready();
+ return pressed;
+}
+for(const [role,who] of roles) for(const size of sizes){
+ test(`the card's role check, ${role} at ${size.width}`,async({browser})=>{
+  test.setTimeout(600000);
+  const {page,close}=await opened(browser,who,size);
+  const before={public:await snapshot(),board:await snapshot('plan_board')};
+  const pressed=await cardWork(page,size.width<768);
+  const after={public:await snapshot(),board:await snapshot('plan_board')};
+  expect(pressed,'the presses made').toBeGreaterThan(3);
   const viewer=who==='viewer';
   expect([...leaks(before.public,after.public,{person:people[who],viewer}),...leaks(before.board,after.board,{person:people[who],viewer,schema:'plan_board'})],
    `${role} at ${size.width}, ${pressed} presses`).toEqual([]);

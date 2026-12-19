@@ -63,7 +63,8 @@ button.wide { width: 100%; background: var(--pb-btn2); }
 .colours .swatch { height: 32px; padding: 0; border: 0; border-radius: var(--pb-radius-sm); background-color: var(--label); }
 .colours .swatch[aria-checked="true"] { outline: 2px solid var(--pb-focus); outline-offset: 2px; }
 .switch { display: flex; align-items: center; gap: var(--pb-space-sm); font-size: var(--pb-fs-sm); }
-.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* A popover's own input rule (`.popover input`) does not size a hidden one. */
+.visually-hidden, .popover input.visually-hidden { position: absolute; width: 1px; height: 1px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .colour-blind .pattern-green { background-image: repeating-linear-gradient(45deg, color-mix(in srgb, var(--ink) 35%, transparent) 0 2px, transparent 2px 8px); }
 .colour-blind .pattern-yellow { background-image: radial-gradient(color-mix(in srgb, var(--ink) 40%, transparent) 1.5px, transparent 2px); background-size: 6px 6px; }
 .colour-blind .pattern-orange { background-image: repeating-linear-gradient(90deg, color-mix(in srgb, var(--ink) 35%, transparent) 0 2px, transparent 2px 7px); }

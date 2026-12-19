@@ -72,7 +72,18 @@
 .card-back .card-tool.card-size { width: auto; padding: 0 8px; gap: 6px; display: inline-flex; align-items: center; border-radius: var(--pb-r-6);
   font: var(--pb-fw-500) var(--pb-fs-sm)/1 var(--pb-font); }
 .card-back .card-tool.card-size[aria-pressed="true"] { background: var(--pb-hover); }
-@media (max-width: 749px) { .card-back .card-tool.card-size { display: none; } }
+/* On a phone each of the card's own controls is a finger's 44 px target (#3703, the layout walk). */
+@media (max-width: 749px) {
+  .card-back .card-tool.card-size { display: none; }
+  .card-back :is(button, select, textarea, a[href], input:not([type="checkbox"], [type="radio"], [type="file"])) { min-width: var(--pb-row-touch); min-height: var(--pb-row-touch); }
+  .card-back a.time { display: inline-flex; align-items: center; }
+  .card-back .tick-hit { display: inline-grid; place-items: center; min-width: var(--pb-row-touch); min-height: var(--pb-row-touch); }
+  .card-back .card-data-item .face.add, .card-back .card-data-item .chip.add { width: var(--pb-row-touch); min-width: var(--pb-row-touch); height: var(--pb-row-touch); }
+  .card-back .popover-head { grid-template-columns: var(--pb-row-touch) minmax(0, 1fr) var(--pb-row-touch); height: auto; padding-block: 4px; }
+}
+/* A tick (the due date's, a checklist item's, a date's in Dates) takes a finger by its label on a phone; on a computer
+   the label draws nothing of its own. */
+.card-back .tick-hit { display: contents; }
 
 @keyframes card-peek-in { from { opacity: 0; transform: translateX(16px); } }
 @media (prefers-reduced-motion: reduce) { .card-window.card-back { animation-name: card-peek-fade; } }

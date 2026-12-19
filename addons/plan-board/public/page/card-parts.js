@@ -106,8 +106,8 @@ export function drawDates(card, editable) {
   // The date as the tick is drawn: a save's answer may change the card's own date while the tick stays (#3082).
   const shownDue = card.due;
   const tick = !card.due ? null : editable
-    ? el('input', { type: 'checkbox', class: 'card-due-tick', checked: Boolean(card.complete), 'data-focus': 'due-complete', 'aria-label': t('markDueComplete'),
-      onchange: event => { const now = current(card); now.complete = event.target.checked; saveCard(now, '', 'PATCH', { complete: now.complete, due: shownDue }); } })
+    ? el('label', { class: 'tick-hit' }, el('input', { type: 'checkbox', class: 'card-due-tick', checked: Boolean(card.complete), 'data-focus': 'due-complete', 'aria-label': t('markDueComplete'),
+      onchange: event => { const now = current(card); now.complete = event.target.checked; saveCard(now, '', 'PATCH', { complete: now.complete, due: shownDue }); } }))
     : el('span', { class: `card-due-tick${card.complete ? ' is-done' : ''}`, 'aria-hidden': 'true' });
   const shown = [el('span', { class: 'card-due-text', dir: 'auto', text }), lozenge && el('span', { class: lozenge[0], text: lozenge[1] })];
   const shownButton = editable && card.due

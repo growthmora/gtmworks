@@ -2,6 +2,8 @@ import { test, expect, freshSeed, laneRunAsync as query, laneRowsAsync, type Pag
 import type { Browser } from '@playwright/test';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { createServer, type Server } from 'node:http';
+import { photosHostOf } from './lane.mjs';
 import { consoleErrors, measure, measureLayout, measureScrolled, plantFaults, type Layout } from './layout-walk';
 
 // #3701: the layout walk of the layout design (design-reference-layout/NOTES.md, Round 10 §E) over the shell's own
@@ -17,11 +19,18 @@ const counts=['overlaps','out','ellipsis','small','sideways'] as const;
 const planBoard='70000000-0000-4000-8000-000000003702';
 
 let fake:Awaited<ReturnType<typeof laneHermes>>;
+// The lane's photo library (tests/lane.mjs), which the card's Cover popover reads: a library with no photos.
+let library:Server;
 // The main Agent, whose page (#3707) is walked tab by tab.
 let lead='';
 const agentTabs=['','/tasks','/files','/memory','/routines','/tools','/learning','/log','/settings'];
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
+ library=createServer((request,response)=>{
+  const path=new URL(request.url??'/','http://library').pathname;
+  response.writeHead(200,{'content-type':'application/json'}).end(path==='/search/photos'?'{"total_pages":0,"results":[]}':'[]');
+ });
+ await new Promise<void>(resolve=>library.listen(8645,photosHostOf(),()=>resolve()));
  // The Company's main Agent, whose Team chat the app opens on and Lead's dock shows.
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
@@ -41,9 +50,18 @@ test.beforeAll(async({},testInfo)=>{
    ('72000000-0000-4000-8000-000000003702','${company}','${planBoard}','71000000-0000-4000-8000-000000003702','Brief the next reel',2^47,'20000000-0000-0000-0000-000000000001',now()+interval '1 day'),
    ('72000000-0000-4000-8000-000000003703','${company}','${planBoard}','71000000-0000-4000-8000-000000003703','Design the carousel',2^47,'20000000-0000-0000-0000-000000000001',null) on conflict do nothing;
   insert into plan_board.members(company_id,board_id,person_id,role,added_by) values('${company}','${planBoard}','20000000-0000-0000-0000-000000000001','admin','20000000-0000-0000-0000-000000000001') on conflict do nothing`);
+ // The card the walk opens (#3703) holds one of each part: a label, a description long enough to fold, a checklist and
+ // a comment.
+ const omar='20000000-0000-0000-0000-000000000001', card='72000000-0000-4000-8000-000000003702';
+ await query(`update plan_board.cards set description=repeat('A line of the brief, said again. ',30) where id='${card}';
+  insert into plan_board.labels(id,company_id,board_id,name,colour,created_by) values('73000000-0000-4000-8000-000000003702','${company}','${planBoard}','Video','green','${omar}') on conflict do nothing;
+  insert into plan_board.card_labels(company_id,board_id,card_id,label_id) values('${company}','${planBoard}','${card}','73000000-0000-4000-8000-000000003702') on conflict do nothing;
+  insert into plan_board.checklists(id,company_id,board_id,card_id,name,position,created_by) values('74000000-0000-4000-8000-000000003702','${company}','${planBoard}','${card}','Shots',1,'${omar}') on conflict do nothing;
+  insert into plan_board.checklist_items(id,company_id,board_id,checklist_id,name,position,created_by) values('75000000-0000-4000-8000-000000003702','${company}','${planBoard}','74000000-0000-4000-8000-000000003702','The opening shot',1,'${omar}') on conflict do nothing;
+  insert into plan_board.comments(id,company_id,board_id,card_id,person_id,body) values('76000000-0000-4000-8000-000000003702','${company}','${planBoard}','${card}','${omar}','The script is in.') on conflict do nothing`);
  lead=(await laneRowsAsync<{id:string}>(`select id from public.hermes_agents where company_id='${company}' and is_default`))[0].id;
 });
-test.afterAll(async()=>{ await fake?.close(); });
+test.afterAll(async()=>{ await fake?.close(); await new Promise(resolve=>library?.close(resolve)); });
 
 async function opened(browser:Browser,email:string,size:{width:number,height:number}) {
  const context=await browser.newContext({viewport:size,hasTouch:size.width<768});
@@ -194,6 +212,55 @@ for(const [role,email] of roles) for(const size of sizes){
    await expect(inner.locator('#face-card')).toBeVisible();
    await walk("a member's card");
   }
+  expect(found,`${role} at ${size.width}`).toEqual([]);
+  expect(errors,`the console, ${role} at ${size.width}`).toEqual([]);
+  await close();
+ });
+}
+
+// #3703: the card in the new look, walked inside the Plan tab's frame: the card (a side peek on a computer, then open
+// full; a phone's whole screen), and each popover, menu and picker its buttons open, for each role at both sizes. Every
+// popover opens inside the window: neither the frame's page nor the shell's scrolls.
+const cardParts='.card-window, .card-back .popover, .card-window [role="menu"], .reaction-picker';
+const walkedCard='72000000-0000-4000-8000-000000003702';
+for(const [role,email] of roles) for(const size of sizes){
+ test(`the card's walk, ${role} at ${size.width}`,async({browser})=>{
+  test.setTimeout(300000);
+  const {page,errors,close}=await opened(browser,email,size);
+  const phone=size.width<768;
+  const found:string[]=[];
+  await page.goto(`/c/${slug}/plan/c/${walkedCard}`);
+  const inner=page.frameLocator('iframe[name="gw-plan"]');
+  const card=inner.locator('.card-window');
+  await expect(card.getByRole('button',{name:'Close the card'})).toBeVisible({timeout:15000});
+  const frame=async()=>(await (await page.locator('iframe[name="gw-plan"]').elementHandle())!.contentFrame())!;
+  const scrolled=async()=>[...await (await frame()).evaluate(()=>[scrollX,scrollY]),...await page.evaluate(()=>[scrollX,scrollY])];
+  const walk=async(state:string)=>{
+   await expect.poll(async()=>(await frame()).evaluate(()=>document.getAnimations().filter(one=>one.playState==='running'&&one.effect?.getComputedTiming().iterations!==Infinity).length),{timeout:5000}).toBe(0);
+   const layout=await (await frame()).evaluate(measureLayout,{phone,parts:cardParts,beyond:':not(*)'});
+   for(const line of say(layout)) found.push(`${state}: ${line}`);
+   const moved=await scrolled();
+   if(moved.some(Boolean)) found.push(`${state}: the page scrolled (${moved.join(', ')})`);
+  };
+  // Each button that opens a popover or a menu, by its place in the card; Show more and the emoji picker too.
+  const openers=async()=>card.evaluate(box=>[...box.querySelectorAll('[aria-haspopup][data-focus], [data-focus="description-fold"], [data-focus^="react-"]')]
+   .filter(one=>one.checkVisibility()&&!(one as HTMLButtonElement).disabled).map(one=>one.getAttribute('data-focus')!));
+  let walked=0;
+  for(const look of phone?['']:['peek','full']){
+   if(look==='full') await card.getByRole('button',{name:'Open full'}).click();
+   await walk(`the card${look?`, ${look}`:''}`);
+   for(const opener of await openers()){
+    const button=card.locator(`[data-focus="${opener}"]`).first();
+    if(!await button.isVisible().catch(()=>false)) continue;
+    // The card redraws as it reads its parts: the click finds the button again each try.
+    await button.click({timeout:10000});
+    walked++;
+    await walk(`${opener}${look?`, ${look}`:''}`);
+    await page.keyboard.press('Escape');
+    if(!await card.isVisible()) { await page.goto(`/c/${slug}/plan/c/${walkedCard}`); await expect(card).toBeVisible(); }
+   }
+  }
+  expect(walked,'the popovers walked').toBeGreaterThan(role==='Administrator'?12:1);
   expect(found,`${role} at ${size.width}`).toEqual([]);
   expect(errors,`the console, ${role} at ${size.width}`).toEqual([]);
   await close();
