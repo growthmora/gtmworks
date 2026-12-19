@@ -252,6 +252,10 @@
   --pb-card-emoji-grid-w: 320px;
   --pb-card-emoji-cell: 36px;
   --pb-card-emoji-grid-h: 220px;
+  --pb-card-peek-bg: #1E1E1E;
+  --pb-card-peek-r: 0px;
+  --pb-card-peek-fs: 13px;
+  --pb-card-peek-lh: 19px;
   --pb-card-peek-title-fs: 20px;
   --pb-card-peek-title-lh: 28px;
   --pb-card-menu-w: 232px;

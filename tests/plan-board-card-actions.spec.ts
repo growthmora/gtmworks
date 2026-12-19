@@ -601,6 +601,9 @@ test.setTimeout(180_000);
   await expect(menu.getByRole('button',{name:en.convertToCard})).toHaveAttribute('aria-pressed','true');
   await expect(inner.locator(`#canvas [data-card="${cards.Brief}"] .badge.template`)).toHaveText(en.templateBadge);
   await expect(open.getByText(en.templateSaid)).toBeVisible();
+  // The menu stays open, over the banner in the side peek (#3703): it is closed before the banner's button is pressed.
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
   await open.getByRole('button',{name:en.createFromTemplate}).click();
   const fromTemplate=open.getByRole('dialog',{name:en.createFromTemplate});
   // A card made from a template offers Trello's Keep list (#1788, #2940): the parts the card has, in Trello's order, its

@@ -8,11 +8,11 @@
   /* The board stays in view: no blanket, and the window is the peek, not a centred dialog. */
   .card-backdrop:has(> .card-back) { display: block; padding: 0; overflow: hidden; background: transparent; }
   .card-window.card-back, .card-window.card-back.no-pane { position: absolute; inset-block: var(--card-top, 0px) 0; inset-inline-end: 0; width: min(var(--pb-peek-w), 100%);
-    height: auto; min-height: 0; border-radius: 0; border-inline-start: 1px solid var(--pb-line-2); background: var(--pb-bg-raise);
+    height: auto; min-height: 0; border-radius: var(--pb-card-peek-r); border-inline-start: 1px solid var(--pb-line-2); background: var(--pb-card-peek-bg);
     box-shadow: var(--pb-card-shadow-peek); animation: card-peek-in var(--pb-dur) var(--pb-ease-out);
-    grid-template-rows: auto minmax(0, 1fr) auto; font: var(--pb-fw-400) var(--pb-fs-sm)/1.5 var(--pb-font);
+    grid-template-rows: auto minmax(0, 1fr) auto; font: var(--pb-fw-400) var(--pb-card-peek-fs)/var(--pb-card-peek-lh) var(--pb-font);
     /* The layout's type inside the card: the Trello look's 14 and 16 px steps become 13 and 14 (design-reference-layout). */
-    --pb-fs-14: var(--pb-fs-sm); --pb-fs-16: 14px; --pb-lh-20: 19px; --pb-lh-24: 20px; }
+    --pb-fs-14: var(--pb-card-peek-fs); --pb-fs-16: 14px; --pb-lh-20: var(--pb-card-peek-lh); --pb-lh-24: 20px; }
   .card-window.card-back.is-full { inset-inline-start: 0; width: auto; border-inline-start: 0; box-shadow: none; animation: none; }
 
   /* The cover band is the peek's head: the list chip at its start, the eye, Open full, ⋯ and Close at its end. */
@@ -65,7 +65,7 @@
   .card-back .card-section { margin: 0 0 20px; grid-template-columns: 28px minmax(0, 1fr); row-gap: 8px; }
   .card-back .card-section-head { grid-template-columns: 28px minmax(0, 1fr) auto; min-height: var(--pb-row); }
   .card-back .card-section-head h3 { font: var(--pb-fw-semibold) var(--pb-fs-sm)/1.4 var(--pb-font); }
-  .card-back .card-description .markdown { font: var(--pb-fw-400) var(--pb-fs-sm)/1.55 var(--pb-font); }
+  .card-back .card-description .markdown { font: var(--pb-fw-400) var(--pb-card-peek-fs)/var(--pb-card-peek-lh) var(--pb-font); }
 }
 
 /* Open full and Side peek: a labelled tool in the head, on a computer only. */

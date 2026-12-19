@@ -127,6 +127,8 @@ export function planBoardTokens() {
   ['card-side-w',space('pb-card-side-w')],['card-full-max',space('pb-card-full-max')],['card-shadow-peek',shadow('pb-card-shadow-peek')],
   ['card-peek-head-h',space('pb-card-peek-head-h')],['card-data-label-w',space('pb-card-data-label-w')],['card-fold-h',space('pb-card-fold-h')],
   ['card-emoji-grid-w',space('pb-card-emoji-grid-w')],['card-emoji-cell',space('pb-card-emoji-cell')],['card-emoji-grid-h',space('pb-card-emoji-grid-h')],
+  ['card-peek-bg',colour('pb-card-peek-bg')],['card-peek-r',radius('pb-card-peek-r')],
+  ['card-peek-fs',fontSize('pb-card-peek-body')],['card-peek-lh',lineHeight('pb-card-peek-body')],
   ['card-peek-title-fs',fontSize('pb-card-peek-title')],['card-peek-title-lh',lineHeight('pb-card-peek-title')],
   ['card-menu-w',space('pb-card-menu-w')],['card-menu-top',space('pb-card-menu-top')],['card-menu-row-h',space('pb-card-menu-row-h')],['card-menu-sep-h',space('pb-card-menu-sep-h')],
   // A card front in the layout's look (#3702): its 13 px title and its lift.

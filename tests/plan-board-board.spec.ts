@@ -154,43 +154,58 @@ test('the board is drawn at the layout\'s sizes, and a press on a card front\'s 
 });
 
 
-test('the open card is Trello\'s dialog: 1080 wide at x 180 and y 48, its comments pane 459 wide (#2355)',async({browser})=>{
- // The approved drawing (design-reference-plan-board/b/card.html, MEASURE.md 10-card-back): the dialog 1080 wide, at
- // x 180 and y 48 on a 1440 × 741 page, the left column 620 and the comments pane 459. Measured on the Add-on's own page.
+test('the open card is the layout\'s side peek, 600 wide at the window\'s end under the board\'s head, and Open full gives its comments a 360 px column (#2355, #3703)',async({browser})=>{
+ // design-reference-layout's .peek (#3703, which replaced the drawing #2355 measured): the card is a 600 px column at the
+ // window's end, from under the board's head to the window's foot, its comments under the card; Open full fills the
+ // window, its main column at most 760 wide beside a 360 px comments column. Measured on the Add-on's own page.
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1440,height:741});
  const request=page.request;
  try {
-  const made=(await call(request,'POST','boards',{name:'Trello card'})).body as {id:string};
+  const made=(await call(request,'POST','boards',{name:'Peek card'})).body as {id:string};
   const list=(await call(request,'POST',`boards/${made.id}/lists`,{name:'Ideas'})).body as {id:string};
   const card=(await call(request,'POST',`lists/${list.id}/cards`,{name:'A card'})).body as {id:string};
+  // A description long enough that the card scrolls past its title.
+  await call(request,'PATCH',`cards/${card.id}`,{description:Array.from({length:60},(_,n)=>`Line ${n+1}.`).join('\n\n')});
   await page.goto(`${addon}/c/${card.id}`);
-  const open=page.locator('.card-window.card-back');
+  const open=page.getByRole('dialog',{name:'A card'});
   await expect(open).toBeVisible();
+  // Measured once the peek has slid in.
+  await expect.poll(()=>open.evaluate(found=>found.getAnimations().length)).toBe(0);
   const box=async(selector:string)=>(await page.locator(selector).first().boundingBox())!;
-  const dialog=await box('.card-window.card-back'), main=await box('.card-main'), side=await box('.card-side');
-  expect(Math.abs(dialog.x-180),'the card is at x 180').toBeLessThanOrEqual(2);
-  expect(Math.abs(dialog.y-48),'the card is at y 48').toBeLessThanOrEqual(2);
-  expect(Math.abs(dialog.width-1080),'the card is 1080 wide').toBeLessThanOrEqual(2);
-  expect(Math.abs(dialog.height-(741-128)),'the card is 613 high').toBeLessThanOrEqual(2);
-  expect(Math.abs(main.width-620),'its main column is 620 wide').toBeLessThanOrEqual(2);
-  expect(Math.abs(side.width-459),'its comments pane is 459 wide').toBeLessThanOrEqual(2);
-  expect(side.x).toBeGreaterThan(main.x);
-  // The Comments toggle puts the pane away and the card narrows to 768 (#2355); pressed again, the pane is back.
+  const head=await box('.board-head'), peek=(await open.boundingBox())!, main=await box('.card-main'), side=await box('.card-side');
+  expect(Math.abs(peek.width-600),'the peek is 600 wide').toBeLessThanOrEqual(2);
+  expect(Math.abs(peek.x+peek.width-1440),'at the window\'s end').toBeLessThanOrEqual(2);
+  expect(Math.abs(peek.y-(head.y+head.height)),'under the board\'s head').toBeLessThanOrEqual(2);
+  expect(Math.abs(peek.y+peek.height-741),'down to the window\'s foot').toBeLessThanOrEqual(2);
+  // One column: the comments under the card.
+  expect(side.y).toBeGreaterThan(main.y);
+  expect(Math.abs(side.x-main.x)).toBeLessThanOrEqual(2);
+  // The compact band follows the title once the card scrolls past it (#2355).
+  await page.locator('.card-body').evaluate(body => { body.scrollTop = 520; });
+  await expect(page.locator('.card-sticky')).toHaveClass(/is-on/);
+  await page.locator('.card-body').evaluate(body => { body.scrollTop = 0; });
+  // Open full: the window's width, the comments a 360 px column beside a main column.
+  await open.getByRole('button',{name:'Open full'}).click();
+  const full=(await open.boundingBox())!, fullMain=await box('.card-main'), fullSide=await box('.card-side');
+  expect(Math.abs(full.width-1440),'open full is the window\'s width').toBeLessThanOrEqual(2);
+  expect(Math.abs(fullSide.width-360),'its comments are 360 wide').toBeLessThanOrEqual(2);
+  expect(fullSide.x).toBeGreaterThan(fullMain.x);
+  // The Comments toggle puts the column away and the main column takes its room; pressed again, it is back (#2355).
   await page.locator('[data-focus="nav-comments"]').click();
   await expect(page.locator('.card-side')).toHaveCount(0);
-  expect(Math.abs((await box('.card-window.card-back')).width-768),'without its pane the card is 768 wide').toBeLessThanOrEqual(2);
+  expect((await box('.card-main')).width).toBeGreaterThan(fullMain.width+300);
   await page.locator('[data-focus="nav-comments"]').click();
   await expect(page.locator('.card-side')).toBeVisible();
-  // The compact band follows the title once the main column scrolls past it (#2355).
-  await page.locator('.card-main').evaluate(main => { main.scrollTop = 520; });
-  await expect(page.locator('.card-sticky')).toHaveClass(/is-on/);
-  // At 800 the two columns share the narrower dialog, so the comments pane keeps at least 300 px (#2355).
+  // At 800 the comments keep their 360 and the main column the rest (#2355).
   await page.setViewportSize({ width: 800, height: 741 });
-  const narrower = await box('.card-window.card-back'), narrowerMain = await box('.card-main'), narrowerSide = await box('.card-side');
-  expect(Math.abs(narrower.width-752),'at 800 the card is 752 wide').toBeLessThanOrEqual(2);
-  expect(narrowerMain.width).toBeGreaterThan(300);
-  expect(narrowerSide.width).toBeGreaterThanOrEqual(299);
-  await page.setViewportSize({ width: 1440, height: 741 });
+  expect(Math.abs((await box('.card-side')).width-360)).toBeLessThanOrEqual(2);
+  expect((await box('.card-main')).width).toBeGreaterThan(300);
+  // Back to the side peek, which at 800 is still 600 wide at the window's end.
+  await open.getByRole('button',{name:'Side peek'}).click();
+  await expect.poll(()=>open.evaluate(found=>found.getAnimations().length)).toBe(0);
+  const narrower=(await open.boundingBox())!;
+  expect(Math.abs(narrower.width-600)).toBeLessThanOrEqual(2);
+  expect(Math.abs(narrower.x+narrower.width-800)).toBeLessThanOrEqual(2);
  } finally {
   await context.close();
  }
