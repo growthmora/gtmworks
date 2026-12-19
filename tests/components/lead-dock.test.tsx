@@ -11,7 +11,7 @@ vi.mock('next/navigation', () => ({ usePathname: () => '/c/rs-learning/home', us
 
 // Lead's dock (#3701; design-reference-layout/system/shell.js): Escape closes it from anywhere, not only from inside it,
 // and leaves it open while the key belongs to an open menu or dialog.
-const show = () => render(<Frame sidebar={<nav aria-label="Navigation"/>} top={<ShellTop lead="Lead" viewer={false} face={null}/>}
+const show = () => render(<Frame sidebar={<nav aria-label="Navigation"/>} top={<ShellTop slug="acme" lead="Lead" viewer={false} face={null}/>}
  dock={<LeadDock slug="rs-learning" lead="a3701000-0000-4000-8000-000000000002" name="Lead" viewer={false} face={null}/>}>
  <PageFrame title="Home"><main><button type="button">On the page</button><div role="menu" aria-label="A menu" hidden/></main></PageFrame></Frame>);
 

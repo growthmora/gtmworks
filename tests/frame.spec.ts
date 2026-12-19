@@ -121,8 +121,10 @@ test('Viewer has the same navigation, New chat included, without new card on eve
   if(path==='settings') await expect(page.locator('[inert] .shell-rail [data-place] .rail-name')).toHaveText(labels);
   else {
    expect(await navLabels(page),path).toEqual(labels);
-   // The Work page opens with its side panel folded (#3701); every other page shows it, with New chat.
-   if(!path.startsWith('work/')) await expect(page.locator('.sidebar').getByRole('link',{name:"New chat",exact:true})).toBeVisible();
+   // The Work page opens with its side panel folded (#3701); Inbox shows its own panel, with its views (#3706); every other
+   // page shows the Chats panel, with New chat.
+   if(path==='approvals') await expect(page.locator('.sidebar').getByRole('link',{name:/^Waiting on you/})).toBeVisible();
+   else if(!path.startsWith('work/')) await expect(page.locator('.sidebar').getByRole('link',{name:"New chat",exact:true})).toBeVisible();
   }
   await expect(page.locator('.sidebar').getByText("New task",{exact:true})).toHaveCount(0);
   await expect(page.getByRole('button',{name:"+ New task",exact:true})).toHaveCount(0);

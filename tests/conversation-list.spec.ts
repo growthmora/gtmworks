@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -12,7 +11,7 @@ import { moveServerClockOn } from './server-time';
 // A Conversation's title is its session's title and renaming writes it there; archiving is the session's own archived
 // mark, and writing in an archived Conversation clears it. The fake Engine lists a profile's sessions, keeps their
 // titles and archived marks, and drops a deleted profile's sessions as the pinned release does (tests/fake-hermes.mjs).
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
@@ -31,9 +30,9 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  for(const name of [profile,fayeProfile]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id in ('${omar}','${manager}')`);
+ await query(`update public.people set language='en' where id in ('${omar}','${manager}')`);
  // The seed's own Conversations go, so the sidebar's twenty newest are this file's.
- query(`do $$ begin
+ await query(`do $$ begin
   delete from public.conversations v where v.company_id='${company}' and not exists(select 1 from public.conversation_messages m where m.conversation_id=v.id)
    and not exists(select 1 from public.conversation_queued_turns q where q.conversation_id=v.id);
   update public.conversations set agent_id=null where company_id='${company}';
@@ -50,7 +49,7 @@ type Talk={words:string,title?:string,person?:string,agent?:string,on?:string};
 // Conversations of `person`'s with an Agent, each on its own Engine session holding one turn, made a day ago (so a
 // session the Engine no longer holds is gone, not one still starting), each newer than every one before it. Their rows
 // go in with one query.
-function talks(list:Talk[]) {
+async function talks(list:Talk[]) {
  const made=list.map(({words,title,person=omar,agent=lead,on=profile})=>{
   const conversation=randomUUID(); const session=`session-${conversation}`;
   clock+=10;
@@ -60,11 +59,11 @@ function talks(list:Talk[]) {
  });
  // Each row is made when its session's first turn is, so a list drawn before the Engine's session read is ready keeps the
  // same order as the read's own times (#2124, #2050): a row with no session read is drawn by its own time.
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at) values ${made.map(({conversation,session,person,agent,at})=>
+ await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at) values ${made.map(({conversation,session,person,agent,at})=>
   `('${conversation}','${company}','${person}','${agent}','${agent===lead?'Lead':'Faye'}','${session}',to_timestamp(${at}))`).join(',')}`);
  return made;
 }
-const talk=(one:Talk)=>talks([one])[0];
+const talk=async(one:Talk)=>(await talks([one]))[0];
 const sidebar=(page:Page)=>page.locator('#sb-recent .thread-row .thread-item');
 // The lists' own reads of an Agent's sessions: a page of 100 (lib/conversation-list.ts). The worker's check for an Agent's
 // reply reads each Agent's newest 20 every 5 seconds whatever any page does (lib/agent-replies.mjs, #1031), so those are
@@ -74,7 +73,7 @@ const listReads=()=>fake.settings.managementRequests.filter(request=>/^\/api\/se
 
 test('the sidebar lists the person\'s Conversations by title, newest first, an untitled one by its first words, and never another person\'s',async({page})=>{
  test.setTimeout(120000);
- talks([{words:'Plan the spring ads',title:'Spring ads'},{words:'Write the December newsletter for the accounting course'},
+ await talks([{words:'Plan the spring ads',title:'Spring ads'},{words:'Write the December newsletter for the accounting course'},
   {words:'Manager only words',title:'Manager plans',person:manager},{words:'Find three new audiences',title:'Audiences',agent:faye,on:fayeProfile}]);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await expect(sidebar(page).first()).toContainText('Audiences',{timeout:20000});
@@ -86,7 +85,7 @@ test('the sidebar lists the person\'s Conversations by title, newest first, an u
 
 test('moving between two pages of the Company makes no new Engine read for the sidebar while its last read is fresh',async({page})=>{
  test.setTimeout(120000);
- const {conversation}=talk({words:'A fresh one',title:'Fresh one'});
+ const {conversation}=await talk({words:'A fresh one',title:'Fresh one'});
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await expect(page.locator('#sb-recent')).toContainText('Fresh one',{timeout:20000});
  const before=listReads();
@@ -101,7 +100,7 @@ test('moving between two pages of the Company makes no new Engine read for the s
 
 test('renaming writes the title on the Engine, and the list and the chat head show it',async({page})=>{
  test.setTimeout(120000);
- const {conversation,session}=talk({words:'Draft the webinar invite'});
+ const {conversation,session}=await talk({words:'Draft the webinar invite'});
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  const row=page.locator('#sb-recent .thread-row').filter({hasText:'Draft the webinar invite'});
  await expect(row).toBeVisible({timeout:20000});
@@ -132,7 +131,7 @@ test('renaming writes the title on the Engine, and the list and the chat head sh
 
 test('archiving moves a Conversation to All conversations\' Archived list, and writing in it brings it back',async({page})=>{
  test.setTimeout(150000);
- const {conversation,session}=talk({words:'Shelve this one',title:'To shelve'});
+ const {conversation,session}=await talk({words:'Shelve this one',title:'To shelve'});
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  const row=page.locator('#sb-recent .thread-row').filter({hasText:'To shelve'});
  await expect(row).toBeVisible({timeout:20000});
@@ -159,7 +158,7 @@ test('archiving moves a Conversation to All conversations\' Archived list, and w
 
 test('All conversations pages by 50 and searches titles and previews',async({page})=>{
  test.setTimeout(240000);
- talks(Array.from({length:52},(_,n)=>({words:`Batch words ${n}`,...(n===3?{title:'The odd title'}:{})})));
+ await talks(Array.from({length:52},(_,n)=>({words:`Batch words ${n}`,...(n===3?{title:'The odd title'}:{})})));
  await signIn(page,'omar@example.com','/c/rs-learning/conversations');
  const rows=page.locator('.cv-list .cv-row');
  await expect(rows).toHaveCount(50,{timeout:30000});
@@ -170,7 +169,6 @@ test('All conversations pages by 50 and searches titles and previews',async({pag
  await page.getByRole('button',{name:'Show more'}).click();
  await expect(rows.nth(50)).toBeVisible();
  expect(await rows.count()).toBeGreaterThan(52);
- await page.getByRole('button',{name:'Search conversations'}).click();
  await page.getByRole('searchbox').fill('odd title');
  await expect(rows).toHaveCount(1,{timeout:20000});
  await expect(rows.first()).toContainText('The odd title');
@@ -182,7 +180,7 @@ test('All conversations pages by 50 and searches titles and previews',async({pag
 
 test('after an Agent is deleted on the Engine, its Conversations leave every list',async({page})=>{
  test.setTimeout(150000);
- talk({words:'Faye\'s second idea',title:'Faye idea',agent:faye,on:fayeProfile});
+ await talk({words:'Faye\'s second idea',title:'Faye idea',agent:faye,on:fayeProfile});
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await expect(page.locator('#sb-recent')).toContainText('Faye idea',{timeout:20000});
  const removed=await fetch(`${fake.managementAddress}/api/profiles/${fayeProfile}`,{method:'DELETE',headers:{authorization:`Bearer ${fake.settings.key}`}});
@@ -195,7 +193,7 @@ test('after an Agent is deleted on the Engine, its Conversations leave every lis
 
 test('with the Engine stopped, the sidebar keeps its last list',async({page})=>{
  test.setTimeout(120000);
- talk({words:'Kept while stopped',title:'Still here'});
+ await talk({words:'Kept while stopped',title:'Still here'});
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await expect(page.locator('#sb-recent')).toContainText('Still here',{timeout:20000});
  await stopFake();

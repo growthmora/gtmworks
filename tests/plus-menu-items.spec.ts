@@ -156,10 +156,12 @@ test('"+" lists Connect apps right after Attach a file and Add a link, before th
  const items=menu(page).locator('.menu__item');
  await expect(items.nth(0)).toHaveText(/^Attach a file/);
  await expect(items.nth(1)).toHaveText('Add a link');
- await expect(items.nth(2)).toHaveText(/^Connect apps/);
- await expect(items.nth(3)).toHaveAccessibleName(/^Lead/);
- // Attach, Add a link and Connect apps are one group; a line keeps it apart from the Agents below it.
- await expect.poll(()=>menu(page).evaluate(box=>[...box.children].map(child=>child.classList.contains('menu__sep')?'|':child.getAttribute('role')??'label').slice(0,5))).toEqual(['menuitem','menuitem','menuitem','|','label']);
+ // A Conversation's box also links another conversation, beside the other things it adds (#3706, CRITIQUE Fix 1).
+ await expect(items.nth(2)).toHaveText('Link a conversation…');
+ await expect(items.nth(3)).toHaveText(/^Connect apps/);
+ await expect(items.nth(4)).toHaveAccessibleName(/^Lead/);
+ // Attach, Add a link, Link a conversation and Connect apps are one group; a line keeps it apart from the Agents below it.
+ await expect.poll(()=>menu(page).evaluate(box=>[...box.children].map(child=>child.classList.contains('menu__sep')?'|':child.getAttribute('role')??'label').slice(0,6))).toEqual(['menuitem','menuitem','menuitem','menuitem','|','label']);
 });
 
 test('in a Company worked alone the Owner has no New channel',async({page})=>{

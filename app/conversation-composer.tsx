@@ -30,7 +30,8 @@ import { earlyEnterBox, earlyEnterKept, earlyEnterTaken } from '@/lib/early-ente
 import { claimDrafts, draftOwnedBy, keepDraft, keepDraftFiles, readDraft, readDraftFiles } from '@/lib/unsent-draft';
 import { commandUses, countCommandUse } from '@/lib/command-notes';
 import { useBoxFloat } from '@/app/floating-box';
-import { ChatDropLayer, LinkedChatPreview, LinkedChatTile, useChatLinks, type LinkedChat } from '@/app/conversation/linked-chat';
+import { ChatDropLayer, LinkChatPicker, LinkedChatPreview, LinkedChatTile, useChatLinks, type LinkedChat } from '@/app/conversation/linked-chat';
+import { useChatLinkStore } from '@/app/conversation/linked-chat-row';
 import { QuickHelp } from '@/app/conversation/quick-help';
 
 // Loaded when drawn, so a composer outside a Company's pages loads neither.
@@ -231,9 +232,9 @@ function MentionPop({listId,label,items,index,pick,slash,none,references,after}:
    onMouseDown={event=>event.preventDefault()} onClick={()=>pick(at)}>
    {item.agent&&<><PerkingFace agent={item.agent.id} state={status} named={!!item.named}/>
     <span className="menu__t"><bdi>{item.agent.name}</bdi>{(status||about)&&<span className="menu__d">{status&&t(faceStateWords[status])}{status&&about&&' · '}{about&&<bdi>{about}</bdi>}</span>}</span></>}
-   {item.command&&<><ShellIcon name="slash"/><span className="menu__t">{t(item.command.label,item.command.agent)}</span><span className="menu__hint menu__code">{item.command.command}</span></>}
+   {item.command&&<><ShellIcon name="slash"/><span className="menu__t menu__two"><span className="menu__sub">{t(item.command.label,item.command.agent)}</span><span className="menu__code" dir="ltr">{item.command.command}</span></span></>}
    {item.entry&&<><span className="menu__ic" aria-hidden="true"><ShellIcon name={item.entry.skill?'spark':'slash'}/></span>
-    <span className="menu__t"><span dir="auto">{item.entry.description||item.entry.name}</span></span><span className="menu__hint menu__code" dir="ltr">{marked(item.entry.name,item.q??'')}</span></>}
+    <span className="menu__t menu__two">{item.entry.description&&<span className="menu__sub" dir="auto">{item.entry.description}</span>}<span className="menu__code" dir="ltr">{marked(item.entry.name,item.q??'')}</span></span></>}
    {item.argument&&<><span className="menu__ic" aria-hidden="true"><ShellIcon name="slash"/></span>
     <span className="menu__t"><span dir="ltr">{item.argument.text}</span>{item.argument.description&&<span className="menu__d" dir="auto">{item.argument.description}</span>}</span></>}
    {item.reference&&<><span className="menu__ic" aria-hidden="true"><ShellIcon name={referenceIcons[item.reference.kind]}/></span>
@@ -1129,6 +1130,10 @@ function PlusMenu({open,setOpen,agents,commands,attach,anyFile=false,pickFile,in
   return ()=>document.removeEventListener('click',outside);
  },[fieldOpen,setField]);
  const closeField=()=>{ link?.set(false); button.current?.focus(); };
+ // "Link a conversation…" (#3706, CRITIQUE Fix 1): offered while this box takes a linked Conversation, a private
+ // Conversation's on the Engine's socket; it turns the menu into the picker of the person's own and the Team chats.
+ const linkTarget=useChatLinkStore().target; const [picking,setPicking]=useState(false);
+ const closePicker=(focus:boolean)=>{ setPicking(false); if(focus) button.current?.focus(); };
  const close=(focus:boolean)=>{ setOpen(false); if(focus) button.current?.focus(); };
  const pick=(text:string)=>{ setOpen(false); insert(text); };
  const keys=(event:KeyboardEvent)=>{
@@ -1154,6 +1159,8 @@ function PlusMenu({open,setOpen,agents,commands,attach,anyFile=false,pickFile,in
     <ShellIcon name="clip"/><span className="menu__t">{anyFile?<><span>{t('plusAttach')}</span><span className="menu__d">{t('attachLimits',maxFiles)}</span></>:t('plusAttach')}</span></button>}
    {attach&&anyFile&&link&&<button type="button" className="menu__item" role="menuitem" onClick={event=>{ event.stopPropagation(); setOpen(false); link.set(true); }}>
     <ShellIcon name="link"/><span className="menu__t">{t('attachLink')}</span></button>}
+   {linkTarget&&<button type="button" className="menu__item" role="menuitem" onClick={event=>{ event.stopPropagation(); setOpen(false); setPicking(true); }}>
+    <ShellIcon name="chat"/><span className="menu__t">{t('chatLinkPickItem')}</span></button>}
    {/* design-reference: plusMenuHTML's open-apps item, opened for the Agent this box writes to (#2704). */}
    {place&&<Suspense fallback={null}><ConnectApps place={place} agent={agent} close={()=>setOpen(false)} opener={()=>button.current}/></Suspense>}
    {(attach||place)&&(agents.length>0||commands.length>0)&&<div className="menu__sep" role="separator"/>}
@@ -1166,8 +1173,9 @@ function PlusMenu({open,setOpen,agents,commands,attach,anyFile=false,pickFile,in
    {/* Read replies aloud (#1482): the person's own switch, after the product's entries, in their own Conversation only. */}
    <ReadRepliesSwitch close={()=>close(true)}/>
   </div>}
+  {picking&&linkTarget&&<LinkChatPicker conversation={linkTarget} agents={agents} close={closePicker}/>}
   {link?.open&&<div ref={field}><LinkField agent={link.agent} add={added=>{ link.set(false); link.add(added); }} cancel={closeField}/></div>}
-  <button type="button" ref={button} className="composer__btn" aria-haspopup="menu" aria-expanded={open||fieldOpen} aria-label={label} onClick={()=>fieldOpen?closeField():open?close(true):setOpen(true)}><ShellIcon name="plus"/></button>
+  <button type="button" ref={button} className="composer__btn" aria-haspopup="menu" aria-expanded={open||fieldOpen||picking} aria-label={label} onClick={()=>picking?closePicker(true):fieldOpen?closeField():open?close(true):setOpen(true)}><ShellIcon name="plus"/></button>
  </>;
 }
 

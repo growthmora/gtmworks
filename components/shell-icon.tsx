@@ -152,6 +152,8 @@ const paths = {
  todoNow: <><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></>,
  todo: <circle cx="12" cy="12" r="8"/>,
  // The rail's own (design-reference-layout/system/shell.js): Inbox, Help, the side panel's toggle and More's grid.
+ // The top bar's bell (#3706; design-reference-layout/system/shell.js ICONS.bell).
+ bell: <><path d="M6 8.5a6 6 0 1 1 12 0c0 6.5 2.5 8.5 2.5 8.5h-17S6 15 6 8.5z"/><path d="M10.2 20.5a2 2 0 0 0 3.6 0"/></>,
  inbox: <><path d="M3 13h5l1.5 3h5l1.5-3h5"/><path d="M5.5 5h13L21 13v6H3v-6z"/></>,
  help: <><circle cx="12" cy="12" r="9"/><path d="M9.2 9a3 3 0 0 1 5.8 1c0 2-3 2.6-3 4.2"/><path d="M12 17.5h.01"/></>,
  panel: <><rect x="4" y="4" width="16" height="16" rx="1.5"/><path d="M10 4v16"/></>,
@@ -159,5 +161,5 @@ const paths = {
 };
 export type ShellIconName = keyof typeof paths;
 export function ShellIcon({name,className=''}:{name:ShellIconName,className?:string}) {
- return <svg className={`gw-icon${name==='chevron'?' gw-fwd':''} ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
+ return <svg className={`gw-icon${name==='chevron'?' gw-fwd':''} ${className}`} data-icon={name} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }

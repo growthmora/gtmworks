@@ -59,7 +59,6 @@ test('a running or waiting Conversation says so where its time is; Filter narrow
  // The filters on are chips under the toolbar, each taken off with its ×, and Filter carries their number.
  await expect.element(screen.getByRole('button', { name: 'Remove the filter Juno' })).toBeVisible();
  await expect.element(screen.getByText('Filters on: 3')).toBeInTheDocument();
- await screen.getByRole('button', { name: 'Search conversations' }).click();
  await screen.getByRole('searchbox', { name: 'Search conversations' }).fill('shelf');
  await vi.waitFor(() => expect(titles()).toEqual(['Shelf photos']));
  expect(listPage).toHaveBeenLastCalledWith(company, 'current', expect.objectContaining({ q: 'shelf', statuses: ['waiting', 'idle'], agents: ['a-juno'] }), null);

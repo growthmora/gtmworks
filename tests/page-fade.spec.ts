@@ -110,6 +110,11 @@ test('each page opened from the sidebar fades in once, polling fades nothing, an
   const current = page.locator('.shell-rail [aria-current="page"]');
   await expect(current).toHaveAttribute('href', /\/approvals$/);
   expect(await current.locator('.rail-well').evaluate(pressFade)).toEqual(wellFade);
+  // Inbox has its own side panel (#3706): Chats brings back the Agents, each with its pen.
+  await page.locator('.shell-rail [data-place="chats"]').click();
+  await expect(page.locator(`.sidebar .agent-cell__pen[href$="/chat/${agent.id}"]`)).toBeAttached();
+  await settle(page);
+  opened = (await pageFades(page)).length;
   // The pen on an Agent's face opens a new private Conversation with it (#2080); its tile, which opens the Agent's Team
   // chat, is the current one while that Conversation is open.
   await open(`.sidebar .agent-cell__pen[href$="/chat/${agent.id}"]`, '.chat', `/c/rs-learning/team/${agent.id}`);

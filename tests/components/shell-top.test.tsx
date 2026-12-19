@@ -14,7 +14,7 @@ const show = (top: React.ReactNode) => render(<Frame sidebar={<nav aria-label="N
 
 test('a Company with no Agent has the top bar with its panel fold, Back, Forward and search, and no Lead button', async () => {
  await page.viewport(1440, 900);
- const screen = await show(<ShellTop viewer={false}/>);
+ const screen = await show(<ShellTop slug="acme" viewer={false}/>);
  await expect.element(screen.getByRole('button', { name: 'Hide the side panel' })).toBeVisible();
  await expect.element(screen.getByRole('button', { name: 'Back' })).toBeVisible();
  await expect.element(screen.getByRole('button', { name: 'Forward' })).toBeVisible();
@@ -24,12 +24,12 @@ test('a Company with no Agent has the top bar with its panel fold, Back, Forward
 
 test('a Company with a main Agent has Lead\'s button, which opens the dock, and a Viewer\'s opens it to read', async () => {
  await page.viewport(1440, 900);
- const screen = await show(<ShellTop lead="Lead" viewer={false} face={null}/>);
+ const screen = await show(<ShellTop slug="acme" lead="Lead" viewer={false} face={null}/>);
  const lead = screen.getByRole('button', { name: 'Ask Lead beside this page' });
  await expect.element(lead).toHaveAttribute('aria-pressed', 'false');
  await lead.click();
  await expect.element(lead).toHaveAttribute('aria-pressed', 'true');
  screen.unmount();
- const viewer = await show(<ShellTop lead="Lead" viewer face={null}/>);
+ const viewer = await show(<ShellTop slug="acme" lead="Lead" viewer face={null}/>);
  await expect.element(viewer.getByRole('button', { name: 'Open Lead’s dock to read' })).toBeVisible();
 });

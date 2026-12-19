@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -12,9 +11,8 @@ import { signIn } from './sign-in';
 // one tab closes in the other. Nothing of it is written to the database. The fake Engine plays a Turn from its message's
 // lines (tests/fake-hermes-socket.mjs): `CALL clarify` asks a question, a call of a tool given an approval asks first,
 // `DELAY` holds the Turn until the test lets it go, and `REPLY` is its reply.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]};
-const list=(sql:string)=>{ const read=rows(sql); return Array.isArray(read)?read:read.rows; };
+const query=(sql:string)=>laneRunAsync(sql);
+const list=(sql:string)=>laneRowsAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const contributor='20000000-0000-0000-0000-000000000003';
@@ -22,15 +20,15 @@ const profile=`co-${company.replaceAll('-','')}`;
 const lead=randomUUID();
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 const oldRecord=['conversation_messages','conversation_queued_turns','conversation_run_reservations','conversation_run_ends','reply_cards'];
-const counted=()=>list(`select ${oldRecord.map(table=>`(select count(*) from public.${table}) as ${table}`).join(',')}`)[0];
+const counted=async()=>(await list(`select ${oldRecord.map(table=>`(select count(*) from public.${table}) as ${table}`).join(',')}`))[0];
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id in ('${omar}','${contributor}')`);
- query(`do $$ begin
+ await query(`update public.people set language='en' where id in ('${omar}','${contributor}')`);
+ await query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Ads',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -47,7 +45,7 @@ test.afterEach(()=>{
 // A Conversation of `person` already on the Engine, opened on its empty session.
 const opened=async(page:Page,{person=omar,email='omar@example.com'}={})=>{
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${lead}','Ads','${session}')`);
+ await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${lead}','Ads','${session}')`);
  fake.settings.sessions.set(session,{profile,messages:[]});
  await signIn(page,email,`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
@@ -56,7 +54,7 @@ const opened=async(page:Page,{person=omar,email='omar@example.com'}={})=>{
 // The same on a session that already holds `turns` exchanges, so the transcript scrolls.
 const openedLong=async(page:Page,turns:number)=>{
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Ads','${session}')`);
+ await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Ads','${session}')`);
  fake.settings.sessions.set(session,{profile,messages:Array.from({length:turns},(_,at)=>[{role:'user',content:`Question ${at}`,timestamp:at*2+1},{role:'assistant',content:`Answer ${at}\n\nwith a second paragraph to take some room.`,finish_reason:'stop',timestamp:at*2+2}]).flat()});
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Answer \d+/,{timeout:20000});
@@ -95,7 +93,7 @@ const permission=(page:Page)=>page.getByRole('group',{name:'Approval request: re
 
 test('Stop ends the open Turn, and the stopped turn keeps its steps, its words and its note in the Conversation',async({page,context})=>{
  test.setTimeout(150000);
- const before=counted();
+ const before=await counted();
  const conversation=await opened(page);
  // Two Steps, then the reply's first words, then the Turn held until it is stopped.
  await send(page,['Write the long plan','CALL web_search {"query":"last week"}','CALL read_file {"path":"plan.md"}','PARTIAL One two three four','HOLD'].join('\n'));
@@ -132,7 +130,7 @@ test('Stop ends the open Turn, and the stopped turn keeps its steps, its words a
  await other.goto(`/c/rs-learning/conversations/${conversation}`);
  await turnHolds(other.locator('.msg[data-author=agent]').filter({has:other.locator('[data-outcome=stopped]')}));
  await other.close();
- expect(counted(),'nothing of it was written to the database').toEqual(before);
+ expect(await counted(),'nothing of it was written to the database').toEqual(before);
 });
 
 test('Try again on a turn that was stopped sends its message again, and the reply comes under the stopped turn',async({page})=>{
@@ -175,7 +173,7 @@ test('a turn stopped while its question waits keeps the question, closed, and sa
 
 test('the Agent\'s question appears as its card, a pick or typed words reach that Turn, and the Agent goes on',async({page})=>{
  test.setTimeout(120000);
- const before=counted();
+ const before=await counted();
  const conversation=await opened(page);
  await send(page,`Pick a city\n${clarify('Which city?',['Cairo','Giza'])}\nREPLY City noted.`);
  const card=page.getByRole('group',{name:'Which city?'});
@@ -193,13 +191,13 @@ test('the Agent\'s question appears as its card, a pick or typed words reach tha
  await expect(reply(page)).toHaveText(/Name noted\./,{timeout:30000});
  expect(fake.settings.chat.prompts.length,'the answer started no Turn').toBe(sent);
  expect(await answered(conversation)).toEqual([['Giza'],['Accounting 101']]);
- expect(counted(),'nothing of it was written to the database').toEqual(before);
+ expect(await counted(),'nothing of it was written to the database').toEqual(before);
 });
 
 // #1328: an answered question stays in the thread where it was asked, with its answer, read from the Engine's session.
 test('answered questions stay in the thread with their answers, in order, during the Turn, after it, after a reload and in a second tab',async({page,context})=>{
  test.setTimeout(120000);
- const before=counted();
+ const before=await counted();
  const conversation=await opened(page);
  await send(page,`Make a plan\n${clarify('Which city?',['Cairo','Giza'])}\n${clarify('What is the course called?')}\nREPLY Planned.`);
  const city=page.getByRole('group',{name:'Which city?'});
@@ -228,7 +226,7 @@ test('answered questions stay in the thread with their answers, in order, during
  const other=await context.newPage();
  await other.goto(page.url());
  await shownAfter(other);
- expect(counted(),'nothing of it was written to the database').toEqual(before);
+ expect(await counted(),'nothing of it was written to the database').toEqual(before);
 });
 
 test('a question asked again in the same words keeps the first one answered while the second waits',async({page})=>{
@@ -250,7 +248,7 @@ test('a question asked again in the same words keeps the first one answered whil
 test('a question asked a page before its Run\'s reply is drawn once the older page is read',async({page})=>{
  test.setTimeout(120000);
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Ads','${session}')`);
+ await query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Ads','${session}')`);
  const asked={questions:[{question:'Which city?',choices:['Cairo','Giza']}]};
  const answer={responses:[{question:'Which city?',choices_offered:['Cairo','Giza'],status:'answered',user_response:'Giza'}],outcome:'submitted'};
  // One Run: the question and its answer, then sixty tool messages, so its reply is on the newest page and the question a page before it.
@@ -274,7 +272,7 @@ test('a request to act offers "Allow once" and "Don\'t allow", "Always allow" to
  await send(page,'Please clean up\nCALL clean {}\nHOLD\nREPLY Cleaned up.');
  const card=permission(page);
  await expect(card).toBeVisible({timeout:20000});
- await expect(card.getByRole('button')).toHaveText(['Don’t allow','Always allow','For the rest of this conversation','Allow once']);
+ await expect(card.getByRole('button')).toHaveText(['Deny','Always allow','For the rest of this conversation','Allow once']);
  await card.getByRole('button',{name:'Allow once'}).click();
  await expect(card).toContainText('Allowed once',{timeout:20000});
  await writeOn(conversation);
@@ -282,8 +280,8 @@ test('a request to act offers "Allow once" and "Don\'t allow", "Always allow" to
  // Allowed once, so the same act is asked again.
  await send(page,'Again clean up\nCALL clean {}\nHOLD\nREPLY Left as it was.');
  const again=permission(page).last();
- await expect(again.getByRole('button',{name:'Don’t allow'})).toBeVisible({timeout:20000});
- await again.getByRole('button',{name:'Don’t allow'}).click();
+ await expect(again.getByRole('button',{name:'Deny'})).toBeVisible({timeout:20000});
+ await again.getByRole('button',{name:'Deny'}).click();
  await expect(again).toContainText('Not allowed',{timeout:20000});
  await writeOn(conversation);
  await expect(reply(page)).toHaveText(/Left as it was\./,{timeout:30000});
@@ -298,7 +296,7 @@ test('"Always allow" is not offered to a Contributor and is refused on the serve
  await send(page,'Please clean up\nCALL clean {}\nREPLY Cleaned up.');
  const card=permission(page);
  await expect(card).toBeVisible({timeout:20000});
- await expect(card.getByRole('button')).toHaveText(['Don’t allow','For the rest of this conversation','Allow once']);
+ await expect(card.getByRole('button')).toHaveText(['Deny','For the rest of this conversation','Allow once']);
  const stored=await storedOf(conversation);
  const pending=()=>liveOf(stored)!.pending.size;
  expect(pending()).toBe(1);

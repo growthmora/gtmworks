@@ -168,9 +168,11 @@
 @media (max-width: 767px) {
   .gw .rail { display: none; }
   .gw .transcript-pane.has-rail > .transcript { padding-inline: 12px; }
-  .gw .moves-prompts { display: inline-flex; position: absolute; z-index: 6; top: 14px; inset-inline-end: 12px; }
+  .gw .moves-prompts { display: inline-flex; position: absolute; z-index: 6; top: calc(var(--gw-head-h) + 8px); inset-inline-end: 12px; }
   .gw .moves-prompts::before { content: ""; position: absolute; inset: -4px; }
   .gw .moves-prompts .gw-icon { width: 18px; height: 18px; }
+  /* Below the wake word's status, which sits under the head's end on a phone (.ear-pill, 32px tall), not across it. */
+  .gw .convo:has(.chat__end .ear-pill) .moves-prompts { top: calc(var(--gw-head-h) + 48px); }
   /* Under the head's corners, whose buttons are 44px on a phone (top 14px, app/conversation/head.css), not over them (#3701). */
   .gw .kept-wrap { inset-inline: 12px; top: calc(var(--gw-head-h) + 18px); }
   .gw .kept { position: relative; }
@@ -189,6 +191,12 @@
 .gw .menu__ic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; color: var(--gw-text-2); }
 .gw .menu.sugg .menu__t > span:first-child { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gw .menu.sugg .menu__code { unicode-bidi: isolate; }
+/* A command row (AGENTS-HERMES 1.6, design-reference round-6 D14): the /command in monospace on its own line, its description in the
+   body face below, wrapped, never cut. The name comes last in the markup so a row's name ends with its command. */
+.gw .menu__two { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 0; }
+.gw .menu__two > .menu__code { order: -1; font-size: var(--gw-fs-xs); color: var(--gw-text-1); }
+.gw .menu.sugg .menu__two > span.menu__sub:first-child, .gw .menu__two > span.menu__sub { display: block; white-space: normal; overflow: visible; text-overflow: clip; font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
+.gw .menu__item:has(> .menu__two) { height: auto; min-height: var(--gw-row-lg); padding-block: 6px; align-items: flex-start; }
 .gw .menu .hl { background: none; color: inherit; font-weight: var(--gw-fw-semibold); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .gw .menu__foot {
   position: sticky; bottom: -4px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 4px -4px -4px; padding: 8px 14px;
@@ -327,8 +335,6 @@
 .gw .ear-pill .dot--run { width: 6px; height: 6px; background: var(--gw-text-2); }
 .gw .ear-pill--heard { color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); }
 @media (max-width: 767px) {
-  /* Beside the phone's button for the person's own messages, which takes the end corner when the thread has it. */
-  .gw .chat:has(.moves-prompts) .chat__end { inset-inline-end: 56px; }
   /* Under the ear, not across the head: the phone's head is too narrow for the Agent's name and the status side by side. */
   .gw .chat__end .ear-pill { position: absolute; z-index: 5; top: calc(100% + 8px); inset-inline-end: 0; }
 }

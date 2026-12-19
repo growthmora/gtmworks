@@ -280,7 +280,7 @@ test('an Agent\'s question and Permission request are answered in the Team chat:
  expect(Number.isSafeInteger(fake.settings.teamCalls.at(-1)!.params.execution_generation)).toBe(true);
  for(const each of [page,second,viewer]) await expect(each.locator('.note[data-outcome=answered-by]').first()).toHaveText('Answered by Omar',{timeout:20000});
  // The Turn goes on to its Permission request: the choices a Team chat offers, never Always allow, and none for the Viewer.
- await expect(publishCard(second).getByRole('button')).toHaveText(['Don’t allow','For the rest of this conversation','Allow once'],{timeout:20000});
+ await expect(publishCard(second).getByRole('button')).toHaveText(['Deny','For the rest of this conversation','Allow once'],{timeout:20000});
  await expect(publishCard(viewer)).toBeVisible();
  await expect(publishCard(viewer).getByRole('button')).toHaveCount(0);
  // The route refuses the Viewer's answer, and the Engine is asked nothing.
@@ -545,6 +545,8 @@ test('a Viewer reads the team chat and cannot write in it',async({page})=>{
  await expect(page.getByText('Your account is view-only',{exact:false})).toBeVisible();
  // No pen to a new private Conversation, in the header or on a face (#2080).
  await expect(page.getByRole('link',{name:/^New private conversation with/})).toHaveCount(0);
+ // No starters either: they fill a box a Viewer has not (#3706).
+ await expect(page.getByRole('group',{name:'Start from'})).toHaveCount(0);
  const before=runsIn().length;
  const response=await page.request.post('/api/team-chat',{data:{company,agent:lead,message:'not allowed',sendKey:randomUUID()}});
  expect(response.status()).toBe(403);
@@ -608,6 +610,22 @@ test('a chat longer than one page opens on its newest and reads earlier messages
  // 10 repeats in #3235's CI, the button still idle ten seconds later); the click waits for its handlers (tests/wired.ts).
  await earlier.click();
  await expect(page.locator('.note[data-kind=profileFrom]').filter({hasText:'Old line 1.'})).toBeVisible();
+});
+
+test('a starter fills the box with its words for the Agent, and sends nothing until the Member does (#3706)',async({page})=>{
+ test.setTimeout(120000);
+ const runs=runsIn().length;
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ const starters=page.getByRole('group',{name:'Start from'});
+ await expect(starters.getByRole('button')).toHaveText(['Set priorities','Plan a campaign','Review a draft']);
+ await starters.getByRole('button',{name:'Plan a campaign'}).click();
+ const box=page.getByLabel('Message',{exact:true});
+ await expect(box).toHaveValue('Mona, plan a two-week campaign: channels, posts and budget.');
+ await expect(box).toBeFocused();
+ await starters.getByRole('button',{name:'Review a draft'}).click();
+ await expect(box).toHaveValue('Mona, review the latest draft and list what to fix.');
+ expect(runsIn().length,'a starter sends nothing').toBe(runs);
+ await box.fill('');
 });
 
 test('the pen opens the Member\'s private Conversation with the Agent, which still has live steps and Stop',async({page})=>{

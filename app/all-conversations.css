@@ -141,3 +141,25 @@
 /* Both's archived part (#1495; design-reference-conversation: "Show: Both adds the archived Conversations in their own
    section, Archived, at the end"): its label as the board's column labels are set. */
 .gw .all-convos .cv-part { margin: var(--s2) 0 0; padding-inline-start: 4px; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); line-height: 1.5; color: var(--gw-text-3); }
+
+/* The new look (#3706; design-reference-layout #/conversations): the lists by name and count in words, the search a field
+   that takes the bar's width, "Select several" in words, and the rows flat with a hairline between them, each with its
+   Archive (or Restore) in words and its ⋯ always shown. */
+.gw .all-convos .cv-seg { border-radius: var(--gw-r-sm); padding: 2px; gap: 2px; display: inline-flex; }
+.gw .all-convos .cv-seg button { min-height: 28px; min-width: 0; padding: 0 8px; border-radius: var(--gw-r-xs); font-size: var(--gw-fs-sm); color: var(--gw-text-2); gap: 4px; }
+.gw .all-convos .cv-seg button[aria-pressed="true"] { background: var(--gw-bg-active); color: var(--gw-text-1); }
+.gw .all-convos .cv-seg .chip__n { color: inherit; background: none; padding: 0; min-width: 0; }
+.gw .all-convos .cv-search { flex: 1 1 200px; min-width: 160px; }
+.gw .all-convos .cv-search input { width: 100%; }
+.gw .all-convos .cv-select { flex: none; font-size: var(--gw-fs-sm); color: var(--gw-text-2); white-space: nowrap; }
+.gw .all-convos .cv-list { padding: 0; border: 0; border-radius: 0; background: none; }
+.gw .all-convos .cv-row + .cv-row { border-top: 0; }
+.gw .all-convos .cv-row { border-bottom: 1px solid var(--gw-line-1); }
+.gw .all-convos .cv-act--words { opacity: 1; padding: 0 8px; min-height: 28px; font-size: var(--gw-fs-sm); color: var(--gw-text-1); border-radius: var(--gw-r-xs); }
+.gw .all-convos .cv-menu .cv-act { opacity: 1; }
+@media (max-width: 767px) {
+  .gw .all-convos .board-tools.cv-tools { flex-wrap: wrap; }
+  .gw .all-convos .cv-seg button, .gw .all-convos .cv-act--words, .gw .all-convos .cv-select { min-height: 44px; }
+  .gw .all-convos .cv-search { flex-basis: 100%; }
+  .gw .all-convos .cv-search input { height: 44px; }
+}

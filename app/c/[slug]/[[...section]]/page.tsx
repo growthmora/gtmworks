@@ -16,12 +16,13 @@ import { companySkillsPage, companySkillWriters } from '@/lib/company-skill-item
 import Board from './board';
 import { WorkTabs } from '@/app/work-tabs';
 import Waiting from './waiting';
+import { InboxHead, InboxMarkAll, InboxNotes } from '@/app/inbox';
 import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { catalogueAddon } from '@/lib/addons.mjs';
 import { planBoardRuns } from '@/lib/plan-board-gate.mjs';
 
-export default async function CompanyPage({params,searchParams}:{params:Promise<{slug:string,section?:string[]}>,searchParams:Promise<{message?:string,refused?:string,failed?:string,section?:string,agent?:string,period?:string,card?:string,decided?:string,item?:string,add?:string,routine?:string,app?:string,tab?:string}>}) { const {t}=i18n();
+export default async function CompanyPage({params,searchParams}:{params:Promise<{slug:string,section?:string[]}>,searchParams:Promise<{message?:string,refused?:string,failed?:string,section?:string,agent?:string,period?:string,card?:string,decided?:string,item?:string,add?:string,routine?:string,app?:string,tab?:string,view?:string}>}) { const {t}=i18n();
  const {slug,section:parts}=await params; const asked=await searchParams;
  const oldCard=parts?.[0]==='work'&&parts?.[1]==='board'&&parts.length>2; const section=oldCard?'work/board':parts?.join('/') || 'chats';
  // The Projects page is gone (#1034, #1165): where a Task's work goes is its Business line, the Engine's tenant, so an
@@ -77,8 +78,13 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  const message=pageAlert(asked.message,t);
  if(section==='approvals') {
   const {items}=await approvalQueue(db,company.id,user.id,role);
-  return <Page title={title}><main className="content"><Waiting key={`${company.id}:waiting`} company={company.id} slug={slug} writer={canCreate} me={user.id} items={items} message={message}
-   people={{slug}}/></main></Page>;
+  // Inbox (#3706): its head says what is there, and its Mentions and Board updates are the person's Plan board notifications.
+  const plan=planBoardRuns()&&await db.rpc('addons_on',{c:company.id}).then(({data,error})=>!error&&Array.isArray(data)&&data.includes('plan-board'),()=>false);
+  const planPath=catalogueAddon('plan-board')?.path??'plan';
+  const view=asked.view==='mentions'||asked.view==='updates'?asked.view:null;
+  return <Page title={title} heading={<InboxHead slug={slug} company={company.id} plan={plan} drawn={items.length}/>} actions={<InboxMarkAll slug={slug} plan={plan}/>}><main className="content">
+   {view&&plan?<InboxNotes slug={slug} plan={planPath} view={view}/>:<Waiting key={`${company.id}:waiting`} company={company.id} slug={slug} writer={canCreate} me={user.id} items={items} message={message}
+   people={{slug}}/>}</main></Page>;
  }
  const waitingRows=section==='home'?await approvalQueue(db,company.id,user.id,role).then(({waiting,available})=>available?waiting:null):null;
  // Under Settings reached at their own address this page is the Company's frame, which `data-settings-frame` names for the
