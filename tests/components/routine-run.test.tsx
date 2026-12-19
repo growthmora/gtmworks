@@ -19,7 +19,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(
 // five seconds while it runs.
 const agent='3a000000-0000-0000-0000-000000000011';
 const routine:Routine={id:'aa000000a1',name:'Weekly report',prompt:'Write the weekly report.',schedule:{kind:'cron',expr:'0 9 * * 1',minutes:null,display:'0 9 * * 1'},timezone:null,on:true,
- state:'scheduled',nextRunAt:null,lastRunAt:'2026-12-08T09:00:00Z',lastStatus:'ok',lastError:null,toTeamChat:false,model:null,skills:[]};
+ state:'scheduled',nextRunAt:null,lastRunAt:'2026-12-08T09:00:00Z',lastStatus:'ok',lastError:null,toTeamChat:false,model:null,skills:[],options:{repeat:{times:null,completed:0},graceMinutes:null,catchUp:null,effort:null,toolsets:null,alsoTo:[],failuresTo:null,watchUrl:null,after:[],onEngineDisk:false}};
 const t=i18n().t;
 const result=(session:string|null)=>({at:'2026-12-08T09:00:00Z',session,outcome:'text',text:'Spend 806 EGP, 22 leads.'});
 

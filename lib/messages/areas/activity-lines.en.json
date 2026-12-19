@@ -200,5 +200,7 @@
   "logAutoProviderSwitched": "The request carried on with your next account, and nothing is needed from you.",
   "logAutoFallbackUsed": "The request was answered on the Fallback model because the accounts of its usual model ran out. Nothing is needed now; add another account for that usual model if you want it to answer every time.",
   "logAutoChannelCardAdded": "The task was added on its own, and nothing is needed from you.",
-  "logAutoPasswordLinkMade": "This is the record of the link being made; it does not say whether the link still works."
+  "logAutoPasswordLinkMade": "This is the record of the link being made; it does not say whether the link still works.",
+  "logActRoutineOptionsChanged": "changed how a routine of {0} runs",
+  "logActRoutineBlueprintUsed": "added a routine for {0} from a blueprint"
 }

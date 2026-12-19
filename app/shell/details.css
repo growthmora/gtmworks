@@ -135,72 +135,90 @@
 .gw :is(.details, .ag-panel) .panel-form__row { display: flex; gap: var(--s2); }
 .gw :is(.details, .ag-panel) .panel-form__row--end { justify-content: flex-end; }
 .gw :is(.details, .ag-panel) .btn--primary { background: var(--gw-primary); color: var(--gw-on-primary); }
-@media (hover: hover) { .gw .details .btn--primary:hover:not(:disabled) { background: var(--gw-primary-hover); } }
+@media (hover: hover) { .gw :is(.details, .ag-panel) .btn--primary:hover:not(:disabled) { background: var(--gw-primary-hover); } }
 .gw :is(.details, .ag-panel) .btn:disabled { opacity: .55; }
-.gw :is(.sov, .details) .set-input {
+.gw :is(.sov, .details, .ag-panel) .set-input {
   display: block; width: 100%; height: 34px; min-height: 0; padding: 0 10px; border-radius: var(--gw-r-sm); border: 0.5px solid var(--gw-border-2);
   background: var(--gw-bg-pane); color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-sm); outline: none; box-shadow: none;
   transition: border-color var(--gw-dur-fast) var(--gw-ease-out), box-shadow var(--gw-dur-fast) var(--gw-ease-out);
 }
-.gw :is(.sov, .details) .set-input:focus { border-color: var(--gw-border-1); }
-.gw :is(.sov, .details) .set-input::placeholder { color: var(--gw-text-4); opacity: 1; }
-.gw :is(.sov, .details) .set-input[readonly] { cursor: default; }
+.gw :is(.sov, .details, .ag-panel) .set-input:focus { border-color: var(--gw-border-1); }
+.gw :is(.sov, .details, .ag-panel) .set-input::placeholder { color: var(--gw-text-4); opacity: 1; }
+.gw :is(.sov, .details, .ag-panel) .set-input[readonly] { cursor: default; }
 /* A multi-line box grows past the one-line input above, in the same places and after it, so it wins on order (#1454). */
-.gw :is(.sov, .details) .set-textarea { height: auto; min-height: 88px; padding: var(--s2) 10px; line-height: 1.7; resize: vertical; }
-.gw :is(.sov, .details) .set-textarea--tall { min-height: 136px; }
+.gw :is(.sov, .details, .ag-panel) .set-textarea { height: auto; min-height: 88px; padding: var(--s2) 10px; line-height: 1.7; resize: vertical; }
+.gw :is(.sov, .details, .ag-panel) .set-textarea--tall { min-height: 136px; }
 /* Recurring tasks (#31) and an Agent's Routines in its details (#205; design-reference/index.html: "routines: next run,
    run now, empty state", .panel-form): each Routine's row with its schedule, next run and Run now beside its switch, the
    form that adds one or changes when it runs, the switch and the inputs they share. */
-.gw :is(.sov, .details) .panel-row.rt-row { align-items: flex-start; padding-block: 10px; }
-.gw :is(.sov, .details) .rt-row .panel-row__icon { margin-top: 1px; }
-.gw :is(.sov, .details) .rt-row .switch { margin-top: 2px; }
-.gw :is(.sov, .details) .rt-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2); margin-top: 6px; }
-.gw :is(.sov, .details) .rt-next { flex: 1 1 auto; min-width: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-1); }
-.gw :is(.sov, .details) .rt-next.is-off { color: var(--gw-text-3); }
-.gw :is(.sov, .details) .rt-run { margin-inline-start: auto; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
-.gw :is(.sov, .details) .rt-change { font-size: var(--gw-fs-xs); margin-inline-end: -6px; }
+.gw :is(.sov, .details, .ag-panel) .panel-row.rt-row { align-items: flex-start; padding-block: 10px; }
+.gw :is(.sov, .details, .ag-panel) .rt-row .panel-row__icon { margin-top: 1px; }
+.gw :is(.sov, .details, .ag-panel) .rt-row .switch { margin-top: 2px; }
+.gw :is(.sov, .details, .ag-panel) .rt-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2); margin-top: 6px; }
+.gw :is(.sov, .details, .ag-panel) .rt-next { flex: 1 1 auto; min-width: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-1); }
+.gw :is(.sov, .details, .ag-panel) .rt-next.is-off { color: var(--gw-text-3); }
+.gw :is(.sov, .details, .ag-panel) .rt-run { margin-inline-start: auto; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw :is(.sov, .details, .ag-panel) .rt-change { font-size: var(--gw-fs-xs); margin-inline-end: -6px; }
 /* A Routine's team chat switch and what it costs, and its last result read when asked for (#1029). */
-.gw :is(.sov, .details) .rt-last { font-size: var(--gw-fs-xs); }
-.gw :is(.sov, .details) .rt-chat { display: flex; align-items: flex-start; gap: var(--s2); margin-top: var(--s2); }
-.gw :is(.sov, .details) .rt-chat__text { display: grid; gap: 2px; min-width: 0; }
-.gw :is(.sov, .details) .rt-chat__t { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-1); }
-.gw :is(.sov, .details) .rt-chat__d { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
-.gw :is(.sov, .details) .rt-result { display: grid; gap: 4px; margin: var(--s2) 0 0; padding: var(--s2) 10px; border-radius: var(--gw-r-sm); background: var(--gw-bg-subtle); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-1); }
-.gw :is(.sov, .details) .rt-result__at { color: var(--gw-text-3); }
-.gw :is(.sov, .details) .rt-result__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow-y: auto; }
-.gw :is(.sov, .details) .rt-result__open { justify-self: start; }
-.gw :is(.sov, .details) .rt-running { margin-inline-start: auto; font-size: var(--gw-fs-xs); line-height: 22px; color: var(--gw-text-2); animation: gw-breathe 1.4s ease-in-out infinite; }
-.gw :is(.sov, .details) :is(.rt-row, .rt-new) .set-err { display: block; margin-top: 4px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); }
-.gw :is(.sov, .details) .rt-form { display: grid; gap: var(--s2); padding: var(--s2) 0 0; }
-.gw :is(.sov, .details) .rt-new .rt-form { padding: var(--s3); }
-.gw :is(.sov, .details) .rt-when { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.gw :is(.sov, .details) .rt-when .rt-field { flex: 1 1 120px; }
-.gw :is(.sov, .details) .rt-field { display: grid; gap: 4px; min-width: 0; }
-.gw :is(.sov, .details) .rt-field__l { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
-.gw :is(.sov, .details) .rt-form select.set-input { appearance: auto; padding-inline-end: 6px; }
-.gw :is(.sov, .details) .rt-form .panel-form__err { font-size: var(--gw-fs-xs); color: var(--gw-danger-text); }
-.gw :is(.sov, .details) .rt-delete { margin-inline-end: auto; }
+.gw :is(.sov, .details, .ag-panel) .rt-last { font-size: var(--gw-fs-xs); }
+.gw :is(.sov, .details, .ag-panel) .rt-chat { display: flex; align-items: flex-start; gap: var(--s2); margin-top: var(--s2); }
+.gw :is(.sov, .details, .ag-panel) .rt-chat__text { display: grid; gap: 2px; min-width: 0; }
+.gw :is(.sov, .details, .ag-panel) .rt-chat__t { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-1); }
+.gw :is(.sov, .details, .ag-panel) .rt-chat__d { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw :is(.sov, .details, .ag-panel) .rt-result { display: grid; gap: 4px; margin: var(--s2) 0 0; padding: var(--s2) 10px; border-radius: var(--gw-r-sm); background: var(--gw-bg-subtle); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-1); }
+.gw :is(.sov, .details, .ag-panel) .rt-result__at { color: var(--gw-text-3); }
+.gw :is(.sov, .details, .ag-panel) .rt-result__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow-y: auto; }
+.gw :is(.sov, .details, .ag-panel) .rt-result__open { justify-self: start; }
+.gw :is(.sov, .details, .ag-panel) .rt-running { margin-inline-start: auto; font-size: var(--gw-fs-xs); line-height: 22px; color: var(--gw-text-2); animation: gw-breathe 1.4s ease-in-out infinite; }
+.gw :is(.sov, .details, .ag-panel) :is(.rt-row, .rt-new) .set-err { display: block; margin-top: 4px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); }
+.gw :is(.sov, .details, .ag-panel) .rt-form { display: grid; gap: var(--s2); padding: var(--s2) 0 0; }
+.gw :is(.sov, .details, .ag-panel) .rt-new .rt-form { padding: var(--s3); }
+.gw :is(.sov, .details, .ag-panel) .rt-when { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.gw :is(.sov, .details, .ag-panel) .rt-when .rt-field { flex: 1 1 120px; }
+.gw :is(.sov, .details, .ag-panel) .rt-options .rt-when .rt-field { flex-basis: 200px; }
+.gw :is(.sov, .details, .ag-panel) .rt-field { display: grid; gap: 4px; min-width: 0; }
+.gw :is(.sov, .details, .ag-panel) .rt-field__l { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
+.gw :is(.sov, .details, .ag-panel) .rt-form select.set-input { appearance: auto; padding-inline-end: 6px; }
+.gw :is(.sov, .details, .ag-panel) .rt-form .panel-form__err { font-size: var(--gw-fs-xs); color: var(--gw-danger-text); }
+.gw :is(.sov, .details, .ag-panel) .rt-delete { margin-inline-end: auto; }
 /* A Routine's own model and Skills under its schedule, and the form that changes them with its text (#1258). */
-.gw :is(.sov, .details) .rt-uses { display: flex; flex-wrap: wrap; gap: 2px var(--s2); margin-top: 2px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
-.gw :is(.sov, .details) .rt-uses bdi { overflow-wrap: anywhere; }
-.gw :is(.sov, .details) .rt-edit { font-size: var(--gw-fs-xs); }
-.gw :is(.sov, .details) .rt-editor .set-textarea { min-height: 72px; }
-.gw :is(.sov, .details) .rt-skills { margin: 0; padding: 0; border: 0; }
-.gw :is(.sov, .details) .rt-skill { display: flex; align-items: flex-start; gap: var(--s2); padding: 4px 0; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-1); cursor: pointer; }
-.gw :is(.sov, .details) .rt-skill input { margin-top: 3px; flex: none; }
-.gw :is(.sov, .details) .rt-skill__text { display: grid; gap: 2px; min-width: 0; }
-.gw :is(.sov, .details) .rt-skill__name { overflow-wrap: anywhere; }
-.gw :is(.sov, .details) .rt-skill__d { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
-@media (prefers-reduced-motion: reduce) { .gw :is(.sov, .details) .rt-running { animation: none; } }
+.gw :is(.sov, .details, .ag-panel) .rt-uses { display: flex; flex-wrap: wrap; gap: 2px var(--s2); margin-top: 2px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
+.gw :is(.sov, .details, .ag-panel) .rt-uses bdi { overflow-wrap: anywhere; }
+.gw :is(.sov, .details, .ag-panel) .rt-edit { font-size: var(--gw-fs-xs); }
+.gw :is(.sov, .details, .ag-panel) .rt-editor .set-textarea { min-height: 72px; }
+.gw :is(.sov, .details, .ag-panel) .rt-skills { margin: 0; padding: 0; border: 0; }
+.gw :is(.sov, .details, .ag-panel) .rt-skill { display: flex; align-items: flex-start; gap: var(--s2); padding: 4px 0; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-1); cursor: pointer; }
+.gw :is(.sov, .details, .ag-panel) .rt-skill input { margin-top: 3px; flex: none; min-height: 0; }
+.gw :is(.sov, .details, .ag-panel) .rt-skill__text { display: grid; gap: 2px; min-width: 0; }
+.gw :is(.sov, .details, .ag-panel) .rt-skill__name { overflow-wrap: anywhere; }
+.gw :is(.sov, .details, .ag-panel) .rt-skill__d { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+@media (prefers-reduced-motion: reduce) { .gw :is(.sov, .details, .ag-panel) .rt-running { animation: none; } }
+/* How a Routine runs beyond its schedule (#3707): what differs from the Engine's defaults under its schedule, the form that
+   changes it, a Routine made from a blueprint, and the commands that repeat work inside a chat. */
+.gw :is(.sov, .details, .ag-panel) .rt-facts { color: var(--gw-text-3); }
+.gw :is(.sov, .details, .ag-panel) .rt-tune { font-size: var(--gw-fs-xs); }
+.gw :is(.sov, .details, .ag-panel) .rt-options__h { margin: 0; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw :is(.sov, .details, .ag-panel) .rt-new .rt-options__h { padding-bottom: 2px; }
+.gw :is(.sov, .details, .ag-panel) .rt-group { margin: 0; padding: 0; border: 0; min-width: 0; }
+.gw :is(.sov, .details, .ag-panel) .rt-inline { padding-inline-start: 22px; max-width: 240px; }
+.gw :is(.sov, .details, .ag-panel) .rt-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0 var(--s2); padding-inline-start: 22px; }
+.gw :is(.sov, .details, .ag-panel) .rt-options .set-hint, .gw :is(.sov, .details, .ag-panel) .rt-blueprints .set-hint { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); margin: 0; overflow-wrap: anywhere; }
+.gw :is(.sov, .details, .ag-panel) .rt-options [aria-invalid="true"] + .set-hint { color: var(--gw-danger-text); }
+.gw :is(.sov, .details, .ag-panel) .rt-suggest { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
+.gw :is(.details, .ag-panel) .rt-chats { gap: var(--s2); padding: var(--s3); }
+.gw :is(.details, .ag-panel) .rt-chats__h { margin: 0; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw :is(.details, .ag-panel) .rt-chats .set-hint { margin: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw :is(.details, .ag-panel) .rt-chats__row { display: flex; flex-wrap: wrap; gap: var(--s2); margin: 0; }
+
 /* A Routine just made flashes once, in Settings and in the details (#205, #1782): the same class and the same moment. */
-.gw :is(.sov, .details) .rt-row.is-flash { --text-1: var(--gw-text-1); animation: gw-ring-flash 1.4s var(--gw-ease-out); }
+.gw :is(.sov, .details, .ag-panel) .rt-row.is-flash { --text-1: var(--gw-text-1); animation: gw-ring-flash 1.4s var(--gw-ease-out); }
 .gw :is(.details, .ag-panel) .rt-empty { display: grid; gap: var(--s2); padding: var(--s1) 0 var(--s2); }
 .gw :is(.details, .ag-panel) .rt-empty .panel-empty { padding-bottom: 0; }
 .gw :is(.details, .ag-panel) .rt-try {
   display: grid; gap: 2px; margin: 0 var(--s2); padding: 10px var(--s3); border-radius: var(--gw-r-sm); text-align: start;
   background: var(--gw-bg-tertiary); transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
 }
-@media (hover: hover) { .gw .details .rt-try:hover { background: var(--gw-bg-secondary-hover); } }
+@media (hover: hover) { .gw :is(.details, .ag-panel) .rt-try:hover { background: var(--gw-bg-secondary-hover); } }
 .gw :is(.details, .ag-panel) .rt-try__l { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw :is(.details, .ag-panel) .rt-try__t { font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-1); }
 .gw :is(.details, .ag-panel) .rt-add { display: grid; gap: var(--s2); padding: var(--s2); }
@@ -213,10 +231,10 @@
 .gw :is(.details, .ag-panel) .rt-add .panel-form__err { font-size: var(--gw-fs-xs); color: var(--gw-danger-text); }
 .gw :is(.details, .ag-panel) .rt-add .panel-form__row .btn { flex: 1 1 0; }
 .gw :is(.details, .ag-panel) .rt-ask { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); margin: 0; }
-@media (prefers-reduced-motion: reduce) { .gw :is(.sov, .details) .rt-row.is-flash { animation: none; background: var(--gw-bg-active); } }
+@media (prefers-reduced-motion: reduce) { .gw :is(.sov, .details, .ag-panel) .rt-row.is-flash { animation: none; background: var(--gw-bg-active); } }
 /* The details' own secondary button (design-reference: .btn--secondary), for the Routine's Cancel and the time question. */
 .gw :is(.details, .ag-panel) .btn--secondary { background: var(--gw-btn2-bg); color: var(--gw-text-1); }
-@media (hover: hover) { .gw .details .btn--secondary:hover:not(:disabled) { background: var(--gw-btn2-hover); } }
+@media (hover: hover) { .gw :is(.details, .ag-panel) .btn--secondary:hover:not(:disabled) { background: var(--gw-btn2-hover); } }
 /* The Agent's screen (design-reference: .scr, .scr__off, .scr-card, .scr-thumb), drawn in code from tokens so it follows
    the theme. Sizes inside are container units, as the reference's are (#21); the real Screen follows (#712). */
 .gw :is(.details, .ag-panel) .scr {
@@ -341,7 +359,7 @@
 .gw :is(.details, .ag-panel) .link-btn { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: var(--gw-r-xs); font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 @media (hover: hover) {
   .gw .details a.panel-row:hover { background: var(--gw-bg-hover); }
-  .gw .details .link-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); }
+  .gw :is(.details, .ag-panel) .link-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); }
 }
 /* An Agent's connected tools (#204; design-reference: activityHTML's toolsSec, .btn--sm, .btn--primary, .panel-row__meta). */
 .gw :is(.details, .ag-panel) .dp-tools .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; height: 30px; padding: 0 var(--s3); border-radius: var(--gw-r-full); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); white-space: nowrap; }
@@ -363,9 +381,9 @@
 .gw :is(.details, .ag-panel) .muted { color: var(--gw-text-3); }
 /* 44px touch targets on a phone (PRODUCT.md): the details' links and buttons keep the reference's size with an invisible band. */
 @media (max-width: 767px) {
-  .gw .details :is(.link-btn, .btn) { position: relative; }
-  .gw .details .link-btn::before { content: ""; position: absolute; inset: -11px 0; }
-  .gw .details .btn::before { content: ""; position: absolute; inset: -7px 0; }
+  .gw :is(.details, .ag-panel) :is(.link-btn, .btn) { position: relative; }
+  .gw :is(.details, .ag-panel) .link-btn::before { content: ""; position: absolute; inset: -11px 0; }
+  .gw :is(.details, .ag-panel) .btn::before { content: ""; position: absolute; inset: -7px 0; }
 }
 [dir="ltr"] .gw .details :is(.panel-row__t, .panel-row__d) { unicode-bidi: plaintext; }
 .gw :is(.details, .ag-panel) :not(.fw) > .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; background: var(--gw-idle-dot); }

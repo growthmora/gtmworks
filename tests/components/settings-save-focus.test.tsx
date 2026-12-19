@@ -109,7 +109,7 @@ test('Members: Password link keeps the focus while the link is made, and after a
 });
 
 const routine: Routine = { id: 'aa000000a1', name: 'Weekly report', prompt: 'Write the weekly report.', schedule: { kind: 'cron', expr: '0 9 * * 1', minutes: null, display: '0 9 * * 1' }, timezone: null, on: true,
- state: 'scheduled', nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null, toTeamChat: false, model: null, skills: [] };
+ state: 'scheduled', nextRunAt: null, lastRunAt: null, lastStatus: null, lastError: null, toTeamChat: false, model: null, skills: [], options:{repeat:{times:null,completed:0},graceMinutes:null,catchUp:null,effort:null,toolsets:null,alsoTo:[],failuresTo:null,watchUrl:null,after:[],onEngineDisk:false} };
 const routineRow = (onChanged = vi.fn()) => en(<ul><RoutineRow t={i18n().t} company={company} agent="ag-1" agentName="Meta Ads" routine={routine} canManage now={new Date().toISOString()} onChanged={onChanged}/></ul>);
 
 test('Routines: the team chat switch keeps the focus while it is saved and after', async () => {

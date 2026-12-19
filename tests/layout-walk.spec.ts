@@ -6,7 +6,7 @@ import { signIn } from './sign-in';
 import { settled } from './settled';
 import { createServer, type Server } from 'node:http';
 import { photosHostOf } from './lane.mjs';
-import { consoleErrors, measure, measureLayout, measureScrolled, plantFaults, type Layout } from './layout-walk';
+import { consoleErrors, measure, measureLayout, measureScrolled, plantFaults, shellParts, type Layout } from './layout-walk';
 
 // #3701: the layout walk of the layout design (design-reference-layout/NOTES.md, Round 10 §E) over the shell's own
 // screens: every place the rail (on a phone the tab bar) and its More menu open, and the states the shell opens over a
@@ -30,7 +30,7 @@ let lead='';
 const scout='a3707000-0000-4000-8000-000000000002', scoutProfile=`ag-${scout.replaceAll('-','')}`;
 // Every Role but an Administrator sees an Agent other than the main one once given it.
 const givenScout=['20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000004'];
-const scoutTabs=['/memory','/learning'];
+const scoutTabs=['/memory','/routines','/learning'];
 const agentTabs=['','/tasks','/files','/memory','/routines','/tools','/learning','/log','/settings'];
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
@@ -75,6 +75,16 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.learnedSkills.set(scoutProfile,new Set(['weekly-report-for-the-board-and-the-team']));
  fake.settings.memory.set(scoutProfile,{memory:['Drafts go to Mona by 4 PM, and the board pack goes out on the last Thursday of the month.'],profile:['Karim prefers short replies.']});
  fake.settings.learnedAt.set(`${scoutProfile}:memory:memory:0`,Date.UTC(2026,11,1,9)/1000);
+ // Its Routines (#3707, the Routines slice): one with every run option set, the longest words each may hold, and one it
+ // follows, so the row's facts, the "How it runs" form and the In a chat card are walked at both sizes.
+ const nextRun=`${new Date(Date.now()+864e5).toISOString().slice(0,10)}T09:00:00.000Z`;
+ const routine=(id:string,name:string,extra:object)=>({id,name,prompt:name,skills:[],skill:null,model:null,provider:null,schedule:{kind:'cron',expr:'0 9 * * 1',display:'0 9 * * 1'},schedule_display:'0 9 * * 1',
+  repeat:{times:null,completed:0},enabled:true,state:'scheduled',paused_at:null,paused_reason:null,created_at:'2026-11-20T08:00:00Z',next_run_at:nextRun,last_run_at:null,last_status:null,last_error:null,
+  deliver:'local',origin:null,timezone:'UTC',...extra});
+ fake.settings.cronTargets=[{id:'telegram',name:'Telegram',home_target_set:true,home_env_var:null},{id:'discord',name:'Discord',home_target_set:false,home_env_var:'DISCORD_HOME_CHANNEL'}];
+ fake.settings.cron.set(scoutProfile,[routine('3707a0000001','Collect the numbers from every channel the Company runs',{}),
+  routine('3707a0000002','Write the weekly report for the board and the whole team from what the numbers say',{repeat:{times:12,completed:3},grace_minutes:90,catch_up:false,reasoning_effort:'xhigh',
+   enabled_toolsets:['web','file'],deliver:'local,telegram',failure_deliver:'bot-chat',monitor_url:'https://example.com/a-very-long-pricing-page-address-that-the-agent-watches-every-week',context_from:['3707a0000001']})]);
  await query(`insert into public.agent_profiles(agent_id,company_id) values ('${scout}','${company}') on conflict do nothing;
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${scout}','${company}',gen_random_uuid(),'Scout',false,'${scoutProfile}') on conflict do nothing;
   insert into public.member_agent_access(company_id,person_id,agent_id) select '${company}',person,'${scout}' from unnest(array['${givenScout.join("','")}']::uuid[]) person on conflict do nothing`);
@@ -142,7 +152,10 @@ for(const [role,email] of roles) for(const size of sizes){
   const {page,errors,close}=await opened(browser,email,size);
   const narrow=size.width<768;
   const found:string[]=[];
-  const walk=async(state:string)=>{ for(const line of say(await measureScrolled(page))) found.push(`${state}: ${line}`); };
+  const walk=async(state:string,parts?:string)=>{ for(const line of say(await measureScrolled(page,parts?{parts}:{}))) found.push(`${state}: ${line}`); };
+  // The Routines tab's own parts (#3707, the Routines slice) are measured with the shell: a Routine's facts, its "How it
+  // runs" form and the In a chat card are drawn in the page, which the shell's parts do not hold.
+  const routinesTab=`/c/${slug}/agents/${scout}/routines`, withPage=`${shellParts}, .ag-page`;
   await chats(page);
   // Every place the rail (the tab bar) and its More menu open, read from the shell itself, so a place added later is walked.
   const places=narrow?'.shell-tabbar':'.shell-rail';
@@ -155,7 +168,7 @@ for(const [role,email] of roles) for(const size of sizes){
   const addresses=[...new Set([...shown,...fromMore,...agentTabs.map(tab=>`/c/${slug}/agents/${lead}${tab}`),...scoutTabs.map(tab=>`/c/${slug}/agents/${scout}${tab}`),`/c/${slug}/settings?section=capabilities`])];
   for(const address of addresses){
    await page.goto(address); await expect(page.locator('.frame-head').first()).toBeAttached();
-   await walk(address);
+   await walk(address,address===routinesTab?withPage:undefined);
   }
   // An Administrator's long-term memory setup, opened on the Agent with its own profile.
   if(role==='Administrator') {
@@ -163,6 +176,20 @@ for(const [role,email] of roles) for(const size of sizes){
    await page.getByRole('radiogroup',{name:'Long-term memory'}).getByRole('radio',{name:/^retaindb/}).click();
    await expect(page.getByRole('form',{name:'Set up retaindb'})).toBeVisible();
    await walk('the long-term memory setup');
+   // How a Routine runs, open on its row, and a Routine from a blueprint with its slots (#3707, the Routines slice).
+   await page.goto(routinesTab);
+   await page.getByRole('button',{name:/^How Write the weekly report/}).click();
+   await expect(page.getByRole('form',{name:'How it runs'})).toBeVisible();
+   await expect(page.getByRole('checkbox',{name:'Telegram'})).toBeVisible();
+   await walk('how a Routine runs',withPage);
+   await page.goto(`/c/${slug}/settings?section=routines`);
+   await page.getByRole('dialog',{name:'Settings'}).getByRole('button',{name:'Start from a blueprint'}).click();
+   const blueprint=page.getByRole('form',{name:'Start from a blueprint'});
+   const agentPick=blueprint.getByRole('combobox',{name:'Agent'});
+   if(await agentPick.count()) await agentPick.selectOption({label:'Scout'});
+   await blueprint.getByRole('combobox',{name:'Blueprint'}).selectOption({label:'Custom reminder'});
+   await expect(blueprint.getByRole('combobox',{name:'Repeat on'})).toBeVisible();
+   await walk('a Routine from a blueprint');
   }
   // #3706: the Chats screens the rail does not name: All conversations, Inbox's Mentions and Board updates, the new-chat
   // page; and, for a role that writes, a private Conversation of its own with its "+" menu, "Link a conversation" and

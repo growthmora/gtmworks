@@ -8,7 +8,7 @@ import { expect, type Page } from '@playwright/test';
 // - out: a control or a line of the shell cut by the visible edge of a clipping ancestor or of the window. Only an
 //   ancestor whose own CSS makes it scroll on that axis excuses it (a person scrolls to it);
 // - ellipsis: a control's own words cut with "…" when neither its name nor its title holds the full words;
-// - small: on a phone, a control of the shell a finger reaches by less than 44 × 44px;
+// - small: on a phone, a control of the shell a finger reaches by less than 44 × 44px, its invisible ::before band included;
 // - sideways: the page itself scrolls sideways;
 // and the walk counts the console's errors apart (consoleErrors).
 // The shell's own parts are measured; a page's content is measured only for text the shell draws over (overlaps).
@@ -137,7 +137,11 @@ export function measureLayout({phone,parts,beyond}:{phone:boolean,parts:string,b
   if(node.matches('input[type="radio"],input[type="checkbox"]')&&node.closest('label')) continue;
   // Its own size: a target a scrolling list shows in part is whole once scrolled to, and one an edge cuts is out.
   const own=node.getBoundingClientRect(),box=cut(own,node);
-  const w=own.width,h=own.height;
+  // What a finger reaches: the box, or the invisible band a positioned control draws around itself with an absolute
+  // ::before (the house pattern for a control kept at the reference's size, app/settings.css), whichever is larger.
+  const before=getComputedStyle(node,'::before'),inset=(side:'top'|'right'|'bottom'|'left')=>Number.parseFloat(before[side])||0;
+  const banded=getComputedStyle(node).position!=='static'&&before.content!=='none'&&before.position==='absolute'&&before.width!=='auto';
+  const w=Math.max(own.width,banded?own.width-inset('left')-inset('right'):0),h=Math.max(own.height,banded?own.height-inset('top')-inset('bottom'):0);
   if(box.right>box.left&&box.bottom>box.top&&(w<43.5||h<43.5)) small.push(`${name(node)} ${Math.round(w)}×${Math.round(h)}`);
  }
 

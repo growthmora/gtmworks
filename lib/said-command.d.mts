@@ -1,2 +1,2 @@
 export declare function saidCommand(say:unknown,about?:unknown):string|null;
-export declare function sayHref(href:string,say:'refine'|'learn'|'bundles',about?:string):string;
+export declare function sayHref(href:string,say:'refine'|'learn'|'bundles'|'loop'|'heartbeat'|'suggestions',about?:string):string;

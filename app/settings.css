@@ -83,20 +83,20 @@
 .gw .sov-h:focus { outline: none; }
 
 /* buttons */
-.gw :is(.sov, .apps-sheet) .btn {
+.gw :is(.sov, .apps-sheet, .ag-page) .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 var(--s4); border-radius: var(--gw-r-full);
   font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); white-space: nowrap; --od-icon-size: 16px;
 }
-.gw :is(.sov, .apps-sheet) .btn--primary { background: var(--gw-primary); color: var(--gw-on-primary); }
-.gw :is(.sov, .apps-sheet) .btn--secondary { background: var(--sov-btn2-bg); color: var(--gw-text-1); box-shadow: var(--sov-btn2-ring) 0 0 0 1px inset; }
-.gw :is(.sov, .apps-sheet) :is(.btn--primary, .btn--secondary):disabled { background: var(--gw-primary-disabled); color: var(--gw-text-4); box-shadow: none; }
-.gw :is(.sov, .apps-sheet) .btn--sm { height: 30px; padding: 0 var(--s3); font-size: var(--gw-fs-sm); }
-.gw :is(.sov, .apps-sheet) .link-btn { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: var(--gw-r-xs); font-size: var(--gw-fs-sm); color: var(--gw-text-2); --od-icon-size: 14px; }
+.gw :is(.sov, .apps-sheet, .ag-page) .btn--primary { background: var(--gw-primary); color: var(--gw-on-primary); }
+.gw :is(.sov, .apps-sheet, .ag-page) .btn--secondary { background: var(--sov-btn2-bg); color: var(--gw-text-1); box-shadow: var(--sov-btn2-ring) 0 0 0 1px inset; }
+.gw :is(.sov, .apps-sheet, .ag-page) :is(.btn--primary, .btn--secondary):disabled { background: var(--gw-primary-disabled); color: var(--gw-text-4); box-shadow: none; }
+.gw :is(.sov, .apps-sheet, .ag-page) .btn--sm { height: 30px; padding: 0 var(--s3); font-size: var(--gw-fs-sm); }
+.gw :is(.sov, .apps-sheet, .ag-page) .link-btn { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: var(--gw-r-xs); font-size: var(--gw-fs-sm); color: var(--gw-text-2); --od-icon-size: 14px; }
 .gw :is(.sov, .ag-page) .badge { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; height: 22px; padding: 0 var(--s2); border-radius: var(--gw-r-full); font-size: var(--gw-fs-xs); background: var(--gw-bg-tertiary); color: var(--gw-text-1); }
 @media (hover: hover) {
-  .gw :is(.sov, .apps-sheet) .btn--primary:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--gw-primary-hover); }
-  .gw :is(.sov, .apps-sheet) .btn--secondary:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--sov-btn2-hover); }
-  .gw :is(.sov, .apps-sheet) .link-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); }
+  .gw :is(.sov, .apps-sheet, .ag-page) .btn--primary:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--gw-primary-hover); }
+  .gw :is(.sov, .apps-sheet, .ag-page) .btn--secondary:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--sov-btn2-hover); }
+  .gw :is(.sov, .apps-sheet, .ag-page) .link-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); }
   .gw :is(.sov, .ag-page) a.panel-row:hover, .gw :is(.sov, .ag-page) button.panel-row:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--gw-bg-hover); }
   .gw .sov-nav .sb-item:hover { background: var(--gw-bg-hover); }
   .gw .sov-nav .sb-item[aria-current="page"]:hover { background: var(--gw-bg-active); }
@@ -127,8 +127,8 @@
 .gw :is(.sov, .ag-page) .set-card { gap: var(--s4); padding: var(--s3); }
 .gw :is(.sov, .ag-page) .set-field { display: grid; gap: 6px; }
 .gw :is(.sov, .ag-page) .set-label { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
-.gw :is(.sov, .apps-sheet) .set-hint { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
-.gw :is(.sov, .apps-sheet) .set-err { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); }
+.gw :is(.sov, .apps-sheet, .ag-page) .set-hint { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw :is(.sov, .apps-sheet, .ag-page) .set-err { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); }
 .gw :is(.sov, .ag-page) .set-hint-row { display: flex; align-items: flex-start; gap: var(--s2); }
 .gw :is(.sov, .ag-page) .set-count { flex: none; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); white-space: nowrap; }
 .gw :is(.sov, .ag-page) .set-count.is-over { color: var(--gw-danger-text); }
@@ -148,8 +148,8 @@
 /* The Add-ons page (#1367): an Add-on's acts stay together beside it, and wrap under it on a narrow screen. */
 .gw :is(.sov, .ag-page) .addon { flex-wrap: wrap; }
 .gw :is(.sov, .ag-page) .addon__acts { display: inline-flex; flex-wrap: wrap; gap: var(--s2); margin-inline-start: auto; }
-.gw :is(.sov, .apps-sheet) .panel-form__row { display: flex; gap: var(--s2); }
-.gw :is(.sov, .apps-sheet) .panel-form__row--end { justify-content: flex-end; }
+.gw :is(.sov, .apps-sheet, .ag-page) .panel-form__row { display: flex; gap: var(--s2); }
+.gw :is(.sov, .apps-sheet, .ag-page) .panel-form__row--end { justify-content: flex-end; }
 
 /* the company */
 .gw :is(.sov, .ag-page) .co-name { display: flex; gap: var(--s2); align-items: center; }
@@ -436,9 +436,9 @@
   .gw .sov-nav .sb-item::before { content: ""; position: absolute; inset: -4px 0; }
   .gw :is(.sov, .ag-page) .circle-btn { width: 36px; height: 36px; }
   .gw :is(.sov, .apps-sheet) .circle-btn::before { content: ""; position: absolute; inset: -4px; }
-  .gw :is(.sov, .apps-sheet) :is(.circle-btn, .btn--sm, .link-btn, .segmented :is(button, a), .switch, .chip) { position: relative; }
+  .gw :is(.sov, .apps-sheet, .ag-page) :is(.circle-btn, .btn--sm, .link-btn, .segmented :is(button, a), .switch, .chip) { position: relative; }
   .gw :is(.sov, .apps-sheet) .chip::before { content: ""; position: absolute; inset: -5px 0; }
-  .gw :is(.sov, .apps-sheet) .btn--sm::before { content: ""; position: absolute; inset: -7px 0; }
+  .gw :is(.sov, .apps-sheet, .ag-page) .btn--sm::before { content: ""; position: absolute; inset: -7px 0; }
   .gw :is(.sov, .ag-page) .inv-go { position: relative; }
   .gw :is(.sov, .ag-page) .inv-go::before { content: ""; position: absolute; inset: -4px 0; }
   /* The invitation form's fields keep the reference's size, with the log's 5px transparent band above and below (taken
@@ -452,7 +452,7 @@
   .gw :is(.sov, .ag-page) .inv-open { position: relative; }
   .gw :is(.sov, .ag-page) .inv-open::before { content: ""; position: absolute; inset: -4px 0; }
   .gw :is(.sov, .ag-page) .segmented :is(button, a)::before { content: ""; position: absolute; inset: -8px 0; }
-  .gw :is(.sov, .apps-sheet) .link-btn::before { content: ""; position: absolute; inset: -11px 0; }
+  .gw :is(.sov, .apps-sheet, .ag-page) .link-btn::before { content: ""; position: absolute; inset: -11px 0; }
   .gw :is(.sov, .ag-page) .switch::before { content: ""; position: absolute; inset: -12px -6px; }
   /* A Member's Role select (#1351) is drawn at 44px on a phone; its Save and Cancel reach 44px with the small buttons'
      ring below. */

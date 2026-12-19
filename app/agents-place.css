@@ -1,7 +1,10 @@
 /* The Agents place (#3707; design-reference-layout: app/agents.js, its .ag-* rules in app/round-4.css and round-5.css):
    the list of Agents as tiles and one Agent's page, its hero, its nine tabs and the tab's panel. The parts inside a
    panel keep their own looks, the Settings page's and the details panel's (app/settings.css, app/shell/details.css). */
-.gw .ag-page { overflow-y: auto; }
+/* The page draws a tab's parts with the details panel's and Settings' rules (Routines, Memory, Learning), so it holds their
+   spacing and button tokens. */
+.gw .ag-page { overflow-y: auto; --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px;
+  --sov-btn2-bg: var(--gw-btn2-bg); --sov-btn2-ring: var(--gw-btn2-ring); --sov-btn2-hover: var(--gw-btn2-hover); }
 .gw .ag-page > .ag-in { max-width: 1240px; width: 100%; min-width: 0; box-sizing: border-box; margin-inline: auto; padding: 20px 24px 32px; display: flex; flex-direction: column; gap: 16px; }
 .gw .ag-page .ag-intro { color: var(--gw-text-2); font-size: var(--gw-fs-base); line-height: 1.6; margin: 0; }
 .gw .ag-page .ag-note, .gw .ag-page .ag-more { font-size: var(--gw-fs-sm); color: var(--gw-text-3); margin: 0; }
@@ -91,4 +94,11 @@
 @media (max-width: 720px) {
   .gw .ag-panel .ag-teach .btn, .gw .ag-panel .ag-teach__end .btn, .gw .ag-panel .ag-more .btn { min-height: 44px; }
   .gw .ag-panel .ag-teach__ask > .set-input { min-height: 44px; }
+}
+
+/* The Routines tab on a phone (#3707, the Routines slice): its fields are drawn at 44px, and a short link ("Edit", "Add")
+   is at least 44px wide; the taller ones reach 44px with the invisible band Settings gives them (app/settings.css). */
+@media (max-width: 767px) {
+  .gw .ag-panel :is(.rt-form, .rt-add) :is(.set-input, input:not([type="radio"], [type="checkbox"])) { min-height: 44px; }
+  .gw .ag-panel #dp-routines .link-btn { min-width: 44px; justify-content: center; }
 }

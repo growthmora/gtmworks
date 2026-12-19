@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(27);
+select plan(34);
 -- #31: an Agent's Routine is changed by an active Owner or Manager of its Company only, and each change is one row of
 -- the Company log naming who, the Agent, the Routine and its schedule. RS Learning: 1 Owner, 2 Manager, 3 Contributor,
 -- 4 Viewer. Written without the guards, as memory_notes.sql does.
@@ -62,5 +62,18 @@ select is((select count(*)::int from public.company_log where action like 'routi
 -- Read as the database, past the log's own row-level security.
 select is((select actor_id from public.company_log where action='routine_changed' order by id desc limit 1),'20000000-0000-0000-0000-000000000002'::uuid,'the Manager is named');
 select ok(not has_function_privilege('anon','public.log_routine_change(uuid,uuid,text,text,text,uuid,boolean,text)','execute'),'no signed-out caller reaches the log');
+-- #3707, the Routines slice: a one-time Routine's schedule is the Engine's ISO moment in UTC; how a Routine runs is one
+-- edit naming the parts that changed; a Routine made from a blueprint is its own act.
+set local role authenticated;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+select lives_ok($$select public.log_routine_change('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-000000000192','routine_created','Launch note','2027-01-05T08:30:00Z','7a000000-0000-0000-0000-000000000020')$$,'a one-time Routine is logged with its moment');
+select throws_ok($$select public.log_routine_change('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-000000000192','routine_created','Launch note','2027-13-05T08:30:00Z','7a000000-0000-0000-0000-000000000021')$$,'22023','routineInvalid','a moment that is no date is refused');
+select lives_ok($$select public.log_routine_edit('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-000000000192','routine_options_changed','Ads summary','repeat effort after','7a000000-0000-0000-0000-000000000022')$$,'how a Routine runs is one edit naming its parts');
+select is((select details->>'new' from public.company_log where action='routine_options_changed' order by id desc limit 1),'repeat effort after','the parts are kept as named');
+select throws_ok($$select public.log_routine_edit('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-000000000192','routine_options_changed','Ads summary','script','7a000000-0000-0000-0000-000000000023')$$,'22023','routineInvalid','a part gtmworks does not change is refused');
+select lives_ok($$select public.log_routine_change('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-000000000192','routine_blueprint_used','Custom reminder',null,'7a000000-0000-0000-0000-000000000024')$$,'a Routine from a blueprint is its own act');
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
+select throws_ok($$select public.log_routine_edit('10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-000000000191','routine_options_changed','Lead summary','effort','7a000000-0000-0000-0000-000000000025')$$,'42501','routineNotAllowed','a Viewer changes how no Routine runs');
+reset role;
 select * from finish();
 rollback;

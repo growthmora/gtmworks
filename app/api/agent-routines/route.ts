@@ -13,7 +13,8 @@ import { isUuid } from '@/lib/uuid.mjs';
 // which makes the Agent's team chat first when it is turned on. A body that is not JSON, or not the shape asked for, is the
 // caller's (400); anything else that throws is ours (500). Its text and name, its own model and its own Skills (#1258)
 // are three more changes, `edit`, `model` and `skills`: a model or a Skill the Agent may not use is refused before the
-// Engine is asked, and one the Engine answered without is not kept (409, with the Routine as it holds it).
+// Engine is asked, and one the Engine answered without is not kept (409, with the Routine as it holds it). How it runs
+// beyond its schedule (#3707) is one more, `options`, and a Routine made from one of the Engine's blueprints is `blueprint`.
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 function refused(state:string) {
  if(state==='missing') return reply({error:'routineNotFound'},404);
@@ -24,6 +25,8 @@ function refused(state:string) {
  if(state==='refused') return reply({error:'routineRefused'},400);
  if(state==='modelNotOffered') return reply({error:'routineModelNotOffered'},400);
  if(state==='skillUnknown') return reply({error:'routineSkillUnknown'},400);
+ if(state==='toolsetUnknown') return reply({error:'routineToolsetUnknown'},400);
+ if(state==='targetUnknown') return reply({error:'routineTargetUnknown'},400);
  return reply({error:'routineFailed'},state==='unreachable'||state==='noEngine'?503:502);
 }
 // One Agent's Routines for its details (#205): any Member reads them for an Agent they are shown. With `routine`, that
@@ -71,8 +74,10 @@ export async function POST(request:NextRequest) {
   if(!await routeAllowed(db,'app/api/agent-routines/route.ts','POST',body.company,user.id)) return reply({error:'routineNotAllowed'},403);
   const company=body.company; const agent=body.agent;
   const changed=await changeAgentRoutine(db,{company,agent,action:body.action,routine:body.routine,name:body.name,prompt:body.prompt,schedule:body.schedule,timezone:body.timezone,
-   toTeamChat:body.toTeamChat,model:body.model,skills:body.skills,openTeamChat:()=>typeof agent==='string'?openTeamChat(db,{company,agent}):Promise.resolve('missing')});
+   toTeamChat:body.toTeamChat,model:body.model,skills:body.skills,options:body.options,blueprint:body.blueprint,values:body.values,openTeamChat:()=>typeof agent==='string'?openTeamChat(db,{company,agent}):Promise.resolve('missing')});
   if(changed.state==='notKept') return reply({error:'routineNotKept',routine:changed.routine},409);
-  return changed.state==='done'?reply({routine:changed.routine,logged:changed.logged}):refused(changed.state);
+  // A blueprint's slot the Engine refused, in its own words (#3707), so the form can say which.
+  if(changed.state==='refused'&&'reason' in changed&&typeof changed.reason==='string') return reply({error:'routineRefused',reason:changed.reason},400);
+  return changed.state==='done'?reply({routine:changed.routine,logged:changed.logged,...(changed.zoneUnset?{zoneUnset:true}:{})}):refused(changed.state);
  } catch { return reply({error:'routineFailed'},500); }
 }

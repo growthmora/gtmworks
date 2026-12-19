@@ -15,13 +15,16 @@ import { readRoutineSentence } from '@/lib/routine-sentence.mjs';
 import { cronOf, type ScheduleForm } from '@/lib/routine-schedule.mjs';
 import type { Routine } from '@/lib/engine.mjs';
 import { toast } from '@/app/toast';
-import { RoutineRow, SchedulePicker, browserZone, send, warnUnlogged, revealRoutine, useFlash } from '@/app/settings-routines';
+import { useParams } from 'next/navigation';
+import Link from '@/lib/link';
+import { sayHref } from '@/lib/said-command.mjs';
+import { RoutineRow, SchedulePicker, browserZone, send, warnUnlogged, revealRoutine, routineNames, useFlash } from '@/app/settings-routines';
 import { DetailsChat, onShowRoutines, takeShowRoutines } from '@/app/details-routines';
 
 type Sentence=NonNullable<ReturnType<typeof readRoutineSentence>>;
 
 export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:string,agent:string,name:string,canManage:boolean,canWrite:boolean}) {
- const {t}=useI18n(); const {suggest}=use(DetailsChat);
+ const {t}=useI18n(); const {suggest}=use(DetailsChat); const {slug}=useParams<{slug:string}>();
  // Until the read lands the section is its heading alone; a failed read says the list can't be read.
  const [routines,setRoutines]=useState<Routine[]|null|undefined>();
  const [reads,setReads]=useState(0);
@@ -110,11 +113,25 @@ export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:s
    {canManage&&routines&&<button ref={addButton} type="button" className="link-btn" aria-expanded={adding} onClick={open}>{t('agentRoutineAdd')}</button>}</h3>
   {routines===null?<div className="panel-card"><p className="panel-empty">{t('agentRoutineUnread')}</p></div>
    :routines&&<>
-    {(count>0||form)&&<ul className="panel-card">{routines.map(routine=><RoutineRow key={routine.id} t={t} company={company} agent={agent} agentName={name} routine={routine} canManage={canManage} now={now} onChanged={readAgain} idPrefix="dp-rt" flash={flash===routine.id}/>)}{form}</ul>}
+    {(count>0||form)&&<ul className="panel-card">{routines.map(routine=><RoutineRow key={routine.id} t={t} company={company} agent={agent} agentName={name} routine={routine} canManage={canManage} now={now} onChanged={readAgain} idPrefix="dp-rt" flash={flash===routine.id} names={routineNames(routines)}/>)}{form}</ul>}
     {!count&&<div className="panel-card"><div className="rt-empty">
      <p className="panel-empty"><bdi>{t('agentRoutinesNone',name)}</bdi></p>
      {canWrite&&suggest&&<button type="button" className="rt-try" onClick={()=>suggest(example)}><span className="rt-try__l">{t('agentRoutineTry')}</span><span className="rt-try__t"><bdi>{example}</bdi></span></button>}
     </div></div>}
    </>}
+  {/* Work that repeats inside one chat rather than on a schedule (#3707): /loop repeats a prompt there and /heartbeat checks
+      in on it, both a Manager's to send; /suggestions asks the Agent for the automations the Engine suggests. Each opens
+      the Agent's chat with the command in its box, for the person to finish and send. */}
+  {(canManage||canWrite)&&slug&&<div className="panel-card rt-chats" aria-labelledby="dp-rt-chat-h">
+   <h4 className="rt-chats__h" id="dp-rt-chat-h">{t('routineInChat')}</h4>
+   <p className="set-hint">{t('routineInChatHint')}</p>
+   <p className="rt-chats__row">
+    {canManage&&<Link className="btn btn--secondary btn--sm" href={sayHref(`/c/${slug}/chat/${agent}`,'loop')} aria-describedby="dp-rt-loop-d">{t('routineLoop')}</Link>}
+    {canManage&&<Link className="btn btn--secondary btn--sm" href={sayHref(`/c/${slug}/chat/${agent}`,'heartbeat')} aria-describedby="dp-rt-hb-d">{t('routineHeartbeat')}</Link>}
+    {canWrite&&<Link className="btn btn--secondary btn--sm" href={sayHref(`/c/${slug}/chat/${agent}`,'suggestions')}>{t('routineSuggestions')}</Link>}
+   </p>
+   {canManage&&<p className="set-hint" id="dp-rt-loop-d">{t('routineLoopHint')}</p>}
+   {canManage&&<p className="set-hint" id="dp-rt-hb-d">{t('routineHeartbeatHint')}</p>}
+  </div>}
  </section>;
 }

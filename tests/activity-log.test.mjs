@@ -720,6 +720,25 @@ test('a Routine\'s text, model and Skills changed read with the Routine and what
  assert.deepEqual([i18n().t('logActRoutineModelChanged', 'Ads'), i18n().t('logRoutineAgentSkills')], ['changed the model of a routine of Ads', 'the agent’s own skills']);
 });
 
+// #3707, the Routines slice: how a Routine runs changed reads with the parts it changed, never their values; a Routine made
+// from a blueprint reads as an add from one, and opens the Routine it made.
+test('a Routine\'s run options changed name the parts in words, and a Routine from a blueprint reads as one', () => {
+ const lead = '6a000000-0000-0000-0000-000000003707';
+ const entry = (action, details) => describeEntry({ subject: 'agent', action, agent_id: lead, details: { agent_name: 'Ads', routine: 'Weekly ads', change: '7a000000-0000-0000-0000-000000003707', routine_id: 'abc123def456', ...details } });
+ const options = entry('routine_options_changed', { new: 'repeat effort after' });
+ assert.deepEqual([options.act, options.obj], [['logActRoutineOptionsChanged', { text: 'Ads' }], 'Weekly ads']);
+ assert.deepEqual(options.to, { key: 'logRoutineOptionPair', values: [{ key: 'logRoutineOption.repeat' }, { key: 'logRoutineOptionPair', values: [{ key: 'logRoutineOption.effort' }, { key: 'logRoutineOption.after' }] }] });
+ const { t } = i18n('en');
+ const said = value => 'text' in value ? value.text : t(value.key, ...(value.values || []).map(said));
+ assert.equal(said(options.to), 'how many times, how hard it thinks, the routines it follows');
+ assert.deepEqual(entry('routine_options_changed', { new: 'watch' }).to, { key: 'logRoutineOption.watch' });
+ assert.equal(entry('routine_options_changed', { new: 'colour' }).to, undefined, 'a word that names no part says nothing');
+ assert.deepEqual(options.link, { kind: 'routine', agent: lead, id: 'abc123def456' });
+ const blueprint = entry('routine_blueprint_used', { routine: 'Morning briefing' });
+ assert.deepEqual([blueprint.act, blueprint.obj, blueprint.link], [['logActRoutineBlueprintUsed', { text: 'Ads' }], 'Morning briefing', { kind: 'routine', agent: lead, id: 'abc123def456' }]);
+ assert.equal(t('logActRoutineBlueprintUsed', 'Ads'), 'added a routine for Ads from a blueprint');
+});
+
 test('GPT-Live turned on or off for the Company names the engine and which way it went (#1496)', () => {
  assert.deepEqual(describeEntry({ subject: 'company', action: 'live_voice_on', details: {} }), { act: ['logActLiveVoiceOn'], obj: 'GPT-Live', from: undefined, to: undefined, note: undefined });
  assert.deepEqual(describeEntry({ subject: 'company', action: 'live_voice_off', details: {} }), { act: ['logActLiveVoiceOff'], obj: 'GPT-Live', from: undefined, to: undefined, note: undefined });

@@ -142,5 +142,15 @@
   "logFromDay": "From",
   "logToDay": "To",
   "logKind": "Kind",
-  "logKindAll": "Every kind"
+  "logKindAll": "Every kind",
+  "logRoutineOption.repeat": "how many times",
+  "logRoutineOption.grace": "how late it may start",
+  "logRoutineOption.catch_up": "catching up",
+  "logRoutineOption.effort": "how hard it thinks",
+  "logRoutineOption.toolsets": "its tools",
+  "logRoutineOption.also_to": "where results go",
+  "logRoutineOption.failures_to": "where failures go",
+  "logRoutineOption.watch": "the page it watches",
+  "logRoutineOption.after": "the routines it follows",
+  "logRoutineOptionPair": "{0}, {1}"
 }
