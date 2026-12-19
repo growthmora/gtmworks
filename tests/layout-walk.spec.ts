@@ -68,6 +68,10 @@ async function opened(browser:Browser,email:string,size:{width:number,height:num
  return {page,errors:consoleErrors(page),close:()=>context.close()};
 }
 const chats=async(page:Page)=>{ await page.goto(`/c/${slug}/chats`); await expect(page.locator('.frame-head')).toBeVisible(); };
+// The faults are planted into the shell's rail (the tab bar on a phone) only once React has hydrated it (#3746): `.frame-head`
+// shows from the server's HTML, and on a busy runner React had not hydrated the rail yet when the planted nodes went into it,
+// so it met elements its server HTML did not hold and reported React error #418 (`args[]=HTML`), one run in ten.
+const plant=async(page:Page)=>{ await expect(page.locator(page.viewportSize()!.width<768?'.shell-tabbar':'.shell-rail')).toBeWired(); await page.evaluate(plantFaults); };
 const say=(layout:Layout)=>counts.flatMap(count=>layout[count].map(found=>`${count}: ${found}`));
 
 test('each count goes red on a planted fault, at both sizes',async({browser})=>{
@@ -76,7 +80,7 @@ test('each count goes red on a planted fault, at both sizes',async({browser})=>{
   await chats(page);
   expect(say(await measure(page)),`the page is clean before the plant at ${size.width}`).toEqual([]);
   const before=errors.length;
-  await page.evaluate(plantFaults);
+  await plant(page);
   const found=await measure(page);
   for(const count of counts){
    // On a computer a small target is no fault (the rule is a finger's); the page's width is said below.

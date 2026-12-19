@@ -21,9 +21,6 @@ import { mirrorsOfBoard } from '../addons/plan-board/store/activity.mjs';
 import { cardRead, mirrored } from '../addons/plan-board/store/rows.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { contractHash } from '../addons/plan-board/contract-hash.mjs';
-// A due date a month on from the run, so a card reads "Due", never "Due soon" or overdue, on whatever day the tests run
-// (a fixed 2026-12-20 turned "soon" on 2026-12-19 and failed every run).
-const dueLater=new Date(Date.now()+30*86400000).toISOString();
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
 
@@ -39,6 +36,9 @@ const person='20000000-0000-0000-0000-000000000004', company='10000000-0000-0000
 const otherCompany='10000000-0000-0000-0000-000000000003';
 // The Add-on's boards, held here in place of its schema (addons/plan-board/db.mjs, which the browser spec and the install
 // proof drive on the real database): a board of this Company and one of another.
+// The embeds' cards are due a year after the test runs, never on a fixed day a calendar passes (they read 'soon' from
+// 2026-12-19 and 'overdue' after the 20th, #3652).
+const dueLater=new Date(Date.now()+365*86400000).toISOString();
 const plan={id:'70000000-0000-4000-8000-000000000001',name:'Content plan',madeAt:'2026-12-05T00:00:00.000Z'};
 const open={id:'70000000-0000-4000-8000-000000000003',name:'Open plan',madeAt:'2026-12-05T00:00:00.000Z',visibility:'public'};
 const boards=[{company,...plan},{company:otherCompany,id:'70000000-0000-4000-8000-000000000002',name:'Aleem plan',madeAt:'2026-12-05T00:00:00.000Z'},{company,...open}];

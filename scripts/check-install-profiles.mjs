@@ -83,7 +83,7 @@ const {baselineSoul}=await import(`${process.cwd()}/lib/company-profiles.mjs`);
 const {provideProfile}=await import(`${process.cwd()}/lib/engine/agents.mjs`);
 const {sharedSkillNames}=await import(`${process.cwd()}/lib/shared-skills.mjs`);
 const {writeProof,writeName,stepClock}=await import(`${process.cwd()}/lib/install-proof.mjs`);
-const {kanbanPlan,reviewRequested,passedAfterReview}=await import(`${process.cwd()}/lib/install-kanban.mjs`);
+const {kanbanPlan,reviewRequested,passedAfterReview,handedIn}=await import(`${process.cwd()}/lib/install-kanban.mjs`);
 const {engineOf}=await import(`${process.cwd()}/lib/company-engine.mjs`);
 // A reply is read from the Conversation's Engine session through the Engine handle, as the Conversation reads it: nothing
 // of a Conversation is stored in gtmworks (#876, #883).
@@ -1289,9 +1289,13 @@ try {
   assert.ok(seen.work.some(run=>run.back),'the Agent\'s next Run read the reason it was sent back');
   assert.equal(again.task.assignee,worker);
   clock.phase('Card A read the reason and is sent for review again',{board:{card:card.id}});
-  // The person passes it: the Card is done with the Agent's summary and the line naming the person.
+  // The person passes it: the Card is done with the Agent's summary and the line naming the person. The summary is the
+  // one the second review's Run handed in: Hermes reads the Card's latest summary apart from its Runs, so a read while
+  // that Run commits can show the first one there (#3734).
   const passedLine=`Passed by ${person}.`;
-  await move(card.id,{status:'done',summary:`${again.task.latest_summary}\n\n${passedLine}`},'pass Card A');
+  const summary=handedIn(again.runs,`SUMMARY-2-${marker}`);
+  assert.ok(summary,'the second review\'s Run handed in a summary');
+  await move(card.id,{status:'done',summary:`${summary}\n\n${passedLine}`},'pass Card A');
   personActed();
   const done=await reaches(card.id,'done',clock.within(20));
   assert.ok(String(done.task.latest_summary).includes(`SUMMARY-2-${marker}`)&&String(done.task.latest_summary).includes(passedLine),String(done.task.latest_summary));
