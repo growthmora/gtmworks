@@ -1,0 +1,5 @@
+{
+ "issue": 3736,
+ "date": "2026-12-19",
+ "en": { "title": "Managers pause, resume and run Tidying Skills from an Agent's Learning tab", "body": "A Manager can now press Pause, Resume and Run now under Tidying Skills on an Agent's Learning tab, as /curator in a chat already let them, and each press is one line of the Activity log." }
+}
