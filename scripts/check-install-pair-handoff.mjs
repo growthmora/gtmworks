@@ -51,6 +51,8 @@ import { logged, pairField, pairLogFile, readGatewayLog, routedConf as pairRoute
 import { arrangeHeld, faultOnce, reachedCandidate } from './pair-held-write.mjs';
 import { routeBack } from './pair-route-back.mjs';
 import { generationIn, probeThread } from './pair-probes.mjs';
+import { runnerReader, startSampler } from './pair-load.mjs';
+import { eventLoopPath } from '../lib/event-loop-read.mjs';
 
 const origin=process.env.APP_ORIGIN||'http://127.0.0.1:3000';
 const anon=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, service=process.env.SUPABASE_SERVICE_ROLE_KEY, engineKey=process.env.ENGINE_KEY;
@@ -111,8 +113,9 @@ const save=()=>{ evidence.verdicts=judgeAgain(evidence); evidence.overall=overal
 
 // ---- Docker, through the Engine API on the machine's socket --------------------------------------------------------
 /** @returns {Promise<any>} */
-function docker(method,path,body,{raw=false,timeout=120000}={}) {
- command('docker',[method,path.split('?')[0]]);
+function docker(method,path,body,{raw=false,timeout=120000,quiet=false}={}) {
+ // The host's samples (#3755), every second, are counted with the load they read, not kept as commands.
+ if(!quiet) command('docker',[method,path.split('?')[0]]);
  return new Promise((resolve,reject)=>{
   const asked=httpRequest({socketPath:'/var/run/docker.sock',method,path,headers:body?{'content-type':'application/json'}:{}},answer=>{
    const chunks=[]; answer.on('data',chunk=>chunks.push(chunk));
@@ -408,6 +411,8 @@ const browser=await chromium.launch();
 /** The journeys probed every `cadence` ms from the baseline to the end, on a thread of their own (scripts/pair-probes.mjs):
  * the run's own work on this thread never sends a probe late or reads its answer late (#3687). @type {any[]} */ const probes=[];
 let candidate=null, model=null;
+/** Where the time goes (#3755, scripts/pair-load.mjs): the host sampled every second from the baseline to the end. */
+let sampler=null;
 /** The repeat build's Server Actions key, read with its identity, for the exposure scan only (never in the evidence). */
 let repeatKey=null;
 /** Every container the run made and removes however it ends. */
@@ -542,13 +547,45 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   try { return JSON.parse(ran.out.trim().split('\n').pop()); } catch { return {error:ran.out.trim().slice(-200)}; }
  };
 
+ // ---- Where the time goes, sampled every second from here to the end (#3755, scripts/pair-load.mjs) ----
+ // Each container's CPU and memory from Docker's one-shot stats, the runner's own Chromium and Node from its /proc, and
+ // A's event loop, read straight at its address (lib/event-loop-read.mjs), so the
+ // report can say beside each slow answer what was busy: A's own loop, another container, or the runner itself.
+ evidence.load={};
+ /** @type {any[]} the containers the last sample listed, each with its name and addresses */ let listedNow=[];
+ const loopKey=await ownerKey({SUPABASE_SERVICE_ROLE_KEY:service});
+ const nameOf=(/** @type {any} */ listed)=>(listed.Labels?.['com.docker.compose.project']===project&&listed.Labels?.['com.docker.compose.service'])||listed.Names?.[0]?.slice(1)||listed.Id.slice(0,12);
+ const ipOf=(/** @type {any} */ listed)=>Object.values(listed?.NetworkSettings?.Networks??{}).map((/** @type {any} */ network)=>network.IPAddress).find(Boolean)??null;
+ const loopOf=(/** @type {(listed:any)=>boolean} */ which)=>()=>{
+  const ip=ipOf(listedNow.find(which));
+  return ip&&loopKey?fetch(`http://${ip}:3000${eventLoopPath}`,{headers:{[ownerKeyHeader]:loopKey},cache:'no-store',signal:AbortSignal.timeout(5000)}).then(answer=>answer.ok?answer.json():null):null;
+ };
+ sampler=startSampler({load:evidence.load,now,
+  containers:async()=>{ listedNow=await docker('GET','/containers/json',undefined,{quiet:true,timeout:5000}); return listedNow.map(listed=>[nameOf(listed),listed.Id]); },
+  stats:id=>docker('GET',`/containers/${id}/stats?stream=false&one-shot=true`,undefined,{quiet:true,timeout:5000}),
+  runner:runnerReader(),
+  // A's loop alone: a read of a candidate's would be a connection its start audit rightly counts as an effect.
+  loops:{A:loopOf(listed=>nameOf(listed)==='web')}});
+ /** The database's own account of its work at a moment (#3755): each statement's calls and time so far, from
+  * pg_stat_statements (the busiest 200 by time, with their role), and the sessions and transactions it has served, so the
+  * report can say what the database spent between two moments. A read that fails is kept as unread, never as none. */
+ const databaseWork=async(/** @type {string} */ label)=>{
+  const statements=await sql("select coalesce(json_agg(t),'[]') from (select s.queryid::text id,r.rolname who,s.calls,round(s.total_exec_time::numeric,1) ms,left(regexp_replace(s.query,'\\s+',' ','g'),140) query from extensions.pg_stat_statements s left join pg_roles r on r.oid=s.userid order by s.total_exec_time desc limit 200) t").then(text=>JSON.parse(text),()=>null);
+  const database=await sql("select json_build_object('sessions',sum(sessions),'commits',sum(xact_commit),'rows',sum(tup_returned)+sum(tup_fetched),'active',(select count(*) from pg_stat_activity where state='active'),'connections',(select count(*) from pg_stat_activity where backend_type='client backend'),'by',(select json_object_agg(who,n) from (select coalesce(nullif(application_name,''),usename,backend_type) who,count(*) n from pg_stat_activity group by 1) c)) from pg_stat_database").then(text=>JSON.parse(text),()=>null);
+  (evidence.load.database??=[]).push({at:now(),label,statements,database});
+ };
+ // A quiet moment before the probes begin: what the install spends with nothing asked.
+ await databaseWork('before the probes');
+ await sleep(5000);
+ await databaseWork('after 5 s with nothing asked');
+
  // ---- Probes, continuous from here to the end: warm-up, switch, recovery, adverse cases ----
  phase('baseline: A alone, no update');
  // Each journey is data the probes' thread asks and judges (#3687): a visit names its generation by the builds named here,
  // and keeps the gateway's id of its request, so its own line names where it went and how long each destination took
  // (#3672), and how much of the page came and whether it came to its end: a member's whole page, never part of one.
  // Each journey is sent every `cadence` ms whatever its answers take (#3652), up to the blind limit's worth in flight.
- probes.push(probeThread({origin,cadence,clockBase:performance.timeOrigin+started,journeys:evidence.journeys,builds,inFlight:Math.ceil(blindLimit/cadence)+1},[
+ probes.push(probeThread({origin,cadence,clockBase:performance.timeOrigin+started,journeys:evidence.journeys,builds,inFlight:Math.ceil(blindLimit/cadence)+1,load:evidence.load.probes},[
   {name:'signed-out page',path:'/sign-in',cookie:'',check:'visit'},
   {name:'member page',path:`/c/${slug}/home`,cookie:member.cookie,check:'visit'},
   {name:'Add-on API',path:`${addonPath}/api/me`,cookie:member.cookie,check:'member'},
@@ -758,10 +795,13 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  // answer and its first seconds were that Turn's work still draining (A alone answered its health in 49 ms at p50 once
  // it had), which is not the probes' cost.
  phase('baseline gate: A alone under the probes, nothing else asked');
- await sleep(20000);
+ await sleep(18000);
+ await databaseWork('the gate\'s start');
+ await sleep(2000);
  const gateFrom=now();
  await sleep(15000);
  const baselineGate={from:gateFrom,to:now()};
+ await databaseWork('the gate\'s end');
 
  // ---- Warm-up: the candidate B beside A, a page process, private, with no traffic ----
  phase('warm-up: candidate B started privately as a page process (the recurring switch begins)');
@@ -1351,13 +1391,25 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  /** The gateway's own addresses, from one of which a held write's connection to the candidate comes (#3527). */
  const gatewayAddress=await ipsOf(gateway);
  const addressOf=(/** @type {any} */ found)=>Object.entries(found?.NetworkSettings?.Networks??{}).filter(([network])=>gatewayNetworks.includes(network)).map(([,network])=>/** @type {any} */ (network).IPAddress).find(Boolean)??null;
- /** The candidate back as each case starts: its own name, unpaused, running and healthy, its address named. */
+ let mismatchWarmed=false;
+ /** A candidate warmed privately before it is validated (#3755), as the switch's own warm-up warms B: the pages a Member's
+  * visit asks of a page process, the signed-out page and a Member's Home, each rendered three times from inside it, so
+  * the first Members routed to it after the commit are not the ones its first renders keep waiting. A candidate started
+  * again for a case had served only the signed-out page to the gate, and its first Home took over a second. What it
+  * answered is not judged here: a candidate that cannot render is the gate's and the watcher's to refuse. One process in
+  * the container asks them all, one after another. @param {string} container */
+ const warmPrivately=container=>inside(container,['node','-e',`(async()=>{ for(let round=0;round<3;round++) for(const [path,cookie] of [['/sign-in',''],[process.argv[1],process.env.PAIR_COOKIE]])
+  await fetch('http://127.0.0.1:3000'+path,{headers:{cookie},redirect:'manual'}).then(r=>r.text(),()=>null); })()`,`/c/${slug}/home`],{env:[`PAIR_COOKIE=${member.cookie}`],timeout:60000}).catch(()=>null);
+ /** The candidate back as each case starts: its own name, unpaused, running and healthy, warmed, its address named. */
  const restore=async()=>{
   const named=await inspect(candidateName);
   if(named&&named.Id!==candidate) await docker('POST',`/containers/${named.Id}/rename?name=${mismatchName}`);
   if((await inspect(candidate))?.Name?.slice(1)!==candidateName) await docker('POST',`/containers/${candidate}/rename?name=${candidateName}`);
   if((await inspect(candidate))?.State?.Paused) await docker('POST',`/containers/${candidate}/unpause`);
   assert.ok(await startHealthy(candidate),'the candidate is healthy again before the next case');
+  await warmPrivately(candidate);
+  // The mismatched candidate takes the name in its cases, so Members reach it too: warmed once, before the first.
+  if(!mismatchWarmed) { await warmPrivately(mismatch); mismatchWarmed=true; }
   await remember(candidate,'candidate');
   // Its start's load settles before the case begins, so the probes' cadence measures the case, not the start.
   await sleep(3000);
@@ -1878,7 +1930,9 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  note(`exposure: ${exposure.map(({place,found})=>`${place} ${found===null?'unread':found?'FOUND':'clean'}`).join('; ')}`);
 
  // ---- Stop probing, read everything once more ----
+ await databaseWork('the run\'s end, before the probes stop');
  for(const one of probes) await one.stop();
+ await sampler?.stop();
  const end=now();
  // The board stream is closed last, so the gateway writes its line (a socket's line is written when it closes).
  boardLive.socket?.destroy(); failureBoard.socket?.destroy();
@@ -2244,6 +2298,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  console.error(error);
 } finally {
  for(const one of probes) await one.stop().catch(()=>null);
+ await sampler?.stop().catch(()=>null);
  // Leave the install as it was given: A serving everything with its own routing, no candidate, model or sink.
  writeFileSync(nginxConf,servedConf);
  if(gateway) await inside(gateway,['nginx','-s','reload']).catch(()=>null);

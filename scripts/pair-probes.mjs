@@ -14,7 +14,7 @@
 // A journey is data, not a function, so it crosses to the thread: what it asks and how its answer is judged (`check`). A
 // page's generation is the build it names among those the proof knows (`builds`, sent again once B's is read).
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { performance } from 'node:perf_hooks';
+import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
 
 /** @typedef {{name:string,path:string,cookie?:string,check:'visit'|'member'|'ok'|'board',board?:string}} Journey */
 /** @typedef {{A:string|null,B:string|null}} Builds */
@@ -39,16 +39,18 @@ function judged(/** @type {Journey} */ journey,/** @type {number} */ status,/** 
  * answer came. `builds(next)` names the builds again; `stop()` ends every journey and resolves once its last sample is
  * in `journeys`, each journey's samples then in the order they were sent (again: at once), or rejects when the thread
  * itself failed, so a run whose probes stopped early is never judged go. `inFlight` is the most requests of one journey
- * in flight at once (one: a request at a time).
- * @param {{origin:string,cadence:number,clockBase:number,journeys:Record<string,any[]>,builds:Builds,inFlight?:number}} options
+ * in flight at once (one: a request at a time). `load`, when given, gets the thread's own event loop every second (#3755):
+ * [at, interval ms, most delay ms, p99 delay ms, mean delay ms, busy 0..1], so a slow answer the thread itself read late
+ * shows beside it (scripts/pair-load.mjs loopIn).
+ * @param {{origin:string,cadence:number,clockBase:number,journeys:Record<string,any[]>,builds:Builds,inFlight?:number,load?:number[][]}} options
  * @param {Journey[]} list */
-export function probeThread({origin,cadence,clockBase,journeys,builds,inFlight=1},list) {
+export function probeThread({origin,cadence,clockBase,journeys,builds,inFlight=1,load},list) {
  for(const journey of list) journeys[journey.name]=[];
  const worker=new Worker(new URL(import.meta.url),{workerData:{pairProbes:true,origin,cadence,clockBase,builds,list,inFlight}});
  /** @type {Promise<void>|null} */ let stopped=null;
  /** @type {unknown} */ let failed=null;
  const ended=new Promise(resolve=>{
-  worker.on('message',message=>{ if(message.sample) journeys[message.name].push(message.sample); else if(message.stopped) resolve(null); });
+  worker.on('message',message=>{ if(message.sample) journeys[message.name].push(message.sample); else if(message.load) load?.push(message.load); else if(message.stopped) resolve(null); });
   worker.on('error',error=>{ failed=error; resolve(null); });
   worker.on('exit',()=>resolve(null));
  });
@@ -94,8 +96,17 @@ if(!isMainThread&&workerData?.pairProbes) {
   }
   await Promise.all(pending);
  });
+ // The thread's own loop, every second (#3755): how late it ran its timers and read its answers, and how busy it was.
+ const delay=monitorEventLoopDelay({resolution:10}); delay.enable();
+ let busySince=performance.eventLoopUtilization(), since=performance.now();
+ const ms=(/** @type {number} */ nanoseconds)=>Math.round(nanoseconds/1e5)/10;
+ const watch=setInterval(()=>{
+  const busy=performance.eventLoopUtilization(busySince);
+  parentPort?.postMessage({load:[Math.round(now()),Math.round(performance.now()-since),delay.count?ms(delay.max):null,delay.count?ms(delay.percentile(99)):null,delay.count?ms(delay.mean):null,Math.round(busy.utilization*1000)/1000]});
+  delay.reset(); busySince=performance.eventLoopUtilization(); since=performance.now();
+ },1000);
  parentPort?.on('message',message=>{
   if(message.builds) builds=message.builds;
-  if(message.stop) { running=false; Promise.all(loops).then(()=>parentPort?.postMessage({stopped:true})); }
+  if(message.stop) { running=false; clearInterval(watch); delay.disable(); Promise.all(loops).then(()=>parentPort?.postMessage({stopped:true})); }
  });
 }
