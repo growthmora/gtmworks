@@ -56,7 +56,8 @@ test('every button on the Conversation, the board and the settings overlay is a 
   await expect(page.locator('.details .dp-tabs')).toBeVisible();
   await sweep('the Conversation');
   await page.goto('/c/rs-learning/work/kanban');
-  await expect(page.locator('.board-view')).toBeVisible();
+  // The board itself, not its tools in the Work page's head, which carry the board's class too (#3705).
+  await expect(page.locator('.work-root > .board-view')).toBeVisible();
   await sweep('the board');
   await page.goto('/c/rs-learning/settings');
   await expect(page.locator('.sov')).toBeVisible();
