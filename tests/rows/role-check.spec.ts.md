@@ -3,6 +3,7 @@ promise: The role check (#3701, NOTES.md Round 10 §E): shown failing first on a
 runtime: 12 min
 also guarded by: supabase/tests (each table's policies by Role)
 decision: new (#3701)
+decision, extended (#3707): a Contributor and a Viewer also press every control of each of the main Agent's nine tabs, and are refused renaming it directly
 
 ## Cases
 

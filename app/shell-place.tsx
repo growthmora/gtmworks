@@ -25,6 +25,8 @@ export function placeOf(segments:readonly string[]):Omit<Place,'chat'|'card'> {
  if(first==='work'&&second==='board') return {section:'work/kanban'};
  // An Add-on's every page is its one entry's (#1367): the Plan board at /plan and each of its boards under it.
  if(first==='plan') return {section:'plan'};
+ // The Agents place (#3707): its list and every Agent's page and tab are the rail's one Agents.
+ if(first==='agents') return {section:'agents'};
  return {section:parts.join('/')};
 }
 export const chatSections=new Set(['chat','conversations']);

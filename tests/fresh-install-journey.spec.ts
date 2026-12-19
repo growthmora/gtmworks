@@ -92,17 +92,20 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  await expect(page.locator('#board-cols > .col .col__name')).toHaveText(['Triage','Todo','Scheduled','Ready','Running','Blocked','Review','Done']);
  await expect(page.locator('.board-bare')).toContainText('The board is empty for now. Once you ask Lead for an agent');
  seen();
- // The Agents page, from the rail's Agents, lists Lead; the side panel beside it shows Lead alone, marked as main.
+ // The Agents place, from the rail's Agents, lists Lead, marked as main (#3707); it has no side panel. Back on Chats the
+ // side panel shows Lead alone, marked as main.
  await page.locator('.shell-rail [data-place="agents"]').click();
  await expect(page).toHaveURL(`/c/${slug}/agents`);
+ await expect(page.getByRole('heading',{level:1,name:'Agents'})).toBeVisible();
+ await expect(page.getByRole('main').getByRole('list',{name:'Agents'}).getByRole('link',{name:/^Lead/})).toContainText('Main');
+ await expect(page.locator('#sidebar')).toBeHidden();
+ await page.locator('.shell-rail [data-place="chats"]').click();
  const agents=page.locator('.sidebar section[aria-labelledby="lbl-agents"]');
  await expect(agents.getByRole('heading',{name:'Agents'})).toBeVisible();
  const leadTile=agents.locator('.agent-tile:not(.agent-tile--new)');
  await expect(leadTile).toHaveCount(1);
  await expect(leadTile).toHaveAccessibleName(/^Team chat with Lead · Main · /);
  await expect(leadTile.locator('.agent-tile__main')).toHaveText('Main');
- await expect(page.getByRole('heading',{level:1,name:'Agents'})).toBeVisible();
- await expect(page.locator('.company-hermes-agents').getByText('Lead',{exact:true})).toBeVisible();
  seen();
  await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Lead'}).click();
  const details=page.getByRole('complementary',{name:'Details: Lead',exact:true});

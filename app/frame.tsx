@@ -41,8 +41,8 @@ export function OnlyAt({narrow,children}:{narrow:boolean,children:ReactNode}) {
 // The side panel and Lead's dock (#3701, design-reference-layout): whether the context panel shows beside the page, and
 // the press that folds it, kept for the person on this device (a cookie, read by the Shell so the first paint is theirs); the Work
 // page folds it apart from the rest, closed until they open it, as the design does. The dock opens beside any page (⌘J).
-type ShellFrame={panel:boolean,togglePanel:()=>void,dock:boolean,setDock:(open:boolean)=>void};
-const ShellFrameContext=createContext<ShellFrame>({panel:true,togglePanel:()=>{},dock:false,setDock:()=>{}});
+type ShellFrame={panel:boolean,foldable:boolean,togglePanel:()=>void,dock:boolean,setDock:(open:boolean)=>void};
+const ShellFrameContext=createContext<ShellFrame>({panel:true,foldable:true,togglePanel:()=>{},dock:false,setDock:()=>{}});
 export const useShellFrame=()=>useContext(ShellFrameContext);
 export type PanelKept={rest:boolean,work:boolean};
 const keepPanel=(name:string,on:boolean)=>{ document.cookie=`${name}=${on?1:0}; path=/; max-age=31536000; samesite=lax`; };
@@ -126,10 +126,13 @@ export function Frame({sidebar,chat,rail,top,tabbar,dock,drawerTop,drawerFoot,ke
  const value=useMemo(()=>({open,setOpen,covered,menu,opening}),[open,covered,opening]);
  const [panels,setPanels]=useState(kept);
  const work=isWork(place.section);
- const panel=work?panels.work:panels.rest;
+ // The Agents place has no context panel (#3707; design-reference-layout: app/agents.js, noPanel): its own page lists
+ // the Agents, so there is nothing to fold, and the top bar offers no fold.
+ const bare=place.section==='agents';
+ const panel=bare?false:work?panels.work:panels.rest;
  const [dockOpen,setDockOpen]=useState(false);
- const frame=useMemo<ShellFrame>(()=>({panel,dock:dockOpen,setDock:setDockOpen,
-  togglePanel:()=>setPanels(was=>{ const next=work?{...was,work:!was.work}:{...was,rest:!was.rest}; keepPanel(panelCookies[work?'work':'rest'],work?next.work:next.rest); return next; })}),[panel,dockOpen,work]);
+ const frame=useMemo<ShellFrame>(()=>({panel,foldable:!bare,dock:dockOpen,setDock:setDockOpen,
+  togglePanel:()=>setPanels(was=>{ const next=work?{...was,work:!was.work}:{...was,rest:!was.rest}; keepPanel(panelCookies[work?'work':'rest'],work?next.work:next.rest); return next; })}),[panel,bare,dockOpen,work]);
  // ⌘J (Ctrl J) opens and closes the dock from any page, by the key's place, as ⌘K's search does.
  useEffect(()=>{
   if(!dock) return;
@@ -209,6 +212,6 @@ export const PhoneTopContext=createContext<{lead?:string,viewer:boolean,face:Rea
 // says it (a Conversation's is "Chats", as its page's own top bar).
 function loadingTitle(path:string,t:(key:string)=>string) {
  const place=placeOf(path.split('/'));
- const known=chatSections.has(place.section)?'chats':place.section==='all-conversations'?'allConversations':place.section==='log'?'activityLog':place.section==='numbers'?'numbers':sections[place.section];
+ const known=chatSections.has(place.section)?'chats':place.section==='all-conversations'?'allConversations':place.section==='log'?'activityLog':place.section==='numbers'?'numbers':place.section==='agents'?'teamAgents':sections[place.section];
  return known?t(known):'';
 }
