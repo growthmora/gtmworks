@@ -35,15 +35,24 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-// The first prompt, scrolled up under the head with its long answer still on screen: the pinned question shows.
+// The first prompt, scrolled up under the head with its long answer still on screen: the pinned question shows, and has
+// finished rising into its place (`gw-rise` draws it up to 4px lower first, #3720): its box is then where it rests.
 async function pinned(page:Page) {
  await page.evaluate(()=>{
   const view=document.querySelector<HTMLElement>('.transcript')!;
   const prompt=view.querySelector<HTMLElement>('[data-prompt]')!;
   view.scrollTop=prompt.getBoundingClientRect().bottom-view.getBoundingClientRect().top+view.scrollTop;
  });
- await expect(page.locator('.kept')).toBeVisible();
+ const chip=page.locator('.kept');
+ await expect(chip).toBeVisible();
+ await chip.evaluate(element=>Promise.all(element.getAnimations({subtree:true}).map(animation=>animation.finished)));
 }
+
+// The whole pixels a box touches: from its first pixel row and column to its last, never one past its far edge (#3720).
+const pixelsOf=(box:{x:number,y:number,width:number,height:number})=>{
+ const x=Math.floor(box.x), y=Math.floor(box.y);
+ return {x,y,width:Math.ceil(box.x+box.width)-x,height:Math.ceil(box.y+box.height)-y};
+};
 
 // Whether anything is drawn in a box of the page: its pixels with the pinned question hidden, all the colour of the page.
 async function drawn(page:Page,box:{x:number,y:number,width:number,height:number}) {
@@ -121,10 +130,12 @@ for(const width of [1920,390,360]) {
   });
   expect(sideways).toEqual({view:0,page:0,wide:0});
 
-  // The pinned question covers no message: with it hidden, the place it takes holds nothing drawn.
+  // The pinned question covers no message: with it hidden, the place it takes holds nothing drawn. The head (`.chat__top`)
+  // is drawn over the question, so the question covers none of it: it is hidden too, as its Agent's glow reaches a pixel
+  // or two below the head pill since the head is 44px (#3701, #3720).
   await pinned(page);
   const chip=(await page.locator('.kept').boundingBox())!;
-  await page.addStyleTag({content:'.kept { visibility: hidden !important; }'});
-  expect(await drawn(page,{x:Math.floor(chip.x),y:Math.floor(chip.y),width:Math.ceil(chip.width),height:Math.ceil(chip.height)}),'a message drawn under the pinned question').toBe(0);
+  await page.addStyleTag({content:'.kept, .chat__top { visibility: hidden !important; }'});
+  expect(await drawn(page,pixelsOf(chip)),'a message drawn under the pinned question').toBe(0);
  });
 }
