@@ -1,0 +1,74 @@
+/* The task window as the new layout's side peek (#3705; design-reference-layout: Work › Kanban's `.peek`, system/
+   components.css .peek, .peek-head, .peek-main, .props): a panel at the page's end edge under the head, the board still in
+   view beside it, one column in the order the markup reads (the title, an Agent's question in the waiting colour, the
+   details, the actions, the description, the results, then Comments, Activity and Runs). "Open full" widens it over the
+   page with the details beside the rest. On a phone it is the whole screen. Loaded after app/card-window.css. */
+.gw .cw {
+  inset: calc(var(--gw-top-h) + var(--gw-head-h)) 0 0 auto; margin: 0; width: var(--gw-peek-w); max-width: 100vw; height: auto; max-height: none;
+  border-radius: 0; background: var(--gw-bg-raise); box-shadow: var(--gw-shadow-popover); font-size: var(--gw-fs-sm); line-height: 1.5;
+}
+.gw .cw::backdrop { background: transparent; }
+.gw .cw[open] { animation: gw-peek-in var(--gw-dur) var(--gw-ease-out); }
+.gw .cw.is-closing { animation: gw-peek-out var(--gw-dur-out) var(--gw-ease-in) forwards; }
+@keyframes gw-peek-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes gw-peek-out { to { transform: translateX(24px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .gw .cw[open] { animation: gw-fade-in var(--gw-dur) linear; } .gw .cw.is-closing { animation: none; } }
+@keyframes gw-fade-in { from { opacity: 0; } }
+.gw .cw.is-full { inset: calc(var(--gw-top-h) + var(--gw-head-h)) 0 0 calc(var(--gw-rail-w) + var(--gw-panel-w)); width: auto; box-shadow: none; }
+
+.gw .cw-head { padding: 0 8px 0 16px; border-bottom: 1px solid var(--gw-line-1); }
+.gw .cw-head__row { min-height: 40px; gap: 4px; }
+.gw .cw .cw-status { height: 22px; padding: 0 8px; border-radius: var(--gw-r-xs); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-medium); }
+.gw .cw .cw-full { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 0; border-radius: var(--gw-r-xs); background: transparent; color: var(--gw-text-2); font: inherit; font-size: var(--gw-fs-sm); cursor: pointer; }
+.gw .cw .cw-full .gw-icon { width: 16px; height: 16px; }
+@media (hover: hover) { .gw .cw .cw-full:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+.gw .cw .cw-full[aria-pressed="true"] { color: var(--gw-text-1); }
+.gw .cw-head .circle-btn { width: 28px; height: 28px; min-height: 0; border-radius: var(--gw-r-xs); background: transparent; box-shadow: none; }
+
+/* one column, in the markup's order */
+.gw .cw-body { display: flex; flex-direction: column; gap: 20px; padding: 16px 20px 24px; }
+.gw .cw-top, .gw .cw-main { display: flex; flex-direction: column; gap: 16px; padding: 0; }
+.gw .cw-main:empty { display: none; }
+.gw .cw-title { font-size: var(--gw-fs-xl); line-height: 1.4; }
+.gw .cw-side { position: static; min-height: auto; padding: 0; gap: 0; border: 0; }
+.gw .cwp-list { gap: 2px; }
+.gw .cwp, .gw .cwp__s, .gw .cw .cwp__b { min-height: var(--gw-row-now); }
+.gw .cw-feed { padding: 0; gap: 8px; }
+.gw .cw-h-row { display: flex; align-items: baseline; gap: 8px; }
+.gw .cw-h__n { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+
+/* An Agent's question, directly under the title, in the waiting colour (CRITIQUE Fix 2) */
+.gw .cw .cw-call { padding: 12px; border-radius: var(--gw-r-sm); }
+.gw .cw .cw-call--wait { background: var(--gw-wait-bg); box-shadow: inset 3px 0 0 var(--gw-wait); }
+.gw .cw .cw-call__from { margin: 0 0 2px; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-wait-text); }
+.gw .cw .cw-call__q { font-size: var(--gw-fs-sm); line-height: 1.5; }
+
+/* Open full: the details beside the rest */
+.gw .cw.is-full .cw-body { display: grid; grid-template-columns: minmax(0, 760px) 320px; grid-template-areas: "top side" "main side" "feed side"; align-content: start; justify-content: center; column-gap: 32px; padding: 24px 32px; }
+.gw .cw.is-full .cw-top { grid-area: top; } .gw .cw.is-full .cw-main { grid-area: main; } .gw .cw.is-full .cw-feed { grid-area: feed; }
+.gw .cw.is-full .cw-side { grid-area: side; align-self: start; position: sticky; top: 0; padding-inline-start: 16px; border-inline-start: 1px solid var(--gw-line-1); }
+
+@media (max-width: 1023px) { .gw .cw.is-full { inset-inline-start: var(--gw-rail-w); } .gw .cw.is-full .cw-body { grid-template-columns: minmax(0, 1fr) 256px; } }
+@media (max-width: 767px) {
+  .gw .cw, .gw .cw.is-full { inset: 0; width: 100vw; height: 100dvh; }
+  .gw .cw .cw-full { display: none; }
+  .gw .cw-head { padding: 4px; }
+  .gw .cw-head .circle-btn { width: 44px; height: 44px; }
+  .gw .cw-body, .gw .cw.is-full .cw-body { display: flex; padding: 16px 16px 24px; }
+  .gw .cw-side { margin-top: 0; padding: 0; border: 0; }
+}
+
+/* The details as the layout's property list (design-reference-layout: .props): each row's name before its value. The
+   name is drawn for the eye only; each row already says it to assistive technology. */
+.gw .cw .cwp[data-label]::before { content: attr(data-label) / ""; flex: none; align-self: flex-start; width: 104px; min-height: var(--gw-row-now); display: inline-flex; align-items: center; color: var(--gw-text-3); font-size: var(--gw-fs-xs); }
+.gw .cw .cwp[data-label] .cwp__ic:has(> .gw-icon) { display: none; }
+.gw .cw .cwp[data-label] > .cwp__ic { margin-inline-start: 0; }
+.gw .cw .cwp[data-label] .cwp__add { opacity: 1; color: var(--gw-text-3); }
+.gw .cw .cwp--chips > .cw-chips, .gw .cw .cwp--chips > .cw-fls { flex: 1 1 auto; min-width: 0; }
+@media (max-width: 767px) { .gw .cw .cwp[data-label]::before { width: 88px; min-height: 44px; } }
+
+/* The window's buttons in the layout's size: small, filled, square-cornered (design-reference-layout: .btn-sm.btn-fill). */
+.gw .cw .btn--sm { height: 28px; padding: 0 10px; border-radius: var(--gw-r-xs); font-size: var(--gw-fs-sm); }
+.gw .cw .btn--secondary { background: var(--gw-bg-tertiary); box-shadow: none; }
+.gw .cw .cw-actions__row { gap: 4px; }
+@media (max-width: 767px) { .gw .cw .btn--sm { height: 44px; min-height: 44px; } }
