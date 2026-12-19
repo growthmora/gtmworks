@@ -102,7 +102,6 @@ test('All conversations, its search and its Archived list hold no Channel, thoug
   await expect(list.getByText(/^#/),where).toHaveCount(0);
  };
  await noChannel('Current');
- await list.getByRole('button',{name:'Search conversations'}).click();
  await page.getByRole('searchbox',{name:'Search conversations'}).fill('Spring launch');
  await expect(list.getByText(/No conversation matches/)).toBeVisible();
  await noChannel('the search');

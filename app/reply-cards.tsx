@@ -97,24 +97,32 @@ function drawDiagram(text:string,dark:boolean):Promise<string> {
 }
 // A Mermaid block drawn as its diagram: the reply's own words, drawn in the page, shown as a picture. One it cannot draw
 // shows its words, with a line that says so.
+// It is drawn when its person asks (design-reference-layout, #3706: "The preview draws when you ask."), as a video or a
+// link loads; Mermaid is a format, not a site, so the line says the preview is drawn, not that something loads.
 function DiagramCard({card,writing,c}:{card:Extract<Card,{kind:'diagram'}>,writing:boolean,c:Text}) {
  const ref=useRef<HTMLElement>(null);
  const [svg,setSvg]=useState<{text:string,svg:string|null}|null>(null);
+ const [asked,setAsked]=useState(false);
  const generating=card.open&&writing;
  useEffect(()=>{
-  if(generating) return;
+  if(generating||!asked) return;
   let live=true;
   const dark=darkText(getComputedStyle(ref.current??document.body).color);
   drawDiagram(card.text,dark).then(drawing=>{ if(live) setSvg({text:card.text,svg:drawing}); },()=>{ if(live) setSvg({text:card.text,svg:null}); });
   return ()=>{ live=false; };
- },[card.text,generating]);
+ },[card.text,generating,asked]);
  const done=svg?.text===card.text?svg:null;
  const meta=generating?<Generating lines={card.text.split('\n').length} c={c}/>
-  :!done?<span className="gen">{c('diagramDrawing')}</span>:done.svg?c('diagramMeta'):c('diagramFailed');
+  :!asked?c('diagramMeta'):!done?<span className="gen">{c('diagramDrawing')}</span>:done.svg?c('diagramMeta'):c('diagramFailed');
  return <section ref={ref} className="tcard" aria-label={c('diagramTitle')} data-card="diagram">
   <div className="tcard__head"><span className="tcard__ic"><ShellIcon name="diagram"/></span>
    <span className="tcard__titles"><span className="tcard__t">{c('diagramTitle')}</span><span className="tcard__m" role="status">{meta}</span></span></div>
-  {!done?<Placeholder/>:<div className="tcard__body">{done.svg
+  {!asked&&!generating?<div className="gate gate--diagram">
+   <span className="gate__ic"><ShellIcon name="diagram"/></span>
+   <p className="gate__t">{c('diagramGate')}</p>
+   <div className="gate__acts"><button type="button" className="tcard__btn" onClick={()=>setAsked(true)}><ShellIcon name="play"/><span>{c('embedLoadLink')}</span></button></div>
+  </div>
+  :!done?<Placeholder/>:<div className="tcard__body">{done.svg
    ?<div className="tcard__frame"><SvgPicture svg={done.svg} alt={c('diagramAlt')}/></div>
    :<CodeView text={card.text} c={c}/>}</div>}
  </section>;
@@ -157,7 +165,7 @@ function EmbedCard({card,c}:{card:Extract<Card,{kind:'embed'}>,c:Text}) {
   {!agreed?<div className={`gate gate--${card.type}`}>
    <span className="gate__ic"><ShellIcon name="lock"/></span>
    <p className="gate__t">{around(c,video?'embedVideoGate':'embedLinkGate',host)}</p>
-   <div className="gate__acts"><button type="button" className="tcard__btn" onClick={agree}>{c(video?'embedLoadVideo':'embedLoadLink')}</button></div>
+   <div className="gate__acts"><button type="button" className="tcard__btn" onClick={agree}>{video&&<ShellIcon name="play"/>}<span>{c(video?'embedLoadVideo':'embedLoadLink')}</span></button></div>
    <p className="gate__kept">{around(c,'embedKept',host)}</p>
   </div>
   :video&&card.play?<div className="vid">{card.play.via==='file'

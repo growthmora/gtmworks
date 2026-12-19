@@ -8,7 +8,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { MessageBox, newId, postMessageAnswer, postMessageWithFilesAnswer, type CallableAgent, type MessageBoxHandle } from '@/app/conversation-composer';
 import { AgentEmptyChat, type EmptyChat } from '@/app/agent-empty-chat';
 import { PrivateLine } from '@/app/private-line';
-import { AgentDetails, HeadPill, useDetailsPanel, type DetailsAgent } from '@/app/agent-details';
+import { AgentDetails, HeadBack, HeadPill, useDetailsPanel, type DetailsAgent } from '@/app/agent-details';
 import { OpenedMark } from '@/app/agent-made';
 import { OpenedHere, useAgentState } from '@/app/sidebar-live';
 import { PageMarks } from '@/app/shell-place';
@@ -123,9 +123,13 @@ export default function AgentChat({project:projectId=null,slug,company,agent,det
  const drawing=record.messages.length>0;
  // The message drawn and the Agent working under it are at the transcript's end, in view on a short screen too (#2784 review).
  useEffect(()=>{ const box=transcript.current; if(drawing&&box) box.scrollTop=box.scrollHeight; },[drawing]);
+ // "Continue from Claude Code or Codex" sits at the head's end (design-reference-layout, #3706).
+ // Back goes to Chats, the main Agent's Team chat, as the rail's Chats does (app/shell-rail).
+ const lead=agents.find(choice=>choice.agent.main)?.agent.id??(agent?.main?agent.id:undefined);
+ const canImport=!!current&&writer&&!!importable&&!opening&&!gallery&&!sending;
  return <div className="convo">{first&&agent&&<FirstRunToast mode={first} agent={agent.name} invites={invites}/>}
   <div className="chat">
-   <HeadPill panel={panel} agent={current?.name} face={current&&<span aria-hidden="true" data-greet><AgentFace agent={current.id} size={32} state={headState} live/></span>} title={project?t('projectNewIn',project.name):t('newChat')} before={project&&<ProjectTitleOf project={project}/>} corner={project&&<ProjectHead project={project}/>}/>
+   <HeadPill panel={panel} agent={current?.name} back={lead&&<HeadBack href={`/c/${slug}/team/${lead}`} label={t('newChatBack')}/>} face={current&&<span aria-hidden="true" data-greet><AgentFace agent={current.id} size={24} state={headState} live/></span>} title={project?t('projectNewIn',project.name):t('newChat')} before={project&&<ProjectTitleOf project={project}/>} corner={(project||canImport)&&<>{project&&<ProjectHead project={project}/>}{canImport&&<ImportFromApp slug={slug} company={company} agent={{id:current.id,name:current.name}}/>}</>}/>
    <Greeting agent={current?.id}/>
    <div className="transcript" ref={transcript}><div className="transcript__col">
     {current&&team&&<PrivateLine agent={(named??current).name}/>}
@@ -138,7 +142,6 @@ export default function AgentChat({project:projectId=null,slug,company,agent,det
     <Link className="link-btn new-hint__alt" href={`/c/${slug}/chat?new=ready`}>{t('newAgentReadyMade')}</Link></div>}
     {/* The gallery is Lead's (the page opens it on Lead alone): a chip picked before it opened over the chat does not change whom the role is asked of. */}
     {agent&&gallery&&<Suspense fallback={null}><ReadyMade slug={slug} company={company} person={gallery.person} agent={agent.id} companyName={gallery.company} alone={gallery.alone} lead={agent.name} roles={gallery.roles} marks={gallery.marks} picked={gallery.picked??null} back={gallery.back??false}/></Suspense>}
-    {current&&writer&&importable&&!opening&&!gallery&&!sending&&<ImportFromApp slug={slug} company={company} agent={{id:current.id,name:current.name}}/>}
     {current&&(writer?<MessageBox key={boxKey} ref={box} focus={opening&&!gallery} drawn mention={{called:takeCalled,ready:roles,open:id=>router.push(`/c/${slug}/chat?new=ready&role=${encodeURIComponent(id)}${opening?'':'&back=chat'}`)}} placeholder={named?t('writeTo',named.name):opening?t('newAgentExample'):t('writeTo',current.name)} voice={{company,agent:current.id}} to={current.id} send={async(message,sendKey,files,after)=>{
     sentIn.current=true; setSending(true);
     const answered=draw(sendKey,message,files);

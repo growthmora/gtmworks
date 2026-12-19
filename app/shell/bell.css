@@ -1,0 +1,50 @@
+/* The top bar's bell and its panel (#3706; design-reference-layout/system/components.css .bell .count, system/shell.js
+   pops.bell, app/r8-pages.js r9-ntcard): a 28 px press with the unread count on its corner, 2 px inside the bar; a panel
+   of 360 px under it at the bar's end, its head (title, Only unread), the kinds, the groups by card and the foot. */
+.gw .bell-place { position: relative; display: flex; }
+.gw .bell-btn { position: relative; }
+.gw .bell-count {
+  position: absolute; top: 2px; inset-inline-start: calc(50% + 4px); display: inline-flex; align-items: center; justify-content: center;
+  min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--gw-r-full); background: var(--gw-primary); color: var(--gw-on-primary);
+  font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-semibold); line-height: 1; pointer-events: none;
+}
+.gw .bell-pop {
+  position: absolute; z-index: 70; top: calc(100% + 6px); inset-inline-end: -4px; width: 360px; max-width: calc(100vw - 16px);
+  display: flex; flex-direction: column; max-height: min(560px, calc(100vh - 64px)); border-radius: var(--gw-r-md);
+  background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-2); box-shadow: var(--gw-shadow-popover); animation: gw-rise 120ms var(--gw-ease-out);
+}
+.gw .bell-pop__head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px; }
+.gw .bell-pop__t { flex: 1 1 0; margin: 0; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw .bell-pop__only { display: inline-flex; align-items: center; gap: 8px; font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
+.gw .bell-pop__kinds { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 12px 8px; }
+.gw .bell-kind {
+  height: 26px; min-height: 0; padding: 0 8px; border: 0; border-radius: var(--gw-r-sm); background: none; color: var(--gw-text-2);
+  box-shadow: var(--gw-ring-control); font-size: var(--gw-fs-xs); cursor: pointer;
+}
+.gw .bell-kind[aria-pressed="true"] { background: var(--gw-bg-active); color: var(--gw-text-1); box-shadow: none; }
+@media (hover: hover) { .gw .bell-kind:hover { color: var(--gw-text-1); } }
+.gw .bell-pop__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 4px 4px; border-top: 1px solid var(--gw-line-1); }
+.gw .bell-pop__empty { margin: 0; padding: 24px 12px; text-align: center; font-size: var(--gw-fs-sm); color: var(--gw-text-3); }
+.gw .bell-groups, .gw .bell-notes { list-style: none; margin: 0; padding: 0; }
+.gw .bell-group__head { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 6px 8px 2px; }
+.gw .bell-group__t { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-2); }
+.gw .bell-group__b { font-weight: var(--gw-fw-regular); color: var(--gw-text-3); }
+.gw .bell-note { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border-radius: var(--gw-r-sm); }
+.gw .bell-note.is-unread { background: var(--gw-bg-hover); }
+.gw .bell-note__face {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--gw-bg-active); color: var(--gw-text-1); font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-semibold);
+}
+.gw .bell-note__t { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; color: var(--gw-text-1); text-decoration: none; }
+.gw .bell-note__said { font-size: var(--gw-fs-sm); line-height: 1.4; overflow-wrap: anywhere; }
+.gw .bell-note.is-unread .bell-note__said { font-weight: var(--gw-fw-semibold); }
+.gw .bell-note__at { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .bell-icon-btn {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 0; padding: 0;
+  border: 0; border-radius: var(--gw-r-xs); background: none; color: var(--gw-text-3); cursor: pointer;
+}
+.gw .bell-icon-btn .gw-icon { width: 14px; height: 14px; }
+@media (hover: hover) { .gw .bell-icon-btn:hover { background: var(--gw-bg-active); color: var(--gw-text-1); } }
+.gw .bell-pop__only .switch[role="switch"] { min-height: 0; height: 20px; }
+.gw .bell-pop__prefs { margin-inline-start: auto; }
+.gw .bell-pop__foot { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--gw-line-1); }

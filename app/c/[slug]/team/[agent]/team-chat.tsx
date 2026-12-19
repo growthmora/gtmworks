@@ -280,7 +280,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
 
  return <div className="convo">
   <div className="chat">
-   <HeadPill agent={agent.name} face={<span aria-hidden="true"><AgentFace agent={agent.id} size={32}/></span>} title={t('teamChatWith',agent.name)} beside={writer&&<NewPrivateChatLink className="head-pen" slug={slug} agent={agent.id} name={agent.name}/>}/>
+   <HeadPill agent={agent.name} face={<span aria-hidden="true"><AgentFace agent={agent.id} size={24}/></span>} title={t('teamChatWith',agent.name)} beside={writer&&<NewPrivateChatLink className="head-pen" slug={slug} agent={agent.id} name={agent.name} shown={t('teamChatPrivate')}/>}/>
    <div className="transcript" ref={transcript}>
     <div className="transcript__col">
      <p className="priv-line"><ShellIcon name="team"/><span>{t('teamChatLine',agent.name)}</span></p>

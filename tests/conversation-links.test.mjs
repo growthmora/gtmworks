@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { linkedAgain, linkedChatLines, linkedChatsOf, linkedSession, maxLinkedChats, sessionLine } from '../lib/conversation-links.mjs';
+import { linkable, linkedAgain, linkedChatLines, linkedChatsOf, linkedSession, maxLinkedChats, sessionLine } from '../lib/conversation-links.mjs';
 
 // A Conversation linked in a message (#1505): the server writes Hermes Desktop's `@session:<profile>/<id>` line for each
 // Conversation the page names, only for the sender's own. The database stand-in answers as the row policy does for the
@@ -80,4 +80,26 @@ test('a message sent again carries its linked Conversations only while they are 
  const db=asPerson();
  assert.deepEqual(await linkedAgain(db,{company,person,conversation:open,refs:['@url:https://tidewater.example']},engine),{state:'ok',refs:['@url:https://tidewater.example']});
  assert.deepEqual(db.asked,[]);
+});
+
+// "Link a conversation" (#3706, CRITIQUE Fix 1): a Team chat the person may read links too, named `team:<Agent>`, as the
+// Agent's Bot Chat session the Engine holds now; an Agent they do not see is refused, and so is one whose chat cannot be read.
+const teamEngine={...engine,teamSession:async agent=>agent===mira?{state:'found',session:'20261201_090000_c0ffee'}:agent===juno?{state:'missing'}:{state:'found',session:'20261201_090000_dead00'}};
+test('a Team chat the person may read is linked as its Agent\'s Bot Chat session; another is refused',async()=>{
+ assert.deepEqual(await linkedChatLines(asPerson(),{company,person,conversation:open,chats:[`team:${mira}`,own[1].id]},teamEngine),
+  {state:'ok',lines:['@session:chat/20261201_090000_c0ffee','@session:juno/gtmworks-5f0c']});
+ const refused={state:'refused'};
+ // An Agent hidden from them, a Team chat the Engine holds none of, and a name that is no Agent's id.
+ assert.deepEqual(await linkedChatLines(asPerson(),{company,person,conversation:open,chats:[`team:${hidden}`]},teamEngine),refused);
+ assert.deepEqual(await linkedChatLines(asPerson(),{company,person,conversation:open,chats:[`team:${juno}`]},teamEngine),refused);
+ assert.deepEqual(await linkedChatLines(asPerson(),{company,person,conversation:open,chats:['team:lead']},teamEngine),refused);
+ assert.deepEqual(await linkedChatLines(asPerson(),{company,person,conversation:open,chats:[`team:${mira}`,`team:${mira}`]},teamEngine),refused);
+});
+test('a message sent again keeps its linked Team chat while the person may still read it',async()=>{
+ const refs=['@session:chat/20261201_090000_c0ffee'];
+ assert.deepEqual(await linkedAgain(asPerson(),{company,person,conversation:open,refs},teamEngine),{state:'ok',refs});
+});
+test('the linkable names a message carries: a Conversation\'s id, or a Team chat as team:<Agent id>',()=>{
+ assert.equal(linkable(own[0].id),true); assert.equal(linkable(`team:${mira}`),true);
+ assert.equal(linkable('team:lead'),false); assert.equal(linkable('chat/20261206_101500_ab12cd'),false); assert.equal(linkable(7),false);
 });

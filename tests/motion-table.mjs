@@ -39,7 +39,7 @@ export const motionTable = [
   // A request to allow an action (#163): it rises in when it arrives while the chat is open, its buttons give under a
   // press, and once decided on the open page the card settles and the outcome's check draws.
   { built: '.gw .reply-card.card-in', file: 'app/shell.css', html: '<div class="gw"><div class="reply-card reply-card--permission card-in" role="group"></div></div>' },
-  { built: '.gw .btn', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><div class="reply-card reply-card--permission" role="group"><div class="card__actions"><button type="button" class="btn btn--secondary">Don’t allow</button></div></div></div></div>', held: 0.96 },
+  { built: '.gw .btn', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><div class="reply-card reply-card--permission" role="group"><div class="card__actions"><button type="button" class="btn btn--secondary">Deny</button></div></div></div></div>', held: 0.96 },
   { built: '.gw .btn', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><div class="reply-card reply-card--permission" role="group"><div class="card__actions"><button type="button" class="btn btn--primary">Allow once</button></div></div></div></div>', held: 0.96 },
   { built: '.gw .reply-card.is-just', file: 'app/shell.css', html: '<div class="gw"><div class="reply-card reply-card--permission is-resolved is-just" role="group"></div></div>' },
   { built: '.gw .reply-card.is-just .card__outcome .gw-icon path', file: 'app/shell.css', html: '<div class="gw"><div class="reply-card reply-card--permission is-resolved is-just" role="group"><div class="card__outcome"><svg class="gw-icon"><path></path></svg></div></div></div>' },

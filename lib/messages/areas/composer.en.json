@@ -93,5 +93,12 @@
   "plusPartApps": "connect apps",
   "mentionNone": "No agent named “{0}”",
   "mentionReady": "Add a ready-made one",
-  "chatDictationSend": "Stop and send"
+  "chatDictationSend": "Stop and send",
+  "chatLinkPick": "Link a conversation",
+  "chatLinkPickItem": "Link a conversation…",
+  "chatLinkYours": "Your conversations",
+  "chatLinkTeamChats": "Team chats",
+  "chatLinkNoneYours": "No other conversations of yours yet.",
+  "chatLinkCancel": "Cancel",
+  "chatLinkOnlyOwn": "You can link your own conversations and Team chats."
 }

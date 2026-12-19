@@ -22,5 +22,6 @@
   "allConversationsArchiveSelected": "Archive",
   "allConversationsRestoreSelected": "Restore",
   "allBusinessLines": "All lines",
-  "allConversationsBoth": "Both"
+  "allConversationsBoth": "Both",
+  "allConversationsSelectShort": "Select several"
 }

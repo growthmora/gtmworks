@@ -6,6 +6,7 @@ decision: new (#3701)
 
 ## Cases
 
+| `role-check.spec.ts` "the oracle names another person's notification cleared" | stays | New (#3706): the bell and Inbox part of the role check is shown failing first: another person's Plan board notification marked read by hand is named by the oracle. |
 | `role-check.spec.ts` "the oracle names a shared row a Viewer changed and another person's row" | stays | New (#3701): the role check is shown failing first: a planted change to the Company's row and to another person's row are each named by the oracle. |
 | `role-check.spec.ts` "the role check, Administrator at 1440" | stays | New (#3701): an Administrator at 1440 wide presses every control of the shell and every item of each menu it opens, right-clicks and drags with the mouse on a computer, and drags with a finger on a phone, types into ⌘K and presses its keys, types in Lead’s dock and sends (a Viewer is offered no box there); no row another person owns changes. |
 | `role-check.spec.ts` "the role check, Administrator at 390" | stays | New (#3701): an Administrator at 390 wide presses every control of the shell and every item of each menu it opens, right-clicks and drags with the mouse on a computer, and drags with a finger on a phone, types into ⌘K and presses its keys, types in Lead’s dock and sends (a Viewer is offered no box there); no row another person owns changes. |

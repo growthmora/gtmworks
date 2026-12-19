@@ -1,0 +1,5 @@
+{
+ "issue": 3706,
+ "date": "2026-12-19",
+ "en": { "title": "Chats, Inbox and a bell in the new look", "body": "A private conversation has a slim head with Back to All conversations, the \"/\" list shows each command in monospace with its description in full, the + menu links one of your conversations or a Team chat, and on a phone Lead's work folds into one row. All conversations has its lists, search and Archive in plain view, Inbox has its own panel with Mentions and Board updates and a title that says what is there, and the top bar's bell holds your own Plan board notifications, with Mark card read on each card." }
+}

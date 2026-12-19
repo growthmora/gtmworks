@@ -93,6 +93,8 @@
 }
 .gw .gate--video { aspect-ratio: 16 / 9; min-height: 0; }
 .gw .gate--link { min-height: 0; padding-block: 16px; }
+.gw .gate--diagram { min-height: 0; padding-block: 16px; }
+.gw .tcard__btn > .gw-icon { width: 14px; height: 14px; }
 .gw .gate__ic { display: inline-flex; color: var(--gw-text-3); }
 .gw .gate__ic > .gw-icon { width: 20px; height: 20px; }
 .gw .gate__t { margin: 0; max-width: 44ch; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }

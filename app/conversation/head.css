@@ -2,28 +2,36 @@
 /* ---------- the Agent Conversation ---------- */
 .gw .convo { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); height: 100%; min-height: 0; }
 .gw .chat { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto; height: 100%; background: var(--gw-bg-chrome); color: var(--gw-text-1); font-family: var(--gw-font); font-size: var(--gw-fs-msg); line-height: 1.6; }
+/* The chat's head (design-reference-layout, #3706): one row of the page head's height, as every page's head is (app/shell/frame.css
+   .frame-head), with the way back, the title, its muted line, and the row's end: a Project's folder, the ear and the menu. It
+   stays over the transcript, which scrolls under it (thread.css pads the transcript by the head's height). */
 .gw .chat__top {
-  position: absolute; inset-inline: 0; top: 0; height: var(--gw-head-h); z-index: 5; display: flex; align-items: center; justify-content: center; padding: 0 12px;
-  background: linear-gradient(180deg, var(--gw-bg-chrome) 55%, transparent 100%); pointer-events: none;
+  position: absolute; inset-inline: 0; top: 0; height: var(--gw-head-h); z-index: 5; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 8px;
+  background: var(--gw-bg-chrome); border-bottom: 1px solid var(--gw-line-1);
 }
-.gw .chat__top > * { pointer-events: auto; }
 .gw .chat__h { display: contents; margin: 0; font: inherit; letter-spacing: normal; }
 .gw .head-pill {
-  display: inline-flex; align-items: center; gap: 8px; max-width: calc(100% - 400px); min-width: 0; margin: 0;
-  padding-block: 7px; padding-inline: 7px 14px; border-radius: var(--gw-r-full); font-size: var(--gw-fs-base); font-weight: var(--gw-fw-regular); line-height: 1.5;
-  background: var(--gw-bg-pane); color: var(--gw-text-1);
-  pointer-events: auto;
+  display: inline-flex; align-items: center; gap: 8px; min-width: 0; flex: 0 1 auto; margin: 0; height: var(--gw-row-lg);
+  padding: 0 8px 0 4px; border-radius: var(--gw-r-sm); font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); line-height: 1.3;
+  background: transparent; color: var(--gw-text-1);
 }
 .gw .head-pill > span[aria-hidden] { display: inline-flex; flex: none; }
 @media (hover: hover) { .gw button.head-pill:hover { background: var(--gw-bg-elevated-hover); } }
 .gw .head-pill__title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-/* The chat's own menu, in the bar's start corner (#674; design-reference-card: .chat__start, #chat-more). */
-.gw .chat__start { position: absolute; inset-inline-start: 12px; top: 14px; z-index: 6; }
+.gw .chat__back { flex: none; }
+.gw .chat__sub { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
+/* The chat's own menu, at the row's end (#674; design-reference-layout: the head's ⋯). */
+.gw .chat__start { position: relative; flex: none; }
 .gw .chat__start .more-menu { position: relative; }
-.gw .chat__start .more-menu__pop { inset-inline: 0 auto; top: calc(100% + 4px); min-width: 200px; }
-@media (max-width: 767px) { .gw .chat__start .circle-btn { min-width: 44px; min-height: 44px; } }
-/* The head's end slot (HeadPill's corner; design-reference: .chat__end): a Project's folder and idea, the wake word's ear. */
-.gw .chat__end { position: absolute; inset-inline-end: 12px; top: 14px; z-index: 6; display: flex; align-items: center; gap: 8px; }
+.gw .chat__start .more-menu__pop { inset-inline: auto 0; top: calc(100% + 4px); min-width: 200px; }
+/* The head's end (HeadPill's corner): a Project's folder and idea, the wake word's ear, the chat's menu. */
+.gw .chat__end { margin-inline-start: auto; flex: none; display: flex; align-items: center; gap: 4px; }
+.gw .chat__top .circle-btn { width: 32px; height: 32px; background: transparent; box-shadow: none; }
+@media (hover: hover) { .gw .chat__top .circle-btn:hover { background: var(--gw-bg-elevated-hover); } }
+@media (max-width: 767px) {
+  .gw .chat__top .circle-btn { width: 44px; height: 44px; }
+  .gw .chat__sub { display: none; }
+}
 /* The chat's Card on the board, in the bar's end corner (#144; design-reference: .chat__corner, .corner-pill) */
 .gw .chat__corner { position: absolute; inset-inline-end: 12px; top: 14px; display: flex; gap: 8px; }
 .gw .corner-pill {
@@ -37,5 +45,5 @@
 .gw .corner-pill .dot--waiting { background: var(--gw-wait); }
 .gw .corner-pill.is-new { animation: gw-nudge 520ms var(--gw-ease-out); }
 /* The Team chat's pen (#2080, ADR 0041 item 2): beside the Agent's name, outside its pill, opening a new private Conversation. */
-.gw .head-pen { flex: none; width: 36px; height: 36px; margin-inline-start: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--gw-bg-pane); color: var(--gw-text-1); }
+.gw .head-pen { flex: none; height: var(--gw-row-lg); padding: 0 8px; gap: 6px; border-radius: var(--gw-r-sm); display: inline-flex; align-items: center; justify-content: center; background: transparent; color: var(--gw-text-2); font-size: var(--gw-fs-sm); }
 @media (hover: hover) { .gw .head-pen:hover { background: var(--gw-bg-elevated-hover); } }

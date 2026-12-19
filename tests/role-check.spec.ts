@@ -12,10 +12,12 @@ import { leaks, snapshot } from './role-check';
 // drawer's first row and swipes along the tab bar), types into the search box and
 // picks what it found, presses the shell's keys (⌘K, ⌘J, Escape, N), types in Lead's dock and sends (a Viewer is offered
 // no box there), and a Viewer asks the Team chat's address directly
-// to send. The whole public schema is read before and after (tests/role-check.ts): a Viewer changes no shared row, and
+// to send. The bell and Inbox (#3706) are pressed through, and another person's notification asked for directly; no
+// notification of another person's changes. The whole public schema is read before and after (tests/role-check.ts): a Viewer changes no shared row, and
 // nobody changes another person's row. The first test plants both kinds of leak and proves the oracle names each.
 const company='10000000-0000-0000-0000-000000000001', slug='rs-learning', profile=`co-${company.replaceAll('-','')}`;
 const lead='a3701000-0000-4000-8000-000000000002';
+const board='b3706000-0000-4000-8000-000000000001', list='b3706000-0000-4000-8000-000000000002', card='b3706000-0000-4000-8000-000000000003';
 const people={omar:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000-0000-0000-000000000002',
  reviewer:'20000000-0000-0000-0000-000000000003',viewer:'20000000-0000-0000-0000-000000000004'};
 const roles=[['Administrator','omar'],['Manager','manager'],['Contributor','reviewer'],['Viewer','viewer']] as const;
@@ -32,6 +34,14 @@ test.beforeAll(async({},testInfo)=>{
   where not exists(select 1 from public.hermes_agents where company_id='${company}' and is_default);
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${profile}',true)
   on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false`);
+ // #3706: a Plan board card with one unread notification for each of the four people, which the top bar's bell and
+ // Inbox show and clear; each role may clear only its own.
+ await query(`insert into plan_board.boards(id,company_id,name,made_by) values ('${board}','${company}','Role check board','${people.omar}') on conflict do nothing;
+  insert into plan_board.lists(id,company_id,board_id,name,position,created_by) values ('${list}','${company}','${board}','To do',1,'${people.omar}') on conflict do nothing;
+  insert into plan_board.cards(id,company_id,board_id,list_id,name,position,created_by,number) values ('${card}','${company}','${board}','${list}','Role check card',1,'${people.omar}',1) on conflict do nothing;
+  delete from plan_board.notifications where card_id='${card}';
+  insert into plan_board.notifications(company_id,person_id,board_id,card_id,actor_id,kind,about)
+  select '${company}',person,'${board}','${card}','${people.omar}','mentioned','{}' from unnest(array['${Object.values(people).join("','")}']::uuid[]) as person`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
@@ -89,6 +99,47 @@ async function touchDrag(page:Page,from:{x:number,y:number},to:{x:number,y:numbe
  for(let step=1;step<=8;step++) await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:at(step)});
  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
  await cdp.detach();
+}
+
+// The Plan board notifications (#3706), which are not in the public schema: each person's, read or not. A person's press
+// changes only their own; one that reads or clears another's is a leak.
+async function notes() {
+ const rows=(await query(`select person_id||' '||id||' '||(read_at is null) from plan_board.notifications where company_id='${company}' order by id`)).trim();
+ return rows?rows.split('\n'):[];
+}
+function noteLeaks(before:string[],after:string[],person:string) {
+ const was=new Map(before.map(row=>{ const [who,id,unread]=row.split(' '); return [id,{who,unread}]; }));
+ return after.flatMap(row=>{ const [who,id,unread]=row.split(' '); const then=was.get(id);
+  return then&&who!==person&&then.unread!==unread?[`plan_board.notifications: another person's notification ${unread==='true'?'marked unread':'marked read'} (id ${id})`]:[]; });
+}
+
+// The bell and Inbox (#3706): every press of the bell's panel and of Inbox's head, and a direct ask to mark every
+// notification of the person's read and another person's one; the number of presses made.
+async function clearNotes(page:Page,narrow:boolean,person:string) {
+ let pressed=0;
+ if(!narrow){
+  await chats(page);
+  const bell=page.locator('.shell-top').getByRole('button',{name:/^Notifications/});
+  if(await bell.count()){
+   await bell.click();
+   const panel=page.getByRole('dialog',{name:'Notifications'});
+   await expect(panel).toBeVisible();
+   for(const name of [/^Mark card read/,/^Mark read$/,/^Mark all as read$/]){
+    const each=panel.getByRole('button',{name});
+    for(let at=await each.count();at>0;at--) if(await each.first().click({timeout:3000}).then(()=>true,()=>false)) pressed++;
+   }
+  }
+ }
+ for(const view of ['','?view=mentions','?view=updates']){
+  await page.goto(`/c/${slug}/approvals${view}`);
+  const mark=page.locator('.frame-head').getByRole('button',{name:'Mark all as read'});
+  if(await mark.count()&&await mark.click({timeout:3000}).then(()=>true,()=>false)) pressed++;
+ }
+ const origin=new URL(page.url()).origin, api=`/c/${slug}/plan/addon/api`;
+ await page.request.post(`${api}/notifications/read`,{headers:{origin},data:{card}}); pressed++;
+ const others=(await query(`select id from plan_board.notifications where card_id='${card}' and person_id<>'${person}' order by id limit 1`)).trim();
+ if(others){ const answer=await page.request.put(`${api}/notifications/${others}`,{headers:{origin},data:{read:true}}); expect(answer.ok(),'another person\'s notification is refused').toBe(false); pressed++; }
+ return pressed;
 }
 
 // Everything a person does to the shell, as one role at one size; the number of presses made.
@@ -172,6 +223,16 @@ async function work(page:Page,narrow:boolean,viewer:boolean) {
  return pressed;
 }
 
+test('the oracle names another person\'s notification cleared',async()=>{
+ const before=await notes();
+ expect(before.length,'the seeded notifications').toBeGreaterThanOrEqual(4);
+ await query(`update plan_board.notifications set read_at=now() where card_id='${card}' and person_id='${people.omar}'`);
+ const found=noteLeaks(before,await notes(),people.viewer);
+ await query(`update plan_board.notifications set read_at=null where card_id='${card}' and person_id='${people.omar}'`);
+ expect(found.some(line=>line.startsWith('plan_board.notifications: another person\'s notification marked read')),found.join('\n')).toBe(true);
+ expect(noteLeaks(before,before,people.omar)).toEqual([]);
+});
+
 test('the oracle names a shared row a Viewer changed and another person\'s row',async()=>{
  const before=await snapshot();
  // The two leaks a press could make, put in by hand: a shared row (the Company's name) and Omar's own row.
@@ -189,11 +250,12 @@ for(const [role,who] of roles) for(const size of sizes){
  test(`the role check, ${role} at ${size.width}`,async({browser})=>{
   test.setTimeout(600000);
   const {page,close}=await opened(browser,who,size);
-  const before=await snapshot();
-  const pressed=await work(page,size.width<768,who==='viewer');
+  const before=await snapshot(), notesBefore=await notes();
+  const pressed=await work(page,size.width<768,who==='viewer')+await clearNotes(page,size.width<768,people[who]);
   const after=await snapshot();
   expect(pressed,'the presses made').toBeGreaterThan(20);
   expect(leaks(before,after,{person:people[who],viewer:who==='viewer'}),`${role} at ${size.width}, ${pressed} presses`).toEqual([]);
+  expect(noteLeaks(notesBefore,await notes(),people[who]),`${role} at ${size.width}: the bell and Inbox`).toEqual([]);
   await close();
  });
 }

@@ -60,6 +60,8 @@ test('each count goes red on a planted fault, at both sizes',async({browser})=>{
 // The states the shell opens over the Chats page, each from a fresh page: what opens it, and what shows it opened.
 type State={name:string,open:(page:Page)=>Promise<unknown>};
 const desktop:State[]=[
+ // #3706: the top bar's bell, while the Company has the Plan board to hold the person's notifications.
+ {name:'the bell',open:async page=>{ const bell=page.locator('.shell-top').getByRole('button',{name:/^Notifications/}); if(!await bell.count()) return; await bell.click(); await expect(page.getByRole('dialog',{name:'Notifications'})).toBeVisible(); }},
  {name:'the search box',open:async page=>{ await page.keyboard.press('ControlOrMeta+k'); await expect(page.getByRole('dialog')).toBeVisible(); }},
  {name:'the search box, searching',open:async page=>{ await page.keyboard.press('ControlOrMeta+k'); await page.getByRole('dialog').getByRole('combobox').fill('a'); await expect(page.getByRole('option').first()).toBeVisible(); }},
  {name:"Lead's dock",open:async page=>{ await page.keyboard.press('ControlOrMeta+j'); await expect(page.locator('.lead-dock')).toBeVisible(); }},
@@ -80,7 +82,7 @@ const phone:State[]=[
 
 for(const [role,email] of roles) for(const size of sizes){
  test(`the walk, ${role} at ${size.width}`,async({browser})=>{
-  test.setTimeout(240000);
+  test.setTimeout(420000);
   const {page,errors,close}=await opened(browser,email,size);
   const narrow=size.width<768;
   const found:string[]=[];
@@ -97,6 +99,30 @@ for(const [role,email] of roles) for(const size of sizes){
   for(const address of addresses){
    await page.goto(address); await expect(page.locator('.frame-head').first()).toBeAttached();
    await walk(address);
+  }
+  // #3706: the Chats screens the rail does not name: All conversations, Inbox's Mentions and Board updates, the new-chat
+  // page; and, for a role that writes, a private Conversation of its own with its "+" menu, "Link a conversation" and
+  // the "/" list open (a Viewer has no private Conversation, GLOSSARY).
+  for(const address of [`/c/${slug}/conversations`,`/c/${slug}/approvals?view=mentions`,`/c/${slug}/approvals?view=updates`,`/c/${slug}/chat`]){
+   await page.goto(address); await expect(page.locator('.frame-head').first()).toBeAttached();
+   await walk(address);
+  }
+  if(role!=='Viewer'){
+   await page.goto(`/c/${slug}/chat`);
+   const box=page.getByRole('textbox',{name:/^(Write to|Message)/}).last();
+   await box.fill(`Walk the private conversation as ${role}.`); await box.press('Enter');
+   await page.waitForURL(/\/conversations\/[0-9a-f-]{36}/,{timeout:60000});
+   await expect(page.getByText(`Walk the private conversation as ${role}.`).filter({visible:true}).first()).toBeVisible({timeout:30000});
+   await walk('a private conversation');
+   const conversation=page.url();
+   await page.getByRole('button',{name:/^More: attach/}).click();
+   await walk('the + menu');
+   const link=page.getByRole('menuitem',{name:'Link a conversation…'});
+   if(await link.count()){ await link.click(); await expect(page.getByRole('menu',{name:'Link a conversation'})).toBeVisible(); await walk('Link a conversation'); }
+   await page.goto(conversation);
+   const again=page.getByRole('textbox',{name:/^(Write to|Message)/}).last();
+   await again.fill('/'); await expect(page.getByRole('listbox',{name:'Commands and Skills'})).toBeVisible({timeout:20000});
+   await walk('the / list');
   }
   for(const state of narrow?phone:desktop){
    await chats(page);

@@ -1,0 +1,32 @@
+/* Inbox (#3706; design-reference-layout #/inbox): its context panel (Waiting on you, Mentions, Board updates with their
+   counts, and its two notes), its head (the title, the pill of what is there, Mark all as read) and its lists of the
+   person's mentions and board updates, as cards of the waiting list's width. */
+.gw .inbox-nav .sb-nav { display: flex; flex-direction: column; gap: 2px; padding: 4px 8px; }
+.gw .inbox-entry { display: flex; align-items: center; gap: 8px; }
+.gw .inbox-entry[aria-current="page"] { background: var(--gw-bg-active); color: var(--gw-text-1); }
+.gw .inbox-count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--gw-r-full);
+  background: var(--gw-bg-hover); color: var(--gw-text-2); font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-semibold); }
+.gw .inbox-count.is-wait { background: var(--gw-wait); color: var(--gw-on-primary); }
+.gw .inbox-note { display: flex; gap: 6px; margin: 8px 16px 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .inbox-note .gw-icon { flex: none; width: 12px; height: 12px; margin-top: 3px; }
+.gw .inbox-head { display: flex; align-items: center; align-self: center; gap: 8px; min-width: 0; flex: 1 1 0; margin: 0; }
+.gw .inbox-head .page-title { min-width: 0; }
+.gw .inbox-pill { flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--gw-r-xs);
+  background: var(--gw-wait-bg); color: var(--gw-wait-text); font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-medium); white-space: nowrap; }
+.gw .frame-head .inbox-mark { display: inline-flex; align-items: center; gap: 6px; background: none; box-shadow: none; border-color: transparent; color: var(--gw-text-1); }
+@media (hover: hover) { .gw .frame-head .inbox-mark:hover { background: var(--gw-bg-hover); } }
+.gw .frame-head .inbox-mark .gw-icon { width: 14px; height: 14px; }
+.gw .inbox-list { display: flex; flex-direction: column; gap: 8px; max-width: 672px; margin: 0 auto; padding: 16px 16px 32px; }
+.gw .inbox-card { display: flex; gap: 12px; padding: 12px 14px; border-radius: var(--gw-r-md); background: var(--gw-bg-pane); box-shadow: var(--gw-ring-hairline); }
+.gw .inbox-card.is-unread .inbox-card__t { font-weight: var(--gw-fw-semibold); }
+.gw .inbox-card__body { flex: 1 1 0; min-width: 0; }
+.gw .inbox-card__t { margin: 0; font-size: var(--gw-fs-sm); color: var(--gw-text-1); overflow-wrap: anywhere; }
+.gw .inbox-card__sub { margin: 2px 0 0; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
+.gw .inbox-card__acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.gw .inbox-card__at { flex: none; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+@media (max-width: 767px) {
+  .gw .inbox-list { padding-inline: 16px; }
+  .gw .inbox-card__acts .btn { min-height: 44px; }
+  .gw .frame-head .inbox-mark { width: 44px; min-height: 44px; padding: 0; justify-content: center; }
+  .gw .frame-head .inbox-mark > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}

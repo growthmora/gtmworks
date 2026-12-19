@@ -1,0 +1,56 @@
+'use client';
+import { useCallback, useEffect, useState } from 'react';
+
+// The person's own Plan board notifications (#3706), read and marked through the Plan board Add-on's routes behind this
+// Company's gate (addons/plan-board/routes/notifications.mjs), which answer only the signed-in person's. The top bar's bell
+// (app/shell-bell) and Inbox's Mentions and Board updates (app/inbox) read them here; their words are the Plan board's own
+// (note-words.js and its catalogue), loaded when first shown.
+export type Note={id:number,kind:string,at:string,read:boolean,board:{id:string,name:string},card:{id:string,name:string|null}|null,
+ actor:{name:string|null,agent?:boolean,for?:string|null,itself?:boolean}|null,about:Record<string,unknown>};
+export type NoteWords={said:(note:Note)=>string};
+export const pageSize=50;
+
+/** One call of the Plan board Add-on's own API, through the gate of this Company's address. */
+export async function addon<T>(slug:string,method:'GET'|'PUT'|'POST',path:string,body?:object):Promise<T> {
+ const answer=await fetch(`/c/${slug}/plan/addon/api/${path}`,{method,credentials:'same-origin',cache:'no-store',
+  headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});
+ if(!answer.ok) throw new Error(String(answer.status));
+ return await answer.json() as T;
+}
+
+/** The Plan board's words for a notification, read once: its sentences (note-words.js) filled from its own catalogue. */
+let wordsRead:Promise<NoteWords>|null=null;
+export function noteWords():Promise<NoteWords> {
+ wordsRead??=Promise.all([import('@/addons/plan-board/public/page/note-words.js'),import('@/addons/plan-board/messages/notifications.en.json'),
+  import('@/addons/plan-board/messages/agent.en.json'),import('@/addons/plan-board/messages/board.en.json')]).then(([module,notes,agent,board])=>{
+  const words:Record<string,string>={...board.default,...agent.default,...notes.default};
+  const t=(name:string,...values:string[])=>(words[name]??name).replace(/\{(\d)\}/g,(_,at:string)=>values[Number(at)]??'');
+  return {said:note=>module.noteQuote(module.noteSaid(note,t).text)};
+ });
+ return wordsRead;
+}
+
+/** The person's notifications of one kind of the bell's filters ('' for every kind), only the unread ones or all, read
+ * again with `reread`; null while reading, false when the Plan board does not answer. */
+export function usePlanNotes(slug:string,filter:string,unreadOnly:boolean,on=true) {
+ const [notes,setNotes]=useState<{notes:Note[],unread:number}|null|false>(null);
+ const reread=useCallback(()=>{
+  if(!on) return;
+  const query=new URLSearchParams(); if(unreadOnly) query.set('unread','1'); if(filter) query.set('filter',filter);
+  void addon<{unread:number,notifications:Note[]}>(slug,'GET',`notifications?${query}`).then(answer=>setNotes({notes:answer.notifications,unread:answer.unread}),()=>setNotes(false));
+ },[slug,filter,unreadOnly,on]);
+ useEffect(()=>{ reread(); },[reread]);
+ return {held:notes,reread};
+}
+
+const short=new Intl.DateTimeFormat('en',{month:'short',day:'numeric'});
+/** When a notification came, as the bell says it: minutes or hours today, Yesterday, else its date. */
+export function noteWhen(at:string,t:(name:string,...values:string[])=>string):string {
+ const then=new Date(at), now=new Date(), minutes=Math.max(0,Math.round((now.getTime()-then.getTime())/60000));
+ if(minutes<1) return t('bellNow');
+ if(minutes<60) return t('bellMinutes',String(minutes));
+ if(then.toDateString()===now.toDateString()) return t('bellHours',String(Math.floor(minutes/60)));
+ const yesterday=new Date(now); yesterday.setDate(now.getDate()-1);
+ if(then.toDateString()===yesterday.toDateString()) return t('bellYesterday');
+ return short.format(then);
+}

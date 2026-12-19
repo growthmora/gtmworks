@@ -6,7 +6,7 @@
   position: relative; background: var(--gw-bg-pane); border-radius: var(--gw-r-lg); box-shadow: var(--gw-ring-hairline);
   font-size: var(--gw-fs-sm); line-height: 1.4; color: var(--gw-text-1); animation: gw-rise var(--gw-dur) var(--gw-ease-out);
 }
-.gw :is(.shelf, .shelf-pill) button { border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.gw :is(.shelf, .shelf-pill, .shelf-fold) button { border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
 .gw .shelf .gw-icon { width: 16px; height: 16px; flex: none; }
 .gw .shelf .link-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 8px; border-radius: var(--gw-r-full); font-size: var(--gw-fs-xs); color: var(--gw-text-2); white-space: nowrap; flex: none; }
 .gw .shelf .sbtn { height: 30px; }
@@ -72,6 +72,13 @@
   font-size: var(--gw-fs-xs); color: var(--gw-text-2); white-space: nowrap; animation: gw-rise var(--gw-dur) var(--gw-ease-out);
 }
 .gw .shelf-pill .gw-icon { width: 14px; height: 14px; }
+/* A phone's folded shelf (#3706, CRITIQUE Fix 6): one 44 px row naming what is in it; a tap opens the shelf. */
+.gw .shelf-fold {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--gw-r-md);
+  background: var(--gw-bg-pane); box-shadow: var(--gw-ring-hairline); font: inherit; font-size: var(--gw-fs-sm); color: var(--gw-text-2); text-align: start; cursor: pointer;
+}
+.gw .shelf-fold__t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gw .shelf-fold .gw-icon { width: 16px; height: 16px; flex: none; }
 @media (hover: hover) { .gw .shelf-pill:hover { background: var(--gw-bg-elevated-hover); color: var(--gw-text-1); } }
 @media (max-width: 767px) {
   .gw .srow { padding-inline: 4px; }

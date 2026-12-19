@@ -1,7 +1,7 @@
 {
   "permissionLabel": "Approval request: {0}",
   "permissionCommand": "Command",
-  "permissionDeny": "Don’t allow",
+  "permissionDeny": "Deny",
   "permissionAlways": "Always allow",
   "permissionOnce": "Allow once",
   "permissionAllowedOnce": "Allowed once",

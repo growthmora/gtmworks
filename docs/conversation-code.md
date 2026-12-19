@@ -102,7 +102,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 
 The voice bar and reading aloud are their own modules already (`app/read-aloud.tsx`, `app/live-voice.tsx`, `app/wake-word.tsx`).
 
-The stylesheets beside the parts are pulled in by `app/shell.css` with `@import`, in the order the rules had in one file, so the cascade is the same; the rest of the shell's rules are files of `app/shell/` (`base.css`, `sidebar.css`, `details.css`, `gallery.css`, `widths.css`, and `frame.css`: the rail, the top bar, the side panel, every page's head, Lead's dock and the phone's tab bar, #3701) pulled in the same way. A new rule goes in its part's stylesheet, never in `app/shell.css`, which keeps only the raw values `tests/design-values.test.mjs` names there until each is a token. `app/conversation.css`, which the Conversation's route imports, holds the page's own rules.
+The stylesheets beside the parts are pulled in by `app/shell.css` with `@import`, in the order the rules had in one file, so the cascade is the same; the rest of the shell's rules are files of `app/shell/` (`base.css`, `sidebar.css`, `details.css`, `gallery.css`, `widths.css`, and `frame.css`: the rail, the top bar, the side panel, every page's head, Lead's dock and the phone's tab bar, #3701; `bell.css`: the top bar's bell and its panel, and `inbox.css`: Inbox's panel, head and lists, #3706) pulled in the same way. A new rule goes in its part's stylesheet, never in `app/shell.css`, which keeps only the raw values `tests/design-values.test.mjs` names there until each is a token. `app/conversation.css`, which the Conversation's route imports, holds the page's own rules.
 
 ## The tests
 

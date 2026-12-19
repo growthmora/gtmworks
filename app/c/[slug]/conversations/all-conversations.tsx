@@ -65,26 +65,10 @@ export default function AllConversations({slug,company,person,tab,first,conversa
  // What the rows shown answer (the server's first page answers nothing asked): "Show more" extends only a page of what is
  // asked now.
  const [shownFor,setShownFor]=useState<Asked>(asked);
- const [searching,setSearching]=useState(false);
  const [loading,setLoading]=useState(false);
  const ask=useRef(0);
  const field=useRef<HTMLInputElement>(null);
  const browser=useHydrated();
- useEffect(()=>{ if(searching) field.current?.focus(); },[searching]);
- // An empty search closes when it loses the keyboard; while a press is down it closes once the press ends, so the
- // toolbar does not move under it (on a phone it wraps) and the chip or button pressed gets its click.
- const pressing=useRef(false), leaving=useRef(false);
- useEffect(()=>{
-  const down=()=>{ pressing.current=true; };
-  const up=()=>{ pressing.current=false; if(!leaving.current) return; leaving.current=false;
-   window.setTimeout(()=>{ if(document.activeElement!==field.current) setSearching(false); },0); };
-  document.addEventListener('pointerdown',down,true); document.addEventListener('pointerup',up,true); document.addEventListener('pointercancel',up,true);
-  return ()=>{ document.removeEventListener('pointerdown',down,true); document.removeEventListener('pointerup',up,true); document.removeEventListener('pointercancel',up,true); };
- },[]);
- const leaveSearch=()=>{
-  if(asked.q) return;
-  if(pressing.current) leaving.current=true; else setSearching(false);
- };
  // Each read answers only while it is the newest one asked.
  const load=(next:Asked,pause=0)=>{
   setAsked(next);
@@ -188,8 +172,9 @@ export default function AllConversations({slug,company,person,tab,first,conversa
  const now=new Date();
  const time=(value:string)=>new Date(value).toLocaleString(locale,recentDay(value,now)==='earlier'?{day:'numeric',month:'short'}:{hour:'numeric',minute:'2-digit'});
  // A count that could not be read is left out, never shown as a zero.
- const segment=(key:ConversationTab,icon:'chat'|'archive'|'history',label:string,n:number|null)=>{ const on=key===asked.show;
-  return <button type="button" aria-pressed={on} aria-label={n==null?label:`${label} ${count(n)}`} title={on?undefined:label} onClick={()=>open(key)}><ShellIcon name={icon}/>{on&&<span>{label}</span>}{n!=null&&<span className="num chip__n" aria-hidden="true">{count(n)}</span>}</button>; };
+ // Each list by its name and count in words (#3706; design-reference-layout #/conversations: "Current · 11").
+ const segment=(key:ConversationTab,label:string,n:number|null)=>{ const on=key===asked.show;
+  return <button type="button" aria-pressed={on} aria-label={n==null?label:`${label} ${count(n)}`} onClick={()=>open(key)}><span>{label}</span>{n!=null&&<span className="num chip__n" aria-hidden="true">· {count(n)}</span>}</button>; };
  const chatOf=(chat:ListedChat):ArchivedChat=>({id:chat.id,title:chat.title});
  const act=(chats:ListedChat[])=>void (archived?restore:archive)(chats.map(chatOf));
  const toggle=(id:string)=>setSelected(chosen=>{ const next=new Set(chosen); if(next.has(id)) next.delete(id); else next.add(id); return next; });
@@ -216,7 +201,7 @@ export default function AllConversations({slug,company,person,tab,first,conversa
    <span className="od-field"><span className="cv-t od-truncate"><bdi>{chat.title}</bdi></span>{chat.line&&<span className="cv-d od-truncate"><bdi>{chat.line}</bdi></span>}</span>
    {end(chat)}
   </Link>
-  {!selected&&<button type="button" className="ib cv-act" aria-label={t(shelved?'allConversationsRestoreOne':'allConversationsArchiveOne',chat.title)} title={t(shelved?'allConversationsRestoreTip':'allConversationsArchiveTip')} onClick={()=>void (shelved?restore:archive)([chatOf(chat)])}><ShellIcon name={shelved?'restore':'archive'}/></button>}
+  {!selected&&<button type="button" className="link-btn cv-act cv-act--words" aria-label={t(shelved?'allConversationsRestoreOne':'allConversationsArchiveOne',chat.title)} title={t(shelved?'allConversationsRestoreTip':'allConversationsArchiveTip')} onClick={()=>void (shelved?restore:archive)([chatOf(chat)])}><span>{t(shelved?'allConversationsRestoreTip':'allConversationsArchiveTip')}</span></button>}
   <MoreMenu look="ib cv-act" className="more-menu cv-menu" area=".cv-row" door={!!selected} label={t(selection?'allConversationsSelecting':'allConversationsMoreOne',chat.title)} items={selection?selectionActs:[
    {key:'export',icon:'download',label:t('conversationExport'),run:()=>void chatActs.exportChat(chatOf(chat))},
    ...address(chat),
@@ -229,14 +214,14 @@ export default function AllConversations({slug,company,person,tab,first,conversa
  const current=both?items.filter(chat=>!chat.archived):items, shelved=both?items.filter(chat=>chat.archived):[];
  return <div className="cvp">
   <div className="board-tools bt2 cv-tools">
-   <div className="segmented cv-seg" role="group" aria-label={t('allConversationsLists')}>{segment('current','chat',t('allConversationsCurrent'),counts?.current??null)}{segment('archived','archive',t('allConversationsArchived'),counts?.archived??null)}{segment('both','history',t('allConversationsBoth'),counts?counts.current+counts.archived:null)}</div>
-   {searching||asked.q?<div className="bt-search is-open"><ShellIcon name="search"/><label className="sr-only" htmlFor="cv-q">{t('allConversationsSearch')}</label>
-    <input ref={field} type="search" id="cv-q" autoComplete="off" dir="auto" placeholder={t('allConversationsSearch')} value={asked.q} maxLength={200} onChange={event=>search(event.target.value)} onBlur={leaveSearch}/></div>
-    :<button type="button" className="ib" aria-label={t('allConversationsSearch')} title={t('allConversationsSearch')} onClick={()=>setSearching(true)}><ShellIcon name="search"/></button>}
+   <div className="segmented cv-seg" role="group" aria-label={t('allConversationsLists')}>{segment('current',t('allConversationsCurrent'),counts?.current??null)}{segment('archived',t('allConversationsArchived'),counts?.archived??null)}{segment('both',t('allConversationsBoth'),counts?counts.current+counts.archived:null)}</div>
+   {/* The search is a field of the bar, always open (#3706; design-reference-layout #/conversations). */}
+   <div className="bt-search is-open cv-search"><ShellIcon name="search"/><label className="sr-only" htmlFor="cv-q">{t('allConversationsSearch')}</label>
+    <input ref={field} type="search" id="cv-q" autoComplete="off" dir="auto" placeholder={t('allConversationsSearch')} value={asked.q} maxLength={200} onChange={event=>search(event.target.value)}/></div>
    <ListFilter filters={asked.filters} counts={page} onChange={filter}/>
    <ListSort sort={asked.sort} onChange={order}/>
    <span className="od-fill"/>
-   {!selected&&!both&&items.length>0&&<button type="button" className="ib" aria-label={t('allConversationsSelect')} title={t('allConversationsSelect')} onClick={()=>setSelected(new Set())}><ShellIcon name="multiSel"/></button>}
+   {!selected&&!both&&items.length>0&&<button type="button" className="link-btn cv-select" aria-label={t('allConversationsSelect')} onClick={()=>setSelected(new Set())}>{t('allConversationsSelectShort')}</button>}
   </div>
   <FilterChips filters={asked.filters} counts={page} onChange={filter}/>
   {selected&&<div className="bsel cv-sel" role="region" aria-label={t('allConversationsSelecting')}>
