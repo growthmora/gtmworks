@@ -277,8 +277,8 @@ test('Mark all as read answers the ids it marked, one that came after the list w
   const list=(await call(member.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
   const card=(await call(member.request,'POST',`lists/${list}/cards`,{name:'Undo card'})).body.id as string;
   const company='10000000-0000-0000-0000-000000000001';
-  const note=async(person:string,read=false)=>Number((await laneRowsAsync(`insert into plan_board.notifications(company_id,person_id,board_id,card_id,actor_id,kind,about,read_at)
-   values ('${company}','${person}','${board}','${card}','${people.multi}','commented','{}',${read?'now()':'null'}) returning id`))[0].id);
+  const note=async(person:string,read=false)=>Number(await query(`insert into plan_board.notifications(company_id,person_id,board_id,card_id,actor_id,kind,about,read_at)
+   values ('${company}','${person}','${board}','${card}','${people.multi}','commented','{}',${read?'now()':'null'}) returning id`));
   await query(`update plan_board.notifications set read_at=now() where person_id in ('${people.manager}','${people.multi}') and read_at is null`);
   const first=await note(people.manager);
   const read=(await call(member.request,'GET','notifications?unread=1')).body.notifications.map((one:{id:number})=>one.id);
@@ -290,7 +290,7 @@ test('Mark all as read answers the ids it marked, one that came after the list w
   // The Undo names the Observer's too: it is not the Member's, so it stays as it is.
   expect((await call(member.request,'POST','notifications/unread',{ids:[...marked.marked,others]})).body).toEqual({unread:2,unmarked:[first,late]});
   expect(await laneRowsAsync(`select id,read_at is null as unread from plan_board.notifications where id in (${first},${late},${others}) order by id`))
-   .toEqual([{id:String(first),unread:true},{id:String(late),unread:true},{id:String(others),unread:false}]);
+   .toEqual([{id:first,unread:true},{id:late,unread:true},{id:others,unread:false}]);
   // A card's own marks only its card's, and answers them; anything but a list of ids is refused.
   expect((await call(member.request,'POST','notifications/read',{card})).body).toEqual({unread:0,marked:[first,late]});
   for(const ids of [undefined,'1',[0],[1.5],['1'],Array.from({length:10001},(_,index)=>index+1)]) expect((await call(member.request,'POST','notifications/unread',{ids})).body).toEqual({error:'idsInvalid'});

@@ -230,6 +230,8 @@ function drawRun(run) {
 function drawComment(comment) {
   // An Agent's comment (#1384) is the Agent's: nobody edits or deletes it, and it opens the Run it was written in.
   const mine = comment.person.id === myself && !comment.agent;
+  // A Company Administrator may delete any comment, never edit another's (#3703): the store says the same.
+  const administrator = document.body.dataset.role === 'owner';
   const id = comment.id;
   const meta = el('p', { class: 'meta' }, el('bdi', { class: 'who', text: authorOf(comment) }), ' ',
     // A member Agent's own comment (#3421) is for nobody.
@@ -271,7 +273,7 @@ function drawComment(comment) {
       action(t('copyCommentLink'), `copy-${id}`, () => copyCommentLink(id)),
       comment.mention ? el('a', { class: 'link', href: runAddress(comment.mention), target: '_top', 'data-focus': `run-${id}`, text: t('openRun') }) : null,
       mine && mayComment() && action(t('edit'), `edit-${id}`, () => editComment(comment)),
-      mine && mayComment() && action(t('delete'), `delete-${id}`, () => { deletingComment = id; drawHistory(); historyBox.querySelector(`[data-focus="confirm-${id}"]`)?.focus(); })));
+      (mine || administrator) && mayComment() && action(t('delete'), `delete-${id}`, () => { deletingComment = id; drawHistory(); historyBox.querySelector(`[data-focus="confirm-${id}"]`)?.focus(); })));
   }
   return el('li', { class: `history-item comment${linkedComment() === id ? ' linked' : ''}`, id: `comment-${id}`, 'data-comment': id, 'aria-busy': comment.pending ? 'true' : null },
     comment.agent ? agentFace(comment.agent) : face(comment.person), el('div', { class: 'comment-body' }, parts));

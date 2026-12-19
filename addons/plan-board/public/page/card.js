@@ -1,4 +1,4 @@
-import { api, between, boardPage, canChange, canvas, colours, colourWords, el, neighboursAmong, photoCredit, say, t, visitor } from './shared.js';
+import { api, between, boardPage, canChange, canvas, colours, colourWords, editRefusal, el, neighboursAmong, photoCredit, say, t, visitor } from './shared.js';
 import { drawCardActs } from './acts.js';
 import { drawCardButtons } from './buttons.js';
 import { boardId, current, holdUntilDrawn, listOf, write } from './board.js';
@@ -158,6 +158,10 @@ function showFeatures() {
 export function saveCard(card, path, method, body, { draw: now = true, front = false, saved, refused, answered, path: at, headers } = {}) {
   // The card the board holds now, as board.js's `current` says (#2546, ADR 0064).
   card = current(card);
+  // The one write of a card's own parts (#3703, design-reference-layout's GW.write): one who may not change the board
+  // sends nothing, whatever drew the control or however it was reached (a key, a forced field), and is told what lets
+  // them. A vote may come from the Company (#2449): the store says who may cast one.
+  if (!canChange && path !== '/vote') { say(editRefusal('change')); refused?.(); if (now) { if (front) draw(); else drawCard(); } return Promise.resolve(null); }
   if (now) { if (front) draw(); else drawCard(); }
   changing.set(card, (changing.get(card) ?? 0) + 1);
   const where = () => { if (at) return at(); const asked = typeof path === 'function' ? path() : path; return asked === '' || asked.startsWith('/') ? `cards/${card.id}${asked}` : asked; };
