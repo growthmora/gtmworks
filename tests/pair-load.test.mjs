@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { containerRow, cpuIn, loadIn, loopIn, runnerReader, startSampler } from '../scripts/pair-load.mjs';
+import { containerRow, cpuIn, databaseBetween, loadIn, loopIn, runnerReader, startSampler } from '../scripts/pair-load.mjs';
 import { eventLoopAnswer, eventLoopSince } from '../lib/event-loop-read.mjs';
 import { ownerKey } from '../lib/open-turns-read.mjs';
 
@@ -96,4 +96,17 @@ test('A\'s event loop is read by this install\'s key alone, each read the delay 
   await new Promise(resolve => setTimeout(resolve, 60));
   const calm = eventLoopSince();
   assert.ok(calm.max === null || calm.max < 200, `a new interval after each read: ${calm.max}`);
+});
+
+test('the database between two snapshots: its new sessions and commits a second and its busiest statements there, never a guess', () => {
+  const snapshots = [
+    { at: 1000, label: 'start', database: { sessions: 100, commits: 1000 }, statements: [{ id: '1', who: 'authenticated', calls: 10, ms: 50, query: 'select page' }, { id: '2', who: 'supabase_auth_admin', calls: 5, ms: 1, query: 'select sessions' }] },
+    { at: 11000, label: 'end', database: { sessions: 1100, commits: 6000 }, statements: [{ id: '1', who: 'authenticated', calls: 110, ms: 1050, query: 'select page' }, { id: '2', who: 'supabase_auth_admin', calls: 205, ms: 21, query: 'select sessions' }, { id: '3', who: 'plan_board', calls: 4, ms: 8, query: 'insert view' }] },
+    { at: 12000, label: 'unread', database: null, statements: null },
+  ];
+  assert.deepEqual(databaseBetween(snapshots, 'start', 'end'), { from: 'start', to: 'end', seconds: 10, sessions: 100, commits: 500, statements: [
+    { who: 'authenticated', query: 'select page', calls: 100, ms: 1000 }, { who: 'supabase_auth_admin', query: 'select sessions', calls: 200, ms: 20 }, { who: 'plan_board', query: 'insert view', calls: 4, ms: 8 }] });
+  assert.equal(databaseBetween(snapshots, 'start', 'unread'), null);
+  assert.equal(databaseBetween(snapshots, 'start', 'missing'), null);
+  assert.equal(databaseBetween(undefined, 'start', 'end'), null);
 });

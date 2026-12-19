@@ -123,3 +123,17 @@ export function startSampler({load,now,every=1000,containers,stats,runner,loops}
  const reading=Object.entries(loops).map(([name,read])=>readLoop(name,read));
  return {stop:async()=>{ running=false; await Promise.all([host,...reading]); }};
 }
+
+/** What the database did between two of its snapshots (#3755): the new sessions and commits a second, and its busiest
+ * statements by the time they took there (each as a share of one CPU, its calls and ms a call). Null when either
+ * snapshot is missing or unread. @param {any[]} snapshots evidence.load.database @param {string} from @param {string} to */
+export function databaseBetween(snapshots,from,to) {
+ const first=snapshots?.find(found=>found.label===from), last=snapshots?.find(found=>found.label===to);
+ if(!first?.database||!last?.database||!(last.at>first.at)) return null;
+ const seconds=(last.at-first.at)/1000;
+ const before=new Map((first.statements??[]).map((/** @type {any} */ found)=>[`${found.id} ${found.who}`,found]));
+ const statements=last.statements?(last.statements).map((/** @type {any} */ found)=>{ const old=before.get(`${found.id} ${found.who}`); return {who:found.who,query:found.query,calls:found.calls-(old?.calls??0),ms:Math.round((found.ms-(old?.ms??0))*10)/10}; })
+  .filter((/** @type {any} */ found)=>found.ms>0).sort((/** @type {any} */ a,/** @type {any} */ b)=>b.ms-a.ms):null;
+ const rate=(/** @type {string} */ key)=>Math.round((last.database[key]-first.database[key])/seconds*10)/10;
+ return {from,to,seconds:Math.round(seconds*10)/10,sessions:rate('sessions'),commits:rate('commits'),statements};
+}

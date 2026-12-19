@@ -6,7 +6,7 @@
 // window whose continuity failed, beside the baseline and its gate (#3755, scripts/pair-load.mjs).
 //   node scripts/pair-handoff-report.mjs <evidence.json>   prints the tables as Markdown
 import { blindness, judgeAgain, overall, overlapIn } from './pair-handoff-verdict.mjs';
-import { loadIn } from './pair-load.mjs';
+import { databaseBetween, loadIn } from './pair-load.mjs';
 
 /** The value at a share of some numbers (0.5 the middle), or null with none. @param {number[]} values @param {number} share */
 export const percentile=(values,share)=>{ const sorted=[...values].sort((a,b)=>a-b); return sorted.length?sorted[Math.min(sorted.length-1,Math.floor(sorted.length*share))]:null; };
@@ -111,6 +111,13 @@ export function reportTables(evidence) {
   const loop=(/** @type {any} */ found)=>found?.reads?`${ms(found.most)} / ${ms(found.p99)} / ${found.busy??''}`:'';
   out.push('## Where the time goes: the host beside each failing window (#3755)','','Each CPU is a share of one CPU, the mean over the window and its most in any one second in brackets; the busiest four. A loop is the most it held a request up, its p99 (ms) and how busy it was (0 to 1).','',
    table(['window','failing journeys (longest wait ms)','busiest CPUs','A loop (most / p99 / busy)','candidate loop','probe thread loop'],load.map(found=>[found.window,found.failed.join(', ')||'(none failed)',found.cpu.slice(0,4).map(share).join('; '),loop(found.loops.A),loop(found.loops.B),loop(found.probes)])),'');
+ }
+ // The database's own account (#3755): new sessions a second and its busiest statements, quiet, in the gate and over the run.
+ const spans=[['before the probes','after 5 s with nothing asked'],['the gate\'s start','the gate\'s end'],['after 5 s with nothing asked','the run\'s end, before the probes stop']]
+  .map(([from,to])=>databaseBetween(evidence.load?.database,from,to)).filter(Boolean);
+ if(spans.length) {
+  out.push('## The database\'s own account (#3755)','',table(['between','seconds','new sessions a second','commits a second','busiest statements (share of one CPU, calls, ms a call)'],spans.map(found=>[`${found.from} → ${found.to}`,found.seconds,found.sessions,found.commits,
+   found.statements?found.statements.slice(0,4).map((/** @type {any} */ one)=>`${(one.ms/found.seconds/1000).toFixed(2)} ${one.who} ${one.calls}× ${(one.ms/Math.max(1,one.calls)).toFixed(1)} ms: ${one.query.slice(0,60)}`).join('; '):'unread'])),'');
  }
  return out.join('\n');
 }
