@@ -22,7 +22,7 @@ type Read<T>={state:'loading'}|{state:'failed'}|{state:'found',value:T};
 // A read that fails keeps what the part last read and is asked again after a pause, longer each time, while it is shown
 // (#898, ADR 0030); with nothing read yet it shows its own unread line meanwhile.
 const againAfter=[3000,10000,30000];
-function usePart<T>(url:string,parse:(body:unknown)=>T|null):[Read<T>,()=>void] {
+export function usePart<T>(url:string,parse:(body:unknown)=>T|null):[Read<T>,()=>void] {
  const [read,setRead]=useState<Read<T>>({state:'loading'}); const [asked,setAsked]=useState(0);
  // A request is out: the part's region is busy through it, and settled in the pause before a failed one is asked again (#2752).
  const [out,setOut]=useState(false);

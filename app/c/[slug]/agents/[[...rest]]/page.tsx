@@ -24,6 +24,7 @@ import { AgentMissingMeta, AgentMissingNote } from '@/app/agent-missing';
 import { agentDetailsParts } from '@/app/agent-details-server';
 import { Empty } from '@/app/agent-details-tabs';
 import { AgentPageTabs } from '@/app/agents-place-tabs';
+import { AgentMemoryWorks } from '@/app/agent-memory-works';
 import { AgentSettingsGroups } from '@/app/agent-settings-groups';
 import { AdvancedSettingsPart } from '@/app/settings-agent-advanced';
 import { AgentToolsetsPart } from '@/app/settings-agent-tools';
@@ -122,7 +123,7 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
  if(tab==='activity') return <>{parts.screen}<section className="dp-sec"><h3 className="dp-label"><span>{t('agentLatestActivity')}</span></h3>{parts.activity??<Empty text={t('agentActivityEmpty')}/>}</section></>;
  if(tab==='tasks') return parts.tasks??<Empty text={t('agentTasksEmpty')}/>;
  if(tab==='files') return <>{parts.library}<p className="ag-note">{t('agentsPlaceFilesConversations')} <Link className="link-btn" href={`/c/${slug}/library`}>{t('library')}</Link></p></>;
- if(tab==='memory') return parts.memory;
+ if(tab==='memory') return <>{parts.memory}<AgentMemoryWorks company={company} agent={agent.id} name={agent.name} owner={owner} toolKeysHref={owner?`${overlayHref(slug,'tools')}#tk-group-memory`:undefined}/></>;
  if(tab==='routines') return parts.routines;
  if(tab==='tools') return <>
   {parts.tools}

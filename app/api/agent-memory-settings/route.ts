@@ -31,8 +31,10 @@ export async function GET(request:NextRequest) {
   if(!isUuid(company)||!isUuid(agent)) return refused('invalid');
   if(!await routeAllowed(db,file,'GET',company,user.id)) return refused('notAllowed');
   if(provider===null) {
+   // `readAt` is when this read started, so the tab lets it stand over a save it held from before (app/settings-saved.ts).
+   const readAt=Date.now();
    const read=await readAgentMemorySettings(db,{company,agent});
-   return read.state==='found'?reply(read):refused(read.state);
+   return read.state==='found'?reply({...read,readAt}):refused(read.state);
   }
   const {data:owner,error}=await db.rpc('is_company_owner',{c:company});
   if(error||owner!==true) return refused('notAllowed');
