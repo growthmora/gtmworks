@@ -5,7 +5,8 @@
 // - the runner's own processes, from its /proc: its Chromium and its Node (the proof's main thread and its probe thread
 //   together): `runner`;
 // - A's own event loop, read from A (lib/event-loop-read.mjs, `/api/event-loop`): how long it kept requests waiting and
-//   how busy it was, per read interval: `loops`, by the web process's name (A; a candidate while it runs);
+//   how busy it was, per read interval: `loops`, by the web process's name (A). A candidate's is not read: the read is a
+//   connection its start audit would count as an effect;
 // - the probe thread's own event loop (scripts/pair-probes.mjs): `probes`.
 // Each is kept as rows of numbers so a run's evidence stays small: a CPU row is [at, cumulative CPU ms, memory MiB], a
 // loop row is [at, interval ms, most delay ms, p99 delay ms, mean delay ms, busy 0..1]. `loadIn` reads one window from

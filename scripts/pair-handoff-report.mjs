@@ -51,7 +51,7 @@ export function savedByJourney(writes) {
 
 /** Where the time went (#3755): for the baseline, its gate and every window whose continuity failed, the busiest CPUs
  * (a container's, or the runner's Chromium or Node, each as a share of one CPU: mean over the window and its most in any
- * second), A's and a candidate's event loop (the most it held a request up, its p99 and how busy it was), and the probe
+ * second), A's event loop (the most it held a request up, its p99 and how busy it was), and the probe
  * thread's own loop. Empty when the run sampled nothing (before #3755). @param {any} evidence @param {Record<string,any>} verdicts */
 export function loadByWindow(evidence,verdicts) {
  if(!evidence.load) return [];
@@ -110,7 +110,7 @@ export function reportTables(evidence) {
   const share=(/** @type {any} */ found)=>`${found.name} ${found.share}${found.most!==null?` (${found.most})`:''}`;
   const loop=(/** @type {any} */ found)=>found?.reads?`${ms(found.most)} / ${ms(found.p99)} / ${found.busy??''}`:'';
   out.push('## Where the time goes: the host beside each failing window (#3755)','','Each CPU is a share of one CPU, the mean over the window and its most in any one second in brackets; the busiest four. A loop is the most it held a request up, its p99 (ms) and how busy it was (0 to 1).','',
-   table(['window','failing journeys (longest wait ms)','busiest CPUs','A loop (most / p99 / busy)','candidate loop','probe thread loop'],load.map(found=>[found.window,found.failed.join(', ')||'(none failed)',found.cpu.slice(0,4).map(share).join('; '),loop(found.loops.A),loop(found.loops.B),loop(found.probes)])),'');
+   table(['window','failing journeys (longest wait ms)','busiest CPUs','A loop (most / p99 / busy)','probe thread loop'],load.map(found=>[found.window,found.failed.join(', ')||'(none failed)',found.cpu.slice(0,4).map(share).join('; '),loop(found.loops.A),loop(found.probes)])),'');
  }
  // The database's own account (#3755): new sessions a second and its busiest statements, quiet, in the gate and over the run.
  const spans=[['before the probes','after 5 s with nothing asked'],['the gate\'s start','the gate\'s end'],['after 5 s with nothing asked','the run\'s end, before the probes stop']]

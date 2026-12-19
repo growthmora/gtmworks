@@ -94,7 +94,7 @@ test('where the time goes (#3755): beside each failing window, the busiest CPUs 
   assert.ok(rows.some(found => found.window === 'baseline (A alone, no update)' && found.failed.length === 0), 'the baseline is printed beside it');
   const report = reportTables(sampled);
   assert.match(report, /## Where the time goes: the host beside each failing window \(#3755\)/);
-  assert.match(report, /\| slow candidate, after an acknowledged write \| member page 1500 \| runner chromium 1\.6 \(1\.6\); web 0\.9 \(0\.9\); db 0\.2 \(0\.2\) \| 1210 \/ 1100 \/ 0\.97 \|  \| 15 \/ 12 \/ 0\.3 \|/);
+  assert.match(report, /\| slow candidate, after an acknowledged write \| member page 1500 \| runner chromium 1\.6 \(1\.6\); web 0\.9 \(0\.9\); db 0\.2 \(0\.2\) \| 1210 \/ 1100 \/ 0\.97 \| 15 \/ 12 \/ 0\.3 \|/);
   // A run from before #3755 sampled nothing: no section, never an empty one.
   assert.deepEqual(loadByWindow(evidence, judgeAgain(evidence)), []);
   assert.doesNotMatch(reportTables(evidence), /Where the time goes/);

@@ -549,7 +549,7 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
 
  // ---- Where the time goes, sampled every second from here to the end (#3755, scripts/pair-load.mjs) ----
  // Each container's CPU and memory from Docker's one-shot stats, the runner's own Chromium and Node from its /proc, and
- // the event loop of A and of a running candidate, read straight at their address (lib/event-loop-read.mjs), so the
+ // A's event loop, read straight at its address (lib/event-loop-read.mjs), so the
  // report can say beside each slow answer what was busy: A's own loop, another container, or the runner itself.
  evidence.load={};
  /** @type {any[]} the containers the last sample listed, each with its name and addresses */ let listedNow=[];
@@ -564,7 +564,8 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   containers:async()=>{ listedNow=await docker('GET','/containers/json',undefined,{quiet:true,timeout:5000}); return listedNow.map(listed=>[nameOf(listed),listed.Id]); },
   stats:id=>docker('GET',`/containers/${id}/stats?stream=false&one-shot=true`,undefined,{quiet:true,timeout:5000}),
   runner:runnerReader(),
-  loops:{A:loopOf(listed=>nameOf(listed)==='web'),B:loopOf(listed=>listed.Labels?.['gtmworks.pair-proof']==='candidate')}});
+  // A's loop alone: a read of a candidate's would be a connection its start audit rightly counts as an effect.
+  loops:{A:loopOf(listed=>nameOf(listed)==='web')}});
  /** The database's own account of its work at a moment (#3755): each statement's calls and time so far, from
   * pg_stat_statements (the busiest 200 by time, with their role), and the sessions and transactions it has served, so the
   * report can say what the database spent between two moments. A read that fails is kept as unread, never as none. */
