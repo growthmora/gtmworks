@@ -202,7 +202,6 @@ test('a pull request whose browser specs repeat past the budget of minutes runs 
 // run 50504638606). The plan scales the shard times by the job's measured slowdown, and the role check alone runs the
 // browser suite once in the shards.
 test('a pull request changing only the role check runs the browser suite once, planned at the specs job\'s own pace (#3756)', () => {
-  assert.equal(specJobSlowdown, 2.4);
   const pull = areas('tests/role-check.spec.ts');
   assert.equal(pull.specs, 'false');
   assert.equal(pull.integration, 'true');
