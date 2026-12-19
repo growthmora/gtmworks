@@ -58,3 +58,12 @@ test('a search keeps the rows whose name or heading holds every word typed', () 
   assert.equal(findCapabilities('', t).flatMap(([, rows]) => rows).length, 102);
   assert.deepEqual(findCapabilities('nothing like this', t), []);
 });
+
+test('the Agent\'s Tools tab names every held capability with its decision, at the anchor its row opens', async () => {
+  const { heldAnchor } = await import('../lib/engine-capabilities.mjs');
+  const place = JSON.parse(readFileSync(new URL('../lib/messages/areas/agents-place.en.json', import.meta.url), 'utf8'));
+  for (const row of capabilities.filter(item => item.state === 'held')) {
+    assert.match(place[`agentsPlaceHeld.${row.id}`] ?? '', new RegExp(`ADR ${row.adr}`), row.id);
+    assert.deepEqual(row.home, { agent: 'tools', anchor: heldAnchor(row.id) });
+  }
+});

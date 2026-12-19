@@ -11,6 +11,7 @@ import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { agentFaceStates, faceStateWords } from '@/lib/agent-face-states';
 import { renderOf } from '@/lib/open-turns-read.mjs';
 import { agentPageAddress, agentPageHref, type AgentPageTab } from '@/lib/agent-page.mjs';
+import { capabilities, heldAnchor } from '@/lib/engine-capabilities.mjs';
 import { agentsMainFirst, overlayHref, pageReadAt } from '@/lib/settings-overlay.mjs';
 import { madeColumns, madeOf } from '@/lib/agent-made';
 import { isNewFor } from '@/lib/sidebar.mjs';
@@ -129,7 +130,7 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
   {parts.permissions}
   <section className="dp-sec" aria-labelledby="ag-held-h"><h3 className="dp-label" id="ag-held-h"><span>{t('agentsPlaceToolsHeld')}</span></h3>
    <div className="panel-card"><p className="panel-row__d ag-held-intro">{t('agentsPlaceToolsHeldIntro')}</p><ul className="ag-held">
-    {heldRows.map(key=><li key={key} className="panel-row"><span className="panel-row__icon"><PageIcon name="lock"/></span><span className="panel-row__text"><span className="panel-row__t">{t(key)}</span></span></li>)}
+    {heldRows.map(id=><li key={id} id={heldAnchor(id)} className="panel-row"><span className="panel-row__icon"><PageIcon name="lock"/></span><span className="panel-row__text"><span className="panel-row__t">{t(`agentsPlaceHeld.${id}`)}</span></span></li>)}
    </ul></div></section>
  </>;
  return <section className="dp-sec"><h3 className="dp-label"><span>{t('chatTabLog')} <span className="muted num">{parts.logCount}</span></span><Link className="link-btn" href={`/c/${slug}/log?who=t:${agent.id}`}>{t('agentOpenLog')}</Link></h3>
@@ -137,5 +138,6 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
   <p className="lg-forever"><PageIcon name="lock"/><span>{t('logForever')}</span></p></section>;
 }
 
-// What is held for every Agent, each with the decision that holds it (ADR 0021, 0036, 0040, 0042, 0062).
-const heldRows=['agentsPlaceHeldWhereCommands','agentsPlaceHeldBrowser','agentsPlaceHeldTts','agentsPlaceHeldBotRoom','agentsPlaceHeldDesktop','agentsPlaceHeldMcpFilters','agentsPlaceHeldWriteApproval','agentsPlaceHeldPlugins','agentsPlaceHeldChannels'];
+// What is held for every Agent, each with the decision that holds it: the held rows of Everything the Engine can do
+// (lib/engine-capabilities.mjs), whose "See why" opens this tab at the row.
+const heldRows=capabilities.filter(row=>row.state==='held').map(row=>row.id);

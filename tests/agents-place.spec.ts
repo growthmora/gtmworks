@@ -34,7 +34,7 @@ test('the rail\'s Agents lists the Agents; a tile opens the Agent\'s page, whose
  fake.settings.profiles.set(`ag-${scout.id.replaceAll('-','')}`,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},display_name:'Scout'});
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/chat');
-  await page.locator('.shell-rail [data-place="agents"]').click();
+  await page.getByRole('navigation',{name:'Navigation'}).getByRole('link',{name:'Agents',exact:true}).click();
   await expect(page).toHaveURL('/c/rs-learning/agents');
   await expect(page.getByRole('heading',{level:1,name:'Agents'})).toBeVisible();
   const list=page.getByRole('main').getByRole('list',{name:'Agents'});
@@ -110,7 +110,7 @@ test('a Viewer sees only the Agents they work with, reads their pages, and is of
 
 test('Numbers and the Activity log show a Viewer only the Agents they work with',async({page})=>{
  const made=await agents('Shown','Hidden');
- const [shown,hidden]=made;
+ const [shown]=made;
  const source=370700;
  await laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${viewer}','${shown.id}')`);
  // Each Agent did one thing an hour ago, as the Engine's audit writes it.
@@ -119,8 +119,8 @@ test('Numbers and the Activity log show a Viewer only the Agents they work with'
  try {
   await signIn(page,'viewer@example.com','/c/rs-learning/log');
   const log=page.getByRole('main');
-  await expect(log.locator('.lg-name').filter({hasText:/^Shown$/}).first()).toBeVisible();
-  await expect(log.locator('.lg-name').filter({hasText:/^Hidden$/})).toHaveCount(0);
+  await expect(log.getByText('Shown changed the agent “Shown”').first()).toBeVisible();
+  await expect(log.getByText(/Hidden/)).toHaveCount(0);
   // Who offers the Agents they work with, not the one kept from them.
   await expect(page.getByRole('combobox',{name:'Who'}).getByRole('option',{name:/Shown/}).first()).toBeAttached();
   await expect(page.getByRole('combobox',{name:'Who'}).getByRole('option',{name:/Hidden/})).toHaveCount(0);

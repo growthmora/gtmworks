@@ -5,15 +5,12 @@ import { useI18n } from '@/lib/i18n-client';
 import { overlaySections } from '@/lib/settings-overlay.mjs';
 import { capabilities, capabilityHref, findCapabilities, type Capability, type CapabilityHome } from '@/lib/engine-capabilities.mjs';
 import { SettingsIcon } from './settings-icons';
+import { agentPageTabLabels } from '@/lib/agent-page.mjs';
 
 // Settings › Everything the Engine can do (#3707; design-reference-layout/app/r7-hermes.js): every capability of the
 // pinned Engine under its heading, each saying where it lives in gtmworks and opening it for a reader whose Role may, a
 // held one naming the decision that holds it, and one shown only in part naming what finishes it. The list is
 // gtmworks's own (lib/engine-capabilities.mjs); nothing here is read from the Engine.
-const tabs: Record<string, string> = {
- activity: 'agentsPlaceTabActivity', tasks: 'agentsPlaceTabTasks', files: 'agentsPlaceTabFiles', memory: 'agentsPlaceTabMemory',
- routines: 'agentsPlaceTabRoutines', tools: 'agentsPlaceTabTools', learning: 'agentsPlaceTabLearning', log: 'agentsPlaceTabLog', settings: 'agentsPlaceTabSettings',
-};
 const pages: Record<string, string> = {
  chat: 'capHomeChat', conversations: 'capHomeConversations', skills: 'capHomeSkills', 'work/kanban': 'capHomeKanban', team: 'capHomeTeam', agents: 'capHomeAgents',
 };
@@ -28,7 +25,7 @@ export function EngineCapabilities({slug,role,installOwner,main}:{slug:string,ro
  const where=(home:CapabilityHome)=>home.settings?t(overlaySections.find(([key])=>key===home.settings)?.[1]??home.settings)
   :home.path?t(pages[home.path])
   :home.advanced?(main?t('capHomeAdvanced',main.name):t('capHomeAdvancedMain'))
-  :main?t('capHomeAgent',main.name,t(tabs[home.agent!])):t('capHomeAgentMain',t(tabs[home.agent!]));
+  :main?t('capHomeAgent',main.name,t(agentPageTabLabels[home.agent!])):t('capHomeAgentMain',t(agentPageTabLabels[home.agent!]));
  const row=(item:Capability)=>{
   const name=t(`cap.${item.id}`);
   const href=capabilityHref(item.home,{slug,role,installOwner,main:main?.id});

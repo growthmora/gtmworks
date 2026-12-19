@@ -34,7 +34,7 @@ test('a Manager finds a capability, reads where it lives, and opens its home',as
  const browser=overlay.getByRole('listitem').filter({has:page.getByText('Browser toolset',{exact:true})});
  await expect(browser).toContainText('Held off');
  await expect(browser).toContainText('ADR 0042: Not offered: gtmworks has its own surface for it.');
- await expect(browser.getByRole('link',{name:'See why Browser toolset is held'})).toHaveAttribute('href',`/c/rs-learning/agents/${lead}/tools`);
+ await expect(browser.getByRole('link',{name:'See why Browser toolset is held'})).toHaveAttribute('href',`/c/rs-learning/agents/${lead}/tools#held-browser`);
  // A row shown in part says what finishes it.
  const routing=overlay.getByRole('listitem').filter({has:page.getByText('Sub-agent backends and routing',{exact:true})});
  await expect(routing).toContainText('Partly');

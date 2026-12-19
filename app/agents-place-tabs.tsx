@@ -3,13 +3,9 @@ import { useEffect, type KeyboardEvent as KeyEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
-import { agentPageTabs, agentPageHref, type AgentPageTab } from '@/lib/agent-page.mjs';
+import { agentPageTabs, agentPageHref, agentPageTabLabels as labels, type AgentPageTab } from '@/lib/agent-page.mjs';
 import { holdLeave } from './settings-draft';
 
-const labels: Record<AgentPageTab, string> = {
- activity: 'agentsPlaceTabActivity', tasks: 'agentsPlaceTabTasks', files: 'agentsPlaceTabFiles', memory: 'agentsPlaceTabMemory',
- routines: 'agentsPlaceTabRoutines', tools: 'agentsPlaceTabTools', learning: 'agentsPlaceTabLearning', log: 'agentsPlaceTabLog', settings: 'agentsPlaceTabSettings',
-};
 
 // The nine tabs of an Agent's page (#3707; design-reference-layout: app/agents.js, .ag-tabs). Each is a link to its own
 // address, so a reload, a link or a test opens the same tab; the arrow keys, Home and End move between them and leave the
