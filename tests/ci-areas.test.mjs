@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { closeSync, openSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { inArea, overSpecBudget, specFileBudget, specMinutesBudget, specRepeatSeconds } from '../scripts/ci-areas.mjs';
+import { inArea, overSpecBudget, specFileBudget, specJobSlowdown, specMinutesBudget, specRepeatSeconds } from '../scripts/ci-areas.mjs';
 
 // The first CI job decides which suites a change needs (#76, as Hermes `detect` and T3 Code `Changes` do): each suite
 // runs only when the files it covers changed; main runs every suite unless the change is documents only.
@@ -189,12 +189,26 @@ test('a pull request whose browser specs repeat past the budget of minutes runs 
   // Two short specs still repeat.
   assert.deepEqual(areas('tests/agent-voice.spec.ts', 'tests/agent-face.spec.ts'), light('false', 'false', 'true'));
   // The plan comes from the times given: a spec with none counts as the middle measured one, as the shards count it.
-  const times = { 'slow.spec.ts': specMinutesBudget * 60, 'short.spec.ts': 20, 'other.spec.ts': 20, 'third.spec.ts': 30 };
+  const times = { 'slow.spec.ts': specMinutesBudget * 60 / specJobSlowdown, 'short.spec.ts': 20, 'other.spec.ts': 20, 'third.spec.ts': 30 };
   assert.equal(overSpecBudget(['tests/slow.spec.ts'], times), true);
   assert.equal(overSpecBudget(['tests/short.spec.ts', 'tests/new.spec.ts'], times), false);
-  assert.equal(specRepeatSeconds(['tests/short.spec.ts', 'tests/new.spec.ts', 'tests/sign-in.ts'], times), (20 + 20) * 10 / 4);
+  assert.equal(specRepeatSeconds(['tests/short.spec.ts', 'tests/new.spec.ts', 'tests/sign-in.ts'], times), (20 + 20) * 10 / 4 * specJobSlowdown);
   // No measured times leave the count alone to decide.
   assert.equal(overSpecBudget(['tests/role-check.spec.ts', 'tests/layout-walk.spec.ts'], {}), false);
+});
+
+// #3756: the shard times are far shorter than a file takes in the `specs` job, where four lanes share one runner: the role
+// check, 950 s in a shard, took about 2250 s a repeat there, so ten of it planned 47.5 minutes and ran out the 90 (PR #3738,
+// run 50504638606). The plan scales the shard times by the job's measured slowdown, and the role check alone runs the
+// browser suite once in the shards.
+test('a pull request changing only the role check runs the browser suite once, planned at the specs job\'s own pace (#3756)', () => {
+  const pull = areas('tests/role-check.spec.ts');
+  assert.equal(pull.specs, 'false');
+  assert.equal(pull.integration, 'true');
+  assert.equal(overSpecBudget(['tests/role-check.spec.ts']), true);
+  // A short spec still repeats.
+  assert.deepEqual(areas('tests/agent-voice.spec.ts'), light('false', 'false', 'true'));
+  assert.equal(overSpecBudget(['tests/agent-voice.spec.ts']), false);
 });
 
 test('the budget changes nothing in the merge queue, on main or for an unknown change list', () => {

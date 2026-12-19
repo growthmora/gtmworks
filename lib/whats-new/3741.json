@@ -1,0 +1,5 @@
+{
+ "issue": 3741,
+ "date": "2026-12-19",
+ "en": { "title": "A voice call says its reply on a slow network too", "body": "A request you say in a live voice call while the Agent is still on a typed one now waits for its own reply and says it, even when the network brings the Agent's news late, rather than going back to listening without it." }
+}
