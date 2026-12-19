@@ -68,6 +68,13 @@ test.beforeAll(async({},testInfo)=>{
   insert into plan_board.checklists(id,company_id,board_id,card_id,name,position,created_by) values('74000000-0000-4000-8000-000000003702','${company}','${planBoard}','${card}','Shots',1,'${omar}') on conflict do nothing;
   insert into plan_board.checklist_items(id,company_id,board_id,checklist_id,name,position,created_by) values('75000000-0000-4000-8000-000000003702','${company}','${planBoard}','74000000-0000-4000-8000-000000003702','The opening shot',1,'${omar}') on conflict do nothing;
   insert into plan_board.comments(id,company_id,board_id,card_id,person_id,body) values('76000000-0000-4000-8000-000000003702','${company}','${planBoard}','${card}','${omar}','The script is in.') on conflict do nothing`);
+ // The pages around the board (#3704) are walked with what they draw for the Administrator (#3764): a card of theirs in
+ // Your cards, an entry in Your activity and unread notifications on the bell. The card walks before them used to leave
+ // these behind, and a retry, which starts from the seed, walked the pages empty.
+ await query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by) values('${company}','${planBoard}','${card}','${omar}','${omar}') on conflict do nothing;
+  insert into plan_board.activity(company_id,board_id,list_id,card_id,person_id,kind,after) values('${company}','${planBoard}','71000000-0000-4000-8000-000000003702','${card}','${omar}','card.created','{"name":"Brief the next reel"}');
+  insert into plan_board.notifications(company_id,person_id,board_id,card_id,actor_id,kind) select '${company}','${omar}','${planBoard}','${card}',actor,'addedToCard'
+   from unnest(array['20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003']::uuid[]) actor`);
  lead=(await laneRowsAsync<{id:string}>(`select id from public.hermes_agents where company_id='${company}' and is_default`))[0].id;
  const schema=JSON.parse(readFileSync('tests/engine-schema.json','utf8'));
  fake.settings.configDefaults=schema.defaults; fake.settings.configSchema={fields:schema.schema,category_order:[]};
