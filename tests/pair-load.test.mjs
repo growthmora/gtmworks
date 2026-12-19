@@ -110,3 +110,26 @@ test('the database between two snapshots: its new sessions and commits a second 
   assert.equal(databaseBetween(snapshots, 'start', 'missing'), null);
   assert.equal(databaseBetween(undefined, 'start', 'end'), null);
 });
+
+test('the run after the fix (docs/measurements/pair-handoff-load.md) is judged as its report says: the database no longer churns, A no longer starves, every failure a wait', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { fixtureCoverage, judgeAgain, overall } = await import('../scripts/pair-handoff-verdict.mjs');
+  const { spansOf } = await import('../scripts/pair-handoff-report.mjs');
+  const run = JSON.parse(readFileSync('docs/measurements/pair-handoff-load/evidence-a88adcc.json', 'utf8'));
+  const verdicts = judgeAgain(run);
+  const named = verdict => Object.entries(verdicts).filter(([, judged]) => judged.verdict === verdict).map(([name]) => name);
+  assert.equal(run.revision.slice(0, 7), 'a88adcc');
+  assert.equal(overall(verdicts), 'no-go');
+  assert.match(readFileSync('docs/measurements/pair-handoff-load.md', 'utf8'), /NO-GO, 281 \/ 6 \/ 1/);
+  assert.deepEqual([named('pass').length, named('fail').length, named('inconclusive').length], [281, 6, 1]);
+  assert.ok(named('fail').every(name => name.startsWith('continuity: ') && /waited \d+ ms for its answer, over 1000 ms$/.test(verdicts[name].reason)));
+  const coverage = fixtureCoverage(run);
+  assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [[], [], 82]);
+  // In the gate: the database opens no new session a request, and A's loop has room.
+  const gate = databaseBetween(run.load.database, 'the gate\'s start', 'the gate\'s end');
+  assert.ok(gate.sessions < 1, `new sessions a second in the gate: ${gate.sessions}`);
+  const span = spansOf(run).find(found => found.name.startsWith('baseline gate'));
+  const host = loadIn(run.load, span);
+  assert.ok(host.cpu.find(found => found.name === 'db').share < 0.5, 'the database under half a CPU');
+  assert.ok(host.loops.A.busy < 0.75, `A's loop busy ${host.loops.A.busy}`);
+});
