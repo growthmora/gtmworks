@@ -39,6 +39,8 @@ test('the bell counts the person\'s unread notifications and groups them by card
  await page.viewport(1440, 900); addon();
  const screen = await show();
  const bell = screen.getByRole('button', { name: 'Notifications, 3 unread' });
+ // The first count waits a moment after the page draws, out of the way of the page's own reads.
+ await expect.element(bell, { timeout: 5000 }).toBeVisible();
  await bell.click();
  const panel = screen.getByRole('dialog', { name: 'Notifications' });
  await expect.element(panel.getByText('Mona mentioned you on Cash flow vs. profit in 60 seconds')).toBeVisible();
@@ -54,9 +56,12 @@ test('the bell counts the person\'s unread notifications and groups them by card
 
 test('a Company whose Plan board does not answer has no bell', async () => {
  await page.viewport(1440, 900);
- vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })));
+ const fetched = vi.fn(async () => new Response('{}', { status: 404 }));
+ vi.stubGlobal('fetch', fetched);
  const screen = await show();
  await expect.element(screen.getByRole('button', { name: 'Hide the side panel' })).toBeVisible();
+ // The count was asked, and its refusal drew nothing.
+ await expect.poll(() => fetched.mock.calls.length, { timeout: 5000 }).toBeGreaterThan(0);
  await new Promise(done => setTimeout(done, 200));
  expect(document.querySelector('.bell-btn')).toBeNull();
 });

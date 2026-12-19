@@ -29,6 +29,8 @@ function groupsOf(notes:Note[]):Group[] {
  return [...groups.values()];
 }
 
+const firstCountAfter=1500;
+
 export function ShellBell({slug,plan}:{slug:string,plan:string}) {
  const {t}=useI18n(); const id=useId();
  const [unread,setUnread]=useState<number|null>(null);
@@ -42,14 +44,15 @@ export function ShellBell({slug,plan}:{slug:string,plan:string}) {
  const button=useRef<HTMLButtonElement>(null); const box=useRef<HTMLDivElement>(null);
  const reads=useRef(0);
 
- // The count, read on the first draw, when the window comes back, and each minute: a Company without the Plan board's
- // routes answering has no bell (null).
+ // The count, read a moment after the first draw, when the window comes back, and each minute: a Company without the
+ // Plan board's routes answering has no bell (null). The first read waits so that it never competes with what the page
+ // itself is reading as it draws (Settings › Providers shows its controls within a second, tests/settings-engine-fanout).
  const count=useCallback(()=>{ void addon<{unread:number}>(slug,'GET','notifications?unread=1').then(answer=>setUnread(answer.unread),()=>setUnread(current=>current??null)); },[slug]);
  useEffect(()=>{
-  count(); const every=setInterval(count,60000);
+  const first=setTimeout(count,firstCountAfter); const every=setInterval(count,60000);
   const back=()=>{ if(document.visibilityState==='visible') count(); };
   document.addEventListener('visibilitychange',back);
-  return ()=>{ clearInterval(every); document.removeEventListener('visibilitychange',back); };
+  return ()=>{ clearTimeout(first); clearInterval(every); document.removeEventListener('visibilitychange',back); };
  },[count]);
 
  const read=useCallback(async(next=false,from:Note[]=[])=>{
