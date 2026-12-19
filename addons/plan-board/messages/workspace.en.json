@@ -34,5 +34,7 @@
   "createWorkspaceLink": "It prints a link that makes its first Administrator. Send it to them.",
   "createPhotoChosen": "The photo by {0} is the new board’s background.",
   "builtIntoGtmworks": "Built into gtmworks",
-  "madeByCompany": "Made by {0}"
+  "madeByCompany": "Made by {0}",
+  "exportAttachments": "Include attachments",
+  "exportAttachmentsSaid": "The JSON export comes as a ZIP archive, with every file attached to a card in a folder of its board."
 }

@@ -305,3 +305,64 @@ for(const [role,email] of roles) for(const size of sizes){
   await close();
  });
 }
+
+// #3704: the boards home, the templates, the Company's pages and the person's own in the new look, and the board menu,
+// Automation (its Rules and Reports) and the Power-Ups directory, walked inside the Plan tab's frame for each role at both
+// sizes; each page and each part of it that scrolls is measured at every stop to its end.
+const aroundParts='.work-head, main.home, .hm-side, .hm-content, .st-app, main.wv, #board-menu, .au-overlay, #power-ups-directory, [role="dialog"]';
+const aroundPages=(role:string)=>['','home','templates','cards','activity','views',...role==='Administrator'?['export','guests','abuse-reports']:[]];
+const boardPages=['?automation=rules','?automation=reports','?power-ups'];
+for(const [role,email] of roles) for(const size of sizes){
+ test(`the Plan board's pages around the board, ${role} at ${size.width}`,async({browser})=>{
+  test.setTimeout(480000);
+  const {page,errors,close}=await opened(browser,email,size);
+  const phone=size.width<768;
+  const found:string[]=[];
+  const frame=async()=>(await (await page.locator('iframe[name="gw-plan"]').elementHandle())!.contentFrame())!;
+  const walk=async(state:string)=>{
+   await expect.poll(async()=>(await frame()).evaluate(()=>document.getAnimations().filter(one=>one.playState==='running'&&one.effect?.getComputedTiming().iterations!==Infinity).length),{timeout:5000}).toBe(0);
+   for(let step=0;step<50;step++){
+    const layout=await (await frame()).evaluate(measureLayout,{phone,parts:aroundParts,beyond:':not(*)'});
+    for(const line of say(layout)) found.push(`${state}${step?`, scrolled ${step}`:''}: ${line}`);
+    // A screenful further down the page and each of its parts that scrolls, until none moves.
+    const moved=await (await frame()).evaluate(step=>{
+     let moved=false;
+     for(const node of [document.scrollingElement!,...document.querySelectorAll('main *, .au-overlay *, #power-ups-directory *')].filter(one=>one===document.scrollingElement||/auto|scroll/.test(getComputedStyle(one).overflowY))){
+      if(node.scrollHeight<=node.clientHeight+1) continue;
+      const to=Math.min(step*node.clientHeight,node.scrollHeight-node.clientHeight);
+      if(Math.abs(node.scrollTop-to)>1){ node.scrollTop=to; moved=true; }
+     }
+     return moved;
+    },step+1);
+    if(!moved) break;
+   }
+  };
+  for(const path of aroundPages(role)){
+   await page.goto(`/c/${slug}/plan${path?`/${path}`:''}`);
+   await expect(page.frameLocator('iframe[name="gw-plan"]').locator('main').first()).toBeVisible();
+   await settledPlan(page);
+   await walk(`/${path}`);
+  }
+  for(const path of boardPages){
+   await page.goto(`/c/${slug}/plan/b/${planBoard}${path}`);
+   await expect(page.frameLocator('iframe[name="gw-plan"]').locator('#canvas')).toHaveAttribute('aria-busy','false');
+   await settledPlan(page);
+   await walk(path);
+  }
+  // The board menu, open.
+  await page.goto(`/c/${slug}/plan/b/${planBoard}`);
+  const inner=page.frameLocator('iframe[name="gw-plan"]');
+  await expect(inner.locator('#canvas')).toHaveAttribute('aria-busy','false');
+  await inner.getByRole('button',{name:'Menu',exact:true}).click();
+  await expect(inner.locator('#board-menu')).toBeVisible();
+  await walk('the board menu');
+  expect(found,`${role} at ${size.width}`).toEqual([]);
+  expect(errors,`the console, ${role} at ${size.width}`).toEqual([]);
+  await close();
+ });
+}
+/** The frame's page has drawn what it reads: nothing in it says it is still busy. */
+async function settledPlan(page:Page) {
+ const inner=page.frameLocator('iframe[name="gw-plan"]');
+ await expect.poll(async()=>inner.locator('[aria-busy="true"]').count(),{timeout:15000}).toBe(0);
+}

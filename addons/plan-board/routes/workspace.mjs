@@ -1,4 +1,4 @@
-import { gateHeaders } from '../contract.mjs';
+import { fileHeaders, gateHeaders } from '../contract.mjs';
 import { boardJson, fileNameOf, workspaceCsv } from '../export.mjs';
 import { wordsOf } from '../pages.mjs';
 import { Refused } from '../refused.mjs';
@@ -51,6 +51,18 @@ export const workspaceRoutes=[
   const boards=await eachBoard(store,by,async board=>boardJson(await exportedRead(store,by,board),await exportedActivityOf(store,by,board),new Date()));
   await store.workspaceExported(by,{format:'json',boards:boards.length});
   return [200,{exportedAt:new Date().toISOString(),boards},saved(fileOf(request,'json'),'application/json; charset=utf-8')];
+ }],
+ // The JSON with every board's attached files beside it (#3704, Include attachments): the archive's entries, named for
+ // the gate, which writes the ZIP from the Company's stored files (lib/plan-board-gate.mjs archiveOf). A file is put under
+ // its board's folder and its card's number, so two files of one name stay apart.
+ ['GET',/^\/api\/workspace\/export\.zip$/,async(store,by,_,request)=>{
+  const boards=await eachBoard(store,by,async board=>boardJson(await exportedRead(store,by,board),await exportedActivityOf(store,by,board),new Date()));
+  const files=boards.flatMap((/** @type {any} */ board)=>[...(board.lists??[]),...(board.archivedLists??[])].flatMap((/** @type {any} */ list)=>list.cards??[])
+   .concat(board.archivedCards??[]).flatMap((/** @type {any} */ card)=>(card.attachments??[]).filter((/** @type {any} */ one)=>one.file)
+    .map((/** @type {any} */ one)=>({name:`attachments/${fileNameOf(board.name??'board')}-${String(board.id).slice(0,8)}/${card.number??fileNameOf(card.name??'card')}-${String(one.id).slice(0,8)}-${one.name.replace(/[\\/]/g,'-')}`,file:one.file}))));
+  await store.workspaceExported(by,{format:'zip',boards:boards.length});
+  const json=fileOf(request,'json');
+  return [200,{texts:[{name:json,text:JSON.stringify({exportedAt:new Date().toISOString(),boards},null,1)}],files},{...saved(fileOf(request,'zip'),'application/zip'),[fileHeaders.archive]:'1'}];
  }],
  ['GET',/^\/api\/workspace\/export\.csv$/,async(store,by,_,request)=>{
   const boards=await eachBoard(store,by,async board=>({read:await exportedRead(store,by,board),comments:await store.commentCounts(by,board)}));

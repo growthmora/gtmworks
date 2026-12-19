@@ -158,9 +158,9 @@ const toggleButton = power => {
 };
 
 /** One Power-Up's card in the directory: its icon, name, maker, what it does, its category and Add or Remove. */
-const card = power => el('article', { class: 'pu-card', 'data-power-up': power.feature }, el('div', { class: 'hd' }, tile(power),
+const card = power => el('article', { class: 'pu-card', 'data-power-up': power.feature, 'aria-labelledby': `pu-name-${power.feature}` }, el('div', { class: 'hd' }, tile(power),
     el('button', { type: 'button', class: 'pu-name-btn', 'data-pdetail': power.feature, onclick: () => { held.puDetail = power.feature; drawPowerUps(); document.querySelector('#power-ups-directory [data-x="back"]')?.focus(); } },
-      el('strong', { text: nameOf(power.feature) }), el('span', { text: t('powerUpsBy', 'gtmworks') }))),
+      el('strong', { id: `pu-name-${power.feature}`, text: nameOf(power.feature) }), el('span', { text: t('powerUpsBy', 'gtmworks') }))),
   el('p', { text: saidOf(power.feature) }),
   el('div', { class: 'ft' }, el('span', { class: 'stat' }, icon('tag', 12), el('span', { text: t(power.category) })), el('span', { class: 'grow' }), toggleButton(power)));
 

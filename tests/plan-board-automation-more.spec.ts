@@ -285,8 +285,9 @@ test(`the Company's Administrator reads the Automation feedback in the Administr
   // The Plan board home's link to what people reported, and its page's heading, are named for what it holds (#3074).
   await owner.page.goto(frame);
   const reported='Reported content';
-  const link=inside(owner.page).locator('.hm-links a.reports-link');
-  await expect(link).toHaveText(reported);
+  // In the Install owner's group of the left navigation (#3704, design-reference-layout: Home).
+  const link=inside(owner.page).getByRole('navigation',{name:en.navInstallOwner}).getByRole('link',{name:reported,exact:true});
+  await expect(link).toBeVisible();
   await link.click();
   await expect(inside(owner.page).getByRole('heading',{level:1})).toHaveText(reported);
   await owner.page.goto(`${frame}/abuse-reports`);

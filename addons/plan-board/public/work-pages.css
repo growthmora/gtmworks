@@ -112,3 +112,21 @@
 .pu-off-ask p { margin: 0; font-size: var(--pb-fs-xs); line-height: 1.45; color: var(--pb-text-2); }
 .pu-off-row { display: flex; gap: 6px; }
 .pu-off-ask .btn-danger { border: 1px solid var(--pb-danger); background: none; color: var(--pb-danger); }
+
+/* Automation › Reports: the reports by email (#3704), a row each: its name, how often, and to whom. */
+.report-emails-part { margin-top: 24px; }
+.report-emails-part h4 { margin: 0 0 8px; font-size: var(--pb-fs-lg); line-height: 20px; }
+.report-emails { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.report-emails li { display: grid; grid-template-columns: minmax(120px, 1fr) auto auto; align-items: center; gap: 8px; min-height: var(--pb-row-lg); }
+.report-emails select { min-height: var(--pb-row-lg); padding: 0 8px; border-radius: var(--pb-r-6); border: 1px solid var(--pb-line-2); background: var(--pb-bg-input); color: var(--pb-text-1); font: inherit; font-size: var(--pb-fs-sm); }
+.report-emails select:disabled { opacity: 0.6; }
+.report-emails select:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 1px; }
+@media (max-width: 600px) {
+  .report-emails li { grid-template-columns: 1fr 1fr; }
+  .report-emails .report-email-name { grid-column: 1 / -1; }
+  .report-emails select { min-height: var(--pb-row-touch); }
+}
+
+/* Show suggested actions turned off in the person's account (#3704, html[data-suggestions="off"] from public/app.js):
+   Automation's Suggestions are not offered. */
+html[data-suggestions="off"] .au-side [data-auv="suggestions"] { display: none; }

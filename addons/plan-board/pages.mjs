@@ -149,7 +149,7 @@ export function page(at,title,body,canChange=writes(at.role),script='',shortcuts
   // The page's look as one stylesheet (#2801, assets.mjs sheetsOf), the bell's in it when it shows the bell.
   +`<link rel="stylesheet" href="${assetsPath}/${sheetsOf({bell:at.role!==visitor})}">`
   +scriptsOf(script,at.role===visitor)+`</head>`
-  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${at.role===visitor?'':` data-person="${escape(at.person)}" data-shortcuts="${shortcuts?'on':'off'}"`}>${at.role===visitor?'':bellOf(t)}${head}${body}`
+  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${at.companyAi===false?' data-company-ai="off"':''}${at.role===visitor?'':` data-person="${escape(at.person)}" data-shortcuts="${shortcuts?'on':'off'}"`}>${at.role===visitor?'':bellOf(t)}${head}${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
   +`<script type="application/json" id="reactions">${JSON.stringify(quickReactions)}</script>`

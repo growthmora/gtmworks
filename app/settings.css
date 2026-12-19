@@ -170,6 +170,7 @@
 .gw :is(.sov, .ag-page) .ta-member:is(:target, :focus) { background: var(--gw-bg-active); outline: none; }
 .gw :is(.sov, .ag-page) .ta-name { font-size: var(--gw-fs-sm); color: var(--gw-text-1); font-weight: var(--gw-fw-regular); }
 .gw :is(.sov, .ag-page) .ta-role { font-size: var(--gw-fs-xs); color: var(--gw-text-3); font-weight: var(--gw-fw-regular); }
+.gw :is(.sov, .ag-page) .ta-meta { font-size: var(--gw-fs-xs); color: var(--gw-text-3); font-weight: var(--gw-fw-regular); } /* Last active and Boards (n), #3704 */
 .gw :is(.sov, .ag-page) .ta-all { font-size: var(--gw-fs-xs); color: var(--gw-text-3); white-space: nowrap; }
 .gw :is(.sov, .ag-page) .ch-you { color: var(--gw-text-3); font-weight: var(--gw-fw-regular); }
 .gw :is(.sov, .ag-page) .me__av.pp-av, .gw :is(.sov, .ag-page) .me__av.sov-av { width: 28px; height: 28px; font-size: var(--gw-fs-xs); }

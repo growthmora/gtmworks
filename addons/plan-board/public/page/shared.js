@@ -222,7 +222,7 @@ const failures = { nameTooLong: 'nameTooLong', nameMissing: 'nameMissing', descr
   commentTooLong: 'commentTooLong', commentRefused: 'commentRefused', mentionInvalid: 'mentionInvalid', notYourComment: 'notYourComment', runEnded: 'runEnded',
   linkInvalid: 'linkInvalid', notImage: 'notImage', tooManyStickers: 'tooManyStickers', erasing: 'erasing',
   // The AI acts (#1385).
-  noAgent: 'actNoAgent', nothingSuggested: 'actNothingYet', actInvalid: 'actInvalid', notCardImage: 'notCardImage', cardImageTooLarge: 'cardImageTooLarge', promptTooLong: 'promptTooLong',
+  noAgent: 'actNoAgent', companyAiOff: 'actCompanyAiOff', nothingSuggested: 'actNothingYet', actInvalid: 'actInvalid', notCardImage: 'notCardImage', cardImageTooLarge: 'cardImageTooLarge', promptTooLong: 'promptTooLong',
   // Board features and Custom Fields (#1386).
   featureOff: 'featureOffSaid', tooManyFields: 'tooManyFields', fieldExists: 'fieldExists', tooManyOptions: 'tooManyOptions', valueInvalid: 'fieldValueInvalid', valueTooLong: 'fieldValueTooLong',
   // A card's checklists and a checklist's items, each as many as the reference product holds (#1664).

@@ -3704,6 +3704,21 @@ $$;
 ALTER FUNCTION public.company_agent_models(c uuid) OWNER TO postgres;
 
 --
+-- Name: company_ai_on(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.company_ai_on(c uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select coalesce((select co.ai_enabled from public.companies co where co.id=c
+  and (auth.role()='service_role' or exists(select 1 from public.members m where m.company_id=c and m.person_id=auth.uid() and m.removed_at is null)
+   or exists(select 1 from public.company_guests g where g.company_id=c and g.person_id=auth.uid() and g.removed_at is null))),true);
+$$;
+
+ALTER FUNCTION public.company_ai_on(c uuid) OWNER TO postgres;
+
+--
 -- Name: company_app_agents(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -3720,6 +3735,25 @@ CREATE FUNCTION public.company_app_agents(c uuid) RETURNS TABLE(agent uuid, name
 $$;
 
 ALTER FUNCTION public.company_app_agents(c uuid) OWNER TO postgres;
+
+--
+-- Name: company_board_counts(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.company_board_counts(c uuid) RETURNS TABLE(person_id uuid, boards integer)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+begin
+ if not exists(select 1 from public.members me where me.company_id=c and me.person_id=auth.uid() and me.removed_at is null) then return; end if;
+ if to_regclass('plan_board.members') is null then return; end if;
+ if not exists(select 1 from public.company_addons a join public.install_addons i on i.addon=a.addon and i.version is not null
+   where a.company_id=c and a.addon='plan-board' and a.turned_on) then return; end if;
+ perform set_config('plan_board.company',c::text,true);
+ return query execute 'select m.person_id,count(*)::integer from plan_board.members m where m.company_id=$1 group by m.person_id' using c;
+end $_$;
+
+ALTER FUNCTION public.company_board_counts(c uuid) OWNER TO postgres;
 
 --
 -- Name: company_engine_profile(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -3817,6 +3851,22 @@ CREATE FUNCTION public.company_knowledge_parts() RETURNS text[]
 $$;
 
 ALTER FUNCTION public.company_knowledge_parts() OWNER TO postgres;
+
+--
+-- Name: company_last_active(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.company_last_active(c uuid) RETURNS TABLE(person_id uuid, last_active_at timestamp with time zone)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select a.person_id,a.last_active_at from public.member_activity a
+  join public.members m on m.company_id=a.company_id and m.person_id=a.person_id and m.removed_at is null
+ where a.company_id=c
+  and exists(select 1 from public.members me where me.company_id=c and me.person_id=auth.uid() and me.removed_at is null);
+$$;
+
+ALTER FUNCTION public.company_last_active(c uuid) OWNER TO postgres;
 
 --
 -- Name: company_learning_modes(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -6590,6 +6640,22 @@ $$;
 ALTER FUNCTION public.lead_tools_spec_89() OWNER TO postgres;
 
 --
+-- Name: leave_company(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.leave_company(c uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if auth.uid() is null then raise exception 'authentication required'; end if;
+ update public.members set removed_at=now() where company_id=c and person_id=auth.uid() and removed_at is null;
+ if not found then raise exception 'notAMember' using errcode='P0002'; end if;
+end $$;
+
+ALTER FUNCTION public.leave_company(c uuid) OWNER TO postgres;
+
+--
 -- Name: link_channel_files(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -8924,6 +8990,7 @@ CREATE FUNCTION public.plan_board_act_work(after uuid DEFAULT NULL::uuid) RETURN
  select n.id, n.company_id, n.act, coalesce(n.agent_id, a.id), n.person_id, n.board_id, n.card_id, n.list_id, n.prompt, n.session, n.run, n.input, n.started_at,
   n.asked_at, coalesce(n.profile, a.profile),
   n.withdrawn_at is null and a.id is not null
+   and exists(select 1 from public.companies co where co.id=n.company_id and co.ai_enabled)
    and exists(select 1 from public.members m where m.company_id=n.company_id and m.person_id=n.person_id and m.removed_at is null)
    and exists(select 1 from public.company_addons o join public.install_addons i on i.addon=o.addon and i.version is not null
     where o.company_id=n.company_id and o.addon='plan-board' and o.turned_on and (o.changed_at is null or n.asked_at>=o.changed_at))
@@ -12023,6 +12090,22 @@ end $$;
 ALTER FUNCTION public.set_channel_person(ch uuid, person uuid, present boolean) OWNER TO postgres;
 
 --
+-- Name: set_company_ai(uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.set_company_ai(c uuid, enabled boolean) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if c is null or enabled is null or not public.is_company_owner(c) then raise exception 'companyProfileNotAllowed' using errcode='42501'; end if;
+ update public.companies set ai_enabled=enabled where id=c;
+ return enabled;
+end $$;
+
+ALTER FUNCTION public.set_company_ai(c uuid, enabled boolean) OWNER TO postgres;
+
+--
 -- Name: set_company_fallback_model(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12045,6 +12128,25 @@ begin
 end $_$;
 
 ALTER FUNCTION public.set_company_fallback_model(c uuid, fallback_provider text, fallback_model text) OWNER TO postgres;
+
+--
+-- Name: set_company_logo(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.set_company_logo(c uuid, chosen_logo text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare before text;
+begin
+ if c is null or not public.is_company_owner(c) then raise exception 'companyProfileNotAllowed' using errcode='42501'; end if;
+ if chosen_logo is not null and split_part(chosen_logo,'/',1)<>c::text then raise exception 'logoNotThisCompanys' using errcode='42501'; end if;
+ select logo into before from public.companies where id=c for update;
+ update public.companies set logo=chosen_logo where id=c;
+ return before;
+end $$;
+
+ALTER FUNCTION public.set_company_logo(c uuid, chosen_logo text) OWNER TO postgres;
 
 --
 -- Name: set_conversation_model(uuid, uuid, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12119,6 +12221,25 @@ end;
 $$;
 
 ALTER FUNCTION public.set_invitation_agent_visible(c uuid, invitation uuid, agent uuid, visible boolean) OWNER TO postgres;
+
+--
+-- Name: set_my_choices(boolean, boolean); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.set_my_choices(new_reduce_motion boolean, new_show_suggestions boolean) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare kept record;
+begin
+ if auth.uid() is null then raise exception 'authentication required'; end if;
+ update public.people set reduce_motion=coalesce(new_reduce_motion,reduce_motion),show_suggestions=coalesce(new_show_suggestions,show_suggestions)
+  where id=auth.uid() returning reduce_motion,show_suggestions into kept;
+ if not found then raise exception 'person not found'; end if;
+ return jsonb_build_object('reduceMotion',kept.reduce_motion,'showSuggestions',kept.show_suggestions);
+end $$;
+
+ALTER FUNCTION public.set_my_choices(new_reduce_motion boolean, new_show_suggestions boolean) OWNER TO postgres;
 
 --
 -- Name: set_name(text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12978,6 +13099,23 @@ $$;
 ALTER FUNCTION public.team_chat_writer_names(c uuid, agent uuid, deliveries text[]) OWNER TO postgres;
 
 --
+-- Name: touch_member_activity(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.touch_member_activity(c uuid) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ insert into public.member_activity(company_id,person_id,last_active_at)
+  select m.company_id,m.person_id,now() from public.members m
+   where m.company_id=c and m.person_id=auth.uid() and m.removed_at is null
+ on conflict (company_id,person_id) do update set last_active_at=now()
+  where public.member_activity.last_active_at<now()-interval '5 minutes';
+$$;
+
+ALTER FUNCTION public.touch_member_activity(c uuid) OWNER TO postgres;
+
+--
 -- Name: track_channel_permission(bigint, text, jsonb, boolean, timestamp with time zone, timestamp with time zone, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -13204,6 +13342,26 @@ begin
 end $$;
 
 ALTER FUNCTION public.update_addon(c uuid, a text) OWNER TO postgres;
+
+--
+-- Name: update_company_profile(uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.update_company_profile(c uuid, new_short_name text, new_website text, new_description text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare short text:=nullif(btrim(coalesce(new_short_name,'')),''); site text:=nullif(btrim(coalesce(new_website,'')),''); about text:=nullif(btrim(coalesce(new_description,'')),'');
+begin
+ if c is null or not public.is_company_owner(c) then raise exception 'companyProfileNotAllowed' using errcode='42501'; end if;
+ if short is not null and short !~ '^[a-z0-9-]{2,20}$' then raise exception 'companyShortNameInvalid' using errcode='22023'; end if;
+ if site is not null and (char_length(site)>200 or site !~ '^https?://[^\s/$.?#][^\s]*$') then raise exception 'companyWebsiteInvalid' using errcode='22023'; end if;
+ if char_length(about)>280 then raise exception 'companyDescriptionInvalid' using errcode='22023'; end if;
+ update public.companies set short_name=short,website=site,description=about where id=c;
+ return jsonb_build_object('shortName',short,'website',site,'description',about);
+end $_$;
+
+ALTER FUNCTION public.update_company_profile(c uuid, new_short_name text, new_website text, new_description text) OWNER TO postgres;
 
 --
 -- Name: waiting_list(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -13521,6 +13679,15 @@ CREATE TABLE public.companies (
     name text NOT NULL,
     work_mode text DEFAULT 'team'::text,
     engine_id uuid,
+    short_name text,
+    website text,
+    description text,
+    logo text,
+    ai_enabled boolean DEFAULT true NOT NULL,
+    CONSTRAINT companies_description_check CHECK (((char_length(description) >= 1) AND (char_length(description) <= 280))),
+    CONSTRAINT companies_logo_check CHECK (((logo ~ '^[0-9a-f-]{36}/[0-9a-f]{32}\.(png|jpg|webp)$'::text) AND (split_part(logo, '/'::text, 1) = (id)::text))),
+    CONSTRAINT companies_short_name_check CHECK ((short_name ~ '^[a-z0-9-]{2,20}$'::text)),
+    CONSTRAINT companies_website_check CHECK (((char_length(website) <= 200) AND (website ~ '^https?://[^\s/$.?#][^\s]*$'::text))),
     CONSTRAINT companies_work_mode_check CHECK ((work_mode = ANY (ARRAY['alone'::text, 'team'::text])))
 );
 
@@ -13596,6 +13763,8 @@ CREATE TABLE public.people (
     username text,
     bio text,
     photo text,
+    reduce_motion boolean DEFAULT false NOT NULL,
+    show_suggestions boolean DEFAULT true NOT NULL,
     CONSTRAINT people_bio_check CHECK (((char_length(bio) >= 1) AND (char_length(bio) <= 500))),
     CONSTRAINT people_language_check CHECK ((language = ANY (ARRAY['en'::text, 'ar'::text]))),
     CONSTRAINT people_photo_check CHECK (((photo ~ '^[0-9a-f-]{36}/[0-9a-f]{32}\.(png|jpg|webp)$'::text) AND (split_part(photo, '/'::text, 1) = (id)::text))),
@@ -15154,6 +15323,24 @@ CREATE TABLE public.lead_made_agents (
 ALTER TABLE public.lead_made_agents OWNER TO postgres;
 
 --
+-- Name: member_activity; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.member_activity (
+    company_id uuid NOT NULL,
+    person_id uuid NOT NULL,
+    last_active_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+ALTER TABLE public.member_activity OWNER TO postgres;
+
+--
+-- Name: TABLE member_activity; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.member_activity IS 'When a Member was last active in a Company, written at most once in five minutes (#3704).';
+
+--
 -- Name: member_audit; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -16506,6 +16693,13 @@ ALTER TABLE ONLY public.lead_agent_temperaments
 
 ALTER TABLE ONLY public.lead_made_agents
     ADD CONSTRAINT lead_made_agents_pkey PRIMARY KEY (conversation_id, run_id, call_id);
+
+--
+-- Name: member_activity member_activity_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.member_activity
+    ADD CONSTRAINT member_activity_pkey PRIMARY KEY (company_id, person_id);
 
 --
 -- Name: member_agent_access member_agent_access_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
@@ -18640,6 +18834,20 @@ ALTER TABLE ONLY public.lead_made_agents
     ADD CONSTRAINT lead_made_agents_conversation_id_company_id_fkey FOREIGN KEY (conversation_id, company_id) REFERENCES public.conversations(id, company_id);
 
 --
+-- Name: member_activity member_activity_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.member_activity
+    ADD CONSTRAINT member_activity_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: member_activity member_activity_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.member_activity
+    ADD CONSTRAINT member_activity_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+
+--
 -- Name: member_agent_access member_agent_access_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -19770,6 +19978,12 @@ ALTER TABLE public.lead_made_agents ENABLE ROW LEVEL SECURITY;
 CREATE POLICY lead_made_agents_read ON public.lead_made_agents FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.conversations c
   WHERE ((c.id = lead_made_agents.conversation_id) AND (c.company_id = lead_made_agents.company_id) AND (c.person_id = auth.uid()) AND public.is_member(c.company_id)))));
+
+--
+-- Name: member_activity; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.member_activity ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: member_agent_access; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -21156,11 +21370,26 @@ REVOKE ALL ON FUNCTION public.company_agent_models(c uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.company_agent_models(c uuid) TO authenticated;
 
 --
+-- Name: FUNCTION company_ai_on(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.company_ai_on(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.company_ai_on(c uuid) TO authenticated;
+GRANT ALL ON FUNCTION public.company_ai_on(c uuid) TO service_role;
+
+--
 -- Name: FUNCTION company_app_agents(c uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.company_app_agents(c uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.company_app_agents(c uuid) TO authenticated;
+
+--
+-- Name: FUNCTION company_board_counts(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.company_board_counts(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.company_board_counts(c uuid) TO authenticated;
 
 --
 -- Name: FUNCTION company_engine_profile(c uuid); Type: ACL; Schema: public; Owner: postgres
@@ -21200,6 +21429,13 @@ GRANT ALL ON FUNCTION public.company_key_unfinished_profiles(c uuid) TO authenti
 --
 
 REVOKE ALL ON FUNCTION public.company_knowledge_parts() FROM PUBLIC;
+
+--
+-- Name: FUNCTION company_last_active(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.company_last_active(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.company_last_active(c uuid) TO authenticated;
 
 --
 -- Name: FUNCTION company_learning_modes(c uuid); Type: ACL; Schema: public; Owner: postgres
@@ -22190,6 +22426,13 @@ GRANT ALL ON FUNCTION public.lead_soul_work() TO service_role;
 --
 
 REVOKE ALL ON FUNCTION public.lead_tools_spec_89() FROM PUBLIC;
+
+--
+-- Name: FUNCTION leave_company(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.leave_company(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.leave_company(c uuid) TO authenticated;
 
 --
 -- Name: FUNCTION link_channel_files(); Type: ACL; Schema: public; Owner: postgres
@@ -23816,11 +24059,25 @@ REVOKE ALL ON FUNCTION public.set_channel_person(ch uuid, person uuid, present b
 GRANT ALL ON FUNCTION public.set_channel_person(ch uuid, person uuid, present boolean) TO authenticated;
 
 --
+-- Name: FUNCTION set_company_ai(c uuid, enabled boolean); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.set_company_ai(c uuid, enabled boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_company_ai(c uuid, enabled boolean) TO authenticated;
+
+--
 -- Name: FUNCTION set_company_fallback_model(c uuid, fallback_provider text, fallback_model text); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.set_company_fallback_model(c uuid, fallback_provider text, fallback_model text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.set_company_fallback_model(c uuid, fallback_provider text, fallback_model text) TO authenticated;
+
+--
+-- Name: FUNCTION set_company_logo(c uuid, chosen_logo text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.set_company_logo(c uuid, chosen_logo text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_company_logo(c uuid, chosen_logo text) TO authenticated;
 
 --
 -- Name: FUNCTION set_conversation_model(c uuid, conversation uuid, choice jsonb); Type: ACL; Schema: public; Owner: postgres
@@ -23842,6 +24099,13 @@ GRANT ALL ON FUNCTION public.set_install_owner(person uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.set_invitation_agent_visible(c uuid, invitation uuid, agent uuid, visible boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.set_invitation_agent_visible(c uuid, invitation uuid, agent uuid, visible boolean) TO authenticated;
+
+--
+-- Name: FUNCTION set_my_choices(new_reduce_motion boolean, new_show_suggestions boolean); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.set_my_choices(new_reduce_motion boolean, new_show_suggestions boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_my_choices(new_reduce_motion boolean, new_show_suggestions boolean) TO authenticated;
 
 --
 -- Name: FUNCTION set_name(chosen_name text); Type: ACL; Schema: public; Owner: postgres
@@ -24097,6 +24361,13 @@ REVOKE ALL ON FUNCTION public.team_chat_writer_names(c uuid, agent uuid, deliver
 GRANT ALL ON FUNCTION public.team_chat_writer_names(c uuid, agent uuid, deliveries text[]) TO authenticated;
 
 --
+-- Name: FUNCTION touch_member_activity(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.touch_member_activity(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.touch_member_activity(c uuid) TO authenticated;
+
+--
 -- Name: FUNCTION track_channel_permission(message bigint, run text, asking jsonb, ended boolean, read_started_at timestamp with time zone, read_ended_at timestamp with time zone, run_profile text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -24137,6 +24408,13 @@ GRANT ALL ON FUNCTION public.unshared_profile_work() TO service_role;
 
 REVOKE ALL ON FUNCTION public.update_addon(c uuid, a text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.update_addon(c uuid, a text) TO authenticated;
+
+--
+-- Name: FUNCTION update_company_profile(c uuid, new_short_name text, new_website text, new_description text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.update_company_profile(c uuid, new_short_name text, new_website text, new_description text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.update_company_profile(c uuid, new_short_name text, new_website text, new_description text) TO authenticated;
 
 --
 -- Name: FUNCTION waiting_list(c uuid); Type: ACL; Schema: public; Owner: postgres
@@ -24999,6 +25277,15 @@ ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public GRANT ALL ON T
 CREATE POLICY channel_file_read ON storage.objects AS PERMISSIVE FOR SELECT TO authenticated USING (((bucket_id = 'creatives'::text) AND ((storage.foldername(name))[2] = 'channels'::text) AND (EXISTS ( SELECT 1
    FROM channels k
   WHERE (((k.id)::text = (storage.foldername(objects.name))[3]) AND ((k.company_id)::text = (storage.foldername(objects.name))[1]) AND in_channel(k.id))))));
+CREATE POLICY company_logo_read ON storage.objects AS PERMISSIVE FOR SELECT TO authenticated USING (((bucket_id = 'company-logos'::text) AND ((storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$'::text) AND (EXISTS ( SELECT 1
+   FROM members m
+  WHERE (((m.company_id)::text = (storage.foldername(objects.name))[1]) AND (m.person_id = ( SELECT uid() AS uid)) AND (m.removed_at IS NULL))))));
+CREATE POLICY company_logo_remove ON storage.objects AS PERMISSIVE FOR DELETE TO authenticated USING (((bucket_id = 'company-logos'::text) AND ((storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$'::text) AND (EXISTS ( SELECT 1
+   FROM members m
+  WHERE (((m.company_id)::text = (storage.foldername(objects.name))[1]) AND (m.person_id = ( SELECT uid() AS uid)) AND (m.removed_at IS NULL) AND (m.role = 'owner'::member_role))))));
+CREATE POLICY company_logo_write ON storage.objects AS PERMISSIVE FOR INSERT TO authenticated WITH CHECK (((bucket_id = 'company-logos'::text) AND ((storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$'::text) AND (EXISTS ( SELECT 1
+   FROM members m
+  WHERE (((m.company_id)::text = (storage.foldername(objects.name))[1]) AND (m.person_id = ( SELECT uid() AS uid)) AND (m.removed_at IS NULL) AND (m.role = 'owner'::member_role))))));
 CREATE POLICY conversation_file_read ON storage.objects AS PERMISSIVE FOR SELECT TO authenticated USING (((bucket_id = 'creatives'::text) AND ((storage.foldername(name))[2] = 'conversations'::text) AND (EXISTS ( SELECT 1
    FROM conversations c
   WHERE (((c.id)::text = (storage.foldername(objects.name))[3]) AND ((c.company_id)::text = (storage.foldername(objects.name))[1]) AND (c.person_id = uid()) AND is_member(c.company_id) AND can_see_agent(c.company_id, c.agent_id))))));
@@ -25020,6 +25307,7 @@ CREATE POLICY profile_photo_read ON storage.objects AS PERMISSIVE FOR SELECT TO 
 CREATE POLICY profile_photo_remove ON storage.objects AS PERMISSIVE FOR DELETE TO authenticated USING (((bucket_id = 'profile-photos'::text) AND ((storage.foldername(name))[1] = (( SELECT uid() AS uid))::text)));
 CREATE POLICY profile_photo_write ON storage.objects AS PERMISSIVE FOR INSERT TO authenticated WITH CHECK (((bucket_id = 'profile-photos'::text) AND ((storage.foldername(name))[1] = (( SELECT uid() AS uid))::text)));
 -- Storage buckets
+-- bucket company-logos: public f, file size limit 2097152, types image/png, image/jpeg, image/webp
 -- bucket creatives: public f, file size limit none, types any
 -- bucket plan-board: public f, file size limit 10485760, types any
 -- bucket profile-photos: public f, file size limit 2097152, types image/png, image/jpeg, image/webp

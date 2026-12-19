@@ -488,3 +488,54 @@ test(`a Member chooses their email notifications in the bell and reads their boa
   await Promise.all([admin.context.close(),member.context.close(),observer.context.close()]);
  }
 });
+
+test(`a board's report is emailed as its person chose in Automation › Reports, to them or to every member (#3704)`,async({browser})=>{
+ const admin=await signedIn(browser,'reviewer@example.com');
+ const observer=await signedIn(browser,'multi@example.com');
+ try {
+  const name=`Report mail ${Date.now()}`;
+  const board=(await call(admin.request,'POST','boards',{name})).body.id as string;
+  expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+  expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.multi,role:'observer'})).status).toBe(201);
+  const doing=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
+  const late=(await call(admin.request,'POST',`lists/${doing}/cards`,{name:'Late brief'})).body.id as string;
+  expect((await call(admin.request,'PATCH',`cards/${late}`,{due:new Date(Date.now()-2*86400000).toISOString()})).status).toBe(200);
+
+  // The Admin chooses Overdue cards daily, to every member of the board, in the Reports view's Email and To.
+  await admin.page.goto(`${frame}/b/${board}?automation=reports`);
+  const inner=inside(admin.page);
+  const emails=inner.getByRole('region',{name:en.reportEmails});
+  await expect(emails.getByText(en.reportEmailsSaid)).toBeVisible();
+  const every=emails.getByRole('combobox',{name:fill(en.reportEmailEvery,en.reportOverdue)});
+  const to=emails.getByRole('combobox',{name:fill(en.reportEmailTo,en.reportOverdue)});
+  await expect(to).toBeDisabled();
+  await every.selectOption({label:en.reportEvery_day});
+  await expect(to).toBeEnabled();
+  await to.selectOption({label:en.reportTo_members});
+  await expect(inner.locator('#status')).toHaveText(en.reportEmailSaved);
+  // Sent within moments to each member with an address: the Admin, the Member and the Observer.
+  const subject=new RegExp(`^${name}: ${en.reportNameOverdue.replace('{0}','.+')}$`);
+  for(const address of ['reviewer@example.com','manager@example.com','multi@example.com'])
+   await expect.poll(()=>mailsTo(address).filter(mail=>subject.test(mail.subject??'')).length,{timeout:20000}).toBe(1);
+  const sent=mailsTo('manager@example.com').find(mail=>subject.test(mail.subject??''));
+  expect(sent?.text).toContain(`Late brief`);
+  expect(sent?.text).toContain(`/c/rs-learning/plan/c/${late}`);
+  // Marked sent, so due again only a day on (the worker's interval is the unit test's, plan-board-report-emails.test.mjs).
+  await expect.poll(async()=>(await laneRowsAsync(`select sent_at from plan_board.report_emails where board_id='${board}' and what='overdue'`))[0]?.sent_at).toBeTruthy();
+
+  // An Observer chooses for themselves alone: their To offers only Me, and the store refuses All board members.
+  await observer.page.goto(`${frame}/b/${board}?automation=reports`);
+  const theirs=inside(observer.page).getByRole('region',{name:en.reportEmails});
+  await expect(theirs.getByRole('combobox',{name:fill(en.reportEmailTo,en.reportMine)}).locator('option')).toHaveText([en.reportTo_me]);
+  expect((await call(observer.request,'PUT',`boards/${board}/report-emails`,{what:'mine',every:'week',to:'members'})).status).toBe(403);
+  expect((await call(observer.request,'PUT',`boards/${board}/report-emails`,{what:'mine',every:'week',to:'me',zone:'Africa/Cairo'})).body).toEqual({what:'mine',every:'week',to:'me'});
+
+  // Put away: No email, and nothing is sent any more.
+  await every.selectOption({label:en.reportEvery_none});
+  await expect(to).toBeDisabled();
+  expect((await call(admin.request,'GET',`boards/${board}/report-emails`)).body).toEqual({sends:true,reports:[]});
+  await admin.page.screenshot({path:test.info().outputPath(`report-emails-en.png`)});
+ } finally {
+  await Promise.all([admin.context.close(),observer.context.close()]);
+ }
+});

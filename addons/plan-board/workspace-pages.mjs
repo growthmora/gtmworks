@@ -109,6 +109,8 @@ export function workspaceExport(t,exports,{icon}) {
  return `<h1 class="st-title" tabindex="-1">${escape(t('exportWorkspace'))}</h1><p class="st-lede">${escape(t('exportWorkspaceSaid'))}</p>`
   +`<div class="od-row export-acts"><button type="button" class="btn btn-primary" id="export-csv" data-format="csv">${icon('download')}${escape(t('exportAsCsv'))}</button>`
   +`<button type="button" class="btn" id="export-json" data-format="json">${icon('download')}${escape(t('exportAsJson'))}</button></div>`
+  // Include attachments (#3704, design-reference-layout: Export): the JSON comes as a ZIP archive with every attached file.
+  +`<label class="toggle export-files"><input type="checkbox" id="export-attachments"> <span>${escape(t('exportAttachments'))}</span></label><p class="note" id="export-attachments-said">${escape(t('exportAttachmentsSaid'))}</p>`
   +`<section class="sset" aria-labelledby="exports-title"><h2 id="exports-title">${escape(t('exportsTitle'))}</h2>`
   +`<ul class="exports" id="exports">${exports.map(one=>exportRow(t,one,icon)).join('')}</ul><p class="empty" id="no-exports"${exports.length?' hidden':''}>${escape(t('noExports'))}</p></section>`;
 }

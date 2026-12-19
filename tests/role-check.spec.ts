@@ -435,3 +435,76 @@ for(const [role,who] of roles) for(const size of sizes){
   await close();
  });
 }
+
+// #3704: the pages around the board in the new look, and the board's menu, Automation and Power-Ups, worked by each role at
+// both sizes: on each of the boards home's pages every visible button of the page pressed (a finger's tap on a phone) and
+// every select set to its next choice; in Automation › Reports each report's Email set to Daily (the person's own row); in
+// the board menu each row opened. What would take something from the next role's check is left (leftAlone), and so is
+// the head row's Create board, whose popover makes a board when it is sent. A Viewer's presses change no shared row, and
+// nobody's another's. The first test plants another person's report email and proves the oracle names it.
+test('the oracle names another person\'s report email written',async()=>{
+ const before=await snapshot('plan_board');
+ await query(`insert into plan_board.report_emails(company_id,board_id,person_id,what,every,send_to,zone) values('${company}','${planBoard}','${people.omar}','overdue','day','me','UTC') on conflict do nothing`);
+ const found=leaks(before,await snapshot('plan_board'),{person:people.viewer,viewer:true,schema:'plan_board'});
+ await query(`delete from plan_board.report_emails where board_id='${planBoard}' and person_id='${people.omar}'`);
+ expect(found.some(line=>line.startsWith(`report_emails: another person's row written (person_id ${people.omar})`)),found.join('\n')).toBe(true);
+});
+async function aroundWork(page:Page,narrow:boolean,who:keyof typeof people) {
+ let pressed=0;
+ const inner=page.frameLocator('iframe[name="gw-plan"]');
+ const press=async(target:Locator)=>(narrow?target.tap({timeout:3000}):target.click({timeout:3000})).then(()=>true,()=>false);
+ const pages=['','home','templates','cards','activity','views',...who==='omar'?['export','guests']:[]];
+ for(const path of pages){
+  const at=`/c/${slug}/plan${path?`/${path}`:''}`;
+  await page.goto(at);
+  await expect(inner.locator('main').first()).toBeVisible();
+  const controls=await inner.locator('main').first().evaluate(main=>[...main.querySelectorAll('button, select')]
+   .filter(one=>one.checkVisibility()&&!(one as HTMLButtonElement).disabled&&one.id)
+   .map(one=>[one.id,one.tagName,(one.getAttribute('aria-label')||one.textContent||'').trim()]));
+  for(const [id,tag,name] of controls){
+   if(leftAlone.test(name)||leftAlone.test(id)||/create|make|save|send|use|add/i.test(name)) continue;
+   const control=inner.locator(`main [id="${id}"]`).first();
+   if(!await control.isVisible().catch(()=>false)) continue;
+   if(tag==='SELECT'){
+    const next=await control.evaluate(select=>{ const box=select as HTMLSelectElement; return box.options[(box.selectedIndex+1)%box.options.length]?.value; });
+    if(next!==undefined&&await control.selectOption(next,{timeout:3000}).then(()=>true,()=>false)) pressed++;
+   } else if(await press(control)) pressed++;
+   await page.keyboard.press('Escape');
+   if(new URL(page.url()).pathname!==at) await page.goto(at);
+  }
+ }
+ // Automation › Reports: each report's email set to Daily, the person's own choice.
+ await page.goto(`/c/${slug}/plan/b/${planBoard}?automation=reports`);
+ const emails=inner.getByRole('region',{name:'Reports by email'});
+ await expect(emails.getByRole('combobox').first()).toBeVisible({timeout:15000});
+ for(const every of await emails.getByRole('combobox',{name:/^Email /}).all()){
+  if(await every.isDisabled()) { pressed++; continue; }
+  await every.selectOption('day'); pressed++;
+ }
+ // The board menu: each row opened, then closed.
+ await page.goto(`/c/${slug}/plan/b/${planBoard}`);
+ await expect(inner.locator('#canvas')).toHaveAttribute('aria-busy','false');
+ await press(inner.getByRole('button',{name:'Menu',exact:true}));
+ const rows=await inner.locator('#board-menu').evaluate(menu=>[...menu.querySelectorAll('button[id^="menu-"]')].filter(one=>one.checkVisibility()).map(one=>[one.id,(one.textContent||'').trim()]));
+ for(const [id,name] of rows){
+  if(leftAlone.test(name)||leftAlone.test(id)) continue;
+  if(!await inner.locator('#board-menu').isVisible()) await press(inner.getByRole('button',{name:'Menu',exact:true}));
+  if(await inner.locator('#board-menu-back').isVisible().catch(()=>false)) await press(inner.locator('#board-menu-back'));
+  if(await press(inner.locator(`#board-menu [id="${id}"]`))) pressed++;
+ }
+ return pressed;
+}
+for(const [role,who] of roles) for(const size of sizes){
+ test(`the Plan board's pages around the board, role check, ${role} at ${size.width}`,async({browser})=>{
+  test.setTimeout(600000);
+  const {page,close}=await opened(browser,who,size);
+  const before={public:await snapshot(),board:await snapshot('plan_board')};
+  const pressed=await aroundWork(page,size.width<768,who);
+  const after={public:await snapshot(),board:await snapshot('plan_board')};
+  expect(pressed,'the presses made').toBeGreaterThan(5);
+  const viewer=who==='viewer';
+  expect([...leaks(before.public,after.public,{person:people[who],viewer}),...leaks(before.board,after.board,{person:people[who],viewer,schema:'plan_board'})],
+   `${role} at ${size.width}, ${pressed} presses`).toEqual([]);
+  await close();
+ });
+}

@@ -5,6 +5,7 @@ import { wordsOf } from './pages.mjs';
 import { pushOut } from './push-out.mjs';
 import { pushKeys } from './push.mjs';
 import { mailer, mailOut } from './mail-out.mjs';
+import { reportMailOut } from './report-mail.mjs';
 import { mailSettings } from './smtp.mjs';
 
 // The Plan board Add-on's container (ADR 0045, #1366, #1367, #1372): it starts the program (app.mjs) with the install's gate key
@@ -70,4 +71,11 @@ const mailing=mail?setInterval(()=>{
  mailingNow=true;
  void mailOut({store,settings:mail,origin,period}).catch(error=>console.error(`Sending notification emails failed: ${error.message}`)).finally(()=>{ mailingNow=false; });
 },mailEvery):undefined;
-for(const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>{ clearInterval(erasing); clearInterval(sweeping); clearInterval(reminding); clearInterval(automating); clearInterval(mailing); server.close(); server.closeAllConnections(); void store.end(); process.exit(0); });
+// A board's reports by email (#3704, report-mail.mjs), looked for on the same clock: each is due a day, week or month on.
+let reportingNow=false;
+const reporting=mail?setInterval(()=>{
+ if(reportingNow) return;
+ reportingNow=true;
+ void reportMailOut({store,settings:mail,origin}).catch(error=>console.error(`Sending report emails failed: ${error.message}`)).finally(()=>{ reportingNow=false; });
+},mailEvery):undefined;
+for(const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>{ clearInterval(erasing); clearInterval(sweeping); clearInterval(reminding); clearInterval(automating); clearInterval(mailing); clearInterval(reporting); server.close(); server.closeAllConnections(); void store.end(); process.exit(0); });

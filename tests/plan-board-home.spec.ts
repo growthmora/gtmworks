@@ -215,22 +215,23 @@ test(`a Member finds their boards on Home, their cards with their filters and th
   await page.setViewportSize({width:1440,height:741});
   await page.goto(frame);
   await expect(inner.locator('html')).toHaveAttribute('lang','en');
-  const pagesNav=inner.getByRole('navigation',{name:t.yourPages});
+  // The left navigation's groups (#3704, design-reference-layout: Home): Home and Templates, the Company, named, and You.
+  const pagesNav=inner.getByRole('navigation',{name:t.navYou});
   await expect(pagesNav.getByRole('link')).toHaveText([t.myCards,t.myActivity,t.yourAccount]);
   // The person's settings are gtmworks's (#3420): Your account opens its section of Settings in the whole window.
   await expect(pagesNav.getByRole('link',{name:t.yourAccount})).toHaveAttribute('href','/c/rs-learning/settings?section=account');
   await expect(pagesNav.getByRole('link',{name:t.yourAccount})).toHaveAttribute('target','_top');
   const boardsNav=inner.getByRole('navigation',{name:t.navBoards});
-  await expect(boardsNav.getByRole('link',{name:t.navBoards,exact:true})).toHaveAttribute('aria-current','page');
-  await expect(boardsNav.getByRole('link',{name:t.templates,exact:true})).toBeVisible();
-  await expect(inner.locator('.hm-ws summary')).toContainText('RS Learning');
+  await expect(boardsNav.getByRole('link')).toHaveText([t.homeTab,t.templates]);
+  const companyNav=inner.getByRole('navigation',{name:'RS Learning'});
+  await expect(companyNav.getByRole('link',{name:t.navBoards,exact:true})).toHaveAttribute('aria-current','page');
   // The boards page says in one line what the Plan board is for (#2940).
   await expect(inner.locator('#boards-purpose')).toHaveText(t.planBoardsPurpose);
   await expect(inner.locator('#boards-purpose')).toBeVisible();
   const recent=inner.getByRole('region',{name:t.recentlyViewed});
   await expect(recent.getByRole('link',{name:fill(t.openBoard,`Launch en`)}).locator('.bg')).toHaveAttribute('data-ground','ocean');
   await expect(inner.getByRole('region',{name:t.starredBoards}).getByRole('link',{name:fill(t.openStarredBoard,`Events en`)})).toBeVisible();
-  await expect(inner.getByRole('region',{name:t.companyBoards}).getByRole('heading',{name:'RS Learning'})).toBeVisible();
+  await expect(inner.getByRole('region',{name:fill(t.companyBoardsOf,'RS Learning')}).getByRole('heading',{name:fill(t.companyBoardsOf,'RS Learning')})).toBeVisible();
   await expect(inner.locator('ul.boards').getByRole('link',{name:fill(t.openBoard,`Launch en`)})).toBeVisible();
   await expect(inner.locator('html')).toHaveAttribute('style',/color-scheme:\s*dark/);
   // The shell's pane colour (#3701: the Plan board takes the shell's tokens, --pb-page-bg from --gw-bg-pane).
@@ -480,8 +481,8 @@ test(`an Administrator reads Home's feed, files and filters templates, puts Most
   await expect(inner.locator('#templates')).toBeVisible();
 
   // The workspace's Export: a CSV saved, then listed with who made it.
-  await inner.locator('.hm-ws summary').click();
-  await nav.getByRole('link',{name:en.exportNav,exact:true}).click();
+  // The Company's group is always open (#3704): its Export is a link of it.
+  await nav.getByRole('navigation',{name:'RS Learning'}).getByRole('link',{name:en.exportNav,exact:true}).click();
   await expect(inner.getByRole('heading',{name:en.exportWorkspace})).toBeVisible();
   const before=await inner.locator('#exports li').count();
   const saved=page.waitForEvent('download');

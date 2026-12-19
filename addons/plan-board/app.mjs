@@ -225,7 +225,7 @@ export function planBoardServer({key,store}) {
   // A visitor reaches a public board's page, its cards' addresses and its read alone (contract.mjs); the gate passes them for nothing else.
   if(at.role===visitor&&(!reading||!visitorPath.test(path))) return missing(response);
   /** @type {Asker} */
-  const by={person:at.person,company:at.company,role:at.role,onSince:at.onSince,importHosts:at.importHosts,
+  const by={person:at.person,company:at.company,role:at.role,onSince:at.onSince,importHosts:at.importHosts,...at.companyAi===false?{companyAiOff:true}:{},
    ...(at.role===agentRole?{agent:at.agent,session:at.session}:at.agent?{agent:at.agent,...(at.act?{act:at.act}:{mention:at.mention})}:{})};
   // A member Agent (#3421, ADR 0068) reaches its own routes and a board Member's acts alone, as itself; who may do what
   // there is the store's to say, from its member row and Board role.

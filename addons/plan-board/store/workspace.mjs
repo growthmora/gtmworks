@@ -17,7 +17,7 @@ const upNextCount=8;
 /** How many past exports the workspace's Export page lists, the newest first. */
 const exportsListed=50;
 /** The formats a workspace export is written in. */
-export const exportFormats=Object.freeze(/** @type {const} */(['csv','json']));
+export const exportFormats=Object.freeze(/** @type {const} */(['csv','json','zip']));
 /** Who has a Home of their own: anyone signed in with a standing in the Company. @param {Asker} by */
 const person=by=>{ if(!by.person||by.role===visitor) throw notFound(); return by.person; };
 /** Who exports the workspace: a Company Administrator alone; anyone else is told there is no such page. @param {Asker} by */

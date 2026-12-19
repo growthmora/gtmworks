@@ -489,6 +489,8 @@ export function drawAutomation() {
   const focused = active?.id || null;
   const caret = active && typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null;
   const main = el('div', { class: 'au-main', id: 'automation-main' });
+  // Suggestions are not offered once the person turned Show suggested actions off in their account (#3704): Rules instead.
+  if (held.autoView === 'suggestions' && document.documentElement.dataset.suggestions === 'off') held.autoView = 'rules';
   if (held.ruleDraft) drawEditor(main);
   else if (held.autoView === 'reports') drawReports(main);
   else if (held.autoView === 'apps') drawApps(main);

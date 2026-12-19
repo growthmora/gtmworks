@@ -11,20 +11,24 @@ import { openSearchBox } from '@/app/command-search';
 // gtmworks's frame, so a key pressed reaches the Add-on; Tab reaches it from the frame as any control. A choice saved in
 // Settings › Your account while the page is open (`planboard:settings`, #3462) is passed on to the page inside, which
 // takes it at once (the Add-on's app.js); one saved while that page is still loading, before its script listens, is kept
-// and passed on once it has loaded.
+// and passed on once it has loaded. The person's Reduce motion and Show suggested actions (#3704, kept on their own row) are
+// passed the same way at every load, as `reduceMotion` and `suggestions`, so a page opened after they chose them takes them
+// too (the Add-on's public/reduce-motion.js sets `<html data-reduce-motion>` and `<html data-suggestions="off">`).
 // The frame is same-origin with no sandbox: an official Add-on is trusted in the browser as gtmworks's own code (ADR 0045 item 6, #1402).
 // The frame's name, which tells the Add-on's page it is inside gtmworks's Work page, with the rail around it (#3701). A
 // frame `alone` (a Guest's, or a public board's read signed out) has no rail around it, and no name.
 const planFrameName='gw-plan';
 /** Whether the page inside draws the Work page's head row itself, its tabs first (#3702 a board's, #3704 every page of a person's). */
 const drawsHead=(at:Window)=>Boolean(at.document.getElementById('work-tabs'));
-export function PlanBoardFrame({title,frame,addon,page,alone=false}:{title:string,frame:string,addon:string,page:string,alone?:boolean}) {
+export function PlanBoardFrame({title,frame,addon,page,alone=false,choices}:{title:string,frame:string,addon:string,page:string,alone?:boolean,choices?:{reduceMotion:boolean,suggestions:boolean}}) {
  const inside=useRef<HTMLIFrameElement>(null);
  // Whether the page inside draws the Work page's one head row, with the Work page's tabs in it (#3702, #3704): every page
  // of a person's does, so on a computer gtmworks's own head row is not drawn above it (app/shell/frame.css). Until it has
  // loaded the frame takes that it will.
  const [board,setBoard]=useState(()=>!alone);
  const unheard=useRef<Record<string,unknown>|null>(null);
+ const choicesNow=useRef(choices);
+ useEffect(()=>{ choicesNow.current=choices; },[choices]);
  const loaded=useCallback(()=>{
   const at=inside.current?.contentWindow;
   if(!at) return;
@@ -42,7 +46,9 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false}:{title:strin
   // The choices saved in Settings while it loaded, which its script was not there to take.
   const kept=unheard.current;
   unheard.current=null;
-  if(kept) at.dispatchEvent(new (at as Window&typeof globalThis).CustomEvent('planboard:settings',{detail:kept}));
+  // The person's own choices first (what was saved while the page loaded is newer, and goes over them).
+  const mine=choicesNow.current;
+  if(kept||mine) at.dispatchEvent(new (at as Window&typeof globalThis).CustomEvent('planboard:settings',{detail:{...mine,...kept}}));
   const follow=()=>{
    let now:Location;
    try { now=at.location; } catch { return; }

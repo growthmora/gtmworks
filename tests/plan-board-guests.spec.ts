@@ -524,7 +524,8 @@ test('a Guest opens Your cards and Your activity through the frame, each of only
   // they lead to one another through its sidebar, and its close leads back Home.
   await page.goto(frame);
   const tabs=async(tab:keyof typeof en,path:string,heading:keyof typeof en)=>{
-   const way=inside.getByRole('navigation',{name:en.yourPages});
+   // Home's You group (#3704), or the person's own pages' sidebar.
+   const way=inside.getByRole('navigation',{name:new RegExp(`^(${en.navYou}|${en.yourPages})$`)});
    await way.getByRole('link',{name:en[tab],exact:true}).click();
    await expect(page).toHaveURL(new RegExp(`${frame}${path}$`));
    if(path==='') await expect(inside.getByRole('link',{name:en.navBoards,exact:true}).first()).toHaveAttribute('aria-current','page');
@@ -538,7 +539,8 @@ test('a Guest opens Your cards and Your activity through the frame, each of only
   await tabs('myCards','/cards','myCards');
   await tabs('myActivity','/activity','myActivity');
   await tabs('myCards','/cards','myCards');
-  await inside.getByRole('link',{name:en.close,exact:true}).click();
+  // Inside Work the page's head row leads back (#3704): its Plan tab is the boards' Home, as gtmworks's own head's is.
+  await inside.getByRole('navigation',{name:en.workTabsName}).getByRole('link',{name:en.workTabPlan,exact:true}).click();
   await expect(page).toHaveURL(new RegExp(`${frame}$`));
   await expect(inside.getByRole('heading',{name:en.planBoards,exact:true})).toBeVisible();
   expect((await page.reload())?.status()).toBe(200);
