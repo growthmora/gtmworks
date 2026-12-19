@@ -60,7 +60,7 @@ spacing:
   pb-card-full-max: 760px
 shadows:
   # The side peek's edge over the board (design-reference-layout's --sh-panel).
-  pb-shadow-peek: '#F5F5F51F 0px 0px 0px 1px, #00000073 -16px 0px 40px'
+  pb-card-shadow-peek: '#F5F5F51F 0px 0px 0px 1px, #00000073 -16px 0px 40px'
 components:
   # The open card (#2355): its dialog, each section of it and the box a comment is written in, measured from
   # design-reference-plan-board/b/card.html and MEASURE.md section 10-card-back.

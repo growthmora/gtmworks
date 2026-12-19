@@ -9,7 +9,7 @@
   .card-backdrop:has(> .card-back) { display: block; padding: 0; overflow: hidden; background: transparent; }
   .card-window.card-back, .card-window.card-back.no-pane { position: absolute; inset-block: var(--card-top, 0px) 0; inset-inline-end: 0; width: min(var(--pb-peek-w), 100%);
     height: auto; min-height: 0; border-radius: 0; border-inline-start: 1px solid var(--pb-line-2); background: var(--pb-bg-raise);
-    box-shadow: var(--pb-shadow-peek); animation: card-peek-in var(--pb-dur) var(--pb-ease-out);
+    box-shadow: var(--pb-card-shadow-peek); animation: card-peek-in var(--pb-dur) var(--pb-ease-out);
     grid-template-rows: auto minmax(0, 1fr) auto; font: var(--pb-fw-400) var(--pb-fs-sm)/1.5 var(--pb-font);
     /* The layout's type inside the card: the Trello look's 14 and 16 px steps become 13 and 14 (design-reference-layout). */
     --pb-fs-14: var(--pb-fs-sm); --pb-fs-16: 14px; --pb-lh-20: 19px; --pb-lh-24: 20px; }
