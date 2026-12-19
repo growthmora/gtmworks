@@ -49,6 +49,11 @@ export function blindness(samples,window) {
  return {samples:inside.length,errors:inside.filter(sample=>!sample.ok).length,closed:inside.filter(sample=>sample.closed).length,cadence,longestBlind:Math.round(longest),longestWait};
 }
 
+/** How far a probe's measured cadence may stray from the one asked and still count as that cadence (#3652): half as much
+ * again. A median gap of 3x (the rule before) let a probe answered one request at a time, at a page's render speed (about
+ * 320 ms), pass as sampling every 100 ms. */
+export const cadenceSlack=1.5;
+
 /** Continuity of one journey: samples at the expected cadence, none failed, no connection closed, and no blind interval
  * longer than the limit. @param {Sample[]} samples @param {{from:number,to:number}} window @param {{cadence:number,blindLimit:number}} limits */
 export function continuity(samples,window,limits) {
@@ -60,9 +65,36 @@ export function continuity(samples,window,limits) {
  // One request that itself waited longer than the limit is a gap the probe saw, whatever its cadence (#3527): a slow
  // probe makes the window inconclusive only when no request of it waited that long.
  if(seen.longestWait>limits.blindLimit) return fail(`a request waited ${seen.longestWait} ms for its answer, over ${limits.blindLimit} ms`,seen);
- if(seen.cadence>limits.cadence*3) return unknown(`the probe ran every ${seen.cadence} ms, not every ${limits.cadence} ms`,seen);
+ if(seen.cadence>limits.cadence*cadenceSlack) return unknown(`the probe ran every ${seen.cadence} ms, not every ${limits.cadence} ms`,seen);
  if(seen.longestBlind>limits.blindLimit) return fail(`a blind interval of ${seen.longestBlind} ms, over ${limits.blindLimit} ms`,seen);
  return pass(`no error, no closed connection, longest blind interval ${seen.longestBlind} ms`,seen);
+}
+
+/** The most requests of one journey in flight at once inside a window: a probe sent one at a time never has two.
+ * @param {Sample[]} samples @param {{from:number,to:number}} window */
+export function overlapIn(samples,window) {
+ const inside=samples.filter(sample=>typeof sample.end==='number'&&sample.at<=window.to&&/** @type {number} */ (sample.end)>=window.from);
+ const edges=inside.flatMap(sample=>[[sample.at,1],[/** @type {number} */ (sample.end),-1]]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+ let open=0, most=0;
+ for(const [,step] of edges) { open+=step; most=Math.max(most,open); }
+ return most;
+}
+
+/** The probe itself sampled its journey at the cadence asked (#3652), in every window named: its median gap between
+ * request starts at most `cadenceSlack` times the cadence, whatever each answer took, so a journey whose page takes
+ * longer than the cadence to draw is sampled by requests in flight at once, each judged on its own wait (continuity).
+ * A probe that waited for each answer before the next ran at the page's render speed: that is a fail of the probe, named
+ * with its window. Too few samples in a window is inconclusive.
+ * @param {Sample[]} samples @param {{name:string,from:number,to:number}[]} windows @param {{cadence:number}} limits */
+export function probedAtCadence(samples,windows,limits) {
+ if(!windows.length) return unknown('no window to judge');
+ const judged=windows.map(window=>({window:window.name,...blindness(samples,window),overlap:overlapIn(samples,window)}));
+ const slow=judged.filter(found=>found.cadence!==null&&found.samples>=3&&found.cadence>limits.cadence*cadenceSlack);
+ if(slow.length) return fail(`the probe ran every ${slow[0].cadence} ms in ${slow[0].window}, over ${cadenceSlack} x the ${limits.cadence} ms asked${slow.length>1?` (and ${slow.length-1} more windows)`:''}`,{windows:slow.map(({window,samples:count,cadence,overlap})=>({window,samples:count,cadence,overlap}))});
+ const thin=judged.filter(found=>found.samples<3||found.cadence===null);
+ if(thin.length) return unknown(`too few samples in ${thin[0].window}`,{windows:thin.map(({window,samples:count})=>({window,samples:count}))});
+ const cadences=judged.map(found=>/** @type {number} */ (found.cadence));
+ return pass(`every ${limits.cadence} ms or closer in ${judged.length} windows (the slowest ${Math.max(...cadences)} ms), up to ${Math.max(...judged.map(found=>found.overlap))} requests in flight at once`,{slowest:Math.max(...cadences),overlap:Math.max(...judged.map(found=>found.overlap))});
 }
 
 /** Every visit served one generation only, the one allowed at its time: before the switch's commit A alone, after it the
@@ -418,7 +450,7 @@ export const failureKinds=['slow','unready','mismatched','dead'];
 export const failureBoundaries=['before routing','between validation and commit','during commit','immediately after commit','after an acknowledged write'];
 /** Every case of the matrix, by the name its observations carry: `<kind> candidate, <boundary>`. */
 export const failureCases=failureKinds.flatMap(kind=>failureBoundaries.map(boundary=>`${kind} candidate, ${boundary}`));
-/** The cases whose failover a marked read sent right after the fault must witness (#3619): a candidate that stops
+/** The cases whose failover the marked reads sent around the fault must witness (#3619, #3652): a candidate that stops
  * answering (slow, unready, dead) once the routing to it is in effect. */
 export const witnessedCases=failureCases.filter(label=>!label.startsWith('mismatched')&&/, (during commit|immediately after commit|after an acknowledged write)$/.test(label));
 /** The cases with a write in flight on the candidate at the fault: the slow candidate's past the commit's reload. */
@@ -477,6 +509,8 @@ export function failedCandidate(record) {
   if(recovery.denied===200) return fail('the denied board was read after the route back');
   const took=typeof record.fault?.at==='number'&&recovery.routed?.to?recovery.routed.to-record.fault.at:null;
   if(took!==null&&recovery.confirmed===true&&took>recoveryLimit) return fail(`routed back ${Math.round(took)} ms after the fault, over ${recoveryLimit} ms`);
+  // A marked read tried on the failed candidate and left unanswered by A is per-request failover seen failing (#3652).
+  if(record.kind!=='mismatched'&&record.witness?.outcome==='not answered by A') return fail('a marked read after the fault was tried on the failed candidate and not answered by A',{witness:record.witness});
  }
  if(!landed) return unknown('the fault was not recorded');
  const intended=landsAt[record.boundary];
@@ -488,15 +522,15 @@ export function failedCandidate(record) {
  // The routing to the candidate must be seen in use, not taken from the reload's exit (nginx switches its workers
  // after it): at least one request the gateway sent to the candidate between the commit and the route back.
  if(commit&&!(typeof record.candidateTried==='number'&&record.candidateTried>0)) return unknown('no request was seen sent to the candidate while it was routed',{candidateTried:record.candidateTried??null});
- // A candidate that stops answering (slow, unready, dead) must be seen failed over (#3619): the marked read sent right
- // after the fault (`witness`, failoverWitness) whose own gateway line tried the candidate and was then answered by A.
- // A dead candidate is marked down within about 100 ms, so no other request is relied on to land in that window; the
- // requests that did (`fellBack`) only support it. A marked read sent straight to A, the candidate already marked down,
- // witnessed nothing. A mismatched candidate keeps answering at its address, so it has none to show.
+ // A candidate that stops answering (slow, unready, dead) must be seen failed over (#3619): a marked read sent as the
+ // fault was asked (`witness`, failoverWitness, #3652) whose own gateway line tried the candidate and was then answered
+ // by A. A dead candidate is marked down within about 100 ms, so no other request is relied on to land in that window;
+ // the requests that did (`fellBack`) only support it. Marked reads sent straight to A, the candidate already marked
+ // down, witnessed nothing. A mismatched candidate keeps answering at its address, so it has none to show.
  if(commit&&record.kind!=='mismatched') {
   const witness=record.witness??null;
-  if(witness?.outcome==='straight to A') return unknown('the marked read after the fault went straight to A: the candidate was already marked down, so no failover was witnessed',{witness,fellBack:record.fellBack??null});
-  if(witness?.outcome!=='fell back') return unknown('the marked read after the fault was not seen tried on the failed candidate and answered by A',{witness,fellBack:record.fellBack??null});
+  if(witness?.outcome==='straight to A') return unknown('the marked reads around the fault went straight to A: the candidate was already marked down, so no failover was witnessed',{witness,fellBack:record.fellBack??null});
+  if(witness?.outcome!=='fell back') return unknown('no marked read around the fault was seen tried on the failed candidate and answered by A',{witness,fellBack:record.fellBack??null});
  }
  // A candidate that fails after it acknowledged a write must have served first: with no visit B served between the
  // commit and the fault, only the failover to A was exercised, never the candidate's own failure.
@@ -512,20 +546,37 @@ export function failedCandidate(record) {
  return pass(`routed back to verified A ${after??'?'} ms after the fault, the Plan board gate answering through the owner`,{landed,detectedAfter:after,routedBack:recovery.routed?Math.round(recovery.routed.to-recovery.routed.from):null});
 }
 
-/** The marked read sent right after a fault, with no build named (#3619), judged by its own gateway lines: `fell back`
- * when its one line began inside the case's window (`after` the fault, `before` the route back began, on the gateway's
- * wall clock) and tried the candidate, then A (`web`), which answered 200; `straight to A` when its line never tried the
- * candidate (nginx had already marked it down); `not answered by A` when it tried the candidate and no 200 came from A;
- * `outside the window` when it began before the fault or after the route back began; `not seen` with no one line of it.
- * Only `fell back` witnesses a failover. It may end after the route back: the worker that took it keeps its routing.
- * @param {{start?:number,at?:number,status?:number|string,to?:(string|null)[]|null}[]} lines @param {{after:number,before:number}} window */
+/** The marked reads sent around a fault, with no build named (#3619, #3652), each judged by its own gateway line. A line
+ * counts when it began inside the case's window: `after` the fault was begun (its injection asked, on the gateway's wall
+ * clock), `before` the route back began. Each such line is `fell back` when it tried the candidate, then A (`web`), which
+ * answered 200; `answered by the candidate` when the candidate alone answered it 200 (it came before the fault took
+ * effect, or while an unready candidate still drained); `straight to A` when it never tried the candidate (nginx had
+ * already marked it down, or an old worker still routed to A); `not answered by A` when it tried the candidate and no
+ * 200 came from A after it. The reads are sent every few ms from the moment the fault is asked until just after it took
+ * effect (#3652), so one of them reaches the gateway before any request has marked the candidate down; one sent after the
+ * fault was answered came too late (#3527: five cases saw only that). A page left unanswered is never hidden by another
+ * that fell back: `not answered by A` is the outcome whenever one line was. Otherwise `fell back` when one line was,
+ * then `straight to A`, then `answered by the candidate`; `outside the window` when no line began inside it, `not seen`
+ * with no line at all. Only `fell back` witnesses a failover; `not answered by A` is a failover seen failing. A line may
+ * end after the route back: the worker that took it keeps its routing. `reads` counts the lines in the window by outcome.
+ * @param {{start?:number|null,at?:number,status?:number|string,to?:(string|null)[]|null}[]} lines @param {{after:number,before:number}} window */
 export function failoverWitness(lines,{after,before}) {
- if(lines.length!==1) return {outcome:'not seen',lines:lines.length};
- const [{start,status,to:tried=[]}]=lines, to=tried??[];
- if(typeof start!=='number'||start<after||start>before) return {outcome:'outside the window',start:start??null,to,status:status??null};
- const candidate=to.indexOf('candidate');
- if(candidate===-1) return {outcome:to.length&&to.every(destination=>destination==='web')?'straight to A':'not answered by A',to,status:status??null};
- return {outcome:status===200&&to.lastIndexOf('web')>candidate?'fell back':'not answered by A',to,status:status??null};
+ if(!lines.length) return {outcome:'not seen',lines:0};
+ /** @param {{start?:number|null,status?:number|string,to?:(string|null)[]|null}} line */
+ const outcomeOf=line=>{
+  const to=line.to??[], candidate=to.indexOf('candidate');
+  if(typeof line.start!=='number'||line.start<after||line.start>before) return 'outside the window';
+  if(candidate===-1) return to.length&&to.every(destination=>destination==='web')?'straight to A':'not answered by A';
+  if(to.length===1&&line.status===200) return 'answered by the candidate';
+  return line.status===200&&to.lastIndexOf('web')>candidate?'fell back':'not answered by A';
+ };
+ const judged=lines.map(line=>({line,outcome:outcomeOf(line)}));
+ /** @type {Record<string,number>} */ const reads={};
+ for(const {outcome} of judged) reads[outcome]=(reads[outcome]??0)+1;
+ const order=['not answered by A','fell back','straight to A','answered by the candidate','outside the window'];
+ const outcome=/** @type {string} */ (order.find(found=>reads[found]));
+ const deciding=judged.find(found=>found.outcome===outcome)?.line;
+ return {outcome,lines:lines.length,reads,to:deciding?.to??[],status:deciding?.status??null,...(outcome==='outside the window'?{start:deciding?.start??null}:{})};
 }
 
 /** The work in flight when a candidate failed (#3526), each request matched with its own gateway lines: `to`, the
@@ -777,6 +828,39 @@ export function delayedReplies({commit,file,rsc}) {
  return pass('the file and the RSC read each crossed the commit, sent to A and answered whole with A\'s bytes');
 }
 
+/** The middle of some numbers, or null with none. @param {number[]} values */
+const median=values=>{ const sorted=[...values].sort((a,b)=>a-b); return sorted.length?sorted[Math.floor(sorted.length/2)]:null; };
+
+/** Trigger to confirmed save, per write and per journey (#3652; spec #3498: "trigger to confirmed save or usable content
+ * separately per journey"). Each write the run triggered, by its journey (what kind of write it is and where it was
+ * sent), with when it was triggered (`triggered`, on the run's clock), how long its last attempt took to be answered
+ * (`answered`, ms; null when that answer was lost on purpose), every attempt's answer (`statuses`) and its rows as the
+ * install's own store keeps them, read back once the run is over: how many (`rows`) and when the first was written
+ * (`saved`, ms after the trigger, from the row's own time on the machine's one clock). A retry is part of the write it
+ * retries: its trigger is the first attempt's. A write saved before it was triggered was timed by another write's row,
+ * and fails; so does one saved twice, or one acknowledged (2xx) and never saved. One whose rows were not read is
+ * inconclusive. A write refused and never saved is counted, not timed. Passes with each journey's timings.
+ * @param {{journey:string,phase?:string|null,triggered:number,answered:number|null,statuses:(number|string)[],rows:number|null,saved:number|null}[]} writes */
+export function savedAfterTrigger(writes) {
+ if(!writes.length) return unknown('no write was timed');
+ const early=writes.filter(write=>write.rows===1&&typeof write.saved==='number'&&write.saved<0);
+ if(early.length) return fail(`${early.length} writes were saved before they were triggered: each was timed by another write's row`,{early:early.slice(0,5)});
+ const twice=writes.filter(write=>typeof write.rows==='number'&&write.rows>1);
+ if(twice.length) return fail(`${twice.length} writes were saved more than once`,{twice:twice.slice(0,5)});
+ const acknowledged=(/** @type {{statuses:(number|string)[]}} */ write)=>write.statuses.some(status=>typeof status==='number'&&status>=200&&status<300);
+ const lost=writes.filter(write=>write.rows===0&&acknowledged(write));
+ if(lost.length) return fail(`${lost.length} writes were acknowledged and never saved`,{lost:lost.slice(0,5)});
+ const unread=writes.filter(write=>typeof write.rows!=='number'||(write.rows===1&&typeof write.saved!=='number'));
+ if(unread.length) return unknown(`the rows of ${unread.length} writes were not read`,{unread:unread.slice(0,5)});
+ const timed=writes.filter(write=>write.rows===1);
+ if(!timed.length) return unknown('no write was saved');
+ const journeys=Object.fromEntries([...new Set(timed.map(write=>write.journey))].map(journey=>{
+  const saved=timed.filter(write=>write.journey===journey).map(write=>/** @type {number} */ (write.saved));
+  return [journey,{writes:saved.length,refused:writes.filter(write=>write.journey===journey&&write.rows===0).length,savedP50:median(saved),savedMax:Math.max(...saved)}];
+ }));
+ return pass(`${timed.length} writes saved once each, after their trigger, in ${Object.keys(journeys).length} journeys`,{journeys});
+}
+
 /** A deliberately broken fixture judged by an ordinary check: it passes when the check caught it (judged it fail) and
  * fails when the check let it through, so a run is no-go when a negative is missed, never because one was caught.
  * @param {Judged} judged */
@@ -806,7 +890,7 @@ export function overall(verdicts) {
  return 'go';
 }
 
-const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,routingGate,ranToEnd,unexercised,quietStartup,privateStartup,oneOwner,exclusiveControl,distinctBuilds,noExposure,refusedRequests,failedCandidate,inFlight,inFlightAtFault,identitiesRecorded,composerUsable,competingWrites,retriedOnce,movesKept,servedBytes,delayedReplies};
+const checks={continuity,probedAtCadence,savedAfterTrigger,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,routingGate,ranToEnd,unexercised,quietStartup,privateStartup,oneOwner,exclusiveControl,distinctBuilds,noExposure,refusedRequests,failedCandidate,inFlight,inFlightAtFault,identitiesRecorded,composerUsable,competingWrites,retriedOnce,movesKept,servedBytes,delayedReplies};
 /** The formats of the evidence a run writes (`evidence.format`), in the order they came: each the ticket that changed how
  * an observation is recorded or scored. Tickets are not numbered in the order they land, so a
  * format is placed by its position here, never by its number. An observation `defined` by a later format than the
@@ -821,8 +905,10 @@ const checks={continuity,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation
  * never resolved for one) and a failed candidate's failover witnessed by a marked read sent right after the fault, without
  * #3623's connection audit, so it sits before 3623 and certifies none of 3623's observations. 3630 is that branch with
  * #3623 taken in, whose pull request (#3630) records both: older evidence certifies none of #3619's observations. 3527, the integrated
- * replay after them, judges its observations from raw answers, bytes, rows and sockets. */
-export const evidenceFormats=[3532,3526,3561,3615,3591,3619,3623,3630,3527];
+ * replay after them, judges its observations from raw answers, bytes, rows and sockets. 3652 sends each journey's probes
+ * overlapping, every 100 ms whatever an answer takes, sends the failover's marked reads from the moment a fault is asked,
+ * and times every write from its trigger to its saved row. */
+export const evidenceFormats=[3532,3526,3561,3615,3591,3619,3623,3630,3527,3652];
 /** The format this run writes: the last one. */
 export const evidenceFormat=evidenceFormats.at(-1);
 /** A format's place in that order: -1 for none, or one not listed. @param {unknown} format */
@@ -855,6 +941,9 @@ export function identitiesRecorded(identities) {
  * now (`defined`, none for the first); replay requires each one. */
 export const expectedObservations=[
  ...journeys.flatMap(journey=>[...continuityWindows.map(window=>({name:`continuity: ${journey}, ${window}`,check:'continuity'})),{name:`broken fixture: service gap (${journey})`,check:'continuity',fixture:true}]),
+ // The probes themselves at the cadence asked in every window (#3652), and a probe sent one request at a time caught.
+ ...journeys.map(journey=>({name:`cadence: ${journey}, every window`,check:'probedAtCadence',defined:3652})),
+ {name:'broken fixture: the member page probed one request at a time',check:'probedAtCadence',fixture:true,defined:3652},
  // The page candidate's start (#3523).
  {name:'candidate start-up: first start, before traffic and while warming',check:'quietStartup',defined:3623},
  {name:'candidate start-up: repeated starts',check:'quietStartup',defined:3623},
@@ -896,10 +985,13 @@ export const expectedObservations=[
  {name:'broken fixture: the composer stuck on a cut answer',check:'composerUsable',fixture:true,defined:3527},
  {name:'a page drawn by B draws an Agent mid-Turn working, read from the owner',check:'exactlyOnce',defined:3591},
  {name:'Agent events exactly once',check:'exactlyOnce'},
+ // Every write timed from its trigger to its saved row, per journey (#3652), and a write timed by another's row caught.
+ {name:'trigger to save: every write saved once, after its trigger',check:'savedAfterTrigger',defined:3652},
+ {name:'broken fixture: a write timed by another write\'s row',check:'savedAfterTrigger',fixture:true,defined:3652},
   // A candidate that fails at each boundary of a switch (#3526): its routing and the work in flight, each with a broken
  // twin of the case's own record the check must catch; the writes across the failure where B acknowledged one first.
  ...failureCases.flatMap(label=>[
-  {name:`failure: ${label}: routing`,check:'failedCandidate',defined:witnessedCases.includes(label)?3630:3615},
+  {name:`failure: ${label}: routing`,check:'failedCandidate',defined:witnessedCases.includes(label)?3652:3615},
   {name:`broken fixture: failure: ${label}: routing`,check:'failedCandidate',fixture:true,defined:3615},
   // After an acknowledged write the work in flight holds the candidate-era tab's Server Action, whose status is judged by
   // the tab's own read of its answer (#3619), so it is defined by the format that records that read.
@@ -912,6 +1004,7 @@ export const expectedObservations=[
  {name:'failures: the Turns, streams and a queued job in flight across every case, each with its one owner',check:'oneOwner',defined:3527,owners:failureOwners},
  {name:'failures: the Plan board gate and the denied board through every case',check:'accessUnchanged',defined:3615},
  {name:'broken fixture: no per-request failover, a dead candidate leaves pages unanswered',check:'continuity',fixture:true,defined:3615},
+ {name:'broken fixture: no per-request failover, the marked reads tried on the dead candidate alone',check:'failedCandidate',fixture:true,defined:3652},
  {name:'broken fixture: a write resent to A after the candidate failed',check:'inFlight',fixture:true,defined:3615},
  {name:'competing same-key writes from A and B, serialized by the one owner',check:'competingWrites',defined:3527},
  {name:'broken fixture: both competing writes refused, one of them stored',check:'competingWrites',fixture:true,defined:3527},
@@ -937,6 +1030,8 @@ export const expectedObservations=[
  {name:'identities: revision, both apps\' images and builds, the pinned Add-on, Engine, worker and gateway',check:'identitiesRecorded',defined:3527},
  {name:'the run reached its end',check:'ranToEnd'},
 ];
+/** The checks whose first argument is a journey's samples, which a compacted file names by their journey (#3527, #3652). */
+const sampleChecks=['continuity','probedAtCadence'];
 /** Every verdict of a run judged again from the observations its evidence file holds (`observations.<name>` is
  * `{check, args}`, with `expect: 'fail'` for a deliberately broken fixture, judged by `caught`), never from a verdict
  * written beside them. `coherentPairs`'s allowed set is recorded as `[{from, identities}]`, the identities allowed from
@@ -951,7 +1046,7 @@ export function judgeAgain(evidence,expected=expectedObservations) {
  for(const [name,{check,args:recorded,expect}] of Object.entries(evidence.observations??{})) {
   const judge=/** @type {Record<string,(...args:any[])=>Judged>} */ (checks)[check];
   // A continuity window's samples named by their journey (`{journey}`, compacted) are that journey's samples as recorded.
-  const args=check==='continuity'&&recorded?.[0]&&typeof recorded[0]==='object'&&!Array.isArray(recorded[0])&&typeof recorded[0].journey==='string'?[/** @type {any} */ (evidence).journeys?.[recorded[0].journey]??[],...recorded.slice(1)]:recorded;
+  const args=sampleChecks.includes(check)&&recorded?.[0]&&typeof recorded[0]==='object'&&!Array.isArray(recorded[0])&&typeof recorded[0].journey==='string'?[/** @type {any} */ (evidence).journeys?.[recorded[0].journey]??[],...recorded.slice(1)]:recorded;
   if(!judge) { verdicts[name]=unknown(`no check named ${check}`); continue; }
   const rule=/** @type {any} */ (expected.find(found=>found.name===name)??{});
   // What a check is held to comes from here, never from the evidence (#3527): the owners each identifier must reach, the
@@ -990,7 +1085,7 @@ export function compacted(evidence) {
  const cache=new Map();
  const observations=Object.fromEntries(Object.entries(evidence.observations??{}).map(([name,observed])=>{
   const first=/** @type {any} */ (observed).args?.[0];
-  if(/** @type {any} */ (observed).check!=='continuity'||!Array.isArray(first)) return [name,observed];
+  if(!sampleChecks.includes(/** @type {any} */ (observed).check)||!Array.isArray(first)) return [name,observed];
   if(!cache.has(first)) cache.set(first,same(first));
   const journey=cache.get(first);
   return [name,journey?{.../** @type {any} */ (observed),args:[{journey},.../** @type {any} */ (observed).args.slice(1)]}:observed];
