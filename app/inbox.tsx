@@ -79,7 +79,7 @@ export function InboxMarkAll({slug,plan}:{slug:string,plan:boolean}) {
  const {t}=useI18n(); const notes=useUnreadNotes(slug,plan);
  if(!plan||!notes?.unread) return null;
  return <button type="button" className="btn btn--secondary btn--sm inbox-mark" title={t('inboxMarkAll')} onClick={()=>{
-  void addon(slug,'POST','notifications/read',{}).then(()=>{ notesRead(); toast(t('inboxAllMarked')); },()=>toast(t('inboxNotesFailed'),{icon:'x'}));
+  void addon(slug,'POST','notifications/read',{}).then(()=>{ notesRead(); toast(t('inboxAllMarked')); },()=>{ toast(t('inboxNotesFailed'),{icon:'x'}); notesRead(); });
  }}><ShellIcon name="check"/><span>{t('inboxMarkAll')}</span></button>;
 }
 
@@ -95,7 +95,7 @@ export function InboxNotes({slug,plan,view}:{slug:string,plan:string,view:Exclud
  // Board updates are every kind but mentions: pages of mentions alone are read past, so an older update is found before
  // the list says there is none (CodeRabbit on #3726).
  useEffect(()=>{ if(view==='updates'&&held&&held.more&&shown&&!shown.length) queueMicrotask(next); },[view,held,shown,next]);
- const open=(note:Note)=>{ if(!note.read) void addon(slug,'PUT',`notifications/${note.id}`,{read:true}).then(notesRead,()=>{}); };
+ const open=(note:Note)=>{ if(!note.read) void addon(slug,'PUT',`notifications/${note.id}`,{read:true}).then(notesRead,notesRead); };
  return <div className="inbox-list" role="region" aria-label={t(view==='mentions'?'inboxMentions':'inboxBoardUpdates')} aria-busy={held===null||(!words&&!wordsFailed)}>
   {(held===false||wordsFailed)&&<p role="alert" className="board-status">{t('inboxNotesFailed')} <button type="button" className="link-btn" onClick={()=>{ if(wordsFailed) readWords(); if(held===false) reread(); }}>{t('tryAgain')}</button></p>}
   {shown&&words&&!shown.length&&!(held&&held.more)&&<div className="board-bare" role="note"><p>{t(view==='mentions'?'inboxNoMentions':'inboxNoUpdates')}</p></div>}

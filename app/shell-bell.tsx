@@ -89,13 +89,15 @@ export function ShellBell({slug,plan}:{slug:string,plan:string}) {
  const close=()=>{ setOpen(false); button.current?.focus(); };
  const keys=(event:KeyboardEvent)=>{ if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(); } };
 
+ // A write whose answer did not come may still have been saved: the count, the panel and the Inbox are read again.
+ const reconcile=()=>{ notesRead(); void read(); };
  /** One notification marked read or unread, drawn from the Add-on's answer. */
  const mark=async(note:Note,to:boolean)=>{
   try {
    const answer=await addon<{read:boolean,unread:number}>(slug,'PUT',`notifications/${note.id}`,{read:to});
    setUnread(answer.unread); notesRead();
    setNotes(list=>list&&(onlyUnread&&answer.read?list.filter(one=>one.id!==note.id):list.map(one=>one.id===note.id?{...one,read:answer.read}:one)));
-  } catch { toast(t('bellFailed'),{icon:'x'}); }
+  } catch { toast(t('bellFailed'),{icon:'x'}); reconcile(); }
  };
  /** Every notification marked read, or one card's; Undo marks back the ones the panel holds when it holds every one (no
   * filter by kind, no page left to read), since the Add-on marks every one of them and not only the ones shown. */
@@ -105,9 +107,9 @@ export function ShellBell({slug,plan}:{slug:string,plan:string}) {
    const answer=await addon<{unread:number}>(slug,'POST','notifications/read',group?.card?{card:group.card.id}:{});
    setUnread(answer.unread); notesRead();
    setNotes(list=>list&&(onlyUnread?list.filter(note=>!was.includes(note)):list.map(note=>was.includes(note)?{...note,read:true}:note)));
-   const undo=!filter&&!more&&was.length?{label:t('bellUndo'),run:()=>{ void Promise.all(was.map(note=>addon(slug,'PUT',`notifications/${note.id}`,{read:false}))).then(()=>{ notesRead(); void read(); },()=>toast(t('bellFailed'),{icon:'x'})); }}:undefined;
+   const undo=!filter&&!more&&was.length?{label:t('bellUndo'),run:()=>{ void Promise.all(was.map(note=>addon(slug,'PUT',`notifications/${note.id}`,{read:false}))).then(reconcile,()=>{ toast(t('bellFailed'),{icon:'x'}); reconcile(); }); }}:undefined;
    toast(group?.card?t('bellCardMarked',group.card.name||t('bellCard')):t('bellAllMarked'),{action:undo});
-  } catch { toast(t('bellFailed'),{icon:'x'}); }
+  } catch { toast(t('bellFailed'),{icon:'x'}); reconcile(); }
  };
 
  const groups=notes&&words?groupsOf(notes):null;
