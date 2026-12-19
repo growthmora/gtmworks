@@ -182,7 +182,7 @@ test('answering, finishing and passing take the row away for everyone it was sho
 
 test('a Task is given to an Agent only: nobody\'s list or bell holds it until a question waits on them (#2155)',async({browser})=>{
  const kanban=fake.settings.kanban;
- const card=kanban.task({title:titles.passed,status:'todo',assignee:adsProfile}).id;
+ const card=kanban.task({title:titles.passed,status:'todo',assignee:adsProfile}).id; cards.passed=card;
  await query(`insert into public.kanban_cards(company_id,task_id,made_by) values ('${rs}','${card}','${reviewer}')`);
  const mona=await as(browser,'reviewer');
  try {

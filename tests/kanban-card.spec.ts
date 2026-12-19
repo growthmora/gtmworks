@@ -205,10 +205,10 @@ test('a Viewer opens the window and is offered nothing that writes; a Card of an
  await expect(sheet.getByRole('img',{name:'Read only'})).toBeVisible();
  await expect(sheet.locator('.ro-line')).toHaveText('Read only');
  await expect(sheet.getByRole('textbox')).toHaveCount(0);
- // Its only buttons close the window and pick a tab; nothing else is a control.
- const names=await sheet.getByRole('button').evaluateAll(buttons=>buttons.map(button=>button.getAttribute('aria-label')));
- expect(names[0]).toBe('Close the task');
- expect(names.slice(1).every(name=>/^(Comments|Activity|Runs) \d+$/.test(name??''))).toBe(true);
+ // Its only buttons widen the side peek (#3705), close the window and pick a tab; nothing else is a control.
+ const names=await sheet.getByRole('button').evaluateAll(buttons=>buttons.map(button=>button.getAttribute('aria-label')??button.textContent?.trim()));
+ expect(names.slice(0,2)).toEqual(['Open full','Close the task']);
+ expect(names.slice(2).every(name=>/^(Comments|Activity|Runs) \d+$/.test(name??''))).toBe(true);
  await expect(sheet.locator('input, textarea, select, [contenteditable="true"], form')).toHaveCount(0);
  await expect(sheet.getByRole('checkbox')).toHaveCount(0);
  // A Card given to an Agent hidden from the Viewer is not on their board, on the page or on the route.
