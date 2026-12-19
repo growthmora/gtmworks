@@ -271,6 +271,6 @@ test('the person passes Card A with the summary of the Run that asked for its se
  assert.equal(handedIn([...runs,run('completed','SUMMARY-2-m\n\nPassed by Proxy Owner.')],'SUMMARY-2-m'),'The brief, shorter and in blue. SUMMARY-2-m');
  const start=script.indexOf("step==='kanban') {");
  const branch=script.slice(start,script.indexOf('} else if(',start));
- assert.match(branch,/move\(card\.id,\{status:'done',summary:`\$\{handedIn\(again\.runs,`SUMMARY-2-\$\{marker\}`\)\}/,'the pass sends the summary the second review Run handed in');
+ assert.match(branch,/const summary=handedIn\(again\.runs,`SUMMARY-2-\$\{marker\}`\);\s*assert\.ok\(summary,[^\n]*\n\s*await move\(card\.id,\{status:'done',summary:`\$\{summary\}/,'the pass sends the summary the second review Run handed in, and only once there is one');
  assert.doesNotMatch(branch,/again\.task\.latest_summary/,'the pass never reads the Card\'s latest summary, which Hermes reads apart from its Runs');
 });

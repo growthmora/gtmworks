@@ -1293,7 +1293,9 @@ try {
   // one the second review's Run handed in: Hermes reads the Card's latest summary apart from its Runs, so a read while
   // that Run commits can show the first one there (#3734).
   const passedLine=`Passed by ${person}.`;
-  await move(card.id,{status:'done',summary:`${handedIn(again.runs,`SUMMARY-2-${marker}`)}\n\n${passedLine}`},'pass Card A');
+  const summary=handedIn(again.runs,`SUMMARY-2-${marker}`);
+  assert.ok(summary,'the second review\'s Run handed in a summary');
+  await move(card.id,{status:'done',summary:`${summary}\n\n${passedLine}`},'pass Card A');
   personActed();
   const done=await reaches(card.id,'done',clock.within(20));
   assert.ok(String(done.task.latest_summary).includes(`SUMMARY-2-${marker}`)&&String(done.task.latest_summary).includes(passedLine),String(done.task.latest_summary));
