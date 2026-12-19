@@ -174,7 +174,9 @@ function placeMenu() {
   if (matchMedia('(max-width: 720px)').matches) { drawer.style.insetInlineEnd = ''; drawer.style.insetBlockStart = ''; return; }
   const at = menuButton.isConnected ? menuButton.getBoundingClientRect() : null;
   if (!at || !at.width) return;
-  drawer.style.insetBlockStart = `${Math.round(at.bottom + 4)}px`;
+  // Under the board's head row too (#3702): the ⋯ stands inside that row, so the menu never covers its foot.
+  const row = document.querySelector('.board-head')?.getBoundingClientRect();
+  drawer.style.insetBlockStart = `${Math.round(Math.max(at.bottom + 4, row ? row.bottom : 0))}px`;
   drawer.style.insetInlineEnd = `${Math.max(8, Math.round(innerWidth - at.right))}px`;
 }
 /** The menu closed: the panel open in it is told (`closed`), as the Stickers panel lets its held sticker go. */
