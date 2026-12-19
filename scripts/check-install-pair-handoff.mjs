@@ -641,7 +641,7 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  await homeTab.evaluate(marker=>{ /** @type {any} */ (window).pairMarker=marker; },homeMarker);
  const markerOf=async page=>page.evaluate(()=>/** @type {any} */ (window).pairMarker??'').catch(()=>null);
  /** A choice pressed in a tab: the Server Action of the build that drew the tab, answered by whoever the gateway routes it to. */
- const pressChoice=async(page,choice,person,wait=2500)=>{
+ const pressChoice=async(page,choice,person,wait=2500,settle=10000)=>{
   const actions=[];
   // Each answer's own body is waited for (#3526): `complete` is true only once the tab received all of it, false when
   // the connection was cut mid-answer, and absent while it is still arriving, so a cut-off 200 acknowledges nothing.
@@ -653,6 +653,10 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   const from=Date.now();
   await page.locator('#yv-limit').selectOption(choice==='own'?'':choice,{timeout:10000}).catch(error=>actions.push({error:String(error.message).slice(0,120)}));
   await sleep(wait);
+  // Then until its answer arrived, or `settle` ms more (#3652): Your voice's answer redraws the section, and under the
+  // probes' load it can come after the fixed wait, its choice saved but no answer seen. A press left in flight on purpose
+  // (the stray one across a failure) passes 0.
+  for(const end=now()+settle;now()<end&&!actions.some(action=>typeof action.status==='number'||action.error);) await sleep(100);
   page.off('response',listen);
   completeFrom(actions,await answersRead(page));
   return {actions,saved:await choiceOf(person),from,to:Date.now()};
@@ -837,13 +841,14 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  // The run's own private signed-in checks: Home and Account, each through B's own address from inside it, as the
  // Owner, each in a window of its own; the candidate is then sampled 20 s more after the last. Each page's result is
  // kept, redacted (#3532): its status, where a redirect pointed (its path only), the build it names, whether it carries
- // its own signed-in marker (Home's dashboard, Your voice's longest recording) and whether it is a sign-in form. A redirect is
+ // its own signed-in marker (Home's dashboard; Settings, still keyed `account` as the grader's privatePages
+ // name it, by Your voice's longest recording) and whether it is a sign-in form. A redirect is
  // not followed: a page that sends the person to sign in is that answer, never the sign-in page's 200.
  const windows=[];
  /** @type {{page:string,status:number|string|null,location:string|null,build:string|null,signedIn:boolean|null,signInForm:boolean|null}[]} */
  const privatePagesSeen=[];
  const privateCheck=async()=>{
-  for(const [page,path,marker] of [['home',`/c/${slug}/home`,'class="home-dashboard"'],['your voice',`/c/${slug}/settings?section=your-voice`,'id="yv-limit"']]) {
+  for(const [page,path,marker] of [['home',`/c/${slug}/home`,'class="home-dashboard"'],['account',`/c/${slug}/settings?section=your-voice`,'id="yv-limit"']]) {
    const window={from:now(),wallFrom:wall()};
    const visit=await inside(candidate,['node','-e',`const [path,marker,a,b]=process.argv.slice(1);
 fetch('http://127.0.0.1:3000'+path,{headers:{cookie:process.env.PAIR_COOKIE},redirect:'manual'}).then(async r=>{const t=await r.text(); const at=r.headers.get('location');
@@ -1601,7 +1606,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
      writes=await writesAcross(index);
      await faultNow();
      const strayTo=/** @type {string} */ (choices.find(choice=>choice!==ack.to));
-     flight.stray=pressChoice(ack.tab,strayTo,admin.person,8000).then(async pressed=>({...pressed,aimed:strayTo,storedNow:await choiceOf(admin.person)}));
+     flight.stray=pressChoice(ack.tab,strayTo,admin.person,8000,0).then(async pressed=>({...pressed,aimed:strayTo,storedNow:await choiceOf(admin.person)}));
     }
     const failed=await watchCandidate(expect,15000);
     record.detected=failed;
