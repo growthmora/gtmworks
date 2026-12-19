@@ -152,7 +152,11 @@ const categories = () => [...new Set([...catalogue().map(power => power.category
 /** The directory's side menu: Featured, Made by gtmworks, Enabled and Custom, then the categories. */
 function drawNav() {
   const enabled = catalogue().filter(power => featureOn(power.feature)).length;
-  const nav = el('nav', { class: 'pu-nav', 'aria-label': t('powerUps') }, el('h2', {}, icon('plug', 20), el('span', { text: t('powerUps') })));
+  // The search heads the side menu, as design-reference-layout's Power-Ups page draws it (#3704).
+  const search = el('input', { class: 'input', type: 'search', id: 'pu-search', placeholder: t('powerUpsSearch'), 'aria-label': t('powerUpsSearch'), value: held.puQuery });
+  search.addEventListener('input', () => { held.puQuery = search.value; held.puDetail = null; drawPowerUps(); const again = document.getElementById('pu-search'); again.focus(); again.setSelectionRange(again.value.length, again.value.length); });
+  const nav = el('nav', { class: 'pu-nav', 'aria-label': t('powerUps') }, el('h2', {}, icon('plug', 20), el('span', { text: t('powerUps') })),
+    el('label', { class: 'pu-search' }, icon('search', 16), search));
   for (const [view, said] of [['featured', 'powerUpsFeatured'], ['made', 'powerUpsMade'], ['enabled', 'powerUpsEnabledNav'], ['custom', 'powerUpsCustom']]) {
     nav.append(el('button', { type: 'button', 'data-pv': view, 'aria-current': !held.puQuery && held.puView === view ? 'true' : undefined, onclick: () => {
       held.puView = view; held.puQuery = ''; held.puDetail = null; drawPowerUps(); document.querySelector(`#power-ups-directory [data-pv="${view}"]`)?.focus(); } },
@@ -168,10 +172,6 @@ function drawNav() {
 function drawDirectoryBody() {
   const all = catalogue();
   const body = el('div', { class: 'pu-body', id: 'pu-body' });
-  const search = el('input', { class: 'input', type: 'search', id: 'pu-search', placeholder: t('powerUpsSearch'), 'aria-label': t('powerUpsSearch'), value: held.puQuery });
-  search.addEventListener('input', () => { held.puQuery = search.value; held.puDetail = null; drawPowerUps(); const again = document.getElementById('pu-search'); again.focus(); again.setSelectionRange(again.value.length, again.value.length); });
-  body.append(el('div', { class: 'pu-top' }, el('label', { class: 'pu-search' }, icon('search', 16), search), el('span', { class: 'grow' }),
-    el('button', { type: 'button', class: 'ibtn', id: 'power-ups-close', 'aria-label': t('close'), title: t('close'), onclick: closePowerUps }, icon('close'))));
   if (held.puDetail) {
     const power = all.find(one => one.feature === held.puDetail);
     body.append(el('button', { type: 'button', class: 'pu-back', 'data-x': 'back', onclick: () => { const was = held.puDetail; held.puDetail = null; drawPowerUps(); document.querySelector(`#power-ups-directory [data-pdetail="${was}"]`)?.focus(); } },
@@ -207,8 +207,20 @@ export function drawDirectory() {
     document.getElementById('board')?.append(backdrop);
   }
   const focused = document.activeElement?.id || null;
-  const dir = el('section', { class: 'pu-dir', id: 'power-ups-directory', role: 'dialog', 'aria-label': t('powerUps') }, drawNav(), drawDirectoryBody());
-  dir.addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); closePowerUps(); } });
+  // A page in the shared frame (#3704, design-reference-layout's Power-Ups): its head row is Back to the board, the plug
+  // and "Power-Ups · <board>"; under it the side menu and the directory. Esc steps back from a Power-Up opened, then leaves.
+  const back = t('automationBackTo', held.board.name);
+  const pageHead = el('header', { class: 'au-pagehead pu-pagehead' },
+    el('button', { type: 'button', class: 'ibtn', id: 'power-ups-close', 'aria-label': back, title: back, onclick: closePowerUps }, icon('chevLeft', 16)),
+    icon('plug', 16), el('p', { class: 'au-pagetitle' }, el('strong', { text: t('powerUps') }), el('span', { class: 'au-pageboard', dir: 'auto', text: ` · ${held.board.name}` })),
+    mayChange() ? null : el('span', { class: 'au-viewonly', text: t('automationViewOnly') }));
+  const dir = el('section', { class: 'pu-dir', id: 'power-ups-directory', role: 'dialog', 'aria-label': t('powerUps') }, pageHead, el('div', { class: 'pu-page' }, drawNav(), drawDirectoryBody()));
+  dir.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    event.stopPropagation();
+    if (held.puDetail) { const was = held.puDetail; held.puDetail = null; drawPowerUps(); document.querySelector(`#power-ups-directory [data-pdetail="${was}"]`)?.focus(); }
+    else closePowerUps();
+  });
   backdrop.replaceChildren(dir);
   if (focused) document.getElementById(focused)?.focus();
 }

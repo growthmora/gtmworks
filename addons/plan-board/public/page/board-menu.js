@@ -62,12 +62,17 @@ const svgIcon = (name, className = 'menu-icon') => {
 export const menuGraphic = name => svgIcon(name);
 const visibilityIcon = () => ({ private: 'private', company: 'people', public: 'public' })[held.visibility] ?? 'people';
 /** One row of the board menu, its icon, its words and what sits at its end. */
-const menuRow = (id, graphic, label, { sub = null, end = null, attrs = {}, onclick } = {}) => {
+const menuRow = (id, graphic, label, { sub = null, end = null, hint = null, attrs = {}, onclick } = {}) => {
   const row = el('button', { type: 'button', class: 'menu-item', id, ...attrs, onclick }, graphic,
     el('span', { class: 'menu-label' }, label, sub ? el('span', { class: 'menu-sub', text: sub }) : null));
+  if (hint) row.append(menuHint(hint));
   if (end) row.append(el('span', { class: 'menu-end' }, end));
   return row;
 };
+/** What a row's panel holds, said at the row's end in one line (design-reference-layout, board-menus.js hint). */
+const menuHint = text => el('span', { class: 'menu-hint', dir: 'auto', text });
+/** A switch row's end: the switch it is, on or off (design-reference-layout's `.switch`). */
+const menuSwitch = () => el('span', { class: 'menu-switch', 'aria-hidden': 'true' });
 
 // The board menu (#1381, #1701): the board's title, star and switcher, the menu's panels (about, visibility, settings,
 // labels, archived items, copy, close, delete), and the closed banner. Its Background (board-background.js) and Print and
@@ -198,6 +203,15 @@ function openBoardMenu(panelName) {
   // A panel still loading its contents has none to focus: its Back button is, so Escape still reaches the drawer.
   (drawer.querySelector('.panel-body input, .panel-body textarea, .panel-body .menu-item, .panel-body button') || document.getElementById('board-menu-back'))?.focus();
 }
+/** The menu stands under the ⋯ that opened it, its end at the button's end, inside the window (design-reference-layout's
+ * board menu, `align: 'end'`); on a phone it is the window's width (work-menus.css). */
+function placeMenu() {
+  if (matchMedia('(max-width: 720px)').matches) { drawer.style.insetInlineEnd = ''; drawer.style.insetBlockStart = ''; return; }
+  const at = menuButton.isConnected ? menuButton.getBoundingClientRect() : null;
+  if (!at || !at.width) return;
+  drawer.style.insetBlockStart = `${Math.round(at.bottom + 4)}px`;
+  drawer.style.insetInlineEnd = `${Math.max(8, Math.round(innerWidth - at.right))}px`;
+}
 /** The menu closed: the panel open in it is told (`closed`), as the Stickers panel lets its held sticker go. */
 export function closeBoardMenu() {
   const open = morePanels.find(one => one.name === held.menuPanel);
@@ -224,16 +238,25 @@ export function drawBoardMenu() {
   const more = morePanels.find(one => one.name === held.menuPanel);
   if (more) titles[more.name] = more.titleOf ? more.titleOf() : more.title;
   // Trello's board menu is 354 wide; its Print and export panel is 304 (#2354).
-  drawer.style.width = `${(held.menuPanel === 'menu' ? null : more?.width) ?? 354}px`;
+  // On a phone the menu is the window's width less 16 px (work-menus.css).
+  drawer.style.width = matchMedia('(max-width: 720px)').matches ? '' : `${(held.menuPanel === 'menu' ? null : more?.width) ?? 354}px`;
+  // The menu's head names the board, with the key that opens it (`]`); a panel's names the panel, after Back
+  // (design-reference-layout, board-menus.js panelHead). The menu stays the dialog named Menu for a screen reader.
+  const onMenu = held.menuPanel === 'menu';
+  if (onMenu) { drawer.removeAttribute('aria-labelledby'); drawer.setAttribute('aria-label', t('boardMenu')); }
+  else { drawer.removeAttribute('aria-label'); drawer.setAttribute('aria-labelledby', 'board-menu-title'); }
+  drawer.dataset.panel = held.menuPanel;
   const head = el('div', { class: 'panel-head' },
-    held.menuPanel !== 'menu' ? el('button', { type: 'button', class: 'back', id: 'board-menu-back', 'aria-label': t('back'), title: t('back'),
+    !onMenu ? el('button', { type: 'button', class: 'back', id: 'board-menu-back', 'aria-label': t('back'), title: t('back'),
       onclick: goBack }, svgIcon('back', 'head-icon')) : el('span', { class: 'head-slot', 'aria-hidden': 'true' }),
-    el('h2', { id: 'board-menu-title', tabindex: '-1', text: t(titles[held.menuPanel]).replace(/…$/, '') }),
+    el('h2', { id: 'board-menu-title', tabindex: '-1', dir: onMenu ? 'auto' : null, text: onMenu ? held.board.name : t(titles[held.menuPanel]).replace(/…$/, '') }),
+    onMenu ? el('kbd', { class: 'menu-key', 'aria-hidden': 'true', text: ']' }) : null,
     el('button', { type: 'button', class: 'close', 'aria-label': t('close'), title: t('close'), onclick: closeBoardMenu }, svgIcon('close', 'head-icon')));
   const body = el('div', { class: 'panel-body' });
   (more?.draw ?? { menu: drawMenuItems, about: drawAbout, visibility: drawVisibilityPanel, settings: drawSettings, labels: drawLabels, activity: drawActivity, archived: drawArchive, copy: drawCopy, close: drawClose, delete: drawDelete }[held.menuPanel])(body);
   if (held.menuSaid) body.append(el('p', { class: 'share-said', role: 'status', text: held.menuSaid }));
   drawer.replaceChildren(head, body);
+  placeMenu();
   if (focused) { const again = document.getElementById(focused); again?.focus(); if (caret && again && typeof again.setSelectionRange === 'function') again.setSelectionRange(...caret); }
 }
 
@@ -261,6 +284,10 @@ function drawMenuItems(body) {
     })];
   }));
   const items = name => panelItems.get(name) ?? [];
+  // How many each panel holds, at its row's end, where the board already knows it.
+  const hinted = (name, count) => { for (const node of items(name)) if (node?.nodeType === 1 && count && !node.querySelector('.menu-end, .menu-hint')) node.append(menuHint(String(count))); };
+  hinted('fields', (held.board.fields ?? []).length);
+  const archivedCount = (held.board.archivedCards ?? []).length + (held.board.archivedLists ?? []).length;
   const unlisted = morePanels.filter(one => !menuPanels.includes(one.name)).flatMap(one => items(one.name));
   // The people the Share row ends with, as Trello draws them: up to five faces, then how many more.
   const faces = () => {
@@ -273,20 +300,20 @@ function drawMenuItems(body) {
     return strip;
   };
   const share = !visiting ? menuRow('menu-share', svgIcon('share'), t('share'), { end: faces(), onclick: () => { closeBoardMenu(); showShare(); } }) : null;
-  const star = menuRow('menu-star', svgIcon('star'), t(starred ? 'menuUnstar' : 'menuStar'), { attrs: { role: 'switch', 'aria-checked': String(starred) }, onclick: () => toggleStar() });
+  const star = menuRow('menu-star', svgIcon('star'), t('menuStarred'), { end: menuSwitch(), attrs: { role: 'switch', 'aria-checked': String(starred) }, onclick: () => toggleStar() });
   if (starred) star.classList.add('is-starred');
   const groups = [
     [share],
-    [menuRow('menu-about', svgIcon('info'), t('aboutBoard'), { sub: description ? `${description.slice(0, 40)}${description.length > 40 ? '…' : ''}` : t('aboutSub'), onclick: () => showPanel('about') }),
-      menuRow('menu-visibility', svgIcon(visibilityIcon()), t('visibilityIs', visibilityWord(held.visibility)), { onclick: () => showPanel('visibility') }),
+    [menuRow('menu-about', svgIcon('info'), t('aboutBoard'), { hint: description ? `${description.slice(0, 40)}${description.length > 40 ? '…' : ''}` : t('aboutSub'), onclick: () => showPanel('about') }),
+      menuRow('menu-visibility', svgIcon(visibilityIcon()), t('visibility'), { hint: visibilityWord(held.visibility), onclick: () => showPanel('visibility') }),
       ...items('export'), star],
     [menuRow('menu-settings', svgIcon('gear'), t('boardSettings'), { onclick: () => showPanel('settings') }),
       ...items('background'), ...items('fields')],
-    [...items('automation'), ...items('powerUps'), menuRow('menu-labels', svgIcon('tag'), t('labels'), { onclick: () => showPanel('labels') }),
+    [...items('automation'), ...items('powerUps'), menuRow('menu-labels', svgIcon('tag'), t('labels'), { hint: held.board.labels.length ? String(held.board.labels.length) : null, onclick: () => showPanel('labels') }),
       ...items('stickers'), ...items('fromTemplate'), ...items('calendar'), ...items('collections'), ...unlisted],
     [menuRow('menu-activity', svgIcon('clock'), t('activityTitle'), { onclick: () => showPanel('activity') }),
-      menuRow('menu-archived', svgIcon('archive'), t('archivedItems'), { onclick: () => showPanel('archived') })],
-    [menuRow('menu-watch', svgIcon('eye'), t('watchBoard'), { attrs: { role: 'switch', 'aria-checked': String(watching) }, end: watching ? svgIcon('check', 'menu-check') : null, onclick: () => toggleWatch() }),
+      menuRow('menu-archived', svgIcon('archive'), t('archivedItems'), { hint: archivedCount ? String(archivedCount) : null, onclick: () => showPanel('archived') })],
+    [menuRow('menu-watch', svgIcon('eye'), t('watchBoard'), { attrs: { role: 'switch', 'aria-checked': String(watching) }, end: menuSwitch(), onclick: () => toggleWatch() }),
       makesBoards ? menuRow('menu-copy', svgIcon('copy'), t('copyBoard'), { onclick: () => showPanel('copy') }) : null,
       ...items('email'),
       isAdmin && !closed ? menuRow('menu-close', svgIcon('close'), t('closeBoard'), { onclick: () => showPanel('close') }) : null,
@@ -399,7 +426,8 @@ function drawSettings(body) {
   body.append(el('h3', { text: t('permissions') }), choices('commenting'), choices('addingMembers'), toggle('companyEditing', 'companyEditingSaid'),
     el('h3', { text: t('cardFronts') }), toggle('showComplete', 'showCompleteSaid'), toggle('covers', 'coversSaid'), toggle('cardCounts', 'cardCountsSaid'),
     // Card aging's style, while the board has the feature on (#1386): turned on and off in the board features panel.
-    held.board.features?.cardAging && choices('cardAging', ['fade', 'wear']));
+    // Off, it says how to choose one (design-reference-layout), never the bare `false` it once appended.
+    held.board.features?.cardAging ? choices('cardAging', ['fade', 'wear']) : el('p', { class: 'note', id: 'setting-aging-off', text: t('agingOffSaid') }));
 }
 
 // Activity: All, or its Comments alone; newest first, fifty at a time.
