@@ -1391,13 +1391,25 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  /** The gateway's own addresses, from one of which a held write's connection to the candidate comes (#3527). */
  const gatewayAddress=await ipsOf(gateway);
  const addressOf=(/** @type {any} */ found)=>Object.entries(found?.NetworkSettings?.Networks??{}).filter(([network])=>gatewayNetworks.includes(network)).map(([,network])=>/** @type {any} */ (network).IPAddress).find(Boolean)??null;
- /** The candidate back as each case starts: its own name, unpaused, running and healthy, its address named. */
+ let mismatchWarmed=false;
+ /** A candidate warmed privately before it is validated (#3755), as the switch's own warm-up warms B: the pages a Member's
+  * visit asks of a page process, the signed-out page and a Member's Home, each rendered three times from inside it, so
+  * the first Members routed to it after the commit are not the ones its first renders keep waiting. A candidate started
+  * again for a case had served only the signed-out page to the gate, and its first Home took over a second. What it
+  * answered is not judged here: a candidate that cannot render is the gate's and the watcher's to refuse. One process in
+  * the container asks them all, one after another. @param {string} container */
+ const warmPrivately=container=>inside(container,['node','-e',`(async()=>{ for(let round=0;round<3;round++) for(const [path,cookie] of [['/sign-in',''],[process.argv[1],process.env.PAIR_COOKIE]])
+  await fetch('http://127.0.0.1:3000'+path,{headers:{cookie},redirect:'manual'}).then(r=>r.text(),()=>null); })()`,`/c/${slug}/home`],{env:[`PAIR_COOKIE=${member.cookie}`],timeout:60000}).catch(()=>null);
+ /** The candidate back as each case starts: its own name, unpaused, running and healthy, warmed, its address named. */
  const restore=async()=>{
   const named=await inspect(candidateName);
   if(named&&named.Id!==candidate) await docker('POST',`/containers/${named.Id}/rename?name=${mismatchName}`);
   if((await inspect(candidate))?.Name?.slice(1)!==candidateName) await docker('POST',`/containers/${candidate}/rename?name=${candidateName}`);
   if((await inspect(candidate))?.State?.Paused) await docker('POST',`/containers/${candidate}/unpause`);
   assert.ok(await startHealthy(candidate),'the candidate is healthy again before the next case');
+  await warmPrivately(candidate);
+  // The mismatched candidate takes the name in its cases, so Members reach it too: warmed once, before the first.
+  if(!mismatchWarmed) { await warmPrivately(mismatch); mismatchWarmed=true; }
   await remember(candidate,'candidate');
   // Its start's load settles before the case begins, so the probes' cadence measures the case, not the start.
   await sleep(3000);
