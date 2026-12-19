@@ -2,6 +2,8 @@
 name: gtmworks plan-board-card part
 description: "The Plan board's open card and its quick card editor: the card dialog's tokens and components."
 colors:
+  # The open card in the layout's look (#3703): its raised surface, gtmworks's --gw-bg-raise.
+  pb-card-peek-bg: '#1E1E1E'
   # The quick card editor (#2352): its scrim over the board, and its floating side buttons.
   pb-qe-overlay: '#000000B2'
   pb-qe-btn-bg: '#2B2C2F'
@@ -40,6 +42,18 @@ typography:
     fontSize: 20px
     fontWeight: 653
     lineHeight: 24px
+  # The layout's text inside the open card (#3703): 13 px on 19, for its sections, its comment box, its popovers and menus.
+  pb-card-peek-body:
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 19px
+  # The card's title in the layout's side peek and Open full (#3703).
+  pb-card-peek-title:
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 20px
+    fontWeight: 600
+    lineHeight: 28px
 spacing:
   pb-card-dialog-w: 1080px
   pb-card-main-w: 620px
@@ -54,22 +68,40 @@ spacing:
   pb-card-menu-top: 12px
   pb-card-menu-row-h: 32px
   pb-card-menu-sep-h: 17px
+  # The card in the layout's look (#3703, design-reference-layout's .peek): the side peek is --pb-peek-w (600 px) at the
+  # window's end; Open full fills the board, its comments a 360 px column and its main column at most 760 px wide.
+  pb-card-side-w: 360px
+  pb-card-full-max: 760px
+  # Its head with no cover is 48 px; its data is a 116 px column of names beside their values; a long description folds at
+  # 240 px; and a comment's full emoji grid is at most 320 px wide, its 36 px cells at most 220 px tall.
+  pb-card-peek-head-h: 48px
+  pb-card-data-label-w: 116px
+  pb-card-fold-h: 240px
+  pb-card-emoji-grid-w: 320px
+  pb-card-emoji-cell: 36px
+  pb-card-emoji-grid-h: 220px
+rounded:
+  # The side peek and Open full stand flush with the window's edges (#3703).
+  pb-card-peek-r: 0px
+shadows:
+  # The side peek's edge over the board (design-reference-layout's --sh-panel).
+  pb-card-shadow-peek: '#F5F5F51F 0px 0px 0px 1px, #00000073 -16px 0px 40px'
 components:
   # The open card (#2355): its dialog, each section of it and the box a comment is written in, measured from
   # design-reference-plan-board/b/card.html and MEASURE.md section 10-card-back.
   plan-board-card-dialog:
-    backgroundColor: '{colors.pb-card-bg}'
+    backgroundColor: '{colors.pb-card-peek-bg}'
     textColor: '{colors.pb-card-fg}'
-    rounded: '{rounded.pb-r-12}'
+    rounded: '{rounded.pb-card-peek-r}'
     padding: 0px
-    shadow: '{shadows.pb-shadow-overlay}'
-    typography: '{typography.pb-body}'
+    shadow: '{shadows.pb-card-shadow-peek}'
+    typography: '{typography.pb-card-peek-body}'
   plan-board-card-section:
     backgroundColor: transparent
     textColor: '{colors.pb-card-fg}'
     rounded: '{rounded.pb-r-4}'
     padding: 0px
-    typography: '{typography.pb-body}'
+    typography: '{typography.pb-card-peek-body}'
   plan-board-card-composer:
     backgroundColor: '{colors.pb-card-bg}'
     textColor: '{colors.pb-btn-fg}'
@@ -77,7 +109,7 @@ components:
     padding: 6px 12px
     height: 36px
     shadow: '{shadows.pb-shadow-raised}'
-    typography: '{typography.pb-body}'
+    typography: '{typography.pb-card-peek-body}'
   # The open card's popovers (#2356): the shared 304 px surface and its 48 px head, measured from
   # design-reference-plan-board/b/card-popovers.html and MEASURE.md sections 11 to 18.
   plan-board-card-popover:
@@ -85,27 +117,27 @@ components:
     textColor: '{colors.pb-card-fg}'
     rounded: '{rounded.pb-r-8}'
     shadow: '{shadows.pb-shadow-overlay}'
-    typography: '{typography.pb-body}'
+    typography: '{typography.pb-card-peek-body}'
   plan-board-card-popover-head:
     backgroundColor: transparent
     textColor: '{colors.pb-pop-title}'
     padding: 8px
     height: 48px
-    typography: '{typography.pb-body}'
+    typography: '{typography.pb-card-peek-body}'
   # The card's actions menu (#2357): its 232 px popover and its 32 px rows, with the same surface as the other popovers.
   plan-board-card-menu:
     backgroundColor: '{colors.pb-pop-bg}'
     textColor: '{colors.pb-card-fg}'
     rounded: '{rounded.pb-r-8}'
     shadow: '{shadows.pb-shadow-overlay}'
-    typography: '{typography.pb-body}'
+    typography: '{typography.pb-card-peek-body}'
   plan-board-card-menu-row:
     backgroundColor: transparent
     textColor: '{colors.pb-card-fg}'
     rounded: '{rounded.pb-r-4}'
     padding: 6px 12px
     height: 32px
-    typography: '{typography.pb-body}'
+    typography: '{typography.pb-card-peek-body}'
 ---
 
 # Design System, the Plan board's card part

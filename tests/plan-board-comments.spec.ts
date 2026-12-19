@@ -52,6 +52,7 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
  const member=await signedIn(browser,'manager@example.com');
  const observer=await signedIn(browser,'multi@example.com');
  const viewer=await signedIn(browser,'viewer@example.com');
+ const owner=await signedIn(browser,'omar@example.com');
  try {
   // A board made by a Contributor, its Admin, with a Member, an Observer and the Company's Viewer.
   const board=(await call(admin.request,'POST','boards',{name:'Comments'})).body.id as string;
@@ -93,8 +94,11 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
    [call(member.request,'PATCH',`comments/${first}`,{body:'Mine now'}),403,'notYourComment'],
    [call(member.request,'DELETE',`comments/${first}`),403,'notYourComment'],
    [call(admin.request,'DELETE',`comments/${second}`),403,'notYourComment'],
-   // A reaction not of the set, and an Observer's.
-   [call(member.request,'PUT',`comments/${first}/reactions`,{emoji:'🦄',on:true}),400,'emojiInvalid'],
+   // A Company Administrator may delete another's comment (#3703), and still edits none but their own.
+   [call(owner.request,'PATCH',`comments/${second}`,{body:'Mine now'}),403,'notYourComment'],
+   // A reaction not of the set (the quick eight and the editor's named emoji, #3703), and an Observer's.
+   [call(member.request,'PUT',`comments/${first}/reactions`,{emoji:'🦖',on:true}),400,'emojiInvalid'],
+   [call(member.request,'PUT',`comments/${first}/reactions`,{emoji:'A',on:true}),400,'emojiInvalid'],
    [call(observer.request,'PUT',`comments/${first}/reactions`,{emoji:'👍',on:true}),403,'commentRefused'],
   ];
   for(const [asked,status,reason] of refusals) {
@@ -115,6 +119,9 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   await call(admin.request,'PUT',`comments/${first}/reactions`,{emoji:'👍',on:true});
   await call(admin.request,'PUT',`comments/${first}/reactions`,{emoji:'🎉',on:true});
   await call(admin.request,'PUT',`comments/${first}/reactions`,{emoji:'🎉',on:false});
+  // An emoji of the full grid is one of the set too (#3703).
+  expect((await call(admin.request,'PUT',`comments/${first}/reactions`,{emoji:'🦄',on:true})).status).toBe(200);
+  await call(admin.request,'PUT',`comments/${first}/reactions`,{emoji:'🦄',on:false});
   const reacted=await call(member.request,'PUT',`comments/${first}/reactions`,{emoji:'❤️',on:false});
   expect(reacted.body.reactions).toEqual([{emoji:'👍',people:[{id:people.manager,name:'مدير',photo:false},{id:people.reviewer,name:'مراجع',photo:false}]}]);
 
@@ -140,7 +147,7 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   // Every comment, edit, reaction and watch is an entry of the board's activity, naming the comment alone: none of its text.
   const entries=(await laneRowsAsync(`select kind,after,before from plan_board.activity where board_id='${board}' order by id offset ${before}`)) as Array<{kind:string,after:Record<string,unknown>|null,before:Record<string,unknown>|null}>;
   expect(entries.map(entry=>entry.kind)).toEqual(['comment.added','comment.added','comment.edited','comment.reacted','comment.reacted','comment.reacted',
-   'comment.unreacted','card.watched','board.watched','card.watched','card.unwatched']);
+   'comment.unreacted','comment.reacted','comment.unreacted','card.watched','board.watched','card.watched','card.unwatched']);
   expect(entries[0].after).toEqual({comment:first});
   expect(JSON.stringify(entries)).not.toContain('Draft');
 
@@ -176,7 +183,11 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   expect((await call(admin.request,'PATCH',`cards/${card}`,{dates:{start:null,due:later,repeat:null,reminder:5}})).status).toBe(200);
   await expect.poll(async ()=>(await laneRowsAsync(`select people,watchers from plan_board.reminders where card_id='${card}' and due_at='${later}'`)),{timeout:15000})
    .toEqual([{people:[],watchers:[people.reviewer]}]);
- } finally { for(const one of [admin,member,observer,viewer]) await one.context.close(); }
+  // A Company Administrator deletes another's comment (#3703, design-reference-layout round 8).
+  const third=(await call(admin.request,'POST',`cards/${card}/comments`,{body:'Theirs to delete'})).body.id as string;
+  expect((await call(owner.request,'DELETE',`comments/${third}`)).body).toEqual({id:third});
+  expect((await call(admin.request,'GET',`cards/${card}/history`)).body.comments.map((one:{id:string})=>one.id)).toEqual([second]);
+ } finally { for(const one of [admin,member,observer,viewer,owner]) await one.context.close(); }
 });
 
 test('a card\'s history gives its comments a page at a time, newest first, with a cursor for the older ones (#1718)',async({browser})=>{

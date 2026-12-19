@@ -1,0 +1,108 @@
+/* The open card in gtmworks's new look (#3703, spec #3698, design-reference-layout/'s card window): a side peek beside
+   the board, --pb-peek-w at the window's end, the board left in view under it and still closing the card when pressed;
+   or Open full, over the whole board, the comments a column of their own beside a main column at most --pb-card-full-max
+   wide. A phone draws the card whole, as it did. The sheets are joined in name order after the board's own (assets.mjs),
+   so this comes after styles/card.css and card-popovers.css; values are tokens.css's, from design/card.md (#808). */
+
+@media (min-width: 750px) {
+  /* The board stays in view: no blanket, and the window is the peek, not a centred dialog. */
+  .card-backdrop:has(> .card-back) { display: block; padding: 0; overflow: hidden; background: transparent; }
+  .card-window.card-back, .card-window.card-back.no-pane { position: absolute; inset-block: var(--card-top, 0px) 0; inset-inline-end: 0; width: min(var(--pb-peek-w), 100%);
+    height: auto; min-height: 0; border-radius: var(--pb-card-peek-r); border-inline-start: 1px solid var(--pb-line-2); background: var(--pb-card-peek-bg);
+    box-shadow: var(--pb-card-shadow-peek);
+    grid-template-rows: auto minmax(0, 1fr) auto; font: var(--pb-fw-400) var(--pb-card-peek-fs)/var(--pb-card-peek-lh) var(--pb-font);
+    /* The layout's type inside the card: the Trello look's 14 and 16 px steps become 13 and 14 (design-reference-layout). */
+    --pb-fs-14: var(--pb-card-peek-fs); --pb-fs-16: 14px; --pb-lh-20: var(--pb-card-peek-lh); --pb-lh-24: 20px; }
+  .card-window.card-back.is-arriving:not(.is-full) { animation: card-peek-in var(--pb-dur) var(--pb-ease-out); }
+  .card-window.card-back.is-full { inset-inline-start: 0; width: auto; border-inline-start: 0; box-shadow: none; }
+
+  /* The cover band is the peek's head: the list chip at its start, the eye, Open full, ⋯ and Close at its end. */
+  .card-back .card-window-cover { border-radius: 0; }
+  .card-back .card-window-cover.is-none { height: var(--pb-card-peek-head-h); background: var(--pb-bg-raise); border-block-end-color: var(--pb-line-1); }
+  .card-back .card-tools { inset-block-start: 8px; inset-inline-end: 8px; gap: 2px; }
+  .card-back .card-window-cover.is-none .card-tools { inset-block-start: 8px; }
+
+  /* The peek is one column that scrolls as one: the card, then its comments and activity. */
+  .card-back.is-peek .card-body, .card-back.is-peek.no-pane .card-body { display: block; overflow-x: hidden; overflow-y: auto; border-radius: 0;
+    overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--pb-input-border) transparent; }
+  .card-back.is-peek .card-main { overflow: visible; border-inline-end: 0; padding-block: 0 24px; padding-inline: 20px 20px; scrollbar-gutter: auto; }
+  .card-back.is-peek .card-sticky-wrap { margin-inline: -20px -20px; }
+  .card-back.is-peek .card-side { overflow: visible; padding: 16px 20px 72px; border-block-start: 1px solid var(--pb-line-1); background: transparent; scrollbar-gutter: auto; }
+
+  /* Open full: the main column fills the board but its text keeps to a readable width; the comments are a 360 px column. */
+  .card-back.is-full .card-body { grid-template-columns: minmax(0, 1fr) var(--pb-card-side-w); border-radius: 0; }
+  .card-back.is-full.no-pane .card-body { grid-template-columns: minmax(0, 1fr); }
+  .card-back.is-full .card-main { padding-inline: 32px; border-inline-end-color: var(--pb-line-1); }
+  .card-back.is-full .card-main > :not(.card-sticky-wrap) { max-width: var(--pb-card-full-max); }
+  .card-back.is-full .card-sticky-wrap { margin-inline: -32px; }
+  .card-back.is-full .card-side { background: var(--pb-pane); }
+
+  /* The floating bar is the window's foot (the layout's .peek-foot): Power-Ups, Automations and Comments in a 40 px row. */
+  .card-back .card-nav { position: static; inset: auto; transform: none; justify-content: flex-start; height: 40px; padding: 0 8px; gap: 2px;
+    border-radius: 0; border-block-start: 1px solid var(--pb-line-1); background: var(--pb-bg-raise); box-shadow: none; }
+  .card-back .card-nav button { height: var(--pb-row); padding: 0 8px; border-radius: var(--pb-r-6); font: var(--pb-fw-500) var(--pb-fs-sm)/1 var(--pb-font); }
+  .card-back .card-nav button[aria-pressed="true"]::after, .card-back .card-nav button[aria-expanded="true"]::after { display: none; }
+  .card-back .card-nav button[aria-pressed="true"], .card-back .card-nav button[aria-expanded="true"] { background: var(--pb-hover); color: var(--pb-text-1); }
+
+  /* The layout's density: a 20 px title, 28 px buttons, 13 px text, and the data as a column of names and values. */
+  .card-back .card-header { padding: 16px 0 4px; margin: 0; grid-template-columns: 28px minmax(0, 1fr); }
+  .card-back .card-done { width: 28px; height: 28px; margin-block-start: 2px; }
+  .card-back .card-title { min-height: 32px; padding: 2px 6px; font: var(--pb-fw-semibold) var(--pb-card-peek-title-fs)/var(--pb-card-peek-title-lh) var(--pb-font); }
+  .card-back .watching-note { margin-block: 0 12px; margin-inline: 34px 0; color: var(--pb-text-3); font-size: var(--pb-fs-xs); }
+  .card-back .card-actrow { margin-block: 4px 20px; margin-inline: 28px 0; gap: 4px; }
+  .card-back .card-back-button, .card-back .card-due-button, .card-back .description-head button, .card-back .checklist-tools button, .card-back .add-item {
+    height: var(--pb-row); padding: 0 8px; gap: 6px; border-radius: var(--pb-r-6); font: var(--pb-fw-500) var(--pb-fs-sm)/1 var(--pb-font); box-shadow: none; background: var(--pb-hover); }
+  .card-back .card-data { margin-block: 0 20px; margin-inline: 28px 0; gap: 4px; }
+  .card-back .card-data-row { display: grid; gap: 4px; }
+  .card-back .card-data-item, .card-back .card-data > .card-field { display: grid; grid-template-columns: var(--pb-card-data-label-w) minmax(0, 1fr); align-items: center; column-gap: 8px; min-height: 32px; }
+  .card-back .card-data-item[hidden] { display: none; }
+  .card-back .card-data-title, .card-back .card-data > .card-field > h3 { margin: 0; color: var(--pb-text-3); font: var(--pb-fw-400) var(--pb-fs-sm)/1.4 var(--pb-font); }
+  .card-back .card-data-item > :not(.card-data-title) { grid-column: 2; justify-self: start; }
+  .card-back .card-data-item > .card-back-button { margin-block-start: 4px; }
+  .card-back .card-list { height: 24px; padding: 0 6px; font-size: var(--pb-fs-sm); line-height: 24px; align-items: center; }
+  .card-back .card-data-item .face, .card-back .card-data-item .face.add, .card-back .card-data-item .chip.add { width: 24px; min-width: 24px; height: 24px; font-size: 11px; }
+  .card-back .card-data-item .chip.label { display: inline-flex; align-items: center; height: 22px; min-width: 40px; padding: 0 8px; font: var(--pb-fw-semibold) var(--pb-fs-xs)/1 var(--pb-font); }
+  .card-back .card-data-item .vote-count { margin: 0; font-size: var(--pb-fs-sm); color: var(--pb-text-3); }
+  .card-back .card-section { margin: 0 0 20px; grid-template-columns: 28px minmax(0, 1fr); row-gap: 8px; }
+  .card-back .card-section-head { grid-template-columns: 28px minmax(0, 1fr) auto; min-height: var(--pb-row); }
+  .card-back .card-section-head h3 { font: var(--pb-fw-semibold) var(--pb-fs-sm)/1.4 var(--pb-font); }
+  .card-back .card-description .markdown { font: var(--pb-fw-400) var(--pb-card-peek-fs)/var(--pb-card-peek-lh) var(--pb-font); }
+}
+
+/* Open full and Side peek: a labelled tool in the head, on a computer only. */
+.card-back .card-tool.card-size { width: auto; padding: 0 8px; gap: 6px; display: inline-flex; align-items: center; border-radius: var(--pb-r-6);
+  font: var(--pb-fw-500) var(--pb-fs-sm)/1 var(--pb-font); }
+.card-back .card-tool.card-size[aria-pressed="true"] { background: var(--pb-hover); }
+/* On a phone each of the card's own controls is a finger's 44 px target (#3703, the layout walk). */
+@media (max-width: 749px) {
+  .card-back .card-tool.card-size { display: none; }
+  .card-back :is(button, select, textarea, a[href], input:not([type="checkbox"], [type="radio"], [type="file"])) { min-width: var(--pb-row-touch); min-height: var(--pb-row-touch); }
+  .card-back a.time { display: inline-flex; align-items: center; }
+  .card-back .tick-hit { display: inline-grid; place-items: center; min-width: var(--pb-row-touch); min-height: var(--pb-row-touch); }
+  .card-back .card-data-item .face.add, .card-back .card-data-item .chip.add { width: var(--pb-row-touch); min-width: var(--pb-row-touch); height: var(--pb-row-touch); }
+  .card-back .popover-head { grid-template-columns: var(--pb-row-touch) minmax(0, 1fr) var(--pb-row-touch); height: auto; padding-block: 4px; }
+}
+/* A tick (the due date's, a checklist item's, a date's in Dates) takes a finger by its label on a phone; on a computer
+   the label draws nothing of its own. */
+@media (min-width: 750px) { .card-back .tick-hit { display: contents; } }
+
+/* By its inset, not a transform: a transform would make the peek the box its fixed popovers stand in while it slides. */
+@keyframes card-peek-in { from { opacity: 0; inset-inline-end: -16px; } }
+@media (prefers-reduced-motion: reduce) { .card-window.card-back.is-arriving { animation-name: card-peek-fade; } }
+@keyframes card-peek-fade { from { opacity: 0; } }
+@media print { .card-backdrop:has(> .card-back) { position: static; } .card-window.card-back { position: static; width: 100%; box-shadow: none; } }
+
+/* The description's fold, and its editor's menus and help (#3703, TRELLO-GAPS b/card). */
+.card-back .markdown.is-folded { max-height: var(--pb-card-fold-h); overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
+.card-back .description-fold { justify-self: start; margin-block-start: 4px; }
+/* Printed, a folded description is whole: the fold is the screen's (#3703's review). */
+@media print { .card-back .markdown.is-folded { max-height: none; overflow: visible; -webkit-mask-image: none; mask-image: none; } .card-back .description-fold { display: none; } }
+.description-editor .tool-menu-place { position: relative; display: inline-flex; }
+.description-editor .tool-menu { position: absolute; inset-block-start: calc(100% + 4px); inset-inline-start: 0; z-index: 3; min-width: 168px; display: grid; padding: 4px;
+  border-radius: var(--pb-r-8); background: var(--pb-surface); box-shadow: var(--pb-shadow); }
+.description-editor .tool-menu[hidden] { display: none; }
+.description-editor .tool-menu button { justify-content: flex-start; width: 100%; min-height: var(--pb-row-lg); padding: 0 8px; font-weight: var(--pb-fw-400); text-align: start; color: var(--pb-text-1); }
+.description-editor .formatting-help { padding: 8px 12px; border-radius: var(--pb-r-6); background: var(--pb-hover); }
+.description-editor .formatting-help[hidden] { display: none; }
+.description-editor .formatting-help p, .description-editor .formatting-help ul { margin: 0; }
+.description-editor .formatting-help ul { padding-inline-start: 18px; font-family: ui-monospace, monospace; font-size: var(--pb-fs-xs); }

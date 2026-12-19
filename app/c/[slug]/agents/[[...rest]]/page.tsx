@@ -120,7 +120,7 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
   const last=canWrite?await lastChatWith(await supabase(),{company,agent:agent.id,person:userId}):null;
   return <>
    <p className="ag-intro">{t('agentsPlaceLearningIntro',agent.name)}</p>
-   <div className="dp-sections"><AgentLearning company={company} agent={agent.id} name={agent.name} chatHref={`/c/${slug}/chat/${agent.id}`} lastChatHref={last?`/c/${slug}/conversations/${last}`:null} writer={canWrite} owner={owner}>
+   <div className="dp-sections"><AgentLearning company={company} agent={agent.id} name={agent.name} chatHref={`/c/${slug}/chat/${agent.id}`} lastChatHref={last?`/c/${slug}/conversations/${last}`:null} writer={canWrite} manager={canManage}>
     <SkillsPart key={agent.id} company={company} agent={agent.id} name={agent.name} slug={slug} learning={canWrite} canManage={canManage} asked={readAt}/>
    </AgentLearning></div>
    {canWrite&&<p className="ag-more"><Link className="link-btn" href={overlayHref(slug,'learning')}>{t('agentsPlaceLearningAll')}</Link></p>}

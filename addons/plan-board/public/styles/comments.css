@@ -48,3 +48,15 @@ button.link:hover { background: none; color: var(--pb-text-1); }
 .face.agent-indigo { background: var(--pb-agent-indigo); } .face.agent-violet { background: var(--pb-agent-violet); } .face.agent-sky { background: var(--pb-agent-sky); } .face.agent-teal { background: var(--pb-agent-teal); } .face.agent-jade { background: var(--pb-agent-jade); } .face.agent-rose { background: var(--pb-agent-rose); } .face.agent-dusk { background: var(--pb-agent-dusk); }
 .history-item.run p { margin: 0; color: var(--pb-text-2); } .history-item.run.working .state::after { content: '…'; }
 .comment-files { list-style: none; margin: var(--pb-space-xs) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--pb-space-xs); } .comment-files a { display: inline-block; padding: 2px var(--pb-space-sm); border-radius: var(--pb-radius-sm); background: var(--pb-btn2); color: var(--pb-text-1); text-decoration: none; }
+/* The reaction picker's full grid (#3703): the quick eight, More emoji, a search by name and every emoji the editor names. */
+.picker { flex-direction: column; align-items: stretch; box-sizing: border-box; min-width: 0; }
+/* The quick row wraps inside the column it is drawn in; More emoji keeps its words together on a line of its own. */
+.picker-quick { min-width: 0; }
+.picker .picker-more { white-space: nowrap; }
+.picker-quick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pb-space-xs); }
+.picker .picker-more { font-size: var(--pb-fs-sm); padding: 4px 8px; border-radius: var(--pb-r-6); color: var(--pb-text-2); }
+.picker.is-full { width: min(var(--pb-card-emoji-grid-w), 100%); }
+.picker-search { width: 100%; font: inherit; color: inherit; background: var(--pb-pane); border: 1px solid var(--pb-border-1); border-radius: var(--pb-radius-md); padding: 4px 8px; }
+.picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--pb-card-emoji-cell), 1fr)); gap: 2px; max-height: var(--pb-card-emoji-grid-h); overflow-y: auto; overscroll-behavior: contain; }
+.picker-grid button { width: var(--pb-card-emoji-cell); height: var(--pb-card-emoji-cell); font-size: 20px; }
+.picker-grid p { grid-column: 1 / -1; margin: 4px; }

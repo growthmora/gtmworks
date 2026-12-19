@@ -5,10 +5,12 @@ import { laneHermes } from './lane-hermes';
 
 // An Agent's Learning tab around its Skills (#3707 slice 2; design-reference-layout/app/agent-memory.js): what it learned
 // and when, teaching it through a chat's own commands, its Skill bundles and the curator that tidies its Skills, the
-// Engine's own (docs/engine-probes/memory-learning.md). An Administrator pauses, resumes and runs the curator; a Viewer
-// reads it all and is offered nothing that teaches or changes the Agent.
+// Engine's own (docs/engine-probes/memory-learning.md). An Administrator or a Manager pauses, resumes and runs the curator,
+// as /curator in a chat allows a Manager (#3736), each act one Company log row; a Viewer reads it all and is offered
+// nothing that teaches or changes the Agent.
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
+const manager='20000000-0000-0000-0000-000000000002';
 const viewer='20000000-0000-0000-0000-000000000004';
 
 let fake:Awaited<ReturnType<typeof laneHermes>>;
@@ -31,7 +33,8 @@ async function scout() {
  fake.settings.learnedAt.set(`${profile}:memory:memory:0`,Date.UTC(2026,11,1,9)/1000);
  return {id,profile};
 }
-const logged=async(agent:string,setting:string)=>(await laneRowsAsync<{n:number}>(`select count(*)::int as n from public.company_log where company_id='${company}' and agent_id='${agent}' and details->>'setting'='${setting}'`))[0]?.n;
+// The curator's acts in the Company log, oldest first, with who made them (#3736).
+const logged=async(agent:string)=>(await laneRowsAsync<{action:string,actor:string}>(`select action,actor_id::text as actor from public.company_log where company_id='${company}' and agent_id='${agent}' and action like 'curator_%' order by created_at,id`));
 
 test('an Administrator reads what an Agent learned, teaches it through a chat, and pauses, resumes and runs its curator',async({page})=>{
  const {id,profile}=await scout();
@@ -85,9 +88,37 @@ test('an Administrator reads what an Agent learned, teaches it through a chat, a
   await expect(page.getByText('Tidying Skills started.',{exact:false})).toBeVisible();
   await expect(curator).not.toContainText('Not yet');
   // Each act is one row of the Company log.
-  await expect.poll(()=>logged(id,'curator.paused')).toBe(2);
-  await expect.poll(()=>logged(id,'curator.run')).toBe(1);
+  await expect.poll(()=>logged(id)).toEqual(['curator_paused','curator_resumed','curator_run'].map(action=>({action,actor:omar})));
  } finally { await laneRunAsync(`delete from public.hermes_agents where id='${id}'`); }
+});
+
+// #3736: the same person who may pause the curator with /curator in a chat may do it from the tab.
+test('a Manager pauses, resumes and runs an Agent\'s curator from its Learning tab, each act one Company log row',async({page})=>{
+ const {id,profile}=await scout();
+ await laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${id}')`);
+ try {
+  await signIn(page,'manager@example.com',`/c/rs-learning/agents/${id}/learning`);
+  const curator=page.getByRole('tabpanel',{name:'Learning'}).getByRole('region',{name:'Tidying Skills'});
+  await expect(curator.getByText('Only a Manager or an Administrator pauses or runs it.')).toHaveCount(0);
+  await curator.getByRole('button',{name:'Pause'}).click();
+  await expect(curator.getByRole('definition').first()).toHaveText('Paused');
+  expect(fake.settings.curator.get(profile)?.paused).toBe(true);
+  await curator.getByRole('button',{name:'Resume'}).click();
+  await expect(curator.getByRole('definition').first()).toHaveText('On');
+  expect(fake.settings.curator.get(profile)?.paused).toBe(false);
+  await curator.getByRole('button',{name:'Run now'}).click();
+  await expect(page.getByText('Tidying Skills started.',{exact:false})).toBeVisible();
+  // A resume of a curator already running asks the Engine nothing and logs nothing.
+  const resumed=await page.request.post('/api/agent-learning',{data:{company,agent:id,action:'resume'},headers:{'Content-Type':'application/json',Origin:new URL(page.url()).origin}});
+  expect(await resumed.json()).toEqual({state:'resumed'});
+  await expect.poll(()=>logged(id)).toEqual(['curator_paused','curator_resumed','curator_run'].map(action=>({action,actor:manager})));
+  // The Activity log says what the Manager did.
+  await page.goto('/c/rs-learning/log');
+  await expect(page.getByText(/paused Tidying Skills for Scout/).first()).toBeVisible();
+ } finally {
+  await laneRunAsync(`delete from public.member_agent_access where person_id='${manager}' and agent_id='${id}'`);
+  await laneRunAsync(`delete from public.hermes_agents where id='${id}'`);
+ }
 });
 
 test('a Viewer reads what an Agent learned and its curator, and is offered nothing that teaches or changes it',async({page})=>{
@@ -102,7 +133,7 @@ test('a Viewer reads what an Agent learned and its curator, and is offered nothi
   const curator=panel.getByRole('region',{name:'Tidying Skills'});
   await expect(curator.getByRole('button',{name:'Pause'})).toBeDisabled();
   await expect(curator.getByRole('button',{name:'Run now'})).toBeDisabled();
-  await expect(curator.getByText('Only an Administrator pauses or runs it.')).toBeVisible();
+  await expect(curator.getByText('Only a Manager or an Administrator pauses or runs it.')).toBeVisible();
   // Asked directly, the server refuses, and the Engine's curator is not changed.
   for(const action of ['pause','run']) {
    const answer=await page.request.post('/api/agent-learning',{data:{company,agent:id,action},headers:{'Content-Type':'application/json',Origin:new URL(page.url()).origin}});

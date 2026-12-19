@@ -626,16 +626,17 @@ test('a learned or improved Skill is marked as that Agent\'s Skill, and a remove
  assert.equal(describeEntry({ subject: 'agent', action: 'agent_skill_learned', details: { skill: 'faq-tuesday' } }).skill, undefined);
 });
 
-// #370: a memory or skill change whose Engine answer never confirmed it is logged by the worker's pass, and its row reads
+// #370, #3736: a memory, skill or curator change whose Engine answer never confirmed it is logged by the worker's pass, and its row reads
 // as asked for, not done, and says it is not confirmed; a confirmed one reads as done.
 test('a memory or skill change nobody confirmed reads as asked for and not confirmed, and a confirmed one as done', () => {
- const acts = { memory_reset: 'logActMemoryReset', memory_edit: 'logActMemoryEdit', memory_forget: 'logActMemoryForget', skill_written: 'logActSkillWritten', skill_enabled: 'logActSkillEnabled', skill_disabled: 'logActSkillDisabled' };
+ const acts = { memory_reset: 'logActMemoryReset', memory_edit: 'logActMemoryEdit', memory_forget: 'logActMemoryForget', skill_written: 'logActSkillWritten', skill_enabled: 'logActSkillEnabled', skill_disabled: 'logActSkillDisabled', curator_paused: 'logActCuratorPaused', curator_resumed: 'logActCuratorResumed', curator_run: 'logActCuratorRun' };
  for (const [action, act] of Object.entries(acts)) {
   const row = describeEntry({ subject: 'agent', action, agent_id: lead, details: { agent_name: 'Ads', skill: action.startsWith('skill_') ? 'weekly-recap' : undefined, unconfirmed: true } });
   assert.deepEqual([row.act, row.to], [[`${act}Asked`, { text: 'Ads' }], { key: 'logUnconfirmed' }]);
   assert.deepEqual(describeEntry({ subject: 'agent', action, agent_id: lead, details: { agent_name: 'Ads' } }).act, [act, { text: 'Ads' }]);
  }
  assert.deepEqual([i18n().t('logActMemoryEditAsked', 'Ads'), i18n().t('logUnconfirmed')], ['asked to edit a note in the memory of Ads', 'Not confirmed']);
+ assert.deepEqual([i18n().t('logActCuratorPaused', 'Ads'), i18n().t('logActCuratorRunAsked', 'Ads')], ['paused Tidying Skills for Ads', 'asked to run Tidying Skills for Ads']);
 });
 
 test('a change of an Agent\'s look says which part changed, from what to what, and a reset says it is automatic again (#698)', () => {

@@ -1,5 +1,6 @@
 {
   "recentAttachTitle": "Recently viewed",
+  "recentNoMatch": "Nothing recent matches “{0}”. Paste a link to attach it.",
   "recentCardOn": "{0} · Viewed {1}",
   "recentBoardViewed": "Board · Viewed {0}",
   "recentLinkAttached": "{0} · Attached {1}",

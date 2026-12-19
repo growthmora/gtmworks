@@ -84,6 +84,11 @@ export function drawMarkdown(markdown, known = [], agents = []) {
   return readMarkdown(markdown).map(block);
 }
 
+/** The cards whose long description the person unfolded, while the page is open. */
+const unfolded = new Set();
+/** A description longer than about a screenful of the card: 12 lines or 700 characters. */
+export const isLong = text => text.length > 700 || text.split('\n').length > 12;
+
 /** A card's description (#1373), written in its editor only where the card may be changed: never once archived (#1379). */
 export function drawDescription(card, editable) {
   const section = el('section', { class: 'card-description card-section', 'aria-labelledby': 'card-description' });
@@ -93,9 +98,21 @@ export function drawDescription(card, editable) {
   if (card.description) {
     if (editable) head.append(el('button', { type: 'button', class: 'edit-description', 'data-focus': 'description-edit', text: t('edit'), onclick: () => startDescribing(card) }));
     // Pressing the description opens it for writing, but for a link or an image in it, or text being selected.
-    section.append(el('div', { class: 'markdown', onclick: event => {
+    // A long one folds behind Show more (#3703, TRELLO-GAPS b/card), so the checklists and files below stay near.
+    const long = isLong(card.description), open = !long || unfolded.has(card.id);
+    section.append(el('div', { class: `markdown${open ? '' : ' is-folded'}`, id: `description-text-${card.id}`, onclick: event => {
       if (editable && !event.target.closest('a') && !String(getSelection()).trim()) startDescribing(card);
+    },
+    // A link the fold hides unfolds it when it takes the focus, in place so the focus stays on it (#3703's review).
+    onfocusin: event => {
+      const text = event.currentTarget, fold = text.nextElementSibling;
+      if (!text.classList.contains('is-folded')) return;
+      unfolded.add(card.id); text.classList.remove('is-folded');
+      if (fold?.matches('.description-fold')) { fold.setAttribute('aria-expanded', 'true'); fold.textContent = t('showLess'); }
     } }, drawMarkdown(card.description)));
+    if (long) section.append(el('button', { type: 'button', class: 'card-back-button description-fold', 'data-focus': 'description-fold', 'aria-expanded': String(open),
+      'aria-controls': `description-text-${card.id}`, text: open ? t('showLess') : t('showMore'),
+      onclick: () => { if (unfolded.has(card.id)) unfolded.delete(card.id); else unfolded.add(card.id); drawCard(); } }));
   } else if (editable) section.append(el('button', { type: 'button', class: 'add-description', 'data-focus': 'description-edit', text: t('addDescription'), onclick: () => startDescribing(card) }));
   else section.append(el('p', { class: 'empty', text: t('noDescription') }));
   return section;
@@ -219,12 +236,30 @@ function editorFor(card) {
   const tool = (word, text, act) => el('button', { type: 'button', 'aria-label': t(word), title: t(word), text,
     // The press leaves the caret where it was in the text.
     onpointerdown: event => event.preventDefault(), onclick: act });
+  // Text styles and More formatting (#3703, TRELLO-GAPS b/card): menus of the toolbar, each item one press.
+  const menu = (word, text, items) => {
+    const list = el('div', { class: 'tool-menu', role: 'menu', 'aria-label': t(word), hidden: true,
+      onkeydown: event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); list.hidden = true; opener.setAttribute('aria-expanded', 'false'); opener.focus(); } } },
+    items.map(([itemWord, act]) => el('button', { type: 'button', role: 'menuitem', text: t(itemWord), onpointerdown: event => event.preventDefault(),
+      onclick: () => { list.hidden = true; opener.setAttribute('aria-expanded', 'false'); act(); } })));
+    const opener = el('button', { type: 'button', 'aria-label': t(word), title: t(word), 'aria-haspopup': 'menu', 'aria-expanded': 'false', text,
+      onpointerdown: event => event.preventDefault(),
+      onclick: () => { for (const other of toolbar.querySelectorAll('.tool-menu')) if (other !== list) { other.hidden = true; other.previousElementSibling?.setAttribute('aria-expanded', 'false'); } list.hidden = !list.hidden; opener.setAttribute('aria-expanded', String(!list.hidden)); if (!list.hidden) list.querySelector('button')?.focus(); } });
+    return el('span', { class: 'tool-menu-place' }, opener, list);
+  };
+  const help = el('div', { class: 'formatting-help hint', id: `formatting-help-${id}`, hidden: true, role: 'note' },
+    el('p', { text: t('formattingHelpSaid') }),
+    el('ul', {}, ['helpBold', 'helpItalic', 'helpStrike', 'helpCode', 'helpHeading', 'helpList', 'helpQuote', 'helpLink', 'helpCommands'].map(word => el('li', { text: t(word) }))));
   const toolbar = el('div', { class: 'toolbar', role: 'toolbar', 'aria-label': t('formatting') },
-    tool('bold', 'B', () => wrap('**', t('boldText'))), tool('italic', 'I', () => wrap('_', t('italicText'))),
-    tool('commandHeading2', 'H', () => run('heading2')), tool('commandBulleted', '•', () => run('bulleted')), tool('commandNumbered', '1.', () => run('numbered')),
+    menu('textStyles', 'Aa', [['styleNormal', () => prefix('')], ['commandHeading1', () => run('heading1')], ['commandHeading2', () => run('heading2')], ['commandHeading3', () => run('heading3')]]),
+    tool('bold', 'B', () => wrap('**', t('boldText'))), Object.assign(tool('italic', 'I', () => wrap('_', t('italicText'))), { className: 'italic-tool' }),
+    menu('moreFormatting', '⋯', [['strikethrough', () => wrap('~~', t('strikeText'))], ['inlineCode', () => wrap('`', t('codeText'))], ['clearFormatting', () => clear()]]),
+    tool('commandBulleted', '•', () => run('bulleted')), tool('commandNumbered', '1.', () => run('numbered')),
     tool('commandLink', '🔗', () => run('link')), tool('commandMention', '@', () => run('mention')), tool('commandEmoji', '☺', () => run('emoji')),
-    tool('commandImage', '🖼', () => run('image')));
-  const root = el('div', { class: 'description-editor' }, toolbar, el('div', { class: 'suggest-at' }, area, suggestions), chooser,
+    tool('commandImage', '🖼', () => run('image')),
+    el('button', { type: 'button', class: 'help-tool', 'aria-label': t('formattingHelp'), title: t('formattingHelp'), 'aria-expanded': 'false', 'aria-controls': `formatting-help-${id}`, text: '?',
+      onclick: event => { help.hidden = !help.hidden; event.currentTarget.setAttribute('aria-expanded', String(!help.hidden)); } }));
+  const root = el('div', { class: 'description-editor' }, toolbar, help, el('div', { class: 'suggest-at' }, area, suggestions), chooser,
     restored ? el('p', { class: 'hint draft', text: t('draftKept') }) : null,
     newerShown.has(id) ? el('div', { class: 'hint newer-description', role: 'status' }, el('p', { text: t('descriptionNewer') }),
       el('div', { class: 'markdown' }, drawMarkdown(newerShown.get(id)))) : null,
@@ -255,6 +290,16 @@ function editorFor(card) {
     const start = area.value.lastIndexOf('\n', caret - 1) + 1;
     const had = /^(?:#{1,6} |[-*+] |\d{1,9}[.)] |> )?/.exec(area.value.slice(start))[0];
     put(start, start + had.length, mark, Math.max(start + mark.length, caret - had.length + mark.length));
+  };
+  /** Clear formatting: the selection, or else the caret's line, without its marks (bold, italic, strikethrough, code, a heading's, a list's, a quote's). */
+  const clear = () => {
+    let { selectionStart: from, selectionEnd: to } = area;
+    if (from === to) { from = area.value.lastIndexOf('\n', from - 1) + 1; const end = area.value.indexOf('\n', to); to = end === -1 ? area.value.length : end; }
+    // A code span loses its backticks and keeps what it holds as it is: marks inside it are its text (#3703's review).
+    const plain = area.value.slice(from, to).split('\n').map(line => line.replace(/^(?:#{1,6} |[-*+] |\d{1,9}[.)] |> )/, '')).join('\n')
+      .split(/(`[^`\n]+`)/).map((part, n) => n % 2 ? part.slice(1, -1)
+        : part.replace(/(\*\*|__|~~)(.+?)\1/g, '$2').replace(/(^|[^\w*])[*_](?!\s)(.+?)[*_](?=$|[^\w*])/g, '$1$2')).join('');
+    put(from, to, plain, from, from + plain.length);
   };
   /** A block on lines of its own, a blank line before it. */
   const block = (text, inside = text.length) => {

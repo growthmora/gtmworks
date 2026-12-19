@@ -14,17 +14,17 @@ import { toast } from './toast';
 // learned, and when", "Teach it now", Bundles and "The curator's upkeep"): its learning graph in time order and the curator
 // that tidies its Skills, read for every Member who sees the Agent (lib/agent-learning.mjs). The Engine teaches only
 // through a chat's commands (/refine, /learn, /bundles), so each teaching button opens a chat with the command written in
-// its box for the person to send (lib/said-command.mjs); a Viewer, who writes in no chat, is offered none. An Administrator
-// pauses, resumes or runs the curator, each in the Activity log.
+// its box for the person to send (lib/said-command.mjs); a Viewer, who writes in no chat, is offered none. A Manager or an
+// Administrator pauses, resumes or runs the curator, as /curator in a chat allows them (#3736), each in the Activity log.
 type Loaded=Extract<AgentLearning,{state:'found'}>;
 const loadedOf=(body:unknown)=>{ const read=body as Partial<Loaded>|null; return read?.state==='found'&&typeof read.own==='boolean'?read as Loaded:null; };
 const stepWords=(step:LearningStep)=>step.kind==='note'?'learningStepNote':step.kind==='person'?'learningStepPerson'
  :step.by==='agent'?'learningStepMade':step.by==='learn'?'learningStepLearned':'learningStepUsed';
 const day=(at:number)=>new Date(at).toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric'});
 const curatorToasts:Record<CuratorAction,string>={run:'curatorStarted',pause:'curatorPausedToast',resume:'curatorResumedToast'};
-const refusalWords=(error:string)=>error==='learningNotAllowed'?'curatorOwnerOnly':error==='learningShared'?'learningShared':'curatorFailed';
+const refusalWords=(error:string)=>error==='learningNotAllowed'?'curatorManagersOnly':error==='learningShared'?'learningShared':'curatorFailed';
 
-export function AgentLearning({company,agent,name,chatHref,lastChatHref,writer,owner,children}:{company:string,agent:string,name:string,chatHref:string,lastChatHref:string|null,writer:boolean,owner:boolean,children:ReactNode}) {
+export function AgentLearning({company,agent,name,chatHref,lastChatHref,writer,manager,children}:{company:string,agent:string,name:string,chatHref:string,lastChatHref:string|null,writer:boolean,manager:boolean,children:ReactNode}) {
  const {t}=useI18n();
  const [read,reread]=usePart(`/api/agent-learning?company=${company}&agent=${agent}`,loadedOf);
  const loaded=read.state==='found'?read.value:null;
@@ -44,8 +44,8 @@ export function AgentLearning({company,agent,name,chatHref,lastChatHref,writer,o
   <section className="dp-sec" aria-labelledby="cu-h">
    <h3 className="dp-label" id="cu-h"><span>{t('curator')}</span></h3>
    <p className="ag-note">{t('curatorIntro')}</p>
-   {loaded?.curator?<Curator company={company} agent={agent} curator={loaded.curator} canChange={owner&&loaded.own} reread={reread}/>:unread}
-   {!owner&&<p className="ag-note" id="cu-owner">{t('curatorOwnerOnly')}</p>}
+   {loaded?.curator?<Curator company={company} agent={agent} curator={loaded.curator} canChange={manager&&loaded.own} reread={reread}/>:unread}
+   {!manager&&<p className="ag-note" id="cu-managers">{t('curatorManagersOnly')}</p>}
   </section>
  </>;
 }

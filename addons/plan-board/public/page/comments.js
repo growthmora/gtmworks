@@ -1,7 +1,7 @@
 import { api, editRefusal, el, later, say, t } from './shared.js';
 import { refresh, write } from './board.js';
 import { draw, fileAddress } from './lists.js';
-import { cardOf, colourWords, day, initials, myself, personOf, redrawFront, reminderWords, repeatWords, when } from './card.js';
+import { cardOf, colourWords, day, drawCard, initials, myself, personOf, redrawFront, reminderWords, repeatWords, when } from './card.js';
 import { agentFace, withPhoto } from './faces.js';
 import { drawMarkdown } from './description.js';
 import { valueWords } from './activity-words.js';
@@ -10,9 +10,8 @@ import { held } from './state.js';
 import { hold } from './settled.js';
 import { readOrder } from './read-order.js';
 import { icon } from '../card-icons.js';
-import { linkName, linkOption, linksFound } from './mention-links.js';
-import { showShare } from './sharing.js';
-import { micFor } from './dictation.js';
+import { drawReactionPicker, forgetPicker } from './reaction-picker.js';
+import { agentsOffered, commentEditor } from './comment-editor.js';
 import { cardOpening, writeTimer } from './timings.js';
 
 /** When this area starts among the board page's (../../areas.mjs pageAreas). */
@@ -21,8 +20,6 @@ export const starts = { when: 'board' };
 // A Plan card's comments, its history and watching it (#1376, #1701), and the Agents mentioned in them (#1384): offered
 // in the @ list beside the board's people, each mention's Run shown working until it ends, then the Agent's comment under
 // its name and face, which opens the Run, or a plain line when it could not answer.
-const reactionSet = JSON.parse(document.getElementById('reactions')?.textContent || '[]');
-const { mentions: mentionsBox } = globalThis.planBoardMarkdown;
 /** The open card's history as last read, and what its comments' controls hold. */
 let cardHistory = null, historyFailed = false, details = false, composing = false;
 /**
@@ -43,17 +40,6 @@ const linkedComment = () => /^#comment-([0-9a-f-]{36})$/i.exec(location.hash)?.[
 // An archived card (#1379) takes no comment: it is changed by nothing but being sent back or deleted.
 const mayComment = () => Boolean(held.board?.you?.mayComment) && Boolean(held.opened && cardOf(held.opened));
 const nameOf = person => person?.name ?? t('someone');
-/**
- * The Agents picked for the person (#1384), which the @ list offers: read once, when a comment box is first opened
- * (#3492), so a board's open sends nothing it does not draw; none for a visitor. A read that failed is asked again by the
- * next box opened.
- */
-let agentsOffered = [], agentsAsked = false;
-function offerAgents() {
-  if (visiting || agentsAsked) return;
-  agentsAsked = true;
-  api('GET', 'me/agents').then(read => { agentsOffered = Array.isArray(read) ? read : []; }, () => { agentsAsked = false; });
-}
 /** The page of gtmworks that opens a mention's Run (#1384), outside the Add-on's frame. */
 const runAddress = mention => new URL(`../runs/${mention}`, document.baseURI).href;
 /** How long to wait before reading again the history of a card whose Agent is still at work. */
@@ -69,11 +55,21 @@ export function startHistory(id) {
   history.anew(); olderReads.anew();
   cardHistory = null; historyFailed = false; editingComment = null; deletingComment = null; reactingTo = null; editEditor = null; readingOlder = false; loadedOlder = false; composing = false;
   // The box is the card's: what is typed in it is posted on it, whichever card is open when it is sent.
-  composerEditor = id && mayComment() ? commentEditor({ label: t('writeComment'), save: (text, draft) => postComment(id, text, draft) }) : null;
+  composerEditor = id && mayComment() ? composerOf(id) : null;
   scrollToComment = Boolean(linkedComment());
   // The card just opened shows that its history is on its way, and its own box, never the last card's.
   if (id) { drawHistory(); readHistory(); } else historyBox.replaceChildren();
 }
+/** The card's comment box: what is typed in it is posted on that card. @param {string} id */
+const composerOf = id => commentEditor({ label: t('writeComment'), save: (text, draft) => postComment(id, text, draft),
+  left: () => { composing = false; drawHistory(); historyBox.querySelector('[data-focus="compose"]')?.focus(); } });
+/** The open card's comment box as the board lets the person comment now: made if it lets them since the card opened, and
+ * none while it does not, its draft kept (#3703's review). */
+const composerNow = () => {
+  if (!mayComment()) return null;
+  if (!composerEditor) composerEditor = composerOf(held.opened);
+  return composerEditor;
+};
 /** Whether a comment comes after another in the card's history, newest first with the id as its tie-break (#1718). */
 const olderThan = (one, other) => one.madeAt < other.madeAt || (one.madeAt === other.madeAt && one.id < other.id);
 /**
@@ -205,8 +201,9 @@ function drawHistory() {
   }
   // The comments older than the page held, offered a page at a time (#1718).
   // The composer is a "Write a comment…" button until it is pressed (#2355), as Trello draws it.
-  const composer = !composerEditor ? (visiting ? null : el('p', { class: 'note', text: editRefusal('comment') }))
-    : composing ? composerEditor.element
+  const editor = composerNow();
+  const composer = !editor ? (visiting ? null : el('p', { class: 'note', text: editRefusal('comment') }))
+    : composing ? editor.element
       : el('button', { type: 'button', class: 'comment-write', 'data-focus': 'compose', text: t('writeComment'),
         onclick: () => { composing = true; drawHistory(); historyBox.querySelector('.comment-input')?.focus(); } });
   historyBox.replaceChildren(head, composer, items);
@@ -243,6 +240,8 @@ function drawRun(run) {
 function drawComment(comment) {
   // An Agent's comment (#1384) is the Agent's: nobody edits or deletes it, and it opens the Run it was written in.
   const mine = comment.person.id === myself && !comment.agent;
+  // A Company Administrator may delete any comment, never edit another's (#3703): the store says the same.
+  const administrator = document.body.dataset.role === 'owner';
   const id = comment.id;
   const meta = el('p', { class: 'meta' }, el('bdi', { class: 'who', text: authorOf(comment) }), ' ',
     // A member Agent's own comment (#3421) is for nobody.
@@ -263,17 +262,16 @@ function drawComment(comment) {
     return el('button', { type: 'button', class: 'reaction', 'data-focus': `reaction-${id}-${reaction.emoji}`, 'aria-pressed': String(own), disabled: !mayComment(), title: who,
       'aria-label': t('reactionLabel', reaction.emoji, String(reaction.people.length), who), onclick: () => react(comment, reaction.emoji, !own) }, `${reaction.emoji} ${reaction.people.length}`);
   }), mayComment() ? el('button', { type: 'button', class: 'reaction add', 'data-focus': `react-${id}`, 'aria-expanded': String(reactingTo === id), 'aria-label': t('addReaction'), title: t('addReaction'), text: '☺+',
-    onclick: () => { reactingTo = reactingTo === id ? null : id; drawHistory(); historyBox.querySelector(reactingTo ? `[data-comment="${id}"] .picker button` : `[data-focus="react-${id}"]`)?.focus(); } }) : null);
+    onclick: () => { reactingTo = reactingTo === id ? null : id; forgetPicker(); drawHistory(); historyBox.querySelector(reactingTo ? `[data-comment="${id}"] .picker button` : `[data-focus="react-${id}"]`)?.focus(); } }) : null);
   // A comment on its way has no reactions yet: it is not saved (#3419).
   if (!comment.pending) parts.push(reactions);
-  if (reactingTo === id) parts.push(el('div', { class: 'picker', role: 'group', 'aria-label': t('addReaction'),
-    onkeydown: event => { if (event.key === 'Escape') { event.preventDefault(); reactingTo = null; drawHistory(); historyBox.querySelector(`[data-focus="react-${id}"]`)?.focus(); } } },
-  reactionSet.map(emoji => el('button', { type: 'button', 'data-focus': `pick-${id}-${emoji}`, 'aria-label': emoji, text: emoji, onclick: () => {
+  if (reactingTo === id) parts.push(drawReactionPicker(id, emoji => {
     reactingTo = null;
     const own = comment.reactions.some(reaction => reaction.emoji === emoji && reaction.people.some(person => person.id === myself));
     react(comment, emoji, !own);
     historyBox.querySelector(`[data-focus="react-${id}"]`)?.focus();
-  } }))));
+  }, () => { reactingTo = null; drawHistory(); historyBox.querySelector(`[data-focus="react-${id}"]`)?.focus(); },
+  focus => { drawHistory(); const box = historyBox.querySelector(focus); box?.focus(); if (box?.type === 'search') box.setSelectionRange(box.value.length, box.value.length); }));
   if (deletingComment === id) {
     parts.push(el('div', { class: 'confirm', role: 'alertdialog', 'aria-label': t('deleteComment') }, el('p', { text: t('deleteCommentSaid') }),
       el('div', { class: 'row' }, el('button', { type: 'button', class: 'danger', 'data-focus': `confirm-${id}`, text: t('deleteComment'), onclick: () => deleteComment(comment) }),
@@ -285,156 +283,13 @@ function drawComment(comment) {
       action(t('copyCommentLink'), `copy-${id}`, () => copyCommentLink(id)),
       comment.mention ? el('a', { class: 'link', href: runAddress(comment.mention), target: '_top', 'data-focus': `run-${id}`, text: t('openRun') }) : null,
       mine && mayComment() && action(t('edit'), `edit-${id}`, () => editComment(comment)),
-      mine && mayComment() && action(t('delete'), `delete-${id}`, () => { deletingComment = id; drawHistory(); historyBox.querySelector(`[data-focus="confirm-${id}"]`)?.focus(); })));
+      (mine || administrator) && mayComment() && action(t('delete'), `delete-${id}`, () => { deletingComment = id; drawHistory(); historyBox.querySelector(`[data-focus="confirm-${id}"]`)?.focus(); })));
   }
   return el('li', { class: `history-item comment${linkedComment() === id ? ' linked' : ''}`, id: `comment-${id}`, 'data-comment': id, 'aria-busy': comment.pending ? 'true' : null },
     comment.agent ? agentFace(comment.agent) : face(comment.person), el('div', { class: 'comment-body' }, parts));
 }
 
 /** A comment's Markdown as elements: never HTML of the person's. A mention is the person's name as it is now. */
-/**
- * A box to write a comment in: Markdown with a formatting bar, and @ offering the board's members and the Agents picked
- * for the person (#1384). A mention is shown as @ and the name while typed, and kept as the person's or Agent's id when saved. Ctrl+Enter (⌘+Enter) saves; Escape leaves
- * an edit, or closes the list of people.
- */
-function commentEditor({ body = '', label, save, saved, cancel }) {
-  offerAgents();
-  const mentioned = mentionsBox(key => key.startsWith('agent:') ? agentsOffered.find(one => `agent:${one.id}` === key)?.name ?? t('anAgent')
-    : /^(card|board):/.test(key) ? linkName(key) : personOf(key).name);
-  const handle = mentioned.handle;
-  const typed = mentioned.written(body);
-  const listId = `mentions-${Math.random().toString(36).slice(2)}`;
-  const area = el('textarea', { class: 'comment-input', dir: 'auto', rows: cancel ? '3' : '2', maxlength: '16384', 'aria-label': label, placeholder: t('writeComment'),
-    'aria-autocomplete': 'list', 'aria-controls': listId, 'aria-expanded': 'false' });
-  area.value = typed;
-  const people = el('ul', { class: 'mention-list', id: listId, role: 'listbox', 'aria-label': t('mentionSomeone'), hidden: true });
-  let offered = [], active = 0, asked = null, links = { query: null, found: [] };
-  /**
-   * The @ being typed before the caret, and the board's members, the person's Agents and, once the search has answered,
-   * the Plan cards and boards they read (#2455) whose names hold what follows it.
-   */
-  const offer = () => {
-    const before = area.value.slice(0, area.selectionStart);
-    const at = /(?:^|\s)@([^@\n]{0,40})$/.exec(before);
-    const query = at?.[1].toLocaleLowerCase() ?? null;
-    const named = one => one.name !== '?' && one.name.toLocaleLowerCase().includes(query.trim());
-    if (query !== null && query.trim() && links.query !== query.trim()) {
-      links = { query: query.trim(), found: [] };
-      const asking = links;
-      linksFound(query).then(found => { if (found && links === asking) { asking.found = found; if (document.activeElement === area) offer(); } });
-    }
-    offered = query === null ? [] : [...held.board.members.map(id => personOf(id)).filter(named).slice(0, 8),
-      ...agentsOffered.filter(named).slice(0, 4).map(agent => ({ ...agent, agent: true })),
-      ...links.query === query.trim() ? links.found.filter(named) : []];
-    // A space after a name closes the list once nothing longer is named so: the person or Agent was picked or typed whole.
-    if (query !== null && /\s$/.test(query) && !offered.some(person => person.name.toLocaleLowerCase().startsWith(query) || (person.name.toLocaleLowerCase().startsWith(query.trim()) && query.trim() && person.name.toLocaleLowerCase() !== query.trim()))) offered = [];
-    // The list ends with one line that opens the board's Share (#2940), to bring in a Company Member who is not on the
-    // board: an option like the others, so the keyboard reaches it. A visitor's board has no Share.
-    else if (query !== null && !visiting) offered.push({ share: true, id: 'share', name: t('mentionNotOnBoard') });
-    asked = query === null ? null : before.length - query.length - 1;
-    active = Math.min(active, Math.max(offered.length - 1, 0));
-    people.hidden = !offered.length;
-    area.setAttribute('aria-expanded', String(offered.length > 0));
-    people.replaceChildren(...offered.map((one, index) => el('li', { role: 'option', id: `${listId}-${index}`, 'aria-selected': String(index === active),
-      [one.share ? 'data-share' : one.kind ? `data-${one.kind}` : one.agent ? 'data-agent' : 'data-person']: one.id, class: one.share ? 'mention-share' : null,
-      onpointerdown: event => { event.preventDefault(); pick(one); } },
-    one.share ? [icon('share'), el('span', { text: one.name })] : one.kind ? linkOption(one) : [one.agent ? agentFace(one) : el('span', { class: 'face', 'aria-hidden': 'true' }, initials(one.name)), el('bdi', { text: one.name }),
-      one.agent ? el('span', { class: 'muted', text: ` ${t('agentLabel')}` }) : null])));
-    if (offered.length) area.setAttribute('aria-activedescendant', `${listId}-${active}`); else area.removeAttribute('aria-activedescendant');
-  };
-  const pick = person => {
-    // The last line opens the board's Share over the open card, leaving what is typed as it is; closed, Share gives the
-    // focus back to the comment.
-    if (person.share) { offered = []; people.hidden = true; area.setAttribute('aria-expanded', 'false'); area.removeAttribute('aria-activedescendant'); showShare(area); return; }
-    const end = area.selectionStart;
-    const start = asked ?? end;
-    area.setRangeText(`@${handle(person)} `, start, end, 'end');
-    offered = []; offer();
-    area.focus();
-  };
-  /** Wraps what is selected in a mark, or starts each selected line with one. */
-  const format = (mark, lines = false) => {
-    const { selectionStart: start, selectionEnd: end, value } = area;
-    if (lines) {
-      const from = value.lastIndexOf('\n', start - 1) + 1;
-      const chosen = value.slice(from, end).split('\n').map((line, index) => `${mark === '1. ' ? `${index + 1}. ` : mark}${line}`).join('\n');
-      area.setRangeText(chosen, from, end, 'select');
-    } else if (mark === 'link') {
-      const text = value.slice(start, end) || t('linkText');
-      area.setRangeText(`[${text}](https://)`, start, end, 'end');
-      area.setSelectionRange(start + text.length + 3, start + text.length + 11);
-    } else {
-      const text = value.slice(start, end);
-      area.setRangeText(`${mark}${text}${mark}`, start, end, 'select');
-      if (!text) area.setSelectionRange(start + mark.length, start + mark.length);
-    }
-    area.focus();
-  };
-  const tool = (text, name, onclick) => el('button', { type: 'button', class: 'tool', 'aria-label': name, title: name, text, onclick });
-  const tools = el('div', { class: 'toolbar', role: 'toolbar', 'aria-label': t('formatting') },
-    tool('B', t('bold'), () => format('**')), tool('I', t('italic'), () => format('_')), tool('S', t('strikethrough'), () => format('~~')),
-    tool('</>', t('code'), () => format('`')), tool('🔗', t('link'), () => format('link')), tool('•', t('bulletedList'), () => format('- ', true)),
-    tool('1.', t('numberedList'), () => format('1. ', true)), tool('❝', t('quote'), () => format('> ', true)),
-    tool('@', t('mentionSomeone'), () => { area.setRangeText(`${area.selectionStart && !/\s/.test(area.value[area.selectionStart - 1]) ? ' ' : ''}@`, area.selectionStart, area.selectionEnd, 'end'); area.focus(); offer(); }));
-  let saving = false;
-  // A new comment is sent with Comment, an edit kept with Save; neither is offered while the box is empty.
-  const saveButton = el('button', { type: 'button', class: 'primary', text: t(cancel ? 'save' : 'postComment'), disabled: !body.trim(), onclick: () => submit() });
-  const offerSave = () => { saveButton.disabled = saving || !area.value.trim(); };
-  const stored = () => mentioned.kept(area.value);
-  /**
-   * The new comment this box is sending (#3522): its words and the request key made with its first attempt, kept while an
-   * attempt at it may have been saved, so Comment pressed again on the same words writes it at most once. Other words, the
-   * box emptied, or the comment saved or refused, and the next one is another comment with a key of its own.
-   */
-  let draft = null;
-  const submit = async () => {
-    if (saving || !area.value.trim()) return;
-    // What is typed (or a mention picked) while it is saved is kept: the box empties, or the edit closes, only
-    // when it still holds what was sent.
-    const sent = area.value, sentBody = stored();
-    if (draft?.words !== sentBody) draft = { words: sentBody, key: crypto.randomUUID(), unsure: false };
-    const sending = draft;
-    saving = true; offerSave();
-    // The box is let go whatever the save does (#3613): a fault drawing its answer never leaves it saving for ever.
-    let done = false;
-    try { done = await save(sentBody, sending); } finally { saving = false; offerSave(); }
-    if (draft === sending && !sending.unsure) draft = null;
-    if (done && area.value === sent && stored() === sentBody) {
-      if (saved) saved();
-      else { area.value = ''; mentioned.clear(); fit(); }
-    }
-    offerSave();
-  };
-  const fit = () => { if (!area.isConnected) return; area.style.height = 'auto'; area.style.height = `${Math.min(area.scrollHeight, 320)}px`; };
-  area.addEventListener('input', () => { if (!area.value.trim()) draft = null; fit(); offer(); offerSave(); });
-  area.addEventListener('click', offer);
-  area.addEventListener('focus', fit);
-  area.addEventListener('blur', () => { offered = []; people.hidden = true; area.setAttribute('aria-expanded', 'false'); });
-  area.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); submit(); return; }
-    if (offered.length && ['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); active = (active + (event.key === 'ArrowDown' ? 1 : offered.length - 1)) % offered.length; offer(); return; }
-    if (offered.length && (event.key === 'Enter' || event.key === 'Tab') && !event.isComposing) { event.preventDefault(); pick(offered[active]); return; }
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      if (offered.length) { offered = []; people.hidden = true; area.setAttribute('aria-expanded', 'false'); }
-      else if (cancel) cancel();
-      else if (!area.value.trim() && !body.trim()) { composing = false; drawHistory(); historyBox.querySelector('[data-focus="compose"]')?.focus(); }
-      else area.blur();
-      return;
-    }
-  });
-  queueMicrotask(fit);
-  const element = el('div', { class: 'comment-editor' }, tools, area, people,
-    el('div', { class: 'row' }, saveButton, cancel ? el('button', { type: 'button', text: t('cancel'), onclick: () => cancel() }) : null, micFor(area, 'comment')));
-  return { element, area,
-    /** Opens with a mention of a person at its start, the caret after it. */
-    mention(person) {
-      const said = `@${handle(person)} `;
-      if (!area.value.startsWith(said)) area.value = `${said}${area.value}`;
-      area.focus(); area.setSelectionRange(area.value.length, area.value.length); fit();
-    } };
-}
-
 /** A card front's count of comments, one more or one fewer, drawn again (#1378). */
 function countComments(id, by) {
   const found = cardOf(id);
@@ -460,7 +315,7 @@ async function postComment(id, text, draft) {
   const pending = { id: `pending-comment-${++pendingComments}`, pending: true, card: id, body: text, madeAt: new Date().toISOString(), editedAt: null,
     person: { id: myself, name: mine.name }, agent: null, copiedFrom: null, mention: null, files: [], reactions: [],
     mentions: [...new Set([...text.matchAll(/\(mention:([0-9a-f-]{36})\)/gi)].map(found => found[1].toLowerCase()))].map(person => ({ id: person, name: personOf(person).name })),
-    agents: [...new Set([...text.matchAll(/\(agent:([0-9a-f-]{36})\)/gi)].map(found => found[1].toLowerCase()))].map(agent => agentsOffered.find(one => one.id === agent)).filter(Boolean) };
+    agents: [...new Set([...text.matchAll(/\(agent:([0-9a-f-]{36})\)/gi)].map(found => found[1].toLowerCase()))].map(agent => agentsOffered().find(one => one.id === agent)).filter(Boolean) };
   const shown = cardHistory?.card === id;
   if (shown) { cardHistory.comments.unshift(pending); drawHistory(); }
   countComments(id, 1);
@@ -557,7 +412,7 @@ function replaceComment(made) {
  */
 export function mentionFromKey() {
   if (!held.opened) return;
-  if (!composerEditor) { say(editRefusal('comment')); return; }
+  if (!composerNow()) { say(editRefusal('comment')); return; }
   composing = true;
   drawHistory();
   const area = composerEditor.area;
@@ -566,12 +421,24 @@ export function mentionFromKey() {
   area.setSelectionRange(area.value.length, area.value.length);
   area.dispatchEvent(new Event('input'));
 }
-/** Reply: the comment box opens mentioning the comment's author, when they are still on the board or an Agent offered. */
-function reply(comment) {
-  if (!composerEditor) return;
+/** Comment on an attachment (#3703, TRELLO-GAPS b/card): the comment box opens holding what names it, the pane shown. */
+export function commentAbout(text) {
+  if (!held.opened) return;
+  if (!composerNow()) { say(editRefusal('comment')); return; }
+  if (!held.pane) { held.pane = true; drawCard(); }
   composing = true;
   drawHistory();
-  const agent = comment.agent && agentsOffered.find(one => one.id === comment.agent.id);
+  const area = composerEditor.area;
+  area.value = `${area.value.trim() ? `${area.value.replace(/\s*$/, '')}\n` : ''}${text} `;
+  area.focus(); area.setSelectionRange(area.value.length, area.value.length);
+  area.dispatchEvent(new Event('input'));
+}
+/** Reply: the comment box opens mentioning the comment's author, when they are still on the board or an Agent offered. */
+function reply(comment) {
+  if (!composerNow()) return;
+  composing = true;
+  drawHistory();
+  const agent = comment.agent && agentsOffered().find(one => one.id === comment.agent.id);
   if (comment.agent) { if (agent) composerEditor.mention({ ...agent, agent: true }); else composerEditor.area.focus(); }
   else if (held.board.members.includes(comment.person.id)) composerEditor.mention({ id: comment.person.id, name: personOf(comment.person.id).name });
   else composerEditor.area.focus();

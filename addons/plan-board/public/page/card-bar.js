@@ -49,7 +49,11 @@ function readRecent(card) {
 /** Attachment › Recent: each recent card, board and link, which attaches it. An empty, hidden place while it is read, or when there is none. */
 export function drawRecentAttach(card) {
   if (held.recentAttach?.for !== card.id) readRecent(card);
-  const items = held.recentAttach.items;
+  // What is typed in Attach's box narrows the list, by name or address, unless it is a link being pasted (#3703).
+  const typed = (held.linkDraft?.url ?? '').trim(), searching = typed && !/^https?:\/\//i.test(typed) ? typed.toLowerCase() : '';
+  const all = held.recentAttach.items;
+  const items = all?.filter(one => !searching || `${one.name ?? ''} ${one.url ?? ''}`.toLowerCase().includes(searching));
+  if (all?.length && searching && !items.length) return el('section', { class: 'recent-attach' }, el('p', { class: 'muted', role: 'status', text: t('recentNoMatch', typed) }));
   if (!items?.length) return el('section', { class: 'recent-attach', hidden: true });
   const attach = one => {
     held.popover = null;
