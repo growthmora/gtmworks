@@ -330,9 +330,11 @@ test(`an Admin shares a private board by name, by invite link and by a request, 
   await expect(board.locator('html')).toHaveAttribute('lang','en');
   // Made private from its form.
   await board.locator('#create-board-button').click();
-  await board.getByLabel(en.boardTitle).fill(`Share en`);
-  await board.getByLabel(en.visibility).selectOption('private');
-  await board.locator('form button.btn-block').click();
+  // The form Create opened: Home also offers a Visibility for each template it shows (#3704).
+  const made=board.locator('form',{has:board.getByLabel(en.boardTitle)});
+  await made.getByLabel(en.boardTitle).fill(`Share en`);
+  await made.getByLabel(en.visibility).selectOption('private');
+  await made.locator('button.btn-block').click();
   await expect(board.getByRole('heading',{level:1,name:`Share en`})).toBeVisible();
   await expect(board.getByText(fill(en.yourRole,en.roleAdmin))).toBeVisible();
   await expect(board.getByRole('button',{name:fill(en.visibilityIs,en.visibilityPrivate)})).toBeVisible();

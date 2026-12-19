@@ -54,18 +54,19 @@ test(`a Member's account pages and the shortcuts dialog are drawn as Trello's (#
   await expect(side).toBeVisible();
   const frameWidth=await inner.locator('html').evaluate(html=>html.clientWidth);
   const sidebar=await side.evaluate(element=>element.getBoundingClientRect().toJSON());
-  expect(Math.round(sidebar.width)).toBe(296);
-  expect(Math.round(sidebar.x)).toBe(0);
+  // The new look (#3704, design-reference-layout: Your cards): the page's frame at most 1240 wide in the middle, its
+  // sidebar 220 wide.
+  expect(Math.round(sidebar.width)).toBe(220);
+  expect(Math.round(sidebar.x)).toBe(Math.max(0,Math.round((frameWidth-1240)/2)));
   // Only the person's own pages are left in it (#3420): the Personal Settings pages are gtmworks's Settings now.
   const personal=inner.getByRole('navigation',{name:t.yourPages});
   await expect(personal.getByRole('link')).toHaveText([t.myActivity,t.myCards,t.searchTitle]);
   await expect(personal.getByRole('link',{name:t.myCards,exact:true})).toHaveAttribute('aria-current','page');
-  await expect(inner.getByRole('heading',{level:1,name:t.myCards})).toHaveCSS('font-size','24px');
-  // The way back sits at the frame's top end, and the collapse chevron folds the sidebar to the page alone.
-  const close=inner.getByRole('link',{name:t.close});
-  await expect(close).toBeVisible();
-  const closeBox=await close.boundingBox();
-  expect(Math.round(closeBox!.width)).toBe(40);
+  await expect(inner.getByRole('heading',{level:1,name:t.myCards})).toHaveCSS('font-size','16px');
+  // Inside Work the way back is the page's head row (#3704): its Plan tab is the boards' Home, and the old close is not
+  // drawn there. The collapse chevron folds the sidebar to the page alone.
+  await expect(inner.getByRole('link',{name:t.close})).toBeHidden();
+  await expect(inner.getByRole('navigation',{name:t.workTabsName}).getByRole('link',{name:t.workTabPlan,exact:true})).toHaveAttribute('href',frame);
   const chevron=inner.locator('#st-collapse');
   await chevron.click();
   await expect(inner.locator('#st-app')).toHaveClass(/is-collapsed/);

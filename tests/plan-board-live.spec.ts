@@ -988,6 +988,9 @@ test('a page drawn by another Add-on reloads under an open card, waits for an Au
   await page.locator('#automation-panel #rule-cancel').click();
   await expect.poll(()=>loads.count).toBe(3);
   await upgradedSays('kept');
+  // The Automation page is in the address (?automation=…, #3704), so the reload reopened it: back to the board first.
+  await page.locator('#automation-close').click();
+  await expect(page.locator('#automation-panel')).toBeHidden();
 
   // The board's description emptied in About and left without Save: a newer version waits for it.
   await page.locator('#board-menu-button').click();

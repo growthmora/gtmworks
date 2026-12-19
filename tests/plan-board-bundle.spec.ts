@@ -17,10 +17,10 @@ test('a Search page whose saved searches fail to load still wires its menus (#34
  clientErrors.expect({source:'page',message:/^Failed to fetch dynamically imported module: .*\/built\/saved-searches\.js$/}); // the chunk refused above
  const failed:string[]=[];
  page.on('pageerror',error=>failed.push(error.message));
- await page.goto(`${frame}/search`);
- const inner=page.frameLocator('iframe');
- await expect(inner.locator('html')).toHaveAttribute('data-wired','true');
- await inner.locator('#tb-account').click();
- await expect(inner.locator('#menu-pop').getByRole('link',{name:en.yourAccount})).toBeVisible();
+ // The Add-on's page at its own address, where its top bar is drawn (inside the Work page it is not, #3702, #3704).
+ await page.goto(`${frame}/addon/search`);
+ await expect(page.locator('html')).toHaveAttribute('data-wired','true');
+ await page.locator('#tb-account').click();
+ await expect(page.locator('#menu-pop').getByRole('link',{name:en.yourAccount})).toBeVisible();
  expect(failed.join(' '),'the failed chunk is reported as the page\'s error').toMatch(/saved-searches|dynamically imported module|Failed to fetch/i);
 });

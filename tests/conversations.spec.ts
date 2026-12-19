@@ -134,7 +134,8 @@ test('The Owner starts a private conversation from the board and from Home, and 
   await expect(page.locator('.msg[data-author=agent]')).toContainText(`Reply to: ${text}`);
   await page.unroute(code,late);
   await page.locator('.shell-rail [data-place="work"]').click();
-  await page.getByRole('navigation',{name:'Work'}).getByRole('link',{name:'Kanban'}).click();
+  // On a computer the Plan board's page draws the Work page's head row, its tabs first, inside its frame (#3704).
+  await page.frameLocator('iframe[name="gw-plan"]').getByRole('navigation',{name:'Work'}).getByRole('link',{name:'Kanban'}).click();
   await expect(page.locator('.board')).toBeVisible();
   await page.locator(`#sb-recent a[href="/c/rs-learning/conversations/${conversation}"]`).click();
   await expect(page).toHaveURL(new RegExp(`/conversations/${conversation}$`));

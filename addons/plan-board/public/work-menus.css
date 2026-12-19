@@ -1,0 +1,116 @@
+/* The board menu and its panels, and the head's popovers, in gtmworks's new look (#3704, spec #3698,
+   design-reference-layout/app/board-menus.js and system/components.css): a 354 px popover under the board's ⋯ on the
+   shell's popover surface, its head naming the board with the key that opens it, 28 px rows of 13 px with an icon,
+   what each panel holds at the row's end and a chevron, Starred and Watch as switches, and the panels' fields and
+   buttons the layout's (32 px fields, 28 px buttons, the light solid button for the one action). It comes after
+   board-menu.css (the sheets are joined in name order, assets.mjs), so it is the look; the values are tokens.css's. */
+
+/* ───────── the popover ───────── */
+.board-menu { inset-block-start: calc(var(--pb-head-h) - 4px); inset-inline-end: 8px; max-height: calc(100dvh - var(--pb-head-h) - 8px);
+  border-radius: var(--pb-r-8); background: var(--pb-bg-card); color: var(--pb-text-1); box-shadow: var(--pb-shadow); font: var(--pb-fw-regular) var(--pb-fs-sm)/1.5 var(--pb-font); }
+.board-menu .panel-head { height: auto; min-height: 40px; padding: 0 4px 0 12px; display: flex; align-items: center; gap: 6px; border-block-end: 1px solid var(--pb-line-1); color: var(--pb-text-1); }
+.board-menu .panel-head .head-slot { display: none; }
+.board-menu .panel-head .back { width: var(--pb-row); height: var(--pb-row); margin-inline-start: -8px; padding: 6px; color: var(--pb-text-3); }
+.board-menu .panel-head h2 { flex: 1 1 auto; min-width: 0; text-align: start; font: var(--pb-fw-semibold) var(--pb-fs-sm)/var(--pb-row) var(--pb-font); color: var(--pb-text-1); }
+.board-menu .panel-head .close { width: var(--pb-row); height: var(--pb-row); padding: 6px; color: var(--pb-text-3); }
+.board-menu .panel-head .back:hover, .board-menu .panel-head .close:hover { color: var(--pb-text-1); background: var(--pb-hover); }
+.board-menu .menu-key { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border: 1px solid var(--pb-line-2); border-radius: var(--pb-r-4);
+  color: var(--pb-text-3); font: var(--pb-fw-medium) var(--pb-fs-2xs)/1 var(--pb-font); }
+.board-menu .panel-body { padding: 8px 12px 12px; }
+.board-menu[data-panel="menu"] .panel-body { padding: 4px; }
+.board-menu .menu-list { display: grid; grid-template-columns: minmax(0, 1fr); }
+
+/* ───────── the menu's rows ───────── */
+.board-menu .menu-item { min-height: var(--pb-row); padding: 0 8px; gap: 8px; border-radius: var(--pb-r-6); color: var(--pb-text-1); font: var(--pb-fw-regular) var(--pb-fs-sm)/1.4 var(--pb-font); text-align: start; }
+.board-menu .menu-item:hover, .board-menu .menu-item:focus-visible { background: var(--pb-hover); }
+.board-menu .menu-item:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: -2px; }
+.board-menu .menu-icon, .board-menu .menu-check { width: 16px; height: 16px; color: var(--pb-text-3); }
+.board-menu .menu-label { flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.board-menu .menu-hint { flex: 1 1 0; min-width: 0; margin-inline-start: auto; padding-inline-start: 8px; text-align: end; color: var(--pb-text-3); font-size: var(--pb-fs-xs);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.board-menu .menu-end { flex: none; margin-inline-start: auto; color: var(--pb-text-3); font-size: var(--pb-fs-xs); }
+.board-menu .menu-hint + .menu-end { margin-inline-start: 0; }
+/* A row that opens a panel or a page ends with a chevron; a switch ends with its switch. */
+.board-menu .menu-list > .menu-item:not([role="switch"])::after { content: ""; flex: none; width: 6px; height: 6px; margin-inline: 4px 2px;
+  border-block-start: 1.5px solid var(--pb-text-3); border-inline-end: 1.5px solid var(--pb-text-3); transform: rotate(45deg); }
+.board-menu .menu-list > .menu-item:not(:has(.menu-hint, .menu-end))::after { margin-inline-start: auto; }
+.board-menu .menu-switch { position: relative; display: inline-block; width: 28px; height: 16px; border-radius: var(--pb-r-full); background: var(--pb-btn2); transition: background-color var(--pb-dur-fast) var(--pb-ease-out); }
+.board-menu .menu-switch::after { content: ""; position: absolute; inset-block-start: 2px; inset-inline-start: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--pb-text-2);
+  transition: transform var(--pb-dur-fast) var(--pb-ease-out); }
+.board-menu [aria-checked="true"] .menu-switch { background: var(--pb-primary); }
+.board-menu [aria-checked="true"] .menu-switch::after { background: var(--pb-on-primary); transform: translateX(12px); }
+.board-menu .menu-item.is-starred .menu-icon path { fill: none; }
+.board-menu .menu-sep { margin: 4px 0; background: var(--pb-line-1); }
+.board-menu .menu-face { width: 20px; height: 20px; font-size: 9px; box-shadow: 0 0 0 2px var(--pb-bg-card); }
+.board-menu .menu-face-more { font-size: var(--pb-fs-2xs); }
+.board-menu .menu-swatch { width: 16px; height: 16px; margin: 0; border-radius: var(--pb-r-4); }
+.board-menu .count-pill { min-width: 0; padding: 0; background: none; color: var(--pb-text-3); font-size: var(--pb-fs-xs); }
+
+/* ───────── the panels: the layout's fields, buttons and notes ───────── */
+.board-menu .panel-body label, .board-menu .panel-body .note, .board-menu .panel-body .empty, .board-menu .panel-body .share-said,
+.board-menu .panel-body .setting label, .board-menu .panel-body label.toggle, .board-menu .activity p, .board-menu .panel-body .setting legend { font-size: var(--pb-fs-sm); line-height: 1.5; }
+.board-menu .panel-body .note, .board-menu .panel-body .empty, .board-menu .panel-body .share-said { color: var(--pb-text-3); }
+.board-menu .panel-body > label:not(.toggle):not(.check):not(.switch), .board-menu .panel-body .field-name, .board-menu .panel-body h3 {
+  font: var(--pb-fw-semibold) var(--pb-fs-2xs)/16px var(--pb-font); letter-spacing: .02em; color: var(--pb-text-3); }
+.board-menu .panel-body input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.board-menu .panel-body select, .board-menu .panel-body textarea { min-height: var(--pb-row-lg); padding: 5px 8px; border: 1px solid var(--pb-line-2); border-radius: var(--pb-r-6);
+  background-color: var(--pb-bg-input); color: var(--pb-text-1); font: var(--pb-fw-regular) var(--pb-fs-sm)/1.5 var(--pb-font); }
+.board-menu .panel-body input:focus, .board-menu .panel-body select:focus, .board-menu .panel-body textarea:focus { border-color: var(--pb-focus); box-shadow: none; }
+.board-menu .panel-body input[type="checkbox"]:checked, .board-menu .panel-body input[type="radio"]:checked { background: var(--pb-primary); border-color: var(--pb-primary); }
+.board-menu .panel-body input[type="checkbox"]:checked::after { border-color: var(--pb-on-primary); }
+.board-menu .panel-body input[type="radio"]:checked::after { background: var(--pb-on-primary); }
+.board-menu .panel-body :where(button:not(.menu-item)) { height: var(--pb-row); padding: 0 10px; border-radius: var(--pb-r-6); background-color: var(--pb-btn2); color: var(--pb-text-1);
+  font: var(--pb-fw-medium) var(--pb-fs-sm)/var(--pb-row) var(--pb-font); }
+.board-menu .panel-body :where(button:not(.menu-item)):hover { background-color: var(--pb-btn2-hover); }
+.board-menu .panel-body :where(button.primary:not(.menu-item)) { background-color: var(--pb-primary); color: var(--pb-on-primary); }
+.board-menu .panel-body :where(button.primary:not(.menu-item)):hover { background-color: var(--pb-primary-hover); }
+.board-menu .panel-body :where(button.danger:not(.menu-item)) { background-color: transparent; color: var(--pb-danger); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pb-danger) 40%, transparent); }
+.board-menu .panel-body :where(button.danger:not(.menu-item)):hover { background-color: color-mix(in srgb, var(--pb-danger) 12%, transparent); }
+.board-menu .panel-body .setting label, .board-menu .panel-body label.toggle { min-height: var(--pb-row); padding: 4px 8px; gap: 8px; color: var(--pb-text-1); }
+.board-menu .panel-body .setting legend { padding: 8px 0 2px; font-weight: var(--pb-fw-semibold); color: var(--pb-text-2); }
+.board-menu .panel-body .tabs { gap: 2px; padding: 2px; border: 0; border-radius: var(--pb-r-6); background: var(--pb-bg-input); }
+.board-menu .panel-body .tabs button { flex: 1 1 0; height: 24px; padding: 0 8px; border-radius: var(--pb-r-4); margin: 0; color: var(--pb-text-3); font-size: var(--pb-fs-xs); box-shadow: none; }
+.board-menu .panel-body .tabs button[aria-selected="true"] { background: var(--pb-btn2); color: var(--pb-text-1); box-shadow: none; }
+.visibility-panel .choices button { min-height: 48px; padding: 6px 12px; gap: 0 10px; }
+.visibility-panel .choices button[aria-checked="true"] { background: var(--pb-active); box-shadow: inset 2px 0 0 var(--pb-text-1); }
+.visibility-panel .choices strong { font-size: var(--pb-fs-sm); }
+.visibility-panel .choices .choice-icon svg, .visibility-panel .choices .choice-check svg { width: 16px; height: 16px; }
+.board-menu .activity li { padding: 6px 0; grid-template-columns: 24px minmax(0, 1fr); border-color: var(--pb-line-1); }
+.board-menu .activity-face, .about-board .about-face { width: 24px; height: 24px; font-size: 10px; }
+.board-menu .activity time { font-size: var(--pb-fs-2xs); color: var(--pb-text-3); }
+.about-board .people li, .about-board .about-made { font-size: var(--pb-fs-sm); }
+.board-archive .archive-items li { border-color: var(--pb-line-1); }
+.board-archive .archive-items button { color: var(--pb-text-1); font-size: var(--pb-fs-xs); }
+.board-archive .archive-items button.danger { color: var(--pb-danger); }
+.board-archive .confirm { border-color: color-mix(in srgb, var(--pb-danger) 40%, transparent); background: color-mix(in srgb, var(--pb-danger) 8%, transparent); }
+.board-export .board-menu-items button, .board-export .board-menu-items a.button { min-height: var(--pb-row); padding: 0 8px; gap: 8px; color: var(--pb-text-1); font-size: var(--pb-fs-sm); }
+.board-background .bg-tile .pic { height: 56px; }
+.board-menu .panel-body .colours .swatch { height: 28px; }
+
+/* ───────── the head's Power-Ups popover: the layout's 320 px, its rows and its foot ───────── */
+.pu-popover { width: 320px; border-radius: var(--pb-r-8); background: var(--pb-bg-card); color: var(--pb-text-1); box-shadow: var(--pb-shadow); font-size: var(--pb-fs-sm); }
+.pu-popover .btn-primary, .pu-popover #power-ups-add { height: var(--pb-row); border-radius: var(--pb-r-6); background: var(--pb-btn2); color: var(--pb-text-1); font: var(--pb-fw-medium) var(--pb-fs-sm)/var(--pb-row) var(--pb-font); }
+.pu-popover .btn-primary:hover, .pu-popover #power-ups-add:hover { background: var(--pb-btn2-hover); }
+
+/* ───────── a phone: the menu is the window's width less 16 px, its rows 44 px targets ───────── */
+@media (max-width: 720px) {
+  .board-menu { inset-inline: 8px; width: auto; max-width: none; }
+  .board-menu .menu-item, .board-menu .panel-head .back, .board-menu .panel-head .close { min-height: var(--pb-row-touch); }
+  .board-menu .panel-head .back, .board-menu .panel-head .close { width: var(--pb-row-touch); height: var(--pb-row-touch); }
+  .board-menu .panel-body :where(button:not(.menu-item)) { height: var(--pb-row-touch); line-height: var(--pb-row-touch); }
+  .board-menu .panel-body input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), .board-menu .panel-body select { min-height: var(--pb-row-touch); }
+}
+
+/* a label with no colour (#3704): its name alone, outlined; and the picker's Remove colour */
+.chip.label.pattern-none { box-shadow: inset 0 0 0 1px var(--pb-line-2); color: var(--pb-text-1); }
+.label-no-colour { width: 100%; height: var(--pb-row); margin: 4px 0 0; border: 0; border-radius: var(--pb-r-6); background: var(--pb-btn2); color: var(--pb-text-1); font: var(--pb-fw-medium) var(--pb-fs-sm)/1 var(--pb-font); cursor: pointer; }
+.label-no-colour:hover { background: var(--pb-btn2-hover); }
+.label-no-colour[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--pb-focus); }
+
+/* Custom Fields' Suggested fields (#3704): a row each, its name and kind, made in one press */
+.fields-suggested { margin: 12px 0 0; padding: 12px 0 0; border-block-start: 1px solid var(--pb-line-1); }
+.fields-suggested h3 { margin: 0 0 6px; font: var(--pb-fw-semibold) var(--pb-fs-2xs)/16px var(--pb-font); color: var(--pb-text-3); }
+.fields-suggested ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.field-suggestion { display: flex; align-items: center; justify-content: space-between; width: 100%; height: var(--pb-row); padding: 0 8px; border: 0; border-radius: var(--pb-r-6); background: none; color: var(--pb-text-1); font-size: var(--pb-fs-sm); cursor: pointer; }
+.field-suggestion:hover { background: var(--pb-hover); }
+.field-suggestion .note { font-size: var(--pb-fs-xs); color: var(--pb-text-3); }

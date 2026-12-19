@@ -59,6 +59,9 @@ export function labelForm(editing, { redraw: again, root, back, made = () => {},
   return [el('div', { class: 'preview' }, preview),
     el('label', { class: 'field' }, t('labelTitle'), name),
     el('p', { class: 'field-name', text: t('selectColour') }), grid,
+    // No colour at all (#3704, Trello's Remove color): the label is its name alone, outlined.
+    el('button', { type: 'button', class: 'label-no-colour', 'aria-pressed': String(editing.colour === 'none'),
+      onclick: () => { editing.colour = 'none'; again(); root().querySelector('.label-no-colour')?.focus(); } }, t('labelRemoveColour')),
     el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: editing.id ? t('save') : t('create'), onclick: save }),
       backInHead ? null : el('button', { type: 'button', text: t('back'), onclick: back }),
       editing.id ? el('button', { type: 'button', class: 'danger', text: t('deleteLabel'), onclick: remove }) : null)];

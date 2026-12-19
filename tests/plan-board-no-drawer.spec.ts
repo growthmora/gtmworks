@@ -64,9 +64,11 @@ test('a board has no Drawer, Planner or foot bar, Move has no Drawer tab, and a 
 test('the avatar menu leads to gtmworks\'s Settings, and every old Drawer, Planner and Personal Settings address leads Home or to Settings (#3420)',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'reviewer@example.com',frame);
- const inner=page.frameLocator('iframe');
- await inner.locator('#tb-account').click();
- const account=inner.locator('#menu-pop a[target="_top"]').filter({hasText:en.yourAccount});
+ // The avatar menu is the Add-on's top bar's, drawn where the page is not inside the Work page (#3702, #3704): its own
+ // address here; inside Work gtmworks's rail stands for it.
+ await page.goto(`${addon}/`);
+ await page.locator('#tb-account').click();
+ const account=page.locator('#menu-pop a[target="_top"]').filter({hasText:en.yourAccount});
  await expect(account).toHaveAttribute('href',new RegExp(`/c/${slug}/settings\\?section=account$`));
  await account.click();
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=account$`));

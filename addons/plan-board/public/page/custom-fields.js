@@ -177,6 +177,33 @@ function drawFieldsList(body, changes) {
       el('button', { type: 'button', class: 'edit', id: `edit-field-${field.id}`, 'aria-label': t('editField', field.name), text: '✎', onclick: () => edit(field.id) })) : null)))
     : el('p', { class: 'empty', text: t('noFields') }));
   if (changes) body.append(el('button', { type: 'button', class: 'wide', id: 'new-field', text: t('newField'), onclick: () => { draft = { name: '', kind: 'text' }; edit('new'); } }));
+  if (changes) drawSuggested(body, fields);
+}
+/**
+ * Suggested fields (#3704, design-reference-layout: Custom Fields): the ones a marketing team adds first, each made in one
+ * press with its kind and a dropdown's options, and offered while the board has no field of that name.
+ */
+const suggested = [
+  { name: 'fieldSuggestPlatform', kind: 'dropdown', options: ['fieldOptionInstagram', 'fieldOptionLinkedIn', 'fieldOptionTikTok', 'fieldOptionYouTube', 'fieldOptionNewsletter'] },
+  { name: 'fieldSuggestPublishDate', kind: 'date' },
+  { name: 'fieldSuggestPriority', kind: 'dropdown', options: ['fieldOptionHigh', 'fieldOptionMedium', 'fieldOptionLow'], colours: ['red', 'yellow', 'green'] },
+  { name: 'fieldSuggestStatus', kind: 'dropdown', options: ['fieldOptionNotStarted', 'fieldOptionInProgress', 'fieldOptionDone'], colours: [null, 'blue', 'green'] },
+  { name: 'fieldSuggestRisk', kind: 'dropdown', options: ['fieldOptionLow', 'fieldOptionMedium', 'fieldOptionHigh'], colours: ['green', 'yellow', 'red'] },
+  { name: 'fieldSuggestEffort', kind: 'number' },
+];
+function drawSuggested(body, fields) {
+  const had = new Set(fields.map(field => field.name.toLocaleLowerCase()));
+  const offered = suggested.filter(one => !had.has(t(one.name).toLocaleLowerCase()));
+  if (!offered.length) return;
+  const add = async one => {
+    const made = await change('POST', `boards/${boardId}/fields`, { name: t(one.name), kind: one.kind }, t('fieldMade', t(one.name)));
+    const field = made && made.fields?.find(each => each.name === t(one.name));
+    for (const [index, option] of (field ? one.options ?? [] : []).entries()) await change('POST', `fields/${field.id}/options`, { name: t(option), colour: one.colours?.[index] ?? null });
+    focus('new-field');
+  };
+  body.append(el('section', { class: 'fields-suggested', 'aria-labelledby': 'fields-suggested-title' }, el('h3', { id: 'fields-suggested-title', text: t('fieldsSuggested') }),
+    el('ul', {}, offered.map(one => el('li', {}, el('button', { type: 'button', class: 'field-suggestion', disabled: saving, onclick: () => add(one) },
+      el('span', { text: t(one.name) }), el('span', { class: 'note', text: t(kindWords[one.kind]) })))))));
 }
 function drawNewField(body) {
   const name = el('input', { type: 'text', id: 'new-field-name', maxlength: '100', dir: 'auto', value: draft.name, 'aria-label': t('fieldName') });

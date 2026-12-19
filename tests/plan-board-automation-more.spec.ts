@@ -102,13 +102,13 @@ test(`the Automation panel's Suggestions, Send feedback, video overview, a rule'
   await expect(panel.locator('.au-side h3')).toHaveText([en.rulesGroupAutomations,en.rulesGroupButtons,en.rulesGroupApps,en.rulesGroupMore]);
   await expect(panel.locator('.au-side button').locator('.fill')).toHaveText([en.rulesTitle,en.rulesScheduled,en.rulesDue,en.rulesCardButtons,en.rulesBoardButtons,en.rulesViewApps,en.rulesSuggestions,en.rulesReports,en.ruleActivity,en.rulesFeedback]);
 
-  // The video overview on a Rules page with no rules: a link that plays in a new tab, and its note saying so.
+  // The overview on a Rules page with no rules (#3704): a link to the Automation guide in a new tab, and its note saying so.
   const video=panel.locator('.au-video-play');
   await expect(video).toBeVisible();
   await expect(video).toHaveAttribute('target','_blank');
   await expect(video).toHaveAttribute('rel',/noopener/);
-  await expect(video).toHaveAttribute('href',/^https:\/\//);
-  // A link opened as a link is, so it plays in a new tab, never in the board (the suite opens no outside address, so it is not pressed).
+  await expect(video).toHaveAttribute('href',/^https:\/\/.*\/blob\/main\/docs\/plan-board-automation\.md$/);
+  // A link opened as a link is, so it opens in a new tab, never in the board (the suite opens no outside address, so it is not pressed).
   await expect(video).toHaveAccessibleDescription(en.ruleVideoNote);
   await expect(panel.locator('.au-video-note')).toHaveText(en.ruleVideoNote);
   await expect(panel.locator('.au-video-play .cap')).toHaveText(en.ruleVideoCaption);
@@ -137,8 +137,8 @@ test(`the Automation panel's Suggestions, Send feedback, video overview, a rule'
   await admin.page.screenshot({path:test.info().outputPath(`more-suggestion-added-en-dark.png`)});
   // It stays Added after a reload, and is addable again once its rule is gone.
   await admin.page.reload();
-  await inner.locator('#automation-button').click();
-  await panel.locator('[data-auv="suggestions"]').click();
+  // Automation keeps its view in the address (#3704): the reload opens it again on Suggestions.
+  await expect(panel.locator('[data-auv="suggestions"]')).toHaveAttribute('aria-current','page');
   await expect(items.nth(1)).toHaveAttribute('data-made','true');
   // The other two are made too; a sorted-every-morning rule is a calendar rule of the first list.
   await items.nth(0).locator('button').click();
@@ -149,8 +149,7 @@ test(`the Automation panel's Suggestions, Send feedback, video overview, a rule'
   const finished=(await rulesOf(api,board))[0];
   expect((await call(api,'DELETE',`rules/${finished.id}`)).status).toBe(200);
   await admin.page.reload();
-  await inner.locator('#automation-button').click();
-  await panel.locator('[data-auv="suggestions"]').click();
+  await expect(panel.locator('[data-auv="suggestions"]')).toHaveAttribute('aria-current','page');
   await expect(items.nth(1).locator('button')).toHaveText(en.suggestionAdd);
   await expect(items.nth(0)).toHaveAttribute('data-made','true');
 
@@ -285,8 +284,9 @@ test(`the Company's Administrator reads the Automation feedback in the Administr
   // The Plan board home's link to what people reported, and its page's heading, are named for what it holds (#3074).
   await owner.page.goto(frame);
   const reported='Reported content';
-  const link=inside(owner.page).locator('.hm-links a.reports-link');
-  await expect(link).toHaveText(reported);
+  // In the Install owner's group of the left navigation (#3704, design-reference-layout: Home).
+  const link=inside(owner.page).getByRole('navigation',{name:en.navInstallOwner}).getByRole('link',{name:reported,exact:true});
+  await expect(link).toBeVisible();
   await link.click();
   await expect(inside(owner.page).getByRole('heading',{level:1})).toHaveText(reported);
   await owner.page.goto(`${frame}/abuse-reports`);

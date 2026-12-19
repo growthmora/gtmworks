@@ -7,12 +7,15 @@ import { SettingsIcon } from './settings-icons';
 import { writeClipboard } from '@/lib/clipboard';
 import { toast } from './toast';
 
-export type MakeLink=(label:string,role:string,agents:string[])=>Promise<{link?:string,error?:string}>;
+// #3704: with the Person's email (and an optional note) the link is also emailed to them; `mail` says what became of that.
+export type MakeLink=(label:string,role:string,agents:string[],extra?:{email:string,note:string})=>Promise<{link?:string,error?:string,mail?:'sent'|'notSet'|'notSent'}>;
 type LinkAgent={id:string,name:string};
 // A made link: the Person's name it was made for and the link itself.
-type Made={label:string,link:string};
-type State={step:'closed'}|{step:'form',label:string,role:string,agents:string[],error:string,pending:boolean};
-const fresh:State={step:'form',label:'',role:'contributor',agents:[],error:'',pending:false};
+type Made={label:string,link:string,mail?:'sent'|'notSet'|'notSent',email?:string};
+type State={step:'closed'}|{step:'form',label:string,role:string,agents:string[],email:string,note:string,error:string,pending:boolean};
+const fresh:State={step:'form',label:'',role:'contributor',agents:[],email:'',note:'',error:'',pending:false};
+// The longest note, as lib/invite-mail.mjs takes it.
+const longestNote=500;
 // The made link, held outside the section that shows it (#3171). The page is drawn again after a make
 // (app/settings-redraw.ts) and keeps this section in place (tests/drawn-without-reload.ts, #3160), but an answer whose tree
 // differs above the section makes React mount a new section where the old one was, in the same commit: held in the old
@@ -65,10 +68,12 @@ export function InviteLinkSection({company,agents,make}:{company:string,agents:L
   if(!label) { go({...state,error:'inviteLinkNameEmpty'},'lnk-label'); return; }
   setState({...state,error:'',pending:true});
   // A make that never answers (the connection dropped) is a failed one, so the form can be used again.
-  const answer=await make(label,state.role,state.agents).catch(()=>({error:'inviteLinkFailed'} as {link?:string,error?:string}));
+  const email=state.email.trim(), note=state.note.trim();
+  if(note&&!email) { go({...state,error:'inviteLinkNoteNeedsEmail'},'lnk-email'); return; }
+  const answer=await (email?make(label,state.role,state.agents,{email,note}):make(label,state.role,state.agents)).catch(()=>({error:'inviteLinkFailed'} as {link?:string,error?:string,mail?:'sent'|'notSet'|'notSent'}));
   if(!answer.link) { go({...state,error:answer.error||'inviteLinkFailed',pending:false},'lnk-label'); return; }
   // Held from the answer on: a redraw may draw a new section in this one's place before this one has drawn the link.
-  hold({company,label,link:answer.link,owner:self});
+  hold({company,label,link:answer.link,mail:answer.mail,email:email||undefined,owner:self});
   go({step:'closed'},'lnk-copy');
  };
  const copy=async()=>{
@@ -85,6 +90,7 @@ export function InviteLinkSection({company,agents,make}:{company:string,agents:L
     <div className="inv-row inv-row--link"><input className="set-input" id="lnk-link" type="text" dir="ltr" readOnly value={made.link} aria-describedby="lnk-link-d" onFocus={event=>event.currentTarget.select()}/>
      <button type="button" className="btn btn--primary inv-go inv-go--flush" id="lnk-copy" onClick={()=>void copy()}><SettingsIcon name="copy"/><span aria-live="polite">{copied?t('settingsBackupCopied'):t('inviteLinkCopy')}</span></button></div></div>
    <p className="set-hint" id="lnk-link-d">{t('inviteLinkOnce')}</p>
+   {made.mail&&<p className={made.mail==='sent'?'set-hint':'set-err'} role="status" id="lnk-mail">{t(made.mail==='sent'?'inviteLinkMailSent':made.mail==='notSet'?'inviteLinkMailNotSet':'inviteLinkMailNotSent',made.email??'')}</p>}
   </div></section>;
  // Closed with a link shown is the made view above; here the form is open.
  if(state.step!=='form') return null;
@@ -102,6 +108,17 @@ export function InviteLinkSection({company,agents,make}:{company:string,agents:L
     <button type="submit" className="btn btn--primary inv-go" disabled={state.pending}>{t('inviteLinkGo')}</button>
    </div>
    <p className="set-hint" id="lnk-role-d">{chosen.name}: {chosen.description}</p>
+   {/* Invite by email (#3704): the same link, also sent to the Person's email with the Administrator's note. */}
+   <div className="inv-row">
+    <div className="set-field"><label className="set-label" htmlFor="lnk-email">{t('inviteLinkEmail')}</label>
+     <input className="set-input" id="lnk-email" type="email" dir="ltr" autoComplete="off" maxLength={254} value={state.email} aria-describedby="lnk-email-d"
+      onChange={event=>setState({...state,email:event.target.value,error:state.error&&state.error!=='inviteLinkNameEmpty'?'':state.error})}/>
+     <span className="set-hint" id="lnk-email-d">{t('inviteLinkEmailHint')}</span></div>
+   </div>
+   <div className="set-field"><label className="set-label" htmlFor="lnk-note">{t('inviteLinkNote')}</label>
+    <textarea className="set-input" id="lnk-note" dir="auto" rows={3} maxLength={longestNote} value={state.note} aria-describedby="lnk-note-d" disabled={!state.email.trim()}
+     onChange={event=>setState({...state,note:event.target.value})}/>
+    <span className="set-hint" id="lnk-note-d">{t('inviteLinkNoteHint',String(longestNote-state.note.length))}</span></div>
    {agents.length>0&&<fieldset className="inv-agents"><legend className="set-label">{t('inviteLinkAgents')}</legend>
     <ul className="panel-card">{agents.map(agent=>{ const on=state.agents.includes(agent.id); return <li className="panel-row" key={agent.id}><AgentFace agent={agent.id} size={24}/>
      <span className="panel-row__text"><span className="panel-row__t"><bdi>{agent.name}</bdi></span></span>

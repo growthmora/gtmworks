@@ -15,8 +15,29 @@ export const templateCategories=Object.freeze(/** @type {const} */(['business','
  * a uuid), its category, and its name and lists as words of the catalogues (messages/templates.*.json), so a board made
  * from one has its lists in its maker's language. A Campaign plan under Marketing: a campaign's steps, in order.
  */
-export const builtInTemplates=Object.freeze([Object.freeze({id:'campaign-plan',category:/** @type {const} */('marketing'),name:'builtInCampaignPlan',
- lists:Object.freeze(['campaignPlanGoal','campaignPlanIdeas','campaignPlanMaking','campaignPlanReview','campaignPlanScheduled','campaignPlanLive','campaignPlanResults'])})]);
+export const builtInTemplates=Object.freeze([
+ Object.freeze({id:'campaign-plan',category:/** @type {const} */('marketing'),name:'builtInCampaignPlan',
+  lists:Object.freeze(['campaignPlanGoal','campaignPlanIdeas','campaignPlanMaking','campaignPlanReview','campaignPlanScheduled','campaignPlanLive','campaignPlanResults'])}),
+ // The layout's ready templates (#3704, design-reference-layout: Templates › Built into gtmworks), ten with the first.
+ Object.freeze({id:'content-calendar',category:/** @type {const} */('marketing'),name:'builtInContentCalendar',
+  lists:Object.freeze(['contentCalendarIdeas','contentCalendarWriting','contentCalendarEditing','contentCalendarScheduled','contentCalendarPublished'])}),
+ Object.freeze({id:'weekly-meeting',category:/** @type {const} */('business'),name:'builtInWeeklyMeeting',
+  lists:Object.freeze(['weeklyMeetingAgenda','weeklyMeetingDiscussing','weeklyMeetingDecisions','weeklyMeetingActionItems','weeklyMeetingDone'])}),
+ Object.freeze({id:'editorial-review',category:/** @type {const} */('marketing'),name:'builtInEditorialReview',
+  lists:Object.freeze(['editorialReviewSubmitted','editorialReviewInReview','editorialReviewChangesAsked','editorialReviewApproved','editorialReviewPublished'])}),
+ Object.freeze({id:'design-requests',category:/** @type {const} */('design'),name:'builtInDesignRequests',
+  lists:Object.freeze(['designRequestsRequests','designRequestsBriefed','designRequestsInDesign','designRequestsFeedback','designRequestsDelivered'])}),
+ Object.freeze({id:'course-launch',category:/** @type {const} */('education'),name:'builtInCourseLaunch',
+  lists:Object.freeze(['courseLaunchOutline','courseLaunchLessonsToRecord','courseLaunchEditing','courseLaunchLaunchTasks','courseLaunchLive'])}),
+ Object.freeze({id:'sprint-board',category:/** @type {const} */('engineering'),name:'builtInSprintBoard',
+  lists:Object.freeze(['sprintBoardBacklog','sprintBoardThisSprint','sprintBoardInProgress','sprintBoardInReview','sprintBoardDone'])}),
+ Object.freeze({id:'lesson-plans',category:/** @type {const} */('education'),name:'builtInLessonPlans',
+  lists:Object.freeze(['lessonPlansIdeas','lessonPlansPlanning','lessonPlansReadyToTeach','lessonPlansTaught','lessonPlansToRevisit'])}),
+ Object.freeze({id:'remote-team-hub',category:/** @type {const} */('remote'),name:'builtInRemoteTeamHub',
+  lists:Object.freeze(['remoteTeamHubStartHere','remoteTeamHubTeamRituals','remoteTeamHubWhoIsWho','remoteTeamHubTools','remoteTeamHubQuestions'])}),
+ Object.freeze({id:'project-tracker',category:/** @type {const} */('projects'),name:'builtInProjectTracker',
+  lists:Object.freeze(['projectTrackerToDo','projectTrackerDoing','projectTrackerBlocked','projectTrackerDone'])})
+]);
 /** The built-in template of an id, or none. @param {unknown} id */
 export const builtInTemplate=id=>builtInTemplates.find(one=>one.id===id)??null;
 

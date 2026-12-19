@@ -10,6 +10,8 @@ import { reading, region } from './settled.js';
 // Most popular templates: a category chosen shows its templates alone; all of them with none chosen.
 const categoryFilter = /** @type {HTMLSelectElement|null} */ (document.getElementById('template-category-filter'));
 categoryFilter?.addEventListener('change', () => {
+  // With none chosen the row shows its first four (work-home.css), as the layout draws it.
+  document.querySelector('#templates .tpl-grid')?.toggleAttribute('data-filtered', Boolean(categoryFilter.value));
   for (const tile of document.querySelectorAll('#templates .tpl-tile')) {
     /** @type {HTMLElement} */ (tile).hidden = Boolean(categoryFilter.value) && tile.getAttribute('data-category') !== categoryFilter.value;
   }
@@ -50,7 +52,9 @@ const exportsList = document.getElementById('exports');
 region('exports', () => exportsList);
 for (const button of document.querySelectorAll('[data-format]')) {
   button.addEventListener('click', async () => {
-    const format = button.getAttribute('data-format');
+    // With Include attachments, the JSON comes as a ZIP archive holding it and every attached file (#3704).
+    const files = /** @type {HTMLInputElement|null} */ (document.getElementById('export-attachments'))?.checked;
+    const format = button.getAttribute('data-format') === 'json' && files ? 'zip' : button.getAttribute('data-format');
     /** @type {HTMLButtonElement} */ (button).disabled = true;
     say(t('exportMaking'));
     try {

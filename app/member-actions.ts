@@ -3,7 +3,7 @@ import { withActionLog, logActionFailure } from '@/lib/diagnostics.mjs';
 import { supabase } from '@/lib/supabase';
 import { actionPermission } from '@/lib/route-permissions.mjs';
 import { forgetOwnerMarks } from '@/lib/owner-marks.mjs';
-import { roleOrder } from '@/lib/member-roles.mjs';
+import { roleAtLeast, roleOrder } from '@/lib/member-roles.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { memberRefusal } from '@/lib/member-refusal.mjs';
 import type { MemberChange, MemberChangeAnswer } from './team-table';
@@ -49,5 +49,24 @@ export const changeMember=withActionLog('changeMember',async function changeMemb
    if(forgotten.state!=='forgotten') logActionFailure('changeMember',new Error(`Owner marks not taken off the Agents' plugins: ${forgotten.state}`));
   } catch(cleanupError) { logActionFailure('changeMember',cleanupError); }
  }
+ return '';
+});
+
+// A Member leaves the Company (#3704, Settings › Members): their own row ends (public.leave_company), as an Administrator's
+// removal of them would. The last Administrator is refused by the database and told so; an Administrator who leaves has
+// their marks taken off the Agents' plugins, as when one is removed (#886). '' when they left, else a catalogue key.
+export const leaveCompany=withActionLog('leaveCompany',async function leaveCompany(company:string):Promise<''|'leaveCompanyLast'|'leaveCompanyFailed'> {
+ const db=await supabase();
+ if(!isUuid(company)) return 'leaveCompanyFailed';
+ if(await actionPermission(db,'leaveCompany',company)!=='allowed') return 'leaveCompanyFailed';
+ const {data:{user}}=await db.auth.getUser();
+ if(!user) return 'leaveCompanyFailed';
+ const {data:before}=await db.from('members').select('role').eq('company_id',company).eq('person_id',user.id).is('removed_at',null).maybeSingle();
+ const {error}=await db.rpc('leave_company',{c:company});
+ if(error) {
+  logActionFailure('leaveCompany',{code:error.code,message:'leave_company refused'});
+  return error.message?.includes('last owner')?'leaveCompanyLast':'leaveCompanyFailed';
+ }
+ if(roleAtLeast(before?.role,'owner')) { try { await forgetOwnerMarks(db,{company,person:user.id}); } catch(cleanup) { logActionFailure('leaveCompany',cleanup); } }
  return '';
 });

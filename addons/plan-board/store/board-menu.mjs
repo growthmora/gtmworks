@@ -128,9 +128,10 @@ export const boardMenuStore=({inCompany})=>({
    * description, settings and background, its labels (#1683), its open lists in order with what is set on each, and,
    * unless `cards` is false, each one's open Plan cards with their dates, members and labels (#1683). An uploaded
    * background is a file of the copy's own (#1774). Archived items stay behind. Each label, list and card made is an
-   * activity entry of the copy, a list or card naming what it was copied from. Only a person who makes boards copies one
+   * activity entry of the copy, a list or card naming what it was copied from. Its template cards come with it unless
+   * `templates` is false (#3704), with or without its other cards, each still a template. Only a person who makes boards copies one
    * (#1768): a Guest or a Company Viewer is refused before the board is read, as a board made from a template is.
-   * @param {Asker} by @param {string} boardId @param {{name?:unknown,visibility?:unknown,cards?:unknown}} body
+   * @param {Asker} by @param {string} boardId @param {{name?:unknown,visibility?:unknown,cards?:unknown,templates?:unknown}} body
    * @returns {Promise<Board>}
    */
   copyBoard:(by,boardId,body)=>inCompany(by,async db=>{
@@ -143,6 +144,9 @@ export const boardMenuStore=({inCompany})=>({
    if(typeof visibility!=='string'||!visibilities.includes(/** @type {any} */(visibility))) throw new Refused(400,'visibilityInvalid');
    if(body.cards!==undefined&&typeof body.cards!=='boolean') throw new Refused(400,'cardsInvalid');
    const keepCards=body.cards!==false;
+   // Its template cards (#3704, Trello's Keep templates) come with it unless left out, its other cards left behind or not.
+   if(body.templates!==undefined&&typeof body.templates!=='boolean') throw new Refused(400,'templatesInvalid');
+   const keepTemplates=body.templates!==false;
    // Its uploaded background, read under the board's lock, is copied below as a file of the copy's own (#1774).
    const [ground]=await db.query('select background_file as file,background_type as type from plan_board.boards where id=$1',[source.id]);
    // Its background's colour, library photo or uploaded image comes too (#1382, #1774). Its features and Custom Fields
@@ -152,7 +156,7 @@ export const boardMenuStore=({inCompany})=>({
    /** @type {Map<string,string>} */
    let labels=new Map();
    const row=await boardCopied(db,by,source.id,{name,visibility,columns:['description',...Object.values(settingColumns),...featureColumns,'background_colour','background_photo'],
-    after:{name,visibility,copiedFrom:source.id,cards:keepCards},made:async board=>{
+    after:{name,visibility,copiedFrom:source.id,cards:keepCards,templates:keepTemplates},made:async board=>{
      valuesCopied=await copyFields(db,by,source.id,board);
      // An uploaded background is the copy's own file in the Company's folder, written by gtmworks's worker
      // (public.plan_board_file_writes), so deleting either board deletes only its own file.
@@ -163,10 +167,11 @@ export const boardMenuStore=({inCompany})=>({
      // Its labels, each recorded on the copy, so a card copied with it keeps its labels mapped to the copy's (#1683).
      labels=await copyLabels(db,by,source.id,board);
     },eachList:async(from,copy,board)=>{
-     if(!keepCards) return;
-     for(const original of await db.query('select id from plan_board.cards where list_id=$1 and archived_at is null order by position,created_at,id',[from])) {
-      const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,${locationColumns},created_by)
-       select company_id,$2,$3,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,${locationColumns},$4 from plan_board.cards where id=$1 returning ${cardColumns}`,[original.id,board,copy.id,by.person]);
+     if(!keepCards&&!keepTemplates) return;
+     for(const original of await db.query('select id,template from plan_board.cards where list_id=$1 and archived_at is null and ($2 or template) order by position,created_at,id',[from,keepCards])) {
+      if(!keepTemplates&&original.template) continue;
+      const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,${locationColumns},template,created_by)
+       select company_id,$2,$3,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,${locationColumns},template,$4 from plan_board.cards where id=$1 returning ${cardColumns}`,[original.id,board,copy.id,by.person]);
       // Its members, those who read the copy (#1683), and its labels, the copy's own (#1683), as a list's copy keeps them.
       await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by,added_at)
        select m.company_id,$2,$3,m.person_id,$4,m.added_at from plan_board.card_members m

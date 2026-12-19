@@ -340,10 +340,11 @@ test(`an Admin makes a board a template, a Member makes boards from it, groups t
   await theirs.getByRole('dialog',{name:en.collections}).getByLabel(`Reels en`).check();
   await expect(theirs.getByRole('dialog',{name:en.collections}).getByLabel(`Reels en`)).toBeChecked();
   await member.page.goto(frame);
+  // Chosen, the collection filters the page at once (the layout's select beside Sort by, #3704).
   await home.getByLabel(en.collection,{exact:true}).selectOption({label:`Reels en`});
-  await home.getByRole('button',{name:en.filterBoards,exact:true}).click();
-  await expect(home.locator('ul.boards a')).toHaveCount(1);
-  await expect(home.locator('ul.boards a')).toHaveText(`Reel week 2 en`);
+  await expect(home.locator('ul.boards').getByRole('link')).toHaveCount(1);
+  // A tile shows the board's name and its visibility (#3704); its link is named by the board.
+  await expect(home.locator('ul.boards').getByRole('link')).toHaveAccessibleName(en.openBoard.replace('{0}',`Reel week 2 en`));
   await home.locator('.home').screenshot({path:test.info().outputPath(`collection-en.png`)});
 
   // The calendar link of the template's board: made, served with no sign-in, regenerated and switched off.

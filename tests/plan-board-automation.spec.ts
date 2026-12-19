@@ -350,12 +350,13 @@ test(`a board Admin makes the list's automations from its menu, mentioning an Ag
   await expect(panel.locator('#rule-event')).toHaveValue('added');
   await expect(panel.locator('#rule-list')).toHaveValue(review);
   await expect(panel.locator('#rule-by')).toHaveValue('anyone');
-  // The side menu opens at the panel's start side.
+  // The side menu opens at the start side of the page's body, which stands in the middle of the page at 1240 wide at most
+  // (the new look, #3704, design-reference-layout's Automation page).
   // Measured until it holds: a redraw replaces the panel's nodes, and a box read from one that was just replaced is null.
   await expect(async()=>{
    const sideBox=await panel.locator('.au-side').boundingBox(), panelBox=await panel.boundingBox();
    expect(sideBox).not.toBeNull(); expect(panelBox).not.toBeNull();
-   expect(Math.abs(sideBox!.x-panelBox!.x)).toBeLessThan(2);
+   expect(Math.abs(sideBox!.x-(panelBox!.x+Math.max(0,(panelBox!.width-1240)/2)))).toBeLessThan(2);
   }).toPass();
   // Its action: mention an Agent, offered only those picked for the Admin, with a message; and a label.
   await panel.locator('#rule-action-0-remove').click();

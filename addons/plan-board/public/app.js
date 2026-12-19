@@ -33,6 +33,15 @@ addEventListener('planboard:settings', event => {
     for (const box of document.querySelectorAll('[data-setting="colour-blind"]')) box.checked = chosen.colourBlind;
   }
   if (typeof chosen.shortcuts === 'boolean') showShortcuts(chosen.shortcuts);
+  // The person's Reduce motion and Show suggested actions (#3704), kept on their own row by gtmworks and passed here at every
+  // load and whenever Settings changes them: on <html>, where public/reduce-motion.css drops the animations while
+  // data-reduce-motion is set, and where a page hides what it suggests while data-suggestions is "off".
+  if (typeof chosen.reduceMotion === 'boolean') {
+    if (chosen.reduceMotion) document.documentElement.dataset.reduceMotion = 'on'; else delete document.documentElement.dataset.reduceMotion;
+  }
+  if (typeof chosen.suggestions === 'boolean') {
+    if (chosen.suggestions) delete document.documentElement.dataset.suggestions; else document.documentElement.dataset.suggestions = 'off';
+  }
 });
 
 // ---------- keyboard shortcuts ----------

@@ -1,0 +1,13 @@
+/* Reduce motion (#3704, Settings › Your account): gtmworks passes the person's choice to the page (public/app.js sets
+   `<html data-reduce-motion>`), and while it is set the page drops its animations and transitions, as the operating
+   system's prefers-reduced-motion asks. */
+html[data-reduce-motion] *,
+html[data-reduce-motion] *::before,
+html[data-reduce-motion] *::after {
+ animation-duration: 0.01ms !important;
+ animation-iteration-count: 1 !important;
+ animation-delay: 0s !important;
+ transition-duration: 0.01ms !important;
+ transition-delay: 0s !important;
+ scroll-behavior: auto !important;
+}

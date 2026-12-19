@@ -183,11 +183,12 @@ function drawCalendar() {
 function drawViews() {
   // The keyboard stays on the control it was on as the page is drawn again.
   const focused = document.activeElement?.id;
-  body.replaceChildren(drawHead(),
+  // A part not drawn is left out: replaceChildren writes a null as the word "null" (#3704).
+  body.replaceChildren(...[drawHead(),
     filterOpen ? drawFilterPanel() : null,
     read.more ? el('p', { class: 'note', id: 'company-more', role: 'status', text: t('companyViewsMore', String(read.cards.length)) }) : null,
     read.view === 'table' && read.cards.length ? el('p', { class: 'wv-count', id: 'company-count', text: t('companyViewsCount', String(read.cards.length)) }) : null,
-    read.view === 'calendar' ? drawCalendar() : drawTable());
+    read.view === 'calendar' ? drawCalendar() : drawTable()].filter(Boolean));
   if (focused) document.getElementById(focused)?.focus();
 }
 

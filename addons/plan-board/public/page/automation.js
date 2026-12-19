@@ -281,6 +281,7 @@ export function closeAutomation() {
   held.ruleConfirm = null;
   held.autoPicking = null;
   document.getElementById('automation-panel')?.remove();
+  keepAddress();
   document.getElementById('automation-button')?.setAttribute('aria-expanded', 'false');
   document.getElementById('automation-button')?.focus();
 }
@@ -461,6 +462,19 @@ function drawActivity(main) {
     end));
 }
 
+/** Automation's view is in the board's address (`?automation=<view>`), so a link or a reload opens the same page
+ * (design-reference-layout: a page has its own address); the frame's address follows it. Closed, the word goes. */
+function keepAddress() {
+  const query = new URLSearchParams(location.search);
+  const want = held.autoOpen ? held.autoView : null;
+  if ((query.get('automation') ?? null) === want) return;
+  if (want) query.set('automation', want); else query.delete('automation');
+  const search = query.toString();
+  history.replaceState(history.state, '', `${location.pathname}${search ? `?${search}` : ''}${location.hash}`);
+  dispatchEvent(new Event('planboard:address'));
+}
+/** The view the board's address asked for when the page loaded, opened once the board is first drawn. */
+let askedView = new URLSearchParams(location.search).get('automation');
 /** The panel, drawn whole: its side menu, its list or editor, and its way out. */
 export function drawAutomation() {
   if (!held.autoOpen || !held.board) { document.getElementById('automation-panel')?.remove(); return; }
@@ -475,6 +489,8 @@ export function drawAutomation() {
   const focused = active?.id || null;
   const caret = active && typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null;
   const main = el('div', { class: 'au-main', id: 'automation-main' });
+  // Suggestions are not offered once the person turned Show suggested actions off in their account (#3704): Rules instead.
+  if (held.autoView === 'suggestions' && document.documentElement.dataset.suggestions === 'off') held.autoView = 'rules';
   if (held.ruleDraft) drawEditor(main);
   else if (held.autoView === 'reports') drawReports(main);
   else if (held.autoView === 'apps') drawApps(main);
@@ -482,11 +498,18 @@ export function drawAutomation() {
   else if (held.autoView === 'activity') drawActivity(main);
   else drawList(main);
   if (held.autoSaid) main.append(el('p', { class: 'au-said', role: 'status', text: held.autoSaid }));
-  const panel = el('section', { class: 'au-panel', role: 'dialog', 'aria-label': t('automation') }, drawSide(), main,
-    el('button', { type: 'button', class: 'ibtn au-x', id: 'automation-close', 'aria-label': t('close'), title: t('close'), onclick: closeAutomation }, icon('close')));
+  // A page in the shared frame (#3704, design-reference-layout's Automation): its head row is Back to the board, the
+  // bolt and "Automation · <board>", and "View only" for a person who may not change it; under it the side menu and the view.
+  const back = t('automationBackTo', held.board.name);
+  const pageHead = el('header', { class: 'au-pagehead' },
+    el('button', { type: 'button', class: 'ibtn au-x', id: 'automation-close', 'aria-label': back, title: back, onclick: closeAutomation }, icon('chevLeft', 16)),
+    icon('bolt'), el('p', { class: 'au-pagetitle' }, el('strong', { text: t('automation') }), el('span', { class: 'au-pageboard', dir: 'auto', text: ` · ${held.board.name}` })),
+    mayChange() ? null : el('span', { class: 'au-viewonly', text: t('automationViewOnly') }));
+  const panel = el('section', { class: 'au-panel', role: 'dialog', 'aria-label': t('automation') }, pageHead, el('div', { class: 'au-body' }, drawSide(), main));
   panel.addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); closeAutomation(); } });
   overlay.replaceChildren(panel);
   document.getElementById('automation-button')?.setAttribute('aria-expanded', 'true');
+  keepAddress();
   if (focused) { const again = document.getElementById(focused); again?.focus(); if (caret && again && typeof again.setSelectionRange === 'function') again.setSelectionRange(...caret); }
   keepRuleLog();
 }
@@ -495,7 +518,15 @@ export function drawAutomation() {
 const headButton = el('button', { type: 'button', class: 'board-menu-button', id: 'automation-button', 'aria-haspopup': 'dialog', 'aria-controls': 'automation-panel',
   'aria-expanded': 'false', 'aria-label': t('automation'), title: t('automation') }, icon('bolt'));
 headButton.addEventListener('click', () => { held.ruleDraft = null; held.autoPicking = null; openAutomation('rules'); });
-heads.push(() => { const menu = document.getElementById('board-menu-button'); if (menu && !headButton.isConnected) menu.before(headButton); });
+heads.push(() => {
+  const menu = document.getElementById('board-menu-button');
+  if (menu && !headButton.isConnected) menu.before(headButton);
+  if (askedView !== null && held.board) {
+    const view = views.some(([one]) => one === askedView) ? askedView : 'rules';
+    askedView = null;
+    queueMicrotask(() => openAutomation(view));
+  }
+});
 
 /** The board menu's item: the same panel (#2361). It is no board-menu panel of its own: it opens over the board. */
 export const start = () => morePanels.push({

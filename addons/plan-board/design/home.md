@@ -15,6 +15,13 @@ colors:
   pb-tile-star-hover: '#00000029'
   pb-tile-tag-bg: '#FFFFFFE6'
   pb-tile-tag-fg: '#292A2E'
+  # A board tile in the new look (#3704, design-reference-layout's .btile): its words white over the board's own
+  # background, a shade at its top and foot so they read on any photo, and the visibility a little softer.
+  pb-tile-fg: '#FFFFFF'
+  pb-tile-fg-soft: '#FFFFFFDB'
+  pb-tile-shade-top: '#0000002E'
+  pb-tile-shade-foot: '#00000038'
+  pb-tile-text-shadow: '#00000059'
   # The Plan board's account pages and the keyboard shortcuts dialog (#2362): Trello's home top bar, its settings
   # frame and the dialog's surface, read from design-reference-plan-board/shared/tokens.css and d.css.
   pb-home-topbar-bg: '#0C66E4'
@@ -66,6 +73,27 @@ typography:
     fontSize: 20px
     fontWeight: 600
     lineHeight: 24px
+  # The new look's type (#3704, design-reference-layout): 13 px rows and body, and a 16 px section title.
+  pb-home-nav:
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 13px
+  pb-home-nav-current:
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 13px
+    fontWeight: 500
+    lineHeight: 13px
+  pb-home-body:
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 20px
+  pb-home-section-title:
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 16px
+    fontWeight: 600
+    lineHeight: 24px
 spacing:
   pb-settings-side-w: 296px
   pb-settings-content-w: 1144px
@@ -88,29 +116,27 @@ components:
   # The boards home and the workspace Table and Calendar (#2360), from design-reference-plan-board/d.css and MEASURE.md.
   plan-board-home-nav-item:
     backgroundColor: transparent
-    textColor: '{colors.pb-page-text}'
-    padding: 0px 12px
-    height: 36px
-    rounded: '{rounded.pb-r-8}'
-    typography: '{typography.pb-button}'
+    textColor: '{colors.gw-text-2}'
+    padding: 0px 8px
+    height: 28px
+    rounded: '{rounded.pb-r-6}'
+    typography: '{typography.pb-home-nav}'
   plan-board-home-tile:
     backgroundColor: '{colors.pb-card-bg}'
-    textColor: '{colors.pb-page-text}'
+    textColor: '{colors.pb-tile-fg}'
     rounded: '{rounded.pb-r-8}'
-    height: 108px
-    shadow: '{shadows.pb-shadow-raised}'
+    height: 96px
   plan-board-home-create-tile:
-    backgroundColor: '{colors.pb-hover}'
-    textColor: '{colors.pb-page-text-subtle}'
+    backgroundColor: transparent
+    textColor: '{colors.gw-text-2}'
     rounded: '{rounded.pb-r-8}'
     padding: 8px
-    height: 108px
-    shadow: '{shadows.pb-shadow-raised}'
-    typography: '{typography.pb-body}'
+    height: 96px
+    typography: '{typography.pb-home-body}'
   plan-board-home-section-title:
     backgroundColor: transparent
-    textColor: '{colors.pb-page-text}'
-    typography: '{typography.pb-tile-heading}'
+    textColor: '{colors.gw-text-1}'
+    typography: '{typography.pb-home-section-title}'
   plan-board-workspace-table-head:
     backgroundColor: transparent
     textColor: '{colors.pb-page-text-subtle}'
@@ -124,16 +150,16 @@ components:
     typography: '{typography.pb-calendar-card}'
   # The account pages' settings frame and the shortcuts dialog (#2362).
   plan-board-settings-nav:
-    backgroundColor: '{colors.pb-selected-bg}'
+    backgroundColor: '{colors.gw-bg-active}'
     textColor: '{colors.pb-list-fg}'
-    rounded: '{rounded.pb-r-8}'
-    padding: 6px 8px
-    height: 34px
-    typography: '{typography.pb-settings-nav}'
+    rounded: '{rounded.pb-r-6}'
+    padding: 0px 8px
+    height: 28px
+    typography: '{typography.pb-home-nav-current}'
   plan-board-settings-title:
     textColor: '{colors.pb-list-fg}'
-    height: 32px
-    typography: '{typography.pb-settings-title}'
+    height: 24px
+    typography: '{typography.pb-home-section-title}'
   plan-board-shortcuts-dialog:
     backgroundColor: '{colors.pb-surface-overlay}'
     textColor: '{colors.pb-list-fg}'
@@ -148,37 +174,44 @@ components:
     padding: 0px 12px
     height: 32px
     typography: '{typography.pb-shortcut-key}'
-  # Automation and Power-Ups (#2361): the panel laid over the board, its sunken side menu, a rule's card and a
-  # Power-Up's card and icon, from design-reference-plan-board/d/ and shared/d.css.
+  # Automation and Power-Ups (#2361), in the new look (#3704, design-reference-layout): a page over the board on the
+  # shell's pane, its side menu of 28 px rows, a rule's raised card and a Power-Up's card and 28 px icon.
   plan-board-automation-panel:
-    backgroundColor: '{colors.pb-surface-overlay}'
+    backgroundColor: '{colors.gw-bg-pane}'
     textColor: '{colors.pb-list-fg}'
-    rounded: '{rounded.pb-r-8}'
+    rounded: 0px
     padding: 0px
-    shadow: '{shadows.pb-shadow-overlay}'
   plan-board-automation-side:
-    backgroundColor: '{colors.pb-surface-sunken}'
+    backgroundColor: transparent
     textColor: '{colors.pb-list-fg}'
-    padding: 32px 16px 24px
-    typography: '{typography.pb-body}'
+    padding: 12px 8px
+    typography: '{typography.pb-work-menu}'
   plan-board-automation-rule:
-    backgroundColor: '{colors.pb-surface-overlay}'
+    backgroundColor: '{colors.gw-bg-raise}'
     textColor: '{colors.pb-list-fg}'
     rounded: '{rounded.pb-r-8}'
-    padding: 12px 16px
-    shadow: '{shadows.pb-shadow-raised}'
+    padding: 12px
   plan-board-power-up-card:
-    backgroundColor: '{colors.pb-surface-overlay}'
+    backgroundColor: '{colors.gw-bg-raise}'
     textColor: '{colors.pb-list-fg}'
     rounded: '{rounded.pb-r-8}'
-    padding: 16px
+    padding: 12px
   plan-board-power-up-icon:
     backgroundColor: '{colors.pb-acc-blue-3}'
     textColor: '{colors.pb-acc-on-bold}'
-    rounded: '{rounded.pb-r-8}'
-    size: 40px
+    rounded: '{rounded.pb-r-6}'
+    size: 28px
 ---
 
 # Design System, the Plan board's home part
 
 The Plan board's boards home, workspace pages, account settings, keyboard shortcuts dialog, Automation and Power-Ups (#2360, #2362): `pb-page-*`, `pb-tile-*`, `pb-home-*`, `pb-settings-*` and the other tokens of those screens, and their `plan-board-home-*`, `-workspace-*`, `-settings-*`, `-shortcuts-*`, `-automation-*` and `-power-up-*` components. A ticket on one of those screens edits this file, `scripts/plan-board-tokens.mjs` and the screen's stylesheet. The rules and where a new token goes are in `../DESIGN.md`.
+
+## The new look (#3704)
+
+These screens take the layout's look (`design-reference-layout/`, spec #3698), as the board did in #3702, and draw only with tokens already in `tokens.css` (the shell's, read by their `pb-` names: `--pb-pane`, `--pb-text-1`…`3`, `--pb-hover`, `--pb-active`, `--pb-btn2`, `--pb-primary`, `--pb-line-1`/`2`, `--pb-row`, `--pb-row-lg`, `--pb-row-touch`, `--pb-head-h`, the `--pb-fs-*` sizes and `--pb-r-*` radii): no new token. Each stylesheet comes after the older one it changes, so it is the last word:
+
+- `public/work-home.css`: inside the Work page every page but a board's has the page's one head row (`.work-head`, 44 px: the Plan and Kanban tabs, the page's name, its own actions such as Create board and Create board with AI), and the old top bar is not drawn there. The boards home is a frame at most 1240 wide with a 220 px left navigation in the layout's groups (Home and Templates; the Company, named; You; the install owner's), each a labelled `nav` with its small heading; its sections, the Company's boards' search and sort bar, 96 px tiles, the templates gallery with its built-in and Company groups, and on a phone the navigation as a strip and the tiles in two columns.
+- `public/work-pages-around.css`: the person's own pages (the settings frame, its 220 px sidebar, no close inside Work: the head row's Plan tab is the way back), the Company views, Guests (Single-board and Multi-board groups), Reported content, Import and the other Company pages, on the same frame.
+- `public/work-menus.css`: the board menu's panels (Copy board's Keep templates, a label's No colour, Custom Fields' Suggested fields).
+- `public/work-pages.css`: Automation's page (`?automation=<view>`) and the Power-Ups directory (`?power-ups`), the question asked before a used Power-Up is turned off, and Reports by email.

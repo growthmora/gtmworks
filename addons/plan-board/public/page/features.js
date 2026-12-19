@@ -123,18 +123,44 @@ function popArt() {
 const tile = (power, size) => el('span', { class: `pu-ico${size ? ` s${size}` : ''}`, style: `--pu-bg: var(--pb-acc-${power.colour}-3); color: var(--pb-acc-on-bold)`, 'aria-hidden': 'true' },
   icon(power.icon, size === 64 ? 32 : size === 24 ? 14 : 20));
 
+/**
+ * What a Power-Up leaves on the board when it is turned off (#3704, Hermes's answer on #3704): the cards holding its
+ * fields, votes or places and the lists with a card limit, said in a line; none when the board does not use it.
+ */
+function leftBy(feature) {
+  const cards = [...held.board.lists.flatMap(list => list.cards)];
+  const count = feature === 'customFields' ? cards.filter(card => Object.keys(card.fields ?? {}).length).length
+    : feature === 'voting' ? cards.filter(card => card.voters?.length).length
+    : feature === 'map' ? cards.filter(card => card.location).length
+    : feature === 'listLimits' ? held.board.lists.filter(list => list.cardLimit != null).length : 0;
+  return count ? t(`powerUpsLeaves_${feature}`, String(count)) : null;
+}
+/** The Power-Up whose turning off waits for its Admin to say yes, and from where: the directory's card or its settings. */
+let asking = null;
+/** Turns a Power-Up off, asking first when the board uses it (#3704). @param {string} feature @param {string} from */
+function turnOff(feature, from, after = () => {}) {
+  if (asking?.feature !== feature && leftBy(feature)) { asking = { feature, from }; drawPowerUps(); document.getElementById('pu-off-confirm')?.focus(); return; }
+  asking = null;
+  return turn(feature, false).then(after);
+}
+/** The question asked before a used Power-Up is turned off: what it leaves, Turn off and Cancel. */
+const askOff = (power, after) => el('div', { class: 'pu-off-ask', role: 'group', 'aria-labelledby': 'pu-off-said' },
+  el('p', { id: 'pu-off-said', text: `${t('powerUpsTurnOffAsk', nameOf(power.feature))} ${leftBy(power.feature) ?? ''}` }),
+  el('div', { class: 'pu-off-row' }, el('button', { type: 'button', class: 'btn btn-danger', id: 'pu-off-confirm', text: t('powerUpsTurnOff'), onclick: () => turnOff(power.feature, asking.from, after) }),
+    el('button', { type: 'button', class: 'btn', id: 'pu-off-cancel', text: t('cancel'), onclick: () => { asking = null; drawPowerUps(); (document.getElementById(`feature-${power.feature}`) ?? document.getElementById('power-ups-disable'))?.focus(); } })));
 /** A Power-Up's Add or Remove button: on, it is removed; off, it is added. Its id keeps the feature's own. */
 const toggleButton = power => {
   const on = featureOn(power.feature);
+  if (on && asking?.feature === power.feature && asking.from === 'directory') return askOff(power);
   return el('button', { type: 'button', class: on ? 'btn' : 'btn btn-primary', id: `feature-${power.feature}`, 'data-ptoggle': power.feature,
     'aria-pressed': String(on), disabled: !mayChange(), text: t(on ? 'powerUpsRemove' : 'powerUpsAddOne'),
-    onclick: () => turn(power.feature, !on) });
+    onclick: () => on ? turnOff(power.feature, 'directory') : turn(power.feature, true) });
 };
 
 /** One Power-Up's card in the directory: its icon, name, maker, what it does, its category and Add or Remove. */
-const card = power => el('article', { class: 'pu-card', 'data-power-up': power.feature }, el('div', { class: 'hd' }, tile(power),
+const card = power => el('article', { class: 'pu-card', 'data-power-up': power.feature, 'aria-labelledby': `pu-name-${power.feature}` }, el('div', { class: 'hd' }, tile(power),
     el('button', { type: 'button', class: 'pu-name-btn', 'data-pdetail': power.feature, onclick: () => { held.puDetail = power.feature; drawPowerUps(); document.querySelector('#power-ups-directory [data-x="back"]')?.focus(); } },
-      el('strong', { text: nameOf(power.feature) }), el('span', { text: t('powerUpsBy', 'gtmworks') }))),
+      el('strong', { id: `pu-name-${power.feature}`, text: nameOf(power.feature) }), el('span', { text: t('powerUpsBy', 'gtmworks') }))),
   el('p', { text: saidOf(power.feature) }),
   el('div', { class: 'ft' }, el('span', { class: 'stat' }, icon('tag', 12), el('span', { text: t(power.category) })), el('span', { class: 'grow' }), toggleButton(power)));
 
@@ -152,7 +178,11 @@ const categories = () => [...new Set([...catalogue().map(power => power.category
 /** The directory's side menu: Featured, Made by gtmworks, Enabled and Custom, then the categories. */
 function drawNav() {
   const enabled = catalogue().filter(power => featureOn(power.feature)).length;
-  const nav = el('nav', { class: 'pu-nav', 'aria-label': t('powerUps') }, el('h2', {}, icon('plug', 20), el('span', { text: t('powerUps') })));
+  // The search heads the side menu, as design-reference-layout's Power-Ups page draws it (#3704).
+  const search = el('input', { class: 'input', type: 'search', id: 'pu-search', placeholder: t('powerUpsSearch'), 'aria-label': t('powerUpsSearch'), value: held.puQuery });
+  search.addEventListener('input', () => { held.puQuery = search.value; held.puDetail = null; drawPowerUps(); const again = document.getElementById('pu-search'); again.focus(); again.setSelectionRange(again.value.length, again.value.length); });
+  const nav = el('nav', { class: 'pu-nav', 'aria-label': t('powerUps') }, el('h2', {}, icon('plug', 20), el('span', { text: t('powerUps') })),
+    el('label', { class: 'pu-search' }, icon('search', 16), search));
   for (const [view, said] of [['featured', 'powerUpsFeatured'], ['made', 'powerUpsMade'], ['enabled', 'powerUpsEnabledNav'], ['custom', 'powerUpsCustom']]) {
     nav.append(el('button', { type: 'button', 'data-pv': view, 'aria-current': !held.puQuery && held.puView === view ? 'true' : undefined, onclick: () => {
       held.puView = view; held.puQuery = ''; held.puDetail = null; drawPowerUps(); document.querySelector(`#power-ups-directory [data-pv="${view}"]`)?.focus(); } },
@@ -168,10 +198,6 @@ function drawNav() {
 function drawDirectoryBody() {
   const all = catalogue();
   const body = el('div', { class: 'pu-body', id: 'pu-body' });
-  const search = el('input', { class: 'input', type: 'search', id: 'pu-search', placeholder: t('powerUpsSearch'), 'aria-label': t('powerUpsSearch'), value: held.puQuery });
-  search.addEventListener('input', () => { held.puQuery = search.value; held.puDetail = null; drawPowerUps(); const again = document.getElementById('pu-search'); again.focus(); again.setSelectionRange(again.value.length, again.value.length); });
-  body.append(el('div', { class: 'pu-top' }, el('label', { class: 'pu-search' }, icon('search', 16), search), el('span', { class: 'grow' }),
-    el('button', { type: 'button', class: 'ibtn', id: 'power-ups-close', 'aria-label': t('close'), title: t('close'), onclick: closePowerUps }, icon('close'))));
   if (held.puDetail) {
     const power = all.find(one => one.feature === held.puDetail);
     body.append(el('button', { type: 'button', class: 'pu-back', 'data-x': 'back', onclick: () => { const was = held.puDetail; held.puDetail = null; drawPowerUps(); document.querySelector(`#power-ups-directory [data-pdetail="${was}"]`)?.focus(); } },
@@ -207,8 +233,20 @@ export function drawDirectory() {
     document.getElementById('board')?.append(backdrop);
   }
   const focused = document.activeElement?.id || null;
-  const dir = el('section', { class: 'pu-dir', id: 'power-ups-directory', role: 'dialog', 'aria-label': t('powerUps') }, drawNav(), drawDirectoryBody());
-  dir.addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); closePowerUps(); } });
+  // A page in the shared frame (#3704, design-reference-layout's Power-Ups): its head row is Back to the board, the plug
+  // and "Power-Ups · <board>"; under it the side menu and the directory. Esc steps back from a Power-Up opened, then leaves.
+  const back = t('automationBackTo', held.board.name);
+  const pageHead = el('header', { class: 'au-pagehead pu-pagehead' },
+    el('button', { type: 'button', class: 'ibtn', id: 'power-ups-close', 'aria-label': back, title: back, onclick: closePowerUps }, icon('chevLeft', 16)),
+    icon('plug', 16), el('p', { class: 'au-pagetitle' }, el('strong', { text: t('powerUps') }), el('span', { class: 'au-pageboard', dir: 'auto', text: ` · ${held.board.name}` })),
+    mayChange() ? null : el('span', { class: 'au-viewonly', text: t('automationViewOnly') }));
+  const dir = el('section', { class: 'pu-dir', id: 'power-ups-directory', role: 'dialog', 'aria-label': t('powerUps') }, pageHead, el('div', { class: 'pu-page' }, drawNav(), drawDirectoryBody()));
+  dir.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    event.stopPropagation();
+    if (held.puDetail) { const was = held.puDetail; held.puDetail = null; drawPowerUps(); document.querySelector(`#power-ups-directory [data-pdetail="${was}"]`)?.focus(); }
+    else closePowerUps();
+  });
   backdrop.replaceChildren(dir);
   if (focused) document.getElementById(focused)?.focus();
 }
@@ -237,8 +275,9 @@ function settingsPanel(power) {
   else if (power.feature === 'calendarSync') box.append(el('p', { class: 'pop-note', text: t('powerUpsCalendarManage') }),
     el('button', { type: 'button', class: 'btn', id: 'power-ups-open-calendar', text: t('powerUpsCalendarLink'), onclick: () => { closePowerUps(); showPanel('calendar'); } }));
   else box.append(el('p', { class: 'pop-note', text: saidOf(power.feature) }));
-  box.append(el('div', { class: 'sep' }), el('button', { type: 'button', class: 'mi danger', disabled: !mayChange(), text: t('powerUpsDisable'),
-    onclick: async () => { await turn(power.feature, false); held.puSettings = null; drawPowerUps(); } }));
+  const settled = () => { held.puSettings = null; drawPowerUps(); };
+  box.append(el('div', { class: 'sep' }), asking?.feature === power.feature && asking.from === 'settings' ? askOff(power, settled)
+    : el('button', { type: 'button', class: 'mi danger', id: 'power-ups-disable', disabled: !mayChange(), text: t('powerUpsDisable'), onclick: () => turnOff(power.feature, 'settings', settled) }));
   return box;
 }
 

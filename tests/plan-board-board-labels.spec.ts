@@ -69,9 +69,9 @@ test(`a Member makes, edits and deletes the board's labels from the board menu, 
   await expect(menu).toBeVisible();
   await expect(menu.locator('.picks .chip')).toHaveCount(6);
   await expect(menu.locator('.picks .chip').first()).toHaveAttribute('title',en.hueGreen);
-  // The board menu sits 12 px in from the board's end side (#2354).
-  const box=(await inner.locator('#board-menu').boundingBox())!, page=(await member.page.locator('iframe').boundingBox())!;
-  expect(Math.abs(page.x+page.width-(box.x+box.width)-12)).toBeLessThan(2);
+  // The board menu stands under the ⋯ that opened it, its end at the button's end (#2354, the new look #3704).
+  const box=(await inner.locator('#board-menu').boundingBox())!, opener=(await inner.locator('#board-menu-button').boundingBox())!;
+  expect(Math.abs(opener.x+opener.width-(box.x+box.width))).toBeLessThan(2);
   await expect(menu.getByRole('checkbox',{name:en.colourBlind})).toBeVisible();
 
   // Made: from what was searched, a name and a colour; the Observer's Labels show it at once.

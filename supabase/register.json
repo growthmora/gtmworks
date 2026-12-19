@@ -102,6 +102,10 @@
    "group": "people",
    "why": "When an Outside assistant last acted for a person, so their account page says when (ADR 0051); the grant itself stays in Supabase Auth."
   },
+  "member_activity": {
+   "group": "people",
+   "why": "When a Member was last active in a Company, written at most once in five minutes, so Settings › Members can say when each Member was last seen (#3704)."
+  },
   "members": {
    "group": "people",
    "why": "Who belongs to which Company, and with which Role.",

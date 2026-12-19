@@ -1,4 +1,4 @@
-import { api, boardPage, canChange, canvas, cutShort, editRefusal, el, failedWith, inWork, madeOf, say, t } from './shared.js';
+import { api, boardPage, canChange, canvas, cutShort, editRefusal, el, failedWith, madeOf, say, t } from './shared.js';
 import { boardId, refresh, write } from './board.js';
 import { draw } from './lists.js';
 import { archiveList, closeOpenMenu } from './list-menu.js';
@@ -14,60 +14,30 @@ import { drawActivity, readActivity } from './activity.js';
 import { held } from './state.js';
 import { labelText, settingWords, visibilityWord } from './activity-words.js';
 import { closeSwitcher, starButton, switcher, switcherButton, toggleStar } from './board-switcher.js';
+import { svgIcon } from './board-menu-icons.js';
 
 /** When this area starts: once every panel of the board menu is in it, the menu is first drawn (../../areas.mjs pageAreas). */
 export const starts = { when: 'menu' };
 
-// The board menu's own icons (#2354): a few strokes on a 24 by 24 grid, drawn in the row's colour, the back arrow
-// mirrored with the direction. gtmworks's own, never Trello's artwork.
-const menuIcons = {
-  share: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-3.5 3-5.5 7-5.5s7 2 7 5.5M19 6v6M16 9h6',
-  info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5h.01',
-  private: 'M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3',
-  people: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20c0-3 3-4.5 7-4.5s7 1.5 7 4.5M17 11a3 3 0 1 0 0-6M18 20c0-2-.4-3.5-1.5-4.5',
-  public: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9M12 3C9.5 5.5 8.5 8.5 8.5 12s1 6.5 3.5 9',
-  print: 'M7 8V3h10v5M7 17H5V9h14v8h-2M7 13h10v8H7z',
-  star: 'm12 3 2.8 5.8 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 3 1.1-6.2L3 9.7l6.2-.9z',
-  gear: 'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1',
-  field: 'M4 6V4h16v2M12 4v16M8 20h8',
-  bolt: 'M13 2 4 14h7l-1 8 9-12h-7z',
-  tag: 'M3 12V4h8l10 10-8 8zM7 8h.01',
-  template: 'M9 9h11v11H9zM4 15V4h11',
-  grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
-  rows: 'M4 7h16M4 12h16M4 17h16',
-  clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 4v5l3 3',
-  archive: 'M4 4h16v4H4zM6 8v12h12V8M10 12h4',
-  eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
-  copy: 'M9 9h11v11H9zM4 15V4h11',
-  mail: 'M3 5h18v14H3zM3 6l9 7 9-7',
-  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
-  check: 'M4 12.5 9.5 18 20 6',
-  back: 'M15 18l-6-6 6-6',
-  close: 'M6 6l12 12M18 6 6 18',
-  sticker: 'M4 4h16v10l-6 6H4zM14 20v-6h6M9 10h.01M15 10h.01M9 14c1 1 3 1 4 0',
-  flag: 'M5 21V4M5 4h11l-2 4 2 4H5',
-};
-/** An icon drawn as an SVG element, hidden from screen readers: the row's words say what it does. @param {string} name */
-const svgIcon = (name, className = 'menu-icon') => {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  for (const [key, value] of Object.entries({ viewBox: '0 0 24 24', width: '16', height: '16', 'aria-hidden': 'true', focusable: 'false', fill: 'none', stroke: 'currentColor',
-    'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', class: className })) svg.setAttribute(key, value);
-  const path = document.createElementNS(ns, 'path');
-  path.setAttribute('d', menuIcons[name] ?? menuIcons.info);
-  svg.append(path);
-  return svg;
-};
 /** A board menu row's icon, by its name, for a panel of another area that draws its own row (features.js's count, #2449). */
 export const menuGraphic = name => svgIcon(name);
 const visibilityIcon = () => ({ private: 'private', company: 'people', public: 'public' })[held.visibility] ?? 'people';
 /** One row of the board menu, its icon, its words and what sits at its end. */
-const menuRow = (id, graphic, label, { sub = null, end = null, attrs = {}, onclick } = {}) => {
-  const row = el('button', { type: 'button', class: 'menu-item', id, ...attrs, onclick }, graphic,
-    el('span', { class: 'menu-label' }, label, sub ? el('span', { class: 'menu-sub', text: sub }) : null));
-  if (end) row.append(el('span', { class: 'menu-end' }, end));
+// A row is named by its label alone (#3704): what its panel holds and the count at its end describe it, so a screen reader
+// says "About this board" and then the board's description, and the row is found by its name.
+const menuRow = (id, graphic, label, { sub = null, end = null, hint = null, attrs = {}, onclick } = {}) => {
+  const row = el('button', { type: 'button', class: 'menu-item', id, 'aria-labelledby': `${id}-label`, ...attrs, onclick }, graphic,
+    el('span', { class: 'menu-label', id: `${id}-label` }, label, sub ? el('span', { class: 'menu-sub', text: sub }) : null));
+  const said = [];
+  if (hint) { row.append(menuHint(hint, `${id}-hint`)); said.push(`${id}-hint`); }
+  if (end) { row.append(el('span', { class: 'menu-end', id: `${id}-end` }, end)); said.push(`${id}-end`); }
+  if (said.length && !row.hasAttribute('aria-describedby')) row.setAttribute('aria-describedby', said.join(' '));
   return row;
 };
+/** What a row's panel holds, said at the row's end in one line (design-reference-layout, board-menus.js hint). */
+const menuHint = (text, id) => el('span', { class: 'menu-hint', id, dir: 'auto', title: text, text });
+/** A switch row's end: the switch it is, on or off (design-reference-layout's `.switch`). */
+const menuSwitch = () => el('span', { class: 'menu-switch', 'aria-hidden': 'true' });
 
 // The board menu (#1381, #1701): the board's title, star and switcher, the menu's panels (about, visibility, settings,
 // labels, archived items, copy, close, delete), and the closed banner. Its Background (board-background.js) and Print and
@@ -198,6 +168,17 @@ function openBoardMenu(panelName) {
   // A panel still loading its contents has none to focus: its Back button is, so Escape still reaches the drawer.
   (drawer.querySelector('.panel-body input, .panel-body textarea, .panel-body .menu-item, .panel-body button') || document.getElementById('board-menu-back'))?.focus();
 }
+/** The menu stands under the ⋯ that opened it, its end at the button's end, inside the window (design-reference-layout's
+ * board menu, `align: 'end'`); on a phone it is the window's width (work-menus.css). */
+function placeMenu() {
+  if (matchMedia('(max-width: 720px)').matches) { drawer.style.insetInlineEnd = ''; drawer.style.insetBlockStart = ''; return; }
+  const at = menuButton.isConnected ? menuButton.getBoundingClientRect() : null;
+  if (!at || !at.width) return;
+  // Under the board's head row too (#3702): the ⋯ stands inside that row, so the menu never covers its foot.
+  const row = document.querySelector('.board-head')?.getBoundingClientRect();
+  drawer.style.insetBlockStart = `${Math.round(Math.max(at.bottom + 4, row ? row.bottom : 0))}px`;
+  drawer.style.insetInlineEnd = `${Math.max(8, Math.round(innerWidth - at.right))}px`;
+}
 /** The menu closed: the panel open in it is told (`closed`), as the Stickers panel lets its held sticker go. */
 export function closeBoardMenu() {
   const open = morePanels.find(one => one.name === held.menuPanel);
@@ -224,16 +205,25 @@ export function drawBoardMenu() {
   const more = morePanels.find(one => one.name === held.menuPanel);
   if (more) titles[more.name] = more.titleOf ? more.titleOf() : more.title;
   // Trello's board menu is 354 wide; its Print and export panel is 304 (#2354).
-  drawer.style.width = `${(held.menuPanel === 'menu' ? null : more?.width) ?? 354}px`;
+  // On a phone the menu is the window's width less 16 px (work-menus.css).
+  drawer.style.width = matchMedia('(max-width: 720px)').matches ? '' : `${(held.menuPanel === 'menu' ? null : more?.width) ?? 354}px`;
+  // The menu's head names the board, with the key that opens it (`]`); a panel's names the panel, after Back
+  // (design-reference-layout, board-menus.js panelHead). The menu stays the dialog named Menu for a screen reader.
+  const onMenu = held.menuPanel === 'menu';
+  if (onMenu) { drawer.removeAttribute('aria-labelledby'); drawer.setAttribute('aria-label', t('boardMenu')); }
+  else { drawer.removeAttribute('aria-label'); drawer.setAttribute('aria-labelledby', 'board-menu-title'); }
+  drawer.dataset.panel = held.menuPanel;
   const head = el('div', { class: 'panel-head' },
-    held.menuPanel !== 'menu' ? el('button', { type: 'button', class: 'back', id: 'board-menu-back', 'aria-label': t('back'), title: t('back'),
+    !onMenu ? el('button', { type: 'button', class: 'back', id: 'board-menu-back', 'aria-label': t('back'), title: t('back'),
       onclick: goBack }, svgIcon('back', 'head-icon')) : el('span', { class: 'head-slot', 'aria-hidden': 'true' }),
-    el('h2', { id: 'board-menu-title', tabindex: '-1', text: t(titles[held.menuPanel]).replace(/…$/, '') }),
+    el('h2', { id: 'board-menu-title', tabindex: '-1', dir: onMenu ? 'auto' : null, text: onMenu ? held.board.name : t(titles[held.menuPanel]).replace(/…$/, '') }),
+    onMenu ? el('kbd', { class: 'menu-key', 'aria-hidden': 'true', text: ']' }) : null,
     el('button', { type: 'button', class: 'close', 'aria-label': t('close'), title: t('close'), onclick: closeBoardMenu }, svgIcon('close', 'head-icon')));
   const body = el('div', { class: 'panel-body' });
   (more?.draw ?? { menu: drawMenuItems, about: drawAbout, visibility: drawVisibilityPanel, settings: drawSettings, labels: drawLabels, activity: drawActivity, archived: drawArchive, copy: drawCopy, close: drawClose, delete: drawDelete }[held.menuPanel])(body);
   if (held.menuSaid) body.append(el('p', { class: 'share-said', role: 'status', text: held.menuSaid }));
   drawer.replaceChildren(head, body);
+  placeMenu();
   if (focused) { const again = document.getElementById(focused); again?.focus(); if (caret && again && typeof again.setSelectionRange === 'function') again.setSelectionRange(...caret); }
 }
 
@@ -261,6 +251,10 @@ function drawMenuItems(body) {
     })];
   }));
   const items = name => panelItems.get(name) ?? [];
+  // How many each panel holds, at its row's end, where the board already knows it.
+  const hinted = (name, count) => { for (const node of items(name)) if (node?.nodeType === 1 && count && !node.querySelector('.menu-end, .menu-hint')) node.append(menuHint(String(count))); };
+  hinted('fields', (held.board.fields ?? []).length);
+  const archivedCount = (held.board.archivedCards ?? []).length + (held.board.archivedLists ?? []).length;
   const unlisted = morePanels.filter(one => !menuPanels.includes(one.name)).flatMap(one => items(one.name));
   // The people the Share row ends with, as Trello draws them: up to five faces, then how many more.
   const faces = () => {
@@ -273,20 +267,20 @@ function drawMenuItems(body) {
     return strip;
   };
   const share = !visiting ? menuRow('menu-share', svgIcon('share'), t('share'), { end: faces(), onclick: () => { closeBoardMenu(); showShare(); } }) : null;
-  const star = menuRow('menu-star', svgIcon('star'), t(starred ? 'menuUnstar' : 'menuStar'), { attrs: { role: 'switch', 'aria-checked': String(starred) }, onclick: () => toggleStar() });
+  const star = menuRow('menu-star', svgIcon('star'), t('menuStarred'), { end: menuSwitch(), attrs: { role: 'switch', 'aria-checked': String(starred) }, onclick: () => toggleStar() });
   if (starred) star.classList.add('is-starred');
   const groups = [
     [share],
-    [menuRow('menu-about', svgIcon('info'), t('aboutBoard'), { sub: description ? `${description.slice(0, 40)}${description.length > 40 ? '…' : ''}` : t('aboutSub'), onclick: () => showPanel('about') }),
-      menuRow('menu-visibility', svgIcon(visibilityIcon()), t('visibilityIs', visibilityWord(held.visibility)), { onclick: () => showPanel('visibility') }),
+    [menuRow('menu-about', svgIcon('info'), t('aboutBoard'), { hint: description || t('aboutSub'), onclick: () => showPanel('about') }),
+      menuRow('menu-visibility', svgIcon(visibilityIcon()), t('visibility'), { hint: visibilityWord(held.visibility), onclick: () => showPanel('visibility') }),
       ...items('export'), star],
     [menuRow('menu-settings', svgIcon('gear'), t('boardSettings'), { onclick: () => showPanel('settings') }),
       ...items('background'), ...items('fields')],
-    [...items('automation'), ...items('powerUps'), menuRow('menu-labels', svgIcon('tag'), t('labels'), { onclick: () => showPanel('labels') }),
+    [...items('automation'), ...items('powerUps'), menuRow('menu-labels', svgIcon('tag'), t('labels'), { hint: held.board.labels.length ? String(held.board.labels.length) : null, onclick: () => showPanel('labels') }),
       ...items('stickers'), ...items('fromTemplate'), ...items('calendar'), ...items('collections'), ...unlisted],
     [menuRow('menu-activity', svgIcon('clock'), t('activityTitle'), { onclick: () => showPanel('activity') }),
-      menuRow('menu-archived', svgIcon('archive'), t('archivedItems'), { onclick: () => showPanel('archived') })],
-    [menuRow('menu-watch', svgIcon('eye'), t('watchBoard'), { attrs: { role: 'switch', 'aria-checked': String(watching) }, end: watching ? svgIcon('check', 'menu-check') : null, onclick: () => toggleWatch() }),
+      menuRow('menu-archived', svgIcon('archive'), t('archivedItems'), { hint: archivedCount ? String(archivedCount) : null, onclick: () => showPanel('archived') })],
+    [menuRow('menu-watch', svgIcon('eye'), t('watchBoard'), { attrs: { role: 'switch', 'aria-checked': String(watching) }, end: menuSwitch(), onclick: () => toggleWatch() }),
       makesBoards ? menuRow('menu-copy', svgIcon('copy'), t('copyBoard'), { onclick: () => showPanel('copy') }) : null,
       ...items('email'),
       isAdmin && !closed ? menuRow('menu-close', svgIcon('close'), t('closeBoard'), { onclick: () => showPanel('close') }) : null,
@@ -399,7 +393,8 @@ function drawSettings(body) {
   body.append(el('h3', { text: t('permissions') }), choices('commenting'), choices('addingMembers'), toggle('companyEditing', 'companyEditingSaid'),
     el('h3', { text: t('cardFronts') }), toggle('showComplete', 'showCompleteSaid'), toggle('covers', 'coversSaid'), toggle('cardCounts', 'cardCountsSaid'),
     // Card aging's style, while the board has the feature on (#1386): turned on and off in the board features panel.
-    held.board.features?.cardAging && choices('cardAging', ['fade', 'wear']));
+    // Off, it says how to choose one (design-reference-layout), never the bare `false` it once appended.
+    held.board.features?.cardAging ? choices('cardAging', ['fade', 'wear']) : el('p', { class: 'note', id: 'setting-aging-off', text: t('agingOffSaid') }));
 }
 
 // Activity: All, or its Comments alone; newest first, fifty at a time.
@@ -497,12 +492,14 @@ function drawCopy(body) {
   let chose = null;
   seen.addEventListener('change', () => { chose = seen.value; });
   const keep = el('input', { type: 'checkbox', id: 'copy-board-cards', checked: true });
+  // Its template cards, kept with or without its other cards (#3704, Trello's Keep templates).
+  const keepTemplates = el('input', { type: 'checkbox', id: 'copy-board-templates', checked: true });
   const go = async () => {
     const named = name.value.replace(/\s+/g, ' ').trim();
     if (!named) return name.focus();
     held.menuSaid = '';
     try {
-      let made = await api('POST', `boards/${boardId}/copy`, { name: named, ...(chose ? { visibility: chose } : {}), cards: keep.checked });
+      let made = await api('POST', `boards/${boardId}/copy`, { name: named, ...(chose ? { visibility: chose } : {}), cards: keep.checked, templates: keepTemplates.checked });
       // Saved with its answer cut (#3618): the copy is the board its 201 named in its header.
       if (cutShort(made)) made = { id: madeOf(made) };
       if (made.id) { location.href = new URL(`b/${made.id}`, document.baseURI).href; return; }
@@ -511,7 +508,8 @@ function drawCopy(body) {
   };
   name.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); go(); } });
   body.append(el('label', { for: 'copy-board-name', text: t('boardName') }), name, el('label', { for: 'copy-board-visibility', text: t('visibility') }), seen,
-    el('label', { class: 'toggle' }, keep, el('span', { text: t('keepCards') })), el('p', { class: 'note', text: t('copyBoardSaid') }),
+    el('label', { class: 'toggle' }, keep, el('span', { text: t('keepCards') })), el('label', { class: 'toggle' }, keepTemplates, el('span', { text: t('keepTemplates') })),
+    el('p', { class: 'note', text: t('copyBoardSaid') }),
     el('button', { type: 'button', class: 'primary', id: 'copy-board-button', text: t('copyBoardButton'), onclick: go }));
 }
 // Close board, with a word of what it does; a closed board is reopened or deleted for good from its banner or here.
@@ -548,10 +546,6 @@ export function start() {
     title.after(switcherButton, watchEye, starButton);
     tools.prepend(facepile);
     tools.append(menuButton);
-    // Inside gtmworks's Work page the board's head is the page's one row (#3702): the Add-on's own top bar is not drawn,
-    // and what it holds that gtmworks's frame does not (Create, the bell, the information menu) ends this row.
-    if (inWork) boardPage.querySelector('.board-head').append(...['tb-create', 'bell', 'tb-info']
-      .map(id => document.getElementById(id)).filter(Boolean).map(found => found.closest('.bell-place') ?? found));
     boardPage.append(drawer);
     // The switcher is the page's own popover, not the board's: it must open also when the board's panel is closed (#2359).
     document.body.append(switcher);

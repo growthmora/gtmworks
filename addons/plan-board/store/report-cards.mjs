@@ -11,6 +11,21 @@ import { addOne, changeOne } from './cards.mjs';
 /** @typedef {import('./frame.mjs').Words} Words */
 
 /**
+ * A board's open lists, and each open card of them as its front shows it: no template, mirror, separator or link card;
+ * what a report reads (../reports.mjs), made by a rule or sent by email (store/report-emails.mjs).
+ * @param {Connection} db @param {string} board
+ */
+export async function reportRows(db,board) {
+ const lists=await db.query('select id,name from plan_board.lists where board_id=$1 and archived_at is null order by position,id',[board]);
+ // Each open card of the board's open lists as its front shows it: no template, mirror, separator or link card.
+ const cards=(await db.query(`select c.id,c.number,c.name,c.list_id as list,c.due_at as due,c.complete,
+   coalesce((select array_agg(m.person_id) from plan_board.card_members m where m.card_id=c.id),'{}') as members
+  from plan_board.cards c where c.board_id=$1 and c.archived_at is null and not c.template and c.mirror_of is null order by c.position,c.id`,[board]))
+  .filter(card=>!roleOf(card.name)).map(card=>({...card,due:card.due?new Date(card.due).toISOString():null}));
+ return {lists,cards};
+}
+
+/**
  * One report of a board, made as a card by the rule's maker `by`, on the clock of the rule's `zone`.
  * @param {Connection} db @param {Asker} by @param {string} board @param {{what?:string,list?:string}} action
  * @param {{zone:string,link:(card:string)=>string,words:Words}} how the rule's zone, the address of a card the report names,
@@ -20,12 +35,7 @@ import { addOne, changeOne } from './cards.mjs';
 export async function reportOn(db,by,board,action,{zone,link,words}) {
  const [destination]=await db.query('select board_id as board from plan_board.lists where id=$1',[action.list]);
  if(destination?.board!==board) throw new Refused(404,'listGone');
- const lists=await db.query('select id,name from plan_board.lists where board_id=$1 and archived_at is null order by position,id',[board]);
- // Each open card of the board's open lists as its front shows it: no template, mirror, separator or link card.
- const cards=(await db.query(`select c.id,c.number,c.name,c.list_id as list,c.due_at as due,c.complete,
-   coalesce((select array_agg(m.person_id) from plan_board.card_members m where m.card_id=c.id),'{}') as members
-  from plan_board.cards c where c.board_id=$1 and c.archived_at is null and not c.template and c.mirror_of is null order by c.position,c.id`,[board]))
-  .filter(card=>!roleOf(card.name)).map(card=>({...card,due:card.due?new Date(card.due).toISOString():null}));
+ const {lists,cards}=await reportRows(db,board);
  const [maker]=await db.query('select name from plan_board.people where person_id=$1 and company_id=$2',[by.person,by.company]);
  // "My cards" are the cards the maker was added to.
  const {name,description}=reportOf({report:{what:/** @type {string} */(action.what),...action.what==='mine'?{person:by.person}:{}},lists,cards,at:new Date(),zone,
