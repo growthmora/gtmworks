@@ -175,6 +175,7 @@
 .gw :is(.sov, .details, .ag-panel) .rt-new .rt-form { padding: var(--s3); }
 .gw :is(.sov, .details, .ag-panel) .rt-when { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .gw :is(.sov, .details, .ag-panel) .rt-when .rt-field { flex: 1 1 120px; }
+.gw :is(.sov, .details, .ag-panel) .rt-options .rt-when .rt-field { flex-basis: 200px; }
 .gw :is(.sov, .details, .ag-panel) .rt-field { display: grid; gap: 4px; min-width: 0; }
 .gw :is(.sov, .details, .ag-panel) .rt-field__l { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
 .gw :is(.sov, .details, .ag-panel) .rt-form select.set-input { appearance: auto; padding-inline-end: 6px; }
@@ -187,7 +188,7 @@
 .gw :is(.sov, .details, .ag-panel) .rt-editor .set-textarea { min-height: 72px; }
 .gw :is(.sov, .details, .ag-panel) .rt-skills { margin: 0; padding: 0; border: 0; }
 .gw :is(.sov, .details, .ag-panel) .rt-skill { display: flex; align-items: flex-start; gap: var(--s2); padding: 4px 0; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-1); cursor: pointer; }
-.gw :is(.sov, .details, .ag-panel) .rt-skill input { margin-top: 3px; flex: none; }
+.gw :is(.sov, .details, .ag-panel) .rt-skill input { margin-top: 3px; flex: none; min-height: 0; }
 .gw :is(.sov, .details, .ag-panel) .rt-skill__text { display: grid; gap: 2px; min-width: 0; }
 .gw :is(.sov, .details, .ag-panel) .rt-skill__name { overflow-wrap: anywhere; }
 .gw :is(.sov, .details, .ag-panel) .rt-skill__d { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
