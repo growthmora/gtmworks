@@ -1,5 +1,6 @@
 import { Refused } from '../refused.mjs';
 import { bodyOf } from './requests.mjs';
+import { mostUnmarked } from '../store/notifications.mjs';
 
 // The routes of a person's notifications and the browsers they allowed to show them (#1377). Each is the person's own,
 // so a Company Viewer reads and marks theirs too (the last element, true); a visitor has none.
@@ -11,13 +12,16 @@ const pageAsked=request=>{
  if(before!==null&&!/^\d{1,18}$/.test(before)) throw new Refused(400,'beforeInvalid');
  return {before:before===null?undefined:Number(before),unread:query.get('unread')==='1',filter:query.get('filter')||null};
 };
+/** The Undo's body: as many ids as the store marks back in one write, each up to 18 digits and its comma, past the 64 KiB of
+ * any other write (#3732's review). */
+const largestUndo=mostUnmarked*19+1024;
 /** @type {Route[]} */
 export const notificationsRoutes=[
  ['GET',/^\/api\/notifications$/,async(store,by,_,request)=>[200,await store.notifications(by,pageAsked(request))]],
  ['PUT',/^\/api\/notifications\/(\d{1,18})$/,async(store,by,[id],request)=>[200,await store.markNote(by,id,await bodyOf(request))],true],
  ['POST',/^\/api\/notifications\/read$/,async(store,by,_,request)=>[200,await store.markAllNotes(by,await bodyOf(request))],true],
  // The Undo of a mark of all read: the ids it answered, unread again in one write (#3732).
- ['POST',/^\/api\/notifications\/unread$/,async(store,by,_,request)=>[200,await store.unmarkNotes(by,await bodyOf(request))],true],
+ ['POST',/^\/api\/notifications\/unread$/,async(store,by,_,request)=>[200,await store.unmarkNotes(by,await bodyOf(request,largestUndo))],true],
  // A browser allowed, or no longer.
  ['PUT',/^\/api\/push$/,async(store,by,_,request)=>[200,await store.subscribe(by,await bodyOf(request))],true],
  ['DELETE',/^\/api\/push$/,async(store,by,_,request)=>[200,await store.unsubscribe(by,await bodyOf(request))],true],

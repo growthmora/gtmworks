@@ -84,7 +84,7 @@
 }
 /* A tick (the due date's, a checklist item's, a date's in Dates) takes a finger by its label on a phone; on a computer
    the label draws nothing of its own. */
-.card-back .tick-hit { display: contents; }
+@media (min-width: 750px) { .card-back .tick-hit { display: contents; } }
 
 /* By its inset, not a transform: a transform would make the peek the box its fixed popovers stand in while it slides. */
 @keyframes card-peek-in { from { opacity: 0; inset-inline-end: -16px; } }
@@ -95,6 +95,8 @@
 /* The description's fold, and its editor's menus and help (#3703, TRELLO-GAPS b/card). */
 .card-back .markdown.is-folded { max-height: var(--pb-card-fold-h); overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
 .card-back .description-fold { justify-self: start; margin-block-start: 4px; }
+/* Printed, a folded description is whole: the fold is the screen's (#3703's review). */
+@media print { .card-back .markdown.is-folded { max-height: none; overflow: visible; -webkit-mask-image: none; mask-image: none; } .card-back .description-fold { display: none; } }
 .description-editor .tool-menu-place { position: relative; display: inline-flex; }
 .description-editor .tool-menu { position: absolute; inset-block-start: calc(100% + 4px); inset-inline-start: 0; z-index: 3; min-width: 168px; display: grid; padding: 4px;
   border-radius: var(--pb-r-8); background: var(--pb-surface); box-shadow: var(--pb-shadow); }

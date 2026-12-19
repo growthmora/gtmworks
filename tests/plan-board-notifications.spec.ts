@@ -294,6 +294,13 @@ test('Mark all as read answers the ids it marked, one that came after the list w
   // A card's own marks only its card's, and answers them; anything but a list of ids is refused.
   expect((await call(member.request,'POST','notifications/read',{card})).body).toEqual({unread:0,marked:[first,late]});
   for(const ids of [undefined,'1',[0],[1.5],['1'],Array.from({length:10001},(_,index)=>index+1)]) expect((await call(member.request,'POST','notifications/unread',{ids})).body).toEqual({error:'idsInvalid'});
+  // As many ids as the bell offers an Undo for, each as long as an id gets, pass the route's body limit (past 64 KiB): none
+  // is the person's, so none is marked back.
+  const most=Array.from({length:10000},(_,index)=>Number.MAX_SAFE_INTEGER-index);
+  expect(JSON.stringify({ids:most}).length).toBeGreaterThan(64*1024);
+  const answer=await call(member.request,'POST','notifications/unread',{ids:most});
+  expect(answer.status).toBe(200);
+  expect(answer.body).toMatchObject({unmarked:[]});
  } finally { await member.context.close(); }
 });
 

@@ -84,7 +84,8 @@ export function commentEditor({ body = '', label, save, saved, cancel, left }) {
     const end = area.selectionStart;
     const start = asked ?? end;
     area.setRangeText(person.group ? everyoneOn(person.group).map(one => `@${handle(one)} `).join('') : `@${handle(person)} `, start, end, 'end');
-    offered = []; offer();
+    // Text put in by the editor itself fires no input: Comment is offered as for typed text (#3703's review).
+    offered = []; offer(); offerSave();
     area.focus();
   };
   /** Wraps what is selected in a mark, or starts each selected line with one. */
@@ -103,14 +104,14 @@ export function commentEditor({ body = '', label, save, saved, cancel, left }) {
       area.setRangeText(`${mark}${text}${mark}`, start, end, 'select');
       if (!text) area.setSelectionRange(start + mark.length, start + mark.length);
     }
-    area.focus();
+    area.focus(); offerSave();
   };
   const tool = (text, name, onclick) => el('button', { type: 'button', class: 'tool', 'aria-label': name, title: name, text, onclick });
   const tools = el('div', { class: 'toolbar', role: 'toolbar', 'aria-label': t('formatting') },
     tool('B', t('bold'), () => format('**')), tool('I', t('italic'), () => format('_')), tool('S', t('strikethrough'), () => format('~~')),
     tool('</>', t('code'), () => format('`')), tool('🔗', t('link'), () => format('link')), tool('•', t('bulletedList'), () => format('- ', true)),
     tool('1.', t('numberedList'), () => format('1. ', true)), tool('❝', t('quote'), () => format('> ', true)),
-    tool('@', t('mentionSomeone'), () => { area.setRangeText(`${area.selectionStart && !/\s/.test(area.value[area.selectionStart - 1]) ? ' ' : ''}@`, area.selectionStart, area.selectionEnd, 'end'); area.focus(); offer(); }));
+    tool('@', t('mentionSomeone'), () => { area.setRangeText(`${area.selectionStart && !/\s/.test(area.value[area.selectionStart - 1]) ? ' ' : ''}@`, area.selectionStart, area.selectionEnd, 'end'); area.focus(); offer(); offerSave(); }));
   let saving = false;
   // A new comment is sent with Comment, an edit kept with Save; neither is offered while the box is empty.
   const saveButton = el('button', { type: 'button', class: 'primary', text: t(cancel ? 'save' : 'postComment'), disabled: !body.trim(), onclick: () => submit() });
@@ -166,7 +167,7 @@ export function commentEditor({ body = '', label, save, saved, cancel, left }) {
     mention(person) {
       const said = `@${handle(person)} `;
       if (!area.value.startsWith(said)) area.value = `${said}${area.value}`;
-      area.focus(); area.setSelectionRange(area.value.length, area.value.length); fit();
+      area.focus(); area.setSelectionRange(area.value.length, area.value.length); fit(); offerSave();
     } };
 }
 

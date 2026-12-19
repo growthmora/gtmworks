@@ -108,7 +108,11 @@ function disabledControl(field, value, id) {
   if (field.kind === 'checkbox') return el('input', { type: 'checkbox', ...said, checked: Boolean(value) });
   if (field.kind === 'dropdown') return el('select', said, el('option', { value: '', text: value === undefined ? t('fieldChoose') : valueWords(field, value), selected: true }));
   if (field.kind === 'date') return el('input', { type: 'datetime-local', ...said, value: typedOf(value) });
-  return el('input', { type: field.kind === 'number' ? 'number' : 'text', ...said, dir: field.kind === 'number' ? 'ltr' : 'auto', value: value ?? '', placeholder: t('fieldEmpty') });
+  if (field.kind === 'number') return el('input', { type: 'number', ...said, dir: 'ltr', value: value ?? '', placeholder: t('fieldEmpty') });
+  // A text value of up to 1000 characters wraps and is read whole, where one line would cut it (#3703's review).
+  const text = el('textarea', { ...said, class: 'field-read', dir: 'auto', rows: String(Math.max(1, Math.ceil(String(value ?? '').length / 18))), placeholder: t('fieldEmpty') });
+  text.value = value ?? '';
+  return text;
 }
 /**
  * The open card's Custom Fields section: each of the board's fields in order, with its value. Hidden while they are off,

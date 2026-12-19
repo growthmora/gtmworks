@@ -119,7 +119,7 @@ test('a long description folds behind Show more; its editor has Text styles, Mor
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  try {
   const {cards:[card]}=await boardWith(page.request,'Description board',['Write the script']);
-  const lines=Array.from({length:20},(_,index)=>`Line ${index+1} of the script.`).join('\n\n');
+  const lines=[...Array.from({length:20},(_,index)=>`Line ${index+1} of the script.`),'[The cue sheet](https://example.com/cue)'].join('\n\n');
   expect((await call(page.request,'PATCH',`cards/${card}`,{description:lines})).status).toBe(200);
   const window=await opened(page,card);
   const more=window.getByRole('button',{name:en.showMore});
@@ -129,6 +129,12 @@ test('a long description folds behind Show more; its editor has Text styles, Mor
   await expect(window.getByRole('button',{name:en.showLess})).toHaveAttribute('aria-expanded','true');
   await window.getByText('Line 20 of the script.').scrollIntoViewIfNeeded();
   await expect(window.getByText('Line 20 of the script.')).toBeInViewport();
+  // Folded again, a link the fold hides unfolds it as it takes the focus, the focus staying on it.
+  await window.getByRole('button',{name:en.showLess}).click();
+  await expect(window.getByRole('button',{name:en.showMore})).toHaveAttribute('aria-expanded','false');
+  await window.getByRole('link',{name:'The cue sheet'}).focus();
+  await expect(window.getByRole('button',{name:en.showLess})).toHaveAttribute('aria-expanded','true');
+  await expect(window.getByRole('link',{name:'The cue sheet'})).toBeFocused();
   // The editor: a heading from Text styles, struck text from More formatting, and the help said under the toolbar.
   await window.getByRole('button',{name:en.edit,exact:true}).first().click();
   const box=window.getByRole('textbox',{name:en.description});
@@ -137,9 +143,19 @@ test('a long description folds behind Show more; its editor has Text styles, Mor
   await window.getByRole('menuitem',{name:en.commandHeading1}).click();
   await expect(box).toHaveValue(/^# /);
   await box.fill('');
+  // Opening More formatting closes Text styles, and its button says so.
+  await window.getByRole('button',{name:en.textStyles}).click();
   await window.getByRole('button',{name:en.moreFormatting}).click();
+  await expect(window.getByRole('button',{name:en.textStyles})).toHaveAttribute('aria-expanded','false');
+  await expect(window.getByRole('button',{name:en.moreFormatting})).toHaveAttribute('aria-expanded','true');
   await window.getByRole('menuitem',{name:en.strikethrough}).click();
   await expect(box).toHaveValue(`~~${en.strikeText}~~`);
+  // Clear formatting takes the marks off, and a code span keeps the marks it holds as its text.
+  await box.fill('**bold** and `**literal**`');
+  await box.selectText();
+  await window.getByRole('button',{name:en.moreFormatting}).click();
+  await window.getByRole('menuitem',{name:en.clearFormatting}).click();
+  await expect(box).toHaveValue('bold and **literal**');
   const help=window.getByRole('button',{name:en.formattingHelp});
   await help.click();
   await expect(help).toHaveAttribute('aria-expanded','true');
@@ -151,14 +167,15 @@ test('an attachment is commented on, Attach\'s box narrows what was recent, @car
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  try {
   const {cards:[card,other]}=await boardWith(page.request,'Comment board',['Film the reel','Pick the music']);
-  expect((await call(page.request,'POST',`cards/${card}/attachments`,{url:'https://example.com/brief',name:'The brief'})).status).toBe(201);
+  expect((await call(page.request,'POST',`cards/${card}/attachments`,{url:'https://example.com/brief(cut)',name:'The brief'})).status).toBe(201);
   expect((await call(page.request,'POST',`cards/${card}/members`,{person:people.manager})).status).toBeLessThan(300);
   expect((await call(page.request,'POST',`cards/${card}/comments`,{body:'The cut is ready.'})).status).toBe(201);
   // The other card is opened first, so it is recent.
   await opened(page,other);
   const window=await opened(page,card);
   await window.getByRole('button',{name:fill(en.commentOnAttachment,'The brief')}).click();
-  await expect(window.getByRole('textbox',{name:en.writeComment})).toHaveValue(/\[The brief\]\(https:\/\/example\.com\/brief\)/);
+  // Its address's parentheses are written so the link keeps its whole address.
+  await expect(window.getByRole('textbox',{name:en.writeComment})).toHaveValue(/\[The brief\]\(https:\/\/example\.com\/brief%28cut%29\)/);
   await window.getByRole('textbox',{name:en.writeComment}).fill('');
   await page.keyboard.press('Escape');
   // Attach's box narrows Recent by name, and says when nothing matches.
@@ -173,10 +190,12 @@ test('an attachment is commented on, Attach\'s box narrows what was recent, @car
   // @card offers everyone on the card, and puts a mention of each.
   await window.getByRole('button',{name:en.writeComment}).click();
   const box=window.getByRole('textbox',{name:en.writeComment});
-  await box.pressSequentially('@car');
+  // From the toolbar's @ in the empty box: no key is typed, and Comment is offered once the mentions are in.
+  await window.getByRole('button',{name:en.mentionSomeone}).click();
   await inside(page).getByRole('option',{name:new RegExp(fill(en.mentionEveryCard,'\\d+').replace(/[()]/g,'\\$&'))}).click();
   // The box writes each by name, and the comment sent keeps a mention of each.
   await expect(box).toHaveValue('@مدير ');
+  await expect(window.getByRole('button',{name:en.postComment,exact:true})).toBeEnabled();
   await box.press('Control+Enter');
   await expect.poll(async()=>(await call(page.request,'GET',`cards/${card}/history`)).body.comments[0].body).toMatch(new RegExp(`mention:${people.manager}`));
   // A reaction from the whole grid, found by its name.
@@ -187,6 +206,9 @@ test('an attachment is commented on, Attach\'s box narrows what was recent, @car
   await expect(window.getByRole('button',{name:/🦄/})).toHaveAttribute('aria-pressed','true');
   await window.getByRole('button',{name:en.addReaction}).first().click();
   await window.getByRole('button',{name:en.moreEmoji}).click();
+  // The editor's own name for one, underscores and all, finds it too.
+  await window.getByRole('searchbox',{name:en.searchEmoji}).fill('white_check_mark');
+  await expect(window.getByRole('group',{name:en.allEmoji}).getByRole('button',{name:'check',exact:true})).toBeVisible();
   await window.getByRole('searchbox',{name:en.searchEmoji}).fill('no such emoji');
   await expect(window.getByText(en.noEmojiFound)).toBeVisible();
  } finally { await context.close(); }
@@ -216,6 +238,14 @@ test('a Viewer\'s custom field is disabled with their next step; a comment is ed
   await expect(window.getByRole('button',{name:en.edit,exact:true})).toHaveCount(0);
   await expect(window.getByRole('button',{name:en.delete,exact:true})).toHaveCount(0);
   expect((await call(viewer.page.request,'PUT',`cards/${card}/fields/${field}`,{value:'1'})).status).toBe(403);
+  // A long value is read whole: the disabled box wraps it and grows, cutting none of it.
+  const long='A long note on the budget, said again. '.repeat(8).trim();
+  expect((await call(author.page.request,'PUT',`cards/${card}/fields/${field}`,{value:long})).status).toBe(200);
+  window=await opened(viewer.page,card);
+  const longBox=window.getByRole('textbox',{name:'Budget'});
+  await expect(longBox).toHaveValue(long);
+  await expect(longBox).toBeDisabled();
+  expect(await longBox.evaluate(box=>box.scrollHeight-box.clientHeight),'the whole value shows').toBeLessThanOrEqual(1);
 
   // Its author edits and deletes their own.
   window=await opened(author.page,card);

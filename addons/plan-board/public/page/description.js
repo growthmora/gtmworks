@@ -102,6 +102,13 @@ export function drawDescription(card, editable) {
     const long = isLong(card.description), open = !long || unfolded.has(card.id);
     section.append(el('div', { class: `markdown${open ? '' : ' is-folded'}`, id: `description-text-${card.id}`, onclick: event => {
       if (editable && !event.target.closest('a') && !String(getSelection()).trim()) startDescribing(card);
+    },
+    // A link the fold hides unfolds it when it takes the focus, in place so the focus stays on it (#3703's review).
+    onfocusin: event => {
+      const text = event.currentTarget, fold = text.nextElementSibling;
+      if (!text.classList.contains('is-folded')) return;
+      unfolded.add(card.id); text.classList.remove('is-folded');
+      if (fold?.matches('.description-fold')) { fold.setAttribute('aria-expanded', 'true'); fold.textContent = t('showLess'); }
     } }, drawMarkdown(card.description)));
     if (long) section.append(el('button', { type: 'button', class: 'card-back-button description-fold', 'data-focus': 'description-fold', 'aria-expanded': String(open),
       'aria-controls': `description-text-${card.id}`, text: open ? t('showLess') : t('showMore'),
@@ -237,7 +244,7 @@ function editorFor(card) {
       onclick: () => { list.hidden = true; opener.setAttribute('aria-expanded', 'false'); act(); } })));
     const opener = el('button', { type: 'button', 'aria-label': t(word), title: t(word), 'aria-haspopup': 'menu', 'aria-expanded': 'false', text,
       onpointerdown: event => event.preventDefault(),
-      onclick: () => { for (const other of toolbar.querySelectorAll('.tool-menu')) if (other !== list) other.hidden = true; list.hidden = !list.hidden; opener.setAttribute('aria-expanded', String(!list.hidden)); if (!list.hidden) list.querySelector('button')?.focus(); } });
+      onclick: () => { for (const other of toolbar.querySelectorAll('.tool-menu')) if (other !== list) { other.hidden = true; other.previousElementSibling?.setAttribute('aria-expanded', 'false'); } list.hidden = !list.hidden; opener.setAttribute('aria-expanded', String(!list.hidden)); if (!list.hidden) list.querySelector('button')?.focus(); } });
     return el('span', { class: 'tool-menu-place' }, opener, list);
   };
   const help = el('div', { class: 'formatting-help hint', id: `formatting-help-${id}`, hidden: true, role: 'note' },
@@ -288,8 +295,10 @@ function editorFor(card) {
   const clear = () => {
     let { selectionStart: from, selectionEnd: to } = area;
     if (from === to) { from = area.value.lastIndexOf('\n', from - 1) + 1; const end = area.value.indexOf('\n', to); to = end === -1 ? area.value.length : end; }
+    // A code span loses its backticks and keeps what it holds as it is: marks inside it are its text (#3703's review).
     const plain = area.value.slice(from, to).split('\n').map(line => line.replace(/^(?:#{1,6} |[-*+] |\d{1,9}[.)] |> )/, '')).join('\n')
-      .replace(/(\*\*|__|~~)(.+?)\1/g, '$2').replace(/(^|[^\w*])[*_](?!\s)(.+?)[*_](?=$|[^\w*])/g, '$1$2').replace(/`([^`\n]+)`/g, '$1');
+      .split(/(`[^`\n]+`)/).map((part, n) => n % 2 ? part.slice(1, -1)
+        : part.replace(/(\*\*|__|~~)(.+?)\1/g, '$2').replace(/(^|[^\w*])[*_](?!\s)(.+?)[*_](?=$|[^\w*])/g, '$1$2')).join('');
     put(from, to, plain, from, from + plain.length);
   };
   /** A block on lines of its own, a blank line before it. */

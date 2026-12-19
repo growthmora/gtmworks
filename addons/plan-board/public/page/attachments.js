@@ -8,6 +8,7 @@ import { photoLibrary } from './photo-library.js';
 import { held } from './state.js';
 import { icon } from '../card-icons.js';
 import { drawRecentAttach } from './card-bar.js';
+import { placeCardPopover } from './popover-place.js';
 import { commentAbout } from './comments.js';
 
 // A Plan card's attachments, cover and stickers (#1375, #1701).
@@ -80,7 +81,7 @@ export function drawAttachments(card) {
           onclick: () => isCover ? setCover(card, null) : setCover(card, { attachment: attachment.id }) }) : null,
         // Comment on it (#3703): the comment box opens naming it, for anyone the board lets comment.
         held.board?.you?.mayComment ? el('button', { type: 'button', class: 'act', 'data-focus': `comment-${attachment.id}`, 'aria-label': t('commentOnAttachment', attachment.name),
-          title: t('commentOnAttachment', attachment.name), text: t('commentAct'), onclick: () => commentAbout(attachment.url ? `[${attachment.name.replace(/[[\]]/g, '')}](${attachment.url})` : `**${attachment.name.replace(/\*/g, '')}**`) }) : null,
+          title: t('commentOnAttachment', attachment.name), text: t('commentAct'), onclick: () => commentAbout(attachment.url ? `[${attachment.name.replace(/[[\]]/g, '')}](${attachment.url.replace(/\(/g, '%28').replace(/\)/g, '%29')})` : `**${attachment.name.replace(/\*/g, '')}**`) }) : null,
         canChange ? el('button', { type: 'button', class: 'act', 'data-focus': `edit-${attachment.id}`, 'aria-label': t('editAttachment', attachment.name), title: t('editAttachment', attachment.name), text: '✎',
           onclick: () => { held.popover = 'attachment'; held.editing = { id: attachment.id, name: attachment.name, drawn: attachment.name, deleting: false }; drawCard(); cardWindow.querySelector('.popover input')?.focus(); } }) : null,
         canChange ? el('button', { type: 'button', class: 'act danger', 'data-focus': `delete-${attachment.id}`, 'aria-label': t('deleteAttachment', attachment.name), title: t('deleteAttachment', attachment.name), text: '×',
@@ -139,7 +140,8 @@ export function drawAttachPopover(card, shell) {
         el('div', { class: 'attachment-text' }, el('p', { class: 'attachment-name', dir: 'auto', text: text.value.trim() || url.href }), el('p', { class: 'muted', dir: 'ltr', text: url.hostname.replace(/^www\./, '') })))] : []));
   };
   // Typing what is not a link searches Recent (#3703, TRELLO-GAPS b/card-popovers): its list is narrowed in place.
-  const narrow = () => { const recent = cardWindow.querySelector('.recent-attach'); if (recent) recent.replaceWith(drawRecentAttach(card)); };
+  // Its height changes, so the popover stands again under its button (#2905), on a phone too (#3703's review).
+  const narrow = () => { const recent = cardWindow.querySelector('.recent-attach'); if (recent) { recent.replaceWith(drawRecentAttach(card)); placeCardPopover(cardWindow.firstElementChild); } };
   address.addEventListener('input', () => { held.linkDraft.url = address.value; show(); narrow(); });
   text.addEventListener('input', () => { held.linkDraft.text = text.value; show(); });
   show();

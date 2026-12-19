@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { Frame, PageFrame } from '@/app/frame';
 import { ShellTop } from '@/app/shell-top';
 import { ToastHost } from '@/app/toast';
@@ -22,8 +22,10 @@ let notes = [
  { id: 1, kind: 'mentioned', at, read: false, board, card: cash, actor: mona, about: {} },
 ];
 const asked: { method: string, path: string, body?: unknown }[] = [];
+// The filter each read of the panel asked for ('' for all).
+const filtered: string[] = [];
 const unread = () => notes.filter(note => !note.read).length;
-afterEach(() => { vi.unstubAllGlobals(); asked.length = 0; });
+afterEach(() => { vi.unstubAllGlobals(); asked.length = 0; filtered.length = 0; });
 function addon() {
  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
   const path = new URL(url, location.origin).pathname.replace('/c/acme/plan/addon/api/', ''), method = init.method ?? 'GET';
@@ -37,6 +39,7 @@ function addon() {
   }
   if (method === 'POST' && path === 'notifications/unread') { notes = notes.map(note => body.ids.includes(note.id) ? { ...note, read: false } : note); return json({ unread: unread(), unmarked: body.ids }); }
   const only = new URL(url, location.origin).searchParams.get('unread') === '1';
+  if (path === 'notifications' && !only) filtered.push(new URL(url, location.origin).searchParams.get('filter') ?? '');
   return json({ unread: unread(), notifications: notes.filter(note => !only || !note.read) });
  }));
 }
@@ -77,6 +80,27 @@ test('Undo after Mark all as read marks back, in one write, exactly the ids the 
  // One write, never one PUT per notification.
  expect(asked.filter(one => one.method === 'PUT')).toEqual([]);
  await expect.element(screen.getByRole('button', { name: 'Notifications, 3 unread' })).toBeVisible();
+});
+
+test('an Undo that settles after the filter changed reads the filter chosen then, not the one Mark all as read was pressed under (#3732)', async () => {
+ await page.viewport(1440, 900);
+ notes = notes.map(note => ({ ...note, read: false }));
+ addon();
+ const screen = await show();
+ await screen.getByRole('button', { name: 'Notifications, 3 unread' }).click();
+ const panel = screen.getByRole('dialog', { name: 'Notifications' });
+ await panel.getByRole('button', { name: 'Mentions' }).click();
+ await panel.getByRole('button', { name: 'Mark all as read' }).click();
+ await panel.getByRole('button', { name: 'Comments' }).click();
+ await expect.poll(() => filtered.at(-1)).toBe('comments');
+ // Pressed from the keyboard, so the panel stays open (a press outside it closes it).
+ (screen.getByRole('button', { name: 'Undo' }).element() as HTMLElement).focus();
+ await userEvent.keyboard('{Enter}');
+ await expect.poll(() => asked.filter(one => one.path === 'notifications/unread').length).toBe(1);
+ // The panel is read again once the Undo settles, under Comments, the filter shown.
+ await expect.poll(() => filtered.length).toBeGreaterThan(3);
+ expect(filtered.at(-1)).toBe('comments');
+ await expect.element(panel.getByRole('button', { name: 'Comments' })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('a Company whose Plan board does not answer has no bell', async () => {

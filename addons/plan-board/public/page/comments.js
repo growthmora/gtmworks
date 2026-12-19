@@ -55,12 +55,21 @@ export function startHistory(id) {
   history.anew(); olderReads.anew();
   cardHistory = null; historyFailed = false; editingComment = null; deletingComment = null; reactingTo = null; editEditor = null; readingOlder = false; loadedOlder = false; composing = false;
   // The box is the card's: what is typed in it is posted on it, whichever card is open when it is sent.
-  composerEditor = id && mayComment() ? commentEditor({ label: t('writeComment'), save: (text, draft) => postComment(id, text, draft),
-    left: () => { composing = false; drawHistory(); historyBox.querySelector('[data-focus="compose"]')?.focus(); } }) : null;
+  composerEditor = id && mayComment() ? composerOf(id) : null;
   scrollToComment = Boolean(linkedComment());
   // The card just opened shows that its history is on its way, and its own box, never the last card's.
   if (id) { drawHistory(); readHistory(); } else historyBox.replaceChildren();
 }
+/** The card's comment box: what is typed in it is posted on that card. @param {string} id */
+const composerOf = id => commentEditor({ label: t('writeComment'), save: (text, draft) => postComment(id, text, draft),
+  left: () => { composing = false; drawHistory(); historyBox.querySelector('[data-focus="compose"]')?.focus(); } });
+/** The open card's comment box as the board lets the person comment now: made if it lets them since the card opened, and
+ * none while it does not, its draft kept (#3703's review). */
+const composerNow = () => {
+  if (!mayComment()) return null;
+  if (!composerEditor) composerEditor = composerOf(held.opened);
+  return composerEditor;
+};
 /** Whether a comment comes after another in the card's history, newest first with the id as its tie-break (#1718). */
 const olderThan = (one, other) => one.madeAt < other.madeAt || (one.madeAt === other.madeAt && one.id < other.id);
 /**
@@ -192,8 +201,9 @@ function drawHistory() {
   }
   // The comments older than the page held, offered a page at a time (#1718).
   // The composer is a "Write a comment…" button until it is pressed (#2355), as Trello draws it.
-  const composer = !composerEditor ? (visiting ? null : el('p', { class: 'note', text: editRefusal('comment') }))
-    : composing ? composerEditor.element
+  const editor = composerNow();
+  const composer = !editor ? (visiting ? null : el('p', { class: 'note', text: editRefusal('comment') }))
+    : composing ? editor.element
       : el('button', { type: 'button', class: 'comment-write', 'data-focus': 'compose', text: t('writeComment'),
         onclick: () => { composing = true; drawHistory(); historyBox.querySelector('.comment-input')?.focus(); } });
   historyBox.replaceChildren(head, composer, items);
@@ -402,7 +412,7 @@ function replaceComment(made) {
  */
 export function mentionFromKey() {
   if (!held.opened) return;
-  if (!composerEditor) { say(editRefusal('comment')); return; }
+  if (!composerNow()) { say(editRefusal('comment')); return; }
   composing = true;
   drawHistory();
   const area = composerEditor.area;
@@ -414,7 +424,7 @@ export function mentionFromKey() {
 /** Comment on an attachment (#3703, TRELLO-GAPS b/card): the comment box opens holding what names it, the pane shown. */
 export function commentAbout(text) {
   if (!held.opened) return;
-  if (!composerEditor) { say(editRefusal('comment')); return; }
+  if (!composerNow()) { say(editRefusal('comment')); return; }
   if (!held.pane) { held.pane = true; drawCard(); }
   composing = true;
   drawHistory();
@@ -425,7 +435,7 @@ export function commentAbout(text) {
 }
 /** Reply: the comment box opens mentioning the comment's author, when they are still on the board or an Agent offered. */
 function reply(comment) {
-  if (!composerEditor) return;
+  if (!composerNow()) return;
   composing = true;
   drawHistory();
   const agent = comment.agent && agentsOffered().find(one => one.id === comment.agent.id);

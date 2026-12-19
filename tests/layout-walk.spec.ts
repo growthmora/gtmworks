@@ -51,11 +51,12 @@ test.beforeAll(async({},testInfo)=>{
    ('72000000-0000-4000-8000-000000003703','${company}','${planBoard}','71000000-0000-4000-8000-000000003703','Design the carousel',2^47,'20000000-0000-0000-0000-000000000001',null) on conflict do nothing;
   insert into plan_board.members(company_id,board_id,person_id,role,added_by) values('${company}','${planBoard}','20000000-0000-0000-0000-000000000001','admin','20000000-0000-0000-0000-000000000001') on conflict do nothing`);
  // The card the walk opens (#3703) holds one of each part: a label, a description long enough to fold, a checklist and
- // a comment.
+ // a comment; the Manager and the Contributor are Members of its board, so their walks draw what a writer is offered.
  const omar='20000000-0000-0000-0000-000000000001', card='72000000-0000-4000-8000-000000003702';
  await query(`update plan_board.cards set description=repeat('A line of the brief, said again. ',30) where id='${card}';
   insert into plan_board.labels(id,company_id,board_id,name,colour,created_by) values('73000000-0000-4000-8000-000000003702','${company}','${planBoard}','Video','green','${omar}') on conflict do nothing;
   insert into plan_board.card_labels(company_id,board_id,card_id,label_id) values('${company}','${planBoard}','${card}','73000000-0000-4000-8000-000000003702') on conflict do nothing;
+  insert into plan_board.members(company_id,board_id,person_id,role,added_by) values('${company}','${planBoard}','20000000-0000-0000-0000-000000000002','member','${omar}'),('${company}','${planBoard}','20000000-0000-0000-0000-000000000003','member','${omar}') on conflict do nothing;
   insert into plan_board.checklists(id,company_id,board_id,card_id,name,position,created_by) values('74000000-0000-4000-8000-000000003702','${company}','${planBoard}','${card}','Shots',1,'${omar}') on conflict do nothing;
   insert into plan_board.checklist_items(id,company_id,board_id,checklist_id,name,position,created_by) values('75000000-0000-4000-8000-000000003702','${company}','${planBoard}','74000000-0000-4000-8000-000000003702','The opening shot',1,'${omar}') on conflict do nothing;
   insert into plan_board.comments(id,company_id,board_id,card_id,person_id,body) values('76000000-0000-4000-8000-000000003702','${company}','${planBoard}','${card}','${omar}','The script is in.') on conflict do nothing`);
@@ -225,7 +226,7 @@ const cardParts='.card-window, .card-back .popover, .card-window [role="menu"], 
 const walkedCard='72000000-0000-4000-8000-000000003702';
 for(const [role,email] of roles) for(const size of sizes){
  test(`the card's walk, ${role} at ${size.width}`,async({browser})=>{
-  test.setTimeout(300000);
+  test.setTimeout(600000);
   const {page,errors,close}=await opened(browser,email,size);
   const phone=size.width<768;
   const found:string[]=[];
@@ -245,7 +246,12 @@ for(const [role,email] of roles) for(const size of sizes){
   // Each button that opens a popover or a menu, by its place in the card; Show more and the emoji picker too.
   const openers=async()=>card.evaluate(box=>[...box.querySelectorAll('[aria-haspopup][data-focus], [data-focus="description-fold"], [data-focus^="react-"]')]
    .filter(one=>one.checkVisibility()&&!(one as HTMLButtonElement).disabled).map(one=>one.getAttribute('data-focus')!));
+  // What an opened popover opens in turn: each row of Add's menu (Labels, Dates, …) and the picker's More emoji.
+  const nested=async()=>card.evaluate(box=>[...box.querySelectorAll('.card-add-menu .card-add-row[data-focus], .picker [data-focus^="more-emoji-"]')]
+   .filter(one=>one.checkVisibility()&&!(one as HTMLButtonElement).disabled).map(one=>one.getAttribute('data-focus')!));
+  const again=async()=>{ if(!await card.isVisible()) { await page.goto(`/c/${slug}/plan/c/${walkedCard}`); await expect(card).toBeVisible(); } };
   let walked=0;
+  if(role!=='Viewer') expect(await openers(),`${role} is offered a writer's Add`).toContain('add-action');
   for(const look of phone?['']:['peek','full']){
    if(look==='full') await card.getByRole('button',{name:'Open full'}).click();
    await walk(`the card${look?`, ${look}`:''}`);
@@ -270,11 +276,23 @@ for(const [role,email] of roles) for(const size of sizes){
     await button.click({timeout:10000});
     walked++;
     await walk(`${opener}${look?`, ${look}`:''}`);
+    const inside=await nested();
     await page.keyboard.press('Escape');
-    if(!await card.isVisible()) { await page.goto(`/c/${slug}/plan/c/${walkedCard}`); await expect(card).toBeVisible(); }
+    await again();
+    for(const inner of inside){
+     await card.locator(`[data-focus="${opener}"]`).first().click({timeout:10000});
+     // Found inside what its parent opened: the labels section's + shares its key with Add's Labels row.
+     const next=card.locator(`.card-add-menu [data-focus="${inner}"], .picker [data-focus="${inner}"]`).first();
+     if(!await next.isVisible().catch(()=>false)) { await page.keyboard.press('Escape'); await again(); continue; }
+     await next.click({timeout:10000});
+     walked++;
+     await walk(`${opener} › ${inner}${look?`, ${look}`:''}`);
+     await page.keyboard.press('Escape');
+     await again();
+    }
    }
   }
-  expect(walked,'the popovers walked').toBeGreaterThan(role==='Administrator'?12:1);
+  expect(walked,'the popovers walked').toBeGreaterThan(role==='Viewer'?1:12);
   expect(found,`${role} at ${size.width}`).toEqual([]);
   expect(errors,`the console, ${role} at ${size.width}`).toEqual([]);
   await close();
