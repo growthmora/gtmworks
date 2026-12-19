@@ -46,7 +46,7 @@ test('the install owner on an older version sees Update ready with what it bring
   const checked=page.waitForResponse(response=>response.url().includes('/api/update'));
   await page.reload();
   expect((await (await checked).json()).update.version).toBe('v9.9.9');
-  await expect(page.locator('#btn-apps')).toBeVisible();
+  await expect(page.locator('#btn-more')).toBeVisible();
   await expect(item).toHaveCount(0);
   // Settings › Backup is the install owner's alone (#917).
   await page.goto('/c/rs-learning/settings');
@@ -64,7 +64,7 @@ test('the install owner on an older version sees Update ready with what it bring
 
   await page.context().clearCookies();
   await signIn(page,'manager@example.com','/c/rs-learning/home');
-  await expect(page.locator('#btn-apps')).toBeVisible();
+  await expect(page.locator('#btn-more')).toBeVisible();
   await expect(page.getByRole('button',{name:'Update ready (new)',exact:true})).toHaveCount(0);
 
   // An Administrator of another Company who is not the install owner sees neither, and the server refuses both (#917).
@@ -126,7 +126,7 @@ test('after a build with entries not seen, no dialog opens: the item\'s dot says
  await expect(window).toContainText(shipped[0].en.title);
  await window.getByRole('button',{name:'Close'}).click();
  await page.reload();
- await expect(page.locator('#btn-apps')).toBeVisible();
+ await expect(page.locator('#btn-more')).toBeVisible();
  await expect(page.getByRole('button',{name:/^What’s new/})).toHaveCount(0);
  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
@@ -177,7 +177,7 @@ test('a failed update: its toast leaves, its dot stays until the window was open
  await page.clock.install();
  const firstRead=pageRead(page);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
- await expect(page.locator('#btn-apps')).toBeVisible();
+ await expect(page.locator('#btn-more')).toBeVisible();
  await firstRead;
  await row(`state='updating', attempt=attempt+1, stage='install', stage_done=null, stage_total=null, stage_unit=null, stage_at=now(), recovery=null, reason=null`);
  // Here nobody comes back to the tab: the page's own read, once a minute while idle, finds the update within that minute.
@@ -199,7 +199,7 @@ test('a failed update: its toast leaves, its dot stays until the window was open
  await window.getByRole('button',{name:'Close'}).click();
  await expect(item).toHaveCount(0);
  await page.reload();
- await expect(page.locator('#btn-apps')).toBeVisible();
+ await expect(page.locator('#btn-more')).toBeVisible();
  await expect(page.getByRole('button',{name:/^The update failed/})).toHaveCount(0);
  await row(`state='idle', stage=null, recovery=null, reason=null`);
 });

@@ -16,8 +16,8 @@
 .bell-body { min-height: 0; overflow-y: auto; overflow-x: hidden; padding-bottom: 8px; scrollbar-width: thin; scrollbar-color: var(--pb-list-scroll-thumb) transparent; }
 .bell-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 12px 8px; font-size: var(--pb-fs-12); }
 .bell-toggle { display: inline-flex; align-items: center; gap: 8px; color: var(--pb-list-fg-subtle); cursor: pointer; }
-.bell-toggle input { appearance: none; width: 32px; height: 16px; margin: 0; border-radius: var(--pb-r-full); background: var(--pb-input-border); position: relative; flex: none; cursor: pointer; transition: background-color 150ms; }
-.bell-toggle input::after { content: ""; position: absolute; inset-block-start: 2px; inset-inline-start: 2px; width: 12px; height: 12px; border-radius: var(--pb-r-full); background: #FFFFFF; transition: inset-inline-start 150ms; }
+.bell-toggle input { appearance: none; width: 32px; height: 16px; margin: 0; border-radius: var(--pb-r-full); background: var(--pb-input-border); position: relative; flex: none; cursor: pointer; transition: background-color var(--pb-dur-fast); }
+.bell-toggle input::after { content: ""; position: absolute; inset-block-start: 2px; inset-inline-start: 2px; width: 12px; height: 12px; border-radius: var(--pb-r-full); background: #FFFFFF; transition: inset-inline-start var(--pb-dur-fast); }
 .bell-toggle input:checked { background: var(--pb-check-done-bg); }
 .bell-toggle input:checked::after { inset-inline-start: 18px; }
 .bell-filter { display: inline-flex; align-items: center; gap: 4px; }

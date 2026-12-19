@@ -10,13 +10,17 @@ import { useShellPlace } from './shell-place';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { askComposerFocus } from '@/lib/composer-focus';
-import { boxEntries, findInBox, keepRecent, matchSpan, perGroup, recentEntries, type BoxEntry, type BoxGroup } from '@/lib/command-search.mjs';
+import { boxEntries, findInBox, keepRecent, matchSpan, perGroup, recentEntries, workEntries, type BoxEntry, type BoxGroup } from '@/lib/command-search.mjs';
+import { PersonFace } from './person-face';
 // The person's own Conversations, read by the Shell's server action (app/all-conversations-actions searchBoxConversations)
 // and handed in, so this client module imports no server code. A hit inside messages (#1551) comes back as the
 // Conversation's id and the Engine's snippet, from the Shell's searchBoxMessages; the title and the Agent are the ones
 // its own read gave.
 type BoxConversation={id:string,title:string,agent:string,agentName:string,at:string};
+// A Member the box finds, as the Shell's server action reads them.
+type BoxPerson=NonNullable<Awaited<ReturnType<typeof searchBoxPeople>>>[number];
 type BoxMessage={id:string,snippet:string};
+import type { searchBoxPeople } from './search-box-actions';
 import { rememberOpener } from './settings-opener';
 import { holdLeave } from './settings-draft';
 import { useAppsSheet } from './apps-sheet-open';
@@ -31,15 +35,15 @@ import { useCompanyApps, useHeldApps } from './company-apps-read';
 // whose overlay makes the workspace inert; a question that holds the whole Shell (first run) keeps the key.
 
 const opens=new Set<()=>void>();
-// The sidebar's search button opens the same box.
-const openSearchBox=()=>opens.forEach(open=>open());
+// The top bar's search button opens the same box (#3701; design-reference-layout: topbar()'s "Search or jump to…").
+export const openSearchBox=()=>opens.forEach(open=>open());
 export function SearchBoxButton() {
  const {t}=useI18n();
- return <button type="button" className="circle-btn" id="btn-search" aria-label={t('search')} title={t('search')} aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" onClick={openSearchBox}><ShellIcon name="search"/></button>;
+ return <button type="button" className="top-search" id="btn-search" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" onClick={openSearchBox}><ShellIcon name="search"/><span className="top-search__t">{t('topSearch')}</span><kbd className="kbd" aria-hidden="true">{t('topSearchKey')}</kbd></button>;
 }
 
-const groupLabel:Record<BoxGroup,string>={conversations:'searchGroupConversations',messages:'searchGroupMessages',views:'searchGroupViews',actions:'searchGroupActions',apps:'searchGroupApps',roles:'searchGroupRoles',settings:'searchGroupSettings'};
-const kindLabel:Record<BoxGroup,string>={conversations:'searchKindConversation',messages:'searchKindConversation',views:'searchKindView',actions:'searchKindAction',apps:'searchKindApp',roles:'searchKindRole',settings:'searchKindSetting'};
+const groupLabel:Record<BoxGroup,string>={conversations:'searchGroupConversations',messages:'searchGroupMessages',views:'searchGroupViews',boards:'searchGroupBoards',cards:'searchGroupCards',tasks:'searchGroupTasks',people:'searchGroupPeople',actions:'searchGroupActions',apps:'searchGroupApps',roles:'searchGroupRoles',settings:'searchGroupSettings'};
+const kindLabel:Record<BoxGroup,string>={conversations:'searchKindConversation',messages:'searchKindConversation',views:'searchKindView',boards:'searchKindBoard',cards:'searchKindCard',tasks:'searchKindTask',people:'searchKindPerson',actions:'searchKindAction',apps:'searchKindApp',roles:'searchKindRole',settings:'searchKindSetting'};
 // Ctrl K by the key's place, so it also works on an Arabic keyboard (where that key types «ن»).
 const searchKey=(event:KeyboardEvent)=>event.code==='KeyK'&&(event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&!event.isComposing;
 
@@ -49,9 +53,11 @@ function Marked({name,words}:{name:string,words:string[]}) {
  return <>{name.slice(0,span[0])}<mark className="hl">{name.slice(span[0],span[1])}</mark>{name.slice(span[1])}</>;
 }
 
-type Who={slug:string,company:string,person:string,role:string,writer:boolean,installOwner?:boolean,agents:{id:string,name:string,main:boolean}[],roles?:{id:string,name:string,words:string}[],conversations:(company:string)=>Promise<BoxConversation[]|null>,messages:(company:string,q:string)=>Promise<{items:BoxMessage[],failed:boolean}|null>};
+type Work={kanban:{slug:string,name:string}[],tasks:{id:string,title:string,board?:{slug:string,name:string}}[],people:BoxPerson[]};
+type PlanFound={q:string,boards:{id:string,name:string}[],cards:{id:string,name:string,list?:{name:string},board?:{name:string}}[]};
+type Who={slug:string,company:string,person:string,role:string,writer:boolean,installOwner?:boolean,plan?:boolean,people?:(company:string)=>Promise<BoxPerson[]|null>,agents:{id:string,name:string,main:boolean}[],roles?:{id:string,name:string,words:string}[],conversations:(company:string)=>Promise<BoxConversation[]|null>,messages:(company:string,q:string)=>Promise<{items:BoxMessage[],failed:boolean}|null>};
 export function CommandSearch(who:Who) {
- const {slug,company,person,role,writer,installOwner,agents,roles,conversations:readConversations,messages:readMessages}=who;
+ const {slug,company,person,role,writer,installOwner,plan=false,agents,roles,conversations:readConversations,messages:readMessages,people:readPeople}=who;
  const {t}=useI18n(); const router=useRouter(); const place=useShellPlace(); const openApps=useAppsSheet();
  const anchor=useRef<HTMLSpanElement>(null); const box=useRef<HTMLDialogElement>(null); const field=useRef<HTMLInputElement>(null); const list=useRef<HTMLDivElement>(null);
  const returnTo=useRef<HTMLElement|null>(null); const pressed=useRef(false);
@@ -61,6 +67,10 @@ export function CommandSearch(who:Who) {
  const [conversations,setConversations]=useState<BoxConversation[]|null|undefined>(undefined);
  // The Engine's hits inside messages, kept with the words they answer: typing on makes them another query's, not shown.
  const [messages,setMessages]=useState<{q:string,items:BoxMessage[],failed:boolean}|null>(null);
+ // The work and the people (#3701): the Kanban boards and their Tasks, and the Members, read as the person each time the
+ // box opens; the Plan board's boards and cards are the Add-on's own search, as the person types (as "In messages").
+ const [work,setWork]=useState<Work>({kanban:[],tasks:[],people:[]});
+ const [planFound,setPlanFound]=useState<PlanFound|null>(null);
  const [kept,setKept]=useState<BoxEntry[]>([]); const [mac,setMac]=useState(false);
  const recentKey=`gw-search-recent:${person}:${company}`;
 
@@ -79,7 +89,12 @@ export function CommandSearch(who:Who) {
   // Read every time it opens, so a Conversation renamed or started a moment ago is found.
   const opening=++openings.current;
   readConversations(company).then(found=>{ if(opening===openings.current) setConversations(found); },()=>{ if(opening===openings.current) setConversations(null); });
- },[company,open,recentKey,readConversations]);
+  setWork({kanban:[],tasks:[],people:[]}); setPlanFound(null);
+  const board=fetch(`/api/board/every?company=${encodeURIComponent(company)}`,{cache:'no-store'}).then(async answer=>answer.ok?await answer.json() as {cards?:Work['tasks'],boards?:Work['kanban']}:null,()=>null);
+  Promise.all([board,readPeople?readPeople(company).catch(()=>null):Promise.resolve(null)]).then(([read,people])=>{
+   if(opening===openings.current) setWork({kanban:read?.boards??[],tasks:read?.cards??[],people:people??[]});
+  });
+ },[company,open,recentKey,readConversations,readPeople]);
  const hide=useCallback(()=>{ const dialog=box.current; if(dialog?.open) dialog.close(); else setOpen(false); },[]);
 
  useEffect(()=>{
@@ -103,7 +118,8 @@ export function CommandSearch(who:Who) {
  // The Apps an Owner added to Connect apps, by name (#3028 review): the list Connect apps read, asked for only while the box is open.
  const heldApps=useHeldApps({company,person});
  const added=useMemo(()=>(heldApps??[]).filter(app=>app.source==='custom').map(app=>({key:app.key,name:app.name})),[heldApps]);
- const pool=useMemo(()=>boxEntries({slug,role,writer,installOwner,agents,roles,added,t}),[slug,role,writer,installOwner,agents,roles,added,t]);
+ const pool=useMemo(()=>[...boxEntries({slug,role,writer,installOwner,plan,agents,roles,added,t}),
+  ...workEntries({slug,t,kanban:work.kanban,tasks:work.tasks,people:work.people,planBoards:planFound?.boards,planCards:planFound?.cards})],[slug,role,writer,installOwner,plan,agents,roles,added,t,work,planFound]);
  const entries=useMemo(()=>[
   ...(conversations??[]).map((chat):BoxEntry=>({group:'conversations',id:`conversation:${chat.id}`,name:chat.title,line:chat.agentName,href:`/c/${slug}/conversations/${chat.id}`,face:chat.agent,at:chat.at})),
   ...pool,
@@ -121,6 +137,18 @@ export function CommandSearch(who:Who) {
   },250);
   return ()=>clearTimeout(timer);
  },[open,notice,company,readMessages]);
+ // The Plan board's own search (#1390), through its gate as the person, from the first letter typed, after a pause.
+ const planQuery=plan&&wanted?wanted:null;
+ useEffect(()=>{
+  if(!open||!planQuery) return;
+  let live=true;
+  const timer=setTimeout(()=>{
+   fetch(`/c/${slug}/plan/addon/api/search?${new URLSearchParams({q:planQuery,limit:String(perGroup)})}`,{credentials:'same-origin',cache:'no-store'})
+    .then(async answer=>answer.ok?await answer.json() as Omit<PlanFound,'q'>:null,()=>null)
+    .then(found=>{ if(live) setPlanFound(found?{q:planQuery,boards:found.boards??[],cards:found.cards??[]}:null); });
+  },250);
+  return ()=>{ live=false; clearTimeout(timer); };
+ },[open,planQuery,slug]);
  const answered=messages&&messages.q===notice?messages:null;
  // Until this opening's read is back, a search that finds nothing else is not yet "nothing": it says it is still looking.
  const reading=conversations===undefined||(!!notice&&!answered);
@@ -194,7 +222,7 @@ export function CommandSearch(who:Who) {
  const lineOf=(entry:BoxEntry)=>{ const at=when(entry); return [entry.line,at?.day].filter(Boolean).join(' · '); };
  const option=(entry:BoxEntry,index:number,line?:string)=><div key={entry.id} id={`pal-o${index}`} role="option" aria-selected={index===current} className="pal__item"
   onMouseDown={event=>event.preventDefault()} onMouseMove={()=>{ if(index!==current) setSelected(index); }} onClick={()=>go(entry)}>
-  <span className="pal__ic" aria-hidden="true">{entry.face?<AgentFace agent={entry.face} size={20}/>:<ShellIcon name={(entry.icon??'search') as ShellIconName}/>}</span>
+  <span className="pal__ic" aria-hidden="true">{entry.face?<AgentFace agent={entry.face} size={20}/>:entry.person?<PersonFace person={entry.person} name={entry.name}/>:<ShellIcon name={(entry.icon??'search') as ShellIconName}/>}</span>
   <span className="pal__t"><bdi dir="auto"><Marked name={entry.name} words={found.words}/></bdi>{line?<span className="pal__d" dir="auto">{line}</span>:null}</span>
   {entry.at&&when(entry)&&<time className="pal__end" dateTime={entry.at}>{when(entry)?.time}</time>}
   <span className="pal__go wide-only" aria-hidden="true"><kbd className="kbd">↵</kbd></span>

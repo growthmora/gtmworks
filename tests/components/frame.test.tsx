@@ -111,7 +111,7 @@ test('a new page fades in once; a redraw, a frame drawn again on the same page a
   await expect.poll(() => starts.length, { message: path }).toBe(1);
   expect(starts.pop()).toBe('page gw-fade-in');
   const style = getComputedStyle(content().querySelector('.page')!);
-  expect([style.animationDuration, style.animationTimingFunction]).toEqual(['0.2s', 'cubic-bezier(0.2, 0, 0, 1)']);
+  expect([style.animationDuration, style.animationTimingFunction]).toEqual(['0.18s', 'cubic-bezier(0.16, 1, 0.3, 1)']);
   await settle();
   for (let redraw = 0; redraw < 3; redraw++) await screen.rerender(frame(segment));
   await screen.rerender(frame(`${segment} again`));

@@ -4,4 +4,5 @@ promise, remembering the page they were opened from, and marked current while th
 runtime: —
 also guarded by: settings-routines.spec.ts and company-knowledge.spec.ts (the press and its return in the whole app)
 decision: new (#1826)
+decision, the rail's More (#3701): on a phone the tab bar's More lists Numbers first, the rail's place the tab bar has no room for
 decision, Company knowledge (#2062)

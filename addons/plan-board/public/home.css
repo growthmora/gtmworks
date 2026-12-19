@@ -21,7 +21,7 @@ body:has(#hm-main) > .shortcuts { inset-block-start: calc(var(--pb-topbar-h) + v
 .hm-ws summary::-webkit-details-marker { display: none; }
 .hm-ws summary:hover { background: var(--pb-page-hover); }
 .hm-ws summary .od-truncate { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hm-ws summary > svg { margin-inline-start: auto; color: var(--pb-page-icon-subtle); transition: transform .1s ease-out; }
+.hm-ws summary > svg { margin-inline-start: auto; color: var(--pb-page-icon-subtle); transition: transform var(--pb-dur-fast) var(--pb-ease-out); }
 .hm-ws[open] summary > svg { transform: rotate(180deg); }
 .hm-ws li a { height: 32px; width: 100%; padding: 0 8px; padding-inline-start: 40px; border-radius: var(--pb-r-8); display: flex; align-items: center; gap: 12px; color: var(--pb-page-text); text-decoration: none; }
 .hm-ws li a:hover { background: var(--pb-page-hover); }
@@ -55,7 +55,7 @@ body:has(#hm-main) > .shortcuts { inset-block-start: calc(var(--pb-topbar-h) + v
 .btile .bg[data-ground="image"] { background: var(--pb-board-bg) var(--board-image) center / cover no-repeat; }
 .btile .nm { padding: 8px 12px; font-weight: var(--pb-fw-500); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .btile:hover .bg { filter: brightness(0.88); }
-.btile .star { position: absolute; top: 4px; inset-inline-end: 4px; width: 32px; height: 32px; border: 0; border-radius: 6px; display: grid; place-items: center; color: var(--pb-tile-star-fg); background: transparent; opacity: 0; transition: opacity .1s ease-out; z-index: 2; cursor: pointer; font-size: 16px; line-height: 1; }
+.btile .star { position: absolute; top: 4px; inset-inline-end: 4px; width: 32px; height: 32px; border: 0; border-radius: 6px; display: grid; place-items: center; color: var(--pb-tile-star-fg); background: transparent; opacity: 0; transition: opacity var(--pb-dur-fast) var(--pb-ease-out); z-index: 2; cursor: pointer; font-size: 16px; line-height: 1; }
 .btile:hover .star, .btile:focus-within .star, .btile .star[aria-pressed="true"] { opacity: 1; }
 .btile .star[aria-pressed="true"] { color: var(--pb-star-on); }
 .btile .star:hover { background: var(--pb-tile-star-hover); }

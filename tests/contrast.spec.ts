@@ -85,9 +85,11 @@ const screenStates: Record<string, { set: string, unset: string, engine?: (fake:
   },
 };
 
-type Screen = { name: string, path: string, ready: string, state?: string, quiet?: QuietCheck[] };
+// `phoneQuiet`: quiet labels drawn only on a phone (#3701: the drawer's foot holds the person, whom a computer's rail
+// names on its You button).
+type Screen = { name: string, path: string, ready: string, state?: string, quiet?: QuietCheck[], phoneQuiet?: QuietCheck[] };
 const screens: Screen[] = [
-  { name: 'home', path: '/c/rs-learning/home', ready: '.home-dashboard', state: 'agent-details', quiet: [['sidebar heading', '.sidebar .sb-label'], ['account role', '.sidebar .me__role']] },
+  { name: 'home', path: '/c/rs-learning/home', ready: '.home-dashboard', state: 'agent-details', quiet: [['sidebar heading', '.sidebar .sb-label']], phoneQuiet: [['account role', '.sidebar .me__role']] },
   { name: 'board', path: '/c/rs-learning/work/kanban', ready: '.board' },
   { name: 'chat', path: '/c/rs-learning/chat', ready: '.chat' },
   { name: 'agents', path: '/c/rs-learning/agents', ready: '.company-hermes-agents' },
@@ -124,9 +126,10 @@ test('every key screen keeps its text at 4.5:1 in the dark theme, and its quiet 
           await page.setViewportSize({ width, height: 900 });
           await open(page, screen.path, screen.ready);
           await expectDarkContrast(page);
-          if (!screen.quiet) continue;
-          if (screen.quiet.some(([, selector]) => selector.startsWith('.sidebar'))) await openNavigation(page);
-          await expectQuietContrast(page, screen.quiet);
+          const quiet = [...screen.quiet ?? [], ...width < 768 ? screen.phoneQuiet ?? [] : []];
+          if (!quiet.length) continue;
+          if (quiet.some(([, selector]) => selector.startsWith('.sidebar'))) await openNavigation(page);
+          await expectQuietContrast(page, quiet);
         }
       } finally {
         await engine?.close();

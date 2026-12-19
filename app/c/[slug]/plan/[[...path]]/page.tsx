@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { goneAddressTo } from '@/addons/plan-board/contract.mjs';
 import Page from '@/app/page-frame';
 import { PlanBoardFrame } from './plan-frame';
+import { WorkTabs } from '@/app/work-tabs';
 import type { Metadata } from 'next';
 
 // Every page of the Plan board offers it to a phone as a web app of its own (#1397): its manifest, in place of
@@ -36,7 +37,7 @@ export default async function PlanBoardPage({params,searchParams}:{params:Promis
  /** The frame with nothing of the Company around it: a Guest's, or a public board's read signed out. */
  const alone=async()=>{
   const {t}=i18n();
-  return <div className="h-dvh"><PlanBoardFrame title={t('planBoard')} frame={`/c/${slug}/plan`} addon={planBoardPrefix(slug)} page={page}/></div>;
+  return <div className="h-dvh"><PlanBoardFrame title={t('planBoard')} frame={`/c/${slug}/plan`} addon={planBoardPrefix(slug)} page={page} alone/></div>;
  };
  const reader=await companyReader(slug);
  if(reader&&!reader.company&&planBoardRuns()) {
@@ -63,7 +64,8 @@ export default async function PlanBoardPage({params,searchParams}:{params:Promis
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/plan${page}`)}`);
  if(!reader.company||!planBoardRuns()||!await planBoardOn(await supabase(),reader.company.id)) notFound();
  const {t}=i18n();
- return <Page title={t('planBoard')}>
+ // The Plan board is the Work page's first tab (#3701), beside the Kanban board.
+ return <Page title={t('planBoard')} tabs={<WorkTabs slug={slug} plan/>}>
   <PlanBoardFrame title={t('planBoard')} frame={`/c/${slug}/plan`} addon={planBoardPrefix(slug)} page={page}/>
  </Page>;
 }

@@ -82,8 +82,9 @@ test('a day with no chats has no group', () => {
  assert.deepEqual(groupRecents([{ id: 'x', at: new Date(2026, 10, 1).toISOString() }], now).map(group => group.day), ['earlier']);
 });
 
-test('"More sections" reaches every existing section the reference has no place for, each named', () => {
- assert.deepEqual(moreSections.map(([path, key]) => [path, key]), [['home', 'home'], ['skills', 'skills'], ['library', 'library'], ['approvals', 'approvals'], ['settings?section=usage&period=30', 'usage'], ['agents', 'agents']], 'the Library sits beside Skills (#2786)');
+test('"More sections" reaches every existing section the rail has no place for, each named', () => {
+ // Waiting on you and Agents are the rail's Inbox and Agents places (#3701).
+ assert.deepEqual(moreSections.map(([path, key]) => [path, key]), [['home', 'home'], ['skills', 'skills'], ['library', 'library'], ['settings?section=usage&period=30', 'usage']], 'the Library sits beside Skills (#2786)');
  // Usage opens Settings' own Usage address (#3483), as the Numbers board's link does: its old address only redirects there,
  // and a link to it leaves that redirect under Settings, which sends the router back to Settings over and over and can
  // undo the move Close makes.

@@ -29,7 +29,7 @@ function engine(company: string, klaviyo = 'connected', notion = 'off') {
  }));
 }
 // Each test reads its own Company, as the apps are kept per Company once read. The Shell draws the apps sheet around
-// the page, with the sidebar's Connect apps button.
+// the page, with the rail More menu's Connect apps item.
 const composer = (place: ComposerPlace) => render(<div className="gw" style={{ paddingTop: 520 }}><div className="composer-area">
  <><AppsSheetProvider company={place.company} person="p1" owner={place.owner}><CallableAgentsProvider agents={[{ id: 'a1', connection_id: 'c1', name: 'Lead' }]}><ComposerPlaceProvider place={place}>
   <AppsButton/><MessageBox placeholder="Write" send={async () => null}/><ToastHost/>
@@ -54,7 +54,7 @@ test.each(roles)('$who', async ({ place, id, label, sub }) => {
  const company = `10000000-0000-0000-0000-0000000000${id}`; engine(company);
  const screen = await composer({ ...place, company });
  await screen.getByRole('button', { name: label }).click();
- await expect.element(screen.getByRole('menuitem', { name: `Connect apps ${sub}` })).toBeVisible();
+ await expect.element(screen.getByRole('menu').getByRole('menuitem', { name: `Connect apps ${sub}` })).toBeVisible();
  expect(screen.getByRole('menuitem', { name: /New channel/ }).elements()).toHaveLength(0);
  expect(screen.getByRole('menuitemradio').elements()).toHaveLength(0);
 });
@@ -76,7 +76,7 @@ test('the Administrator\'s Arrow keys move from Attach a file to Connect apps, t
  const place = { ...role(true), company: '10000000-0000-0000-0000-0000000000a9' }; engine(place.company);
  const screen = await composer(place);
  await screen.getByRole('button', { name: 'More: attach, connect apps, call someone, commands' }).click();
- const [attach, apps, lead, command] = [screen.getByRole('menuitem', { name: 'Attach a file' }), screen.getByRole('menuitem', { name: /^Connect apps/ }), screen.getByRole('menuitem', { name: 'Lead @Lead' }), screen.getByRole('menuitem', { name: 'Make a new agent /agent' })];
+ const [attach, apps, lead, command] = [screen.getByRole('menuitem', { name: 'Attach a file' }), screen.getByRole('menu').getByRole('menuitem', { name: /^Connect apps/ }), screen.getByRole('menuitem', { name: 'Lead @Lead' }), screen.getByRole('menuitem', { name: 'Make a new agent /agent' })];
  await expect.element(attach).toHaveFocus();
  await userEvent.keyboard('{ArrowDown}'); await expect.element(apps).toHaveFocus();
  await userEvent.keyboard('{ArrowDown}'); await expect.element(lead).toHaveFocus();
@@ -88,7 +88,7 @@ test('a Member who is not an Administrator has no "Commands" and no /agent in th
  const place = { ...role(false), company: '10000000-0000-0000-0000-0000000000a7' }; engine(place.company);
  const screen = await composer(place);
  await screen.getByRole('button', { name: 'More: attach, connect apps, call someone' }).click();
- await expect.element(screen.getByRole('menuitem', { name: 'Connect apps 1 connected' })).toBeVisible();
+ await expect.element(screen.getByRole('menu').getByRole('menuitem', { name: 'Connect apps 1 connected' })).toBeVisible();
  await expect.element(screen.getByText('Commands')).not.toBeInTheDocument();
  expect(screen.getByRole('menuitem', { name: /\/agent/ }).elements()).toHaveLength(0);
 });
@@ -131,9 +131,9 @@ test('Connect apps closes the menu and opens the sheet with focus in its search,
  const place = { ...role(false), company: '10000000-0000-0000-0000-0000000000a5' }; engine(place.company);
  const screen = await composer(place);
  await screen.getByRole('textbox', { name: 'Message' }).fill('Half a thought');
- await expect.element(screen.getByRole('button', { name: 'Connect apps 1 connected' })).toBeVisible();
+ await expect.element(screen.getByRole('menuitem', { name: 'Connect apps 1 connected' })).toBeVisible();
  await screen.getByRole('button', { name: /^More:/ }).click();
- await screen.getByRole('menuitem', { name: 'Connect apps 1 connected' }).click();
+ await screen.getByRole('menu').getByRole('menuitem', { name: 'Connect apps 1 connected' }).click();
  await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
  await expect.element(screen.getByRole('dialog')).toBeVisible();
  await expect.element(screen.getByRole('searchbox')).toHaveFocus();

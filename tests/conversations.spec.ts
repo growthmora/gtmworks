@@ -1,7 +1,7 @@
 import { test, expect, laneRowsAsync, laneRunAsync, type Page, type Request, type Route } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
-import { signIn } from './sign-in';
+import { openApps, openMore, showPanel, signIn } from './sign-in';
 import { framesDrawn } from './page-quiet';
 import { idle } from './navigation-measure';
 import { watchPlaceholders, wholePages } from './slow-reads';
@@ -81,6 +81,7 @@ test('The Owner starts a private conversation from the board and from Home, and 
   const record=(request:Request)=>{responses.push(request.response().then(response=>response?response.text():'').catch(()=>''));};
   page.on('requestfinished',record);
   await page.goto('/c/rs-learning/work/kanban');
+  await showPanel(page);
   // Starting a Conversation with an Agent from the sidebar: the pen on its tile leads to its empty Conversation (#2080).
   await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Nour'}).click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);
@@ -132,15 +133,19 @@ test('The Owner starts a private conversation from the board and from Home, and 
   served();
   await expect(page.locator('.msg[data-author=agent]')).toContainText(`Reply to: ${text}`);
   await page.unroute(code,late);
-  await page.locator('.nav a[href$="/work/kanban"]').click();
+  await page.locator('.shell-rail [data-place="work"]').click();
+  await page.getByRole('navigation',{name:'Work'}).getByRole('link',{name:'Kanban'}).click();
   await expect(page.locator('.board')).toBeVisible();
   await page.locator(`#sb-recent a[href="/c/rs-learning/conversations/${conversation}"]`).click();
   await expect(page).toHaveURL(new RegExp(`/conversations/${conversation}$`));
   await expect(page.locator('.msg[data-author=agent]')).toContainText(`Reply to: ${text}`);
 
   await page.goto('/c/rs-learning/home');
-  await expect(page.locator('.sidebar #btn-apps')).toHaveAttribute('aria-haspopup','dialog');
-  await expect(page.locator('.sidebar #btn-apps'),'Connect apps opens its sheet (#201)').not.toHaveAttribute('aria-disabled');
+  // Connect apps is an item of the rail's More (#3701).
+  await openMore(page);
+  await expect(page.locator('#btn-apps')).toHaveAttribute('aria-haspopup','dialog');
+  await expect(page.locator('#btn-apps'),'Connect apps opens its sheet (#201)').not.toHaveAttribute('aria-disabled');
+  await page.keyboard.press('Escape');
   // New chat opens the main Agent (Mona is this company's default).
   await page.locator('.sidebar').getByRole('link',{name:'New chat',exact:true}).click();
   await expect(page.locator('.chat .empty-chat h2')).toContainText('Mona');
@@ -161,25 +166,25 @@ test('The Owner starts a private conversation from the board and from Home, and 
  } finally { await detach(agents); await fake.close(); }
 });
 
-// The sidebar's Connect apps opens the apps as a sheet over the page (#201); each way out gives the keyboard back to it.
-// The account menu's item went with the menu (#3418).
-test('Connect apps opens its sheet from the sidebar, and its close button, Escape and the backdrop each close it back to its opener',async({page})=>{
+// Connect apps, in the rail's More (#3701), opens the apps as a sheet over the page (#201); each way out gives the keyboard
+// back to More, which opened it. The account menu's item went with the menu (#3418).
+test('Connect apps opens its sheet from the rail\'s More, and its close button, Escape and the backdrop each close it back to More',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await ownerSignIn(page);
  const sheet=page.locator('dialog.apps-sheet');
  const opened=async(open:()=>Promise<void>)=>{ await open(); await expect(sheet).toBeVisible(); await expect(sheet.locator('#apps-q')).toBeFocused(); };
  const closedTo=async(opener:string)=>{ await expect(sheet).toBeHidden(); await expect(page.locator(opener)).toBeFocused(); };
- const fromSidebar=()=>page.locator('.sidebar #btn-apps').click();
+ const fromSidebar=()=>openApps(page);
  await opened(fromSidebar);
  await sheet.locator('#apps-close').click();
- await closedTo('.sidebar #btn-apps');
+ await closedTo('#btn-more');
  await opened(fromSidebar);
  await page.keyboard.press('Escape');
- await closedTo('.sidebar #btn-apps');
+ await closedTo('#btn-more');
  // The backdrop is the window the sheet leaves uncovered, at the inline start.
  await opened(fromSidebar);
  await page.mouse.click(20,450);
- await closedTo('.sidebar #btn-apps');
+ await closedTo('#btn-more');
  await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
 });
 
@@ -324,6 +329,7 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
  try {
   await ownerSignIn(page); agents=await attachAgents(fake);
   await page.goto('/c/rs-learning/work/kanban');
+  await showPanel(page);
   const tile=page.locator('.sidebar .agent-tile').filter({hasText:'Nour'});
   const tileFace=tile.locator('.face');
   // The Team chat a hovered tile leads to is prepared before the press, as navigation.spec.ts opens its pages. The hop carries
@@ -352,8 +358,8 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
   // The pen on its face then opens a new private Conversation with it, which the rest of the test works in.
   await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Nour'}).click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);
-  // Hovering a tile lifts its face 2px, after its 200ms transition.
-  expect(await tileFace.evaluate(element=>getComputedStyle(element).transition)).toContain('transform 0.2s cubic-bezier(0.2, 0, 0, 1)');
+  // Hovering a tile lifts its face 2px, after its 180ms transition.
+  expect(await tileFace.evaluate(element=>getComputedStyle(element).transition)).toContain('transform 0.18s cubic-bezier(0.16, 1, 0.3, 1)');
   await page.locator('.sidebar .agent-tile').filter({hasText:'Mona'}).hover();
   await expect.poll(()=>page.locator('.sidebar .agent-tile').filter({hasText:'Mona'}).locator('.face').evaluate(element=>getComputedStyle(element).transform)).toBe('matrix(1, 0, 0, 1, 0, -2)');
   // The Turn held: the chat head's face and the details' face think, their light swirling.
@@ -392,6 +398,7 @@ test('With reduced motion an Agent at work still shows its state and its end, an
   await page.emulateMedia({reducedMotion:'reduce'});
   await ownerSignIn(page); agents=await attachAgents(fake);
   await page.goto('/c/rs-learning/work/kanban');
+  await showPanel(page);
   const tile=page.locator('.sidebar .agent-tile').filter({hasText:'Nour'});
   await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Nour'}).click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);

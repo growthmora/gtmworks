@@ -44,6 +44,14 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await fake.close(); });
 
 const chatRow=(page:Page,n:number)=>page.locator('.thread-row').filter({has:page.getByRole('link',{name:`Right-click plan ${n}`})}).first();
+// A right-click on a row at the first of its start, middle and end that an open menu does not cover, as a person presses
+// the part of a row they can see.
+async function rightClickBeside(page:Page,row:Locator,menu:Locator) {
+ const box=(await row.boundingBox())!; const over=await menu.count()?await menu.boundingBox():null;
+ const free=[12,box.width/2,box.width-12].find(x=>!over||box.x+x<over.x||box.x+x>over.x+over.width||box.y+box.height/2<over.y||box.y+box.height/2>over.y+over.height);
+ expect(free,'a part of the row the open menu leaves free').toBeDefined();
+ await row.click({button:'right',position:{x:free!,y:box.height/2}});
+}
 const projectRow=(page:Page,name:string)=>page.locator('.prj-row').filter({hasText:name});
 // The labels of the items a menu holds, in order, swatches included.
 const itemsOf=(menu:Locator)=>menu.locator('[role^="menuitem"]').evaluateAll(list=>list.map(one=>(one.getAttribute('aria-label')??one.textContent??'').trim().replace(/\s+/g,' ')));
@@ -117,15 +125,19 @@ test('a second right-click moves the menu, a press outside closes it, and an act
  await chatRow(page,1).click({button:'right'});
  const menu=page.getByRole('menu'); await expect(menu).toBeVisible();
  const first=(await menu.boundingBox())!;
- await chatRow(page,3).click({button:'right'});
+ // Row 3 is pressed where row 1's menu leaves it free: with the side panel's 28px rows (#3701) a menu opened at the
+ // pointer reaches over the rows near it.
+ await rightClickBeside(page,chatRow(page,3),menu);
  await expect(menu).toHaveCount(1);
  await expect(menu).toHaveAttribute('aria-label','More: Right-click plan 3');
  expect((await menu.boundingBox())!.y).not.toBe(first.y);
  // The row's own ⋯ button moves a menu opened at the pointer under itself. The pointer is past the ⋯ button, at the
  // row's far end, so the menu opens beside the button whichever way it fits, up or down, and leaves it to be pressed: a
- // menu at the row's start spans the row and covers it wherever there is room below the row (#3512). Row 3's menu,
- // opened at its middle, would be over that end of row 1 too, so it is closed first. Row 1's right-click at its start,
- // left of row 3's menu, replaces that menu too; its own menu then spans row 1, so it is closed before the far end's.
+ // menu at the row's start spans the row and covers it wherever there is room below the row (#3512). Row 3's menu spans
+ // the side panel's 28px rows near it (#3701), row 1 among them, so it is closed first; row 1's own menu, opened at its
+ // start, then spans row 1, so it is closed before the far end's.
+ await page.keyboard.press('Escape');
+ await expect(menu).toHaveCount(0);
  await chatRow(page,1).click({button:'right',position:{x:20,y:6}});
  await expect(menu).toHaveCount(1);
  await expect(menu).toHaveAttribute('aria-label','More: Right-click plan 1');

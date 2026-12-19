@@ -38,5 +38,13 @@
   "searchKindApp": "App",
   "searchKindRole": "Ready-made agent",
   "searchAppLine": "Connect apps",
-  "searchRoleLine": "Ready-made agents · Add it"
+  "searchRoleLine": "Ready-made agents · Add it",
+  "searchGroupBoards": "Boards",
+  "searchGroupCards": "Cards",
+  "searchGroupTasks": "Tasks",
+  "searchGroupPeople": "People",
+  "searchKindBoard": "Board",
+  "searchKindCard": "Card",
+  "searchKindTask": "Task",
+  "searchKindPerson": "Person"
 }

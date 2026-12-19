@@ -228,7 +228,6 @@ export default function AllConversations({slug,company,person,tab,first,conversa
  // Both shows the archived ones as a part of their own at the end (the server orders them last), under "Archived".
  const current=both?items.filter(chat=>!chat.archived):items, shelved=both?items.filter(chat=>chat.archived):[];
  return <div className="cvp">
-  <h1 className="sr-only">{t('allConversations')}</h1>
   <div className="board-tools bt2 cv-tools">
    <div className="segmented cv-seg" role="group" aria-label={t('allConversationsLists')}>{segment('current','chat',t('allConversationsCurrent'),counts?.current??null)}{segment('archived','archive',t('allConversationsArchived'),counts?.archived??null)}{segment('both','history',t('allConversationsBoth'),counts?counts.current+counts.archived:null)}</div>
    {searching||asked.q?<div className="bt-search is-open"><ShellIcon name="search"/><label className="sr-only" htmlFor="cv-q">{t('allConversationsSearch')}</label>

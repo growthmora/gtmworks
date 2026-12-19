@@ -10,7 +10,9 @@ import { chatSections, placeOf, useShellPlace } from './shell-place';
 import { usePageBeingOpened } from '@/lib/page-opening';
 import { opensHere } from '@/lib/opens-here';
 import { sections } from '@/lib/navigation';
+import { panelCookies } from '@/lib/panel-cookies';
 import { UnreadTitle, useUnreadCount } from './unread-count';
+import { openSearchBox } from './command-search';
 
 const narrowQuery='(max-width: 767px)';
 const subscribe=(notify:()=>void)=>{const media=window.matchMedia(narrowQuery);media.addEventListener('change',notify);return ()=>media.removeEventListener('change',notify);};
@@ -29,7 +31,29 @@ const frameAfter=100;
 const drawerClosers=new Set<()=>void>();
 export const closeDrawer=()=>{ for(const close of drawerClosers) close(); };
 
-export function Frame({sidebar,chat,children}:{sidebar:ReactNode,chat?:boolean,children:ReactNode}) {
+// What is drawn at one size only (#3701): the updates item, read by itself once a minute, sits at the rail's foot on a computer
+// and at the drawer's on a phone, and is mounted once, where it shows, so it reads and opens its window once.
+export function OnlyAt({narrow,children}:{narrow:boolean,children:ReactNode}) {
+ const now=useSyncExternalStore(subscribe,()=>window.matchMedia(narrowQuery).matches,()=>false);
+ return now===narrow?children:null;
+}
+
+// The side panel and Lead's dock (#3701, design-reference-layout): whether the context panel shows beside the page, and
+// the press that folds it, kept for the person on this device (a cookie, read by the Shell so the first paint is theirs); the Work
+// page folds it apart from the rest, closed until they open it, as the design does. The dock opens beside any page (⌘J).
+type ShellFrame={panel:boolean,togglePanel:()=>void,dock:boolean,setDock:(open:boolean)=>void};
+const ShellFrameContext=createContext<ShellFrame>({panel:true,togglePanel:()=>{},dock:false,setDock:()=>{}});
+export const useShellFrame=()=>useContext(ShellFrameContext);
+export type PanelKept={rest:boolean,work:boolean};
+const keepPanel=(name:string,on:boolean)=>{ document.cookie=`${name}=${on?1:0}; path=/; max-age=31536000; samesite=lax`; };
+const isWork=(section:string)=>section==='plan'||section.startsWith('work/');
+
+/**
+ * `sidebar`: the context panel's content, and on a phone the drawer's. `rail` and `tabbar` hold the places beside it and
+ * on a phone below; `top` the top bar; `drawerTop` and `drawerFoot` what the drawer adds on a phone, the rail's places and
+ * the person; `dock` Lead's dock, drawn while it is open. `kept`: the panel as the person last left it.
+ */
+export function Frame({sidebar,chat,rail,top,tabbar,dock,drawerTop,drawerFoot,kept={rest:true,work:false},children}:{sidebar:ReactNode,chat?:boolean,rail?:ReactNode,top?:ReactNode,tabbar?:ReactNode,dock?:ReactNode,drawerTop?:ReactNode,drawerFoot?:ReactNode,kept?:PanelKept,children:ReactNode}) {
  const {t}=useI18n();
  // A chat page (a chat, a Conversation) lays the frame out for its thread; the place says which page is shown.
  const place=useShellPlace(); const isChat=chat??place.chat;
@@ -100,13 +124,30 @@ export function Frame({sidebar,chat,children}:{sidebar:ReactNode,chat?:boolean,c
  // The pressed page's address below the Company's, once its frame is due.
  const opening=target&&late===target?target.slice(company!.length):null;
  const value=useMemo(()=>({open,setOpen,covered,menu,opening}),[open,covered,opening]);
- return <div className={`gw app-layout bg-background${isChat?' is-chat':''}`}>
+ const [panels,setPanels]=useState(kept);
+ const work=isWork(place.section);
+ const panel=work?panels.work:panels.rest;
+ const [dockOpen,setDockOpen]=useState(false);
+ const frame=useMemo<ShellFrame>(()=>({panel,dock:dockOpen,setDock:setDockOpen,
+  togglePanel:()=>setPanels(was=>{ const next=work?{...was,work:!was.work}:{...was,rest:!was.rest}; keepPanel(panelCookies[work?'work':'rest'],work?next.work:next.rest); return next; })}),[panel,dockOpen,work]);
+ // ⌘J (Ctrl J) opens and closes the dock from any page, by the key's place, as ⌘K's search does.
+ useEffect(()=>{
+  if(!dock) return;
+  const key=(event:KeyboardEvent)=>{ if(event.code!=='KeyJ'||!(event.ctrlKey||event.metaKey)||event.altKey||event.shiftKey||event.isComposing) return; if(document.querySelector('dialog:modal')) return; event.preventDefault(); setDockOpen(was=>!was); };
+  document.addEventListener('keydown',key);
+  return ()=>document.removeEventListener('keydown',key);
+ },[dock]);
+ return <ShellFrameContext value={frame}><div className={`gw app-layout bg-background${isChat?' is-chat':''}${rail?' has-rail':''}`} data-panel={panel?'1':'0'} data-dock={dock&&dockOpen?'1':'0'}>
   {/* The page's title counts the unread Conversations (#1479, G67), whatever the list shows. */}
   <UnreadTitle/>
-  <aside ref={drawer} id="sidebar" className={`sidebar${open?' is-open':''}`} aria-label={t('mainMenu')} role={covered?'dialog':undefined} aria-modal={covered||undefined} onClick={closeOnLinkPress}>{sidebar}</aside>
+  {rail}
+  {top}
+  <aside ref={drawer} id="sidebar" className={`sidebar${open?' is-open':''}`} aria-label={t('mainMenu')} role={covered?'dialog':undefined} aria-modal={covered||undefined} onClick={closeOnLinkPress}>{drawerTop}{sidebar}{drawerFoot}</aside>
   <div className="scrim" hidden={!open} onClick={()=>setOpen(false)}/>
   <div ref={shell} className="shell"><DrawerContext value={value}>{children}</DrawerContext></div>
- </div>;
+  {dock&&dockOpen&&dock}
+  {tabbar&&<div className="contents" inert={covered}>{tabbar}</div>}
+ </div></ShellFrameContext>;
 }
 
 // A page inside the frame: its top bar (the menu button that opens the drawer, and the page's title or its trail) and
@@ -139,17 +180,30 @@ export function PageFrame({title,breadcrumb,actions,children}:{title:string,brea
  },[pathname]);
  const loading=opening===null?null:loadingTitle(opening,t);
  return <>
-  <header className="topbar h-(--sz-60px) shrink-0 flex items-center gap-2 border-b border-border px-4 md:px-6">
+  <header className="topbar frame-head shrink-0 flex items-center gap-2">
    <button ref={menu} type="button" className="mobile-menu circle-btn md:hidden" aria-label={unread?t('openMenuUnread',unread):t('openMenu')} aria-controls="sidebar" aria-expanded={open} onClick={()=>setOpen(true)}><ShellIcon name="menu"/>{!!unread&&<span className="mobile-menu__dot" aria-hidden="true"/>}</button>
-   <div className="contents" inert={covered}>{loading!==null?<div className="heading m-0 min-w-0"><h1 className="text-sm font-medium uppercase tracking-wide">{loading}</h1></div>
-    :breadcrumb??<div className="heading m-0 min-w-0"><h1 className="text-sm font-medium uppercase tracking-wide">{title}</h1></div>}
-    {actions&&loading===null&&<div className="topbar__actions ms-auto flex items-center gap-2">{actions}</div>}</div>
+   <div className="contents" inert={covered}>{loading!==null?<div className="heading m-0 min-w-0"><h1 className="page-title">{loading}</h1></div>
+    :breadcrumb??<div className="heading m-0 min-w-0"><h1 className="page-title">{title}</h1></div>}
+    {actions&&loading===null&&<div className="topbar__actions ms-auto flex items-center gap-2">{actions}</div>}
+    <PhoneTop/></div>
   </header>
   <div ref={content} className={`app-content${enters?' view-enter':''} flex-1 min-h-0 overflow-auto`} inert={covered} aria-busy={loading!==null||undefined}>
    {loading!==null&&<main className="content page-loading"><span className="sr-only" role="status">{t('openingPage')}</span></main>}{children}
   </div>
  </>;
 }
+
+// A phone's top bar ends with search and Lead (design-reference-layout: mtop()), which the desktop's top bar holds.
+function PhoneTop() {
+ const {t}=useI18n(); const {setDock,dock}=useShellFrame(); const shown=useContext(PhoneTopContext);
+ if(!shown) return null;
+ return <div className="m-top-end">
+  <button type="button" className="circle-btn" aria-label={t('search')} aria-haspopup="dialog" onClick={openSearchBox}><ShellIcon name="search"/></button>
+  {shown.lead&&<button type="button" className="circle-btn m-lead" aria-label={t(shown.viewer?'dockOpenRead':'dockOpen',shown.lead)} aria-pressed={dock} onClick={()=>setDock(!dock)}>{shown.face}</button>}
+ </div>;
+}
+// `lead`: the main Agent's name, none while the Company has no Agent (then the head holds search alone).
+export const PhoneTopContext=createContext<{lead?:string,viewer:boolean,face:ReactNode}|null>(null);
 
 // The title of the page at `path` (below the Company's address) as its loading frame names it, or '' when only its data
 // says it (a Conversation's is "Chats", as its page's own top bar).

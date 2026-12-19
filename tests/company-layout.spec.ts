@@ -1,7 +1,7 @@
 import { test, expect, freshSeed } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
 import type { Page, Route } from '@playwright/test';
-import { signIn, openNavigation } from './sign-in';
+import { signIn, openMoreSection } from './sign-in';
 import { idle } from './navigation-measure';
 
 // #789, #771: the Company's layout draws the Shell once; a page move draws only the page, and a press paints the page's
@@ -22,28 +22,28 @@ function pageAnswers(page: Page) {
  return answers;
 }
 
-test('moving between a Company\'s pages draws no sidebar: the Shell stays and its marks follow the page', async ({ page }) => {
+test('moving between a Company\'s pages draws no rail: the Shell stays and its marks follow the page', async ({ page }) => {
  await page.setViewportSize({ width: 1440, height: 900 });
  await signIn(page, 'manager@example.com', '/c/rs-learning/work/kanban');
  await expect(page.locator('.board')).toBeVisible();
- // The first open draws the sidebar with the page.
+ // The first open draws the rail with the page (#3701).
  const html = await (await page.request.get('/c/rs-learning/log')).text();
- expect(html, 'a first open draws the sidebar').toContain('sb-nav');
+ expect(html, 'a first open draws the rail').toContain('shell-rail');
  await idle(page);
  const answers = pageAnswers(page);
- const sidebar = page.locator('.sidebar');
+ const sidebar = page.locator('.shell-rail');
  const marker = await sidebar.evaluate(node => { (node as HTMLElement & { kept?: boolean }).kept = true; return true; });
  expect(marker).toBe(true);
- for (const [entry, path, content] of [['Numbers', '/numbers', '.numbers-page'], ['Activity log', '/log', '.log-page']] as const) {
-  await sidebar.locator('.sb-nav').getByRole('link', { name: entry, exact: true }).click();
+ for (const [entry, path, content] of [['numbers', '/numbers', '.numbers-page'], ['inbox', '/approvals', '.waiting-view']] as const) {
+  await sidebar.locator(`[data-place="${entry}"]`).click();
   await expect(page).toHaveURL(new RegExp(`/c/rs-learning${path}$`));
   await expect(page.locator(content)).toBeVisible();
-  await expect(sidebar.locator('.sb-nav [aria-current="page"]'), `${entry} is the current entry`).toHaveText(entry);
+  await expect(sidebar.locator('[aria-current="page"]'), `${entry} is the current place`).toHaveAttribute('data-place', entry);
  }
  await idle(page);
  expect(answers.length, 'the moves were answered by the server').toBeGreaterThan(0);
- for (const answer of answers) expect(answer.body, `${answer.url} draws no sidebar`).not.toContain('sb-nav');
- // The same sidebar element stayed on the page through both moves.
+ for (const answer of answers) expect(answer.body, `${answer.url} draws no rail`).not.toContain('shell-rail');
+ // The same rail element stayed on the page through both moves.
  expect(await sidebar.evaluate(node => !!(node as HTMLElement & { kept?: boolean }).kept)).toBe(true);
 });
 
@@ -59,15 +59,14 @@ test('a press paints the page\'s loading frame inside the Shell before its data 
  await page.route('**/c/rs-learning/log?*', hold);
  await page.route('**/c/rs-learning/log', hold);
  try {
-  await openNavigation(page);
-  await page.locator('.sidebar .sb-nav').getByRole('link', { name: 'Activity log', exact: true }).click();
+  await openMoreSection(page, 'log');
   const frame = page.locator('.app-content[aria-busy="true"]');
   await expect(frame).toBeVisible();
   await expect(frame.getByRole('status')).toHaveText('Opening page');
   // One frame: the loading frame is drawn in the page's own top bar and content, never beside a second one.
   await expect(page.locator('.topbar')).toHaveCount(1);
-  // The sidebar's entries (the first of its lists of entries; the Add-ons' follow in their own section, #3426).
-  await expect(page.locator('.sidebar .sb-nav').first()).toBeVisible();
+  // The rail's places stay beside it (#3701).
+  await expect(page.locator('.shell-rail')).toBeVisible();
   await expect(page.locator('.board'), 'the page left is out of sight at once').toBeHidden();
   await expect(page.locator('.log-page'), 'the page has not arrived').toHaveCount(0);
   release();
@@ -87,5 +86,5 @@ test('the sidebar\'s poll carries the recent chats and what waits on the reader,
  const answer = await (await page.request.get(`/api/sidebar?company=${company}&person=${omar}`)).json();
  expect(Array.isArray(answer.chats)).toBe(true);
  expect(typeof answer.approvals).toBe('number');
- await expect(page.locator('.sidebar .sb-count[href$="/approvals"]')).toHaveText(String(answer.approvals));
+ await expect(page.locator('[data-place="inbox"]:visible .rail-badge')).toHaveText(String(answer.approvals));
 });

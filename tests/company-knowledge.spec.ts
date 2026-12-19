@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
-import { signIn } from './sign-in';
+import { openMore, signIn } from './sign-in';
 import { dropKept } from './drop-kept';
 import { knowledgeSkill } from '../lib/company-knowledge-skill.mjs';
 
@@ -171,32 +171,28 @@ test('after a move inside Settings at their own address, a save puts the focus b
  expect(skill()).toContain('\nAds run in Arabic first.\n');
 });
 
-// #2062: Company knowledge is a main sidebar entry after Activity log, for every Role that may open its Settings
-// section; pressing it opens that section, the entry is marked current there and on no other section, and a Viewer is
-// shown no entry.
-test('the sidebar\'s Company knowledge entry opens its Settings section and is marked current there',async({page})=>{
+// #2062, #3701: Company knowledge is an item of the rail's More, after Activity log, for every Role that may open its
+// Settings section; pressing it opens that section, and a Viewer is shown no item.
+test('the rail\'s More opens Company knowledge on its Settings section, and a Viewer has no such item',async({page})=>{
  await signIn(page,'reviewer@example.com','/c/rs-learning/home');
- const nav=page.locator('.sidebar .sb-nav');
- const entry=nav.getByRole('link',{name:'Company knowledge'});
+ await openMore(page);
+ const menu=page.getByRole('menu',{name:'More sections'});
+ const entry=menu.getByRole('menuitem',{name:'Company knowledge'});
  await expect(entry).toBeVisible();
- await expect(nav.getByRole('link',{name:'Activity log'})).toBeVisible();
+ await expect(menu.getByRole('menuitem',{name:'Activity log'})).toBeVisible();
  await entry.click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=knowledge$/);
  const overlay=page.getByRole('dialog',{name:'Settings'});
  await expect(overlay.getByRole('heading',{name:'Company knowledge',exact:true})).toBeVisible();
- await expect(entry).toHaveAttribute('aria-current','page');
- // Another Settings section leaves the entry unmarked.
- await overlay.locator('#sov-nav-apps').click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=apps$/);
- await expect(entry).not.toHaveAttribute('aria-current','page');
- // Closing returns to the page the entry was opened from, not the chat fallback.
+ // Closing returns to the page the item was opened from, not the chat fallback.
  await page.keyboard.press('Escape');
  await expect(overlay).toHaveCount(0);
  await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
- // A Viewer is not shown the Company's sections, nor the entry that opens this one.
+ // A Viewer is not shown the Company's sections, nor the item that opens this one.
  await page.context().clearCookies();
  await signIn(page,'viewer@example.com','/c/rs-learning/home');
- await expect(page.locator('.sidebar').getByRole('link',{name:'Company knowledge'})).toHaveCount(0);
+ await openMore(page);
+ await expect(page.getByRole('menu',{name:'More sections'}).getByRole('menuitem',{name:'Company knowledge'})).toHaveCount(0);
 });
 
 test('a Contributor reads the knowledge with no Edit button, and the server refuses their save',async({page,browser})=>{

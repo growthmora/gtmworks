@@ -31,9 +31,10 @@ test('the Numbers page lists what waits on its reader from their own list',async
  // A page that arrives whole shows no placeholder (#172): opened, reached from the sidebar, or for another period.
  const tiles=page.locator('.kpis .kpi');
  await expect(tiles).toHaveCount(4);
- await page.locator('.nav a[href$="/work/kanban"]').click();
+ await page.locator('.shell-rail [data-place="work"]').click();
+ await page.getByRole('navigation',{name:'Work'}).getByRole('link',{name:'Kanban'}).click();
  await expect(page.locator('.board')).toBeVisible();
- await page.locator(`.nav a[href="${numbersPath}"]`).click();
+ await page.locator(`.shell-rail a[href="${numbersPath}"]`).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/numbers$/);
  await expect(tiles).toHaveCount(4);
  const last30=page.getByRole('link',{name:t('numbersLast30')});
@@ -79,7 +80,7 @@ test('while its figures are slow Numbers keeps its title and period switch over 
   // The activation opens the page through the router, so the frame this case guards is the one the router streams, not
   // a document the browser loaded.
   await page.evaluate(()=>{ (window as unknown as {routerOpened?:number}).routerOpened=1; });
-  await page.locator(`.nav a[href="${numbersPath}"]`).focus(); await page.keyboard.press('Enter');
+  await page.locator(`.shell-rail a[href="${numbersPath}"]`).focus(); await page.keyboard.press('Enter');
   await expect(placeholder).toBeVisible();
   expect(await page.evaluate(()=>(window as unknown as {routerOpened?:number}).routerOpened),'the page came through the router').toBe(1);
   await expect(placeholder).toHaveText(t('numbersLoading'));

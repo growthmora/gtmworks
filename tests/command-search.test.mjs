@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { boxEntries, findInBox, keepRecent, matchSpan, recentEntries } from '../lib/command-search.mjs';
+import { boxEntries, workEntries, findInBox, keepRecent, matchSpan, recentEntries } from '../lib/command-search.mjs';
 import { i18n, messages } from '../lib/i18n.mjs';
 
 const entry = (group, name) => ({ group, id: `${group}:${name}`, name });
@@ -53,7 +53,8 @@ const named = (entries, group) => entries.filter(entry => entry.group === group)
 
 test('an Administrator is offered every view, the Agents, the writing actions and every setting the Role opens', () => {
  const entries = offered('owner', true, true);
- assert.deepEqual(named(entries, 'views'), ['home', 'inbox', 'kanbanBoard', 'allConversations', 'numbers', 'activityLog', 'Lead', 'Mira']);
+ // #3701: the rail's places first, then what its More holds.
+ assert.deepEqual(named(entries, 'views'), ['chats', 'teamAgents', 'work', 'inbox', 'numbers', 'kanbanBoard', 'allConversations', 'activityLog', 'home', 'library', 'Lead', 'Mira']);
  assert.deepEqual(named(entries, 'actions'), ['newChat', 'newCard', 'plusCommandAgent', 'searchInviteMember']);
  assert.ok(named(entries, 'settings').includes('settingsToolKeys'));
  assert.ok(named(entries, 'settings').includes('settingsBackup'));
@@ -194,4 +195,24 @@ test('a Member who is not the Owner is offered the Apps and no ready-made role',
  const entries = boxEntries({ slug: 'acme', role: 'manager', writer: true, agents: [], roles, t: key => key });
  assert.ok(named(entries, 'apps').includes('Meta Ads'));
  assert.deepEqual(named(entries, 'roles'), []);
+});
+
+test('the box finds the work and the people, each opening where it lives (#3701, CRITIQUE Fix 5)', () => {
+ const { t } = i18n('en');
+ const entries = workEntries({ slug: 'acme', t,
+  kanban: [{ slug: 'launch', name: 'Launch' }], tasks: [{ id: 't_1', title: 'Weekly report', board: { slug: 'launch', name: 'Launch' } }],
+  planBoards: [{ id: 'b1', name: 'Content calendar' }], planCards: [{ id: 'c1', name: 'December email', list: { name: 'Brief' }, board: { name: 'Content calendar' } }],
+  people: [{ id: 'p2', name: 'Mona', role: 'manager' }] });
+ const where = Object.fromEntries(entries.map(entry => [entry.id, [entry.group, entry.href, entry.line]]));
+ assert.deepEqual(where['task:t_1'], ['tasks', '/c/acme/work/kanban?card=t_1&board=launch', 'Launch']);
+ assert.deepEqual(where['kanban:launch'], ['boards', '/c/acme/work/kanban?board=launch', t('kanbanBoard')]);
+ assert.deepEqual(where['plan-board:b1'], ['boards', '/c/acme/plan/b/b1', t('planBoard')]);
+ assert.deepEqual(where['plan-card:c1'], ['cards', '/c/acme/plan/c/c1', 'Brief · Content calendar']);
+ // A person opens their own row in Settings › Members, and answers to their Role as well as their name.
+ assert.deepEqual(where['person:p2'], ['people', '/c/acme/settings?section=members#member-p2', 'Manager']);
+ assert.deepEqual(findInBox(entries, 'manager').items.map(entry => entry.id), ['person:p2']);
+ assert.deepEqual(findInBox(entries, 'week').groups.map(group => group.group), ['tasks']);
+ // The Plan board is a page only where the Company has it on.
+ assert.ok(!boxEntries({ slug: 'acme', role: 'viewer', writer: false, agents: [], t }).some(entry => entry.id === 'view:plan'));
+ assert.ok(boxEntries({ slug: 'acme', role: 'viewer', writer: false, plan: true, agents: [], t }).some(entry => entry.id === 'view:plan'));
 });

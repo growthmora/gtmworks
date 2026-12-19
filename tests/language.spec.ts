@@ -57,7 +57,10 @@ test('English and left to right, every section titled, and a Task title in Arabi
  await expect(page.locator('html')).toHaveAttribute('lang','en');
  await expect(page.locator('html')).toHaveAttribute('dir','ltr');
  await expect(page.locator('.topbar')).toHaveText('Home');
- expect((await page.locator('.sidebar').boundingBox())!.x).toBe(0);
+ // Left to right: the rail at the left edge, the side panel just after it (#3701).
+ const rail=(await page.locator('.shell-rail').boundingBox())!;
+ expect(rail.x).toBe(0);
+ expect((await page.locator('.sidebar').boundingBox())!.x).toBe(rail.x+rail.width);
  const suffix=Date.now();
  const titles=[`بطاقة من الإعدادات 1440 ${suffix}`,`Settings card 1440 ${suffix}`];
  // The board, a Task's window and Home read the Company's Engine's board (spec #831, #846, #2155): each title is a Task
@@ -77,15 +80,15 @@ test('English and left to right, every section titled, and a Task title in Arabi
   await expect(page.locator('.topbar')).toHaveText(t('home'));
   for(const section of Object.keys(sections).filter(section=>section!=='work/new')) {
    await page.goto(`/c/rs-learning/${section}`);
-   await expect(page.locator('.topbar')).toHaveText(t(sections[section]));
+   await expect(page.locator('.topbar h1')).toHaveText(t(sections[section]));
    await expect(page.locator('html')).toHaveAttribute('lang','en');
-   await expect(page.locator('.sidebar .sb-nav .sb-item').first()).toHaveText(t('chats'));
+   await expect(page.locator('.shell-rail [data-place="chats"] .rail-name')).toHaveText(t('chats'));
   }
   // The last section is Settings, whose overlay covers the shell (#1351 took the old Members page that came after it):
   // the sidebar's gear (#3418) is read from Home.
   await page.goto('/c/rs-learning/home');
-  await expect(page.locator('.sidebar #btn-settings')).toHaveAttribute('aria-label',t('settings'));
-  await expect(page.locator('.sidebar #btn-settings')).toHaveAttribute('href','/c/rs-learning/settings');
+  await expect(page.locator('.shell-rail #btn-settings')).toHaveAttribute('aria-label',t('settings'));
+  await expect(page.locator('.shell-rail #btn-settings')).toHaveAttribute('href','/c/rs-learning/settings');
   await page.goto('/c/rs-learning/work/kanban');
   for(const [index,title] of titles.entries()) {
    const link=page.locator('#board-cols .kcard').getByRole('link',{name:title,exact:true});
@@ -115,7 +118,11 @@ test('English and left to right, every section titled, and a Task title in Arabi
     await page.goto(`/c/rs-learning/${section}`);
     await idle(page);
     await openNavigation(page);
-    expect((await page.locator('.sidebar').boundingBox())!.x).toBe(0);
+    // Left to right: on a computer the rail at the left edge and the side panel just after it (#3701), on a phone the
+    // drawer at the left edge.
+    const rail=width>=768?(await page.locator('.shell-rail').boundingBox())!:{x:0,width:0};
+    expect(rail.x).toBe(0);
+    expect((await page.locator('.sidebar').boundingBox())!.x).toBe(rail.x+rail.width);
     await closeNavigation(page);
     if(section==='work/kanban') {
      const columns=page.locator('#board-cols > .col');

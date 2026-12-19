@@ -1,6 +1,5 @@
-import { test, expect, type Page } from './fresh-seed';
+import { test, expect, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { faceAnimations, faceParts, faceTransitions } from './navigation-measure';
@@ -9,8 +8,6 @@ import { faceAnimations, faceParts, faceTransitions } from './navigation-measure
 // page drawn in the page region (.app-content), or on a chat page the chat beside the details panel, plays fadeIn once per page opened
 // from the sidebar; a Conversation's polling plays nothing; the sidebar and the details panel never fade; and the row or
 // tile that becomes current fades to its fill over the shared 150ms.
-// Supabase CLI targets the local test database by default; never pass --remote.
-const query = (sql: string) => execFileSync('npx', ['--no-install', 'supabase', 'db', 'query', sql, '-o', 'json', '--agent', 'no'], { encoding: 'utf8' });
 const company = '10000000-0000-0000-0000-000000000001';
 
 // Every animation that starts under the frame, by the part it runs on, and the lowest opacity the sidebar and the details
@@ -25,13 +22,15 @@ async function watch(page: Page) {
     : target.closest('.details, .dp-scrim') ? 'details' : target.closest('.sidebar') ? 'sidebar' : 'other';
    if (part !== 'other') state.fades!.push(`${part} ${event.animationName}`);
   }, true);
-  // The row or tile that is current changes its fill: by its transition, or by its arrival when its sidebar is drawn anew.
+  // The rail's place or the panel's tile that is current changes its fill: by its transition, or by its arrival when its
+  // panel is drawn anew. A place's fill is its well's (#3701, app/shell/frame.css).
   state.rows = [];
   const filled = (event: Event) => {
    const target = event.target as Element;
-   if (!target.matches?.('.sidebar :is(.sb-item, .agent-tile)[aria-current]')) return;
+   const row = target.matches?.('.sidebar .agent-tile[aria-current]') ? target : target.matches?.('.shell-rail [aria-current] > .rail-well') ? target.parentElement : null;
+   if (!row) return;
    if (event instanceof TransitionEvent && event.propertyName !== 'background-color') return;
-   state.rows!.push(new URL((target as HTMLAnchorElement).href).pathname);
+   state.rows!.push(new URL((row as HTMLAnchorElement).href).pathname);
   };
   document.addEventListener('transitionrun', filled, true);
   document.addEventListener('animationstart', filled, true);
@@ -53,9 +52,11 @@ const region = (page: Page) => page.evaluate(() => {
  const element = document.querySelector('.app-content > .convo-page .convo > .chat') ?? document.querySelector('.app-content > *')!;
  const style = getComputedStyle(element); return [style.animationName, style.animationDuration, style.animationTimingFunction];
 });
-// The shared five-property 150ms transition of everything a person can press (#128).
+// The shared five-property transition of everything a person can press (#128), on the fast motion token, and a rail place's well, which
+// fades its fill on the fast motion token (#3701, design-reference-layout/system/motion.css).
 const pressFade = (element: Element) => { const style = getComputedStyle(element); return [style.transitionProperty, [...new Set(style.transitionDuration.split(', '))].join()]; };
-const shared = ['background-color, box-shadow, color, border-color, transform', '0.15s'];
+const shared = ['background-color, box-shadow, color, border-color, transform', '0.12s'];
+const wellFade = ['background-color', '0.12s'];
 // Every motion on the page has ended, but an Agent face's own life, which never ends (#697): left out as the measured
 // navigation leaves it out (tests/navigation-measure.ts).
 const settle = (page: Page) => page.evaluate(async ({ names, parts, life }) => {
@@ -73,13 +74,13 @@ test('each page opened from the sidebar fades in once, polling fades nothing, an
  // Salma is on her own profile of the lane's Engine, confirmed, so the first message is a Run there (#883).
  fake.settings.profiles.set(agent.profile, { soul: '', provider: 'auto', model: '', key: fake.settings.key, config: {}, credentials: {} });
  try {
-  query(`do $$ begin
+  await laneRunAsync(`do $$ begin
    insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-', '')}',true)
     on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
    insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${agent.id}','${company}',true);
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent.id}','${company}','${agent.connection}','Salma',false,'${agent.profile}');
   end $$;`);
-  query(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
+  await laneRunAsync(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
   await page.setViewportSize({ width: 1440, height: 900 });
   await watch(page);
   await signIn(page, 'omar@example.com', '/c/rs-learning/work/kanban');
@@ -96,20 +97,19 @@ test('each page opened from the sidebar fades in once, polling fades nothing, an
    await page.mouse.move(720, 450);
    await expect(page).toHaveURL(url => url.pathname === href);
    await expect(page.locator(content).first()).toBeVisible();
-   expect(await region(page), link).toEqual(['gw-fade-in', '0.2s', 'cubic-bezier(0.2, 0, 0, 1)']);
+   expect(await region(page), link).toEqual(['gw-fade-in', '0.18s', 'cubic-bezier(0.16, 1, 0.3, 1)']);
    await settle(page);
    const fades = await pageFades(page);
    expect(fades.length - opened, `${link}: one fade per page opened`).toBe(1);
    expect(await page.evaluate(() => (window as typeof window & { rows: string[] }).rows), `${link}: the row that becomes current fades to its fill`).toContain(current ?? href);
    opened = fades.length;
   };
-  await open('.nav a.sb-item[href$="/numbers"]', '.numbers-page');
-  await open('.nav a.sb-item[href$="/log"]', '.log-page');
-  await open('.nav a.sb-item[href$="/work/kanban"]', '.board');
-  // The current row and the current tile fade to their fill like any other change of their background.
-  const current = page.locator('.nav .sb-item[aria-current="page"]');
-  await expect(current).toHaveAttribute('href', /\/work\/kanban$/);
-  expect(await current.evaluate(pressFade)).toEqual(shared);
+  await open('.shell-rail [data-place="numbers"]', '.numbers-page');
+  await open('.shell-rail [data-place="inbox"]', '.waiting-view');
+  // The current place and the current tile fade to their fill like any other change of their background.
+  const current = page.locator('.shell-rail [aria-current="page"]');
+  await expect(current).toHaveAttribute('href', /\/approvals$/);
+  expect(await current.locator('.rail-well').evaluate(pressFade)).toEqual(wellFade);
   // The pen on an Agent's face opens a new private Conversation with it (#2080); its tile, which opens the Agent's Team
   // chat, is the current one while that Conversation is open.
   await open(`.sidebar .agent-cell__pen[href$="/chat/${agent.id}"]`, '.chat', `/c/rs-learning/team/${agent.id}`);
@@ -133,11 +133,11 @@ test('each page opened from the sidebar fades in once, polling fades nothing, an
   await settle(page);
   expect((await pageFades(page)).length, 'the Conversation and its polling do not fade the page again').toBe(opened);
 
-  // Chats, from the sidebar, opens the main Agent's Team chat (#2080) and fades in once.
-  await open('.nav a.sb-item[href*="/team/"]', '.chat');
+  // Chats, from the rail, opens the main Agent's Team chat (#2080) and fades in once.
+  await open('.shell-rail [data-place="chats"]', '.chat');
   expect(await stillFades(page)).toEqual([]);
   expect(await lowest(page)).toEqual({ sidebar: 1, details: 1 });
  } finally {
-  try { query(`delete from public.hermes_agents where id='${agent.id}'`); } finally { await fake.close(); }
+  try { await laneRunAsync(`delete from public.hermes_agents where id='${agent.id}'`); } finally { await fake.close(); }
  }
 });

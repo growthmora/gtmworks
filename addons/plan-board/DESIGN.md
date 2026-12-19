@@ -4,8 +4,6 @@ description: "The Plan board Add-on's part of the design system: the board, its 
 colors:
   # The Plan board's Trello look (#2351, ADR 0045 as amended by decision 0158): its own named set, read from
   # design-reference-plan-board/MEASURE.md section 01-board and shared/tokens.css. Sizes never change between themes.
-  pb-board-bg: '#015486'
-  pb-topbar-bg: '#1F1F21'
   pb-topbar-fg: '#A9ABAF'
   pb-topbar-hover: '#CECED912'
   pb-topbar-pressed: '#E3E4F21F'
@@ -148,7 +146,7 @@ shadows:
 components:
   # The Plan board's Trello look (#2351): the board's own components, measured from design-reference-plan-board.
   plan-board-topbar:
-    backgroundColor: '{colors.pb-topbar-bg}'
+    backgroundColor: '{colors.gw-bg-chrome}'
     textColor: '{colors.pb-topbar-fg}'
     padding: 8px
     height: '{spacing.pb-topbar-h}'
@@ -221,7 +219,7 @@ components:
 
 # Design System, the Plan board's part
 
-The Plan board's own part of the design system (ADR 0054). `DESIGN.md` at the repo root keeps the shared system: the colours, type, spacing, radii, shadows and motion every screen draws with, and the rules that hold everywhere. The Plan board's part is itself a file per area, so tickets on different Plan board screens never edit one file (a file of the Add-on is held to 600 lines, `tests/plan-board-shape.test.mjs`). This file keeps the board, its lists and cards, the top bars, the popovers and the menus, and the rules below; `design/card.md` keeps the open card and the quick card editor, `design/home.md` the boards home, workspace pages, settings, shortcuts, Automation and Power-Ups, and `design/views.md` the views and the labels. Each is the `pb-` tokens and `plan-board-` components of its area in its front matter. A ticket on a Plan board screen edits that screen's file (and the stylesheet and the generator named below), never `DESIGN.md`, so it never conflicts with a ticket on another screen. A value the Plan board shares with the rest of gtmworks stays in `DESIGN.md` and is read by its `gw-` name (`scripts/plan-board-tokens.mjs` lists each).
+The Plan board's own part of the design system (ADR 0054). `DESIGN.md` at the repo root keeps the shared system: the colours, type, spacing, radii, shadows and motion every screen draws with, and the rules that hold everywhere. The Plan board's part is itself a file per area, so tickets on different Plan board screens never edit one file (a file of the Add-on is held to 600 lines, `tests/plan-board-shape.test.mjs`). This file keeps the board, its lists and cards, the top bars, the popovers and the menus, and the rules below; `design/card.md` keeps the open card and the quick card editor, `design/home.md` the boards home, workspace pages, settings, shortcuts, Automation and Power-Ups, and `design/views.md` the views and the labels. Each is the `pb-` tokens and `plan-board-` components of its area in its front matter. A ticket on a Plan board screen edits that screen's file (and the stylesheet and the generator named below), never `DESIGN.md`, so it never conflicts with a ticket on another screen. A value the Plan board shares with the rest of gtmworks stays in `DESIGN.md` and is read by its `gw-` name (`scripts/plan-board-tokens.mjs` lists each). Its frame is gtmworks's (#3701): the top bar takes the shell's `gw-bg-chrome`, the page and a board with no background of its own the shell's `gw-bg-pane`, and the board moves on the shell's motion (`--pb-dur-fast`, `--pb-dur`, `--pb-ease-out`), so the Plan tab of the Work page sits in the one frame every page has.
 
 **Where the values live.** The front matters of this file and of the three in `design/` are the one source of the Plan board's values, as `DESIGN.md`'s is of the shared ones (#808). `node scripts/plan-board-tokens.mjs write` writes `addons/plan-board/public/tokens.css` (every `pb-` token as `--pb-<name>` on `:root`, with the shared values it reads) and `addons/plan-board/label-colours.mjs` from them and `DESIGN.md`'s; `check` fails when either differs. `lib/design-tokens.mjs` holds the shared part only, so a change to a Plan board token rewrites neither it nor the shared `DESIGN.md`. A name here that starts with `pb-` is a token; a component here starts with `plan-board-` and is read from the drawn page by `tests/design-components.spec.ts` like the shared ones. The Plan board is dark only and left to right, as gtmworks is (ADR 0070): each token holds its one dark value, and there is no `-dark` twin and no theme switch.
 

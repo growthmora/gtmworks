@@ -2,13 +2,12 @@ import './tokens.css';
 import './shell.css';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
-import { SidebarPerson, SettingsGear, SidebarMore } from './sidebar-foot';
+import { panelCookies } from '@/lib/panel-cookies';
+import { SidebarPerson, SettingsGear } from './sidebar-foot';
 import Link from '@/lib/link';
-import { shellNav } from '@/lib/navigation';
 import { recentChats } from '@/lib/sidebar-chats';
 import { companyAgents, isNewFor, orderAgents, sidebarSections } from '@/lib/sidebar.mjs';
 import { companyPageReads } from '@/lib/company-page-reads';
-import ApprovalsCount from './approvals-count';
 import { companyLooks } from '@/lib/agent-looks';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import { changeAgentLook, resetAgentLook } from './agent-look-actions';
@@ -28,12 +27,18 @@ import FirstRunChoice, { FirstRunGate } from './first-run-choice';
 import SidebarChats from './sidebar-chats';
 import { chooseWorkMode } from './work-mode-actions';
 import NewChatKey from './new-chat-key';
-import { CommandSearch, SearchBoxButton } from './command-search';
+import { CommandSearch } from './command-search';
 import { searchBoxConversations, searchBoxMessages } from './all-conversations-actions';
+import { searchBoxPeople } from './search-box-actions';
 import { readyRoleNames } from '@/lib/ready-roles';
-import { Frame } from './frame';
+import { Frame, OnlyAt, PhoneTopContext } from './frame';
+import { ShellRail, ShellTabBar } from './shell-rail';
+import { ShellTop } from './shell-top';
+import { LeadDock } from './lead-dock';
+import { AgentFace } from '@/components/agent-face';
+import { cookies } from 'next/headers';
 import { markOpen } from '@/lib/chat-open-timing';
-import { AppsSheetProvider, AppsButton } from './apps-sheet';
+import { AppsSheetProvider } from './apps-sheet';
 import UpdateReady from './update-ready';
 import type { ReactNode } from 'react';
 import { cache } from 'react';
@@ -41,9 +46,10 @@ import { ShellPlace } from './shell-place';
 import { SidebarEntry } from './sidebar-entry';
 import { teamChatMarks } from '@/lib/team-chat';
 import { approvalQueue } from '@/lib/approval-queue';
-import { addonCatalogue } from '@/lib/addons.mjs';
+import { addonCatalogue, catalogueAddon } from '@/lib/addons.mjs';
+import { planBoardRuns } from '@/lib/plan-board-gate.mjs';
 import { SidebarAddon } from './sidebar-addons';
-import { SidebarSections, SidebarShown, SidebarViewProvider } from './sidebar-view';
+import { SidebarSections, SidebarViewProvider } from './sidebar-view';
 
 // The view the Shell draws when its read failed: the default, not known, so the kept one is read before a change is kept.
 const unknownView={known:false,view:null,revision:0};
@@ -117,25 +123,13 @@ export default async function Shell({company,companies,personId,personName,role,
  // listed Conversation.
  const lead=(agents.find(agent=>agent.is_default)??agents[0])?.id;
  const chatAgents=Object.fromEntries((chats||[]).flatMap(chat=>chat.agent?[[chat.id,chat.agent]]:[]));
- // The person row opens Your profile and the gear Settings (#3418): the one door into Settings, with no menu above them.
- const account=slug&&<><SidebarPerson slug={slug} person={personId} name={personName} role={role}/><SettingsGear slug={slug}/></>;
+ // The context panel (#3701; design-reference-layout: the Chats panel): its head, the place's name and a new chat, then the
+ // sections in the reader's own order (#3426). The rail, the top bar and the phone's tab bar hold what the sidebar's top,
+ // entries and foot held (inventory FEATURES §1); on a phone the drawer adds the rail's places and the person.
  const sidebar=<>
-  <div className="sb-top">
-   <div className="ws">
-    <svg className="ws__mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--gw-accent)"/><path d="M21.5 11.5a7 7 0 1 0 1 7.5h-6.5" fill="none" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
-    {company?<Switcher companies={companies} slug={company.slug}/>:<bdi className="ws__name">gtm<span>works</span></bdi>}
-   </div>
-   {slug&&<div className="sb-icons">
-    <SearchBoxButton/>
-    <Link className="circle-btn" href={`/c/${slug}/chat`} aria-label={t('newChat')} title={t('newChat')}><ShellIcon name="compose"/></Link>
-   </div>}
-  </div>
+  {slug&&<div className="ctx-head"><h2 className="ctx-title">{t('chats')}</h2><div className="sb-icons"><Link className="circle-btn" href={`/c/${slug}/chat`} aria-label={t('newChat')} title={t('newChat')}><ShellIcon name="compose"/></Link></div></div>}
   {slug&&writer&&<NewChatKey href={`/c/${slug}/chat`}/>}
-  <nav className="sb-scroll nav" aria-label={t('navigation')}>{slug&&<>
-   <div className="sb-nav">{shellNav(memberRole).map(([path,label,icon])=><div key={path} className="sb-row">
-    <SidebarEntry className="sb-item" href={path==='chat'&&lead?`/c/${slug}/team/${lead}`:`/c/${slug}/${path}`} entry={path==='chat'&&lead?`chat team/${lead}`:path}><ShellIcon name={icon}/><span className="od-fill">{t(label)}</span></SidebarEntry>
-    {path==='work/kanban'&&<ApprovalsCount slug={slug} company={company?.id} count={approvalCount}/>}
-   </div>)}</div>
+  <nav className="sb-scroll nav" aria-label={t('chats')}>{slug&&<>
    {/* The sections below come in the reader's own order, each shown or hidden as they chose (#3426, app/sidebar-view). */}
    <SidebarSections parts={{
     // Each Add-on's entry, while it is on: as read here, or as the Add-ons page reads it back after a change (#3141). Every
@@ -148,15 +142,28 @@ export default async function Shell({company,companies,personId,personName,role,
     // Conversations run on the Engine's socket.
     projects:writer?<SidebarProjects slug={slug} chats={chats}/>:null,
     conversations:<SidebarRegion className="sb-sec" id="sb-recent" aria-label={t('recentChats')}>
-     {/* design-reference-card: the sidebar's "All conversations" row, over the recent chats (#673). */}
-     <SidebarEntry className="sb-item sb-all" href={`/c/${slug}/conversations`} entry="all-conversations"><ShellIcon name="archive"/><span className="od-fill">{t('allConversations')}</span><ShellIcon name="chevron"/></SidebarEntry>
      <RecentChats slug={slug} company={company?.id||''} person={personId} chats={chats} lead={agents[0]?.name||'Lead'}/>
+     {/* design-reference-card: "All conversations", under the recent chats (#673; design-reference-layout: the panel's last row). */}
+     <SidebarEntry className="sb-item sb-all" href={`/c/${slug}/conversations`} entry="all-conversations"><ShellIcon name="archive"/><span className="od-fill">{t('allConversations')}</span><ShellIcon name="chevron"/></SidebarEntry>
     </SidebarRegion>,
    }} working={['conversations','addons']}/>
   </>}</nav>
-  {/* The apps are read by the browser (app/company-apps-read.ts): the page is drawn with no Engine read and the count lands after. */}
-  <div className="sb-foot sidebar-bottom">{company&&slug?<><UpdateReady person={personId} installOwner={installOwner}/><SidebarShown section="more"><SidebarMore slug={slug}/></SidebarShown><AppsButton/>{account}</>:account}</div>
  </>;
+ const leadAgent=agents.find(agent=>agent.is_default)??agents[0];
+ const viewer=!!slug&&!writer;
+ const leadFace=leadAgent?<AgentFace agent={leadAgent.id} size={18}/>:null;
+ const update=company&&slug?<OnlyAt narrow={false}><UpdateReady person={personId} installOwner={installOwner} rail/></OnlyAt>:null;
+ // Work opens the Plan board while the Company has it on, else the Kanban board, as /work sends it on (#3701).
+ const work=addonsOn.includes('plan-board')&&planBoardRuns()?catalogueAddon('plan-board')?.path??'plan':'work/kanban';
+ const rail=company&&slug?<ShellRail slug={slug} company={company.id} companies={companies} lead={lead} role={memberRole} count={approvalCount} person={{id:personId,name:personName,role}} installOwner={installOwner} update={update} work={work}/>:null;
+ const tabbar=company&&slug?<ShellTabBar slug={slug} company={company.id} lead={lead} role={memberRole} count={approvalCount} work={work}/>:null;
+ const top=company&&slug?<ShellTop lead={leadAgent?.name} viewer={viewer} face={leadFace}/>:null;
+ const dock=company&&slug&&leadAgent?<LeadDock slug={slug} lead={leadAgent.id} name={leadAgent.name} viewer={viewer} face={<AgentFace agent={leadAgent.id} size={24}/>}/>:null;
+ // On a phone the drawer opens with the Company and the rail's places, and ends with the person and Settings (#3418).
+ const drawerTop=company&&slug?<div className="drawer-top"><div className="ws"><Switcher companies={companies} slug={company.slug}/></div></div>:null;
+ const drawerFoot=slug?<>{company&&<OnlyAt narrow><div className="drawer-update"><UpdateReady person={personId} installOwner={installOwner}/></div></OnlyAt>}
+  <div className="sb-foot sidebar-bottom drawer-foot"><SidebarPerson slug={slug} person={personId} name={personName} role={role}/><SettingsGear slug={slug}/></div></>:null;
+ const kept=await cookies().then(jar=>({rest:jar.get(panelCookies.rest)?.value!=='0',work:jar.get(panelCookies.work)?.value==='1'}),()=>({rest:true,work:false}));
  // First run's one question (#9): while the Company has no answer, its Owner is asked before anything else, over an
  // inert workspace.
  const asking=!!company?.id&&owner&&workMode===null;
@@ -165,11 +172,13 @@ export default async function Shell({company,companies,personId,personName,role,
  const question=asking&&company?<FirstRunChoice slug={company.slug} company={company.id} companyName={company.name} person={personId} personName={personName} lead={main?{id:main.id,name:main.name}:null} mark={mark} brand={<>gtm<span>works</span></>} finish={chooseWorkMode}/>:null;
  // The one search box (#1476): Ctrl K or the sidebar's search button, over any page of the Company; what it offers is
  // the reader's Role's (lib/command-search.mjs).
- const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} installOwner={installOwner} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} roles={owner?readyRoleNames():undefined} conversations={searchBoxConversations} messages={searchBoxMessages}/>:null;
+ const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} installOwner={installOwner} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} roles={owner?readyRoleNames():undefined} plan={addonsOn.includes('plan-board')} conversations={searchBoxConversations} messages={searchBoxMessages} people={searchBoxPeople}/>:null;
  // An update's progress is in the updates window the sidebar item opens (#3409): nothing of it sits on the page.
- const framedPage=<><Frame sidebar={company?.id?<SidebarViewProvider company={company.id} person={personId} initial={sidebarViewRead} agents={agents.map(agent=>({id:agent.id,name:agent.name}))} drawn={writer?sidebarSections:sidebarSections.filter(section=>section!=='projects')}>{sidebar}</SidebarViewProvider>:sidebar}>{children}</Frame>{search}</>;
+ const framedPage=<><Frame rail={rail} top={top} tabbar={tabbar} dock={dock} drawerTop={drawerTop} drawerFoot={drawerFoot} kept={kept} sidebar={sidebar}>{children}</Frame>{search}</>;
+ const phoneTop={lead:leadAgent?.name,viewer,face:leadAgent?<AgentFace agent={leadAgent.id} size={22}/>:null};
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).
- const frame=company?.id&&writer?<ProjectsProvider company={company.id} slug={company.slug}>{framedPage}</ProjectsProvider>:framedPage;
+ const viewed=company?.id?<SidebarViewProvider company={company.id} person={personId} initial={sidebarViewRead} agents={agents.map(agent=>({id:agent.id,name:agent.name}))} drawn={writer?sidebarSections:sidebarSections.filter(section=>section!=='projects')}><PhoneTopContext value={phoneTop}>{framedPage}</PhoneTopContext></SidebarViewProvider>:framedPage;
+ const frame=company?.id&&writer?<ProjectsProvider company={company.id} slug={company.slug}>{viewed}</ProjectsProvider>:viewed;
  // The apps sheet sits around the whole frame, so the sidebar and every composer's "+" open it (#202).
  const framed=company?.id?<AppsSheetProvider company={company.id} slug={company.slug} person={personId} owner={owner}>{frame}</AppsSheetProvider>:frame;
  const shown=<FirstRunGate question={question}>{framed}</FirstRunGate>;

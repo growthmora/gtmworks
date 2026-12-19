@@ -9,6 +9,13 @@
   -webkit-mask-image: linear-gradient(180deg, transparent 0, transparent calc(var(--gw-head-h) + 44px), #000 calc(var(--gw-head-h) + 60px));
   mask-image: linear-gradient(180deg, transparent 0, transparent calc(var(--gw-head-h) + 44px), #000 calc(var(--gw-head-h) + 60px));
 }
+/* On a phone the chip sits 14px lower, under the head's 44px corners (app/conversation.css), and the fade with it (#3701). */
+@media (max-width: 767px) {
+  .gw .transcript-pane.has-kept > .transcript {
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, transparent calc(var(--gw-head-h) + 58px), #000 calc(var(--gw-head-h) + 74px));
+    mask-image: linear-gradient(180deg, transparent 0, transparent calc(var(--gw-head-h) + 58px), #000 calc(var(--gw-head-h) + 74px));
+  }
+}
 .gw .transcript__col { max-width: var(--gw-chat-col); margin: 0 auto; display: flex; flex-direction: column; gap: 24px; min-height: 100%; justify-content: flex-end; }
 .gw .transcript__col > * { max-width: 100%; }
 /* The placeholder of a Conversation or Numbers still loading (#172; design-reference: .sk, .sk-line, .sk-msg). It shows

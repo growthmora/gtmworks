@@ -48,13 +48,13 @@ function ago(date:string,locale:string) {
 type Opened={fresh:Entry[],older:Entry[],ended:boolean,at:string|null};
 
 // The one place for updates (#442, #443, #3098, #3409; T3 Code's update notice), the install owner's alone (#917): an item
-// at the foot of the sidebar, with its dot, whenever there is something to say: a newer version waits, an update runs,
+// at the foot of the rail (`rail`), on a phone at the foot of the drawer (#3701), with its dot, whenever there is something to say: a newer version waits, an update runs,
 // the last one failed, or What's new holds entries not seen yet; with nothing to say there is no item. Pressing it opens
 // the updates window: What's new, then the update that runs or how the last one ended, then the newer version with Update
 // now and the one command. Nothing opens by itself and nothing sits on the page: an update's start and its end are each a
 // toast that leaves after 8 seconds, and pressing it opens the window. Anyone but the install owner sees none of it; a
 // failed check shows nothing.
-export default function UpdateReady({person,installOwner}:{person:string,installOwner:boolean}) {
+export default function UpdateReady({person,installOwner,rail=false}:{person:string,installOwner:boolean,rail?:boolean}) {
  const {t,locale}=useI18n();
  const [update,setUpdate]=useState<Update|null>(null);
  const [shipped,setShipped]=useState<Entry[]>([]);
@@ -127,9 +127,13 @@ export default function UpdateReady({person,installOwner}:{person:string,install
  const shownEnded=ended||unfinished;
  const progress=!!state&&!!opened&&(running(state.state)||shownEnded);
  return <>
-  {(something||unfinished)&&<button type="button" className="sb-item sb-update" aria-haspopup="dialog" onClick={openWindow}>
+  {/* In the rail its words are its name and title, its icon and dot what shows (the rail's items are a word or none). */}
+  {(something||unfinished)&&(rail?<button type="button" className="rail-item rail-update" aria-haspopup="dialog" title={unfinished&&!runs?t('updateFailedTitle'):label} onClick={openWindow}>
+   <span className="rail-well"><ShellIcon name="download"/>{something&&<span className="sb-update__dot rail-update__dot"/>}</span>
+   <span className="sr-only">{unfinished&&!runs?t('updateFailedTitle'):label}{something&&<> {t('updateDotNew')}</>}</span></button>
+  :<button type="button" className="sb-item sb-update" aria-haspopup="dialog" onClick={openWindow}>
    <ShellIcon name="download"/><span className="od-fill">{unfinished&&!runs?t('updateFailedTitle'):label}</span>
-   {something&&<span className="sb-update__dot"><span className="sr-only"> {t('updateDotNew')}</span></span>}</button>}
+   {something&&<span className="sb-update__dot"><span className="sr-only"> {t('updateDotNew')}</span></span>}</button>)}
   {opened&&<Dialog open onOpenChange={next=>{ if(!next) closeWindow(); }}>
    <DialogContent showCloseButton={false} className="gw modal modal--upd">
     <header className="modal__head">

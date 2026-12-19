@@ -1,7 +1,7 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
-import { signIn, openMoreSection } from './sign-in';
+import { openMore, signIn, openMoreSection } from './sign-in';
 
 // #2786: the Library in "More sections" lists every file the Agents made in the reader's own Conversations and on the
 // Company's Tasks, read from the Engine each time and kept nowhere in gtmworks. Karim's case: on a phone, Thursday's
@@ -119,8 +119,8 @@ test('the Conversation\'s file opens its Conversation, and the Library is listed
  await expect(page.getByRole('dialog')).toContainText('# The plan');
  await page.getByRole('dialog').getByRole('link',{name:'Go to the conversation'}).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
- await page.locator('.sidebar #btn-more').click();
- const more=page.locator('#sb-more a');
+ await openMore(page);
+ const more=page.getByRole('menu',{name:'More sections'}).locator('a');
  const hrefs=await more.evaluateAll(links=>links.map(link=>link.getAttribute('href')?.split('/').pop()));
  expect(hrefs.indexOf('library')).toBe(hrefs.indexOf('skills')+1);
 });

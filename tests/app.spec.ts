@@ -204,7 +204,7 @@ test('Invite link signs the new member into the company',async({page,context})=>
  await page.getByLabel('Your name').fill('Invited Person'); await page.getByLabel('Email').fill('invited@example.com');
  await page.getByLabel('Password',{exact:true}).fill('invited-password'); await page.getByLabel('Confirm password').fill('invited-password');
  await page.getByRole('button',{name:'Join and sign in'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/home$/); await expect(page.locator('.home-dashboard')).toBeVisible();
+ await expect(page).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/); await expect(page.locator('.chat')).toBeVisible();
  // The joined Person reads and works by the Role the link gave, a Contributor: the Members page shows it, and offers them
  // no change to a Member.
  await page.goto('/c/rs-learning/settings?section=members');
@@ -214,7 +214,7 @@ test('Invite link signs the new member into the company',async({page,context})=>
 
 test('the Owner of every company lands on a Company home from the sign-in page and opens each one with no extra verification step',async({page})=>{
  // Signing in from the sign-in page itself, with no page asked for, lands a person of several companies on a Company home.
- await signIn(page,'omar@example.com','/sign-in'); await expect(page).toHaveURL(/\/c\/[^/]+\/home$/);
+ await signIn(page,'omar@example.com','/sign-in'); await expect(page).toHaveURL(/\/c\/[^/]+\/(?:chat|team\/[0-9a-f-]{36})$/);
  await page.goto('/c/rs-learning/home'); await expect(page.locator('.home-dashboard')).toBeVisible();
  for(const slug of ['rs-consultations','aleem']) { await chooseCompany(page,slug); await expect(page).toHaveURL(new RegExp(`/c/${slug}/home$`)); await expect(page.locator('.home-dashboard')).toBeVisible(); }
 });

@@ -103,7 +103,7 @@ test('a Manager makes a password link for a Viewer; a preview leaves it unused; 
  await person.getByLabel('New password').fill(newPassword);
  await person.getByLabel('Confirm password').fill(newPassword);
  await person.getByRole('button',{name:'Save and sign in'}).click();
- await expect(person).toHaveURL(/\/c\/rs-learning\/home$/);
+ await expect(person).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
 
  // The other device's session ended.
  await old.reload();
@@ -217,7 +217,7 @@ test('a password link for an account with a verified authenticator sets the pass
  await person.getByLabel('Confirm password').fill('new-password-954');
  await person.getByLabel('Verification code').fill(codeAfter(factor!.totp.secret,window));
  await person.getByRole('button',{name:'Save and sign in'}).click();
- await expect(person).toHaveURL(/\/c\/rs-learning\/home$/);
+ await expect(person).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
  expect(await signsIn('new-password-954')).toBe(true);
  expect(await unused()).not.toBeNull();
  await fresh.close();

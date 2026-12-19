@@ -213,7 +213,7 @@ test('a name changed on Your profile shows in the sidebar and over the person\'s
   await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
   const mine=page.locator('.msg[data-author=person]').filter({hasText:'Plan the launch'});
   await expect(mine.locator('.sender--user')).toHaveText('Omar');
-  await page.locator('.sidebar #btn-settings').click();
+  await page.locator('.shell-rail #btn-settings').click();
   const settings=page.getByRole('dialog',{name:'Settings'});
   await settings.locator('#sov-nav-profile').click();
   await settings.getByLabel('Name',{exact:true}).fill('  Omar Said  ');
@@ -222,8 +222,8 @@ test('a name changed on Your profile shows in the sidebar and over the person\'s
   await expect(settings.getByLabel('Name',{exact:true})).toHaveValue('Omar Said');
   await settings.locator('#sov-close').click();
   await expect(settings).toHaveCount(0);
-  await expect(page.locator('.sidebar #btn-me')).toContainText('Omar Said');
-  await expect(page.locator('.sidebar #btn-me')).toHaveAttribute('aria-label','Omar Said, your profile');
+  // The rail's You names the person as they are now (#3701).
+  await expect(page.locator('#btn-you')).toHaveAccessibleName(/^You: Omar Said, /);
   await expect(mine.locator('.sender--user')).toHaveText('Omar Said');
   await expect(page.locator('.sender--user').filter({hasText:/^Omar$/})).toHaveCount(0);
  } finally { await query(`update public.people set name='Omar' where id='${omar}'`); }

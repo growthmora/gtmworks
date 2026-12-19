@@ -165,8 +165,9 @@
 .gw .sov .ta-table th[scope="row"] { padding: var(--s3) var(--s2); border-bottom: 0.5px solid var(--gw-border-3); color: var(--gw-text-1); }
 .gw .sov .ta-ag { display: inline-flex; align-items: center; gap: 6px; color: var(--gw-text-2); }
 .gw .sov .ta-who { display: flex; align-items: center; gap: var(--s2); }
-/* A Member an Activity log line opened (#3370): the row the link names reads as the one in view. */
-.gw .sov .ta-member:target { background: var(--gw-bg-active); }
+/* A Member an Activity log line or the search box opened (#3370, #3701): the row the link names reads as the one in view,
+   and takes the focus (app/settings-overlay-frame.tsx), so a link that opens it without reloading marks it too. */
+.gw .sov .ta-member:is(:target, :focus) { background: var(--gw-bg-active); outline: none; }
 .gw .sov .ta-name { font-size: var(--gw-fs-sm); color: var(--gw-text-1); font-weight: var(--gw-fw-regular); }
 .gw .sov .ta-role { font-size: var(--gw-fs-xs); color: var(--gw-text-3); font-weight: var(--gw-fw-regular); }
 .gw .sov .ta-all { font-size: var(--gw-fs-xs); color: var(--gw-text-3); white-space: nowrap; }

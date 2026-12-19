@@ -1,7 +1,7 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page, type Browser } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
-import { signIn } from './sign-in';
+import { openMoreSection, signIn } from './sign-in';
 
 // "Waiting on you" (/approvals; ADR 0013, ADR 0050, #2154, #2155): its own page, never the board's first column. It lists
 // the reader's waiting rows: the Tasks of the Company's Engine board that wait on them (a question, or a Review they may
@@ -70,15 +70,15 @@ test.afterAll(async()=>{ await fake?.close(); });
 const inbox='/c/rs-learning/approvals';
 const list=(page:Page)=>page.locator('.waiting-list');
 const listed=(page:Page)=>list(page).locator('.kcard[data-card]');
-const bell=(page:Page)=>page.locator('.sidebar .sb-count[href$="/approvals"]');
-const bellCount=async(page:Page)=>{ await expect(bell(page).locator('.sb-count__n')).toHaveText(/^\d+$/); return Number(await bell(page).locator('.sb-count__n').textContent()); };
+const bell=(page:Page)=>page.locator('[data-place="inbox"]:visible .rail-badge');
+const bellCount=async(page:Page)=>{ await expect(bell(page)).toHaveText(/^\d+$/); return Number(await bell(page).textContent()); };
 const boardTile=(page:Page,id:string)=>page.locator(`#board-cols .kcard[data-card="${id}"]`);
 async function as(browser:Browser,who:Reader,path=inbox) { const page=await browser.newPage(); await signIn(page,emails[who],path); return page; }
 // The reader's list holds the board's Tasks that wait on them, and the bell counts what the list holds.
 async function holds(page:Page,names:(keyof typeof titles)[]) {
  await expect.poll(async()=>(await listed(page).evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-card')))).sort()).toEqual(names.map(name=>cards[name]).sort());
  const shown=await list(page).locator(':is(.kcard,.mcard)').count();
- await expect(bell(page).locator('.sb-count__n')).toHaveText(String(shown));
+ await expect(bell(page)).toHaveText(String(shown));
  return shown;
 }
 
@@ -102,7 +102,7 @@ test('Waiting on you is its own page: each reader\'s list and bell hold the boar
     if(who==='omar') {
      await expect(list(page).locator('.mcard').filter({hasText:`Another kind ${stamp}`})).toBeVisible();
      await expect(listed(page)).toHaveCount(0);
-     await expect(bell(page).locator('.sb-count__n')).toHaveText('');
+     await expect(bell(page)).toHaveText('');
      fake.settings.managedDelay=null;
     }
     const shown=await holds(page,waitsOn[who]);
@@ -160,7 +160,7 @@ test('answering, finishing and passing take the row away for everyone it was sho
   await expect(owner.getByRole('dialog').locator('.cw-status')).toContainText('Running');
   // The Manager, who was shown it too, loses the row and one from the bell, with no reload.
   await expect(lead.locator(`.waiting-list .kcard[data-card="${cards.agentAsks}"]`)).toHaveCount(0);
-  await expect(bell(lead).locator('.sb-count__n')).toHaveText(String(counts[1]-1));
+  await expect(bell(lead)).toHaveText(String(counts[1]-1));
   // The Manager passes the review in the Task's window, opened from their list: it leaves the Owner's and the
   // Contributor's lists and bells too.
   await lead.locator(`.waiting-list .kcard[data-card="${cards.review}"] a`).click();
@@ -168,7 +168,7 @@ test('answering, finishing and passing take the row away for everyone it was sho
   await expect(lead.getByRole('dialog').locator('.cw-status')).toContainText('Done');
   for(const [page,was] of [[owner,counts[0]-1],[lead,counts[1]-1],[mona,counts[2]]] as const) {
    await expect(page.locator(`.waiting-list .kcard[data-card="${cards.review}"]`)).toHaveCount(0);
-   await expect(bell(page).locator('.sb-count__n')).toHaveText(String(was-1));
+   await expect(bell(page)).toHaveText(String(was-1));
   }
  } finally { await Promise.all([owner,lead,mona].map(page=>page.close())); }
 });
@@ -184,7 +184,7 @@ test('a Task is given to an Agent only: nobody\'s list or bell holds it until a 
   // The Agent asks a question on it: now it waits on the person who made it, and shows until it is answered.
   kanban.block(card,{reason:'Which headline?'});
   await expect(list(mona).locator(`.kcard[data-card="${card}"] [data-sym="onYou"]`)).toHaveCount(1);
-  await expect(bell(mona).locator('.sb-count__n')).toHaveText(String(before+1));
+  await expect(bell(mona)).toHaveText(String(before+1));
  } finally { await mona.close(); }
 });
 
@@ -197,12 +197,12 @@ test('with the Engine stopped the bell keeps its last count, and the list its Ta
   const refused=page.waitForResponse(response=>/\/api\/board(\/every)?\?/.test(response.url())&&response.status()===503);
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await refused;
-  await expect(bell(page).locator('.sb-count__n')).toHaveText(String(count));
+  await expect(bell(page)).toHaveText(String(count));
   await expect(list(page).locator(`.kcard[data-card="${cards.hiddenReview}"]`)).toHaveCount(1);
   // Another page of the Company keeps it too: the Shell stays as it was drawn.
-  await page.locator('.sidebar').getByRole('link',{name:'Activity log',exact:true}).click();
+  await openMoreSection(page,'log');
   await expect(page).toHaveURL(/\/log$/);
-  await expect(bell(page).locator('.sb-count__n')).toHaveText(String(count));
+  await expect(bell(page)).toHaveText(String(count));
   // A fresh load while the Engine does not answer still draws the page and the list's other rows; the board's Tasks are
   // not there to count.
   await page.goto(inbox);

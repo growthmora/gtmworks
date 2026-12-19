@@ -52,10 +52,11 @@ test('empty install creates its first person as the Owner of its first company w
  await expect(page.locator('select')).toHaveCount(0);
  await fillFirstRun(page,input);
  await page.getByRole('button',{name:'Create and sign in'}).click();
- await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/home$/);
+ await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/(?:chat|team\/[0-9a-f-]{36})$/);
  await expect(page.locator('html')).toHaveAttribute('lang','en');
- await expect(page.locator('.home-dashboard')).toBeVisible();
- await expect(page.getByLabel('Choose company')).toContainText(input.company);
+ await expect(page.locator('.chat')).toBeVisible();
+ // The rail's Company button names the new Company (#3701: its initial, and its whole name as its title).
+ await expect(page.locator('.shell-rail').getByRole('button',{name:'Choose company'})).toHaveAttribute('title',input.company);
  expect(counts(baseURL!)).toEqual({accounts:1,people:1,companies:1,owners:1});
  expect(localQuery(`select p.language,m.role,m.grant_publishing,m.grant_money_figures,m.grant_customer_data,c.name company from public.people p join public.members m on m.person_id=p.id and m.removed_at is null join public.companies c on c.id=m.company_id`,baseURL)).toEqual([{language:'en',role:'owner',grant_publishing:false,grant_money_figures:false,grant_customer_data:false,company:input.company}]);
  expect((await page.request.get('/first-run')).status()).toBe(404);
@@ -134,10 +135,10 @@ test('no password appears in the web or worker log or in any public table after 
  await page.goto(`/first-run#code=${code}`);
  await fillFirstRun(page,{...input,password:marker,confirm:marker});
  await page.getByRole('button',{name:'Create and sign in'}).click();
- await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/home$/);
+ await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/(?:chat|team\/[0-9a-f-]{36})$/);
  await context.clearCookies();
  await signIn(page,input.email,'/sign-in',marker);
- await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/home$/);
+ await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/(?:chat|team\/[0-9a-f-]{36})$/);
  // A wrong attempt that includes the marker goes through the same path and must not be logged either.
  await context.clearCookies();
  await page.goto('/sign-in');
@@ -202,7 +203,7 @@ for(const mode of ['alone','team'] as const) test(`first run asks only alone or 
  await page.goto(`/first-run#code=${code}`);
  await fillFirstRun(page,input);
  await page.getByRole('button',{name:'Create and sign in'}).click();
- await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/home$/);
+ await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/(?:chat|team\/[0-9a-f-]{36})$/);
  const slug=new URL(page.url()).pathname.split('/')[2];
  await expect(page.getByRole('dialog',{name:question})).toBeVisible();
  // Step 2 names the dialog by its own title (aria-labelledby fr-title), so it is held as the page's one dialog.
@@ -260,7 +261,7 @@ async function newOwner(page:Page) {
  await page.goto(`/first-run#code=${code}`);
  await fillFirstRun(page,input);
  await page.getByRole('button',{name:'Create and sign in'}).click();
- await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/home$/);
+ await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/(?:chat|team\/[0-9a-f-]{36})$/);
  return new URL(page.url()).pathname.split('/')[2];
 }
 const links=(baseURL:string)=>localQuery(`select label,role from public.company_links order by label`,baseURL);
@@ -362,7 +363,7 @@ for(const motion of ['no-preference','reduce'] as const) test(`the saved answer 
  await expect(dialog).toBeVisible();
  const parts=await page.evaluate(()=>['.fr__head','.fr__choices','.fr__actions'].map(part=>{ const style=getComputedStyle(document.querySelector(part)!); return [style.animationName,style.animationDelay,style.animationDuration,style.animationTimingFunction,style.animationFillMode]; }));
  expect(parts).toEqual(motion==='reduce'?[['none','0s','0s','ease','none'],['none','0.04s','0s','ease','none'],['none','0.08s','0s','ease','none']]
-  :[['gw-rise','0s','0.28s','cubic-bezier(0.2, 0, 0, 1)','both'],['gw-rise','0.04s','0.28s','cubic-bezier(0.2, 0, 0, 1)','both'],['gw-rise','0.08s','0.28s','cubic-bezier(0.2, 0, 0, 1)','both']]);
+  :[['gw-rise','0s','0.26s','cubic-bezier(0.16, 1, 0.3, 1)','both'],['gw-rise','0.04s','0.26s','cubic-bezier(0.16, 1, 0.3, 1)','both'],['gw-rise','0.08s','0.26s','cubic-bezier(0.16, 1, 0.3, 1)','both']]);
 
  // The answer cannot be saved (it was given elsewhere meanwhile): the question stays with its error and does not leave.
  localQuery(`update public.companies set work_mode='alone' where slug='${slug}' returning id`,baseURL);
@@ -376,17 +377,18 @@ for(const motion of ['no-preference','reduce'] as const) test(`the saved answer 
  await requests.quiet('the failed answer');
  await expect(page.locator('.fr.is-closing')).toHaveCount(0);
  expect(await dialogRecords(page)).toEqual([]);
- await expect(page).toHaveURL(new RegExp(`/c/${slug}/home$`));
+ await expect(page).toHaveURL(new RegExp(`/c/${slug}/(?:chat|team/[0-9a-f-]{36})$`));
+ // The Chats landing the question stands over (#3701): the page the dialog leaves from.
+ const landing=new URL(page.url()).pathname;
 
  localQuery(`update public.companies set work_mode=null where slug='${slug}' returning id`,baseURL);
  await dialog.getByRole('button',{name:'Open the workspace'}).click();
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/conversations/[0-9a-f-]{36}`));
  await expect(page.getByRole('textbox',{name:'Message'})).toBeFocused();
  await expect(page.getByRole('dialog')).toHaveCount(0);
- const home=`/c/${slug}/home`;
  const seen=await dialogRecords(page);
- expect(seen.slice(0,2)).toEqual(motion==='reduce'?[['gone',home],['composer',expect.stringMatching(new RegExp(`^/c/${slug}/conversations/`))]]
-  :[['closing',dialogExit,home],['gone',home]]);
+ expect(seen.slice(0,2)).toEqual(motion==='reduce'?[['gone',landing],['composer',expect.stringMatching(new RegExp(`^/c/${slug}/conversations/`))]]
+  :[['closing',dialogExit,landing],['gone',landing]]);
  if(motion!=='reduce') expect(seen[2]).toEqual(['composer',expect.stringMatching(new RegExp(`^/c/${slug}/conversations/`))]);
 });
 

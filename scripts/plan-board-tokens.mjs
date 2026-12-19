@@ -15,7 +15,7 @@ export const tokensFile='addons/plan-board/public/tokens.css';
 export const labelsFile='addons/plan-board/label-colours.mjs';
 const root=join(dirname(fileURLToPath(import.meta.url)),'..');
 const design=readDesign(root);
-const { colour, fontFamily, fontSize, fontWeight, lineHeight, radius, shadow, space }=designValues(design);
+const { colour, fontFamily, fontSize, fontWeight, lineHeight, motion, radius, shadow, space }=designValues(design);
 /** The hues and shades a label takes, in the picker's order. */
 const labelHues=['green','yellow','orange','red','purple','blue','sky','lime','pink','black'];
 const shades=['subtle','plain','bold'];
@@ -39,6 +39,17 @@ export function planBoardTokens() {
   ['column',colour('gw-bg-sidebar')],['active',colour('gw-bg-active')],['border-1',colour('gw-border-1')],['border-2',colour('gw-border-2')],
   ['primary',colour('gw-primary')],['primary-hover',colour('gw-primary-hover')],['on-primary',colour('gw-on-primary')],
   ['btn2',colour('gw-btn2-bg')],['btn2-hover',colour('gw-btn2-hover')],['focus',colour('gw-focus')],['danger',colour('gw-danger-text')],
+  // The shell's look (#3701, design-reference-layout): its surfaces, lines, rows, frame and motion, so the board sits in
+  // the one frame every page has and moves as every page does (120/180/260ms, transform and opacity only).
+  ['bg-chrome',colour('gw-bg-chrome')],['bg-list',colour('gw-bg-list')],['bg-card',colour('gw-bg-card')],['bg-raise',colour('gw-bg-raise')],
+  ['bg-input',colour('gw-bg-input')],['bg-sunken',colour('gw-bg-sunken')],['line-1',colour('gw-line-1')],['line-2',colour('gw-line-2')],
+  ['wait',colour('gw-wait')],['on-wait',colour('gw-on-wait')],['ok',colour('gw-ok')],
+  ['fs-2xs',fontSize('gw-fs-2xs')],['fs-lg',fontSize('gw-fs-lg')],
+  ['row',space('gw-row')],['row-lg',space('gw-row-lg')],['row-touch',space('gw-row-touch')],['head-h',space('gw-head-h')],['top-h',space('gw-top-h')],
+  ['rail-w',space('gw-rail-w')],['panel-w',space('gw-panel-w')],['peek-w',space('gw-peek-w')],
+  ['dur-fast',motion('gw-dur-fast')],['dur',motion('gw-dur')],['dur-slow',motion('gw-dur-slow')],
+  ['dur-fast-out',motion('gw-dur-fast-out')],['dur-out',motion('gw-dur-out')],['dur-slow-out',motion('gw-dur-slow-out')],
+  ['ease-out',motion('gw-ease-out')],['ease-in',motion('gw-ease-in')],
   ['fs-xs',fontSize('gw-fs-xs')],['fs-sm',fontSize('gw-fs-sm')],['fs-base',fontSize('gw-fs-base')],['fs-msg',fontSize('gw-fs-msg')],['fs-xl',fontSize('gw-fs-xl')],
   ['fw-regular',fontWeight('gw-fw-regular')],['fw-medium',fontWeight('gw-fw-medium')],['fw-semibold',fontWeight('gw-fw-semibold')],
   ['space-xs',space('xs')],['space-sm',space('sm')],['space-md',space('md')],['space-lg',space('lg')],['list-width',space('board-column')],
@@ -53,7 +64,9 @@ export function planBoardTokens() {
   ['shadow',shadow('gw-shadow-popover')],['shadow-card',shadow('gw-shadow-card')],['shadow-modal',shadow('gw-shadow-modal')],
   ['shadow-overlay',shadow('pb-shadow-overlay')],['shadow-raised',shadow('pb-shadow-raised')],
   // The Plan board's Trello look (#2351): the semantic values, sizes, radii, type and shadows of the board's screens.
-  ['board-bg',colour('pb-board-bg')],['topbar-bg',colour('pb-topbar-bg')],['topbar-fg',colour('pb-topbar-fg')],
+  // Its frame takes the shell's surfaces (#3701, FEATURES §4 Host frame): the top bar is the shell's chrome, and the page
+  // and a board with no background of its own are the shell's pane, so the Plan tab sits in the Work page with no seam.
+  ['board-bg',colour('gw-bg-pane')],['topbar-bg',colour('gw-bg-chrome')],['topbar-fg',colour('pb-topbar-fg')],
   ['topbar-hover',colour('pb-topbar-hover')],['topbar-pressed',colour('pb-topbar-pressed')],
   ['search-bg',colour('pb-search-bg')],['search-border',colour('pb-search-border')],['search-fg',colour('pb-search-fg')],
   ['create-bg',colour('pb-create-bg')],['create-hover',colour('pb-create-hover')],['create-fg',colour('pb-create-fg')],
@@ -62,7 +75,7 @@ export function planBoardTokens() {
   ['boardbar-active-bg',colour('pb-boardbar-active-bg')],['boardbar-active-fg',colour('pb-boardbar-active-fg')],
   ['share-bg',colour('pb-share-bg')],['share-hover',colour('pb-share-hover')],['share-fg',colour('pb-share-fg')],['star-on',colour('pb-star-on')],
   // The boards home and the workspace pages (#2360), from the same set.
-  ['page-bg',colour('pb-page-bg')],['page-text',colour('pb-page-text')],['page-text-subtle',colour('pb-page-text-subtle')],
+  ['page-bg',colour('gw-bg-pane')],['page-text',colour('pb-page-text')],['page-text-subtle',colour('pb-page-text-subtle')],
   ['page-text-subtlest',colour('pb-page-text-subtlest')],['page-icon-subtle',colour('pb-page-icon-subtle')],['page-link',colour('pb-page-link')],
   ['page-hover',colour('pb-page-hover')],['page-sunken',colour('pb-page-sunken')],['input-hover',colour('pb-input-hover')],
   ['border-selected',colour('pb-border-selected')],

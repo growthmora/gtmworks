@@ -54,8 +54,9 @@ test('Make an invite link shows it on the public origin, and the new Person join
   await page.getByLabel('Password', { exact: true }).fill('proxy-invited-password');
   await page.getByLabel('Confirm password').fill('proxy-invited-password');
   await page.getByRole('button', { name: 'Join and sign in' }).click();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
-  await expect(page.locator('.home-dashboard')).toBeVisible();
+  // The Company opens on Chats (#3701): its main Agent's Team chat, or a new chat while it has no Agent.
+  await expect(page).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
+  await expect(page.locator('.chat')).toBeVisible();
 });
 
 test('the old all-companies address is not found through the proxy', async ({ page }) => {

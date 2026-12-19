@@ -137,16 +137,7 @@
 .gw .thread-menu .more-menu__pop { inset-inline: auto 0; top: calc(100% + 4px); min-width: 200px; }
 .gw .sb-empty { margin: 0; padding: 8px 12px; font-size: var(--gw-fs-sm); color: var(--gw-text-3); }
 .gw .sb-foot { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; row-gap: 4px; padding: 8px 16px 16px; }
-.gw .sb-apps { flex: 1 0 100%; }
-/* More (#3418, app/sidebar-foot.tsx): a row of the foot, its pages listed under it while it is open. */
-.gw .sb-more { flex: 1 0 100%; }
-.gw .sb-more > svg:last-child { margin-inline-start: auto; color: var(--gw-text-3); }
-/* The foot does not scroll with the navigation, so on a short screen the open list keeps to part of its height and scrolls
-   inside it, leaving the person row and the gear in view. */
-.gw .sb-more__list { flex: 1 0 100%; display: grid; gap: 2px; margin: 0; padding: 0; padding-inline-start: 12px; list-style: none; max-height: 40dvh; overflow-y: auto; overscroll-behavior: contain; }
-/* The label keeps its one line; the count, which tells the apps waiting for a sign-in after the connected ones (#1362),
-   gives way first. */
-.gw .sb-apps > .od-fill { white-space: nowrap; flex: none; }
+/* Connect apps (#1362): the count, which tells the apps waiting for a sign-in after the connected ones, gives way first. */
 .gw .sb-apps__n { font-size: var(--gw-fs-xs); color: var(--gw-text-3); flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-inline-start: auto; }
 .gw .sb-foot::before { content: ""; position: absolute; inset-inline: 0; top: -40px; height: 40px; pointer-events: none; background: linear-gradient(180deg, transparent, var(--gw-bg-sidebar)); }
 .gw .me {

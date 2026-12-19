@@ -1,5 +1,6 @@
-import { test, expect, type Page, type BrowserContext } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, laneRunAsync, type Page, type BrowserContext } from './fresh-seed';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { createHash, randomBytes } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { signIn, emailLink, seededPassword } from './sign-in';
@@ -7,8 +8,7 @@ import { inbox } from './lane.mjs';
 import { totp, codeAfter } from './totp';
 
 // Signing in with an email and a password (#41). Passwords go only to the auth service (GoTrue).
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const status=()=>{ const env=execFileSync('npx',['--no-install','supabase','status','-o','env'],{encoding:'utf8'}); return (name:string)=>env.match(new RegExp(`^${name}="(.*)"$`,'m'))![1]; };
+const status=async()=>{ const env=(await promisify(execFile)('npx',['--no-install','supabase','status','-o','env'],{encoding:'utf8',timeout:30000})).stdout; return (name:string)=>env.match(new RegExp(`^${name}="(.*)"$`,'m'))![1]; };
 const sessionCookies=async(context:BrowserContext)=>(await context.cookies()).filter(cookie=>/^sb-.*-auth-token/.test(cookie.name));
 // Fill and send the sign-in form; returns the auth service's answer, which the browser asks for itself.
 async function attempt(page:Page,email:string,password:string) {
@@ -43,13 +43,13 @@ test('the right email and password reach the Company home; a wrong password and 
 // password change from it, whatever a client sends; the set-password form asks for the code first.
 test('with a verified authenticator the password changes only after the second step in that session',async({page,context,clientErrors})=>{
  clientErrors.expect({source:'password'}); // the wrong verification code below
- const value=status();
+ const value=await status();
  const options={auth:{persistSession:false,autoRefreshToken:false}};
  const service=createClient(value('API_URL'),value('SERVICE_ROLE_KEY'),options);
  const email=`aal2-${Date.now()}@example.com`;
  const {data:{user},error:created}=await service.auth.admin.createUser({email,password:'old-password-41',email_confirm:true});
  expect(created).toBeNull();
- query(`insert into public.people(id,name) values ('${user!.id}','Two-step person')`);
+ await laneRunAsync(`insert into public.people(id,name) values ('${user!.id}','Two-step person')`);
  // The person sets up an authenticator and verifies it once.
  const setUp=createClient(value('API_URL'),value('ANON_KEY'),options);
  expect((await setUp.auth.signInWithPassword({email,password:'old-password-41'})).error).toBeNull();
@@ -69,7 +69,7 @@ test('with a verified authenticator the password changes only after the second s
 
  // Signed in with a password in the browser too, the Settings form asks for the code, refuses a wrong one, and saves
  // after the right one.
- query(`insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000001','${user!.id}','viewer')`);
+ await laneRunAsync(`insert into public.members(company_id,person_id,role) values ('10000000-0000-0000-0000-000000000001','${user!.id}','viewer')`);
  await context.clearCookies();
  await signIn(page,email,'/c/rs-learning/settings?section=account','old-password-41');
  const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Change password'})});
@@ -93,14 +93,14 @@ test('with a verified authenticator the password changes only after the second s
 // are gone; the link is the way in.
 test('a Person who joins with an Invite link signs in with the password they chose',async({page,context,baseURL})=>{
  const email=`password-link-${Date.now()}@example.com`, secret=randomBytes(32).toString('hex'), hash=createHash('sha256').update(secret).digest('hex');
- query(`insert into public.company_links(company_id,kind,secret_hash,made_by,label,role,ends_at) values ('10000000-0000-0000-0000-000000000001','invite','${hash}','20000000-0000-0000-0000-000000000001','Password Person','viewer',now()+interval '7 days')`);
+ await laneRunAsync(`insert into public.company_links(company_id,kind,secret_hash,made_by,label,role,ends_at) values ('10000000-0000-0000-0000-000000000001','invite','${hash}','20000000-0000-0000-0000-000000000001','Password Person','viewer',now()+interval '7 days')`);
  await page.goto(`${baseURL}/join#code=${secret}`);
  await page.getByLabel('Your name').fill('Password Person');
  await page.getByLabel('Email').fill(email);
  await page.getByLabel('Password',{exact:true}).fill('link-password-41');
  await page.getByLabel('Confirm password').fill('link-password-41');
  await page.getByRole('button',{name:'Join and sign in'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
+ await expect(page).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
  await context.clearCookies();
  await signIn(page,email,'/c/rs-learning/home','link-password-41');
  await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
@@ -124,6 +124,6 @@ test('a signed-in person changes their own password in settings and signs in wit
   await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
  } finally {
   // Later tests sign in with the seeded password.
-  query(`update auth.users set encrypted_password=extensions.crypt('${seededPassword}',extensions.gen_salt('bf')) where email='viewer@example.com'`);
+  await laneRunAsync(`update auth.users set encrypted_password=extensions.crypt('${seededPassword}',extensions.gen_salt('bf')) where email='viewer@example.com'`);
  }
 });

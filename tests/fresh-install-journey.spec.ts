@@ -2,7 +2,7 @@ import { test, expect, type Page } from './offline-browser';
 import { localQuery, localStatement, resetFirstRun } from '../scripts/first-run-db.mjs';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
-import { signIn } from './sign-in';
+import { openMoreSection, signIn } from './sign-in';
 import { agency, engineName } from './ui-words.mjs';
 
 // #329: the whole journey on a fresh install, as a person who just ran the one-line install walks it. It starts from an
@@ -56,7 +56,7 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  await page.getByLabel('Confirm password').fill(owner.password);
  await page.getByLabel('First company name').fill(owner.company);
  await page.getByRole('button',{name:'Create and sign in'}).click();
- await expect(page).toHaveURL(/\/c\/journey-company-[a-f0-9]{8}\/home$/);
+ await expect(page).toHaveURL(/\/c\/journey-company-[a-f0-9]{8}\/(?:chat|team\/[0-9a-f-]{36})$/);
  const slug=new URL(page.url()).pathname.split('/')[2];
  const [{id:company,profile}]=localQuery(`select id,public.company_engine_profile(id) profile from public.companies`,baseURL);
  // The worker's step: the Company's own profile in the Engine, and Lead on it.
@@ -68,7 +68,7 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  await page.context().clearCookies();
  await signIn(page,owner.email,'/sign-in',owner.password);
  seen();
- await expect(page).toHaveURL(`/c/${slug}/home`);
+ await expect(page).toHaveURL(new RegExp(`/c/${slug}/(?:chat|team/[0-9a-f-]{36})$`));
  const question=page.getByRole('dialog',{name:'Will you work alone or with a team?'});
  await question.getByRole('radio',{name:'Alone'}).check();
  await question.getByRole('button',{name:'Open the workspace'}).click();
@@ -85,23 +85,22 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  await expect(page.locator('.msg').filter({hasText:'Reply to: Plan the launch'})).toBeVisible({timeout:20000});
  await expect(page).toHaveURL(conversation);
 
- // 4. The Kanban board, from the sidebar: the Company's Engine's own Kanban board (#2154) with its eight columns, empty on a
- // new Engine, naming Lead; Agents with Lead as main; Lead's details.
- await page.locator('.sidebar').getByRole('link',{name:'Kanban board',exact:true}).click();
+ // 4. The Kanban board, from the rail's Work (#3701): the Company's Engine's own Kanban board (#2154) with its eight
+ // columns, empty on a new Engine, naming Lead; Agents with Lead as main; Lead's details.
+ await page.locator('.shell-rail [data-place="work"]').click();
  await expect(page).toHaveURL(`/c/${slug}/work/kanban`);
  await expect(page.locator('#board-cols > .col .col__name')).toHaveText(['Triage','Todo','Scheduled','Ready','Running','Blocked','Review','Done']);
  await expect(page.locator('.board-bare')).toContainText('The board is empty for now. Once you ask Lead for an agent');
  seen();
- // The sidebar's Agents: Lead alone, marked as main; the Agents page, from the account menu's sections, lists it.
+ // The Agents page, from the rail's Agents, lists Lead; the side panel beside it shows Lead alone, marked as main.
+ await page.locator('.shell-rail [data-place="agents"]').click();
+ await expect(page).toHaveURL(`/c/${slug}/agents`);
  const agents=page.locator('.sidebar section[aria-labelledby="lbl-agents"]');
  await expect(agents.getByRole('heading',{name:'Agents'})).toBeVisible();
  const leadTile=agents.locator('.agent-tile:not(.agent-tile--new)');
  await expect(leadTile).toHaveCount(1);
  await expect(leadTile).toHaveAccessibleName(/^Team chat with Lead · Main · /);
  await expect(leadTile.locator('.agent-tile__main')).toHaveText('Main');
- await page.locator('.sidebar #btn-more').click();
- await page.locator('#sb-more').getByRole('link',{name:'Agents',exact:true}).click();
- await expect(page).toHaveURL(`/c/${slug}/agents`);
  await expect(page.getByRole('heading',{level:1,name:'Agents'})).toBeVisible();
  await expect(page.locator('.company-hermes-agents').getByText('Lead',{exact:true})).toBeVisible();
  seen();
@@ -128,10 +127,10 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  const held=([...fake.settings.chat.live.values()] as {live:string,prompt?:string}[]).find(chat=>chat.prompt?.startsWith('Clean up the exports'))!;
  await expect.poll(()=>fake.settings.chat.release(held.live),{timeout:20000}).toBe(true);
  await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:'Reply to: Clean up the exports'})).toBeVisible({timeout:20000});
- await page.locator('.sidebar .sb-count[href$="/approvals"]').click();
+ await page.locator('[data-place="inbox"]:visible').click();
  await expect(page).toHaveURL(`/c/${slug}/approvals`);
  seen();
- await page.locator('.sidebar').getByRole('link',{name:'Numbers',exact:true}).click();
+ await page.locator('.shell-rail').getByRole('link',{name:'Numbers',exact:true}).click();
  await expect(page).toHaveURL(`/c/${slug}/numbers`);
  seen();
 
@@ -162,7 +161,7 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  await expect(field(page)).toHaveValue('Half a thought');
  await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Lead'}).click();
  await expect(details.locator('.dp-tools .panel-row').filter({hasText:'Amplitude'}).locator('.panel-row__meta')).toHaveText('Connected');
- await page.locator('.sidebar').getByRole('link',{name:'Activity log',exact:true}).click();
+ await openMoreSection(page,'log');
  await expect(page).toHaveURL(`/c/${slug}/log`);
  seen();
  await expect(page.locator('.lgp-body .lg-row').filter({hasText:'Amplitude'})).toHaveCount(1);

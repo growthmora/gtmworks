@@ -9,7 +9,8 @@ const viewer='20000000-0000-0000-0000-000000000004';
 const query=(sql:string)=>laneRunAsync(sql);
 // What's new as the server reads it from its files (#1231).
 const notes=readWhatsNew();
-const dark='oklch(0.185 0 0)';
+// The shell's pane colour (#3701: the layout's tokens, --gw-bg-pane).
+const dark='rgb(22, 22, 22)';
 
 test('Your account holds no theme choice: the page is dark on a dark device and on a light one',async({page})=>{
  await page.emulateMedia({colorScheme:'dark'});

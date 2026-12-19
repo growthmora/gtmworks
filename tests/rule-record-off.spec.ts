@@ -1,6 +1,5 @@
-import { test, expect, freshSeed } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
-import { execFileSync } from 'node:child_process';
 import { signIn } from './sign-in';
 
 // #929 (spec #926): the rule record and the approval of a lesson are gone. A person tells an Agent what to remember and
@@ -10,8 +9,6 @@ import { signIn } from './sign-in';
 // table stays, unread: Ads's page has no Rules list, Learning shows no rule or lesson (and no learning mode since #1483), "Waiting on
 // you" neither lists nor counts the suggestion, and since #1093 the database does not either, and the log rows read in
 // words.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const reviewer='20000000-0000-0000-0000-000000000003';
@@ -21,8 +18,8 @@ const rule='من دلوقتي ما تبعتش حاجة للعميل من غير 
 const later='From now on, answer every comment within the day';
 const suggestion='Every Saudi ad is written in a light Saudi dialect';
 // What waiting_list answers Omar, read as him (auth.uid() reads the claims set first).
-const waitingKinds=()=>rows(`select w.kind from (select set_config('request.jwt.claims','{"sub":"${omar}","role":"authenticated"}',false) as claims) s
- cross join lateral public.waiting_list(case when s.claims is not null then '${company}'::uuid end) w order by w.kind`).map(row=>row.kind as string);
+const waitingKinds=async()=>(await laneRowsAsync<{kind:string}>(`select w.kind from (select set_config('request.jwt.claims','{"sub":"${omar}","role":"authenticated"}',true) as claims) s
+ cross join lateral public.waiting_list(case when s.claims is not null then '${company}'::uuid end) w order by w.kind`)).map(row=>row.kind);
 
 // The lane's fake Engine (#342): the seed's Companies point their board reads at it, so what waits on the reader is a
 // read that answers — an empty board here — and not a read that failed, which says it does not know (#3338).
@@ -33,7 +30,7 @@ test.use({timezoneId:'UTC'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   update public.people set language='en' where id='${omar}';
   insert into public.hermes_agents(id,company_id,connection_id,name,profile) values ('${ads}','${company}','${connection}','Ads','rules-ads');
   insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'${ads}' from public.members where company_id='${company}' and removed_at is null and role<>'owner';
@@ -51,7 +48,7 @@ test.beforeAll(async({},testInfo)=>{
 });
 
 test('an Agent\'s page has no Rules list, though the database holds its rules',async({page})=>{
- expect(rows(`select count(*)::int as n from public.agent_rules where agent_id='${ads}'`)).toEqual([{n:3}]);
+ expect(await laneRowsAsync(`select count(*)::int as n from public.agent_rules where agent_id='${ads}'`)).toEqual([{n:3}]);
  for(const email of ['omar@example.com','manager@example.com','reviewer@example.com']) {
   await signIn(page,email,`/c/rs-learning/settings?agent=${ads}`);
   await expect(page.locator('#sov-agent-panel')).toBeVisible();
@@ -76,11 +73,13 @@ test('Learning shows nothing about rules or lessons',async({page})=>{
 
 test('a lesson suggestion written straight into the database is neither listed nor counted in Waiting on you',async({page})=>{
  // The database no longer returns it to Omar: the suggestion left "Waiting on you" (#1093).
- expect(waitingKinds()).not.toContain('rule_suggestion');
+ expect(await waitingKinds()).not.toContain('rule_suggestion');
  await signIn(page,'omar@example.com','/c/rs-learning/approvals');
  const column=page.getByRole('region',{name:'Waiting on you'});
  await expect(column.getByText('Nothing waiting on you')).toBeVisible();
- await expect(page.getByRole('link',{name:'Nothing waiting on you'})).toBeVisible();
+ // The rail's Inbox counts nothing (#3701): its name carries no count, and its badge is not drawn.
+ await expect(page.locator('.shell-rail').getByRole('link',{name:'Inbox',exact:true})).toBeVisible();
+ await expect(page.locator('.shell-rail .rail-badge')).toBeHidden();
  await expect(page.locator('[data-kind="rule_suggestion"]')).toHaveCount(0);
  await expect(page.getByText(suggestion)).toHaveCount(0);
  await expect(page.getByRole('button',{name:'Make it team-wide'})).toHaveCount(0);

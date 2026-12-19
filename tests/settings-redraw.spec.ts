@@ -1,6 +1,6 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
-import { signIn } from './sign-in';
+import { openMore, signIn } from './sign-in';
 import { laneHermes } from './lane-hermes';
 import { drawnWithoutReload } from './drawn-without-reload';
 import { pageRequests } from './page-quiet';
@@ -15,7 +15,8 @@ const company='10000000-0000-0000-0000-000000000003';
 // The Company's one Member other than Omar (supabase/seed.sql), a Contributor.
 const member='20000000-0000-0000-0000-000000000005';
 const overlayOf=(page:Page)=>page.getByRole('dialog',{name:'Settings'});
-const switcher=(page:Page)=>page.locator('.sidebar').getByRole('button',{name:'Choose company'});
+// The rail's Company button (#3701): its initial, and the Company's whole name as its title.
+const switcher=(page:Page)=>page.locator('.shell-rail').getByRole('button',{name:'Choose company'});
 const nameOf=async()=>(await laneRowsAsync<{name:string}>(`select name from public.companies where id='${company}'`))[0].name;
 
 test.describe.configure({mode:'serial'});
@@ -152,7 +153,7 @@ test('the Company renamed at Settings\' address shows its new name in Settings a
    await overlay.locator('#sov-close').click();
    await expect(overlay).toHaveCount(0);
   });
-  await expect(switcher(page)).toContainText(renamed);
+  await expect(switcher(page)).toHaveAttribute('title',renamed);
  } finally {
   await laneRunAsync(`update public.companies set name='${original.replaceAll("'","''")}' where id='${company}'`);
  }
@@ -255,8 +256,8 @@ test('the Company renamed in Settings opened over a page shows its new name in t
  const original=await nameOf(), renamed=`Aleem over ${Date.now()}`;
  try {
   await signIn(page,'omar@example.com','/c/aleem/home');
-  // Opened by the sidebar's link to the Company knowledge: drawn over the page, which stays under them.
-  await expect(async()=>{ await page.locator('.sidebar').getByRole('link',{name:'Company knowledge'}).click(); await expect(overlayOf(page)).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+  // Opened by the rail's More, its Company knowledge (#3701): drawn over the page, which stays under them.
+  await expect(async()=>{ await openMore(page); await page.getByRole('menu',{name:'More sections'}).getByRole('menuitem',{name:'Company knowledge'}).click(); await expect(overlayOf(page)).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
   const overlay=overlayOf(page);
   await overlay.locator('#sov-nav-company').click();
   await expect(page).toHaveURL(addressOf('company'));
@@ -265,7 +266,7 @@ test('the Company renamed in Settings opened over a page shows its new name in t
    await overlay.getByRole('button',{name:'Save',exact:true}).click();
    await expect(overlay.locator('.sov__co')).toHaveText(renamed);
   });
-  await expect(switcher(page)).toContainText(renamed);
+  await expect(switcher(page)).toHaveAttribute('title',renamed);
  } finally {
   await laneRunAsync(`update public.companies set name='${original.replaceAll("'","''")}' where id='${company}'`);
  }

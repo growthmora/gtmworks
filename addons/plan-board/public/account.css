@@ -6,14 +6,14 @@ html body:has(#st-app) > .status, html body:has(#st-app) > .hint { position: abs
 /* Trello's home top bar is the blue one; the board's own stays the darker teal (#2351). */
 html body:has(#st-app) .top-bar { background: var(--pb-home-topbar-bg); color: var(--pb-home-topbar-fg); }
 .st-page { height: calc(100dvh - var(--pb-topbar-h)); }
-.st-app { position: relative; display: grid; grid-template-columns: var(--pb-settings-side-w) minmax(0, 1fr); height: 100%; transition: grid-template-columns 200ms; }
+.st-app { position: relative; display: grid; grid-template-columns: var(--pb-settings-side-w) minmax(0, 1fr); height: 100%; transition: grid-template-columns var(--pb-dur); }
 .st-side { background: var(--pb-settings-side-bg); color: var(--pb-list-fg); padding: 44px 32px 56px; display: flex; flex-direction: column; overflow-y: auto; min-height: 0; }
 .st-h { margin: 0 0 12px; font-size: var(--pb-fs-16); line-height: var(--pb-lh-20); font-weight: var(--pb-fw-500); color: var(--pb-list-fg); }
 .st-nav a { width: 100%; height: 34px; padding: 6px 8px; display: flex; align-items: center; gap: 8px; border: 1px solid transparent; border-radius: var(--pb-r-8); color: var(--pb-list-fg); font-weight: var(--pb-fw-600); text-decoration: none; }
 .st-nav a:hover { background: var(--pb-hover); }
 .st-nav a[aria-current="page"] { background: var(--pb-selected-bg); border-color: var(--pb-selected-fg); }
 .st-nav a svg { flex: none; }
-.st-collapse { position: absolute; z-index: 5; inset-block-start: 60px; inset-inline-start: 284px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--pb-surface-hovered); color: var(--pb-list-fg-subtle); box-shadow: var(--pb-shadow-raised); transition: inset-inline-start 200ms; }
+.st-collapse { position: absolute; z-index: 5; inset-block-start: 60px; inset-inline-start: 284px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--pb-surface-hovered); color: var(--pb-list-fg-subtle); box-shadow: var(--pb-shadow-raised); transition: inset-inline-start var(--pb-dur); }
 .st-collapse:hover { background: var(--pb-hover); }
 .st-app.is-collapsed { grid-template-columns: 24px minmax(0, 1fr); }
 .st-app.is-collapsed .st-side > * { display: none; }

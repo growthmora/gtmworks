@@ -2,7 +2,7 @@ import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from 
 import { asAdmin } from './slow-reads';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
-import { signIn } from './sign-in';
+import { openMore, signIn } from './sign-in';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 
 // #31: Routines in Settings lists every Routine of every Agent the reader sees, read from each Agent's own Engine profile,
@@ -154,15 +154,13 @@ test('an Activity log line opens its Routine by the Engine\'s id, and a Routine 
 });
 
 test('a Contributor reads the Routines of the Agents shown to them, On or Off, with nothing to change, and the route refuses them',async({page})=>{
- // #1826: Routines is the sidebar's own entry after Marketing board, and pressing it opens Settings on its section.
+ // #1826, #3701: Routines is an item of the rail's More, and pressing it opens Settings on its section.
  await signIn(page,'reviewer@example.com','/c/rs-learning/home');
- const nav=page.locator('.sidebar .sb-nav');
- await expect(nav.getByRole('link',{name:'Routines'})).toBeVisible();
- await nav.getByRole('link',{name:'Routines'}).click();
+ await openMore(page);
+ await page.getByRole('menu',{name:'More sections'}).getByRole('menuitem',{name:'Routines'}).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=routines$/);
  const overlay=section(page);
  await expect(overlay.getByRole('heading',{name:'Routines',level:3})).toBeVisible();
- await expect(page.locator('.sidebar .sb-nav a[href$="/settings?section=routines"]')).toHaveAttribute('aria-current','page');
  await expect(row(page,'Ads summary')).toBeVisible();
  await expect(row(page,'Ads summary').locator('.panel-row__meta')).toHaveText('On');
  await expect(overlay.getByRole('switch')).toHaveCount(0);
@@ -183,8 +181,12 @@ test('a Contributor reads the Routines of the Agents shown to them, On or Off, w
  await page.context().clearCookies();
  await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=routines');
  await expect(section(page).getByRole('heading',{name:'Routines',level:3})).toHaveCount(0);
- // Nor is the sidebar entry, which opens the section a Viewer may not read (#1826).
- await expect(page.locator('.sidebar').getByRole('link',{name:'Routines'})).toHaveCount(0);
+ // Nor is the rail's More entry (#3701), which opens the section a Viewer may not read (#1826).
+ await page.goto('/c/rs-learning/chats');
+ await openMore(page);
+ const more=page.getByRole('menu',{name:'More sections'});
+ await expect(more.getByRole('menuitem',{name:'Activity log'})).toBeVisible();
+ await expect(more.getByRole('menuitem',{name:'Routines'})).toHaveCount(0);
 });
 
 test('a Routine asked for in the main Agent\'s chat is made in its own profile and shows in Routines',async({page})=>{

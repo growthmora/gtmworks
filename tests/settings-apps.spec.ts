@@ -2,7 +2,7 @@ import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page, type L
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
-import { signIn } from './sign-in';
+import { openApps, openMore, signIn } from './sign-in';
 import { appOrigin } from './lane.mjs';
 import { dropKept } from './drop-kept';
 import { drawnWithoutReload } from './drawn-without-reload';
@@ -60,8 +60,8 @@ const catalogueOf=async(root:Locator)=>({count:await root.locator('.apps-count')
 // The sidebar's count is the badge's, with the apps that wait or need attention told after it in a few words (#1362).
 async function sheetMatches(page:Page,section:Awaited<ReturnType<typeof catalogueOf>>,sidebar=section.count) {
  await page.goto('/c/rs-learning/home');
- await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText(sidebar);
- await page.locator('#btn-apps').click();
+ await openMore(page); await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText(sidebar); await page.keyboard.press('Escape');
+ await openApps(page);
  await expect(sheetOf(page).locator('#apps-q')).toBeFocused();
  await expect(sheetOf(page).locator('.app-card')).toHaveCount(37);
  // The list shows at once and each app that is on reads "Checking…" until its own test answers (#898).
@@ -149,8 +149,10 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  await expect(page.locator('.apps-count')).toHaveText('0 connected');
  await expect(page.locator('.apps-tally')).toHaveText(['1 waiting for a sign-in']);
  await expect(card(page,'Notion').locator('.app__state')).toHaveText('Waits for a sign-in');
- await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText('0 connected · 1 waiting');
  await noEngineText(page);
+ // Connect apps, in the rail's More behind Settings (#3701), says the same once Settings is closed.
+ await page.goto('/c/rs-learning/home');
+ await openMore(page); await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText('0 connected · 1 waiting'); await page.keyboard.press('Escape');
 
  fake.settings.profiles.get(profile)!.config.mcp_servers={};
  fake.settings.appTokens.delete(`${profile}:airtable`);
@@ -166,9 +168,10 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  await dropKept(page,company,lead);
  fake.settings.managementStatus=503;
  await page.reload();
- await page.locator('#btn-apps').click();
+ await openApps(page);
  await expect(sheetOf(page).locator('.panel-empty')).toHaveText('The apps can’t be read right now. Try again in a minute.');
- await expect(page.locator('#btn-apps')).toHaveText('Connect apps');
+ await page.keyboard.press('Escape');
+ await openMore(page); await expect(page.locator('#btn-apps')).toHaveText('Connect apps'); await page.keyboard.press('Escape');
  fake.settings.managementStatus=200;
  fake.settings.catalog.push('gamma');
 });
@@ -324,7 +327,7 @@ test('the Owner connects and disconnects an app from the sheet over a page, thro
  });
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  const sheet=sheetOf(page);
- await page.locator('#btn-apps').click();
+ await openApps(page);
  await sheet.getByRole('button',{name:'Connect Airtable'}).click();
  await expect(sheet.locator('#apps-title')).toHaveText('Connect Airtable');
  const [vendor]=await Promise.all([page.waitForEvent('popup'),sheet.getByRole('button',{name:'Connect',exact:true}).click()]);
@@ -347,7 +350,7 @@ test('a Viewer opens the sheet and reads the states with no button',async({brows
  try {
   await query(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000004'`);
   await signIn(viewer,'viewer@example.com','/c/rs-learning/home');
-  await viewer.locator('#btn-apps').click();
+  await openApps(viewer);
   const sheet=sheetOf(viewer);
   await expect(sheet.locator('.apps-sub')).toHaveText('Connecting apps and choosing which agents use them is done by an Administrator only.');
   await expect(card(viewer,'Canva').locator('.app__state')).toHaveText('Not connected');
@@ -384,7 +387,7 @@ test('a page is drawn with no read of the Engine, and the sidebar\'s count comes
  const catalogueReads=()=>fake.settings.managementRequests.filter(request=>request.path?.startsWith('/api/mcp/catalog')).length;
  const before=catalogueReads();
  const drawn=await page.goto('/c/rs-learning/home');
- await expect(page.locator('#btn-apps')).toHaveText('Connect apps');
+ await openMore(page); await expect(page.locator('#btn-apps')).toHaveText('Connect apps');
  expect(await drawn!.text(),'the page carries no count').not.toContain('sb-apps__n');
  expect(catalogueReads(),'drawing the page asked the Engine nothing').toBe(before);
  const answer=page.waitForResponse(response=>reads.test(response.url())&&response.request().method()==='GET');
@@ -406,7 +409,7 @@ test('every app in Connect apps shows its company\'s logo from the install, in b
  const sheet=sheetOf(page);
  for(const theme of ['light','dark'] as const) {
   await page.emulateMedia({colorScheme:theme});
-  if(!await sheet.isVisible()) await page.locator('#btn-apps').click();
+  if(!await sheet.isVisible()) await openApps(page);
   await expect(sheet.locator('.app-card').first()).toBeVisible();
   const tiles=await sheet.locator('.app-card').evaluateAll(cards=>cards.map(card=>({name:card.querySelector('.app__name')!.textContent,logo:card.querySelector('.tool-tile img.tool-logo')?.getAttribute('src')??null,letter:card.querySelector('.tool-tile')!.textContent})));
   // The Engine's catalogue here is the fake's, beside every ready-made server and the own-tool card.

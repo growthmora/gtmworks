@@ -180,7 +180,7 @@ test('sections are hidden, reordered by the keyboard and by dragging, and folded
  await expect.poll(()=>dialog.locator('.sbc-row').evaluateAll(list=>list.map(one=>one.getAttribute('data-section')))).toEqual(['projects','addons','conversations','agents','more']);
  // More and Conversations both open this window: hiding More leaves Conversations' checkbox held.
  await dialog.getByRole('checkbox',{name:'Show More'}).uncheck();
- await expect(sidebar(page).getByRole('button',{name:'More sections'})).toHaveCount(0);
+ await expect(page.locator('.shell-rail').getByRole('button',{name:'More sections'})).toHaveCount(0);
  await expect(dialog.getByRole('checkbox',{name:'Show Conversations'})).toHaveAttribute('aria-disabled','true');
  await dialog.getByRole('button',{name:'Done'}).click();
  await expect(dialog).toHaveCount(0);
@@ -195,7 +195,7 @@ test('sections are hidden, reordered by the keyboard and by dragging, and folded
   await expect.poll(()=>sectionsShown(shown)).toEqual(['lbl-projects','addons','lbl-conversations']);
   await expect(sidebar(shown).getByRole('button',{name:'Projects section'})).toHaveAttribute('aria-expanded','false');
   await expect(sidebar(shown).locator('#sb-projects')).toHaveCount(0);
-  await expect(sidebar(shown).getByRole('button',{name:'More sections'})).toHaveCount(0);
+  await expect(shown.locator('.shell-rail').getByRole('button',{name:'More sections'})).toHaveCount(0);
   await expect.poll(()=>groupsShown(shown)).toEqual(['pinned',`agent:${lead}`,`agent:${mira}`]);
  };
  // The save is the server's before the page is read again.
@@ -212,16 +212,16 @@ test('sections are hidden, reordered by the keyboard and by dragging, and folded
  const again=await openConversationsMenu(page);
  await again.getByRole('menuitem',{name:'Reset view'}).click();
  await expect.poll(()=>sectionsShown(page)).toEqual(['addons','lbl-agents','lbl-projects','lbl-conversations']);
- await expect(sidebar(page).getByRole('button',{name:'More sections'})).toBeVisible();
+ await expect(page.locator('.shell-rail').getByRole('button',{name:'More sections'})).toBeVisible();
  await expect(sidebar(page).getByRole('button',{name:'Projects section'})).toHaveAttribute('aria-expanded','true');
  await expect.poll(()=>groupsShown(page)).not.toContain(`agent:${lead}`);
  await expect.poll(async()=>(await laneRowsAsync<{view:unknown}>(`select view from public.sidebar_views where person_id='${omar}'`)).map(row=>row.view)).toEqual([{}]);
- // Customize from More: Conversations hidden still count what is unread, for the page's title; Escape closes the window
+ // Customize from the rail's More (#3701): Conversations hidden still count what is unread, for the page's title; Escape closes the window
  // and gives the focus back to More.
  await expect(page).toHaveTitle(/^\(2\) /);
- const more=sidebar(page).getByRole('button',{name:'More sections'});
+ const more=page.locator('.shell-rail').getByRole('button',{name:'More sections'});
  await more.click();
- await sidebar(page).getByRole('button',{name:'Customize the sidebar'}).click();
+ await page.getByRole('menu',{name:'More sections'}).getByRole('menuitem',{name:'Customize the sidebar'}).click();
  await expect(dialog).toBeVisible();
  await dialog.getByRole('checkbox',{name:'Show Conversations'}).uncheck();
  await expect(sidebar(page).locator('#lbl-conversations')).toBeHidden();

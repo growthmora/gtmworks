@@ -1,0 +1,213 @@
+/* Pulled in by app/shell.css after the widths (#1753): the new layout's frame (#3701; design-reference-layout/system/
+   components.css, the shell's part): the rail, the top bar, the context panel, the page head, Lead's dock and, on a phone,
+   the page head as its top bar, the drawer and the tab bar. Every value is a token of app/tokens.css. */
+
+/* ---------- density (Settings › Your account, design-reference-layout NOTES §4): compact on a computer unless the person
+   chose comfortable (32px rows, 14px text); a phone is always comfortable, with 44px targets. ---------- */
+.gw { --gw-row-now: var(--gw-row); --gw-fs-row-now: var(--gw-fs-sm); }
+html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-row-now: var(--gw-fs-base); }
+@media (max-width: 767px) { .gw, html[data-density] .gw { --gw-row-now: var(--gw-row-touch); --gw-fs-row-now: var(--gw-fs-base); } }
+
+/* ---------- the frame: the rail down the start edge, the top bar across, the panel, the page and the dock ---------- */
+.gw.app-layout.has-rail {
+  grid-template-columns: var(--gw-rail-w) var(--gw-panel-w) minmax(0, 1fr) auto;
+  grid-template-rows: var(--gw-top-h) minmax(0, 1fr);
+  grid-template-areas: "rail top top top" "rail panel main dock";
+  background: var(--gw-bg-pane);
+}
+/* The shell's own parts take the shell's face; each page keeps the face its own stylesheet gives it. */
+.gw .shell-rail, .gw .shell-top, .gw .shell-tabbar, .gw .frame-head, .gw .lead-dock { font-family: var(--gw-font); }
+.gw.app-layout.has-rail[data-panel="0"] { grid-template-columns: var(--gw-rail-w) 0 minmax(0, 1fr) auto; }
+.gw.has-rail > .shell-rail { grid-area: rail; }
+.gw.has-rail > .shell-top { grid-area: top; }
+.gw.has-rail > .sidebar { grid-area: panel; }
+.gw.has-rail > .shell { grid-area: main; background: var(--gw-bg-pane); }
+.gw.has-rail > .lead-dock { grid-area: dock; }
+.gw.has-rail[data-panel="0"] > .sidebar { display: none; }
+.gw .shell-tabbar, .gw .drawer-top, .gw .drawer-foot, .gw .m-top-end { display: none; }
+
+/* ---------- the rail ---------- */
+.gw .shell-rail {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 0; padding: 8px 0;
+  background: var(--gw-bg-sidebar); border-inline-end: 1px solid var(--gw-line-1); overflow-y: auto; overflow-x: hidden;
+}
+.gw .rail-co {
+  display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin-bottom: 8px; flex: none;
+  border: 0; border-radius: var(--gw-r-sm); background: var(--gw-bg-active-solid); color: var(--gw-text-1);
+  font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); cursor: pointer;
+}
+.gw .rail-nav, .gw .rail-foot { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; }
+.gw .rail-foot { margin-top: auto; }
+.gw .rail-menu { position: relative; width: 100%; display: flex; justify-content: center; }
+.gw .rail-item {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 56px; min-height: 52px; padding: 4px 0;
+  border: 0; border-radius: var(--gw-r-sm); background: none; color: var(--gw-text-3); text-decoration: none; cursor: pointer;
+  font-size: var(--gw-fs-2xs); line-height: 1.2; font-weight: var(--gw-fw-medium);
+  transition: color var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .rail-well {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 28px; border-radius: var(--gw-r-sm);
+  transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .rail-item .gw-icon { width: 18px; height: 18px; }
+.gw .rail-item[aria-current="page"] { color: var(--gw-text-1); }
+.gw .rail-item[aria-current="page"] .rail-well { background: var(--gw-bg-active); }
+/* The one bar that says "you are here", at the rail's start edge. */
+.gw .rail-item[aria-current="page"]::before { content: ""; position: absolute; inset-inline-start: -4px; top: 8px; width: 2px; height: 20px; border-radius: var(--gw-r-full); background: var(--gw-primary); }
+@media (hover: hover) { .gw .rail-item:hover { color: var(--gw-text-1); } .gw .rail-item:hover .rail-well { background: var(--gw-bg-hover); } }
+.gw .rail-item[aria-expanded="true"] .rail-well { background: var(--gw-bg-active); }
+/* Orange means one thing: something waits on you. */
+.gw .rail-badge {
+  position: absolute; top: -4px; inset-inline-end: -6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--gw-r-full);
+  background: var(--gw-wait); color: var(--gw-on-wait); font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-semibold); line-height: 16px; text-align: center;
+}
+.gw .rail-badge[hidden] { display: none; }
+/* It pops as the sidebar's count did when more waits on the reader than before (#131; app/shell/sidebar.css gw-count-pop). */
+.gw .rail-badge.is-pop { animation: gw-count-pop 360ms var(--gw-ease-spring); }
+.gw .rail-you .me__av, .gw .rail-you img { width: 22px; height: 22px; font-size: var(--gw-fs-2xs); }
+.gw .rail-pop { position: fixed; inset-inline-start: calc(var(--gw-rail-w) + 4px); min-width: 220px; z-index: 60; }
+.gw .rail-nav .rail-pop { top: 96px; }
+.gw .rail-foot .rail-pop { bottom: 12px; top: auto; }
+
+/* ---------- the top bar ---------- */
+.gw .shell-top {
+  display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 8px 0 12px;
+  background: var(--gw-bg-chrome); border-bottom: 1px solid var(--gw-line-1); color: var(--gw-text-1);
+}
+.gw .shell-word { font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); margin-inline-end: 12px; white-space: nowrap; }
+.gw .top-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; padding: 0; min-height: 0;
+  border: 0; border-radius: var(--gw-r-xs); background: none; color: var(--gw-text-2); cursor: pointer;
+  transition: background-color var(--gw-dur-fast) var(--gw-ease-out), color var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .top-btn .gw-icon { width: 16px; height: 16px; }
+.gw .top-btn[aria-pressed="true"] { background: var(--gw-bg-active); color: var(--gw-text-1); }
+@media (hover: hover) { .gw .top-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+.gw .top-mid { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; padding: 0 12px; }
+.gw .top-search {
+  display: flex; align-items: center; gap: 8px; width: 100%; max-width: 440px; height: 28px; min-height: 0; padding: 0 6px 0 10px;
+  border: 1px solid var(--gw-line-2); border-radius: var(--gw-r-xs); background: var(--gw-bg-input); color: var(--gw-text-3);
+  font-size: var(--gw-fs-sm); cursor: pointer; transition: border-color var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .top-search .gw-icon { width: 14px; height: 14px; }
+.gw .top-search__t { flex: 1 1 0; min-width: 0; text-align: start; white-space: nowrap; overflow: hidden; }
+@media (hover: hover) { .gw .top-search:hover { border-color: var(--gw-border-1); } }
+.gw .kbd {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 5px; border-radius: var(--gw-r-xs); background: var(--gw-bg-hover);
+  color: var(--gw-text-3); font-family: var(--gw-font); font-size: var(--gw-fs-2xs); line-height: 1;
+}
+.gw .top-end { display: flex; align-items: center; gap: 4px; }
+.gw .top-lead {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; min-height: 0; padding: 0 6px 0 4px; border: 0; border-radius: var(--gw-r-xs);
+  background: none; color: var(--gw-text-1); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); cursor: pointer; white-space: nowrap;
+  transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .top-lead[aria-pressed="true"] { background: var(--gw-bg-active); }
+@media (hover: hover) { .gw .top-lead:hover { background: var(--gw-bg-hover); } }
+
+/* ---------- the context panel ---------- */
+.gw.has-rail > .sidebar {
+  display: flex; flex-direction: column; min-height: 0; background: var(--gw-bg-chrome); border-inline-end: 1px solid var(--gw-line-1);
+  font-size: var(--gw-fs-sm); line-height: 1.5;
+}
+.gw.has-rail > .sidebar > .sb-scroll { flex: 1 1 0; padding: 0 2px 24px 8px; }
+.gw .ctx-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: var(--gw-head-h); flex: none; padding: 0 8px 0 12px; }
+.gw .ctx-title { margin: 0; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw .ctx-head .circle-btn { width: 28px; height: 28px; border-radius: var(--gw-r-xs); background: none; }
+.gw .ctx-head .circle-btn .gw-icon { width: 16px; height: 16px; }
+.gw.has-rail .sidebar .sb-item { height: var(--gw-row-now); padding: 0 8px; gap: 8px; font-size: var(--gw-fs-row-now); }
+.gw.has-rail .sidebar .thread-item { height: var(--gw-row-now); font-size: var(--gw-fs-row-now); }
+.gw.has-rail .sidebar .sb-sec { margin-top: 12px; }
+.gw.has-rail .sidebar .sb-label, .gw.has-rail .sidebar .lhead__t { font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-3); }
+.gw.has-rail .sidebar .sb-all { margin: 4px 0 0; }
+/* The Agents as rows (design-reference-layout: each Agent's face, name and what its Team chat is doing). */
+.gw.has-rail .sidebar .agent-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.gw.has-rail .sidebar .agent-cell { display: flex; align-items: center; }
+.gw.has-rail .sidebar .agent-tile {
+  flex-direction: row; justify-content: flex-start; gap: 8px; width: 100%; min-height: var(--gw-row-now); padding: 2px 8px; border-radius: var(--gw-r-xs); text-align: start;
+}
+.gw.has-rail .sidebar .agent-tile__name { text-align: start; font-size: var(--gw-fs-row-now); font-weight: var(--gw-fw-medium); line-height: 1.3; flex: 0 1 auto; }
+.gw .agent-tile__text { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; flex: 1 1 0; min-width: 0; }
+.gw .agent-tile__line { flex: 1 0 100%; min-width: 0; font-size: var(--gw-fs-2xs); line-height: 1.3; color: var(--gw-text-3); white-space: nowrap; overflow: hidden; }
+.gw.has-rail .sidebar .agent-tile__news { position: static; outline: 0; }
+.gw.has-rail .sidebar .agent-tile__plus { width: 24px; height: 24px; }
+.gw.has-rail .sidebar .agent-tile--new { padding-block: 2px; }
+.gw.has-rail .sidebar .agent-cell__pen { top: 50%; transform: translateY(-50%); inset-inline-end: 4px; inset-block-start: 50%; }
+
+/* ---------- every page's head: one row, one height ---------- */
+.gw .frame-head { height: var(--gw-head-h); min-height: var(--gw-head-h); padding: 0 12px 0 16px; background: var(--gw-bg-pane); border-bottom: 1px solid var(--gw-line-1); }
+/* On a computer the rail and the panel are always there: the drawer's button is the phone's alone. */
+@media (min-width: 768px) { .gw.has-rail .frame-head .mobile-menu { display: none; } }
+.gw .frame-head .page-title { margin: 0; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); text-transform: none; letter-spacing: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The Work page's tabs (design-reference-layout: Work › Plan and Work › Kanban), in its head: the one shown underlined. */
+.gw .work-tabs { display: flex; align-items: stretch; gap: 4px; height: var(--gw-head-h); }
+.gw .work-tab {
+  position: relative; display: inline-flex; align-items: center; padding: 0 8px; color: var(--gw-text-3); text-decoration: none;
+  font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); transition: color var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .work-tab[aria-current="page"] { color: var(--gw-text-1); }
+.gw .work-tab[aria-current="page"]::after { content: ""; position: absolute; inset-inline: 8px; bottom: -1px; height: 2px; background: var(--gw-text-1); }
+@media (hover: hover) { .gw .work-tab:hover { color: var(--gw-text-1); } }
+@media (max-width: 767px) { .gw .work-tab { min-width: 44px; min-height: 44px; justify-content: center; } .gw .work-tabs { height: auto; } }
+
+/* ---------- Lead's dock ---------- */
+.gw .lead-dock {
+  display: flex; flex-direction: column; width: var(--gw-dock-w); min-height: 0; background: var(--gw-bg-raise); border-inline-start: 1px solid var(--gw-line-2);
+  animation: gw-dock-in var(--gw-dur-slow) var(--gw-ease-out); outline: none;
+}
+@keyframes gw-dock-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+.gw .dock-head { display: flex; align-items: center; gap: 8px; height: var(--gw-head-h); flex: none; padding: 0 8px 0 12px; border-bottom: 1px solid var(--gw-line-1); }
+.gw .dock-who { flex: 1 1 0; min-width: 0; }
+.gw .dock-name { font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw .dock-seg { display: inline-flex; padding: 2px; border-radius: var(--gw-r-xs); background: var(--gw-bg-hover); }
+.gw .dock-seg button {
+  height: 24px; min-height: 0; padding: 0 8px; border: 0; border-radius: var(--gw-r-xs); background: none; color: var(--gw-text-3);
+  font-size: var(--gw-fs-xs); cursor: pointer; transition: background-color var(--gw-dur-fast) var(--gw-ease-out), color var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .dock-seg button[aria-pressed="true"] { background: var(--gw-bg-active-solid); color: var(--gw-text-1); }
+.gw .dock-frame { flex: 1 1 0; min-height: 0; width: 100%; border: 0; background: var(--gw-bg-chrome); }
+.gw .dock-foot { margin: 0; padding: 8px 12px; flex: none; border-top: 1px solid var(--gw-line-1); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+
+/* ---------- a phone: the page head is the top bar, the drawer holds the places, the tab bar runs along the foot ---------- */
+@media (max-width: 767px) {
+  .gw.app-layout.has-rail, .gw.app-layout.has-rail[data-panel="0"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "main" "tabs"; }
+  .gw.has-rail > .shell-rail, .gw.has-rail > .shell-top { display: none; }
+  .gw.has-rail[data-panel="0"] > .sidebar, .gw.has-rail > .sidebar { display: flex; }
+  .gw .drawer-top, .gw .drawer-foot, .gw .drawer-update { display: block; flex: none; }
+  .gw .drawer-update { padding: 0 8px; }
+  .gw .drawer-update .sb-update { min-height: 44px; }
+  .gw .drawer-top { padding: 8px 12px 4px; }
+  .gw .drawer-foot { display: flex; }
+  .gw.has-rail .sidebar .agent-tile { min-height: var(--gw-row-touch); }
+  .gw.has-rail .sidebar .agent-cell { flex-direction: row; }
+  .gw.has-rail .sidebar .agent-cell__pen { position: static; transform: none; }
+  .gw .shell-tabbar {
+    grid-area: tabs; display: flex; align-items: stretch; justify-content: space-around; height: calc(var(--gw-tabbar-h) + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom); background: var(--gw-bg-chrome); border-top: 1px solid var(--gw-line-1);
+  }
+  .gw .shell-tabbar .rail-menu { width: auto; flex: 1 1 0; }
+  .gw .tab-item {
+    position: relative; flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 44px; min-height: 44px;
+    border: 0; background: none; color: var(--gw-text-3); text-decoration: none; font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-medium); cursor: pointer;
+  }
+  .gw .tab-item .rail-well { height: 24px; }
+  .gw .tab-item[aria-current="page"] { color: var(--gw-text-1); }
+  .gw .tab-item[aria-current="page"]::before { content: ""; position: absolute; top: 0; inset-inline: 30%; height: 2px; background: var(--gw-primary); }
+  .gw .shell-tabbar .rail-pop { position: fixed; inset-inline: 8px; bottom: calc(var(--gw-tabbar-h) + 8px + env(safe-area-inset-bottom)); top: auto; }
+  .gw .shell-tabbar .rail-pop .menu__item { min-height: 44px; }
+  .gw .frame-head { height: auto; min-height: 52px; padding: 4px 4px 4px 4px; background: var(--gw-bg-chrome); }
+  .gw.is-chat .frame-head { display: flex; }
+  .gw .m-top-end { display: flex; align-items: center; margin-inline-start: auto; }
+  .gw .m-top-end .circle-btn, .gw.has-rail .frame-head .mobile-menu { width: 44px; height: 44px; background: none; box-shadow: none; }
+  /* A finger's target: a page's own action in its head (Skills' Add a skill), and the panel's New chat in the drawer. */
+  .gw .frame-head .topbar__actions :is(a, button) { min-height: 44px; }
+  .gw .ctx-head { height: 52px; }
+  .gw .ctx-head .circle-btn { width: 44px; height: 44px; }
+  .gw .topbar__actions + .m-top-end { margin-inline-start: 0; }
+  .gw .lead-dock { position: fixed; inset: 0; z-index: 60; width: auto; border: 0; }
+  .gw .dock-head { min-height: 52px; }
+  .gw .dock-head .top-btn, .gw .dock-seg button { min-width: 44px; min-height: 44px; }
+}
+/* Under reduced motion nothing travels: the dock fades in, at its own pace, over the global cut (app/globals.css). */
+@media (prefers-reduced-motion: reduce) { .gw .lead-dock { animation: gw-fade-in var(--gw-dur) linear !important; } }

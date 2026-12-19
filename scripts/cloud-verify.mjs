@@ -66,7 +66,9 @@ async function signIn(page,email,password) {
   await page.getByLabel('Password',{exact:true}).fill(password);
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
   const outcome=async()=>!new URL(page.url()).pathname.startsWith('/sign-in')?'signed in':await page.getByText('Wrong email or password.').isVisible()?'wrong':await page.getByText('Too many sign-in attempts. Try again later.').isVisible()?'limited':'waiting';
-  await expect.poll(outcome,{timeout:30000}).not.toBe('waiting');
+  // The app opens on Chats, the main Agent's Team chat (#3701): a cold dev server compiles that route after the sign-in's
+  // own, so the first landing is given the time both compiles take.
+  await expect.poll(outcome,{timeout:90000}).not.toBe('waiting');
   const result=await outcome();
   if(result==='signed in') {
    // The build's What's new opens over the first page an Owner sees after an update; the journey's next page is under it.
@@ -110,8 +112,9 @@ function putSeedBack() {
 // answer stayed on Home while its Conversation was made). So the seeded Owner opens every page the journey walks, in a
 // browser of its own, and waits on each until the dev server has stopped rebuilding (its hot reload says so in the
 // console); next.config.mjs keeps them compiled while the server runs. A Conversation nobody has is enough to compile
-// its page.
-const journeyPages=slug=>[`/c/${slug}/home`,`/c/${slug}/conversations/${randomUUID()}`,`/c/${slug}/numbers`,`/c/${slug}/work/kanban`,`/c/${slug}/settings?section=apps`,`/c/${slug}/settings?section=routines`,`/c/${slug}/routines/${randomUUID()}/runs/${randomUUID()}`];
+// its page, and so is a Team chat of no Agent; the landing on Chats (#3701) opens a chat or a Team chat, and Work the Plan
+// board.
+const journeyPages=slug=>[`/c/${slug}/chat`,`/c/${slug}/team/${randomUUID()}`,`/c/${slug}/plan`,`/c/${slug}/home`,`/c/${slug}/conversations/${randomUUID()}`,`/c/${slug}/numbers`,`/c/${slug}/work/kanban`,`/c/${slug}/settings?section=apps`,`/c/${slug}/settings?section=routines`,`/c/${slug}/routines/${randomUUID()}/runs/${randomUUID()}`];
 // The routes a Conversation asks for the first time as it opens, is sent a message and follows its Turn (step 3). `next dev`
 // compiles an API route the first time it is asked for, one after another, and on a slow runner those compiles kept the
 // page from drawing the reply for the 30 s the journey waits (#2738: the message was drawn 25 s after the page opened and
@@ -205,7 +208,7 @@ async function journey(page) {
  await page.getByLabel('First company name').fill(owner.company);
  await screenshot(page,'first-run-filled');
  await page.getByRole('button',{name:'Create and sign in'}).click();
- await expect(page).toHaveURL(/\/c\/cloud-company-[a-f0-9]{8}\/home$/,{timeout:60000});
+ await expect(page).toHaveURL(/\/c\/cloud-company-[a-f0-9]{8}\/(?:chat|team\/[0-9a-f-]{36})$/,{timeout:60000});
  const slug=new URL(page.url()).pathname.split('/')[2];
  const [company]=query(`select c.id,c.name,m.role,u.email,public.company_engine_profile(c.id) profile from public.companies c
   join public.members m on m.company_id=c.id join auth.users u on u.id=m.person_id where c.slug=${quote(slug)}`);
@@ -221,7 +224,7 @@ async function journey(page) {
  // 2. Signed out, the Owner signs in with that email and password and answers the first question.
  await page.context().clearCookies();
  await signIn(page,owner.email,owner.password);
- await expect(page).toHaveURL(`${origin}/c/${slug}/home`);
+ await expect(page).toHaveURL(new RegExp(`/c/${slug}/team/[0-9a-f-]{36}$`));
  const question=page.getByRole('dialog',{name:'Will you work alone or with a team?'});
  const open=question.getByRole('button',{name:'Open the workspace'});
  await hydrated(question.getByRole('radio',{name:'Alone'}),null,open);
@@ -245,13 +248,13 @@ async function journey(page) {
   .toEqual([{engine:true,stored:0}]);
  step(`sent "${message}" to Lead; the reply shows in the Conversation, again after a reload from its Engine session, and nothing of it is stored`);
 
- // 4. Numbers, the KPI dashboard, from the sidebar.
- await page.locator('.sidebar').getByRole('link',{name:'Numbers',exact:true}).click();
+ // 4. Numbers, the KPI dashboard, from the rail (#3701).
+ await page.locator('.shell-rail').getByRole('link',{name:'Numbers',exact:true}).click();
  await expect(page).toHaveURL(`${origin}/c/${slug}/numbers`);
  await expect(page.getByRole('heading',{level:1,name:'Numbers'})).toBeVisible();
  await expect(page.getByText('Leads per day',{exact:true})).toBeVisible();
  await screenshot(page,'numbers');
- step('opened Numbers from the sidebar');
+ step('opened Numbers from the rail');
  // 5. The Kanban board, on the seed put back: the Company's Engine's own Kanban board (#2154). The fake Engine cloud:up
  // started holds one Task being worked (scripts/cloud-hermes.mjs), and the seeded Owner finds it in Running, read
  // through gtmworks, with its symbol.
@@ -260,7 +263,9 @@ async function journey(page) {
  await page.context().clearCookies();
  await signIn(page,seeded.email,seeded.password);
  await page.goto(`${origin}/c/${seeded.company}/home`);
- await page.locator('.sidebar').getByRole('link',{name:'Kanban board',exact:true}).click();
+ // Work, then its Kanban tab (#3701): Work opens the Plan board first while the Company has it on.
+ await page.locator('.shell-rail').getByRole('link',{name:'Work',exact:true}).click();
+ await page.getByRole('navigation',{name:'Work'}).getByRole('link',{name:'Kanban',exact:true}).click();
  await expect(page).toHaveURL(`${origin}/c/${seeded.company}/work/kanban`);
  await expect(page.locator('#board-cols > .col .col__name')).toHaveText(['Triage','Todo','Scheduled','Ready','Running','Blocked','Review','Done']);
  const engineCard=page.locator('.col[data-column="running"]').getByRole('article',{name:/^Weekly report for the team/});
