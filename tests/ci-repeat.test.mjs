@@ -102,9 +102,10 @@ test('the repeats default to 20 and are a whole number of 1 or more', () => {
 
 test('plan answers the shards the run needs, and every shard when nothing is repeated', () => {
   const plan = env => spawnSync('node', ['scripts/ci-repeat.mjs', 'plan'], { encoding: 'utf8', env: { ...process.env, GITHUB_OUTPUT: '', ...env } });
-  assert.equal(plan({ REPEAT: 'tests/addons.spec.ts:a tests/activity-log.spec.ts', REPEAT_EACH: '7' }).stdout, 'repeat=true\nrepeat-shards=[1,2]\n');
-  // activity-log is measured (43 s a pass) and fits 50 on a shard; addons is not, and its 50 take seven.
-  assert.equal(plan({ REPEAT: 'tests/addons.spec.ts:a tests/activity-log.spec.ts', REPEAT_EACH: '50' }).stdout, 'repeat=true\nrepeat-shards=[1,2,3,4,5,6,7,8]\n');
+  assert.equal(plan({ REPEAT: 'tests/role-check.spec.ts:a tests/activity-log.spec.ts', REPEAT_EACH: '7' }).stdout, 'repeat=true\nrepeat-shards=[1,2]\n');
+  // activity-log is short (31 s a pass) and fits 50 on a shard; the role check is the slowest measured (950 s, #3745), and
+  // its 50 take seven.
+  assert.equal(plan({ REPEAT: 'tests/role-check.spec.ts:a tests/activity-log.spec.ts', REPEAT_EACH: '50' }).stdout, 'repeat=true\nrepeat-shards=[1,2,3,4,5,6,7,8]\n');
   assert.equal(plan({ REPEAT: '', REPEAT_EACH: '' }).stdout, 'repeat=false\nrepeat-shards=[1,2,3,4,5,6,7,8,9,10]\n');
   // A list of only spaces is named a repeat run (ci.yml's `run-name`), so it fails rather than run the ordinary suites (#3662).
   const blank = plan({ REPEAT: '   ', REPEAT_EACH: '' });

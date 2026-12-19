@@ -246,8 +246,9 @@ test('the area specs job runs on a pull request only, from the list `changes` gi
   assert.ok(classify.includes('bash scripts/pr-specs.sh "$BASE_SHA" > "$RUNNER_TEMP/repeated-specs" || : > "$RUNNER_TEMP/repeated-specs"'), 'the specs stage\'s list is read');
   assert.match(classify, /node scripts\/area-specs\.mjs plan "\$RUNNER_TEMP\/repeated-specs" < "\$RUNNER_TEMP\/changed-files"/);
   // #3563: the list is left out only when the `specs` stage repeats exactly it: `specs=true` and within the repeat's budget.
-  assert.ok(classify.includes('budget=$(node scripts/ci-areas.mjs --spec-budget) || budget=0'), 'the repeat\'s own budget is read');
-  assert.ok(classify.includes(`if [[ $(sed -n 's/^specs=//p' <<< "$areas") != true ]] || (( repeated_count > budget )); then`), 'the guard reads the stage\'s answer and the budget');
+  // #3745: the budget is the repeat's own rule, of files and of measured minutes, and an answer it cannot give leaves out nothing.
+  assert.ok(classify.includes('over=$(node scripts/ci-areas.mjs --over-spec-budget < "$RUNNER_TEMP/repeated-specs") || over=true'), 'the repeat\'s own budget is read');
+  assert.ok(classify.includes(`if [[ $(sed -n 's/^specs=//p' <<< "$areas") != true || $over != false ]]; then`), 'the guard reads the stage\'s answer and the budget');
   assert.ok(classify.indexOf(': > "$RUNNER_TEMP/repeated-specs"\n') < classify.indexOf('node scripts/area-specs.mjs plan'), 'the list is emptied before the plan reads it');
   assert.ok(jobs.check.needs.includes('area-specs'), 'the required check waits for the stage');
   const env = jobs.check.steps.at(-1).env;

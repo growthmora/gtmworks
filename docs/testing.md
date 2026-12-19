@@ -79,8 +79,9 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   On a pull request it asks only for the light stage's suites (#2494): the components when screens, `lib/`, the
   dependencies or their tests change, the database when `supabase/` or a database test changes, and the repeated specs
   when a browser spec changes, up to the budget of spec files `scripts/ci-areas.mjs` sets (`specFileBudget`, with the run it was
-  measured on). A pull request that changes more spec files than that, a
-  mechanical change to every fixture for one (#2317), cannot repeat in any time limit: it is asked for no repeat and for the
+  measured on) and of their ten repeats' minutes on the job's four lanes, planned from `tests/browser-shard-times.json`
+  (`specMinutesBudget`, #3745: the role check and the layout walk alone ran out the job's 90 minutes). A pull request past
+  either, a mechanical change to every fixture for one (#2317), cannot repeat in any time limit: it is asked for no repeat and for the
   browser suite once instead, as the whole suite runs it (the image, the shards, the chat's open time and the cloud walk),
   so its own `check` gets a real verdict from every spec on its head, and `ci.sh specs` skips with one line if it is ever
   started over the budget. It asks for the install proof never, and for the browser suite on no other change, so a change to the CI
