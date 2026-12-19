@@ -1,6 +1,5 @@
-import { test, expect, freshSeed } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { signIn } from './sign-in';
 
@@ -8,15 +7,13 @@ import { signIn } from './sign-in';
 // tool of gtmworks's, and a Conversation draws only the Engine's own question and permission request, from the Run's live
 // turn. A card of a stored kind, written straight into the database, waits on nobody: "Waiting on you" neither lists nor
 // counts it, in the column, in the sidebar's poll or on Numbers, and since #1093 the database answers none of them either.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const ads=randomUUID();
 const conversations={question:randomUUID(),hand:randomUUID(),permission:randomUUID()};
 // What waiting_list answers Omar, read as him (auth.uid() reads the claims set first).
-const waitingKinds=()=>rows(`select w.kind from (select set_config('request.jwt.claims','{"sub":"${omar}","role":"authenticated"}',false) as claims) s
- cross join lateral public.waiting_list(case when s.claims is not null then '${company}'::uuid end) w order by w.kind`).map(row=>row.kind as string);
+const waitingKinds=async()=>(await laneRowsAsync<{kind:string}>(`select w.kind from (select set_config('request.jwt.claims','{"sub":"${omar}","role":"authenticated"}',true) as claims) s
+ cross join lateral public.waiting_list(case when s.claims is not null then '${company}'::uuid end) w order by w.kind`)).map(row=>row.kind);
 
 // The lane's fake Engine (#342): the seed's Companies point their board reads at it, so what waits on the reader is a
 // read that answers — an empty board here — and not a read that failed, which says it does not know (#3338).
@@ -27,7 +24,7 @@ test.use({timezoneId:'UTC'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   update public.people set language='en' where id='${omar}';
   insert into public.hermes_agents(id,company_id,connection_id,name,profile) values ('${ads}','${company}','${randomUUID()}','Ads','stored-cards-off');
   insert into public.member_agent_access(company_id,person_id,agent_id) select company_id,person_id,'${ads}' from public.members where company_id='${company}' and removed_at is null and role<>'owner';
@@ -41,12 +38,12 @@ test.beforeAll(async({},testInfo)=>{
 test('a stored question, handed step and permission request, written straight into the database, are neither listed nor counted in Waiting on you',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/approvals');
  const before=await (await page.request.get(`/api/sidebar?company=${company}`)).json() as {approvals:number};
- query(`insert into public.reply_cards(company_id,conversation_id,run_id,call_id,kind,title,content,state,created_at) values
+ await laneRunAsync(`insert into public.reply_cards(company_id,conversation_id,run_id,call_id,kind,title,content,state,created_at) values
   ('${company}','${conversations.question}','stored-question','q1','question','Which tone for the launch?','{"question":"Which tone for the launch?","choices":["Warm","Direct"],"multiple":false}','open',now()),
   ('${company}','${conversations.hand}','stored-hand','h1','hand','Publish the spring post','{"app":"WordPress","line":"The draft is ready","rows":[]}','open',now()),
   ('${company}','${conversations.permission}','stored-permission','p1','permission','Publish the spring post','{"description":"Publish the spring post","command":"post","choices":["once","deny"]}','open',now())`);
  // The database no longer returns any of them to Omar: the stored kinds left "Waiting on you" (#1093).
- expect(waitingKinds().filter(kind=>['hand','permission','question'].includes(kind))).toEqual([]);
+ expect((await waitingKinds()).filter(kind=>['hand','permission','question'].includes(kind))).toEqual([]);
  const asked=/Which tone for the launch|Publish the spring post/;
  await page.reload();
  const column=page.getByRole('region',{name:'Waiting on you'});

@@ -61,13 +61,11 @@
  "tests/question-picks.spec.ts",
  "tests/reply-files.spec.ts",
  "tests/request-queues-off.spec.ts",
- "tests/rule-record-off.spec.ts",
  "tests/settings-apps-kept.spec.ts",
  "tests/settings-models-once.spec.ts",
  "tests/settings-reveal-held.spec.ts",
  "tests/skill-page.spec.ts",
  "tests/spec-engine-records.ts",
  "tests/standing-permissions.spec.ts",
- "tests/stored-cards-off.spec.ts",
  "tests/unsent-draft.spec.ts"
 ]
