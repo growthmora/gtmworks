@@ -679,6 +679,16 @@
 /* An Agent's Advanced settings (#1211): Hermes's own key, description, choices and value, left to right in either
    language; a long value wraps rather than widening the page. */
 .gw :is(.sov, .ag-page) .adv-search .set-input { width: 100%; }
+/* Everything the Engine can do (#3707): the search box with its count, and each capability's state as a quiet badge, a
+   part-shown one in the colour a wait uses. */
+.gw :is(.sov, .ag-page) .cap-search { display: flex; align-items: center; gap: var(--s3); }
+.gw :is(.sov, .ag-page) .cap-search .set-input { flex: 1 1 auto; min-width: 0; }
+.gw :is(.sov, .ag-page) .cap-count { flex: none; font-size: var(--gw-fs-sm); color: var(--gw-text-2); font-variant-numeric: tabular-nums; }
+.gw :is(.sov, .ag-page) .cap-row { align-items: center; }
+.gw :is(.sov, .ag-page) .cap-row .panel-row__d { white-space: normal; }
+.gw :is(.sov, .ag-page) .cap-state { height: 20px; margin-inline-end: 4px; vertical-align: 1px; --od-icon-size: 12px; }
+.gw :is(.sov, .ag-page) .cap-state.is-partly { background: var(--gw-wait-bg); color: var(--gw-wait-text); }
+.gw :is(.sov, .ag-page) .cap-open { flex: none; }
 .gw :is(.sov, .ag-page) .adv-row { align-items: flex-start; }
 .gw :is(.sov, .ag-page) .adv-key { font-size: var(--gw-fs-sm); overflow-wrap: anywhere; }
 .gw :is(.sov, .ag-page) .adv-desc, .gw :is(.sov, .ag-page) .adv-choices .panel-row__d { overflow-wrap: anywhere; }

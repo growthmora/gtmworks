@@ -58,12 +58,15 @@ import { ReadRegion } from './settled';
 import { YourProfile } from './settings-profile';
 import { DensityChoice, PlanBoardChoices, LeaveAccount } from './settings-account-parts';
 import { PersonFace } from './person-face';
+import { EngineCapabilities } from './settings-capabilities';
 import { photoHref } from '@/lib/person-profile.mjs';
 
 type Agent={id:string,connection_id:string,name:string,is_default:boolean,created_at:string|null,requested_by:string|null,requester_opened_at:string|null,requester:unknown};
 type Member={person_id:string,role:string,people:{name:string|null}|null};
 type InviteLink={id:string,label:string,role:string,made_by_name:string|null,ends_at:string};
 type T=import('@/lib/i18n.mjs').I18n['t'];
+// The main Agent, whose page the capability list opens; every Member sees it.
+const mainOf=(agents:Agent[])=>{ const main=agents.find(agent=>agent.is_default); return main?{id:main.id,name:main.name}:null; };
 
 // The settings overlay (#26; reference: dialog#sov in design-reference/app.js, renderSov). It is route-backed:
 // /c/<slug>/settings opens it on the person's first section and ?section=…&agent=… opens any other state, so the
@@ -77,7 +80,7 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
  // ?agent=<id> alone opens that Agent's page.
  const section=pickSection(query.section??(query.agent?'agents':undefined),role,installOwner);
  const owner=roleAtLeast(role,'owner'), canManage=roleAtLeast(role,'manager'), canWrite=roleAtLeast(role,'contributor');
- const needAgents=['members','agents'].includes(section);
+ const needAgents=['members','agents','capabilities'].includes(section);
  // A read that fails leaves its part of Settings empty, and says so in the server's log.
  const failed=<T,>(what:string,fallback:T)=>(failure:unknown):T=>{ console.error(`Settings: ${what} not read:`,company.id,(failure as {message?:string})?.message||'unknown error'); return fallback; };
  // Every read this page awaits is the database's (ADR 0030), and none of them needs another's answer: they all start
@@ -168,6 +171,7 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
   :section==='apps'?<AppsSection slug={slug} company={company.id} owner={owner} app={query.app} failed={query.signin==='failed'}/>
   // Voice is the Owner's and the Managers' (#863): pickSection opens it for no other Role, and only the Owner changes it.
   :section==='voice'&&canManage?<><Head title={t('settingsVoicePage')} info={t('settingsVoicePageSub')}/><VoiceSettings company={company.id} slug={slug} owner={owner}/></>
+  :section==='capabilities'?<><Head title={t('settingsCapabilities')} info={t('settingsCapabilitiesSub')}/><EngineCapabilities slug={slug} role={role} installOwner={installOwner} main={mainOf(agents)}/></>
   :section==='usage'?<UsagePart slug={slug} company={company.id} period={query.period==='30'?30:7} asked={readAt}/>
   :section==='learning'?(skillAsked?<SkillPagePart slug={slug} company={company.id} agent={query.agent!} skill={query.skill!} canManage={canManage} stored={storedLearning} asked={readAt}/>:<LearningPart slug={slug} company={company.id} canManage={canManage} stored={storedLearning} asked={readAt} readOnly={roKey}/>)
   :section==='profile'?<><Head title={t('settingsProfile')} info={t('settingsProfileSub')}/>{ownProfile?<YourProfile profile={ownProfile}/>:<div className="panel-card"><p className="panel-empty" role="alert">{t('profileUnread')}</p></div>}</>

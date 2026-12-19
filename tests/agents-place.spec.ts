@@ -1,34 +1,37 @@
-import { test, expect } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { signIn } from './sign-in';
 import { laneHermes } from './lane-hermes';
+import { asAdmin } from './slow-reads';
 
 // The Agents place (#3707; design-reference-layout: app/agents.js): the rail's Agents lists the Agents a person works
 // with, and each opens its page with nine tabs at their own addresses. A Viewer sees only the Agents they work with, reads
 // every tab, and is offered no control that changes an Agent.
 const company='10000000-0000-0000-0000-000000000001';
 const viewer='20000000-0000-0000-0000-000000000004';
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const tabs=['Activity','Tasks','Files','Memory','Routines','Tools','Learning','Log','Settings'];
 
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 test.beforeEach(async()=>{ fake=await laneHermes(); });
 test.afterEach(async()=>{ await fake?.close(); });
 
-function agents(...names:string[]) {
+async function agents(...names:string[]) {
  const made=names.map(name=>({name,id:randomUUID()}));
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   insert into public.agent_profiles(agent_id,company_id) values ${made.map(row=>`('${row.id}','${company}')`).join(',')};
-  insert into public.hermes_agents(id,company_id,name,is_default,profile) values ${made.map(row=>`('${row.id}','${company}','${row.name}',false,'ag-${row.id.replaceAll('-','')}')`).join(',')};
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ${made.map(row=>`('${row.id}','${company}','${randomUUID()}','${row.name}',false,'ag-${row.id.replaceAll('-','')}')`).join(',')};
+  insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-'||replace('${company}','-',''),true)
+   on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
  end $$;`);
  return made;
 }
-const cleanup=(rows:{id:string}[])=>query(`delete from public.hermes_agents where id in (${rows.map(row=>`'${row.id}'`).join(',')})`);
+const cleanup=async(rows:{id:string}[])=>await laneRunAsync(`delete from public.hermes_agents where id in (${rows.map(row=>`'${row.id}'`).join(',')})`);
 
 test('the rail\'s Agents lists the Agents; a tile opens the Agent\'s page, whose nine tabs each have their address and the keys move between them',async({page})=>{
- const made=agents('Scout');
+ const made=await agents('Scout');
  const [scout]=made;
+ // The Engine keeps the Agent's profile, so its Name can be saved.
+ fake.settings.profiles.set(`ag-${scout.id.replaceAll('-','')}`,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},display_name:'Scout'});
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/chat');
   await page.locator('.shell-rail [data-place="agents"]').click();
@@ -63,20 +66,28 @@ test('the rail\'s Agents lists the Agents; a tile opens the Agent\'s page, whose
   // Log opens the activity log filtered to the Agent.
   await tablist.getByRole('tab',{name:'Log'}).click();
   await expect(page.getByRole('tabpanel',{name:'Log'}).getByRole('link',{name:'Open the activity log'})).toHaveAttribute('href',`/c/rs-learning/log?who=t:${scout.id}`);
-  // An Administrator reaches every Engine setting of the Agent from its Settings tab.
+  // A changed Name shows the save bar; Save writes it to the Engine and the bar goes.
   await page.goto(`/c/rs-learning/agents/${scout.id}/settings`);
-  await page.getByRole('link',{name:'Every Engine setting of Scout'}).click();
+  const bar=page.getByRole('region',{name:'Save settings'});
+  await expect(bar).toBeHidden();
+  await page.getByRole('tabpanel',{name:'Settings'}).getByRole('textbox',{name:'Name'}).fill('Scout Two');
+  await expect(bar).toContainText('You have unsaved changes');
+  await bar.getByRole('button',{name:'Save',exact:true}).click();
+  await expect(bar).toBeHidden();
+  await expect(page.getByRole('heading',{level:2,name:'Scout Two'})).toBeVisible();
+  // An Administrator reaches every Engine setting of the Agent from its Settings tab.
+  await page.getByRole('link',{name:'Every Engine setting of Scout Two'}).click();
   await expect(page).toHaveURL(`/c/rs-learning/agents/${scout.id}/settings?view=advanced`);
   // A tab that does not exist, or an Agent of no page, is not found.
   expect((await page.request.get(`/c/rs-learning/agents/${scout.id}/nope`)).status()).toBe(404);
   expect((await page.request.get(`/c/rs-learning/agents/${randomUUID()}`)).status()).toBe(404);
- } finally { cleanup(made); }
+ } finally { await cleanup(made); }
 });
 
 test('a Viewer sees only the Agents they work with, reads their pages, and is offered nothing that changes them',async({page})=>{
- const made=agents('Shown','Hidden');
+ const made=await agents('Shown','Hidden');
  const [shown,hidden]=made;
- query(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${viewer}','${shown.id}')`);
+ await laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${viewer}','${shown.id}')`);
  try {
   await signIn(page,'viewer@example.com','/c/rs-learning/agents');
   const list=page.getByRole('main').getByRole('list',{name:'Agents'});
@@ -94,5 +105,32 @@ test('a Viewer sees only the Agents they work with, reads their pages, and is of
   // Its Files tab keeps the Library for Managers and up.
   await page.getByRole('tab',{name:'Files'}).click();
   await expect(page.getByRole('tabpanel',{name:'Files'}).getByRole('button',{name:/Add/})).toHaveCount(0);
- } finally { query(`delete from public.member_agent_access where person_id='${viewer}' and agent_id='${shown.id}'`); cleanup(made); }
+ } finally { await laneRunAsync(`delete from public.member_agent_access where person_id='${viewer}' and agent_id='${shown.id}'`); await cleanup(made); }
+});
+
+test('Numbers and the Activity log show a Viewer only the Agents they work with',async({page})=>{
+ const made=await agents('Shown','Hidden');
+ const [shown,hidden]=made;
+ const source=370700;
+ await laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${viewer}','${shown.id}')`);
+ // Each Agent did one thing an hour ago, as the Engine's audit writes it.
+ await asAdmin(`insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at) values
+  ${made.map((row,n)=>`('${company}','${row.id}','agent','${row.name}','agent','${row.id}','agent_changed','{"agent_name":"${row.name}"}','hermes_agent_audit',${source+n},now()-interval '1 hour')`).join(',')};`);
+ try {
+  await signIn(page,'viewer@example.com','/c/rs-learning/log');
+  const log=page.getByRole('main');
+  await expect(log.locator('.lg-name').filter({hasText:/^Shown$/}).first()).toBeVisible();
+  await expect(log.locator('.lg-name').filter({hasText:/^Hidden$/})).toHaveCount(0);
+  // Who offers the Agents they work with, not the one kept from them.
+  await expect(page.getByRole('combobox',{name:'Who'}).getByRole('option',{name:/Shown/}).first()).toBeAttached();
+  await expect(page.getByRole('combobox',{name:'Who'}).getByRole('option',{name:/Hidden/})).toHaveCount(0);
+  await page.goto('/c/rs-learning/numbers');
+  const numbers=page.getByRole('main');
+  await expect(numbers.getByText('Shown changed the agent “Shown”').first()).toBeVisible();
+  await expect(numbers.getByText(/Hidden/)).toHaveCount(0);
+ } finally {
+  await asAdmin(`delete from public.company_log where source='hermes_agent_audit' and source_id between ${source} and ${source+1};`);
+  await laneRunAsync(`delete from public.member_agent_access where person_id='${viewer}' and agent_id='${shown.id}'`);
+  await cleanup(made);
+ }
 });
