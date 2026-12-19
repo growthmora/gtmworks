@@ -5,7 +5,7 @@ import { boardId, current, holdUntilDrawn, listOf, write } from './board.js';
 import { coverOf, draw, drawFront, drawShownView, frontFocus, progressOf, votesSaid } from './lists.js';
 import { drawDescription } from './description.js';
 import { drawPopover } from './card-popovers.js';
-import { drawAttachments, drawViewer, openCoverPhotos, readMyStickers, upload } from './attachments.js';
+import { drawAttachments, drawViewer, openCoverPhotos, readMyStickers } from './attachments.js';
 import { drawChecklists, forgetChecklists, savedAs } from './checklists.js';
 import { cardKeys } from './card-keys.js';
 import { historyBox, startHistory, watchCard } from './comments.js';
@@ -26,6 +26,8 @@ import { popoverHead } from './popover-parts.js';
 import { colourBlindSwitch, doneButton, drawDates, drawTitle, watchSticky } from './card-parts.js';
 import { drawMirror } from './card-mirror.js';
 import { drawCardMenu } from './card-menu.js';
+import { takeFiles } from './card-drop.js';
+import { cardSize, sizeButton } from './card-size.js';
 import { drawCell, endCell } from './table-cells.js';
 // The labels' switch is drawn from the labels popover too (card-popovers.js), as it always was through this module.
 export { colourBlindSwitch };
@@ -258,7 +260,7 @@ export function drawCard() {
   // The card's columns keep their scroll while it is drawn again (#2355); a card opened anew starts at its top.
   const drawn = held.drawnCard === card.id ? cardWindow : null;
   const mainScroll = drawn?.querySelector('.card-main')?.scrollTop ?? 0;
-  const sideScroll = drawn?.querySelector('.card-side')?.scrollTop ?? 0;
+  const sideScroll = drawn?.querySelector('.card-side')?.scrollTop ?? 0, bodyScroll = drawn?.querySelector('.card-body')?.scrollTop ?? 0;
   // On a phone the card's columns do not scroll, the card does: it keeps its place too, or it jumps to its top under a finger
   // on it each time it is drawn again (#2546).
   const windowScroll = drawn?.querySelector('.card-window')?.scrollTop ?? 0;
@@ -269,10 +271,14 @@ export function drawCard() {
     cardWindow.replaceChildren(box);
     cardWindow.classList.remove('is-cell'); cardWindow.classList.toggle('quick', Boolean(held.quick));
     cardWindow.hidden = false;
+    // The side peek and Open full stand under the board's head row, which stays in view (#3703, work-card.css).
+    cardWindow.style.setProperty('--card-top', `${Math.max(0, document.querySelector('.board-head')?.getBoundingClientRect().bottom ?? 0)}px`);
     boardInert(true);
     const main = box.querySelector('.card-main'), side = box.querySelector('.card-side');
     if (main) main.scrollTop = mainScroll;
     if (side) side.scrollTop = sideScroll;
+    // The side peek scrolls its body, the card and its comments as one column (#3703).
+    const body = box.querySelector('.card-body'); if (body) body.scrollTop = bodyScroll;
     // A popover stands under the button that opened it (#2351, #2355, #2356): the open card's by Trello's rule
     // (popover-place.js), the quick editor's by its own (fronts.css).
     const shown = box.querySelector('.popover');
@@ -314,6 +320,7 @@ export function drawCard() {
       // Watching the card is the person's own (#1376): an eye marks it in the band, and the card says so below.
       !visiting && !found.archived && card.watching ? el('button', { type: 'button', class: 'card-tool is-on', 'data-focus': 'watch-tool', 'aria-pressed': 'true',
         'aria-label': t('watchingCard'), title: t('watchingCard'), onclick: () => watchCard(card) }, icon('eye')) : null,
+      sizeButton(drawCard, () => cardWindow.querySelector('[data-focus="card-size"]')?.focus()),
       el('button', { type: 'button', class: 'card-tool', 'data-focus': 'actions', 'aria-label': t('actions'), title: t('actions'), 'aria-haspopup': 'menu',
         'aria-expanded': String(held.actionsOpen), onclick: () => { held.actionsOpen = !held.actionsOpen; held.popover = null; drawCard(); cardWindow.querySelector('.card-menu-panel button')?.focus(); } }, icon('more')),
       el('button', { type: 'button', class: 'card-tool card-close', 'data-focus': 'close', 'aria-label': t('closeCard'), title: t('closeCard'), onclick: () => closeCard() }, icon('close'))));
@@ -403,7 +410,7 @@ export function drawCard() {
     drawDescription(card, live), drawCardFields(card, live), drawCardLocation(card, live), drawAttachments(card), drawChecklists(card),
     drawCardButtons(card, live), drawCardActs(card, live));
   const side = pane ? el('aside', { class: 'card-side', 'aria-label': t('commentsActivity') }, historyBox) : null;
-  const box = el('section', { class: `card-window card-back${pane ? '' : ' no-pane'}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'card-title', tabindex: '-1', 'data-open-card': card.id,
+  const box = el('section', { class: `card-window card-back${cardSize()}${pane ? '' : ' no-pane'}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'card-title', tabindex: '-1', 'data-open-card': card.id,
     onkeydown: event => cardKeys(event, card, list, found.archived) },
   head, el('div', { class: 'card-body' }, mainBox, side));
   if (held.popover === 'add') box.append(addMenu);
@@ -421,29 +428,7 @@ export function drawCard() {
     live ? el('span', { class: 'vsep', 'aria-hidden': 'true' }) : null,
     el('button', { type: 'button', 'data-focus': 'nav-comments', 'aria-pressed': String(pane), onclick: () => { held.pane = !held.pane; drawCard(); cardWindow.querySelector('[data-focus="nav-comments"]')?.focus(); } },
       icon('comment'), el('span', { class: 'card-nav-label', text: t('comments') }))));
-  if (live) {
-    // Files dragged onto the open card are attached to it, and so is a file pasted while it is open (#1375); one its
-    // description's editor took as an image (#1373) is that editor's alone.
-    box.addEventListener('dragover', event => {
-      if (event.defaultPrevented || ![...(event.dataTransfer?.types ?? [])].includes('Files')) return;
-      event.preventDefault();
-      if (!held.droppingOver) { held.droppingOver = true; drawCard(); }
-    });
-    box.addEventListener('dragleave', event => { if (held.droppingOver && !box.contains(event.relatedTarget)) { held.droppingOver = false; drawCard(); } });
-    box.addEventListener('drop', event => {
-      if (event.defaultPrevented || !event.dataTransfer?.files?.length) return;
-      event.preventDefault();
-      held.droppingOver = false;
-      for (const file of event.dataTransfer.files) upload(card, file);
-      drawCard();
-    });
-    box.addEventListener('paste', event => {
-      const pasted = [...(event.clipboardData?.files ?? [])];
-      if (event.defaultPrevented || !pasted.length) return;
-      event.preventDefault();
-      for (const file of pasted) upload(card, file);
-    });
-  }
+  if (live) takeFiles(box, card);
   // The viewer is modal: the card behind it is out of reach of the keyboard and of screen readers while it is open.
   if (held.viewing) for (const part of box.children) if (!part.classList.contains('viewer')) part.inert = true;
   held.drawnCard = card.id;

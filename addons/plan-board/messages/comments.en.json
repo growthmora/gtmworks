@@ -20,6 +20,11 @@
   "deleteComment": "Delete comment",
   "deleteCommentSaid": "Delete this comment? Deleting a comment is forever: there is no undo.",
   "addReaction": "Add reaction",
+  "moreEmoji": "More emoji",
+  "fewerEmoji": "Fewer emoji",
+  "searchEmoji": "Search emoji",
+  "allEmoji": "All emoji",
+  "noEmojiFound": "No emoji has that name.",
   "reactionLabel": "{0} {1}: {2}",
   "strikethrough": "Strikethrough",
   "bulletedList": "Bulleted list",
@@ -51,5 +56,7 @@
   "historyRepeated": "marked the due date complete; the next due date is {0}",
   "historyChanged": "changed this card",
   "postComment": "Comment",
-  "historyEmailed": "emailed this card to {0}"
+  "historyEmailed": "emailed this card to {0}",
+  "mentionEveryCard": "everyone on this card ({0})",
+  "mentionEveryBoard": "everyone on this board ({0})"
 }

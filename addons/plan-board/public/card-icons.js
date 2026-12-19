@@ -3,6 +3,9 @@
 const paths = {
   plus: '<path d="M8 3v10M3 8h10"/>',
   close: '<path d="m4 4 8 8M12 4l-8 8"/>',
+  // Open full and back to the side peek (#3703): the layout's arrows apart and together, at 16 px.
+  expand: '<path d="M10 2.5h3.5V6M6 13.5H2.5V10M13.5 2.5 9 7M2.5 13.5 7 9"/>',
+  shrink: '<path d="M2.5 9.5H6.5v4M13.5 6.5H9.5v-4M9.5 6.5 14 2M2 14l4.5-4.5"/>',
   chevDown: '<path d="m4.5 6.25 3.5 3.5 3.5-3.5"/>',
   chevLeft: '<path d="M9.75 4.5 6.25 8l3.5 3.5"/>',
   chevRight: '<path d="M6.25 4.5 9.75 8l-3.5 3.5"/>',

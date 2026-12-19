@@ -112,7 +112,7 @@ button.wide { width: 100%; background: var(--pb-btn2); }
 .suggestions .emoji { font-size: var(--pb-fs-msg); }
 .description-editor .hint { margin: 0; }
 .description-editor .row { display: flex; gap: var(--pb-space-sm); }
-.description-editor .toolbar button:nth-child(2) { font-style: italic; }
+.description-editor .toolbar .italic-tool { font-style: italic; }
 .description-editor .primary:disabled { opacity: 0.5; cursor: default; }
 @media (max-width: 640px) { .card-backdrop { padding: 0; } .card-window { min-height: 100%; border-radius: 0; } .popover { inset-inline: var(--pb-space-md); width: auto; } .popover[data-side] { inset-inline: var(--pb-space-md); } }
 /* The open card's Trello look (#2355, spec #2350): the 1080 px dialog at x 180 and y 48 on a 1440 × 741 page, its

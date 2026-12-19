@@ -54,6 +54,13 @@ spacing:
   pb-card-menu-top: 12px
   pb-card-menu-row-h: 32px
   pb-card-menu-sep-h: 17px
+  # The card in the layout's look (#3703, design-reference-layout's .peek): the side peek is --pb-peek-w (600 px) at the
+  # window's end; Open full fills the board, its comments a 360 px column and its main column at most 760 px wide.
+  pb-card-side-w: 360px
+  pb-card-full-max: 760px
+shadows:
+  # The side peek's edge over the board (design-reference-layout's --sh-panel).
+  pb-shadow-peek: '#F5F5F51F 0px 0px 0px 1px, #00000073 -16px 0px 40px'
 components:
   # The open card (#2355): its dialog, each section of it and the box a comment is written in, measured from
   # design-reference-plan-board/b/card.html and MEASURE.md section 10-card-back.

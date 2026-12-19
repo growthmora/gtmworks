@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { reactions } from './comments.mjs';
+import { quickReactions } from './comments.mjs';
 import { guest, visitor } from './contract.mjs';
 import { colours } from './labels.mjs';
 import { assetsPath, pageScript, sheetsOf } from './assets.mjs';
@@ -143,7 +143,7 @@ export function page(at,title,body,canChange=writes(at.role),script='',shortcuts
   +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${at.role===visitor?'':` data-person="${escape(at.person)}" data-shortcuts="${shortcuts?'on':'off'}"`}>${at.role===visitor?'':bellOf(t)}${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
-  +`<script type="application/json" id="reactions">${JSON.stringify(reactions)}</script>`
+  +`<script type="application/json" id="reactions">${JSON.stringify(quickReactions)}</script>`
   +`<script type="application/json" id="stickers">${JSON.stringify(ownStickers)}</script>`
   +`<p class="status" id="status" role="status" aria-live="polite"></p>`
   +`<p class="hint" id="shortcuts-hint">${escape(t('shortcutsHint'))}</p>`

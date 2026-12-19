@@ -13,14 +13,17 @@ import { cardWindow, openPopover, redrawFront, reminderWords, repeatWords, saveC
 export function watchSticky(box) {
   const main = box.querySelector('.card-main'), header = box.querySelector('.card-header'), sticky = box.querySelector('.card-sticky');
   if (!main || !header || !sticky) return;
+  // Open full scrolls the main column, the side peek the card's body (#3703): the band follows whichever moves.
+  const body = box.querySelector('.card-body') ?? main;
   const shown = () => {
-    const on = header.getBoundingClientRect().bottom - 24 < main.getBoundingClientRect().top;
+    const on = header.getBoundingClientRect().bottom - 24 < Math.max(main.getBoundingClientRect().top, body.getBoundingClientRect().top);
     sticky.classList.toggle('is-on', on);
     sticky.setAttribute('aria-hidden', String(!on));
     const add = sticky.querySelector('[data-focus="add-s"]');
     if (add) add.tabIndex = on ? 0 : -1;
   };
   main.addEventListener('scroll', shown, { passive: true });
+  if (body !== main) body.addEventListener('scroll', shown, { passive: true });
   shown();
 }
 

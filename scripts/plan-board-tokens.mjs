@@ -123,6 +123,8 @@ export function planBoardTokens() {
   ['card-dialog-w',space('pb-card-dialog-w')],['card-main-w',space('pb-card-main-w')],
   ['card-cover-h',space('pb-card-cover-h')],['card-cover-narrow-h',space('pb-card-cover-narrow-h')],
   ['card-top',space('pb-card-top')],['card-bottom',space('pb-card-bottom')],
+  // The card's side peek and Open full (#3703).
+  ['card-side-w',space('pb-card-side-w')],['card-full-max',space('pb-card-full-max')],['shadow-peek',shadow('pb-shadow-peek')],
   ['card-menu-w',space('pb-card-menu-w')],['card-menu-top',space('pb-card-menu-top')],['card-menu-row-h',space('pb-card-menu-row-h')],['card-menu-sep-h',space('pb-card-menu-sep-h')],
   // A card front in the layout's look (#3702): its 13 px title and its lift.
   ['front-title-fs',fontSize('pb-front-title')],['front-title-lh',lineHeight('pb-front-title')],['shadow-front',shadow('pb-shadow-front')],

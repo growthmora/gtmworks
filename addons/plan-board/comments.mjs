@@ -1,13 +1,18 @@
 // A Plan card's comments (#1376, spec #1365 story 50): what the store and the page agree on. A comment is Markdown, at most
 // 16384 characters; a person it mentions is written in it as a description writes one, [@Name](mention:<their id>), which
-// the page shows with their name as the board has it now; and the emoji people react with are a fixed set of Unicode ones (the database checks the same set,
-// migrations/0009_comments_watching.sql). An Agent picked for the writer is mentioned the same way, [@Name](agent:<its id>) (#1384).
+// the page shows with their name as the board has it now; and the emoji people react with are a fixed set of Unicode ones
+// (the quick eight and the editor's named emoji, #3703; the database keeps each one a short text, 0037_reaction_emoji.sql). An Agent picked for the writer is mentioned the same way, [@Name](agent:<its id>) (#1384).
 import './public/markdown.js';
 
 /** The longest comment, in characters. */
 export const longestComment=16384;
-/** The emoji a person may react to a comment with, in the order the picker offers them. */
-export const reactions=Object.freeze(['👍','👏','❤️','😂','🎉','😮','👀','✅']);
+/** The quick reactions, in the order the picker offers them first. */
+export const quickReactions=Object.freeze(['👍','👏','❤️','😂','🎉','😮','👀','✅']);
+/**
+ * The emoji a person may react to a comment with: the quick ones, then every emoji the editor offers by name
+ * (public/markdown.js), which the picker's full grid shows (#3703, TRELLO-GAPS b/card). A set the store checks, never any
+ * text a request sends. */
+export const reactions=Object.freeze([...new Set([...quickReactions,.../** @type {{character:string}[]} */(/** @type {any} */(globalThis).planBoardMarkdown.emoji).map(one=>one.character)])]);
 /** A mention as a comment's text holds it, as public/markdown.js reads one. */
 const mentionPattern=/\[@[^\]\n]+\]\(mention:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)/gi;
 /** The people a comment's text mentions, each once, in the order first mentioned. @param {string} body */

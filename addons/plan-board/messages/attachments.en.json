@@ -2,7 +2,7 @@
   "attachTitle": "Attach",
   "chooseFile": "Choose a file",
   "dropHint": "Or drag files onto the card, or paste one.",
-  "linkAddress": "Paste a link",
+  "linkAddress": "Search or paste a link",
   "linkDisplay": "Display text (optional)",
   "linkPreview": "Preview",
   "insert": "Insert",
@@ -49,5 +49,7 @@
   "moveLeft": "Move {0} left",
   "moveRight": "Move {0} right",
   "moveUp": "Move {0} up",
-  "moveDown": "Move {0} down"
+  "moveDown": "Move {0} down",
+  "commentOnAttachment": "Comment on {0}",
+  "commentAct": "Comment"
 }
