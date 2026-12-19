@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { accessUnchanged, blindness, caught, coherentPairs, continuity, exactlyOnce, judgeAgain, liveEvents, missedFixtures, noCandidateEffects, noForcedNavigation, overall, expectedObservations, journeys, routingGate, sameOwners, unexercised, evidenceFormat, failureCases, heldCases } from '../scripts/pair-handoff-verdict.mjs';
+import { accessUnchanged, blindness, caught, overlapIn, probedAtCadence, savedAfterTrigger, coherentPairs, continuity, exactlyOnce, judgeAgain, liveEvents, missedFixtures, noCandidateEffects, noForcedNavigation, overall, expectedObservations, journeys, routingGate, sameOwners, unexercised, evidenceFormat, failureCases, heldCases } from '../scripts/pair-handoff-verdict.mjs';
 
 // #3502: every invariant of the isolated pair handoff proof has a passing control and a deliberately broken
 // counterexample its check catches, on bounded fixtures from one fixed seed, so the checks the live run judges by are
@@ -49,6 +49,8 @@ const passing = {
     first: { words: 'w1', cleared: true, drawn: 1, drawnId: 'c1', persisted: [{ id: 'c1', card: 'k', author: 'p', key: 'k1' }], saveFailed: 0 },
     second: { words: 'w2', cleared: true, drawn: 1, drawnId: 'c2', persisted: [{ id: 'c2', card: 'k', author: 'p', key: 'k2' }] }, expected: { card: 'k', author: 'p' } }],
   identitiesRecorded: [{ revision: 'abc', A: { image: 'sha256:a', identity: 'ga', build: 'ba' }, B: { image: 'sha256:b', identity: 'gb', build: 'bb' }, repeat: { identity: 'gr' }, addon: { image: 'sha256:p', version: '0.8.0' }, engine: { image: 'sha256:e' }, worker: { image: 'sha256:w' }, gateway: { image: 'sha256:g' }, db: { image: 'sha256:d' } }],
+  probedAtCadence: [[0, 100, 200, 300].map(at => ({ at, end: at + 320, ok: true })), [{ name: 'warm-up', from: 0, to: 700 }], { cadence: 100 }],
+  savedAfterTrigger: [[{ journey: 'a card move', triggered: 10, answered: 80, statuses: [200], rows: 1, saved: 40 }, { journey: 'a comment', triggered: 20, answered: null, statuses: ['lost', 201], rows: 1, saved: 30 }, { journey: 'a comment', triggered: 30, answered: 20, statuses: [502], rows: 0, saved: null }]],
 };
 const broken = {
   continuity: [[0, 100, 200].map(at => ({ at, end: at + 10, ok: false, status: 502 })), { from: 0, to: 200 }, { cadence: 100, blindLimit: 1000 }],
@@ -72,6 +74,8 @@ const broken = {
   movesKept: [{ intended: [{ label: 'overlap', actor: 'p', card: 'k', list: 'Done', position: 2000, status: 200, recorded: [{ id: '7', actor: 'p', card: 'k', list: 'Done', position: 2000 }] }], persisted: [{ id: '7', actor: 'p', card: 'k', list: 'Ideas', position: 2000 }] }],
   servedBytes: [[{ file: '/_next/static/a.js', status: 200, digest: 'other', expected: 'da' }]],
   delayedReplies: [{ commit: 50, file: { start: 10, end: 90, status: 200, digest: 'f', expected: 'f', routed: 1 }, rsc: { start: 12, end: 95, status: 200, type: 'text/x-component', digest: 'cut', reference: ['r', 'r'], routed: 1 } }],
+  probedAtCadence: [[0, 330, 660, 990].map(at => ({ at, end: at + 320, ok: true })), [{ name: 'warm-up', from: 0, to: 1400 }], { cadence: 100 }],
+  savedAfterTrigger: [[{ journey: 'a card move', triggered: 10, answered: 80, statuses: [200], rows: 1, saved: -900 }]],
 };
 // The owners a oneOwner observation is held to (scripts/pair-handoff-verdict.mjs), each delivered once to its owner.
 const ownedBy = owners => [owners.flatMap(({ id, owner, prefix, min = 1 }) => (prefix ? Array.from({ length: min }, (_, n) => `${id}${n + 1})`) : [id]).map(one => ({ id: one, owner, destinations: [owner], effects: 1 })))];
@@ -100,7 +104,56 @@ test('continuity: a steady probe passes; an error, a closed connection, a gap or
   // The tail counts: a probe that stopped answering before the window ended left it blind until the end.
   assert.equal(continuity(steady.filter(sample=>sample.at<8000),window,limits).verdict,'fail');
   assert.equal(continuity(steady.filter((_,index)=>index%10===0),window,limits).verdict,'inconclusive');
+  // #3652: on cadence means a median gap of at most 1.5 x the cadence asked. Every 150 ms is judged; its broken twin,
+  // every 200 ms (2 x, which the rule before, 3 x, took as on cadence), and a one-at-a-time probe at a page's render pace
+  // (320 ms) are not, whatever they saw.
+  const every=(/** @type {number} */ gap)=>Array.from({length:Math.floor(10000/gap)+1},(_,index)=>({at:index*gap,end:index*gap+10,ok:true,status:200,identity:'A'}));
+  assert.equal(continuity(every(150),window,limits).verdict,'pass');
+  for(const gap of [200,320]) {
+    const judged=continuity(every(gap),window,limits);
+    assert.equal(judged.verdict,'inconclusive',`every ${gap} ms`);
+    assert.equal(judged.reason,`the probe ran every ${gap} ms, not every 100 ms`);
+  }
   assert.equal(continuity([],window,limits).verdict,'inconclusive');
+});
+
+test('the probe at its cadence in every window: overlapping requests every 100 ms pass; one request at a time at a render\'s pace fails, naming its window', () => {
+  // Answers taking 320 ms, sent every 100 ms: up to four in flight.
+  const overlapping=Array.from({length:60},(_,index)=>({at:index*100,end:index*100+320,ok:true}));
+  const windows=[{name:'warm-up to recovery',from:0,to:3000},{name:'a failure case',from:3000,to:6000}];
+  const judged=probedAtCadence(overlapping,windows,limits);
+  assert.equal(judged.verdict,'pass');
+  assert.equal(judged.overlap,4);
+  assert.equal(overlapIn(overlapping,windows[0]),4);
+  // The broken twin: each request sent once the one before it was answered.
+  const single=[]; for(let at=0;at<6000;at+=330) single.push({at,end:at+320,ok:true});
+  assert.equal(overlapIn(single,windows[0]),1);
+  const caughtSingle=probedAtCadence(single,windows,limits);
+  assert.equal(caughtSingle.verdict,'fail');
+  assert.equal(caughtSingle.reason,'the probe ran every 330 ms in warm-up to recovery, over 1.5 x the 100 ms asked (and 1 more windows)');
+  // Off cadence in one window only is still caught, by that window's name.
+  const lateWindow=[...overlapping.filter(sample=>sample.at<3000),...single.filter(sample=>sample.at>=3000)];
+  assert.match(probedAtCadence(lateWindow,windows,limits).reason,/in a failure case,/);
+  assert.equal(probedAtCadence(overlapping.slice(0,2),windows,limits).verdict,'inconclusive');
+  assert.equal(probedAtCadence(overlapping,[],limits).verdict,'inconclusive');
+});
+
+test('trigger to save: each write saved once after its trigger passes; one timed by another\'s row, saved twice, or acknowledged and never saved fails', () => {
+  const moved={journey:'a card move',phase:'baseline',triggered:10,answered:80,statuses:[200],rows:1,saved:41};
+  const commented={journey:'a comment through the Plan board gate',phase:'overlap',triggered:500,answered:null,statuses:['lost',201],rows:1,saved:35};
+  const refused={journey:'a comment through the Plan board gate',phase:'failure',triggered:900,answered:12,statuses:[502],rows:0,saved:null};
+  const judged=savedAfterTrigger([moved,commented,refused]);
+  assert.equal(judged.verdict,'pass');
+  assert.deepEqual(judged.journeys,{'a card move':{writes:1,refused:0,savedP50:41,savedMax:41},'a comment through the Plan board gate':{writes:1,refused:1,savedP50:35,savedMax:35}});
+  const early=savedAfterTrigger([moved,{...commented,saved:-460}]);
+  assert.equal(early.verdict,'fail');
+  assert.match(early.reason,/saved before they were triggered: each was timed by another write's row/);
+  assert.equal(savedAfterTrigger([moved,{...commented,rows:2}]).verdict,'fail');
+  assert.match(savedAfterTrigger([{...moved,rows:0,saved:null}]).reason,/acknowledged and never saved/);
+  assert.equal(savedAfterTrigger([moved,{...commented,rows:null,saved:null}]).verdict,'inconclusive');
+  assert.equal(savedAfterTrigger([moved,{...commented,saved:null}]).verdict,'inconclusive','a row whose time was not read');
+  assert.equal(savedAfterTrigger([refused]).verdict,'inconclusive','nothing saved, nothing timed');
+  assert.equal(savedAfterTrigger([]).verdict,'inconclusive');
 });
 
 test('coherent pairs: one allowed generation with its own assets passes; a mixed pair, a wrong generation or a missing asset fails', () => {

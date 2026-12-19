@@ -5,7 +5,7 @@ import { load } from 'js-yaml';
 import { generateInstallEnv } from '../lib/install-env.mjs';
 import { proof, proofName, writeProof, writeName, stepClock } from '../lib/install-proof.mjs';
 import { installJob } from './install-job.mjs';
-import { kanbanPlan, reviewRequested, passedAfterReview } from '../lib/install-kanban.mjs';
+import { kanbanPlan, reviewRequested, passedAfterReview, handedIn } from '../lib/install-kanban.mjs';
 
 // The agents area's proof (#126) runs on the pinned Engine, against a real install: four Agents in two Companies, the
 // shared space of each, and a key set for one Company. The capacity of twenty more Agent profiles is the measurement
@@ -257,4 +257,20 @@ test('a Card is passed after its review only when a later Run completes after on
  assert.match(branch,/passedAfterReview\(jobDone\.runs,`JOB-DONE-\$\{marker\}`,`JOB-PASSED-/,'Card B is passed on a Run after its review request');
  for(const summary of ['SUMMARY-1-','SUMMARY-2-']) assert.match(branch,new RegExp(`reviewRequested\\(found\\.runs,\`${summary}`),`Card A waits for its review request ${summary} on a Run`);
  assert.match(branch,/passedAfterReview\(done\.runs,`SUMMARY-2-\$\{marker\}`,passedLine\)/,'Card A is passed on a Run after its second review request');
+});
+
+// #3734: Hermes's GET /tasks/{id} reads the Card, its latest summary and its Runs one after another, outside one
+// transaction. A read while the worker's kanban_request_review commits saw `running` and SUMMARY-1 as the latest summary,
+// then SUMMARY-2 on the Runs, and the pass sent SUMMARY-1. The pass takes the summary from the Run that asked for review,
+// as gtmworks's own pass does (lib/company-card-review.mjs).
+test('the person passes Card A with the summary of the Run that asked for its second review, not the Card\'s latest summary', () => {
+ const run=(outcome,summary)=>({profile:'ag-2',status:outcome,outcome,summary});
+ const runs=[run('blocked','QUESTION-m'),run('review_requested','The brief, in blue. SUMMARY-1-m'),run('review_requested','The brief, shorter and in blue. SUMMARY-2-m')];
+ assert.equal(handedIn(runs,'SUMMARY-2-m'),'The brief, shorter and in blue. SUMMARY-2-m');
+ assert.equal(handedIn(runs.slice(0,2),'SUMMARY-2-m'),null,'no Run asked for the second review yet');
+ assert.equal(handedIn([...runs,run('completed','SUMMARY-2-m\n\nPassed by Proxy Owner.')],'SUMMARY-2-m'),'The brief, shorter and in blue. SUMMARY-2-m');
+ const start=script.indexOf("step==='kanban') {");
+ const branch=script.slice(start,script.indexOf('} else if(',start));
+ assert.match(branch,/const summary=handedIn\(again\.runs,`SUMMARY-2-\$\{marker\}`\);\s*assert\.ok\(summary,[^\n]*\n\s*await move\(card\.id,\{status:'done',summary:`\$\{summary\}/,'the pass sends the summary the second review Run handed in, and only once there is one');
+ assert.doesNotMatch(branch,/again\.task\.latest_summary/,'the pass never reads the Card\'s latest summary, which Hermes reads apart from its Runs');
 });
