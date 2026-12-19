@@ -243,7 +243,8 @@ test('the open card\'s popovers are Trello\'s: 304 wide under their buttons, eac
    near(pop.top,Math.min(at.bottom+8,741-4-(pop.bottom-pop.top)),`${name}: 8 under its button`);
    return pop;
   };
-  const reopen=async()=>{ await page.goto(`${addon}/c/${card.id}`); await expect(open).toBeVisible(); };
+  // The peek slides in (#3703): measured once it rests, where a person reads it.
+  const reopen=async()=>{ await page.goto(`${addon}/c/${card.id}`); await expect(open).toBeVisible(); await expect.poll(()=>open.evaluate(n=>n.getAnimations().length)).toBe(0); };
   const closePopover=async()=>{ await page.keyboard.press('Escape'); await expect(page.locator('.card-back .popover')).toHaveCount(0); };
   await reopen();
   await expect(page.locator('html')).toHaveAttribute('lang','en');
@@ -313,7 +314,8 @@ test('the open card\'s popovers are Trello\'s: 304 wide under their buttons, eac
   // Add once the band has come to rest, not under where the band was while it still rose into view.
   await call(request,'PATCH',`cards/${card.id}`,{description:Array.from({length:120},(_,n)=>`Line ${n+1}`).join('\n\n')});
   await reopen();
-  await page.locator('.card-main').evaluate(main=>{ main.scrollTop=main.scrollHeight; });
+  // The side peek scrolls its body, the card and its comments as one column (#3703).
+  await page.locator('.card-body').evaluate(body=>{ body.scrollTop=body.scrollHeight; });
   await expect(page.locator('.card-sticky.is-on')).toHaveCount(1);
   await page.locator('.card-sticky [data-focus="add-s"]').click();
   await expect(page.locator('.card-add-menu')).toBeVisible();
@@ -345,21 +347,27 @@ test('the card\'s actions menu and its panels are Trello\'s: rows 232 x 32 at th
   const box=async(selector:string)=>{ let found=null as Awaited<ReturnType<ReturnType<typeof page.locator>["boundingBox"]>>; await expect.poll(async()=>{ found=await page.locator(selector).first().boundingBox(); return found!==null; },{message:`${selector} is drawn`}).toBe(true); return found!; };
   await page.goto(`${addon}/c/${card.id}`);
   await expect(open).toBeVisible();
+  await expect.poll(()=>open.evaluate(n=>n.getAnimations().length)).toBe(0);
   await expect(page.locator('html')).toHaveAttribute('lang','en');
-  const button=await box('.card-tools [data-focus="actions"]');
-  near(button.x,1172,'the Actions button is at x 1172');
+  // The ⋯ stands in the side peek's head (#3703), so the menu is measured from it, not from the old dialog's x 1172.
+  const button=await box('.card-tools [data-focus="actions"]'), peek=(await open.boundingBox())!;
+  expect(button.x,'the Actions button is in the side peek').toBeGreaterThanOrEqual(peek.x);
+  expect(button.x+button.width,'the Actions button is in the side peek').toBeLessThanOrEqual(peek.x+peek.width+1);
   await page.locator('.card-tools [data-focus="actions"]').click();
   const menu=await box('.card-menu-popover');
   near(menu.width,232,`the menu is 232 wide`);
-  near(menu.x,button.x,`the menu's start edge is the button's`);
+  near(menu.x,Math.min(button.x,1440-4-232),`the menu's start edge is the button's, 4 inside the window`);
   near(menu.y,button.y+button.height+8,`the menu is 8 under the button`);
   await expect(page.locator('.card-menu-popover .popover-head')).toHaveCount(0);
   const row=async(focus:string)=>await box(`.card-menu-popover [data-focus="${focus}"]`);
+  // Each row's place under Join, as the drawing has them (Join y 112, Move 144, … Merge 385), wherever the menu stands.
   const rows:Record<string,number>={'join-action':112,'move-action':144,'copy-action':176,'watch-action':272,'share-action':321,archive:353,'merge-action':385};
+  const join=(await row('join-action')).y;
+  near(join-menu.y,12,'Join is 12 under the menu\'s top');
   for(const [focus,top] of Object.entries(rows)) {
    const at=await row(focus);
    near(at.width,232,`${focus} is 232 wide`); near(at.height,32,`${focus} is 32 high`);
-   near(at.y,top,`${focus} is at y ${top}`);
+   near(at.y-join,top-112,`${focus} is ${top-112} under Join`);
    near(at.x,menu.x,`${focus} is on the menu's start edge`);
   }
   await expect(page.locator('.card-menu-popover .card-action')).toHaveCount(9);
@@ -408,7 +416,8 @@ test('the card\'s actions menu and its panels are Trello\'s: rows 232 x 32 at th
    const words=await box(`.archived-note [data-focus="${focus}"] span:last-child`);
    near(button.width-words.width,46,`${focus} is its words and 46 px of icon, gap and padding`);
    // The card redraws as the archive is saved, so the words are found again at each look.
-   await expect.poll(()=>page.locator(`.archived-note [data-focus="${focus}"] span:last-child`).evaluate(span=>getComputedStyle(span).fontSize).catch(()=>''),{message:`${focus}'s words are 14 px, the size the 140 and 89 were measured at`}).toBe('14px');
+   // In the side peek the card's words are the layout's body type, pb-card-peek-body (#3703, design/card.md), not Trello's 14.
+   await expect.poll(()=>page.locator(`.archived-note [data-focus="${focus}"] span:last-child`).evaluate(span=>getComputedStyle(span).fontSize===getComputedStyle(document.documentElement).getPropertyValue('--pb-card-peek-fs').trim()).catch(()=>false),{message:`${focus}'s words are the peek's body size`}).toBe(true);
   }
   await archiving;
   // The banner's Delete asks under its own button, and Escape gives the focus back to it.

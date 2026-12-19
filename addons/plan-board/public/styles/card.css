@@ -322,7 +322,7 @@ button.card-list:hover { background: var(--pb-card-chip-hover); }
 .card-back .history-item { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: start; padding: 8px 0; border-radius: var(--pb-r-8); }
 .card-back .history-item .face { width: 32px; height: 32px; font-size: var(--pb-fs-14); }
 .card-back .history-item.linked .comment-text { box-shadow: 0 0 0 2px var(--pb-card-highlight); }
-.card-back .comment-body { min-width: 0; display: grid; gap: 4px; }
+.card-back .comment-body { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .card-back .comment-body .meta { margin: 0; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); }
 .card-back .comment-body .time { color: var(--pb-selected-fg); text-decoration: underline; font-size: var(--pb-fs-12); }
 .card-back .comment-text { padding: 8px 12px; border-radius: var(--pb-r-8); background: var(--pb-card-bg); box-shadow: var(--pb-shadow-raised); color: var(--pb-card-fg); cursor: auto; }

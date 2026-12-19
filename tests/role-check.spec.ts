@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect, freshSeed, laneRunAsync as query, laneRowsAsync, type Page } from './fresh-seed';
 import type { Browser, Locator } from '@playwright/test';
 import { laneHermes } from './lane-hermes';
+import { settled } from './settled';
 import { signIn } from './sign-in';
 import { leaks, snapshot } from './role-check';
 
@@ -390,7 +391,7 @@ const leftAlone=/delete|archive|remove|leave|close|move|copy|mirror|template|sha
 async function cardWork(page:Page,narrow:boolean) {
  let pressed=0;
  const inner=page.frameLocator('iframe[name="gw-plan"]'), card=inner.locator('.card-window');
- const ready=async()=>{ await page.goto(`/c/${slug}/plan/c/${checkedCard}`); await expect(card.getByRole('button',{name:'Close the card'})).toBeVisible({timeout:15000}); };
+ const ready=async()=>{ await page.goto(`/c/${slug}/plan/c/${checkedCard}`); await expect(card.getByRole('button',{name:'Close the card'})).toBeVisible({timeout:15000}); await settled(card,'the open card'); };
  const press=async(target:Locator)=>(narrow?target.tap({timeout:3000}):target.click({timeout:3000})).then(()=>true,()=>false);
  await ready();
  const buttons=await card.evaluate(box=>[...box.querySelectorAll('button[data-focus], input[type="checkbox"][data-focus]')]

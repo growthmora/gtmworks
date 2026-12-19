@@ -9,11 +9,12 @@
   .card-backdrop:has(> .card-back) { display: block; padding: 0; overflow: hidden; background: transparent; }
   .card-window.card-back, .card-window.card-back.no-pane { position: absolute; inset-block: var(--card-top, 0px) 0; inset-inline-end: 0; width: min(var(--pb-peek-w), 100%);
     height: auto; min-height: 0; border-radius: var(--pb-card-peek-r); border-inline-start: 1px solid var(--pb-line-2); background: var(--pb-card-peek-bg);
-    box-shadow: var(--pb-card-shadow-peek); animation: card-peek-in var(--pb-dur) var(--pb-ease-out);
+    box-shadow: var(--pb-card-shadow-peek);
     grid-template-rows: auto minmax(0, 1fr) auto; font: var(--pb-fw-400) var(--pb-card-peek-fs)/var(--pb-card-peek-lh) var(--pb-font);
     /* The layout's type inside the card: the Trello look's 14 and 16 px steps become 13 and 14 (design-reference-layout). */
     --pb-fs-14: var(--pb-card-peek-fs); --pb-fs-16: 14px; --pb-lh-20: var(--pb-card-peek-lh); --pb-lh-24: 20px; }
-  .card-window.card-back.is-full { inset-inline-start: 0; width: auto; border-inline-start: 0; box-shadow: none; animation: none; }
+  .card-window.card-back.is-arriving:not(.is-full) { animation: card-peek-in var(--pb-dur) var(--pb-ease-out); }
+  .card-window.card-back.is-full { inset-inline-start: 0; width: auto; border-inline-start: 0; box-shadow: none; }
 
   /* The cover band is the peek's head: the list chip at its start, the eye, Open full, ⋯ and Close at its end. */
   .card-back .card-window-cover { border-radius: 0; }
@@ -85,8 +86,9 @@
    the label draws nothing of its own. */
 .card-back .tick-hit { display: contents; }
 
-@keyframes card-peek-in { from { opacity: 0; transform: translateX(16px); } }
-@media (prefers-reduced-motion: reduce) { .card-window.card-back { animation-name: card-peek-fade; } }
+/* By its inset, not a transform: a transform would make the peek the box its fixed popovers stand in while it slides. */
+@keyframes card-peek-in { from { opacity: 0; inset-inline-end: -16px; } }
+@media (prefers-reduced-motion: reduce) { .card-window.card-back.is-arriving { animation-name: card-peek-fade; } }
 @keyframes card-peek-fade { from { opacity: 0; } }
 @media print { .card-backdrop:has(> .card-back) { position: static; } .card-window.card-back { position: static; width: 100%; box-shadow: none; } }
 

@@ -229,7 +229,8 @@ export function toggleLabel(card, label) {
 /** Space joins the card or leaves it: the open card, else the card front with focus or under the pointer. */
 export let hovered = null;
 
-export const cardWindow = el('div', { class: 'card-backdrop', hidden: true, onpointerdown: event => { if (event.target === cardWindow) closeCard(); } });
+// The peek slides in (work-card.css): a popover opened as it slides stands again under its button once it rests (#3703).
+export const cardWindow = el('div', { class: 'card-backdrop', hidden: true, onpointerdown: event => { if (event.target === cardWindow) closeCard(); }, onanimationend: event => { if (event.target.matches('.card-window')) placeCardPopover(event.target); } });
 // The open card is a region that reads (#2890, settled.js): its history, read as it opens (comments.js), and each read of
 // it after; its window says so as it is drawn.
 region('card', () => cardWindow.querySelector('.card-window'));
@@ -272,6 +273,8 @@ export function drawCard() {
   const put = (box, typingIn = null, typedAt = null) => {
     // Every window says what the card's reads are, whichever drew it (the card's back, a mirror's or the quick editor, #2890).
     if (box.classList?.contains('card-window')) box.setAttribute('aria-busy', busyOf('card'));
+    // The peek slides in when a card is opened anew, not at each redraw of the same card (#3703, work-card.css).
+    if (!drawn) box.classList?.add('is-arriving');
     cardWindow.replaceChildren(box);
     cardWindow.classList.remove('is-cell'); cardWindow.classList.toggle('quick', Boolean(held.quick));
     cardWindow.hidden = false;
