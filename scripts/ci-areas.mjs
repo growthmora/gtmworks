@@ -86,14 +86,20 @@ const suites = {
 export const specFileBudget = 10;
 // The count alone let two slow files through (#3745): the role check and the layout walk, about 25 measured minutes
 // between them, asked for ten repeats that ran out the 90 minutes every time (PR #3738, run 50475165640). So the repeat is
-// also planned by the files' measured time (tests/browser-shard-times.json, as the shards plan theirs), ten of each on the
-// job's lanes, and a pull request past this many minutes of it runs the browser suite once in its shards, as one over the
-// count does. The rule is the `area-specs` stage's (scripts/area-specs.mjs): a setup of about 8 minutes, and a file's
-// measured time varies by half between runs, so 50 planned minutes stay inside 90 at half again plus the setup.
+// also planned by the files' measured time (tests/browser-shard-times.json, as the shards plan theirs, scaled to the job's
+// pace below, #3756), ten of each on the job's lanes, and a pull request past this many minutes of it runs the browser
+// suite once in its shards, as one over the count does. The rule is the `area-specs` stage's (scripts/area-specs.mjs): a
+// setup of about 8 minutes, and a file's measured time varies by half between runs, so 50 planned minutes stay inside 90
+// at half again plus the setup.
 export const specMinutesBudget = 50;
 /** How many times the stage runs each spec file (`ci.sh specs`, --repeat-each=10) and on how many lanes (its GTMWORKS_TEST_LANES). */
 const specRepeats = 10;
 const specLanes = 4;
+// The shard times are measured in the shards, one lane to a file's worker; in the `specs` job four lanes share one runner,
+// and a file runs far slower there (#3756): the role check, 950 s in a shard, took about 2250 s a repeat in the job (PR
+// #3738, run 50504638606, 236 runs in 90 minutes), 2.4 times as long. The repeat plans at the job's pace, so the budget's
+// minutes are the job's own.
+export const specJobSlowdown = 2.4;
 const isDocument = path => !path.startsWith('public/') && (path.startsWith('design/') || path.startsWith('docs/') || path.endsWith('.md'));
 
 /** Whether a path belongs to a suite's area, as the levels above draw it. */
@@ -103,12 +109,14 @@ const changedSpecs = paths => paths.filter(path => inArea('specs', path));
 
 /**
  * The seconds the repeated specs stage plans for a pull request's spec files: each file ten times, each repeat whole on
- * one of the job's lanes, by the measured times; a file with none counts as the middle measured one, as the shards count
- * it (a new spec is unmeasured, and most are short). No measured times plan about nothing, leaving the count to decide.
+ * one of the job's lanes, by the measured times scaled to the job's pace (`specJobSlowdown`); a file with none counts as
+ * the middle measured one, as the shards count it (a new spec is unmeasured, and most are short). No measured times
+ * plan about nothing, leaving the count to decide.
  * @param {string[]} paths @param {Record<string, number>} [times]
  */
 export const specRepeatSeconds = (paths, times = shardTimes()) =>
-  plannedSeconds(changedSpecs(paths).flatMap(path => Array(specRepeats).fill(path.replace(/^.*\//, ''))), times, specLanes);
+  plannedSeconds(changedSpecs(paths).flatMap(path => Array(specRepeats).fill(path.replace(/^.*\//, ''))), times, specLanes)
+  * specJobSlowdown;
 
 /**
  * Whether a pull request's browser spec files are more than the repeated specs stage may repeat: more files than its
