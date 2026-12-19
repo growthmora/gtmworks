@@ -40,5 +40,9 @@ Run it again with `sh docs/engine-probes/memory-learning/run.sh` (about three mi
   used with one press, and the built-in notes alone are always offered. A provider's fields are its non-secret ones.
   Its key is kept in Settings › Tools' keys › Memory, so the tab shows only whether the key is set.
 - **Tidying Skills**, on the Agent's Learning tab. It shows the curator's state, when it last ran and its thresholds.
-  A Manager and up pauses, resumes or runs it, as `/curator` is theirs (`lib/engine-commands.mjs`).
-- **What it learned, and when**, on the Learning tab. It is the learning graph's nodes in time order.
+  An Administrator pauses, resumes or runs it, each one Company log row (`log_engine_setting` is an Owner's). In a chat
+  `/curator` is a Manager's too (`lib/engine-commands.mjs`); the tab follows once a Manager's act has its log row (#3736).
+  Pinning, unpinning, archiving by hand and restoring a Skill are `hermes curator pin|unpin|archive|restore`
+  (`hermes_cli/curator.py` 680-698), with no route on the management listener, so the tab draws a pin and does not change it.
+- **What it learned, and when**, on the Learning tab. It is the learning graph's nodes in time order. A note is forgotten
+  on the Memory tab; a step is not undone from the timeline yet (`DELETE /api/learning/node`, #3707's note for Omar).

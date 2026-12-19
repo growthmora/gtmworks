@@ -72,7 +72,7 @@ export type MemoryProviderFields={state:'found',fields:MemoryProviderField[]}|{s
 export type MemoryProviderChange={state:'chosen',active:string}|{state:'refused'|'unreachable'|'failed',unsent?:true};
 // The Engine's upkeep of an Agent's Skills (#3707, agent/curator.py): whether it runs, whether it is paused, how often,
 // when it last ran, and its idle, stale and archive thresholds; a pause or a run asked of it.
-export type LearningStep={id:string,kind:'skill'|'note'|'person',label:string,at:number|null,by:string|null,pinned:boolean,used:number};
+export type LearningStep={id:string,kind:'skill'|'note'|'person',label:string,at:number|null,by:'agent'|'learn'|'user'|null,pinned:boolean,used:number};
 export type LearningJourney={state:'found',steps:LearningStep[]}|{state:'refused'|'unreachable'|'failed',steps:null};
 export type CuratorState={state:'found',enabled:boolean,paused:boolean,intervalHours:number|null,lastRunAt:string|null,minIdleHours:number|null,staleAfterDays:number|null,archiveAfterDays:number|null}|{state:'refused'|'unreachable'|'failed'};
 export type CuratorChange={state:'paused'|'resumed'|'started'|'refused'|'unreachable'|'failed',unsent?:true};

@@ -21,6 +21,7 @@ const loadedOf=(body:unknown)=>{ const read=body as Partial<Loaded>|null; return
 const stepWords=(step:LearningStep)=>step.kind==='note'?'learningStepNote':step.kind==='person'?'learningStepPerson'
  :step.by==='agent'?'learningStepMade':step.by==='learn'?'learningStepLearned':'learningStepUsed';
 const day=(at:number)=>new Date(at).toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric'});
+const curatorToasts:Record<CuratorAction,string>={run:'curatorStarted',pause:'curatorPausedToast',resume:'curatorResumedToast'};
 const refusalWords=(error:string)=>error==='learningNotAllowed'?'curatorOwnerOnly':error==='learningShared'?'learningShared':'curatorFailed';
 
 export function AgentLearning({company,agent,name,chatHref,lastChatHref,writer,owner,children}:{company:string,agent:string,name:string,chatHref:string,lastChatHref:string|null,writer:boolean,owner:boolean,children:ReactNode}) {
@@ -89,7 +90,7 @@ function Curator({company,agent,curator,canChange,reread}:{company:string,agent:
   const answer=await send('/api/agent-learning',{company,agent,action});
   setBusy(false);
   if(!answer.ok) { setError(t(refusalWords(answer.error))); return; }
-  toast(t(action==='run'?'curatorStarted':action==='pause'?'curatorPausedToast':'curatorResumedToast'));
+  toast(t(curatorToasts[action]));
   reread();
  };
  const every=curator.intervalHours===null?t('learningUnknown'):curator.intervalHours%24===0?t('curatorEveryDays',String(curator.intervalHours/24)):t('curatorEveryHours',String(curator.intervalHours));

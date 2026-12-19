@@ -26,6 +26,7 @@ import { Empty } from '@/app/agent-details-tabs';
 import { AgentPageTabs } from '@/app/agents-place-tabs';
 import { AgentMemoryWorks } from '@/app/agent-memory-works';
 import { AgentLearning } from '@/app/agent-learning';
+import { lastChatWith } from '@/lib/last-chat';
 import { AgentSettingsGroups } from '@/app/agent-settings-groups';
 import { AdvancedSettingsPart } from '@/app/settings-agent-advanced';
 import { AgentToolsetsPart } from '@/app/settings-agent-tools';
@@ -116,11 +117,10 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
  }
  if(tab==='learning') {
   // /refine reviews the chat it is sent in: the person's own last chat with this Agent, read with their session.
-  const last=canWrite?(await (await supabase()).from('conversations').select('id').eq('company_id',company).eq('agent_id',agent.id).eq('person_id',userId)
-   .order('last_message_at',{ascending:false}).limit(1)).data?.[0]?.id:null;
+  const last=canWrite?await lastChatWith(await supabase(),{company,agent:agent.id,person:userId}):null;
   return <>
    <p className="ag-intro">{t('agentsPlaceLearningIntro',agent.name)}</p>
-   <div className="dp-sections"><AgentLearning company={company} agent={agent.id} name={agent.name} chatHref={`/c/${slug}/chat/${agent.id}`} lastChatHref={typeof last==='string'?`/c/${slug}/conversations/${last}`:null} writer={canWrite} owner={owner}>
+   <div className="dp-sections"><AgentLearning company={company} agent={agent.id} name={agent.name} chatHref={`/c/${slug}/chat/${agent.id}`} lastChatHref={last?`/c/${slug}/conversations/${last}`:null} writer={canWrite} owner={owner}>
     <SkillsPart key={agent.id} company={company} agent={agent.id} name={agent.name} slug={slug} learning={canWrite} canManage={canManage} asked={readAt}/>
    </AgentLearning></div>
    {canWrite&&<p className="ag-more"><Link className="link-btn" href={overlayHref(slug,'learning')}>{t('agentsPlaceLearningAll')}</Link></p>}
