@@ -51,6 +51,8 @@ import { logged, pairField, pairLogFile, readGatewayLog, routedConf as pairRoute
 import { arrangeHeld, faultOnce, reachedCandidate } from './pair-held-write.mjs';
 import { routeBack } from './pair-route-back.mjs';
 import { generationIn, probeThread } from './pair-probes.mjs';
+import { runnerReader, startSampler } from './pair-load.mjs';
+import { eventLoopPath } from '../lib/event-loop-read.mjs';
 
 const origin=process.env.APP_ORIGIN||'http://127.0.0.1:3000';
 const anon=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, service=process.env.SUPABASE_SERVICE_ROLE_KEY, engineKey=process.env.ENGINE_KEY;
@@ -111,8 +113,9 @@ const save=()=>{ evidence.verdicts=judgeAgain(evidence); evidence.overall=overal
 
 // ---- Docker, through the Engine API on the machine's socket --------------------------------------------------------
 /** @returns {Promise<any>} */
-function docker(method,path,body,{raw=false,timeout=120000}={}) {
- command('docker',[method,path.split('?')[0]]);
+function docker(method,path,body,{raw=false,timeout=120000,quiet=false}={}) {
+ // The host's samples (#3755), every second, are counted with the load they read, not kept as commands.
+ if(!quiet) command('docker',[method,path.split('?')[0]]);
  return new Promise((resolve,reject)=>{
   const asked=httpRequest({socketPath:'/var/run/docker.sock',method,path,headers:body?{'content-type':'application/json'}:{}},answer=>{
    const chunks=[]; answer.on('data',chunk=>chunks.push(chunk));
@@ -408,6 +411,8 @@ const browser=await chromium.launch();
 /** The journeys probed every `cadence` ms from the baseline to the end, on a thread of their own (scripts/pair-probes.mjs):
  * the run's own work on this thread never sends a probe late or reads its answer late (#3687). @type {any[]} */ const probes=[];
 let candidate=null, model=null;
+/** Where the time goes (#3755, scripts/pair-load.mjs): the host sampled every second from the baseline to the end. */
+let sampler=null;
 /** The repeat build's Server Actions key, read with its identity, for the exposure scan only (never in the evidence). */
 let repeatKey=null;
 /** Every container the run made and removes however it ends. */
@@ -542,13 +547,32 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   try { return JSON.parse(ran.out.trim().split('\n').pop()); } catch { return {error:ran.out.trim().slice(-200)}; }
  };
 
+ // ---- Where the time goes, sampled every second from here to the end (#3755, scripts/pair-load.mjs) ----
+ // Each container's CPU and memory from Docker's one-shot stats, the runner's own Chromium and Node from its /proc, and
+ // the event loop of A and of a running candidate, read straight at their address (lib/event-loop-read.mjs), so the
+ // report can say beside each slow answer what was busy: A's own loop, another container, or the runner itself.
+ evidence.load={};
+ /** @type {any[]} the containers the last sample listed, each with its name and addresses */ let listedNow=[];
+ const loopKey=await ownerKey({SUPABASE_SERVICE_ROLE_KEY:service});
+ const nameOf=(/** @type {any} */ listed)=>(listed.Labels?.['com.docker.compose.project']===project&&listed.Labels?.['com.docker.compose.service'])||listed.Names?.[0]?.slice(1)||listed.Id.slice(0,12);
+ const ipOf=(/** @type {any} */ listed)=>Object.values(listed?.NetworkSettings?.Networks??{}).map((/** @type {any} */ network)=>network.IPAddress).find(Boolean)??null;
+ const loopOf=(/** @type {(listed:any)=>boolean} */ which)=>()=>{
+  const ip=ipOf(listedNow.find(which));
+  return ip&&loopKey?fetch(`http://${ip}:3000${eventLoopPath}`,{headers:{[ownerKeyHeader]:loopKey},cache:'no-store',signal:AbortSignal.timeout(5000)}).then(answer=>answer.ok?answer.json():null):null;
+ };
+ sampler=startSampler({load:evidence.load,now,
+  containers:async()=>{ listedNow=await docker('GET','/containers/json',undefined,{quiet:true,timeout:5000}); return listedNow.map(listed=>[nameOf(listed),listed.Id]); },
+  stats:id=>docker('GET',`/containers/${id}/stats?stream=false&one-shot=true`,undefined,{quiet:true,timeout:5000}),
+  runner:runnerReader(),
+  loops:{A:loopOf(listed=>nameOf(listed)==='web'),B:loopOf(listed=>listed.Labels?.['gtmworks.pair-proof']==='candidate')}});
+
  // ---- Probes, continuous from here to the end: warm-up, switch, recovery, adverse cases ----
  phase('baseline: A alone, no update');
  // Each journey is data the probes' thread asks and judges (#3687): a visit names its generation by the builds named here,
  // and keeps the gateway's id of its request, so its own line names where it went and how long each destination took
  // (#3672), and how much of the page came and whether it came to its end: a member's whole page, never part of one.
  // Each journey is sent every `cadence` ms whatever its answers take (#3652), up to the blind limit's worth in flight.
- probes.push(probeThread({origin,cadence,clockBase:performance.timeOrigin+started,journeys:evidence.journeys,builds,inFlight:Math.ceil(blindLimit/cadence)+1},[
+ probes.push(probeThread({origin,cadence,clockBase:performance.timeOrigin+started,journeys:evidence.journeys,builds,inFlight:Math.ceil(blindLimit/cadence)+1,load:evidence.load.probes},[
   {name:'signed-out page',path:'/sign-in',cookie:'',check:'visit'},
   {name:'member page',path:`/c/${slug}/home`,cookie:member.cookie,check:'visit'},
   {name:'Add-on API',path:`${addonPath}/api/me`,cookie:member.cookie,check:'member'},
@@ -1879,6 +1903,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
 
  // ---- Stop probing, read everything once more ----
  for(const one of probes) await one.stop();
+ await sampler?.stop();
  const end=now();
  // The board stream is closed last, so the gateway writes its line (a socket's line is written when it closes).
  boardLive.socket?.destroy(); failureBoard.socket?.destroy();
@@ -2244,6 +2269,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  console.error(error);
 } finally {
  for(const one of probes) await one.stop().catch(()=>null);
+ await sampler?.stop().catch(()=>null);
  // Leave the install as it was given: A serving everything with its own routing, no candidate, model or sink.
  writeFileSync(nginxConf,servedConf);
  if(gateway) await inside(gateway,['nginx','-s','reload']).catch(()=>null);

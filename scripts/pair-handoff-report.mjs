@@ -2,9 +2,11 @@
 // run's evidence file alone and judged again by the grader (scripts/pair-handoff-verdict.mjs), so the report says what
 // the evidence holds and nothing typed by hand: the matrix by invariant, each journey's continuity and cadence by window,
 // the failure matrix's windows with its failover witnesses and longest member-page wait, the usable-content timings per
-// journey, trigger to save per journey and per write, and the writes across a failure.
+// journey, trigger to save per journey and per write, the writes across a failure, and where the time went in every
+// window whose continuity failed, beside the baseline and its gate (#3755, scripts/pair-load.mjs).
 //   node scripts/pair-handoff-report.mjs <evidence.json>   prints the tables as Markdown
 import { blindness, judgeAgain, overall, overlapIn } from './pair-handoff-verdict.mjs';
+import { loadIn } from './pair-load.mjs';
 
 /** The value at a share of some numbers (0.5 the middle), or null with none. @param {number[]} values @param {number} share */
 export const percentile=(values,share)=>{ const sorted=[...values].sort((a,b)=>a-b); return sorted.length?sorted[Math.min(sorted.length-1,Math.floor(sorted.length*share))]:null; };
@@ -47,6 +49,23 @@ export function savedByJourney(writes) {
  });
 }
 
+/** Where the time went (#3755): for the baseline, its gate and every window whose continuity failed, the busiest CPUs
+ * (a container's, or the runner's Chromium or Node, each as a share of one CPU: mean over the window and its most in any
+ * second), A's and a candidate's event loop (the most it held a request up, its p99 and how busy it was), and the probe
+ * thread's own loop. Empty when the run sampled nothing (before #3755). @param {any} evidence @param {Record<string,any>} verdicts */
+export function loadByWindow(evidence,verdicts) {
+ if(!evidence.load) return [];
+ const windows=new Map(spansOf(evidence).filter(span=>span.name.startsWith('baseline')).map(span=>[span.name,{from:span.from,to:span.to,failed:[]}]));
+ for(const [name,found] of Object.entries(evidence.observations??{})) {
+  if(/** @type {any} */ (found).check!=='continuity'||name.startsWith('broken fixture')||verdicts[name]?.verdict!=='fail') continue;
+  const [journey,...rest]=name.replace(/^continuity: /,'').split(', ');
+  const label=rest.join(', '), span=/** @type {any} */ (found).args[1];
+  const entry=windows.get(label)??{from:span.from,to:span.to,failed:[]};
+  entry.failed.push(`${journey} ${Math.round(verdicts[name].longestWait)}`); windows.set(label,entry);
+ }
+ return [...windows].map(([window,{from,to,failed}])=>({window,from,to,failed,...loadIn(evidence.load,{from,to})}));
+}
+
 /** The report's tables, as Markdown. @param {any} evidence */
 export function reportTables(evidence) {
  const verdicts=judgeAgain(evidence);
@@ -86,6 +105,13 @@ export function reportTables(evidence) {
   return [found.label,`${lost.length} (${lost.map((/** @type {any} */ one)=>one?.lost?'lost':String(one)).join(', ')})`,Object.entries(landed??{}).map(([what,count])=>`${what} ${count}`).join(', '),
    answers?Object.entries(answers).map(([what,answer])=>`${what} ${typeof answer==='string'?answer:typeof answer==='object'&&answer!==null&&!Array.isArray(answer)?/** @type {any} */ (answer).status:JSON.stringify(answer)}`).join(', '):'',(effects??[]).map((/** @type {any} */ effect)=>`${effect.key}: ${effect.count}`).join('; ')];
  })),'');
+ const load=loadByWindow(evidence,verdicts);
+ if(load.length) {
+  const share=(/** @type {any} */ found)=>`${found.name} ${found.share}${found.most!==null?` (${found.most})`:''}`;
+  const loop=(/** @type {any} */ found)=>found?.reads?`${ms(found.most)} / ${ms(found.p99)} / ${found.busy??''}`:'';
+  out.push('## Where the time goes: the host beside each failing window (#3755)','','Each CPU is a share of one CPU, the mean over the window and its most in any one second in brackets; the busiest four. A loop is the most it held a request up, its p99 (ms) and how busy it was (0 to 1).','',
+   table(['window','failing journeys (longest wait ms)','busiest CPUs','A loop (most / p99 / busy)','candidate loop','probe thread loop'],load.map(found=>[found.window,found.failed.join(', ')||'(none failed)',found.cpu.slice(0,4).map(share).join('; '),loop(found.loops.A),loop(found.loops.B),loop(found.probes)])),'');
+ }
  return out.join('\n');
 }
 
