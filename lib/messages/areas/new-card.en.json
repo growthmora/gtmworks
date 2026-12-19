@@ -71,5 +71,7 @@
   "reel": "Reel",
   "assignees": "Assignees",
   "brief": "Brief",
-  "designs": "Designs"
+  "designs": "Designs",
+  "ncSpecify": "A Specifier writes it out first",
+  "ncSpecifyHint": "The Task lands in Triage, and the Agent you pick above writes it out in full before it starts."
 }

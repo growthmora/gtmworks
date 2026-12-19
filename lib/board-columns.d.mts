@@ -29,3 +29,4 @@ export declare function placeOrder<I extends string | number>(ids: I[], id: I, b
 export declare function placeChanges<I extends string | number>(ids: I[], id: I, before: I | null): boolean;
 export declare function inEdgeBand(box: {left:number, right:number, top:number, bottom:number, width:number, height:number}, point: {x:number, y:number}, scrolls?: {x:boolean, y:boolean}, share?: number): boolean;
 export declare function scrollAxes(room: {x:number, y:number}): {x:boolean, y:boolean};
+export declare function undoTarget(workflow: {manual:Record<string,string[]>}|null, landed: string, from: string): string | null;

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inEdgeBand, scrollAxes, chatPlace, placeOrder, placeChanges, canMove, canDrop, columnOfCard, columnText, cardSymbol, moveTarget, refusalKey, waitsOn, waitsOnReader } from '../lib/board-columns.mjs';
+import { inEdgeBand, scrollAxes, chatPlace, placeOrder, placeChanges, canMove, canDrop, columnOfCard, columnText, cardSymbol, moveTarget, refusalKey, waitsOn, waitsOnReader, undoTarget } from '../lib/board-columns.mjs';
 
 // The Engine's own workflow (#2154): its eight columns in its order, each with its label, and its manual move allow-list
 // (hermes_cli/kanban_workflow.py DEFAULT_WORKFLOW, as GET /workflow answers it). No test here writes a second copy of it.
@@ -191,4 +191,18 @@ test('a Task waits on the reader when it waits on them by name, on the Administr
  for (const [role, mine] of [['owner', true], ['manager', true], ['contributor', true], ['viewer', false], [null, false]])
   assert.equal(waitsOnReader(waitsOn({ status: 'blocked', failures: 0, maker: 'omar' }, new Set(['omar'])), { me: 'x', role }), mine, String(role));
  assert.equal(waitsOnReader(null, { me: 'mona', role: 'owner' }), false);
+});
+
+// #3705: each act of the Task window is told with Undo, which asks for the column the Task left, by the Engine's own
+// manual allow-list. Running is the dispatcher's: a Task taken out of it goes back to Ready, where its Agent picks it up
+// again. A column the Engine lets no one move back to has no Undo.
+test('Undo of a window act asks for the column the Task left, or Ready for Running, where the Engine allows it', () => {
+ const workflow = { columns: [], manual: { triage: ['todo', 'ready'], todo: ['triage', 'ready'], ready: ['triage', 'todo', 'blocked', 'done'], running: ['triage', 'ready', 'blocked', 'done'], blocked: ['triage', 'ready', 'done'], done: ['triage', 'todo', 'ready'] }, archived: 'archived' };
+ assert.equal(undoTarget(workflow, 'blocked', 'ready'), 'ready');
+ assert.equal(undoTarget(workflow, 'todo', 'triage'), 'triage');
+ assert.equal(undoTarget(workflow, 'blocked', 'running'), 'ready');
+ assert.equal(undoTarget(workflow, 'done', 'running'), 'ready');
+ assert.equal(undoTarget(workflow, 'done', 'blocked'), null);
+ assert.equal(undoTarget(workflow, 'ready', 'ready'), null);
+ assert.equal(undoTarget(null, 'ready', 'blocked'), null);
 });

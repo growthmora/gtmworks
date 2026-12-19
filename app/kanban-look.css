@@ -32,7 +32,15 @@
 .gw .board-view--head .bt-filter .ib__l { display: none; }
 @media (max-width: 1279px) { .gw .board-view--head .bt-check > span:not(.num), .gw .board-view--head .bt-nudge .ib__l, .gw .board-view--head .bf-pick .ib__l { display: none; } }
 @media (max-width: 767px) {
-  .gw .board-view--head .bt-lead { padding-inline-start: 4px; }
+  /* A phone's head is two rows (design-reference-layout's phone Work): the menu, the tabs, search and Lead, then the
+     board's own tools under them. */
+  .gw .frame-head:has(.work-head-tools) { flex-wrap: wrap; row-gap: 0; }
+  .gw .frame-head:has(.work-head-tools) .contents > .heading { order: 1; }
+  .gw .frame-head:has(.work-head-tools) .m-top-end { order: 2; margin-inline-start: auto; }
+  .gw .frame-head .topbar__actions:has(> .work-head-tools) { order: 3; flex: 1 1 100%; border-top: 1px solid var(--gw-line-1); }
+  .gw .board-view--head .bt-lead { padding-inline-start: 0; border-inline-start: 0; }
+  .gw .board-view--head .bsw__button .bsw__label { display: block; }
+  .gw .board-view--head .bsw__button > .gw-icon:last-child { display: inline-block; }
   .gw .board-view--head .ib, .gw .board-view--head .bsw__button, .gw .board-view--head .bt-new { min-width: 44px; height: 44px; }
   .gw .board-view--head .bsw__button .bsw__label { max-width: 112px; }
   .gw .board-view--head .bt-new { padding: 0; margin-inline-start: 0; }

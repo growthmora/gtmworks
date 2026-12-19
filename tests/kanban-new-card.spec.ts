@@ -268,3 +268,24 @@ test('a row whose task is gone from the Engine stays through a page read and is 
   expect(fake.settings.managementRequests.filter(request=>request.method==='DELETE'&&String(request.path).startsWith('/api/plugins/kanban/tasks'))).toEqual([]);
  } finally { globalThis.fetch=realFetch; fake.settings.managedFail=null; }
 });
+
+// #3705 (design-reference-layout: the New task form's Specifier): from the top New task too, "A Specifier writes it out
+// first" makes the Task in Triage, its Agent the Specifier, as Hermes's own Triage switch does; off, it is an Agent's Task.
+test('New task\'s "A Specifier writes it out first" makes a Triage Task whose Agent is its Specifier',async({page})=>{
+ await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
+ await expect(board(page).locator('.col__name')).toHaveCount(8);
+ await page.getByRole('button',{name:'New task'}).click();
+ const dialog=page.getByRole('dialog',{name:'New task'});
+ const specify=dialog.getByRole('checkbox',{name:'A Specifier writes it out first'});
+ await expect(specify).not.toBeChecked();
+ await expect(dialog.getByRole('button',{name:'Agent: No one yet'})).toBeVisible();
+ await specify.check();
+ await expect(specify).toHaveAccessibleDescription(/writes it out in full before it starts/);
+ await dialog.getByLabel('Title').fill('Spring offer, rough idea');
+ await dialog.getByRole('button',{name:'Specifier: No one yet'}).click();
+ await dialog.getByRole('menuitemradio',{name:'Ads'}).click();
+ await dialog.getByRole('button',{name:'Add task'}).click();
+ await expect(dialog).toHaveCount(0);
+ const made=task('Spring offer, rough idea')!;
+ expect([made.status,made.assignee]).toEqual(['triage',adsProfile]);
+});
