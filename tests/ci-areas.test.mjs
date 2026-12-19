@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { closeSync, openSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { inArea, overSpecBudget, specFileBudget } from '../scripts/ci-areas.mjs';
+import { inArea, overSpecBudget, specFileBudget, specMinutesBudget, specRepeatSeconds } from '../scripts/ci-areas.mjs';
 
 // The first CI job decides which suites a change needs (#76, as Hermes `detect` and T3 Code `Changes` do): each suite
 // runs only when the files it covers changed; main runs every suite unless the change is documents only.
@@ -175,6 +175,26 @@ test('a pull request that changes more browser spec files than the budget runs t
   // The count is of spec files only: helpers, node tests and the proxy suite's specs add none.
   assert.equal(areas(...specs(specFileBudget), 'tests/sign-in.ts', 'tests/lane.mjs', 'tests/proxy/production-shape.spec.ts').specs, 'true');
   assert.equal(areas(...specs(specFileBudget), 'tests/sign-in.ts').integration, 'false');
+});
+
+// #3745: the count alone let the role check and the layout walk, about 25 measured minutes between them, ask for ten
+// repeats that ran out the job's 90 minutes every time (PR #3738, run 50475165640). The repeat is planned by their measured
+// time as well (tests/browser-shard-times.json), on the job's four lanes: past `specMinutesBudget`, the pull request runs
+// the browser suite once in its shards, as one over the count does.
+test('a pull request whose browser specs repeat past the budget of minutes runs the browser suite once and repeats none (#3745)', () => {
+  const pull = areas('tests/role-check.spec.ts', 'tests/layout-walk.spec.ts');
+  assert.equal(pull.specs, 'false');
+  assert.equal(pull.integration, 'true');
+  assert.equal(overSpecBudget(['tests/role-check.spec.ts', 'tests/layout-walk.spec.ts']), true);
+  // Two short specs still repeat.
+  assert.deepEqual(areas('tests/agent-voice.spec.ts', 'tests/agent-face.spec.ts'), light('false', 'false', 'true'));
+  // The plan comes from the times given: a spec with none counts as the middle measured one, as the shards count it.
+  const times = { 'slow.spec.ts': specMinutesBudget * 60, 'short.spec.ts': 20, 'other.spec.ts': 20, 'third.spec.ts': 30 };
+  assert.equal(overSpecBudget(['tests/slow.spec.ts'], times), true);
+  assert.equal(overSpecBudget(['tests/short.spec.ts', 'tests/new.spec.ts'], times), false);
+  assert.equal(specRepeatSeconds(['tests/short.spec.ts', 'tests/new.spec.ts', 'tests/sign-in.ts'], times), (20 + 20) * 10 / 4);
+  // No measured times leave the count alone to decide.
+  assert.equal(overSpecBudget(['tests/role-check.spec.ts', 'tests/layout-walk.spec.ts'], {}), false);
 });
 
 test('the budget changes nothing in the merge queue, on main or for an unknown change list', () => {

@@ -101,6 +101,8 @@ const eventOfKindJson=`'${JSON.stringify(eventOfKind)}'::jsonb`;
 export const emailsKind=`coalesce((select s.frequency<>'never' and (not (${eventOfKindJson} ? n.kind) or (${eventOfKindJson}->>n.kind)=any(s.events))
  from plan_board.email_settings s where s.company_id=n.company_id and s.person_id=n.person_id),true)`;
 /** How many of the person's notifications are unread, of boards they still read. @param {Connection} db @param {Asker} by */
+/** The most notifications one Undo marks unread again: far more than a person's bell ever holds unread. */
+export const mostUnmarked=10000;
 const unreadOf=async(db,by)=>(await db.query(`select count(*)::int as unread from plan_board.notifications n where n.company_id=$1 and n.person_id=$2 and n.read_at is null and ${stillReads}`,[by.company,by.person]))[0].unread;
 /** A notification row as it is sent. @param {any} row @returns {Note} */
 export const noteOf=row=>({...row,at:new Date(row.at).toISOString()});
@@ -289,14 +291,28 @@ export const notificationsStore=({inCompany,noticers,pool})=>({
   }),
   /**
    * Every notification of the person marked read, or those of one card (`card`), as a card's group in the bell marks
-   * them. @param {Asker} by @param {{card?:unknown}} body
+   * them. Answers the ids it marked (#3732), so an Undo marks back exactly those, one that came after the person's list
+   * was read included. @param {Asker} by @param {{card?:unknown}} body
    */
   markAllNotes:(by,body)=>inCompany(by,async db=>{
    if(!by.person) throw new Refused(404,'notFound');
    const card=body.card===undefined||body.card===null?null:typeof body.card==='string'?idOf(body.card):(()=>{ throw new Refused(400,'cardInvalid'); })();
-   await db.query(`update plan_board.notifications n set read_at=now() where n.company_id=$1 and n.person_id=$2 and n.read_at is null
-    and ($3::uuid is null or n.card_id=$3) and ${stillReads}`,[by.company,by.person,card]);
-   return {unread:await unreadOf(db,by)};
+   const marked=await db.query(`update plan_board.notifications n set read_at=now() where n.company_id=$1 and n.person_id=$2 and n.read_at is null
+    and ($3::uuid is null or n.card_id=$3) and ${stillReads} returning n.id`,[by.company,by.person,card]);
+   return {unread:await unreadOf(db,by),marked:marked.map(row=>Number(row.id)).sort((a,b)=>a-b)};
+  }),
+  /**
+   * The person's own notifications named by `ids` unread again, in one statement: the Undo of a mark of all read, with
+   * the ids it answered (#3732). Another person's id, or one of a board they no longer read, is left as it is. Answers
+   * the ids it marked unread and how many are unread now. @param {Asker} by @param {{ids?:unknown}} body
+   */
+  unmarkNotes:(by,body)=>inCompany(by,async db=>{
+   if(!by.person) throw new Refused(404,'notFound');
+   const ids=body.ids;
+   if(!Array.isArray(ids)||ids.length>mostUnmarked||!ids.every(id=>Number.isSafeInteger(id)&&id>0)) throw new Refused(400,'idsInvalid');
+   const unmarked=ids.length?await db.query(`update plan_board.notifications n set read_at=null where n.id=any($1::bigint[]) and n.company_id=$2
+    and n.person_id=$3 and n.read_at is not null and ${stillReads} returning n.id`,[ids,by.company,by.person]):[];
+   return {unread:await unreadOf(db,by),unmarked:unmarked.map(row=>Number(row.id)).sort((a,b)=>a-b)};
   }),
   /**
    * Told of each of the person's notifications once it is committed, until the returned function is called: an open

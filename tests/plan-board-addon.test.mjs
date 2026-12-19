@@ -10,7 +10,7 @@ import { frameReader } from '../addons/plan-board/frames.mjs';
 import { planBoardServer, boardName, cardEmail, version } from '../addons/plan-board/app.mjs';
 import { qrModules, qrPath } from '../addons/plan-board/public/qr.mjs';
 import { Refused } from '../addons/plan-board/refused.mjs';
-import { reactions, mentionsIn, longestComment } from '../addons/plan-board/comments.mjs';
+import { reactions, quickReactions, mentionsIn, longestComment } from '../addons/plan-board/comments.mjs';
 import '../addons/plan-board/public/markdown.js';
 import { imageType } from '../addons/plan-board/files.mjs';
 import { assetsPath, fileAt, modulesRun, pageScript, sheetsIn } from '../addons/plan-board/assets.mjs';
@@ -770,15 +770,20 @@ test('a hidden mirror names no card, in the board read, a card read and its card
  assert.deepEqual([...changeDb.mirrors],[]);
 });
 
-test('a comment\'s mentions are read from its text each once, as a description writes one, and its reactions are the fixed set the database checks (#1376)',()=>{
+test('a comment\'s mentions are read from its text each once, as a description writes one, and its reactions are the fixed set the store takes and the database\'s check lets through (#1376, #3703)',()=>{
  const one='20000000-0000-0000-0000-000000000001', two='20000000-0000-0000-0000-000000000002';
  const at=(/** @type {string} */ id,name='Sara')=>`[@${name}](mention:${id})`;
  assert.deepEqual(mentionsIn(`${at(two)} and ${at(one.toUpperCase())} and ${at(two,'S')} [@x](mention:nobody) <@${one}>`),[two,one]);
  // The page reads a comment's mention as a description's (public/markdown.js).
  assert.deepEqual(globalThis.planBoardMarkdown.read(`Hi ${at(one)}`),[{kind:'paragraph',inline:[{kind:'text',text:'Hi '},{kind:'mention',person:one,name:'Sara'}]}]);
  assert.equal(longestComment,16384);
- const migration=readFileSync('addons/plan-board/migrations/0012_comments_watching.sql','utf8');
- for(const emoji of reactions) assert.ok(migration.includes(`'${emoji}'`),`${emoji} is checked by the database`);
+ // The database keeps a reaction one emoji's length and without a space (0037_reaction_emoji.sql); the store takes only
+ // the eight quick ones and each the editor names (#3703).
+ const migration=readFileSync('addons/plan-board/migrations/0037_reaction_emoji.sql','utf8');
+ assert.match(migration,/char_length\(emoji\) between 1 and 8 and emoji !~ '\\s'/);
+ for(const emoji of reactions) assert.ok(emoji.length>=1&&emoji.length<=8&&!/\s/.test(emoji),`${emoji} passes the database's check`);
+ for(const emoji of quickReactions) assert.ok(reactions.includes(emoji),`${emoji} is a quick reaction the store takes`);
+ assert.ok(reactions.includes('🦄')&&!reactions.includes('🦖'));
  assert.ok(Object.isFrozen(reactions));
 });
 

@@ -87,14 +87,15 @@ const runsOn=async(db,card)=>(await db.query(`select n.id,n.comment_id as commen
  * comment on it), and refused when it is not the person's own unless `anyone`.
  * @param {Connection} db @param {Asker} by @param {string} id @param {{anyone?:boolean}} [options]
  */
-const lockedComment=async(db,by,id,{anyone=false}={})=>{
+const lockedComment=async(db,by,id,{anyone=false,administrator=false}={})=>{
  const [found]=await db.query('select card_id as card from plan_board.comments where id=$1 and company_id=$2',[idOf(id),by.company]);
  if(!found) throw notFound();
  const card=await lockedCard(db,by,found.card,{may:'comment'});
  const [comment]=await db.query('select id,person_id as person,agent_id as agent,body,mentions,agents from plan_board.comments where id=$1',[idOf(id)]);
  if(!comment) throw notFound();
  // An Agent's comment (#1384) is its own: the person it acted for neither edits nor deletes it.
- if(!anyone&&(comment.person!==by.person||comment.agent)) throw new Refused(403,'notYourComment');
+ // A Company Administrator may delete any comment (#3703, design-reference-layout round 8): never edit another's words.
+ if(!anyone&&!(administrator&&by.role==='owner')&&(comment.person!==by.person||comment.agent)) throw new Refused(403,'notYourComment');
  return {comment,card};
 };
 /**
@@ -295,9 +296,9 @@ export const commentsStore=({inCompany})=>({
    }
    return commentRead(db,comment.id);
   }),
-  /** A comment deleted by its author, with its reactions: nothing of its text is kept. @param {Asker} by @param {string} commentId */
+  /** A comment deleted by its author, or by a Company Administrator (#3703), with its reactions: nothing of its text is kept. @param {Asker} by @param {string} commentId */
   deleteComment:(by,commentId)=>inCompany(by,async db=>{
-   const {comment,card}=await lockedComment(db,by,commentId);
+   const {comment,card}=await lockedComment(db,by,commentId,{administrator:true});
    await withdrawMentions(db,'comment_id',comment.id);
    await db.query('delete from plan_board.comments where id=$1',[comment.id]);
    await recordActivity(db,by,{...aboutCard(card),kind:'comment.deleted',before:{comment:comment.id}});

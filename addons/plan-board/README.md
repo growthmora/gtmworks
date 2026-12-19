@@ -53,7 +53,7 @@ new area named by the rule adds no row.
 | The board's filter: which cards a board shows, kept in its address (`../card-filter.mjs`, text folded by `../folded.mjs`) | | | `filter.js` (its look `../filter.css`); `lists.js`, `card-keys.js` and `drag.js` ask `shown` |
 | Everyone's changes, as they happen | `frame.mjs` (sent once committed), `boards.mjs` (`watch`) | `../live.mjs` (the socket) | `changes.js`, `live.js`; `upgraded.js` (a page drawn by another Add-on than its hello names reloads once idle, #3074) |
 | A board's lists and their menu | `lists.mjs` | `lists.mjs` | `list-menu.js` |
-| A Plan card: adding and changing it, its members | `cards.mjs` | `cards.mjs` | `card.js`, `card-keys.js` |
+| A Plan card: adding and changing it, its members | `cards.mjs` | `cards.mjs` | `card.js`, `card-keys.js`; `card-size.js` (the side peek or open full, kept per browser) and `card-drop.js` (files dropped or pasted on it); its new look `../work-card.css` |
 | The open card's actions: copy, mirror, merge, votes, delete, export, share | `card-actions.mjs` | `card-actions.mjs` | `card-popovers.js` |
 | Labels | `labels.mjs` | `labels.mjs` | `labels.js` |
 | A card's description and its images | `description-files.mjs` | `description-files.mjs` | `description.js` |
@@ -61,7 +61,7 @@ new area named by the rule adds no row.
 | Stickers | `stickers.mjs` | `stickers.mjs` | `attachments.js` |
 | Checklists and their items | `checklists.mjs` | `checklists.mjs` | `checklists.js` |
 | Dates and reminders | `cards.mjs` (dates), `reminders.mjs` | `cards.mjs` | `card-dates.js` (the Dates popover and its calendar) |
-| Comments, a card's history, watching a card | `comments.mjs` | `comments.mjs` | `comments.js` |
+| Comments, a card's history, watching a card | `comments.mjs` | `comments.mjs` | `comments.js`; `comment-editor.js` (the box, its @ suggestions with @card and @board), `reaction-picker.js` (the quick reactions and every emoji by name) |
 | An Agent mentioned on a Plan card, and its three tools (#1384) | `agent.mjs` | `agent.mjs` | `comments.js` |
 | The AI acts on a Plan card, done by the main Agent and offered as suggestions, and its tools (#1385) | `acts.mjs` | `acts.mjs` | `acts.js` (its look `../acts.css`) |
 | Dragging a list or a card, and moving through a wide board | | | `drag.js` |

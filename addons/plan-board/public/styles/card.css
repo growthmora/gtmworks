@@ -63,7 +63,8 @@ button.wide { width: 100%; background: var(--pb-btn2); }
 .colours .swatch { height: 32px; padding: 0; border: 0; border-radius: var(--pb-radius-sm); background-color: var(--label); }
 .colours .swatch[aria-checked="true"] { outline: 2px solid var(--pb-focus); outline-offset: 2px; }
 .switch { display: flex; align-items: center; gap: var(--pb-space-sm); font-size: var(--pb-fs-sm); }
-.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* A popover's own input rule (`.popover input`) does not size a hidden one. */
+.visually-hidden, .popover input.visually-hidden { position: absolute; width: 1px; height: 1px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .colour-blind .pattern-green { background-image: repeating-linear-gradient(45deg, color-mix(in srgb, var(--ink) 35%, transparent) 0 2px, transparent 2px 8px); }
 .colour-blind .pattern-yellow { background-image: radial-gradient(color-mix(in srgb, var(--ink) 40%, transparent) 1.5px, transparent 2px); background-size: 6px 6px; }
 .colour-blind .pattern-orange { background-image: repeating-linear-gradient(90deg, color-mix(in srgb, var(--ink) 35%, transparent) 0 2px, transparent 2px 7px); }
@@ -112,7 +113,7 @@ button.wide { width: 100%; background: var(--pb-btn2); }
 .suggestions .emoji { font-size: var(--pb-fs-msg); }
 .description-editor .hint { margin: 0; }
 .description-editor .row { display: flex; gap: var(--pb-space-sm); }
-.description-editor .toolbar button:nth-child(2) { font-style: italic; }
+.description-editor .toolbar .italic-tool { font-style: italic; }
 .description-editor .primary:disabled { opacity: 0.5; cursor: default; }
 @media (max-width: 640px) { .card-backdrop { padding: 0; } .card-window { min-height: 100%; border-radius: 0; } .popover { inset-inline: var(--pb-space-md); width: auto; } .popover[data-side] { inset-inline: var(--pb-space-md); } }
 /* The open card's Trello look (#2355, spec #2350): the 1080 px dialog at x 180 and y 48 on a 1440 × 741 page, its
@@ -254,6 +255,9 @@ button.card-list:hover { background: var(--pb-card-chip-hover); }
 .card-back .custom-field label { display: flex; align-items: center; gap: 4px; margin: 0 0 4px; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); font-weight: var(--pb-fw-653); color: var(--pb-btn-fg); }
 .card-back .custom-field input, .card-back .custom-field select { height: 36px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-4); background: var(--pb-input-bg); color: var(--pb-card-fg);
   box-shadow: inset 0 0 0 1px var(--pb-card-btn-ring); }
+/* A text field a person may not change: its whole value, wrapped (custom-fields.js disabledControl). */
+.card-back .custom-field textarea.field-read { display: block; box-sizing: border-box; width: 100%; min-height: 36px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-4); resize: none; field-sizing: content;
+  font: inherit; background: var(--pb-input-bg); color: var(--pb-card-fg); box-shadow: inset 0 0 0 1px var(--pb-card-btn-ring); overflow-wrap: anywhere; }
 
 /* ── attachments: a 64 × 48 thumbnail, name and meta, and its tools ── */
 .card-back .attachment-group { grid-column: 2; min-width: 0; }
@@ -321,7 +325,7 @@ button.card-list:hover { background: var(--pb-card-chip-hover); }
 .card-back .history-item { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: start; padding: 8px 0; border-radius: var(--pb-r-8); }
 .card-back .history-item .face { width: 32px; height: 32px; font-size: var(--pb-fs-14); }
 .card-back .history-item.linked .comment-text { box-shadow: 0 0 0 2px var(--pb-card-highlight); }
-.card-back .comment-body { min-width: 0; display: grid; gap: 4px; }
+.card-back .comment-body { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .card-back .comment-body .meta { margin: 0; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); }
 .card-back .comment-body .time { color: var(--pb-selected-fg); text-decoration: underline; font-size: var(--pb-fs-12); }
 .card-back .comment-text { padding: 8px 12px; border-radius: var(--pb-r-8); background: var(--pb-card-bg); box-shadow: var(--pb-shadow-raised); color: var(--pb-card-fg); cursor: auto; }

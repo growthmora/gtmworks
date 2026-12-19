@@ -71,6 +71,9 @@ export function ShellBell({slug,plan}:{slug:string,plan:string}) {
   } catch { if(mine===reads.current) setFailed(true); }
  },[slug,onlyUnread,filter]);
 
+ // The read of the filter chosen now, for an answer that settles after the filter changed (an Undo, #3732's review).
+ const latestRead=useRef(read);
+ useEffect(()=>{ latestRead.current=read; },[read]);
  // The read starts after the draw that opened the panel.
  useEffect(()=>{ if(open) queueMicrotask(()=>void read()); },[open,read]);
  // A read elsewhere (the Inbox) counts again; the bell's own marks tell the Inbox the same way.
@@ -99,15 +102,19 @@ export function ShellBell({slug,plan}:{slug:string,plan:string}) {
    setNotes(list=>list&&(onlyUnread&&answer.read?list.filter(one=>one.id!==note.id):list.map(one=>one.id===note.id?{...one,read:answer.read}:one)));
   } catch { toast(t('bellFailed'),{icon:'x'}); reconcile(); }
  };
- /** Every notification marked read, or one card's; Undo marks back the ones the panel holds when it holds every one (no
-  * filter by kind, no page left to read), since the Add-on marks every one of them and not only the ones shown. */
+ /** Every notification marked read, or one card's. The Add-on answers the ids it marked, those the panel never read
+  * included, and Undo marks exactly those back in one write (#3732). */
  const markAll=async(group?:Group)=>{
-  const was=(notes??[]).filter(note=>!note.read&&(!group?.card||note.card?.id===group.card.id));
   try {
-   const answer=await addon<{unread:number}>(slug,'POST','notifications/read',group?.card?{card:group.card.id}:{});
+   const answer=await addon<{unread:number,marked:number[]}>(slug,'POST','notifications/read',group?.card?{card:group.card.id}:{});
    setUnread(answer.unread); notesRead();
-   setNotes(list=>list&&(onlyUnread?list.filter(note=>!was.includes(note)):list.map(note=>was.includes(note)?{...note,read:true}:note)));
-   const undo=!filter&&!more&&was.length?{label:t('bellUndo'),run:()=>{ void Promise.all(was.map(note=>addon(slug,'PUT',`notifications/${note.id}`,{read:false}))).then(reconcile,()=>{ toast(t('bellFailed'),{icon:'x'}); reconcile(); }); }}:undefined;
+   const marked=new Set(answer.marked);
+   setNotes(list=>list&&(onlyUnread?list.filter(note=>!marked.has(note.id)):list.map(note=>marked.has(note.id)?{...note,read:true}:note)));
+   // The Add-on marks back at most 10000 ids in one write (mostUnmarked, addons/plan-board/store/notifications.mjs): more
+   // than that is no Undo it could keep, so none is offered.
+   // It settles later, under whichever filter is chosen then: the count, the Inbox and that filter are read again.
+   const settled=()=>{ notesRead(); void latestRead.current(); };
+   const undo=marked.size&&marked.size<=10000?{label:t('bellUndo'),run:()=>{ void addon(slug,'POST','notifications/unread',{ids:answer.marked}).then(settled,()=>{ toast(t('bellFailed'),{icon:'x'}); settled(); }); }}:undefined;
    toast(group?.card?t('bellCardMarked',group.card.name||t('bellCard')):t('bellAllMarked'),{action:undo});
   } catch { toast(t('bellFailed'),{icon:'x'}); reconcile(); }
  };
