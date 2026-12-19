@@ -25,7 +25,7 @@ import { SettingsIcon } from './settings-icons';
 import PasswordSettings from './password-settings';
 import { readProviderNames } from '@/lib/provider-names.mjs';
 import { readProviderOrder } from '@/lib/provider-order.mjs';
-import { MemberNote, AgentSaveBar, VoiceSettings, ToolKeys, ModelsParts } from './settings-lazy';
+import { MemberNote, AgentSaveBar, VoiceSettings, ToolKeys, ModelsParts, EngineCapabilities } from './settings-lazy';
 import { SandboxNote, UsagePart, LearningPart, SkillPagePart, RoutinesPart } from './settings-section-parts';
 import { AgentMemoryPart } from './agent-details-parts';
 import { AgentMissingMeta, AgentMissingNote } from './agent-missing';
@@ -58,7 +58,6 @@ import { ReadRegion } from './settled';
 import { YourProfile } from './settings-profile';
 import { DensityChoice, PlanBoardChoices, LeaveAccount } from './settings-account-parts';
 import { PersonFace } from './person-face';
-import { EngineCapabilities } from './settings-capabilities';
 import { photoHref } from '@/lib/person-profile.mjs';
 
 type Agent={id:string,connection_id:string,name:string,is_default:boolean,created_at:string|null,requested_by:string|null,requester_opened_at:string|null,requester:unknown};

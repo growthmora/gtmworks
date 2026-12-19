@@ -5,7 +5,7 @@ import { capabilities, capabilityGroups, capabilitySlices, capabilityAdrs, findC
 
 // Settings › Everything the Engine can do (#3707): every row of the inventory's part 2, each at its home, held by its
 // decision, or partly shown with the slice that finishes it.
-const words = JSON.parse(readFileSync(new URL('../lib/messages/areas/engine-capabilities.en.json', import.meta.url), 'utf8'));
+const words = JSON.parse(readFileSync(new URL('../lib/messages/engine-capabilities.en.json', import.meta.url), 'utf8'));
 const t = key => words[key] ?? key;
 const inventory = readFileSync(new URL('../design-reference-layout/inventory/AGENTS-HERMES.md', import.meta.url), 'utf8');
 

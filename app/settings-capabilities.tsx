@@ -6,18 +6,23 @@ import { overlaySections } from '@/lib/settings-overlay.mjs';
 import { capabilities, capabilityHref, findCapabilities, type Capability, type CapabilityHome } from '@/lib/engine-capabilities.mjs';
 import { SettingsIcon } from './settings-icons';
 import { agentPageTabLabels } from '@/lib/agent-page.mjs';
+import en from '@/lib/messages/engine-capabilities.en.json';
 
 // Settings › Everything the Engine can do (#3707; design-reference-layout/app/r7-hermes.js): every capability of the
 // pinned Engine under its heading, each saying where it lives in gtmworks and opening it for a reader whose Role may, a
 // held one naming the decision that holds it, and one shown only in part naming what finishes it. The list is
-// gtmworks's own (lib/engine-capabilities.mjs); nothing here is read from the Engine.
+// gtmworks's own (lib/engine-capabilities.mjs); nothing here is read from the Engine. It loads only when its section is
+// open (settings-lazy.tsx), and its strings live in engine-capabilities.en.json, in this component's own chunk, not in the
+// catalogue every route loads; a section's or a tab's name is still the shared catalogue's.
+const own:Record<string,string>=en;
 const pages: Record<string, string> = {
  chat: 'capHomeChat', conversations: 'capHomeConversations', skills: 'capHomeSkills', 'work/kanban': 'capHomeKanban', team: 'capHomeTeam', agents: 'capHomeAgents',
 };
 const stateKeys = { shown: 'capShown', partly: 'capPartly', held: 'capHeld' } as const;
 
-export function EngineCapabilities({slug,role,installOwner,main}:{slug:string,role:string,installOwner:boolean,main:{id:string,name:string}|null}) {
- const {t}=useI18n();
+export default function EngineCapabilities({slug,role,installOwner,main}:{slug:string,role:string,installOwner:boolean,main:{id:string,name:string}|null}) {
+ const shared=useI18n().t;
+ const t=(key:string,...values:string[])=>Object.hasOwn(own,key)?own[key].replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??''):shared(key,...values);
  const [query,setQuery]=useState('');
  const wanted=useDeferredValue(query);
  const groups=findCapabilities(wanted,t);
