@@ -20,8 +20,8 @@ export const starts = { when: 'after-menu', after: ['templates'] };
  */
 const role = document.body.dataset.role;
 const actsAllowed = Boolean(role) && !['guest', 'viewer', 'visitor'].includes(role) && !visitor;
-/** Whether new acts are offered: the person has not turned the card's AI acts off in their AI Settings, which the board's page says. */
-export const actsOffered = actsAllowed && document.getElementById('board')?.dataset.aiActs !== 'false';
+/** Whether new acts are offered: the person has not turned the card's AI acts off in their AI Settings, which the board's page says, and the Company's Administrator has not turned AI off for the whole Company (#3704). */
+export const actsOffered = actsAllowed && document.getElementById('board')?.dataset.aiActs !== 'false' && document.body.dataset.companyAi !== 'off';
 /** The person's own acts on this board that they have not decided yet, and whether they are an Administrator. */
 // `read` is what is drawn, as its acts and whether the person is an Administrator: a read that holds the same draws nothing
 // again (#3492), so the board's first read of no acts, which comes once the board is drawn, never redraws an open card.

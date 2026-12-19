@@ -2,6 +2,7 @@
 import { useEffect, useId, useState, useSyncExternalStore, useTransition } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { whileSaving } from './while-saving';
+import { applyReduceMotion } from './reduce-motion-mark';
 
 // Settings › Your account's own parts (#3418): the person's density (#3701), their Plan board choices, and leaving their
 // account (every device signed out, or the account deleted). Each acts on the signed-in person alone.
@@ -38,6 +39,44 @@ export function DensityChoice() {
    </label>)}
   </div>
   <p className="set-hint" id={`${id}-note`}>{t('accountDensityNote')}</p>
+ </section>;
+}
+
+// The person's two choices of how gtmworks behaves for them (#3704): Reduce motion, which drops the animations of gtmworks's own
+// interface at once (`<html data-reduce-motion>`, app/reduce-motion.css) and of the Plan board open beside Settings, and Show
+// suggested actions, which the Plan board reads (`<html data-suggestions="off">`). Both are kept on the person's own row
+// (app/api/my-choices, public.set_my_choices), so they follow them to every device, and are passed to the open Plan board
+// as `reduceMotion` and `suggestions` on `planboard:settings` (plan-frame.tsx). A change is shown at once and put back,
+// with the reason, if it could not be saved.
+export type OwnChoices={reduceMotion:boolean,showSuggestions:boolean};
+export function BehaviourChoices({person,initial}:{person:string,initial:OwnChoices|null}) {
+ const {t}=useI18n(); const id=useId();
+ const [choices,setChoices]=useState(initial);
+ const [error,setError]=useState('');
+ const [pending,startTransition]=useTransition();
+ if(!choices) return <section className="dp-sec" aria-labelledby={`${id}-h`}><h4 className="dp-label" id={`${id}-h`}>{t('accountBehaviour')}</h4>
+  <div className="panel-card"><p className="panel-empty" role="alert">{t('accountChoicesNotSaved')}</p></div></section>;
+ const change=(change:Partial<OwnChoices>)=>{ if(!pending) startTransition(async()=>{
+  const before=choices; const next={...choices,...change}; setChoices(next); setError('');
+  if(change.reduceMotion!==undefined) applyReduceMotion(next.reduceMotion);
+  try {
+   const answer=await fetch('/api/my-choices',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({person,...change})});
+   const body=await answer.json().catch(()=>({})) as {reduceMotion?:boolean,showSuggestions?:boolean,error?:string};
+   if(!answer.ok||typeof body.reduceMotion!=='boolean'||typeof body.showSuggestions!=='boolean') throw new Error(body.error??'accountChoicesNotSaved');
+   setChoices({reduceMotion:body.reduceMotion,showSuggestions:body.showSuggestions});
+   window.dispatchEvent(new CustomEvent('planboard:settings',{detail:{reduceMotion:body.reduceMotion,suggestions:body.showSuggestions}}));
+  } catch(failure) {
+   setChoices(before); applyReduceMotion(before.reduceMotion);
+   setError(failure instanceof Error&&failure.message==='profileOtherPerson'?'accountPlanBoardOtherPerson':'accountChoicesNotSaved');
+  }
+ }); };
+ const row=(name:'reduceMotion'|'showSuggestions',label:string,hint:string)=><div className="panel-row">
+  <span className="panel-row__text"><span className="panel-row__t" id={`${id}-${name}`}>{t(label)}</span><span className="panel-row__d" id={`${id}-${name}-d`}>{t(hint)}</span></span>
+  <button type="button" role="switch" className="switch" aria-checked={choices[name]} aria-labelledby={`${id}-${name}`} aria-describedby={`${id}-${name}-d`} {...whileSaving(pending)} onClick={()=>change({[name]:!choices[name]})}/>
+ </div>;
+ return <section className="dp-sec" aria-labelledby={`${id}-h`}><h4 className="dp-label" id={`${id}-h`}>{t('accountBehaviour')}</h4>
+  <div className="panel-card">{row('reduceMotion','accountMotion','accountMotionHint')}{row('showSuggestions','accountSuggestions','accountSuggestionsHint')}</div>
+  {error&&<p className="set-err" role="alert">{t(error)}</p>}
  </section>;
 }
 

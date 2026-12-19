@@ -17,6 +17,8 @@ import { BackLink, FocusReturn } from './settings-overlay-frame';
 import { voicePreferencesRead } from '@/lib/voice-preferences.mjs';
 import { OwnVoice, InviteLink, PendingInviteLinks, AddMember, SettingsTeamTable } from './settings-overlay-client';
 import { CompanyName } from './settings-company-name';
+import { CompanyProfile, type CompanyDetails } from './settings-company-profile';
+import { LeaveCompany } from './settings-leave-company';
 import { EndedInvitations, type TeamEndedInvitation } from './team-table';
 import { MembersList } from './settings-members-list';
 import { AgentsList } from './settings-agents-list';
@@ -56,12 +58,12 @@ import { outsideAssistantGrants, outsideAssistantUses, companyOutsideAssistants 
 import { AssistantsWithAccess, CompanyAssistants, type CompanyAssistant, type OutsideAssistant } from './settings-assistants';
 import { ReadRegion } from './settled';
 import { YourProfile } from './settings-profile';
-import { DensityChoice, PlanBoardChoices, LeaveAccount } from './settings-account-parts';
+import { DensityChoice, PlanBoardChoices, LeaveAccount, BehaviourChoices, type OwnChoices } from './settings-account-parts';
 import { PersonFace } from './person-face';
 import { photoHref } from '@/lib/person-profile.mjs';
 
 type Agent={id:string,connection_id:string,name:string,is_default:boolean,created_at:string|null,requested_by:string|null,requester_opened_at:string|null,requester:unknown};
-type Member={person_id:string,role:string,people:{name:string|null}|null};
+type Member={person_id:string,role:string,people:{name:string|null}|null,last_active_at?:string|null,boards?:number|null};
 type InviteLink={id:string,label:string,role:string,made_by_name:string|null,ends_at:string};
 type T=import('@/lib/i18n.mjs').I18n['t'];
 // The main Agent, whose page the capability list opens; every Member sees it.
@@ -86,7 +88,7 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
  // here at once and the page waits for them together, so its first byte waits for its slowest read, never for the sum
  // of them (#1565: an Agent's page read seven in a row, and a busy server pushed it past half a second). The install
  // owner's flag is the reader's own read (lib/company-reader, #915, #917).
- const [agentRows,memberRows,memberCount,accessRows,ended,links,auditRead,names,order,voiceRead,memberNote,faces,candidates,storedLearning,knowledge,addons,assistantGrants,assistantUses,companyAssistants,keptPage,ownProfile,planBoardOn]=await Promise.all([
+ const [agentRows,memberRows,memberCount,accessRows,ended,links,auditRead,names,order,voiceRead,memberNote,faces,candidates,storedLearning,knowledge,addons,assistantGrants,assistantUses,companyAssistants,keptPage,ownProfile,planBoardOn,lastActive,boardCounts,companyDetails,ownChoices]=await Promise.all([
   needAgents?db.from('hermes_agents').select(`id,connection_id,name,is_default,${madeColumns}`).eq('company_id',company.id).order('name').then(({data})=>data||[]):[],
   section==='members'?db.from('members').select('person_id,role,people(name)').eq('company_id',company.id).is('removed_at',null).then(({data})=>data||[]):[],
   // The team's size, for the Company page's way of working line; the people themselves are on Members (#612).
@@ -139,9 +141,22 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
   section==='profile'?db.from('people').select('name,username,bio,photo').eq('id',userId).maybeSingle().then(({data,error})=>error||!data?null:{person:userId,name:String(data.name||''),username:data.username as string|null,bio:data.bio as string|null,photo:photoHref(userId,data.photo as string|null)}):null,
   // Whether this Company has the Plan board on (#3418), for Your account's Plan board part; a read that fails leaves the part out.
   section==='account'&&planBoardRuns()?db.rpc('addons_on',{c:company.id}).then(({data,error})=>!error&&Array.isArray(data)&&data.includes('plan-board')):false,
+  // When each Member was last active (#3704, public.member_activity): a read that fails leaves the times unknown ("not yet").
+  section==='members'&&workMode!=='alone'?db.rpc('company_last_active',{c:company.id}).then(({data,error})=>error||!Array.isArray(data)?new Map<string,string>():new Map((data as {person_id:string,last_active_at:string}[]).map(row=>[row.person_id,row.last_active_at]))):new Map<string,string>(),
+  // How many Plan boards each Member is on (#3704): the Add-on's own table, read through public.company_board_counts, and only while the
+  // Plan board is on for this Company; null draws no count at all, as a Company with no Plan board has no board to count.
+  section==='members'&&workMode!=='alone'&&planBoardRuns()?db.rpc('addons_on',{c:company.id}).then(async({data,error})=>{
+   if(error||!Array.isArray(data)||!data.includes('plan-board')) return null;
+   const counted=await db.rpc('company_board_counts',{c:company.id});
+   return counted.error||!Array.isArray(counted.data)?null:new Map((counted.data as {person_id:string,boards:number}[]).map(row=>[row.person_id,row.boards]));
+  }):null,
+  // The Company's short name, website, description, logo and AI switch (#3704); a read that fails draws the part as unread.
+  section==='company'?db.from('companies').select('short_name,website,description,logo,ai_enabled').eq('id',company.id).maybeSingle().then(({data,error})=>error||!data?null:{shortName:(data.short_name as string|null)??'',website:(data.website as string|null)??'',description:(data.description as string|null)??'',logo:data.logo?`/api/company-logo?company=${company.id}&v=${encodeURIComponent(String(data.logo).split('/').pop()??'')}`:null,ai:data.ai_enabled!==false}):null,
+  // The person's own Reduce motion and Show suggested actions (#3704); a read that fails draws the part as unread.
+  section==='account'?db.from('people').select('reduce_motion,show_suggestions').eq('id',userId).maybeSingle().then(({data,error})=>error||!data?null:{reduceMotion:data.reduce_motion===true,showSuggestions:data.show_suggestions!==false}):null,
  ]);
  const agents:Agent[]=agentsMainFirst(agentRows);
- const members:Member[]=orderMembers(memberRows as unknown as Member[]);
+ const members:Member[]=orderMembers(memberRows as unknown as Member[]).map(member=>({...member,last_active_at:lastActive.get(member.person_id)??null,boards:boardCounts?boardCounts.get(member.person_id)??0:null}));
  const allowed=new Set(accessRows.map(row=>`${row.person_id}:${row.agent_id}`));
  if(auditRead?.error) console.error('Settings: the Members\' change log not read:',company.id,auditRead.error.message||'unknown error');
  const audit:MemberAudit[]|null=auditRead?(auditRead.error?null:(auditRead.data||[]) as MemberAudit[]):[];
@@ -164,7 +179,7 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
  const refusedNote=refused&&<p className="ro-note" role="status" id="sov-refused"><SettingsIcon name="shield"/><span>{t('settingsSectionNotYours',t(refused))}</span></p>;
  // A learned Skill's page (#181) at ?agent=…&skill=…; one this person has no page for opens Learning once read.
  const skillAsked=!!(query.agent&&query.skill);
- const page=section==='company'?<CompanySection t={t} company={company} solo={workMode==='alone'} count={memberCount} owner={owner} ro={ro} readAt={readAt}/>
+ const page=section==='company'?<CompanySection t={t} company={company} solo={workMode==='alone'} count={memberCount} owner={owner} ro={ro} readAt={readAt} details={companyDetails}/>
   :section==='members'?<MembersSection t={t} company={company} solo={workMode==='alone'} members={members} ended={ended} links={links} agents={agents} allowed={allowed} candidates={candidates} audit={audit} userId={userId} owner={owner} canManage={canManage} ro={ro} assistants={companyAssistants as CompanyAssistant[]|null}/>
   :section==='agents'?(agent?<AgentPage t={t} slug={slug} company={company.id} userId={userId} personName={personName} agent={agent} tab={tab} status={stateOf(agent.id).state} readAt={readAt} owner={owner} canManage={canManage} canWrite={canWrite} learning={canWrite}/>:<AgentsSection t={t} slug={slug} company={company.id} agents={agents} stateOf={agent=>stateOf(agent).state} readAt={readAt} canManage={canManage} canWrite={canWrite} owner={owner}/>)
   :section==='apps'?<AppsSection slug={slug} company={company.id} owner={owner} app={query.app} failed={query.signin==='failed'}/>
@@ -174,7 +189,7 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
   :section==='usage'?<UsagePart slug={slug} company={company.id} period={query.period==='30'?30:7} asked={readAt}/>
   :section==='learning'?(skillAsked?<SkillPagePart slug={slug} company={company.id} agent={query.agent!} skill={query.skill!} canManage={canManage} stored={storedLearning} asked={readAt}/>:<LearningPart slug={slug} company={company.id} canManage={canManage} stored={storedLearning} asked={readAt} readOnly={roKey}/>)
   :section==='profile'?<><Head title={t('settingsProfile')} info={t('settingsProfileSub')}/>{ownProfile?<YourProfile profile={ownProfile}/>:<div className="panel-card"><p className="panel-empty" role="alert">{t('profileUnread')}</p></div>}</>
-  :section==='account'?<AccountSection t={t} slug={slug} userId={userId} planBoard={planBoardOn} personName={personName} role={role} roleName={roleNames[role]||''} companyName={company.name} company={company.id} memberNote={memberNote} assistants={assistants} assistantsUsesUnread={assistantsUsesUnread}/>
+  :section==='account'?<AccountSection t={t} slug={slug} userId={userId} choices={ownChoices} planBoard={planBoardOn} personName={personName} role={role} roleName={roleNames[role]||''} companyName={company.name} company={company.id} memberNote={memberNote} assistants={assistants} assistantsUsesUnread={assistantsUsesUnread}/>
   :section==='your-voice'&&canWrite?<><Head title={t('settingsYourVoice')} info={t('settingsYourVoiceSub')}/>{ownVoice?<OwnVoice preferences={ownVoice} asked={readAt}/>:<div className="panel-card"><p className="panel-empty" role="alert">{t('yourVoiceUnread')}</p></div>}</>
   :section==='routines'?<>{ro}<RoutinesPart company={company.id} canManage={canManage} asked={readAt} agent={query.agent} routine={query.routine}/></>
   :section==='knowledge'?<><Head title={t('settingsKnowledge')} info={t('settingsKnowledgeSub')}/>{ro}<CompanyKnowledge slug={slug} company={company.id} canManage={canManage} person={userId} stored={knowledge!} asked={readAt}/></>
@@ -196,7 +211,7 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
  return <OverlayChrome t={t} slug={slug} companyName={company.name} role={role} installOwner={installOwner} readOnly={!canManage} section={section} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':agent?agentTabFocus(tab):undefined}><PartsReader person={userId}/><DrawnParts kept={keptPage}>{refusedNote}{page}</DrawnParts></OverlayChrome>;
 }
 
-function CompanySection({t,company,solo,count,owner,ro,readAt}:{t:T,company:{id:string,name:string},solo:boolean,count:number,owner:boolean,ro:ReactNode,readAt:number}) {
+function CompanySection({t,company,solo,count,owner,ro,readAt,details}:{t:T,company:{id:string,name:string},solo:boolean,count:number,owner:boolean,ro:ReactNode,readAt:number,details:CompanyDetails|null}) {
  const name=<section className="dp-sec" aria-labelledby="co-h-name"><Label id="co-h-name">{t('settingsCompanyName')}</Label>
   <div className="panel-card set-card">{owner?<div className="set-field"><label className="set-label" htmlFor="co-name">{t('settingsCompanyNameHint')}</label>
    {/* Only the Owner renames the Company (#26); the server checks it again. Other Roles read the name. */}
@@ -212,7 +227,9 @@ function CompanySection({t,company,solo,count,owner,ro,readAt}:{t:T,company:{id:
   {/* The Company's work sandbox not answering (#398), read by the browser from its own Engine (#898). */}
   <SandboxNote company={company.id} asked={readAt}/>
  </section>;
- return <><Head title={t('settingsCompany')} info={t('settingsCompanySub')}/>{ro}{name}{mode}{tools}</>;
+ // The Company's details and its AI switch (#3704): every Member reads them, only the Administrator changes them.
+ const detailed=details?<CompanyProfile key={company.id} company={company.id} companyName={company.name} details={details} owner={owner}/>:<section className="dp-sec" aria-labelledby="co-h-details"><Label id="co-h-details">{t('companyDetails')}</Label><div className="panel-card"><p className="panel-empty" role="alert">{t('companyDetailsUnread')}</p></div></section>;
+ return <><Head title={t('settingsCompany')} info={t('settingsCompanySub')}/>{ro}{name}{detailed}{mode}{tools}</>;
 }
 
 // The Company's Members on their own page (#612): who is in the team, which Agents each one sees, and each one's Role and
@@ -234,7 +251,7 @@ function MembersSection({t,company,solo,members,ended,links,agents,allowed,candi
   <MembersList members={members} userId={userId}/></section>;
  const names=Object.fromEntries(members.map(member=>[member.person_id,member.people?.name||t('member')]));
  const assistantsPanel=owner&&<CompanyAssistants company={company.id} assistants={assistants}/>;
- return <><Head title={t('members')}/>{ro}{solo?<>{invite}{assistantsPanel}</>:<>{canManage?table:list}{assistantsPanel}<MemberChangeLog t={t} audit={audit} names={names}/></>}</>;
+ return <><Head title={t('members')}/>{ro}{solo?<>{invite}{assistantsPanel}</>:<>{canManage?table:list}{assistantsPanel}<MemberChangeLog t={t} audit={audit} names={names}/><LeaveCompany company={company.id} companyName={company.name} lastAdministrator={members.filter(member=>roleAtLeast(member.role,'owner')).length<=1&&members.some(member=>member.person_id===userId&&roleAtLeast(member.role,'owner'))}/></>}</>;
 }
 
 
@@ -287,7 +304,7 @@ function AgentPage({t,slug,company,userId,personName,agent,tab,status,readAt,own
  </>;
 }
 
-function AccountSection({t,slug,userId,planBoard,personName,role,roleName,companyName,company,memberNote,assistants,assistantsUsesUnread}:{t:T,slug:string,userId:string,planBoard:boolean,personName:string,role:string,roleName:string,companyName:string,company:string,memberNote:string,assistants:OutsideAssistant[]|null,assistantsUsesUnread:boolean}) {
+function AccountSection({t,slug,userId,choices,planBoard,personName,role,roleName,companyName,company,memberNote,assistants,assistantsUsesUnread}:{t:T,slug:string,userId:string,choices:OwnChoices|null,planBoard:boolean,personName:string,role:string,roleName:string,companyName:string,company:string,memberNote:string,assistants:OutsideAssistant[]|null,assistantsUsesUnread:boolean}) {
  return <><Head title={t('settingsAccount')} info={t('settingsAccountSub')}/>
   <div className="panel-card">
    <div className="panel-row"><PersonFace person={userId} name={personName} className="me__av sov-av"/><span className="panel-row__text"><span className="panel-row__t"><bdi>{personName}</bdi></span><span className="panel-row__d">{roleName} · <bdi>{companyName}</bdi></span></span></div>
@@ -300,6 +317,7 @@ function AccountSection({t,slug,userId,planBoard,personName,role,roleName,compan
   <section className="dp-sec" aria-labelledby="sov-held-look"><h4 className="dp-label" id="sov-held-look">{t('settingsThemeLanguageHeld')}</h4>
    <div className="panel-card"><p className="panel-empty">{t('settingsThemeLanguageHeldBody')}</p></div></section>
   <DensityChoice/>
+  <BehaviourChoices person={userId} initial={choices}/>
   {/* The person's own Plan board choices (#3418), where this Company has the Plan board on. */}
   {planBoard&&<PlanBoardChoices slug={slug} person={userId}/>}
   <MemberNote company={company} note={memberNote}/>

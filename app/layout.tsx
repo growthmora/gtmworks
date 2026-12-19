@@ -1,5 +1,6 @@
 import './globals.css';
 import './tokens.css';
+import './reduce-motion.css';
 import { IBM_Plex_Sans } from 'next/font/google';
 import { NavigationFeedback } from '@/lib/link';
 import { FailureNotice } from '@/lib/failure-notice';
@@ -28,4 +29,6 @@ export const viewport: Viewport = { themeColor: '#1C1C1C' };
 // The person's density on this browser (#3701, Settings › Your account, app/settings-account-parts.tsx): compact or comfortable, as
 // they chose it; with no choice a computer is compact. A phone is always comfortable (app/shell/frame.css).
 const densities=new Set(['compact','comfortable']);
-export default async function Layout({children}:{children:React.ReactNode}) { await connection(); const density=(await cookies()).get('gw-density')?.value; return <html lang="en" dir="ltr" data-wired="false" data-density={density&&densities.has(density)?density:undefined} className={plex.variable}><head><script dangerouslySetInnerHTML={{__html:earlyFrameScript}}/></head><body><script dangerouslySetInnerHTML={{__html:earlyErrorsScript}}/><script dangerouslySetInnerHTML={{__html:earlyEnterScript}}/><NavigationFeedback /><FailureNotice /><ClientErrorReporter /><InstallUse /><ToastHost />{children}<Wired /></body></html>; }
+// The person's Reduce motion (#3704, Settings › Your account): `<html data-reduce-motion>` while they chose it, from the cookie that
+// mirrors their own row (app/reduce-motion-mark.tsx), so a page is drawn calm from its first paint.
+export default async function Layout({children}:{children:React.ReactNode}) { await connection(); const jar=await cookies(), density=jar.get('gw-density')?.value; return <html lang="en" dir="ltr" data-wired="false" data-density={density&&densities.has(density)?density:undefined} data-reduce-motion={jar.get('gw-reduce-motion')?.value==='on'?'on':undefined} className={plex.variable}><head><script dangerouslySetInnerHTML={{__html:earlyFrameScript}}/></head><body><script dangerouslySetInnerHTML={{__html:earlyErrorsScript}}/><script dangerouslySetInnerHTML={{__html:earlyEnterScript}}/><NavigationFeedback /><FailureNotice /><ClientErrorReporter /><InstallUse /><ToastHost />{children}<Wired /></body></html>; }

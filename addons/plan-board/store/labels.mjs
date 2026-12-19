@@ -25,9 +25,9 @@ function labelName(value) {
  if([...name].length>100) throw new Refused(400,'nameTooLong');
  return name;
 }
-/** A label's colour: one of the thirty (labels.mjs). @param {unknown} value */
+/** A label's colour: one of the thirty (labels.mjs), or `none` (#3704). @param {unknown} value */
 function colourOf(value) {
- if(!isColour(value)) throw new Refused(400,'colourInvalid');
+ if(value!=='none'&&!isColour(value)) throw new Refused(400,'colourInvalid');
  return /** @type {string} */(value);
 }
 /** A label of a board of the Company, its board locked for the change. @param {Connection} db @param {Asker} by @param {string} id */
@@ -73,7 +73,7 @@ export const labelsStore=({inCompany})=>({
   /** labelOff, above, in a transaction of its own. */
   removeCardLabel:(by,cardId,labelId)=>inCompany(by,db=>labelOff(db,by,cardId,labelId)),
 
-  /** A new label of a board: one of the thirty colours and a name, which may be empty. @param {Asker} by @param {string} boardId @param {{name?:unknown,colour?:unknown}} body */
+  /** A new label of a board: one of the thirty colours or none (#3704) and a name, which may be empty. @param {Asker} by @param {string} boardId @param {{name?:unknown,colour?:unknown}} body */
   makeLabel:(by,boardId,body)=>inCompany(by,async db=>{
    const board=await lockedBoard(db,by,boardId);
    const name=labelName(body.name??''), colour=colourOf(body.colour);

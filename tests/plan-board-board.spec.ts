@@ -127,21 +127,22 @@ test('the board is drawn at the layout\'s sizes, and a press on a card front\'s 
   expect(Math.abs(at.y-104),'the first list is at y 104').toBeLessThanOrEqual(2);
   expect(Math.abs(at.width-264),'the first list is 264 wide').toBeLessThanOrEqual(2);
   expect(Math.abs(front.width-246),'a card front is 246 wide').toBeLessThanOrEqual(2);
-  // The board menu (#2354): 354 wide, 44 from the top and 12 in from the board's end side, its 48 px header, its
-  // 32 px back arrow 8 in from its side, and the 304 px Print and export panel.
+  // The board menu (#2354, the new look #3704): 354 wide, standing under the ⋯ that opened it and the head row, its end at the
+  // button's end (design-reference-layout's board menu, align end), its 40 px head, its 28 px back arrow 4 in from its
+  // side, and the 304 px Print and export panel.
   await inner.locator('#board-menu-button').click();
-  const menu=await box('#board-menu');
+  const menu=await box('#board-menu'), opener=await box('#board-menu-button');
   expect(Math.abs(menu.width-354),'the board menu is 354 wide').toBeLessThanOrEqual(2);
-  expect(Math.abs(menu.y-44),'the board menu is 44 from the top').toBeLessThanOrEqual(2);
-  expect(Math.abs(menu.x+menu.width-1428),'the board menu ends 12 from the board side').toBeLessThanOrEqual(2);
-  expect(Math.abs((await box('#board-menu .panel-head')).height-48),'the menu header is 48 high').toBeLessThanOrEqual(2);
+  expect(Math.abs(menu.y-Math.max(opener.y+opener.height+4,header.y+header.height)),'the board menu stands under its ⋯ and the head row').toBeLessThanOrEqual(2);
+  expect(Math.abs(menu.x+menu.width-(opener.x+opener.width)),'the board menu ends at its ⋯\'s end').toBeLessThanOrEqual(2);
+  expect(Math.abs((await box('#board-menu .panel-head')).height-40),'the menu head is 40 high').toBeLessThanOrEqual(2);
   await inner.locator('#menu-about').click();
   // The About panel is drawn again when its people arrive, which can detach the button a box was just asked of: ask again.
   let back=null as Awaited<ReturnType<typeof box>>|null;
   await expect.poll(async()=>(back=await inner.locator('#board-menu-back').boundingBox())!==null,{message:'the back arrow is drawn'}).toBe(true);
   back=back!;
-  expect(Math.abs(back.width-32),'the back arrow is 32 wide').toBeLessThanOrEqual(2);
-  expect(Math.abs(back.x-(menu.x+8)),'the back arrow is 8 in from the menu').toBeLessThanOrEqual(2);
+  expect(Math.abs(back.width-28),'the back arrow is 28 wide').toBeLessThanOrEqual(2);
+  expect(Math.abs(back.x-(menu.x+4)),'the back arrow is 4 in from the menu').toBeLessThanOrEqual(2);
   await inner.locator('#board-menu-back').click();
   await inner.locator('#menu-export').click();
   expect(Math.abs((await box('#board-menu')).width-304),'Print and export is 304 wide').toBeLessThanOrEqual(2);

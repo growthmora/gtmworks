@@ -1,0 +1,80 @@
+/* A person's own pages and the Company's other pages in gtmworks's new look (#3704, design-reference-layout: Your cards,
+   Your activity, Search, Guests): under the page's head row (work-home.css), a column at most 1240 px wide, the 220 px
+   navigation of 28 px rows on the shell's pane, and the page's title at 16 px over its controls of 32 px. Inside gtmworks's
+   Work page the Close button goes: the Work tabs and the rail lead back. It comes after account.css, company-views.css and
+   search.css (the sheets are joined in name order, assets.mjs); the values are tokens.css's (#808). */
+
+/* ───────── Your cards, Your activity and Search ───────── */
+html body:has(#st-app) { display: flex; flex-direction: column; height: 100dvh; background: var(--pb-pane); }
+html[data-in-work] body:has(#st-app) .st-page { flex: 1; min-height: 0; height: auto; }
+.st-app { max-width: 1240px; width: 100%; margin-inline: auto; grid-template-columns: 220px minmax(0, 1fr); background: var(--pb-pane); }
+.st-side { padding: 12px 8px 24px; background: var(--pb-pane); color: var(--pb-text-2); border-inline-end: 1px solid var(--pb-line-1); }
+.st-h { margin: 4px 0 4px; padding: 0 8px; font: var(--pb-fw-semibold) var(--pb-fs-2xs)/16px var(--pb-font); color: var(--pb-text-3); }
+.st-nav a { position: relative; height: var(--pb-row); padding: 0 8px; margin: 0 0 2px; border: 0; border-radius: var(--pb-r-6); color: var(--pb-text-2); font: var(--pb-fw-regular) var(--pb-fs-sm)/1 var(--pb-font); }
+.st-nav a svg { color: var(--pb-text-3); }
+.st-nav a:hover { background: var(--pb-hover); color: var(--pb-text-1); }
+.st-nav a[aria-current="page"] { background: var(--pb-active); color: var(--pb-text-1); font-weight: var(--pb-fw-medium); border: 0; }
+.st-nav a[aria-current="page"]::before { content: ""; position: absolute; inset-inline-start: 0; inset-block: 6px; width: 2px; border-radius: 2px; background: var(--pb-text-1); }
+.st-nav a:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: -2px; }
+.st-collapse { inset-block-start: 14px; inset-inline-start: 208px; background: var(--pb-bg-raise); color: var(--pb-text-3); border: 1px solid var(--pb-line-2); }
+.st-main { background: var(--pb-pane); color: var(--pb-text-1); }
+.st-in { max-width: none; padding: 20px 24px 32px; }
+.st-title { margin: 0 0 4px; font: var(--pb-fw-semibold) var(--pb-fs-lg)/24px var(--pb-font); color: var(--pb-text-1); }
+.st-lede { margin: 0 0 16px; color: var(--pb-text-3); font-size: var(--pb-fs-sm); }
+.st-main .note { color: var(--pb-text-3); }
+.st-close { inset-block-start: 12px; inset-inline-end: 16px; width: var(--pb-row); height: var(--pb-row); border-color: var(--pb-line-2); background: var(--pb-pane); color: var(--pb-text-2); }
+html[data-in-work] .st-close { display: none; }
+.st-main .my-filters { gap: 8px; margin: 0 0 16px; }
+.st-main .my-filters label { font: var(--pb-fw-medium) var(--pb-fs-2xs)/16px var(--pb-font); color: var(--pb-text-3); }
+.st-main .my-filters select, .st-main .my-filters input[type="search"], .st-main input[type="search"], .st-main input[type="text"], .st-main select {
+  height: var(--pb-row-lg); padding: 0 8px; border: 1px solid var(--pb-line-2); border-radius: var(--pb-r-6); background: var(--pb-bg-input); color: var(--pb-text-1); font-size: var(--pb-fs-sm); }
+.st-main .my-filters button, .st-main button:not(.chip):not(.ibtn) { height: var(--pb-row-lg); padding: 0 12px; border: 0; border-radius: var(--pb-r-6); background: var(--pb-btn2); color: var(--pb-text-1); font: var(--pb-fw-medium) var(--pb-fs-sm)/1 var(--pb-font); }
+.st-main .my-filters button:hover, .st-main button:not(.chip):not(.ibtn):hover { background: var(--pb-btn2-hover); }
+.st-main .my-cards { border: 1px solid var(--pb-line-1); border-radius: var(--pb-r-8); border-collapse: separate; border-spacing: 0; overflow: hidden; font-size: var(--pb-fs-sm); }
+.st-main .my-cards th, .st-main .my-cards td { padding: 6px 8px; border-block-end: 1px solid var(--pb-line-1); }
+.st-main .my-cards thead th { background: var(--pb-bg-raise); font: var(--pb-fw-semibold) var(--pb-fs-2xs)/16px var(--pb-font); color: var(--pb-text-3); }
+.st-main .my-cards tbody tr:last-child > * { border-block-end: 0; }
+.st-main .my-activity > li { border-color: var(--pb-line-1); }
+.st-main .my-activity > li.acc-day { color: var(--pb-text-3); font-size: var(--pb-fs-2xs); }
+
+/* ───────── the Company's other pages: Guests, Reported content, Import a board, a private board, an invitation ───────── */
+/* trello.css pads every page but a board's (`body:not(:has(#board))`), which these sit under. */
+html body:not(:has(#board)):is(:has(> main.home:not(.hm-wrap)), :has(> main.wv)) { padding: 0; background: var(--pb-pane); color: var(--pb-text-1); }
+body:has(> main.home:not(.hm-wrap)) > .hint, body:has(> main.wv) > .hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+main.home:not(.hm-wrap) { max-width: 1240px; margin-inline: auto; padding: 20px 24px 32px; }
+main.home:not(.hm-wrap) > h1 { margin: 4px 0 8px; font: var(--pb-fw-semibold) var(--pb-fs-lg)/24px var(--pb-font); color: var(--pb-text-1); }
+main.home:not(.hm-wrap) > .back { display: inline-flex; align-items: center; height: var(--pb-row); padding: 0 6px; margin-inline-start: -6px; border-radius: var(--pb-r-6); color: var(--pb-text-3); font-size: var(--pb-fs-xs); text-decoration: none; }
+main.home:not(.hm-wrap) > .back::before { content: "‹"; margin-inline-end: 6px; font-size: 14px; }
+main.home:not(.hm-wrap) > .back:hover { background: var(--pb-hover); color: var(--pb-text-1); }
+main.home:not(.hm-wrap) p { max-width: 75ch; color: var(--pb-text-2); font-size: var(--pb-fs-sm); }
+main.wv { max-width: 1240px; margin-inline: auto; }
+
+@media (max-width: 720px) {
+  .st-app { display: block; }
+  .st-side { flex-direction: row; gap: 4px; overflow-x: auto; padding: 8px 12px; border-inline-end: 0; border-block-end: 1px solid var(--pb-line-1); scrollbar-width: none; }
+  .st-h, .st-collapse { display: none; }
+  .st-app.is-collapsed .st-side > .st-nav { display: flex; }
+  .st-nav { display: flex; gap: 4px; }
+  .st-nav a { height: var(--pb-row-touch); margin: 0; white-space: nowrap; }
+  .st-nav a[aria-current="page"]::before { inset-inline: 8px; inset-block: auto 0; width: auto; height: 2px; }
+  .st-in { padding: 16px; }
+  .st-main .my-filters select, .st-main .my-filters input[type="search"], .st-main input[type="search"], .st-main input[type="text"], .st-main select,
+  .st-main .my-filters button, .st-main button:not(.chip):not(.ibtn) { height: var(--pb-row-touch); }
+  main.home:not(.hm-wrap) { padding: 16px; }
+  main.home:not(.hm-wrap) > .back { height: var(--pb-row-touch); }
+  /* the Company's views: each control and each card's and board's link a finger's target (44px) */
+  main.wv :is(button, select, input:not([type="checkbox"]):not([type="radio"])) { min-height: var(--pb-row-touch); min-width: var(--pb-row-touch); }
+  main.wv :is(td, th) a[href] { display: inline-flex; align-items: center; min-height: var(--pb-row-touch); }
+}
+html[data-in-work] .wv-close { display: none; }
+
+/* the Guests page's two groups (#3704): Single-board and Multi-board guests, each a boxed list */
+.guests-group { margin: 16px 0 0; }
+.guests-group > h2 { margin: 0 0 8px; font: var(--pb-fw-semibold) var(--pb-fs-sm)/20px var(--pb-font); color: var(--pb-text-1); }
+.guests-group .guests { margin: 0; padding: 0; list-style: none; border: 1px solid var(--pb-line-1); border-radius: var(--pb-r-8); background: var(--pb-bg-raise); }
+.guests-group .guests > li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-block-end: 1px solid var(--pb-line-1); }
+.guests-group .guests > li:last-child { border-block-end: 0; }
+.guests-group .guests .who { font-weight: var(--pb-fw-medium); min-width: 160px; }
+.guests-group .guest-boards { flex: 1; display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0; list-style: none; font-size: var(--pb-fs-sm); }
+.guests-group .guest-boards a { color: var(--pb-text-1); }
+.guests-group form button { height: var(--pb-row); padding: 0 10px; border: 1px solid var(--pb-line-2); border-radius: var(--pb-r-6); background: none; color: var(--pb-danger); font-size: var(--pb-fs-sm); }

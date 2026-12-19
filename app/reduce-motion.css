@@ -1,0 +1,13 @@
+/* Reduce motion (#3704, Settings › Your account): while `<html data-reduce-motion>` is set, gtmworks's own interface drops its
+   animations and transitions, as the operating system's prefers-reduced-motion asks (the stylesheets that honour that keep
+   doing so). The Plan board's frame sets the same attribute on its own page (addons/plan-board/public/reduce-motion.css). */
+html[data-reduce-motion] *,
+html[data-reduce-motion] *::before,
+html[data-reduce-motion] *::after {
+ animation-duration: 0.01ms !important;
+ animation-iteration-count: 1 !important;
+ animation-delay: 0s !important;
+ transition-duration: 0.01ms !important;
+ transition-delay: 0s !important;
+ scroll-behavior: auto !important;
+}

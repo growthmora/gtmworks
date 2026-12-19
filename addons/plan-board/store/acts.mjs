@@ -61,6 +61,8 @@ const actOf=row=>({...row,askedAt:new Date(row.askedAt).toISOString()});
  */
 function asksAgent(by) {
  if(!by.person||by.role===guest||by.role===visitor||by.role==='viewer') throw new Refused(403,'noAgent');
+ // The Company's Administrator turned AI off for the whole Company (#3704, Settings › Company): no act is asked.
+ if(by.companyAiOff) throw new Refused(403,'companyAiOff');
 }
 /** A new act, written for the page and for the worker in one transaction. */
 async function written(db,by,{board,card=null,list=null,act,prompt=null,image=null}) {

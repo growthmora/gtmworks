@@ -126,6 +126,11 @@
   --pb-tile-star-hover: #00000029;
   --pb-tile-tag-bg: #FFFFFFE6;
   --pb-tile-tag-fg: #292A2E;
+  --pb-tile-fg: #FFFFFF;
+  --pb-tile-fg-soft: #FFFFFFDB;
+  --pb-tile-shade-top: #0000002E;
+  --pb-tile-shade-foot: #00000038;
+  --pb-tile-text-shadow: #00000059;
   --pb-list-bg: #1B1B1B;
   --pb-list-fg: #F5F5F5;
   --pb-list-fg-subtle: #F5F5F59E;

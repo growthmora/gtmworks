@@ -290,7 +290,8 @@ test(`the rule editor offers each new trigger and action, Custom Fields only whi
   await call(api,'PATCH',`boards/${board}/features`,{feature:'customFields',on:true});
   await call(api,'POST',`boards/${board}/fields`,{name:'Platform',kind:'text'});
   await admin.page.reload();
-  await inner.locator('#automation-button').click();
+  // The Automation page is in the address (?automation=…, #3704), so the reload opens it again.
+  await expect(panel).toBeVisible();
   await panel.locator('#rule-new').click();
   await expect(panel.locator('#pick-trigger-event option')).toHaveCount(17);
   await panel.locator('.au-trigger .au-sent .go').last().click();

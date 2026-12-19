@@ -10,6 +10,13 @@ const createClose = document.getElementById('create-board-close');
 /** Trello opens the Create board popover beside its tile, mirrored in Arabic (#2360). */
 function placeCreate() {
   if (!createPop || !createButton) return;
+  // Opened from the head row's Create board (design-reference-layout: Home), it is a dialog in the middle of the page.
+  if (opener !== createButton) {
+    const width = createPop.getBoundingClientRect().width || 480;
+    createPop.style.left = `${Math.round(Math.max(8, (window.innerWidth - width) / 2))}px`;
+    createPop.style.top = `${Math.round(Math.min(64, window.innerHeight / 10))}px`;
+    return;
+  }
   const tile = createButton.getBoundingClientRect();
   const width = createPop.getBoundingClientRect().width || 304;
   const height = createPop.getBoundingClientRect().height || 0;
@@ -20,15 +27,23 @@ function placeCreate() {
   createPop.style.top = `${Math.round(top)}px`;
 }
 /** @param {boolean} open @param {boolean} [focus] whether the keyboard follows the popover */
-function showCreate(open, focus = true) {
+function showCreate(open, focus = true, from = createButton) {
   if (!createPop || !createButton) return;
+  if (open) opener = from ?? createButton;
   createPop.hidden = !open;
-  createButton.setAttribute('aria-expanded', String(open));
-  if (!open) { if (focus) createButton.focus(); return; }
+  createPop.dataset.from = opener === createButton ? 'tile' : 'head';
+  opener.setAttribute('aria-expanded', String(open));
+  if (!open) { if (focus) opener.focus(); return; }
   placeCreate();
   if (focus) document.getElementById('board-name')?.focus();
 }
+/** The button the dialog was opened from, its tile's or the head row's, which takes the focus back. */
+let opener = createButton;
 createButton?.addEventListener('click', () => showCreate(createPop?.hidden ?? false));
+// The head row's Create board (page/menus.js), and the Create menu's Create board, which comes to `./#board-name`.
+document.addEventListener('planboard:create-board', event => showCreate(createPop?.hidden ?? false, true, /** @type {CustomEvent} */ (event).detail));
+// Asked for by the address, it opens once the page's last script, the menus that draw the head row, has run.
+if (location.hash === '#board-name') setTimeout(() => showCreate(true, true, document.getElementById('head-create-board') ?? createButton));
 // The library's photos arrive after it opens (#2458) and make it taller: placed again, its foot stays on the screen.
 if (createPop) new ResizeObserver(() => { if (!createPop.hidden) placeCreate(); }).observe(createPop);
 createClose?.addEventListener('click', () => showCreate(false));
@@ -38,7 +53,7 @@ document.addEventListener('keydown', event => {
 document.addEventListener('pointerdown', event => {
   if (!createPop || createPop.hidden) return;
   const target = /** @type {Node} */ (event.target);
-  if (!createPop.contains(target) && !createButton?.contains(target)) showCreate(false, false);
+  if (!createPop.contains(target) && !createButton?.contains(target) && !opener?.contains(target)) showCreate(false, false);
 });
 window.addEventListener('resize', () => { if (createPop && !createPop.hidden) placeCreate(); });
 
@@ -60,3 +75,31 @@ for (const button of document.querySelectorAll('[data-star-board]')) {
     catch { button.disabled = false; say(t('saveFailed')); }
   });
 }
+
+// The Company's boards searched by name and sorted (#3704, design-reference-layout: Home): most recently active first, as
+// the page draws them unsorted, least recently active, A to Z or Z to A; and the collection chosen shows at once.
+const boardList = document.querySelector('#company-boards ul.boards');
+const search = /** @type {HTMLInputElement|null} */ (document.getElementById('board-search'));
+const sort = /** @type {HTMLSelectElement|null} */ (document.getElementById('board-sort'));
+const none = document.getElementById('board-search-none');
+const byName = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
+function arrange() {
+  if (!boardList) return;
+  const cells = [...boardList.querySelectorAll(':scope > li.btile-cell')];
+  const order = sort?.value ?? 'active';
+  cells.sort((one, other) => {
+    const [a, b] = [one.dataset, other.dataset];
+    if (order === 'az') return byName.compare(a.name ?? '', b.name ?? '');
+    if (order === 'za') return byName.compare(b.name ?? '', a.name ?? '');
+    const when = (b.active ?? '').localeCompare(a.active ?? '');
+    return order === 'inactive' ? -when : when;
+  });
+  const wanted = (search?.value ?? '').trim().toLocaleLowerCase();
+  for (const cell of cells) cell.hidden = Boolean(wanted) && !(cell.dataset.name ?? '').toLocaleLowerCase().includes(wanted);
+  boardList.prepend(...cells);
+  if (none) none.hidden = !wanted || cells.some(cell => !cell.hidden);
+}
+search?.addEventListener('input', arrange);
+sort?.addEventListener('change', arrange);
+arrange();
+document.getElementById('collection-filter')?.addEventListener('change', event => /** @type {HTMLSelectElement} */ (event.target).form?.requestSubmit());

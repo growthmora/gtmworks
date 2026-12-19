@@ -1,5 +1,7 @@
 {
   "automation": "Automation",
+  "automationBackTo": "Back to {0}",
+  "automationViewOnly": "View only",
   "rulesAdminsOnly": "Only the board's Admins make and change its rules.",
   "ruleNew": "New rule",
   "rulesLoading": "Reading the rules…",

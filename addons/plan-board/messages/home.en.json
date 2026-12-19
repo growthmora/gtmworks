@@ -63,5 +63,15 @@
   "language": "Language",
   "keyClick": "Click",
   "today": "Today",
-  "yesterday": "Yesterday"
+  "yesterday": "Yesterday",
+  "navYou": "You",
+  "navInstallOwner": "Install owner",
+  "companyBoardsOf": "{0} boards",
+  "searchBoards": "Search boards",
+  "sortBoards": "Sort by",
+  "sortBoards_active": "Most recently active",
+  "sortBoards_inactive": "Least recently active",
+  "sortBoards_az": "Alphabetically A–Z",
+  "sortBoards_za": "Alphabetically Z–A",
+  "searchBoardsNone": "No board has that in its name."
 }

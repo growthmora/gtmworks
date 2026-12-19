@@ -44,5 +44,8 @@
   "renameCollection": "Rename",
   "deleteCollectionNamed": "Delete the collection {0}",
   "collectionBoards": "Boards: {0}",
-  "collectionsSaid": "Collections group the Company's boards. Deleting one deletes no board. Put a board in one from the board's menu."
+  "collectionsSaid": "Collections group the Company's boards. Deleting one deletes no board. Put a board in one from the board's menu.",
+  "guestsSingleBoard": "Single-board guests ({0})",
+  "guestsMultiBoard": "Multi-board guests ({0})",
+  "guestsGroupNone": "None."
 }

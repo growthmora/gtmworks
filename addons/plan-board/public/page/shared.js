@@ -12,10 +12,13 @@ export const locale = 'en';
 export const inWork = window.name === 'gw-plan';
 // A label's colour, and its name for a screen reader when the label has none.
 export const colours = JSON.parse(document.getElementById('colours')?.textContent || '[]');
-export const colourOf = name => colours.find(colour => colour.name === name) ?? colours[0];
+/** A label with no colour (#3704): drawn as an outline in the page's own ink. */
+const noColour = Object.freeze({ name: 'none', hue: 'none', shade: '', value: 'transparent', ink: 'var(--pb-text-1)' });
+export const colourOf = name => name === 'none' ? noColour : colours.find(colour => colour.name === name) ?? colours[0];
 const hueWords = { green: t('hueGreen'), yellow: t('hueYellow'), orange: t('hueOrange'), red: t('hueRed'), purple: t('huePurple'),
   blue: t('hueBlue'), sky: t('hueSky'), lime: t('hueLime'), pink: t('huePink'), black: t('hueBlack') };
 export const colourWords = name => { const colour = colourOf(name); const hue = hueWords[colour.hue];
+  if (colour === noColour) return t('labelNoColour');
   return colour.shade === 'subtle' ? t('shadeSubtle', hue) : colour.shade === 'bold' ? t('shadeBold', hue) : hue; };
 // Where a list or a Plan card stands, as the Add-on's store puts it (store/positions.mjs): the first at 2^47, one at the end 16384 on.
 const origin = 2 ** 47, step = 16384;
@@ -219,7 +222,7 @@ const failures = { nameTooLong: 'nameTooLong', nameMissing: 'nameMissing', descr
   commentTooLong: 'commentTooLong', commentRefused: 'commentRefused', mentionInvalid: 'mentionInvalid', notYourComment: 'notYourComment', runEnded: 'runEnded',
   linkInvalid: 'linkInvalid', notImage: 'notImage', tooManyStickers: 'tooManyStickers', erasing: 'erasing',
   // The AI acts (#1385).
-  noAgent: 'actNoAgent', nothingSuggested: 'actNothingYet', actInvalid: 'actInvalid', notCardImage: 'notCardImage', cardImageTooLarge: 'cardImageTooLarge', promptTooLong: 'promptTooLong',
+  noAgent: 'actNoAgent', companyAiOff: 'actCompanyAiOff', nothingSuggested: 'actNothingYet', actInvalid: 'actInvalid', notCardImage: 'notCardImage', cardImageTooLarge: 'cardImageTooLarge', promptTooLong: 'promptTooLong',
   // Board features and Custom Fields (#1386).
   featureOff: 'featureOffSaid', tooManyFields: 'tooManyFields', fieldExists: 'fieldExists', tooManyOptions: 'tooManyOptions', valueInvalid: 'fieldValueInvalid', valueTooLong: 'fieldValueTooLong',
   // A card's checklists and a checklist's items, each as many as the reference product holds (#1664).

@@ -308,33 +308,34 @@ test(`a person uses the board menu's Stickers, Report abuse and Power-Ups and th
   await expect(inner.locator('#tb-apps')).toBeHidden();
   await expect(inner.getByRole('navigation',{name:'Work'}).getByRole('link',{name:'Plan'})).toHaveAttribute('aria-current','page');
   await expect(member.page.getByRole('navigation',{name:'Navigation'}).getByRole('link',{name:'Work',exact:true})).toHaveAttribute('aria-current','page');
-  // The top bar's menus, on the boards home: a board inside the Work page draws no top bar of its own, gtmworks's head
-  // standing for it (#3702).
-  await member.page.goto(frame);
+  // The top bar's menus: inside the Work page no page draws the Add-on's top bar, gtmworks's head and rail standing for it
+  // (#3702, #3704), so they are read where it is drawn, the Add-on's page at its own address.
+  await member.page.goto(`${addon}/`);
+  const bar=member.page;
   // What's new: gtmworks's own entries.
-  await inner.locator('#tb-news').click();
-  await expect(inner.locator('#news-list li').first()).toBeVisible();
+  await bar.locator('#tb-news').click();
+  await expect(bar.locator('#news-list li').first()).toBeVisible();
   const entries=await member.request.get('/api/whats-new').then(answer=>answer.json()) as {entries:Array<{date:string,issue:number,en:{title:string}}>};
   const newest=[...entries.entries].sort((a,b)=>b.date.localeCompare(a.date)||b.issue-a.issue)[0];
-  await expect(inner.locator('#news-list .menu-news-title').first()).toHaveText(newest.en.title);
+  await expect(bar.locator('#news-list .menu-news-title').first()).toHaveText(newest.en.title);
   // The information menu: a tip, another one, and its More page; its Help and Privacy pages left the Plan board (#3420).
-  await inner.locator('#tb-info').click();
-  await expect(inner.locator('#menu-tip')).toHaveText(t.tip1);
-  await inner.locator('#menu-new-tip').click();
-  await expect(inner.locator('#menu-tip')).toHaveText(t.tip2);
-  await expect(inner.locator('#menu-more')).toHaveAttribute('href','/support');
-  await expect(inner.locator('#menu-help, #menu-privacy')).toHaveCount(0);
+  await bar.locator('#tb-info').click();
+  await expect(bar.locator('#menu-tip')).toHaveText(t.tip1);
+  await bar.locator('#menu-new-tip').click();
+  await expect(bar.locator('#menu-tip')).toHaveText(t.tip2);
+  await expect(bar.locator('#menu-more')).toHaveAttribute('href','/support');
+  await expect(bar.locator('#menu-help, #menu-privacy')).toHaveCount(0);
   await member.page.screenshot({path:test.info().outputPath('plan-board-info-menu-en.png')});
   // The account menu: the person's name, their own pages, and gtmworks's Settings (#3420): Your profile and Your account,
   // in the whole window; no Personal Settings page of the Plan board's.
-  await inner.locator('#tb-account').click();
-  await expect(inner.locator('#menu-person-name')).toHaveText((await query(`select name from public.people where id='${people.manager}'`)));
-  for(const [href,word] of [['cards','myCards'],['activity','myActivity']] as const) await expect(inner.locator(`#menu-pop a[href="${href}"]`)).toHaveText(t[word]);
-  await expect(inner.locator('#menu-pop a[target="_top"]').filter({hasText:t.yourProfile})).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=profile$/);
-  await expect(inner.locator('#menu-pop a[target="_top"]').filter({hasText:t.yourAccount})).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=account$/);
-  await expect(inner.locator('#menu-pop a[href="switch"], #menu-pop a[href="profile"], #menu-pop a[href="help"], #menu-pop a[href="settings"]')).toHaveCount(0);
-  await expect(inner.locator('#menu-pop').getByText(/Create Workspace|اعمل مساحة عمل/)).toHaveCount(0);
-  await inner.locator('#menu-pop a[target="_top"]').filter({hasText:t.yourAccount}).click();
+  await bar.locator('#tb-account').click();
+  await expect(bar.locator('#menu-person-name')).toHaveText((await query(`select name from public.people where id='${people.manager}'`)));
+  for(const [href,word] of [['cards','myCards'],['activity','myActivity']] as const) await expect(bar.locator(`#menu-pop a[href="${href}"]`)).toHaveText(t[word]);
+  await expect(bar.locator('#menu-pop a[target="_top"]').filter({hasText:t.yourProfile})).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=profile$/);
+  await expect(bar.locator('#menu-pop a[target="_top"]').filter({hasText:t.yourAccount})).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=account$/);
+  await expect(bar.locator('#menu-pop a[href="switch"], #menu-pop a[href="profile"], #menu-pop a[href="help"], #menu-pop a[href="settings"]')).toHaveCount(0);
+  await expect(bar.locator('#menu-pop').getByText(/Create Workspace|اعمل مساحة عمل/)).toHaveCount(0);
+  await bar.locator('#menu-pop a[target="_top"]').filter({hasText:t.yourAccount}).click();
   await expect(member.page).toHaveURL(/\/c\/rs-learning\/settings\?section=account$/);
   await member.page.goto(`${frame}/b/${board}`);
 
@@ -342,14 +343,16 @@ test(`a person uses the board menu's Stickers, Report abuse and Power-Ups and th
   await front(other).click();
   await expect(inner.locator('.card-window')).toHaveAttribute('data-open-card',other);
   await expect.poll(async ()=>(await query(`select count(*) from plan_board.card_views where person_id='${people.manager}' and card_id='${other}'`))).toBe('1');
-  // The Plan board's own search box is its top bar's, on the boards home; on a board gtmworks's one search box stands for it (#3702).
+  // The Plan board's own search box is its top bar's; inside the Work page gtmworks's one search box stands for it (#3702,
+  // #3704).
+  await member.page.goto(`${addon}/`);
+  await member.page.locator('#search-q').click();
+  await expect(member.page.locator('#search-recent-cards li').first()).toContainText('Second');
   await member.page.goto(frame);
-  await inner.locator('#search-q').click();
-  await expect(inner.locator('#search-recent-cards li').first()).toContainText('Second');
 
   // Create board with AI: described, proposed by the main Agent, made by the person; a Viewer is not offered it.
-  await inner.locator('#tb-create').click();
-  await inner.locator('#menu-create-ai').click();
+  // On the boards home inside the Work page it is the head row's own button (design-reference-layout: Home, #3704).
+  await inner.locator('#head-create-ai').click();
   await inner.locator('#ai-text').fill('A content calendar for our December campaigns');
   await inner.locator('#ai-generate').click();
   await expect(inner.locator('#ai-proposal')).toBeVisible({timeout:45000});
@@ -368,10 +371,10 @@ test(`a person uses the board menu's Stickers, Report abuse and Power-Ups and th
   await expect(seen.locator('#menu-pop')).toBeVisible();
   await expect(seen.locator('#menu-create-ai')).toHaveCount(0);
 
-  // Log out: gtmworks's sign-in, in the whole window; from the boards home's top bar.
-  await member.page.goto(frame);
-  await inner.locator('#tb-account').click();
-  await inner.locator('#menu-log-out').click();
+  // Log out: gtmworks's sign-in, in the whole window; from the Add-on's top bar.
+  await member.page.goto(`${addon}/`);
+  await member.page.locator('#tb-account').click();
+  await member.page.locator('#menu-log-out').click();
   await expect(member.page).toHaveURL(/\/sign-in/);
  } finally {
   for(const one of [admin,member,viewer,owner]) await one.context.close();

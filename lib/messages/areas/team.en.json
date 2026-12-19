@@ -44,5 +44,21 @@
   "settingsAgentHiddenHere": "Hidden",
   "membersSearch": "Search members",
   "membersSortName": "Name",
-  "membersSortRole": "Role"
+  "membersSortRole": "Role",
+  "membersLastActive": "Last active {0}",
+  "membersActiveNow": "just now",
+  "membersActiveNever": "not yet",
+  "membersActiveMinutes": "{0} min ago",
+  "membersActiveHours": "{0} h ago",
+  "membersActiveDays": "{0} d ago",
+  "membersBoards": "Boards ({0})",
+  "membersBoardsOf": "{0} is on {1} Plan boards",
+  "membersSortLast": "Last active",
+  "leaveCompanyTitle": "Leave Company",
+  "leaveCompanyButton": "Leave {0}…",
+  "leaveCompanyAsk": "Leave {0}? You lose its boards and Agents; your account and other Companies stay.",
+  "leaveCompanyGo": "Leave Company",
+  "leaveCompanyLast": "You are the last Administrator, so you can’t leave. Make someone else an Administrator first.",
+  "leaveCompanyFailed": "Could not leave the Company. Try again.",
+  "leaveCompanyHint": "You can be added again by an Administrator of {0}."
 }

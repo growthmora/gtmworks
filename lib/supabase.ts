@@ -32,7 +32,8 @@ export const signedInUser=cache(async():Promise<{data:{user:{id:string,email?:st
   if(!person||person.id!==claims.sub) return {data:{user:null}};
   return {data:{user:{id:claims.sub,...(typeof person.email==='string'&&person.email?{email:person.email}:{})}}};
 });
-// A person's own row as the page shows it (#3672): their name and photo (lib/company-reader), read once per request, as
+// A person's own row as the page shows it (#3672): their name and photo, and since #3704 their Reduce motion and Show suggested
+// actions choices (lib/company-reader), read once per request, as
 // the session's reader (row-level security).
-export const personRow=cache(async(id:string)=>(await supabase()).from('people').select('name,photo').eq('id',id).single()
- .then(result=>result as {data:{name:string,photo:string|null}|null,error:unknown}));
+export const personRow=cache(async(id:string)=>(await supabase()).from('people').select('name,photo,reduce_motion,show_suggestions').eq('id',id).single()
+ .then(result=>result as {data:{name:string,photo:string|null,reduce_motion:boolean,show_suggestions:boolean}|null,error:unknown}));

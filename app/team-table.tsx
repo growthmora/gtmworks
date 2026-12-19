@@ -16,6 +16,7 @@ import { roleOrder, type Role } from '@/lib/member-roles.mjs';
 import type { MemberRefusal } from '@/lib/member-refusal.mjs';
 import { useStaleRow } from './member-row-answer';
 import { useMembersList } from './settings-members-list';
+import { MemberMeta } from './member-meta';
 import { whileSaving } from './while-saving';
 
 // The Team table (#15, #185, #187; design-reference: teamTableHTML): one row per Member, the main Agent shown to all,
@@ -23,7 +24,8 @@ import { whileSaving } from './while-saving';
 // is one component with its saves handed in: the two overlay wrappers bind them to the server actions. An email
 // invitation made before Invite links (#953) is listed as ended and can no longer be claimed.
 export type TeamAgent={id:string,connection_id:string,name:string,is_default?:boolean};
-export type TeamMember={person_id:string,role:string,people:{name:string|null}|null};
+// `last_active_at` and `boards` are Settings › Members' Last active and Boards (n) (#3704, app/member-meta.tsx).
+export type TeamMember={person_id:string,role:string,people:{name:string|null}|null,last_active_at?:string|null,boards?:number|null};
 export type TeamEndedInvitation={id:string,email:string,role:string};
 export type TeamLink={id:string,label:string,role:string,made_by_name:string|null,ends_at:string};
 // A Person the Administrator may add from another Company they administer (#952): the Company they come from is shown
@@ -183,7 +185,7 @@ export function TeamTable({company,members,ended,links=[],agents,allowed,userId,
  // row, their own too (the last Administrator stays, and the database says so); a Manager on no Administrator's row and
  // not on their own.
  const changeFor=(member:TeamMember)=>change&&(owner||(member.role!=='owner'&&member.person_id!==userId))?change:undefined;
- const who=(member:TeamMember)=>{const label=member.people?.name||t('member'); return <span className="ta-who"><PersonFace person={member.person_id} name={label} className="me__av pp-av"/><span className="od-field"><span className="ta-name" title={label}><bdi>{label}</bdi>{member.person_id===userId&&<> <span className="ch-you">{t('settingsYouMark')}</span></>}</span><span className="ta-role">{t(member.role)}</span></span></span>;};
+ const who=(member:TeamMember)=>{const label=member.people?.name||t('member'); return <span className="ta-who"><PersonFace person={member.person_id} name={label} className="me__av pp-av"/><span className="od-field"><span className="ta-name" title={label}><bdi>{label}</bdi>{member.person_id===userId&&<> <span className="ch-you">{t('settingsYouMark')}</span></>}</span><span className="ta-role">{t(member.role)}</span><MemberMeta member={member}/></span></span>;};
  const others=agents.filter(agent=>!agent.is_default);
  // The search, sort and filter of Settings' long lists (#3427, app/settings-members-list.tsx): the Members it finds, in
  // the order chosen. A Member it leaves out stays drawn, hidden, so a save under way on their row, its answer and a

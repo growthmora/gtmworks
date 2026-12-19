@@ -39,5 +39,6 @@
   "actCardImageHint": "PNG, JPG or WebP, smaller than 2 MB.",
   "notCardImage": "Choose a PNG, JPG or WebP image.",
   "cardImageTooLarge": "Choose an image smaller than 2 MB.",
-  "promptTooLong": "Describe it in at most 1,000 characters."
+  "promptTooLong": "Describe it in at most 1,000 characters.",
+  "actCompanyAiOff": "Your Company's Administrator turned AI off for the Company."
 }

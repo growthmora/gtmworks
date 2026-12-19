@@ -113,6 +113,17 @@ typography:
     fontSize: 14px
     fontWeight: 500
     lineHeight: 20px
+  # The board menu in the new look (#3704, design-reference-layout): 13 px, its head at 1.5 and its rows at 1.4.
+  pb-work-menu:
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 19.5px
+  pb-work-row:
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 18.2px
 rounded:
   pb-r-3: 3px
   pb-r-4: 4px
@@ -191,26 +202,27 @@ components:
     textColor: '{colors.pb-page-text}'
     rounded: '{rounded.pb-r-8}'
     shadow: '{shadows.pb-shadow-overlay}'
-  # The board menu (#2354): Trello's popover at the board's end side, its 48 px header and its 36 px rows.
+  # The board menu (#2354), in the new look (#3704, design-reference-layout's board menu): a popover under the board's ⋯
+  # on the shell's popover surface, its 40 px head and its 28 px rows.
   plan-board-menu:
-    backgroundColor: '{colors.pb-pop-bg}'
+    backgroundColor: '{colors.gw-bg-card}'
     textColor: '{colors.pb-card-fg}'
     rounded: '{rounded.pb-r-8}'
     padding: 0px
-    shadow: '{shadows.pb-shadow-overlay}'
+    shadow: '{shadows.gw-shadow-popover}'
   plan-board-menu-head:
     backgroundColor: transparent
-    textColor: '{colors.pb-list-fg-subtle}'
-    padding: 8px
-    height: 48px
-    typography: '{typography.pb-body}'
+    textColor: '{colors.gw-text-1}'
+    padding: 0px 4px 0px 12px
+    height: 40px
+    typography: '{typography.pb-work-menu}'
   plan-board-menu-row:
     backgroundColor: transparent
-    textColor: '{colors.pb-list-fg-subtle}'
+    textColor: '{colors.gw-text-1}'
     rounded: '{rounded.pb-r-6}'
-    padding: 8px 12px
-    height: 36px
-    typography: '{typography.pb-button}'
+    padding: 0px 8px
+    height: 28px
+    typography: '{typography.pb-work-row}'
   # The list menu, the card composer and the quick editor (#2352), measured from design-reference-plan-board a/list-menu.html
   # and a/composer.html: a 304 px popover on Trello's raised overlay shadow, and its 32 px menu rows.
   plan-board-popover:

@@ -34,7 +34,8 @@ test('a probe goes on being sent and read on time while the proof\'s own thread 
  const started=performance.now();
  const now=()=>Math.round((performance.now()-started)*10)/10;
  const journeys={};
- const probes=probeThread({origin,cadence:50,clockBase:performance.timeOrigin+started,journeys,builds:{A:'build-a',B:null}},[{name:'health',path:'/api/health',check:'ok'}]);
+ const load=[];
+ const probes=probeThread({origin,cadence:50,clockBase:performance.timeOrigin+started,journeys,builds:{A:'build-a',B:null},load},[{name:'health',path:'/api/health',check:'ok'}]);
  await new Promise(resolve=>setTimeout(resolve,300));
  const heldFrom=now();
  for(const end=performance.now()+700;performance.now()<end;) { /* the proof's thread busy */ }
@@ -48,6 +49,10 @@ test('a probe goes on being sent and read on time while the proof\'s own thread 
  const gaps=samples.slice(1).map((sample,i)=>sample.at-Math.max(samples[i].at+50,samples[i].end));
  assert.ok(Math.max(...gaps)<40,`each send is on time: the latest was ${Math.max(...gaps)} ms late`);
  assert.ok(samples.every(sample=>sample.ok&&sample.end-sample.at<100),'no answer is read late');
+ // #3755: the thread reports its own loop every second, [at, interval, most, p99, mean delay ms, busy], and the main
+ // thread's hold never reaches it.
+ assert.ok(load.length>=1,'the probe thread reported its own loop');
+ for(const [at,interval,most,,,busy] of load) { assert.ok(at>0&&interval>=900&&interval<1500,`a second's interval: ${interval}`); assert.ok(most===null||most<300,`the probe thread was not held: ${most} ms`); assert.ok(busy>=0&&busy<=1); }
 });
 
 test('each journey keeps its own check, and the generation of a page by the builds the proof names, B named later', async () => {

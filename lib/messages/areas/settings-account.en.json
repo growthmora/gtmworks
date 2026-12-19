@@ -50,5 +50,11 @@
   "accountDensityCompactNote": "Rows of 28 px and 13 px text on a computer",
   "accountDensityComfortable": "Comfortable",
   "accountDensityComfortableNote": "Rows of 32 px and 14 px text on a computer",
-  "accountDensityNote": "Kept in this browser. A phone is always comfortable, with targets of 44 px."
+  "accountDensityNote": "Kept in this browser. A phone is always comfortable, with targets of 44 px.",
+  "accountBehaviour": "How gtmworks behaves for you",
+  "accountMotion": "Reduce motion",
+  "accountMotionHint": "Fades instead of slides and grows, everywhere in gtmworks and the Plan board.",
+  "accountSuggestions": "Show suggested actions",
+  "accountSuggestionsHint": "The next steps and suggestions the Plan board offers while you work.",
+  "accountChoicesNotSaved": "That choice could not be saved. Try again."
 }

@@ -6,8 +6,8 @@ import { api, el, failedWith, later, say, t } from './shared.js';
 // they press Create board. Offered to whoever the main Agent acts for and may make a board: never a Viewer, a Guest or a
 // visitor (the store refuses them as well).
 
-/** Whether the person may ask the main Agent for a board: a Member who makes boards. */
-export const mayAskBoard = () => !['viewer', 'guest', 'visitor', ''].includes(document.body.dataset.role ?? '');
+/** Whether the person may ask the main Agent for a board: a Member who makes boards, while the Company's AI is on (#3704). */
+export const mayAskBoard = () => !['viewer', 'guest', 'visitor', ''].includes(document.body.dataset.role ?? '') && document.body.dataset.companyAi !== 'off';
 
 const working = act => act?.state === 'waiting' || act?.state === 'working';
 /** gtmworks's Providers, where an Administrator connects a model, outside the Add-on's frame. */

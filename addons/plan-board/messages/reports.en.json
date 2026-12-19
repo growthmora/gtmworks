@@ -27,5 +27,19 @@
   "reportDueSoonAbout": "All cards that are due within the next 7 days.",
   "reportMineAbout": "All cards you were added to.",
   "reportOverdueAbout": "List of overdue cards.",
-  "reportMore": "…and {0} more cards."
+  "reportMore": "…and {0} more cards.",
+  "reportEmails": "Reports by email",
+  "reportEmailsSaid": "Have a report sent to you, or to every member of the board, by email: daily, weekly or monthly. Its dates are on your clock.",
+  "reportEmailsOff": "This install doesn't send email yet: its owner sets it up in the install's settings.",
+  "reportEmailEvery": "Email {0}",
+  "reportEmailTo": "Send {0} to",
+  "reportEvery_none": "No email",
+  "reportEvery_day": "Daily",
+  "reportEvery_week": "Weekly",
+  "reportEvery_month": "Monthly",
+  "reportTo_me": "Me",
+  "reportTo_members": "All board members",
+  "reportEmailSaved": "Report email saved",
+  "reportEmailSubject": "{0}: {1}",
+  "reportEmailFooter": "A report of {0}, sent as you chose in its Automation, Reports."
 }

@@ -66,6 +66,10 @@ export const gateHeaders=Object.freeze({
  // Where the install's code and guides are (lib/repository.mjs): the Automation panel's video overview of rules links to
  // the Plan board's guide there (#2595). An address of http or https alone; the Add-on names no owner of its own.
  docs:'x-gtmworks-docs',
+ // Company-wide AI (#3704, Settings › Company): 'off' when the Company's Administrator turned AI off for the whole Company,
+ // absent otherwise (an older gate names none, so AI stays on). The Add-on reads it as `companyAi` and offers no AI act and
+ // no suggestion while it is false; the Agents keep working in chats, which are gtmworks's, not the Add-on's.
+ companyAi:'x-gtmworks-company-ai',
 });
 /**
  * A Member's Role in the Company, from the weakest (lib/member-roles.mjs), and a Guest's standing there (#1371): a
@@ -219,6 +223,9 @@ export const fileHeaders=Object.freeze({
  type:'x-gtmworks-file-type',
  send:'x-plan-board-send-file',
  photo:'x-plan-board-send-photo',
+ // An answer that is a ZIP archive the gate writes (#3704, the workspace export with its attachments): the answer's body
+ // names the archive's entries, a JSON file's text and the Company's stored files by id, and the gate sends the archive.
+ archive:'x-plan-board-send-archive',
 });
 // A face's photo (#3514): the Add-on answers a person's photo to the people who share a board with them, a Guest's to the
 // board's other people and a Member's to a Guest, which gtmworks's own photo route (Company-scoped, public.people's
@@ -481,12 +488,12 @@ export function cameWithKey(headers,key) {
  * @param {Record<string,string|string[]|undefined>} headers Node's request headers @param {string} key the install's gate key
  * A visitor (`role` visitor) has the empty person. `onSince` is the turn-on the gate let the request through under, or
  * null when it named none (a visitor, or a gate from before #1628). `photos` is whether the install's photo library is set,
- * `map` the install's map layers or null (#1389),
+ * `map` the install's map layers or null (#1389), `companyAi` whether the Company's AI is on (#3704: false only when the gate said `off`),
  * and `origin` the install's address or '' when the gate named none (#1382). `receiving` is the domain the install
  * receives email at, or '' while its owner set none (#1396). `agent` and `mention` name an Agent acting for the person in
  * a mention's Run (#1384), or `agent` and `act` the main Agent in an AI act's Run (#1385): the Agent with exactly one of
  * them, or none of the three, and never for a Guest or a visitor, who ask no Agent.
- * @returns {{person:string,company:string,companyName:string,role:typeof roles[number]|typeof visitor|typeof agentRole,prefix:string,onSince:string|null,photos:boolean,makesCompanies:boolean,map:ReturnType<typeof mapLayersOf>,importHosts:string[],origin:string,docs:string,receiving:string,agent:string|null,mention:string|null,act:string|null,session:string|null}|null}
+ * @returns {{person:string,company:string,companyName:string,role:typeof roles[number]|typeof visitor|typeof agentRole,prefix:string,onSince:string|null,photos:boolean,makesCompanies:boolean,map:ReturnType<typeof mapLayersOf>,importHosts:string[],origin:string,docs:string,companyAi:boolean,receiving:string,agent:string|null,mention:string|null,act:string|null,session:string|null}|null}
  */
 export function cameThroughGate(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
@@ -503,7 +510,7 @@ export function cameThroughGate(headers,key) {
  if((agent||mention||act)&&role!==agentRole) { if(!uuid.test(agent)||(mention?!uuid.test(mention)||act:!uuid.test(act))||role===guest||role===visitor) return null; }
  const receiving=read(gateHeaders.receiving).toLowerCase();
  return {person:role===agentRole?person.toLowerCase():person,company,companyName:companyNameOf(read(gateHeaders.companyName)),role:/** @type {typeof roles[number]|typeof visitor|typeof agentRole} */(role),prefix,onSince:onSince||null,
-  photos:read(gateHeaders.photos)==='on',makesCompanies:read(gateHeaders.makesCompanies)==='on',map:mapLayersOf(read(gateHeaders.map)),importHosts:hostsOf(read(gateHeaders.importHosts)),origin:originOf(read(gateHeaders.origin)),docs:addressOf(read(gateHeaders.docs)),
+  photos:read(gateHeaders.photos)==='on',makesCompanies:read(gateHeaders.makesCompanies)==='on',map:mapLayersOf(read(gateHeaders.map)),importHosts:hostsOf(read(gateHeaders.importHosts)),origin:originOf(read(gateHeaders.origin)),docs:addressOf(read(gateHeaders.docs)),companyAi:read(gateHeaders.companyAi)!=='off',
   receiving:mailDomain.test(receiving)?receiving:'',agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null,act:act?act.toLowerCase():null,
   session:role===agentRole&&/^[A-Za-z0-9_.:-]{1,200}$/.test(read(gateHeaders.session))?read(gateHeaders.session):null};
 }

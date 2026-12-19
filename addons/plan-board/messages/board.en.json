@@ -205,5 +205,8 @@
   "nextJoinComment": "Join the board to comment.",
   "nextAsk": "An Admin can make you a member from Share.",
   "nextAskComment": "An Admin can make you a member from Share, and then you can comment.",
-  "unreadBadge": "{0} unread notifications"
+  "unreadBadge": "{0} unread notifications",
+  "keepTemplates": "Keep templates",
+  "labelNoColour": "No colour",
+  "labelRemoveColour": "Remove colour"
 }
