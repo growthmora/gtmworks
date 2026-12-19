@@ -62,13 +62,13 @@ main.wv { max-width: 1240px; margin-inline: auto; }
   .st-main .my-filters button, .st-main button:not(.chip):not(.ibtn) { height: var(--pb-row-touch); }
   main.home:not(.hm-wrap) { padding: 16px; }
   main.home:not(.hm-wrap) > .back { height: var(--pb-row-touch); }
-  /* Your activity (#3764): in an entry's sentence the board's link keeps its line and reaches a finger's 44px with an
-     invisible band (the house pattern, app/settings.css) */
+  /* Your activity (#3764): in an entry's sentence the board's link keeps its line and reaches a finger's 44 × 44px with
+     an invisible band (the house pattern, app/settings.css), wider than a short board's name */
   .st-main .my-activity p a[href] { position: relative; }
-  .st-main .my-activity p a[href]::before { content: ""; position: absolute; inset-inline: 0; inset-block: calc((100% - var(--pb-row-touch)) / 2); }
+  .st-main .my-activity p a[href]::before { content: ""; position: absolute; inset-inline: min(0px, calc((100% - var(--pb-row-touch)) / 2)); inset-block: calc((100% - var(--pb-row-touch)) / 2); }
   /* the Company's views and Your cards (#3764): each control and each card's and board's link a finger's target (44px) */
   main.wv :is(button, select, input:not([type="checkbox"]):not([type="radio"])) { min-height: var(--pb-row-touch); min-width: var(--pb-row-touch); }
-  :is(main.wv, .st-main .my-cards) :is(td, th) a[href] { display: inline-flex; align-items: center; min-height: var(--pb-row-touch); }
+  :is(main.wv, .st-main .my-cards) :is(td, th) a[href] { display: inline-flex; align-items: center; min-height: var(--pb-row-touch); min-width: var(--pb-row-touch); }
 }
 html[data-in-work] .wv-close { display: none; }
 
