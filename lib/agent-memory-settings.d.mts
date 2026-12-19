@@ -1,6 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { MemoryProviderFields, MemoryProviderState } from './engine.mjs';
-export declare const memoryKeys:Readonly<{on:string,peopleOn:string,limit:string,peopleLimit:string,nudge:string}>;
 // How an Agent's memory works, each null when the Engine could not answer it (#3707).
 export type MemoryWorks={on:boolean|null,peopleOn:boolean|null,limit:number|null,peopleLimit:number|null,nudge:number|null};
 export type MemoryProviders={active:string,providers:{name:string,description:string,status:MemoryProviderState}[]};
