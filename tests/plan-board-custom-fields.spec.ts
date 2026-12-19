@@ -236,9 +236,10 @@ test(`a board Admin turns on Custom Fields, Members make and use them on a card,
   for(const [feature,on] of [['customFields',false],['voting',true],['cardAging',false],['calendarSync',true],['map',false],['listLimits',false]] as const) {
    await expect(panel.locator(`#feature-${feature}`)).toHaveAttribute('aria-pressed',String(on));
   }
-  // The directory's side menu opens at its start side.
+  // The directory's side menu opens at the start side of its body, which stands in the middle of the page at 1240 wide
+  // at most (the new look, #3704).
   const sideBox=(await panel.locator('.pu-nav').boundingBox())!, dirBox=(await panel.boundingBox())!;
-  expect(Math.abs(sideBox.x-dirBox.x)).toBeLessThan(2);
+  expect(Math.abs(sideBox.x-(dirBox.x+Math.max(0,(dirBox.width-1240)/2)))).toBeLessThan(2);
 
   // Card aging on: old cards fade; the style is offered in Settings, and the second one wears them.
   await inner.locator('#feature-cardAging').click();

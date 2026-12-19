@@ -31,7 +31,7 @@ const menuRow = (id, graphic, label, { sub = null, end = null, hint = null, attr
   return row;
 };
 /** What a row's panel holds, said at the row's end in one line (design-reference-layout, board-menus.js hint). */
-const menuHint = text => el('span', { class: 'menu-hint', dir: 'auto', text });
+const menuHint = text => el('span', { class: 'menu-hint', dir: 'auto', title: text, text });
 /** A switch row's end: the switch it is, on or off (design-reference-layout's `.switch`). */
 const menuSwitch = () => el('span', { class: 'menu-switch', 'aria-hidden': 'true' });
 
@@ -265,7 +265,7 @@ function drawMenuItems(body) {
   if (starred) star.classList.add('is-starred');
   const groups = [
     [share],
-    [menuRow('menu-about', svgIcon('info'), t('aboutBoard'), { hint: description ? `${description.slice(0, 40)}${description.length > 40 ? '…' : ''}` : t('aboutSub'), onclick: () => showPanel('about') }),
+    [menuRow('menu-about', svgIcon('info'), t('aboutBoard'), { hint: description || t('aboutSub'), onclick: () => showPanel('about') }),
       menuRow('menu-visibility', svgIcon(visibilityIcon()), t('visibility'), { hint: visibilityWord(held.visibility), onclick: () => showPanel('visibility') }),
       ...items('export'), star],
     [menuRow('menu-settings', svgIcon('gear'), t('boardSettings'), { onclick: () => showPanel('settings') }),

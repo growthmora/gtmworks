@@ -3743,15 +3743,17 @@ ALTER FUNCTION public.company_app_agents(c uuid) OWNER TO postgres;
 CREATE FUNCTION public.company_board_counts(c uuid) RETURNS TABLE(person_id uuid, boards integer)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
-    AS $_$
+    AS $$
 begin
  if not exists(select 1 from public.members me where me.company_id=c and me.person_id=auth.uid() and me.removed_at is null) then return; end if;
  if to_regclass('plan_board.members') is null then return; end if;
  if not exists(select 1 from public.company_addons a join public.install_addons i on i.addon=a.addon and i.version is not null
    where a.company_id=c and a.addon='plan-board' and a.turned_on) then return; end if;
  perform set_config('plan_board.company',c::text,true);
- return query execute 'select m.person_id,count(*)::integer from plan_board.members m where m.company_id=$1 group by m.person_id' using c;
-end $_$;
+ -- Named with its schema and planned only here, after the check above found the table (PL/pgSQL plans a query when it
+ -- first runs it), so an install with no Plan board never reaches it.
+ return query select m.person_id,count(*)::integer from plan_board.members m where m.company_id=c group by m.person_id;
+end $$;
 
 ALTER FUNCTION public.company_board_counts(c uuid) OWNER TO postgres;
 
@@ -25280,12 +25282,16 @@ CREATE POLICY channel_file_read ON storage.objects AS PERMISSIVE FOR SELECT TO a
 CREATE POLICY company_logo_read ON storage.objects AS PERMISSIVE FOR SELECT TO authenticated USING (((bucket_id = 'company-logos'::text) AND ((storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$'::text) AND (EXISTS ( SELECT 1
    FROM members m
   WHERE (((m.company_id)::text = (storage.foldername(objects.name))[1]) AND (m.person_id = ( SELECT uid() AS uid)) AND (m.removed_at IS NULL))))));
-CREATE POLICY company_logo_remove ON storage.objects AS PERMISSIVE FOR DELETE TO authenticated USING (((bucket_id = 'company-logos'::text) AND ((storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$'::text) AND (EXISTS ( SELECT 1
-   FROM members m
-  WHERE (((m.company_id)::text = (storage.foldername(objects.name))[1]) AND (m.person_id = ( SELECT uid() AS uid)) AND (m.removed_at IS NULL) AND (m.role = 'owner'::member_role))))));
-CREATE POLICY company_logo_write ON storage.objects AS PERMISSIVE FOR INSERT TO authenticated WITH CHECK (((bucket_id = 'company-logos'::text) AND ((storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$'::text) AND (EXISTS ( SELECT 1
-   FROM members m
-  WHERE (((m.company_id)::text = (storage.foldername(objects.name))[1]) AND (m.person_id = ( SELECT uid() AS uid)) AND (m.removed_at IS NULL) AND (m.role = 'owner'::member_role))))));
+CREATE POLICY company_logo_remove ON storage.objects AS PERMISSIVE FOR DELETE TO authenticated USING (((bucket_id = 'company-logos'::text) AND
+CASE
+    WHEN ((storage.foldername(name))[1] ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'::text) THEN is_company_owner(((storage.foldername(name))[1])::uuid)
+    ELSE false
+END));
+CREATE POLICY company_logo_write ON storage.objects AS PERMISSIVE FOR INSERT TO authenticated WITH CHECK (((bucket_id = 'company-logos'::text) AND
+CASE
+    WHEN ((storage.foldername(name))[1] ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'::text) THEN is_company_owner(((storage.foldername(name))[1])::uuid)
+    ELSE false
+END));
 CREATE POLICY conversation_file_read ON storage.objects AS PERMISSIVE FOR SELECT TO authenticated USING (((bucket_id = 'creatives'::text) AND ((storage.foldername(name))[2] = 'conversations'::text) AND (EXISTS ( SELECT 1
    FROM conversations c
   WHERE (((c.id)::text = (storage.foldername(objects.name))[3]) AND ((c.company_id)::text = (storage.foldername(objects.name))[1]) AND (c.person_id = uid()) AND is_member(c.company_id) AND can_see_agent(c.company_id, c.agent_id))))));

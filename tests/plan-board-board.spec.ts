@@ -127,13 +127,14 @@ test('the board is drawn at the layout\'s sizes, and a press on a card front\'s 
   expect(Math.abs(at.y-104),'the first list is at y 104').toBeLessThanOrEqual(2);
   expect(Math.abs(at.width-264),'the first list is 264 wide').toBeLessThanOrEqual(2);
   expect(Math.abs(front.width-246),'a card front is 246 wide').toBeLessThanOrEqual(2);
-  // The board menu (#2354): 354 wide, 44 from the top and 12 in from the board's end side, its 48 px header, its
-  // 32 px back arrow 8 in from its side, and the 304 px Print and export panel.
+  // The board menu (#2354, the new look #3704): 354 wide, standing 4 under the ⋯ that opened it with its end at the
+  // button's end (design-reference-layout's board menu, align end), its 48 px header, its 32 px back arrow 8 in from its
+  // side, and the 304 px Print and export panel.
   await inner.locator('#board-menu-button').click();
-  const menu=await box('#board-menu');
+  const menu=await box('#board-menu'), opener=await box('#board-menu-button');
   expect(Math.abs(menu.width-354),'the board menu is 354 wide').toBeLessThanOrEqual(2);
-  expect(Math.abs(menu.y-44),'the board menu is 44 from the top').toBeLessThanOrEqual(2);
-  expect(Math.abs(menu.x+menu.width-1428),'the board menu ends 12 from the board side').toBeLessThanOrEqual(2);
+  expect(Math.abs(menu.y-(opener.y+opener.height+4)),'the board menu stands 4 under its ⋯').toBeLessThanOrEqual(2);
+  expect(Math.abs(menu.x+menu.width-(opener.x+opener.width)),'the board menu ends at its ⋯\'s end').toBeLessThanOrEqual(2);
   expect(Math.abs((await box('#board-menu .panel-head')).height-48),'the menu header is 48 high').toBeLessThanOrEqual(2);
   await inner.locator('#menu-about').click();
   // The About panel is drawn again when its people arrive, which can detach the button a box was just asked of: ask again.

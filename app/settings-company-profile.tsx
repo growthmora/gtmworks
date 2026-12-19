@@ -72,7 +72,7 @@ export function CompanyProfile({company,companyName,details,owner}:{company:stri
      {field('web','companyWebsite',website,setWebsite,{type:'url',max:200,dir:'ltr'})}
      {field('desc','companyDescription',description,setDescription,{hint:'companyDescriptionHint',max:280,area:true})}
      {error&&<p className="set-err" role="alert">{t(error)}</p>}
-     {owner?<button type="submit" className="btn btn--primary btn--sm" disabled={!pending&&!changed} {...whileSaving(pending)}>{t('save')}</button>:<p className="set-hint">{t('companyDetailsReadOnly')}</p>}
+     {owner?<button type="submit" className="btn btn--primary btn--sm" disabled={!pending&&!changed} {...whileSaving(pending)}>{t('saveCompanyDetails')}</button>:<p className="set-hint">{t('companyDetailsReadOnly')}</p>}
     </form>
     <div className="set-field"><span className="set-label" id={`${id}-logo`}>{t('companyLogo')}</span>
      <div className="panel-row">

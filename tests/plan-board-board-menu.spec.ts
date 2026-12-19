@@ -589,10 +589,10 @@ test(`an Admin uses the board menu and sees each change as it was recorded`,asyn
   await expect(inner.getByText(t.noArchivedCards)).toBeVisible();
   await expect(card('Finished')).toBeVisible();
   await page.screenshot({path:test.info().outputPath(`plan-board-menu-en.png`)});
-  // The menu opens 12 px in from the board's end side, its back arrow on the left and its close on the right, each 8 px
-  // in from the menu's own side.
-  const box=(await inner.locator('#board-menu').boundingBox())!, frameBox=(await admin.page.locator('iframe').boundingBox())!;
-  expect(Math.abs(frameBox.x+frameBox.width-(box.x+box.width)-12)).toBeLessThan(2);
+  // The menu opens under the ⋯ that opened it, its end at the button's end (the new look, #3704), its back arrow on the
+  // left and its close on the right, each 8 px in from the menu's own side.
+  const box=(await inner.locator('#board-menu').boundingBox())!, opener=(await inner.locator('#board-menu-button').boundingBox())!;
+  expect(Math.abs(opener.x+opener.width-(box.x+box.width))).toBeLessThan(2);
   const back=(await inner.locator('#board-menu-back').boundingBox())!, close=(await inner.locator('#board-menu .close').boundingBox())!;
   expect(Math.abs(back.x-box.x-8)).toBeLessThan(2);
   expect(Math.abs(box.x+box.width-(close.x+close.width)-8)).toBeLessThan(2);

@@ -56,7 +56,7 @@ test('the boards home in the new look: one head row, the navigation\'s groups, a
   await expect(inner.getByRole('navigation',{name:en.navInstallOwner}).getByRole('link',{name:en.guests,exact:true})).toBeVisible();
   // The Company's boards, searched and sorted.
   const boards=inner.getByRole('region',{name:fill(en.companyBoardsOf,'RS Learning')});
-  const names=boards.getByRole('list').first().getByRole('link',{name:/^Around /});
+  const names=boards.getByRole('list').first().getByRole('link',{name:/Around /});
   await boards.getByRole('searchbox',{name:en.searchBoards}).fill('around');
   await boards.getByRole('combobox',{name:en.sortBoards}).selectOption({label:en.sortBoards_za});
   await expect(names).toHaveText([/Around Zeta/,/Around Mid/,/Around Alpha/]);

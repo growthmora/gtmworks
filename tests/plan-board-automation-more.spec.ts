@@ -137,8 +137,8 @@ test(`the Automation panel's Suggestions, Send feedback, video overview, a rule'
   await admin.page.screenshot({path:test.info().outputPath(`more-suggestion-added-en-dark.png`)});
   // It stays Added after a reload, and is addable again once its rule is gone.
   await admin.page.reload();
-  await inner.locator('#automation-button').click();
-  await panel.locator('[data-auv="suggestions"]').click();
+  // Automation keeps its view in the address (#3704): the reload opens it again on Suggestions.
+  await expect(panel.locator('[data-auv="suggestions"]')).toHaveAttribute('aria-current','page');
   await expect(items.nth(1)).toHaveAttribute('data-made','true');
   // The other two are made too; a sorted-every-morning rule is a calendar rule of the first list.
   await items.nth(0).locator('button').click();
@@ -149,8 +149,7 @@ test(`the Automation panel's Suggestions, Send feedback, video overview, a rule'
   const finished=(await rulesOf(api,board))[0];
   expect((await call(api,'DELETE',`rules/${finished.id}`)).status).toBe(200);
   await admin.page.reload();
-  await inner.locator('#automation-button').click();
-  await panel.locator('[data-auv="suggestions"]').click();
+  await expect(panel.locator('[data-auv="suggestions"]')).toHaveAttribute('aria-current','page');
   await expect(items.nth(1).locator('button')).toHaveText(en.suggestionAdd);
   await expect(items.nth(0)).toHaveAttribute('data-made','true');
 

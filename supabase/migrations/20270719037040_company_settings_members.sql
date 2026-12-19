@@ -58,7 +58,9 @@ begin
  if not exists(select 1 from public.company_addons a join public.install_addons i on i.addon=a.addon and i.version is not null
    where a.company_id=c and a.addon='plan-board' and a.turned_on) then return; end if;
  perform set_config('plan_board.company',c::text,true);
- return query execute 'select m.person_id,count(*)::integer from plan_board.members m where m.company_id=$1 group by m.person_id' using c;
+ -- Named with its schema and planned only here, after the check above found the table (PL/pgSQL plans a query when it
+ -- first runs it), so an install with no Plan board never reaches it.
+ return query select m.person_id,count(*)::integer from plan_board.members m where m.company_id=c group by m.person_id;
 end $$;
 revoke all on function public.company_board_counts(uuid) from public, anon, service_role;
 grant execute on function public.company_board_counts(uuid) to authenticated;
@@ -135,12 +137,14 @@ insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
 create policy company_logo_read on storage.objects for select to authenticated
  using (bucket_id='company-logos' and (storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$'
   and exists(select 1 from public.members m where m.company_id::text=(storage.foldername(name))[1] and m.person_id=(select auth.uid()) and m.removed_at is null));
+-- The Administrator is asked of public.is_company_owner, never of members.role in the policy itself, so a later change to
+-- that column's type is not held by a policy on storage.objects; the folder is read as a Company's id only once it is one.
 create policy company_logo_write on storage.objects for insert to authenticated
- with check (bucket_id='company-logos' and (storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$'
-  and exists(select 1 from public.members m where m.company_id::text=(storage.foldername(name))[1] and m.person_id=(select auth.uid()) and m.removed_at is null and m.role='owner'));
+ with check (bucket_id='company-logos' and case when (storage.foldername(name))[1] ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  then public.is_company_owner(((storage.foldername(name))[1])::uuid) else false end);
 create policy company_logo_remove on storage.objects for delete to authenticated
- using (bucket_id='company-logos' and (storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$'
-  and exists(select 1 from public.members m where m.company_id::text=(storage.foldername(name))[1] and m.person_id=(select auth.uid()) and m.removed_at is null and m.role='owner'));
+ using (bucket_id='company-logos' and case when (storage.foldername(name))[1] ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  then public.is_company_owner(((storage.foldername(name))[1])::uuid) else false end);
 
 -- Two choices of a person, kept for them alone and followed on every device: Reduce motion (gtmworks's own interface and
 -- the Plan board drop their animations) and Show suggested actions (the Plan board's suggestions).

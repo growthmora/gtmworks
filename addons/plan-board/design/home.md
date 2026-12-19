@@ -66,6 +66,38 @@ typography:
     fontSize: 20px
     fontWeight: 600
     lineHeight: 24px
+  # The new look's type (#3704, design-reference-layout): 13 px rows and body, a 16 px section title, the menu's 1.5 and
+  # 1.4 line heights.
+  pb-work-nav:
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 13px
+  pb-work-nav-current:
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 13px
+    fontWeight: 500
+    lineHeight: 13px
+  pb-work-body:
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 20px
+  pb-work-menu:
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 19.5px
+  pb-work-row:
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 18.2px
+  pb-work-section-title:
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: 16px
+    fontWeight: 600
+    lineHeight: 24px
 spacing:
   pb-settings-side-w: 296px
   pb-settings-content-w: 1144px
@@ -88,29 +120,27 @@ components:
   # The boards home and the workspace Table and Calendar (#2360), from design-reference-plan-board/d.css and MEASURE.md.
   plan-board-home-nav-item:
     backgroundColor: transparent
-    textColor: '{colors.pb-page-text}'
-    padding: 0px 12px
-    height: 36px
-    rounded: '{rounded.pb-r-8}'
-    typography: '{typography.pb-button}'
+    textColor: '{colors.gw-text-2}'
+    padding: 0px 8px
+    height: 28px
+    rounded: '{rounded.pb-r-6}'
+    typography: '{typography.pb-work-nav}'
   plan-board-home-tile:
     backgroundColor: '{colors.pb-card-bg}'
-    textColor: '{colors.pb-page-text}'
+    textColor: '{colors.pb-card-on-cover}'
     rounded: '{rounded.pb-r-8}'
-    height: 108px
-    shadow: '{shadows.pb-shadow-raised}'
+    height: 96px
   plan-board-home-create-tile:
-    backgroundColor: '{colors.pb-hover}'
-    textColor: '{colors.pb-page-text-subtle}'
+    backgroundColor: transparent
+    textColor: '{colors.gw-text-2}'
     rounded: '{rounded.pb-r-8}'
     padding: 8px
-    height: 108px
-    shadow: '{shadows.pb-shadow-raised}'
-    typography: '{typography.pb-body}'
+    height: 96px
+    typography: '{typography.pb-work-body}'
   plan-board-home-section-title:
     backgroundColor: transparent
-    textColor: '{colors.pb-page-text}'
-    typography: '{typography.pb-tile-heading}'
+    textColor: '{colors.gw-text-1}'
+    typography: '{typography.pb-work-section-title}'
   plan-board-workspace-table-head:
     backgroundColor: transparent
     textColor: '{colors.pb-page-text-subtle}'
@@ -124,16 +154,16 @@ components:
     typography: '{typography.pb-calendar-card}'
   # The account pages' settings frame and the shortcuts dialog (#2362).
   plan-board-settings-nav:
-    backgroundColor: '{colors.pb-selected-bg}'
+    backgroundColor: '{colors.gw-bg-active}'
     textColor: '{colors.pb-list-fg}'
-    rounded: '{rounded.pb-r-8}'
-    padding: 6px 8px
-    height: 34px
-    typography: '{typography.pb-settings-nav}'
+    rounded: '{rounded.pb-r-6}'
+    padding: 0px 8px
+    height: 28px
+    typography: '{typography.pb-work-nav-current}'
   plan-board-settings-title:
     textColor: '{colors.pb-list-fg}'
-    height: 32px
-    typography: '{typography.pb-settings-title}'
+    height: 24px
+    typography: '{typography.pb-work-section-title}'
   plan-board-shortcuts-dialog:
     backgroundColor: '{colors.pb-surface-overlay}'
     textColor: '{colors.pb-list-fg}'
@@ -148,35 +178,33 @@ components:
     padding: 0px 12px
     height: 32px
     typography: '{typography.pb-shortcut-key}'
-  # Automation and Power-Ups (#2361): the panel laid over the board, its sunken side menu, a rule's card and a
-  # Power-Up's card and icon, from design-reference-plan-board/d/ and shared/d.css.
+  # Automation and Power-Ups (#2361), in the new look (#3704, design-reference-layout): a page over the board on the
+  # shell's pane, its side menu of 28 px rows, a rule's raised card and a Power-Up's card and 28 px icon.
   plan-board-automation-panel:
-    backgroundColor: '{colors.pb-surface-overlay}'
+    backgroundColor: '{colors.gw-bg-pane}'
     textColor: '{colors.pb-list-fg}'
-    rounded: '{rounded.pb-r-8}'
+    rounded: 0px
     padding: 0px
-    shadow: '{shadows.pb-shadow-overlay}'
   plan-board-automation-side:
-    backgroundColor: '{colors.pb-surface-sunken}'
+    backgroundColor: transparent
     textColor: '{colors.pb-list-fg}'
-    padding: 32px 16px 24px
-    typography: '{typography.pb-body}'
+    padding: 12px 8px
+    typography: '{typography.pb-work-menu}'
   plan-board-automation-rule:
-    backgroundColor: '{colors.pb-surface-overlay}'
+    backgroundColor: '{colors.gw-bg-raise}'
     textColor: '{colors.pb-list-fg}'
     rounded: '{rounded.pb-r-8}'
-    padding: 12px 16px
-    shadow: '{shadows.pb-shadow-raised}'
+    padding: 12px
   plan-board-power-up-card:
-    backgroundColor: '{colors.pb-surface-overlay}'
+    backgroundColor: '{colors.gw-bg-raise}'
     textColor: '{colors.pb-list-fg}'
     rounded: '{rounded.pb-r-8}'
-    padding: 16px
+    padding: 12px
   plan-board-power-up-icon:
     backgroundColor: '{colors.pb-acc-blue-3}'
     textColor: '{colors.pb-acc-on-bold}'
-    rounded: '{rounded.pb-r-8}'
-    size: 40px
+    rounded: '{rounded.pb-r-6}'
+    size: 28px
 ---
 
 # Design System, the Plan board's home part

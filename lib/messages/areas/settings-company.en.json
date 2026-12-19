@@ -16,6 +16,7 @@
   "companyLogoNotImage": "Choose a PNG, JPEG or WebP image.",
   "companyLogoFailed": "The logo could not be saved. Try again.",
   "companyDetailsSaved": "Company details saved",
+  "saveCompanyDetails": "Save details",
   "companyShortNameInvalid": "A short name is 2 to 20 lowercase letters, digits or dashes.",
   "companyWebsiteInvalid": "Write a web address that starts with http:// or https://.",
   "companyDescriptionInvalid": "A description is at most 280 characters.",

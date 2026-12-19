@@ -263,9 +263,10 @@ async function journey(page) {
  await page.context().clearCookies();
  await signIn(page,seeded.email,seeded.password);
  await page.goto(`${origin}/c/${seeded.company}/home`);
- // Work, then its Kanban tab (#3701): Work opens the Plan board first while the Company has it on.
+ // Work, then its Kanban tab (#3701): Work opens the Plan board first while the Company has it on, and on a computer the
+ // Plan board's page draws the Work page's head row, its tabs first, inside its frame (#3704).
  await page.locator('.shell-rail').getByRole('link',{name:'Work',exact:true}).click();
- await page.getByRole('navigation',{name:'Work'}).getByRole('link',{name:'Kanban',exact:true}).click();
+ await page.frameLocator('iframe[name="gw-plan"]').getByRole('navigation',{name:'Work'}).getByRole('link',{name:'Kanban',exact:true}).click();
  await expect(page).toHaveURL(`${origin}/c/${seeded.company}/work/kanban`);
  await expect(page.locator('#board-cols > .col .col__name')).toHaveText(['Triage','Todo','Scheduled','Ready','Running','Blocked','Review','Done']);
  const engineCard=page.locator('.col[data-column="running"]').getByRole('article',{name:/^Weekly report for the team/});

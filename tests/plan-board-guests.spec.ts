@@ -539,8 +539,9 @@ test('a Guest opens Your cards and Your activity through the frame, each of only
   await tabs('myCards','/cards','myCards');
   await tabs('myActivity','/activity','myActivity');
   await tabs('myCards','/cards','myCards');
-  // Inside Work the page's head row leads back (#3704): its Plan tab is the boards' Home, as gtmworks's own head's is.
-  await inside.getByRole('navigation',{name:en.workTabsName}).getByRole('link',{name:en.workTabPlan,exact:true}).click();
+  // A Guest's frame is not gtmworks's Work page, so the person's pages keep their close (inside Work, #3704, the head
+  // row's Plan tab leads back instead: plan-board-account.spec.ts).
+  await inside.getByRole('link',{name:en.close,exact:true}).click();
   await expect(page).toHaveURL(new RegExp(`${frame}$`));
   await expect(inside.getByRole('heading',{name:en.planBoards,exact:true})).toBeVisible();
   expect((await page.reload())?.status()).toBe(200);

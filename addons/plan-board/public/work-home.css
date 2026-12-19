@@ -114,6 +114,10 @@ html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
   .hm-bar #board-search, .hm-bar select { height: var(--pb-row-touch); }
   .boards.btiles, .btiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .btile .star { width: var(--pb-row-touch); height: var(--pb-row-touch); inset-block-end: 0; inset-inline-end: 0; }
+  /* a finger's target (44px, the layout walk's small) for each control of Home, the templates and the Company's pages */
+  .hm-content :is(.btn, button, select, summary, .d-link, .chip, .hm-recent a) { min-height: var(--pb-row-touch); }
+  .hm-content :is(a.btn, .d-link, summary, .chip) { display: inline-flex; align-items: center; }
+  .hm-content button { min-width: var(--pb-row-touch); justify-content: center; }
 }
 
 /* Home's Popular templates shows its first four until a category is chosen (page/workspace.js) */

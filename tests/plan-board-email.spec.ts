@@ -499,7 +499,7 @@ test(`a board's report is emailed as its person chose in Automation › Reports,
   expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.multi,role:'observer'})).status).toBe(201);
   const doing=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
   const late=(await call(admin.request,'POST',`lists/${doing}/cards`,{name:'Late brief'})).body.id as string;
-  expect((await call(admin.request,'PATCH',`cards/${late}`,{due:new Date(Date.now()-2*86400000).toISOString()})).status).toBe(200);
+  expect((await call(admin.request,'PATCH',`cards/${late}`,{dates:{start:null,due:new Date(Date.now()-2*86400000).toISOString(),repeat:null,reminder:null}})).status).toBe(200);
 
   // The Admin chooses Overdue cards daily, to every member of the board, in the Reports view's Email and To.
   await admin.page.goto(`${frame}/b/${board}?automation=reports`);

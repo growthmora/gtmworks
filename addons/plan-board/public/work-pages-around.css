@@ -62,6 +62,9 @@ main.wv { max-width: 1240px; margin-inline: auto; }
   .st-main .my-filters button, .st-main button:not(.chip):not(.ibtn) { height: var(--pb-row-touch); }
   main.home:not(.hm-wrap) { padding: 16px; }
   main.home:not(.hm-wrap) > .back { height: var(--pb-row-touch); }
+  /* the Company's views: each control and each card's and board's link a finger's target (44px) */
+  main.wv :is(button, select, input:not([type="checkbox"]):not([type="radio"])) { min-height: var(--pb-row-touch); min-width: var(--pb-row-touch); }
+  main.wv :is(td, th) a[href] { display: inline-flex; align-items: center; min-height: var(--pb-row-touch); }
 }
 html[data-in-work] .wv-close { display: none; }
 

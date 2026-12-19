@@ -238,16 +238,15 @@ test(`a Member finds their boards on Home, their cards with their filters and th
   await expect(inner.locator('body')).toHaveCSS('background-color','rgb(22, 22, 22)');
   // No billing entry appears (#2360).
   expect(await inner.locator('body').innerText()).not.toMatch(/billing|premium|upgrade|فاتورة|ترقية/i);
-  // Trello's measured sizes (#19-boards-home): the top bar 48, the left navigation 288 with its 256 × 36 items, a board's
-  // tile 220 × 108 and Create new board's the same, each within 2 px.
+  // The new look's sizes (#3704, design-reference-layout: Home): the page's head row 44, the left navigation 220 with its
+  // 28-high items, and a board's tile and Create new board's 96 high, each within 2 px; a tile and Create new board share a width.
   const measure=async(selector:string)=>(await inner.locator(selector).first().boundingBox())!;
-  expect(Math.abs((await measure('.top-bar')).height-48)).toBeLessThanOrEqual(2);
-  expect(Math.abs((await measure('.hm-side')).width-288)).toBeLessThanOrEqual(2);
+  expect(Math.abs((await measure('#work-head')).height-44)).toBeLessThanOrEqual(2);
+  expect(Math.abs((await measure('.hm-side')).width-220)).toBeLessThanOrEqual(2);
   const navItem=await measure(`nav[aria-label="${t.navBoards}"] li a`);
-  expect(Math.abs(navItem.width-256)).toBeLessThanOrEqual(2);
-  expect(Math.abs(navItem.height-36)).toBeLessThanOrEqual(2);
-  const tile=await measure('.btile'); expect(Math.abs(tile.width-220)).toBeLessThanOrEqual(2); expect(Math.abs(tile.height-108)).toBeLessThanOrEqual(2);
-  const create=await measure('.btile-create'); expect(Math.abs(create.width-220)).toBeLessThanOrEqual(2); expect(Math.abs(create.height-108)).toBeLessThanOrEqual(2);
+  expect(Math.abs(navItem.height-28)).toBeLessThanOrEqual(2);
+  const tile=await measure('.btile'); expect(Math.abs(tile.height-96)).toBeLessThanOrEqual(2);
+  const create=await measure('.btile-create'); expect(Math.abs(create.height-96)).toBeLessThanOrEqual(2); expect(Math.abs(create.width-tile.width)).toBeLessThanOrEqual(2);
   // The Create new board popover, opened beside its tile, its title its own; Escape closes it.
   await inner.locator('.btile-create').click();
   const createPop=inner.getByRole('dialog',{name:t.copyBoardButton});
@@ -457,7 +456,9 @@ test(`an Administrator reads Home's feed, files and filters templates, puts Most
   await expect(inner.locator(`[data-template="${template}"]`)).toBeVisible();
   await inner.getByRole('link',{name:en.templateCategoryDesign,exact:true}).click();
   await expect(inner.locator(`[data-template="${template}"]`)).toHaveCount(0);
-  await expect(inner.getByText(en.noTemplatesInCategory)).toBeVisible();
+  // Design holds a built-in template and none of the Company's (#3704): its Made by group is left out, the built-in shown.
+  await expect(inner.getByRole('region',{name:en.builtIntoGtmworks})).toContainText(en.builtInDesignRequests);
+  await expect(inner.getByRole('heading',{name:/^Made by /})).toHaveCount(0);
 
   // Most popular templates: a category chosen, then put away and undone at once, then put away and shown from the gallery.
   await nav.getByRole('link',{name:en.navBoards,exact:true}).first().click();

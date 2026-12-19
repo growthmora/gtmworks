@@ -247,12 +247,13 @@ test(`an Admin makes a card button from a template and a board button with an ic
   await panel.locator('[data-section="boardButtons"] [id^="rule-delete-"]').click();
   await expect(panel.locator('[data-section="boardButtons"] [id^="rule-delete-"]')).toHaveText(en.buttonDeleteSure);
   await expect(panel.locator('[data-section="boardButtons"] [role="alert"]')).toHaveText(en.buttonDeleteSaid);
-  // The side menu opens at the panel's start side.
+  // The side menu opens at the start side of the page's body, which stands in the middle of the page at 1240 wide at most
+  // (the new look, #3704, design-reference-layout's Automation page).
   // Measured until it holds: a redraw replaces the panel's nodes, and a box read from one that was just replaced is null.
   await expect(async()=>{
    const sideBox=await panel.locator('.au-side').boundingBox(), panelBox=await panel.boundingBox();
    expect(sideBox).not.toBeNull(); expect(panelBox).not.toBeNull();
-   expect(Math.abs(sideBox!.x-panelBox!.x)).toBeLessThan(2);
+   expect(Math.abs(sideBox!.x-(panelBox!.x+Math.max(0,(panelBox!.width-1240)/2)))).toBeLessThan(2);
   }).toPass();
   await admin.page.screenshot({path:test.info().outputPath('buttons-directory-en.png')});
   // A delete left half-done is forgotten when the panel closes: reopened, the button deletes once more, after a press.
