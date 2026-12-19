@@ -92,9 +92,15 @@ async function freshCandidate(role='page') {
  spawnSync('docker',['rm','-f',`${run}-candidate`],{stdio:'ignore'});
  startPage(`${run}-candidate`,'gB',[],role);
  candidate=docker('inspect','-f',`{{(index .NetworkSettings.Networks "${run}").IPAddress}}`,`${run}-candidate`);
+ // A container's start, not a case: on a loaded machine (the fast loop's parallel steps) it can take more than five seconds.
+ // The gateway is routed to the candidate only once it listens, asked from A's container over the run's network: a
+ // request the gateway tried on it before then would mark it failed for ten seconds in that one nginx worker
+ // (max_fails=1, scripts/pair-routing.mjs), and a case's page reaching that worker would go straight to A (#3751).
+ const listening=()=>spawnSync('docker',['exec',`${run}-web`,'wget','-qO-','-T','1',`http://${candidate}:3000/seen`],{stdio:'ignore'}).status===0;
+ for(const end=Date.now()+30000;!listening();await sleep(50)) if(Date.now()>end) throw new Error('the candidate never listened');
  routeTo(candidate);
  reload();
- // A container's start, not a case: on a loaded machine (the fast loop's parallel steps) it can take more than five seconds.
+ // Until the reload's new workers take the gateway's connections, the old ones still answer from A.
  for(const end=Date.now()+30000;Date.now()<end;) { if((await page('/sign-in')).build==='gB') return; await sleep(50); }
  throw new Error('the candidate never served');
 }
