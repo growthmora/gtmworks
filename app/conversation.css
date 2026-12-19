@@ -171,7 +171,8 @@
   .gw .moves-prompts { display: inline-flex; position: absolute; z-index: 6; top: 14px; inset-inline-end: 12px; }
   .gw .moves-prompts::before { content: ""; position: absolute; inset: -4px; }
   .gw .moves-prompts .gw-icon { width: 18px; height: 18px; }
-  .gw .kept-wrap { inset-inline: 12px; }
+  /* Under the head's corners, whose buttons are 44px on a phone (top 14px, app/conversation/head.css), not over them (#3701). */
+  .gw .kept-wrap { inset-inline: 12px; top: calc(var(--gw-head-h) + 18px); }
   .gw .kept { position: relative; }
   .gw .kept::before { content: ""; position: absolute; inset: -4px 0; }
   .gw .tobot::before { content: ""; position: absolute; inset: -4px; }

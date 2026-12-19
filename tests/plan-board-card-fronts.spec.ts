@@ -581,7 +581,10 @@ test(`right-click opens a card's quick editor, a list's actions at the pointer a
   // Its ⋯ still opens the menu under itself.
   await head.getByRole('button',{name:fill(en.listActions,'Ideas')}).click();
   const button=(await head.getByRole('button',{name:fill(en.listActions,'Ideas')}).boundingBox())!;
-  expect(Math.abs((await menu.boundingBox())!.y-(button.y+button.height+8))).toBeLessThanOrEqual(2);
+  // 8px under it, or as low as the frame lets it whole (list-menu.js placeMenu): the frame is shorter under the Work
+  // page's tabs (#3701).
+  const opened=(await menu.boundingBox())!, frameBox=(await page.locator('iframe').boundingBox())!;
+  expect(Math.abs(opened.y-Math.min(button.y+button.height+8,frameBox.y+frameBox.height-4-opened.height))).toBeLessThanOrEqual(2);
   await page.keyboard.press('Escape');
 
   // With Shift held, on selected text, and on the board's background: the browser's menu.
