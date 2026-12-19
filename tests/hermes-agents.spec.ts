@@ -41,37 +41,40 @@ test('the main Agent is the Company’s own and is refused; an Owner removes ano
  const post=(body:object)=>page.request.post(endpoint,{data:{company,...body}});
  try {
   await ownerSignIn(page);
-  const panel=page.getByRole('region',{name:'Connected agents'});
-  await expect(panel.getByText('Mona',{exact:true})).toBeVisible();
-  await expect(panel.getByText('Main agent',{exact:true})).toHaveCount(1);
-  // No form to attach an Agent, no way to a Hermes connection, and no way to make another Agent main.
-  await expect(panel.getByRole('button',{name:'Attach agent',exact:true})).toHaveCount(0);
-  await expect(panel.getByRole('textbox')).toHaveCount(0);
-  await expect(panel.getByRole('button',{name:'Make default',exact:true})).toHaveCount(0);
+  // The Agents place (#3707) lists both, the Company's own marked Main, with no way to attach an Agent or make another main.
+  const list=page.getByRole('main').getByRole('list',{name:'Agents'});
+  await expect(list.getByRole('link',{name:/^Mona/})).toContainText('Main');
+  await expect(list.getByRole('link',{name:/^Nour/})).not.toContainText('Main');
+  await expect(page.getByRole('button',{name:'Attach agent',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Make default',exact:true})).toHaveCount(0);
   expect((await post({intent:'attach',name:'Pasted',speciality:'Writing'})).status()).toBe(400);
-  // The main Agent's row says why it cannot be removed.
-  const monaRow=panel.locator('.detail-row').filter({has:page.getByText('Mona',{exact:true})});
-  await expect(monaRow.getByText('The main agent is the company’s own agent. It can’t be removed.',{exact:true})).toBeVisible();
-  await expect(monaRow.getByRole('button',{name:'Remove agent Mona',exact:true})).toHaveCount(0);
+  // The main Agent's page says why it cannot be removed, and offers no Delete.
+  await page.goto(`/c/rs-learning/agents/${mona.id}/settings`);
+  await page.locator('#set-g-advanced').click();
+  await expect(page.getByText('The main agent is the company’s own agent. It can’t be removed.',{exact:true})).toBeVisible();
+  await expect(page.locator('#danger-delete')).toHaveCount(0);
   const mainRefused=await post({agent:mona.id});
   expect(mainRefused.status()).toBe(409); expect((await mainRefused.json()).error).toBe('hermesMainAgent');
   // An old page's "Make it main" is refused too, and never removes the Agent it names.
   expect((await post({intent:'default',agent:mona.id})).status()).toBe(409);
-  // Another Agent is removed, for good, once the confirmation that names what goes is accepted (#1099): its profile goes
-  // in the Engine first.
+  // Another Agent is removed, for good, once its name is typed again in the confirmation that names what goes (#1099):
+  // its profile goes in the Engine first, and the page goes back to the Agents place.
   const nourProfile=`ag-${nour.id.replaceAll('-','')}`;
   fake.settings.profiles.set(nourProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
-  const nourRow=panel.locator('.detail-row').filter({has:page.getByText('Nour',{exact:true})});
-  page.once('dialog',dialog=>dialog.dismiss());
-  await nourRow.getByRole('button',{name:'Remove agent Nour',exact:true}).click();
-  await expect(panel.getByText('Nour',{exact:true})).toBeVisible();
-  const asked=new Promise<string>(resolve=>page.once('dialog',dialog=>{ resolve(dialog.message()); void dialog.accept(); }));
-  await nourRow.getByRole('button',{name:'Remove agent Nour',exact:true}).click();
-  expect(await asked).toBe('Delete Nour for good? Its memory, Skills, Routines, keys and every chat with it go. The activity log and tasks keep its name and face.');
-  await expect(panel.getByText('Nour',{exact:true})).toHaveCount(0);
+  await page.goto(`/c/rs-learning/agents/${nour.id}/settings`);
+  await page.locator('#set-g-advanced').click();
+  await page.getByRole('button',{name:'Delete',exact:true}).click();
+  const confirm=page.getByRole('group',{name:'Delete Nour'});
+  await expect(confirm).toContainText('This deletes Nour for good: its memory, Skills, Routines and keys in the Engine, and every chat with it. The activity log and tasks keep its name and face.');
+  const go=confirm.getByRole('button',{name:'Delete for good'});
+  await expect(go).toBeDisabled();
+  await confirm.getByLabel('Type Nour to confirm').fill('Nour');
+  await go.click();
+  await expect(page).toHaveURL('/c/rs-learning/agents');
+  await expect(list.getByRole('link',{name:/^Nour/})).toHaveCount(0);
   expect(fake.settings.profiles.has(nourProfile)).toBe(false);
-  await expect(panel.getByText('Mona',{exact:true})).toBeVisible();
-  await expect(panel.getByText('Main agent',{exact:true})).toHaveCount(1);
+  await expect(list.getByRole('link',{name:/^Mona/})).toContainText('Main');
   // The removal is in the company log, with no successor named.
   expect(JSON.parse(query(`select actor_id,details ? 'replacement_id' as replaced from public.company_log where agent_id='${nour.id}' and action='agent_removed'`))).toEqual([{actor_id:owner,replaced:false}]);
   expect(JSON.parse(query(`select is_default from public.hermes_agents where id='${mona.id}'`))).toEqual([{is_default:true}]);
@@ -102,9 +105,9 @@ test('isolation: every company role sees only its own agents; only an Owner chan
    const context=await browser.newContext(); const page=await context.newPage();
    try {
     await signIn(page,email,'/c/rs-learning/agents');
-    const panel=page.getByRole('region',{name:'Connected agents'});
-    await expect(panel.getByText('RS agent',{exact:true})).toBeVisible(); await expect(panel.getByText('Other company agent')).toHaveCount(0);
-    await expect(panel.getByRole('button',{name:'Attach agent',exact:true})).toHaveCount(0);
+    const list=page.getByRole('main').getByRole('list',{name:'Agents'});
+    await expect(list.getByRole('link',{name:/^RS agent/})).toBeVisible(); await expect(list.getByText('Other company agent')).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'Attach agent',exact:true})).toHaveCount(0);
     const own=await page.request.get(`${endpoint}?company=${company}`); expect(own.status()).toBe(200);
     const agent=(await own.json()).agents.find((row:{name:string})=>row.name==='RS agent'); expect(agent).toBeTruthy();
     expect((await page.request.get(`${endpoint}?company=${other}`)).status()).toBe(404);

@@ -17,7 +17,8 @@ async function manage(company:string,agent:string) {
 
 // The danger zone's delete (reference: settingsHTML danger): the name typed again confirms it. It removes the Agent
 // from this company only; the main Agent cannot be removed here.
-export function DeleteAgent({company,slug,agent}:{company:string,slug:string,agent:Agent}) {
+// `after`: where the page goes once it is deleted: Settings' Agents, or the Agents place from an Agent's own page (#3707).
+export function DeleteAgent({company,slug,agent,after}:{company:string,slug:string,agent:Agent,after?:string}) {
  const {t}=useI18n(); const redraw=useSettingsRedraw();
  const [open,setOpen]=useState(false); const [typed,setTyped]=useState('');
  const [pending,startTransition]=useTransition(); const [error,setError]=useState('');
@@ -30,7 +31,7 @@ export function DeleteAgent({company,slug,agent}:{company:string,slug:string,age
    <input className="set-input" id="del-confirm" type="text" dir="auto" autoComplete="off" value={typed} onChange={event=>setTyped(event.target.value)}/>
    {error&&<p className="set-err" role="alert">{t(error)}</p>}
    <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>setOpen(false)}>{t('cancel')}</button>
-    <button type="button" className="btn btn--primary btn--sm" id="del-go" disabled={!pending&&typed.trim()!==agent.name.trim()} {...whileSaving(pending)} onClick={()=>{ if(!pending) startTransition(async()=>{ const failure=await manage(company,agent.id); setError(failure); if(!failure) redraw.to(overlayHref(slug,'agents')); }); }}>{t('settingsDeleteGo')}</button></div>
+    <button type="button" className="btn btn--primary btn--sm" id="del-go" disabled={!pending&&typed.trim()!==agent.name.trim()} {...whileSaving(pending)} onClick={()=>{ if(!pending) startTransition(async()=>{ const failure=await manage(company,agent.id); setError(failure); if(!failure) redraw.to(after??overlayHref(slug,'agents')); }); }}>{t('settingsDeleteGo')}</button></div>
   </li>}
  </>;
 }

@@ -12,10 +12,10 @@ import { useShellFrame } from './frame';
 // Agent yet has the bar without Lead's button: there is nobody to ask.
 export function ShellTop({lead,viewer,face}:{lead?:string,viewer:boolean,face?:ReactNode}) {
  const {t}=useI18n(); const router=useRouter();
- const {panel,togglePanel,dock,setDock}=useShellFrame();
+ const {panel,foldable,togglePanel,dock,setDock}=useShellFrame();
  return <header className="shell-top">
   <span className="shell-word">{t('shellWordmark')}</span>
-  <button type="button" className="top-btn" aria-pressed={panel} aria-label={t(panel?'panelHide':'panelShow')} title={t(panel?'panelHide':'panelShow')} onClick={togglePanel}><ShellIcon name="panel"/></button>
+  {foldable&&<button type="button" className="top-btn" aria-pressed={panel} aria-label={t(panel?'panelHide':'panelShow')} title={t(panel?'panelHide':'panelShow')} onClick={togglePanel}><ShellIcon name="panel"/></button>}
   <button type="button" className="top-btn" aria-label={t('topBack')} title={t('topBack')} onClick={()=>router.back()}><ShellIcon name="arrow"/></button>
   <button type="button" className="top-btn" aria-label={t('topForward')} title={t('topForward')} onClick={()=>router.forward()}><ShellIcon name="arrowLtr"/></button>
   <div className="top-mid"><SearchBoxButton/></div>

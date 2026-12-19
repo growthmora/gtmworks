@@ -23,13 +23,22 @@ import { openTurnsRead, renderOf } from '@/lib/open-turns-read.mjs';
 import { headers } from 'next/headers';
 
 type Db=Awaited<ReturnType<typeof supabase>>;
+export type DetailsParts=Parameters<typeof detailsTabs>[0];
 export type AgentDetailsView={status:AgentFaceState,tab:DetailsTab,tabs:Record<DetailsTab,ReactNode>};
 const logShown=50;
 
 // Opened from a Conversation (`conversation`), the Files tab lists that Conversation's files (#1331).
 // The Agent's name and the reader's role may still be on their way: a page can start the details' reads beside its own
 // (the chat does) and they are awaited with the first of them.
-export async function agentDetails(db:Db,{company,companyName,agent,name:named,slug,me,role:roled,tab,conversation}:{company:string,companyName:string,agent:string,name:string|PromiseLike<string>,slug:string,me:string,role:string|PromiseLike<string>,tab?:string,conversation?:string}):Promise<AgentDetailsView> {
+type DetailsAsk={company:string,companyName:string,agent:string,name:string|PromiseLike<string>,slug:string,me:string,role:string|PromiseLike<string>,tab?:string,conversation?:string};
+export async function agentDetails(db:Db,ask:DetailsAsk):Promise<AgentDetailsView> {
+ const {status,parts}=await agentDetailsParts(db,ask);
+ return {status,tab:pickTab(ask.tab),tabs:detailsTabs(parts)};
+}
+
+// Each part of the details on its own (#3707): the Agent's page in the Agents place gives each its own tab, where the
+// panel beside a chat puts them in five.
+export async function agentDetailsParts(db:Db,{company,companyName,agent,name:named,slug,me,role:roled,conversation}:DetailsAsk):Promise<{status:AgentFaceState,parts:DetailsParts}> {
  // Each owner read carries the id of the render it is made for (#3591, lib/open-turns-read.mjs).
  const render=renderOf(await headers());
  // The Agent's state for the reader (#699), the sidebar's own read; the open Turn above says only what it is doing.
@@ -65,9 +74,8 @@ export async function agentDetails(db:Db,{company,companyName,agent,name:named,s
  // read in the browser after the panel is drawn, so no page waits on the Engine.
  const library=roleAtLeast(role,'manager')?<AgentLibrary company={company} slug={slug} agent={agent} name={name}/>:undefined;
 
- return {status:faceOf(agent).state,tab:pickTab(tab),
-  // The Agent's Screen (#712): read in the browser after the panel is drawn; Wake it is for a Member who is not a Viewer.
-  tabs:detailsTabs({t,slug,agent,agentName:name,screen:<AgentScreen key={`screen-${agent}`} company={company} agent={agent} name={name} canWake={writer}/>,activity,tools:<ConnectedTools company={company} agent={agent} name={name} owner={roleAtLeast(role,'owner')}/>,
+ // The Agent's Screen (#712): read in the browser after the panel is drawn; Wake it is for a Member who is not a Viewer.
+ const parts:DetailsParts={t,slug,agent,agentName:name,screen:<AgentScreen key={`screen-${agent}`} company={company} agent={agent} name={name} canWake={writer}/>,activity,tools:<ConnectedTools company={company} agent={agent} name={name} owner={roleAtLeast(role,'owner')}/>,
    // The Agent's Routines (#205): read in the browser too; the Owner and Managers change them, as in Settings (#31).
    routines:<AgentRoutines key={agent} company={company} agent={agent} name={name} canManage={roleAtLeast(role,'manager')} canWrite={writer}/>,
    // Its standing permissions (#166) and its memory (#350) are its own Engine profile's: each is read from the browser
@@ -77,5 +85,6 @@ export async function agentDetails(db:Db,{company,companyName,agent,name:named,s
    // Engine session, as the thread's own files are (#880).
    files:conversation?<ConversationFilesPart key={`files-${conversation}`} slug={slug} conversation={conversation} agentName={name}/>:undefined,
    memory:<AgentMemoryPart key={agent} company={company} agent={{id:agent,name}} canReset={roleAtLeast(role,'owner')} canEdit={roleAtLeast(role,'manager')} canForget={roleAtLeast(role,'owner')} knowledgeHref={companyKnowledgeHref(slug,role)}/>,
-   log,logCount:count??rows.length})};
+   log,logCount:count??rows.length};
+ return {status:faceOf(agent).state,parts};
 }
