@@ -56,3 +56,22 @@ test('the rerun posted on #3652 keeps its eight failures judged again, and what 
   assert.deepEqual(coverage.missed, []);
   assert.equal(coverage.caught, 80);
 });
+
+test('the gated rerun posted on #3652 is NO-GO on a clean baseline: every gate passes, every fault during the commit landed once it took effect, all 82 fixtures caught, and its failures are waits over 1000 ms', () => {
+  const rerun = JSON.parse(readFileSync('docs/measurements/pair-handoff-gated-rerun/evidence-5aafc88.json', 'utf8'));
+  const verdicts = judgeAgain(rerun);
+  const named = (/** @type {string} */ verdict) => Object.entries(verdicts).filter(([, judged]) => judged.verdict === verdict).map(([name]) => name);
+  assert.equal(rerun.revision, '5aafc88a8f970a15c01895461923667ab589ea06');
+  assert.equal(overall(verdicts), 'no-go');
+  // Its report (docs/measurements/pair-handoff-gated-rerun.md) says what this grader finds.
+  assert.match(readFileSync('docs/measurements/pair-handoff-gated-rerun.md', 'utf8'), /250 pass, 37 fail, 1 inconclusive/);
+  assert.deepEqual([named('pass').length, named('fail').length, named('inconclusive').length], [250, 37, 1]);
+  assert.ok(named('fail').every(name => name.startsWith('continuity: ') && /waited \d+ ms for its answer, over 1000 ms$/.test(verdicts[name].reason)));
+  // A clean baseline: no continuity verdict is held back for it.
+  for (const journey of ['signed-out page', 'member page', 'Add-on API', 'health', 'Plan board through the gate']) assert.equal(verdicts[`baseline: ${journey}, A alone under the probes`].verdict, 'pass');
+  assert.ok(Object.values(verdicts).every(judged => !/^baseline not clean/.test(judged.reason)));
+  // Every fault during the commit landed once the commit took effect, and was routed back.
+  for (const kind of ['slow', 'unready', 'mismatched', 'dead']) assert.equal(verdicts[`failure: ${kind} candidate, during commit: routing`].verdict, 'pass');
+  const coverage = fixtureCoverage(rerun);
+  assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [[], [], 82]);
+});
