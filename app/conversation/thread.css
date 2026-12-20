@@ -61,3 +61,19 @@
 /* The other side of a message between Agents in a team chat (#1031; design-reference: .sender__to). */
 .gw .sender__to { color: var(--gw-text-3); }
 .gw .sender__to::before { content: "·"; margin-inline-end: 6px; }
+
+/* The Team transcript scrolls below its heading. Authors share one reading edge. */
+.gw .team-chat .transcript { flex: 1; padding: 0; mask-image: none; }
+.gw .team-chat .transcript__col { padding: 16px 24px 24px; gap: 8px; justify-content: flex-start; }
+.gw .team-chat .turns { gap: 16px; }
+.gw .team-chat .msg { align-items: flex-start; gap: 2px; padding-inline-start: 40px; position: relative; }
+.gw .team-chat .sender { padding: 0; color: var(--gw-text-1); line-height: 20px; }
+.gw .team-chat .sender .me__av { width: var(--av); height: var(--av); font-size: var(--gw-fs-xs); }
+.gw .team-chat .sender > bdi { font-size: var(--gw-fs-row-now); font-weight: var(--gw-fw-semibold); }
+.gw .team-chat .sender__time { opacity: 1; font-size: var(--gw-fs-2xs); }
+.gw .team-chat .sender > :first-child:not(bdi) { position: absolute; inset-inline-start: 0; top: 0; }
+.gw .team-chat .bubble { padding: 0; width: 100%; font-size: var(--gw-fs-row-now); text-align: start; color: var(--gw-text-1); max-width: 100%; background: transparent; box-shadow: none; line-height: 1.5; }
+@media (max-width: 767px) {
+  .gw .team-chat .transcript__col { padding-inline: 16px; }
+  .gw .team-chat .msg { padding-inline-start: 36px; }
+}

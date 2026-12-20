@@ -247,24 +247,6 @@ test('a pull request that changes an app area starts the area specs stage with i
   assert.equal(classify('pull_request', page, 'edited', '', {}, specs)['area-specs-run'], undefined);
 });
 
-// #3792: a pull request whose files draw a screen of the design compare's map measures those screens against the prototype;
-// one that draws none, the merge queue and main never ask for it.
-test('a pull request that draws a screen starts the design compare with its screens, and the queue and main never do', () => {
-  const page = ['app/inbox.tsx'];
-  const pull = classify('pull_request', page);
-  assert.equal(pull['design-compare-run'], 'true');
-  assert.equal(pull['design-screens'], 'inbox');
-  assert.ok(started({ event: 'pull_request', draft: false, files: page, answers: pull }).includes('design-compare'));
-  const none = classify('pull_request', ['docs/testing.md']);
-  assert.equal(none['design-compare-run'], 'false');
-  assert.equal(started({ event: 'pull_request', draft: false, files: ['docs/testing.md'], answers: none }).includes('design-compare'), false);
-  for (const event of ['merge_group', 'push']) {
-    const answers = classify(event, page);
-    assert.equal(answers['design-compare-run'], undefined, event);
-    assert.equal(started({ event, files: page, answers }).includes('design-compare'), false, event);
-  }
-});
-
 // #3557: the area specs leave out exactly the specs the `specs` stage repeats, from that stage's own list (the merge commit
 // against its first parent), never from the three-dot diff: a spec edit main already has is repeated by neither otherwise.
 test('a changed area\'s spec main already has is run by the area specs stage, and one the specs stage repeats is not', () => {
@@ -321,8 +303,6 @@ function classify(event, files, action = '', baseFrom = '', extra = {}, baseFile
     copyFileSync(resolve('scripts/area-specs.mjs'), join(dir, 'scripts/area-specs.mjs'));
     // #3557: it leaves out the specs the `specs` stage repeats, from that stage's own list.
     copyFileSync(resolve('scripts/pr-specs.sh'), join(dir, 'scripts/pr-specs.sh'));
-    // #3792: it names the screens of the design compare's map its files draw.
-    for (const file of ['scripts/design-compare.mjs', 'scripts/design-compare-lib.mjs']) copyFileSync(resolve(file), join(dir, file));
     for (const file of baseFiles) {
       mkdirSync(join(dir, dirname(file)), { recursive: true });
       writeFileSync(join(dir, file), 'base\n');

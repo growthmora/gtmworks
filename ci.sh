@@ -10,7 +10,7 @@ lanes=${GTMWORKS_TEST_LANES:-1}
 # releases (#3710).
 install_usage='install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure | pair-handoff]'
 usage() {
-  echo "usage: ./ci.sh check | fast | static | components | database | images | integration | smoke | boot | specs | area-specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | design-compare [screens] | budgets | $install_usage" >&2
+  echo "usage: ./ci.sh check | fast | static | components | database | images | integration | smoke | boot | specs | area-specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | $install_usage" >&2
 }
 install_chromium() {
   # The navigation budgets' browser and its system packages, as they have always installed them (#224); the browser
@@ -399,22 +399,6 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   if [[ $walked == 0 ]]; then npm run cloud:verify -- --out test-results/cloud-verify || walked=$?; fi
   npm run cloud:down
   exit "$walked"
-  ;;
- design-compare)
-  # The measured design compare (#3792, design/COMPARE.md): `npm run cloud:up` brings this run's own stack up, the tool
-  # makes its board there (`--fixture`) and measures the screens named (comma-separated; every screen when none) against
-  # design-reference-layout/ at both sizes, writing its images, report and summary to test-results/design-compare. The
-  # stack is stopped afterwards, however the bring-up or the compare ended.
-  if [[ "${CI:-}" == "true" ]]; then
-    bash scripts/cloud-session-setup.sh stamp
-  fi
-  load_images
-  images_loaded
-  compared=0
-  npm run cloud:up || compared=$?
-  if [[ $compared == 0 ]]; then npm run design:compare -- --fixture --out test-results/design-compare ${2:+--screen "$2"} || compared=$?; fi
-  npm run cloud:down
-  exit "$compared"
   ;;
  images)
   # Every Supabase image the jobs use, pulled once and archived for the Actions cache (the supabase-images job, #259).

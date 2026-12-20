@@ -283,24 +283,33 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  };
 
  const box=useRef<MessageBoxHandle>(null);
- return <div className="convo">
+ // Only work already visible in the shared transcript belongs here. The private Conversation's shelf is personal.
+ const running=open||live.working;
+ return <div className="convo team-chat">
   <div className="chat">
-   <HeadPill agent={agent.name} face={<span aria-hidden="true"><AgentFace agent={agent.id} size={24}/></span>} title={t('teamChatWith',agent.name)} beside={writer&&<NewPrivateChatLink className="head-pen" slug={slug} agent={agent.id} name={agent.name} shown={t('teamChatPrivate')}/>}/>
-   <div className="transcript" ref={transcript}>
-    <div className="transcript__col">
-     <p className="priv-line"><ShellIcon name="team"/><span>{t('teamChatLine',agent.name)}</span></p>
-     {more&&<p className="note"><button type="button" className="link-btn" onClick={()=>void earlier()} disabled={older}>{older?t('teamChatEarlierLoading'):t('teamChatEarlier')}</button>{moreFailed&&<> {t('teamChatEarlierFailed')}</>}</p>}
-     <ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={{...live,card}} names/>
+   <HeadPill agent={agent.name} face={<span aria-hidden="true"><AgentFace agent={agent.id} size={18}/></span>} title={t('teamChatWith',agent.name)} beside={writer&&<NewPrivateChatLink className="head-pen" slug={slug} agent={agent.id} name={agent.name} shown={t('teamChatPrivate')}/>}/>
+   <div className="team-body">
+    <div className="transcript" ref={transcript}>
+     <div className="transcript__col">
+      <p className="priv-line"><ShellIcon name="team"/><span>{t('teamChatLine',agent.name)}</span></p>
+      {more&&<p className="note"><button type="button" className="link-btn" onClick={()=>void earlier()} disabled={older}>{older?t('teamChatEarlierLoading'):t('teamChatEarlier')}</button>{moreFailed&&<> {t('teamChatEarlierFailed')}</>}</p>}
+      <ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={{...live,card}} names/>
+     </div>
     </div>
-   </div>
-   <div className="composer-area">
-    {open&&!live.working&&<WorkingLine view={null} writing agent={agent.name} face={agent.id} c={c} cb={cb}/>}
-    {writer&&<div className="chat-starters" role="group" aria-label={t('teamChatStartFrom')}>
-     {starters.map(([name,words])=><button key={name} type="button" className="chat-starters__btn" onClick={()=>box.current?.fill(t(words,agent.name))}>{t(name)}</button>)}
-    </div>}
-    {writer
-     ?<MessageBox ref={box} key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agent.name)} attach anyFile links={false} drawn voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} send={(message,sendKey,files)=>send(message,sendKey,files)}/>
-     :<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
+    <section className="team-work" data-shelf aria-label={t('teamChatWork',agent.name)}>
+     <div><ShellIcon name="spark"/><span>{t('teamChatNoGoal')}</span></div>
+     <div><ShellIcon name="cpu"/><span>{t('teamChatRunning',running?'1':'0')}</span></div>
+    </section>
+    <div className="composer-area">
+     {open&&!live.working&&<WorkingLine view={null} writing agent={agent.name} face={agent.id} c={c} cb={cb}/>}
+     {writer&&<div className="chat-starters" role="group" aria-label={t('teamChatStartFrom')}>
+      {starters.map(([name,words])=><button key={name} type="button" className="chat-starters__btn" onClick={()=>box.current?.fill(t(words,agent.name))}>{t(name)}</button>)}
+     </div>}
+     {writer
+      ?<MessageBox ref={box} key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agent.name)} attach anyFile links={false} drawn shortcuts voice={{company,agent:agent.id}} to={agent.id} stop={stopFor} send={(message,sendKey,files)=>send(message,sendKey,files)}/>
+      :<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
+     {writer&&<p className="team-hint">{t('teamChatHint')}</p>}
+    </div>
    </div>
   </div>
  </div>;

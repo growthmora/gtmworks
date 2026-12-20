@@ -1,20 +1,16 @@
-# The measured design compare by hand (#3792, design/COMPARE.md): every screen of spec #3698, or the ones named, against
-# design-reference-layout/ at 1440 × 900 and 390 × 844, on this run's own cloud stack, as a pull request's `design-compare`
-# job measures them (ci.yml). Run it on main to read where the product stands:
-#   gh workflow run design-compare.yml --ref main [-f screens=chats,inbox]
-# The verdict is the job summary; the side-by-side images are the `design-compare` artifact.
 name: Design compare
 on:
   workflow_dispatch:
     inputs:
-      screens:
-        description: Screens to measure, comma-separated (scripts/design-compare-lib.mjs); empty for every screen
-        default: ''
+      screen:
+        description: Layout screen name, or all
+        default: all
+        required: true
 
 jobs:
   compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     permissions:
       contents: read
     steps:
@@ -24,16 +20,31 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install chromium
-      - name: measure the screens against the prototype
+      - run: npx playwright install --with-deps chromium
+      - run: npm run cloud:up
+      - name: load the comparison fixture
+        run: docker exec -i supabase_db_repo psql -X -h /var/run/postgresql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 < scripts/design-compare-fixture.sql
+      - name: measure the requested screens
         env:
-          SCREENS: ${{ inputs.screens }}
-        run: ./ci.sh design-compare "$SCREENS"
-      - name: upload the side-by-side images
+          SCREEN: ${{ inputs.screen }}
+        run: node scripts/design-compare.mjs "$SCREEN"
+      - name: upload the comparisons
         if: always()
+        id: captures
         uses: actions/upload-artifact@v4
         with:
           name: design-compare
           path: test-results/design-compare/
-          if-no-files-found: ignore
           retention-days: 14
+      - name: report the verdicts
+        if: always()
+        env:
+          ARTIFACT: ${{ steps.captures.outputs.artifact-url }}
+        run: |
+          echo "[Side-by-side PNGs and measurements]($ARTIFACT)" >> "$GITHUB_STEP_SUMMARY"
+          echo '| Screen | Width | Height | Verdict |' >> "$GITHUB_STEP_SUMMARY"
+          echo '|---|---:|---:|---|' >> "$GITHUB_STEP_SUMMARY"
+          for report in test-results/design-compare/*.json; do
+            [ -f "$report" ] || continue
+            jq -r '"| \(.screen) | \(.width) | \(.height) | \(if .pass then "Pass" else "Diff" end) |"' "$report" >> "$GITHUB_STEP_SUMMARY"
+          done

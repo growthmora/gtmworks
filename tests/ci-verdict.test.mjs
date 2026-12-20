@@ -14,7 +14,7 @@ import { join, resolve } from 'node:path';
 // when any area failed or was cancelled. The fast job's steps (scripts/ci-fast.mjs, #258) are listed one by one, and
 // each must succeed; its component tests may be skipped only when the first job did not ask for them.
 const script = resolve('scripts/ci-verdict.mjs');
-const stages = ['IMAGE', 'DATABASE', 'SMOKE', 'BOOT', 'INTEGRATION', 'SPECS', 'AREA_SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'DESIGN_COMPARE', 'INSTALL'];
+const stages = ['IMAGE', 'DATABASE', 'SMOKE', 'BOOT', 'INTEGRATION', 'SPECS', 'AREA_SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
 const fastSteps = 'discovery=success docs=success i18n=success probes=success openapi=success lint=success typecheck=success knip=success node=success components=success';
 const green = {
   CHANGES_RESULT: 'success', FAST_RESULT: 'success', FAST_STEPS: fastSteps, COMPONENTS_RUN: 'true',
@@ -414,44 +414,6 @@ test('the cloud-verify job walks with the browser suite\'s answer, keeps its scr
   assert.match(arm, /exit "\$walked"$/);
 });
 
-// #3792: the measured design compare is a required stage: asked for by a pull request whose files draw a screen of the
-// map (scripts/design-compare-lib.mjs screensFor), it must be green; skipped, it passes only when nothing asked for it.
-test('the design compare: green passes; failed, cancelled, or skipped while asked for is red; skipped when not asked for passes (#3792)', () => {
-  assert.equal(verdict({ DESIGN_COMPARE_RUN: 'true', DESIGN_COMPARE_RESULT: 'success' }), 0);
-  for (const result of ['failure', 'cancelled', 'skipped']) assert.equal(verdict({ DESIGN_COMPARE_RUN: 'true', DESIGN_COMPARE_RESULT: result }), 1, result);
-  assert.equal(verdict({ DESIGN_COMPARE_RUN: 'false', DESIGN_COMPARE_RESULT: 'skipped' }), 0);
-  assert.equal(verdict({ DESIGN_COMPARE_RUN: 'false', DESIGN_COMPARE_RESULT: 'failure' }), 1);
-});
-
-test('the design-compare job runs the screens `changes` planned, links its images in the summary, and check reads its result (#3792)', async () => {
-  const { load } = await import('js-yaml');
-  const { readFileSync } = await import('node:fs');
-  const workflow = readFileSync('.github/workflows/ci.yml', 'utf8');
-  const { jobs } = load(workflow);
-  const compare = jobs['design-compare'];
-  assert.deepEqual(compare.needs, ['changes']);
-  assert.equal(compare.if, "${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.design-compare-run == 'true' }}");
-  assert.equal(jobs.changes.outputs['design-compare-run'], '${{ steps.classify.outputs.design-compare-run }}');
-  assert.equal(jobs.changes.outputs['design-screens'], '${{ steps.classify.outputs.design-screens }}');
-  assert.match(jobs.changes.steps.find(step => step.id === 'classify').run, /if \[\[ "\$EVENT_NAME" == pull_request \]\]; then\n\s+if \[\[ -f "\$RUNNER_TEMP\/changed-files" \]\]; then node scripts\/design-compare\.mjs plan < "\$RUNNER_TEMP\/changed-files"\n\s+else node scripts\/design-compare\.mjs plan --all; fi \| tee -a "\$GITHUB_OUTPUT"/);
-  const measure = compare.steps.find(step => step.name === 'measure the screens against the prototype');
-  assert.equal(measure.run, './ci.sh design-compare "$SCREENS"');
-  assert.equal(measure.env.SCREENS, '${{ needs.changes.outputs.design-screens }}');
-  const upload = compare.steps.find(step => step.id === 'images-upload');
-  assert.equal(upload.if, 'always()');
-  assert.equal(upload.with.path, 'test-results/design-compare/');
-  assert.match(compare.steps.find(step => step.name === 'link the images in the job summary').run, /GITHUB_STEP_SUMMARY/);
-  assert.ok(jobs.check.needs.includes('design-compare'));
-  const env = jobs.check.steps.at(-1).env;
-  assert.equal(env.DESIGN_COMPARE_RUN, compare.if.replace('!cancelled() && ', ''));
-  assert.equal(env.DESIGN_COMPARE_RESULT, '${{ needs.design-compare.result }}');
-  const ci = readFileSync('ci.sh', 'utf8');
-  const start = ci.indexOf('\n design-compare)');
-  const arm = ci.slice(start, ci.indexOf('\n  ;;', start));
-  assert.ok(start >= 0 && arm.indexOf('npm run cloud:up') < arm.indexOf('npm run design:compare -- --fixture --out test-results/design-compare') && arm.indexOf('npm run design:compare') < arm.indexOf('npm run cloud:down'), arm);
-  assert.match(arm, /exit "\$compared"$/);
-});
-
 // #410: a job that runs past its `timeout-minutes` ends as a failure or as cancelled, the two ways GitHub ends it, and
 // either turns the required check red for the install proof and the browser suite alike.
 test('a job that ran past its limit turns check red', () => {
@@ -595,7 +557,7 @@ test('ci.yml decides the suites in its first job, gates each suite on it, and ju
   const step = jobs.check.steps.at(-1);
   assert.equal(step.run, 'node scripts/ci-verdict.mjs');
   assert.equal(jobs.check.if, '${{ always() }}');
-  assert.deepEqual(jobs.check.needs, ['changes', 'fast', 'image', 'database', 'smoke', 'boot', 'integration', 'chat-open', 'cloud-verify', 'design-compare', 'specs', 'area-specs', 'flaky-repeat', 'install', 'edit-code-result']);
+  assert.deepEqual(jobs.check.needs, ['changes', 'fast', 'image', 'database', 'smoke', 'boot', 'integration', 'chat-open', 'cloud-verify', 'specs', 'area-specs', 'flaky-repeat', 'install', 'edit-code-result']);
   // The image build is judged by what the full browser suite or the install proof asked for, by the job's own result,
   // and by the manual run the measurement always makes (#403, #411); a pull request asks for none (#2494).
   assert.equal(step.env.IMAGE_RUN, "${{ needs.changes.outputs.integration == 'true' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}");

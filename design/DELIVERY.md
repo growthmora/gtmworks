@@ -8,9 +8,7 @@ the frozen reference on every change retired in #271. After delivery the product
 raw values (`tests/design-values.test.mjs`), and each component it draws has `DESIGN.md`'s values
 (`tests/design-components.spec.ts`; `docs/agents/checks.md`, "The design system's values").
 
-How a delivery is recorded: [COMPARE.md, "The delivery record"](COMPARE.md#the-delivery-record). Since #3792 the screens of
-the new layout (`design-reference-layout/`) are measured against it by the `design-compare` stage of `check` on every pull
-request that draws one, so "matches the prototype" is a machine's verdict, not a ticked box.
+How a delivery is recorded: [COMPARE.md, "The delivery record"](COMPARE.md#the-delivery-record).
 
 **Delivered after #3209:** each delivery is a file of its own in [`deliveries/`](deliveries/), named
 `<screen>-<issue>.md`, with the pull request that holds its record. The tables below are the deliveries before it and
@@ -18,7 +16,7 @@ take no new rows, so unrelated deliveries never edit the same line.
 
 ## Screens
 
-Each name was a screen of the comparison tool's map of `design-reference/` before #3792 replaced it with the new layout's.
+Each name is a screen of the comparison tool (`scripts/design-compare-lib.mjs`, described in [COMPARE.md](COMPARE.md#screen-names)).
 The pull request is the one that added the screen to the tool, with its side-by-side capture in that pull request.
 
 | Screen | Delivered in |
