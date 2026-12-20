@@ -86,10 +86,10 @@ let asked = /** @type {import('node:http').IncomingHttpHeaders} */ ({});
 
 before(async () => {
  if (skip) return;
- // The stand-in web server: `/big` answers a header past nginx's 4k buffer (#3788), `/fail` answers its own 500.
+ // The stand-in web server: `/big` answers a header past the gateway's 32k buffer (#3788), `/fail` answers its own 500.
  web = createServer((request, answer) => {
   asked = request.headers;
-  if (request.url === '/big') answer.setHeader('x-big', 'a'.repeat(9000));
+  if (request.url === '/big') answer.setHeader('x-big', 'a'.repeat(40000));
   if (request.url === '/fail') answer.statusCode = 500;
   answer.end('the page');
  });
