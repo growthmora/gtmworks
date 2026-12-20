@@ -363,10 +363,15 @@ async function boardWork(page:Page,narrow:boolean) {
  let pressed=0;
  const address=`/c/${slug}/plan/b/${planBoard}`;
  const inner=page.frameLocator('iframe[name="gw-plan"]');
- // Each press starts from a fresh board page, as the shell's do from a fresh Chats page.
+ // Each press starts from a fresh board page, as the shell's do from a fresh Chats page. A press can leave the board: the
+ // Work page's Plan tab in the board's own head (#3798) goes to Plan's home, and its navigation can still be landing when
+ // the board is asked for again, cutting that load short (#3849). The board is asked for until it is the page shown.
  const ready=async()=>{
-  await page.goto(address);
-  await expect(inner.locator('#canvas')).toHaveAttribute('aria-busy','false');
+  await expect(async()=>{
+   await page.goto(address);
+   await expect(inner.locator('#canvas')).toHaveAttribute('aria-busy','false',{timeout:10000});
+   expect(new URL(page.url()).pathname).toBe(address);
+  }).toPass({timeout:60000});
  };
  await ready();
  const names=await inner.locator('.board-head').evaluate((head,controls)=>[...head.querySelectorAll(controls)]
