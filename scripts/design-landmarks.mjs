@@ -27,7 +27,7 @@ const screenParts = {
   plan: { board: ['.board-wrap', '#canvas'] },
   'boards-home': { boards: ['.hm-grid', '.board-tiles'] },
   card: { card: ['.peek', '.card-window'] },
-  kanban: { board: ['.kwrap', '.board, .kanban-page'], task: ['.peek', '.card-detail'] },
+  kanban: { board: ['.kwrap', '.board, .kanban-page'], task: ['.peek', 'dialog.cw'] },
   dock: { dock: ['.dock', '.lead-dock'] },
   search: { palette: ['.cmdk', '.pal'] },
   agents: { grid: ['.ag-grid', '.ag-grid'], filters: ['.ag-listbar', '.ag-listbar'],

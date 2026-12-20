@@ -10,7 +10,6 @@
   border-radius: var(--gw-r-lg); background: var(--gw-bg-chrome); color: var(--gw-text-1); box-shadow: var(--gw-shadow-modal); overflow: hidden;
   font-family: var(--gw-font); font-size: var(--gw-fs-msg); line-height: 1.6;
 }
-.gw .cw::backdrop { background: var(--gw-bg-scrim); }
 .gw .cw[open] { animation: gw-rise var(--gw-dur-slow) var(--gw-ease-out); }
 .gw .cw.is-closing { animation: gw-modal-out 190ms var(--gw-ease-in) forwards; }
 @media (prefers-reduced-motion: reduce) { .gw .cw[open], .gw .cw.is-closing { animation: none; } }
