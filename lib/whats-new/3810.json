@@ -1,0 +1,5 @@
+{
+ "issue": 3810,
+ "date": "2026-12-20",
+ "en": { "title": "An open card leaves the board's head in reach", "body": "A card opened beside a Plan board no longer covers the board's head, whose buttons work at once, and on a phone an open card fills the screen from its top edge." }
+}
