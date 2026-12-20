@@ -45,7 +45,8 @@ directoryParts.push({ group: 'more', draw: () => mayChange() && el('section', { 
 const everyWords = { none: 'reportEvery_none', day: 'reportEvery_day', week: 'reportEvery_week', month: 'reportEvery_month' };
 const sendsToAll = () => role === 'admin' || role === 'member';
 // The saves of the choices, one after another; a redraw of the view (the rules read, a board change) reads the choices
-// only once every save before it is done, so it never shows a choice from before one still being saved (#3845).
+// only once every save before it is done, so it never shows a choice from before one still being saved (#3845). A save
+// says its own failure and never rejects, so one failed save holds back none after it.
 let saving = Promise.resolve();
 function drawEmails() {
   const rows = el('ul', { class: 'report-emails' });

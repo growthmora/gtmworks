@@ -16,7 +16,7 @@ export const reportEvery=Object.freeze(/** @type {const} */(['day','week','month
 /** How long after its last sending a report is due again. */
 const intervals=Object.freeze({day:'1 day',week:'7 days',month:'1 month'});
 /** How long a choice stands unchanged before it is sent: a person picks how often, then to whom, and is sent it once (#3845). */
-export const settleSeconds=10;
+const settleSeconds=10;
 
 /** @param {StoreFrame} frame */
 export const reportEmailsStore=({inCompany,pool,mailing})=>({
