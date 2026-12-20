@@ -18,7 +18,6 @@
  "tests/conversation-follow.spec.ts",
  "tests/conversation-private.spec.ts",
  "tests/conversation-read-aloud.spec.ts",
- "tests/conversation-read.spec.ts",
  "tests/conversation-references.spec.ts",
  "tests/conversation-rerun.spec.ts",
  "tests/conversation-send.spec.ts",

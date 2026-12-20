@@ -117,7 +117,7 @@ test('an image the Conversation drew is drawn again from the browser\'s copy aft
  const tag=coverAnswer.headers()['etag'];
  expect((await page.request.get(coverHref,{headers:{'If-None-Match':tag}})).status()).toBe(304);
  const asked:string[]=[];
- page.on('request',request=>{ const path=new URL(request.url()).pathname; if(path.startsWith(`/c/rs-learning/files/conversation/${conversation}/`)&&request.resourceType()==='image') asked.push(path); });
+ page.on('requestfinished',request=>{ const path=new URL(request.url()).pathname; if(path.startsWith(`/c/rs-learning/files/conversation/${conversation}/`)&&request.resourceType()==='image'&&request.timing().requestStart>=0) asked.push(path); });
  await page.reload();
  await expect.poll(()=>person.evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBe(1);
  await expect.poll(()=>cover.evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBe(1);

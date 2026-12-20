@@ -108,8 +108,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  useEffect(()=>{
   const now=chatElsewhere?{turn:chatElsewhere.turn,at:chatElsewhere.at}:null;
   const before=elsewhereSeen.current; elsewhereSeen.current=now;
-  if(!now) return;
-  // The first sidebar read is the page's baseline, not a change: its own open already reads the messages once (#3891).
+  if(!now) return; // The first sidebar read is the baseline, not a change (#3891).
   if(now.turn) {
    if(!run.following||run.view?.run!==now.turn&&run.retry?.run!==now.turn) run.follow(false,true);
    if(before&&(before.turn!==now.turn||before.at!==now.at)) void engine.refresh();
