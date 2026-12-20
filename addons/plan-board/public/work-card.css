@@ -6,8 +6,10 @@
 
 @media (min-width: 750px) {
   /* The board stays in view: no blanket, and the window is the peek, not a centred dialog. */
-  /* It starts under the board's head row (card.js sets --card-top), so the head stays in view and usable (#3810). */
-  .card-backdrop:has(> .card-back) { display: block; inset-block-start: var(--card-top, 0px); padding: 0; overflow: hidden; background: transparent; }
+  .card-backdrop:has(> .card-back) { display: block; padding: 0; overflow: hidden; background: transparent; }
+  /* A card's starts under the board's head row (card.js sets --card-top), so the head stays in view and usable (#3810);
+     a Table cell's editor keeps the whole board behind it. */
+  .card-backdrop:has(> .card-back:not(.cell-host)) { inset-block-start: var(--card-top, 0px); }
   .card-window.card-back, .card-window.card-back.no-pane { position: absolute; inset-block: 0; inset-inline-end: 0; width: min(var(--pb-peek-w), 100%);
     height: auto; min-height: 0; border-radius: var(--pb-card-peek-r); border-inline-start: 1px solid var(--pb-line-2); background: var(--pb-card-peek-bg);
     box-shadow: var(--pb-card-shadow-peek);

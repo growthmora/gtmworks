@@ -241,7 +241,10 @@ region('card', () => cardWindow.querySelector('.card-window'));
  * the board's head row usable (#3810): a press in it closes the card first, as a press on the board does, so what the head
  * opens stands where the card was, and the head keeps the keyboard.
  */
-const sidePeekOpen = () => Boolean(cardWindow.querySelector(':scope > .card-back')) && matchMedia('(min-width: 750px)').matches;
+// A Table cell's editor (table-cells.js, .cell-host) keeps the whole board behind it, head included (#3810's review).
+const wide = matchMedia('(min-width: 750px)'), sidePeekOpen = () => Boolean(cardWindow.querySelector(':scope > .card-back:not(.cell-host)')) && wide.matches;
+// A window widened or narrowed with the card open frees or holds the head again, and the peek stands under it.
+wide.addEventListener('change', () => { if (!held.opened || cardWindow.hidden) return; boardInert(true); cardWindow.style.setProperty('--card-top', `${Math.max(0, document.querySelector('.board-head')?.getBoundingClientRect().bottom ?? 0)}px`); });
 export const boardInert = on => { const head = on && sidePeekOpen(); for (const child of boardPage.children) if (child !== cardWindow && !child.matches('.share-blanket.over-card')) child.inert = on && !(head && child.matches('.board-head')); };
 document.addEventListener('click', event => { if (!held.opened || held.quick || held.cell || !sidePeekOpen() || !event.target.closest?.('.board-head')) return; const pressed = event.target.closest('button, a[href], [tabindex]'); closeCard(); pressed?.focus(); }, true);
 export function drawCard() {

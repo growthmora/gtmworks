@@ -98,6 +98,13 @@ test('on a computer the card opens as a side peek beside the board, opens full a
   const tabs=(await page.locator('.shell-tabbar').boundingBox())!, screen=(await window.boundingBox())!;
   expect(Math.round(screen.y)).toBe(0);
   expect(Math.round(screen.y+screen.height)).toBe(Math.round(tabs.y));
+  // Opened on a phone and widened, the card frees the board's head beside it (#3810's review).
+  await page.setViewportSize(desktop);
+  await expect.poll(()=>inside(page).locator('.board-head').evaluate(found=>(found as HTMLElement).inert)).toBe(false);
+  // A card gone since its link was made draws no card on a phone, and gtmworks's head row stays.
+  await page.setViewportSize(phone);
+  await page.goto(`${frame}/c/00000000-0000-4000-8000-000000000000`);
+  await expect(page.locator('.frame-head')).toBeVisible();
   await expect(window.getByRole('button',{name:en.openFull})).toBeHidden();
   await expect(window.getByRole('button',{name:en.sidePeek})).toBeHidden();
  } finally { await context.close(); }
