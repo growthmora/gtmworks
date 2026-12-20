@@ -103,7 +103,11 @@ if [[ "${1:-dev}" == "production" ]]; then
  if [[ $lane == 0 && "${GTMWORKS_WEB_PREBUILT:-}" != true ]]; then NODE_OPTIONS=${GTMWORKS_BUILD_NODE_OPTIONS-${NODE_OPTIONS:-}} npm run build; fi
  # gtmworks's own web server serves the build and carries the Screen's live stream (scripts/web-server.mjs, ADR 0060).
  if [[ $gateway == true ]]; then
-  PORT=$web_port node scripts/web-server.mjs &
+  # The browser and the web server reach Supabase at the lane's address, through the gateway's /auth/v1, /rest/v1 and
+  # /storage/v1 (#3791, #3814), as an install's do (docker-compose.install.yml): the lane's Auth names that address as its
+  # tokens' issuer (scripts/local-db.sh, GTMWORKS_LANE_GATEWAY=true). The worker and the Plan board, started before the
+  # gateway, keep the stack's own address.
+  NEXT_PUBLIC_SUPABASE_URL=$APP_ORIGIN SUPABASE_PUBLIC_URL=$APP_ORIGIN PORT=$web_port node scripts/web-server.mjs &
   web_pid=$!
   node scripts/lane-gateway.mjs "$lane" "$port" "$web_port" "$web_pid" &
   gateway_pid=$!

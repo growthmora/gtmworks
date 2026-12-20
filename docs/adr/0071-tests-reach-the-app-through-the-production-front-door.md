@@ -21,7 +21,7 @@ A person reaches an install through its gateway: Caddy or another HTTPS proxy, t
 
 ## What it does not cover yet
 
-- The browser and the web server still reach Supabase at the local stack's own address (`NEXT_PUBLIC_SUPABASE_URL`), not through the gateway's `/auth/v1`, `/rest/v1` and `/storage/v1`.
+- Realtime: the gateway routes no `/realtime/v1`, an install runs none and the app opens no channel, so the lanes' Realtime is not joined. Since #3791 and #3814 the browser and the web server reach the lane's Auth, REST API and Storage through the gateway's `/auth/v1`, `/rest/v1` and `/storage/v1`, the lane's Auth naming the lane's address as its tokens' issuer, as an install's does; the worker and the Plan board, which start before the gateway, still reach the stack's own address.
 - The HTTPS proxy in front of the gateway is the production-shaped suite's (`playwright.proxy.config.ts`, `scripts/proxy-stack.sh`), not every lane's.
 
 ## Considered options

@@ -1,0 +1,5 @@
+{
+ "issue": 3800,
+ "date": "2026-12-20",
+ "en": { "title": "Work › Kanban, closer to the approved look", "body": "On a phone the board and an open task read at 14px, the board keeps the layout's padding, and an open task covers the screen with nothing laid out under it. On a computer the board ends where an open task begins." }
+}

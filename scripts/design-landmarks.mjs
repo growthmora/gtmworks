@@ -31,7 +31,8 @@ const screenParts = {
     boards: ['.hm-grid', '.board-tiles'] },
   // The card opens over the board, whose own head and floor the Add-on draws inside its frame, as on Plan.
   card: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], card: ['.peek', '.card-window'] },
-  kanban: { board: ['.kwrap', '.board, .kanban-page'], task: ['.peek', 'dialog.cw'] },
+  // The columns' sunken floor: the prototype's .kboard, gtmworks's .board-cols.
+  kanban: { board: ['.kboard', '.board-cols'], task: ['.peek', 'dialog.cw'] },
   dock: { dock: ['.dock', '.lead-dock'] },
   search: { palette: ['.cmdk', '.pal'] },
   agents: { grid: ['.ag-grid', '.ag-grid'], filters: ['.ag-listbar', '.ag-listbar'],

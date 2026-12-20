@@ -9,7 +9,7 @@
 // It runs tests/member-load.spec.ts's workload on the browser suite's own isolated lane (its local Supabase stack, seeded
 // with synthetic data only, and the app's production build, which Playwright's webServer starts): nothing public, no
 // real customer data, no paid provider, no outside action. Stop `cloud:up` first (it holds the lane's port) and have the
-// lane's database up (`bash scripts/local-db.sh`), as AGENTS.md's "Browser spec, run locally" says.
+// lane's database up (`GTMWORKS_LANE_GATEWAY=true bash scripts/local-db.sh`), as AGENTS.md's "Browser spec, run locally" says.
 //   --engine fake    (the default) the lane's deterministic fake Hermes: a simulation, never a capacity figure.
 //   --engine pinned  the pinned Hermes image, unmodified, stood up by docs/engine-probes/engine-stack/stack.sh with this
 //                    release's managed configuration and gtmworks's plugin mounted where scripts/engine-template.yml
