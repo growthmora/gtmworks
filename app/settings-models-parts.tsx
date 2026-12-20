@@ -47,13 +47,15 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
  const models=usePart(company,'models',asked);
  const speech=usePart(company,'speech',asked);
  const providers=usePart(company,'providers',asked);
- // The keys' quota comes with the sign-ins; a sign-in read whose pool could not be read is still a whole read, and only the
- // quota is then read again, on its own (#2997): the sign-ins show while it is, and no read is asked for it otherwise. One
- // in which only some Agent's own pool was unread (`agentsUnread`, #3430) is read again the same way, so that Agent is
- // read once its pool answers.
+ // The keys' quota is its own read, asked behind the screen's controls (#3884): the sign-ins and keys draw the accounts and
+ // the status, while each Agent's pool and model list fill the quota in afterwards. A sign-in read that carries the quota
+ // (the kept read of an older page) uses it as before; a sign-in read whose pool could not be read is still a whole read,
+ // and only the quota is then read again, on its own (#2997): the sign-ins show while it is, and no read is asked for it
+ // otherwise. One in which only some Agent's own pool was unread (`agentsUnread`, #3430) is read again the same way, so
+ // that Agent is read once its pool answers.
  const subs=signIns.data;
  const poolUnread=!!subs&&!subs.noEngine&&subs.signIns!=null&&(subs.keysOut==null||subs.agentsUnread===true);
- const quota=useSettingsPart<CompanyKeysOut>(poolUnread?partUrl(company,'keysOut'):null,asked,good('keysOut'),waiting('keysOut'));
+ const quota=useSettingsPart<CompanyKeysOut>(poolUnread?partUrl(company,'keysOut'):null,asked,good('keysOut'),waiting('keysOut'),true);
  // The quota's reads of this drawing, the sign-ins' and each of the quota's own, the newer first (#3435, #3442). The
  // quota's own counts once it was read for this drawing: one kept from before, shown while it is asked again, is no answer
  // over the sign-ins'. Its keys are the newest read's. Each Agent keeps its latest known answer of any of them: every
@@ -77,7 +79,9 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
  const named=new Set([...Object.keys(known),...quotaReads.flatMap(({read})=>Object.keys(read.agentsOut??{}))]);
  const agentsOut=quotaReads.some(({read})=>read.agentsOut)||Object.keys(known).length?Object.fromEntries([...named].map(id=>[id,known[id]?.entry??null])):null;
  // The quota is not known now while it is unread, or while its last read failed and the sign-ins say nothing of it (#3109).
- const quotaUnread=poolUnread&&(keysOut===null||quota.state==='failed'&&subs?.keysOut==null);
+ // When the sign-ins carry no quota (#3884) its first read is only on its way: that is no failure, and no line to read again.
+ const carried=subs!=null&&'keysOut' in subs;
+ const quotaUnread=poolUnread&&(carried?(keysOut===null||quota.state==='failed'&&subs?.keysOut==null):quota.state==='failed'&&keysOut===null);
  const again=(read:Read<unknown>)=>read.state==='failed'&&read.kept?<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>:null;
  // The list needs the sign-ins and the keys; each Provider's models fill in its details when they arrive.
  const listed=signIns.data!==undefined&&keys.data!==undefined||signIns.state==='failed'||keys.state==='failed';

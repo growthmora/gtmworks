@@ -54,10 +54,11 @@ const drawnRead=(drawn:Drawn|null,url:string|null)=>{
 };
 const keyOf=(url:string)=>`${readerOf}|${url}`;
 const keptOf=(url:string)=>{ const entry=kept.get(keyOf(url)); return entry&&Date.now()-entry.at<keptFor?entry:undefined; };
-// A read asked again behind a read the part already shows: one at a time, so a page of parts drawn with what was kept does
-// not hand its Engine listener all of them at once, and only while no part with nothing to show is waiting or being read
-// (#3216), so the Engine answers the parts a person is still waiting on first. On production the keys and the sign-ins,
-// with nothing to show, answered 30 s after the page behind the reads of the parts already shown.
+// A read asked again behind a read the part already shows, and one of a secondary part asked after the screen's controls
+// (#3884): one at a time, so a page of parts drawn with what was kept does not hand its Engine listener all of them at
+// once, and only while no part with nothing to show is waiting or being read (#3216), so the Engine answers the parts a
+// person is still waiting on first. On production the keys and the sign-ins, with nothing to show, answered 30 s after
+// the page behind the reads of the parts already shown.
 const refreshReads=partQueue(1,{after:settingsReads});
 const againAfter=[3000,10000,30000];
 const inflight=new Map<string,{answer:Promise<Answer|null>,users:number,stop:AbortController}>();
@@ -85,8 +86,11 @@ const first=<T,>(url:string|null,drawn?:{data:unknown,readAt:number}):PartRead<T
 // A part no one needs yet (`url` null, #2997: an Agent's model choices before its picker is reached for) reads nothing and
 // is never busy; it reads once it is given its address. `waiting` says a good read still says something is missing (a
 // stopped Engine, unread choices: lib/settings-part-good.mjs `waitingInShape`, #3109): it is shown as any good read is, and
-// asked again on the failed-read pause while the part is open, until a read says nothing is missing.
-export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>boolean,waiting:(data:T)=>boolean=()=>false):PartRead<T> {
+// asked again on the failed-read pause while the part is open, until a read says nothing is missing. `after` says a part
+// is only a secondary answer whose read is not needed to draw the screen's controls (#3884, the keys' quota): it is
+// asked behind the screen's other parts, once those have read, so it never holds up the controls or competes with them
+// for the Engine.
+export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>boolean,waiting:(data:T)=>boolean=()=>false,after=false):PartRead<T> {
  // Each read belongs to its reader and its address: a part drawn again for another person, Agent or period never shows
  // the one before's.
  const id=`${readerOf}|${url}`;
@@ -126,7 +130,7 @@ export function useSettingsPart<T>(url:string|null,asked:number,good:(data:T)=>b
   };
   // Only the first read of a drawing names it (`since`): one asked again after a failed or waiting read asks the Engine itself.
   const ask=(round:string)=>{
-   const shared=share(url,round,latest.current.kept||probed,round===String(asked)?asked:0); leave=shared.leave; setOut(true);
+   const shared=share(url,round,latest.current.kept||probed||after,round===String(asked)?asked:0); leave=shared.leave; setOut(true);
    void shared.answer.then(body=>{
     if(stopped) return;
     setOut(false); setAnsweredFor(`${id}|${asked}`);

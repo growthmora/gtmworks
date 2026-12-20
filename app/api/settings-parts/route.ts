@@ -67,9 +67,11 @@ type Ask={db:Db,company:string,role:string,person:string,agent:string,skill:stri
 // Each part: the least Role it is read by when that is more than its section's (lib/settings-part-sections.mjs: read only by
 // a Role that section opens for), whether it needs an Agent (or a Skill), and its read.
 const parts:Record<string,{role?:Role,agent?:boolean,skill?:boolean,read:(ask:Ask)=>Promise<unknown>}>={
- signIns:{read:({db,company})=>readCompanySignIns(db,{company,keysOut:true})},
- // The keys the shared space's pool found out of usage (#2965) alone, read again by itself while a sign-in read could not
- // read the pool, so a pool that does not answer holds back no subscription row (#2997).
+ signIns:{read:({db,company})=>readCompanySignIns(db,{company})},
+ // The keys the shared space's and each Agent's pool found out of usage (#2965), and each Agent's cooled model (#3433).
+ // It is its own read, asked behind the screen's controls (#3884): the sign-ins draw the accounts without waiting on every
+ // Agent's pool and model list, and the quota fills in after; a sign-in read that carried it still can (kept from an older
+ // page), and a pool that does not answer still holds back no subscription row (#2997).
  keysOut:{read:({db,company})=>readCompanyKeysOut(db,{company})},
  models:{read:({db,company,role})=>readCompanyModels(db,{company,owner:roleAtLeast(role,'owner')})},
  keys:{read:({db,company})=>readCompanyKeys(db,service(),{company})},
