@@ -4146,7 +4146,9 @@ echo "capacity: engine memory $memory_before before and $memory_after after 20 a
 # B and a repeat build of A (scripts/pair-handoff-candidate.sh, built by ./ci.sh) beside A, the Add-on's mail and the
 # mail handover set to local throwaways: scripts/check-install-pair-handoff.mjs runs in the
 # Playwright image on the machine's network with its Docker socket, and leaves the install serving A. Its evidence file
-# and verdicts are kept in RUNNER_TEMP and in PAIR_EVIDENCE_OUT when set. The area fails when the proof could not run to its end, or when a deliberately
+# and verdicts are kept in RUNNER_TEMP and in PAIR_EVIDENCE_OUT when set. PAIR_DRIVER, when set, names a driver on
+# another host that runs the proof's browser and probes (#3755, scripts/pair-driver.mjs); it is passed by name, so its
+# token is never on a command line. The area fails when the proof could not run to its end, or when a deliberately
 # broken fixture was not caught: a no-go is a result, not a failure of the area.
 pair_handoff() {
 cd "$root"
@@ -4180,7 +4182,7 @@ ENGINE_KEY=$(first_engine_key) PAIR_CANDIDATE_IMAGE=$candidate PAIR_REPEAT_IMAGE
   --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY|PLAN_BOARD_RECEIVING_SECRET)=' .env.install) -e ENGINE_KEY -e PAIR_CANDIDATE_IMAGE -e PAIR_REPEAT_IMAGE \
   -e APP_ORIGIN=http://localhost:3000 -e PAIR_EVIDENCE="$PWD/pair-handoff-evidence.json" -e PAIR_SEED="${PAIR_SEED:-3502}" -e PAIR_PROBE_MS="${PAIR_PROBE_MS:-100}" \
   -e PAIR_REVISION="${PAIR_REVISION:-$(git rev-parse HEAD 2> /dev/null || true)}" \
-  ${PAIR_HOLD_SECONDS:+-e PAIR_HOLD_SECONDS} ${PAIR_BLIND_LIMIT_MS:+-e PAIR_BLIND_LIMIT_MS} \
+  ${PAIR_HOLD_SECONDS:+-e PAIR_HOLD_SECONDS} ${PAIR_BLIND_LIMIT_MS:+-e PAIR_BLIND_LIMIT_MS} ${PAIR_DRIVER:+-e PAIR_DRIVER} \
   mcr.microsoft.com/playwright:v1.64.1-noble node scripts/check-install-pair-handoff.mjs | tee pair-handoff.log && ran=0 || ran=$?
 # The evidence is kept before any failure is named: in RUNNER_TEMP on CI (the job uploads it), and where
 # PAIR_EVIDENCE_OUT names, outside the lane's work folder that ./ci.sh removes (the checkout it was run from).

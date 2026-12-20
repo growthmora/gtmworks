@@ -211,3 +211,41 @@ They do not make the proof pass on the standard runner. What the finding's step 
 step: run the proof's browser and probes off the install's host, on the isolated Docker machine the install lane already
 knows (`scripts/ci-install-machine.sh`), so the install's four CPUs are the install's. That changes the proof, not the
 product. #3755's line stays open for it.
+
+## The browser and probes, separated from the install (built, not yet run)
+
+The proof's browser and probes can now run on another host than the install they measure. The install keeps its four CPUs.
+
+- **The driver.** `scripts/pair-driver.mjs` runs Playwright's browser server and the same probe thread (`scripts/pair-probes.mjs`), on the driver host.
+- **The proof's side.** The proof stays on the install's host, where it reads Docker, the gateway's log and the database as before. It drives the driver over one WebSocket: `PAIR_DRIVER=ws://<address>:<port>/<token>`, passed by name through `./ci.sh install pair-handoff`.
+- **Where the driver may listen.** Only on loopback or a private network's address (10/8, 172.16/12, 192.168/16, fc00::/7). It refuses a wildcard, a public address or a name.
+  - Playwright's browser server listens on the same address, on a second port of its own, which the proof's host must reach too.
+- **The driver's secrets.**
+  - The token is the socket's path, compared in constant time. The browser server's own path is sent only over that socket.
+  - Neither is written to the evidence or the log, and an error the evidence keeps has both taken out.
+  - A frame too large, or any error, ends that socket alone.
+  - When the proof's socket closes, the probes stop and the browser closes.
+- **The two clocks.** The proof measures the offset between them (the reading with the shortest round trip) at the start and the end, and keeps both. The probes' samples land on the run's own clock, as its own thread's do.
+  - A wait is measured on the driver's clock alone. Only a sample's place against its window's bounds depends on the offset.
+- **Placement is recorded, never assumed** (`scripts/pair-placement.mjs`). Each side's host is read from its own kernel: the install's in its gateway's container, the browser and probes' by the driver.
+  - "Placement: the browser and probes on another host than the install" passes only for two different boot ids, with the clock read at both ends within 50 ms (round trip and drift).
+  - The same boot id, an identity not read or a clock not trusted is inconclusive for that claim.
+  - A container shares its host's boot id. So a second container on the runner, or the Docker-in-Docker machine on loopback (`scripts/ci-install-machine.sh`), reads as the same host. Measured in a cloud session: a container on this machine printed the machine's own boot id.
+  - **The limit of that claim.** A boot id shows another kernel, not that the two kernels' machines share no physical CPU, as two VMs on one physical server would. The evidence keeps each side's CPU count and model for review.
+- **The claim is judged on its own** (`separateClaims` in `scripts/pair-handoff-verdict.mjs`). It is beside the run's verdict and never part of it: what the journeys did is the run's verdict, as before.
+- **Two controls, recorded in every run, must each be held back as inconclusive, never passed** (`heldBack`): "placement control: the browser and probes on the install's own host" and "…on a host not identified". The install area's fixture check requires both, as it requires every broken fixture. Both are in evidence format 3755.
+- **Without a driver, the run changes in one way only.** The browser and probes run in the proof's process, as before, and the placement claim is inconclusive. The seed (3502), the cadence (100 ms), the baseline gate (700 ms), the 1000 ms limit, every journey and every broken fixture are the same either way.
+- **Tests.**
+  - `tests/pair-driver.test.mjs` runs both sides on one machine. The probes keep their cadence on the proof's clock, and the browser server starts once, its address reaching the proof only over the socket, and closes when the proof goes. A wrong path, a wildcard or public address, an oversized frame and an unknown ask are each refused without harm, and the placement is inconclusive.
+  - The node lane has no browser, so that test uses a stand-in for Playwright's browser server. Driving a real Chromium through the driver (`chromium.launchServer` in the driver, `chromium.connect` from the proof, a page loaded) passed in the cloud session that built it.
+  - `tests/pair-placement.test.mjs` covers the identity reads and the verdict.
+  - `tests/pair-handoff-verdict.test.mjs` covers the claim judged apart and its controls.
+
+**No run yet, and why.** No approved isolated second host is available to this proof, so it was not run, and no run stands in for the separation. A run needs all of these:
+
+1. A second machine with its own kernel and its own CPUs. Two jobs on GitHub-hosted runners are two VMs, but neither can reach the other without a public listener or a tunnel service.
+2. A private network path between the two hosts, both ways: from the driver host to the install's gateway, and from the install's host to the driver's two ports.
+3. The install's origin (`APP_ORIGIN`, `http://localhost:3000` in the lane) reaching that gateway from the driver host under the same name, so the browser's cookies and the Server Actions' origin check are the install's own.
+4. Nothing on either host listening publicly, and no new credential, spend or setting.
+
+The question is on #3755.
