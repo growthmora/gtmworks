@@ -13,7 +13,7 @@ import type { ComposerPlace } from './conversation-composer';
 // after it, never counted in it (#1362); while an app is still being checked it names no number (#2513). `agent`: the
 // Agent whose chat the composer writes to, so the sheet opens for it and a connection begun there is ticked for it (#2704).
 export default function ConnectApps({place,agent,close,opener}:{place:ComposerPlace,agent?:string,close:()=>void,opener:()=>HTMLElement|null}) {
- const {t}=useI18n(); const apps=useCompanyApps(useAppsReader(place.company)); const open=useAppsSheet();
+ const {t}=useI18n(); const apps=useCompanyApps(useAppsReader(place.company),{tests:false}); const open=useAppsSheet();
  const tally=apps&&appsTally(apps);
  const sub=[place.owner&&t('plusConnectTool'),tally&&tally.checking===0&&t('plusConnected',tally.connected),tally&&tally.waiting>0&&t('plusWaiting',tally.waiting),tally&&tally.attention>0&&t('plusAttention',tally.attention)].filter(Boolean).join(' · ');
  return <button type="button" className="menu__item" role="menuitem" aria-haspopup="dialog" onClick={()=>{ close(); open?.(opener(),undefined,agent); }}>

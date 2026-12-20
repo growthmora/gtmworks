@@ -13,12 +13,13 @@ import { pages } from '../scripts/gh-rest.mjs';
 const sha = 'abc123';
 const runUrl = 'https://github.com/owner/gtmworks/actions/runs/1';
 const result = (status, message) => ({ status, ...(message ? { error: { message } } : {}) });
-const report = (...specs) => ({
+const reportOf = (file, ...specs) => ({
   suites: [{
-    title: 'frame.spec.ts', file: 'frame.spec.ts',
+    title: file, file,
     specs: specs.map(([title, status, results, line = 7]) => ({ title, line, tests: [{ status, results }] })),
   }],
 });
+const report = (...specs) => reportOf('frame.spec.ts', ...specs);
 const shard = (n, ...specs) => ({ shard: String(n), report: report(...specs) });
 
 test('a test that failed every attempt is a failing test, and one that passed on its retry or passed is not', () => {
@@ -54,6 +55,40 @@ test('each failing test opens its own p0 ticket, and its shard\'s failed job ope
   assert.match(first.body, /## Hermes charter\n\nEvery gtmworks ticket carries these lines, and they are part of its acceptance list\./);
   assert.match(first.body, /never by skipping, quarantining or weakening the test/);
   assert.match(first.comment, /^Failed again at abc123 \(\[run\]/);
+});
+
+// #3848: one change broke five layout-walk tests with the same assertion; five tickets launched five sessions and two
+// competing pull requests. One run's failures sharing a spec file and first error line are one ticket, a line per test.
+test('failing tests in one file with the same first error line open one ticket with a line per test, and another file or error opens its own (#3848)', () => {
+  const jobs = [{ name: 'suite / integration (3)', conclusion: 'failure', html_url: 'https://x/job/3' }];
+  const error = 'Error: expect(locator(.frame-head)).toBeVisible()';
+  const walk = Array.from({ length: 5 }, (_, index) => [`the frame head is visible ${index}`, 'unexpected', [result('failed', `${error}\n  at x`)]]);
+  const out = tickets({ jobs, shards: [{ shard: '3', report: reportOf('layout-walk.spec.ts', ...walk) }], sha, runUrl });
+  assert.equal(out.length, 1);
+  assert.equal(out[0].title, `Full suite after merge fails: tests/layout-walk.spec.ts › ${error}`);
+  assert.equal((out[0].body.match(/^- \[ \] `layout-walk\.spec\.ts › the frame head is visible \d` passes again on `main`/gm) ?? []).length, 5);
+  assert.match(out[0].body, /^The browser tests in `tests\/layout-walk\.spec\.ts` failed/);
+  assert.match(out[0].body, /`layout-walk\.spec\.ts › the frame head is visible 4`/);
+  // Another file is another ticket.
+  const two = tickets({
+    jobs,
+    shards: [{ shard: '3', report: { suites: [
+      reportOf('layout-walk.spec.ts', ['the frame head is visible', 'unexpected', [result('failed', error)]]).suites[0],
+      reportOf('board.spec.ts', ['the board opens', 'unexpected', [result('failed', error)]]).suites[0],
+    ] } }],
+    sha, runUrl,
+  });
+  assert.deepEqual(two.map(item => item.title), [
+    'Full suite after merge fails: layout-walk.spec.ts › the frame head is visible',
+    'Full suite after merge fails: board.spec.ts › the board opens',
+  ]);
+  // The same file with a different error is another ticket too.
+  const errors = tickets({ jobs, shards: [shard(3, ['the sidebar opens', 'unexpected', [result('failed', 'boom')]], ['the menu opens', 'unexpected', [result('failed', 'bang')]])], sha, runUrl });
+  assert.equal(errors.length, 2);
+  // The same group's title finds its open ticket, so a later run comments there rather than opening a second one.
+  const github = fakeGh({ open: [{ number: 50, title: out[0].title, body: '' }] });
+  file(github, out);
+  assert.deepEqual(github.written.map(item => item.path), ['repos/o/r/issues/50/comments']);
 });
 
 test('the failing jobs that name no failing test are one CI incident; check, the ticket job, the flaky record, the image cache and the budgets are not in it (#3598)', () => {

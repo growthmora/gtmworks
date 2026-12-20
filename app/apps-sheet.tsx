@@ -32,11 +32,13 @@ export function AppsSheetProvider({company,slug,person,owner,children}:{company:
  useSignedIn(person);
  const [sheet,setSheet]=useState<Sheet>({phase:'closed'});
  // The open sheet shows the list, so a read it asks for (a tab come back to) goes at once (#3228); closed, it only counts it.
- const reader={company,person}; const items=useCompanyApps(reader,{shows:sheet.phase==='open'}); const busy=useAppsBusy(reader);
+ const reader={company,person}; const open=sheet.phase==='open';
+ // Closed, the sheet only counts the apps, so it reads them without asking for a test; opened, it shows their states (#3892).
+ const items=useCompanyApps(reader,{shows:open,tests:open}); const busy=useAppsBusy(reader);
  const box=useRef<HTMLDialogElement>(null); const stopLeaving=useRef(()=>{});
  // Where the keyboard goes once the sheet has drawn the view it moved to; after back, the app's button keeps it.
  const focusNext=useRef<string|null>(null); const kept=useRef<string|null>(null);
- const open=(opener:HTMLElement|null,app?:string,agent?:string)=>{ void readApps({company,person},{now:true}); focusNext.current=app?'apps-back':'apps-q'; kept.current=null; setSheet({phase:'open',view:app??null,opener,agent}); };
+ const show=(opener:HTMLElement|null,app?:string,agent?:string)=>{ void readApps({company,person},{now:true,tests:true}); focusNext.current=app?'apps-back':'apps-q'; kept.current=null; setSheet({phase:'open',view:app??null,opener,agent}); };
  const close=()=>{
   const dialog=box.current; if(!dialog?.open||sheet.phase!=='open') return;
   stopLeaving.current=leave(leaveMs,()=>setSheet(now=>now.phase==='open'?{...now,phase:'closing'}:now),()=>dialog.close());
@@ -62,7 +64,7 @@ export function AppsSheetProvider({company,slug,person,owner,children}:{company:
  useLayoutEffect(()=>{ if(kept.current&&box.current?.open&&!box.current.contains(document.activeElement)) document.getElementById(kept.current)?.focus(); },[items]);
  useEffect(()=>()=>stopLeaving.current(),[]);
  const item=sheet.phase!=='closed'&&sheet.view?items?.find(entry=>entry.key===sheet.view):undefined;
- const opening=useRef(open); useLayoutEffect(()=>{ opening.current=open; });
+ const opening=useRef(show); useLayoutEffect(()=>{ opening.current=show; });
  const value=useMemo<Apps>(()=>({company,person,open:(opener,app,agent)=>opening.current(opener,app,agent)}),[company,person]);
  return <AppsContext.Provider value={value}>
   {children}

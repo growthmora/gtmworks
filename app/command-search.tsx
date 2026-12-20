@@ -273,4 +273,4 @@ export function CommandSearch(who:Who) {
 }
 
 // Asks for the Company's Apps (Connect apps' own read, kept for its few seconds) while the box is open, never at every page.
-function AppsRead(reader:{company:string,person:string}) { useCompanyApps(reader,{shows:true}); return null; }
+function AppsRead(reader:{company:string,person:string}) { useCompanyApps(reader,{shows:true,tests:false}); return null; }

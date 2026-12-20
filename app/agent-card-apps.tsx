@@ -30,10 +30,9 @@ function AppsRow({agent}:{agent:MadeAgent}) {
  const {t}=useI18n(); const {c}=useCardText(); const place=useComposerPlace();
  const company=place?.company??'';
  const reader=useAppsReader(company);
- // No Company's place (a card drawn alone): the tool's answer is all there is, and nothing is read. Only the Apps the
- // card names are tested, so opening a Conversation never queues a probe for an App it does not show.
- const named=agent.apps.map(one=>one.app);
- const {tools,tested,reload}=useAgentToolsRead({company,agent:agent.id,given:place?undefined:null,only:named});
+ // No Company's place (a card drawn alone): the tool's answer is all there is, and nothing is read. Opening a Conversation
+ // asks no App's test (#3892): the card draws the Agent's list without tests.
+ const {tools,tested,reload}=useAgentToolsRead({company,agent:agent.id,given:place?undefined:null,tests:false});
  // An App taken away here stays so while the card is drawn: the profile read after it can be slow or answer from the list
  // kept a minute (lib/company-app-items.ts), and the card must not offer an Undo the Owner already pressed.
  const [taken,setTaken]=useState<ReadonlySet<string>>(()=>new Set()); const [failed,setFailed]=useState<string|null>(null);

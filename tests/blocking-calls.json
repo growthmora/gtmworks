@@ -9,7 +9,6 @@
  "tests/board-live.spec.ts",
  "tests/card-archive-list.spec.ts",
  "tests/company-assistants.spec.ts",
- "tests/connected-tools.spec.ts",
  "tests/conversation-commands.spec.ts",
  "tests/conversation-cut-turn.spec.ts",
  "tests/conversation-delete.spec.ts",

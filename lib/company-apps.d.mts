@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AppState, CompanyApp } from './app-catalogue.mjs';
-export function readCompanyApps(db:SupabaseClient,request:{company:string,test?:boolean}):Promise<CompanyApp[]|null>;
+export function readCompanyApps(db:SupabaseClient,request:{company:string,test?:boolean,kept?:boolean}):Promise<CompanyApp[]|null>;
 export function testCompanyApp(db:SupabaseClient,request:{company:string,app:string}):Promise<{state:AppState,agents:{id:string,state:AppState|null,reason?:string}[]}|null>;
 export function readAgentSession(db:SupabaseClient,request:{company:string,agent:string,session:string}):Promise<{turns:import('./engine.mjs').SessionTurn[],usage:import('./engine.mjs').SessionUsage|null}|'notSeen'|null>;
 export type UsageModel={model:string,input:number,output:number,sessions:number,cost:number|null};
@@ -9,7 +9,7 @@ export type AgentsUsage={agents:{id:string,name:string}[],input:number|null,outp
 export function readCompanyUsage(db:SupabaseClient,request:{company:string,days:number}):Promise<AgentsUsage[]|null>;
 export function readCompaniesUsage(db:SupabaseClient,request:{companies:string[],days:number}):Promise<(AgentsUsage[]|null)[]>;
 export type AgentTool={key:string,name:string,mark:string,state:'connected'|'waiting'|'attention'|'unchecked'|'turnedOff'|'missing'|'checking'};
-export function readAgentTools(db:SupabaseClient,request:{company:string,agent:string,test?:boolean,cause?:(cause:string)=>void}):Promise<AgentTool[]|null>;
+export function readAgentTools(db:SupabaseClient,request:{company:string,agent:string,test?:boolean,cause?:(cause:string)=>void,kept?:boolean}):Promise<AgentTool[]|null>;
 export function testAgentTool(db:SupabaseClient,request:{company:string,agent:string,app:string}):Promise<{state:'connected'|'waiting'|'attention'|'unchecked',reason?:string}|null>;
 export const uuid:RegExp;
 export const callbackOf:(key:string)=>string;

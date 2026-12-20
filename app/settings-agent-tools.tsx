@@ -24,7 +24,7 @@ const Line=({children}:{children:ReactNode})=><div className="panel-card"><p cla
 // The Agent's Apps, each with its state and a link to its own page for a Role that may open Apps.
 export function AgentAppsPart({company,agent,name,slug,canOpen}:{company:string,agent:string,name:string,slug:string,canOpen:boolean}) {
  const {t}=useI18n();
- const {tools,tested}=useAgentToolsRead({company,agent});
+ const {tools,tested}=useAgentToolsRead({company,agent,tests:true});
  const body=tools===undefined?<PartReading/>
   :tools===null?<Line>{t('agentToolsUnreadable')}</Line>
   :!tools.length?<Line>{t('settingsAgentAppsNone',name)}</Line>

@@ -1638,6 +1638,13 @@ test('an App\'s test is asked of the Engine once for every reader, until a write
   assert.equal(tests()-before,2,'one test per profile, shared by two readers asking at once');
   assert.equal((await testAgentTool(mona.db,{company,agent:writer,app:'client-docs'}))?.state,'connected');
   assert.equal(tests()-before,2,'an Agent\'s Connected tools reads the same kept test');
+  // #3892: a list read without tests shows the kept verdict without asking the Engine, for the Company and one Agent.
+  const driver=driverAt(fake);
+  const keptCompany=await withDriver(DRIVER,driver,()=>readCompanyApps(omar.db,{company,test:false,kept:true}));
+  assert.equal(keptCompany?.find(app=>app.key==='client-docs')?.state,'connected');
+  const keptTools=await withDriver(DRIVER,driver,()=>readAgentTools(mona.db,{company,agent:writer,test:false,kept:true}));
+  assert.equal(keptTools?.find(tool=>tool.key==='client-docs')?.state,'connected');
+  assert.equal(tests()-before,2,'a list without tests asks the Engine none');
   assert.deepEqual(await changeCompanyApp(omar.db,{company,person:owner,agent:writer,app:'client-docs',action:'disconnect'}),{status:200,body:{status:'off'}});
   await testCompanyApp(omar.db,{company,app:'client-docs'});
   assert.equal(tests()-before,3,'after a write the profile that still has it is tested again');
