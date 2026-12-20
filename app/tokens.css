@@ -13,7 +13,7 @@
 .gw {
   --gw-bg-chrome: #121212; --gw-bg-sidebar: #0E0E0E; --gw-bg-pane: #161616;
   --gw-bg-hover: #F5F5F50F; --gw-bg-active: #F5F5F514; --gw-bg-tertiary: #F5F5F50F; --gw-bg-secondary-hover: #F5F5F51A; --gw-bg-subtle: #F5F5F505;
-  --gw-bg-elevated-hover: #2C2C2C; --gw-bg-active-solid: #262626; --gw-bg-scrim: #000000B2;
+  --gw-bg-elevated-hover: #2C2C2C; --gw-bg-active-solid: #262626; --gw-bg-selected: #F5F5F51A; --gw-bg-pop: #262626; --gw-bg-scrim: #000000B2;
   --gw-text-1: #F5F5F5; --gw-text-2: #F5F5F5B8; --gw-text-3: #F5F5F599; --gw-text-4: #F5F5F58A;
   --gw-border-1: #F5F5F538; --gw-border-2: #F5F5F51A; --gw-border-3: #F5F5F50F;
   --gw-primary: #F5F5F5; --gw-primary-hover: #DBDBDB; --gw-on-primary: #121212; --gw-primary-disabled: #F5F5F521;
