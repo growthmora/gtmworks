@@ -1,0 +1,5 @@
+{
+ "issue": 3789,
+ "date": "2026-12-20",
+ "en": { "title": "The wake word turns on again on an installed server", "body": "Turning the wake word on no longer stays at “Turning the wake word on…” on an installed server: its connection now passes the server's gateway." }
+}

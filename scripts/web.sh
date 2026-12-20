@@ -6,6 +6,13 @@ cd "$(dirname "$0")/.."
 lane=${LANE:-0}
 [[ $lane =~ ^[0-6]$ ]] || { echo 'LANE must be 0 to 6' >&2; exit 2; }
 port=$((3000 + lane))
+# GTMWORKS_LANE_GATEWAY=true (the browser suite, playwright.config.ts, #3789, ADR 0071): the lane's address is the install's
+# own gateway (scripts/lane-gateway.mjs), and the web server listens behind it on 3100+n (tests/lane.mjs webPortOf), as an
+# install's gateway publishes 127.0.0.1:3000 in front of `web`. APP_ORIGIN stays the lane's address, the gateway's.
+gateway=false
+if [[ ${GTMWORKS_LANE_GATEWAY:-} == true && ${1:-dev} == production ]]; then gateway=true; fi
+web_port=$port
+if [[ $gateway == true ]]; then web_port=$((3100 + lane)); fi
 if [[ $lane != 0 ]]; then export SUPABASE_WORKDIR="$PWD/supabase/.temp/lanes/$lane"; fi
 # Local-only credentials supplied by the local Supabase stack.
 status=$(npx supabase status -o env)
@@ -92,7 +99,20 @@ if [[ "${1:-dev}" == "production" ]]; then
  # then covers the worker and the server (playwright.config.ts).
  if [[ $lane == 0 && "${GTMWORKS_WEB_PREBUILT:-}" != true ]]; then NODE_OPTIONS=${GTMWORKS_BUILD_NODE_OPTIONS-${NODE_OPTIONS:-}} npm run build; fi
  # gtmworks's own web server serves the build and carries the Screen's live stream (scripts/web-server.mjs, ADR 0060).
- PORT=$port node scripts/web-server.mjs
+ if [[ $gateway == true ]]; then
+  PORT=$web_port node scripts/web-server.mjs &
+  web_pid=$!
+  node scripts/lane-gateway.mjs "$lane" "$port" "$web_port" "$web_pid" &
+  gateway_pid=$!
+  # The gateway removes its containers when stopped: the script waits for that before it ends.
+  trap 'kill "$worker_pid" "$plan_board_pid" "$web_pid" "$gateway_pid" 2>/dev/null || true; wait "$gateway_pid" 2>/dev/null || true' EXIT
+  trap 'exit 143' TERM
+  trap 'exit 130' INT
+  # The script ends with the first of the two to end: a gateway that did not start (its port held) ends the lane.
+  wait -n "$web_pid" "$gateway_pid"
+ else
+  PORT=$port node scripts/web-server.mjs
+ fi
 else
  PORT=$port node scripts/web-server.mjs --dev
 fi

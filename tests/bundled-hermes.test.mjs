@@ -539,7 +539,8 @@ test('the Engine management listener is on for web and worker with the Engine ke
  // authorization server's metadata an Outside assistant's client reads from the install's address (#2134, ADR 0051).
  // The app's fourth is the Conversation's live read, held open for an hour (#2512).
  assert.deepEqual([...gateway.matchAll(/set \$\w+ ([\w-]+):\d+;/g)].map(match=>match[1]),['auth','auth','rest','storage','web','web','web','web']);
- assert.match(gateway,/location ~ \^\/api\/\(display\/ws\|board\/events\)\$ \{\s+set \$web web:3000;/);
+ // The wake word's listener (#1506) is the third socket there (#3789).
+ assert.match(gateway,/location ~ \^\/api\/\(display\/ws\|board\/events\|wake\/ws\)\$ \{\s+set \$web web:3000;/);
  assert.doesNotMatch(gateway,/gtmworks-engine-first|9119|8642/);
  // The install job proves it on the real release: an Agent made through the contract, refused from outside.
  const install=installJob().steps.map(step=>step.run||'').join('\n');

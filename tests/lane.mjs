@@ -13,8 +13,16 @@ import { testClockPath } from '../lib/test-hooks.mjs';
 export const maxLanes = 7;
 export const lanes = Math.max(1, Number.parseInt(process.env.GTMWORKS_TEST_LANES || '1', 10) || 1);
 export const lane = Number.parseInt(process.env.TEST_PARALLEL_INDEX || '0', 10) || 0;
-/** The app's address for a lane. */
+/** The app's address for a lane: its gateway's, the production nginx in front of the web server (scripts/lane-gateway.mjs,
+ * #3789), as an install's own address is its gateway's. */
 export const originOf = (n = lane) => `http://127.0.0.1:${3000 + n}`;
+/** The port the lane's web server itself listens on behind that gateway (scripts/web.sh), as `web:3000` is an install's. */
+export const webPortOf = (n = lane) => 3100 + n;
+/** The lane's web server itself, for a test-only door no install has (lib/test-hooks.mjs answers a loopback caller only,
+ * and a request through the gateway arrives from its network): never for a page or an API a person reaches. */
+export const webOriginOf = (n = lane) => `http://127.0.0.1:${webPortOf(n)}`;
+/** The lane's gateway's error log (scripts/lane-gateway.mjs): every answer nginx made itself is named there. */
+export const gatewayLogOf = (n = lane) => `playwright-report/gateway${n ? `-${n}` : ''}.log`;
 /** The Supabase project directory of a lane; lane 0 is the checkout itself. */
 export const workdirOf = n => resolve(`supabase/.temp/lanes/${n}`);
 /** The server log a lane's app writes, read by tests that check what reached the log. */
@@ -35,7 +43,7 @@ export const laneClock = { offset: 0 };
 /** Reads the lane server's offset into `laneClock`, in a Playwright worker only; 0 when the server does not answer. */
 export async function readLaneClock() {
  if (process.env.TEST_WORKER_INDEX === undefined) return laneClock.offset;
- const answer = await fetch(`${appOrigin}${testClockPath}`, { signal: AbortSignal.timeout(2000) }).then(got => got.ok ? got.json() : null).catch(() => null);
+ const answer = await fetch(`${webOriginOf()}${testClockPath}`, { signal: AbortSignal.timeout(2000) }).then(got => got.ok ? got.json() : null).catch(() => null);
  laneClock.offset = typeof answer?.offset === 'number' && answer.offset >= 0 ? answer.offset : 0;
  return laneClock.offset;
 }
