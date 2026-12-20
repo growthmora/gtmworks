@@ -927,6 +927,17 @@ test('an incident\'s job whose failing tests a closed incident held, with a fix 
   file(other, [later]);
   assert.deepEqual(other.written.map(item => item.path), ['repos/o/r/issues']);
   assert.ok(!other.calls.some(call => call.includes('/events')), 'a closed incident that never held the test is not looked at');
+  // The fix moved the test's line: the closed incident still holds it by its name.
+  const moved = fakeGh({ closed: [{ ...fixed, body: before.body.replace('frame.spec.ts:7', 'frame.spec.ts:91') }], events: { 3865: queueClose(fixSha) }, compare: lacking });
+  assert.ok(before.body.includes('(`tests/frame.spec.ts:7`)'), 'the line is in the closed incident\'s body');
+  file(moved, [later]);
+  assert.deepEqual(moved.written.map(item => item.path), ['repos/o/r/issues/3865/comments', 'repos/o/r/issues']);
+  // A job with a failing test the closed incident never held is not held back by the ones it did.
+  const [more] = tickets({ jobs: jobs.slice(0, 1), shards: [shard(1, peek, ['another test', 'unexpected', [result('failed', 'boom')]]), shard(3, ...many)], sha, runUrl });
+  const partial = fakeGh({ closed: [fixed], events: { 3865: queueClose(fixSha) }, compare: lacking });
+  file(partial, [more]);
+  assert.deepEqual(partial.written.map(item => item.path), ['repos/o/r/issues']);
+  assert.match(partial.written[0].data.body, /The job `integration \(1\)` passes again/);
   // A comment there that fails leaves the job in the incident it opens, so the failure is recorded.
   const refused = fakeGh({ closed: [fixed], events: { 3865: queueClose(fixSha) }, compare: lacking, refuse: /issues\/3865\/comments$/ });
   file(refused, [later]);
