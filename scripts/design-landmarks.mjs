@@ -28,7 +28,7 @@ const screenParts = {
   plan: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], board: ['.board-wrap', '#canvas'] },
   // The Add-on draws the boards home's own head row inside its frame (addons/plan-board/public/work-home.css).
   'boards-home': { head: ['.page-head', '.work-head'], title: ['.ph-title', '.wh-title'], content: ['.page-body', '.hm-wrap'],
-    boards: ['.hm-grid', '.board-tiles'] },
+    boards: ['.hm-grid', '.btiles'], templates: ['.hm-tpls', '.templates .tpl-grid'], template: ['.hm-tpl', '.templates .tpl-tile'] },
   // The card opens over the board, whose own head and floor the Add-on draws inside its frame, as on Plan.
   card: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], card: ['.peek', '.card-window'] },
   // The columns' sunken floor: the prototype's .kboard, gtmworks's .board-cols.

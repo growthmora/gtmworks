@@ -286,7 +286,7 @@ export function planBoardServer({key,store}) {
    // Its own states (#2458): Home's feed, the gallery in one category, the workspace's past exports, and whether the
    // person put Most popular templates away.
    const dismissed=store.templatesDismissed?await store.templatesDismissed(by):false;
-   const upNext=view==='home'&&store.upNext?await store.upNext(by):[];
+   const upNext=(view==='home'||view==='boards')&&!collection&&store.upNext?await store.upNext(by):[];
    const category=view==='templates'&&templateCategories.includes(asked.get('category')??'')?asked.get('category'):null;
    const exports=view==='export'&&store.workspaceExports?await store.workspaceExports(by):[];
    return send(homePage(at,shown,said,await store.boards(by,{closed:true}),{collections,collection,templates:all.filter(board=>board.template),shortcuts,recent,view,upNext,dismissed,category,exports}),status);

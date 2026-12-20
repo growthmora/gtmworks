@@ -224,7 +224,10 @@ test(`a Member finds their boards on Home, their cards with their filters and th
   const boardsNav=inner.getByRole('navigation',{name:t.navBoards});
   await expect(boardsNav.getByRole('link')).toHaveText([t.homeTab,t.templates]);
   const companyNav=inner.getByRole('navigation',{name:'RS Learning'});
-  await expect(companyNav.getByRole('link',{name:t.navBoards,exact:true})).toHaveAttribute('aria-current','page');
+  // /plan opens one Home (#3798, design-reference-layout: Home): Home is the page shown, the Company's Boards a part of it.
+  await expect(boardsNav.getByRole('link',{name:t.homeTab,exact:true})).toHaveAttribute('aria-current','page');
+  await expect(companyNav.getByRole('link',{name:t.navBoards,exact:true})).not.toHaveAttribute('aria-current','page');
+  await expect(inner.getByRole('heading',{name:t.upNext})).toBeVisible();
   // The boards page says in one line what the Plan board is for (#2940).
   await expect(inner.locator('#boards-purpose')).toHaveText(t.planBoardsPurpose);
   await expect(inner.locator('#boards-purpose')).toBeVisible();

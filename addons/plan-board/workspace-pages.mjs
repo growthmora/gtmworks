@@ -46,9 +46,10 @@ export function popularTemplates(t,companys,{makes,visibilityChoice,icon,dismiss
  if(dismissed||!templates.length) return '';
  const used=templateCategories.filter(category=>templates.some(one=>one.templateCategory===category));
  return `<section class="templates hm-sec" id="templates" aria-labelledby="templates-title"><div class="hm-sec-h">${icon('template')}<h2 id="templates-title" class="grow">${escape(t('popularTemplates'))}</h2>`
-  +`<button type="button" class="ibtn" id="templates-dismiss" aria-label="${escape(t('dismissTemplates'))}">${icon('close')}</button></div>`
+  // The category to choose sits in the section's head, beside its Close (design-reference-layout: Home's Popular templates).
   +`<div class="hm-tpl-row"><label for="template-category-filter">${escape(t('templatesLede'))}</label><select id="template-category-filter"><option value="">${escape(t('chooseCategory'))}</option>`
   +used.map(category=>`<option value="${category}">${escape(t(categoryWordOf(category)))}</option>`).join('')+'</select></div>'
+  +`<button type="button" class="ibtn" id="templates-dismiss" aria-label="${escape(t('dismissTemplates'))}">${icon('close')}</button></div>`
   +`<ul class="template-tiles tpl-grid">${templates.map(one=>templateTile(t,one,{makes,visibilityChoice,prefix:''})).join('')}</ul>`
   +`<a class="d-link" href="templates">${escape(t('browseTemplates'))}</a></section>`;
 }
@@ -75,13 +76,12 @@ export function templatesGallery(t,templates,{category,makes,visibilityChoice,ic
 }
 
 /**
- * Home's feed (#2458), the reference's #home: Up next, the cards due next the person reads (theirs or watched first),
- * each with its board and list and its due date, written in the person's time by page/home.js; the boards they viewed
- * lately beside it; and, with nothing due, the reference's empty state.
- * @param {Words} t @param {Awaited<ReturnType<ReturnType<typeof import('./store/workspace.mjs').workspaceStore>['upNext']>>} upNext
- * @param {Array<Pick<import('./db.mjs').Board,'id'|'name'|'background'>>} recent @param {{icon:(name:string)=>string,now?:Date}} options
+ * Home's Up next (#2458, #3798): the person's cards due next, each opening the card, with where it is and when it is due,
+ * and the way to all their cards (design-reference-layout: Home's Up next, "Your cards").
+ * @param {Words} t @param {Array<{id:string,name:string,due:string,board:{name:string},list:{name:string}}>} upNext
+ * @param {{icon:(name:string)=>string,now?:Date}} options
  */
-export function homeFeed(t,upNext,recent,{icon,now=new Date()}) {
+export function upNextSection(t,upNext,{icon,now=new Date()}) {
  const day=24*60*60*1000;
  const dueText=(/** @type {string} */ due)=>new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(due));
  const state=(/** @type {string} */ due)=>{ const left=new Date(due).getTime()-now.getTime(); return left<0?' over':left<day?' soon':''; };
@@ -89,14 +89,8 @@ export function homeFeed(t,upNext,recent,{icon,now=new Date()}) {
  const cards=upNext.length?`<ul class="hm-upnext">${upNext.map(card=>`<li><a href="c/${escape(card.id)}"><span class="od-field"><bdi>${escape(card.name)}</bdi>`
    +`<span class="where"><bdi>${escape(where(card))}</bdi></span></span><span class="due-pill${state(card.due)}">${icon('clock')}<time datetime="${escape(card.due)}" data-local="date">${escape(dueText(card.due))}</time></span></a></li>`).join('')}</ul>`
   :`<div class="hm-feed-empty"><strong>${escape(t('homeEmptyTitle'))}</strong><p>${escape(t('homeEmptySaid'))}</p></div>`;
- const viewed=recent.length?`<ul class="hm-recent">${recent.map(board=>{
-   const ground=board.background, image=ground&&'image' in ground?`api/files/${ground.image}`:ground&&'photo' in ground?ground.photo.thumb:null;
-   const colour=ground&&'colour' in ground?ground.colour:null;
-   return `<li><a href="b/${escape(board.id)}"><span class="sw"${colour?` data-ground="${escape(colour)}"`:''}${image?` style="background-image:url('${escape(image)}')"`:''} aria-hidden="true"></span><bdi>${escape(board.name)}</bdi></a></li>`;
-  }).join('')}</ul>`:`<p class="empty">${escape(t('noRecentBoards'))}</p>`;
- return `<h1 class="visually-hidden">${escape(t('homeTab'))}</h1><div class="hm-feed"><section aria-labelledby="up-next-title"><div class="hm-sec-h">${icon('clock')}<h2 id="up-next-title">${escape(t('upNext'))}</h2></div>${cards}</section>`
-  +`<aside aria-labelledby="feed-recent-title"><div class="hm-sec-h"><h2 id="feed-recent-title">${escape(t('recentlyViewed'))}</h2></div>${viewed}`
-  +`<div class="hm-sec-h"><h2>${escape(t('feedLinks'))}</h2></div><p><a class="btn btn-subtle" href="cards">${escape(t('myCards'))}</a></p></aside></div>`;
+ return `<section class="hm-sec hm-up" aria-labelledby="up-next-title"><div class="hm-sec-h">${icon('clock')}<h2 id="up-next-title" class="grow">${escape(t('upNext'))}</h2>`
+  +`<a class="d-link" href="cards">${escape(t('myCards'))}</a></div>${cards}</section>`;
 }
 
 /**

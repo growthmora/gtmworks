@@ -124,6 +124,32 @@
       "fontWeight": "400",
       "padding": "0px",
       "gap": "8px"
+    },
+    "templates": {
+      "x": 352,
+      "y": 140,
+      "width": 972,
+      "height": 57.5,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "13px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "8px"
+    },
+    "template": {
+      "x": 352,
+      "y": 140,
+      "width": 188,
+      "height": 57.5,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "13px",
+      "fontWeight": "400",
+      "padding": "8px 12px",
+      "gap": "2px"
     }
   },
   "built": {
@@ -208,7 +234,7 @@
       "gap": "8px"
     },
     "searchButton": {
-      "x": 536.4375,
+      "x": 520.4375,
       "y": 5.5,
       "width": 440,
       "height": 28,
@@ -233,18 +259,64 @@
       "padding": "0px 4px 0px 6px",
       "gap": "6px"
     },
-    "boards": null
+    "boards": {
+      "x": 352,
+      "y": 453.5,
+      "width": 972,
+      "height": 96,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "13px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "8px"
+    },
+    "templates": {
+      "x": 352,
+      "y": 176,
+      "width": 972,
+      "height": 57.5,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "13px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "8px"
+    },
+    "template": {
+      "x": 352,
+      "y": 176,
+      "width": 188,
+      "height": 57.5,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "13px",
+      "fontWeight": "400",
+      "padding": "8px 12px",
+      "gap": "2px"
+    }
   },
   "changes": [
     {
-      "name": "searchButton",
-      "property": "x",
-      "reference": 521.4375,
-      "built": 536.4375
+      "name": "boards",
+      "property": "y",
+      "reference": 385.5,
+      "built": 453.5
     },
     {
-      "name": "boards",
-      "visibility": "reference only"
+      "name": "templates",
+      "property": "y",
+      "reference": 140,
+      "built": 176
+    },
+    {
+      "name": "template",
+      "property": "y",
+      "reference": 140,
+      "built": 176
     }
   ]
 }
