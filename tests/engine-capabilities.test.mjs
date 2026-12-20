@@ -47,6 +47,19 @@ test('the Tools and safety slice leaves no row partly shown on it: each opens wh
   assert.equal(capabilityHref(at('webBackend').home, { slug: 'acme', role: 'owner', main: 'm1' }), '/c/acme/settings?section=tools');
 });
 
+// #3707, the Models slice: its rows open where they live, and the three that need the Conversation or a decision of Omar's
+// (custom endpoints beside local models, which ADR 0018 holds; sub-agent routing) wait on the closing slice.
+test('the Models slice leaves no row partly shown on it: each opens where it lives or names its decision', () => {
+  assert.ok(!capabilitySlices.includes('models'));
+  const at = id => capabilities.find(item => item.id === id);
+  for (const id of ['moa', 'compression', 'personality', 'timeZone', 'promptCaching', 'video', 'limits']) assert.equal(at(id).state, 'shown', id);
+  for (const id of ['chatModel', 'subAgentRouting', 'localModels']) assert.equal(at(id).slice, 'surfaces', id);
+  assert.equal(capabilityHref(at('personality').home, { slug: 'acme', role: 'viewer', main: 'm1' }), '/c/acme/agents/m1/settings#aw-pers-h');
+  assert.equal(capabilityHref(at('promptCaching').home, { slug: 'acme', role: 'manager', main: 'm1' }), '/c/acme/agents/m1/settings#aw-ctx-h');
+  assert.equal(capabilityHref(at('video').home, { slug: 'acme', role: 'owner', main: 'm1' }), '/c/acme/settings?section=tools');
+  assert.equal(capabilityHref(at('limits').home, { slug: 'acme', role: 'owner', main: 'm1' }), '/c/acme/settings?section=models');
+});
+
 // #3707, the Routines slice: its five rows are shown where they live, and no row waits on it any more.
 test('the Routines slice leaves no row partly shown: each of its rows opens where it lives', () => {
   assert.ok(!capabilitySlices.includes('routines'));
@@ -69,8 +82,8 @@ test('a home opens only for a reader whose Role opens it', () => {
   assert.equal(capabilityHref(at('webSearch'), { slug: 'acme', role: 'manager', main: 'm1' }), undefined);
   assert.equal(capabilityHref(at('webSearch'), { slug: 'acme', role: 'owner', main: 'm1' }), '/c/acme/settings?section=tools');
   // Every Engine setting is an Administrator's; anyone else reaches the Agent's Settings tab.
-  assert.equal(capabilityHref(at('promptCaching'), { slug: 'acme', role: 'owner', main: 'm1' }), '/c/acme/agents/m1/settings?view=advanced');
-  assert.equal(capabilityHref(at('promptCaching'), { slug: 'acme', role: 'manager', main: 'm1' }), '/c/acme/agents/m1/settings');
+  assert.equal(capabilityHref(at('configEditor'), { slug: 'acme', role: 'owner', main: 'm1' }), '/c/acme/agents/m1/settings?view=advanced');
+  assert.equal(capabilityHref(at('configEditor'), { slug: 'acme', role: 'manager', main: 'm1' }), '/c/acme/agents/m1/settings');
   assert.equal(capabilityHref(at('memory'), { slug: 'acme', role: 'owner', main: null }), undefined);
   assert.equal(capabilityHref(at('kanban'), { slug: 'acme', role: 'contributor', main: 'm1' }), '/c/acme/work/kanban');
 });

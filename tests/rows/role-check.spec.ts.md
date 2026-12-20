@@ -7,6 +7,7 @@ decision, extended (#3707): a Contributor and a Viewer also press every control 
 decision, extended (#3707 slice 2): they also press every control of the Memory and Learning tabs of an Agent on its own profile, are refused changing its memory, long-term memory and curator directly, and the fake Engine is asked to change nothing of it (shown failing with the curator's gate opened)
 decision, extended (#3707, the Routines slice): they also press every control of that Agent's Routines tab, are refused changing how a Routine runs and making one from a blueprint directly, and the fake Engine is asked to change none of its Routines
 decision, extended (#3707, the Tools and safety slice): they also press every control of that Agent's Tools tab, and are refused changing how it asks first, the sites it never opens and every Agent's web search directly, the fake Engine asked to change none of it (shown failing with the web search's gate opened)
+decision, extended (#3707, the Models slice): they also press every control of that Agent's Settings tab, and are refused changing its personality, every Agent's video backend and every Agent's Mixture of Agents directly, the fake Engine's write watch now covering `/api/model` (shown failing with the Mixture of Agents gate opened)
 
 ## Cases
 

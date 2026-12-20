@@ -143,5 +143,11 @@
   "settingsStatusAgentNoModel": "No model yet",
   "providersRemoveUnknown": "We couldn’t check which agents would stop answering.",
   "providersSignedInOther": "That sign-in was another account, so it was added as its own. {0} still needs to sign in again.",
-  "providersSignedInUnchecked": "Signed in, but couldn’t check it was {0}. The list shows each account once it’s read."
+  "providersSignedInUnchecked": "Signed in, but couldn’t check it was {0}. The list shows each account once it’s read.",
+  "providersNearlyOut": "Working, {0}% of its usage spent",
+  "providersUsage": "Usage",
+  "providersUsageUnknown": "Not known now",
+  "providersUsageModels": "{0} (some models only)",
+  "providersUsageUsed": "{0}% spent",
+  "providersUsageResets": "{0}% spent, resets at {1}"
 }

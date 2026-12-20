@@ -38,7 +38,7 @@ test('a Manager finds a capability, reads where it lives, and opens its home',as
  // A row shown in part says what finishes it.
  const routing=overlay.getByRole('listitem').filter({has:page.getByText('Sub-agent backends and routing',{exact:true})});
  await expect(routing).toContainText('Partly');
- await expect(routing).toContainText('The rest comes with the Models pages.');
+ await expect(routing).toContainText('The rest comes with the Surfaces and operations pages.');
  // The tools' keys are an Administrator's alone: a Manager reads where Web search lives, with no way in.
  const web=overlay.getByRole('listitem').filter({has:page.getByText('Web search and extract',{exact:true})});
  await expect(web).toContainText("Where: Tools' keys");

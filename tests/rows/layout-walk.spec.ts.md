@@ -7,6 +7,7 @@ decision, extended (#3707): each walk also walks the main Agent's nine tabs and 
 decision, extended (#3707 slice 2): it also walks the Memory and Learning tabs of an Agent on its own profile, and an Administrator's long-term memory setup
 decision, extended (#3707, the Routines slice): it also walks that Agent's Routines tab and an Administrator's "How it runs" form measured with the page itself (the shell's parts do not hold them), and Settings' Start from a blueprint with its slots; shown failing first with the Agent page missing its spacing tokens and phone sizes (48 small targets named)
 decision, extended (#3707, the Tools and safety slice): it also walks that Agent's Tools tab, with its approval policy and the sites it never opens at their longest, measured with the page, an Administrator's Never ask waiting for its confirmation and Settings › Tools' web search picker, the walked Company now given its shared space as every Company has one; shown failing first with the two selects of When it asks first 34px tall on a phone (8 small targets named)
+decision, extended (#3707, the Models slice): it also walks that Agent's Settings tab measured with the page (a personality given in a chat, a long time zone), an Administrator's Mixture of Agents editor with an adviser added and an account's usage meters nearly out; shown failing first with the tab's four selects 34px tall and its group info buttons 24px on a phone (7 small targets named for a Viewer, 9 for an Administrator)
 
 ## Cases
 

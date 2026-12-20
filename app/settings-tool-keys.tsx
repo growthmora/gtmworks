@@ -6,7 +6,7 @@ import { useSettingsPart } from './settings-part-read';
 import { toast } from './toast';
 import { groupToolKeys, type ToolKeyGroup } from '@/lib/tool-key-groups.mjs';
 import { focusBack, whileSaving } from './while-saving';
-import { WebSearchUses } from './settings-web-search';
+import { VideosMadeWith, WebSearchUses } from './settings-tool-backends';
 
 // Settings → Tools' keys (#1132, spec #1126): the keys the Engine's tools can use, as the Engine lists them for the
 // Company (lib/tool-keys.mjs): each key's name, what it is for, the tools that use it and where to get it, in the
@@ -35,6 +35,8 @@ export function ToolKeys({company,asked}:{company:string,asked:number}) {
  // What every Agent searches with (#3707) is the Engine's own choice, which a keyless backend serves with no key at all:
  // once the keys are read with no web key among them, it is a Web search group of its own.
  const ownWeb=!groups.some(found=>found.group==='web');
+ // And what every Agent makes videos with (#3707), a Media group of its own once the keys are read with no media key.
+ const ownMedia=!groups.some(found=>found.group==='media');
  let body;
  if(!keys&&read.state==='reading') body=<div className="panel-card"><p className="panel-empty">{t('settingsPartReading')}</p></div>;
  else if(!keys) body=<div className="panel-card"><p className="panel-empty" id="tk-unread">{t('toolKeysUnread')}</p></div>;
@@ -44,6 +46,8 @@ export function ToolKeys({company,asked}:{company:string,asked:number}) {
    <span className="set-hint" id={`tk-group-${group}-set`}>{t('toolKeysGroupSet',String(set),String(held.length))}</span></div>
   {/* What every Agent searches with (#3707): the backends the keys of this group make ready. */}
   {group==='web'&&<WebSearchUses company={company} asked={asked+again}/>}
+  {/* What every Agent makes videos with (#3707): the backends the keys of this group make ready. */}
+  {group==='media'&&<VideosMadeWith company={company} asked={asked+again}/>}
   <ul className="panel-card">{held.map(key=><ToolKeyRow key={key.name} company={company} row={key} names={names} changed={()=>setAgain(value=>value+1)}/>)}</ul>
  </section>)}</div>;
  const unknown=read.data?.unknown;
@@ -51,6 +55,10 @@ export function ToolKeys({company,asked}:{company:string,asked:number}) {
   {keys&&ownWeb&&<section className="set-group" id="tk-group-web" aria-labelledby="tk-group-web-h">
    <div className="set-group__row"><h4 className="set-group__h" id="tk-group-web-h">{t('toolKeysGroupWeb')}</h4></div>
    <WebSearchUses company={company} asked={asked+again}/>
+  </section>}
+  {keys&&ownMedia&&<section className="set-group" id="tk-group-media" aria-labelledby="tk-group-media-h">
+   <div className="set-group__row"><h4 className="set-group__h" id="tk-group-media-h">{t('toolKeysGroupMedia')}</h4></div>
+   <VideosMadeWith company={company} asked={asked+again}/>
   </section>}
   {body}
   {read.state==='failed'&&keys&&<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>}

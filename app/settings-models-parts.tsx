@@ -2,6 +2,7 @@
 import { type ComponentProps, type ReactNode, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { CompanyProviders, accountState } from './settings-providers';
+import { MixtureOfAgents } from './settings-moa';
 import { AgentsStatus } from './settings-providers-status';
 import { SpeechToText, DefaultModel, FallbackModel, ImagesMadeWith, SideJobs, EachAgent, DefaultEffort, fallbackKey, type GroupOf } from './settings-models';
 import type { CompanyKeysOut, CompanySignIns } from '@/lib/company-sign-in.mjs';
@@ -9,7 +10,7 @@ import { goodInShape, waitingInShape } from '@/lib/settings-part-good.mjs';
 import { agentsAnswering } from '@/lib/agents-answering.mjs';
 import type { ModelsData, SpeechData } from './settings-models';
 import type { ProviderKeysData, ProviderModelsData } from './settings-providers';
-import { answeringAccounts, entriesOf, knownProviders, providerName } from './settings-accounts';
+import { answeringAccounts, entriesOf, knownProviders, providerName, usageOf } from './settings-accounts';
 import { partUrl, useSettingsPart, type PartRead } from './settings-part-read';
 import { useSavedEach } from './settings-saved';
 import { useVisitState } from './visit-state';
@@ -84,6 +85,7 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
  const choices=models.kept?models.data?.models??null:null;
  const agents=choices?.agents??[];
  const limits=choices?.limits??null;
+ const usage=choices?.usage??null;
  const keyRows=keys.data?.keys??null;
  const entries=entriesOf(t,subscriptions.signIns,subscriptions.accounts,keyRows,names,order??{},keysOut);
  // Each Agent's model and Fallback as held now: the Engine's read, or a save made since (app/settings-saved.ts).
@@ -111,11 +113,11 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
  const groupOf:GroupOf=(provider,name)=>{
   const found=entries.filter(entry=>entry.provider===provider);
   const shown=found.find(entry=>entry.on&&entry.out===false)??found[0];
-  const state=shown?accountState(t,shown,limits,signIns.readAt):null;
+  const state=shown?accountState(t,shown,limits,signIns.readAt,usageOf(shown,entries,usage)):null;
   return {name:providerName(t,provider,entries,keyRows,name),state:state?.text??'',dot:state?.dot==='out'?'part':state?.dot??'',rank:!state?2:state.dot===''?0:state.dot==='part'?1:3};
  };
  const list=listed?<CompanyProviders company={company} companyName={companyName} owner={owner} keys={keys.data??null} models={providers.data??null} names={names} order={order}
-  subscriptions={subscriptions} agents={held} agentsKnown={modelsKnown&&accountsKnown} limits={limits} answeredAt={signIns.readAt}
+  subscriptions={subscriptions} agents={held} agentsKnown={modelsKnown&&accountsKnown} limits={limits} usage={usage} answeredAt={signIns.readAt}
   open={opened} onOpen={setOpened} adding={adding} onAdding={setAdding}/>:<Line>{t('settingsPartReading')}</Line>;
  return <>
   <AgentsStatus company={company} owner={owner} answering={answering} unread={!choices&&models.state==='failed'} agents={agents} readAt={models.readAt} providerName={nameOf}
@@ -134,6 +136,7 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
     {speech.data!==undefined||speech.state==='failed'?<SpeechToText company={company} owner={owner} data={speech.data??{provider:null,keys:null,missing:null}} readAt={speech.readAt}/>:<p className="panel-empty">{t('settingsPartReading')}</p>}
     {choices?<>
      <SideJobs company={company} owner={owner} agents={agents} jobs={choices.sideJobs?.jobs??null} options={choices.default.options} readAt={models.readAt}/>
+     <MixtureOfAgents company={company} owner={owner} options={choices.default.options} asked={asked}/>
      <ImagesMadeWith company={company} owner={owner} agents={agents} options={choices.images?.options??null} readAt={models.readAt}/>
      <EachAgent company={company} owner={owner} models={choices} readAt={models.readAt} asked={asked}/>
     </>:null}

@@ -734,3 +734,20 @@
    the picker above the web search keys, as wide as a field. */
 .gw :is(.sov, .ag-page) .ws-pick { display: grid; gap: var(--s2); max-width: 420px; margin-bottom: var(--s3); }
 .gw :is(.sov, .ag-page) .ws-pick .set-hint { margin: 0; }
+/* Settings › Models' "Mixture of Agents" (#3707, the Models slice): each adviser a model picker with its Remove beside it,
+   then the combiner and the one button that applies the whole preset; as wide as a field, every control 44px on a phone. */
+.gw :is(.sov, .ag-page) .moa-edit { display: grid; gap: 8px; max-width: 520px; margin-bottom: 12px; }
+.gw :is(.sov, .ag-page) .moa-advisers { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.gw :is(.sov, .ag-page) .moa-adviser { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.gw :is(.sov, .ag-page) .moa-adviser > select { flex: 1 1 220px; min-width: 0; }
+.gw :is(.sov, .ag-page) .moa-edit > .btn { justify-self: start; }
+@media (max-width: 640px) {
+  .gw :is(.sov, .ag-page) .moa-edit :is(select.set-input, .btn) { min-height: 44px; }
+}
+/* How much of an account's usage is spent (#3707): a thin meter per window, the one nearly out in the waiting colour. */
+.gw :is(.sov, .ag-page) .pv-usage { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; min-inline-size: 0; }
+.gw :is(.sov, .ag-page) .pv-usage__w { display: grid; gap: 3px; }
+.gw :is(.sov, .ag-page) .pv-usage__bar { position: relative; display: block; block-size: 4px; border-radius: var(--gw-r-full); background: var(--gw-bg-active); overflow: hidden; }
+.gw :is(.sov, .ag-page) .pv-usage__fill { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; background: var(--gw-accent); }
+.gw :is(.sov, .ag-page) .pv-usage__w.is-near .pv-usage__fill { background: var(--gw-wait); }
+.gw :is(.sov, .ag-page) .pv-usage__w.is-near .pv-usage__t { color: var(--gw-wait-text); }

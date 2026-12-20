@@ -58,7 +58,7 @@ const driver=fake=>({
 const requestsOf=(fake,method)=>fake.settings.managementRequests.filter(request=>request.method===method);
 
 test('every listed setting is in the pinned Engine schema, or names the source line that has it', () => {
- assert.equal(engineSettings.length,25,'the ticket\'s list, #1470\'s two keys of the Engine\'s stale-session sweep, #3707\'s three of how its memory works and seven of an Agent\'s approval policy and safety, and not the two write approvals the managed configuration holds (#1483)');
+ assert.equal(engineSettings.length,30,'the ticket\'s list, #1470\'s two keys of the Engine\'s stale-session sweep, #3707\'s three of how its memory works, seven of an Agent\'s approval policy and safety and five of its context and cost, and not the two write approvals the managed configuration holds (#1483)');
  assert.deepEqual(settingsSchemaProblems(engineSettings,{fields:fixture.schema},fixture.defaults),[],'the list and the pinned fixture agree');
  const keys=engineSettings.map(entry=>entry.key);
  assert.equal(new Set(keys).size,keys.length,'no setting is listed twice');
@@ -402,5 +402,39 @@ test('an Agent\'s approval policy and safety keys are written, lists included; e
    assert.deepEqual(await writeSetting(at_,{setting,value:'x'}),{state:'owned'},setting);
   }
   assert.equal(requestsOf(fake,'PUT').length,before,'no bad or owned value reached the Engine');
+ } finally { await fake.close(); }
+});
+
+test('an Agent\'s personality, compression, prompt caching, tool output and loop stop are written within the bounds the Engine reads (#3707)', async () => {
+ const fake=await engineServing(company);
+ try {
+  setup(fake);
+  profileOn(fake,agentProfile(writer),{});
+  const at_=await profileOf(agentProfile(writer));
+  const fixtureDefault=key=>at(fixture.defaults,key);
+  for(const [setting,value] of [['display.personality','concise'],['compression.enabled',false],['compression.threshold',0.85],
+   ['prompt_caching.cache_ttl','1h'],['tool_output.max_bytes',20000],['tool_loop_guardrails.hard_stop_enabled',true]]) {
+   assert.deepEqual(await writeSetting(at_,{setting,value}),{state:'saved',old:fixtureDefault(setting),new:value},setting);
+  }
+  const config=fake.settings.profiles.get(agentProfile(writer)).config;
+  assert.deepEqual(config.compression,{enabled:false,threshold:0.85});
+  assert.deepEqual(config.prompt_caching,{cache_ttl:'1h'});
+  // No personality is the Engine's empty name (hermes_cli/personality.py NEUTRAL_PERSONALITY_NAMES).
+  assert.equal((await writeSetting(at_,{setting:'display.personality',value:''})).state,'saved');
+  const before=requestsOf(fake,'PUT').length;
+  // A name the Engine does not know is refused once the profile's own names are read, with the value it held.
+  assert.deepEqual(await writeSetting(at_,{setting:'display.personality',value:'captain'}),{state:'invalid',problem:'choice',old:''});
+  const bad=[['compression.threshold',0.2,'limit'],['compression.threshold',1.5,'limit'],
+   ['prompt_caching.cache_ttl','2h','choice'],['tool_output.max_bytes',0,'limit'],['tool_output.max_bytes',1.5,'type'],
+   ['tool_loop_guardrails.hard_stop_enabled','yes','type']];
+  for(const [setting,value,problem] of bad) assert.deepEqual(await writeSetting(at_,{setting,value}),{state:'invalid',problem},`${setting} ${JSON.stringify(value)}`);
+  assert.equal(requestsOf(fake,'PUT').length,before,'no bad value reached the Engine');
+  // A personality the profile defines itself is one the Engine takes too (hermes_cli/personality.py available_personalities:
+  // the built-ins, then `personalities`, then `agent.personalities`); another profile's is not this one's.
+  profileOn(fake,agentProfile(writer),{personalities:{Stoic:'Calm and brief.'},agent:{personalities:{captain:{system_prompt:'Aye.'}}}});
+  for(const value of ['stoic','captain']) assert.equal((await writeSetting(at_,{setting:'display.personality',value})).state,'saved',value);
+  assert.deepEqual(await writeSetting(at_,{setting:'display.personality',value:'Stoic'}),{state:'invalid',problem:'choice',old:'captain'},'the Engine keeps its names lower case');
+  profileOn(fake,agentProfile(writer),{});
+  assert.deepEqual(await writeSetting(at_,{setting:'display.personality',value:'stoic'}),{state:'invalid',problem:'choice',old:''});
  } finally { await fake.close(); }
 });

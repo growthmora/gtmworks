@@ -4,7 +4,7 @@ import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 
-// #615: an Agent's page in Settings in five groups, Identity, How it works, Thinking, Voice, and Tools and skills, then
+// #615: an Agent's page in Settings in six groups, Identity, How it works, Thinking, Personality and context (#3707), Voice, and Tools and skills, then
 // More (named Advanced until #1211); a Manager and up also have Conversations after Voice (#1470), closed until opened, with the voice's speed, Pause and Delete. Good morning is a Routine since #1030, so the main
 // Agent's page has no row of it. Every control is the one it was: the Owner changes one of each kind, saves once with the bar, and the
 // Engine and the reopened page hold them; Pause stays Soon and Delete asks for the name; a Manager has the speed but not
@@ -54,7 +54,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 const overlay=(page:Page)=>page.getByRole('dialog',{name:'Settings'});
 const agentPage=(agent:string)=>`/c/rs-learning/settings?section=agents&agent=${agent}`;
 // A Manager and up also have Conversations, archiving the Agent's idle Conversations (#1470); everyone else does not.
-const groups=['Identity','How it works','Thinking','Voice','Conversations','Tools and skills','More'];
+const groups=['Identity','How it works','Thinking','Personality and context','Voice','Conversations','Tools and skills','More'];
 const readerGroups=groups.filter(group=>group!=='Conversations');
 // The page's group headings, read as a person's screen reader lists them: the groups, then More.
 const groupHeadings=(page:Page,name='Settings')=>page.getByRole('dialog',{name}).getByRole('heading',{level:4});

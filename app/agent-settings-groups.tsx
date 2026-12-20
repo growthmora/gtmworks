@@ -8,6 +8,7 @@ import { AgentAppsPart, AgentToolsetsPart } from './settings-agent-tools';
 import { NamePart, AboutPart, HowPart, ThinkingPart, VoicePart, VoiceSpeedPart, PermissionsPart, SkillsPart, ArchivePart } from './settings-agent-parts';
 import { DeleteAgent } from './settings-delete-agent';
 import { AgentAboutValue } from './agent-about-text';
+import { AgentWorking } from './agent-working';
 import { agentToolsAnchor } from '@/lib/settings-overlay.mjs';
 
 type T=I18n['t'];
@@ -65,6 +66,10 @@ export function AgentSettingsGroups({t,slug,company,personName,agent,readAt,owne
         (#179): the eight the Engine accepts, saved with the same bar, read as text by every other Role. */}
     <Group id="set-h-thinks" title={t('settingsGroupThinking')} info={t('settingsThinksHint')}>
      <ThinkingPart company={company} agent={agent.id} name={agent.name} owner={owner} asked={readAt}/></Group>
+    {/* Its personality, its time zone and how it keeps a long chat or job going (#3707): the Engine's own keys of its
+        profile, an Administrator's to change, read by every Role (app/agent-working.tsx). */}
+    <Group id="set-h-working" title={t('workingTitle')}>
+     <AgentWorking key={`working-${agent.id}`} company={company} agent={agent.id} name={agent.name} owner={owner}/></Group>
     {/* The Agent's voice (#162): its real voice with Listen; the speed is in Advanced. The language it listens in is the
         Company's, on Settings → Voice (#863). */}
     <Group id="set-h-voice" title={t('settingsVoice')}>

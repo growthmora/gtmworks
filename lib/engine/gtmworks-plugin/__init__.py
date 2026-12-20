@@ -312,9 +312,9 @@ def _same_tools(path) -> None:
     """The new profile starts with the main Agent's own tools, which gtmworks keeps to the fixed set every Agent gets
     (lib/agent-toolsets.mjs toolConfig), never with the Engine's defaults: the main Agent's plugin toolset left out, and
     its commands starting in its own folder of the Company's work folder. It starts with the main Agent's default model,
-    Fallback model, image backend and side jobs' models too (#937, #1131, #1262): the model, the fallback chain in both
-    of the Engine's keys for it, the Engine's own `image_gen.provider` and each side job's provider and model the main
-    Agent's profile holds. Its two write approvals are not given (#1483): the managed configuration holds both off for
+    Fallback model, image and video backends and side jobs' models too (#937, #1131, #3707, #1262): the model, the fallback
+    chain in both of the Engine's keys for it, the Engine's own `image_gen.provider` and `video_gen.provider`, and each
+    side job's provider and model the main Agent's profile holds. Its two write approvals are not given (#1483): the managed configuration holds both off for
     every profile, so it learns by itself whatever the main Agent's profile holds."""
     from pathlib import Path
     from hermes_cli.config import read_user_config_raw
@@ -335,9 +335,11 @@ def _same_tools(path) -> None:
             config[key] = json.loads(json.dumps(main[key]))
     # The Engine's own image backend (#1131): a new Agent makes images as the main Agent does, so a Company with a
     # ChatGPT sign-in needs no key and no second choice.
-    image = (main.get("image_gen") or {}).get("provider") if isinstance(main.get("image_gen"), dict) else None
-    if isinstance(image, str) and image:
-        config["image_gen"] = {**(config.get("image_gen") or {}), "provider": image}
+    # Its video backend the same way (#3707): the Engine's own `video_gen.provider`.
+    for toolset in ("image_gen", "video_gen"):
+        backend = (main.get(toolset) or {}).get("provider") if isinstance(main.get(toolset), dict) else None
+        if isinstance(backend, str) and backend:
+            config[toolset] = {**(config.get(toolset) or {}), "provider": backend}
     # Each side job's model (#1262): the provider and model of every `auxiliary.<job>` block the main Agent names one for,
     # never its address or key, as the worker's path gives them (lib/engine/agents.mjs).
     side_jobs = main.get("auxiliary")

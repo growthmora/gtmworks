@@ -20,6 +20,19 @@ export type KeyRow={provider:string,label:string,set:boolean};
 // usage (#2702); null when that could not be read.
 export type Entry={id:string,kind:'subscription'|'key',provider:string,account:string|null,name:string,own:string,state:SubscriptionState|'set',exhausted:boolean,out:boolean|null,on:boolean};
 
+// How much of an account's usage is spent (#3707; lib/engine/models.mjs readUsage): the windows the Engine read for it,
+// null when it could not read them now, undefined when it says nothing of it (a provider without a usage read, or usage
+// too old to show). A provider's own windows are its one account's, so they are given only to its one entry.
+export type UsageWindow={label:string,used:number,resets:string|null,account:boolean};
+export type ProvidersUsage={providers:Record<string,UsageWindow[]>,accounts:Record<string,UsageWindow[]|null>};
+export function usageOf(entry:Entry,entries:Entry[],usage:ProvidersUsage|null|undefined):UsageWindow[]|null|undefined {
+ if(!usage) return undefined;
+ if(entry.kind==='subscription'&&entry.account&&Object.hasOwn(usage.accounts,entry.account)) return usage.accounts[entry.account];
+ return entries.filter(found=>found.provider===entry.provider).length===1?usage.providers[entry.provider]:undefined;
+}
+// A window this spent is nearly out: the row says so before the account stops.
+export const nearlyOut=90;
+
 // The list is in the Owner's order (#619): each Provider the Owner placed in its place, then the rest in the Engine's own
 // order, a signed-in subscription before a key (agent/credential_pool.py _normalize_pool_priorities, v0.23.0) and
 // accounts of one kind as the Engine lists them, so a Provider connected after the last ordering comes last. A second
