@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { performance } from 'node:perf_hooks';
 import { WebSocket } from 'ws';
 import { chromium } from 'playwright';
-import { connectDriver, serveDriver } from '../scripts/pair-driver.mjs';
+import { connectDriver, privateAddress, serveDriver } from '../scripts/pair-driver.mjs';
 import { separatePlacement } from '../scripts/pair-placement.mjs';
 
 // #3755: the pair handoff proof's browser and probes run in their own process, the driver (scripts/pair-driver.mjs), so
@@ -79,4 +79,27 @@ test('a driver on the install\'s own machine is no separation: the placement is 
     assert.equal(judged.verdict, 'inconclusive');
     assert.match(judged.reason, /same host/);
   } finally { remote.close(); await driver.close(); }
+});
+
+test('the driver listens on loopback or a private network alone, never a wildcard or a public address', async () => {
+  for (const host of ['127.0.0.1', '10.1.2.3', '172.16.0.4', '172.31.255.1', '192.168.1.9', '::1', 'fd12:3456::1']) assert.ok(privateAddress(host), host);
+  for (const host of ['0.0.0.0', '::', '8.8.8.8', '172.32.0.1', '192.169.0.1', 'localhost', 'driver.example', '2001:db8::1']) assert.equal(privateAddress(host), false, host);
+  await assert.rejects(serveDriver({ host: '0.0.0.0', port: 0, token }), /loopback or a private network/);
+});
+
+test('a frame too large, without the token, ends that socket alone; an unknown ask is answered, never left waiting', async () => {
+  const driver = await serveDriver({ host: '127.0.0.1', port: 0, token });
+  try {
+    const big = new WebSocket(`ws://127.0.0.1:${driver.port}/${'c'.repeat(40)}`);
+    await new Promise(resolve => big.on('open', resolve));
+    big.send(Buffer.alloc(2 * 1024 * 1024));
+    await new Promise(resolve => { big.on('close', resolve); big.on('error', resolve); });
+    // Still serving: the proof connects, and an op it does not know is refused at once.
+    const socket = new WebSocket(`ws://127.0.0.1:${driver.port}/${token}`);
+    await new Promise(resolve => socket.on('open', resolve));
+    const answer = await new Promise(resolve => { socket.on('message', data => resolve(JSON.parse(String(data)))); socket.send(JSON.stringify({ id: 7, op: 'unheard of' })); });
+    assert.deepEqual(answer, { id: 7, error: 'unknown op' });
+    socket.close();
+    await assert.rejects(connectDriver('not a url'), error => !String(error.message).includes('not a url'));
+  } finally { await driver.close(); }
 });

@@ -14,9 +14,14 @@ const one = { boot: '8cf8f245-bcc4-4817-bee4-59d9a3071f05', cpus: 4, cpu: 'AMD E
 const other = { boot: '0f1e2d3c-4b5a-4968-8776-655443322110', cpus: 4, cpu: 'AMD EPYC 7763 64-Core Processor', kernel: '6.8.0-1017-azure' };
 
 test('the browser and probes on another kernel than the install are a separate placement', () => {
-  const judged = separatePlacement({ install: one, driver: other });
+  const clock = { start: { offset: 3.2, trip: 0.8 }, end: { offset: 4.1, trip: 0.9 } };
+  const judged = separatePlacement({ install: one, driver: other, clock });
   assert.equal(judged.verdict, 'pass');
-  assert.match(judged.reason, /another host/);
+  assert.match(judged.reason, /another kernel/);
+  // Its samples' place on the run's clock must be shown too: a clock read once, drifting or over a slow trip is not.
+  for (const untrusted of [null, { start: clock.start, end: null }, { ...clock, end: { offset: 80, trip: 0.9 } }, { ...clock, start: { offset: 3, trip: 120 } }]) {
+    assert.equal(separatePlacement({ install: one, driver: other, clock: untrusted }).verdict, 'inconclusive');
+  }
 });
 
 test('the same kernel is the same host, whatever runs on it: inconclusive for the separation, never a pass', () => {

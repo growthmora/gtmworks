@@ -926,10 +926,16 @@ export function ranToEnd(reached) {
 /** An invariant the run could not exercise: always inconclusive, with the reason recorded. @param {string} reason */
 export function unexercised(reason) { return unknown(reason); }
 
-/** The judgement of a whole run: every invariant passed is go; any failure is no-go; otherwise inconclusive.
- * @param {Record<string,Judged>} verdicts */
+/** The claims judged on their own, beside the run's verdict and never part of it (#3755): where the browser and probes
+ * ran. A run with its browser and probes on the install's own host is inconclusive for that claim alone, as a run before
+ * it was recorded holds none; what its journeys did is the run's verdict, as before. Its controls are judged with every
+ * other fixture (`fixtureCoverage`), which the install area requires. */
+export const separateClaims=['placement: the browser and probes on another host than the install','placement control: the browser and probes on the install\'s own host','placement control: the browser and probes on a host not identified'];
+
+/** The judgement of a whole run: every invariant passed is go; any failure is no-go; otherwise inconclusive. The claims
+ * judged on their own (`separateClaims`), recorded or missing, are not part of it. @param {Record<string,Judged>} verdicts */
 export function overall(verdicts) {
- const values=Object.values(verdicts);
+ const values=Object.entries(verdicts).filter(([name])=>!separateClaims.includes(name.replace(/^missing: /,''))).map(([,judged])=>judged);
  if(!values.length) return 'inconclusive';
  if(values.some(judged=>judged.verdict==='fail')) return 'no-go';
  if(values.some(judged=>judged.verdict==='inconclusive')) return 'inconclusive';
@@ -1085,12 +1091,14 @@ export const expectedObservations=[
  // separation is claimed; and the control a run on the install's own host must be held back as, never passed.
  {name:'placement: the browser and probes on another host than the install',check:'separatePlacement',defined:3755},
  {name:'placement control: the browser and probes on the install\'s own host',check:'separatePlacement',fixture:true,expect:'inconclusive',defined:3755},
+ {name:'placement control: the browser and probes on a host not identified',check:'separatePlacement',fixture:true,expect:'inconclusive',defined:3755},
  {name:'the run reached its end',check:'ranToEnd'},
 ];
 /** The checks whose first argument is a journey's samples, which a compacted file names by their journey (#3527, #3652). */
 const sampleChecks=['continuity','probedAtCadence','cleanBaseline'];
 /** Every verdict of a run judged again from the observations its evidence file holds (`observations.<name>` is
- * `{check, args}`, with `expect: 'fail'` for a deliberately broken fixture, judged by `caught`), never from a verdict
+ * `{check, args}`, with `expect: 'fail'` for a deliberately broken fixture, judged by `caught`, or `expect: 'inconclusive'`
+ * for a control the check must hold back, judged by `heldBack`), never from a verdict
  * written beside them. `coherentPairs`'s allowed set is recorded as `[{from, identities}]`, the identities allowed from
  * each time on. Every expected observation the file lacks, or holds under another check or fixture kind, gets an
  * inconclusive `missing: <name>` verdict, so evidence with any observation left out is never go, while a failure it

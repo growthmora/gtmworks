@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { accessUnchanged, delayedReplies, fixedReference, baselineLimit, blindness, caught, cleanBaseline, overlapIn, probedAtCadence, savedAfterTrigger, coherentPairs, continuity, exactlyOnce, judgeAgain, liveEvents, missedFixtures, noCandidateEffects, noForcedNavigation, overall, expectedObservations, journeys, routingGate, sameOwners, unexercised, evidenceFormat, failureCases, heldCases } from '../scripts/pair-handoff-verdict.mjs';
+import { accessUnchanged, delayedReplies, fixedReference, baselineLimit, blindness, caught, cleanBaseline, overlapIn, probedAtCadence, savedAfterTrigger, coherentPairs, continuity, exactlyOnce, judgeAgain, liveEvents, missedFixtures, noCandidateEffects, noForcedNavigation, overall, expectedObservations, journeys, routingGate, sameOwners, unexercised, evidenceFormat, failureCases, heldCases, heldBack, separateClaims } from '../scripts/pair-handoff-verdict.mjs';
 
 // #3502: every invariant of the isolated pair handoff proof has a passing control and a deliberately broken
 // counterexample its check catches, on bounded fixtures from one fixed seed, so the checks the live run judges by are
@@ -27,7 +27,7 @@ const passing = {
   accessUnchanged: [[{ what: 'private board', before: 404, after: 404 }]],
   routingGate: [[{ what: 'ready, pinned', expected: 'accepted', routed: true }]],
   ranToEnd: [true],
-  separatePlacement: [{ install: { boot: '8cf8f245-bcc4-4817-bee4-59d9a3071f05' }, driver: { boot: '0f1e2d3c-4b5a-4968-8776-655443322110' } }],
+  separatePlacement: [{ install: { boot: '8cf8f245-bcc4-4817-bee4-59d9a3071f05' }, driver: { boot: '0f1e2d3c-4b5a-4968-8776-655443322110' }, clock: { start: { offset: 2, trip: 1 }, end: { offset: 3, trip: 1 } } }],
   quietStartup: [{ sampled: 40, effects: [], privateReads: [{ at: 1, what: 'home', method: 'GET' }] }],
   privateStartup: [{ sampled: 40, ready: 10, unread: [], effects: [], privateReads: [{ at: 1, what: 'GET /rest/v1/people', method: 'GET' }],
     pages: ['home', 'account'].map(page => ({ page, status: 200, location: null, build: 'B', signedIn: true, signInForm: false })) }],
@@ -306,6 +306,8 @@ test('replay requires every observation a run records, each by name and check', 
     delete evidence.observations[name];
     const verdicts = judgeAgain(evidence);
     assert.equal(verdicts[`missing: ${name}`]?.verdict, 'inconclusive', name);
+    // A claim judged on its own (#3755) missing is inconclusive for that claim alone; every other one keeps the run from go.
+    if (separateClaims.includes(name)) { assert.equal(overall(verdicts), 'go', name); continue; }
     assert.notEqual(overall(verdicts), 'go', name);
     if (name !== 'one worker, never a second') {
       evidence.observations['one worker, never a second'].args = [{ workers: '1' }, { workers: '2' }];
@@ -381,4 +383,21 @@ test('a page alternating between two states still gives a fixed reference, and t
   assert.match(cut.reason, /20949 bytes, not A's whole 41898/);
   // Two reads only, on both states, as before: still no fixed reference, and the twin could not be told.
   assert.equal(delayedReplies({ commit: 50, file, rsc: { ...rsc, digest: 'd4-cut', size: 20949, reference: ['d1', 'd2'], referenceSizes: [41946, 41898] } }).verdict, 'inconclusive');
+});
+
+// #3755: where the browser and probes ran is a claim judged on its own. A run with them on the install's own host is
+// inconclusive for that claim alone: the run's own verdict is its journeys', as before; and each control is held back.
+test('the placement is judged on its own: on the install\'s own host it is inconclusive, and the run is still judged by its journeys', () => {
+  const evidence = complete();
+  const sameHost = { install: { boot: '8cf8f245-bcc4-4817-bee4-59d9a3071f05' }, driver: { boot: '8cf8f245-bcc4-4817-bee4-59d9a3071f05' }, clock: null };
+  evidence.observations['placement: the browser and probes on another host than the install'].args = [sameHost];
+  const verdicts = judgeAgain(evidence, exercised);
+  assert.equal(verdicts['placement: the browser and probes on another host than the install'].verdict, 'inconclusive');
+  assert.equal(overall(verdicts), 'go', 'every journey and control passed: the placement claim alone is inconclusive');
+  assert.ok(separateClaims.includes('placement: the browser and probes on another host than the install'));
+  // A control that passes is a check that no longer holds back: the fixtures say so.
+  evidence.observations['placement control: the browser and probes on the install\'s own host'].args = [{ ...sameHost, driver: { boot: '0f1e2d3c-4b5a-4968-8776-655443322110' }, clock: { start: { offset: 0, trip: 0 }, end: { offset: 0, trip: 0 } } }];
+  assert.deepEqual(missedFixtures(evidence), ['placement control: the browser and probes on the install\'s own host']);
+  assert.equal(heldBack({ verdict: 'pass', reason: 'separate' }).verdict, 'fail');
+  assert.equal(heldBack({ verdict: 'inconclusive', reason: 'same host' }).verdict, 'pass');
 });

@@ -33,13 +33,22 @@ export function hostIdentityFrom(out) {
  return {boot:boot&&bootId.test(boot)?boot:null,cpus:Number(cpus)||null,cpu:cpu||null,kernel:kernel||null};
 }
 
+/** The most the two clocks may disagree, start to end, or a reading's round trip, for the probes' samples to sit on the
+ * run's own clock within a few ms of their window's bounds (ms). A wait is measured on the driver's clock alone. */
+export const clockTolerance=50;
+
 /** Whether the browser and probes (`driver`) ran on another host than the install: a pass only when both boot ids were
- * read and differ. The same boot id is the same host, inconclusive for the separation (never a failure of the install,
- * never a pass); an identity not read is inconclusive too.
- * @param {{install?:HostIdentity|null,driver?:HostIdentity|null}} placement */
-export function separatePlacement({install=null,driver=null}={}) {
+ * read and differ, and, for a driver, its clock was read at the start and the end within `clockTolerance`. A boot id
+ * shows another kernel, which a second container or Docker-in-Docker on the install's runner never has; it does not show
+ * that the two kernels' machines share no physical CPU, which the evidence records (`cpus`, `cpu`) for review. The same
+ * boot id is the same host, inconclusive for the separation (never a failure of the install, never a pass); an identity
+ * not read, or a clock not trusted, is inconclusive too.
+ * @param {{install?:HostIdentity|null,driver?:HostIdentity|null,clock?:{start?:{offset:number,trip:number}|null,end?:{offset:number,trip:number}|null}|null}} placement */
+export function separatePlacement({install=null,driver=null,clock=null}={}) {
  const valid=(/** @type {HostIdentity|null} */ side)=>Boolean(side?.boot&&bootId.test(side.boot));
  if(!valid(install)||!valid(driver)) return {verdict:'inconclusive',reason:`the ${!valid(install)?'install':'driver'}'s host was not identified: no separation is shown`,install,driver};
  if(install?.boot===driver?.boot) return {verdict:'inconclusive',reason:'the browser and probes ran on the same host as the install (one kernel): no separation is shown',install,driver};
- return {verdict:'pass',reason:`the browser and probes ran on another host than the install (kernel ${driver?.boot?.slice(0,8)} against ${install?.boot?.slice(0,8)})`,install,driver};
+ const {start,end}=clock??{};
+ if(!start||!end||start.trip>clockTolerance||end.trip>clockTolerance||Math.abs(end.offset-start.offset)>clockTolerance) return {verdict:'inconclusive',reason:`the driver's clock was not read within ${clockTolerance} ms at the start and the end: its samples' place on the run's clock is not shown`,install,driver,clock};
+ return {verdict:'pass',reason:`the browser and probes ran on another kernel than the install's (${driver?.boot?.slice(0,8)} against ${install?.boot?.slice(0,8)}), their clocks within ${clockTolerance} ms`,install,driver,clock};
 }

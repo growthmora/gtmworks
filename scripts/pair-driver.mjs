@@ -8,8 +8,9 @@
 //   node scripts/pair-driver.mjs --listen <address>:<port>      PAIR_DRIVER_TOKEN=<secret> in its environment
 //   PAIR_DRIVER=ws://<address>:<port>/<secret> on the proof's side (./ci.sh install pair-handoff)
 //
-// The address is the driver's own on a private network the install's host shares, never a public one: nothing here is a
-// listener for anyone else. The secret is the socket's path, given to both sides by whoever starts them and never written
+// The address is the driver's own on a private network the install's host shares, never a public one: the driver refuses
+// a wildcard, a public address or a name (`privateAddress`). Playwright's browser server listens on the same address, on
+// a second port of its own, which the proof's host must reach too. The secret is the socket's path, given to both sides by whoever starts them and never written
 // to the evidence or a log; a request on any other path is closed. The browser server's own address carries a path of its
 // own, sent only over that socket.
 //
@@ -22,21 +23,35 @@
 //   {op:'stop'}                   -> {stopped:true} once the last sample is sent, or {stopped:true,error}
 // The probes' clock is the proof's: the proof sends the `clockBase` it would give its own thread, moved by the offset it
 // measured, so each sample's `at` and `end` are on the run's clock as the proof's own thread's are.
-import { randomBytes } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { isIP } from 'node:net';
 import { performance } from 'node:perf_hooks';
 import { WebSocketServer, WebSocket } from 'ws';
 import { hostIdentity } from './pair-placement.mjs';
 import { probeThread } from './pair-probes.mjs';
 
+/** Whether `host` is an address the driver may listen on: loopback or a private network's (10/8, 172.16/12, 192.168/16,
+ * IPv6 unique-local fc00::/7), never a wildcard, a public address or a name. @param {string} host */
+export function privateAddress(host) {
+ if(isIP(host)===4) { const [a,b]=host.split('.').map(Number); return a===127||a===10||(a===172&&b>=16&&b<=31)||(a===192&&b===168); }
+ if(isIP(host)===6) return host==='::1'||/^f[cd][0-9a-f]{2}:/i.test(host);
+ return false;
+}
+
 /** Runs the driver on `host:port`, answering only the path `/<token>`. `launchServer` starts the browser server (Playwright's
  * chromium.launchServer, or a test's own). @param {{host:string,port:number,token:string,launchServer?:(host:string)=>Promise<{wsEndpoint:()=>string,close:()=>Promise<void>}>,identity?:()=>any}} options */
 export async function serveDriver({host,port,token,launchServer,identity=hostIdentity}) {
  if(!/^[A-Za-z0-9_-]{32,}$/.test(token??'')) throw new Error('the driver needs a token of at least 32 letters, digits, _ or -');
+ if(!privateAddress(host)) throw new Error('the driver listens on loopback or a private network\'s address only, never a wildcard or a public one');
+ const expected=Buffer.from(`/${token}`);
+ const ours=(/** @type {string|undefined} */ path)=>{ const given=Buffer.from(String(path??'')); return given.length===expected.length&&timingSafeEqual(given,expected); };
  const server=new WebSocketServer({host,port,maxPayload:1024*1024});
  await new Promise((resolve,reject)=>{ server.once('listening',resolve); server.once('error',reject); });
  /** @type {{wsEndpoint:()=>string,close:()=>Promise<void>}|null} */ let browser=null;
  server.on('connection',(socket,request)=>{
-  if(request.url!==`/${token}`) { socket.close(4403,'refused'); return; }
+  // A frame over the limit, or any error, ends that socket alone, before its path is even judged.
+  socket.on('error',()=>socket.terminate());
+  if(!ours(request.url)) { socket.close(4403,'refused'); return; }
   const send=(/** @type {object} */ message)=>{ if(socket.readyState===WebSocket.OPEN) socket.send(JSON.stringify(message)); };
   /** @type {ReturnType<typeof probeThread>|null} */ let probes=null;
   socket.on('message',async data=>{
@@ -46,7 +61,8 @@ export async function serveDriver({host,port,token,launchServer,identity=hostIde
     if(op==='hello') send({id,identity:identity()});
     else if(op==='clock') send({id,at:performance.timeOrigin+performance.now()});
     else if(op==='browser') { browser??=await /** @type {NonNullable<typeof launchServer>} */ (launchServer)(host); send({id,endpoint:browser.wsEndpoint()}); }
-    else if(op==='probes'&&!probes) {
+    else if(op==='probes'&&probes) send({id,error:'the probes are already running'});
+    else if(op==='probes') {
      const {origin,cadence,clockBase,builds,inFlight}=message.options;
      // Each sample goes to the proof as it is answered; the driver keeps none.
      const journeys=new Proxy({},{set:(target,name,value)=>{ value.push=(/** @type {any} */ sample)=>{ send({name,sample}); return 0; }; return Reflect.set(target,name,value); }});
@@ -56,9 +72,11 @@ export async function serveDriver({host,port,token,launchServer,identity=hostIde
     }
     else if(op==='builds') probes?.builds(message.builds);
     else if(op==='stop') { const ended=probes?await probes.stop().then(()=>null,error=>String(error?.message??error).slice(0,200)):null; send({id,stopped:true,...(ended?{error:ended}:{})}); }
+    else send({id,error:'unknown op'});
    } catch(error) { send({id,error:String(error?.message??error).slice(0,200)}); }
   });
-  socket.on('close',()=>{ void probes?.stop().catch(()=>null); });
+  // The proof gone: its probes stop and its browser closes, so nothing it started keeps running for anyone else.
+  socket.on('close',()=>{ void probes?.stop().catch(()=>null); const closing=browser; browser=null; void closing?.close().catch(()=>null); });
  });
  const address=/** @type {import('node:net').AddressInfo} */ (server.address());
  return {port:address.port,close:async()=>{ await browser?.close().catch(()=>null); await new Promise(resolve=>server.close(resolve)); }};
@@ -69,15 +87,24 @@ export async function serveDriver({host,port,token,launchServer,identity=hostIde
  * answers as scripts/pair-probes.mjs probeThread does, its samples pushed onto `journeys` as they come.
  * @param {string} url @param {{pings?:number}} [options] */
 export async function connectDriver(url,{pings=20}={}) {
- const socket=new WebSocket(url,{maxPayload:16*1024*1024});
- await new Promise((resolve,reject)=>{ socket.once('open',resolve); socket.once('error',reject); socket.once('close',code=>reject(new Error(`the driver closed the connection (${code})`))); });
+ // Its errors never carry the address: its path is the token.
+ let socket;
+ try { socket=new WebSocket(url,{maxPayload:16*1024*1024}); } catch { throw new Error('the driver\'s address is not a ws:// address'); }
+ await new Promise((resolve,reject)=>{ socket.once('open',resolve); socket.once('error',error=>reject(new Error(`the driver could not be reached (${/** @type {any} */ (error)?.code??'error'})`))); socket.once('close',code=>reject(new Error(`the driver closed the connection (${code})`))); });
+ socket.on('error',()=>null);
  let next=0;
  /** @type {Map<number,(message:any)=>void>} */ const waiting=new Map();
  /** @type {((message:any)=>void)|null} */ let streamed=null;
- socket.on('message',data=>{ const message=JSON.parse(String(data)); if(typeof message.id==='number'&&waiting.has(message.id)) { waiting.get(message.id)?.(message); waiting.delete(message.id); } else streamed?.(message); });
+ socket.on('message',data=>{ let message; try { message=JSON.parse(String(data)); } catch { return; } if(typeof message.id==='number'&&waiting.has(message.id)) { waiting.get(message.id)?.(message); waiting.delete(message.id); } else streamed?.(message); });
  /** @type {Error|null} */ let lost=null;
  socket.on('close',code=>{ lost=new Error(`the driver closed the connection (${code})`); for(const answer of waiting.values()) answer({error:lost.message}); waiting.clear(); });
- const ask=(/** @type {object} */ message)=>new Promise((resolve,reject)=>{ if(lost) { reject(lost); return; } const id=next++; waiting.set(id,answer=>answer.error&&!answer.stopped?reject(new Error(answer.error)):resolve(answer)); socket.send(JSON.stringify({...message,id})); });
+ const ask=(/** @type {object} */ message)=>new Promise((resolve,reject)=>{
+  if(lost) { reject(lost); return; }
+  // Closing already, its close not yet heard: the driver's own reason, once it is.
+  if(socket.readyState!==WebSocket.OPEN) { socket.once('close',()=>reject(lost??new Error('the driver\'s connection closed'))); return; }
+  const id=next++; waiting.set(id,answer=>answer.error&&!answer.stopped?reject(new Error(answer.error)):resolve(answer));
+  socket.send(JSON.stringify({...message,id}));
+ });
  /** The driver's clock less this one's, from the reading with the shortest round trip: the offset, and that trip (ms). */
  const clock=async()=>{
   let best=null;
@@ -101,9 +128,11 @@ export async function connectDriver(url,{pings=20}={}) {
    // The driver's thread reads its clock as `performance.timeOrigin + performance.now() - clockBase`: moved by the offset,
    // that is this side's run clock.
    const started=ask({op:'probes',options:{origin,cadence,clockBase:clockBase+clockAtStart.offset,builds,inFlight},list});
+   // A connection lost before the stop is that stop's failure, never an unhandled rejection that ends the proof.
+   started.catch(()=>null);
    /** @type {Promise<void>|null} */ let stopped=null;
    return {
-    builds:(/** @type {any} */ next)=>{ if(!stopped&&!lost) socket.send(JSON.stringify({op:'builds',builds:next})); },
+    builds:(/** @type {any} */ next)=>{ if(!stopped&&!lost&&socket.readyState===WebSocket.OPEN) socket.send(JSON.stringify({op:'builds',builds:next})); },
     stop:()=>stopped??=(async()=>{
      await started;
      const answer=/** @type {any} */ (await ask({op:'stop'}));

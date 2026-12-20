@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { loadByWindow, percentile, reportTables, savedByJourney, usableContent } from '../scripts/pair-handoff-report.mjs';
 import { fixtureCoverage, judgeAgain, overall } from '../scripts/pair-handoff-verdict.mjs';
 
-/** The placement control (#3755): evidence recorded before it has none. */
-const placementControl = 'placement control: the browser and probes on the install\'s own host';
+/** The placement controls (#3755): evidence recorded before them has none. */
+const placementControls = ['placement control: the browser and probes on the install\'s own host', 'placement control: the browser and probes on a host not identified'];
 
 // #3652: the pair proof's report is made from its evidence alone (scripts/pair-handoff-report.mjs), so the trigger to
 // save of every write, per journey, and each journey's usable-content timings are the evidence's, never typed by hand.
@@ -56,7 +56,7 @@ test('the rerun posted on #3652 keeps its eight failures judged again, and what 
   // Its own fixtures, the 80 of its format, were all caught.
   const coverage = fixtureCoverage(rerun);
   // And the placement control (#3755), which no run before it recorded.
-  assert.deepEqual(coverage.missing, ['broken fixture: a dirty baseline, A alone waiting over the limit', 'broken fixture: a kill during the commit fired before it took effect', placementControl]);
+  assert.deepEqual(coverage.missing, ['broken fixture: a dirty baseline, A alone waiting over the limit', 'broken fixture: a kill during the commit fired before it took effect', ...placementControls]);
   assert.deepEqual(coverage.missed, []);
   assert.equal(coverage.caught, 80);
 });
@@ -69,8 +69,9 @@ test('the gated rerun posted on #3652 is NO-GO on a clean baseline: every gate p
   assert.equal(overall(verdicts), 'no-go');
   // Its report (docs/measurements/pair-handoff-gated-rerun.md) says what this grader finds.
   assert.match(readFileSync('docs/measurements/pair-handoff-gated-rerun.md', 'utf8'), /250 pass, 37 fail, 1 inconclusive/);
-  // Judged by today's grader, the two placement observations it predates (#3755) are missing, so inconclusive.
-  assert.deepEqual([named('pass').length, named('fail').length, named('inconclusive').length], [250, 37, 3]);
+  // Judged by today's grader, the three placement observations it predates (#3755) are missing, so inconclusive; they are
+  // judged on their own, never part of the run's verdict.
+  assert.deepEqual([named('pass').length, named('fail').length, named('inconclusive').length], [250, 37, 4]);
   assert.ok(named('fail').every(name => name.startsWith('continuity: ') && /waited \d+ ms for its answer, over 1000 ms$/.test(verdicts[name].reason)));
   // A clean baseline: no continuity verdict is held back for it.
   for (const journey of ['signed-out page', 'member page', 'Add-on API', 'health', 'Plan board through the gate']) assert.equal(verdicts[`baseline: ${journey}, A alone under the probes`].verdict, 'pass');
@@ -78,7 +79,7 @@ test('the gated rerun posted on #3652 is NO-GO on a clean baseline: every gate p
   // Every fault during the commit landed once the commit took effect, and was routed back.
   for (const kind of ['slow', 'unready', 'mismatched', 'dead']) assert.equal(verdicts[`failure: ${kind} candidate, during commit: routing`].verdict, 'pass');
   const coverage = fixtureCoverage(rerun);
-  assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [[placementControl], [], 82]);
+  assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [placementControls, [], 82]);
 });
 
 test('where the time goes (#3755): beside each failing window, the busiest CPUs and each loop, the baseline beside them; nothing before the run sampled it', () => {

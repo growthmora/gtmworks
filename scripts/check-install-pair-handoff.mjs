@@ -421,7 +421,10 @@ async function route(conf,why,identities=null,{during=null,after=null,settle=tru
 // `ws://<address>:<port>/<token>`, on a private network the install's host shares. Its address and token are never written
 // to the evidence or the log. Without one they run here, on the install's own host, and no separation is claimed.
 const driver=process.env.PAIR_DRIVER?await connectDriver(process.env.PAIR_DRIVER):null;
-const browser=driver?await chromium.connect(await driver.browserEndpoint()):await chromium.launch();
+// The browser server's address carries a path of its own: a failure to reach it is said without it.
+const browser=driver?await chromium.connect(await driver.browserEndpoint()).catch(()=>{ throw new Error('the driver\'s browser could not be connected'); }):await chromium.launch();
+/** A text with the driver's address and token taken out, for what the evidence keeps of an error. @param {string} text */
+const redacted=text=>[process.env.PAIR_DRIVER,process.env.PAIR_DRIVER?.split('/').pop()].filter(secret=>secret&&secret.length>=32).reduce((kept,secret)=>kept.split(/** @type {string} */ (secret)).join('<driver>'),text);
 /** The journeys probed every `cadence` ms from the baseline to the end, on a thread of their own (scripts/pair-probes.mjs):
  * the run's own work on this thread never sends a probe late or reads its answer late (#3687). @type {any[]} */ const probes=[];
 let candidate=null, model=null;
@@ -440,10 +443,11 @@ try {
  // in its gateway's container, the browser and probes' by the driver (or by this process when there is none). The
  // offset between the driver's clock and this one is kept with it; the probes' samples are moved onto this run's clock.
  const installHost=hostIdentityFrom((await inside(gateway,identityCommand).catch(()=>({out:''}))).out);
- evidence.placement={mode:driver?'driver':'local',install:installHost,driver:driver?.identity??hostIdentity(),clock:driver?{start:driver.clock}:null};
- note(`placement: the browser and probes ${driver?'in a driver':'in this process'}, ${separatePlacement({install:evidence.placement.install,driver:evidence.placement.driver}).reason}`);
- observe('placement: the browser and probes on another host than the install','separatePlacement',[{install:evidence.placement.install,driver:evidence.placement.driver}]);
- heldBackControl('placement control: the browser and probes on the install\'s own host','separatePlacement',[{install:evidence.placement.install,driver:evidence.placement.install}]);
+ evidence.placement={mode:driver?'driver':'local',install:installHost,driver:driver?.identity??hostIdentity(),clock:driver?{start:driver.clock,end:null}:null};
+ note(`placement: the browser and probes ${driver?'in a driver':'in this process'}, ${separatePlacement(evidence.placement).reason}`);
+ // Its controls, from this run's own identities: the install's host as the driver's, and a host not identified.
+ heldBackControl('placement control: the browser and probes on the install\'s own host','separatePlacement',[{install:installHost,driver:installHost,clock:{start:{offset:0,trip:0},end:{offset:0,trip:0}}}]);
+ heldBackControl('placement control: the browser and probes on a host not identified','separatePlacement',[{install:installHost,driver:{boot:null,cpus:null,cpu:null,kernel:null},clock:{start:{offset:0,trip:0},end:{offset:0,trip:0}}}]);
  const webA=await serviceOf('web'), worker=await serviceOf('worker'), addon=await serviceOf('plan-board'), db=await serviceOf('db');
  const engine=(await inspect(engineName))?.Id??null;
  assert.ok(gateway&&webA&&worker&&addon&&db&&engine,'the install runs its gateway, web, worker, Plan board Add-on, database and first Engine');
@@ -2326,7 +2330,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  observe('identities: revision, both apps\' images and builds, the pinned Add-on, Engine, worker and gateway','identitiesRecorded',[evidence.identities]);
  observe('the run reached its end','ranToEnd',[true]);
 } catch(error) {
- evidence.errors.push({at:now(),error:String(/** @type {Error} */ (error)?.stack??error).slice(0,2000)});
+ evidence.errors.push({at:now(),error:redacted(String(/** @type {Error} */ (error)?.stack??error)).slice(0,2000)});
  console.error(error);
 } finally {
  for(const one of probes) await one.stop().catch(()=>null);
@@ -2337,7 +2341,9 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  if(gateway) await docker('POST',`/containers/${gateway}/unpause`).catch(()=>null);
  for(const name of made) await docker('DELETE',`/containers/${name}?force=true`).catch(()=>null);
  await browser.close();
- if(driver) { if(evidence.placement) evidence.placement.clock.end=await driver.measureClock().catch(()=>null); driver.close(); }
+ // The driver's clock read again at the end: the placement is judged with both readings (scripts/pair-placement.mjs).
+ if(driver) { if(evidence.placement?.clock) evidence.placement.clock.end=await driver.measureClock().catch(()=>null); driver.close(); }
+ observe('placement: the browser and probes on another host than the install','separatePlacement',[evidence.placement??{install:null,driver:null,clock:null}]);
  // The journeys' samples stay whole in the file; the console gets their counts.
  save();
  console.log(JSON.stringify({overall:evidence.overall,errors:evidence.errors.length,verdicts:Object.fromEntries(Object.entries(evidence.verdicts).map(([name,judged])=>[name,`${judged.verdict}: ${judged.reason}`]))},null,1));
