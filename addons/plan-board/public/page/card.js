@@ -380,8 +380,9 @@ export function drawCard() {
     rowButton('attach-action', 'attach', t('attachmentAction'), 'clip')) : watchButton && el('div', { class: 'card-actrow' }, watchButton);
 
   // Add's menu (#2355): the card's other parts, each opening the popover it already opens.
-  const addRow = (focus, text, ic, onclick, extra = {}) => el('button', { type: 'button', class: 'card-add-row', 'data-focus': focus, 'aria-haspopup': 'dialog',
-    'aria-expanded': String(held.popover === extra.name), onclick, ...extra.attributes }, icon(ic), el('span', { text }));
+  // A row that opens a popover says so; Join and Watch change the card at once and open nothing (#3771).
+  const addRow = (focus, text, ic, onclick, extra = {}) => el('button', { type: 'button', class: 'card-add-row', 'data-focus': focus,
+    ...extra.name && { 'aria-haspopup': 'dialog', 'aria-expanded': String(held.popover === extra.name) }, onclick, ...extra.attributes }, icon(ic), el('span', { text }));
   const closeAdd = () => { held.popover = null; drawCard(); cardWindow.querySelector('[data-focus="add-action"]')?.focus(); };
   // What Add offers (#2356), as Trello lists it: each part of the card, then the card's own Join and Watch. The first
   // three are the action row's buttons again, and each opens the popover it opens there, under Add.
@@ -398,7 +399,7 @@ export function drawCard() {
     fieldsShown().length ? addRow('fields-add', t('customFields'), 'textField', () => openPopover('fields', null, 'fields'), { name: 'fields' }) : null,
     addRow('stickers-action', t('stickers'), 'plug', () => { readMyStickers(); openPopover('stickers', null, 'stickers'); }, { name: 'stickers' }),
     addRow('join', card.members.includes(myself) ? t('leave') : t('join'), 'userPlus', () => toggleMember(card, myself)),
-    !visiting && !found.archived && addRow('watch', card.watching ? `◉ ${t('watchingButton')}` : t('watch'), 'eye', () => watchCard(card), { attributes: { 'aria-pressed': String(Boolean(card.watching)), 'aria-haspopup': undefined } })));
+    !visiting && !found.archived && addRow('watch', card.watching ? `◉ ${t('watchingButton')}` : t('watch'), 'eye', () => watchCard(card), { attributes: { 'aria-pressed': String(Boolean(card.watching)) } })));
 
   const { cardMenu, archivedNote, badge } = drawCardMenu(card, found, live, cardWindow);
 

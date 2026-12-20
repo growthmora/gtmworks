@@ -64,6 +64,8 @@ test.beforeAll(async({},testInfo)=>{
   insert into plan_board.members(company_id,board_id,person_id,role,added_by) values('${company}','${planBoard}','20000000-0000-0000-0000-000000000001','admin','20000000-0000-0000-0000-000000000001') on conflict do nothing`);
  // The card the walk opens (#3703) holds one of each part: a label, a description long enough to fold, a checklist and
  // a comment; the Manager and the Contributor are Members of its board, so their walks draw what a writer is offered.
+ // The Administrator is on the card and watches it (#3771), so Add's menu is walked with each label its Join and Watch
+ // rows draw (Leave and ◉ Watching for them, Join and Watch for the others) without the walk pressing either.
  const omar='20000000-0000-0000-0000-000000000001', card='72000000-0000-4000-8000-000000003702';
  await query(`update plan_board.cards set description=repeat('A line of the brief, said again. ',30) where id='${card}';
   insert into plan_board.labels(id,company_id,board_id,name,colour,created_by) values('73000000-0000-4000-8000-000000003702','${company}','${planBoard}','Video','green','${omar}') on conflict do nothing;
@@ -71,7 +73,8 @@ test.beforeAll(async({},testInfo)=>{
   insert into plan_board.members(company_id,board_id,person_id,role,added_by) values('${company}','${planBoard}','20000000-0000-0000-0000-000000000002','member','${omar}'),('${company}','${planBoard}','20000000-0000-0000-0000-000000000003','member','${omar}') on conflict do nothing;
   insert into plan_board.checklists(id,company_id,board_id,card_id,name,position,created_by) values('74000000-0000-4000-8000-000000003702','${company}','${planBoard}','${card}','Shots',1,'${omar}') on conflict do nothing;
   insert into plan_board.checklist_items(id,company_id,board_id,checklist_id,name,position,created_by) values('75000000-0000-4000-8000-000000003702','${company}','${planBoard}','74000000-0000-4000-8000-000000003702','The opening shot',1,'${omar}') on conflict do nothing;
-  insert into plan_board.comments(id,company_id,board_id,card_id,person_id,body) values('76000000-0000-4000-8000-000000003702','${company}','${planBoard}','${card}','${omar}','The script is in.') on conflict do nothing`);
+  insert into plan_board.comments(id,company_id,board_id,card_id,person_id,body) values('76000000-0000-4000-8000-000000003702','${company}','${planBoard}','${card}','${omar}','The script is in.') on conflict do nothing;
+  insert into plan_board.card_watchers(company_id,board_id,card_id,person_id) values('${company}','${planBoard}','${card}','${omar}') on conflict do nothing`);
  // The pages around the board (#3704) are walked with what they draw for the Administrator (#3764): a card of theirs in
  // Your cards, an entry in Your activity and unread notifications on the bell. The card walks before them used to leave
  // these behind, and a retry, which starts from the seed, walked the pages empty.
@@ -329,11 +332,16 @@ for(const [role,email] of roles) for(const size of sizes){
   // Each button that opens a popover or a menu, by its place in the card; Show more and the emoji picker too.
   const openers=async()=>card.evaluate(box=>[...box.querySelectorAll('[aria-haspopup][data-focus], [data-focus="description-fold"], [data-focus^="react-"]')]
    .filter(one=>one.checkVisibility()&&!(one as HTMLButtonElement).disabled).map(one=>one.getAttribute('data-focus')!));
-  // What an opened popover opens in turn: each row of Add's menu (Labels, Dates, …) and the picker's More emoji.
-  const nested=async()=>card.evaluate(box=>[...box.querySelectorAll('.card-add-menu .card-add-row[data-focus], .picker [data-focus^="more-emoji-"]')]
+  // What an opened popover opens in turn: each row of Add's menu that opens a popover (Labels, Dates, …) and the picker's
+  // More emoji. Join and Watch open nothing and change the card (#3771): a walk that pressed Join took the Administrator
+  // off their card, and the pages around the board after it drew Your cards empty.
+  const nested=async()=>card.evaluate(box=>[...box.querySelectorAll('.card-add-menu .card-add-row[aria-haspopup][data-focus], .picker [data-focus^="more-emoji-"]')]
    .filter(one=>one.checkVisibility()&&!(one as HTMLButtonElement).disabled).map(one=>one.getAttribute('data-focus')!));
   const again=async()=>{ if(!await card.isVisible()) { await page.goto(`/c/${slug}/plan/c/${walkedCard}`); await expect(card).toBeVisible(); } };
   let walked=0;
+  // The walk only looks (#3771): who is on the card is the same after it, or a later test walks pages that lost it.
+  const onCard=async()=>(await laneRowsAsync<{person_id:string}>(`select person_id from plan_board.card_members where card_id='${walkedCard}' order by person_id`)).map(row=>row.person_id);
+  const membersBefore=await onCard();
   // The card draws its parts as its reads answer: Add is looked for once it has settled.
   await settled(card,'the open card');
   if(role!=='Viewer') await expect.poll(openers,{message:`${role} is offered a writer's Add`}).toContain('add-action');
@@ -378,6 +386,7 @@ for(const [role,email] of roles) for(const size of sizes){
    }
   }
   expect(walked,'the popovers walked').toBeGreaterThan(role==='Viewer'?1:12);
+  expect(await onCard(),'the card keeps its members').toEqual(membersBefore);
   expect(found,`${role} at ${size.width}`).toEqual([]);
   expect(errors,`the console, ${role} at ${size.width}`).toEqual([]);
   await close();
