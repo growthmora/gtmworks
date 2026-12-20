@@ -137,3 +137,49 @@ In every window A's loop was at most 0.74 busy, apart from the Screen's wake bel
   which warming removed.
 - **The member page's own reads** (`company_page_reads`, 5–9 ms of database time each). They are a fraction of what the
   session churn cost, and they are not what kept Members waiting.
+
+## The three causes, taken on (`7624545`)
+
+The work found above, taken off Members' requests:
+
+- **The Screen's wake.** In `a88adcc`, A got only 0.66–0.71 of a CPU while its loop was 1.0 busy, and the sandbox rose
+  to 0.9 CPU as the Screen started. A's loop was waiting for the host, not stuck relaying the stream: a loop held by its
+  own work would have used a whole CPU. The fix: the Agents' sandbox weighs a quarter of every other container
+  (`cpu_shares: 256` in `scripts/engine-template.yml`). It changes every install. An idle server is still all the
+  sandbox's, up to its own limit; under contention, the pages Members wait on come first.
+- **A page process's first burst after a commit.**
+  - At the switch, B had drawn Home only once, in its private checks, before Members were routed to it. It is now
+    warmed privately as each failure case's candidate is (`warmPrivately`).
+  - In the cases, the proof's own socket watcher ran beside the candidate, and in `a88adcc` it took 0.35–0.41 CPU
+    (`gtmworks-pair-candidate-sockets`). That was during the 378 s burst on B and the 386 s burst on A.
+  - It now samples every 50 ms instead of 20. It writes a line only when what it saw changed, and one a second
+    whatever it holds. Measured beside the same load in a cloud session, that is about half its CPU (37–41 ticks against
+    68–89 in 9 s) and 171 lines against about 450.
+  - Both readers of its lines, `reachedCandidate` and `heldConnection`, answer the same from the thinned lines as from
+    every sample (`tests/pair-held-write.test.mjs`).
+- **A read held by a frozen candidate.** Left as it was. The watcher's 300 ms limit and the kill are the proof's own
+  failover. A direct kill of a paused container takes about 130 ms on an idle machine. The time it took on the runner
+  is the host's load, which the two changes above relieve.
+
+### The runs
+
+| run (revision, Actions run) | verdict | continuity failures | baseline gate: longest wait (ms) | gate: A's CPU, loop busy | gate: `company_page_reads`, ms a call |
+|---|---|---|---|---|---|
+| `a88adcc`, 50524824020 (before) | NO-GO, 281 / 6 / 1 | 6 | 197–384 | 0.82, 0.66 | 8.9 |
+| `7624545`, 50559184502 | NO-GO, 286 / 1 / 1 | **0** | 25–84 | 0.57, 0.41 | 3.6 |
+
+In `7624545` every `continuity:` verdict passes, on a clean baseline, and all 82 fixtures are caught. The longest wait in
+any continuity window is 335 ms (the member page, warm-up to recovery). Each case's member page waited at most 616 ms.
+The evidence is [`pair-handoff-load/evidence-7624545.json`](pair-handoff-load/evidence-7624545.json), compacted as the
+others are, and judged to the same verdicts as the run's own file.
+
+**Read it with care: that runner was faster.** In the baseline gate, which none of the three changes touches, the
+database's busiest call took 3.6 ms against 8.9 ms, and A's loop was 0.41 busy against 0.66. The Screen's wake took 1.26
+CPU at its peak and nothing waited over 150 ms, so the sandbox's weight was not tested under contention there. The run
+shows the proof can pass whole. It does not show which change made the difference.
+
+**Its one failure is new, and not this ticket's.** "candidate start-up: private signed-in checks" failed: `1 private
+checks wrote`, a `POST /rpc/touch_member_activity`. Since #3757 (`34fc95f`), every Company page a process draws notes
+its reader as active (`lib/company-reader.ts`), the install's own private check as the Owner included. The proof is
+right to fail it. It is filed as #3766. The one inconclusive line ("coherent pairs", a browser visit not observed whole)
+was inconclusive in `a88adcc` too.

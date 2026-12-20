@@ -303,12 +303,15 @@ const sink=await smtpCatcher({host:'127.0.0.1',port:2525});
 createServer((_request,response)=>{ response.setHeader('content-type','application/json'); response.end(JSON.stringify(sink.mails.map(({from,to,message})=>({from,to,subject:(message.match(/^Subject: (.*)$/m)||[])[1]||''})))); }).listen(2526,'127.0.0.1');`;
 
 // A watcher of the candidate's own sockets (#3527), started in its network namespace from the Engine's image (whose Python
-// asks the kernel's sock_diag), which keeps sampling while the candidate is paused: every 20 ms, each established
+// asks the kernel's sock_diag), which keeps sampling while the candidate is paused: every 50 ms, each established
 // connection on its port 3000, by the other end's address and port, with the bytes TCP received on it (`received`,
 // tcp_info's bytes_received, counted when they arrive whether or not the paused app reads them) and those it holds
-// unread (`rx`), one JSON line each, on the wall clock, stamped once the kernel has answered (#3694): a sample stamped
-// before the fault holds only what arrived before it (stamped as it began, a second half sent after the fault read 3 ms
-// before it, run 50271071417).
+// unread (`rx`), on the wall clock, stamped once the kernel has answered (#3694): a sample stamped before the fault holds
+// only what arrived before it (stamped as it began, a second half sent after the fault read 3 ms before it, run
+// 50271071417). A sample is one JSON line when it differs from the last line written, and at least one a second whatever
+// it holds, so a read from any whole second on (`since`) still holds every connection open then (#3755): sampled every
+// 20 ms and written every time, the watcher itself took 0.35-0.4 CPU of the runner's four in the cases it ran
+// (docs/measurements/pair-handoff-load.md), beside the candidate whose first burst kept Members waiting.
 const socketWatcher=`import socket,struct,time,json,sys
 def dump(family):
     s=socket.socket(socket.AF_NETLINK,socket.SOCK_RAW,4)
@@ -335,10 +338,13 @@ def dump(family):
             if sport==3000: out.append({'peer':'%s:%d'%(peer,dport),'rx':rq,'received':received})
             at+=(length+3)&~3
     s.close();return out
+last=None;written_at=0
 while True:
     found=dump(socket.AF_INET)+dump(socket.AF_INET6)
-    print(json.dumps({'at':int(time.time()*1000),'connections':found}),flush=True)
-    time.sleep(0.02)
+    at=int(time.time()*1000)
+    if found!=last or at-written_at>=1000:
+        print(json.dumps({'at':at,'connections':found}),flush=True);last=found;written_at=at
+    time.sleep(0.05)
 `;
 
 /** A page asked on a connection of its own, closed after it (#3652): a kept-alive connection stays with one nginx worker,
@@ -956,6 +962,18 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  note(`Engine connections with the held Turn working: A ${ownersOfTurn.A}, B ${ownersOfTurn.B}`);
  evidence.turnSockets={beforeB:toEngine(connectionsBefore.web)?.length??null,warm:ownersOfTurn};
 
+ /** A candidate warmed privately before it is validated (#3755), B before the switch and each failure case's candidate
+  * before its gate: the pages a Member's visit asks of a page process, the signed-out page and a Member's Home, each
+  * rendered three times from inside it, so the first Members routed to it after the commit are not the ones its first
+  * renders keep waiting. A candidate started again for a case had served only the signed-out page to the gate, and its
+  * first Home took over a second. What it answered is not judged here: a candidate that cannot render is the gate's and
+  * the watcher's to refuse. One process in the container asks them all, one after another. @param {string} container */
+ const warmPrivately=container=>inside(container,['node','-e',`(async()=>{ for(let round=0;round<3;round++) for(const [path,cookie] of [['/sign-in',''],[process.argv[1],process.env.PAIR_COOKIE]])
+  await fetch('http://127.0.0.1:3000'+path,{headers:{cookie},redirect:'manual'}).then(r=>r.text(),()=>null); })()`,`/c/${slug}/home`],{env:[`PAIR_COOKIE=${member.cookie}`],timeout:60000}).catch(()=>null);
+ // B warmed as each failure case's candidate is (#3755), once its start-up has been audited: its private checks drew
+ // Home once, and the first Members routed to it at the switch waited 1.1-1.2 s (run 50524824020).
+ await warmPrivately(candidate);
+
  // The routing gate every switch to a candidate passes before any traffic moves (the proof's own, since no updater path
  // exists): the candidate's own health check says healthy, a page it serves privately names the build expected of it,
  // and the pair it would make names the Add-on image the install runs (the pin). A refused attempt routes nothing.
@@ -1398,14 +1416,6 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const gatewayAddress=await ipsOf(gateway);
  const addressOf=(/** @type {any} */ found)=>Object.entries(found?.NetworkSettings?.Networks??{}).filter(([network])=>gatewayNetworks.includes(network)).map(([,network])=>/** @type {any} */ (network).IPAddress).find(Boolean)??null;
  let mismatchWarmed=false;
- /** A candidate warmed privately before it is validated (#3755), as the switch's own warm-up warms B: the pages a Member's
-  * visit asks of a page process, the signed-out page and a Member's Home, each rendered three times from inside it, so
-  * the first Members routed to it after the commit are not the ones its first renders keep waiting. A candidate started
-  * again for a case had served only the signed-out page to the gate, and its first Home took over a second. What it
-  * answered is not judged here: a candidate that cannot render is the gate's and the watcher's to refuse. One process in
-  * the container asks them all, one after another. @param {string} container */
- const warmPrivately=container=>inside(container,['node','-e',`(async()=>{ for(let round=0;round<3;round++) for(const [path,cookie] of [['/sign-in',''],[process.argv[1],process.env.PAIR_COOKIE]])
-  await fetch('http://127.0.0.1:3000'+path,{headers:{cookie},redirect:'manual'}).then(r=>r.text(),()=>null); })()`,`/c/${slug}/home`],{env:[`PAIR_COOKIE=${member.cookie}`],timeout:60000}).catch(()=>null);
  /** The candidate back as each case starts: its own name, unpaused, running and healthy, warmed, its address named. */
  const restore=async()=>{
   const named=await inspect(candidateName);

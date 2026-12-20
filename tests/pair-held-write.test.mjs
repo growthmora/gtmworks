@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { arrangeHeld, faultOnce, reachedCandidate } from '../scripts/pair-held-write.mjs';
+import { heldConnection } from '../scripts/pair-handoff-verdict.mjs';
 
 // #3694: in `./ci.sh install pair-handoff`, the slow cases' held write (a POST streamed in two halves, the fault between
 // them) went to A on run 6 of 73ce4fc: just after the commit's reload an old nginx worker took its connection the old way.
@@ -27,6 +28,48 @@ test('a write whose first part the candidate received on a connection of its own
   // Only the gateway's connections count, and a sample with no byte counts reaches nothing.
   assert.equal(reachedCandidate({ samples, gateway: ['other'], since, firstPart: 6017 }), null);
   assert.equal(reachedCandidate({ samples: [{ at: 1040, connections: [{ peer: 'gw:41020', rx: 0 }] }], gateway: 'gw', since, firstPart: 6017 }), null);
+});
+
+// #3755: the watcher sampled every 20 ms and wrote every sample, and took 0.35-0.4 CPU of the runner's four in the cases it
+// ran. It now samples every 50 ms and writes a sample only when it differs from the last line written, and one a second
+// whatever it holds (`socketWatcher` in scripts/check-install-pair-handoff.mjs). Both readers of its lines answer the
+// same from what it writes as from every sample it took.
+/** The lines the watcher writes of its samples: a sample that differs from the last one written, or a second after it. */
+function watcherLines(samples) {
+  const lines = [];
+  for (const sample of samples) {
+    const last = lines.at(-1);
+    if (!last || JSON.stringify(last.connections) !== JSON.stringify(sample.connections) || sample.at - last.at >= 1000) lines.push(sample);
+  }
+  return lines;
+}
+
+test('the socket watcher\'s thinned lines answer as every sample did: the write reached the candidate, and was in flight at the fault', () => {
+  // Every 50 ms over six seconds: a probe's connection open throughout, the write's own connection seen from 3050, its
+  // first part at 3100, the fault at 3500 and the rest at 3600 (bytes TCP keeps counting on a paused candidate).
+  const samples = [];
+  for (let at = 0; at <= 6000; at += 50) {
+    const connections = [connection('gw:41000', 2870)];
+    if (at >= 3050) connections.push(connection('gw:41020', at >= 3600 ? 12600 : at >= 3100 ? 6300 : 500));
+    samples.push({ at, connections });
+  }
+  const lines = watcherLines(samples);
+  assert.ok(lines.length < samples.length / 10, `far fewer lines than samples (${lines.length} of ${samples.length})`);
+  // A read from a whole second on (`since`, floored as Docker's log reads it, two seconds early) holds a line from
+  // before the write began, so the probe's older connection is never taken for it.
+  for (const since of [3000, 3020]) {
+    const from = Math.floor((since - 2000) / 1000) * 1000;
+    const read = list => list.filter(sample => sample.at >= from);
+    assert.equal(reachedCandidate({ samples: read(lines), gateway: 'gw', since, firstPart: 6017 }), reachedCandidate({ samples: read(samples), gateway: 'gw', since, firstPart: 6017 }));
+    assert.equal(reachedCandidate({ samples: read(lines), gateway: 'gw', since, firstPart: 6017 }), 'gw:41020');
+  }
+  const around = list => list.filter(sample => Math.abs(sample.at - 3500) <= 3000);
+  const held = { faultAt: 3500, firstPart: 5800, secondPart: 6300, requestLine: 40, growthAtMost: 16000, gateway: 'gw' };
+  assert.deepEqual(heldConnection({ ...held, samples: around(lines) }), heldConnection({ ...held, samples: around(samples) }));
+  assert.equal(heldConnection({ ...held, samples: around(lines) }).sentBeforeFault, true);
+  // A write sent only after the fault reads as one after it either way.
+  const late = { ...held, faultAt: 3050, firstPart: 0 };
+  assert.deepEqual(heldConnection({ ...late, samples: around(lines) }), heldConnection({ ...late, samples: around(samples) }));
 });
 
 /** Attempts as the proof makes them: each a new write on a new connection, its first part reaching the candidate or not. */
