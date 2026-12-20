@@ -22,11 +22,12 @@ function load(read) {
  const chain={select:()=>chain,eq:()=>chain,maybeSingle:async()=>({data:{id:'10000000-0000-0000-0000-000000000001'},error:null})};
  const db={auth:{getUser:async()=>({data:{user:{id:'p'}}})},from:()=>chain};
  const imports={'@/lib/supabase':{supabase:async()=>db},'@/lib/attachments.mjs':attachments,'@/lib/byte-range.mjs':{byteRange},'@/lib/uuid.mjs':{isUuid},
-  '@/lib/route-permissions.mjs':{routePermission:async()=>'allowed'},'@/lib/conversation-messages':{readConversationFile:async()=>read}};
+  '@/lib/route-permissions.mjs':{routePermission:async()=>'allowed'},'@/lib/conversation-messages':{fileKey:/^([ifc])(\d{1,15})-(\d{1,2})$/,readConversationFile:async()=>read}};
  runInNewContext(outputText,{exports,require:name=>name==='node:crypto'?createHash_module:imports[name],Response,Request,Headers,URL});
  return exports.GET;
 }
-const get=async(read,range,ifRange)=>load(read)(new Request(`http://app.test/c/rs-learning/files/conversation/${conversation}/${file}`,{headers:{...(range?{Range:range}:{}),...(ifRange?{'If-Range':ifRange}:{})}}),{params:Promise.resolve({slug:'rs-learning',id:conversation,file})});
+const ask=async(read,key,headers={})=>load(read)(new Request(`http://app.test/c/rs-learning/files/conversation/${conversation}/${key}`,{headers}),{params:Promise.resolve({slug:'rs-learning',id:conversation,file:key})});
+const get=async(read,range,ifRange)=>ask(read,file,{...(range?{Range:range}:{}),...(ifRange?{'If-Range':ifRange}:{})});
 const mp4={state:'found',name:'clip.mp4',type:'video/mp4',body:video};
 
 test('a Range request for a video is answered with 206, Content-Range and only the bytes asked for',async()=>{
@@ -83,4 +84,25 @@ test('a Range is honoured only for the same bytes: a file replaced between two r
  const replaced=await get({...mp4,body:new Uint8Array(100).fill(9)},'bytes=10-19',tag);
  assert.deepEqual([replaced.status,replaced.headers.get('content-range'),replaced.headers.get('content-length')],[200,null,'100']);
  assert.notEqual(replaced.headers.get('etag'),tag);
+});
+
+test('a person\'s image is kept privately as immutable; an Agent\'s file is kept privately for a bounded time and revalidated with its ETag',async()=>{
+ const image={state:'found',name:'image-1.png',type:'image/png',body:new Uint8Array([1,2,3])};
+ const person=await ask(image,'i12-0');
+ assert.equal(person.headers.get('cache-control'),'private, max-age=31536000, immutable');
+ assert.match(person.headers.get('etag'),/^"[0-9a-f]{20}"$/);
+ assert.deepEqual([...new Uint8Array(await person.arrayBuffer())],[1,2,3]);
+ const agent=await ask(image,'f12-0');
+ assert.equal(agent.headers.get('cache-control'),'private, max-age=60');
+ const tag=agent.headers.get('etag');
+ assert.match(tag,/^"[0-9a-f]{20}"$/);
+ const same=await ask(image,'f12-0',{'If-None-Match':tag});
+ assert.deepEqual([same.status,same.headers.get('cache-control'),same.headers.get('etag')],[304,'private, max-age=60',tag]);
+ assert.equal(await same.text(),'');
+ const changed=await ask({...image,body:new Uint8Array([4,5,6])},'f12-0',{'If-None-Match':tag});
+ assert.deepEqual([changed.status,changed.headers.get('cache-control')],[200,'private, max-age=60']);
+ assert.notEqual(changed.headers.get('etag'),tag);
+ const clip={...mp4,name:'clip.webm',type:'video/webm',body:new Uint8Array(10).fill(7)};
+ const video=await ask(clip,'f12-1');
+ assert.equal((await ask(clip,'f12-1',{'If-None-Match':video.headers.get('etag')})).status,304);
 });

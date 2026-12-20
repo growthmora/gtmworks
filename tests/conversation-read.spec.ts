@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -12,7 +11,6 @@ import { moveClockOn } from './clock';
 // person scrolls back, with compacted words still the person's and the Engine's summary marked as the Engine's. A reply's
 // steps are the tool calls its own turn holds beside it, never matched by time. The fake Engine serves the session's
 // messages as the pinned release's management listener does (tests/fake-hermes.mjs).
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -29,8 +27,8 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id in ('${omar}','${manager}')`);
- query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id in ('${omar}','${manager}')`);
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -41,9 +39,9 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await stopFake(); });
 
 // A Conversation of `person`'s with the main Agent, on its own Engine session, with the messages the fake Engine holds.
-function talkFor(person:string,messages:Record<string,unknown>[]) {
+async function talkFor(person:string,messages:Record<string,unknown>[]) {
  const conversation=randomUUID(); const session=`session-${conversation.slice(0,8)}`;
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${lead}','Lead','${session}')`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${lead}','Lead','${session}')`);
  fake.settings.sessions.set(session,{profile,messages});
  // Made on the Engine's socket, as every Conversation's session is since #1511: opening it resumes it with no row of the
  // Engine's own added (a session made by a Run before the move gets one `session_meta` row, probe 7.6).
@@ -60,7 +58,7 @@ test('a Conversation of 2 000 messages opens on its last 50, and scrolling back 
  test.setTimeout(300000);
  const messages:Record<string,unknown>[]=[];
  for(let n=0;n<1000;n++) messages.push(user(n*2+1,`Message ${n*2}`),replied(n*2+2,`Reply ${n*2}`));
- const {conversation}=talk(messages);
+ const {conversation}=await talk(messages);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await open(page,conversation);
  const rows=page.locator('.msg');
@@ -78,9 +76,50 @@ test('a Conversation of 2 000 messages opens on its last 50, and scrolling back 
  await expect(page.getByRole('list',{name:'Messages'}).getByText('Message 0',{exact:true})).toBeVisible();
 });
 
+// #3891: a long Conversation opens at its last message in the first frame that draws a message, and no frame shows its
+// messages away from the end while the browser's own read replaces the page the server drew, on an open and a reload.
+test('a long Conversation draws at its last message in every frame of an open and a reload, while the browser read replaces the server page',async({page})=>{
+ test.setTimeout(180000);
+ const messages:Record<string,unknown>[]=[];
+ for(let n=0;n<60;n++) messages.push(
+  user(n*2+1,`Message ${n+1}`),
+  replied(n*2+2,Array.from({length:20},(_,line)=>`Paragraph ${line+1} of reply ${n+1} with a few words so the transcript is long.`).join('\n\n')));
+ const {conversation}=await talk(messages);
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await page.addInitScript(()=>{
+  const store=window as unknown as {__frames:{turns:number,fromEnd:number}[]};
+  store.__frames=[];
+  const frames=store.__frames;
+  const sample=()=>{
+   const views=[...document.querySelectorAll<HTMLElement>('.transcript')].filter(view=>view.offsetParent!==null&&view.querySelector('.turns > *'));
+   if(views.length) { const view=views[0]; frames.push({turns:view.querySelectorAll('.turns > *').length,fromEnd:Math.round(view.scrollHeight-view.scrollTop-view.clientHeight)}); }
+   requestAnimationFrame(sample);
+  };
+  requestAnimationFrame(sample);
+ });
+ const frames=()=>page.evaluate(()=>(window as unknown as {__frames:{turns:number,fromEnd:number}[]}).__frames);
+ const settled=async()=>{
+  await expect(page.locator('.transcript:not(.sk-hold)')).toHaveAttribute('aria-busy','false',{timeout:20000});
+  await expect(page.locator('.transcript:not(.sk-hold) .msg')).toHaveCount(50,{timeout:20000});
+  await page.evaluate(()=>new Promise(requestAnimationFrame));
+ };
+ const checked=async()=>{
+  const sampled=await frames();
+  const withMessages=sampled.filter(frame=>frame.turns>0);
+  expect(withMessages.length,'some frame drew messages').toBeGreaterThan(0);
+  for(const frame of withMessages) expect(frame.fromEnd,`frame away from the end: ${JSON.stringify(frame)}`).toBeLessThan(40);
+ };
+ await open(page,conversation);
+ await settled();
+ await checked();
+ await page.reload();
+ await settled();
+ await checked();
+});
+
 test('the frame, the Agent and the composer are in the first response; the messages arrive on a request of their own',async({page})=>{
  test.setTimeout(120000);
- const {conversation}=talk([user(1,'Plan the launch'),replied(2,'Here is the plan.')]);
+ const {conversation}=await talk([user(1,'Plan the launch'),replied(2,'Here is the plan.')]);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  fake.settings.sessionDelay=4000;
  try {
@@ -96,7 +135,7 @@ test('the frame, the Agent and the composer are in the first response; the messa
 test('a compacted session shows the person\'s older words as theirs and the Engine\'s summary marked as the Engine\'s',async({page})=>{
  test.setTimeout(120000);
  const summary='[CONTEXT COMPACTION — REFERENCE ONLY] Earlier turns were compacted for this session.';
- const {conversation}=talk([
+ const {conversation}=await talk([
   user(1,'Long message 0. words words words',{compacted:1}),replied(2,'Reply 0.'),
   user(3,'Long message 1. words words words',{compacted:1}),replied(4,'Reply 1.'),
   user(5,summary),replied(6,'Something from before the summary.'),
@@ -120,7 +159,7 @@ test('a compacted session shows the person\'s older words as theirs and the Engi
 test('each reply lists the tool calls its own turn holds, with no matching by time',async({page})=>{
  test.setTimeout(120000);
  const call=(id:string,name:string,args:object)=>({id,type:'function',function:{name,arguments:JSON.stringify(args)}});
- const {conversation}=talk([
+ const {conversation}=await talk([
   user(100,'Plan the ads'),
   {role:'assistant',content:'Let me check.',tool_calls:[call('call_1','web_search',{query:'accounting courses Cairo'})],timestamp:101},
   {role:'tool',tool_call_id:'call_1',tool_name:'web_search',content:'{"results":[]}',timestamp:102},
@@ -148,7 +187,7 @@ test('Copy takes the reply as written, and "Copy full response" every part of it
  test.setTimeout(120000);
  const call=(id:string,name:string,args:object)=>({id,type:'function',function:{name,arguments:JSON.stringify(args)}});
  const plan='## The plan\n\n- **Monday:** the teaser\n- [The post](https://example.com/post)';
- const {conversation}=talk([
+ const {conversation}=await talk([
   user(100,'Plan the *launch*'),
   {role:'assistant',content:'Let me check last year first.',tool_calls:[call('call_1','web_search',{query:'launch week'})],timestamp:101},
   {role:'tool',tool_call_id:'call_1',tool_name:'web_search',content:'{"results":[]}',timestamp:102},
@@ -188,7 +227,7 @@ test('a newest page of only tool calls loads the messages before it, and a page 
  const call=(id:string)=>({id,type:'function',function:{name:'web_search',arguments:JSON.stringify({query:id})}});
  const messages:Record<string,unknown>[]=[user(1,'The older message'),replied(2,'The older reply')];
  for(let n=0;n<60;n++) messages.push({role:'assistant',content:'',tool_calls:[call(`tool_${n}`)],timestamp:10+n});
- const {conversation}=talk(messages);
+ const {conversation}=await talk(messages);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await open(page,conversation);
  // The newest 50 are tool calls alone, so the first page has nothing to draw and no scrollbar: the read goes on to the
@@ -206,7 +245,7 @@ test('a newest page that stops scrolling once its long reply folds loads the mes
  const messages:Record<string,unknown>[]=[user(1,'The older message'),replied(2,'The older reply'),user(3,'Plan the quarter')];
  for(let n=0;n<48;n++) messages.push({role:'assistant',content:'',tool_calls:[call(`tool_${n}`)],timestamp:10+n});
  messages.push(replied(60,['Here is the quarter.',...Array.from({length:60},(_,n)=>`Week ${n+1}: one more line of the plan.`)].join('\n\n')));
- const {conversation}=talk(messages);
+ const {conversation}=await talk(messages);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await open(page,conversation);
  const drawn=page.getByRole('list',{name:'Messages'});
@@ -218,7 +257,7 @@ test('a newest page that stops scrolling once its long reply folds loads the mes
 test('a Card step of an Agent hidden from the reader names no Card',async({page})=>{
  test.setTimeout(120000);
  const call={id:'call_card',type:'function',function:{name:'kanban_create',arguments:JSON.stringify({title:'Secret card',assignee:hiddenProfile})}};
- const {conversation}=talkFor(manager,[
+ const {conversation}=await talkFor(manager,[
   user(1,'Plan the ads'),
   {role:'assistant',content:'',tool_calls:[call],timestamp:2},
   {role:'tool',tool_call_id:'call_card',tool_name:'kanban_create',content:JSON.stringify({ok:true,task_id:'t_12345678'}),timestamp:3},
@@ -238,7 +277,7 @@ test('a tab that comes back keeps the pages the person scrolled back through',as
  test.setTimeout(120000);
  const messages:Record<string,unknown>[]=[];
  for(let n=0;n<100;n++) messages.push(user(n*2+1,`Message ${n*2}`),replied(n*2+2,`Reply ${n*2}`));
- const {conversation}=talk(messages);
+ const {conversation}=await talk(messages);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await open(page,conversation);
  const rows=page.locator('.msg');
@@ -268,7 +307,7 @@ test('a reply split across the page boundary is drawn once',async({page})=>{
  messages.push({role:'assistant',content:'Here is the plan.',finish_reason:'stop',timestamp:1004});
  for(let n=0;n<24;n++) messages.push(user(2000+n*2,`Newer ${n*2}`),replied(2001+n*2,`Newer ${n*2+1}`));
  messages.push(user(2100,'Newer last'));
- const {conversation}=talk(messages);
+ const {conversation}=await talk(messages);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await open(page,conversation);
  await expect(page.getByText('Here is the plan.')).toBeVisible();
@@ -285,7 +324,7 @@ test('a tab that comes back after more than a page replaces the window, never le
  test.setTimeout(120000);
  const messages:Record<string,unknown>[]=[];
  for(let n=0;n<100;n++) messages.push(user(n*2+1,`Message ${n*2}`),replied(n*2+2,`Reply ${n*2}`));
- const {conversation,session}=talk(messages);
+ const {conversation,session}=await talk(messages);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await open(page,conversation);
  // The tab is away: hidden, so the sidebar's poll and the page's own return read ask nothing for this whole test. A read
@@ -318,7 +357,7 @@ const readOf=(page:Page,conversation:string)=>page.request.get(`/api/conversatio
 
 test('a read that finds the session draws it without asking the Engine its profile list',async({page})=>{
  test.setTimeout(60000);
- const {conversation}=talk([user(1,'Plan the launch'),replied(2,'Here is the plan.')]);
+ const {conversation}=await talk([user(1,'Plan the launch'),replied(2,'Here is the plan.')]);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await page.goto('about:blank');
  // The list no longer names the Agent's profile while the session still answers: a read that consulted the list would say
@@ -335,7 +374,7 @@ test('a read that finds the session draws it without asking the Engine its profi
   }
  } finally { fake.settings.profiles.set(profile,kept); }
  // A session the Engine does not hold still asks the list, so an Agent whose profile is gone is still told apart (#1058).
- const gone=talk([]);
+ const gone=await talk([]);
  fake.settings.sessions.delete(gone.session);
  const before=fake.settings.managed.length;
  const missing=await readOf(page,gone.conversation);
@@ -346,7 +385,7 @@ test('a read that finds the session draws it without asking the Engine its profi
 
 test('with the profile list held, two overlapping reads draw the newest messages, an older answer landing late replaces nothing, and a failed read keeps them',async({page})=>{
  test.setTimeout(120000);
- const {conversation,session}=talk([user(1,'Plan the launch'),replied(2,'Here is the plan.')]);
+ const {conversation,session}=await talk([user(1,'Plan the launch'),replied(2,'Here is the plan.')]);
  // The Engine's profile list never answers while this runs, as a busy Engine's: the Agent's details beside the chat wait
  // on it, the messages do not.
  const profileList=holdManaged(fake,isProfileList);
@@ -399,7 +438,7 @@ test('with the profile list held, two overlapping reads draw the newest messages
 
 test('with the Engine stopped after one good read, the Conversation keeps what it last read and says it could not refresh',async({page})=>{
  test.setTimeout(120000);
- const {conversation}=talk([user(1,'Plan the launch'),replied(2,'Here is the plan.')]);
+ const {conversation}=await talk([user(1,'Plan the launch'),replied(2,'Here is the plan.')]);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await open(page,conversation);
  await expect(page.locator('.msg[data-author=agent]')).toContainText('Here is the plan.');

@@ -148,8 +148,11 @@ function turnStream(request:NextRequest,db:Database,{company,conversation,person
   if(made) controller.enqueue(line(made));
  };
  const endedHere=turnEnded(conversation);
- // The shelf's changes ride this read (#3028): a `{shelf}` line tells the page to read the shelf again.
- const turn=withBeat(withShelf(turnLines(conversation,ended.signal,may,{mine,sends:true}),conversation,ended.signal))[Symbol.asyncIterator]();
+ // The shelf's changes ride this read (#3028, #3891): a `{shelf}` line tells the page to read the shelf again, only
+ // when it changed since the page's last shelf read (`shelf`, its seen number).
+ const since=request.nextUrl.searchParams.get('shelf');
+ const shelfSince=since!==null&&/^\d{1,9}$/.test(since)?Number(since):undefined;
+ const turn=withBeat(withShelf(turnLines(conversation,ended.signal,may,{mine,sends:true}),conversation,ended.signal,shelfSince))[Symbol.asyncIterator]();
  let doneCalls=0; let doneSignIns=0;
  return new Response(new ReadableStream({
   async pull(controller) {

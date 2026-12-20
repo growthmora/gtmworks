@@ -108,13 +108,13 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
  useEffect(()=>{
   const now=chatElsewhere?{turn:chatElsewhere.turn,at:chatElsewhere.at}:null;
   const before=elsewhereSeen.current; elsewhereSeen.current=now;
-  if(!now) return;
+  if(!now) return; // The first sidebar read is the baseline, not a change (#3891).
   if(now.turn) {
    if(!run.following||run.view?.run!==now.turn&&run.retry?.run!==now.turn) run.follow(false,true);
-   if(!before||before.turn!==now.turn||before.at!==now.at) void engine.refresh();
+   if(before&&(before.turn!==now.turn||before.at!==now.at)) void engine.refresh();
    return;
   }
-  if(run.following||before&&before.at===now.at) return;
+  if(run.following||!before||before.at===now.at) return;
   // A failed catch-up stays pending: retry it, as `useReadAgain` does for a followed Turn, until a read lands or the
   // sidebar's activity changes again. The change is the only observation of a Turn that ended between polls.
   let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined;
@@ -424,7 +424,7 @@ export function EngineLoaded({initial,team,open=false,limited,owner=false,first}
    if(held.turn?.isConnected) view.scrollTop+=held.turn.getBoundingClientRect().top-view.getBoundingClientRect().top-held.gap;
   } else if(stick.current) toEnd(view,asked);
   noted(view);
- },[shown.messages.length,oldest,run.reply,run.thought?.text.length,run.view?.steps.length,askingKey]);
+ },[shown.messages.length,oldest,engine.page,run.reply,run.thought?.text.length,run.view?.steps.length,askingKey]);
  // A newest page of only tool calls and results can be shorter than the viewport: read the older pages until the
  // transcript scrolls or the history ends, so there is no history a person cannot reach (#875).
  // A last turn stopped or cut off (#1408) whose person's message is not read yet reads on too, however long the turn

@@ -1,0 +1,5 @@
+{
+ "issue": 3891,
+ "date": "2026-12-20",
+ "en": { "title": "A Conversation opens at its last message and keeps its images", "body": "A chat now opens at its last message, draws its images from the browser’s copy when you come back, reads its messages and shelf once, and reads the shelf again only when it changed." }
+}
