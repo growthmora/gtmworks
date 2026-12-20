@@ -193,10 +193,15 @@ test('a phone pages the board\'s lists from chips under the head',async({browser
   await pager.getByRole('button',{name:fill(en.listPagerChip,'Done','2')}).tap();
   await expect(pager.getByRole('button',{name:fill(en.listPagerChip,'Done','2')})).toHaveAttribute('aria-current','true');
   await expect(inner.locator(`[data-list="${lists[2]!.id}"]`)).toBeInViewport();
-  // The Work page's tabs are drawn once on a phone: in the board's own head, under gtmworks's top bar, whose head row with
-  // its tabs is not drawn over a board (#3798, app/shell/frame.css).
-  await expect(inner.getByRole('navigation',{name:en.workTabsName})).toBeVisible();
-  await expect(page.getByRole('navigation',{name:en.workTabsName})).toBeHidden();
+  // On a phone the board's own head holds the Work tabs under gtmworks's top bar (#3798), each a finger's 44 px, and
+  // gtmworks's head row with its own tabs is not drawn: the tabs are drawn once (#3849).
+  const tabs=inner.getByRole('navigation',{name:en.workTabsName});
+  await expect(tabs.getByRole('link',{name:en.workTabPlan})).toHaveAttribute('aria-current','page');
+  for(const name of [en.workTabPlan,en.workTabKanban]){
+   const tab=await tabs.getByRole('link',{name}).boundingBox();
+   expect(Math.min(tab!.width,tab!.height),`the ${name} tab is a finger's 44 px`).toBeGreaterThanOrEqual(44);
+  }
+  await expect(page.locator('.frame-head')).toBeHidden();
  } finally { await context.close(); }
 });
 

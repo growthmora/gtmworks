@@ -29,12 +29,16 @@ const screenParts = {
   // The Add-on draws the boards home's own head row inside its frame (addons/plan-board/public/work-home.css).
   'boards-home': { head: ['.page-head', '.work-head'], title: ['.ph-title', '.wh-title'], content: ['.page-body', '.hm-wrap'],
     boards: ['.hm-grid', '.board-tiles'] },
-  card: { card: ['.peek', '.card-window'] },
+  // The card opens over the board, whose own head and floor the Add-on draws inside its frame, as on Plan.
+  card: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], card: ['.peek', '.card-window'] },
   // The columns' sunken floor: the prototype's .kboard, gtmworks's .board-cols.
   kanban: { board: ['.kboard', '.board-cols'], task: ['.peek', 'dialog.cw'] },
-  dock: { dock: ['.dock', '.lead-dock'] },
-  search: { palette: ['.cmdk', '.pal'] },
-  agents: { grid: ['.ag-grid', '.ag-grid'], filters: ['.ag-listbar', '.ag-listbar'],
+  // Lead's dock opens beside the board: its head and floor are the Add-on's, as on Plan.
+  dock: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], dock: ['.dock', '.lead-dock'] },
+  // ⌘K opens over the board: its head and floor are the Add-on's, as on Plan.
+  search: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], palette: ['.cmdk', '.pal'] },
+  // The Agents place names its own face on its page (app/agents-place.css), not on the frame's content box.
+  agents: { content: ['.page-body', '.ag-page'], grid: ['.ag-grid', '.ag-grid'], filters: ['.ag-listbar', '.ag-listbar'],
     copyPanel: ['.ag-sec:has([data-act="pfExportTeam"])', 'section:has(> h2:text-is("Copy Agents between Companies")), .ag-sec:has(h3:text-is("Copy Agents between Companies"))'] },
   agent: { agentTabs: ['.ag-tabs', '.ag-tabs'] },
   settings: { panel: ['.st-panel', '.sov'] },
@@ -51,7 +55,8 @@ export async function measure(page, screen, side) {
       if (!await item.count()) continue;
       const box = await item.boundingBox();
       const viewport = page.viewportSize();
-      if (!box || box.x + box.width <= 0 || box.x >= viewport.width || box.y + box.height <= 0 || box.y >= viewport.height) continue;
+      // A part kept for the reader only (clipped to 1 px) is not drawn.
+      if (!box || (box.width <= 1 && box.height <= 1) || box.x + box.width <= 0 || box.x >= viewport.width || box.y + box.height <= 0 || box.y >= viewport.height) continue;
       const styles = await item.evaluate(el => {
         const css = getComputedStyle(el);
         const canvas = document.createElement('canvas');
