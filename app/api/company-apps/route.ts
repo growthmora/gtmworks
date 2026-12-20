@@ -61,9 +61,11 @@ export async function GET(request:NextRequest) {
    return reply({...(entry.data as object),readAt:entry.readAt,kept:true,person:user.id});
   }
   const readAt=Date.now();
-  // Every Agent's profile is read in one call to the Engine (#2478), kept for this read alone.
+  // Every Agent's profile is read in one call to the Engine (#2478), kept for this read alone. The read is its request's
+  // own, as a Settings part's is (#3237): a browser that left the page ends its Engine calls, and one that left before them
+  // asks the Engine nothing (#3784).
   let engine:ScopeStats|undefined;
-  const read=await measuredRead(()=>inReadScope(async()=>{ try { return await companyAppItems(company); } finally { engine=readStats(); } }));
+  const read=await measuredRead(()=>inReadScope(async()=>{ try { return await companyAppItems(company); } finally { engine=readStats(); } }),{signal:request.signal});
   // A list the Engine did not give (null), or one an Engine call inside it did not answer, is no read to keep. Nor is one
   // that names an Agent the key's view does not hold: the list read the Agents it may show itself, so a grant between the
   // two reads must not leave a broader list under the narrower view's key.
