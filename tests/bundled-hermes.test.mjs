@@ -216,6 +216,10 @@ test('every Company\'s work sandbox is the least container its Agents\' work nee
  assert.equal(sandbox.shm_size,'1gb','shared memory large enough for Chromium');
  assert.equal(sandbox.mem_limit,'${SANDBOX_MEMORY:-2g}');
  assert.equal(sandbox.cpus,'${SANDBOX_CPUS:-2.0}');
+ // When the server is busy, the Agents' sandbox gives way to the pages Members are waiting on (#3755): it weighs a
+ // quarter of every other container (Docker's default is 1024). Its CPU limit is unchanged and an idle server is all
+ // its, so only contention changes. The Screen's wake took 0.9 CPU while A got 0.7 of the one its loop needed.
+ assert.equal(sandbox.cpu_shares,256);
  // The template is the one place those defaults are set (#400): the installer repeats none of them, so nothing can drift
  // from the measured figures; it passes only a Company's own limits, read from that Company's file (#396).
  assert.doesNotMatch(readFileSync('scripts/install.sh','utf8'),/SANDBOX_(MEMORY|CPUS|PIDS|SHM)=[0-9'"]|sandbox_(memory|cpus|pids|shm)=/);

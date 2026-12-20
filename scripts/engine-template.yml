@@ -159,6 +159,11 @@ services:
     shm_size: 1gb
     mem_limit: ${SANDBOX_MEMORY:-2g}
     cpus: ${SANDBOX_CPUS:-2.0}
+    # When the server is busy, the Agents' work gives way to the pages Members are waiting on (#3755): the sandbox weighs a
+    # quarter of every other container (Docker's default weight is 1024). An idle server is all its own, up to its limit
+    # above; only contention changes. In the pair handoff proof (docs/measurements/pair-handoff-load.md), the Screen's
+    # wake took 0.9 CPU while A, whose one event loop was busy, got 0.7, and Members waited over a second.
+    cpu_shares: 256
     # The disk a sandbox writes to (#507, ADR 0032): nothing on the server's own disk. Its root is read-only; its home and
     # the Company's work folder are on the Company's work disk, one filesystem of a fixed size and inode count that
     # scripts/install.sh makes and mounts (sandbox/work-disk); and the scratch folders the image's tools write are memory
