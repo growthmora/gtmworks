@@ -216,7 +216,7 @@
   --pb-brand-bg: #669DF1;
   --pb-brand-hover: #8FB8F6;
   --pb-brand-fg: #1F1F21;
-  --pb-font: "InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --pb-font: "InterVariable", "Inter", "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --pb-fs-12: 12px;
   --pb-fs-14: 14px;
   --pb-fs-16: 16px;
