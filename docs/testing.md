@@ -193,12 +193,18 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   (`scripts/lane-gateway.mjs`), so a gateway limit fails a test as it fails a person; an answer nginx made itself (a 502
   or 504 that never reached a page) is written to `playwright-report/gateway[-n].log` and fails the run in its teardown,
   named by its request and reason. A proxy layer added in front of the app joins this path in the same pull request.
+  The browser and the web server reach the lane's Supabase there too, through the gateway's `/auth/v1`, `/rest/v1` and
+  `/storage/v1` (#3791, #3814): the gateway's network names the lane's own Auth, REST API and Storage containers as an
+  install's names its own, and the browser suite's stacks are built with `GTMWORKS_LANE_GATEWAY=true`, which makes the
+  lane's Auth name the lane's address as its tokens' issuer, as an install's names its own (`scripts/local-db.sh`).
   A port a server from an earlier run still holds stops that lane's stack at start (#2555): `scripts/web.sh` waits a few
   seconds (`GTMWORKS_START_WAIT_SECONDS`, 10 by default) for the Plan board Add-on to answer and the worker to be alive, and otherwise
   exits with `the Plan board Add-on did not start on <address> (held by PID <n>)`; stop that process (`kill <n>`) and run again.
   A local run on a lane database that lacks a migration of the tree (a branch that merged `main` with new migrations)
   stops before the build and its first spec (#3459): `scripts/lane-migrations.mjs` names each missing version and the
-  command that rebuilds that lane, `LANE=<n> scripts/local-db.sh`. CI builds a fresh database for each run and skips it.
+  command that rebuilds that lane, `GTMWORKS_LANE_GATEWAY=true LANE=<n> scripts/local-db.sh`; it stops the same way on a
+  lane whose Auth names another issuer than the lane's address (a stack `cloud:up` or `npm run dev` built, #3814). CI
+  builds a fresh database for each run and skips it.
   Each functional spec file starts from the seed (`tests/fresh-seed.ts`); tests inside one file still run in order.
   The order is functional, then first run; the chat's open time, a sent message's draw and the faces' frame rate and the Settings sections' read time (project `alone`,
   `chat-steps.spec.ts`, `message-drawn.spec.ts`, `face-frames.spec.ts` and `settings-engine-fanout.spec.ts`, one worker and no other browser beside it, #346, #697) and the navigation time budgets (project `measured`) are empty here: they run in
