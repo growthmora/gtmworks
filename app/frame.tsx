@@ -128,8 +128,9 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
  const work=isWork(place.section);
  // The Agents place and Settings have no context panel (#3707, #3812; design-reference-layout: app/agents.js and
  // app/r5-pages.js, noPanel): each page holds its own list (the Agents, the Settings sections), so there is nothing to
- // fold, and the top bar offers no fold.
- const bare=place.section==='agents'||place.section==='settings';
+ // fold, and the top bar offers no fold. Nor has the Plan board's Home, whose own navigation is its left column (#3798;
+ // design-reference-layout: app/home.js, noPanel).
+ const bare=place.section==='agents'||place.section==='settings'||/^\/c\/[^/]+\/plan\/?$/.test(pathname);
  const panel=bare?false:work?panels.work:panels.rest;
  const [dockOpen,setDockOpen]=useState(false);
  const frame=useMemo<ShellFrame>(()=>({panel,foldable:!bare,dock:dockOpen,setDock:setDockOpen,

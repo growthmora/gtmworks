@@ -26,7 +26,7 @@ html:not([data-in-work]) .work-head { display: none; }
 
 /* ───────── the boards home: the page's whole width, the 220 px navigation and the sections ───────── */
 html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
-.hm-wrap { grid-template-columns: 220px minmax(0, 1fr); width: 100%; background: transparent; font-size: var(--pb-fs-sm); }
+.hm-wrap { grid-template-columns: 220px minmax(0, 1020px); justify-content: center; width: 100%; background: transparent; font-size: var(--pb-fs-sm); }
 .hm-side { padding: 12px 8px 24px; border-inline-end: 1px solid var(--pb-line-1); min-height: 100%; align-self: stretch; }
 .hm-nav { margin: 0 0 12px; }
 .hm-nav ul { margin: 0; }
@@ -44,7 +44,7 @@ html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
 
 .hm-content { max-width: none; padding: 20px 24px 32px; }
 .hm-content > .st-lede { margin: 0 0 20px; color: var(--pb-text-3); font-size: var(--pb-fs-sm); }
-.hm-sec { margin: 0 0 28px; }
+.hm-sec { margin: 0 0 24px; }
 .hm-sec-h { gap: 8px; min-height: var(--pb-row); margin: 0 0 8px; }
 .hm-sec-h h2, .hm-sec-h h3 { font: var(--pb-fw-semibold) var(--pb-fs-lg)/24px var(--pb-font); color: var(--pb-text-1); }
 .hm-sec-h > svg { width: 16px; height: 16px; color: var(--pb-text-3); }
@@ -96,8 +96,32 @@ html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
 .tpl-tile .bd summary { color: var(--pb-text-2); font-size: var(--pb-fs-xs); }
 .hm-tpl-row { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: var(--pb-fs-xs); color: var(--pb-text-3); }
 .hm-tpl-row select { height: var(--pb-row); border: 1px solid var(--pb-line-2); border-radius: var(--pb-r-6); background: var(--pb-bg-input); color: var(--pb-text-1); font-size: var(--pb-fs-xs); }
-.templates .d-link { display: inline-flex; align-items: center; height: var(--pb-row); padding: 0 6px; border-radius: var(--pb-r-6); color: var(--pb-text-2); font-size: var(--pb-fs-xs); text-decoration: none; }
-.templates .d-link:hover { background: var(--pb-hover); color: var(--pb-text-1); }
+/* the layout's tile is one button of its name and category: Use template covers the tile until its form opens, a
+   Company template's name stays its link above it; the category to choose sits in the head, its words for a reader only */
+.templates.hm-sec .tpl-tile { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; background: none; border-color: var(--pb-line-2); border-radius: var(--pb-r-6); }
+.templates.hm-sec .tpl-tile:hover { background: var(--pb-hover); }
+.templates.hm-sec .tpl-tile .bd { display: contents; }
+.templates.hm-sec .tpl-tile .bd > a { position: relative; z-index: 1; align-self: start; }
+.templates.hm-sec .tpl-tile .bd strong { font-size: inherit; font-weight: var(--pb-fw-semibold); line-height: 1.5; }
+.templates.hm-sec .tpl-tile .tpl-cat { line-height: 1.5; }
+.templates.hm-sec .tpl-tile details:not([open]) { position: absolute; inset: 0; margin: 0; border-radius: inherit; }
+.templates.hm-sec .tpl-tile details:not([open]) > summary { display: block; height: 100%; min-height: 0; border-radius: inherit; font-size: 0; color: transparent; list-style: none; }
+.templates.hm-sec .tpl-tile details:not([open]) > summary::-webkit-details-marker { display: none; }
+.hm-sec-h .hm-tpl-row { margin: 0; }
+.hm-sec-h .hm-tpl-row select, .templates .hm-sec-h .ibtn { height: var(--pb-row); }
+.templates .hm-sec-h .ibtn { width: var(--pb-row); padding: 4px; }
+.hm-sec-h .hm-tpl-row label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Up next, the layout's rows: the card's name and where it is, its due date at the end, a hairline between */
+.hm-up .hm-upnext { gap: 0; margin: 0 0 8px; }
+.hm-up .hm-upnext a { padding: 4px 0; min-height: 36px; border-radius: 0; background: none; box-shadow: none; border-block-end: 1px solid var(--pb-line-1); color: var(--pb-text-1); }
+.hm-up .hm-upnext li:last-child a { border-block-end: 0; }
+.hm-up .hm-upnext a:hover { background: none; }
+.hm-up .hm-upnext a:hover bdi { text-decoration: underline; }
+.hm-up .hm-feed-empty { padding: 4px 0 8px; font-size: var(--pb-fs-xs); color: var(--pb-text-3); }
+.hm-up .hm-feed-empty strong { font-weight: var(--pb-fw-medium); color: var(--pb-text-2); }
+.hm-up .hm-feed-empty p { color: var(--pb-text-3); }
+:is(.templates, .hm-up) .d-link { display: inline-flex; align-items: center; height: var(--pb-row); padding: 0 6px; border-radius: var(--pb-r-6); color: var(--pb-text-2); font-size: var(--pb-fs-xs); text-decoration: none; }
+:is(.templates, .hm-up) .d-link:hover { background: var(--pb-hover); color: var(--pb-text-1); }
 
 /* ───────── a phone: the navigation a strip above the page, every target 44 px ───────── */
 @media (max-width: 720px) {
@@ -110,13 +134,13 @@ html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
   /* the bell fills the head row (44 px at least) on a phone: its count sits inside the bell's corner, not over the frame's top edge (#3764) */
   .wh-acts .bell .bell-count { inset-block-start: 4px; inset-inline-end: 4px; }
   .hm-wrap { display: block; }
-  .hm-side { position: static; display: flex; gap: 4px; overflow-x: auto; padding: 8px 12px; border-inline-end: 0; border-block-end: 1px solid var(--pb-line-1); min-height: 0; scrollbar-width: none; }
+  .hm-side { position: static; display: flex; gap: 4px; overflow-x: auto; padding: 4px; border-inline-end: 0; border-block-end: 1px solid var(--pb-line-1); min-height: 0; scrollbar-width: none; }
   .hm-side .hm-nav { margin: 0; flex: none; }
   .hm-side .hm-nav ul { display: flex; gap: 4px; }
   .hm-side .hm-label { display: none; }
   .hm-nav a, .hm-side .hm-create-ws { height: var(--pb-row-touch); white-space: nowrap; }
   .hm-nav a[aria-current="page"]::before { inset-inline: 8px; inset-block: auto 0; width: auto; height: 2px; }
-  .hm-content { padding: 16px; }
+  .hm-content { padding: 12px 12px 32px; }
   .hm-bar #board-search, .hm-bar select { height: var(--pb-row-touch); }
   .boards.btiles, .btiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .btile .star { width: var(--pb-row-touch); height: var(--pb-row-touch); inset-block-end: 0; inset-inline-end: 0; }
@@ -136,4 +160,11 @@ html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
 .templates-gallery h1 { margin: 0; font: var(--pb-fw-semibold) var(--pb-fs-lg)/24px var(--pb-font); }
 .templates-gallery .tpl-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
 /* a phone: Home's row one template a line, the gallery two a line */
-@media (max-width: 720px) { .templates.hm-sec .tpl-grid { grid-template-columns: minmax(0, 1fr); } .templates-gallery .tpl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 720px) { .templates.hm-sec .tpl-grid { grid-template-columns: minmax(0, 1fr); }
+  /* a phone: the category to choose takes its own line under Popular templates and its Close */
+  .templates .hm-sec-h { flex-wrap: wrap; row-gap: 4px; }
+  .templates .hm-sec-h > svg { flex: none; }
+  .templates .hm-sec-h .hm-tpl-row { order: 1; flex: 1 1 100%; }
+  .templates .hm-sec-h .hm-tpl-row select { width: 100%; height: var(--pb-row-touch); }
+  .templates .hm-sec-h .ibtn { width: var(--pb-row-touch); height: var(--pb-row-touch); }
+  .templates-gallery .tpl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

@@ -50,7 +50,9 @@ test('the boards home in the new look: one head row, the navigation\'s groups, a
   // The left navigation's groups.
   await expect(inner.getByRole('navigation',{name:en.navBoards}).getByRole('link')).toHaveText([en.homeTab,en.templates]);
   const company=inner.getByRole('navigation',{name:'RS Learning'});
-  await expect(company.getByRole('link',{name:en.navBoards,exact:true})).toHaveAttribute('aria-current','page');
+  // /plan opens one Home (#3798, design-reference-layout: Home): Home is the page shown, the Company's Boards a part of it.
+  await expect(inner.getByRole('navigation',{name:en.navBoards}).getByRole('link',{name:en.homeTab,exact:true})).toHaveAttribute('aria-current','page');
+  await expect(company.getByRole('link',{name:en.navBoards,exact:true})).toHaveAttribute('href','./#company-boards');
   await expect(company.getByRole('link',{name:en.exportNav,exact:true})).toBeVisible();
   await expect(inner.getByRole('navigation',{name:en.navYou}).getByRole('link')).toHaveText([en.myCards,en.myActivity,en.yourAccount]);
   await expect(inner.getByRole('navigation',{name:en.navInstallOwner}).getByRole('link',{name:en.guests,exact:true})).toBeVisible();

@@ -323,7 +323,11 @@ test('a Member attaches, pastes and drops a file with a Team chat message: the A
  const second=await browser.newPage();
  await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
  const box=page.getByLabel('Message',{exact:true});
+ // The picker, a paste and a drop attach through React's state, drawn on the next render: wait for the file's tile before
+ // sending, so Enter never races the draw and sends the words with no file (#3883).
+ const attached=(name:string)=>expect(page.locator('.composer .att').filter({hasText:name})).toHaveCount(1);
  await page.locator('.composer input[type=file]').setInputFiles([{name:'brief.txt',mimeType:'text/plain',buffer:Buffer.from('Launch on Sunday 2084')}]);
+ await attached('brief.txt');
  await box.fill('When do we launch?'); await box.press('Enter');
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Read: Launch on Sunday 2084',{timeout:30000});
  // The Run's words open with the line the Engine answered for the file, then the words under the sender's name, then where
@@ -334,9 +338,11 @@ test('a Member attaches, pastes and drops a file with a Team chat message: the A
  expect(String(fake.settings.fileBytes.get(`/opt/data/work/${copy}`)?.body)).toBe('Launch on Sunday 2084');
  const uploads=()=>fake.settings.libraryWrites.filter((write:{act:string})=>write.act==='upload').length;
  await fire(page,'paste',[{name:'pasted.txt',type:'text/plain',text:'Pasted on Monday 2084'}]);
+ await attached('pasted.txt');
  await box.fill('And this one?'); await box.press('Enter');
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Read: Pasted on Monday 2084',{timeout:30000});
  await fire(page,'drop',[{name:'dropped.csv',type:'text/csv',text:'Dropped on Tuesday 2084'}]);
+ await attached('dropped.csv');
  await box.fill('And the sheet?'); await box.press('Enter');
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Read: Dropped on Tuesday 2084',{timeout:30000});
  // Every Member on the chat sees each file in its message, by its name, and never the Engine's line or what it read.

@@ -52,7 +52,9 @@
 }
 
 /* ---------- the board under the head: sunken, columns of tiles ---------- */
-.gw .app-content:has(.board-view:not(.waiting-view)) { background: var(--gw-bg-sunken); }
+/* The board's floor is its own, from under the head to the page's end (design-reference-layout: .kboard, .board-wrap); the
+   page around it keeps the page's ground. */
+.gw .board-view:not(.waiting-view):not(.board-view--page) { background: var(--gw-bg-sunken); }
 .gw .board-view { --b-col-w: 256px; font-size: var(--gw-fs-sm); line-height: 1.4; }
 .gw .board-view:not(.board-view--page) { position: relative; }
 .gw .board-view .board-cols { gap: 8px; padding: 12px 16px 12px 12px; background: var(--gw-bg-sunken); align-items: flex-start; -webkit-mask-image: none; mask-image: none; }
@@ -71,11 +73,33 @@
 .gw .board-view .board-trash { margin: 0 16px 12px 12px; height: 48px; border-radius: var(--gw-r-sm); font-size: var(--gw-fs-xs); }
 .gw .board-view .board-status { margin: 8px 16px 0; font-size: var(--gw-fs-xs); }
 
-/* The column pager at the board's end edge (design-reference-layout: .board-edge): how many columns are past the edge. */
-.gw .board-view .board-pager { position: absolute; z-index: 3; inset-inline-end: 8px; bottom: 16px; }
-.gw .board-view .board-pager .board-nav { padding: 2px 4px; border-radius: var(--gw-r-sm); background: var(--gw-bg-raise); box-shadow: var(--gw-shadow-popover); }
-.gw .board-view .board-pager .board-nav__pos { font-size: var(--gw-fs-xs); }
-.gw .board-view .board-pager .circle-btn { width: 28px; height: 28px; }
+/* The column gutters at the board's edges (design-reference-layout: .board-edge): from the columns' top to the board's
+   end, the start's button goes back, the end's goes on and counts the columns past it; the columns and the trash leave
+   them their room, and beside an open task the end's gutter is the board's end. */
+.gw .board-view .board-pager, .gw .board-view .board-nav { display: contents; }
+.gw .board-view .board-nav[hidden] { display: none; }
+.gw .board-view .board-edge {
+  position: absolute; z-index: 3; top: var(--board-top, 0px); bottom: 0; inset-inline-end: 0; width: 48px; display: flex; flex-direction: column; align-items: center;
+  padding-top: 12px; border-inline-start: 1px solid var(--gw-line-1); background: var(--gw-bg-sunken);
+}
+.gw .board-view .board-edge.is-start { inset-inline: 0 auto; border-inline-start: 0; border-inline-end: 1px solid var(--gw-line-1); }
+.gw .board-view .board-edge__btn {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; width: 36px; min-height: 36px; padding: 6px 0; border: 0; border-radius: var(--gw-r-sm);
+  background: var(--gw-bg-pop); box-shadow: var(--gw-shadow-popover); color: var(--gw-text-1); font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-semibold); cursor: pointer;
+}
+.gw .board-view .board-edge__btn .gw-icon { width: 14px; height: 14px; }
+@media (hover: hover) { .gw .board-view .board-edge__btn:hover { background: var(--gw-bg-elevated-hover); } }
+.gw .board-view .board-edge__btn:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
+@media (min-width: 768px) {
+  .gw .board-view:has(.board-edge:not(.is-start)) > .board-cols { margin-inline-end: 48px; }
+  .gw .board-view:has(.board-edge:not(.is-start)) > .board-trash { margin-inline-end: 64px; }
+  .gw .board-view:has(.board-edge.is-start) > .board-cols { margin-inline-start: 48px; }
+  .gw .board-view:has(.board-edge.is-start) > .board-trash { margin-inline-start: 60px; }
+  .gw .board-view:has(> .cw[open]:not(.is-full)) .board-edge:not(.is-start) { inset-inline-end: var(--gw-peek-w); }
+  .gw .board-view:has(> .cw[open]:not(.is-full)):has(.board-edge:not(.is-start)) > .board-cols { margin-inline-end: calc(var(--gw-peek-w) + 48px); }
+  .gw .board-view:has(> .cw[open]:not(.is-full)) > .board-trash { margin-inline-end: calc(var(--gw-peek-w) + 16px); }
+  .gw .board-view:has(> .cw[open]:not(.is-full)):has(.board-edge:not(.is-start)) > .board-trash { margin-inline-end: calc(var(--gw-peek-w) + 64px); }
+}
 @media (max-width: 767px) { .gw .board-view .board-pager { display: none; } }
 
 /* ---------- a task tile (design-reference-layout: .task) ---------- */
