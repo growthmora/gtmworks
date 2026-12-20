@@ -55,7 +55,7 @@ export const reportEmailsStore=({inCompany,pool,mailing})=>({
    * The report emails due now, for each Company the Plan board is on for: each with its board's open lists and cards as
    * the report reads them, and the addresses it goes to (the person's, or every member's of the board with one). A choice
    * of a person who no longer reads its board goes. @returns {Promise<Array<{company:string,slug:string,board:{id:string,name:string},
-   *  person:string,personName:string,what:string,zone:string,to:string[],lists:any[],cards:any[]}>>}
+   *  person:string,personName:string,what:string,zone:string,chosenAt:string,to:string[],lists:any[],cards:any[]}>>}
    */
   async reportsDue() {
    if(!mailing) return [];
@@ -67,7 +67,7 @@ export const reportEmailsStore=({inCompany,pool,mailing})=>({
      due.push(...await inCompany({company},async db=>{
       await db.query(`delete from plan_board.report_emails r where r.company_id=$1 and not exists(select 1 from plan_board.people p
        where p.company_id=r.company_id and p.person_id=r.person_id and ${readsBoardOf('r.board_id')})`,[company]);
-      const rows=await db.query(`select r.board_id as board,b.name as "boardName",r.person_id as person,coalesce(p.name,'') as "personName",r.what,r.send_to as "sendTo",r.zone,p.email
+      const rows=await db.query(`select r.board_id as board,b.name as "boardName",r.person_id as person,coalesce(p.name,'') as "personName",r.what,r.send_to as "sendTo",r.zone,r.chosen_at::text as "chosenAt",p.email
        from plan_board.report_emails r join plan_board.boards b on b.id=r.board_id and b.closed_at is null
        join plan_board.people p on p.company_id=r.company_id and p.person_id=r.person_id
        where r.company_id=$1 and r.chosen_at<=now()-interval '${settleSeconds} seconds' and (r.sent_at is null or r.sent_at<=now()-(case r.every ${Object.entries(intervals).map(([every,span])=>`when '${every}' then interval '${span}'`).join(' ')} end))`,[company]);
@@ -80,7 +80,7 @@ export const reportEmailsStore=({inCompany,pool,mailing})=>({
           where m.board_id=$1 and p.email is not null`,[row.board])).map(one=>one.email)
         :row.email?[row.email]:[];
        const {lists,cards}=await reportRows(db,row.board);
-       found.push({company,slug:address?.slug??'',board:{id:row.board,name:row.boardName},person:row.person,personName:row.personName,what:row.what,zone:row.zone,to,lists,cards});
+       found.push({company,slug:address?.slug??'',board:{id:row.board,name:row.boardName},person:row.person,personName:row.personName,what:row.what,zone:row.zone,chosenAt:row.chosenAt,to,lists,cards});
       }
       return found;
      },{fenced:false}));
@@ -88,8 +88,12 @@ export const reportEmailsStore=({inCompany,pool,mailing})=>({
    }
    return due;
   },
-  /** A report email sent, or refused for good: due again a day, week or month on. @param {string} company @param {string} board @param {string} person @param {string} what */
-  reportEmailed:(company,board,person,what)=>inCompany({company},async db=>{
-   await db.query('update plan_board.report_emails set sent_at=now() where company_id=$1 and board_id=$2 and person_id=$3 and what=$4',[company,board,person,what]);
+  /**
+   * A report email sent, or refused for good: due again a day, week or month on; unless its person changed the choice
+   * while it was sent, which then stays due, once settled, to whom it now goes (#3845).
+   * @param {string} company @param {string} board @param {string} person @param {string} what @param {string} chosenAt the choice's chosen_at as it was read
+   */
+  reportEmailed:(company,board,person,what,chosenAt)=>inCompany({company},async db=>{
+   await db.query('update plan_board.report_emails set sent_at=now() where company_id=$1 and board_id=$2 and person_id=$3 and what=$4 and chosen_at=$5::timestamptz',[company,board,person,what,chosenAt]);
   },{fenced:false}),
 });

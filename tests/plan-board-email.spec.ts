@@ -523,9 +523,11 @@ test(`a board's report is emailed as its person chose in Automation › Reports,
   await expect(every).toHaveValue('day');
   await expect(to).toBeEnabled();
   await admin.page.unroute(choices);
-  // A choice just made is not sent until it has stood a few seconds: the report loop passes twice and sends nothing, so
-  // the Admin is not sent it alone while they go on to choose whom it goes to (#3845).
+  // A choice not yet settled is not sent: held unsettled here (chosen as if an hour on, so no slow pass can see it settle),
+  // the report loop passes twice and sends nothing, so the Admin is not sent it alone while they go on to choose whom it
+  // goes to. Choosing again settles it anew from now, which the sending below proves (#3845).
   const subject=new RegExp(`^${name}: ${en.reportNameOverdue.replace('{0}','.+')}$`);
+  await query(`update plan_board.report_emails set chosen_at=now()+interval '1 hour' where board_id='${board}' and what='overdue'`);
   await workerPasses(['Plan board reports']);
   expect(mailsTo('reviewer@example.com').filter(mail=>subject.test(mail.subject??'')).length).toBe(0);
   await to.selectOption({label:en.reportTo_members});
