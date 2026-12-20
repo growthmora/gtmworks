@@ -155,6 +155,24 @@ async function keptKeys(db:Database,steer:Steer,keys:string[]):Promise<string[]>
  }
  return seen??[];
 }
+// The person's record of what they allowed always (#3786): written once the Engine took the choice, so a failed write
+// leaves the Engine's entry with no person named. It is tried again, a few times apart (one call is one insert, so a
+// failed one wrote nothing; one whose reply alone was lost may be written twice, which agent_permission_grants reads as
+// one, by its distinct entries); one that still fails is logged by name: the Company, the Agent, the entries, never a key.
+// The person is still told it was decided, because the Engine took it.
+const recordTries=3, recordApartMs=200;
+async function recordAllowedBy(db:Database,steer:Steer,entries:string[]) {
+ if(!entries.length) return;
+ let code:string|null=null;
+ for(let tried=0;tried<recordTries;tried++) {
+  if(tried) await new Promise(resolve=>setTimeout(resolve,recordApartMs*tried));
+  const {error}=await Promise.resolve(db.rpc('record_permission_allowed',{c:steer.company,conversation:steer.conversation,entries})).catch(()=>({error:{code:'unreachable'}}));
+  if(!error) return;
+  code=error.code||null;
+ }
+ const agent=await Promise.resolve(db.from('conversations').select('agent_id').eq('id',steer.conversation).eq('company_id',steer.company).maybeSingle<{agent_id:string|null}>()).then(({data})=>data?.agent_id??null,()=>null);
+ console.error(JSON.stringify({event:'permission_allowed_not_recorded',company:steer.company,agent,conversation:steer.conversation,entries,code}));
+}
 export async function permitConversationTurn(db:Database,steer:Steer&{permission:string,choice:PermissionChoice}):Promise<PermitOutcome|Refused> {
  const {data:may}=await db.rpc('permission_choices',{c:steer.company});
  if(!((may as PermissionChoice[]|null)??[]).includes(steer.choice)) return {error:'conversationNotAllowed',status:403};
@@ -175,7 +193,7 @@ export async function permitConversationTurn(db:Database,steer:Steer&{permission
  const held=steer.choice==='always'?await holdAgent(db,steer):null;
  if(held&&'error' in held) return held;
  const allows=asked.keys.filter(key=>!key.includes('\u0000')&&key.toWellFormed()===key);
- const recordAllowed=(entries:string[])=>entries.length?db.rpc('record_permission_allowed',{c:steer.company,conversation:steer.conversation,entries}).then(()=>{},()=>{}):Promise.resolve();
+ const recordAllowed=(entries:string[])=>recordAllowedBy(db,steer,entries);
  let mayStillLand=false;
  try {
   const delivered=await chooseTurn({conversation:steer.conversation,turn:steer.run,request:steer.permission,choice:steer.choice});
