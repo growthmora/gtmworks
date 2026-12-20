@@ -24,7 +24,8 @@ export const AREA_LABELS = [
 // GraphQL (a cloud session's `gh issue` fails), and records each call with what it was given on stdin. A list filtered by
 // `labels=a,b` holds the issues that carry every one, as GitHub's does.
 // `main` maps each path on `main` to its text, read raw through the contents API; a path it lacks answers 404, as GitHub
-// does. Left out, every path is on `main`, empty. A pull request's `files` are the paths it changes (#3775).
+// does. Left out, every path is on `main`, empty. A pull request's `files` are the paths it changes (a path, or
+// `{ filename, status }`; a path alone is `added`), and its `head`, a map of paths to text, what its head commit holds (#3775).
 export const fakeGithub = (issues = {}, { labels = [...AREA_LABELS, { name: 'needs-triage', description: '' }, { name: 'bug', description: '' }], pulls = [], main } = {}) => {
   const calls = [];
   // Issues GitHub's labels list does not show yet: it shows a new issue only a couple of seconds after it is opened.
@@ -39,15 +40,17 @@ export const fakeGithub = (issues = {}, { labels = [...AREA_LABELS, { name: 'nee
     const labelList = line.match(/^api repos\/o\/r\/labels\?per_page=100&page=(\d+)$/);
     if (labelList) return page(labels, Number(labelList[1]));
     const pullList = line.match(/^api repos\/o\/r\/pulls\?state=open&per_page=100&page=(\d+)$/);
-    if (pullList) return page(pulls.map((pull, n) => ({ number: 900 + n, html_url: `https://example.test/pull/${900 + n}`, ...pull })), Number(pullList[1]));
+    if (pullList) return page(pulls.map((pull, n) => ({ number: 900 + n, html_url: `https://example.test/pull/${900 + n}`, ...pull, head: { sha: `head-${900 + n}` } })), Number(pullList[1]));
     const pullFiles = line.match(/^api repos\/o\/r\/pulls\/(\d+)\/files\?per_page=100&page=(\d+)$/);
-    if (pullFiles) return page((pulls[Number(pullFiles[1]) - 900]?.files ?? []).map(filename => ({ filename })), Number(pullFiles[2]));
-    const content = line.match(/^api -H Accept: application\/vnd\.github\.raw repos\/o\/r\/contents\/(\S+)\?ref=main$/);
+    if (pullFiles) return page((pulls[Number(pullFiles[1]) - 900]?.files ?? []).map(file => (typeof file === 'string' ? { filename: file, status: 'added' } : file)), Number(pullFiles[2]));
+    const content = line.match(/^api -H Accept: application\/vnd\.github\.raw repos\/o\/r\/contents\/(\S+)\?ref=(\S+)$/);
     if (content) {
       const path = content[1].split('/').map(decodeURIComponent).join('/');
-      if (main === undefined) return '';
-      if (!Object.hasOwn(main, path)) throw Object.assign(new Error('gh: Not Found (HTTP 404)'), { stderr: 'gh: Not Found (HTTP 404)' });
-      return main[path];
+      const ref = decodeURIComponent(content[2]);
+      const tree = ref === 'main' ? main : pulls[Number(ref.replace(/^head-/, '')) - 900]?.head ?? {};
+      if (tree === undefined) return '';
+      if (!Object.hasOwn(tree, path)) throw Object.assign(new Error('gh: Not Found (HTTP 404)'), { stderr: 'gh: Not Found (HTTP 404)' });
+      return tree[path];
     }
     const list = line.match(/^api repos\/o\/r\/issues\?state=open&labels=([^&]+)&per_page=100&page=(\d+)$/);
     if (list) {

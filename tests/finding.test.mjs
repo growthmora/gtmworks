@@ -735,13 +735,16 @@ else process.stdout.write('{"number":78,"html_url":"https://example.test/78"}');
 // launched on it would start from a base `main` does not have (#3736 waited about an hour on #3738). The file each fault
 // names under **What is wrong**, and the export it names after it (`path:name` or `path#name`), are read on `main`.
 const onMain = { 'app/settings/apps/key-field.tsx': 'export function KeyField() {}\nexport const saved = 1;\n', 'scripts/ci-verdict.mjs': 'export { verdict };\n' };
-const twin = { pulls: [{ body: 'Closes #3736', files: ['lib/learning-tab.tsx', 'app/settings/apps/key-field.tsx'] }, { body: 'Another', files: ['README.md'] }] };
+const twin = { pulls: [
+  { body: 'Closes #3736', files: ['lib/learning-tab.tsx', { filename: 'app/settings/apps/key-field.tsx', status: 'modified' }], head: { 'app/settings/apps/key-field.tsx': 'export function LearningTab() {}\n' } },
+  { body: 'Another', files: ['README.md'] },
+] };
 
 test('a fault naming a file only an open pull request adds is refused with exit code 2, naming that pull request; the same fault naming a file on main is filed', () => {
   const { gh, issues, calls } = fakeGithub({}, { main: onMain, ...twin });
   assert.throws(() => file(gh, { body: faultBody({ wrong: 'The Learning tab keeps its old permission in `lib/learning-tab.tsx:12`.' }) }), error => {
     assert.equal(error.exitCode, 2);
-    assert.match(error.message, /`lib\/learning-tab\.tsx` is not on `main`/);
+    assert.match(error.message, /`lib\/learning-tab\.tsx` is not on `main`: an open pull request holds it/);
     assert.match(error.message, /#900 https:\/\/example\.test\/pull\/900/, 'the open pull request that adds it');
     assert.doesNotMatch(error.message, /#901/, 'not one that does not touch it');
     assert.match(error.message, /comment on that pull request/);
@@ -771,7 +774,7 @@ test('a fault naming a file no open pull request adds is refused too, saying no 
   const { gh } = fakeGithub({}, { main: onMain, ...twin });
   assert.throws(() => file(gh, { body: faultBody({ wrong: 'Seen in `lib/nowhere.mjs`.' }) }), error => {
     assert.equal(error.exitCode, 2);
-    assert.match(error.message, /no open pull request adds it/);
+    assert.match(error.message, /no open pull request holds it/);
     return true;
   });
   const filed = file(gh, { body: faultBody({ wrong: 'Seen at https://example.test/blob/main/lib/nowhere.mjs in `key-field.tsx`, from `app/settings/apps/key-field.tsx`.' }) });
@@ -805,4 +808,23 @@ else { process.stderr.write('unexpected ' + line); process.exit(1); }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// CodeRabbit's late review of #3777: a pull request is named only when it holds the code, never one that merely touches the file.
+test('a pull request that changes the file without exporting the name at its head, or that removes the file, is not named', () => {
+  const { gh } = fakeGithub({}, { main: onMain, pulls: [
+    { body: 'Touches it', files: [{ filename: 'app/settings/apps/key-field.tsx', status: 'modified' }], head: { 'app/settings/apps/key-field.tsx': 'export const other = 1;\n' } },
+    { body: 'Adds it', files: [{ filename: 'app/settings/apps/key-field.tsx', status: 'modified' }], head: { 'app/settings/apps/key-field.tsx': 'export { tab as LearningTab };\n' } },
+    { body: 'Removes it', files: [{ filename: 'lib/learning-tab.tsx', status: 'removed' }] },
+  ] });
+  assert.throws(() => file(gh, { body: faultBody({ wrong: 'The guard in `app/settings/apps/key-field.tsx:LearningTab` lets a Member in.' }) }), error => {
+    assert.match(error.message, /holds it, #901 /);
+    assert.doesNotMatch(error.message, /#900/);
+    return true;
+  });
+  assert.throws(() => file(gh, { body: faultBody({ wrong: 'The tab in `lib/learning-tab.tsx` lets a Member in.' }) }), error => {
+    assert.match(error.message, /no open pull request holds it/);
+    assert.doesNotMatch(error.message, /#902/);
+    return true;
+  });
 });
