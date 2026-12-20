@@ -167,9 +167,11 @@ The work found above, taken off Members' requests:
 |---|---|---|---|---|---|
 | `a88adcc`, 50524824020 (before) | NO-GO, 281 / 6 / 1 | 6 | 197–384 | 0.82, 0.66 | 8.9 |
 | `7624545`, 50559184502 | NO-GO, 286 / 1 / 1 | **0** | 25–84 | 0.57, 0.41 | 3.6 |
+| `70f4975`, 50562392879 | NO-GO, 282 / 6 / 0 | 5 | 54–158 | 0.83, 0.66 | (as `a88adcc`) |
 
-In `7624545` every `continuity:` verdict passes, on a clean baseline, and all 82 fixtures are caught. The longest wait in
-any continuity window is 335 ms (the member page, warm-up to recovery). Each case's member page waited at most 616 ms.
+In `7624545` (run 50559184502) every `continuity:` verdict passes, on a clean baseline, and all 82 fixtures are caught. The longest wait from
+warm-up to recovery was 335 ms (the member page). Across every continuity window it was 616 ms, the member page in
+"slow candidate, after an acknowledged write".
 The evidence is [`pair-handoff-load/evidence-7624545.json`](pair-handoff-load/evidence-7624545.json), compacted as the
 others are, and judged to the same verdicts as the run's own file.
 
@@ -183,3 +185,29 @@ checks wrote`, a `POST /rpc/touch_member_activity`. Since #3757 (`34fc95f`), eve
 its reader as active (`lib/company-reader.ts`), the install's own private check as the Owner included. The proof is
 right to fail it. It is filed as #3766. The one inconclusive line ("coherent pairs", a browser visit not observed whole)
 was inconclusive in `a88adcc` too.
+
+**The second run did not hold.** `70f4975` (run 50562392879) changes only names in the watcher and its test. It ran on a
+runner as slow as `a88adcc`'s, with A's loop 0.66 busy in the gate, and failed 5 continuity verdicts, waits of 1003–1214
+ms (`pair-handoff-load/evidence-70f4975.json`). Every one fell where all four CPUs were busy at once:
+
+- **The voluntary refresh (221.9 s).** The proof's browser loaded 45 files from B. The runner's container rose to 0.97
+  CPU and its Chromium to 0.8, while B's member pages took 1.0–1.1 s.
+- **The Screen's wake (225–228 s).** The sandbox still reached 0.97 CPU. A got 0.7–0.8 while its loop was 1.0 busy, and
+  B's member pages took up to 1214 ms.
+- **The cases after a commit (378 s and on).** B's member pages took 1.0–1.1 s for about a second.
+
+A weight moves CPU between containers that all want it; it cannot make room on a host that is full. The proof's own work
+(its container, Chromium and probe thread) took 1–1.4 of the runner's four CPUs in those seconds, on the same host as
+the install it measures.
+
+### What is left
+
+The changes here stand on their own:
+- the sandbox gives way to Members' pages;
+- the proof's own watcher costs about half what it did;
+- B is warmed before the switch, as the doc already said it was.
+
+They do not make the proof pass on the standard runner. What the finding's step 2 named for this cost is the remaining
+step: run the proof's browser and probes off the install's host, on the isolated Docker machine the install lane already
+knows (`scripts/ci-install-machine.sh`), so the install's four CPUs are the install's. That changes the proof, not the
+product. #3755's line stays open for it.
