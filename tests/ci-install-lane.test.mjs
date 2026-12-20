@@ -188,7 +188,8 @@ test('a wait that never settles fails within its bound, naming the wait, so a st
 test('a bound that expires names what is still running in the run\'s process group, and that nothing is once it is gone (#3795)', async () => {
   const held = spawn('bash', ['-c', 'sleep 1000 & wait'], { detached: true, stdio: 'ignore' });
   try {
-    await until(() => /sleep 1000/.test(groupLeft(held.pid)), 10000, 'start its stand-in');
+    // Its own row, the child `sleep` under the stand-in's shell, never the shell's command line, which names it too.
+    await until(() => new RegExp(`^\\s*\\d+\\s+${held.pid}\\s+${held.pid}\\s+\\S+\\s+sleep 1000$`, 'm').test(groupLeft(held.pid)), 10000, 'start its stand-in');
     assert.match(groupLeft(held.pid), new RegExp(`^still in the run's process group \\(pid ppid pgid stat args\\):\\n.*\\b${held.pid}\\b.*bash -c sleep 1000 & wait\\n.*sleep 1000`, 's'));
   } finally { process.kill(-held.pid, 'SIGKILL'); }
   await until(() => groupLeft(held.pid) === nothingLeft, 10000, 'leave its group empty');
