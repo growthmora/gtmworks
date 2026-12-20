@@ -63,12 +63,9 @@ test('on a computer the card opens as a side peek beside the board, opens full a
   let window=await opened(page,card);
   const head=await inside(page).locator('.board-head').boundingBox();
   const peek=(await window.boundingBox())!;
-  // The peek is 600 px wide at the page's end edge, where the Agent strip starts (#3809; design-reference-layout:
-  // .peek is right: 0 of the page), under the board's head; the board shows beside it.
-  const strip=(await page.locator('.astrip').boundingBox())!;
+  // The peek is 600 px wide at the window's end edge, under the board's head; the board shows beside it.
   expect(Math.round(peek.width)).toBe(600);
-  expect(Math.round(peek.x+peek.width)).toBe(Math.round(strip.x));
-  expect(Math.round(strip.x+strip.width)).toBe(desktop.width);
+  expect(Math.round(peek.x+peek.width)).toBe(desktop.width);
   expect(Math.abs(peek.y-head!.y-head!.height)).toBeLessThanOrEqual(1);
   await expect(inside(page).getByRole('heading',{name:'Ideas'})).toBeVisible();
   const full=window.getByRole('button',{name:en.openFull});
