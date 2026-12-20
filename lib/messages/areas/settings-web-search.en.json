@@ -1,0 +1,19 @@
+{
+  "settingWebSearch": "Web search",
+  "webSearchUses": "Web search uses",
+  "webSearchHint": "Every agent searches with it from its next search. A backend shows here once its key is set below, or when it needs none.",
+  "webSearchReading": "Reading what the agents search with…",
+  "webSearchUnreadNow": "The engine did not answer, so what the agents search with cannot be shown now.",
+  "webSearchNone": "No web search backend can run now. Give one of the web search keys below.",
+  "webSearchApplied": "Web search applied to every agent.",
+  "webSearchDifferOne": "Searching another way than {2} on the one agent.",
+  "webSearchDifferTwo": "Searching another way than {2} on {0} of the two agents.",
+  "webSearchDifferFew": "Searching another way than {2} on {0} of {1} agents.",
+  "webSearchDifferMany": "Searching another way than {2} on {0} of {1} agents.",
+  "webSearchUnread": "Couldn’t read what {0} searches with now.",
+  "webSearchMissing": "The company cannot use it on {0} now: that backend needs a key those agents do not have. Give it to them, or choose another.",
+  "webSearchNotEnabled": "That backend cannot run now. Choose one the list offers.",
+  "webSearchError": "Web search was not applied. Try again.",
+  "webSearchOwnerOnly": "Only an Administrator chooses what the agents search with.",
+  "webSearchOther": "{0} (not offered now)"
+}

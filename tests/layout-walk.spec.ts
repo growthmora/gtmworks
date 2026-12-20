@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { test, expect, freshSeed, laneRunAsync as query, laneRowsAsync, type Page } from './fresh-seed';
 import type { Browser } from '@playwright/test';
 import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 import { settled } from './settled';
 import { createServer, type Server } from 'node:http';
@@ -30,7 +31,7 @@ let lead='';
 const scout='a3707000-0000-4000-8000-000000000002', scoutProfile=`ag-${scout.replaceAll('-','')}`;
 // Every Role but an Administrator sees an Agent other than the main one once given it.
 const givenScout=['20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000004'];
-const scoutTabs=['/memory','/routines','/learning'];
+const scoutTabs=['/memory','/routines','/tools','/learning'];
 const agentTabs=['','/tasks','/files','/memory','/routines','/tools','/learning','/log','/settings'];
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
@@ -42,6 +43,9 @@ test.beforeAll(async({},testInfo)=>{
  // The Company's main Agent, whose Team chat the app opens on and Lead's dock shows.
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ // Its shared space, as the worker gives every Company one (tests/shared-space.ts): without it the Engine's keys are unread,
+ // and Settings › Tools draws no key group and no web search picker (#3707, the Tools and safety slice).
+ await giveSharedSpace(fake,company);
  await query(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile)
   select 'a3701000-0000-4000-8000-000000000001','${company}',gen_random_uuid(),'Lead',true,'${profile}'
   where not exists(select 1 from public.hermes_agents where company_id='${company}' and is_default);
@@ -71,7 +75,15 @@ test.beforeAll(async({},testInfo)=>{
  lead=(await laneRowsAsync<{id:string}>(`select id from public.hermes_agents where company_id='${company}' and is_default`))[0].id;
  const schema=JSON.parse(readFileSync('tests/engine-schema.json','utf8'));
  fake.settings.configDefaults=schema.defaults; fake.settings.configSchema={fields:schema.schema,category_order:[]};
- fake.settings.profiles.set(scoutProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},display_name:'Scout'});
+ // Its approval policy and the sites it never opens (#3707, the Tools and safety slice), with the longest items each list
+ // holds, so the chips wrap at both sizes.
+ fake.settings.profiles.set(scoutProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,credentials:{},display_name:'Scout',config:{
+  approvals:{mode:'manual',cron_mode:'approve',denial_breaker_threshold:5,deny:['rm -rf *','git push --force*',`curl ${'https://a-very-long-address-the-agent-must-never-fetch.example.com/'.repeat(3)}*`]},
+  security:{redact_secrets:true,website_blocklist:{enabled:true,domains:['*.onion','an-unusually-long-subdomain-name-for-a-site-the-agents-must-not-open.example.com','pastebin.com']}}}});
+ // The web search keys the pinned release lists (hermes_cli/config_defaults.py), so Settings › Tools draws its Web search
+ // group with the picker every Agent searches with.
+ fake.settings.envRows=[...fake.settings.envRows,{env:'TAVILY_API_KEY',provider:'',label:'',primary:false,password:true,category:'tool',
+  description:'Tavily API key for AI-native web search and extract (optional — keyless works when Tavily is selected)',url:'https://app.tavily.com/home',tools:['web_search','web_extract']}];
  fake.settings.learnedSkills.set(scoutProfile,new Set(['weekly-report-for-the-board-and-the-team']));
  fake.settings.memory.set(scoutProfile,{memory:['Drafts go to Mona by 4 PM, and the board pack goes out on the last Thursday of the month.'],profile:['Karim prefers short replies.']});
  fake.settings.learnedAt.set(`${scoutProfile}:memory:memory:0`,Date.UTC(2026,11,1,9)/1000);
@@ -153,9 +165,10 @@ for(const [role,email] of roles) for(const size of sizes){
   const narrow=size.width<768;
   const found:string[]=[];
   const walk=async(state:string,parts?:string)=>{ for(const line of say(await measureScrolled(page,parts?{parts}:{}))) found.push(`${state}: ${line}`); };
-  // The Routines tab's own parts (#3707, the Routines slice) are measured with the shell: a Routine's facts, its "How it
-  // runs" form and the In a chat card are drawn in the page, which the shell's parts do not hold.
-  const routinesTab=`/c/${slug}/agents/${scout}/routines`, withPage=`${shellParts}, .ag-page`;
+  // The Routines and Tools tabs' own parts (#3707, the Routines and the Tools and safety slices) are measured with the shell:
+  // a Routine's facts, its "How it runs" form, the In a chat card, "When it asks first" and "Safety and network" are drawn in
+  // the page, which the shell's parts do not hold.
+  const routinesTab=`/c/${slug}/agents/${scout}/routines`, toolsTab=`/c/${slug}/agents/${scout}/tools`, withPage=`${shellParts}, .ag-page`;
   await chats(page);
   // Every place the rail (the tab bar) and its More menu open, read from the shell itself, so a place added later is walked.
   const places=narrow?'.shell-tabbar':'.shell-rail';
@@ -168,7 +181,7 @@ for(const [role,email] of roles) for(const size of sizes){
   const addresses=[...new Set([...shown,...fromMore,...agentTabs.map(tab=>`/c/${slug}/agents/${lead}${tab}`),...scoutTabs.map(tab=>`/c/${slug}/agents/${scout}${tab}`),`/c/${slug}/settings?section=capabilities`])];
   for(const address of addresses){
    await page.goto(address); await expect(page.locator('.frame-head').first()).toBeAttached();
-   await walk(address,address===routinesTab?withPage:undefined);
+   await walk(address,address===routinesTab||address===toolsTab?withPage:undefined);
   }
   // An Administrator's long-term memory setup, opened on the Agent with its own profile.
   if(role==='Administrator') {
@@ -190,6 +203,14 @@ for(const [role,email] of roles) for(const size of sizes){
    await blueprint.getByRole('combobox',{name:'Blueprint'}).selectOption({label:'Custom reminder'});
    await expect(blueprint.getByRole('combobox',{name:'Repeat on'})).toBeVisible();
    await walk('a Routine from a blueprint');
+   // Never ask, waiting for its confirmation, and Settings › Tools' web search picker (#3707, the Tools and safety slice).
+   await page.goto(toolsTab);
+   await page.getByRole('radiogroup',{name:'Approval mode'}).getByRole('radio',{name:/^Never ask/}).click();
+   await expect(page.getByRole('alertdialog')).toBeVisible();
+   await walk('never ask, waiting for its confirmation',withPage);
+   await page.goto(`/c/${slug}/settings?section=tools`);
+   await expect(page.getByRole('combobox',{name:'Web search uses'})).toBeVisible();
+   await walk('the web search picker');
   }
   // #3706: the Chats screens the rail does not name: All conversations, Inbox's Mentions and Board updates, the new-chat
   // page; and, for a role that writes, a private Conversation of its own with its "+" menu, "Link a conversation" and

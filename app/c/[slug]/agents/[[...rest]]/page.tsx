@@ -30,6 +30,7 @@ import { lastChatWith } from '@/lib/last-chat';
 import { AgentSettingsGroups } from '@/app/agent-settings-groups';
 import { AdvancedSettingsPart } from '@/app/settings-agent-advanced';
 import { AgentToolsetsPart } from '@/app/settings-agent-tools';
+import { AgentSafety } from '@/app/agent-safety';
 import { SkillsPart } from '@/app/settings-agent-parts';
 import { AgentSaveBar } from '@/app/settings-lazy';
 import { SettingsIcon } from '@/app/settings-icons';
@@ -104,7 +105,8 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
 
 // The parts one tab shows. Activity, Tasks, Files, Memory, Routines and Log are the details panel's own parts
 // (app/agent-details-server.tsx); Tools gathers the Agent's Apps, the Engine's tools it runs with, its standing
-// permissions and what is held for every Agent with the decision that holds it; Learning is its Skills; Settings is the
+// permissions, how it asks first and what it keeps away from (app/agent-safety.tsx), and what is held for every Agent with
+// the decision that holds it; Learning is its Skills; Settings is the
 // Settings page's own groups (app/agent-settings-groups.tsx), with the Engine's every setting for an Administrator.
 async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,role,readAt,owner,canManage,canWrite,advanced}:{t:T,tab:AgentPageTab,slug:string,company:string,companyName:string,agent:Agent,userId:string,personName:string,role:string,readAt:number,owner:boolean,canManage:boolean,canWrite:boolean,advanced:boolean}):Promise<ReactNode> {
  if(tab==='settings') {
@@ -137,6 +139,7 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
   {parts.tools}
   <div className="dp-sections"><AgentToolsetsPart company={company} agent={agent.id} name={agent.name} asked={readAt}/></div>
   {parts.permissions}
+  <AgentSafety company={company} agent={agent.id} name={agent.name} owner={owner}/>
   <section className="dp-sec" aria-labelledby="ag-held-h"><h3 className="dp-label" id="ag-held-h"><span>{t('agentsPlaceToolsHeld')}</span></h3>
    <div className="panel-card"><p className="panel-row__d ag-held-intro">{t('agentsPlaceToolsHeldIntro')}</p><ul className="ag-held">
     {heldRows.map(id=><li key={id} id={heldAnchor(id)} className="panel-row"><span className="panel-row__icon"><PageIcon name="lock"/></span><span className="panel-row__text"><span className="panel-row__t">{t(`agentsPlaceHeld.${id}`)}</span></span></li>)}

@@ -730,3 +730,7 @@
 .gw :is(.sov, .ag-page) fieldset.pb-events > legend { float: left; width: 100%; padding: 0; }
 .gw :is(.sov, .ag-page) fieldset.pb-events:disabled { opacity: .6; }
 .gw :is(.sov, .ag-page) .pb-event { display: inline-flex; align-items: center; gap: 6px; font-size: var(--gw-fs-sm); color: var(--gw-text-1); }
+/* Settings › Tools' "Web search uses" (#3707, the Tools and safety slice; design-reference-layout/app/settings-engine.js):
+   the picker above the web search keys, as wide as a field. */
+.gw :is(.sov, .ag-page) .ws-pick { display: grid; gap: var(--s2); max-width: 420px; margin-bottom: var(--s3); }
+.gw :is(.sov, .ag-page) .ws-pick .set-hint { margin: 0; }

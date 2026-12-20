@@ -27,6 +27,10 @@ import { isUuid } from '@/lib/uuid.mjs';
 // address or key, which the write path refuses whoever asks.
 const loggedSettings=new Set<unknown>(engineSettings.map(entry=>entry.key));
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
+// A value a setting takes: text, a number, yes or no, or a list of text (an Agent's commands it never runs and the sites
+// it never opens, #3707), which lib/engine-settings.mjs checks against the setting's own rule before any write.
+const settingValue=(value:unknown)=>['string','number','boolean'].includes(typeof value)
+ ||Array.isArray(value)&&value.length<=200&&value.every(item=>typeof item==='string'&&item.length<=300);
 // The service answers an outcome, and this route decides its status and error code: a refused Role, an Agent not there,
 // a shared profile, an Engine away, or a read-back that did not match.
 function outcomeReply(result:Record<string,unknown>&{state?:string}) {
@@ -103,13 +107,13 @@ async function save(request:NextRequest,timing:ReturnType<typeof saveClock>,seen
   if(body.settings!==undefined) {
    if(typeof body.settings!=='object'||Array.isArray(body.settings)||!Object.keys(body.settings).length) return reply({error:'settingInvalid'},400);
    for(const [setting,value] of Object.entries(body.settings)) {
-    if(typeof setting!=='string'||setting.length>120||setting.length<1||!['string','number','boolean'].includes(typeof value)) return reply({error:'settingInvalid'},400);
+    if(typeof setting!=='string'||setting.length>120||setting.length<1||!settingValue(value)) return reply({error:'settingInvalid'},400);
    }
   }
   if(body.settings===undefined&&(typeof body.setting!=='string'||body.setting.length>120||body.setting.length<1)) return reply({error:'settingInvalid'},400);
-  // Every setting takes a string, number or boolean. A model is written through the Engine's profile route, never PUT
-  // /api/config (lib/engine-settings.mjs).
-  if(body.settings===undefined&&!['string','number','boolean'].includes(typeof body.value)) return reply({error:'settingInvalid'},400);
+  // Every setting takes a string, number, boolean or a list of text. A model is written through the Engine's profile
+  // route, never PUT /api/config (lib/engine-settings.mjs).
+  if(body.settings===undefined&&!settingValue(body.value)) return reply({error:'settingInvalid'},400);
   if(!await routeAllowed(db,'app/api/agent-settings/route.ts','POST',body.company,user.id)) return reply({error:'settingNotAllowed'},403);
   timing.mark('allowed');
   // A setting of the Advanced settings tab applied to every Agent (#1213), by its Engine key.

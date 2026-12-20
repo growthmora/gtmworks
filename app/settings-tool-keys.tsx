@@ -6,6 +6,7 @@ import { useSettingsPart } from './settings-part-read';
 import { toast } from './toast';
 import { groupToolKeys, type ToolKeyGroup } from '@/lib/tool-key-groups.mjs';
 import { focusBack, whileSaving } from './while-saving';
+import { WebSearchUses } from './settings-web-search';
 
 // Settings → Tools' keys (#1132, spec #1126): the keys the Engine's tools can use, as the Engine lists them for the
 // Company (lib/tool-keys.mjs): each key's name, what it is for, the tools that use it and where to get it, in the
@@ -37,6 +38,8 @@ export function ToolKeys({company,asked}:{company:string,asked:number}) {
  else body=<div className="tk-groups" id="tk-list">{groupToolKeys(keys).map(({group,keys:held,set})=><section key={group} className="set-group" id={`tk-group-${group}`} aria-labelledby={`tk-group-${group}-h`}>
   <div className="set-group__row"><h4 className="set-group__h" id={`tk-group-${group}-h`}>{t(groupTitles[group])}</h4>
    <span className="set-hint" id={`tk-group-${group}-set`}>{t('toolKeysGroupSet',String(set),String(held.length))}</span></div>
+  {/* What every Agent searches with (#3707): the backends the keys of this group make ready. */}
+  {group==='web'&&<WebSearchUses company={company} asked={asked+again}/>}
   <ul className="panel-card">{held.map(key=><ToolKeyRow key={key.name} company={company} row={key} names={names} changed={()=>setAgain(value=>value+1)}/>)}</ul>
  </section>)}</div>;
  const unknown=read.data?.unknown;
