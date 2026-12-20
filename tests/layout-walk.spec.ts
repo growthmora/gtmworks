@@ -64,6 +64,8 @@ test.beforeAll(async({},testInfo)=>{
   insert into plan_board.members(company_id,board_id,person_id,role,added_by) values('${company}','${planBoard}','20000000-0000-0000-0000-000000000001','admin','20000000-0000-0000-0000-000000000001') on conflict do nothing`);
  // The card the walk opens (#3703) holds one of each part: a label, a description long enough to fold, a checklist and
  // a comment; the Manager and the Contributor are Members of its board, so their walks draw what a writer is offered.
+ // The Administrator is on the card and watches it (#3771), so Add's menu is walked with each label its Join and Watch
+ // rows draw (Leave and ◉ Watching for them, Join and Watch for the others) without the walk pressing either.
  const omar='20000000-0000-0000-0000-000000000001', card='72000000-0000-4000-8000-000000003702';
  await query(`update plan_board.cards set description=repeat('A line of the brief, said again. ',30) where id='${card}';
   insert into plan_board.labels(id,company_id,board_id,name,colour,created_by) values('73000000-0000-4000-8000-000000003702','${company}','${planBoard}','Video','green','${omar}') on conflict do nothing;
@@ -71,7 +73,8 @@ test.beforeAll(async({},testInfo)=>{
   insert into plan_board.members(company_id,board_id,person_id,role,added_by) values('${company}','${planBoard}','20000000-0000-0000-0000-000000000002','member','${omar}'),('${company}','${planBoard}','20000000-0000-0000-0000-000000000003','member','${omar}') on conflict do nothing;
   insert into plan_board.checklists(id,company_id,board_id,card_id,name,position,created_by) values('74000000-0000-4000-8000-000000003702','${company}','${planBoard}','${card}','Shots',1,'${omar}') on conflict do nothing;
   insert into plan_board.checklist_items(id,company_id,board_id,checklist_id,name,position,created_by) values('75000000-0000-4000-8000-000000003702','${company}','${planBoard}','74000000-0000-4000-8000-000000003702','The opening shot',1,'${omar}') on conflict do nothing;
-  insert into plan_board.comments(id,company_id,board_id,card_id,person_id,body) values('76000000-0000-4000-8000-000000003702','${company}','${planBoard}','${card}','${omar}','The script is in.') on conflict do nothing`);
+  insert into plan_board.comments(id,company_id,board_id,card_id,person_id,body) values('76000000-0000-4000-8000-000000003702','${company}','${planBoard}','${card}','${omar}','The script is in.') on conflict do nothing;
+  insert into plan_board.card_watchers(company_id,board_id,card_id,person_id) values('${company}','${planBoard}','${card}','${omar}') on conflict do nothing`);
  // The pages around the board (#3704) are walked with what they draw for the Administrator (#3764): a card of theirs in
  // Your cards, an entry in Your activity and unread notifications on the bell. The card walks before them used to leave
  // these behind, and a retry, which starts from the seed, walked the pages empty.
