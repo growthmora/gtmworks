@@ -392,7 +392,9 @@ test('an Agent\'s approval policy and safety keys are written, lists included; e
   const before=requestsOf(fake,'PUT').length;
   const bad=[['approvals.mode','yolo','choice'],['approvals.cron_mode','wait','choice'],['approvals.denial_breaker_threshold',-1,'limit'],
    ['approvals.deny','rm -rf /','type'],['approvals.deny',[1],'type'],['approvals.deny',['ok','ok'],'type'],['approvals.deny',[''],'type'],
-   ['approvals.deny',Array.from({length:101},(_,each)=>`c${each}`),'limit'],['security.website_blocklist.domains',['not a site'],'type']];
+   ['approvals.deny',Array.from({length:101},(_,each)=>`c${each}`),'limit'],['security.website_blocklist.domains',['not a site'],'type'],
+   // A list sent to a key that holds one value is refused as any other wrong value is.
+   ['approvals.mode',['off'],'choice'],['security.redact_secrets',['x'],'type'],['approvals.denial_breaker_threshold',['1'],'type'],['approvals.cron_mode',['deny'],'type']];
   for(const [setting,value,problem] of bad) assert.deepEqual(await writeSetting(at_,{setting,value}),{state:'invalid',problem},`${setting} ${JSON.stringify(value)}`);
   for(const setting of ['approvals.timeout','approvals.smart_policy','approvals.single_query_mode','security.allow_private_urls','security.website_blocklist.shared_files',
    'security.fake_ip_ranges','security.allow_lazy_installs','security.approval.transport']) {

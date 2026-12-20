@@ -66,10 +66,16 @@ test('an Administrator applies what every Agent searches with, from the backends
  fake.settings.profiles.get(writer)!.env={};
  fake.settings.profiles.get(writer)!.config.web={search_backend:'exa'};
  await page.reload();
- await expect(page.locator('#ws-held')).toContainText('Searching another way than Tavily on 1 of the two agents.');
+ await expect(page.getByText('Searching another way than Tavily on 1 of the two agents.')).toBeVisible();
  await page.getByRole('combobox',{name:'Web search uses'}).selectOption({label:'Tavily'});
  await expect(page.getByRole('alert').filter({hasText:'The company cannot use it on Writer now'})).toBeVisible();
  expect(searchOf(writer)).toBe('exa');
+ // An Engine whose keys list names no web key still searches with a keyless backend: the picker is a Web search group of its own.
+ const keyed=fake.settings.envRows;
+ fake.settings.envRows=keyed.filter(row=>!webKeys.some(key=>key.env===row.env));
+ await page.reload();
+ await expect(page.getByRole('region',{name:'Web search'}).getByRole('combobox',{name:'Web search uses'})).toBeVisible();
+ fake.settings.envRows=keyed;
 });
 
 test('a Manager is offered no web search picker, and the route refuses their read and their apply',async({page})=>{

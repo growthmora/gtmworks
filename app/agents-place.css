@@ -118,6 +118,11 @@
 @media (hover: hover) { .gw .ag-panel .ag-chip-x:hover { background: var(--gw-bg-elevated-hover); color: var(--gw-text-1); } }
 .gw .ag-panel .ag-list__add { display: flex; gap: 8px; max-width: 520px; }
 .gw .ag-panel .ag-list__add > .set-input { flex: 1 1 auto; min-width: 0; }
+/* A setting chosen from a list, its question above its choices, so the question keeps its width (#3707). */
+/* Settings' phone rule wraps a row holding a select (app/settings.css); a column has nothing to wrap. */
+.gw .ag-page .ag-panel .panel-row.ag-pick { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 6px; }
+.gw .ag-page .ag-panel .panel-row.ag-pick > .panel-row__text { flex: none; }
+.gw .ag-page .ag-panel .panel-row.ag-pick > select { width: 100%; max-width: 420px; }
 .gw .ag-panel .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 @media (max-width: 767px) {
   .gw .ag-panel .ag-chips .chip { height: auto; min-height: 44px; }

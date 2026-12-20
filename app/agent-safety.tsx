@@ -86,7 +86,7 @@ function Safety({company,agent,name,settings,readAt,owner,own}:{company:string,a
     field={t('safetyNeverRunAdd')} placeholder={t('safetyNeverRunPlaceholder')} bad={t('safetyNeverRunBad')} ok={commandOk}
     onChange={next=>one(deny,'deny',next,t('safetyNeverRun'))}/>
    <ul className="panel-card">
-    <li className="panel-row">
+    <li className="panel-row ag-pick">
      <span className="panel-row__text"><label className="panel-row__t" htmlFor="sa-routine">{t('safetyRoutine')}</label></span>
      <select className="set-input" id="sa-routine" value={routine.value??''} disabled={!canChange||routine.value===null} aria-busy={routine.saving||undefined}
       onChange={event=>one(routine,'routine',event.target.value,t('safetyRoutine'))}>
@@ -94,7 +94,7 @@ function Safety({company,agent,name,settings,readAt,owner,own}:{company:string,a
       <option value="deny">{t('safetyRoutineDeny')}</option><option value="approve">{t('safetyRoutineApprove')}</option>
      </select>
     </li>
-    <li className="panel-row">
+    <li className="panel-row ag-pick">
      <span className="panel-row__text"><label className="panel-row__t" htmlFor="sa-breaker">{t('safetyBreaker')}</label></span>
      <select className="set-input" id="sa-breaker" value={breakerValue===null?'':String(breakerValue)} disabled={!canChange||breakerValue===null} aria-busy={breaker.saving||undefined}
       onChange={event=>one(breaker,'breaker',Number(event.target.value),t('safetyBreaker'))}>

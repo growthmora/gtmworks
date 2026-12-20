@@ -17,7 +17,8 @@ const heldKey=(company:string,agent:string)=>`web-search:${company}:${agent}`;
 export function WebSearchUses({company,asked}:{company:string,asked:number}) {
  const {t}=useI18n();
  const read=useSettingsPart<WebSearchData>(`/api/web-search?${new URLSearchParams({company})}`,asked,good);
- const data=read.data;
+ // An answer not in the route's shape (one the read kept while a new one failed) is an unread part, never drawn.
+ const data=read.data&&good(read.data)?read.data:undefined;
  if(!data&&read.state==='reading') return <p className="set-hint" id="ws-reading">{t('webSearchReading')}</p>;
  if(!data) return <p className="set-hint" id="ws-unread">{t('webSearchUnreadNow')}</p>;
  return <Picker company={company} data={data}/>;
