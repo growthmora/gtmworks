@@ -1,6 +1,7 @@
 file: `moa-preset.spec.ts`
 promise: Settings › Models' Mixture of Agents (#3707, the Models slice): an Administrator picks each adviser and the combiner from the models the Company's Providers offer, a model held but no longer offered named as such, the same model twice refused before anything is sent, and the preset applied to every Agent's profile with one Activity log row per Agent written
 promise; a Manager reads that an Administrator sets it, and the route refuses their read and their apply.
+promise: With DELIVERY_SHOTS=1 a test defined only then writes the delivery screenshots of the Mixture of Agents row opened for each Role at 1440 and 390, dark.
 runtime: 5 s
 also guarded by: moa-preset.test.mjs (the Engine's preset read and written, the Company-wide apply, no browser)
 decision: new (#3707)

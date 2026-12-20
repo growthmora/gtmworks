@@ -1,5 +1,6 @@
 import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { giveSharedSpace } from './shared-space';
@@ -8,7 +9,8 @@ import { giveSharedSpace } from './shared-space';
 // as the Engine reads it (docs/engine-probes/models.md M5). RS Learning holds two ChatGPT accounts and one Claude one. The
 // first ChatGPT account has spent 93% of its session, so its row warns before it stops; the Engine could not read the
 // second's, which says so; Claude's Opus window is nearly out, which caps those models only and never warns the row. No
-// label the Engine knows an account by (an email) reaches the page, and a Manager reads the same meters.
+// label the Engine knows an account by (an email) reaches the page, and a Manager reads the same meters. Screenshots for the
+// delivery record are written to design/compare/3707 when DELIVERY_SHOTS is set.
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const co=`co-${hex}`;
@@ -70,4 +72,19 @@ test('an Administrator reads how much of each subscription is spent and when it 
 test('a Manager reads the same usage, and no account label reaches their page either',async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/settings?section=models');
  await meters(page,'A Manager');
+});
+
+// Defined only when asked for (DELIVERY_SHOTS=1), as no test is skipped from inside it.
+if(process.env.DELIVERY_SHOTS) test('the delivery screenshots',async({browser})=>{
+ mkdirSync('design/compare/3707',{recursive:true});
+ for(const [role,email] of [['admin','omar@example.com'],['manager','manager@example.com'],['contributor','reviewer@example.com'],['viewer','viewer@example.com']]) for(const width of [1440,390]) {
+  const context=await browser.newContext({viewport:{width,height:width===390?844:900},colorScheme:'dark',hasTouch:width<768});
+  const page=await context.newPage();
+  await signIn(page,email,'/c/rs-learning/settings?section=models');
+  await page.getByRole('button',{name:/^ChatGPT Working, 93%/}).click({timeout:30000});
+  await page.getByRole('meter',{name:/^Session 93% spent/}).scrollIntoViewIfNeeded();
+  await page.evaluate(()=>document.fonts.ready.then(()=>undefined));
+  await page.screenshot({path:`design/compare/3707/settings-providers-meters-${role}-${width}.png`});
+  await context.close();
+ }
 });

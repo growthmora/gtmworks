@@ -2,11 +2,13 @@ import { test, expect, freshSeed, laneRunAsync, laneRowsAsync } from './fresh-se
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
+import { mkdirSync } from 'node:fs';
 
 // The Models slice of #3707: Settings › Models' Mixture of Agents (docs/engine-probes/models.md M4). An Administrator picks
 // each adviser and the model that combines their answers from the models the Company's Providers offer, and applies the
 // preset to every Agent's profile at once, each Agent written one Activity log row. A model the Agents hold that is no
 // longer offered stays named; the same model twice is refused before anything is sent. No other Role reads or changes it.
+// Screenshots for the delivery record are written to design/compare/3707 when DELIVERY_SHOTS is set.
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const co=`co-${hex}`; const writer='ag-e9380000000000000000000000000002';
@@ -81,4 +83,20 @@ test('a Manager reads that an Administrator sets it, and the route refuses their
  expect((await page.request.get(`/api/moa?company=${company}`)).status()).toBe(403);
  expect((await page.request.post('/api/moa',{data:{company,value:chosen}})).status()).toBe(403);
  expect(presetOf(co)).toBe(chosen);
+});
+
+// Defined only when asked for (DELIVERY_SHOTS=1), as no test is skipped from inside it.
+if(process.env.DELIVERY_SHOTS) test('the delivery screenshots',async({browser})=>{
+ mkdirSync('design/compare/3707',{recursive:true});
+ for(const [role,email] of [['admin','omar@example.com'],['manager','manager@example.com'],['contributor','reviewer@example.com'],['viewer','viewer@example.com']]) for(const width of [1440,390]) {
+  const context=await browser.newContext({viewport:{width,height:width===390?844:900},colorScheme:'dark',hasTouch:width<768});
+  const page=await context.newPage();
+  await signIn(page,email,'/c/rs-learning/settings?section=models');
+  const head=page.getByRole('button',{name:/^Mixture of Agents/});
+  await head.click({timeout:30000});
+  await head.scrollIntoViewIfNeeded();
+  await page.evaluate(()=>document.fonts.ready.then(()=>undefined));
+  await page.screenshot({path:`design/compare/3707/settings-models-moa-preset-${role}-${width}.png`});
+  await context.close();
+ }
 });
