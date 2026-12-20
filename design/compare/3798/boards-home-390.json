@@ -77,6 +77,32 @@
       "fontWeight": "400",
       "padding": "0px",
       "gap": "8px"
+    },
+    "templates": {
+      "x": 12,
+      "y": 214,
+      "width": 366,
+      "height": 260,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "8px"
+    },
+    "template": {
+      "x": 12,
+      "y": 214,
+      "width": 366,
+      "height": 59,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "8px 12px",
+      "gap": "2px"
     }
   },
   "built": {
@@ -113,7 +139,7 @@
       "x": 0,
       "y": 52,
       "width": 390,
-      "height": 44,
+      "height": 45,
       "backgroundColor": "0,0,0,0",
       "color": "245,245,245,255",
       "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
@@ -125,9 +151,9 @@
     "title": null,
     "content": {
       "x": 0,
-      "y": 96,
+      "y": 97,
       "width": 390,
-      "height": 692,
+      "height": 691,
       "backgroundColor": "0,0,0,0",
       "color": "245,245,245,255",
       "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
@@ -139,12 +165,50 @@
     "agents": null,
     "searchButton": null,
     "askLead": null,
-    "boards": null
+    "boards": null,
+    "templates": {
+      "x": 12,
+      "y": 320,
+      "width": 366,
+      "height": 260,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "8px"
+    },
+    "template": {
+      "x": 12,
+      "y": 320,
+      "width": 366,
+      "height": 59,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "8px 12px",
+      "gap": "2px"
+    }
   },
   "changes": [
     {
       "name": "boards",
       "visibility": "reference only"
+    },
+    {
+      "name": "templates",
+      "property": "y",
+      "reference": 214,
+      "built": 320
+    },
+    {
+      "name": "template",
+      "property": "y",
+      "reference": 214,
+      "built": 320
     }
   ]
 }

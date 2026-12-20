@@ -9,7 +9,7 @@ import { cataloguesOf } from './messages.mjs';
 import { ownStickers } from './stickers.mjs';
 import { noteFilters } from './store/notifications.mjs';
 import { shortcuts as shortcutRows } from './shortcuts.mjs';
-import { createWorkspace, homeFeed, popularTemplates, templatesGallery, workspaceExport } from './workspace-pages.mjs';
+import { createWorkspace, popularTemplates, upNextSection, templatesGallery, workspaceExport } from './workspace-pages.mjs';
 
 // The Add-on's pages (#1366, #1370, #1371, #1381, #1701): the frame every page is drawn in, English, left to right and
 // dark (ADR 0070), and the Company's boards, one board, a private board, an invite link and the Company's Guests.
@@ -269,21 +269,23 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
  // Guest has no Company of theirs: their boards are the first group's.
  const group=(/** @type {string} */ label,/** @type {string} */ links,/** @type {string} */ id)=>links?`<nav class="hm-nav" aria-labelledby="${id}"><h2 class="hm-label" id="${id}"><bdi>${escape(label)}</bdi></h2><ul>${links}</ul></nav>`:'';
  const nav=`<aside class="hm-side"><nav class="hm-nav" aria-label="${escape(t('navBoards'))}"><ul>`
-  +navLink('home','homeTab',view==='home','home')+(at.role===guest?navLink('./','navBoards',view==='boards','board'):'')+navLink('templates','templates',view==='templates','template')+'</ul></nav>'
-  +(at.role===guest?'':group(workspace,navLink('./','navBoards',view==='boards','board')+navLink('views','views',false,'card')
+  // Home is the page /plan opens (#3798, design-reference-layout: Home): Boards goes to its Company's boards on it.
+  +navLink('./','homeTab',(view==='home'||view==='boards')&&!collection,'home')+(at.role===guest?navLink('./#company-boards','navBoards',false,'board'):'')+navLink('templates','templates',view==='templates','template')+'</ul></nav>'
+  +(at.role===guest?'':group(workspace,navLink('./#company-boards','navBoards',Boolean(collection),'board')+navLink('views','views',false,'card')
    +navLink(membersHref,'members',false,'people',true)+(manages?navLink(settingsHref,'settingsTab',false,'gear',true):'')
    +(at.role==='owner'?navLink('export','exportNav',view==='export','download'):''),'hm-company')
    // Create Workspace (#2458): a Workspace is a Company, which only the install owner makes, on gtmworks's server.
    +(at.makesCompanies?createWorkspace(t,{icon}):''))
   +group(t('navYou'),navLink('cards','myCards',false,'card')+navLink('activity','myActivity',false,'clock')+(at.role===guest?navLink('views','companyViews',false,'card'):navLink(`${settingsHref}?section=account`,'yourAccount',false,'person',true)),'hm-you')
   +group(t('navInstallOwner'),ownerLinks,'hm-owner')+'</aside>';
- const pageName=t(view==='home'?'homeTab':view==='templates'?'templates':view==='export'?'exportNav':'navBoards');
+ const pageName=t(view==='templates'?'templates':view==='export'?'exportNav':collection?'navBoards':'homeTab');
  return page(at,t('planBoards'),`<main class="home hm-wrap" id="hm-main" data-view="${view}" data-photos="${at.photos===true&&makes}">${nav}<div class="hm-content">`
-  +(view==='home'?homeFeed(t,upNext,recent,{icon})
-   :view==='templates'?templatesGallery(t,templates,{category,makes,visibilityChoice,icon,dismissed,workspace:at.companyName??''})
+  +(view==='templates'?templatesGallery(t,templates,{category,makes,visibilityChoice,icon,dismissed,workspace:at.companyName??''})
    :view==='export'?workspaceExport(t,exports,{icon})
    // The boards page says in one line what the Plan board is for (#2940, #2789), where the approved prototype has its heading line.
-   :`<h1 class="visually-hidden">${escape(t('planBoards'))}</h1><p class="st-lede" id="boards-purpose">${escape(t('planBoardsPurpose'))}</p>${error}${gallery}${rows}${workspaceRow}${guestBlock}${closedBoards}${managed}`)
+   // Home (#3798, design-reference-layout: Home), the one page /plan opens: Popular templates, Up next, the starred and
+   // the lately viewed boards, then the Company's own; Home's Up next is not drawn inside one collection.
+   :`<h1 class="visually-hidden">${escape(t('planBoards'))}</h1><p class="st-lede" id="boards-purpose">${escape(t('planBoardsPurpose'))}</p>${error}${gallery}${collection||at.role===guest?'':upNextSection(t,upNext,{icon})}${rows}${workspaceRow}${guestBlock}${closedBoards}${managed}`)
   +'</div></main>',writes(at.role),'home',shortcuts,pageName);
 }
 /**

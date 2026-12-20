@@ -127,8 +127,9 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
  const [panels,setPanels]=useState(kept);
  const work=isWork(place.section);
  // The Agents place has no context panel (#3707; design-reference-layout: app/agents.js, noPanel): its own page lists
- // the Agents, so there is nothing to fold, and the top bar offers no fold.
- const bare=place.section==='agents';
+ // the Agents, so there is nothing to fold, and the top bar offers no fold. Nor has the Plan board's Home, whose own
+ // navigation is its left column (#3798; design-reference-layout: app/home.js, noPanel).
+ const bare=place.section==='agents'||/^\/c\/[^/]+\/plan\/?$/.test(pathname);
  const panel=bare?false:work?panels.work:panels.rest;
  const [dockOpen,setDockOpen]=useState(false);
  const frame=useMemo<ShellFrame>(()=>({panel,foldable:!bare,dock:dockOpen,setDock:setDockOpen,
