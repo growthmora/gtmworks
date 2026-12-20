@@ -938,8 +938,25 @@ test('an incident\'s job whose failing tests a closed incident held, with a fix 
   file(partial, [more]);
   assert.deepEqual(partial.written.map(item => item.path), ['repos/o/r/issues']);
   assert.match(partial.written[0].data.body, /The job `integration \(1\)` passes again/);
+  // An open incident that holds the job takes its evidence first; the closed one is not looked at (#3882's review).
+  const [opened3873] = tickets({ jobs: jobs.slice(0, 1), shards: [shard(1, peek), shard(3, ...many)], sha: 'old111', runUrl });
+  const owner = fakeGh({ open: [{ number: 3873, title: INCIDENT_TITLE, body: opened3873.body, labels: [{ name: 'ready-for-agent' }] }], closed: [fixed], events: { 3865: queueClose(fixSha) }, compare: lacking });
+  file(owner, [later]);
+  assert.equal(owner.written[0].path, 'repos/o/r/issues/3873/comments');
+  assert.ok(!owner.written.some(item => item.path === 'repos/o/r/issues/3865/comments'));
   // A comment there that fails leaves the job in the incident it opens, so the failure is recorded.
   const refused = fakeGh({ closed: [fixed], events: { 3865: queueClose(fixSha) }, compare: lacking, refuse: /issues\/3865\/comments$/ });
   file(refused, [later]);
   assert.equal((refused.written.at(-1).data.body.match(/^- \[ \] The job /gm) ?? []).length, 2);
+});
+
+test('a fast job with a red step its tests do not account for is never held back by a closed incident that held its tests (#3882\'s review)', () => {
+  const failing = { ...failedComponent };
+  const fast = { components: components([path, 'failed', [failing]]), steps: [{ name: 'components', result: 'failure' }, { name: 'lint', result: 'failure' }] };
+  const make = (at, f) => tickets({ jobs: [{ name: 'suite / fast', conclusion: 'failure', html_url: 'https://x/job/f', step: 'lint' }], shards: [], fast: f, sha: at, runUrl }).find(item => item.jobs);
+  const closedBody = make('old000', fast).body;
+  const lacking = { [`${fixSha}...${sha}`]: 'behind', [`${fixSha}...main`]: 'ahead' };
+  const github = fakeGh({ closed: [{ ...closedIssue(3865, INCIDENT_TITLE), body: closedBody }], events: { 3865: queueClose(fixSha) }, compare: lacking });
+  file(github, [make(sha, fast)]);
+  assert.deepEqual(github.written.map(item => item.path), ['repos/o/r/issues'], 'the lint step keeps an incident of its own');
 });

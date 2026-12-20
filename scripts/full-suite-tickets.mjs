@@ -278,9 +278,10 @@ export function tickets({ jobs, shards, fast, sha, runUrl }) {
     const tests = own.map(test => `${testName(test)}\`${test.where}\`): ${quote(test.failure)}`);
     // The comment its own ticket from before gets, while that ticket is open.
     const { title, comment } = ticket({ title: ticketTitle(`job ${job.name}`), what: `The job \`${job.name}\``, detail: 'The job', sha, runUrl, lines: [line, ...tests] });
-    // The tests it names, as an incident's body lists them (`testLine`) up to their place, which a fix may move, and its
-    // comment on a closed incident that held them all whose fix the run lacks (#3873); a job naming none is never held so.
-    const named = own.map(testName);
+    // The tests it names, as an incident's body lists them (`testName`) up to their place, which a fix may move, and its
+    // comment on a closed incident that held them all whose fix the run lacks (#3873). A job naming none is never held so,
+    // nor one with a red step its tests do not account for (the fast job's lint, say), which a closed incident never held.
+    const named = unnamed?.length === 0 ? own.map(testName) : [];
     const olderThanFix = named.length === 0 ? undefined : [`Failed at ${sha} ([run](${runUrl})), a commit older than @FIX@, the fix that closed this incident: the run did not have the fix, and this incident held each of the job's failing tests, so it stays closed and no new one is opened (#3873).`, '', line, ...tests].join('\n');
     incident.push({ name: job.name, url, step, line, tests, title, comment, named, olderThanFix });
   }
@@ -457,18 +458,6 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
       try { log(post(`repos/${repository}/issues/${own}/comments`, { body: job.comment }).html_url); }
       catch (error) { log(`::warning::could not comment on #${own} for ${job.title}: ${firstLineOf(error)}`); failed = true; }
     }
-    // A job whose failing tests a closed incident held, on a run older than the fix that closed it, failed for the fault
-    // already fixed: it comments there, as a test's run does on its ticket (#3033, #3873). A comment that fails leaves it
-    // in the incident, so the failure is still recorded.
-    const unheld = [];
-    for (const job of rest) {
-      const heldBy = closedIncident(job.named, closedList());
-      const fix = heldBy === undefined ? undefined : fixOf(heldBy, INCIDENT_TITLE);
-      if (!runLacksFix(fix)) { unheld.push(job); continue; }
-      try { log(post(`repos/${repository}/issues/${heldBy}/comments`, { body: job.olderThanFix.replaceAll('@FIX@', fix) }).html_url); }
-      catch (error) { log(`::warning::could not comment on #${heldBy} for ${job.name} (${firstLineOf(error)}); it stays in the incident`); unheld.push(job); }
-    }
-    rest = unheld;
     if (rest.length === 0) return;
     // The open incidents as they are now, oldest first: one closed since the list was read holds nothing.
     const incidents = open.filter(issue => issue.title === INCIDENT_TITLE || alsoRecords(issue.body).includes(INCIDENT_TITLE))
@@ -481,6 +470,19 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
         markReady(incident.number, labelsOf(incident), 'once its jobs\' evidence was on it again');
       rest = rest.filter(job => !held.includes(job));
     }
+    if (rest.length === 0) return;
+    // A job whose failing tests a closed incident held, on a run older than the fix that closed it, failed for the fault
+    // already fixed: it comments there, as a test's run does on its ticket (#3033, #3873). A comment that fails leaves it
+    // in the incident, so the failure is still recorded. An open incident that holds the job takes it first, above.
+    const unheld = [];
+    for (const job of rest) {
+      const heldBy = closedIncident(job.named, closedList());
+      const fix = heldBy === undefined ? undefined : fixOf(heldBy, INCIDENT_TITLE);
+      if (!runLacksFix(fix)) { unheld.push(job); continue; }
+      try { log(post(`repos/${repository}/issues/${heldBy}/comments`, { body: job.olderThanFix.replaceAll('@FIX@', fix) }).html_url); }
+      catch (error) { log(`::warning::could not comment on #${heldBy} for ${job.name} (${firstLineOf(error)}); it stays in the incident`); unheld.push(job); }
+    }
+    rest = unheld;
     if (rest.length === 0) return;
     // The body is written as read just before: GitHub's REST has no conditional write, so an edit or a claim in the
     // second between the read and the write is the one window left (#3610's review); a claim before the read is kept.
