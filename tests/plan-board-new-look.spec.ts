@@ -193,8 +193,10 @@ test('a phone pages the board\'s lists from chips under the head',async({browser
   await pager.getByRole('button',{name:fill(en.listPagerChip,'Done','2')}).tap();
   await expect(pager.getByRole('button',{name:fill(en.listPagerChip,'Done','2')})).toHaveAttribute('aria-current','true');
   await expect(inner.locator(`[data-list="${lists[2]!.id}"]`)).toBeInViewport();
-  // The Work page's tabs are gtmworks's own on a phone: the frame does not draw them twice.
-  await expect(inner.getByRole('navigation',{name:en.workTabsName})).toBeHidden();
+  // The Work page's tabs are drawn once on a phone: in the board's own head, under gtmworks's top bar, whose head row with
+  // its tabs is not drawn over a board (#3798, app/shell/frame.css).
+  await expect(inner.getByRole('navigation',{name:en.workTabsName})).toBeVisible();
+  await expect(page.getByRole('navigation',{name:en.workTabsName})).toBeHidden();
  } finally { await context.close(); }
 });
 

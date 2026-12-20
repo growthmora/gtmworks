@@ -365,9 +365,15 @@ async function boardWork(page:Page,narrow:boolean) {
  let pressed=0;
  const address=`/c/${slug}/plan/b/${planBoard}`;
  const inner=page.frameLocator('iframe[name="gw-plan"]');
- // Each press starts from a fresh board page, as the shell's do from a fresh Chats page.
+ // Each press starts from a fresh board page, as the shell's do from a fresh Chats page. A press on a link of the board's
+ // head (the Work tabs, in the head at both sizes since #3798) opens its page in the top window a moment later: the fresh
+ // page waits that navigation out and is opened again once it has ended.
  const ready=async()=>{
-  await page.goto(address);
+  for(let tries=0;;tries++){
+   const opened=await page.goto(address).then(()=>true,(error:Error)=>{ if(tries>=3||!/interrupted by another navigation/.test(error.message)) throw error; return false; });
+   if(opened) break;
+   await page.waitForLoadState();
+  }
   await expect(inner.locator('#canvas')).toHaveAttribute('aria-busy','false');
  };
  await ready();

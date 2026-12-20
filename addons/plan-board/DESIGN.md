@@ -97,6 +97,12 @@ typography:
     fontSize: 14px
     fontWeight: 600
     lineHeight: 20px
+  # The board's head on a computer in the approved Work › Plan (#3798, design-reference-layout .page-head): 13 px, as the shell's.
+  pb-board-head:
+    fontFamily: '"InterVariable", "Inter", "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 20px
   # A card front's title in the layout's look (#3702, design-reference-layout's .card-title): 13 px on a computer.
   pb-front-title:
     fontFamily: '"InterVariable", "Inter", "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
@@ -171,13 +177,14 @@ components:
     height: '{spacing.pb-topbar-h}'
     typography: '{typography.pb-body}'
   # The board in the layout's look (#3702, design-reference-layout): its header one 44 px row, its lists on the shell's
-  # list surface at 8 px radius with a hairline and no lift, its card fronts 13 px, and Add a card a 28 px row.
+  # list surface at 8 px radius with a hairline and no lift, its card fronts 13 px, and Add a card a 28 px row. The header
+  # sits on the page's own ground, 12 px in from each edge, at 13 px on a computer (#3798, the approved Work › Plan).
   plan-board-header:
-    backgroundColor: '{colors.pb-boardbar-bg}'
+    backgroundColor: transparent
     textColor: '{colors.pb-boardbar-fg}'
-    padding: 0px 8px 0px 12px
+    padding: 0px 12px
     height: '{spacing.pb-boardbar-h}'
-    typography: '{typography.pb-body}'
+    typography: '{typography.pb-board-head}'
   plan-board-list:
     backgroundColor: '{colors.pb-list-bg}'
     textColor: '{colors.pb-list-fg-subtle}'

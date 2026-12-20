@@ -1,0 +1,5 @@
+{
+ "issue": 3832,
+ "date": "2026-12-20",
+ "en": { "title": "A board's head on a phone, and the floating box's arrow keys", "body": "On a phone a Plan board's long name ends in an ellipsis instead of being cut off, and its Plan and Kanban tabs are a full finger's height. The arrow keys move the floating message box exactly 16 pixels, 64 with Shift, every time." }
+}
