@@ -263,8 +263,9 @@ test('the Owner renames the Company from Settings; other Roles read the name and
   await expect(save).toBeDisabled();
   await field.fill(`  ${renamed}  `);
   await save.click();
-  // The settings header shows the new name once the page has been read again; the toast says it, and no inline line does.
-  await expect(overlay.locator('.sov__co')).toHaveText(renamed);
+  // The rail's Company button beside Settings (#3812) names the Company anew once the page has been read again; the toast
+  // says it, and no inline line does.
+  await expect(page.locator('.shell-rail').getByRole('button',{name:'Choose company'})).toHaveAttribute('title',renamed);
   await expect(page.locator('.toast')).toHaveText(`The company is now called ${renamed}`);
   await expect(overlay.locator('#co-name-status')).toHaveCount(0);
   expect(await name()).toBe(renamed);
@@ -323,7 +324,8 @@ test('a Viewer sees only the Members, the Business lines, the Agents and their a
  // Asking for the Company section falls back to the Viewer's first one, the Agents (#1157), and says so above it (#3402).
  await expect(overlay.getByRole('heading',{name:'Agents',exact:true})).toBeVisible();
  await expect(overlay.locator('#sov-refused')).toHaveText('Company isn’t open to your Role, so Settings opened this page instead.');
- await expect(overlay.getByText('Read only',{exact:true})).toBeVisible();
+ // Read only is said in the page's top bar (#3812).
+ await expect(page.locator('.frame-head .sov-ro')).toHaveText('Read only');
  await expect(overlay.locator('#set-make-main, #danger-delete')).toHaveCount(0);
  // Numbers' way to Apps lands nowhere silent either: the address names Apps (#3402).
  for(const [section,name] of [['usage','Usage'],['backup','Backups'],['models','Providers'],['apps','Apps']]) {
@@ -376,7 +378,7 @@ for(const view of roleViews) test(`${view.role}: Settings shows only what the Ro
   await page.goto('/c/rs-learning/settings?section=company');
   await expect(overlay.locator('.sov-nav .sb-item')).toHaveText(view.sections);
   await expect(overlay.getByRole('heading',{name:view.company?'Company':'Agents',exact:true})).toBeVisible();
-  await expect(overlay.locator('.sov-ro').filter({hasText:'Read only'})).toHaveCount(view.readOnly?1:0);
+  await expect(page.locator('.frame-head .sov-ro').filter({hasText:'Read only'})).toHaveCount(view.readOnly?1:0);
   if(view.company) await shows('company',view.company);
   if(view.members) {
    await page.goto('/c/rs-learning/settings?section=members');

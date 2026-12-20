@@ -182,8 +182,8 @@ test('the rail\'s More opens Company knowledge on its Settings section, and a Vi
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=knowledge$/);
  const overlay=page.getByRole('main',{name:'Settings'});
  await expect(overlay.getByRole('heading',{name:'Company knowledge',exact:true})).toBeVisible();
- // Closing returns to the page the item was opened from, not the chat fallback.
- await page.keyboard.press('Escape');
+ // Settings are a page (#3812): Back returns to the page the item was opened from, not the chat fallback.
+ await page.goBack();
  await expect(overlay).toHaveCount(0);
  await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
  // A Viewer is not shown the Company's sections, nor the item that opens this one.
