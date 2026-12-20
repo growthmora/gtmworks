@@ -730,3 +730,79 @@ else process.stdout.write('{"number":78,"html_url":"https://example.test/78"}');
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// #3775: a fault about code only an open pull request has is held on that pull request, not filed: a building session
+// launched on it would start from a base `main` does not have (#3736 waited about an hour on #3738). The file each fault
+// names under **What is wrong**, and the export it names after it (`path:name` or `path#name`), are read on `main`.
+const onMain = { 'app/settings/apps/key-field.tsx': 'export function KeyField() {}\nexport const saved = 1;\n', 'scripts/ci-verdict.mjs': 'export { verdict };\n' };
+const twin = { pulls: [{ body: 'Closes #3736', files: ['lib/learning-tab.tsx', 'app/settings/apps/key-field.tsx'] }, { body: 'Another', files: ['README.md'] }] };
+
+test('a fault naming a file only an open pull request adds is refused with exit code 2, naming that pull request; the same fault naming a file on main is filed', () => {
+  const { gh, issues, calls } = fakeGithub({}, { main: onMain, ...twin });
+  assert.throws(() => file(gh, { body: faultBody({ wrong: 'The Learning tab keeps its old permission in `lib/learning-tab.tsx:12`.' }) }), error => {
+    assert.equal(error.exitCode, 2);
+    assert.match(error.message, /`lib\/learning-tab\.tsx` is not on `main`/);
+    assert.match(error.message, /#900 https:\/\/example\.test\/pull\/900/, 'the open pull request that adds it');
+    assert.doesNotMatch(error.message, /#901/, 'not one that does not touch it');
+    assert.match(error.message, /comment on that pull request/);
+    return true;
+  });
+  assert.deepEqual(issues, {}, 'nothing is filed');
+  assert.ok(calls.every(({ args }) => !args.includes('--method')), 'no write');
+  const filed = file(gh, { body: faultBody({ wrong: 'The key field blurs in `app/settings/apps/key-field.tsx:40`.' }) });
+  assert.equal(filed.action, 'opened', 'the broken twin: a file on main is filed');
+});
+
+test('a fault naming an export main lacks is refused, naming the open pull request that changes its file; one main has is filed', () => {
+  const { gh, issues } = fakeGithub({}, { main: onMain, ...twin });
+  for (const named of ['`app/settings/apps/key-field.tsx:LearningTab`', '`app/settings/apps/key-field.tsx#LearningTab`']) {
+    assert.throws(() => file(gh, { body: faultBody({ wrong: `The tab's guard in ${named} lets a Member in.` }) }), error => {
+      assert.equal(error.exitCode, 2);
+      assert.match(error.message, /has no export `LearningTab` on `main`/);
+      assert.match(error.message, /#900/);
+      return true;
+    });
+  }
+  assert.deepEqual(issues, {});
+  assert.equal(file(gh, { body: faultBody({ wrong: 'The field in `app/settings/apps/key-field.tsx:KeyField` blurs; `scripts/ci-verdict.mjs#verdict` too.' }) }).action, 'opened');
+});
+
+test('a fault naming a file no open pull request adds is refused too, saying no pull request adds it; a URL or a bare name is not read', () => {
+  const { gh } = fakeGithub({}, { main: onMain, ...twin });
+  assert.throws(() => file(gh, { body: faultBody({ wrong: 'Seen in `lib/nowhere.mjs`.' }) }), error => {
+    assert.equal(error.exitCode, 2);
+    assert.match(error.message, /no open pull request adds it/);
+    return true;
+  });
+  const filed = file(gh, { body: faultBody({ wrong: 'Seen at https://example.test/blob/main/lib/nowhere.mjs in `key-field.tsx`, from `app/settings/apps/key-field.tsx`.' }) });
+  assert.equal(filed.action, 'opened');
+});
+
+test('a wish and a call for Omar name no file to build on: they are filed without reading main', () => {
+  const { gh, calls } = fakeGithub({}, { main: onMain, ...twin });
+  const wish = fileFinding({ repository: 'o/r', finding: finding({ needsOmar: false, category: 'wish', wrong: 'The tab in `lib/learning-tab.tsx` could say more.' }), gh });
+  const call = fileFinding({ repository: 'o/r', finding: finding({ title: 'Another', wrong: 'The tab in `lib/learning-tab.tsx` shows keys.' }), gh });
+  assert.deepEqual([wish.kind, call.kind], ['triage', 'triage']);
+  assert.ok(calls.every(({ args }) => !args.join(' ').includes('/contents/')), 'main is not read');
+});
+
+test('the command exits 2 on a fault about code only an open pull request has', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'finding-held-'));
+  try {
+    writeFileSync(join(dir, 'gh'), `#!/usr/bin/env node
+const line = process.argv.slice(2).join(' ');
+if (line.includes('/contents/')) { process.stderr.write('gh: Not Found (HTTP 404)'); process.exit(1); }
+else if (line.includes('/pulls/7/files?')) process.stdout.write(JSON.stringify([{ filename: 'lib/learning-tab.tsx' }]));
+else if (line.includes('/pulls?')) process.stdout.write(JSON.stringify([{ number: 7, html_url: 'https://example.test/pull/7', body: '' }]));
+else { process.stderr.write('unexpected ' + line); process.exit(1); }
+`);
+    chmodSync(join(dir, 'gh'), 0o755);
+    writeFileSync(join(dir, 'brief.md'), faultBody({ wrong: '`lib/learning-tab.tsx` lets a Member in.' }));
+    const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: 'o/r', FINDING_SETTLE_MS: '0' };
+    const held = spawnSync('node', ['scripts/finding.mjs', 'file', '--area', 'ci', '--title', 'A', '--source', 'B', '--body-file', join(dir, 'brief.md'), '--category', 'bug'], { encoding: 'utf8', env });
+    assert.equal(held.status, 2, held.stderr);
+    assert.match(held.stderr, /#7 https:\/\/example\.test\/pull\/7/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
