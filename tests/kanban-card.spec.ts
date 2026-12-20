@@ -116,8 +116,10 @@ test('the window opens as a side peek at the board\'s end, opens full with the d
  await expect(sheet.getByRole('heading',{level:2})).toHaveText('December ad copy');
  // Open full: the details sit beside the rest, at the reading direction's end.
  await sheet.getByRole('button',{name:'Open full'}).click();
- const [wide,fullTop,fullSide]=await Promise.all([sheet.boundingBox(),sheet.locator('.cw-top').boundingBox(),details.boundingBox()]);
- expect(Object.values(wide!).map(Math.round)).toEqual([Math.round(cols!.x),Math.round(peek!.y),end-Math.round(cols!.x),900-Math.round(peek!.y)]);
+ // The columns' box is read again: a line above them (the board's own status while it reads) can come or go meanwhile,
+ // and the window follows the columns' top.
+ const [wide,fullTop,fullSide,colsNow]=await Promise.all([sheet.boundingBox(),sheet.locator('.cw-top').boundingBox(),details.boundingBox(),columns.boundingBox()]);
+ expect(Object.values(wide!).map(Math.round)).toEqual([Math.round(colsNow!.x),Math.round(colsNow!.y),end-Math.round(colsNow!.x),900-Math.round(colsNow!.y)]);
  expect(fullSide!.x).toBeGreaterThanOrEqual(fullTop!.x+fullTop!.width-1);
  expect(Math.abs(fullSide!.y-fullTop!.y)).toBeLessThan(40);
  await sheet.getByRole('button',{name:'Side peek'}).click();
