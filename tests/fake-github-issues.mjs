@@ -25,7 +25,8 @@ export const AREA_LABELS = [
 // `labels=a,b` holds the issues that carry every one, as GitHub's does.
 // `main` maps each path on `main` to its text, read raw through the contents API; a path it lacks answers 404, as GitHub
 // does. Left out, every path is on `main`, empty. A pull request's `files` are the paths it changes (a path, or
-// `{ filename, status }`; a path alone is `added`), and its `head`, a map of paths to text, what its head commit holds (#3775).
+// `{ filename, status }`; a path alone is `added`), and its `head`, a map of paths to text, what its head commit holds (#3775); an `Error` in it is
+// thrown when that path is read, as a 502 would be.
 export const fakeGithub = (issues = {}, { labels = [...AREA_LABELS, { name: 'needs-triage', description: '' }, { name: 'bug', description: '' }], pulls = [], main } = {}) => {
   const calls = [];
   // Issues GitHub's labels list does not show yet: it shows a new issue only a couple of seconds after it is opened.
@@ -50,6 +51,7 @@ export const fakeGithub = (issues = {}, { labels = [...AREA_LABELS, { name: 'nee
       const tree = ref === 'main' ? main : pulls[Number(ref.replace(/^head-/, '')) - 900]?.head ?? {};
       if (tree === undefined) return '';
       if (!Object.hasOwn(tree, path)) throw Object.assign(new Error('gh: Not Found (HTTP 404)'), { stderr: 'gh: Not Found (HTTP 404)' });
+      if (tree[path] instanceof Error) throw tree[path];
       return tree[path];
     }
     const list = line.match(/^api repos\/o\/r\/issues\?state=open&labels=([^&]+)&per_page=100&page=(\d+)$/);
