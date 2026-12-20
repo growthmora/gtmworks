@@ -105,6 +105,7 @@ jobs:
       area-specs-run: ${{ steps.classify.outputs.area-specs-run }}
       area-specs: ${{ steps.classify.outputs.area-specs }}
       area-specs-left: ${{ steps.classify.outputs.area-specs-left }}
+      design-compare-run: ${{ steps.classify.outputs.design-compare-run }}
       design-screens: ${{ steps.classify.outputs.design-screens }}
       flaky-repeat: ${{ steps.flaky.outputs.flaky-repeat }}
       flaky-tests: ${{ steps.flaky.outputs.flaky-tests }}
@@ -1631,7 +1632,7 @@ jobs:
   # `design-compare` artifact, linked there.
   design-compare:
     needs: [changes]
-    if: ${{ !cancelled() && needs.changes.outputs.design-screens != '' }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.design-compare-run == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -2133,7 +2134,7 @@ jobs:
           CLOUD_VERIFY_RUN: ${{ (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true') || needs.changes.result != 'success' }}
           CLOUD_VERIFY_RESULT: ${{ needs.cloud-verify.result }}
           # #3792: the measured design compare, asked for by a pull request whose files draw a screen of the map.
-          DESIGN_COMPARE_RUN: ${{ needs.changes.outputs.design-screens != '' }}
+          DESIGN_COMPARE_RUN: ${{ github.event_name == 'pull_request' && needs.changes.outputs.design-compare-run == 'true' }}
           DESIGN_COMPARE_RESULT: ${{ needs.design-compare.result }}
           INSTALL_RUN: ${{ needs.changes.outputs.install }}
           INSTALL_RESULT: ${{ needs.install.result }}

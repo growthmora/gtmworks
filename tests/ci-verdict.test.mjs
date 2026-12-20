@@ -430,7 +430,8 @@ test('the design-compare job runs the screens `changes` planned, links its image
   const { jobs } = load(workflow);
   const compare = jobs['design-compare'];
   assert.deepEqual(compare.needs, ['changes']);
-  assert.equal(compare.if, "${{ !cancelled() && needs.changes.outputs.design-screens != '' }}");
+  assert.equal(compare.if, "${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.design-compare-run == 'true' }}");
+  assert.equal(jobs.changes.outputs['design-compare-run'], '${{ steps.classify.outputs.design-compare-run }}');
   assert.equal(jobs.changes.outputs['design-screens'], '${{ steps.classify.outputs.design-screens }}');
   assert.match(jobs.changes.steps.find(step => step.id === 'classify').run, /if \[\[ "\$EVENT_NAME" == pull_request \]\]; then\n\s+if \[\[ -f "\$RUNNER_TEMP\/changed-files" \]\]; then node scripts\/design-compare\.mjs plan < "\$RUNNER_TEMP\/changed-files"\n\s+else node scripts\/design-compare\.mjs plan --all; fi \| tee -a "\$GITHUB_OUTPUT"/);
   const measure = compare.steps.find(step => step.name === 'measure the screens against the prototype');
@@ -442,7 +443,7 @@ test('the design-compare job runs the screens `changes` planned, links its image
   assert.match(compare.steps.find(step => step.name === 'link the images in the job summary').run, /GITHUB_STEP_SUMMARY/);
   assert.ok(jobs.check.needs.includes('design-compare'));
   const env = jobs.check.steps.at(-1).env;
-  assert.equal(env.DESIGN_COMPARE_RUN, "${{ needs.changes.outputs.design-screens != '' }}");
+  assert.equal(env.DESIGN_COMPARE_RUN, compare.if.replace('!cancelled() && ', ''));
   assert.equal(env.DESIGN_COMPARE_RESULT, '${{ needs.design-compare.result }}');
   const ci = readFileSync('ci.sh', 'utf8');
   const start = ci.indexOf('\n design-compare)');

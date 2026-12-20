@@ -21,6 +21,9 @@
 // The area specs stage is one stage too (#3536): a pull request runs, once, the browser specs of the app areas it changes
 // (scripts/area-specs.mjs); it is red when `changes` listed specs and it is not green, and passes skipped when the list is
 // empty, as it always is in the merge queue, on main and on a manual run.
+// The design compare is one stage too (#3792): on a pull request `changes` names the screens of design/COMPARE.md's map its
+// files draw, and their measured compare against the prototype is red when asked for and not green; it passes skipped when
+// no screen was named, as always in the merge queue, on main and on a manual run.
 // The flaky repeat is one too (#2545): a pull request that closes an issue labelled `flaky` repeats its tests 50 times in a
 // job of its own, which `changes` asks for once it has read the closed issues; it is red when asked for and not green, and
 // passes skipped when nothing asked for it (every event but a pull request answers `false`). A draft pull request runs

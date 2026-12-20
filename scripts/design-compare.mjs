@@ -4,7 +4,7 @@
 // (report.json) and the job summary (summary.md) are written to the output folder, and the run fails when a measure
 // differs with no line in the allow file. Usage and flags: design/COMPARE.md.
 //   node scripts/design-compare.mjs [--screen a,b] [--size desktop|phone] [--fixture] [--built-url URL] [--sign-in EMAIL] [--out DIR] [--reference-only]
-//   node scripts/design-compare.mjs plan [--all] < changed-files   prints `design-screens=<the screens the change touches>`
+//   node scripts/design-compare.mjs plan [--all] < changed-files   prints `design-compare-run=<true|false>` and `design-screens=<the screens the change touches>`
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import {
   allowProblems, askedFor, boardFixture, builtPathOf, judge, measureInPage, outputPaths, parseArgs, referencePage,
@@ -117,7 +117,7 @@ async function compose(browser, size, shots) {
 // a pull request whose change CI could not read.
 function plan() {
   const touched = process.argv[3] === '--all' ? Object.keys(screens) : screensFor(readFileSync(0, 'utf8').split(/[\0\n]/).filter(Boolean));
-  console.log(`design-screens=${touched.join(',')}`);
+  console.log(`design-compare-run=${touched.length > 0}\ndesign-screens=${touched.join(',')}`);
 }
 
 async function main() {

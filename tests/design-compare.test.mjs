@@ -41,7 +41,9 @@ test('a change runs the screens whose files it touches; the shell, its tokens an
   }
   assert.deepEqual(screensFor(['lib/engine/apps.mjs', 'docs/testing.md', 'tests/x.spec.ts']), []);
   const plan = spawnSync(process.execPath, ['scripts/design-compare.mjs', 'plan'], { input: 'docs/a.md\0app/inbox.tsx\0', encoding: 'utf8' });
-  assert.equal(plan.stdout.trim(), 'design-screens=inbox');
+  assert.equal(plan.stdout.trim(), 'design-compare-run=true\ndesign-screens=inbox');
+  const none = spawnSync(process.execPath, ['scripts/design-compare.mjs', 'plan'], { input: 'docs/a.md\n', encoding: 'utf8' });
+  assert.equal(none.stdout.trim(), 'design-compare-run=false\ndesign-screens=');
 });
 
 const box = (x, y, width, height, covered = false) => ({ x, y, width, height, covered });
