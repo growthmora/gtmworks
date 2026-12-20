@@ -34,7 +34,9 @@ env:
   CLOCK_AHEAD_DAYS: '3'
 
 jobs:
-  tests:
+  # Not `tests`: ci.sh keeps its ledger in ci-ledger/<job>, and a folder named tests is one the discovery gate reads as a
+  # test folder, so its own log would be an orphan test file (scripts/check-test-discovery.mjs).
+  clock-ahead:
     name: node and component tests, the clock 3 days ahead
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -104,8 +106,8 @@ jobs:
   # comment on that line when a night before filed it. It reads the open pull requests, as one that closes the ticket
   # makes it taken. Only main's runs file.
   findings:
-    needs: [tests]
-    if: ${{ !cancelled() && needs.tests.result == 'failure' && github.ref == 'refs/heads/main' }}
+    needs: [clock-ahead]
+    if: ${{ !cancelled() && needs.clock-ahead.result == 'failure' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

@@ -12,7 +12,7 @@ import { kindOf } from '../scripts/finding.mjs';
 // calendar date fails days early, in a scheduled run, never on the day on every pull request's `fast` check.
 const text = readFileSync('.github/workflows/clock-ahead.yml', 'utf8');
 const workflow = load(text);
-const { tests: job, findings } = workflow.jobs;
+const { 'clock-ahead': job, findings } = workflow.jobs;
 const step = id => job.steps.find(each => each.id === id);
 const index = predicate => job.steps.findIndex(predicate);
 
@@ -27,10 +27,10 @@ test('the tests\' job reads the code only and is given no secret; only main\'s r
   assert.equal(job.permissions, undefined);
   assert.doesNotMatch(text, /secrets\./);
   assert.ok(!('pull_request_target' in workflow.on));
-  assert.deepEqual(Object.keys(workflow.jobs), ['tests', 'findings']);
+  assert.deepEqual(Object.keys(workflow.jobs), ['clock-ahead', 'findings'], 'no job named tests: ci.sh\'s ledger in ci-ledger/tests would be an orphan test file');
   assert.ok(!JSON.stringify(job).includes('GH_TOKEN'), 'the tests\' job holds no token');
   assert.deepEqual(findings.permissions, { contents: 'read', issues: 'write', 'pull-requests': 'read' });
-  assert.equal(findings.if, "${{ !cancelled() && needs.tests.result == 'failure' && github.ref == 'refs/heads/main' }}");
+  assert.equal(findings.if, "${{ !cancelled() && needs.clock-ahead.result == 'failure' && github.ref == 'refs/heads/main' }}");
 });
 
 test('the runner\'s own clock is set DAYS ahead after the install, checked after the tests, then put back', () => {
@@ -49,7 +49,8 @@ test('the runner\'s own clock is set DAYS ahead after the install, checked after
   const script = readFileSync('scripts/clock-ahead.sh', 'utf8');
   assert.match(script, /systemctl stop/);
   assert.match(script, /date -u -s "@\$\(\( real \+ days \* 86400 \)\)"/);
-  assert.match(script, /date -u -s "@\$\(\( \$\(date -u \+%s\) - days \* 86400 \)\)"/);
+  assert.match(script, /date -u -s "@\$\(\( real \+ \$\{now%\.\*\} - \$\{uptime%\.\*\} \)\)"/, 'put back to the real time kept at set');
+  assert.match(script, /the clock is already set ahead/, 'set once');
   assert.match(script, /systemctl start/);
   assert.match(script, /::error::the clock is not \$days days ahead/);
 });

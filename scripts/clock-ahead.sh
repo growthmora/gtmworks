@@ -20,6 +20,8 @@ case "${1:-}" in
   set)
     days=${2:?usage: scripts/clock-ahead.sh set <days>}
     [[ $days =~ ^[1-9][0-9]*$ ]] || { echo "days is a whole number, not $days" >&2; exit 2; }
+    # Set once: a second set would lose the real time the mark keeps for `unset`.
+    [ ! -e "$mark" ] || { echo "the clock is already set ahead ($mark): unset it first" >&2; exit 1; }
     as_root timedatectl set-ntp false 2> /dev/null || true
     for service in "${sync_services[@]}"; do as_root systemctl stop "$service" 2> /dev/null || true; done
     real=$(date -u +%s)
@@ -42,8 +44,10 @@ case "${1:-}" in
     ;;
   unset)
     [ -e "$mark" ] || exit 0
-    read -r days _ < "$mark"
-    as_root date -u -s "@$(( $(date -u +%s) - days * 86400 ))" > /dev/null
+    # Back to the real time: the one kept at `set`, moved on by the uptime since.
+    read -r _ real uptime < "$mark"
+    now=$(cut -d' ' -f1 /proc/uptime)
+    as_root date -u -s "@$(( real + ${now%.*} - ${uptime%.*} ))" > /dev/null
     as_root rm -f "$mark"
     as_root timedatectl set-ntp true 2> /dev/null || true
     for service in "${sync_services[@]}"; do as_root systemctl start "$service" 2> /dev/null || true; done
