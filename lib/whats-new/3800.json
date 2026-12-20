@@ -1,5 +1,8 @@
 {
  "issue": 3800,
  "date": "2026-12-20",
- "en": { "title": "Work › Kanban, closer to the approved look", "body": "On a phone the board and an open task read at 14px, the board keeps the layout's padding, and an open task covers the screen with nothing laid out under it. On a computer the board ends where an open task begins." }
+ "en": {
+  "title": "Work › Kanban, closer to the approved look",
+  "body": "On a phone the board and an open task read at 14px, the board keeps the layout's padding, and an open task covers the screen with nothing laid out under it. On a computer the board ends where an open task begins. Where columns are past the board's edge, a gutter at that edge says how many and scrolls to them, beside an open task too; the board's sunken floor is its own, and the Inbox and Kanban read in the shell's face."
+ }
 }

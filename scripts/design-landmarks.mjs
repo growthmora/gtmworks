@@ -23,7 +23,8 @@ const chat = {
 };
 const screenParts = {
   chats: chat, phone: chat,
-  inbox: { items: ['.ibx', '.work-root'] },
+  // Work's views name their own face on their root (app/board.css), not on the frame's content box.
+  inbox: { content: ['.page-body', '.work-root'], items: ['.ibx', '.work-root'] },
   // The Plan board Add-on draws its own head and body inside its frame; under the head, what shows is the board's floor.
   plan: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], board: ['.board-wrap', '#canvas'] },
   // The Add-on draws the boards home's own head row inside its frame (addons/plan-board/public/work-home.css).
@@ -32,7 +33,7 @@ const screenParts = {
   // The card opens over the board, whose own head and floor the Add-on draws inside its frame, as on Plan.
   card: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], card: ['.peek', '.card-window'] },
   // The columns' sunken floor: the prototype's .kboard, gtmworks's .board-cols.
-  kanban: { board: ['.kboard', '.board-cols'], task: ['.peek', 'dialog.cw'] },
+  kanban: { content: ['.page-body', '.work-root'], board: ['.kboard', '.board-cols'], task: ['.peek', 'dialog.cw'] },
   // Lead's dock opens beside the board: its head and floor are the Add-on's, as on Plan.
   dock: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], dock: ['.dock', '.lead-dock'] },
   // ⌘K opens over the board: its head and floor are the Add-on's, as on Plan.
