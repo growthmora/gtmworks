@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { repositoryUrl } from '../lib/repository.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (path) => readFileSync(resolve(root, path), 'utf8');
@@ -47,7 +48,7 @@ test('README install and update examples use vX.Y.Z and link the Releases page',
   const concrete = readme.split('\n').map((line, index) => [index + 1, line]).filter(([, line]) => /--version v\d/.test(line));
   assert.deepEqual(concrete, [], 'README holds a concrete version after --version v');
   assert.match(readme, /--version vX\.Y\.Z/);
-  assert.match(readme, /https:\/\/github\.com\/growthmora\/gtmworks\/releases/);
+  assert.ok(readme.includes(`${repositoryUrl}/releases`));
 });
 
 test('ROADMAP has no self-referential "Replaced with the Handover" line', () => {
