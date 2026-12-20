@@ -2,13 +2,14 @@ import { createHash, randomBytes } from 'node:crypto';
 import { expect, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { originOf, portOf } from './lane.mjs';
+import { originOf } from './lane.mjs';
 import { signIn } from './sign-in';
 
 // The Outside assistant's sign-in (#2134, ADR 0051), shared by the two specs that prove it: the lane's own address for
-// /mcp and the consent screen, Supabase Auth's address for discovery, registration and tokens, and a real MCP client.
+// /mcp, the consent screen and Supabase Auth's discovery, registration and tokens, as an install's (#3814): the lane's
+// gateway serves Auth's /auth/v1, and its Auth names that address as its issuer (scripts/local-db.sh).
 export const outsideAssistantOrigin = originOf();
-export const outsideAssistantAuth = `http://127.0.0.1:${portOf('api')}/auth/v1`;
+export const outsideAssistantAuth = `${outsideAssistantOrigin}/auth/v1`;
 export const outsideAssistantRedirect = `${outsideAssistantOrigin}/oauth/callback`;
 
 /** A PKCE verifier and the S256 challenge the authorize request carries. */

@@ -22,6 +22,8 @@ html:not([data-in-work]) .work-tabs { display: none; }
   background: transparent; color: var(--pb-text-1); border-block-end: 1px solid var(--pb-line-1); }
 #board-name { max-width: 260px; font-size: var(--pb-fs-sm); line-height: var(--pb-row); font-weight: var(--pb-fw-semibold); }
 .board-name-button { height: var(--pb-row); padding: 0 6px; border-radius: var(--pb-r-6); }
+/* A name longer than its room ends in "…" on its own words, the full name in the button's label (#3849). */
+#board-name > bdi, .board-name-button > bdi { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board-name-input { height: var(--pb-row); font-size: var(--pb-fs-sm); line-height: var(--pb-row); }
 .board-head #switcher-button { width: 24px; height: var(--pb-row); margin-inline-start: -4px; padding: 0; display: inline-grid; place-items: center; color: var(--pb-text-3); }
 .board-head #switcher-button:hover { color: var(--pb-text-1); }
@@ -144,6 +146,9 @@ body:has(#board):is(:not([data-ground]), [data-ground="none"]) .board .canvas { 
 
 /* ───────── a phone ───────── */
 @media (max-width: 720px) {
+  /* On a phone the Work tabs are drawn here, in the board's head and the pages' head, and nowhere else (#3798): each a finger's
+     44 x 44 px, the head growing past its hairline to hold them (#3849). */
+  .work-tab { min-width: var(--pb-row-touch); min-height: var(--pb-row-touch); justify-content: center; }
   .board-head { flex-wrap: wrap; padding: 0 8px; gap: 4px; }
   /* One row, as the reference's phone head: the board's name takes what the tabs and tools leave, cut short with an ellipsis. */
   .board-head #board-name { flex: 1 1 0; min-width: 0; max-width: none; }

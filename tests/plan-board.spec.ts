@@ -83,17 +83,20 @@ for(const size of [{name:'desktop',viewport:{width:1280,height:800}},{name:'phon
    await page.keyboard.press('Escape');
    await expect(inside(page).getByRole('dialog',{name:'Keyboard shortcuts'})).toBeHidden();
    // From gtmworks's frame, Tab reaches the page and its links.
-   // gtmworks's top bar: at desktop size a board's own head is the Work page's head row (#3702), so gtmworks's shell
-   // bar above it is where the person clicks; on a phone the page's head stays.
-   await page.locator('header.shell-top, header.topbar').filter({visible:true}).first().click({position:{x:2,y:2}});
+   // gtmworks's top bar: a board's own head is the Work page's head row at either size (#3702, #3798), and gtmworks's head
+   // row is not drawn over it, so the bar above it is where the person clicks: the shell's bar on a computer, the phone's
+   // top bar (on its title, clear of its menu button) on a phone.
+   const bar=size.name==='desktop'?page.locator('header.shell-top'):page.locator('header.m-top .m-title');
+   await expect(bar).toBeVisible();
+   await bar.click({position:{x:2,y:2}});
    await expect.poll(()=>page.evaluate(()=>document.activeElement?.tagName)).not.toBe('IFRAME');
    await tabUntil(page,async()=>await page.evaluate(()=>document.activeElement?.tagName)==='IFRAME','the Plan board\'s frame');
    await expect.poll(()=>page.evaluate(()=>document.activeElement?.tagName)).toBe('IFRAME');
    // Inside the Work page a board draws no top bar of its own (#3702): gtmworks's head and its one search box stand for
-   // it. The page's first stop is its head's: the Work page's Plan tab at desktop size, the board's name and switcher on
-   // a phone, where the tabs are gtmworks's own.
+   // it. The page's first stop is its head's: the Work page's Plan tab, at either size, since on a phone too the board's
+   // head holds the Work tabs (#3798).
    await expect(inside(page).locator('.top-bar')).toBeHidden();
-   await expect(size.name==='desktop'?inside(page).getByRole('navigation',{name:'Work'}).getByRole('link',{name:'Plan'}):inside(page).getByRole('button',{name:'Boards',exact:true})).toBeFocused();
+   await expect(inside(page).getByRole('navigation',{name:'Work'}).getByRole('link',{name:'Plan'})).toBeFocused();
    await page.keyboard.press('Tab');
    expect(await page.evaluate(()=>document.activeElement?.tagName)).toBe('IFRAME');
    await page.keyboard.press('?');

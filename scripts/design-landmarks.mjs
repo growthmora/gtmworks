@@ -26,10 +26,15 @@ const screenParts = {
   inbox: { items: ['.ibx', '.work-root'] },
   // The Plan board Add-on draws its own head and body inside its frame; under the head, what shows is the board's floor.
   plan: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], board: ['.board-wrap', '#canvas'] },
-  'boards-home': { boards: ['.hm-grid', '.board-tiles'] },
-  card: { card: ['.peek', '.card-window'] },
-  kanban: { board: ['.kwrap', '.board, .kanban-page'], task: ['.peek', 'dialog.cw'] },
-  dock: { dock: ['.dock', '.lead-dock'] },
+  // The Add-on draws the boards home's own head row inside its frame (addons/plan-board/public/work-home.css).
+  'boards-home': { head: ['.page-head', '.work-head'], title: ['.ph-title', '.wh-title'], content: ['.page-body', '.hm-wrap'],
+    boards: ['.hm-grid', '.board-tiles'] },
+  // The card opens over the board, whose own head and floor the Add-on draws inside its frame, as on Plan.
+  card: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], card: ['.peek', '.card-window'] },
+  // The columns' sunken floor: the prototype's .kboard, gtmworks's .board-cols.
+  kanban: { board: ['.kboard', '.board-cols'], task: ['.peek', 'dialog.cw'] },
+  // Lead's dock opens beside the board: its head and floor are the Add-on's, as on Plan.
+  dock: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], dock: ['.dock', '.lead-dock'] },
   search: { palette: ['.cmdk', '.pal'] },
   agents: { grid: ['.ag-grid', '.ag-grid'], filters: ['.ag-listbar', '.ag-listbar'],
     copyPanel: ['.ag-sec:has([data-act="pfExportTeam"])', 'section:has(> h2:text-is("Copy Agents between Companies")), .ag-sec:has(h3:text-is("Copy Agents between Companies"))'] },

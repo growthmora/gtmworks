@@ -44,6 +44,8 @@ colors:
   gw-bg-subtle: '#F5F5F505'
   gw-bg-elevated-hover: '#2C2C2C'
   gw-bg-active-solid: '#262626'
+  # A pressed control's fill: a toggle that is on, as Ask Lead while Lead's dock is open (design-reference-layout: --fill-selected).
+  gw-bg-selected: '#F5F5F51A'
   gw-bg-scrim: '#000000B2'
   gw-text-1: '#F5F5F5'
   gw-text-2: '#F5F5F5B8'
