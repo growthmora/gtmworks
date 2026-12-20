@@ -14,10 +14,11 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   grid-template-rows: var(--gw-top-h) minmax(0, 1fr);
   grid-template-areas: "rail top top top top" "rail panel main agents dock";
   background: var(--gw-bg-pane); color: var(--gw-text-1);
-  font-family: var(--gw-font); font-size: var(--gw-fs-row-now); font-weight: var(--gw-fw-regular); line-height: 1.5;
+  font-size: var(--gw-fs-row-now); font-weight: var(--gw-fw-regular); line-height: 1.5;
 }
-/* The shell's own parts take the shell's face; each page keeps the face its own stylesheet gives it. */
-.gw .shell-rail, .gw .shell-top, .gw .shell-tabbar, .gw .frame-head, .gw .lead-dock { font-family: var(--gw-font); }
+/* The shell's own parts take the shell's face; each page keeps the face its own stylesheet gives it, so the grid names
+   none (#3835: a face set here reached every page, the Home's figures included, past DESIGN.md's). */
+.gw .shell-rail, .gw .shell-top, .gw .shell-tabbar, .gw .frame-head, .gw .lead-dock, .gw .astrip { font-family: var(--gw-font); }
 .gw.app-layout.has-rail[data-panel="0"] { grid-template-columns: var(--gw-rail-w) 0 minmax(0, 1fr) auto auto; }
 .gw.has-rail > .shell-rail { grid-area: rail; }
 .gw.has-rail > .shell-top { grid-area: top; }
