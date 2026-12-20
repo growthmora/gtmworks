@@ -1,5 +1,5 @@
 'use client';
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
 import { useI18n } from '@/lib/i18n-client';
 import { BoardIcon } from '@/components/board-icon';
@@ -214,7 +214,7 @@ export function KanbanBoard<I extends Id>({label,busy,cards,columnName,onMove,on
 // (design-reference: syncBoardNav, scrollBoard).
 export function BoardPager() {
  const {t}=useI18n();
- const [view,setView]=useState({hidden:true,first:1,last:1,count:6,atStart:true,atEnd:true});
+ const [view,setView]=useState({hidden:true,first:1,last:1,count:6,atStart:true,atEnd:true,top:0});
  useEffect(()=>{
   const scroller=document.getElementById('board-cols'); if(!scroller) return;
   const sync=()=>{
@@ -223,7 +223,7 @@ export function BoardPager() {
    const max=scroller.scrollWidth-scroller.clientWidth,position=Math.abs(scroller.scrollLeft);
    const atStart=position<=2,atEnd=position>=max-2;
    scroller.classList.toggle('has-more-start',max>2&&!atStart); scroller.classList.toggle('has-more-end',max>2&&!atEnd);
-   setView({hidden:max<=2,first:(full[0]??0)+1,last:(full.at(-1)??0)+1,count:columns.length,atStart,atEnd});
+   setView({hidden:max<=2,first:(full[0]??0)+1,last:(full.at(-1)??0)+1,count:columns.length,atStart,atEnd,top:scroller.offsetTop});
   };
   sync();
   scroller.addEventListener('scroll',sync,{passive:true}); window.addEventListener('resize',sync);
@@ -237,9 +237,11 @@ export function BoardPager() {
   const delta=direction==='next'?r.right-(box.right-pad):r.left-(box.left+pad);
   scroller.scrollBy({left:delta,behavior:prefersReducedMotion()?'auto':'smooth'});
  };
- return <div className="board-nav" role="group" aria-label={t('boardColumnsNav')} hidden={view.hidden}>
-  <span className="board-nav__pos num" aria-live="polite">{view.hidden?t(...counted('boardColumnsCount',view.count)):t('boardColumnsRange',view.first,view.last,view.count)}</span>
-  <button type="button" className="circle-btn" disabled={view.atStart} aria-label={t('boardPrevColumns')} aria-controls="board-cols" onClick={()=>scroll('prev')}><BoardIcon name="back"/></button>
-  <button type="button" className="circle-btn" disabled={view.atEnd} aria-label={t('boardNextColumns')} aria-controls="board-cols" onClick={()=>scroll('next')}><BoardIcon name="forward"/></button>
+ // Each way the board scrolls is a gutter at that edge (design-reference-layout: .board-edge), from the columns' top down;
+ // the end's button counts the columns past it. Where the board is already at an edge, that edge has none.
+ return <div className="board-nav" role="group" aria-label={t('boardColumnsNav')} hidden={view.hidden} style={{'--board-top':`${view.top}px`} as CSSProperties}>
+  <span className="board-nav__pos num sr-only" aria-live="polite">{view.hidden?t(...counted('boardColumnsCount',view.count)):t('boardColumnsRange',view.first,view.last,view.count)}</span>
+  {!view.atStart&&<div className="board-edge is-start"><button type="button" className="board-edge__btn" aria-label={t('boardPrevColumns')} aria-controls="board-cols" onClick={()=>scroll('prev')}><BoardIcon name="back"/></button></div>}
+  {!view.atEnd&&<div className="board-edge"><button type="button" className="board-edge__btn" aria-label={t('boardNextColumns')} aria-controls="board-cols" onClick={()=>scroll('next')}><BoardIcon name="forward"/><span className="num" aria-hidden="true">{view.count-view.last}</span></button></div>}
  </div>;
 }

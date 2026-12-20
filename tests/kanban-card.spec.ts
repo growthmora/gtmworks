@@ -103,7 +103,12 @@ test('the window opens as a side peek at the board\'s end, opens full with the d
  const end=Math.round(view!.x+view!.width);
  expect(await sheet.evaluate(element=>element.matches(':modal'))).toBe(false);
  expect(Object.values(peek!).map(Math.round)).toEqual([end-600,Math.round(cols!.y),600,900-Math.round(cols!.y)]);
- expect(Math.round(cols!.x+cols!.width)).toBe(end-600);
+ // Where columns are past the board's end, its gutter (design-reference-layout: .board-edge) sits between them and the
+ // window: the columns end where it begins and it ends where the window begins.
+ const edge=page.locator('.board-view .board-edge:not(.is-start)');
+ const gutter=await edge.count()?await edge.boundingBox():null;
+ expect(Math.round(cols!.x+cols!.width)).toBe(gutter?Math.round(gutter.x):end-600);
+ if(gutter) expect(Math.round(gutter.x+gutter.width)).toBe(end-600);
  expect(side!.y).toBeGreaterThan(top!.y+top!.height-1);
  // The page head's controls and the board's other Tasks take a press while it is open: another Task opens in the same window.
  await page.getByRole('button',{name:'New task'}).first().click({trial:true});
