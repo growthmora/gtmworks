@@ -77,7 +77,8 @@ test('a Manager reads the same usage, and no account label reaches their page ei
 // Defined only when asked for (DELIVERY_SHOTS=1), as no test is skipped from inside it.
 if(process.env.DELIVERY_SHOTS) test('the delivery screenshots',async({browser})=>{
  mkdirSync('design/compare/3707',{recursive:true});
- for(const [role,email] of [['admin','omar@example.com'],['manager','manager@example.com'],['contributor','reviewer@example.com'],['viewer','viewer@example.com']]) for(const width of [1440,390]) {
+ // A Viewer has no Settings › Models (lib/settings-overlay.mjs), so the Roles that reach it are pictured.
+ for(const [role,email] of [['admin','omar@example.com'],['manager','manager@example.com'],['contributor','reviewer@example.com']]) for(const width of [1440,390]) {
   const context=await browser.newContext({viewport:{width,height:width===390?844:900},colorScheme:'dark',hasTouch:width<768});
   const page=await context.newPage();
   await signIn(page,email,'/c/rs-learning/settings?section=models');

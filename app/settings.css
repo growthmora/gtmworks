@@ -736,9 +736,9 @@
 .gw :is(.sov, .ag-page) .ws-pick .set-hint { margin: 0; }
 /* Settings › Models' "Mixture of Agents" (#3707, the Models slice): each adviser a model picker with its Remove beside it,
    then the combiner and the one button that applies the whole preset; as wide as a field, every control 44px on a phone. */
-.gw :is(.sov, .ag-page) .moa-edit { display: grid; gap: var(--s2); max-width: 520px; margin-bottom: var(--s3); }
-.gw :is(.sov, .ag-page) .moa-advisers { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
-.gw :is(.sov, .ag-page) .moa-adviser { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.gw :is(.sov, .ag-page) .moa-edit { display: grid; gap: 8px; max-width: 520px; margin-bottom: 12px; }
+.gw :is(.sov, .ag-page) .moa-advisers { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.gw :is(.sov, .ag-page) .moa-adviser { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .gw :is(.sov, .ag-page) .moa-adviser > select { flex: 1 1 220px; min-width: 0; }
 .gw :is(.sov, .ag-page) .moa-edit > .btn { justify-self: start; }
 @media (max-width: 640px) {

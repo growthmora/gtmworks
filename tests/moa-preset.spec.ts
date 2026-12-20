@@ -88,13 +88,16 @@ test('a Manager reads that an Administrator sets it, and the route refuses their
 // Defined only when asked for (DELIVERY_SHOTS=1), as no test is skipped from inside it.
 if(process.env.DELIVERY_SHOTS) test('the delivery screenshots',async({browser})=>{
  mkdirSync('design/compare/3707',{recursive:true});
- for(const [role,email] of [['admin','omar@example.com'],['manager','manager@example.com'],['contributor','reviewer@example.com'],['viewer','viewer@example.com']]) for(const width of [1440,390]) {
+ // A Viewer has no Settings › Models (lib/settings-overlay.mjs), so the Roles that reach it are pictured.
+ for(const [role,email] of [['admin','omar@example.com'],['manager','manager@example.com'],['contributor','reviewer@example.com']]) for(const width of [1440,390]) {
   const context=await browser.newContext({viewport:{width,height:width===390?844:900},colorScheme:'dark',hasTouch:width<768});
   const page=await context.newPage();
   await signIn(page,email,'/c/rs-learning/settings?section=models');
   const head=page.getByRole('button',{name:/^Mixture of Agents/});
   await head.click({timeout:30000});
-  await head.scrollIntoViewIfNeeded();
+  // An Administrator's editor is pictured down to its button; every other Role's row is its one line.
+  const end=page.getByRole('button',{name:'Apply to every agent'});
+  await (await end.count()?end:head).scrollIntoViewIfNeeded();
   await page.evaluate(()=>document.fonts.ready.then(()=>undefined));
   await page.screenshot({path:`design/compare/3707/settings-models-moa-preset-${role}-${width}.png`});
   await context.close();

@@ -55,13 +55,13 @@ function Preset({company,data,options}:{company:string,data:MoaData,options:Mode
   {options!==null&&!options.length?<div className="panel-card"><p className="panel-empty">{t('moaNoModels')}</p></div>:<div className="moa-edit" role="group" aria-labelledby="md-moa-head">
    <ol className="moa-advisers">{now.advisers.map((pair,at)=><li key={at} className="moa-adviser">
     {select(`md-moa-adviser-${at}`,t('moaAdviser',String(at+1)),pair,next=>edit({...now,advisers:now.advisers.map((one,index)=>index===at?next:one)}))}
-    {now.advisers.length>1&&<button type="button" className="btn" disabled={apply.applying} onClick={()=>edit({...now,advisers:now.advisers.filter((_,index)=>index!==at)})}>{t('moaRemoveAdviser',String(at+1))}</button>}
+    {now.advisers.length>1&&<button type="button" className="btn btn--secondary btn--sm" disabled={apply.applying} onClick={()=>edit({...now,advisers:now.advisers.filter((_,index)=>index!==at)})}>{t('moaRemoveAdviser',String(at+1))}</button>}
    </li>)}</ol>
-   {now.advisers.length<mostAdvisers&&<button type="button" className="btn" disabled={apply.applying} onClick={()=>edit({...now,advisers:[...now.advisers,'']})}>{t('moaAddAdviser')}</button>}
+   {now.advisers.length<mostAdvisers&&<button type="button" className="btn btn--secondary btn--sm" disabled={apply.applying} onClick={()=>edit({...now,advisers:[...now.advisers,'']})}>{t('moaAddAdviser')}</button>}
    <div className="set-field"><label className="set-label" htmlFor="md-moa-combiner">{t('moaCombiner')}</label>
     {select('md-moa-combiner',t('moaCombiner'),now.aggregator,next=>edit({...now,aggregator:next}))}</div>
    {twice&&<p className="set-err" role="alert" id="md-moa-twice">{t('moaTwice')}</p>}
-   <button type="button" className="btn btn-primary" disabled={!valid||line===apply.value||apply.applying} aria-busy={apply.applying||undefined}
+   <button type="button" className="btn btn--primary btn--sm" disabled={!valid||line===apply.value||apply.applying} aria-busy={apply.applying||undefined}
     onClick={()=>{ if(line) { setDraft(null); void apply.pick(line); } }}>{t('moaSave')}</button>
   </div>}
   <AppliedLines apply={apply} id="md-moa" owner ownerOnly={t('moaOwnerOnly')} nameOf={pair=>pair===null?t('moaNone'):<bdi dir="ltr">{pair.split(' → ').map(part=>part.split(' + ').map(nameOf).join(' + ')).join(' → ')}</bdi>}
