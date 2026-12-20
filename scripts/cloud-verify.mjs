@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { expect } from '@playwright/test';
-import { assertLocalTarget, localQuery, resetRetryPause } from './first-run-db.mjs';
+import { assertLocalTarget, hostDocker, localQuery, resetRetryPause } from './first-run-db.mjs';
 import { dbContainerOf, hermesHostOf, seedSnapshotOf } from '../tests/lane.mjs';
 
 const origin='http://127.0.0.1:3000';
@@ -96,7 +96,7 @@ function putSeedBack() {
  // that meets them in a deadlock is rolled back whole and tried again (resetRetryPause); any other error fails at once.
  for(let attempt=1;;attempt++) {
   try {
-   execFileSync('docker',['--host','unix:///var/run/docker.sock','exec','-i','-e','PGOPTIONS=-c client_min_messages=warning',dbContainerOf(0),'psql','-X','-q','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','--single-transaction','--file=-'],
+   execFileSync('docker',[...hostDocker(),'exec','-i','-e','PGOPTIONS=-c client_min_messages=warning',dbContainerOf(0),'psql','-X','-q','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','--single-transaction','--file=-'],
     {input:readFileSync(seedSnapshotOf(0)),stdio:['pipe','ignore','pipe']});
    return;
   } catch(error) {
