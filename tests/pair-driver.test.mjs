@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { performance } from 'node:perf_hooks';
 import { WebSocket } from 'ws';
-import { chromium } from 'playwright';
 import { connectDriver, privateAddress, serveDriver } from '../scripts/pair-driver.mjs';
 import { separatePlacement } from '../scripts/pair-placement.mjs';
 
@@ -46,17 +45,21 @@ test('the driver probes at the proof\'s cadence and every sample lands on the pr
   } finally { remote.close(); await driver.close(); await page.close(); }
 });
 
-test('a real browser runs in the driver and the proof drives it there', async () => {
-  const page = await site(0);
-  const driver = await serveDriver({ host: '127.0.0.1', port: 0, token, launchServer: host => chromium.launchServer({ host, port: 0, wsPath: '/browser-path-for-the-test' }) });
-  const remote = await connectDriver(`ws://127.0.0.1:${driver.port}/${token}`);
+test('the driver starts its browser server once, hands its address to the proof alone, and closes it when the proof goes', async () => {
+  // A stand-in for Playwright's chromium.launchServer: the node lane runs no browser. Driving a real Chromium through the
+  // driver was run in the cloud session that built it (docs/measurements/pair-handoff-load.md).
+  /** @type {{host:string,closed:boolean}[]} */ const started = [];
+  const launchServer = async (/** @type {string} */ host) => { const server = { host, closed: false }; started.push(server); return { wsEndpoint: () => `ws://${host}:41234/browser-path-for-the-test`, close: async () => { server.closed = true; } }; };
+  const driver = await serveDriver({ host: '127.0.0.1', port: 0, token, launchServer });
   try {
-    const browser = await chromium.connect(await remote.browserEndpoint());
-    const tab = await (await browser.newContext({ baseURL: page.origin })).newPage();
-    await tab.goto('/sign-in');
-    assert.equal(await tab.textContent('body'), '/sign-in');
-    await browser.close();
-  } finally { remote.close(); await driver.close(); await page.close(); }
+    const remote = await connectDriver(`ws://127.0.0.1:${driver.port}/${token}`);
+    assert.equal(await remote.browserEndpoint(), 'ws://127.0.0.1:41234/browser-path-for-the-test');
+    assert.equal(await remote.browserEndpoint(), 'ws://127.0.0.1:41234/browser-path-for-the-test', 'asked again, the same server');
+    assert.deepEqual(started.map(server => server.host), ['127.0.0.1'], 'started once, on the driver\'s own address');
+    remote.close();
+    for (let wait = 0; wait < 50 && !started[0].closed; wait++) await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(started[0].closed, true, 'the proof gone, its browser closes');
+  } finally { await driver.close(); }
 });
 
 test('the driver answers its own path alone, and refuses to start without a long token', async () => {

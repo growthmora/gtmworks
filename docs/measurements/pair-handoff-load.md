@@ -236,7 +236,8 @@ The proof's browser and probes can now run on another host than the install they
 - **Two controls, recorded in every run, must each be held back as inconclusive, never passed** (`heldBack`): "placement control: the browser and probes on the install's own host" and "…on a host not identified". The install area's fixture check requires both, as it requires every broken fixture. Both are in evidence format 3755.
 - **Without a driver, the run changes in one way only.** The browser and probes run in the proof's process, as before, and the placement claim is inconclusive. The seed (3502), the cadence (100 ms), the baseline gate (700 ms), the 1000 ms limit, every journey and every broken fixture are the same either way.
 - **Tests.**
-  - `tests/pair-driver.test.mjs` runs both sides on one machine. The probes keep their cadence on the proof's clock, and a real browser is driven through the driver. A wrong path, a wildcard or public address, an oversized frame and an unknown ask are each refused without harm, and the placement is inconclusive.
+  - `tests/pair-driver.test.mjs` runs both sides on one machine. The probes keep their cadence on the proof's clock, and the browser server starts once, its address reaching the proof only over the socket, and closes when the proof goes. A wrong path, a wildcard or public address, an oversized frame and an unknown ask are each refused without harm, and the placement is inconclusive.
+  - The node lane has no browser, so that test uses a stand-in for Playwright's browser server. Driving a real Chromium through the driver (`chromium.launchServer` in the driver, `chromium.connect` from the proof, a page loaded) passed in the cloud session that built it.
   - `tests/pair-placement.test.mjs` covers the identity reads and the verdict.
   - `tests/pair-handoff-verdict.test.mjs` covers the claim judged apart and its controls.
 
