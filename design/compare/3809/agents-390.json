@@ -1,0 +1,270 @@
+{
+  "screen": "agents",
+  "width": 390,
+  "height": 844,
+  "prototypeHash": "#/agents",
+  "builtPath": "/c/rs-learning/agents",
+  "pass": false,
+  "reference": {
+    "rail": null,
+    "tabs": {
+      "x": 0,
+      "y": 788,
+      "width": 390,
+      "height": 56,
+      "backgroundColor": "18,18,18,255",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "top": null,
+    "phoneTop": {
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 52,
+      "backgroundColor": "18,18,18,255",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px 8px",
+      "gap": "4px"
+    },
+    "context": null,
+    "head": {
+      "x": 0,
+      "y": 52,
+      "width": 390,
+      "height": 81,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "4px 8px",
+      "gap": "4px"
+    },
+    "title": null,
+    "content": {
+      "x": 0,
+      "y": 133,
+      "width": 390,
+      "height": 655,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "agents": null,
+    "searchButton": null,
+    "askLead": null,
+    "grid": {
+      "x": 12,
+      "y": 310,
+      "width": 366,
+      "height": 449.25,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "8px"
+    },
+    "filters": {
+      "x": 12,
+      "y": 224,
+      "width": 366,
+      "height": 70,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "8px"
+    },
+    "copyPanel": {
+      "x": 12,
+      "y": 775.25,
+      "width": 366,
+      "height": 220,
+      "backgroundColor": "30,30,30,255",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "12px",
+      "gap": "8px"
+    }
+  },
+  "built": {
+    "rail": null,
+    "tabs": {
+      "x": 0,
+      "y": 788,
+      "width": 390,
+      "height": 56,
+      "backgroundColor": "18,18,18,255",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "top": null,
+    "phoneTop": {
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 52,
+      "backgroundColor": "18,18,18,255",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px 8px",
+      "gap": "4px"
+    },
+    "context": null,
+    "head": {
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 52,
+      "backgroundColor": "18,18,18,255",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px 8px",
+      "gap": "4px"
+    },
+    "title": {
+      "x": 56,
+      "y": 11.5,
+      "width": 52,
+      "height": 28,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "16px",
+      "fontWeight": "600",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "content": {
+      "x": 0,
+      "y": 52,
+      "width": 390,
+      "height": 736,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "agents": null,
+    "searchButton": null,
+    "askLead": null,
+    "grid": {
+      "x": 32,
+      "y": 163.171875,
+      "width": 326,
+      "height": 368,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "8px"
+    },
+    "filters": null,
+    "copyPanel": null
+  },
+  "changes": [
+    {
+      "name": "head",
+      "property": "y",
+      "reference": 52,
+      "built": 0
+    },
+    {
+      "name": "head",
+      "property": "height",
+      "reference": 81,
+      "built": 52
+    },
+    {
+      "name": "head",
+      "property": "backgroundColor",
+      "reference": "0,0,0,0",
+      "built": "18,18,18,255"
+    },
+    {
+      "name": "head",
+      "property": "padding",
+      "reference": "4px 8px",
+      "built": "0px 8px"
+    },
+    {
+      "name": "title",
+      "visibility": "built only"
+    },
+    {
+      "name": "content",
+      "property": "y",
+      "reference": 133,
+      "built": 52
+    },
+    {
+      "name": "content",
+      "property": "height",
+      "reference": 655,
+      "built": 736
+    },
+    {
+      "name": "grid",
+      "property": "x",
+      "reference": 12,
+      "built": 32
+    },
+    {
+      "name": "grid",
+      "property": "y",
+      "reference": 310,
+      "built": 163.171875
+    },
+    {
+      "name": "grid",
+      "property": "width",
+      "reference": 366,
+      "built": 326
+    },
+    {
+      "name": "grid",
+      "property": "height",
+      "reference": 449.25,
+      "built": 368
+    },
+    {
+      "name": "filters",
+      "visibility": "reference only"
+    },
+    {
+      "name": "copyPanel",
+      "visibility": "reference only"
+    }
+  ]
+}
