@@ -1,6 +1,8 @@
-import { test } from 'node:test';
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { retryingFetch } from '../lib/fetch-retry.mjs';
 
 // #3591: a reload of the gateway closes the idle keep-alive connections its old workers hold, and a request sent on one at
@@ -73,4 +75,60 @@ test('a GET cut on a reused connection fails before the fix, and is answered onc
   await assert.rejects(refused(stub.url), TypeError);
   assert.equal(calls, 1, 'only a connection closed under the request is retried, not one never made');
  } finally { stub.close(); }
+});
+
+// #3893: Node's undici throws an uncaught `assert(!this.paused)` from Parser.finish when a socket ends while a response
+// body stream is paused by a slow reader (the body at a stream's 64 KiB buffer, the socket already at EOF). The installed
+// fetch drains the body as soon as its head arrives, so a reader slower than the socket ends no longer trips it.
+test('a response body read slower than its socket ends no longer throws undici\'s uncaught paused assertion (#3893)', async()=>{
+ const moduleUrl=new URL('../lib/fetch-retry.mjs',import.meta.url).href;
+ const script=`
+import { createServer } from 'node:http';
+import { installFetchRetry } from ${JSON.stringify(moduleUrl)};
+installFetchRetry();
+const server=createServer((request,response)=>{
+ response.writeHead(200,{'content-type':'text/plain','content-length':'65536','connection':'close'});
+ response.end(Buffer.alloc(65536,97));
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const port=server.address().port;
+process.on('uncaughtException',error=>{ console.error('UNCAUGHT '+error.name+': '+error.message); process.exitCode=1; });
+const response=await fetch('http://127.0.0.1:'+port+'/slow');
+await new Promise(resolve=>setTimeout(resolve,200));
+const reader=response.body.getReader();
+let size=0;
+for(;;){ const {done,value}=await reader.read(); if(done) break; size+=value.byteLength; }
+console.log('read '+size);
+server.close();
+await new Promise(resolve=>setTimeout(resolve,100));
+`;
+ const {stdout}=await promisify(execFile)(process.execPath,['--input-type=module','-e',script],{timeout:10000});
+ assert.match(stdout,/^read 65536$/m,'the slow reader still got the whole body, with no uncaught assertion');
+});
+
+test('a response body stream error is logged once with the fetch address and no query, and reaches the reader (#3893)', async()=>{
+ const logged=mock.method(console,'error',()=>{});
+ try {
+  let pulled=0;
+  const source=new ReadableStream({
+   pull(controller){ if(pulled++===0) controller.enqueue(new Uint8Array([97])); else controller.error(Object.assign(new Error('socket cut'),{code:'UND_ERR_SOCKET'})); },
+  });
+  const fetcher=retryingFetch(async()=>new Response(source,{status:200}));
+  const answer=await fetcher('https://api.example.test/v1/read?token=secret#frag');
+  await assert.rejects(answer.text(),error=>error?.code==='UND_ERR_SOCKET');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(logged.mock.callCount(),1,'one line for the one failure');
+  const line=JSON.parse(String(logged.mock.calls[0].arguments[0]));
+  assert.deepEqual([line.event,line.address,line.code,line.errorClass],['fetch_body_failed','https://api.example.test/v1/read','UND_ERR_SOCKET','Error']);
+  assert.doesNotMatch(String(logged.mock.calls[0].arguments[0]),/secret/,'the query never reaches the log');
+ } finally { logged.mock.restore(); }
+});
+
+test('cancelling a drained body cancels its source reader (#3893)', async()=>{
+ let cancelled=0;
+ const source=new ReadableStream({ start(controller){ controller.enqueue(new Uint8Array([1])); }, cancel(){ cancelled++; } });
+ const answer=await retryingFetch(async()=>new Response(source))('http://127.0.0.1/cancelled');
+ await answer.body.cancel();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(cancelled,1);
 });

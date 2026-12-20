@@ -83,6 +83,12 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   whole milliseconds: `read` (the request's body read and parsed) and `engine` (the Engine's transcribe call). A
   recording refused before it reached the Engine (too large, not audio, an Agent the reader does not see) writes none.
   Never the words, the audio or the person.
+- `"event":"fetch_body_failed"`: a server-side `fetch` answer's body stream failed while being read (#3893), written once
+  per failed read by `lib/fetch-retry.mjs` (the web process and the worker). Fields: `address` (the fetch's origin and
+  path alone, never its query, fragment or credentials), `errorClass`, `code` (its own or its cause's, null when it names
+  none) and `message` (redacted, cut to 400 characters). The error is still passed to the body's reader. It names whether
+  an Engine, plugin, Add-on, database or storage read was lost, so an uncaught failure seen only in the container log can
+  be traced to its call.
 - `"event":"engine_state"`: a listener of a Company's Engine changed its health (#772, #781), written by the one
   transport (`lib/engine/transport.mjs`) for every caller, the web and the worker: one line per change of state, never
   one per call. Fields: `engine` (its host and port), `listener` (`api` or `management`), `state` (`slow`: a call timed
