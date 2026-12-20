@@ -46,6 +46,9 @@ const dragBy=async(page:Page,name:string,dx:number,dy:number)=>{
  await page.mouse.down();
  await page.mouse.move(at.x+at.width/2+dx,at.y+at.height/2+dy,{steps:10});
 };
+// The box rises when it starts to float and when a drag lets it go (#2381): read its place only once that animation has
+// ended, or its fraction of a pixel rounds the drawn place a pixel off the kept place the keys move from.
+const settled=async(page:Page)=>{ await composer(page).evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished))); };
 
 test('pressed, the box floats over the thread; its grip moves it by hand and by the keys; it floats there again after a reload; Esc docks it',async({page})=>{
  test.setTimeout(120000);
@@ -59,6 +62,7 @@ test('pressed, the box floats over the thread; its grip moves it by hand and by 
  await page.getByRole('button',{name:'Float the box'}).click();
  await expect(area(page)).toHaveAttribute('data-box','floating');
  await expect(page.getByText('Floating over the thread')).toBeVisible();
+ await settled(page);
  const grip=page.getByRole('button',{name:'Move the box'});
  await expect(grip).toBeFocused();
  // At the Conversation's end side, 32 clear of it at the floating box's own width, 480.
@@ -71,6 +75,8 @@ test('pressed, the box floats over the thread; its grip moves it by hand and by 
  await dragBy(page,'Move the box',-100,-150);
  await expect(page.getByText('Moving',{exact:true})).toBeVisible();
  await page.mouse.up();
+ await expect(area(page)).toHaveAttribute('data-box','floating');
+ await settled(page);
  // Within a pixel: the hand's place is fractional, and a place is kept in whole pixels.
  await expect.poll(async()=>{ const now=await inChat(page); return Math.abs(now.x-(from.x-100))<=1&&Math.abs(now.y-(from.y-150))<=1; }).toBe(true);
  await expect(grip).toBeFocused();
@@ -84,6 +90,7 @@ test('pressed, the box floats over the thread; its grip moves it by hand and by 
  // Opened again, it floats where it was left.
  await page.reload();
  await expect(area(page)).toHaveAttribute('data-box','floating',{timeout:20000});
+ await settled(page);
  await expect.poll(()=>inChat(page)).toEqual(placed);
  // Esc in the box docks it, and the grip has the focus to float it again.
  await box(page).press('Escape');
