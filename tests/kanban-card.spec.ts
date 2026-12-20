@@ -96,12 +96,14 @@ test('the window opens as a side peek at the board\'s end, opens full with the d
  // The new layout's side peek (#3705, #3811; design-reference-layout's `.peek`): not modal, 600px at the page's end edge
  // from the columns' top to the bottom, the page head and the board beside it still usable, one column (the details under
  // the title).
- // Its end is the page's end, wherever the shell's Agent strip or Lead's dock ends the page (#3815).
+ // Its end is the page's end (the end of `.board-view`, the box it is placed in), wherever the shell's Agent strip or Lead's
+ // dock ends the page (#3815); the board's columns end where it begins (#3800).
  const columns=page.locator('.board-view > .board-cols');
- const [peek,top,side,cols]=await Promise.all([sheet.boundingBox(),sheet.locator('.cw-top').boundingBox(),details.boundingBox(),columns.boundingBox()]);
- const end=Math.round(cols!.x+cols!.width);
+ const [peek,top,side,cols,view]=await Promise.all([sheet.boundingBox(),sheet.locator('.cw-top').boundingBox(),details.boundingBox(),columns.boundingBox(),page.locator('.board-view:has(> .cw[open])').boundingBox()]);
+ const end=Math.round(view!.x+view!.width);
  expect(await sheet.evaluate(element=>element.matches(':modal'))).toBe(false);
  expect(Object.values(peek!).map(Math.round)).toEqual([end-600,Math.round(cols!.y),600,900-Math.round(cols!.y)]);
+ expect(Math.round(cols!.x+cols!.width)).toBe(end-600);
  expect(side!.y).toBeGreaterThan(top!.y+top!.height-1);
  // The page head's controls and the board's other Tasks take a press while it is open: another Task opens in the same window.
  await page.getByRole('button',{name:'New task'}).first().click({trial:true});
