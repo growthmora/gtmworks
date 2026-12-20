@@ -289,3 +289,33 @@ test('"N" opens a new chat with its composer focused from the board, Numbers, th
   await laneRunAsync(`delete from public.hermes_agents where id='${agent}'`);
  }
 });
+
+// Chats, Inbox and Lead's dock against the approved layout (#3808; design-reference-layout, NOTES.md "Shell: … Agent strip
+// 48, dock 360"): beside the Agent strip (#3809) the page head is 1080px wide and the panel's title is 13px; Lead's dock lies
+// over the page under its head, beside the strip, and the head keeps its width; and on a phone the head's Lead opens the
+// dock between the head and the tab bar.
+test('the panel title and Lead\'s dock sit where the approved layout puts them, beside the Agent strip',async({page})=>{
+ // RS Learning gets a main Agent, whose face the strip draws and whose dock opens.
+ const rs='10000000-0000-0000-0000-000000000001', agent=randomUUID();
+ await laneRunAsync(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${rs}','${randomUUID()}','Lead',true,'co-${rs.replaceAll('-','')}')`);
+ try {
+  const box=async(selector:string)=>{ const found=await page.locator(selector).first().boundingBox(); expect(found,selector).not.toBeNull(); return Object.fromEntries(Object.entries(found!).map(([key,value])=>[key,Math.round(value)])); };
+  await page.setViewportSize({width:1440,height:900});
+  await signIn(page,'omar@example.com','/c/rs-learning/approvals');
+  await expect(page.locator('.astrip a[href*="/team/"]').first()).toBeVisible();
+  expect(await box('.astrip')).toEqual({x:1392,y:40,width:48,height:860});
+  expect(await box('.frame-head')).toEqual({x:312,y:40,width:1080,height:44});
+  expect(await page.locator('.ctx-title').first().evaluate(el=>getComputedStyle(el).fontSize)).toBe('13px');
+  await page.locator('.top-lead').click();
+  await expect(page.locator('.lead-dock')).toBeVisible();
+  // Measured once its slide in has ended.
+  await expect.poll(()=>box('.lead-dock')).toEqual({x:1032,y:84,width:360,height:816});
+  expect(await box('.frame-head'),'the head keeps its width under the open dock').toEqual({x:312,y:40,width:1080,height:44});
+  await page.locator('.lead-dock').getByRole('button',{name:/^Close /}).click();
+  await page.setViewportSize({width:390,height:844});
+  await expect(page.locator('.astrip')).toBeHidden();
+  await page.locator('.m-lead').click();
+  await expect(page.locator('.lead-dock')).toBeVisible();
+  await expect.poll(()=>box('.lead-dock')).toEqual({x:0,y:52,width:390,height:736});
+ } finally { await laneRunAsync(`delete from public.hermes_agents where id='${agent}'`); }
+});
