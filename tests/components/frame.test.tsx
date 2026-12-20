@@ -156,7 +156,7 @@ test('a press whose page is on its way draws its loading frame in the page\'s pl
  setPageBeingOpened('/c/rs-learning/settings');
  await expect.element(screen.getByRole('status')).toHaveTextContent('Opening page');
  setPageBeingOpened(null);
- await expect.poll(() => document.querySelector('.app-content[aria-busy]'), 'Settings landed').toBeNull();
+ await expect.poll(() => document.querySelector('.app-content[aria-busy]'), { message: 'Settings landed' }).toBeNull();
 });
 
 // A new chat whose first message starts its Conversation goes on as the same page (lib/page-fade), as the reference's

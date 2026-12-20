@@ -33,6 +33,12 @@ async function signedIn(browser:Browser,email:string,path:string) {
 }
 const planEntry=(page:Page,name='Plan board')=>page.getByRole('navigation').getByRole('link',{name,exact:true});
 const item=(page:Page)=>page.locator('#addon-plan-board');
+// Settings are a page of the frame with no context panel (#3812), and the Add-on's entry is in that panel: it is read
+// once Settings are left by the rail, with no reload.
+const leaveSettings=async(page:Page)=>{
+ await page.locator('.shell-rail [data-place="chats"]').click();
+ await expect(page.getByRole('main',{name:'Settings'})).toHaveCount(0);
+};
 
 test('on an install that already runs it, an Administrator installs the Plan board for their Company at once, with no pull, and it appears in the navigation',async({browser})=>{
  const {context,page}=await signedIn(browser,'omar@example.com',addonsPage);
@@ -48,6 +54,7 @@ test('on an install that already runs it, an Administrator installs the Plan boa
   await expect(page.locator('#addon-plan-board-version')).toHaveText('Version 0.10.0 · On for this company');
   // No request waits for the updater: the server already runs it.
   expect(await laneRunAsync(`select state from public.install_addons where addon='plan-board'`)).toBe('idle');
+  await leaveSettings(page);
   await expect(planEntry(page)).toBeVisible();
   await page.screenshot({path:test.info().outputPath('addons-installed.png')});
   // The Company's Plan board opens, and a board made there is kept in the Add-on's own schema.
@@ -83,6 +90,8 @@ test('removing it turns it off for the Company and keeps every board: its entry,
   await expect(other.locator('#addon-plan-board-kept')).toHaveText('Removing it keeps its data: installing it again brings everything back as it was.');
   await closed;
   expect(Date.now()-removedAt).toBeLessThan(5000);
+  await leaveSettings(other);
+  await expect(other.locator('.sidebar').getByRole('link',{name:'New chat',exact:true})).toBeVisible();
   await expect(planEntry(other)).toHaveCount(0);
   // The page and the Add-on behind the gate are the missing page now.
   expect((await other.goto('/c/aleem/plan'))?.status()).toBe(404);
@@ -92,6 +101,8 @@ test('removing it turns it off for the Company and keeps every board: its entry,
   // Installed again, it shows the board as it was.
   await other.goto(addonsPage);
   await other.locator('#addon-plan-board-install').click();
+  await expect(other.locator('#addon-plan-board-version')).toHaveText('Version 0.10.0 · On for this company');
+  await leaveSettings(other);
   await expect(planEntry(other)).toBeVisible();
   await other.goto('/c/aleem/plan');
   await expect(other.frameLocator('iframe').locator('ul.boards').getByRole('link',{name:'Open Launch week'})).toBeVisible();
@@ -163,7 +174,6 @@ test('the first install on a server is a request the updater carries out, and th
   await page.screenshot({path:test.info().outputPath('addons-installing.png')});
   await laneRunAsync(`update public.install_addons set state='done', version='0.10.0', changed_at=now()`);
   await expect(page.locator('#addon-plan-board-version')).toHaveText('Version 0.10.0 · On for this company');
-  await expect(planEntry(page)).toBeVisible();
   // Update: a request, then the updater finds nothing newer on the Add-on's channel.
   await page.locator('#addon-plan-board-update').click();
   await expect(page.locator('#addon-plan-board-progress')).toHaveText('Waiting for the server to update it.');
@@ -177,6 +187,9 @@ test('the first install on a server is a request the updater carries out, and th
   await laneRunAsync(`update public.install_addons set state='failed', changed_at=now()`);
   await expect(page.locator('#addon-plan-board-progress')).toHaveText('The server could not finish. Try again, or ask whoever runs your server.');
   await expect(page.locator('#addon-plan-board-update')).toBeEnabled();
+  // Installed, its entry is in the context panel once Settings are left.
+  await leaveSettings(page);
+  await expect(planEntry(page)).toBeVisible();
  } finally { await context.close(); }
 });
 
@@ -188,6 +201,7 @@ test('only an Administrator sees the Add-ons page, and the Plan board\'s entry s
    await expect(page.getByRole('heading',{name:'Add-ons',exact:true})).toHaveCount(0);
    await expect(page.getByRole('link',{name:'Add-ons'})).toHaveCount(0);
    // On for RS Learning: every Member has the entry, a Viewer too.
+   await leaveSettings(page);
    await expect(planEntry(page)).toBeVisible();
   } finally { await context.close(); }
  }
