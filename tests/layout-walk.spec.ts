@@ -329,8 +329,10 @@ for(const [role,email] of roles) for(const size of sizes){
   // Each button that opens a popover or a menu, by its place in the card; Show more and the emoji picker too.
   const openers=async()=>card.evaluate(box=>[...box.querySelectorAll('[aria-haspopup][data-focus], [data-focus="description-fold"], [data-focus^="react-"]')]
    .filter(one=>one.checkVisibility()&&!(one as HTMLButtonElement).disabled).map(one=>one.getAttribute('data-focus')!));
-  // What an opened popover opens in turn: each row of Add's menu (Labels, Dates, …) and the picker's More emoji.
-  const nested=async()=>card.evaluate(box=>[...box.querySelectorAll('.card-add-menu .card-add-row[data-focus], .picker [data-focus^="more-emoji-"]')]
+  // What an opened popover opens in turn: each row of Add's menu that opens a popover (Labels, Dates, …) and the picker's
+  // More emoji. Join and Watch open nothing and change the card (#3771): a walk that pressed Join took the Administrator
+  // off their card, and the pages around the board after it drew Your cards empty.
+  const nested=async()=>card.evaluate(box=>[...box.querySelectorAll('.card-add-menu .card-add-row[aria-haspopup][data-focus], .picker [data-focus^="more-emoji-"]')]
    .filter(one=>one.checkVisibility()&&!(one as HTMLButtonElement).disabled).map(one=>one.getAttribute('data-focus')!));
   const again=async()=>{ if(!await card.isVisible()) { await page.goto(`/c/${slug}/plan/c/${walkedCard}`); await expect(card).toBeVisible(); } };
   let walked=0;
