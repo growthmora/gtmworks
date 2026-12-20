@@ -116,21 +116,25 @@ test('an image the Conversation drew is drawn again from the browser\'s copy aft
  expect(coverAnswer.headers()['cache-control']).toBe('private, max-age=60');
  const tag=coverAnswer.headers()['etag'];
  expect((await page.request.get(coverHref,{headers:{'If-None-Match':tag}})).status()).toBe(304);
- const asked:string[]=[];
- page.on('requestfinished',request=>{ const path=new URL(request.url()).pathname; if(path.startsWith(`/c/rs-learning/files/conversation/${conversation}/`)&&request.resourceType()==='image'&&request.timing().requestStart>=0) asked.push(path); });
+ // The browser's copy answers: each image entry of the page's resources carried no bytes over the network.
+ const drawnFromCopy=async(what:string)=>{
+  const entries=await page.evaluate(prefix=>performance.getEntriesByType('resource').filter(entry=>new URL(entry.name).pathname.startsWith(prefix))
+   .map(entry=>({path:new URL(entry.name).pathname,transfer:(entry as PerformanceResourceTiming).transferSize})),`/c/rs-learning/files/conversation/${conversation}/`);
+  expect(entries.length,what).toBe(2);
+  expect(entries.every(entry=>entry.transfer===0),`${what}: ${JSON.stringify(entries)}`).toBe(true);
+ };
  await page.reload();
  await expect.poll(()=>person.evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBe(1);
  await expect.poll(()=>cover.evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBe(1);
- expect(asked,'a reload asks the server for no image').toEqual([]);
+ await drawnFromCopy('a reload asks the server for no image');
  const other=randomUUID();
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${other}','${company}','${omar}','${lead}','Lead',null)`);
  await page.goto(`/c/rs-learning/conversations/${other}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
- asked.length=0;
  await page.goto(`/c/rs-learning/conversations/${conversation}`);
  await expect.poll(()=>person.evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBe(1);
  await expect.poll(()=>cover.evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBe(1);
- expect(asked,'a return from another chat asks the server for no image').toEqual([]);
+ await drawnFromCopy('a return from another chat asks the server for no image');
 });
 
 test('Try again on an image message with no reply sends its words as they were and its images again, read back from the session',async({page})=>{
