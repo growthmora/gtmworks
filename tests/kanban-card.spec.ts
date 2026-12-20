@@ -124,9 +124,9 @@ test('the window opens as a side peek at the board\'s end, opens full with the d
  // Open full: the details sit beside the rest, at the reading direction's end.
  await sheet.getByRole('button',{name:'Open full'}).click();
  // The columns' box is read again: a line above them (the board's own status while it reads) can come or go meanwhile,
- // and the window follows the columns' top.
+ // and the window follows the columns' top. It covers the board from its start, the start gutter's too (#3800).
  const [wide,fullTop,fullSide,colsNow]=await Promise.all([sheet.boundingBox(),sheet.locator('.cw-top').boundingBox(),details.boundingBox(),columns.boundingBox()]);
- expect(Object.values(wide!).map(Math.round)).toEqual([Math.round(colsNow!.x),Math.round(colsNow!.y),end-Math.round(colsNow!.x),900-Math.round(colsNow!.y)]);
+ expect(Object.values(wide!).map(Math.round)).toEqual([Math.round(view!.x),Math.round(colsNow!.y),end-Math.round(view!.x),900-Math.round(colsNow!.y)]);
  expect(fullSide!.x).toBeGreaterThanOrEqual(fullTop!.x+fullTop!.width-1);
  expect(Math.abs(fullSide!.y-fullTop!.y)).toBeLessThan(40);
  await sheet.getByRole('button',{name:'Side peek'}).click();
