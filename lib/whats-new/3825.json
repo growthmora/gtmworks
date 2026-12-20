@@ -1,0 +1,5 @@
+{
+ "issue": 3825,
+ "date": "2026-12-20",
+ "en": { "title": "Each face on the Agent strip opens its Agent’s card", "body": "Pressing an Agent’s face on the strip now opens a small card with its state and line, a link to its page, Talk for anyone who can write, and its screen; a white dot marks a Team chat with something new unless the Agent is waiting on you." }
+}
