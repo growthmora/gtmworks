@@ -160,3 +160,9 @@
   .gw .ag-panel .ag-working select.set-input { min-height: 44px; }
   .gw .ag-page .ag-panel .info__btn { width: 44px; height: 44px; }
 }
+/* An asleep or unread screen is a short box with its one line, the page's whole width (design-reference-layout
+   round-4.css: .scr-frame.is-off); an awake one keeps the picture's frame above. */
+.gw .ag-panel .scr-card:has(.scr.is-off) { max-width: none; }
+.gw .ag-panel .scr.is-off { aspect-ratio: auto; height: 96px; grid-template-rows: minmax(0, 1fr); border-radius: var(--gw-r-xs); border: 1px solid var(--gw-line-2); background: var(--gw-bg-sunken); }
+.gw .ag-panel .scr.is-off .scr__bar, .gw .ag-panel .scr.is-off .scr__off .gw-icon { display: none; }
+.gw .ag-panel .scr.is-off .scr__off { background: none; font-size: var(--gw-fs-sm); }
