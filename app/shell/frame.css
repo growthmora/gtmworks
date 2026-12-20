@@ -10,14 +10,15 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 
 /* ---------- the frame: the rail down the start edge, the top bar across, the panel, the page and the dock ---------- */
 .gw.app-layout.has-rail {
-  grid-template-columns: var(--gw-rail-w) var(--gw-panel-w) minmax(0, 1fr) auto;
+  grid-template-columns: var(--gw-rail-w) var(--gw-panel-w) minmax(0, 1fr) auto auto;
   grid-template-rows: var(--gw-top-h) minmax(0, 1fr);
-  grid-template-areas: "rail top top top" "rail panel main dock";
-  background: var(--gw-bg-pane);
+  grid-template-areas: "rail top top top top" "rail panel main agents dock";
+  background: var(--gw-bg-pane); color: var(--gw-text-1);
+  font-family: var(--gw-font); font-size: var(--gw-fs-row-now); font-weight: var(--gw-fw-regular); line-height: 1.5;
 }
 /* The shell's own parts take the shell's face; each page keeps the face its own stylesheet gives it. */
 .gw .shell-rail, .gw .shell-top, .gw .shell-tabbar, .gw .frame-head, .gw .lead-dock { font-family: var(--gw-font); }
-.gw.app-layout.has-rail[data-panel="0"] { grid-template-columns: var(--gw-rail-w) 0 minmax(0, 1fr) auto; }
+.gw.app-layout.has-rail[data-panel="0"] { grid-template-columns: var(--gw-rail-w) 0 minmax(0, 1fr) auto auto; }
 .gw.has-rail > .shell-rail { grid-area: rail; }
 .gw.has-rail > .shell-top { grid-area: top; }
 .gw.has-rail > .sidebar { grid-area: panel; }
@@ -26,9 +27,19 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 .gw.has-rail[data-panel="0"] > .sidebar { display: none; }
 .gw .shell-tabbar, .gw .drawer-top, .gw .drawer-foot, .gw .m-top-end { display: none; }
 
+/* An Agent's Team chat stays within reach when the context panel is folded. */
+.gw .astrip {
+  grid-area: agents; width: var(--gw-strip-w); display: flex; flex-direction: column; align-items: center;
+  overflow-y: auto; gap: 8px; padding: 8px 0; background: var(--gw-bg-chrome); border-inline-start: 1px solid var(--gw-line-1);
+}
+.gw .astrip a { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: var(--gw-r-sm); color: var(--gw-text-2); }
+.gw .astrip a:hover, .gw .astrip a[aria-current] { background: var(--gw-bg-active); }
+.gw .astrip-sep { width: 20px; height: 1px; margin: 2px 0; background: var(--gw-line-2); }
+.gw .astrip .gw-icon { width: 16px; height: 16px; }
+
 /* ---------- the rail ---------- */
 .gw .shell-rail {
-  display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 0; padding: 8px 0;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 0; padding: 4px 0 8px;
   background: var(--gw-bg-sidebar); border-inline-end: 1px solid var(--gw-line-1); overflow-y: auto; overflow-x: hidden;
 }
 .gw .rail-co {
@@ -71,10 +82,10 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 
 /* ---------- the top bar ---------- */
 .gw .shell-top {
-  display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 8px 0 12px;
+  display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 16px 0 8px;
   background: var(--gw-bg-chrome); border-bottom: 1px solid var(--gw-line-1); color: var(--gw-text-1);
 }
-.gw .shell-word { font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); margin-inline-end: 12px; white-space: nowrap; }
+.gw .shell-word { font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); letter-spacing: -.01em; padding: 0 8px 0 4px; white-space: nowrap; }
 .gw .top-btn {
   display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; padding: 0; min-height: 0;
   border: 0; border-radius: var(--gw-r-xs); background: none; color: var(--gw-text-2); cursor: pointer;
@@ -85,8 +96,8 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 @media (hover: hover) { .gw .top-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
 .gw .top-mid { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; padding: 0 12px; }
 .gw .top-search {
-  display: flex; align-items: center; gap: 8px; width: 100%; max-width: 440px; height: 28px; min-height: 0; padding: 0 6px 0 10px;
-  border: 1px solid var(--gw-line-2); border-radius: var(--gw-r-xs); background: var(--gw-bg-input); color: var(--gw-text-3);
+  display: flex; align-items: center; gap: 8px; width: 100%; max-width: 440px; height: 28px; min-height: 0; padding: 0 4px 0 8px;
+  border: 1px solid var(--gw-line-1); border-radius: var(--gw-r-xs); background: var(--gw-bg-soft); color: var(--gw-text-muted); font-weight: var(--gw-fw-regular);
   font-size: var(--gw-fs-sm); cursor: pointer; transition: border-color var(--gw-dur-fast) var(--gw-ease-out);
 }
 .gw .top-search .gw-icon { width: 14px; height: 14px; }
@@ -96,10 +107,12 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   display: inline-flex; align-items: center; height: 18px; padding: 0 5px; border-radius: var(--gw-r-xs); background: var(--gw-bg-hover);
   color: var(--gw-text-3); font-family: var(--gw-font); font-size: var(--gw-fs-2xs); line-height: 1;
 }
+/* Keep search and Ask Lead in place while the first notification count loads. */
+.gw .top-bell { width: 28px; }
 .gw .top-end { display: flex; align-items: center; gap: 4px; }
 .gw .top-lead {
-  display: inline-flex; align-items: center; gap: 6px; height: 28px; min-height: 0; padding: 0 6px 0 4px; border: 0; border-radius: var(--gw-r-xs);
-  background: none; color: var(--gw-text-1); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); cursor: pointer; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; min-height: 0; padding: 0 4px 0 6px; border: 0; border-radius: var(--gw-r-xs);
+  background: none; color: var(--gw-text-control); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); cursor: pointer; white-space: nowrap;
   transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
 }
 .gw .top-lead[aria-pressed="true"] { background: var(--gw-bg-active); }
@@ -135,7 +148,7 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 .gw.has-rail .sidebar .agent-cell__pen { top: 50%; transform: translateY(-50%); inset-inline-end: 4px; inset-block-start: 50%; }
 
 /* ---------- every page's head: one row, one height ---------- */
-.gw .frame-head { height: var(--gw-head-h); min-height: var(--gw-head-h); padding: 0 12px 0 16px; background: var(--gw-bg-pane); border-bottom: 1px solid var(--gw-line-1); }
+.gw .frame-head { height: var(--gw-head-h); min-height: var(--gw-head-h); padding: 0 12px; background: transparent; border-bottom: 1px solid var(--gw-line-1); }
 /* On a computer the rail and the panel are always there: the drawer's button is the phone's alone. */
 @media (min-width: 768px) { .gw.has-rail .frame-head .mobile-menu { display: none; } }
 .gw .frame-head .page-title { margin: 0; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); text-transform: none; letter-spacing: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -175,7 +188,7 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 /* ---------- a phone: the page head is the top bar, the drawer holds the places, the tab bar runs along the foot ---------- */
 @media (max-width: 767px) {
   .gw.app-layout.has-rail, .gw.app-layout.has-rail[data-panel="0"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "main" "tabs"; }
-  .gw.has-rail > .shell-rail, .gw.has-rail > .shell-top { display: none; }
+  .gw.has-rail > .shell-rail, .gw.has-rail > .shell-top, .gw.has-rail > .astrip { display: none; }
   .gw.has-rail[data-panel="0"] > .sidebar, .gw.has-rail > .sidebar { display: flex; }
   .gw .drawer-top, .gw .drawer-foot, .gw .drawer-update { display: block; flex: none; }
   .gw .drawer-update { padding: 0 8px; }
@@ -199,8 +212,10 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   .gw .tab-item[aria-current="page"]::before { content: ""; position: absolute; top: 0; inset-inline: 30%; height: 2px; background: var(--gw-primary); }
   .gw .shell-tabbar .rail-pop { position: fixed; inset-inline: 8px; bottom: calc(var(--gw-tabbar-h) + 8px + env(safe-area-inset-bottom)); top: auto; }
   .gw .shell-tabbar .rail-pop .menu__item { min-height: 44px; }
-  .gw .frame-head { height: auto; min-height: 52px; padding: 4px 4px 4px 4px; background: var(--gw-bg-chrome); }
-  .gw.is-chat .frame-head { display: flex; }
+  .gw .frame-head { height: auto; min-height: 52px; padding: 0 8px; gap: 4px; background: var(--gw-bg-chrome); }
+  .gw.is-chat .frame-head { display: flex; min-height: 52px; gap: 4px; padding: 0 8px; }
+  .gw .frame-head .heading { margin: 0; }
+  .gw .frame-head .page-title { font-size: var(--gw-fs-lg); }
   .gw .m-top-end { display: flex; align-items: center; margin-inline-start: auto; }
   .gw .m-top-end .circle-btn, .gw.has-rail .frame-head .mobile-menu { width: 44px; height: 44px; background: none; box-shadow: none; }
   /* A finger's target: a page's own action in its head (Skills' Add a skill), and the panel's New chat in the drawer. */

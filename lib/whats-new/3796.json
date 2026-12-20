@@ -1,0 +1,5 @@
+{
+ "issue": 3796,
+ "date": "2026-12-20",
+ "en": { "title": "A clearer Team chat", "body": "Each message now shows who wrote it and when. The writing box keeps attachments in reach, and the row above it shows when the Agent is working. On a computer you can jump between Team chats from the faces on the right." }
+}

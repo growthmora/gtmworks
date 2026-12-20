@@ -262,3 +262,32 @@
 }
 @media (prefers-reduced-motion: reduce) { .gw :is(.att, .apv, .drop) { animation: none; } .gw :is(.att__open, .att__x):active { transform: none; } }
 .gw .chat-usage { max-width: var(--gw-chat-col); margin: 8px auto 0; text-align: center; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+
+.gw .team-chat .composer-area { flex: none; width: min(100%, var(--gw-chat-col)); margin-inline: auto; padding: 0 0 16px; background: transparent; }
+.gw .team-chat .chat-starters { gap: 4px; padding: 0; }
+.gw .team-chat .chat-starters__btn {
+  padding: 0 8px; min-height: 26px; background: transparent; border: 1px solid var(--gw-line-2);
+  font-size: var(--gw-fs-xs); color: var(--gw-text-control); border-radius: var(--gw-r-full);
+}
+.gw .team-chat .composer { background: var(--gw-bg-raise); box-shadow: none; border: 1px solid var(--gw-line-2); }
+.gw .team-chat .composer:focus-within { border-color: var(--gw-border-1); }
+.gw .team-chat .composer__row { align-items: center; gap: 4px; padding: 0 8px 8px; flex-wrap: wrap; }
+.gw .team-chat .composer__input { flex: 1 0 100%; order: -1; padding: 12px 4px 4px; margin-bottom: 0; line-height: 1.5; }
+.gw .team-chat .composer__btn, .gw .team-chat .composer__send { margin: 0; }
+.gw .team-chat .composer__btn { background: transparent; box-shadow: none; }
+.gw .team-chat .composer__send:disabled { background: var(--gw-primary); color: var(--gw-on-primary); cursor: default; }
+.gw .composer__shortcuts { display: flex; gap: 4px; margin-inline-end: auto; }
+.gw .composer__shortcuts button {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 6px;
+  border-radius: var(--gw-r-xs); color: var(--gw-text-control); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-medium);
+}
+.gw .composer__shortcuts .gw-icon { width: 14px; height: 14px; }
+.gw .composer__shortcuts button:hover { background: var(--gw-bg-hover); }
+.gw .team-chat .team-hint { margin: 0; padding: 6px 4px 0; font-size: var(--gw-fs-2xs); color: var(--gw-text-muted); }
+@media (max-width: 767px) {
+  .gw .team-chat .composer-area { padding: 0 16px; }
+  .gw .team-chat .team-hint { display: none; }
+  .gw .composer__shortcuts button { min-height: 44px; }
+  .gw .team-chat .chat-starters__btn { min-height: 44px; }
+  .gw .team-chat .composer__btn, .gw .team-chat .composer__send { width: 44px; height: 44px; }
+}

@@ -4,6 +4,7 @@ import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { locale } from '@/lib/i18n.mjs';
 import { knowledgeParts } from '@/lib/company-knowledge.mjs';
+import { PersonFace } from '@/app/person-face';
 import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
 import { ReplyFiles } from '@/app/reply-files';
@@ -277,7 +278,11 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    :message.author==='engine'?<li key={`summary${message.id}`} className={`turn turn--note${rise(index)}`} data-author="engine" data-kind="summary"><SummaryNote at={message.created_at} text={message.body}/></li>
    :message.author==='person'?<li key={drawn[index].element} className={`turn turn--user msg${message.steer?' steer-in':''}${queuedBehind(message)?' is-queued':''}${message.posting?' is-sending':''}${isOn(index)?' is-on':''}${rise(index)}`} data-author="person" data-kind={message.kind} data-prompt={message.id} aria-busy={message.posting?true:undefined}>
    {/* A team chat names the Member over every message they sent (#1027); a message whose row is gone is a Member's, unnamed. */}
-   {names&&<div className="sender sender--user"><bdi>{message.author_name||t('teamChatMember')}</bdi></div>}
+   {names&&<div className="sender">
+    <PersonFace name={message.author_name||t('teamChatMember')} size={28}/>
+    <bdi className="sender--user">{message.author_name||t('teamChatMember')}</bdi>
+    <ReaderTime at={message.created_at} className="sender__time"/>
+   </div>}
    {/* Words steered into a running Turn (#1499), where they landed: the small "Steer" line over them. */}
    {message.steer&&<SteerTag/>}
    {/* What the message references with "@" (#1501) is drawn above its words as chips, each by its own name, as the box
@@ -286,7 +291,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     {references.length>0&&<div className="msg-refs" onClick={words.trim()?undefined:event=>row.tap(event,drawn[index].element)}>{references.map((reference,at)=><span key={at} className="rchip-set rchip-set--ref" data-ref={reference.kind}><span className="rchip"><ShellIcon name={referenceIcons[reference.kind]}/><bdi className="rchip__n" dir="auto">{reference.name}</bdi></span></span>)}</div>}
     {editing===message.id&&rerun?<EditBox c={c} message={message} time={clock(message.created_at)} agent={conversation.agent_name}
       later={messages.slice(index+1).some(later=>later.author!=='engine')} close={()=>setEditing(null)} say={setSaid} rerun={words=>rerun.edit(message,words)}/>
-    :!!words.trim()&&<Bubble className="bubble bubble--user" c={c} time={<ReaderTime at={message.created_at} className="bubble__time"/>} onClick={event=>row.tap(event,drawn[index].element)}>{words}</Bubble>}
+    :!!words.trim()&&<Bubble className="bubble bubble--user" c={c} time={names?undefined:<ReaderTime at={message.created_at} className="bubble__time"/>} onClick={event=>row.tap(event,drawn[index].element)}>{words}</Bubble>}
    </>; })()}
    {/* A message being sent has no stored files to open yet: their names alone (#756). */}
    {!!message.files?.length&&message.kind==='sending'&&<div className="msg-files">{message.files.map(file=>/^https?:\/\//i.test(file.name)
@@ -320,7 +325,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {message.unanswered&&<p className="note" role="alert" data-outcome="not-answered">{t('teamChatNotAnswered')}</p>}
    {message.unsent&&<UnsentLine agent={conversation.agent_name} again={engineLive.sendAgain?.of(message.id)} busy={engineLive.sendAgain?.busy}/>}
   </li>:<Fragment key={`${message.kind||'m'}${message.id}`}><li className={`turn turn--agent msg${isOn(index)?' is-on':''}${rise(index)}`} data-author="agent" data-kind={message.kind} data-reply={message.id} onClick={event=>row.tap(event,drawn[index].element)}>
-   <div className="sender">{readAloudable(message)?<ReplyFace reply={message.id} agent={message.face||conversation.face} name={message.author_name}/>:face(20,message.face,message.author_name)}<bdi>{message.author_name}</bdi>
+   <div className="sender">{readAloudable(message)?<ReplyFace size={names?28:20} reply={message.id} agent={message.face||conversation.face} name={message.author_name}/>:face(names?28:20,message.face,message.author_name)}<bdi>{message.author_name}</bdi>
     {readAloudable(message)&&<SenderReading reply={message.id}/>}
     {/* Another Agent's message or reply in a team chat, and this Agent's own message to another (#1031): the other side
         named on the sender line, as the Engine's head names it, never the head itself. */}

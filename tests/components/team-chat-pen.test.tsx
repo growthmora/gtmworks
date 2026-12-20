@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
+import { ComposerPlaceProvider } from '@/app/conversation-composer';
 import TeamChat from '@/app/c/[slug]/team/[agent]/team-chat';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
@@ -14,7 +15,7 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 vi.stubGlobal('fetch', () => new Promise<Response>(() => {}));
 
 const record: ConversationRecord = { conversation: { id: 'cv-1', agent_id: null, agent_name: 'Mona', face: 'c-2' }, messages: [], usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false };
-const chat = (writer: boolean) => render(<><TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" record={record} writer={writer} writing={false} more={false} nextOffset={0}/></>);
+const chat = (writer: boolean, owner = false) => render(<ComposerPlaceProvider place={{ company: 'co-1', owner }}><TeamChat slug="rs-learning" company="co-1" agent={{ id: 'ag-1', name: 'Mona' }} personName="Laila" record={record} writer={writer} writing={false} more={false} nextOffset={0}/></ComposerPlaceProvider>);
 
 for (const [pen, line] of [['New private conversation with Mona', 'Everyone who works with Mona reads this chat.']] as const) test(`a writer's Team chat has a pen beside the Agent's name, and says the team reads it,`, async () => {
  const screen = await chat(true);
@@ -33,4 +34,23 @@ test('a Viewer\'s Team chat has no pen', async () => {
  await expect.element(screen.getByText('Everyone who works with Mona reads this chat.')).toBeVisible();
  expect(document.querySelector('.head-pen')).toBeNull();
  expect(document.querySelector('a[href="/c/rs-learning/chat/ag-1"][aria-label^="New private"]')).toBeNull();
+});
+
+test.each([true, false])('the Team chat names its work summary (writer = %s)', async writer => {
+ const screen = await chat(writer);
+ await expect.element(screen.getByRole('region', { name: 'Mona’s work' })).toBeVisible();
+});
+
+test('a Member can attach a file without being offered Administrator commands', async () => {
+ const screen = await chat(true);
+ await expect.element(screen.getByRole('button', { name: 'Attach', exact: true })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Commands', exact: true })).not.toBeInTheDocument();
+});
+
+test('the Administrator can open the command list directly from the Team chat', async () => {
+ const screen = await chat(true, true);
+ await expect.element(screen.getByRole('button', { name: 'Attach', exact: true })).toBeVisible();
+ await screen.getByRole('button', { name: 'Commands', exact: true }).click();
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('/');
+ await expect.element(screen.getByRole('listbox')).toBeVisible();
 });

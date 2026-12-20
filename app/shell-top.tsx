@@ -23,7 +23,7 @@ export function ShellTop({slug,lead,viewer,face,bell}:{slug:string,lead?:string,
   <div className="top-mid"><SearchBoxButton/></div>
   <div className="top-end">
    {lead&&<button type="button" className="top-lead" aria-pressed={dock} aria-keyshortcuts="Control+J Meta+J" aria-label={t(viewer?'dockOpenRead':'dockOpen',lead)} onClick={()=>setDock(!dock)}>{face}<span>{viewer?lead:t('askLead',lead)}</span><kbd className="kbd" aria-hidden="true">{t('askLeadKey')}</kbd></button>}
-   {bell&&<ShellBell slug={slug} plan={bell}/>}
+   {bell&&<div className="top-bell"><ShellBell slug={slug} plan={bell}/></div>}
   </div>
  </header>;
 }

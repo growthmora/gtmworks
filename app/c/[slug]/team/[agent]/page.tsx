@@ -27,7 +27,7 @@ export default async function TeamChatPageView({params}:{params:Promise<{slug:st
  const opened=<>{row&&isNewFor(row,user.id)&&<OpenedMark company={company.id} agent={id}/>}{row&&<OpenedHere company={company.id} agent={id}/>}</>;
  if(chat.state==='unread'||chat.state==='failed')
   return <Page title={t('teamChat')}><main className="convo-page h-full">{opened}<div className="chat"><div className="transcript"><div className="transcript__col"><p className="note" role="alert">{t('teamChatUnread')}</p></div></div></div></main></Page>;
- return <Page title={t('teamChatWith',chat.agent.name)} agent={chat.agent.id}>
+ return <Page title={t('chats')} heading={<span className="heading">{t('chats')}</span>} agent={chat.agent.id}>
   <main className="convo-page h-full">
    {opened}
    <TeamChat slug={slug} company={company.id} agent={{id:chat.agent.id,name:chat.agent.name}} personName={person?.name??''} record={chat.record} writer={chat.writer} writing={chat.writing} more={chat.more} nextOffset={chat.nextOffset}/>
