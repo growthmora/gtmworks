@@ -165,6 +165,7 @@ test('the app build gets NODE_OPTIONS without the guard, also when it was inheri
 // A node test runs where no browser is (CI's node job installs none, #3774): the guard refuses to start one in a node
 // test, by Playwright's launch or by a spawn of a browser binary, on this machine as on CI, naming the browser runners.
 const home = /belongs in a Playwright spec \(tests\/\*\.spec\.ts\) or a component test \(tests\/components\/\*\*\/\*\.test\.tsx\)/;
+const playwright = JSON.stringify(pathToFileURL(resolve('node_modules/playwright/index.mjs')).href);
 const runFile = (dir, name, lines) => {
   writeFileSync(join(dir, name), lines.join('\n'));
   const run = node(['--import', guard, '--test', '--test-reporter=spec', join(dir, name)], { cwd: process.cwd(), timeout: 60_000 });
@@ -177,7 +178,7 @@ test('a node test that launches a browser through Playwright fails, naming where
     const run = runFile(dir, 'launch.test.mjs', [
       "import { test } from 'node:test';",
       "import assert from 'node:assert/strict';",
-      `import { chromium, firefox } from ${JSON.stringify(pathToFileURL(resolve('node_modules/playwright/index.mjs')).href)};`,
+      `import { chromium, firefox } from ${playwright};`,
       "test('launches chromium', async () => { const browser = await chromium.launch(); await browser.close(); });",
       "test('every way of starting one is refused', async () => {",
       "  for (const start of [() => chromium.launchPersistentContext(''), () => chromium.launchServer(), () => firefox.launch()])",
@@ -222,7 +223,7 @@ test('a node test that spawns a browser binary fails, and one that talks to a st
       "import { test } from 'node:test';",
       "import assert from 'node:assert/strict';",
       "import { createServer } from 'node:http';",
-      `import { chromium } from ${JSON.stringify(pathToFileURL(resolve('node_modules/playwright/index.mjs')).href)};`,
+      `import { chromium } from ${playwright};`,
       "test('asks a stand-in browser server for its address', async () => {",
       "  const server = createServer((_, response) => response.end(JSON.stringify({ webSocketDebuggerUrl: 'ws://127.0.0.1:9/devtools/browser/x' })));",
       "  await new Promise(done => server.listen(0, '127.0.0.1', done));",
