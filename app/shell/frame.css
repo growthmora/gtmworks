@@ -24,6 +24,9 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 .gw.has-rail > .sidebar { grid-area: panel; }
 .gw.has-rail > .shell { grid-area: main; background: var(--gw-bg-pane); }
 .gw.has-rail > .lead-dock { grid-area: dock; }
+/* Lead's dock lies over the page's end, under its head, beside the Agent strip (#3808; design-reference-layout: .dock inside
+   .page, top: the head's height), so the page and its head keep their width while it is open. */
+.gw.has-rail > .lead-dock { grid-area: main; justify-self: end; margin-top: var(--gw-head-h); z-index: 30; box-shadow: var(--gw-shadow-popover); }
 .gw.has-rail[data-panel="0"] > .sidebar { display: none; }
 .gw .shell-tabbar, .gw .drawer-top, .gw .drawer-foot, .gw .m-top { display: none; }
 
@@ -125,7 +128,7 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 }
 .gw.has-rail > .sidebar > .sb-scroll { flex: 1 1 0; padding: 0 2px 24px 8px; }
 .gw .ctx-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: var(--gw-head-h); flex: none; padding: 0 8px 0 12px; }
-.gw .ctx-title { margin: 0; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw .ctx-title { margin: 0; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
 .gw .ctx-head .circle-btn { width: 28px; height: 28px; border-radius: var(--gw-r-xs); background: none; }
 .gw .ctx-head .circle-btn .gw-icon { width: 16px; height: 16px; }
 .gw.has-rail .sidebar .sb-item { height: var(--gw-row-now); padding: 0 8px; gap: 8px; font-size: var(--gw-fs-row-now); }
@@ -234,7 +237,8 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   .gw .frame-head nav li > :is(a, [role="link"]) { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
   .gw .ctx-head { height: 52px; }
   .gw .ctx-head .circle-btn { width: 44px; height: 44px; }
-  .gw .lead-dock { position: fixed; inset: 0; z-index: 60; width: auto; border: 0; }
+  /* The dock opens full width between the page's head and the tab bar (#3808; design-reference-layout: the phone's dock). */
+  .gw .lead-dock, .gw.has-rail > .lead-dock { position: fixed; inset: 52px 0 calc(var(--gw-tabbar-h) + env(safe-area-inset-bottom)); margin: 0; z-index: 60; width: auto; border: 0; box-shadow: none; }
   .gw .dock-head { min-height: 52px; }
   .gw .dock-head .top-btn, .gw .dock-seg button { min-width: 44px; min-height: 44px; }
 }
