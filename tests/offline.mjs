@@ -1,7 +1,9 @@
+import childProcess from 'node:child_process';
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import Module, { syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // What a test may reach (#266): this machine, and the special-use names of RFC 6761, which are never delegated, so no
@@ -138,4 +140,52 @@ if (!net.Socket.prototype.connect[installed]) {
     process.exitCode = 1;
     process.stderr.write(`offline test run: this file tried to reach ${[...refused].join(', ')} (tests/offline.mjs)\n`);
   });
+}
+
+// A node test runs where no browser is: CI's node job installs none, so a node test that starts one passes on a machine
+// that has Playwright's browsers (a cloud session) and fails on CI (#3774). In a node test, and every process it starts
+// that keeps NODE_TEST_CONTEXT (a test that runs Playwright itself clears it, as tests/playwright-projects.test.mjs does),
+// the guard refuses to start a browser on every machine with one message: Playwright's launch, before it looks for the
+// browser, and a spawn of a browser binary. The Playwright and Vitest runs, which load this file too, start theirs.
+const browserBinary = /^(?:chrome|chromium|chromium-browser|google-chrome(?:-stable|-beta|-unstable)?|chrome-headless-shell|headless_shell|firefox(?:-bin)?|msedge|google chrome|google chrome for testing)(?:\.exe)?$/i;
+const browserRefusal = how => Object.assign(new Error(`offline test run: a node test started a browser (${how}), which CI's node job does not have; `
+  + 'a test that drives a browser belongs in a Playwright spec (tests/*.spec.ts) or a component test (tests/components/**/*.test.tsx), '
+  + 'and a node test talks to a stand-in server instead (tests/offline.mjs)'), { code: 'GTMWORKS_BROWSER_IN_NODE_TEST' });
+// The programs a spawn runs: its file, and for a shell each command's first word.
+const programs = (file, args = []) => {
+  const shell = /(?:^|\/)(?:sh|bash|dash|zsh)$/.test(String(file)) && args.includes('-c') ? String(args[args.indexOf('-c') + 1] ?? '') : '';
+  return [String(file), ...shell.split(/[;&|()\n]+/).map(part => part.trim().split(/\s+/).find(word => !/^(?:\w+=\S*|exec|env|nohup|command)$/.test(word)) ?? '')];
+};
+const isBrowserLaunch = (file, args) => programs(file, args).some(program => program && browserBinary.test(basename(program.replace(/^["']|["']$/g, ''))));
+const wrapped = Symbol.for('gtmworks.offline.browsers');
+const underNodeTest = Boolean(process.env.NODE_TEST_CONTEXT) || process.execArgv.includes('--test');
+if (underNodeTest && !childProcess.ChildProcess.prototype[wrapped]) {
+  const refuse = (file, args) => { if (isBrowserLaunch(file, args)) throw browserRefusal(`a spawn of ${basename(String(file))}`); };
+  // spawn, exec, execFile and fork all start through a ChildProcess; the sync three are wrapped one by one.
+  const start = childProcess.ChildProcess.prototype.spawn;
+  childProcess.ChildProcess.prototype.spawn = function (options) { refuse(options?.file, options?.args?.slice(1)); return start.call(this, options); };
+  childProcess.ChildProcess.prototype[wrapped] = true;
+  const spawnSync = childProcess.spawnSync, execFileSync = childProcess.execFileSync, execSync = childProcess.execSync;
+  const argv = args => (Array.isArray(args) ? args : []);
+  childProcess.spawnSync = function (file, args, ...rest) {
+    refuse(file, argv(args));
+    if (args?.shell || rest[0]?.shell) refuse('/bin/sh', ['-c', [file, ...argv(args)].join(' ')]);
+    return spawnSync.call(this, file, args, ...rest);
+  };
+  childProcess.execFileSync = function (file, args, ...rest) { refuse(file, argv(args)); return execFileSync.call(this, file, args, ...rest); };
+  childProcess.execSync = function (command, ...rest) { refuse('/bin/sh', ['-c', String(command)]); return execSync.call(this, command, ...rest); };
+  syncBuiltinESMExports();
+  // Playwright's launchers, on the class its browsers share, wrapped as soon as any copy of it loads.
+  const load = Module._load;
+  Module._load = function (...args) {
+    const exports = load.apply(this, args);
+    const type = exports && typeof exports === 'object' && exports.chromium && typeof exports.chromium.launch === 'function' ? Object.getPrototypeOf(exports.chromium) : undefined;
+    if (type && !type[wrapped]) {
+      for (const name of ['launch', 'launchPersistentContext', 'launchServer']) {
+        if (typeof type[name] === 'function') type[name] = async function () { throw browserRefusal(`${this.name?.() ?? 'browser'}.${name}`); };
+      }
+      type[wrapped] = true;
+    }
+    return exports;
+  };
 }
