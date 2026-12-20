@@ -6,8 +6,16 @@
 .gw .ag-page { height: 100%; overflow-y: auto; padding: 0; font-family: var(--gw-font); --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px;
   --sov-btn2-bg: var(--gw-btn2-bg); --sov-btn2-ring: var(--gw-btn2-ring); --sov-btn2-hover: var(--gw-btn2-hover); }
 .gw .ag-page > .ag-in { max-width: 1240px; width: 100%; min-width: 0; box-sizing: border-box; margin-inline: auto; padding: 20px 24px 32px; display: flex; flex-direction: column; gap: 16px; }
-.gw .ag-page .ag-intro { color: var(--gw-text-2); font-size: var(--gw-fs-base); line-height: 1.6; margin: 0; }
+.gw .ag-page .ag-intro { color: var(--gw-text-2); font-size: var(--gw-fs-base); line-height: 1.5; margin: 0; }
 .gw .ag-page .ag-note, .gw .ag-page .ag-more { font-size: var(--gw-fs-sm); color: var(--gw-text-3); margin: 0; }
+
+/* The list's search and sort bar (app/settings-list-bar.tsx) sits between the intro and the tiles, the search a short
+   box (design-reference-layout: .ag-listbar). */
+.gw .ag-page .sl-bar { margin: 0; }
+.gw .ag-page .sl-find { flex: 1 1 200px; max-width: 320px; }
+.gw .ag-page .sl-bar :is(.sl-find input, .sl-btn) { height: 28px; border-radius: var(--gw-r-xs); font-size: var(--gw-fs-sm); }
+/* How many Agents, beside the head's title, quieter. */
+.gw .ag-head__count { color: var(--gw-text-3); font-size: var(--gw-fs-xs); }
 
 .gw .ag-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; list-style: none; margin: 0; padding: 0; }
 .gw .ag-tile { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: var(--gw-r-md); background: var(--gw-bg-raise); border: 0.5px solid var(--gw-border-2); color: var(--gw-text-1); text-decoration: none; min-height: 44px; transition: border-color var(--gw-dur-fast) var(--gw-ease-out); }
@@ -35,6 +43,12 @@
 
 @media (max-width: 720px) {
   .gw .ag-page > .ag-in { padding: 12px 12px 32px; }
+  .gw .ag-page .sl-find { max-width: none; }
+  .gw .ag-page .sl-bar :is(.sl-find input, .sl-btn) { height: 44px; }
+  /* With the title for the reader only, the count is the head's own line over its button (design-reference-layout r6-sub). */
+  .gw .frame-head:has(.ag-head__count) { flex-wrap: wrap; padding-block: 4px; }
+  .gw .frame-head .heading:has(> .ag-head__count) { flex: 1 1 100%; }
+  .gw .ag-head__count { line-height: 16px; padding-block: 4px; }
   /* The top bar already says Agents, so the list's head keeps its title for the reader only (design-reference-layout round-5.css). */
   .gw .frame-head:has(+ .app-content > .ag-page) > .contents > .heading > .page-title { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .gw .ag-hero { gap: 12px; }
