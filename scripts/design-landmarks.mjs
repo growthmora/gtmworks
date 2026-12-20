@@ -3,7 +3,7 @@ const shell = {
   rail: ['.rail', '.shell-rail'],
   tabs: ['.tabbar', '.shell-tabbar'],
   top: ['.topbar', '.shell-top'],
-  phoneTop: ['.m-top', '.frame-head:has(.mobile-menu)'],
+  phoneTop: ['.m-top', '.m-top'],
   context: ['.ctx', '#sidebar'],
   head: ['.page-head', '.frame-head'],
   title: ['.ph-title', '.page-title'],
