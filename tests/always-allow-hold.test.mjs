@@ -1,4 +1,4 @@
-import { test, after } from 'node:test';
+import { test, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { randomUUID } from 'node:crypto';
@@ -31,7 +31,8 @@ const allowlist=fake=>fake.settings.profiles.get(adsProfile).config.command_allo
 // The database every server process reads, as the migrations answer: one hold per Agent, taken while none stands or the
 // one standing has run out, by a revoke or by an Always allow being delivered; the person's record of what they allowed.
 // `recording`: the person's record waits for it, as a slow database would, while the delivery holds the Agent.
-const store=()=>({hold:/** @type {{by:string,until:string}|null} */(null),allowed:/** @type {string[]} */([]),noted:new Set(),recording:/** @type {Promise<unknown>|null} */(null)});
+// `failing`: how many writes of the record fail before one is taken, as a database blip would answer.
+const store=()=>({hold:/** @type {{by:string,until:string}|null} */(null),allowed:/** @type {string[]} */([]),noted:new Set(),recording:/** @type {Promise<unknown>|null} */(null),failing:0});
 function database(shared,person) {
  const asked=[];
  const take=()=>{
@@ -48,7 +49,7 @@ function database(shared,person) {
    if(name==='company_app_agents') return {data:[{agent:ads,name:'Ads',connection:'f1000000-0000-0000-0000-000000000011',profile:adsProfile,main:false,own:true}],error:null};
    if(name==='begin_permission_delivery') return {data:take(),error:null};
    if(name==='end_permission_delivery') { if(shared.hold?.by===person&&shared.hold.until===args.held) shared.hold=null; return done; }
-   if(name==='record_permission_allowed') { await shared.recording; shared.allowed.push(...args.entries); return {data:args.entries.length,error:null}; }
+   if(name==='record_permission_allowed') { await shared.recording; if(shared.failing>0) { shared.failing--; return {data:null,error:{code:'08006',message:'connection lost'}}; } shared.allowed.push(...args.entries); return {data:args.entries.length,error:null}; }
    if(name==='check_permission_revoke') return done;
    if(name==='begin_permission_revoke') return {data:take()!==null,error:null};
    if(name==='end_permission_revoke') { if(shared.hold?.by===person) shared.hold=null; return done; }
@@ -241,4 +242,32 @@ test('an Always allow on a flagged command several rules matched records each ke
   assert.deepEqual(allowlist(fake),['mcp:notion/create_page','recursive delete','delete in root path']);
   assert.equal(shared.hold,null);
  } finally { await fake.close(); }
+});
+
+// #3786: the record of who allowed an Always allow is about a person; a failed write of it is tried again, and one that
+// still fails is logged by name (the Company, the Agent, the entries), never dropped. The person is still told it was
+// decided, because the Engine took the choice.
+test('a failed record of who allowed an Always allow is tried again, and logged by name when every try fails (#3786)',async()=>{
+ const fake=await engineServing(company);
+ const logged=mock.method(console,'error',()=>{});
+ try {
+  profileOn(fake,['recursive delete']);
+  const shared=store(); shared.failing=1;
+  const decided=await press(shared,owner,await waiting(fake),'always');
+  assert.equal('state' in decided&&decided.state,'decided');
+  assert.deepEqual(shared.allowed,[key],'the second try writes the record');
+  assert.equal(logged.mock.callCount(),0,'a write taken on a later try logs nothing');
+  assert.equal(shared.hold,null);
+
+  // The Engine asks again once the entry is off its list.
+  profileOn(fake,['recursive delete']);
+  const lost=store(); lost.failing=Infinity;
+  const still=await press(lost,owner,await waiting(fake),'always');
+  assert.equal('state' in still&&still.state,'decided','the Engine took the choice, so it is still decided');
+  assert.deepEqual(lost.allowed,[]);
+  assert.equal(logged.mock.callCount(),1,'one line once every try failed');
+  const line=JSON.parse(String(logged.mock.calls[0].arguments[0]));
+  assert.deepEqual({...line,conversation:undefined},{event:'permission_allowed_not_recorded',company,agent:ads,conversation:undefined,entries:[key],code:'08006'});
+  assert.equal(lost.hold,null,'the delivery\'s hold still ends');
+ } finally { logged.mock.restore(); await fake.close(); }
 });
