@@ -92,11 +92,15 @@ test('the worker says a pass ended only when GTMWORKS_WORKER_PASSES is true', ()
   } finally { console.log = log; }
   assert.deepEqual(said, ['worker pass: Agent replies']);
   assert.match(readFileSync('worker/index.mjs', 'utf8'), /passed\(name\); await pause\(every\);/, 'after every pass, failed or not');
+  // The Plan board Add-on, an image of its own without lib/, says its report loop's passes the same way (#3845).
+  const addon = readFileSync('addons/plan-board/server.mjs', 'utf8');
+  assert.match(addon, /process\.env\.GTMWORKS_WORKER_PASSES==='true'\?\(\)=>console\.log\('worker pass: Plan board reports'\):\(\)=>\{\}/);
+  assert.match(addon, /\.finally\(\(\)=>\{ reportingNow=false; reportPassed\(\); \}\)/, 'after every pass, failed or not');
   assert.match(readFileSync('scripts/web-server.mjs', 'utf8'), /if \(clock\?\.\(new URL\(request\.url \?\? '\/', 'http:\/\/gtmworks'\)\.pathname, request, response\)\) return;/);
 });
 
 test('only the browser suite turns either on: no install, image or other file sets them', () => {
-  // The documents that say so name them too, and set nothing.
+  // The documents that say so name them too, and set nothing; the Plan board Add-on reads the passes switch and sets nothing.
   const files = execFileSync('git', ['grep', '-l', '-e', 'GTMWORKS_TEST_CLOCK', '-e', 'GTMWORKS_WORKER_PASSES', '--', ':!*.md'], { encoding: 'utf8' }).split('\n').filter(Boolean).sort();
-  assert.deepEqual(files, ['lib/test-hooks.mjs', 'playwright.config.ts', 'tests/test-hooks.test.mjs']);
+  assert.deepEqual(files, ['addons/plan-board/server.mjs', 'lib/test-hooks.mjs', 'playwright.config.ts', 'tests/test-hooks.test.mjs']);
 });

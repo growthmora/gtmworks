@@ -72,10 +72,13 @@ const mailing=mail?setInterval(()=>{
  void mailOut({store,settings:mail,origin,period}).catch(error=>console.error(`Sending notification emails failed: ${error.message}`)).finally(()=>{ mailingNow=false; });
 },mailEvery):undefined;
 // A board's reports by email (#3704, report-mail.mjs), looked for on the same clock: each is due a day, week or month on.
+// With GTMWORKS_WORKER_PASSES=true (the browser suite's lanes, lib/test-hooks.mjs) it says each pass, as the worker's loops
+// do, so a test waits a pass, never a fixed time, before saying nothing was sent (#3845).
+const reportPassed=process.env.GTMWORKS_WORKER_PASSES==='true'?()=>console.log('worker pass: Plan board reports'):()=>{};
 let reportingNow=false;
 const reporting=mail?setInterval(()=>{
  if(reportingNow) return;
  reportingNow=true;
- void reportMailOut({store,settings:mail,origin}).catch(error=>console.error(`Sending report emails failed: ${error.message}`)).finally(()=>{ reportingNow=false; });
+ void reportMailOut({store,settings:mail,origin}).catch(error=>console.error(`Sending report emails failed: ${error.message}`)).finally(()=>{ reportingNow=false; reportPassed(); });
 },mailEvery):undefined;
 for(const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>{ clearInterval(erasing); clearInterval(sweeping); clearInterval(reminding); clearInterval(automating); clearInterval(mailing); clearInterval(reporting); server.close(); server.closeAllConnections(); void store.end(); process.exit(0); });
