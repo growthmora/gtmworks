@@ -319,7 +319,10 @@ test(`an Admin makes a board a template, a Member makes boards from it, groups t
   const tile=home.locator(`[data-template="${board}"]`);
   await expect(home.getByRole('heading',{name:en.templates})).toBeVisible();
   await expect(tile).toContainText(`Weekly reel en`);
-  await tile.getByText(en.useTemplate,{exact:true}).click();
+  // The tile is one button, the template's Use template (design-reference-layout: Home's Popular templates): no link of
+  // its own catches a click on its middle and opens the template's board instead (#3889).
+  await expect(tile.getByRole('link')).toHaveCount(0);
+  await tile.click();
   await tile.getByLabel(en.boardName,{exact:true}).fill(`Reel week 2 en`);
   await home.locator('.home').screenshot({path:test.info().outputPath(`template-gallery-en.png`)});
   await tile.getByRole('button',{name:en.copyBoardButton,exact:true}).click();
