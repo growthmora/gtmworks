@@ -1,7 +1,6 @@
 import './globals.css';
 import './tokens.css';
 import './reduce-motion.css';
-import { IBM_Plex_Sans } from 'next/font/google';
 import { NavigationFeedback } from '@/lib/link';
 import { FailureNotice } from '@/lib/failure-notice';
 import { ClientErrorReporter } from '@/lib/client-errors';
@@ -14,9 +13,6 @@ import { cookies } from 'next/headers';
 import { Wired } from '@/lib/wired';
 import type { Viewport } from 'next';
 import { connection } from 'next/server';
-// The approved reference's face for the shell and the Agent Conversation (app/tokens.css: --gw-font): IBM Plex Sans, the
-// Latin letters of the face the reference was drawn in. The interface is English only and dark only (ADR 0070).
-const plex = IBM_Plex_Sans({subsets:['latin'],weight:['400','600'],display:'swap',variable:'--font-plex'});
 export const metadata = { title: 'gtmworks' };
 // The manifest's theme colour, where Next reads it (#453).
 export const viewport: Viewport = { themeColor: '#1C1C1C' };
@@ -31,4 +27,4 @@ export const viewport: Viewport = { themeColor: '#1C1C1C' };
 const densities=new Set(['compact','comfortable']);
 // The person's Reduce motion (#3704, Settings › Your account): `<html data-reduce-motion>` while they chose it, from the cookie that
 // mirrors their own row (app/reduce-motion-mark.tsx), so a page is drawn calm from its first paint.
-export default async function Layout({children}:{children:React.ReactNode}) { await connection(); const jar=await cookies(), density=jar.get('gw-density')?.value; return <html lang="en" dir="ltr" data-wired="false" data-density={density&&densities.has(density)?density:undefined} data-reduce-motion={jar.get('gw-reduce-motion')?.value==='on'?'on':undefined} className={plex.variable}><head><script dangerouslySetInnerHTML={{__html:earlyFrameScript}}/></head><body><script dangerouslySetInnerHTML={{__html:earlyErrorsScript}}/><script dangerouslySetInnerHTML={{__html:earlyEnterScript}}/><NavigationFeedback /><FailureNotice /><ClientErrorReporter /><InstallUse /><ToastHost />{children}<Wired /></body></html>; }
+export default async function Layout({children}:{children:React.ReactNode}) { await connection(); const jar=await cookies(), density=jar.get('gw-density')?.value; return <html lang="en" dir="ltr" data-wired="false" data-density={density&&densities.has(density)?density:undefined} data-reduce-motion={jar.get('gw-reduce-motion')?.value==='on'?'on':undefined}><head><script dangerouslySetInnerHTML={{__html:earlyFrameScript}}/></head><body><script dangerouslySetInnerHTML={{__html:earlyErrorsScript}}/><script dangerouslySetInnerHTML={{__html:earlyEnterScript}}/><NavigationFeedback /><FailureNotice /><ClientErrorReporter /><InstallUse /><ToastHost />{children}<Wired /></body></html>; }

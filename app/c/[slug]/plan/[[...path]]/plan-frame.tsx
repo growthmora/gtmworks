@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { openSearchBox } from '@/app/command-search';
+import './plan-frame.css';
 
 // The Plan board Add-on's page inside gtmworks's frame (#1366). The address follows the Add-on's own pages: each page it
 // loads is written into the address bar as the frame's address (/c/<slug>/plan/<page>), replacing the entry the browser
@@ -20,12 +21,23 @@ import { openSearchBox } from '@/app/command-search';
 const planFrameName='gw-plan';
 /** Whether the page inside draws the Work page's head row itself, its tabs first (#3702 a board's, #3704 every page of a person's). */
 const drawsHead=(at:Window)=>Boolean(at.document.getElementById('work-tabs'));
+/** Whether an address of the Add-on's, below its own, is a card's (/c/<card>, #1372): the frame's guess until its page has loaded. */
+const cardAt=(path:string)=>/^\/c\//.test(path);
+/** Whether the page inside draws an open card: a card gone since its link was made draws none at its address, and a card closed
+ * by the board itself (deleted elsewhere) leaves the address as it was. A Table cell's editor is no card. */
+const showsCard=(at:Window)=>Boolean(at.document.querySelector('.card-backdrop:not([hidden]) > .card-back:not(.cell-host)'));
 export function PlanBoardFrame({title,frame,addon,page,alone=false,choices}:{title:string,frame:string,addon:string,page:string,alone?:boolean,choices?:{reduceMotion:boolean,suggestions:boolean}}) {
  const inside=useRef<HTMLIFrameElement>(null);
  // Whether the page inside draws the Work page's one head row, with the Work page's tabs in it (#3702, #3704): every page
  // of a person's does, so on a computer gtmworks's own head row is not drawn above it (app/shell/frame.css). Until it has
  // loaded the frame takes that it will.
  const [board,setBoard]=useState(()=>!alone);
+ // Whether the page inside shows an open card (its address /c/<card>, #1372): on a phone the card covers the screen from its
+ // top edge to the tab bar, as the approved layout's does (#3810), so gtmworks's own head row is not drawn above it
+ // (plan-frame.css).
+ const [card,setCard]=useState(()=>!alone&&cardAt(page));
+ const cardWatch=useRef<MutationObserver|null>(null);
+ useEffect(()=>()=>cardWatch.current?.disconnect(),[]);
  const unheard=useRef<Record<string,unknown>|null>(null);
  const choicesNow=useRef(choices);
  useEffect(()=>{ choicesNow.current=choices; },[choices]);
@@ -54,10 +66,15 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices}:{tit
    try { now=at.location; } catch { return; }
    const inner=now.pathname.slice(addon.length);
    setBoard(!alone&&drawsHead(at));
+   setCard(!alone&&showsCard(at));
    const address=`${frame}${inner.replace(/^\/$/,'')}${now.search}${now.hash}`;
    if(address!==`${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state,'',address);
   };
   follow();
+  // The card drawn or put away by the page inside, at its address or not, is followed as it happens.
+  cardWatch.current?.disconnect();
+  cardWatch.current=alone?null:new (at as Window&typeof globalThis).MutationObserver(()=>setCard(showsCard(at)));
+  cardWatch.current?.observe(at.document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});
   // A page that changes its own address without loading again (an open Plan card, #1372) says so, and the frame follows.
   at.addEventListener('planboard:address',follow);
   const focused=document.activeElement;
@@ -84,7 +101,7 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices}:{tit
  useEffect(()=>{
   try { if(inside.current?.contentDocument?.readyState==='complete'&&inside.current.contentWindow?.location.href!=='about:blank') loaded(); } catch { /* not readable */ }
  },[loaded]);
- return <main className="plan-board-frame h-full min-h-0" data-on={!alone&&board?'board':undefined}>
+ return <main className="plan-board-frame h-full min-h-0" data-on={!alone&&board?'board':undefined} data-card={card?'open':undefined}>
   <iframe ref={inside} name={alone?undefined:planFrameName} title={title} src={`${addon}${page}`} onLoad={loaded} className="block h-full w-full border-0"/>
  </main>;
 }

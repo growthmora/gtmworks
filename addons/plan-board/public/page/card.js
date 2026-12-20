@@ -237,9 +237,16 @@ region('card', () => cardWindow.querySelector('.card-window'));
 
 /**
  * While a card is open the board behind it is inert: no pointer, focus or reader reaches it. Share opened over the card
- * from its comment's @ list (#2940, sharing.js showShare) is not behind it.
+ * from its comment's @ list (#2940, sharing.js showShare) is not behind it. The side peek and Open full on a computer leave
+ * the board's head row usable (#3810): a press in it closes the card first, as a press on the board does, so what the head
+ * opens stands where the card was, and the head keeps the keyboard.
  */
-export const boardInert = on => { for (const child of boardPage.children) if (child !== cardWindow && !child.matches('.share-blanket.over-card')) child.inert = on; };
+// A Table cell's editor (table-cells.js, .cell-host) keeps the whole board behind it, head included (#3810's review).
+const wide = matchMedia('(min-width: 750px)'), sidePeekOpen = () => Boolean(cardWindow.querySelector(':scope > .card-back:not(.cell-host)')) && wide.matches;
+// A window widened or narrowed with the card open frees or holds the head again, and the peek stands under it.
+wide.addEventListener('change', () => { if (!held.opened || cardWindow.hidden) return; boardInert(true); cardWindow.style.setProperty('--card-top', `${Math.max(0, document.querySelector('.board-head')?.getBoundingClientRect().bottom ?? 0)}px`); });
+export const boardInert = on => { const head = on && sidePeekOpen(); for (const child of boardPage.children) if (child !== cardWindow && !child.matches('.share-blanket.over-card')) child.inert = on && !(head && child.matches('.board-head')); };
+document.addEventListener('click', event => { if (!held.opened || held.quick || held.cell || !sidePeekOpen() || !event.target.closest?.('.board-head')) return; const pressed = event.target.closest('button, a[href], [tabindex]'); closeCard(); pressed?.focus(); }, true);
 export function drawCard() {
   // Not under a finger held on a part of it (touch-drag.js): drawn once the hold ends (board.js idle).
   if (held.fingerHeld) { held.drawWaits = []; holdUntilDrawn('card'); return; }

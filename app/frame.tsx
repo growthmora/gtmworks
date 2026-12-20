@@ -53,7 +53,7 @@ const isWork=(section:string)=>section==='plan'||section.startsWith('work/');
  * on a phone below; `top` the top bar; `drawerTop` and `drawerFoot` what the drawer adds on a phone, the rail's places and
  * the person; `dock` Lead's dock, drawn while it is open. `kept`: the panel as the person last left it.
  */
-export function Frame({sidebar,chat,rail,top,tabbar,dock,drawerTop,drawerFoot,kept={rest:true,work:false},children}:{sidebar:ReactNode,chat?:boolean,rail?:ReactNode,top?:ReactNode,tabbar?:ReactNode,dock?:ReactNode,drawerTop?:ReactNode,drawerFoot?:ReactNode,kept?:PanelKept,children:ReactNode}) {
+export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,drawerFoot,kept={rest:true,work:false},children}:{sidebar:ReactNode,chat?:boolean,rail?:ReactNode,top?:ReactNode,tabbar?:ReactNode,agentStrip?:ReactNode,dock?:ReactNode,drawerTop?:ReactNode,drawerFoot?:ReactNode,kept?:PanelKept,children:ReactNode}) {
  const {t}=useI18n();
  // A chat page (a chat, a Conversation) lays the frame out for its thread; the place says which page is shown.
  const place=useShellPlace(); const isChat=chat??place.chat;
@@ -149,6 +149,7 @@ export function Frame({sidebar,chat,rail,top,tabbar,dock,drawerTop,drawerFoot,ke
   <aside ref={drawer} id="sidebar" className={`sidebar${open?' is-open':''}`} aria-label={t('mainMenu')} role={covered?'dialog':undefined} aria-modal={covered||undefined} onClick={closeOnLinkPress}>{drawerTop}{sidebar}{drawerFoot}</aside>
   <div className="scrim" hidden={!open} onClick={()=>setOpen(false)}/>
   <div ref={shell} className="shell"><DrawerContext value={value}>{children}</DrawerContext></div>
+  {agentStrip}
   {dock&&dockOpen&&dock}
   {tabbar&&<div className="contents" inert={covered}>{tabbar}</div>}
  </div></ShellFrameContext>;

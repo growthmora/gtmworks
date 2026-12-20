@@ -289,7 +289,7 @@ export type BoxEditing={line:string,cancel:string,save:string,leave:()=>void};
 // open and nothing being edited, or anywhere in the chat outside a field while no menu or dialog covers it. Off where
 // the place has no Turn of its own to stop that way (a Card's sheet, the Team chat), and while the Turn waits on its
 // person's answer, which Esc must never throw away.
-export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,focus=false,attach=true,anyFile=false,links:linksOffered=true,agent='',voice,to,drawn=false,history,draft,slash,references:referenceSource,mention,linkChats,escStops=false,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string,links:string[],chats:LinkedChat[])=>Promise<Sent>,stop?:{label:string,run:()=>Promise<string|null>},steer?:{label:string,name:string,run:(text:string)=>Promise<string|null>},sendLabel?:string,editing?:BoxEditing,focus?:boolean,attach?:boolean,anyFile?:boolean,links?:boolean,agent?:string,voice?:DictationTarget,to?:string|null,drawn?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,references?:ReferenceSource,mention?:MentionStart,linkChats?:string,escStops?:boolean,ref?:Ref<MessageBoxHandle>}) {
+export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,focus=false,attach=true,anyFile=false,links:linksOffered=true,agent='',voice,to,drawn=false,shortcuts=false,history,draft,slash,references:referenceSource,mention,linkChats,escStops=false,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string,links:string[],chats:LinkedChat[])=>Promise<Sent>,stop?:{label:string,run:()=>Promise<string|null>},steer?:{label:string,name:string,run:(text:string)=>Promise<string|null>},sendLabel?:string,editing?:BoxEditing,focus?:boolean,attach?:boolean,anyFile?:boolean,links?:boolean,agent?:string,voice?:DictationTarget,to?:string|null,drawn?:boolean,shortcuts?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,references?:ReferenceSource,mention?:MentionStart,linkChats?:string,escStops?:boolean,ref?:Ref<MessageBoxHandle>}) {
  const {t,locale}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  // #1494: the links attached, the tile whose preview is open, the "+" menu's link field, files dragged over the
  // Conversation, and the line that names files left out (with "Add a link to it instead" for one too large).
@@ -581,12 +581,14 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // Whether Up or Down walks `history` rather than moving the caret: Up in an empty box starts, and either goes on while walking.
  const walks=(up:boolean)=>walk.current.at>=0||(up&&!text.trim()&&!!history?.length);
  // design-reference: insertAtCaret. While a message is on its way the box keeps it, so nothing is put in.
- function insertAtCaret(insert:string) {
+ function insertAtCaret(insert:string, suggest=false) {
   const box=field.current; if(!box) return;
   if(busy) { box.focus(); return; }
   const at=box.selectionStart??text.length; const before=text.slice(0,at);
   const added=(before&&!/\s$/.test(before)?' ':'')+insert;
-  put(before+added+text.slice(at),at+added.length);
+  const next=before+added+text.slice(at);
+  put(next,at+added.length);
+  if(suggest) updateList(next,at+added.length);
  }
  // design-reference: updatePop. The list follows the token under the caret; a space after it or a query nothing matches
  // closes it, and opening it closes the "+" menu.
@@ -1019,6 +1021,10 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   <div className="composer__row">
    {dictation.recording?dictation.cancel:<PlusMenu open={plusOpen} setOpen={next=>{ if(next) { closeList(); setLinkField(false); } setPlusOpen(next); }} agents={callable} commands={commands} attach={attach} anyFile={attachAny} pickFile={()=>picker.current?.click()} insert={insertAtCaret}
     link={attachAny&&linksOffered&&!busy?{open:linkField,agent,add:addLink,set:setLinkField}:undefined} agent={voice?.agent}/>}
+   {shortcuts&&!dictation.recording&&<div className="composer__shortcuts">
+    {attach&&<button type="button" onClick={()=>picker.current?.click()}><ShellIcon name="clip"/>{t('composerAttach')}</button>}
+    {commands.length>0&&<button type="button" disabled={busy} onClick={()=>insertAtCaret('/',true)}><ShellIcon name="slash"/>{t('plusCommands')}</button>}
+   </div>}
    <textarea ref={field} className="composer__input" {...{[earlyEnterBox]:''}} dir="auto" rows={1} autoFocus={focus} readOnly={busy} aria-busy={busy} aria-label={label??t('conversationMessage')} placeholder={dictation.writing?t('chatDictationWriting'):placeholder} value={text} aria-autocomplete="list" aria-expanded={!!list&&!dictation.recording} aria-controls={list&&!dictation.recording?listId:undefined} aria-activedescendant={list&&list.items.length&&!dictation.recording?`${listId}-${list.index}`:undefined}
     onChange={typed} onSelect={event=>{ selected.current=event.currentTarget.selectionStart; }} onKeyDown={typeKeys} onFocus={()=>void loadEmojiTable()} onPaste={pasted}/>
    {dictation.recording&&dictation.wave}

@@ -13,7 +13,11 @@ const shell = {
   askLead: ['.ask-lead', '.top-lead'],
 };
 const chat = {
-  messages: ['.chat-scroll', '.turns'],
+  // Team chat owns its title inside the page. The outer frame holds the phone navigation.
+  head: ['.page-head', '.team-chat .chat__top'],
+  title: ['.ph-left > .btn-fill', '.team-chat .head-pill'],
+  content: ['.page-body', '.team-body'],
+  messages: ['.chat-scroll', '.team-chat .transcript'],
   composer: ['.composer-wrap .composer', '.composer'],
   goal: ['[data-shelf]', '[data-shelf]'],
 };
