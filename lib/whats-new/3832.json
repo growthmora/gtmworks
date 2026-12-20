@@ -1,0 +1,5 @@
+{
+ "issue": 3832,
+ "date": "2026-12-20",
+ "en": { "title": "The floating box's arrow keys move it exactly", "body": "The arrow keys move the floating message box exactly 16 pixels, 64 with Shift, every time, where a press could move it a pixel or two more." }
+}

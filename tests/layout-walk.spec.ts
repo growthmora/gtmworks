@@ -128,7 +128,9 @@ async function opened(browser:Browser,email:string,size:{width:number,height:num
  await signIn(page,email,`/c/${slug}/chats`);
  return {page,errors:consoleErrors(page),close:()=>context.close()};
 }
-const chats=async(page:Page)=>{ await page.goto(`/c/${slug}/chats`); await expect(page.locator('.frame-head')).toBeVisible(); };
+// Chats opens on the Team chat, whose own head takes the frame head's place at both sizes (app/conversation/head.css,
+// #3796, #3797): the page is drawn once that head shows, and the frame head is only in the page, hidden (#3828).
+const chats=async(page:Page)=>{ await page.goto(`/c/${slug}/chats`); await expect(page.locator('.frame-head')).toBeAttached(); await expect(page.locator('.team-chat .chat__top')).toBeVisible(); };
 // The faults are planted into the shell's rail (the tab bar on a phone) only once React has hydrated it (#3746): `.frame-head`
 // shows from the server's HTML, and on a busy runner React had not hydrated the rail yet when the planted nodes went into it,
 // so it met elements its server HTML did not hold and reported React error #418 (`args[]=HTML`), one run in ten.

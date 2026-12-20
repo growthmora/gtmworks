@@ -95,9 +95,11 @@ async function opened(browser:Browser,who:keyof typeof people,size:{width:number
  await signIn(page,`${who}@example.com`,`/c/${slug}/chats`);
  return {page,close:()=>context.close()};
 }
-// The app opens Chats on the main Agent's Team chat: where it landed is the page each press starts from.
+// The app opens Chats on the main Agent's Team chat: where it landed is the page each press starts from. The Team chat's own
+// head takes the frame head's place at both sizes (app/conversation/head.css, #3796, #3797), so the page is drawn once that
+// head shows; the frame head is only in the page, hidden (#3827).
 let landed='';
-async function chats(page:Page) { await page.goto(`/c/${slug}/chats`); await expect(page.locator('.frame-head').first()).toBeVisible(); landed=new URL(page.url()).pathname; }
+async function chats(page:Page) { await page.goto(`/c/${slug}/chats`); await expect(page.locator('.frame-head').first()).toBeAttached(); await expect(page.locator('.team-chat .chat__top')).toBeVisible(); landed=new URL(page.url()).pathname; }
 
 // The shell's own controls on the page shown, named so each is found again on a fresh page: where it is, its name, its address.
 const shellRoots=(narrow:boolean)=>narrow?['.shell-tabbar','.frame-head','#sidebar']:['.shell-rail','.shell-top','.frame-head','#sidebar'];
@@ -363,9 +365,15 @@ async function boardWork(page:Page,narrow:boolean) {
  let pressed=0;
  const address=`/c/${slug}/plan/b/${planBoard}`;
  const inner=page.frameLocator('iframe[name="gw-plan"]');
- // Each press starts from a fresh board page, as the shell's do from a fresh Chats page.
+ // Each press starts from a fresh board page, as the shell's do from a fresh Chats page. A press on a link of the board's
+ // head (the Work tabs, in the head at both sizes since #3798) opens its page in the top window a moment later: the fresh
+ // page waits that navigation out and is opened again once it has ended.
  const ready=async()=>{
-  await page.goto(address);
+  for(let tries=0;;tries++){
+   const opened=await page.goto(address).then(()=>true,(error:Error)=>{ if(tries>=3||!/interrupted by another navigation/.test(error.message)) throw error; return false; });
+   if(opened) break;
+   await page.waitForLoadState();
+  }
   await expect(inner.locator('#canvas')).toHaveAttribute('aria-busy','false');
  };
  await ready();
