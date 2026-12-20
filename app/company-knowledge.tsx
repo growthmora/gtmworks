@@ -1,7 +1,7 @@
 import Link from '@/lib/link';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
-import { agentsMainFirst, memoryAgent, overlayHref } from '@/lib/settings-overlay.mjs';
+import { agentsMainFirst, memoryAgent, settingsHref } from '@/lib/settings-sections.mjs';
 import { knowledgeParts, pickPart } from '@/lib/company-knowledge.mjs';
 import { SettingsIcon } from './settings-icons';
 import { KnowledgeText } from './settings-section-parts';
@@ -37,9 +37,9 @@ export async function CompanyKnowledge({slug,company,canManage,person,stored:{pa
  return <>
   <div className="know-vs"><div className="know-vs__c"><b><SettingsIcon name="book"/>{t('settingsKnowledge')}</b><p>{t('settingsKnowCompanyD')}</p></div>
    <div className="know-vs__c"><b><SettingsIcon name="bulb"/>{t('settingsKnowMemory')}</b><p>{t('settingsKnowMemoryD')}</p>
-    {memAgent&&<Link className="link-btn" href={overlayHref(slug,'agents',{agent:memAgent.id,tab:'memory'})}>{t('knowOpenMemory',memAgent.name)}</Link>}</div></div>
+    {memAgent&&<Link className="link-btn" href={settingsHref(slug,'agents',{agent:memAgent.id,tab:'memory'})}>{t('knowOpenMemory',memAgent.name)}</Link>}</div></div>
   <div className="od-rail know-tabs" role="group" aria-label={t('knowPages')}>{knowledgeParts.map(([key,label])=>
-   <Link key={key} replace className="chip" id={`know-tab-${key}`} href={overlayHref(slug,'knowledge',{part:key})} aria-pressed={key===part}>{t(label)}</Link>)}</div>
+   <Link key={key} replace className="chip" id={`know-tab-${key}`} href={settingsHref(slug,'knowledge',{part:key})} aria-pressed={key===part}>{t(label)}</Link>)}</div>
   <KnowledgeText company={company} part={part} title={title} canManage={canManage} person={person} edit={edit} agents={agents.map(agent=>({id:agent.id}))} asked={asked}/>
  </>;
 }

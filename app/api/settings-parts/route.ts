@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { supabaseConfig } from '@/lib/supabase-config';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
-import { visibleSections } from '@/lib/settings-overlay.mjs';
+import { visibleSections } from '@/lib/settings-sections.mjs';
 import { companyEngine, inReadScope, readStats, seenAgents } from '@/lib/engine/handle.mjs';
 import type { ScopeStats } from '@/lib/engine/read-scope.mjs';
 import { engineOf } from '@/lib/company-engine.mjs';
@@ -42,7 +42,7 @@ import { isUuid } from '@/lib/uuid.mjs';
 // About are read on any screen that shows the Shell. Each
 // part is its own request, so one the Engine is slow to answer holds up no other, and the browser sends at most four at
 // once (lib/settings-part-queue.mjs); a part that reads every Agent's profile holds a few Engine calls open at most
-// (lib/call-gate.mjs, #899). Each part is read by the Roles its section opens for (lib/settings-overlay.mjs),
+// (lib/call-gate.mjs, #899). Each part is read by the Roles its section opens for (lib/settings-sections.mjs),
 // with the reader's own session, so an Agent the reader is not shown reads as not found. `readAt` is when the read
 // started, so a save the page holds from after it stands (app/settings-saved.ts). A part the Engine did not answer comes
 // back as its unread shape, and the browser keeps its last good read. So does the web process (#2477,

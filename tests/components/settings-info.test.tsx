@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
-import { Head, Label } from '@/app/settings-overlay-parts';
+import { Head, Label } from '@/app/settings-page-parts';
 import { Advanced } from '@/app/settings-info';
 import { messages as appMessages } from '@/lib/i18n.mjs';
 const en = appMessages;

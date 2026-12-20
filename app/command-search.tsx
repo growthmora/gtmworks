@@ -21,7 +21,7 @@ type BoxConversation={id:string,title:string,agent:string,agentName:string,at:st
 type BoxPerson=NonNullable<Awaited<ReturnType<typeof searchBoxPeople>>>[number];
 type BoxMessage={id:string,snippet:string};
 import type { searchBoxPeople } from './search-box-actions';
-import { rememberOpener } from './settings-opener';
+import { rememberOpener } from './settings-return-focus';
 import { holdLeave } from './settings-draft';
 import { useAppsSheet } from './apps-sheet-open';
 import { useCompanyApps, useHeldApps } from './company-apps-read';

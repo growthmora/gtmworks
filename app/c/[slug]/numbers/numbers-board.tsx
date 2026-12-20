@@ -7,7 +7,7 @@ import { useEveryBoardCards, useWaitingCards, type BoardCard } from '@/app/board
 import { cardAddress } from '@/app/board-card';
 import { AgentFace } from '@/components/agent-face';
 import { agentCounts, agentsWeek, type RoutineWeek } from '@/lib/numbers.mjs';
-import { activityLogHref, overlayHref, usageMoney, usageRead, usageTotals } from '@/lib/settings-overlay.mjs';
+import { activityLogHref, settingsHref, usageMoney, usageRead, usageTotals } from '@/lib/settings-sections.mjs';
 import { partUrl, useSettingsPart } from '@/app/settings-part-read';
 import type { UsageRow } from '@/lib/company-app-items';
 import { FeedWhen } from '../log/log-client';
@@ -73,7 +73,7 @@ export function AgentsFigures({company,slug,period,canUsage}:{company:string,slu
  if(!canUsage) return null;
  return <section className="panel agent-work" aria-labelledby="h-agents-work">
   <div className="panel__h"><h2 id="h-agents-work">{t('numbersAgentsWork')}</h2>
-   <Link className="agents-link" href={overlayHref(slug,'usage',period==='30'?{period:'30'}:{})}>{t('numbersUsageLink')}</Link></div>
+   <Link className="agents-link" href={settingsHref(slug,'usage',period==='30'?{period:'30'}:{})}>{t('numbersUsageLink')}</Link></div>
   <p className="agent-work__sub">{t('numbersAgentsWorkSub')}</p>
   <dl className="agent-work__figures">
    {figure('finished',t('numbersTasksFinished'),counts?counts.finished:boardFailed?null:undefined)}

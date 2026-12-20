@@ -3,9 +3,9 @@ import { settingsReads } from '@/lib/settings-part-queue.mjs';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import type { CompanyVoice } from '@/lib/company-speech.mjs';
-import { overlayHref } from '@/lib/settings-overlay.mjs';
+import { settingsHref } from '@/lib/settings-sections.mjs';
 import { InfoTip } from './settings-info';
-import { Label } from './settings-overlay-parts';
+import { Label } from './settings-page-parts';
 import { send, useSave } from './settings-saved';
 import { toast } from './toast';
 
@@ -78,7 +78,7 @@ export function VoiceSettings({company,slug,owner}:{company:string,slug:string,o
  let body;
  if(read.state==='reading'&&!read.data) body=<div className="panel-card"><p className="panel-empty">{t('settingsPartReading')}</p></div>;
  else if(!read.data) body=<div className="panel-card"><p className="panel-empty">{t('settingsVoiceUnread')}</p></div>;
- else if(!keys.length) body=<div className="panel-card"><p className="panel-empty" id="vc-none"><span>{t('settingsVoiceNoProvider')}</span> {owner&&<a className="link-btn" href={overlayHref(slug,'models')}>{t('settingsVoiceAddKey')}</a>}</p></div>;
+ else if(!keys.length) body=<div className="panel-card"><p className="panel-empty" id="vc-none"><span>{t('settingsVoiceNoProvider')}</span> {owner&&<a className="link-btn" href={settingsHref(slug,'models')}>{t('settingsVoiceAddKey')}</a>}</p></div>;
  else body=<ul className="panel-card vc-card" aria-busy={busy}>
   {row('provider',t('settingsVoiceProvider'),t('settingsVoiceProviderD'),owner
    ?<select className="set-input vsel" id="vc-provider" value={current.provider??''} aria-labelledby="vc-provider-t" aria-describedby="vc-provider-d" onChange={event=>choose(event.target.value as Provider)}>

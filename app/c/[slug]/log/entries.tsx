@@ -3,7 +3,7 @@ import type { LogRow } from '@/lib/activity-log.mjs';
 import { entryLine, whoOf, type LiveRoutines, type LogPeople, type Who } from '@/lib/activity-log-read';
 import type { I18n } from '@/lib/i18n.mjs';
 import Link from '@/lib/link';
-import { activityLogHref, learningSkillHref } from '@/lib/settings-overlay.mjs';
+import { activityLogHref, learningSkillHref } from '@/lib/settings-sections.mjs';
 import { ReaderTime } from '@/app/agent-made';
 import { PageIcon, SystemMark } from './icons';
 import { PersonFace } from '@/app/person-face';

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { appUrl } from '@/lib/app-origin.mjs';
-import { overlayHref } from '@/lib/settings-overlay.mjs';
+import { settingsHref } from '@/lib/settings-sections.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { finishCompanyAppSignIn } from '@/lib/company-apps.mjs';
 
@@ -24,5 +24,5 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{app:stri
   ({slug,outcome,conversation=null}=await finishCompanyAppSignIn(db,{person:user.id,app,answer}));
  } catch { outcome='failed'; }
  if(conversation&&slug&&outcome==='connected') return go(`/c/${slug}/conversations/${conversation}`);
- return go(slug?overlayHref(slug,'apps',{app,...(outcome==='failed'?{signin:'failed'}:{})}):'/');
+ return go(slug?settingsHref(slug,'apps',{app,...(outcome==='failed'?{signin:'failed'}:{})}):'/');
 }

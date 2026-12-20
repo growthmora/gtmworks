@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { ReadOnlyNote } from '@/app/settings-overlay-parts';
+import { ReadOnlyNote } from '@/app/settings-page-parts';
 import { LearningSection } from '@/app/settings-learning';
 import { i18n } from '@/lib/i18n.mjs';
 import { readOnlyNote } from '@/lib/settings-read-only.mjs';

@@ -8,7 +8,7 @@ import { changeToolKey, readToolKeys } from '../lib/tool-keys.mjs';
 import { readCompanyKeys } from '../lib/provider-keys.mjs';
 import { describeEntry } from '../lib/activity-log.mjs';
 import { routePermissions } from '../lib/route-permissions.mjs';
-import { visibleSections } from '../lib/settings-overlay.mjs';
+import { visibleSections } from '../lib/settings-sections.mjs';
 import { i18n } from '../lib/i18n.mjs';
 import { fakeHermes } from './fake-hermes.mjs';
 

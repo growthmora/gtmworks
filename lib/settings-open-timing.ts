@@ -3,7 +3,7 @@ import { settingsOpenLine } from './diagnostics.mjs';
 import type { RenderKind } from './diagnostics.mjs';
 
 // One clock per request (React's cache is per render), as the chat's (lib/chat-open-timing.ts): the Settings layer starts
-// it, the overlay marks its steps and names its section, so the settings_opened line (docs/production-logs.md) says
+// it, the Settings page marks its steps and names its section, so the settings_opened line (docs/production-logs.md) says
 // where an open spent its time (#898).
 type Clock={start:number,steps:Record<string,number>,section:string};
 const clock=cache(():Clock=>({start:performance.now(),steps:{},section:''}));

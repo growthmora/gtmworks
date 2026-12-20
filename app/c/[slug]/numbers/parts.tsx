@@ -5,7 +5,7 @@ import type { WaitingItem } from '@/lib/approval-queue';
 import { figureDigits, type NumbersTile, type Period } from '@/lib/numbers.mjs';
 import { chatPlace } from '@/lib/board-columns.mjs';
 import { PageIcon } from '../log/icons';
-import { overlayHref } from '@/lib/settings-overlay.mjs';
+import { settingsHref } from '@/lib/settings-sections.mjs';
 import { FigureCount, FigureRow, PeriodSwitch } from './numbers-client';
 
 // The parts of the Numbers page (page.tsx) drawn from what the server read. They import no server code, so a component
@@ -32,7 +32,7 @@ export function NumbersFigures({t,locale,period,connected,tiles}:{t:T,locale:str
 // none, so they read who connects the Company's apps instead of a button that lands on another section (#3402).
 export function NoApp({t,slug,apps}:{t:T,slug:string,apps:boolean}) {
  return <div className="wait-empty dash-empty"><b>{t('numbersNoApp')}</b><span>{t('numbersNoAppNote')}</span>
-  {apps?<Link className="btn btn--secondary btn--sm" href={overlayHref(slug,'apps')}><PageIcon name="plug"/>{t('numbersSeeApps')}</Link>:<span>{t('numbersAppsByAdmin')}</span>}</div>;
+  {apps?<Link className="btn btn--secondary btn--sm" href={settingsHref(slug,'apps')}><PageIcon name="plug"/>{t('numbersSeeApps')}</Link>:<span>{t('numbersAppsByAdmin')}</span>}</div>;
 }
 
 // One row of what waits on the reader: a chat's opens there, any other opens "Waiting on you". The old board's

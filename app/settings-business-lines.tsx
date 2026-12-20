@@ -2,7 +2,7 @@
 import { useEffect, useState, useTransition, type FormEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import type { BusinessLine, BusinessLines as LinesRead } from '@/lib/business-lines.mjs';
-import { Label } from './settings-overlay-parts';
+import { Label } from './settings-page-parts';
 import { SettingsIcon } from './settings-icons';
 import { countBusinessLineCards, editBusinessLine, makeBusinessLine, removeBusinessLine } from './business-lines-actions';
 import { partUrl, useSettingsPart, firstReading, PartReading } from './settings-part-read';

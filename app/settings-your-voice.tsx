@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, useTransition, type 
 import { noChange } from '@/lib/hydrated';
 import { useI18n } from '@/lib/i18n-client';
 import { longestRecordings, sameVoicePreferences, turnEnds, type VoicePreferences } from '@/lib/voice-preferences.mjs';
-import { Label } from './settings-overlay-parts';
+import { Label } from './settings-page-parts';
 import { ShellIcon } from '@/components/shell-icon';
 import { toast } from './toast';
 import { playThinkingSound } from '@/lib/thinking-sound';

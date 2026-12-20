@@ -8,7 +8,7 @@ import { cronOf, formOf, onceFormOf, scheduleLabel, whenOf, type ScheduleForm } 
 import type { ScheduleDraft } from '@/lib/routine-sentence.mjs';
 import type { AgentRoutines, RoutineAction, RoutineChoices } from '@/lib/agent-routines.mjs';
 import type { Routine, RoutineLastResult } from '@/lib/engine.mjs';
-import { Head } from './settings-overlay-parts';
+import { Head } from './settings-page-parts';
 import { SettingsIcon } from './settings-icons';
 import { toast } from './toast';
 import { counted } from '@/lib/i18n.mjs';

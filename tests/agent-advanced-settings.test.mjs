@@ -147,6 +147,6 @@ test('the tab\'s own words are in the catalogue, and the Settings tab\'s group n
   'advancedSaved','advancedWrongType','advancedNotAChoice','advancedOutOfRange','advancedNotKept','advancedHeldRefused','advancedOwnerOnly','advancedShared','advancedError']) {
   assert.ok(typeof en[key]==='string'&&en[key],`${key} in en`);
  }
- const overlay=readFileSync(new URL('../app/settings-overlay.tsx',import.meta.url),'utf8');
+ const overlay=readFileSync(new URL('../app/settings-page.tsx',import.meta.url),'utf8');
  assert.doesNotMatch(overlay,/t\('settingsAdvanced'\)/,'the Settings tab\'s last group is renamed');
 });

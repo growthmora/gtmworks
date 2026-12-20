@@ -1,5 +1,5 @@
 import Link from '@/lib/link';
-import { usageMoney } from '@/lib/settings-overlay.mjs';
+import { usageMoney } from '@/lib/settings-sections.mjs';
 import type { UsageRow } from '@/lib/company-app-items';
 import type { i18n } from '@/lib/i18n.mjs';
 

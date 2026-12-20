@@ -24,7 +24,7 @@ function held({late=false,kept}:{late?:boolean,kept?:{who:string}}={}) {
  }));
  return waiting;
 }
-// The overlay names its reader before any part draws (app/settings-overlay.tsx).
+// The overlay names its reader before any part draws (app/settings-page.tsx).
 const draw=(person:string,url:string,mount='first')=><><PartsReader person={person}/><Part key={mount} url={url}/></>;
 
 test('a read asked for one reader that lands after another signs in is never shown to the new one, nor kept for them',async()=>{
