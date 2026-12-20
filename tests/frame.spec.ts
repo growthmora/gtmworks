@@ -302,7 +302,7 @@ test('the panel title and Lead\'s dock sit where the approved layout puts them, 
   const box=async(selector:string)=>{ const found=await page.locator(selector).first().boundingBox(); expect(found,selector).not.toBeNull(); return Object.fromEntries(Object.entries(found!).map(([key,value])=>[key,Math.round(value)])); };
   await page.setViewportSize({width:1440,height:900});
   await signIn(page,'omar@example.com','/c/rs-learning/approvals');
-  await expect(page.locator('.astrip .aface').first()).toBeVisible();
+  await expect(page.locator('.astrip a[href*="/team/"]').first()).toBeVisible();
   expect(await box('.astrip')).toEqual({x:1392,y:40,width:48,height:860});
   expect(await box('.frame-head')).toEqual({x:312,y:40,width:1080,height:44});
   expect(await page.locator('.ctx-title').first().evaluate(el=>getComputedStyle(el).fontSize)).toBe('13px');
