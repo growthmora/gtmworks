@@ -349,13 +349,15 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
     .observe(document.body,{subtree:true,attributes:true,attributeFilter:['data-moment'],attributeOldValue:true}); });
   await tile.click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/team\/[0-9a-f-]{36}$/);
-  // The tile's face hops as the press opens the Agent's Team chat (#2080), and every copy of the same Agent's face drawn on
-  // that page (its tile, the chat head's) hops once too; each hop is over after 620ms.
+  // The tile's face hops as the press opens the Agent's Team chat (#2080), once; each hop is over after 620ms. The Team chat
+  // head draws the same Agent's face at 18px, the approved prototype's size (#3796), and a face under 24px moves nothing
+  // (ADR 0027), so it is drawn still and takes no hop (#3834). A live copy drawn on the opened page hopping once too is
+  // components/face-life.test.tsx's "a pressed link carries its hop to the page it opens".
   const hops=()=>page.evaluate(()=>(window as unknown as {hops:string[]}).hops);
-  await expect.poll(async()=>(await hops()).includes('pill')).toBe(true);
-  expect((await hops())[0]).toBe('tile');
-  expect(await page.evaluate(()=>(window as unknown as {twice:()=>number}).twice())).toBe(0);
+  await expect(page.locator('.chat .head-pill .face')).toHaveClass(/\bface--still\b/);
   await expect(page.locator('.face[data-moment]')).toHaveCount(0);
+  expect(await hops()).toEqual(['tile']);
+  expect(await page.evaluate(()=>(window as unknown as {twice:()=>number}).twice())).toBe(0);
   // The pen on its face then opens a new private Conversation with it, which the rest of the test works in.
   await page.locator('.sidebar').getByRole('link',{name:'New private conversation with Nour'}).click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);
