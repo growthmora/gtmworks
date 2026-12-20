@@ -20,6 +20,7 @@
 // that drew the document asking (its identity, Next's deploymentId, in `x-deployment-id` or `?dpl=`; #3525), a
 // request naming none to the current page build, and one naming a build no generation serves nowhere (421).
 
+import { separatePlacement } from './pair-placement.mjs';
 import { openTurnsPath } from '../lib/open-turns-read.mjs';
 
 /** @typedef {'pass'|'fail'|'inconclusive'} Verdict */
@@ -907,6 +908,15 @@ export function caught(judged) {
  return unknown(`could not tell: ${reason}`,detail);
 }
 
+/** A control the check must hold back (#3755): one that may never pass, and that is no failure of the install either,
+ * such as the browser and probes placed on the install's own host. It passes when the check judged it inconclusive, and
+ * fails when the check passed it (or failed it, which would make a run no-go for a placement alone). @param {Judged} judged */
+export function heldBack(judged) {
+ const {verdict,reason,...detail}=judged;
+ if(verdict==='inconclusive') return pass(`held back: ${reason}`,detail);
+ return fail(`not held back (${verdict}): ${reason}`,detail);
+}
+
 /** The run reached its end: every observation it makes was recorded. A run cut short by an error is inconclusive here,
  * so a partial run whose recorded observations all pass is never judged go. @param {boolean} reached */
 export function ranToEnd(reached) {
@@ -926,7 +936,7 @@ export function overall(verdicts) {
  return 'go';
 }
 
-const checks={continuity,probedAtCadence,cleanBaseline,savedAfterTrigger,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,routingGate,ranToEnd,unexercised,quietStartup,privateStartup,oneOwner,exclusiveControl,distinctBuilds,noExposure,refusedRequests,failedCandidate,inFlight,inFlightAtFault,identitiesRecorded,composerUsable,competingWrites,retriedOnce,movesKept,servedBytes,delayedReplies};
+const checks={separatePlacement,continuity,probedAtCadence,cleanBaseline,savedAfterTrigger,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,routingGate,ranToEnd,unexercised,quietStartup,privateStartup,oneOwner,exclusiveControl,distinctBuilds,noExposure,refusedRequests,failedCandidate,inFlight,inFlightAtFault,identitiesRecorded,composerUsable,competingWrites,retriedOnce,movesKept,servedBytes,delayedReplies};
 /** The formats of the evidence a run writes (`evidence.format`), in the order they came: each the ticket that changed how
  * an observation is recorded or scored. Tickets are not numbered in the order they land, so a
  * format is placed by its position here, never by its number. An observation `defined` by a later format than the
@@ -945,8 +955,8 @@ const checks={continuity,probedAtCadence,cleanBaseline,savedAfterTrigger,coheren
  * overlapping, every 100 ms whatever an answer takes, sends the failover's marked reads from the moment a fault is asked,
  * and times every write from its trigger to its saved row. 3750, #3652's follow-up after CAIO's review (pull request #3750), gates each
  * journey's continuity on a clean baseline of A alone under the probes, and fires a fault during a commit once the commit
- * has taken effect. */
-export const evidenceFormats=[3532,3526,3561,3615,3591,3619,3623,3630,3527,3652,3750];
+ * has taken effect. 3755 records where the browser and probes ran beside the install (scripts/pair-placement.mjs). */
+export const evidenceFormats=[3532,3526,3561,3615,3591,3619,3623,3630,3527,3652,3750,3755];
 /** The format this run writes: the last one. */
 export const evidenceFormat=evidenceFormats.at(-1);
 /** A format's place in that order: -1 for none, or one not listed. @param {unknown} format */
@@ -1071,6 +1081,10 @@ export const expectedObservations=[
  {name:'broken fixture: widened access',check:'accessUnchanged',fixture:true},
  {name:'routing gate: a ready, pinned candidate accepted; an unready one and a broken pin refused',check:'routingGate'},
  {name:'identities: revision, both apps\' images and builds, the pinned Add-on, Engine, worker and gateway',check:'identitiesRecorded',defined:3527},
+ // Where the browser and probes ran (#3755): another host than the install's, shown by each side's kernel, or no
+ // separation is claimed; and the control a run on the install's own host must be held back as, never passed.
+ {name:'placement: the browser and probes on another host than the install',check:'separatePlacement',defined:3755},
+ {name:'placement control: the browser and probes on the install\'s own host',check:'separatePlacement',fixture:true,expect:'inconclusive',defined:3755},
  {name:'the run reached its end',check:'ranToEnd'},
 ];
 /** The checks whose first argument is a journey's samples, which a compacted file names by their journey (#3527, #3652). */
@@ -1080,7 +1094,7 @@ const sampleChecks=['continuity','probedAtCadence','cleanBaseline'];
  * written beside them. `coherentPairs`'s allowed set is recorded as `[{from, identities}]`, the identities allowed from
  * each time on. Every expected observation the file lacks, or holds under another check or fixture kind, gets an
  * inconclusive `missing: <name>` verdict, so evidence with any observation left out is never go, while a failure it
- * does hold stays no-go. @param {{format?:number,observations?:Record<string,{check:string,args:any[],expect?:'fail'}>}} evidence
+ * does hold stays no-go. @param {{format?:number,observations?:Record<string,{check:string,args:any[],expect?:'fail'|'inconclusive'}>}} evidence
  * @param {{name:string,check:string,fixture?:boolean,defined?:number}[]} [expected] the observations required, every one of a run by default */
 export function judgeAgain(evidence,expected=expectedObservations) {
  /** @type {Record<string,Judged>} */
@@ -1100,15 +1114,16 @@ export function judgeAgain(evidence,expected=expectedObservations) {
    :check==='movesKept'&&rule.moves?[args[0],rule.moves]:args;
   let judged;
   try { judged=judge(...given); } catch(error) { judged=unknown(`the observation could not be read: ${String(/** @type {Error} */ (error)?.message).slice(0,80)}`); }
-  judged=expect==='fail'?caught(judged):judged;
+  judged=expect==='fail'?caught(judged):expect==='inconclusive'?heldBack(judged):judged;
   // Recorded before the observation was defined as it is now (#3532): it certifies nothing, but a failure stays one.
   const defined=rule.defined??0;
   verdicts[name]=defined&&formatRank(format)<formatRank(defined)&&judged.verdict!=='fail'?unknown(`recorded in evidence format ${format||'before formats'}, before this observation was defined as it is now (${defined})`,{was:judged.verdict}):judged;
  }
+ const expectOf=(/** @type {string} */ name)=>/** @type {any} */ (expected.find(found=>found.name===name))?.expect??'fail';
  for(const {name,check,fixture} of expected) {
   const found=evidence.observations?.[name];
   if(!found) verdicts[`missing: ${name}`]=unknown('the evidence does not hold this observation, so the run is incomplete');
-  else if(found.check!==check||(found.expect==='fail')!==Boolean(fixture)) verdicts[`missing: ${name}`]=unknown(`recorded as ${found.check}${found.expect==='fail'?' (broken fixture)':''}, not as ${check}${fixture?' (broken fixture)':''}`);
+  else if(found.check!==check||(found.expect??null)!==(fixture?expectOf(name):null)) verdicts[`missing: ${name}`]=unknown(`recorded as ${found.check}${found.expect?` (fixture, ${found.expect})`:''}, not as ${check}${fixture?` (fixture, ${expectOf(name)})`:''}`);
  }
  // The baseline gate (#3652's follow-up): a journey whose baseline of A alone under the probes is not clean has nothing
  // to tell the handoff's waits from the probes' own load, so each of its continuity windows is judged neither pass nor
@@ -1122,10 +1137,10 @@ export function judgeAgain(evidence,expected=expectedObservations) {
 }
 
 /** The broken fixtures a run did not catch: every observation expected to fail whose verdict is not a pass of `caught`.
- * @param {{observations?:Record<string,{check:string,args:any[],expect?:'fail'}>}} evidence */
+ * @param {{observations?:Record<string,{check:string,args:any[],expect?:'fail'|'inconclusive'}>}} evidence */
 export function missedFixtures(evidence) {
  const verdicts=judgeAgain(evidence);
- return Object.entries(evidence.observations??{}).filter(([name,{expect}])=>expect==='fail'&&verdicts[name].verdict!=='pass').map(([name])=>name);
+ return Object.entries(evidence.observations??{}).filter(([name,{expect}])=>Boolean(expect)&&verdicts[name].verdict!=='pass').map(([name])=>name);
 }
 /** The evidence with every continuity window's samples named by their journey instead of copied (#3527): the same file,
  * judged the same, without each journey's samples repeated in every window. Only samples identical to a journey's own
@@ -1150,18 +1165,18 @@ export function compacted(evidence) {
  * name, its check and its kind, each judged caught. A fixture missing, recorded under another check or not as a fixture,
  * or not caught, keeps the area from passing; one recorded beyond those expected is listed, and missed if not caught.
  * This is the area's coverage of its fixtures only: the run's verdict is judgeAgain's.
- * @param {{format?:number,observations?:Record<string,{check:string,args:any[],expect?:'fail'}>}} evidence */
+ * @param {{format?:number,observations?:Record<string,{check:string,args:any[],expect?:'fail'|'inconclusive'}>}} evidence */
 export function fixtureCoverage(evidence) {
  const verdicts=judgeAgain(evidence);
  const wanted=expectedObservations.filter(found=>found.fixture);
  const missing=[], miskinded=[], missed=[];
- for(const {name,check} of wanted) {
+ for(const {name,check,expect='fail'} of /** @type {any[]} */ (wanted)) {
   const found=evidence.observations?.[name];
   if(!found) missing.push(name);
-  else if(found.check!==check||found.expect!=='fail') miskinded.push(name);
+  else if(found.check!==check||found.expect!==expect) miskinded.push(name);
   else if(verdicts[name]?.verdict!=='pass') missed.push(name);
  }
- const extra=Object.entries(evidence.observations??{}).filter(([name,{expect}])=>expect==='fail'&&!wanted.some(found=>found.name===name)).map(([name])=>name);
+ const extra=Object.entries(evidence.observations??{}).filter(([name,{expect}])=>Boolean(expect)&&!wanted.some(found=>found.name===name)).map(([name])=>name);
  missed.push(...extra.filter(name=>verdicts[name]?.verdict!=='pass'));
  return {expected:wanted.length,caught:wanted.length-missing.length-miskinded.length-missed.filter(name=>!extra.includes(name)).length,missing,miskinded,missed,extra,complete:!missing.length&&!miskinded.length&&!missed.length};
 }

@@ -27,6 +27,7 @@ const passing = {
   accessUnchanged: [[{ what: 'private board', before: 404, after: 404 }]],
   routingGate: [[{ what: 'ready, pinned', expected: 'accepted', routed: true }]],
   ranToEnd: [true],
+  separatePlacement: [{ install: { boot: '8cf8f245-bcc4-4817-bee4-59d9a3071f05' }, driver: { boot: '0f1e2d3c-4b5a-4968-8776-655443322110' } }],
   quietStartup: [{ sampled: 40, effects: [], privateReads: [{ at: 1, what: 'home', method: 'GET' }] }],
   privateStartup: [{ sampled: 40, ready: 10, unread: [], effects: [], privateReads: [{ at: 1, what: 'GET /rest/v1/people', method: 'GET' }],
     pages: ['home', 'account'].map(page => ({ page, status: 200, location: null, build: 'B', signedIn: true, signInForm: false })) }],
@@ -54,6 +55,8 @@ const passing = {
   savedAfterTrigger: [[{ journey: 'a card move', triggered: 10, answered: 80, statuses: [200], rows: 1, saved: 40 }, { journey: 'a comment', triggered: 20, answered: null, statuses: ['lost', 201], rows: 1, saved: 30 }, { journey: 'a comment', triggered: 30, answered: 20, statuses: [502], rows: 0, saved: null }]],
 };
 const broken = {
+  // The control a run on the install's own host is held back as: one kernel on both sides.
+  separatePlacement: [{ install: { boot: '8cf8f245-bcc4-4817-bee4-59d9a3071f05' }, driver: { boot: '8cf8f245-bcc4-4817-bee4-59d9a3071f05' } }],
   continuity: [[0, 100, 200].map(at => ({ at, end: at + 10, ok: false, status: 502 })), { from: 0, to: 200 }, { cadence: 100, blindLimit: 1000 }],
   coherentPairs: [[{ at: 0, identity: 'A' }], [{ from: 0, identities: ['B'] }]],
   exactlyOnce: [[{ key: 'twice', count: 2 }]],
@@ -88,7 +91,7 @@ const argsOf = ({ name, check, owners }, given) => check === 'oneOwner' && owner
 /** Every observation a run records, each passing (a broken fixture caught); `exercised` is the same list without the
  * invariants an isolated run cannot exercise, the only way a run could be go. */
 const exercised = expectedObservations.filter(({ check }) => check !== 'unexercised');
-const complete = (expected = exercised) => ({ format: evidenceFormat, observations: Object.fromEntries(expected.map(observation => [observation.name, observation.fixture ? { check: observation.check, args: argsOf(observation, broken), expect: 'fail' } : { check: observation.check, args: argsOf(observation, passing) }])) });
+const complete = (expected = exercised) => ({ format: evidenceFormat, observations: Object.fromEntries(expected.map(observation => [observation.name, observation.fixture ? { check: observation.check, args: argsOf(observation, broken), expect: observation.expect ?? 'fail' } : { check: observation.check, args: argsOf(observation, passing) }])) });
 
 test('continuity: a steady probe passes; an error, a closed connection, a gap or a probe that ran too seldom does not', () => {
   const steady=probe();
@@ -330,7 +333,7 @@ test('the expected observations are exactly the ones the run records', () => {
   const over = (names, field, values) => names.flatMap(name => name.includes(field) ? values.map(value => name.replace(field, value)) : [name]);
   const perJourney = (call, prefix = '') => [...driver.matchAll(new RegExp(`\\b${call}\\(\`([^\`]*)\``, 'g'))].flatMap(([, name]) =>
     over(over(over(over([name], '${name}', journeys), '${label}', failureCases), '${ackLabel}', failureCases.filter(label => label.endsWith('after an acknowledged write'))), '${heldLabel}', heldCases).map(one => prefix + one));
-  const recorded = new Set([...literal('observe'), ...perJourney('observe'), ...literal('brokenFixture', 'broken fixture: '), ...perJourney('brokenFixture', 'broken fixture: ')]);
+  const recorded = new Set([...literal('observe'), ...perJourney('observe'), ...literal('brokenFixture', 'broken fixture: '), ...perJourney('brokenFixture', 'broken fixture: '), ...literal('heldBackControl')]);
   assert.deepEqual([...recorded].sort(), expectedObservations.map(({ name }) => name).sort());
 });
 
