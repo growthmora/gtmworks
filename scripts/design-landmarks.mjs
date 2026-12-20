@@ -27,7 +27,8 @@ const screenParts = {
   // The Plan board Add-on draws its own head and body inside its frame; under the head, what shows is the board's floor.
   plan: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], board: ['.board-wrap', '#canvas'] },
   'boards-home': { boards: ['.hm-grid', '.board-tiles'] },
-  card: { card: ['.peek', '.card-window'] },
+  // The card opens over the board, whose own head and floor the Add-on draws inside its frame, as on Plan.
+  card: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], card: ['.peek', '.card-window'] },
   kanban: { board: ['.kwrap', '.board, .kanban-page'], task: ['.peek', 'dialog.cw'] },
   dock: { dock: ['.dock', '.lead-dock'] },
   search: { palette: ['.cmdk', '.pal'] },
