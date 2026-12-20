@@ -35,7 +35,7 @@ test('a write whose first part the candidate received on a connection of its own
 // whatever it holds (`socketWatcher` in scripts/check-install-pair-handoff.mjs). Both readers of its lines answer the
 // same from what it writes as from every sample it took.
 /** The lines the watcher writes of its samples: a sample that differs from the last one written, or a second after it. */
-function written(samples) {
+function watcherLines(samples) {
   const lines = [];
   for (const sample of samples) {
     const last = lines.at(-1);
@@ -53,7 +53,7 @@ test('the socket watcher\'s thinned lines answer as every sample did: the write 
     if (at >= 3050) connections.push(connection('gw:41020', at >= 3600 ? 12600 : at >= 3100 ? 6300 : 500));
     samples.push({ at, connections });
   }
-  const lines = written(samples);
+  const lines = watcherLines(samples);
   assert.ok(lines.length < samples.length / 10, `far fewer lines than samples (${lines.length} of ${samples.length})`);
   // A read from a whole second on (`since`, floored as Docker's log reads it, two seconds early) holds a line from
   // before the write began, so the probe's older connection is never taken for it.

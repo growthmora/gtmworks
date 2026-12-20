@@ -338,12 +338,12 @@ def dump(family):
             if sport==3000: out.append({'peer':'%s:%d'%(peer,dport),'rx':rq,'received':received})
             at+=(length+3)&~3
     s.close();return out
-last=None;said=0
+last=None;written_at=0
 while True:
     found=dump(socket.AF_INET)+dump(socket.AF_INET6)
     at=int(time.time()*1000)
-    if found!=last or at-said>=1000:
-        print(json.dumps({'at':at,'connections':found}),flush=True);last=found;said=at
+    if found!=last or at-written_at>=1000:
+        print(json.dumps({'at':at,'connections':found}),flush=True);last=found;written_at=at
     time.sleep(0.05)
 `;
 
