@@ -29,8 +29,9 @@ import './card-window-peek.css';
 import { counted } from '@/lib/i18n.mjs';
 
 // The Card window (spec #831, #835, #2158; design-reference-card: openCard, renderCardWin, cwHeadHTML, cwSideHTML,
-// cwTabsHTML, cwRunsHTML, cwListHTML): one modal window over the board, two columns, full screen in one column on a
-// phone. It draws at once from what the board already holds of the Card (its title, column, symbol and Agent), and the
+// cwTabsHTML, cwRunsHTML, cwListHTML), drawn as the new layout's side peek (design-reference-layout: Work › Kanban's
+// `.peek`, #3811): a non-modal window at the board's end, under the page head and the board's strips, the board still
+// usable beside it; full height above the tab bar on a phone (app/card-window-peek.css). It draws at once from what the board already holds of the Card (its title, column, symbol and Agent), and the
 // rest arrives in a read of its own from the Engine (ADR 0030): the description with its to-do items, the summary or
 // result of a done Task above the tabs, the details (Assignee, priority, model, Business line (#1158), workspace, skills,
 // goal mode, the Tasks it waits for and those waiting for it with each child's result, who made it), Hermes's acts, and
@@ -251,7 +252,8 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
  const [shown,setShown]=useState<{id:string,tab:Tab}>({id,tab:'comments'}); const tab=shown.id===id?shown.tab:'comments';
  const setTab=(next:Tab)=>setShown({id,tab:next});
  useLayoutEffect(()=>{
-  if(!box.current?.open) box.current?.showModal();
+  // Non-modal (#3811): the board, the page head and the shell stay reachable beside it, as the prototype's peek is.
+  if(!box.current?.open) box.current?.show();
   const frame=requestAnimationFrame(()=>document.getElementById('cw-title')?.focus({preventScroll:true}));
   return ()=>{ cancelAnimationFrame(frame); stopLeaving.current(); };
  },[]);
@@ -348,7 +350,9 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
  // A tab the Engine has not answered for yet says so; one it answered before keeps that read and says it is not fresh.
  const panel=!card?<p className="cw-said" role={read.state==='failed'?'alert':'status'}>{read.state==='failed'?c('cwReadFailed'):read.state==='missing'?'':c('cwReading')}</p>
   :tab==='comments'?comments(card.comments):tab==='activity'?activity(card.activity):tab==='runs'?runs(card.runs):<CardLog key={card.id} company={company} board={cardOn} card={card.id} c={c}/>;
- return <dialog ref={box} className={`cw${full?' is-full':''}${leaving?' is-closing':''}`} aria-labelledby="cw-title" data-card={id} onCancel={event=>{ if(event.cancelable) { event.preventDefault(); close(); } }} onClose={closed} onClick={event=>{ if(event.target===event.currentTarget) close(); }}>
+ return <dialog ref={box} className={`cw${full?' is-full':''}${leaving?' is-closing':''}`} aria-labelledby="cw-title" data-card={id} onClose={closed}
+  // A non-modal window has no cancel on Escape: it closes on its own Escape, unless a menu or field inside took it first.
+  onKeyDown={event=>{ if(event.key==='Escape'&&!event.defaultPrevented&&!event.nativeEvent.isComposing) { event.preventDefault(); close(); } }}>
   <div className="cw__inner">
    <header className="cw-head"><div className="cw-head__row">
     {column&&editable&&card?<StatusMenu company={company} board={cardOn} card={card.id} column={column} lead={symbol&&sym(symbol)} columns={shownColumns} manual={shownManual} onBoard={saved}/>

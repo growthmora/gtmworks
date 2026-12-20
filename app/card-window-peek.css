@@ -1,17 +1,24 @@
-/* The task window as the new layout's side peek (#3705; design-reference-layout: Work › Kanban's `.peek`, system/
-   components.css .peek, .peek-head, .peek-main, .props): a panel at the page's end edge under the head, the board still in
-   view beside it, one column in the order the markup reads (the title, an Agent's question in the waiting colour, the
-   details, the actions, the description, the results, then Comments, Activity and Runs). "Open full" widens it over the
-   page with the details beside the rest. On a phone it is the whole screen. Loaded after app/card-window.css. */
+/* The task window as the new layout's side peek (#3705, #3811; design-reference-layout: Work › Kanban's `.peek`, system/
+   components.css .peek, .peek-head, .peek-main, .props): a non-modal panel (app/card-window.tsx opens it with show()) at
+   the end of the page it opens from (`.board-view`, which is positioned), under the page head and the board's strips (the
+   prototype's "1 task waits on you" line), so the board stays usable beside it; its top is the columns' top, by anchor,
+   or the page's top where there are no columns (the waiting list, a browser without anchor positioning). Its end is the
+   page's end, so it sits beside the shell's Agent strip and Lead's dock, never under them. One column in the order the
+   markup reads (the title, an Agent's question in the waiting colour, the details, the actions, the description, the
+   results, then Comments, Activity and Runs). "Open full" widens it over the page with the details beside the rest. On a
+   phone it is the whole screen above the tab bar, and the page head it covers is not drawn. Loaded after
+   app/card-window.css. */
+.gw .board-view > .board-cols { anchor-name: --gw-task-board; }
 .gw .cw {
-  inset: calc(var(--gw-top-h) + var(--gw-head-h)) 0 0 auto; margin: 0; width: var(--gw-peek-w); max-width: 100vw; height: auto; max-height: none;
+  position: absolute; z-index: 30; inset: anchor(--gw-task-board top, 0px) 0 0 auto; margin: 0; width: var(--gw-peek-w); max-width: 100%; height: auto; max-height: none;
   border-radius: 0; background: var(--gw-bg-raise); box-shadow: var(--gw-shadow-popover); font-size: var(--gw-fs-sm); line-height: 1.5;
 }
-.gw .cw::backdrop { background: transparent; }
+/* The board keeps room at its end as wide as the peek, so its last columns can be scrolled out from under it. */
+@media (min-width: 768px) { .gw .board-view:has(> .cw[open]:not(.is-full)) > .board-cols { padding-inline-end: calc(var(--gw-peek-w) + 16px); } }
 /* It slides in from the end edge as Lead's dock does (app/shell/frame.css), and leaves as the window always has. */
 .gw .cw[open] { animation: gw-dock-in var(--gw-dur) var(--gw-ease-out); }
 @media (prefers-reduced-motion: reduce) { .gw .cw[open], .gw .cw.is-closing { animation: none; } }
-.gw .cw.is-full { inset: calc(var(--gw-top-h) + var(--gw-head-h)) 0 0 calc(var(--gw-rail-w) + var(--gw-panel-w)); width: auto; box-shadow: none; }
+.gw .cw.is-full { inset-inline-start: 0; width: auto; box-shadow: none; }
 
 .gw .cw-head { padding: 0 8px 0 16px; border-bottom: 1px solid var(--gw-line-1); }
 .gw .cw-head__row { min-height: 40px; gap: 4px; }
@@ -45,9 +52,10 @@
 .gw .cw.is-full .cw-top { grid-area: top; } .gw .cw.is-full .cw-main { grid-area: main; } .gw .cw.is-full .cw-feed { grid-area: feed; }
 .gw .cw.is-full .cw-side { grid-area: side; align-self: start; position: sticky; top: 0; padding-inline-start: 16px; border-inline-start: 1px solid var(--gw-line-1); }
 
-@media (max-width: 1023px) { .gw .cw.is-full { inset-inline-start: var(--gw-rail-w); } .gw .cw.is-full .cw-body { grid-template-columns: minmax(0, 1fr) 256px; } }
+@media (max-width: 1023px) { .gw .cw.is-full .cw-body { grid-template-columns: minmax(0, 1fr) 256px; } }
 @media (max-width: 767px) {
-  .gw .cw, .gw .cw.is-full { inset: 0; width: 100vw; height: 100dvh; }
+  .gw .cw, .gw .cw.is-full { position: fixed; inset: 0 0 var(--gw-tabbar-h) 0; width: auto; max-width: none; }
+  .gw:has(.board-view > .cw[open]) .frame-head { display: none; }
   .gw .cw .cw-full { display: none; }
   .gw .cw-head { padding: 4px; }
   .gw .cw-head .circle-btn { width: 44px; height: 44px; }
