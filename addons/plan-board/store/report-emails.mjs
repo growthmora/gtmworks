@@ -15,6 +15,8 @@ export const reportKinds=Object.freeze(/** @type {const} */(['snapshot','dueSoon
 export const reportEvery=Object.freeze(/** @type {const} */(['day','week','month']));
 /** How long after its last sending a report is due again. */
 const intervals=Object.freeze({day:'1 day',week:'7 days',month:'1 month'});
+/** How long a choice stands unchanged before it is sent: a person picks how often, then to whom, and is sent it once (#3845). */
+export const settleSeconds=10;
 
 /** @param {StoreFrame} frame */
 export const reportEmailsStore=({inCompany,pool,mailing})=>({
@@ -46,7 +48,7 @@ export const reportEmailsStore=({inCompany,pool,mailing})=>({
    if(to==='members'&&access.role!=='admin'&&access.role!=='member') throw new Refused(403,'readOnly');
    if(body.every==='none') await db.query('delete from plan_board.report_emails where board_id=$1 and person_id=$2 and what=$3',[access.id,by.person,body.what]);
    else await db.query(`insert into plan_board.report_emails(company_id,board_id,person_id,what,every,send_to,zone) values ($1,$2,$3,$4,$5,$6,$7)
-    on conflict (board_id,person_id,what) do update set every=excluded.every,send_to=excluded.send_to,zone=excluded.zone`,[by.company,access.id,by.person,body.what,body.every,to,zone]);
+    on conflict (board_id,person_id,what) do update set every=excluded.every,send_to=excluded.send_to,zone=excluded.zone,chosen_at=now()`,[by.company,access.id,by.person,body.what,body.every,to,zone]);
    return {what:body.what,every:body.every,to};
   }),
   /**
@@ -68,7 +70,7 @@ export const reportEmailsStore=({inCompany,pool,mailing})=>({
       const rows=await db.query(`select r.board_id as board,b.name as "boardName",r.person_id as person,coalesce(p.name,'') as "personName",r.what,r.send_to as "sendTo",r.zone,p.email
        from plan_board.report_emails r join plan_board.boards b on b.id=r.board_id and b.closed_at is null
        join plan_board.people p on p.company_id=r.company_id and p.person_id=r.person_id
-       where r.company_id=$1 and (r.sent_at is null or r.sent_at<=now()-(case r.every ${Object.entries(intervals).map(([every,span])=>`when '${every}' then interval '${span}'`).join(' ')} end))`,[company]);
+       where r.company_id=$1 and r.chosen_at<=now()-interval '${settleSeconds} seconds' and (r.sent_at is null or r.sent_at<=now()-(case r.every ${Object.entries(intervals).map(([every,span])=>`when '${every}' then interval '${span}'`).join(' ')} end))`,[company]);
       if(!rows.length) return [];
       const [address]=await db.query('select slug from plan_board.company_address');
       const found=[];

@@ -6,6 +6,7 @@ import { smtpCatcher } from './smtp-catcher.mjs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { signIn } from './sign-in';
+import { workerPasses } from './server-time';
 
 // #1396 (spec #1365 stories 90, 97 and 98): the Plan board's email, through gtmworks's gate. The lane's install sends
 // email through a sending service, here a catcher on the lane's own loopback address (tests/lane.mjs mailHostOf), and
@@ -509,12 +510,27 @@ test(`a board's report is emailed as its person chose in Automation › Reports,
   const every=emails.getByRole('combobox',{name:fill(en.reportEmailEvery,en.reportOverdue)});
   const to=emails.getByRole('combobox',{name:fill(en.reportEmailTo,en.reportOverdue)});
   await expect(to).toBeDisabled();
+  // The view drawn again while Daily is still being saved (its rules read, a move between its views) shows Daily once it
+  // is saved, never the No email read before it (#3845).
+  let heard=()=>{}, release=()=>{};
+  const putHeard=new Promise<void>(go=>{ heard=go; }), held=new Promise<void>(go=>{ release=go; });
+  const choices=`**/api/boards/${board}/report-emails`;
+  await admin.page.route(choices,async route=>{ if(route.request().method()==='PUT') { heard(); await held; } await route.fallback(); });
   await every.selectOption({label:en.reportEvery_day});
+  await putHeard;
+  await inner.locator('[data-auv="reports"]').click();
+  release();
+  await expect(every).toHaveValue('day');
   await expect(to).toBeEnabled();
+  await admin.page.unroute(choices);
+  // A choice just made is not sent until it has stood a few seconds: the report loop passes twice and sends nothing, so
+  // the Admin is not sent it alone while they go on to choose whom it goes to (#3845).
+  const subject=new RegExp(`^${name}: ${en.reportNameOverdue.replace('{0}','.+')}$`);
+  await workerPasses(['Plan board reports']);
+  expect(mailsTo('reviewer@example.com').filter(mail=>subject.test(mail.subject??'')).length).toBe(0);
   await to.selectOption({label:en.reportTo_members});
   await expect(inner.locator('#status')).toHaveText(en.reportEmailSaved);
   // Sent within moments to each member with an address: the Admin, the Member and the Observer.
-  const subject=new RegExp(`^${name}: ${en.reportNameOverdue.replace('{0}','.+')}$`);
   for(const address of ['reviewer@example.com','manager@example.com','multi@example.com'])
    await expect.poll(()=>mailsTo(address).filter(mail=>subject.test(mail.subject??'')).length,{timeout:20000}).toBe(1);
   const sent=mailsTo('manager@example.com').find(mail=>subject.test(mail.subject??''));
