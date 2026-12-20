@@ -1,0 +1,342 @@
+{
+  "screen": "chats",
+  "width": 390,
+  "height": 844,
+  "prototypeHash": "#/chats",
+  "builtPath": "/c/rs-learning/team/1f5ed00d-a7b0-412e-8f81-65c84ebebc58",
+  "pass": false,
+  "reference": {
+    "rail": null,
+    "tabs": {
+      "x": 0,
+      "y": 788,
+      "width": 390,
+      "height": 56,
+      "backgroundColor": "18,18,18,255",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "top": null,
+    "phoneTop": {
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 52,
+      "backgroundColor": "18,18,18,255",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px 8px",
+      "gap": "4px"
+    },
+    "context": null,
+    "head": {
+      "x": 0,
+      "y": 52,
+      "width": 390,
+      "height": 45,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px 8px",
+      "gap": "4px"
+    },
+    "title": null,
+    "content": {
+      "x": 0,
+      "y": 97,
+      "width": 390,
+      "height": 691,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "agents": null,
+    "searchButton": null,
+    "askLead": null,
+    "messages": {
+      "x": 0,
+      "y": 97,
+      "width": 390,
+      "height": 445,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "composer": {
+      "x": 16,
+      "y": 686,
+      "width": 358,
+      "height": 102,
+      "backgroundColor": "30,30,30,255",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "goal": {
+      "x": 0,
+      "y": 542,
+      "width": 390,
+      "height": 100,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px 16px 4px",
+      "gap": "4px"
+    }
+  },
+  "built": {
+    "rail": null,
+    "tabs": {
+      "x": 0,
+      "y": 788,
+      "width": 390,
+      "height": 56,
+      "backgroundColor": "18,18,18,255",
+      "color": "250,250,250,255",
+      "fontFamily": "InterVariable, Inter, \"Noto Sans Arabic\", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "top": null,
+    "phoneTop": {
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 53,
+      "backgroundColor": "18,18,18,255",
+      "color": "250,250,250,255",
+      "fontFamily": "InterVariable, Inter, \"Noto Sans Arabic\", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "4px",
+      "gap": "8px"
+    },
+    "context": null,
+    "head": {
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 53,
+      "backgroundColor": "18,18,18,255",
+      "color": "250,250,250,255",
+      "fontFamily": "InterVariable, Inter, \"Noto Sans Arabic\", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "4px",
+      "gap": "8px"
+    },
+    "title": {
+      "x": 56,
+      "y": 12,
+      "width": 148,
+      "height": 28,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"Noto Sans Arabic\", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "600",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "content": {
+      "x": 0,
+      "y": 53,
+      "width": 390,
+      "height": 735,
+      "backgroundColor": "0,0,0,0",
+      "color": "250,250,250,255",
+      "fontFamily": "InterVariable, Inter, \"Noto Sans Arabic\", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "agents": null,
+    "searchButton": null,
+    "askLead": null,
+    "messages": null,
+    "composer": {
+      "x": 12,
+      "y": 730,
+      "width": 366,
+      "height": 46,
+      "backgroundColor": "22,22,22,255",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"Noto Sans Arabic\", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "goal": null
+  },
+  "changes": [
+    {
+      "name": "tabs",
+      "property": "color",
+      "reference": "245,245,245,255",
+      "built": "250,250,250,255"
+    },
+    {
+      "name": "tabs",
+      "property": "fontFamily",
+      "reference": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "built": "InterVariable, Inter, \"Noto Sans Arabic\", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"
+    },
+    {
+      "name": "phoneTop",
+      "property": "color",
+      "reference": "245,245,245,255",
+      "built": "250,250,250,255"
+    },
+    {
+      "name": "phoneTop",
+      "property": "fontFamily",
+      "reference": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "built": "InterVariable, Inter, \"Noto Sans Arabic\", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"
+    },
+    {
+      "name": "phoneTop",
+      "property": "padding",
+      "reference": "0px 8px",
+      "built": "4px"
+    },
+    {
+      "name": "phoneTop",
+      "property": "gap",
+      "reference": "4px",
+      "built": "8px"
+    },
+    {
+      "name": "head",
+      "property": "y",
+      "reference": 52,
+      "built": 0
+    },
+    {
+      "name": "head",
+      "property": "height",
+      "reference": 45,
+      "built": 53
+    },
+    {
+      "name": "head",
+      "property": "backgroundColor",
+      "reference": "0,0,0,0",
+      "built": "18,18,18,255"
+    },
+    {
+      "name": "head",
+      "property": "color",
+      "reference": "245,245,245,255",
+      "built": "250,250,250,255"
+    },
+    {
+      "name": "head",
+      "property": "fontFamily",
+      "reference": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "built": "InterVariable, Inter, \"Noto Sans Arabic\", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"
+    },
+    {
+      "name": "head",
+      "property": "padding",
+      "reference": "0px 8px",
+      "built": "4px"
+    },
+    {
+      "name": "head",
+      "property": "gap",
+      "reference": "4px",
+      "built": "8px"
+    },
+    {
+      "name": "title",
+      "visibility": "built only"
+    },
+    {
+      "name": "content",
+      "property": "y",
+      "reference": 97,
+      "built": 53
+    },
+    {
+      "name": "content",
+      "property": "height",
+      "reference": 691,
+      "built": 735
+    },
+    {
+      "name": "content",
+      "property": "color",
+      "reference": "245,245,245,255",
+      "built": "250,250,250,255"
+    },
+    {
+      "name": "content",
+      "property": "fontFamily",
+      "reference": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "built": "InterVariable, Inter, \"Noto Sans Arabic\", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"
+    },
+    {
+      "name": "messages",
+      "visibility": "reference only"
+    },
+    {
+      "name": "composer",
+      "property": "y",
+      "reference": 686,
+      "built": 730
+    },
+    {
+      "name": "composer",
+      "property": "width",
+      "reference": 358,
+      "built": 366
+    },
+    {
+      "name": "composer",
+      "property": "height",
+      "reference": 102,
+      "built": 46
+    },
+    {
+      "name": "composer",
+      "property": "backgroundColor",
+      "reference": "30,30,30,255",
+      "built": "22,22,22,255"
+    },
+    {
+      "name": "composer",
+      "property": "fontFamily",
+      "reference": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "built": "InterVariable, Inter, \"Noto Sans Arabic\", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"
+    },
+    {
+      "name": "goal",
+      "visibility": "reference only"
+    }
+  ]
+}
