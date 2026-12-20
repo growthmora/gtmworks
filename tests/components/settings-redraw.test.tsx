@@ -27,8 +27,7 @@ for (const address of ['/c/rs-learning/agents/a1', '/c/rs-learning/settings?sect
  at(address);
  await mount();
  redraw.inPlace();
- redraw.layouts();
- expect(refresh).toHaveBeenCalledTimes(2);
+ expect(refresh).toHaveBeenCalledTimes(1);
  expect(replace).not.toHaveBeenCalled();
 });
 

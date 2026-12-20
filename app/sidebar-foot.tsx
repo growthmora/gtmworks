@@ -6,8 +6,7 @@ import { PersonFace } from './person-face';
 
 // The phone drawer's foot (#3418, #3701; design-reference-layout: drawer()), where the rail's You and Settings are on a
 // computer: one door into Settings. The person row (their face, name and Role) opens Settings › Your
-// profile, and the gear beside it opens Settings; each remembers itself as the opener, so closing Settings brings the
-// keyboard back to it (app/settings-opener.ts). Both are links, named for the keyboard and screen readers. There is no
+// profile, and the gear beside it opens Settings, a page of the frame (#3812). Both are links, named for the keyboard and screen readers. There is no
 // menu above them any more: Your voice is its own section, Team is in Members.
 
 export function SidebarPerson({slug,person,name,role}:{slug:string,person:string,name:string,role:string}) {

@@ -95,7 +95,7 @@ export function SidebarLive({company,person,agents,states,children}:{company:str
    // The Agents drawn again: a later change asks again, even for Agents a failed draw was asked for before.
    if(listed===drawn) { redrawn.current=null; return; }
    if(listed===redrawn.current?.listed&&++redrawn.current.answers<redrawEvery) return;
-   redrawn.current={listed,answers:0}; routed.current.layouts();
+   redrawn.current={listed,answers:0}; routed.current.inPlace();
   };
   const poll=async()=>{
    const mine=++asked;

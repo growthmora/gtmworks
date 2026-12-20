@@ -172,7 +172,7 @@
 .gw :is(.sov, .ag-page) .pf-err { padding: 0 var(--s2) var(--s2); margin: 0; }
 .gw :is(.sov, .ag-page) .panel-card.pf-fields { gap: var(--s3); padding: var(--s4); }
 @media (max-width: 560px) { .gw :is(.sov, .ag-page) .pf-photo__row { flex-wrap: wrap; } }
-/* The overlay's Team table sits in a panel (design-reference: teamDlgHTML). */
+/* The Settings page's Team table sits in a panel (design-reference: teamDlgHTML). */
 .gw :is(.sov, .ag-page) .sov-ta .table-wrap, .gw :is(.sov, .ag-page) .sov-ta > .panel { padding: var(--s1) var(--s3) var(--s2); border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3); margin: 0; }
 .gw :is(.sov, .ag-page) .sov-ta .ta-hint { margin: var(--s2) 2px 0; }
 .gw :is(.sov, .ag-page) .inv-sec { display: grid; gap: var(--s2); }
@@ -196,7 +196,7 @@
 .gw :is(.sov, .ag-page) .ta-table { border-collapse: separate; border-spacing: 0; }
 .gw :is(.sov, .ag-page) .ta-table .ta-names { position: sticky; z-index: 1; }
 .gw :is(.sov, .ag-page) .ta-table :is(td, thead th:not(:first-child)) { isolation: isolate; }
-/* The overlay's panel pads its table, and a sticky cell stops at that padding: the column moves over it to the panel's
+/* The Settings page's panel pads its table, and a sticky cell stops at that padding: the column moves over it to the panel's
    own edge, so no switch passes in the gap beside it. */
 .gw :is(.sov, .ag-page) .ta-table th.ta-names { background: var(--gw-bg-pane); inset-inline-start: calc(var(--s3) * -1); }
 .gw :is(.sov, .ag-page) .table-wrap[data-scrolled] .ta-table .ta-names::after {

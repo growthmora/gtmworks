@@ -27,8 +27,6 @@ function redrawsOf(router:Router) {
    if(href===here()) { router.refresh(); return; }
    router.replace(href,{scroll:false}); whenAddress(at=>at===href,()=>router.refresh());
   },
-  // The layouts over the page (the context panel's Agents) read again.
-  layouts:inPlace,
   // A part left as the person moves away: the page they reach is read again once the address is no longer this one.
   left:()=>{ const from=here(); whenAddress(at=>at!==from,inPlace); },
  };
