@@ -4,6 +4,8 @@
 
 Which check proves what, and when CI runs it (on a pull request, in the merge queue, on a push to `main`, nightly, at a release), is said in one place: `docs/testing.md`, "What runs when". A number the workflow sets (a job's time limit, the shard count) is read in `.github/workflows/ci.yml`, beside the run it was measured on.
 
+The scheduled checks: `Full suite after merge` (`full-suite.yml`), `Quarantine daily` (`quarantine-daily.yml`), `Time zones` (`time-zones.yml`, #266), `Disorderly Engine` (`disorder.yml`, #2756) and `Clock ahead` (`clock-ahead.yml`, #3773), the node and component tests with the system clock 3 days ahead, whose red night on `main` is a finding of `area:tests`: derive a fixture's date from `Date.now()` (a year from now), never write a calendar day, or the test turns `fast` red on every pull request the day the calendar passes it.
+
 The whole suite by hand (`gh workflow run ci.yml --ref <branch> -f full=true`, or `Full suite after merge` dispatched on a branch): a newer whole-suite run by hand on the same branch other than `main` cancels the older one in progress, and the cancelled run's `check` passes naming the newer run, so a superseded head neither holds runners nor turns the pull request's `check` red; `main`'s runs and any other run by hand (a `repeat`, Quarantine's check) are never cancelled (#3626).
 
 ## React's rules and the React Compiler
