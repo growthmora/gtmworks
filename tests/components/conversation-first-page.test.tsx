@@ -6,6 +6,8 @@ import { renderToString } from 'react-dom/server';
 import { hydrateRoot } from 'react-dom/client';
 import { engineKey, useEnginePage } from '@/app/conversation/engine-page';
 import { FirstPreview } from '@/app/conversation/first-preview';
+import { sentIntoNewChat } from '@/lib/arrivals';
+import { handSent, takeSent } from '@/lib/sending';
 import type { EngineRead } from '@/app/conversation/conversation-store';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 
@@ -106,5 +108,47 @@ test('a chat reached inside the page draws the read this tab kept at once', asyn
  const conversation = `cv-first-${crypto.randomUUID()}`;
  kept(conversation);
  await render(opened(conversation, fulfilled(page([person, reply]))));
+ expect(page$()).toBe('Hello');
+});
+
+// #3793: whether the transcript waits for the server's page is decided once, as it mounts. The page renders again later (its
+// own read asked, a send taken from the new chat, a kept read forgotten by a cut), and a server read still out then must not
+// put the placeholder over what is drawn: under a slow Engine that is what the disorderly run saw.
+const pending = () => new Promise<EngineRead>(() => {});
+function Waits({ conversation, first, tick }: { conversation: string, first: Promise<EngineRead>, tick: number }) {
+ const engine = useEnginePage('co-1', conversation, undefined, undefined, first);
+ return <p data-page data-tick={tick}>{engine.page?.messages.map(message => message.body).join(' | ') ?? 'none'}</p>;
+}
+const waits = (conversation: string, first: Promise<EngineRead>, tick = 0) => <Suspense fallback={<p data-page>waiting</p>}><Waits conversation={conversation} first={first} tick={tick}/></Suspense>;
+
+test('a chat just started here stays drawn when its send is taken while the server\'s read is still out', async () => {
+ const answers = reads();
+ const conversation = `cv-first-${crypto.randomUUID()}`;
+ sentIntoNewChat(conversation);
+ handSent(conversation, { key: 'send-1', body: 'Hello' });
+ const first = pending();
+ const screen = await render(waits(conversation, first));
+ expect(page$()).toBe('');
+ // The transcript takes the send as it mounts (app/conversation/transcript.tsx), and the page renders again.
+ takeSent(conversation);
+ await screen.rerender(waits(conversation, first, 1));
+ await expect.poll(() => document.querySelector('[data-page]')?.getAttribute('data-tick') ?? 'waiting', { timeout: 4000 }).toBe('1');
+ expect(page$()).toBe('');
+ await expect.poll(() => answers.length, { timeout: 4000 }).toBeGreaterThan(0);
+ for (const answer of answers.splice(0)) answer(Response.json(page([person])));
+ await expect.poll(page$, { timeout: 4000 }).toBe('Hello');
+});
+
+test('a chat reached inside the page stays drawn when its kept read goes while the server\'s read is still out', async () => {
+ reads();
+ const conversation = `cv-first-${crypto.randomUUID()}`;
+ kept(conversation);
+ const first = pending();
+ const screen = await render(waits(conversation, first));
+ expect(page$()).toBe('Hello');
+ // A cut forgets the kept read (engine-page.ts `forgetPage`), and the page renders again.
+ sessionStorage.removeItem(engineKey('co-1', conversation));
+ await screen.rerender(waits(conversation, first, 1));
+ await expect.poll(() => document.querySelector('[data-page]')?.getAttribute('data-tick') ?? 'waiting', { timeout: 4000 }).toBe('1');
  expect(page$()).toBe('Hello');
 });
