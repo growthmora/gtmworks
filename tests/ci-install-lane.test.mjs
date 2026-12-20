@@ -108,11 +108,12 @@ const within = (promise, ms, what, detail) => {
   return Promise.race([promise, bound]).finally(() => clearTimeout(timer));
 };
 // Polls `ok` until it holds, against the same bound, and names what did not come: a check that throws (a git or ps
-// timeout) has not held yet, so the deadline still names the wait.
+// timeout) has not held yet, so the deadline still names the wait, unless its error is marked `final`: what it waits
+// for can no longer come, and the wait fails at once with that error.
 const until = async (ok, ms, what, detail, step = 50) => {
   const deadline = Date.now() + ms;
   for (;;) {
-    try { if (ok()) return; } catch {}
+    try { if (ok()) return; } catch (error) { if (error.final) throw error; }
     if (Date.now() >= deadline) throw waitError(ms, what, detail);
     await sleep(step);
   }
@@ -120,11 +121,12 @@ const until = async (ok, ms, what, detail, step = 50) => {
 
 // The processes still in a process group, each with its parent, state and command; a `ps` that fails or times out says
 // so, never hiding the wait it describes (#1647).
+const nothingLeft = "nothing is left in the run's process group";
 const groupLeft = pgid => {
   try {
     const rows = execFileSync('ps', ['-e', '-o', 'pid=,ppid=,pgid=,stat=,args='], { encoding: 'utf8', timeout: 10000 })
       .split('\n').filter(row => row.trim().split(/\s+/)[2] === String(pgid));
-    return rows.length ? `still in the run's process group (pid ppid pgid stat args):\n${rows.join('\n')}` : "nothing is left in the run's process group";
+    return rows.length ? `still in the run's process group (pid ppid pgid stat args):\n${rows.join('\n')}` : nothingLeft;
   } catch (error) { return `the run's process group could not be listed: ${error.message}`; }
 };
 
@@ -156,7 +158,15 @@ function lane(t, { proof: mode = 'pass', env = {}, leftover = false, setup = () 
     child.stderr.destroy();
     child.unref();
   });
-  const reached = marker => until(() => existsSync(join(state, marker)), 10000, `reach ${marker}`, () => stderr);
+  // A marker that is not there once the lane has ended and nothing is left in its group to write it never comes: the
+  // wait fails at once, naming how the lane ended and what it wrote, not at its bound (#3795). A command the lane left
+  // running, as a `docker run` still starting the machine, can still write one after the lane's end.
+  const reached = marker => until(() => {
+    if (existsSync(join(state, marker))) return true;
+    if (child.exitCode === null && child.signalCode === null) return false;
+    if (groupLeft(child.pid) !== nothingLeft || existsSync(join(state, marker))) return false;
+    throw Object.assign(new Error(`the lane ended (${child.signalCode ?? `exit ${child.exitCode}`}) before it reached ${marker}: ${stderr}`), { final: true });
+  }, 10000, `reach ${marker}`, () => stderr);
   return { child, state, ended, written, reached };
 }
 
@@ -181,7 +191,7 @@ test('a bound that expires names what is still running in the run\'s process gro
     await until(() => /sleep 1000/.test(groupLeft(held.pid)), 10000, 'start its stand-in');
     assert.match(groupLeft(held.pid), new RegExp(`^still in the run's process group \\(pid ppid pgid stat args\\):\\n.*\\b${held.pid}\\b.*bash -c sleep 1000 & wait\\n.*sleep 1000`, 's'));
   } finally { process.kill(-held.pid, 'SIGKILL'); }
-  await until(() => groupLeft(held.pid) === "nothing is left in the run's process group", 10000, 'leave its group empty');
+  await until(() => groupLeft(held.pid) === nothingLeft, 10000, 'leave its group empty');
 });
 
 test('after a pass the machine, the checkout and the work folder are gone, and only the proof talks to the machine', async t => {
@@ -371,6 +381,15 @@ test('a host Docker with less free space than the floor, even after the lane fre
   assert.equal(code, 1);
   assert.equal(existsSync(join(run.state, 'started')), false, 'no machine was started');
   assert.match(stderr, new RegExp(`^the install lane needs ${floor} GB free where this host's Docker keeps its data \\(/var/lib/docker\\), which has 3 GB after it freed 0\\.0 GB of its own build cache and leftover images: free more, then run it again$`, 'm'));
+  cleanedUp(run.state);
+});
+
+test('a wait for a marker the lane can no longer write fails at once, naming how the lane ended and what it wrote (#3795)', async t => {
+  const run = lane(t, { env: withFree(3) });
+  const started = Date.now();
+  const error = await run.reached('proving').catch(error => error);
+  assert.match(error.message, new RegExp(`^the lane ended \\(exit 1\\) before it reached proving: .*needs ${floor} GB free`, 's'));
+  assert.ok(Date.now() - started < 9000, `it failed in ${Date.now() - started} ms, before its 10 s bound`);
   cleanedUp(run.state);
 });
 
