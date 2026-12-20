@@ -96,10 +96,13 @@ test('the window opens as a side peek at the board\'s end, opens full with the d
  // The new layout's side peek (#3705, #3811; design-reference-layout's `.peek`): not modal, 600px at the page's end edge
  // from the columns' top to the bottom, the page head and the board beside it still usable, one column (the details under
  // the title).
- // Its end is the page's end, wherever the shell's Agent strip or Lead's dock ends the page (#3815).
+ // Its end is the page's end, wherever the shell's Agent strip or Lead's dock ends the page (#3815): the board view's end,
+ // since the columns end where the peek begins while it is open (#3800, #3849).
  const columns=page.locator('.board-view > .board-cols');
- const [peek,top,side,cols]=await Promise.all([sheet.boundingBox(),sheet.locator('.cw-top').boundingBox(),details.boundingBox(),columns.boundingBox()]);
- const end=Math.round(cols!.x+cols!.width);
+ const [peek,top,side,cols,view]=await Promise.all([sheet.boundingBox(),sheet.locator('.cw-top').boundingBox(),details.boundingBox(),columns.boundingBox(),page.locator('.board-view:has(> .board-cols)').boundingBox()]);
+ const end=Math.round(view!.x+view!.width);
+ // The columns end where the peek begins, so the board's last columns scroll out from under it.
+ expect(Math.round(cols!.x+cols!.width)).toBe(end-600);
  expect(await sheet.evaluate(element=>element.matches(':modal'))).toBe(false);
  expect(Object.values(peek!).map(Math.round)).toEqual([end-600,Math.round(cols!.y),600,900-Math.round(cols!.y)]);
  expect(side!.y).toBeGreaterThan(top!.y+top!.height-1);
