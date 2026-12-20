@@ -422,10 +422,19 @@ test('an Agent\'s personality, compression, prompt caching, tool output and loop
   // No personality is the Engine's empty name (hermes_cli/personality.py NEUTRAL_PERSONALITY_NAMES).
   assert.equal((await writeSetting(at_,{setting:'display.personality',value:''})).state,'saved');
   const before=requestsOf(fake,'PUT').length;
-  const bad=[['display.personality','captain','choice'],['compression.threshold',0.2,'limit'],['compression.threshold',1.5,'limit'],
+  // A name the Engine does not know is refused once the profile's own names are read, with the value it held.
+  assert.deepEqual(await writeSetting(at_,{setting:'display.personality',value:'captain'}),{state:'invalid',problem:'choice',old:''});
+  const bad=[['compression.threshold',0.2,'limit'],['compression.threshold',1.5,'limit'],
    ['prompt_caching.cache_ttl','2h','choice'],['tool_output.max_bytes',0,'limit'],['tool_output.max_bytes',1.5,'type'],
    ['tool_loop_guardrails.hard_stop_enabled','yes','type']];
   for(const [setting,value,problem] of bad) assert.deepEqual(await writeSetting(at_,{setting,value}),{state:'invalid',problem},`${setting} ${JSON.stringify(value)}`);
   assert.equal(requestsOf(fake,'PUT').length,before,'no bad value reached the Engine');
+  // A personality the profile defines itself is one the Engine takes too (hermes_cli/personality.py available_personalities:
+  // the built-ins, then `personalities`, then `agent.personalities`); another profile's is not this one's.
+  profileOn(fake,agentProfile(writer),{personalities:{Stoic:'Calm and brief.'},agent:{personalities:{captain:{system_prompt:'Aye.'}}}});
+  for(const value of ['stoic','captain']) assert.equal((await writeSetting(at_,{setting:'display.personality',value})).state,'saved',value);
+  assert.deepEqual(await writeSetting(at_,{setting:'display.personality',value:'Stoic'}),{state:'invalid',problem:'choice',old:'captain'},'the Engine keeps its names lower case');
+  profileOn(fake,agentProfile(writer),{});
+  assert.deepEqual(await writeSetting(at_,{setting:'display.personality',value:'stoic'}),{state:'invalid',problem:'choice',old:''});
  } finally { await fake.close(); }
 });

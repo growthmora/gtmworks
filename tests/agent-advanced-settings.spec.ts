@@ -294,12 +294,12 @@ test('an Administrator applies a setting just changed to every Agent, each Agent
  try {
   await page.goto(advanced);
   const again=row(page,'display.personality');
-  await again.locator('input').fill('stoic',{timeout:30000});
+  await again.locator('input').fill('noir',{timeout:30000});
   await again.locator('input').press('Enter');
   await again.getByRole('button',{name:en('advancedApplyEvery')}).click();
   await expect(again.locator('.adv-err')).toHaveText(en('settingsApplyNotWritten','Lead'));
   await expect(again.getByRole('button',{name:en('advancedApplyEvery')})).toBeVisible();
-  expect([leadConfig().display?.personality,writerConfig().display?.personality]).toEqual(['pirate','stoic']);
+  expect([leadConfig().display?.personality,writerConfig().display?.personality]).toEqual(['pirate','noir']);
  } finally { fake.settings.configWriteFail.delete(co); }
 });
 
