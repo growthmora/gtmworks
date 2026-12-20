@@ -533,8 +533,11 @@ whole browser suite for about 25 minutes, and a flake anywhere in it ejected goo
   `priority:p0` issues; the fix is the commit of its last close, only when that close was as completed (the commit the
   close names, or the one that referenced it in the minute before, as a merge-queue close does), read from every page
   of its events, a history past the page cap holding nothing back; GitHub's compare says the run's commit is `behind`
-  the fix and `main` is `ahead` of it or `identical`. A job's ticket is never held back so (its title names the job, not
-  the fault), and a comment on the closed ticket that fails opens the ticket instead (#2927). A test that passed only on its retry
+  the fix and `main` is `ahead` of it or `identical`. A job of an incident that names failing tests is held back
+  the same way when the newest closed incident whose body holds each of those tests was fixed after the run's commit: it
+  comments there and is left out of the incident (#3873: run 50665851466 on b469147 opened #3873 for the side peek test
+  #3865 held, fixed 23 seconds after it failed). A job that names no test is never held back so (its title names the
+  job, not the fault), and a comment on the closed ticket that fails opens the ticket instead (#2927). A test that passed only on its retry
   goes to its `flaky` issue. The navigation budgets keep their own `budget-regression` issue, opened as `bug`,
   `priority:p0` and `ready-for-agent` like these tickets (#2927). Only main's runs file
   anything: a push, the nightly run, and a run by hand on `main`; a run by hand on another branch is that branch's own

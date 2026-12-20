@@ -893,3 +893,42 @@ test('a needs-info incident whose jobs a later run comments in full is marked re
     assert.deepEqual(left.written.map(item => item.path), ['repos/o/r/issues/50/comments']);
   }
 });
+
+// #3873: run 50665851466 at b469147 failed past the limit, so integration (1) listed its one failing test, kanban-card's
+// side peek, in an incident. #3865, closed as completed by #3868's 99292d2 23 seconds after that test failed, held the same
+// test: the run lacked the fix, and the job opened #3873 for a fault already fixed.
+test('an incident\'s job whose failing tests a closed incident held, with a fix its run lacks, comments there and opens nothing (#3873)', () => {
+  const many = Array.from({ length: TEST_TICKET_LIMIT }, (_, index) => [`a walk ${index}`, 'unexpected', [result('failed', 'not visible')]]);
+  const peek = ['the window opens as a side peek', 'unexpected', [result('failed', 'deep equality')]];
+  const jobs = [1, 3].map(n => ({ name: `suite / integration (${n})`, conclusion: 'failure', html_url: `https://x/job/${n}`, step: 'integration' }));
+  const [before] = tickets({ jobs: jobs.slice(0, 1), shards: [shard(1, peek), shard(3, ...many)], sha: 'old000', runUrl });
+  const [later] = tickets({ jobs, shards: [shard(1, peek), shard(3, ...many)], sha, runUrl });
+  const fixed = { ...closedIssue(3865, INCIDENT_TITLE), body: before.body };
+  const lacking = { [`${fixSha}...${sha}`]: 'behind', [`${fixSha}...main`]: 'ahead' };
+  const github = fakeGh({ closed: [fixed], events: { 3865: queueClose(fixSha) }, compare: lacking });
+  assert.equal(file(github, [later]).failed, false);
+  // The closed incident gets the job's evidence; the other job, whose tests it never held, opens the new incident alone.
+  assert.deepEqual(github.written.map(item => item.path), ['repos/o/r/issues/3865/comments', 'repos/o/r/issues']);
+  const [comment, opened] = github.written.map(item => item.data);
+  assert.match(comment.body, new RegExp(`^Failed at abc123 \\(\\[run\\]\\([^)]+\\)\\), a commit older than ${fixSha}, the fix that closed this incident: `));
+  assert.match(comment.body, /\[integration \(1\)\]\(https:\/\/x\/job\/1\)/);
+  assert.match(comment.body, /the window opens as a side peek/);
+  assert.equal((opened.body.match(/^- \[ \] The job /gm) ?? []).length, 1);
+  assert.match(opened.body, /The job `integration \(3\)` passes again/);
+  assert.doesNotMatch(opened.body, /side peek/);
+  // A fix the run holds, one main does not, or a test the closed incident never named: the job opens its incident.
+  for (const compare of [{ ...lacking, [`${fixSha}...${sha}`]: 'ahead' }, { ...lacking, [`${fixSha}...main`]: 'diverged' }]) {
+    const kept = fakeGh({ closed: [fixed], events: { 3865: queueClose(fixSha) }, compare });
+    file(kept, [later]);
+    assert.deepEqual(kept.written.map(item => item.path), ['repos/o/r/issues']);
+    assert.equal((kept.written[0].data.body.match(/^- \[ \] The job /gm) ?? []).length, 2);
+  }
+  const other = fakeGh({ closed: [{ ...fixed, body: before.body.replace('the window opens as a side peek', 'another test') }], events: { 3865: queueClose(fixSha) }, compare: lacking });
+  file(other, [later]);
+  assert.deepEqual(other.written.map(item => item.path), ['repos/o/r/issues']);
+  assert.ok(!other.calls.some(call => call.includes('/events')), 'a closed incident that never held the test is not looked at');
+  // A comment there that fails leaves the job in the incident it opens, so the failure is recorded.
+  const refused = fakeGh({ closed: [fixed], events: { 3865: queueClose(fixSha) }, compare: lacking, refuse: /issues\/3865\/comments$/ });
+  file(refused, [later]);
+  assert.equal((refused.written.at(-1).data.body.match(/^- \[ \] The job /gm) ?? []).length, 2);
+});
