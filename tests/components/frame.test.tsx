@@ -125,7 +125,7 @@ test('a new page fades in once; a redraw, a frame drawn again on the same page a
 // #771: a press whose page has not landed after 100ms draws that page's loading frame in the page's own top bar and
 // content area, beside the same sidebar: one top bar, its title the pressed page's, the content busy; the page left
 // stays mounted out of sight. The page that lands takes the frame's place and fades in once; the loading frame itself
-// does not fade. A press on the page shown, or on Settings (drawn over the page), draws none.
+// does not fade. A press on the page shown draws none; Settings are a page of the frame (#3812) and draw theirs.
 test('a press whose page is on its way draws its loading frame in the page\'s place until the page lands', async () => {
  const screen = await show(1440);
  const starts = watchStarts(event => event.animationName);
@@ -149,12 +149,14 @@ test('a press whose page is on its way draws its loading frame in the page\'s pl
  expect(pageShown()).toBe(true);
  await expect.poll(() => starts, { message: 'the page that landed fades in once' }).toEqual(['gw-fade-in']);
  setPageBeingOpened(null);
- for (const pressed of ['/c/rs-learning/log', '/c/rs-learning/settings']) {
-  setPageBeingOpened(pressed);
-  await new Promise(resolve => setTimeout(resolve, 200));
-  expect(document.querySelector('.app-content[aria-busy]'), pressed).toBeNull();
-  setPageBeingOpened(null);
- }
+ setPageBeingOpened('/c/rs-learning/log');
+ await new Promise(resolve => setTimeout(resolve, 200));
+ expect(document.querySelector('.app-content[aria-busy]'), 'the page shown').toBeNull();
+ setPageBeingOpened(null);
+ setPageBeingOpened('/c/rs-learning/settings');
+ await expect.element(screen.getByRole('status')).toHaveTextContent('Opening page');
+ setPageBeingOpened(null);
+ await expect.poll(() => document.querySelector('.app-content[aria-busy]'), 'Settings landed').toBeNull();
 });
 
 // A new chat whose first message starts its Conversation goes on as the same page (lib/page-fade), as the reference's

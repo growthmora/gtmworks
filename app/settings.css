@@ -30,7 +30,7 @@
 /* Settings, a page of the frame (#3812; design-reference-layout: app/round-5.css .is-page, app/round-6.css): it fills the
    page below the frame's head, its section list (220 px, the reference's) and the open section in one column of at most
    1240 px in the middle, each scrolling on its own. */
-.gw .sov { height: 100%; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); background: var(--gw-bg-pane); }
+.gw .sov { height: 100%; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); overflow: hidden; background: var(--gw-bg-pane); }
 .gw .sov > .sov__body { width: min(1240px, 100%); margin-inline: auto; height: 100%; }
 .gw .ag-page { width: min(1240px, 100%); height: min(900px, 100%); display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--gw-bg-chrome); border-radius: var(--gw-r-lg); box-shadow: var(--gw-shadow-modal); overflow: hidden; animation: gw-fade-in var(--gw-dur) var(--gw-ease-out); }
 /* The no-company page's one account section (#2134): the Settings rows outside the frame's page. */
