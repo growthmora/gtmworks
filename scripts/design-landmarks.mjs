@@ -30,7 +30,8 @@ const screenParts = {
   'boards-home': { head: ['.page-head', '.work-head'], title: ['.ph-title', '.wh-title'], content: ['.page-body', '.hm-wrap'],
     boards: ['.hm-grid', '.board-tiles'] },
   card: { card: ['.peek', '.card-window'] },
-  kanban: { board: ['.kwrap', '.board, .kanban-page'], task: ['.peek', 'dialog.cw'] },
+  // The columns' sunken floor: the prototype's .kboard, gtmworks's .board-cols.
+  kanban: { board: ['.kboard', '.board-cols'], task: ['.peek', 'dialog.cw'] },
   // Lead's dock opens beside the board: its head and floor are the Add-on's, as on Plan.
   dock: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], dock: ['.dock', '.lead-dock'] },
   search: { palette: ['.cmdk', '.pal'] },
