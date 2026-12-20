@@ -93,15 +93,33 @@ test('the window opens as a side peek at the board\'s end, opens full with the d
  const details=sheet.getByRole('complementary',{name:'Task details'});
  await expect(details).toBeVisible();
  await sheet.evaluate(element=>Promise.all(element.getAnimations().map(animation=>animation.finished)));
- // The new layout's side peek (#3705): 600px at the page's end edge, the board beside it, one column (the details under the title).
- const [peek,top,side]=await Promise.all([sheet.boundingBox(),sheet.locator('.cw-top').boundingBox(),details.boundingBox()]);
- expect(Math.round(peek!.width)).toBe(600);
- expect(Math.round(peek!.x+peek!.width)).toBe(1440);
+ // The new layout's side peek (#3705, #3811; design-reference-layout's `.peek`): not modal, 600px at the page's end edge
+ // from the columns' top to the bottom, the page head and the board beside it still usable, one column (the details under
+ // the title).
+ // Its end is the page's end, wherever the shell's Agent strip or Lead's dock ends the page (#3815).
+ const columns=page.locator('.board-view > .board-cols');
+ const [peek,top,side,cols]=await Promise.all([sheet.boundingBox(),sheet.locator('.cw-top').boundingBox(),details.boundingBox(),columns.boundingBox()]);
+ const end=Math.round(cols!.x+cols!.width);
+ expect(await sheet.evaluate(element=>element.matches(':modal'))).toBe(false);
+ expect(Object.values(peek!).map(Math.round)).toEqual([end-600,Math.round(cols!.y),600,900-Math.round(cols!.y)]);
  expect(side!.y).toBeGreaterThan(top!.y+top!.height-1);
+ // The page head's controls and the board's other Tasks take a press while it is open: another Task opens in the same window.
+ await page.getByRole('button',{name:'New task'}).first().click({trial:true});
+ // The board keeps room at its end as wide as the peek, so a column under it scrolls out to beside it.
+ const pageCard=page.locator(`#board-cols .kcard[data-card="${cards.page}"]`);
+ await pageCard.evaluate(element=>element.closest('.col')!.scrollIntoView({inline:'start',block:'nearest'}));
+ expect((await pageCard.boundingBox())!.x+(await pageCard.boundingBox())!.width).toBeLessThan(peek!.x);
+ await cardLink(page,cards.page).click();
+ await expect(page).toHaveURL(at(`${board}?card=${cards.page}`));
+ await expect(sheet).toHaveCount(1);
+ await cardLink(page,cards.ads).click();
+ await expect(sheet.getByRole('heading',{level:2})).toHaveText('December ad copy');
  // Open full: the details sit beside the rest, at the reading direction's end.
  await sheet.getByRole('button',{name:'Open full'}).click();
- const [wide,fullTop,fullSide]=await Promise.all([sheet.boundingBox(),sheet.locator('.cw-top').boundingBox(),details.boundingBox()]);
- expect(wide!.width).toBeGreaterThan(1000);
+ // The columns' box is read again: a line above them (the board's own status while it reads) can come or go meanwhile,
+ // and the window follows the columns' top.
+ const [wide,fullTop,fullSide,colsNow]=await Promise.all([sheet.boundingBox(),sheet.locator('.cw-top').boundingBox(),details.boundingBox(),columns.boundingBox()]);
+ expect(Object.values(wide!).map(Math.round)).toEqual([Math.round(colsNow!.x),Math.round(colsNow!.y),end-Math.round(colsNow!.x),900-Math.round(colsNow!.y)]);
  expect(fullSide!.x).toBeGreaterThanOrEqual(fullTop!.x+fullTop!.width-1);
  expect(Math.abs(fullSide!.y-fullTop!.y)).toBeLessThan(40);
  await sheet.getByRole('button',{name:'Side peek'}).click();
@@ -109,8 +127,11 @@ test('the window opens as a side peek at the board\'s end, opens full with the d
  await expect.poll(async()=>(await sheet.boundingBox())!.width).toBe(390);
  await sheet.evaluate(element=>Promise.all(element.getAnimations().map(animation=>animation.finished)));
  const [phone,phoneTop,phoneSide]=await Promise.all([sheet.boundingBox(),sheet.locator('.cw-top').boundingBox(),details.boundingBox()]);
- // The window rises into place as it opens: its box is read once it has settled, to the pixel.
- expect(Object.values(phone!).map(Math.round)).toEqual([0,0,390,844]);
+ // The window rises into place as it opens: its box is read once it has settled, to the pixel. It is the whole screen above
+ // the tab bar, which stays reachable; the page head it covers is not drawn (#3811).
+ expect(Object.values(phone!).map(Math.round)).toEqual([0,0,390,788]);
+ await expect(page.locator('.shell-tabbar')).toBeVisible();
+ await expect(page.locator('.frame-head')).toBeHidden();
  // One column: the details below the description, as wide as it.
  expect(phoneSide!.y).toBeGreaterThan(phoneTop!.y+phoneTop!.height-1);
  expect(phoneSide!.x).toBeLessThan(phoneTop!.x+1);

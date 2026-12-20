@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -198,11 +198,15 @@ test('a frozen candidate: a read it holds goes on to A the moment it is killed, 
  await sleep(100);
  docker('pause',`${run}-candidate`);
  await sleep(400);
- const killed=performance.now();
- docker('kill',`${run}-candidate`);
- const answer=await held;
+ // The kill runs beside the read, so the read's answer is timed from when the kill took effect: the docker call takes
+ // its own while to return, and that is Docker's time, not the gateway's (#3836). The read is held until the kill starts.
+ const killStarted=performance.now();
+ const killReturned=new Promise((done,failed)=>execFile('docker',['kill',`${run}-candidate`],error=>error?failed(error):done(performance.now())));
+ const [[answer,answered],killedAt]=await Promise.all([held.then(answer=>/** @type {const} */ ([answer,performance.now()])),killReturned]);
  assert.deepEqual([answer.status,answer.build],[200,'gA'],'the read it held is answered by A');
- assert.ok(performance.now()-killed<500,`answered ${Math.round(performance.now()-killed)} ms after the kill`);
+ assert.ok(answered>killStarted,'the frozen candidate held the read until it was killed');
+ const afterKill=answered-killedAt;
+ assert.ok(afterKill<500,`answered ${Math.round(afterKill)} ms after the kill took effect`);
  assert.notEqual((await write).build,'gA');
  assert.ok(!JSON.parse(docker('exec',`${run}-web`,'wget','-qO-','http://127.0.0.1:3000/seen')).includes(mark),'A never received the write');
 });

@@ -14,10 +14,11 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   grid-template-rows: var(--gw-top-h) minmax(0, 1fr);
   grid-template-areas: "rail top top top top" "rail panel main agents dock";
   background: var(--gw-bg-pane); color: var(--gw-text-1);
-  font-family: var(--gw-font); font-size: var(--gw-fs-row-now); font-weight: var(--gw-fw-regular); line-height: 1.5;
+  font-size: var(--gw-fs-row-now); font-weight: var(--gw-fw-regular); line-height: 1.5;
 }
-/* The shell's own parts take the shell's face; each page keeps the face its own stylesheet gives it. */
-.gw .shell-rail, .gw .shell-top, .gw .shell-tabbar, .gw .frame-head, .gw .lead-dock { font-family: var(--gw-font); }
+/* The shell's own parts take the shell's face; each page keeps the face its own stylesheet gives it, so the grid names
+   none (#3835: a face set here reached every page, the Home's figures included, past DESIGN.md's). */
+.gw .shell-rail, .gw .shell-top, .gw .shell-tabbar, .gw .frame-head, .gw .lead-dock, .gw .astrip { font-family: var(--gw-font); }
 .gw.app-layout.has-rail[data-panel="0"] { grid-template-columns: var(--gw-rail-w) 0 minmax(0, 1fr) auto auto; }
 .gw.has-rail > .shell-rail { grid-area: rail; }
 .gw.has-rail > .shell-top { grid-area: top; }
@@ -172,9 +173,9 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 .gw .work-tab[aria-current="page"] { color: var(--gw-text-1); }
 .gw .work-tab[aria-current="page"]::after { content: ""; position: absolute; inset-inline: 8px; bottom: -1px; height: 2px; background: var(--gw-text-1); }
 @media (hover: hover) { .gw .work-tab:hover { color: var(--gw-text-1); } }
-/* A page of the Plan board draws the Work page's head itself, its tabs first, in the page inside (#3702, #3704): on a computer
-   gtmworks's own head row is not drawn above it. A phone keeps it: its menu button, the tabs, search and Lead. */
-@media (min-width: 768px) { .gw .frame-head:has(+ .app-content .plan-board-frame[data-on="board"]) { display: none; } }
+/* A page of the Plan board draws the Work page's head itself, its tabs first, in the page inside (#3702, #3704): gtmworks's
+   own head row is not drawn above it. On a phone the top bar over it keeps the menu, the place, search and Lead. */
+.gw .frame-head:has(+ .app-content .plan-board-frame[data-on="board"]) { display: none; }
 @media (max-width: 767px) { .gw .work-tab { min-width: 44px; min-height: 44px; justify-content: center; } .gw .work-tabs { height: auto; } }
 
 /* ---------- Lead's dock ---------- */

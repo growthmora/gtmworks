@@ -1,0 +1,5 @@
+{
+ "issue": 3811,
+ "date": "2026-12-20",
+ "en": { "title": "An open task sits beside the Kanban board", "body": "A task opens as a side panel under the page head, so the board, its controls and its other tasks stay usable while you read it; on a phone it fills the screen above the tab bar." }
+}
