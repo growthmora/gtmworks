@@ -4,6 +4,9 @@
    wide. A phone draws the card whole, as it did. The sheets are joined in name order after the board's own (assets.mjs),
    so this comes after styles/card.css and card-popovers.css; values are tokens.css's, from design/card.md (#808). */
 
+/* The card's ground is its dialog's at every width (design/card.md, plan-board-card-dialog), a phone's whole card too. */
+.card-window.card-back { background: var(--pb-card-peek-bg); }
+
 @media (min-width: 750px) {
   /* The board stays in view: no blanket, and the window is the peek, not a centred dialog. */
   .card-backdrop:has(> .card-back) { display: block; padding: 0; overflow: hidden; background: transparent; }
@@ -78,6 +81,8 @@
 .card-back .card-tool.card-size[aria-pressed="true"] { background: var(--pb-hover); }
 /* On a phone each of the card's own controls is a finger's 44 px target (#3703, the layout walk). */
 @media (max-width: 749px) {
+  /* the card covers a phone's screen from its top edge (#3810): the board's head is not laid out under it, as gtmworks's own is not */
+  body:has(.card-backdrop > .card-back:not(.cell-host)) .board-head { display: none; }
   .card-back .card-tool.card-size { display: none; }
   .card-back :is(button, select, textarea, a[href], input:not([type="checkbox"], [type="radio"], [type="file"])) { min-width: var(--pb-row-touch); min-height: var(--pb-row-touch); }
   .card-back a.time { display: inline-flex; align-items: center; }

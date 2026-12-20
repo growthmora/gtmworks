@@ -41,7 +41,7 @@ export async function reportMailOut({store,settings,origin,send=sendMail}) {
     if(!(error instanceof Refusal&&error.lasting)) lasting=false;
    }
   }
-  if(lasting) await store.reportEmailed(due.company,due.board.id,due.person,due.what);
+  if(lasting) await store.reportEmailed(due.company,due.board.id,due.person,due.what,due.chosenAt);
  }
  return sent;
 }

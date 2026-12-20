@@ -29,10 +29,12 @@ const screenParts = {
   // The Add-on draws the boards home's own head row inside its frame (addons/plan-board/public/work-home.css).
   'boards-home': { head: ['.page-head', '.work-head'], title: ['.ph-title', '.wh-title'], content: ['.page-body', '.hm-wrap'],
     boards: ['.hm-grid', '.board-tiles'] },
-  card: { card: ['.peek', '.card-window'] },
+  // The card opens over the board, whose own head and floor the Add-on draws inside its frame, as on Plan.
+  card: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], card: ['.peek', '.card-window'] },
   // The columns' sunken floor: the prototype's .kboard, gtmworks's .board-cols.
   kanban: { board: ['.kboard', '.board-cols'], task: ['.peek', 'dialog.cw'] },
-  dock: { dock: ['.dock', '.lead-dock'] },
+  // Lead's dock opens beside the board: its head and floor are the Add-on's, as on Plan.
+  dock: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], dock: ['.dock', '.lead-dock'] },
   // ⌘K opens over the board: its head and floor are the Add-on's, as on Plan.
   search: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], palette: ['.cmdk', '.pal'] },
   agents: { grid: ['.ag-grid', '.ag-grid'], filters: ['.ag-listbar', '.ag-listbar'],

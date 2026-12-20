@@ -1,4 +1,4 @@
-import { api, el, failedWith, say, t } from './shared.js';
+import { api, el, failedWith, say, t, writeLimit } from './shared.js';
 import { boardId } from './board.js';
 import { role, visiting } from './who.js';
 import { held } from './state.js';
@@ -44,24 +44,33 @@ directoryParts.push({ group: 'more', draw: () => mayChange() && el('section', { 
 // the board instead (store/report-emails.mjs). Dates are on the clock of the zone it was chosen in. Saved as it is chosen.
 const everyWords = { none: 'reportEvery_none', day: 'reportEvery_day', week: 'reportEvery_week', month: 'reportEvery_month' };
 const sendsToAll = () => role === 'admin' || role === 'member';
+// The saves of the choices, one after another; a redraw of the view (the rules read, a board change) reads the choices
+// only once every save before it is done, so it never shows a choice from before one still being saved (#3845). A save
+// says its own failure and never rejects, so one failed save holds back none after it; one never answered holds the rest
+// back no longer than the board's own queue waits on a write (`writeLimit`, shared.js), and is not cut itself.
+let saving = Promise.resolve();
+const waitedOn = (sent) => new Promise(done => { const timer = setTimeout(done, writeLimit); void sent.finally(() => { clearTimeout(timer); done(); }); });
 function drawEmails() {
   const rows = el('ul', { class: 'report-emails' });
   const note = el('p', { class: 'note', id: 'report-emails-said', text: t('reportEmailsSaid') });
   const part = el('section', { class: 'report-emails-part', 'aria-labelledby': 'rules-report-emails' },
     el('h4', { id: 'rules-report-emails', text: t('reportEmails') }), note, rows);
-  void api('GET', `boards/${boardId}/report-emails`).then(read => {
+  void saving.then(() => api('GET', `boards/${boardId}/report-emails`)).then(read => {
     const chosen = new Map(read.reports.map(one => [one.what, one]));
     if (!read.sends) note.after(el('p', { class: 'note', id: 'report-emails-off', text: t('reportEmailsOff') }));
     rows.replaceChildren(...Object.entries(kinds).map(([what, word]) => {
       const now = chosen.get(what) ?? { what, every: 'none', to: 'me' };
-      const save = async (change) => {
-        const next = { ...now, ...change };
-        try {
-          await api('PUT', `boards/${boardId}/report-emails`, { what, every: next.every, to: next.to, zone: zone() });
-          Object.assign(now, next);
-          to.disabled = now.every === 'none';
-          say(t('reportEmailSaved'));
-        } catch (error) { say(failedWith(error)); every.value = now.every; to.value = now.to; }
+      const save = (change) => {
+        saving = saving.then(() => waitedOn((async () => {
+          const next = { ...now, ...change };
+          try {
+            await api('PUT', `boards/${boardId}/report-emails`, { what, every: next.every, to: next.to, zone: zone() });
+            Object.assign(now, next);
+            to.disabled = now.every === 'none';
+            say(t('reportEmailSaved'));
+          } catch (error) { say(failedWith(error)); every.value = now.every; to.value = now.to; }
+        })()));
+        return saving;
       };
       const every = el('select', { id: `report-email-${what}`, 'aria-label': t('reportEmailEvery', t(word)), disabled: !read.sends,
         onchange: () => void save({ every: every.value }) }, Object.entries(everyWords).map(([key, said]) => el('option', { value: key, selected: key === now.every, text: t(said) })));
