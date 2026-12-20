@@ -31,7 +31,7 @@ let lead='';
 const scout='a3707000-0000-4000-8000-000000000002', scoutProfile=`ag-${scout.replaceAll('-','')}`;
 // Every Role but an Administrator sees an Agent other than the main one once given it.
 const givenScout=['20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000004'];
-const scoutTabs=['/memory','/routines','/tools','/learning'];
+const scoutTabs=['/memory','/routines','/tools','/learning','/settings'];
 const agentTabs=['','/tasks','/files','/memory','/routines','/tools','/learning','/log','/settings'];
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
@@ -86,7 +86,16 @@ test.beforeAll(async({},testInfo)=>{
  // holds, so the chips wrap at both sizes.
  fake.settings.profiles.set(scoutProfile,{soul:'',provider:'auto',model:'',key:fake.settings.key,credentials:{},display_name:'Scout',config:{
   approvals:{mode:'manual',cron_mode:'approve',denial_breaker_threshold:5,deny:['rm -rf *','git push --force*',`curl ${'https://a-very-long-address-the-agent-must-never-fetch.example.com/'.repeat(3)}*`]},
-  security:{redact_secrets:true,website_blocklist:{enabled:true,domains:['*.onion','an-unusually-long-subdomain-name-for-a-site-the-agents-must-not-open.example.com','pastebin.com']}}}});
+  security:{redact_secrets:true,website_blocklist:{enabled:true,domains:['*.onion','an-unusually-long-subdomain-name-for-a-site-the-agents-must-not-open.example.com','pastebin.com']}},
+  // A personality given in a chat that the tab does not offer, and a time zone with a long name (#3707, the Models slice).
+  display:{personality:'shakespeare'},timezone:'America/Argentina/ComodRivadavia'}});
+ // A subscription with a long model name and its usage nearly out (#3707, the Models slice), so the Mixture of Agents
+ // editor and the account's meters are walked at both sizes.
+ fake.settings.defaultCredentials['openai-codex']='codex-token-layout-walk-0123';
+ fake.settings.subscriptionModels['openai-codex']=['gpt-5.5','gpt-5.5-codex-max-with-an-unusually-long-model-name-preview'];
+ fake.settings.defaultPool['openai-codex']=[{id:'c0dexw',label:'walk@example.com',auth_type:'oauth',source:'device_code',priority:0,access_token:'codex-token-layout-walk-0123'}];
+ fake.settings.providerUsage['openai-codex']={windows:[{label:'Session',used_percent:94,resets_at:new Date(Date.now()+3*3600e3).toISOString(),scope:'account'},
+  {label:'A weekly window with an unusually long name for its models',used_percent:12,resets_at:null,scope:'model'}]};
  // The web search keys the pinned release lists (hermes_cli/config_defaults.py), so Settings › Tools draws its Web search
  // group with the picker every Agent searches with.
  fake.settings.envRows=[...fake.settings.envRows,{env:'TAVILY_API_KEY',provider:'',label:'',primary:false,password:true,category:'tool',
@@ -175,7 +184,7 @@ for(const [role,email] of roles) for(const size of sizes){
   // The Routines and Tools tabs' own parts (#3707, the Routines and the Tools and safety slices) are measured with the shell:
   // a Routine's facts, its "How it runs" form, the In a chat card, "When it asks first" and "Safety and network" are drawn in
   // the page, which the shell's parts do not hold.
-  const routinesTab=`/c/${slug}/agents/${scout}/routines`, toolsTab=`/c/${slug}/agents/${scout}/tools`, withPage=`${shellParts}, .ag-page`;
+  const routinesTab=`/c/${slug}/agents/${scout}/routines`, toolsTab=`/c/${slug}/agents/${scout}/tools`, settingsTab=`/c/${slug}/agents/${scout}/settings`, withPage=`${shellParts}, .ag-page`;
   await chats(page);
   // Every place the rail (the tab bar) and its More menu open, read from the shell itself, so a place added later is walked.
   const places=narrow?'.shell-tabbar':'.shell-rail';
@@ -188,7 +197,7 @@ for(const [role,email] of roles) for(const size of sizes){
   const addresses=[...new Set([...shown,...fromMore,...agentTabs.map(tab=>`/c/${slug}/agents/${lead}${tab}`),...scoutTabs.map(tab=>`/c/${slug}/agents/${scout}${tab}`),`/c/${slug}/settings?section=capabilities`])];
   for(const address of addresses){
    await page.goto(address); await expect(page.locator('.frame-head').first()).toBeAttached();
-   await walk(address,address===routinesTab||address===toolsTab?withPage:undefined);
+   await walk(address,[routinesTab,toolsTab,settingsTab].includes(address)?withPage:undefined);
   }
   // An Administrator's long-term memory setup, opened on the Agent with its own profile.
   if(role==='Administrator') {
@@ -218,6 +227,15 @@ for(const [role,email] of roles) for(const size of sizes){
    await page.goto(`/c/${slug}/settings?section=tools`);
    await expect(page.getByRole('combobox',{name:'Web search uses'})).toBeVisible();
    await walk('the web search picker');
+   // The Mixture of Agents editor with an adviser added, and an account's usage meters (#3707, the Models slice).
+   await page.goto(`/c/${slug}/settings?section=models`);
+   await page.getByRole('button',{name:/^Mixture of Agents/}).click();
+   await page.getByRole('button',{name:'Add an adviser'}).click();
+   await expect(page.getByRole('combobox',{name:'Adviser 3'})).toBeVisible();
+   await walk('the Mixture of Agents preset');
+   await page.getByRole('button',{name:/^ChatGPT Working, 94%/}).click();
+   await expect(page.getByRole('meter',{name:/^Session 94% spent/})).toBeVisible();
+   await walk('an account\'s usage meters');
   }
   // #3706: the Chats screens the rail does not name: All conversations, Inbox's Mentions and Board updates, the new-chat
   // page; and, for a role that writes, a private Conversation of its own with its "+" menu, "Link a conversation" and

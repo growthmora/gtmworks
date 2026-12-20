@@ -35,5 +35,6 @@
   "agentsPlaceHeld.writeApproval": "Ask before saving memory or Skills: held off; every Agent learns by itself (ADR 0062).",
   "agentsPlaceHeld.plugins": "Installing plugins: held to gtmworks’s own plugin (ADR 0040).",
   "agentsPlaceHeld.gateways": "Messaging channels: people reach Agents in gtmworks, not WhatsApp or Telegram (ADR 0036).",
-  "agentsPlaceFilesConversations": "The files of a conversation are in that conversation and in Files."
+  "agentsPlaceFilesConversations": "The files of a conversation are in that conversation and in Files.",
+  "agentsPlaceHeld.localModels": "Local models: not offered, since a local model runs and downloads on the Engine’s own machine and disk, which every Company shares; agents run on the providers’ models (ADR 0018)."
 }

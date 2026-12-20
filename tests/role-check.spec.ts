@@ -18,8 +18,9 @@ import { leaks, snapshot } from './role-check';
 // nobody changes another person's row. A Contributor and a Viewer also press every control of each of the main Agent's
 // nine tabs (#3707) and ask to rename it directly, which is refused; and every control of the Memory, Routines, Tools and
 // Learning tabs of an Agent on its own profile, whose memory, curator, Routines' run options and blueprints, approval policy
-// and the sites it never opens they ask to change directly, as they ask to change every Agent's web search, which is
-// refused too, the fake Engine
+// and the sites it never opens they ask to change directly, as they ask to change every Agent's web search, and the
+// Settings tab of that Agent, whose personality they ask to change directly, as they ask to change every Agent's video
+// backend and Mixture of Agents (#3707, the Models slice), which is refused too, the fake Engine
 // asked to change nothing. The first test plants both kinds of leak and proves
 // the oracle names each.
 const company='10000000-0000-0000-0000-000000000001', slug='rs-learning', profile=`co-${company.replaceAll('-','')}`;
@@ -189,11 +190,11 @@ async function clearNotes(page:Page,narrow:boolean,person:string) {
 const agentTabs=['','/tasks','/files','/memory','/routines','/tools','/learning','/log','/settings'];
 // The Engine's own record of an Agent's memory, learning and settings is not in the database, so the fake Engine is the
 // oracle there (#3707 slice 2): a role that may not change the Agent asks it to change none of them.
-const engineWrites=()=>fake.settings.managementRequests.filter(request=>request.method!=='GET'&&/^\/api\/(curator|memory|config|skills|learning|cron|tools)/.test(request.path??'')).map(request=>`${request.method} ${request.path}`);
+const engineWrites=()=>fake.settings.managementRequests.filter(request=>request.method!=='GET'&&/^\/api\/(curator|memory|config|skills|learning|cron|tools|model)/.test(request.path??'')).map(request=>`${request.method} ${request.path}`);
 async function agentPage(page:Page,narrow:boolean) {
  let pressed=0;
  const engineBefore=engineWrites().length;
- for(const address of [...agentTabs.map(tab=>`/c/${slug}/agents/${lead}${tab}`),`/c/${slug}/agents/${scout}/memory`,`/c/${slug}/agents/${scout}/routines`,`/c/${slug}/agents/${scout}/tools`,`/c/${slug}/agents/${scout}/learning`]){
+ for(const address of [...agentTabs.map(tab=>`/c/${slug}/agents/${lead}${tab}`),`/c/${slug}/agents/${scout}/memory`,`/c/${slug}/agents/${scout}/routines`,`/c/${slug}/agents/${scout}/tools`,`/c/${slug}/agents/${scout}/learning`,`/c/${slug}/agents/${scout}/settings`]){
   const ready=async()=>{
    if(new URL(page.url()).pathname!==address||await page.locator('dialog[open], [role="dialog"]').count()) { await page.goto(address); await expect(page.locator('#agp')).toBeVisible(); }
    await page.keyboard.press('Escape');
@@ -213,12 +214,15 @@ async function agentPage(page:Page,narrow:boolean) {
   ['/api/agent-routines',{company,agent:scout,action:'options',routine:'3707b0000001',options:{repeat:null}}],['/api/agent-routines',{company,agent:scout,action:'blueprint',blueprint:'custom-reminder',values:{},timezone:'UTC'}],
   // When it asks first, the sites it never opens, and every Agent's web search (#3707, the Tools and safety slice).
   ['/api/agent-settings',{company,agent:scout,setting:'approvals.mode',value:'off'}],['/api/agent-settings',{company,agent:scout,settings:{'security.website_blocklist.domains':['example.com'],'security.website_blocklist.enabled':true}}],
-  ['/api/web-search',{company,value:'exa'}]] as const) {
+  ['/api/web-search',{company,value:'exa'}],
+  // Its personality, and every Agent's video backend and Mixture of Agents (#3707, the Models slice).
+  ['/api/agent-settings',{company,agent:scout,setting:'display.personality',value:'concise'}],['/api/video-provider',{company,value:'FAL'}],
+  ['/api/moa',{company,value:'openai-codex/gpt-5.5 → openai-codex/gpt-5.5-mini'}]] as const) {
   const answer=await page.request.post(path,{headers:{origin:new URL(page.url()).origin},data});
   expect(answer.ok(),`${path} ${JSON.stringify(data)} is refused to a role that may not change the Agent`).toBe(false);
  }
  expect(engineWrites().slice(engineBefore),'the Engine was asked to change nothing of the Agent').toEqual([]);
- return pressed+10;
+ return pressed+13;
 }
 
 // Everything a person does to the shell, as one role at one size; the number of presses made.
