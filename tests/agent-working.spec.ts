@@ -90,10 +90,11 @@ test('a personality given another way is drawn as its own choice; a Manager and 
  for(const who of ['manager@example.com','viewer@example.com']) {
   await signIn(page,who,`/c/rs-learning/agents/${id}/settings`);
   const group=groupOf(page);
-  const people=group.getByRole('radiogroup',{name:'Personality'});
-  await expect(people.getByRole('radio',{name:/pirate/})).toHaveAttribute('aria-checked','true');
-  await expect(people.getByRole('radio',{name:/pirate/})).toContainText('Given in a chat with /personality.');
-  for(const radio of await people.getByRole('radio').all()) await expect(radio).toBeDisabled();
+  // A reader reads the personality it has as text, as every other choice of an Agent's page reads for one (#615): no
+  // choices to press.
+  const people=group.getByRole('region',{name:'Personality'});
+  await expect(people.getByRole('radio')).toHaveCount(0);
+  await expect(people.getByRole('listitem')).toHaveText(['pirateGiven in a chat with /personality.']);
   await expect(group.getByRole('combobox',{name:'Its time zone'})).toHaveValue('Asia/Riyadh');
   await expect(group.getByRole('combobox',{name:'Its time zone'})).toBeDisabled();
   await expect(group.getByRole('combobox',{name:'Reuse the start of its prompt'})).toHaveValue('auto');

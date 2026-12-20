@@ -30,6 +30,15 @@ const refusalWords=(error:string)=>error==='settingNotAllowed'?'workingAdminOnly
 // control shows what the Engine holds.
 const withHeld=<T,>(choices:T[],held:T|null)=>held!==null&&!choices.includes(held)?[...choices,held]:choices;
 
+// A personality's name and what it does: one the tab offers in the Company's words, any other (given in a chat with
+// /personality, or one its profile defines) by its own name.
+function PersonalityWords({value}:{value:string}) {
+ const {t}=useI18n();
+ const offered=(offeredPersonalities as readonly string[]).includes(value);
+ return <><span className="ag-choice__t">{offered?t(`workingPers_${value}`):<bdi>{value}</bdi>}</span>
+  <span className="ag-choice__d">{offered?t(`workingPers_${value}D`):t('workingPersOtherD')}</span></>;
+}
+
 export function AgentWorking({company,agent,name,owner}:{company:string,agent:string,name:string,owner:boolean}) {
  const {t}=useI18n();
  const [read]=usePart(`/api/agent-settings?company=${company}&agent=${agent}`,loadedOf);
@@ -65,13 +74,14 @@ function Working({company,agent,name,settings,readAt,owner,own}:{company:string,
   <section className="dp-sec ag-working" aria-labelledby="aw-pers-h">
    <h5 className="dp-label" id="aw-pers-h"><span>{t('workingPersonality')}</span></h5>
    <p className="ag-note">{t('workingPersonalitySub')}</p>
-   <div className="ag-choices is-3" role="radiogroup" aria-labelledby="aw-pers-h" aria-busy={personality.saving||undefined}>
-    {people.map(value=>{ const offered=(offeredPersonalities as readonly string[]).includes(value);
-     return <button key={value||'none'} type="button" role="radio" id={`aw-pers-${value||'none'}`} className="ag-choice" aria-checked={personality.value===value}
-      disabled={!canChange} onClick={()=>{ if(value!==personality.value) void one(personality,'personality',value,t('workingPersonality')); }}>
-      <span className="ag-choice__t">{offered?t(`workingPers_${value}`):<bdi>{value}</bdi>}</span>
-      <span className="ag-choice__d">{offered?t(`workingPers_${value}D`):t('workingPersOtherD')}</span></button>; })}
+   {/* A Role that cannot change it reads the one it has as text, as every other choice of an Agent's page reads for it
+       (#615): a list of choices it cannot press would only say what it may not do. */}
+   {canChange?<div className="ag-choices is-3" role="radiogroup" aria-labelledby="aw-pers-h" aria-busy={personality.saving||undefined}>
+    {people.map(value=><button key={value||'none'} type="button" role="radio" id={`aw-pers-${value||'none'}`} className="ag-choice" aria-checked={personality.value===value}
+      onClick={()=>{ if(value!==personality.value) void one(personality,'personality',value,t('workingPersonality')); }}>
+      <PersonalityWords value={value}/></button>)}
    </div>
+   :personality.value!==null&&<ul className="panel-card"><li className="panel-row" id="aw-pers-val"><span className="panel-row__text ag-choice"><PersonalityWords value={personality.value}/></span></li></ul>}
   </section>
   <section className="dp-sec ag-working" aria-labelledby="aw-tz-h">
    <h5 className="dp-label" id="aw-tz-h"><span>{t('workingTimeZoneTitle')}</span></h5>
