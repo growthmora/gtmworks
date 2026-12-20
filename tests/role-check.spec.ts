@@ -95,15 +95,15 @@ async function opened(browser:Browser,who:keyof typeof people,size:{width:number
  await signIn(page,`${who}@example.com`,`/c/${slug}/chats`);
  return {page,close:()=>context.close()};
 }
-// The app opens Chats on the main Agent's Team chat: where it landed is the page each press starts from. On a wide screen
-// the Team chat draws its own heading in the frame's place, and the frame's head is hidden (#3796, app/conversation/head.css):
-// on a phone the frame's head stays.
+// The app opens Chats on the main Agent's Team chat: where it landed is the page each press starts from. The Team chat
+// draws its own heading in the frame's place, and the frame's head is hidden (#3796, app/conversation/head.css); on a phone
+// the top bar above it (`.m-top`, app/frame.tsx) holds the menu, the place, search and Lead.
 let landed='';
-const pageHead=(narrow:boolean)=>narrow?'.frame-head':'.team-chat .chat__top';
-async function chats(page:Page) { await page.goto(`/c/${slug}/chats`); await expect(page.locator(pageHead((page.viewportSize()?.width??0)<768)).first()).toBeVisible(); landed=new URL(page.url()).pathname; }
+const pageHead='.team-chat .chat__top';
+async function chats(page:Page) { await page.goto(`/c/${slug}/chats`); await expect(page.locator(pageHead).first()).toBeVisible(); landed=new URL(page.url()).pathname; }
 
 // The shell's own controls on the page shown, named so each is found again on a fresh page: where it is, its name, its address.
-const shellRoots=(narrow:boolean)=>narrow?['.shell-tabbar',pageHead(narrow),'#sidebar']:['.shell-rail','.shell-top',pageHead(narrow),'#sidebar'];
+const shellRoots=(narrow:boolean)=>narrow?['.shell-tabbar','.m-top',pageHead,'#sidebar']:['.shell-rail','.shell-top',pageHead,'#sidebar'];
 type Control={root:string,name:string,href:string|null,index:number};
 const controls='a[href],button,[role="menuitem"],[role="button"],[role="tab"],summary';
 async function controlsIn(page:Page,root:string):Promise<Control[]> {
