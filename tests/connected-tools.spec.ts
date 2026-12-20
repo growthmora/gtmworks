@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -61,7 +61,7 @@ const toolsPage=(agent:string)=>`/c/rs-learning/agents/${agent}/tools`;
 // Each row's name, line and end, as the person reads them.
 const rowsOf=(page:Page)=>page.locator('.dp-tools .panel-row').evaluateAll(rows=>rows.map(row=>[row.querySelector('.panel-row__t')!.textContent,
  row.querySelector('.panel-row__d')!.textContent,row.querySelector('.panel-row__meta, :scope > button')!.textContent]));
-const appLog=async()=>JSON.parse(await query(`select actor_id,action,details->>'app' as app,details->>'agent_name' as agent from public.company_log where company_id='${company}' and action in ('app_connected','app_disconnected') order by id`));
+const appLog=()=>laneRowsAsync<{actor_id:string,action:string,app:string,agent:string}>(`select actor_id,action,details->>'app' as app,details->>'agent_name' as agent from public.company_log where company_id='${company}' and action in ('app_connected','app_disconnected') order by id`);
 // What each app is for, as the reader sees it (lib/messages/apps.en.json).
 const use=(key:string)=>(appsEn as Record<string,string>)[`use.${key}`];
 
