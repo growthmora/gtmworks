@@ -138,10 +138,12 @@ test('evidence formats are placed by the order they came, not by their ticket\'s
   // not that order: #3591 comes after #3615, then #3619's branch before it took in #3623, #3623 (a start's connections
   // judged by their observed end), then #3630 (#3619's branch with #3623 taken in),
   // then #3527 (the integrated replay after them), then #3652 (its measurement gaps closed), then #3652's follow-up
-  // (the baseline gate and a fault during the commit landing once it took effect).
+  // (the baseline gate and a fault during the commit landing once it took effect), then #3755 (where the browser and
+  // probes ran beside the install).
   assert.equal(evidenceFormats.indexOf(3591), evidenceFormats.indexOf(3615) + 1);
   assert.equal(evidenceFormats.indexOf(3623), evidenceFormats.indexOf(3591) + 2);
-  assert.equal(evidenceFormats.indexOf(evidenceFormat), evidenceFormats.indexOf(3652) + 1);
+  assert.equal(evidenceFormats.indexOf(3750), evidenceFormats.indexOf(3652) + 1);
+  assert.equal(evidenceFormats.indexOf(evidenceFormat), evidenceFormats.indexOf(3750) + 1);
   assert.equal(evidenceFormats.indexOf(3527), evidenceFormats.indexOf(3630) + 1);
   assert.equal(evidenceFormats.indexOf(3652), evidenceFormats.indexOf(3527) + 1);
   const judged = format => judgeAgain({ format, observations: { case: refused, older: once, ownerRead: once } }, expected);
@@ -288,12 +290,12 @@ test('a case whose marked read went straight to A stays inconclusive, whatever o
 });
 
 test('since #3619 format 3630 (before #3527\'s): the finished Server Action answers are defined by it, the witnessed routing since by #3652, and neither branch before the merge certifies the other\'s observations', () => {
-  assert.deepEqual(evidenceFormats.slice(-7), [3591, 3619, 3623, 3630, 3527, 3652, evidenceFormat]);
+  assert.deepEqual(evidenceFormats.slice(-8), [3591, 3619, 3623, 3630, 3527, 3652, 3750, evidenceFormat]);
   const witnessed = expectedObservations.filter(found => /^failure: (slow|unready|dead) candidate, (during commit|immediately after commit|after an acknowledged write): routing$/.test(found.name));
   assert.equal(witnessed.length, 9);
   // #3652 sends the marked reads from the moment the fault is asked: a witness recorded before then certifies nothing.
   // A fault during the commit lands once the commit took effect since #3652's follow-up, which defines those cases.
-  for (const found of witnessed) assert.equal(found.defined, found.name.includes(', during commit:') ? evidenceFormat : 3652, found.name);
+  for (const found of witnessed) assert.equal(found.defined, found.name.includes(', during commit:') ? 3750 : 3652, found.name);
   const witnessedCase = { check: 'failedCandidate', args: [{ boundary: 'immediately after commit', fault: { at: 700 }, validated, commit, recovery, visits, addon: pinned, held, candidateTried, kind: 'dead', fellBack, witness }] };
   const afterCommit = witnessed.find(found => !found.name.includes(', during commit:'));
   assert.equal(judgeAgain({ format: 3527, observations: { [afterCommit.name]: witnessedCase } }, [afterCommit])[afterCommit.name].verdict, 'inconclusive');
