@@ -47,7 +47,9 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const accountRows=(page:Page)=>page.locator('#md-providers .pv-row:not(.pv-row--add)').evaluateAll(found=>found.map(row=>(row as HTMLElement).innerText.replace(/\s+/g,' ').trim()));
+// Each account's row as the list names it, Add an account left out.
+const accountRows=async(page:Page)=>(await page.getByRole('list',{name:/^Connected accounts/}).getByRole('button').allInnerTexts())
+ .map(text=>text.replace(/\s+/g,' ').trim()).filter(text=>text!=='Add an account');
 async function meters(page:Page,who:string) {
  await expect.poll(()=>accountRows(page),{timeout:30000}).toEqual(['ChatGPT Working, 93% of its usage spent','ChatGPT 2 Working','Claude Working']);
  await page.getByRole('button',{name:/^ChatGPT Working, 93%/}).click();

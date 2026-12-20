@@ -48,7 +48,8 @@ test('an Administrator applies the advisers and the combiner every Agent asks, f
  await head.click();
  const row=page.getByRole('region',{name:/^Mixture of Agents/});
  const second=row.getByRole('combobox',{name:'Adviser 2'});
- await expect(second.locator('option:checked')).toHaveText('deepseek/deepseek-v4-pro (not offered now)');
+ await expect(second).toHaveValue('openrouter/deepseek/deepseek-v4-pro');
+ await expect(second.getByRole('option',{name:'deepseek/deepseek-v4-pro (not offered now)'})).toHaveCount(1);
  await expect(row.getByRole('combobox',{name:'Adviser 1'}).getByRole('option')).toHaveText(['gpt-5.5','claude-opus-4-6','claude-sonnet-4-6']);
  // The same model twice is refused before anything is sent.
  await second.selectOption({label:'gpt-5.5'});

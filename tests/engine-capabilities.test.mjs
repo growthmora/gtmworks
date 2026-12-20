@@ -30,7 +30,7 @@ test('a held row names its decision, a partly shown row the slice that finishes 
   for (const adr of capabilityAdrs) assert.ok(words[`capAdr.${adr}`], adr);
   for (const slice of capabilitySlices) assert.ok(words[`capSlice.${slice}`], slice);
   assert.deepEqual(capabilities.filter(row => row.state === 'held').map(row => row.id).sort(),
-    ['botRoom', 'browser', 'codeWork', 'commandsRun', 'desktop', 'gateways', 'liveChrome', 'localModels', 'mcpFilters', 'plugins', 'ttsFiles', 'vault', 'writeApproval']);
+    ['botRoom', 'browser', 'codeWork', 'commandsRun', 'desktop', 'gateways', 'liveChrome', 'mcpFilters', 'plugins', 'ttsFiles', 'vault', 'writeApproval']);
 });
 
 // #3707, the Tools and safety slice: its rows open where they live, the three that work only through the Engine's disk or
@@ -47,14 +47,13 @@ test('the Tools and safety slice leaves no row partly shown on it: each opens wh
   assert.equal(capabilityHref(at('webBackend').home, { slug: 'acme', role: 'owner', main: 'm1' }), '/c/acme/settings?section=tools');
 });
 
-// #3707, the Models slice: its rows open where they live, local models are held by ADR 0018 (they run on the Engine's own
-// machine and disk), and the two that need the Conversation or a decision of Omar's wait on the closing slice.
+// #3707, the Models slice: its rows open where they live, and the three that need the Conversation or a decision of Omar's
+// (custom endpoints beside local models, which ADR 0018 holds; sub-agent routing) wait on the closing slice.
 test('the Models slice leaves no row partly shown on it: each opens where it lives or names its decision', () => {
   assert.ok(!capabilitySlices.includes('models'));
   const at = id => capabilities.find(item => item.id === id);
   for (const id of ['moa', 'compression', 'personality', 'timeZone', 'promptCaching', 'video', 'limits']) assert.equal(at(id).state, 'shown', id);
-  assert.equal(at('localModels').adr, '0018');
-  for (const id of ['chatModel', 'subAgentRouting']) assert.equal(at(id).slice, 'surfaces', id);
+  for (const id of ['chatModel', 'subAgentRouting', 'localModels']) assert.equal(at(id).slice, 'surfaces', id);
   assert.equal(capabilityHref(at('personality').home, { slug: 'acme', role: 'viewer', main: 'm1' }), '/c/acme/agents/m1/settings#aw-pers-h');
   assert.equal(capabilityHref(at('promptCaching').home, { slug: 'acme', role: 'manager', main: 'm1' }), '/c/acme/agents/m1/settings#aw-ctx-h');
   assert.equal(capabilityHref(at('video').home, { slug: 'acme', role: 'owner', main: 'm1' }), '/c/acme/settings?section=tools');

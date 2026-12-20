@@ -55,6 +55,13 @@ test('the Engine\'s default preset is read and written, every other field it hol
   // An adviser switched off in the Engine is not one.
   fake.settings.profiles.get(writer).config.moa.presets.default.reference_models[1].enabled=false;
   assert.equal((await readMoa(connection(fake,writer))).value,'openai-codex/gpt-5.5 → anthropic/claude-opus-4-1');
+  // An adviser kept keeps its own fields, and one the Engine holds switched off stays, off.
+  const held=fake.settings.profiles.get(writer).config.moa.presets.default;
+  held.reference_models[0].timeout=30;
+  held.reference_models.push({provider:'openai-codex',model:'gpt-5.5-mini',enabled:false});
+  assert.deepEqual(await writeMoa(connection(fake,writer),moaPreset('openai-codex/gpt-5.5 + anthropic/claude-opus-4-1 → anthropic/claude-opus-4-1')),{state:'saved'});
+  assert.deepEqual(presetAt(fake,writer).reference_models,[{provider:'openai-codex',model:'gpt-5.5',enabled:true,timeout:30},
+   {provider:'anthropic',model:'claude-opus-4-1',enabled:true},{provider:'anthropic',model:'claude-sonnet-4-6',enabled:false},{provider:'openai-codex',model:'gpt-5.5-mini',enabled:false}]);
   assert.equal((await readMoa(connection(fake,'nobody'))).state,'failed');
   fake.settings.staleConfig=true;
   assert.equal((await writeMoa(connection(fake,writer),moaPreset(two))).state,'mismatch');
