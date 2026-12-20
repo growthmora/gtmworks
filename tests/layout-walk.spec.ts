@@ -68,6 +68,13 @@ test.beforeAll(async({},testInfo)=>{
   insert into plan_board.checklists(id,company_id,board_id,card_id,name,position,created_by) values('74000000-0000-4000-8000-000000003702','${company}','${planBoard}','${card}','Shots',1,'${omar}') on conflict do nothing;
   insert into plan_board.checklist_items(id,company_id,board_id,checklist_id,name,position,created_by) values('75000000-0000-4000-8000-000000003702','${company}','${planBoard}','74000000-0000-4000-8000-000000003702','The opening shot',1,'${omar}') on conflict do nothing;
   insert into plan_board.comments(id,company_id,board_id,card_id,person_id,body) values('76000000-0000-4000-8000-000000003702','${company}','${planBoard}','${card}','${omar}','The script is in.') on conflict do nothing`);
+ // The pages around the board (#3704) are walked with what they draw for the Administrator (#3764): a card of theirs in
+ // Your cards, an entry in Your activity and unread notifications on the bell. The card walks before them used to leave
+ // these behind, and a retry, which starts from the seed, walked the pages empty.
+ await query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by) values('${company}','${planBoard}','${card}','${omar}','${omar}') on conflict do nothing;
+  insert into plan_board.activity(company_id,board_id,list_id,card_id,person_id,kind,after) values('${company}','${planBoard}','71000000-0000-4000-8000-000000003702','${card}','${omar}','card.created','{"name":"Brief the next reel"}');
+  insert into plan_board.notifications(company_id,person_id,board_id,card_id,actor_id,kind) select '${company}','${omar}','${planBoard}','${card}',actor,'addedToCard'
+   from unnest(array['20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003']::uuid[]) actor`);
  lead=(await laneRowsAsync<{id:string}>(`select id from public.hermes_agents where company_id='${company}' and is_default`))[0].id;
  const schema=JSON.parse(readFileSync('tests/engine-schema.json','utf8'));
  fake.settings.configDefaults=schema.defaults; fake.settings.configSchema={fields:schema.schema,category_order:[]};
@@ -391,6 +398,14 @@ for(const [role,email] of roles) for(const size of sizes){
    await page.goto(`/c/${slug}/plan${path?`/${path}`:''}`);
    await expect(page.frameLocator('iframe[name="gw-plan"]').locator('main').first()).toBeVisible();
    await settledPlan(page);
+   // The Administrator's seeded unread count, card and activity (#3764) are drawn before the page is measured: the bell
+   // reads its count after the page settles, and a page measured without them would pass without walking them.
+   if(role==='Administrator'){
+    const inner=page.frameLocator('iframe[name="gw-plan"]');
+    if(['','home','templates','cards','activity','export'].includes(path)) await expect(inner.locator('#bell-count')).toBeVisible();
+    if(path==='cards') await expect(inner.locator('.my-card-name',{hasText:'Brief the next reel'})).toBeVisible();
+    if(path==='activity') await expect(inner.locator('#my-activity a',{hasText:'Walked board'})).toBeVisible();
+   }
    await walk(`/${path}`);
   }
   for(const path of boardPages){
