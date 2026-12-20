@@ -744,3 +744,10 @@
 @media (max-width: 640px) {
   .gw :is(.sov, .ag-page) .moa-edit :is(select.set-input, .btn) { min-height: 44px; }
 }
+/* How much of an account's usage is spent (#3707): a thin meter per window, the one nearly out in the waiting colour. */
+.gw :is(.sov, .ag-page) .pv-usage { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; min-inline-size: 0; }
+.gw :is(.sov, .ag-page) .pv-usage__w { display: grid; gap: 3px; }
+.gw :is(.sov, .ag-page) .pv-usage__bar { position: relative; display: block; block-size: 4px; border-radius: var(--gw-r-full); background: var(--gw-bg-active); overflow: hidden; }
+.gw :is(.sov, .ag-page) .pv-usage__fill { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; background: var(--gw-accent); }
+.gw :is(.sov, .ag-page) .pv-usage__w.is-near .pv-usage__fill { background: var(--gw-wait); }
+.gw :is(.sov, .ag-page) .pv-usage__w.is-near .pv-usage__t { color: var(--gw-wait-text); }

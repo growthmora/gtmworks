@@ -6,4 +6,6 @@ export function writeProfileModel(connection:HermesConnection,change:{profile:st
 export function readFallbackChain(connection:import('../engine.mjs').EngineConnection):Promise<{state:'found',chain:{provider:string,model:string}[],legacy:boolean}|{state:'refused'|'unreachable'|'failed',chain:null,legacy:false}>;
 export function writeFallbackChain(connection:import('../engine.mjs').EngineConnection,change:{chain:{provider:string,model:string}[],legacy?:boolean}):Promise<{state:'saved'|'mismatch'|'written'|'refused'|'unreachable'|'failed'}>;
 export function sameChain(one:{provider:string,model:string}[],other:{provider:string,model:string}[]):boolean;
+export type UsageWindow={label:string,used:number,resets:string|null,account:boolean};
+export function readUsage(connection:import('../engine.mjs').EngineConnection):Promise<{providers:Record<string,UsageWindow[]>,accounts:Record<string,UsageWindow[]|null>}|null>;
 export function readLimits(connection:import('../engine.mjs').EngineConnection):Promise<Record<string,string>|null>;

@@ -1156,7 +1156,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   profileLimits:/** @type {Map<string,Record<string,string>>} */(new Map()),
   // A profile's own model cooldowns (#3430): by provider, each model no usable entry may serve until its reset, said on the
   // list's row as `limit: {scope: "models"}` when the account itself is not benched (credential_pool_model_cooldowns.py).
-  profileCooldowns:/** @type {Map<string,Record<string,Record<string,string>>>} */(new Map()),defaultEnv:/** @type {Record<string,string>} */({}),modelOptionsFail:false,poolFail:false,poolNamedFail:false,poolFailAt:/** @type {Set<string>} */(new Set()),envFail:/** @type {Set<string>} */(new Set()),envReadFail:/** @type {Set<string>} */(new Set()),envDropped:/** @type {Set<string>} */(new Set()),envHang:/** @type {Set<string>} */(new Set()),
+  profileCooldowns:/** @type {Map<string,Record<string,Record<string,string>>>} */(new Map()),
+  // How much of each provider's usage is spent (#3707; inventory.py _apply_usage): by provider, `{windows}` for one account
+  // or `{accounts}` for several, put as given on the list's signed-in row.
+  providerUsage:/** @type {Record<string,object>} */({}),defaultEnv:/** @type {Record<string,string>} */({}),modelOptionsFail:false,poolFail:false,poolNamedFail:false,poolFailAt:/** @type {Set<string>} */(new Set()),envFail:/** @type {Set<string>} */(new Set()),envReadFail:/** @type {Set<string>} */(new Set()),envDropped:/** @type {Set<string>} */(new Set()),envHang:/** @type {Set<string>} */(new Set()),
   // A run's events (#141): `emit` adds one (tool.started, tool.completed, message.delta and the like) to its stream,
   // `forget` drops its oldest ones as the 1,000-event backlog does, `sweep` drops its whole stream as Hermes does five
   // minutes after the start when nobody reads it. A run reports `runSeconds` from its start to its end. `stallEvents`
@@ -3470,6 +3473,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      if(row.authenticated===false) continue;
      if(benched[row.slug]) row.limit={scope:'account',resets_at:benched[row.slug]};
      else if(cooled[row.slug]&&Object.keys(cooled[row.slug]).length) row.limit={scope:'models',models:cooled[row.slug]};
+     if(settings.providerUsage[row.slug]) row.usage=structuredClone(settings.providerUsage[row.slug]);
     }
     return send(response,200,{providers,model:own.model,provider:own.provider});
    }

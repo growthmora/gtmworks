@@ -32,8 +32,10 @@ export type SideJob={job:string,name:string};
 // The Default's choices are null when they could not be read (#3020): the pickers that offer them say so, and every fact
 // each profile holds is drawn as read.
 // `limits`: when each provider whose every account is out is back (#2705), by the Engine's provider id; null when unread.
-export type ModelsData={default:{options:ModelOption[]|null},agents:AgentModels[],images?:{options:ImageOption[]}|null,sideJobs?:{jobs:SideJob[]}|null,limits?:Record<string,string>|null};
+// `usage`: how much of each subscription is spent (#3707, app/settings-accounts.ts usageOf); null when unread.
+export type ModelsData={default:{options:ModelOption[]|null},agents:AgentModels[],images?:{options:ImageOption[]}|null,sideJobs?:{jobs:SideJob[]}|null,limits?:Record<string,string>|null,usage?:ProvidersUsage|null};
 import type { Named } from './settings-providers';
+import type { ProvidersUsage } from './settings-accounts';
 
 const modelOf=(option:ModelOption)=>`${option.provider}/${option.model}`;
 // A picker whose choices could not be read says so in its place (#3020); what each Agent holds is still drawn above it.
