@@ -6,9 +6,10 @@ import { alsoRecords, recordingIssue } from './flaky-record.mjs';
 import { firstLineOf, pages, post as write, realGh } from './gh-rest.mjs';
 
 // `Full suite after merge` (.github/workflows/full-suite.yml, #2800, decision 0175, ADR 0055) runs the whole suite after
-// the merge and blocks nothing, so each of its failures becomes a ticket by itself: one `priority:p0`, `ready-for-agent`
-// issue per failing test (a browser shard's, or the fast job's component or node test, #3633), and one per failing job
-// whose failure names no test (an install area, the cloud walk, a shard that never reached its tests). A test that
+// the merge and blocks nothing, so its failures become tickets: one `priority:p0`, `ready-for-agent` issue for the failing
+// tests of a browser shard or the fast job's component or node tests (#3633) that share a spec file and first error line
+// (one root cause, each test an acceptance line, #3848), and one per failing job whose failure names no test (an install
+// area, the cloud walk, a shard that never reached its tests). A test that
 // failed and then passed on its retry is not here: flaky-record files it in its `flaky` issue (#1220). A test or job whose ticket is still open gets a comment instead of a second ticket,
 // found by its title as flaky-record finds a flaky test's issue (`recordingIssue`, its "## Also records" list included).
 // A run on a commit older than the fix that closed a test's ticket failed for the fault already fixed (#3033: a run on
@@ -136,7 +137,7 @@ export const charterWith = home => [
 
 export const charter = charterWith('The fault is in gtmworks\'s own code or test, named above; the session that fixes it writes here which of the four answers its fix is ("Hermes has it: …" · "New work of Agents: built in gtmworks\'s plugin, beside Hermes\'s code" · "About people: …" · "A removal") before it starts.');
 
-function ticket({ title, what, detail, sha, runUrl, lines, perTest }) {
+function ticket({ title, what, detail, sha, runUrl, lines, checks, perTest }) {
   const body = [
     `${what} failed in \`Full suite after merge\` on \`main\` at ${sha} ([run](${runUrl})). That workflow runs the whole suite after each merge and blocks nothing (decision 0175, ADR 0055, #2800), so this ticket is how its failure reaches a fix. Each later run where it fails again adds a comment below.`,
     '',
@@ -144,7 +145,7 @@ function ticket({ title, what, detail, sha, runUrl, lines, perTest }) {
     '',
     '## Acceptance',
     '',
-    `- [ ] ${detail} passes again on \`main\`: the fault is fixed at its cause, never by skipping, quarantining or weakening the test.`,
+    ...(checks ?? [`- [ ] ${detail} passes again on \`main\`: the fault is fixed at its cause, never by skipping, quarantining or weakening the test.`]),
     '- [ ] A test proves the fix where the fault was not the test\'s own.',
     '',
     charter,
@@ -259,10 +260,26 @@ export function tickets({ jobs, shards, fast, sha, runUrl }) {
   const out = [];
   const perTest = tests.length <= TEST_TICKET_LIMIT;
   if (perTest) {
+    // Tests of one run that share a spec file and first error line share a ticket (#3848: one root cause, one session).
+    const fileOf = test => test.where.replace(/:\d+$/, '');
+    const groups = new Map();
     for (const test of tests) {
+      const key = `${fileOf(test)}\0${test.failure}`;
+      groups.set(key, [...(groups.get(key) ?? []), test]);
+    }
+    for (const group of groups.values()) {
+      const [first] = group;
+      const lines = group.map(test => `- \`${test.name}\`, ${/^\d+$/.test(test.shard ?? '') ? `shard ${test.shard}` : `job \`${test.job}\``}: ${quote(test.failure)}`);
+      if (group.length === 1) {
+        out.push(ticket({
+          title: ticketTitle(first.name), what: `The ${first.kind} test \`${first.where}\``, detail: 'The test', sha, runUrl, perTest: true, lines,
+        }));
+        continue;
+      }
+      const file = fileOf(first);
       out.push(ticket({
-        title: ticketTitle(test.name), what: `The ${test.kind} test \`${test.where}\``, detail: 'The test', sha, runUrl, perTest: true,
-        lines: [`- \`${test.name}\`, ${/^\d+$/.test(test.shard ?? '') ? `shard ${test.shard}` : `job \`${test.job}\``}: ${quote(test.failure)}`],
+        title: ticketTitle(`${file} › ${first.failure}`), what: `The ${first.kind} tests in \`${file}\``, sha, runUrl, perTest: true, lines,
+        checks: group.map(test => `- [ ] \`${test.name}\` passes again on \`main\` (\`${test.where}\`): the fault is fixed at its cause, never by skipping, quarantining or weakening the test.`),
       }));
     }
   }
