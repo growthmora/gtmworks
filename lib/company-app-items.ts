@@ -19,7 +19,7 @@ const catalogues:Text[]=[en];
 export const companyAppItems=cache(async(company:string):Promise<AppItem[]|null>=>{
  try {
   const db=await supabase();
-  const [apps,owner]=await Promise.all([readCompanyApps(db,{company,test:false}),db.rpc('is_company_owner',{c:company}).then(({data,error})=>!error&&data===true)]);
+  const [apps,owner]=await Promise.all([readCompanyApps(db,{company,test:false,kept:true}),db.rpc('is_company_owner',{c:company}).then(({data,error})=>!error&&data===true)]);
   if(!apps) return null;
   const text:Text=en;
   return apps.map(entry=>{
@@ -56,7 +56,7 @@ const toolsKeptFor=60000;
 export const agentToolItems=cache(async(company:string,agent:string):Promise<AgentToolItem[]|null>=>{
  const key=`${company}:${agent}`; let why='failed';
  try {
-  const tools=await readAgentTools(await supabase(),{company,agent,test:false,cause:cause=>{ why=cause; }});
+  const tools=await readAgentTools(await supabase(),{company,agent,test:false,kept:true,cause:cause=>{ why=cause; }});
   if(tools) lastTools.set(key,{tools,at:Date.now()});
   else console.log(appsUnreadLine({company,agent,cause:why}));
   // Only a read the Engine failed answers from the last good list: an Agent the reader does not see (or whose profile is

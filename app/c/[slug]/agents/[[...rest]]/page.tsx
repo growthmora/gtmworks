@@ -141,7 +141,7 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
   </>;
  }
  const db=await supabase();
- const {parts}=await agentDetailsParts(db,{company,companyName,agent:agent.id,name:agent.name,slug,me:userId,role});
+ const {parts}=await agentDetailsParts(db,{company,companyName,agent:agent.id,name:agent.name,slug,me:userId,role,tests:tab==='tools'});
  if(tab==='activity') return <>{parts.screen}<section className="dp-sec"><h3 className="dp-label"><span>{t('agentLatestActivity')}</span></h3>{parts.activity??<Empty text={t('agentActivityEmpty')}/>}</section></>;
  if(tab==='tasks') return parts.tasks??<Empty text={t('agentTasksEmpty')}/>;
  if(tab==='files') return <>{parts.library}<p className="ag-note">{t('agentsPlaceFilesConversations')} <Link className="link-btn" href={`/c/${slug}/library`}>{t('library')}</Link></p></>;

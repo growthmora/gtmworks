@@ -24,15 +24,15 @@ const sheetStateOf=(held:AppItem[]|null|undefined,agent:string,key:string):AppSt
  held?.find(item=>item.key===key)?.agents.find(one=>one.id===agent)?.state;
 type State=AgentToolItem['state']|'connecting';
 
-export function ConnectedTools({company,agent,name,owner,tools:given}:{company:string,agent:string,name:string,owner:boolean,tools?:AgentToolItem[]|null}) {
+export function ConnectedTools({company,agent,name,owner,tools:given,tests=true}:{company:string,agent:string,name:string,owner:boolean,tools?:AgentToolItem[]|null,tests?:boolean}) {
  const {t}=useI18n(); const openSheet=useAppsSheet(); const reader=useAppsReader(company);
  const [managing,setManaging]=useState(false); const [states,setStates]=useState<Record<string,State>>({}); const [error,setError]=useState('');
  const manage=useRef<HTMLButtonElement>(null);
  // A sign-in still followed when the panel goes is cancelled and its window closed.
  const following=useRef(new Set<AbortController>());
  useEffect(()=>{ const open=following.current; return ()=>open.forEach(controller=>controller.abort()); },[]);
- // The list, each App's own test and a way to read again (app/agent-tools-read.ts, #770).
- const {tools,tested,reload}=useAgentToolsRead({company,agent,given});
+ // The list, each App's own test and a way to read again (app/agent-tools-read.ts, #770); a Conversation's details ask no test (#3892).
+ const {tools,tested,reload}=useAgentToolsRead({company,agent,given,tests});
  // The apps sheet's store changes after a connect there (#458: a tool that needs a token is connected on its page), so
  // the Agent's tools are read again, and a row left Not connected by that handoff shows what the read says.
  const held=useHeldApps(reader);
@@ -79,14 +79,14 @@ export function ConnectedTools({company,agent,name,owner,tools:given}:{company:s
   const result=await signInToApp({company,agent,app:tool.key,signal:controller.signal,openApp:key=>openSheet?.(null,key,agent)});
   following.current.delete(controller);
   if(controller.signal.aborted) return;
-  if('state' in result) { if(result.state==='manual') { handOff(tool.key); setStates(now=>{ const rest={...now}; delete rest[tool.key]; return rest; }); return; } set(tool.key,'connected'); toast(t('connectConnected',tool.name)); void appsChanged(reader); }
+  if('state' in result) { if(result.state==='manual') { handOff(tool.key); setStates(now=>{ const rest={...now}; delete rest[tool.key]; return rest; }); return; } set(tool.key,'connected'); toast(t('connectConnected',tool.name)); void appsChanged(reader,{tests}); }
   else { set(tool.key,'missing'); setError(result.error); }
  };
  const disconnect=async(tool:AgentToolItem)=>{
   setError('');
   const done=await removeAgentApp({company,agent,app:tool.key});
   if(!done) { setError('agentToolsFailed'); return; }
-  set(tool.key,'missing'); toast(t('agentToolDisconnected',tool.name),{icon:'x'}); void appsChanged(reader);
+  set(tool.key,'missing'); toast(t('agentToolDisconnected',tool.name),{icon:'x'}); void appsChanged(reader,{tests});
   manage.current?.focus();
  };
 

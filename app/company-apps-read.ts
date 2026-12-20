@@ -18,11 +18,13 @@ import { readOrder, type ReadOrder } from '@/lib/read-order';
 // `testing` holds, for each app whose test that list still waits for, the app as the list read it (`checking`), whether
 // it shows that or a kept state (#1948). `changed`: an app was changed since this list was read, so no state of it is
 // kept by the next one.
+// `tested`: this list was read for a part that shows an app's state, so its apps' tests were asked (#3892). A list read
+// for any other part asks no test and draws its apps untested.
 // `kept`: the list is the web process's last good read (#2498), shown at once while the read behind it is on its way; no
 // test has been asked for it yet.
 // `fresh`: the list came from a list read of this tab that succeeded (#3252). One the web process kept, carried forward by a
 // read that failed, is not: a refusal of this person drops any list that is not `fresh`, whatever read carried it (#3261).
-type Held={apps:AppItem[]|null,at:number,list:number,testing:ReadonlyMap<string,AppItem>,changed?:boolean,kept?:boolean,fresh?:boolean};
+type Held={apps:AppItem[]|null,at:number,list:number,testing:ReadonlyMap<string,AppItem>,changed?:boolean,kept?:boolean,fresh?:boolean,tested?:boolean};
 let lists=0;
 export type Reader={company:string,person:string};
 const held=new Map<string,Held>();
@@ -41,7 +43,7 @@ const listeners=new Set<()=>void>();
 // Each read on its way holds how to send it at once if it still waits (`send`) and how to retire it (`retire`): a read that a
 // sign-in or a change retires is dropped from `going` with its waiting dispatch, so it never sends its GET later, never wakes
 // when a later read under its key is asked `now`, and draws nothing (#3236).
-type Going={run:Promise<void>,send:()=>void,retire:()=>void};
+type Going={run:Promise<void>,send:()=>void,retire:()=>void,tests:boolean};
 const going=new Map<string,Going>();
 const retire=(key:string)=>{ going.get(key)?.retire(); going.delete(key); };
 // The read of a list this tab or the web process already has to show waits behind Settings' reads (#3228): it is asked once
@@ -108,15 +110,17 @@ const keptApps=(reader:Reader)=>fetch(`/api/company-apps?company=${encodeURIComp
 // One read of a Company's apps is on its way at a time for each reader: every part of a page that asks for it meanwhile (the
 // Shell's button, the sheet, Settings) is given that read, so one reload reads the list once and tests each app once (#2634).
 // A change to an app asks a read of its own, which is not given a read begun before it (`appsChanged`).
-export function readApps(reader:Reader,{now:wanted=false}:{now?:boolean}={}):Promise<void> {
+// `tests`: this part shows an app's state (Settings › Apps, the apps sheet open), so each app that is on is tested (#3892);
+// any other part reads the list without asking for a test.
+export function readApps(reader:Reader,{now:wanted=false,tests=true}:{now?:boolean,tests?:boolean}={}):Promise<void> {
  if(!current(reader)) return Promise.resolve();
  const key=keyOf(reader);
  // A list a change made stale follows that change, not a page load: it is read at once (#3236).
  const now=wanted||held.get(key)?.changed===true;
- const on=going.get(key); if(on) { if(now) on.send(); return on.run; }
+ const on=going.get(key); if(on) { if(now) on.send(); if(tests) on.tests=true; return on.run; }
  // The read on its way is what the region that draws the apps waits for (#2752): it says it is busy while `going` holds one, so a
  // read a sign-in or a change retired (`going` no longer holds it) never keeps the list busy.
- const read:Going={run:Promise.resolve(),send:()=>{},retire:()=>{}};
+ const read:Going={run:Promise.resolve(),send:()=>{},retire:()=>{},tests};
  const run=readList(reader,now,read).finally(()=>{ if(going.get(key)?.run===run) { going.delete(key); listeners.forEach(listener=>listener()); } });
  read.run=run; going.set(key,read); listeners.forEach(listener=>listener());
  return run;
@@ -137,7 +141,7 @@ async function readList(reader:Reader,now:boolean,control:Going) {
   // this is no longer the person's page: nothing is shown from it.
   // Nor is anything after a read refused this person (#3252), even one retired before the refusal landed.
   if(!kept||landed||changes!==changesThen||!stillFor(reader,asked)||held.get(key)?.apps||refusedNow(reader)) return;
-  held.set(key,{apps:kept,at:0,list:++lists,testing:new Map(),kept:true}); listeners.forEach(listener=>listener());
+  held.set(key,{apps:kept,at:0,list:++lists,testing:new Map(),kept:true,tested:false}); listeners.forEach(listener=>listener());
  }).then(()=>!!held.get(key)?.apps);
  // The list is read untested, so it answers at once (#898); each app's test then waits in Settings' queue of four.
  // Asked `now`, the read goes beside the ask for the kept list as before; otherwise it waits for that ask, and then, with a list
@@ -193,13 +197,15 @@ async function readList(reader:Reader,now:boolean,control:Going) {
  if(read) refusedCompanies.delete(companyOf(reader));
  const apps=read??last?.apps??null;
  const list=++lists;
- const testing=new Map((apps??[]).filter(app=>app.state==='checking').map(app=>[app.key,app]));
- held.set(key,{apps:keepTestedStates(last,apps),at:read?Date.now():0,list,testing,fresh:!!read});
+ const wantsTests=control.tests;
+ const checking=(apps??[]).filter(app=>app.state==='checking').map(app=>[app.key,app] as const);
+ const testing=wantsTests?new Map(checking):new Map<string,AppItem>();
+ held.set(key,{apps:keepTestedStates(last,apps),at:read?Date.now():0,list,testing,fresh:!!read,tested:wantsTests||(!read&&!!last?.tested)});
  listeners.forEach(listener=>listener());
  // Each app that is on reads `checking` until its own test answers (#898, ADR 0030): the list is drawn at once, each
  // test is its own request, in Settings' queue of four, and no row waits for another to be drawn; the Engine still
- // answers one Company's tests one after another (#1363).
- for(const app of testing.keys()) void testApp(reader,key,app,asked,list);
+ // answers one Company's tests one after another (#1363). A list a part saw without asking for tests asks none (#3892).
+ if(wantsTests) for(const app of testing.keys()) void testApp(reader,key,app,asked,list);
 }
 
 function dropKept(key:string) { held.set(key,{apps:null,at:0,list:++lists,testing:new Map()}); listeners.forEach(listener=>listener()); }
@@ -255,7 +261,7 @@ async function testApp(reader:Reader,key:string,app:string,asked:number,list:num
 export function retestApp(reader:Reader,app:string) {
  if(!current(reader)) return;
  const key=keyOf(reader); const entry=held.get(key);
- if(!entry?.apps?.some(item=>item.key===app)) return void readApps(reader,{now:true});
+ if(!entry?.apps?.some(item=>item.key===app)) return void readApps(reader,{now:true,tests:true});
  const checking=(item:AppItem):AppItem=>({...item,state:'checking',agents:item.agents.map(agent=>agent.state==='unchecked'?{...agent,state:'checking'}:agent)});
  const listed=entry.apps.find(item=>item.key===app)!;
  held.set(key,{...entry,testing:new Map([...entry.testing,[app,checking(listed)]]),apps:entry.apps.map(item=>item.key!==app?item:checking(item))});
@@ -286,16 +292,16 @@ const appsChannel=()=>{
   if(typeof data?.company!=='string'||typeof data.person!=='string'||!current(data)) return;
   const retired=staleFor(data);
   // A change heard follows a change, not a page load: each list it made stale, or whose read it retired, is read at once (#3236).
-  if(retired||held.has(keyOf(data))) void readApps(data,{now:true});
+  if(retired||held.has(keyOf(data))) void readApps(data,{now:true,tests:false});
  };
  return channel;
 };
 // An app was connected or disconnected: this tab's reads of the Company are stale, this one is read now, and the other
-// tabs hear of it.
-export function appsChanged(reader:Reader) {
+// tabs hear of it. `tests`: the change was made on a part that shows an app's state, so the list it reads tests its apps.
+export function appsChanged(reader:Reader,{tests=false}:{tests?:boolean}={}) {
  staleFor(reader);
  try { appsChannel()?.postMessage({company:reader.company,person:reader.person} satisfies Heard); } catch { /* a tab that cannot post still reads its own */ }
- return readApps(reader,{now:true});
+ return readApps(reader,{now:true,tests});
 }
 
 // Which Agents have which App on, as one string: what another tab's or browser's change can alter. Every Agent is listed
@@ -310,13 +316,20 @@ export const useAppsBusy=(reader:Reader):boolean=>useSyncExternalStore(subscribe
 // Conversation's sign-in line) reads again on each.
 export const useAppsChanges=():number=>useSyncExternalStore(subscribe,()=>changes,()=>0);
 export const useHeldApps=(reader:Reader):AppItem[]|null|undefined=>useSyncExternalStore(subscribe,()=>held.get(keyOf(reader))?.apps,()=>undefined);
-// `shows`: this part shows the list itself (Settings › Apps, the search box), so it reads it at once (#3228); a part that only
-// counts it (the Shell's button and plus menu, the ready-made gallery) lets its read wait behind Settings' reads.
-export function useCompanyApps(reader:Reader,{shows=false}:{shows?:boolean}={}):AppItem[]|null|undefined {
+// `shows`: this part shows the list itself (Settings › Apps, the apps sheet, the search box), so it reads it at once (#3228); a
+// part that only counts it (the Shell's button and plus menu, the ready-made gallery) lets its read wait behind Settings'
+// reads. `tests`: this part shows an app's state (Settings › Apps, the apps sheet open), so each app's test is asked (#3892).
+export function useCompanyApps(reader:Reader,{shows=false,tests=true}:{shows?:boolean,tests?:boolean}={}):AppItem[]|null|undefined {
  // The reader is taken apart so the effect follows its two values, not a new object on every draw.
  const key=keyOf(reader); const {company,person}=reader;
- const apps=useHeldApps(reader);
- useEffect(()=>{ const last=held.get(key); if(!last||Date.now()-last.at>freshFor) void readApps({company,person},{now:shows}); },[key,company,person,shows]);
+ const apps=useHeldApps(reader); const tested=useSyncExternalStore(subscribe,()=>held.get(key)?.tested===true,()=>false);
+ useEffect(()=>{
+  const last=held.get(key);
+  if(!last) return void readApps({company,person},{now:shows,tests});
+  // A failed read leaves no fresh list to ask again from, and a refusal drops it: only a new draw reads it again.
+  if(!last.at&&!last.fresh&&(!last.apps||last.tested===tests)) return;
+  if(Date.now()-last.at>freshFor||(tests&&!last.tested&&last.fresh)) void readApps({company,person},{now:shows,tests});
+ },[key,company,person,shows,tests,tested]);
  // A tab come back to reads again when its list is more than a few seconds old (#2614): an App removed in another browser,
  // or by another Administrator, no longer reads as on here. The other tabs of this browser hear of a change at once.
  useEffect(()=>{
@@ -328,10 +341,10 @@ export function useCompanyApps(reader:Reader,{shows=false}:{shows?:boolean}={}):
    const last=held.get(key); if(!last||Date.now()-last.at<=backAfter) return;
    const before=holders(last.apps);
    // It follows what may have changed elsewhere, not a page load, so it never waits behind Settings' reads (#3236).
-   void readApps({company,person},{now:true}).then(()=>{ if(holders(held.get(key)?.apps)!==before) { changes++; listeners.forEach(listener=>listener()); } });
+   void readApps({company,person},{now:true,tests}).then(()=>{ if(holders(held.get(key)?.apps)!==before) { changes++; listeners.forEach(listener=>listener()); } });
   };
   window.addEventListener('focus',back); document.addEventListener('visibilitychange',back);
   return ()=>{ window.removeEventListener('focus',back); document.removeEventListener('visibilitychange',back); };
- },[key,company,person]);
+ },[key,company,person,tests]);
  return apps;
 }

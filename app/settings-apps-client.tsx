@@ -316,7 +316,7 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
  // Settings draws its apps on the server and reads them again with the page, at the address it shows (#3063); the
  // sidebar's count and the sheet read them in the browser.
  const address=place.kind==='address';
- const refreshApps=()=>{ void appsChanged(reader); if(address) redraw.inPlace(); };
+ const refreshApps=()=>{ void appsChanged(reader,{tests:true}); if(address) redraw.inPlace(); };
  // A test the Engine never answered is asked again as its page opens (#1025): the card's Try again is one click to the
  // test of this app alone (#1363). Once per page, so a test that stays unchecked never loops.
  const retest=()=>{ retestApp(reader,item.key); };
@@ -368,7 +368,7 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
  const leaving=useRef({done:0,address,reader,redraw});
  useEffect(()=>{ leaving.current={done:run.done.length,address,reader,redraw}; });
  // At Settings' address the page reached is the one drawn again, once the move to it has its address (#3063).
- useEffect(()=>()=>{ const left=leaving.current; if(!left.done) return; void appsChanged(left.reader); if(left.address) left.redraw.left(); },[]);
+ useEffect(()=>()=>{ const left=leaving.current; if(!left.done) return; void appsChanged(left.reader,{tests:true}); if(left.address) left.redraw.left(); },[]);
  // The vendor's window is opened at the click, before the answer, so the browser lets it open; it is pointed at the
  // vendor once gtmworks has the sign-in page, and never knows this page. A token or no-sign-in server turns on without a
  // window: its reach is the answer.
@@ -470,7 +470,7 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
   // Already gone everywhere (#2614): it says so, never that this press removed it.
   toast(say(answer.body.status==='gone'?'alreadyGone':custom?'removed':'disconnected',item.name),{icon:'x'});
   if(place.kind==='address') redraw.to(overlayHref(place.slug,'apps')); else place.back(item.key);
-  void appsChanged(reader);
+  void appsChanged(reader,{tests:true});
  });
  const busy=pending||waiting;
  // An Add's outcomes (AppDetail) tell what that Add did; a step taken on this page changes it, so they go (#3042).
@@ -615,7 +615,7 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
  const vendor=useRef<Window|null>(null); const left=useRef(following);
  const addressPage=place.kind==='address';
  // An App to open is the page drawn again, at its own address; with none, this page is (#3063).
- const refreshApps=async(open?:string)=>{ await appsChanged(reader); if(open) openApp(open); else if(addressPage) redraw.inPlace(); };
+ const refreshApps=async(open?:string)=>{ await appsChanged(reader,{tests:true}); if(open) openApp(open); else if(addressPage) redraw.inPlace(); };
  // An App's own page, once the list holds it (#2696): the server just added, or the one whose name was taken. At
  // Settings' address the move reads the page again (#3063).
  const openApp=(key:string)=>{ if(place.kind==='address') redraw.to(overlayHref(place.slug,'apps',{app:key})); else place.open(key); };

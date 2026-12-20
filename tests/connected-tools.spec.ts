@@ -18,6 +18,7 @@ const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const lead=randomUUID(); const writer=randomUUID();
+const conversation=randomUUID();
 const own=`ag-${writer.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 const installed=(key:string)=>({url:`https://mcp.${key}.example/mcp`,auth:'oauth',...appConfig(appByKey(key)!,`${appOrigin}/api/apps/callback/${key}`).mcp_servers[key]});
@@ -45,6 +46,7 @@ test.beforeAll(async({browser},testInfo)=>{
    insert into public.agent_profiles(agent_id,company_id,tools_confirmed) select '${writer}',id,true from public.companies where id='${company}';
       insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${writer}','${company}','${second}','Writer',false,'${own}');
       insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','20000000-0000-0000-0000-000000000002','${writer}'),('${company}','20000000-0000-0000-0000-000000000004','${writer}');
+      insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${conversation}','${company}','${omar}','${writer}','Writer');
   end $$;`);
  } finally { await page.close(); }
 });
@@ -55,30 +57,31 @@ test.beforeEach(()=>{
  fake.settings.appTokens.add(`${own}:canva`);
 });
 
-const section=(page:Page,name:string)=>page.getByRole('complementary',{name:`Details: ${name}`,exact:true}).locator('.dp-tools');
+// An Agent's Apps are on its Tools tab in the Agents place, where the page shows their states and asks their tests (#3892).
+const toolsPage=(agent:string)=>`/c/rs-learning/agents/${agent}/tools`;
 // Each row's name, line and end, as the person reads them.
-const rowsOf=(page:Page,name:string)=>section(page,name).locator('.panel-row').evaluateAll(rows=>rows.map(row=>[row.querySelector('.panel-row__t')!.textContent,
+const rowsOf=(page:Page)=>page.locator('.dp-tools .panel-row').evaluateAll(rows=>rows.map(row=>[row.querySelector('.panel-row__t')!.textContent,
  row.querySelector('.panel-row__d')!.textContent,row.querySelector('.panel-row__meta, :scope > button')!.textContent]));
 const appLog=()=>JSON.parse(query(`select actor_id,action,details->>'app' as app,details->>'agent_name' as agent from public.company_log where company_id='${company}' and action in ('app_connected','app_disconnected') order by id`));
 // What each app is for, as the reader sees it (lib/messages/apps.en.json).
 const use=(key:string)=>(appsEn as Record<string,string>)[`use.${key}`];
 
 test('each Agent lists its own profile\'s apps with their states',async({page})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${writer}`);
- await expect(section(page,'Writer').getByRole('heading',{name:'Connected tools'})).toBeVisible();
- await expect.poll(()=>rowsOf(page,'Writer')).toEqual([['Canva',use('canva'),'Connected'],['Notion',use('notion'),'Turned off for it']]);
- await page.goto(`/c/rs-learning/chat/${lead}`);
- await expect.poll(()=>rowsOf(page,'Lead')).toEqual([['Canva',use('canva'),'Connected']]);
+ await signIn(page,'omar@example.com',toolsPage(writer));
+ await expect(page.locator('.dp-tools').getByRole('heading',{name:'Connected tools'})).toBeVisible();
+ await expect.poll(()=>rowsOf(page)).toEqual([['Canva',use('canva'),'Connected'],['Notion',use('notion'),'Turned off for it']]);
+ await page.goto(toolsPage(lead));
+ await expect.poll(()=>rowsOf(page)).toEqual([['Canva',use('canva'),'Connected']]);
 });
 
 test('the Owner\'s Manage turns rows into Disconnect; Disconnect removes the app from this Agent only, with the toast, the focus on the heading\'s button and a log row; Done restores the states',async({page})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${writer}`);
- const tools=section(page,'Writer');
+ await signIn(page,'omar@example.com',toolsPage(writer));
+ const tools=page.locator('.dp-tools');
  await tools.getByRole('button',{name:'Manage'}).click();
  const leadCanva=JSON.stringify(servers(profile).canva);
  const done=tools.getByRole('button',{name:'Done'});
  await expect(done).toBeFocused();
- expect((await rowsOf(page,'Writer')).map(row=>row[2])).toEqual(['Disconnect','Disconnect']);
+ expect((await rowsOf(page)).map(row=>row[2])).toEqual(['Disconnect','Disconnect']);
  await tools.locator('.panel-row').filter({hasText:'Canva'}).getByRole('button',{name:'Disconnect'}).click();
  await expect(page.locator('.toast').filter({hasText:'Canva disconnected'})).toBeVisible();
  await expect(done).toBeFocused();
@@ -87,16 +90,16 @@ test('the Owner\'s Manage turns rows into Disconnect; Disconnect removes the app
  expect(JSON.stringify(servers(profile).canva),'Lead\'s configuration is unchanged').toBe(leadCanva);
  await expect.poll(async()=>(await appLog()).slice(-1)).toEqual([{actor_id:omar,action:'app_disconnected',app:'canva',agent:'Writer'}]);
  await done.click();
- expect(await rowsOf(page,'Writer')).toEqual([['Canva',`Not connected · ${use('canva')}`,'Connect'],['Notion',use('notion'),'Turned off for it']]);
- await page.goto(`/c/rs-learning/chat/${lead}`);
- await expect.poll(()=>rowsOf(page,'Lead')).toEqual([['Canva',use('canva'),'Connected']]);
+ expect(await rowsOf(page)).toEqual([['Canva',`Not connected · ${use('canva')}`,'Connect'],['Notion',use('notion'),'Turned off for it']]);
+ await page.goto(toolsPage(lead));
+ await expect.poll(()=>rowsOf(page)).toEqual([['Canva',use('canva'),'Connected']]);
 });
 
 for(const [role,email] of [['Manager','manager@example.com'],['Viewer','viewer@example.com']] as const) test(`a ${role} reads the rows with no Manage and no Connect, and the route refuses them`,async({page})=>{
- await signIn(page,email,`/c/rs-learning/chat/${writer}`);
- const tools=section(page,'Writer');
+ await signIn(page,email,toolsPage(writer));
+ const tools=page.locator('.dp-tools');
  await expect(tools.getByRole('heading',{name:'Connected tools'})).toBeVisible();
- await expect.poll(()=>rowsOf(page,'Writer')).toEqual([['Canva',use('canva'),'Connected'],['Notion',use('notion'),'Turned off for it']]);
+ await expect.poll(()=>rowsOf(page)).toEqual([['Canva',use('canva'),'Connected'],['Notion',use('notion'),'Turned off for it']]);
  await expect(tools.getByRole('button')).toHaveCount(0);
  for(const action of ['disconnect','connect']) expect((await page.request.post('/api/company-apps',{data:{company,agent:writer,app:'notion',action}})).status()).toBe(403);
  expect(servers(own).notion).toBeDefined();
@@ -105,13 +108,28 @@ for(const [role,email] of [['Manager','manager@example.com'],['Viewer','viewer@e
 // #770: the last good list read in the last minute stays when the Engine does not answer, so a slow moment never reads as
 // "can't be read" (with no good read yet the line shows: tests/components/connected-tools.test.tsx).
 test('an Engine that does not answer keeps the last good list, with no can\'t-be-read line',async({page})=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${writer}`);
- await expect.poll(async()=>(await rowsOf(page,'Writer')).length).toBeGreaterThan(0);
+ await signIn(page,'omar@example.com',toolsPage(writer));
+ await expect.poll(async()=>(await rowsOf(page)).length).toBeGreaterThan(0);
  fake.settings.managementStatus=503;
  try {
-  const before=(await rowsOf(page,'Writer')).map(row=>row[0]);
+  const before=(await rowsOf(page)).map(row=>row[0]);
   await page.reload();
-  await expect.poll(async()=>(await rowsOf(page,'Writer')).map(row=>row[0])).toEqual(before);
-  await expect(section(page,'Writer').locator('.panel-empty')).toHaveCount(0);
+  await expect.poll(async()=>(await rowsOf(page)).map(row=>row[0])).toEqual(before);
+  await expect(page.locator('.dp-tools').locator('.panel-empty')).toHaveCount(0);
  } finally { fake.settings.managementStatus=200; }
+});
+
+// #3892: opening a Conversation of an Agent with connected Apps asks no App's test; the Conversation's details draw the
+// Agent's Apps from the untested list, so a message sent right away never waits behind a test.
+test('opening a Conversation asks no App\'s test',async({page})=>{
+ const tests:string[]=[];
+ page.on('request',request=>{ const url=request.url(); if(url.includes('/api/company-apps')&&url.includes('test=')) tests.push(url); });
+ const companyList=page.waitForResponse(response=>{ const url=response.url(); return url.includes('/api/company-apps?company=')&&!url.includes('kept=1')&&!url.includes('agent=')&&!url.includes('test='); });
+ const agentList=page.waitForResponse(response=>{ const url=response.url(); return url.includes('/api/company-apps?company=')&&url.includes('agent=')&&!url.includes('test='); });
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.locator('.composer__input')).toBeVisible();
+ await Promise.all([companyList,agentList]);
+ await expect(page.locator('.dp-tools').getByRole('heading',{name:'Connected tools'})).toBeVisible();
+ await page.waitForTimeout(300);
+ expect(tests,'opening a Conversation asks no App\'s test').toEqual([]);
 });

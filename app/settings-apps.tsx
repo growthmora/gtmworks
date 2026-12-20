@@ -13,7 +13,7 @@ import { useAppsBusy, useCompanyApps } from './company-apps-read';
 // own test answers.
 export default function AppsSection({slug,company,owner,app,failed}:{slug:string,company:string,owner:boolean,app?:string,failed:boolean}) {
  const text:Record<string,string>=en;
- const reader=useAppsReader(company); const items=useCompanyApps(reader,{shows:true}); const busy=useAppsBusy(reader);
+ const reader=useAppsReader(company); const items=useCompanyApps(reader,{shows:true,tests:true}); const busy=useAppsBusy(reader);
  const place:AppsPlace={kind:'address',slug};
  const item=items?.find(entry=>entry.key===app);
  if(item) return <div className="sov-apps"><AppDetail place={place} company={company} owner={owner} item={item} text={text} failed={failed}/></div>;

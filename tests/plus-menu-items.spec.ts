@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
-import { openMore, signIn } from './sign-in';
+import { openApps, openMore, signIn } from './sign-in';
 import { appOrigin } from './lane.mjs';
 import { appByKey, appConfig } from '../lib/app-catalogue.mjs';
 
@@ -62,6 +62,15 @@ test.beforeAll(async({browser},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 const plus=(page:Page)=>page.locator('.composer .composer__btn[aria-haspopup="menu"]');
+// #3892: a chat page asks no App's test, so the count is known once the apps' states were read on a part that shows them,
+// as the Connect apps sheet does.
+async function settleApps(page:Page) {
+ await openApps(page);
+ const sheet=page.locator('dialog.apps-sheet');
+ await expect(sheet.locator('.apps-count')).toHaveText(/1 connected/);
+ await page.keyboard.press('Escape');
+ await expect(sheet).toHaveCount(0);
+}
 const menu=(page:Page)=>page.getByRole('menu');
 const field=(page:Page)=>page.locator('.composer__input');
 // A Conversation with Lead, begun from Lead's empty chat; its page is open when this returns.
@@ -81,6 +90,7 @@ const liveOf=async(conversation:string)=>{ const stored=await storedOf(conversat
 
 test('the Owner\'s menu of a team Company has no New channel or Model, and Connect apps counts the connected app and opens the apps sheet',async({page})=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+ await settleApps(page);
  await expect(plus(page)).toHaveAttribute('aria-label','More: attach, connect apps, call someone, commands');
  await plus(page).click();
  const apps=menu(page).getByRole('menuitem',{name:/^Connect apps/});
@@ -95,6 +105,7 @@ test('the Owner\'s menu of a team Company has no New channel or Model, and Conne
 
 test('a Manager has no New channel, only the count, and no Model; a Contributor has no New channel, only the count',async({page})=>{
  await signIn(page,'manager@example.com',`/c/rs-learning/chat/${lead}`);
+ await settleApps(page);
  await plus(page).click();
  await expect(menu(page).getByRole('menuitem',{name:/^Connect apps/})).toBeVisible();
  await expect(menu(page).getByRole('menuitem',{name:/New channel/})).toHaveCount(0);
@@ -110,6 +121,7 @@ test('a Manager has no New channel, only the count, and no Model; a Contributor 
 
  await page.context().clearCookies();
  await signIn(page,'reviewer@example.com',`/c/rs-learning/chat/${lead}`);
+ await settleApps(page);
  // Only an Administrator has Commands (#1202).
  await expect(plus(page)).toHaveAttribute('aria-label','More: attach, connect apps, call someone');
  await plus(page).click();
@@ -128,6 +140,7 @@ test('Connect apps opens the sheet over a Conversation, keeps the message, and c
  for(const {url,box} of places) {
   await page.goto(url);
   await box.fill('Half a thought');
+  await settleApps(page);
   await openMore(page); await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText('1 connected'); await page.keyboard.press('Escape');
   await plus(page).click();
   await expect(menu(page).getByRole('menuitem',{name:/^Connect apps/}).locator('.menu__d')).toHaveText('Connect a new tool to an agent · 1 connected');
@@ -227,6 +240,7 @@ test('an App waiting for its first sign-in is told beside the count, never insid
  config.mcp_servers={...before,notion:{url:'https://mcp.notion.example/mcp',auth:'oauth',enabled:true}};
  try {
   await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+  await settleApps(page);
   await openMore(page); await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText('1 connected · 1 waiting'); await page.keyboard.press('Escape');
   await plus(page).click();
   await expect(menu(page).getByRole('menuitem',{name:/^Connect apps/}).locator('.menu__d')).toHaveText('Connect a new tool to an agent · 1 connected · 1 waiting for a sign-in');

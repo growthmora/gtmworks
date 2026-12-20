@@ -1,0 +1,5 @@
+{
+ "issue": 3892,
+ "date": "2026-12-20",
+ "en": { "title": "A chat opens without checking every app", "body": "Opening a chat or any page that is not about apps no longer asks your connected apps to test themselves, so a message sent right away starts its turn at once." }
+}

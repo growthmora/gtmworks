@@ -70,14 +70,14 @@ test('an App the Agent no longer has reads as taken away when the card is drawn 
  await expect.element(card().getByRole('button', { name: 'Take Klaviyo away from Reels Ideas' })).toBeVisible();
 });
 
-test('an App switched off for the Agent reads taken away with no Undo, and only the Apps the card names are tested', async () => {
+test('an App switched off for the Agent reads taken away with no Undo, and opening the card asks no App\'s test', async () => {
  const { reads } = engine({ 'meta-ads': 'checking', klaviyo: 'turnedOff', canva: 'checking' });
  await render(<Page><MadeCard slug="agents-test" agent={made(both)}/></Page>);
  await expect.element(card().getByText('Taken away')).toBeVisible();
  expect(card().getByRole('button', { name: 'Take Klaviyo away from Reels Ideas' }).elements()).toEqual([]);
  await expect.element(card().getByRole('button', { name: 'Take Meta Ads away from Reels Ideas' })).toBeVisible();
- await expect.element(card().getByText('Waits for a sign-in')).toBeVisible();
- expect(reads.filter(url => url.includes('test=')).map(url => new URL(url, 'http://x').searchParams.get('test'))).toEqual(['meta-ads']);
+ await expect.element(card().getByText('Checking…')).toBeVisible();
+ expect(reads.filter(url => url.includes('test='))).toEqual([]);
 });
 
 test('a person whose Role may not change Apps sees the list without Undo', async () => {
