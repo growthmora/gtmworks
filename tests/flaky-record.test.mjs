@@ -443,9 +443,11 @@ test('a fix\'s close stays closed: no watch reopens it, and no workflow on a clo
   }
 });
 
-test('the job runs the recorder on main and in the merge queue, after the browser suite and the smoke set, and never turns a run red', () => {
+test('the job runs the recorder on main and in the merge queue, after the browser suite, the smoke set and chat-open, and never turns a run red', () => {
   const ci = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
   const job = ci.jobs['flaky-record'];
+  assert.deepEqual(job.needs, ['integration', 'smoke', 'chat-open']);
+  assert.match(job.if, /needs\.chat-open\.result == 'failure'/);
   assert.equal(job['continue-on-error'], true);
   assert.deepEqual(job.permissions, { contents: 'read', issues: 'write' });
   const step = job.steps.find(item => /node scripts\/flaky-record\.mjs record /.test(item.run ?? ''));

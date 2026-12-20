@@ -1,5 +1,4 @@
-import { test, expect, freshSeed } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { signIn } from './sign-in';
 import { laneHermes } from './lane-hermes';
@@ -10,7 +9,6 @@ import { settled } from './settled';
 // pointer resting near them (a working Agent's Conversation has a Turn the server holds open on the Engine's socket,
 // #1511). The page keeps 50 frames a second or more, and the faces add no long task: the same ten seconds with the faces
 // taken off the page have as many long tasks or more.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const seconds=10;
@@ -26,7 +24,7 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
  if(testInfo.retry>0) freshSeed(testInfo,true);
  const agents=Array.from({length:16},(_,index)=>({id:randomUUID(),connection:randomUUID(),name:`Agent ${String(index+1).padStart(2,'0')}`}));
  const working=agents.slice(1,3).map(agent=>({agent,conversation:randomUUID()}));
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
   -- The Company's own profile on the Engine: an Agent is reached through it (company_app_agents).
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-'||replace('${company}','-',''),true) on conflict do nothing;
@@ -51,6 +49,18 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
  }
  await expect.poll(()=>liveChats().filter(chat=>chat.running).length,{timeout:20000}).toBe(2);
  await page.goto('/c/rs-learning/home');
+ // The sidebar's first poll answers 5 seconds after the page opened (app/sidebar-live.tsx): until then its recent chats,
+ // counts and project marks are the Shell's own, and its answer draws each of them from the poll once and starts the
+ // projects' read again (app/projects.tsx, whose read follows the poll's list of chats). That is opening work, done once;
+ // a later poll that changes nothing draws nothing. Each request is seen in the order the page made it, so a projects read
+ // asked after the first poll's answer is the one that answer started (#3860: it fell inside the faces' window, and on a
+ // slow runner made its one long task).
+ const pathOf=(url:string)=>new URL(url).pathname;
+ let firstPollAnswered=false; let projectsReadAfterPoll:Promise<unknown>|undefined;
+ page.on('response',response=>{ if(pathOf(response.url())==='/api/sidebar') firstPollAnswered=true; });
+ page.on('request',request=>{
+  if(firstPollAnswered&&!projectsReadAfterPoll&&request.method()==='GET'&&pathOf(request.url())==='/api/projects') projectsReadAfterPoll=request.response();
+ });
  const faces=page.locator('.sidebar .agent-tile .face--live');
  await expect(faces).toHaveCount(16);
  await expect(page.locator('.sidebar .agent-tile .face[data-state="working"]')).toHaveCount(2);
@@ -61,10 +71,12 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
  await page.mouse.move(lead.x+lead.width/2,lead.y+lead.height+40);
  const session=await page.context().newCDPSession(page);
  await session.send('Emulation.setCPUThrottlingRate',{rate:4});
- // The page settles first: what it does once, as it opens, is not the faces' cost. Its sidebar's read is drawn, nothing is
- // in flight, and the page has had an idle moment: its opening work is done.
+ // The page settles first: what it does once, as it opens, is not the faces' cost. Its sidebar's first poll is answered and
+ // drawn, the projects' read that answer started has landed, and the page has had an idle moment: its opening work is done.
+ // (A load state such as `networkidle` is reached once, at the page's load, so it would answer at once here: #810.)
+ await expect.poll(()=>projectsReadAfterPoll!==undefined,{timeout:20000,message:'the projects\' read the sidebar\'s first poll starts'}).toBe(true);
  await settled(page.locator('#sb-recent'),'the sidebar\'s recent chats');
- await page.waitForLoadState('networkidle');
+ await projectsReadAfterPoll;
  await page.evaluate(()=>new Promise(idle=>requestIdleCallback(()=>idle(0))));
  // Frames drawn and long tasks over the ten seconds.
  // Each window starts from a heap just collected: a major collection is a long task, and the first window would

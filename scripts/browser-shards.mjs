@@ -17,7 +17,7 @@
 // shards drift apart.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
+import { basename, dirname, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { inArea } from './ci-areas.mjs';
 
@@ -100,6 +100,17 @@ export function measuredTimes(reports) {
   }
   const times = Object.fromEntries(Object.entries(runs).map(([file, all]) => [file, all.reduce((a, b) => a + b, 0) / all.length]));
   return Object.fromEntries(Object.entries(times).sort(([a], [b]) => a.localeCompare(b)).map(([file, s]) => [file, Math.max(1, Math.round(s))]));
+}
+
+/** The split's measured times from Playwright report paths: a report of a job of its own (`smoke`, `chat-open`), whose
+ * `browser-times-<job>` folder names no shard number, is left out, so its specs never enter the shard times. */
+export function timesOf(paths) {
+  const numbered = paths.filter(path => {
+    const shard = basename(dirname(path)).match(/^browser-times-(.+)$/)?.[1];
+    return shard === undefined || /^\d+$/.test(shard);
+  });
+  if (numbered.length === 0) throw new Error('times needs one or more numbered shards\' Playwright JSON reports');
+  return measuredTimes(numbered.map(path => JSON.parse(readFileSync(path, 'utf8'))));
 }
 
 // The specs of the `alone` project (chat-steps, message-drawn, face-frames and settings-engine-fanout) and of the `measured` one (navigation) run
@@ -201,8 +212,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (affected === null) console.log('all');
     else for (const file of affected) console.log(`tests/${file}`);
   } else if (arg === 'times') {
-    if (!rest.length) throw new Error('times needs one or more Playwright JSON reports');
-    writeFileSync(TIMES, `${JSON.stringify(measuredTimes(rest.map(path => JSON.parse(readFileSync(path, 'utf8')))), null, 2)}\n`);
+    writeFileSync(TIMES, `${JSON.stringify(timesOf(rest), null, 2)}\n`);
   } else {
     const match = /^(\d+)\/(\d+)$/.exec(arg ?? '');
     const [current, total] = match ? [Number(match[1]), Number(match[2])] : [];

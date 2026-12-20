@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { encryptSecret } from '../lib/agent-crypto.mjs';
 import { hermesHostOf, lane, originOf, portOf } from '../tests/lane.mjs';
@@ -26,7 +26,10 @@ const container=()=>{
  if(!project) throw new Error('Local Supabase project_id is missing or invalid');
  return `supabase_db_${project}${lane?`-lane-${lane}`:''}`;
 };
-const psql=(user,flags,sql)=>execFileSync('docker',['--host','unix:///var/run/docker.sock','exec','-i',container(),'psql','-X','-h','/var/run/postgresql','-U',user,'-d','postgres','-v','ON_ERROR_STOP=1',...flags,'--file=-'],{cwd:root,encoding:'utf8',input:sql});
+// On a host whose Docker listens at the root socket (the install lane's own DOCKER_HOST points at its machine), name it;
+// on a rootless host that socket is absent and DOCKER_HOST or the active context answers (#3823).
+export const hostDocker=()=>existsSync('/var/run/docker.sock')?['--host','unix:///var/run/docker.sock']:[];
+const psql=(user,flags,sql)=>execFileSync('docker',[...hostDocker(),'exec','-i',container(),'psql','-X','-h','/var/run/postgresql','-U',user,'-d','postgres','-v','ON_ERROR_STOP=1',...flags,'--file=-'],{cwd:root,encoding:'utf8',input:sql});
 // The rows come back as one JSON array, each value in its JSON type; a statement that writes and returns rows is a CTE the
 // array is read from, as Postgres runs a writing statement only at the top of a WITH.
 function localRun(sql,baseURL) {

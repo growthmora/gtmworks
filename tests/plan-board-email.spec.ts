@@ -511,11 +511,19 @@ test(`a board's report is emailed as its person chose in Automation › Reports,
   const to=emails.getByRole('combobox',{name:fill(en.reportEmailTo,en.reportOverdue)});
   await expect(to).toBeDisabled();
   // The view drawn again while Daily is still being saved (its rules read, a move between its views) shows Daily once it
-  // is saved, never the No email read before it (#3845).
+  // is saved, never the No email read before it (#3845). Once saved, and before the page hears so, the choice is held
+  // unsettled (chosen as if an hour on), so no pass of the report loop, however slow the runner, can see it settle.
   let heard=()=>{}, release=()=>{};
   const putHeard=new Promise<void>(go=>{ heard=go; }), held=new Promise<void>(go=>{ release=go; });
   const choices=`**/api/boards/${board}/report-emails`;
-  await admin.page.route(choices,async route=>{ if(route.request().method()==='PUT') { heard(); await held; } await route.fallback(); });
+  await admin.page.route(choices,async route=>{
+   if(route.request().method()!=='PUT') return route.fallback();
+   heard();
+   await held;
+   const response=await route.fetch();
+   await query(`update plan_board.report_emails set chosen_at=now()+interval '1 hour' where board_id='${board}' and what='overdue'`);
+   await route.fulfill({response});
+  });
   await every.selectOption({label:en.reportEvery_day});
   await putHeard;
   await inner.locator('[data-auv="reports"]').click();
@@ -523,11 +531,9 @@ test(`a board's report is emailed as its person chose in Automation › Reports,
   await expect(every).toHaveValue('day');
   await expect(to).toBeEnabled();
   await admin.page.unroute(choices);
-  // A choice not yet settled is not sent: held unsettled here (chosen as if an hour on, so no slow pass can see it settle),
-  // the report loop passes twice and sends nothing, so the Admin is not sent it alone while they go on to choose whom it
-  // goes to. Choosing again settles it anew from now, which the sending below proves (#3845).
+  // A choice not yet settled is not sent: the report loop passes twice and sends nothing, so the Admin is not sent it alone
+  // while they go on to choose whom it goes to. Choosing again settles it anew from now, which the sending below proves.
   const subject=new RegExp(`^${name}: ${en.reportNameOverdue.replace('{0}','.+')}$`);
-  await query(`update plan_board.report_emails set chosen_at=now()+interval '1 hour' where board_id='${board}' and what='overdue'`);
   await workerPasses(['Plan board reports']);
   expect(mailsTo('reviewer@example.com').filter(mail=>subject.test(mail.subject??'')).length).toBe(0);
   await to.selectOption({label:en.reportTo_members});

@@ -137,7 +137,13 @@ test('the chat-open job runs the chat test with a machine to itself, and no shar
   assert.ok(chatOpen, 'the workflow has a chat-open job');
   assert.deepEqual(chatOpen.needs, ['changes']);
   assert.equal(chatOpen.if, "${{ !cancelled() && (needs.changes.result != 'success' || (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true')) }}");
-  assert.equal(chatOpen.steps.find(step => step.name === 'chat open').run, './ci.sh chat-open');
+  const chat = chatOpen.steps.find(step => step.name === 'chat open');
+  assert.equal(chat.run, './ci.sh chat-open');
+  assert.equal(chat.env.PLAYWRIGHT_JSON_OUTPUT_FILE, 'playwright-report/times.json', 'keeps its report as a shard does (#3866)');
+  const upload = chatOpen.steps.find(step => step.with?.name === 'browser-times-chat-open');
+  assert.equal(upload.uses, 'actions/upload-artifact@v4');
+  assert.equal(upload.if, 'always()');
+  assert.equal(upload.with.path, 'playwright-report/times.json');
   // The `alone` project is empty where the shards run, as the measured budgets already are.
   const config = readFileSync('playwright.config.ts', 'utf8');
   assert.match(config, /\{ name: 'alone', testMatch: hostedElsewhere \? \/\^\$\/ : \['chat-steps\.spec\.ts', 'message-drawn\.spec\.ts', 'face-frames\.spec\.ts', 'settings-engine-fanout\.spec\.ts'\], workers: 1 \}/);
