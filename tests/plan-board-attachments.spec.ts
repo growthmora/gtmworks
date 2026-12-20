@@ -77,14 +77,14 @@ test('through the gate, files go to the install\'s storage under the Company, ar
   expect([file.status(),file.headers()['content-type'],file.headers()['content-disposition']]).toEqual([200,'image/png',`inline; filename*=UTF-8''Launch%20photo.png`]);
   expect(Buffer.compare(await file.body(),png)).toBe(0);
   expect(file.headers()['x-content-type-options']).toBe('nosniff');
-  expect(file.headers()['cache-control']).toContain('no-store');
+  expect(file.headers()['cache-control']).toBe('private, max-age=31536000, immutable');
   file=await request.get(`${addon}/api/files/${attached.file}?download`);
-  expect(file.headers()['content-disposition']).toBe(`attachment; filename*=UTF-8''Launch%20photo.png`);
+  expect([file.headers()['content-disposition'],file.headers()['cache-control']]).toEqual([`attachment; filename*=UTF-8''Launch%20photo.png`,'private, no-store']);
   // A PDF opens in place too; any other file is saved, never shown as a page of gtmworks.
   const brief=await send(request,`cards/${card}/attachments`,'Brief.pdf','application/pdf',pdf);
   const briefFile=brief.body.attachments.find((one:{id:string})=>one.id===brief.body.attachment).file;
   file=await request.get(`${addon}/api/files/${briefFile}`);
-  expect([file.headers()['content-type'],file.headers()['content-disposition']]).toEqual(['application/pdf',`inline; filename*=UTF-8''Brief.pdf`]);
+  expect([file.headers()['content-type'],file.headers()['content-disposition'],file.headers()['cache-control']]).toEqual(['application/pdf',`inline; filename*=UTF-8''Brief.pdf`,'private, no-store']);
   const notes=await send(request,`cards/${card}/attachments`,'notes.html','text/html',text);
   const notesFile=notes.body.attachments.find((one:{id:string})=>one.id===notes.body.attachment).file;
   file=await request.get(`${addon}/api/files/${notesFile}`);
@@ -628,7 +628,7 @@ test('a Viewer sees a card\'s attachments, cover and stickers, opens the viewer,
 });
 
 /** A PNG of one colour, `width` by `height`, made here (#3613): a portrait design as Omar's launch cards are. */
-function plainPng(width:number,height:number) {
+function plainPng(width:number,height:number,padding=0) {
  const crcTable=Array.from({length:256},(_,n)=>{ let c=n; for(let k=0;k<8;k++) c=c&1?0xedb88320^(c>>>1):c>>>1; return c>>>0; });
  const crc=(bytes:Buffer)=>{ let c=0xffffffff; for(const byte of bytes) c=crcTable[(c^byte)&0xff]^(c>>>8); return (c^0xffffffff)>>>0; };
  const chunk=(type:string,data:Buffer)=>{ const head=Buffer.alloc(4); head.writeUInt32BE(data.length); const typed=Buffer.concat([Buffer.from(type,'ascii'),data]);
@@ -636,7 +636,8 @@ function plainPng(width:number,height:number) {
  const header=Buffer.alloc(13); header.writeUInt32BE(width,0); header.writeUInt32BE(height,4); header[8]=8; header[9]=2;
  const row=Buffer.concat([Buffer.from([0]),Buffer.alloc(width*3,0x5a)]);
  const pixels=zlib.deflateSync(Buffer.concat(Array(height).fill(row)));
- return Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]),chunk('IHDR',header),chunk('IDAT',pixels),chunk('IEND',Buffer.alloc(0))]);
+ const text=padding?chunk('tEXt',Buffer.concat([Buffer.from('Comment\0','ascii'),Buffer.alloc(padding,0x61)])):Buffer.alloc(0);
+ return Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]),chunk('IHDR',header),text,chunk('IDAT',pixels),chunk('IEND',Buffer.alloc(0))]);
 }
 
 // #3613 (Omar reviewing RS Learning's launch cards): a portrait image's thumbnail opens the viewer, and the viewer shows it
@@ -675,6 +676,47 @@ test('a tall image\'s thumbnail opens the viewer, which shows it whole above its
   await thumb.focus();
   await page.keyboard.press('Enter');
   await expect(viewer).toBeVisible();
+ } finally { await context.close(); }
+});
+
+// #3916: a board of 20 covered cards, each cover a ~1 MB PNG, opens with lazy front copies only, under 1 MB of cover
+// bytes in all, and the browser's copy of each answers on a reload with nothing transferred.
+test('a board of 20 covered cards transfers only the lazy front copies in view, and nothing on a reload (#3916)',async({browser})=>{
+ test.setTimeout(120000);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Cover loading'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const cover=plainPng(1080,1920,1024*1024);
+  expect(cover.length).toBeGreaterThan(1_000_000);
+  for(let at=0;at<20;at++) {
+   const card=(await call(request,'POST',`lists/${list}/cards`,{name:`Covered ${at+1}`})).body.id as string;
+   expect((await send(request,`cards/${card}/attachments?cover=true`,`cover-${at+1}.png`,'image/png',cover)).status).toBe(201);
+  }
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page);
+  const covers=inner.locator('#canvas .card-cover img');
+  await expect(covers.first()).toBeVisible();
+  await expect.poll(()=>covers.first().evaluate((image:HTMLImageElement)=>image.complete&&image.naturalWidth)).toBe(480);
+  expect([await covers.first().getAttribute('loading'),await covers.first().getAttribute('decoding')]).toEqual(['lazy','async']);
+  expect(await covers.first().getAttribute('src')).toMatch(/\?front$/);
+  const frontEntries=()=>inner.locator('html').evaluate(()=>performance.getEntriesByType('resource')
+   .filter(entry=>new URL(entry.name).pathname.includes('/api/files/'))
+   .map(entry=>({url:new URL(entry.name).pathname+new URL(entry.name).search,transfer:(entry as PerformanceResourceTiming).transferSize})));
+  // The covers in view only: not all 20 are asked for, and each front copy is small enough that no original was sent.
+  await expect.poll(async()=>(await frontEntries()).length).toBeGreaterThan(0);
+  const first=await frontEntries();
+  expect(first.length).toBeLessThan(20);
+  expect(first.every(entry=>entry.url.endsWith('?front'))).toBe(true);
+  expect(first.reduce((sum,entry)=>sum+entry.transfer,0)).toBeLessThan(1_000_000);
+  // A reload draws them from the browser's copy, with no bytes over the network.
+  await page.reload();
+  await expect(inner.locator('#canvas .card-cover img').first()).toBeVisible();
+  await expect.poll(()=>inner.locator('#canvas .card-cover img').first().evaluate((image:HTMLImageElement)=>image.complete&&image.naturalWidth)).toBe(480);
+  await expect.poll(async()=>(await frontEntries()).length).toBeGreaterThan(0);
+  const again=await frontEntries();
+  expect(again.every(entry=>entry.transfer===0),JSON.stringify(again)).toBe(true);
  } finally { await context.close(); }
 });
 

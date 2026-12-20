@@ -208,7 +208,11 @@ export function drawFront(card) {
   const marked = !mirror && settings.showComplete !== false;
   if (marked && card.complete) front.classList.add('complete');
   front.append(...[
-    cover && el('span', { class: 'card-cover', 'aria-hidden': 'true' }, cover.image ? el('img', { src: cover.image, alt: '', draggable: 'false' }) : null),
+    cover && el('span', { class: 'card-cover', 'aria-hidden': 'true' }, cover.image ? el('img', { src: cover.front ?? cover.image, alt: '', draggable: 'false',
+      loading: 'lazy', decoding: 'async', onerror: event => {
+        // A front copy not made yet falls back to the original image (#3916); the server already sends the original then.
+        if (cover.front && event.currentTarget.getAttribute('src') === cover.front) event.currentTarget.setAttribute('src', cover.image);
+      } }) : null),
     !mirror && labelsOf(card),
     kind === 'link' ? linkOf(role.url) : kind === 'board' ? boardLinkOf(card.linked) : el('span', { class: 'card-name' },
       marked && (canChange || card.complete) && completeBox(card, name),
@@ -338,18 +342,18 @@ function clip() {
   svg.append(path);
   return svg;
 }
-/** A file's address, behind the gate: shown in place, or saved. */
-export const fileAddress = (file, save = false) => `api/files/${file}${save ? '?download' : ''}`;
+/** A file's address, behind the gate: shown in place, saved, or its front-sized copy for a card front (#3916). */
+export const fileAddress = (file, save = false, front = false) => `api/files/${file}${save ? '?download' : front ? '?front' : ''}`;
 /** A sticker's image: gtmworks's own by its name, or one a person uploaded. */
 export const stickerImage = sticker => sticker.file ? fileAddress(sticker.file) : `stickers/${sticker.sticker}.svg`;
-/** A card's cover: its image's address, or its colour alone; a library photo with whom it is by (#1775); null when it
- * has none. */
+/** A card's cover: its image's address, its front-sized copy's, or its colour alone; a library photo with whom it is by
+ * (#1775); null when it has none. */
 export function coverOf(card) {
   if (!card.cover) return null;
   if (card.cover.colour) return { colour: card.cover.colour, image: null };
   if (card.cover.photo) return { colour: null, image: card.cover.photo.image, photo: card.cover.photo };
   const attachment = card.attachments?.find(one => one.id === card.cover.attachment);
-  return attachment?.file ? { colour: null, image: fileAddress(attachment.file) } : null;
+  return attachment?.file ? { colour: null, image: fileAddress(attachment.file), front: fileAddress(attachment.file, false, true) } : null;
 }
 /**
  * A sticker moved on a card front (#1375): carried under the pointer, and saved where it is let go, in hundredths of

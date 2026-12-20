@@ -2,7 +2,8 @@
 // private bucket, at most 10 MiB; a file sent is listed before it is stored, and the worker deletes what is listed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dropFiles, dropForgottenFiles, fileType, forgetFiles, keepPlanBoardFiles, keptType, listUpload, readFile, settleUpload, storeFile, storeUpload, uploadStored, writeFile, writeWaitingFiles } from '../lib/plan-board-files.mjs';
+import { dropFiles, dropForgottenFiles, fileType, forgetFiles, frontFile, frontFileId, keepPlanBoardFiles, keptType, listUpload, readFile, settleUpload, storeFile, storeUpload, uploadStored, writeFile, writeWaitingFiles } from '../lib/plan-board-files.mjs';
+import { fileAnswer } from '../addons/plan-board/routes/attachments.mjs';
 
 const company='10000000-0000-0000-0000-000000000001';
 const storage={url:'http://storage.test',key:'service-key'};
@@ -14,6 +15,56 @@ function fakeStorage(answer=()=>new Response('{}')) {
  return {calls,fetching:async(/** @type {string} */ url,/** @type {RequestInit} */ init={})=>{ calls.push({url,init}); return answer(url,init); }};
 }
 const streamOf=(/** @type {Uint8Array[]} */ ...parts)=>new ReadableStream({start(controller){ for(const part of parts) controller.enqueue(part); controller.close(); }});
+
+test('an image shown in place is kept by the browser, while a download, a PDF and every other answer is not (#3916)', () => {
+ const image=fileAnswer({name:'cover.png',type:'image/png'},'0b0a0000-0000-4000-8000-000000000001',false);
+ assert.equal(image['Cache-Control'],'private, max-age=31536000, immutable');
+ assert.equal(image['Content-Type'],'image/png');
+ assert.match(String(image['Content-Disposition']),/^inline; /);
+ const download=fileAnswer({name:'cover.png',type:'image/png'},'0b0a0000-0000-4000-8000-000000000001',true);
+ assert.deepEqual([download['Cache-Control'],download['Content-Type']],['private, no-store','application/octet-stream']);
+ const pdf=fileAnswer({name:'brief.pdf',type:'application/pdf'},'0b0a0000-0000-4000-8000-000000000001',false);
+ assert.deepEqual([pdf['Cache-Control'],pdf['Content-Type']],['private, no-store','application/pdf']);
+ const notes=fileAnswer({name:'notes.txt',type:'text/plain'},'0b0a0000-0000-4000-8000-000000000001',false);
+ assert.deepEqual([notes['Cache-Control'],notes['Content-Type']],['private, no-store','application/octet-stream']);
+});
+
+test('a card front\'s cover copy is made once beside the original, read from there next time, and nothing when it cannot be made (#3916)', async () => {
+ const id='0b0a0000-0000-4000-8000-00000000c0fe', front=frontFileId(id), storage={url:'http://storage.test',key:'service-key'};
+ assert.match(front,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/);
+ assert.equal(frontFileId(id.toUpperCase()),front);
+ assert.notEqual(front,id);
+ const webp=Buffer.from('RIFF\x0c\x00\x00\x00WEBPVP8 ','latin1');
+ /** @type {{type:string,body:Buffer}|null} */
+ let written=null;
+ const fetching=async(/** @type {string} */ url,/** @type {RequestInit} */ init={})=>{
+  if(url.endsWith(`/authenticated/plan-board/${company}/${front}`)) return new Response('',{status:404});
+  if(url.endsWith(`/authenticated/plan-board/${company}/${id}`)) return new Response(pixel);
+  if(init.method==='POST'&&url.endsWith(`/plan-board/${company}/${front}`)) {
+   written={type:String(/** @type {Record<string,string>} */(init.headers)['content-type']),body:Buffer.from(/** @type {Buffer} */(init.body))};
+   return new Response('{}');
+  }
+  throw new Error(`unexpected ${url}`);
+ };
+ const made=await frontFile(company,id,{storage,fetching,resizing:async bytes=>{ assert.deepEqual(bytes,pixel); return webp; }});
+ assert.equal(made?.headers.get('content-type'),'image/webp');
+ assert.equal(made?.headers.get('content-length'),String(webp.length));
+ assert.deepEqual(Buffer.from(await (/** @type {Response} */(made)).arrayBuffer()),webp);
+ assert.deepEqual(written,{type:'image/webp',body:webp});
+ // Next time the kept copy is read, with no resize or write.
+ /** @type {string[]} */
+ const asked=[];
+ const kept=await frontFile(company,id,{storage,fetching:async(/** @type {string} */ url)=>{
+  asked.push(url);
+  assert.ok(url.endsWith(`/authenticated/plan-board/${company}/${front}`));
+  return new Response(webp);
+ },resizing:async()=>{ throw new Error('not asked'); }});
+ assert.deepEqual(Buffer.from(await (/** @type {Response} */(kept)).arrayBuffer()),webp);
+ assert.equal(asked.length,1);
+ // No library to make the copy, or no id to name it: null, and the caller keeps the original.
+ assert.equal(await frontFile(company,id,{storage,fetching:async(/** @type {string} */ url)=>url.endsWith(`/${front}`)?new Response('',{status:404}):new Response(pixel),resizing:async()=>null}),null);
+ assert.equal(await frontFile(company,'../other',{storage,fetching}),null);
+});
 
 test('a file is stored in its Company\'s folder under a new id, with the server\'s key, its size and a plain type', async () => {
  const {calls,fetching}=fakeStorage();
@@ -87,6 +138,9 @@ test('a file is read and deleted only in its Company\'s folder, by ids alone', a
  assert.deepEqual(JSON.parse(String(calls[1].init.body)),{prefixes:[`${company}/${id}`]});
  assert.equal(await dropFiles(company,['x'],{storage,fetching}),false);
  assert.equal(calls.length,2);
+ // Deleting a file with its card front's cover copy names both ids (#3916).
+ await dropFiles(company,[id],{storage,fetching,fronts:true});
+ assert.deepEqual(JSON.parse(String(calls[2].init.body)),{prefixes:[`${company}/${id}`,`${company}/${frontFileId(id)}`]});
  // A Company that is no id names no folder.
  await assert.rejects(readFile('../other',id,{storage,fetching}),/Company/);
 });
@@ -180,7 +234,7 @@ test('the worker deletes the files it takes off the list, in each Company\'s fol
  const drops=fakeDrops([{company_id:company,file:one},{company_id:other,file:two},{company_id:company,file:two,upload:true}],{due:row=>!row.upload});
  const {calls,fetching}=fakeStorage();
  assert.equal(await dropForgottenFiles(drops.db,{storage,fetching}),2);
- assert.deepEqual(calls.map(call=>JSON.parse(String(call.init.body)).prefixes),[[`${company}/${one}`],[`${other}/${two}`]]);
+ assert.deepEqual(calls.map(call=>JSON.parse(String(call.init.body)).prefixes),[[`${company}/${one}`,`${company}/${frontFileId(one)}`],[`${other}/${two}`,`${other}/${frontFileId(two)}`]]);
  assert.deepEqual(drops.rows,[{company_id:company,file:two,upload:true}]);
  assert.equal(drops.calls[0],'plan_board_files_to_drop');
 });
@@ -248,15 +302,15 @@ test('an upload the Add-on answered with a 5xx after its commit is kept through 
  await settleUpload(company,two,503,{storage,fetching,db:drops.db});
  assert.deepEqual(deleted,[]);
  assert.equal(await dropForgottenFiles(drops.db,{storage,fetching}),1);
- assert.deepEqual(deleted,[`${company}/${two}`]);
+ assert.deepEqual(deleted,[`${company}/${two}`,`${company}/${frontFileId(two)}`]);
  // A refusal (a 4xx: rolled back) is deleted at once and taken off the list.
  const refused=fakeDrops([{company_id:company,file:one,upload:true,taken_at:null}]);
  await settleUpload(company,one,409,{storage,fetching,db:refused.db});
- assert.deepEqual(deleted,[`${company}/${two}`,`${company}/${one}`]);
+ assert.deepEqual(deleted,[`${company}/${two}`,`${company}/${frontFileId(two)}`,`${company}/${one}`]);
  assert.deepEqual(refused.rows,[]);
  // A success leaves it to its row.
  await settleUpload(company,two,201,{storage,fetching,db:drops.db});
- assert.equal(deleted.length,2);
+ assert.equal(deleted.length,3);
 });
 
 /** A database whose check after a write fails the first `failing` times it is asked. */
@@ -304,7 +358,7 @@ test('a write that landed but whose answer was lost is checked all the same: lis
  await drops.db.from('plan_board_file_drops').delete().eq('company_id',company).in('file',[row.file]).not('taken_at','is',null);
  assert.equal(drops.rows.length,1);
  assert.equal(await dropForgottenFiles(drops.db,{storage,fetching}),1);
- assert.deepEqual(deleted,[`${company}/${row.file}`]);
+ assert.deepEqual(deleted,[`${company}/${row.file}`,`${company}/${frontFileId(row.file)}`]);
  // Not taken meanwhile, it stays listed as an upload, for the worker ten minutes on.
  const kept=fakeDrops();
  assert.equal(await storeUpload(company,streamOf(new Uint8Array([1])),'image/png',{storage,fetching:fakeStorage(()=>{ throw new Error('lost'); }).fetching,db:kept.db,waits:[0]}),null);
@@ -344,7 +398,7 @@ test('a gate stopped after its write and before its check leaves the upload list
  // Ten minutes on, the worker's pass deletes it.
  t.mock.timers.tick(9*60000);
  assert.equal(await dropForgottenFiles(drops.db,{storage,fetching}),1);
- assert.deepEqual(deleted,[`${company}/${kept.id}`]);
+ assert.deepEqual(deleted,[`${company}/${kept.id}`,`${company}/${frontFileId(kept.id)}`]);
  assert.deepEqual(drops.rows,[]);
 });
 
