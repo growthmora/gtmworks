@@ -119,8 +119,8 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   background: none; color: var(--gw-text-control); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); cursor: pointer; white-space: nowrap;
   transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
 }
-.gw .top-lead[aria-pressed="true"] { background: var(--gw-bg-active); }
-@media (hover: hover) { .gw .top-lead:hover { background: var(--gw-bg-hover); } }
+.gw .top-lead[aria-pressed="true"] { background: var(--gw-bg-selected); color: var(--gw-text-1); }
+@media (hover: hover) { .gw .top-lead:not([aria-pressed="true"]):hover { background: var(--gw-bg-hover); } }
 
 /* ---------- the context panel ---------- */
 .gw.has-rail > .sidebar {

@@ -33,7 +33,8 @@ const screenParts = {
   card: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], card: ['.peek', '.card-window'] },
   // The columns' sunken floor: the prototype's .kboard, gtmworks's .board-cols.
   kanban: { board: ['.kboard', '.board-cols'], task: ['.peek', 'dialog.cw'] },
-  dock: { dock: ['.dock', '.lead-dock'] },
+  // Lead's dock opens beside the board: its head and floor are the Add-on's, as on Plan.
+  dock: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], dock: ['.dock', '.lead-dock'] },
   search: { palette: ['.cmdk', '.pal'] },
   agents: { grid: ['.ag-grid', '.ag-grid'], filters: ['.ag-listbar', '.ag-listbar'],
     copyPanel: ['.ag-sec:has([data-act="pfExportTeam"])', 'section:has(> h2:text-is("Copy Agents between Companies")), .ag-sec:has(h3:text-is("Copy Agents between Companies"))'] },
