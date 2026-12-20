@@ -105,10 +105,13 @@ test('the window opens as a side peek at the board\'s end, opens full with the d
  expect(Object.values(peek!).map(Math.round)).toEqual([end-600,Math.round(cols!.y),600,900-Math.round(cols!.y)]);
  // Where columns are past the board's end, its gutter (design-reference-layout: .board-edge) sits between them and the
  // window: the columns end where it begins and it ends where the window begins.
+ // The board's pager (BoardPager) learns the room the open window leaves a frame after it opens, so both are read again
+ // until the gutter it draws, or its absence, and the columns' end agree.
  const edge=page.locator('.board-view .board-edge:not(.is-start)');
- const gutter=await edge.count()?await edge.boundingBox():null;
- expect(Math.round(cols!.x+cols!.width)).toBe(gutter?Math.round(gutter.x):end-600);
- if(gutter) expect(Math.round(gutter.x+gutter.width)).toBe(end-600);
+ await expect.poll(async()=>{
+  const gutter=await edge.count()?await edge.boundingBox():null, now=(await columns.boundingBox())!;
+  // [where the columns end less where the gutter (or else the window) begins, where the gutter ends less the window's start]
+  return [Math.round(now.x+now.width)-(gutter?Math.round(gutter.x):end-600),gutter?Math.round(gutter.x+gutter.width)-(end-600):0]; }).toEqual([0,0]);
  expect(side!.y).toBeGreaterThan(top!.y+top!.height-1);
  // The page head's controls and the board's other Tasks take a press while it is open: another Task opens in the same window.
  await page.getByRole('button',{name:'New task'}).first().click({trial:true});
