@@ -28,9 +28,10 @@
 .gw :is(.sov, .ag-page) :is(p, h3, .panel-row__t, .panel-row__d, .set-hint) { text-wrap: pretty; }
 
 /* the overlay: full window, a bar, the section list and the page */
-/* A floating dialog over the workspace on a wide screen (#612), its content column wide; the whole window on a phone. */
+/* A floating dialog over the workspace on a wide screen (#612), its content column wide; the whole window on a phone.
+   The Agents place shares the overlay's parts, not its box: it is a page of the frame (app/agents-place.css). */
 .gw.sov-root { display: grid; place-items: center; padding: var(--s8); }
-.gw :is(.sov, .ag-page) { width: min(1240px, 100%); height: min(900px, 100%); display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--gw-bg-chrome); border-radius: var(--gw-r-lg); box-shadow: var(--gw-shadow-modal); overflow: hidden; animation: gw-fade-in var(--gw-dur) var(--gw-ease-out); }
+.gw .sov { width: min(1240px, 100%); height: min(900px, 100%); display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--gw-bg-chrome); border-radius: var(--gw-r-lg); box-shadow: var(--gw-shadow-modal); overflow: hidden; animation: gw-fade-in var(--gw-dur) var(--gw-ease-out); }
 /* The no-company page's one account section (#2134): the Settings rows without the overlay's window. */
 .gw .sov.sov-inline { width: auto; height: auto; display: block; background: none; border-radius: 0; box-shadow: none; overflow: visible; animation: none; }
 /* The same page drawn again for the next address (the workspace's overlay and the address's own one) does not enter twice. */
@@ -408,7 +409,7 @@
 @media (max-width: 1023px) { .gw .sov__body { grid-template-columns: 220px minmax(0, 1fr); } .gw .sov-page { padding-inline: var(--s6); } }
 @media (max-width: 767px) {
   .gw.sov-root { padding: 0; }
-  .gw :is(.sov, .ag-page) { width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
+  .gw .sov { width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
   .gw .sov-crumbs li:not(:first-child):not(:last-child) { display: none; }
   .gw .sov-nav__g { flex-direction: row; flex: none; }
   .gw .sov-nav__g--own { margin-top: 0; padding-top: 0; border-top: 0; }
@@ -459,7 +460,7 @@
   .gw :is(.sov, .ag-page) .ta-change select.set-input { height: 44px; }
   .gw :is(.sov, .ag-page) .sov-password :is(input, button[type="submit"]) { height: 44px; }
 }
-@media (prefers-reduced-motion: reduce) { .gw :is(.sov, .ag-page) { animation: none; } .gw :is(.sov, .ag-page) .chip { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .gw .sov { animation: none; } .gw :is(.sov, .ag-page) .chip { transition: none; } }
 .gw :is(.sov, .ag-page) .co-name-form { display: grid; gap: 6px; }
 .gw :is(.sov, .ag-page) .co-name-form p:empty { display: none; }
 
