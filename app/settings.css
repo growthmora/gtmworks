@@ -1,15 +1,15 @@
-/* The settings overlay (#26), ported from the approved reference (design-reference/index.html: "settings in one place",
+/* Settings (#26; a page of the frame since #3812), ported from the approved reference (design-reference/index.html: "settings in one place",
    panel-card, panel-row, set-*, segmented, switch, badge, btn, talk-tip, table and ta-*, know-vs, kpis). Colours come
    from the gw tokens (app/tokens.css); the local names here point at them. The Connect apps
-   sheet (app/apps.css, #201), drawn outside the overlay, shares its buttons, notes and hints and their 44px tap rings. */
+   sheet (app/apps.css, #201), drawn outside Settings, shares its buttons, notes and hints and their 44px tap rings. */
 .gw.sov-root {
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --s12: 48px; --s16: 64px;
   --sov-btn2-bg: var(--gw-btn2-bg); --sov-btn2-ring: var(--gw-btn2-ring); --sov-btn2-hover: var(--gw-btn2-hover); --sov-fs-2xl: 28px;
-  position: fixed; inset: 0; z-index: 60; background: var(--gw-bg-scrim); color: var(--gw-text-1);
+  height: 100%; min-height: 0; padding: 0; color: var(--gw-text-1);
   font-family: var(--gw-font); font-size: var(--gw-fs-msg); line-height: 1.6; -webkit-font-smoothing: antialiased;
 }
 
-/* The product's global button and heading looks (app/globals.css) are not the reference's: the overlay starts bare. */
+/* The product's global button and heading looks (app/globals.css) are not the reference's: Settings start bare. */
 .gw :is(.sov, .ag-page) :where(button:not([data-slot])) {
   border: 0; padding: 0; margin: 0; min-height: 0; background: none; font: inherit; color: inherit; text-align: inherit; border-radius: 0; gap: 0; opacity: 1;
 }
@@ -27,38 +27,24 @@
 .gw :is(.sov, .ag-page) .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .gw :is(.sov, .ag-page) :is(p, h3, .panel-row__t, .panel-row__d, .set-hint) { text-wrap: pretty; }
 
-/* the overlay: full window, a bar, the section list and the page */
-/* A floating dialog over the workspace on a wide screen (#612), its content column wide; the whole window on a phone. */
-.gw.sov-root { display: grid; place-items: center; padding: var(--s8); }
-.gw :is(.sov, .ag-page) { width: min(1240px, 100%); height: min(900px, 100%); display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--gw-bg-chrome); border-radius: var(--gw-r-lg); box-shadow: var(--gw-shadow-modal); overflow: hidden; animation: gw-fade-in var(--gw-dur) var(--gw-ease-out); }
-/* The no-company page's one account section (#2134): the Settings rows without the overlay's window. */
-.gw .sov.sov-inline { width: auto; height: auto; display: block; background: none; border-radius: 0; box-shadow: none; overflow: visible; animation: none; }
-/* The same page drawn again for the next address (the workspace's overlay and the address's own one) does not enter twice. */
-.gw .sov.is-continued { animation: none; }
-/* Its leave (design-reference: .sov.is-closing, sovClose) fades it over the scrim, the reference's ::backdrop, before the
-   page it was opened from returns (#130). */
-.gw .sov.is-closing { animation: gw-modal-out 190ms var(--gw-ease-in) forwards; }
-.gw .sov__bar { display: flex; align-items: center; gap: var(--s3); height: var(--gw-head-h); padding-inline: var(--s5) var(--s4); border-bottom: 0.5px solid var(--gw-border-3); }
-.gw .sov__bar .ws__mark { display: inline-flex; width: 28px; height: 28px; flex: none; }
-.gw .sov__title { font-size: var(--gw-fs-lg); line-height: 1.4; font-weight: var(--gw-fw-semibold); }
-/* The breadcrumb (#612): Settings › group › page, the page in the text's own colour, the trail truncating at its end. */
-.gw .sov-crumbs { min-width: 0; flex: 0 1 auto; }
-.gw .sov-crumbs ol { display: flex; align-items: center; gap: var(--s1); min-width: 0; margin: 0; padding: 0; list-style: none; }
-.gw .sov-crumbs li { display: inline-flex; align-items: center; gap: var(--s1); min-width: 0; font-size: var(--gw-fs-lg); line-height: 1.4; color: var(--gw-text-3); white-space: nowrap; --od-icon-size: 16px; }
-.gw .sov-crumbs li:first-child { flex: none; }
-.gw .sov-crumbs li:first-child .sov__title { color: var(--gw-text-3); font-weight: var(--gw-fw-regular); }
-.gw .sov-crumbs li:only-child .sov__title { color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); }
-.gw .sov-crumbs li[aria-current="page"] { color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); }
-.gw .sov-crumbs__cur { overflow: hidden; text-overflow: ellipsis; }
-.gw .sov__co { font-size: var(--gw-fs-sm); color: var(--gw-text-3); }
+/* Settings, a page of the frame (#3812; design-reference-layout: app/round-5.css .is-page, app/round-6.css): it fills the
+   page below the frame's head, its section list (220 px, the reference's) and the open section in one column of at most
+   1240 px in the middle, each scrolling on its own. */
+.gw .sov { height: 100%; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); }
+.gw .sov > .sov__body { width: min(1240px, 100%); margin-inline: auto; height: 100%; }
+.gw .ag-page { width: min(1240px, 100%); height: min(900px, 100%); display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--gw-bg-chrome); border-radius: var(--gw-r-lg); box-shadow: var(--gw-shadow-modal); overflow: hidden; animation: gw-fade-in var(--gw-dur) var(--gw-ease-out); }
+/* The no-company page's one account section (#2134): the Settings rows outside the frame's page. */
+.gw .sov.sov-inline { height: auto; display: block; }
 .gw :is(.sov, .ag-page) .circle-btn {
   display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex: none; border-radius: var(--gw-r-full);
   background: var(--gw-bg-pane); box-shadow: var(--gw-border-3) 0 0 0 0.5px inset, var(--gw-border-3) 0 0 0 0.5px; color: var(--gw-text-1);
 }
 @media (hover: hover) { .gw :is(.sov, .apps-sheet) .circle-btn:hover { background: var(--gw-bg-elevated-hover); } }
 .gw .sov:focus { outline: none; }
-.gw .sov-ro { align-self: center; --od-icon-size: 13px; color: var(--gw-text-2); }
-.gw .sov__body { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 0; }
+/* Read only, in the frame's head beside the page's title (#3812; the reference's .tag in the page head). */
+.gw .sov-ro { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: var(--gw-r-full); font-size: var(--gw-fs-xs); background: var(--gw-bg-tertiary); color: var(--gw-text-2); }
+.gw .sov-ro .sov-icon { width: 13px; height: 13px; flex: none; }
+.gw .sov__body { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 0; }
 /* The section list's column: "Find a setting" (#613) above the list, which scrolls under it. */
 .gw .sov-side { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--gw-bg-sidebar); border-inline-end: 0.5px solid var(--gw-border-3); }
 .gw .sov-find { display: flex; flex-direction: column; gap: var(--s1); padding: var(--s4) var(--s3) 0; }
@@ -405,11 +391,9 @@
 /* Authored text inside the English interface takes its direction from its own words. */
 [dir="ltr"] .gw :is(.sov, .ag-page) :is(.panel-row__t, .panel-row__d, .dp-id__name, .set-input, .ta-name) { unicode-bidi: plaintext; }
 
-@media (max-width: 1023px) { .gw .sov__body { grid-template-columns: 220px minmax(0, 1fr); } .gw .sov-page { padding-inline: var(--s6); } }
+@media (max-width: 1023px) { .gw .sov-page { padding-inline: var(--s6); } }
 @media (max-width: 767px) {
-  .gw.sov-root { padding: 0; }
-  .gw :is(.sov, .ag-page) { width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
-  .gw .sov-crumbs li:not(:first-child):not(:last-child) { display: none; }
+  .gw .ag-page { width: 100%; height: 100%; border-radius: 0; box-shadow: none; }
   .gw .sov-nav__g { flex-direction: row; flex: none; }
   .gw .sov-nav__g--own { margin-top: 0; padding-top: 0; border-top: 0; }
   .gw .sov__body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
@@ -424,7 +408,6 @@
   .gw .sov-nav::-webkit-scrollbar { display: none; }
   .gw .sov-nav__l { display: none; }
   .gw .sov-page { padding: var(--s5) var(--s4) var(--s12); }
-  .gw .sov__co { display: none; }
   .gw :is(.sov, .ag-page) .know-vs { grid-template-columns: minmax(0, 1fr); }
   .gw :is(.sov, .ag-page) .ln-rules { grid-template-columns: minmax(0, 1fr); }
   /* The part chips keep the reference's 34px, with a 44px tap area inside the rail's own padding. */
@@ -459,7 +442,7 @@
   .gw :is(.sov, .ag-page) .ta-change select.set-input { height: 44px; }
   .gw :is(.sov, .ag-page) .sov-password :is(input, button[type="submit"]) { height: 44px; }
 }
-@media (prefers-reduced-motion: reduce) { .gw :is(.sov, .ag-page) { animation: none; } .gw :is(.sov, .ag-page) .chip { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .gw .ag-page { animation: none; } .gw :is(.sov, .ag-page) .chip { transition: none; } }
 .gw :is(.sov, .ag-page) .co-name-form { display: grid; gap: 6px; }
 .gw :is(.sov, .ag-page) .co-name-form p:empty { display: none; }
 

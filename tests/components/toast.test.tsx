@@ -3,7 +3,7 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
 import { ToastHost, toast } from '@/app/toast';
-import { OverlayFrame } from '@/app/settings-overlay-frame';
+import { SettingsFrame } from '@/app/settings-overlay-frame';
 import { ShellIcon } from '@/components/shell-icon';
 import { untilDrawn } from './fake-clock';
 import { twoFrames } from './two-frames';
@@ -229,9 +229,9 @@ test('a toast showing in a Card window stays on the page when the window is take
  expect(onTop()).toBe(true);
 });
 
-test('a toast raised while the settings overlay is open shows above it', async () => {
- const screen = await show(<OverlayFrame slug="rs-learning"><h2 id="sov-title">Settings</h2></OverlayFrame>);
- await expect.element(screen.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+test('a toast raised on the Settings page shows above it', async () => {
+ const screen = await show(<SettingsFrame label="Settings"><h2>Your account</h2></SettingsFrame>);
+ await expect.element(screen.getByRole('main', { name: 'Settings' })).toBeVisible();
  toast('Saved');
  await expect.element(screen.getByText('Saved')).toBeVisible();
  expect(onTop()).toBe(true);

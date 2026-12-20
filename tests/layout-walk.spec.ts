@@ -215,7 +215,7 @@ for(const [role,email] of roles) for(const size of sizes){
    await expect(page.getByRole('checkbox',{name:'Telegram'})).toBeVisible();
    await walk('how a Routine runs',withPage);
    await page.goto(`/c/${slug}/settings?section=routines`);
-   await page.getByRole('dialog',{name:'Settings'}).getByRole('button',{name:'Start from a blueprint'}).click();
+   await page.getByRole('main',{name:'Settings'}).getByRole('button',{name:'Start from a blueprint'}).click();
    const blueprint=page.getByRole('form',{name:'Start from a blueprint'});
    const agentPick=blueprint.getByRole('combobox',{name:'Agent'});
    if(await agentPick.count()) await agentPick.selectOption({label:'Scout'});

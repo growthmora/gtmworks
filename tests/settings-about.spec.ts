@@ -15,7 +15,7 @@ const dark='rgb(22, 22, 22)';
 test('Your account holds no theme choice: the page is dark on a dark device and on a light one',async({page})=>{
  await page.emulateMedia({colorScheme:'dark'});
  await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=account');
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  await expect(overlay.getByRole('radiogroup',{name:'Appearance'})).toHaveCount(0);
  await expect(page.locator('html')).not.toHaveAttribute('data-theme',/./);
  await expect(page.locator('.app-layout')).toHaveCSS('background-color',dark);
@@ -31,7 +31,7 @@ test('Your account holds no theme choice: the page is dark on a dark device and 
 
 test('About shows the installed version, What\'s new from the release notes and the licenses',async({page})=>{
  await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=account');
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  await overlay.locator('#sov-nav-about').click();
  await expect(page).toHaveURL(/\?section=about$/);
  await expect(overlay.getByRole('heading',{name:'About',exact:true})).toBeVisible();

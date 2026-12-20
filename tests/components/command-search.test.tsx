@@ -2,10 +2,8 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { CommandSearch, SearchBoxButton } from '@/app/command-search';
-import { ShellPlace } from '@/app/shell-place';
 import { takeComposerFocus } from '@/lib/composer-focus';
 import { registerSave, restoreDraft, seedDraft, setDraftValue } from '@/app/settings-draft';
-import { leaveOverlay, rememberOpener } from '@/app/settings-opener';
 import { AppsContext } from '@/app/apps-sheet-open';
 import { useSignedIn } from '@/app/company-apps-read';
 import { readyRoleNames } from '@/lib/ready-roles';
@@ -189,28 +187,11 @@ test('with nothing found, a writer asks the main Agent in a new Conversation, or
  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
 });
 
-// Settings opened over a Conversation keep its marks, but the page under them is out of reach (inert): Ask leaves
-// Settings for that Conversation, whose Message box then takes the words.
-test('over Settings opened on a Conversation, Ask goes back to that Conversation with the words for its Agent', async () => {
- segments.now = ['conversations', 'cv-1'];
- const screen = await render(<><ShellPlace lead="lead" chatAgents={{ 'cv-1': 'mira' }}>
-  <div data-workspace="" inert><p>Launch-week report</p></div>
-  <button type="button">Before</button>
-  <CommandSearch slug="rs" company="co-1" person="p-owner" role="owner" writer agents={agents} conversations={conversations} messages={messages}/>
- </ShellPlace></>);
- await screen.getByRole('button', { name: 'Before' }).click();
- await userEvent.keyboard('{Control>}k{/Control}');
- await userEvent.type(screen.getByRole('combobox'), 'brunch menu');
- await screen.getByRole('button', { name: 'Ask Mira about “brunch menu”' }).click();
- expect(push).toHaveBeenCalledWith('/c/rs/conversations/cv-1');
- expect(takeComposerFocus('/c/rs/conversations/cv-1')).toBe('brunch menu');
-});
-
 // Every way out of Settings asks the draft first (app/settings-draft.ts): an Agent's unsaved change keeps the page, and
-// Save takes the focus, whatever was chosen in the box.
-test('over Settings with an Agent\'s unsaved change, choosing a place keeps the page and puts the focus on Save', async () => {
+// Save takes the focus, whatever was chosen in the box. Settings are a page of the frame (#3812), named by its `.sov-root`.
+test('on Settings with an Agent\'s unsaved change, choosing a place keeps the page and puts the focus on Save', async () => {
  const screen = await render(<>
-  <div data-workspace="" inert><p>Home</p></div>
+  <main className="sov-root" aria-label="Settings"><p>Home</p></main>
   <button type="button" ref={registerSave}>Save</button>
   <CommandSearch slug="rs" company="co-1" person="p-owner" role="owner" writer agents={agents} conversations={conversations} messages={messages}/>
  </>);
@@ -223,25 +204,6 @@ test('over Settings with an Agent\'s unsaved change, choosing a place keeps the 
  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
  expect(push).not.toHaveBeenCalled();
  await expect.element(screen.getByRole('button', { name: 'Save' })).toHaveFocus();
-});
-
-// Settings remember the page they were opened over, to return to it on close; moving to another Settings page from the box
-// keeps that page, as the overlay's own section links do.
-test('over Settings opened on a Conversation, opening another Settings page from the box keeps the way back to it', async () => {
- const start = location.href;
- onTestFinished(() => history.replaceState(history.state, '', start));
- history.replaceState(history.state, '', '/c/rs/conversations/cv-1');
- rememberOpener();
- history.replaceState(history.state, '', '/c/rs/settings?section=profile');
- const screen = await render(<>
-  <div data-workspace="" inert><p>Launch-week report</p></div>
-  <CommandSearch slug="rs" company="co-1" person="p-owner" role="owner" writer agents={agents} conversations={conversations} messages={messages}/>
- </>);
- await userEvent.keyboard('{Control>}k{/Control}');
- await userEvent.type(screen.getByRole('combobox'), 'members');
- await screen.getByRole('option', { name: /^Members/ }).click();
- expect(push).toHaveBeenCalledWith(expect.stringMatching(/^\/c\/rs\/settings/));
- expect(leaveOverlay('rs')).toBe('/c/rs/conversations/cv-1');
 });
 
 // The Conversations are read each time the box opens: until that read is back, a search that finds nothing else says
@@ -281,17 +243,13 @@ test('Ask for a new chat hands its words on to the Conversation the new chat sen
  expect(takeComposerFocus('/c/rs/conversations/cv-opening?first=1')).toBe('brunch menu');
 });
 
-// An action that opens Settings (Invite member) remembers the page under it as a Settings page does.
-test('Invite member, chosen on a Conversation, opens Settings with the way back to that Conversation', async () => {
- const start = location.href;
- onTestFinished(() => history.replaceState(history.state, '', start));
- history.replaceState(history.state, '', '/c/rs/conversations/cv-1');
+// An action that opens Settings (Invite member) opens the Settings page at its section.
+test('Invite member opens Settings at Members', async () => {
  const screen = await drawn('owner', true);
  await userEvent.keyboard('{Control>}k{/Control}');
  await userEvent.type(screen.getByRole('combobox'), 'invite');
  await screen.getByRole('option', { name: /^Invite/ }).click();
  expect(push).toHaveBeenCalledWith('/c/rs/settings?section=members');
- expect(leaveOverlay('rs')).toBe('/c/rs/conversations/cv-1');
 });
 
 // Another modal sheet (the Apps sheet, a Card) holds the page: Ctrl K waits until it closes, so nothing is opened under it.
@@ -307,15 +265,15 @@ test('Ctrl K opens nothing while another modal sheet is open', async () => {
 });
 
 // A dialog drawn by Paperclip's Radix wrapper (Update ready, What's new) holds the page as a native one does; the Settings
-// overlay is the one dialog the box opens over.
-test('Ctrl K opens nothing over a Radix dialog, and opens over the Settings overlay', async () => {
+// page (#3812) is no dialog, and the box opens over it.
+test('Ctrl K opens nothing over a Radix dialog, and opens on the Settings page', async () => {
  const screen = await drawn('owner', true);
  const radix = document.createElement('div'); radix.setAttribute('role', 'dialog'); radix.setAttribute('aria-label', 'Update ready'); document.body.append(radix);
  onTestFinished(() => radix.remove());
  await userEvent.keyboard('{Control>}k{/Control}');
  await expect.element(screen.getByRole('combobox')).not.toBeInTheDocument();
  radix.remove();
- const settings = document.createElement('div'); settings.className = 'sov'; settings.setAttribute('role', 'dialog'); settings.setAttribute('aria-modal', 'true'); document.body.append(settings);
+ const settings = document.createElement('main'); settings.className = 'sov-root'; settings.setAttribute('aria-label', 'Settings'); document.body.append(settings);
  onTestFinished(() => settings.remove());
  await userEvent.keyboard('{Control>}k{/Control}');
  await expect.element(screen.getByRole('combobox')).toHaveFocus();

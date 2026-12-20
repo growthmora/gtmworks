@@ -2,7 +2,6 @@
 import { useI18n } from '@/lib/i18n-client';
 import Link from '@/lib/link';
 import { ShellIcon } from '@/components/shell-icon';
-import { rememberOpener } from './settings-opener';
 import { PersonFace } from './person-face';
 
 // The phone drawer's foot (#3418, #3701; design-reference-layout: drawer()), where the rail's You and Settings are on a
@@ -13,7 +12,7 @@ import { PersonFace } from './person-face';
 
 export function SidebarPerson({slug,person,name,role}:{slug:string,person:string,name:string,role:string}) {
  const {t}=useI18n();
- return <Link className="me" id="drawer-me" href={`/c/${slug}/settings?section=profile`} aria-label={t('shellProfileLabel',name)} onClick={()=>rememberOpener('drawer-me')}>
+ return <Link className="me" id="drawer-me" href={`/c/${slug}/settings?section=profile`} aria-label={t('shellProfileLabel',name)}>
   <PersonFace person={person} name={name}/>
   <span className="me__text" aria-hidden="true"><span className="me__name"><bdi>{name}</bdi></span><span className="me__role">{role}</span></span>
  </Link>;
@@ -21,5 +20,5 @@ export function SidebarPerson({slug,person,name,role}:{slug:string,person:string
 
 export function SettingsGear({slug}:{slug:string}) {
  const {t}=useI18n();
- return <Link className="circle-btn" id="drawer-settings" href={`/c/${slug}/settings`} aria-label={t('settings')} title={t('settings')} onClick={()=>rememberOpener('drawer-settings')}><ShellIcon name="gear"/></Link>;
+ return <Link className="circle-btn" id="drawer-settings" href={`/c/${slug}/settings`} aria-label={t('settings')} title={t('settings')}><ShellIcon name="gear"/></Link>;
 }

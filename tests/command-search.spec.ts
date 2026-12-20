@@ -85,7 +85,7 @@ test('typing "skills" offers an Agent\'s Tools and skills and opens its group',a
  await expect(found).toContainText('Settings · Agents');
  await found.click();
  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?agent=${lead}#set-h-tools$`));
- const group=page.getByRole('dialog',{name:'Settings'}).locator('#set-h-tools');
+ const group=page.getByRole('main',{name:'Settings'}).locator('#set-h-tools');
  await expect(group).toBeInViewport();
  await expect(group).toBeFocused();
 });

@@ -39,7 +39,7 @@ test.beforeAll(async({browser},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const settingsOf=(page:Page)=>page.getByRole('dialog',{name:'Settings'});
+const settingsOf=(page:Page)=>page.getByRole('main',{name:'Settings'});
 const memberNames=(page:Page)=>settingsOf(page).locator('tr.ta-member:visible .ta-name bdi');
 const rowOf=(page:Page,name:string)=>settingsOf(page).locator('tr.ta-member').filter({has:page.locator('.ta-name bdi',{hasText:new RegExp(`^${name}$`)})});
 async function choose(page:Page,menu:string,item:string) {

@@ -44,7 +44,7 @@ test.beforeAll(async ({},testInfo)=>{
 async function openTeam(page:Page) {
  const slug=new URL(page.url()).pathname.split('/')[2];
  await page.goto(`/c/${slug}/settings?section=members`);
- const dialog=page.getByRole('dialog',{name:'Settings'});
+ const dialog=page.getByRole('main',{name:'Settings'});
  await expect(dialog).toBeVisible();
  return dialog;
 }

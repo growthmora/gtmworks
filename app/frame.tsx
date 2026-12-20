@@ -114,10 +114,10 @@ export function Frame({sidebar,chat,rail,top,tabbar,dock,drawerTop,drawerFoot,ke
  },[open]);
  // The page a person pressed a link to, in this Company, while it is on its way (lib/page-opening): after frameAfter its
  // loading frame takes the page's place in the page's own frame (PageFrame), and the page left stays mounted, out of sight,
- // lands. A link to the page shown (a Card's sheet, a filter) and Settings, which open over the page, draw none.
+ // lands. A link to the page shown (a Card's sheet, a filter) draws none.
  const pressed=usePageBeingOpened();
  const company=pathname.match(/^\/c\/[^/]+\//)?.[0];
- const target=pressed&&pressed!==pathname&&!!company&&pressed.startsWith(company)&&placeOf(pressed.slice(company.length).split('/')).section!=='settings'?pressed:null;
+ const target=pressed&&pressed!==pathname&&!!company&&pressed.startsWith(company)?pressed:null;
  const [late,setLate]=useState<string|null>(null);
  // A press that landed or gave up takes its frame with it, so a later press of the same page waits its own time again.
  useEffect(()=>{ if(!target) return; const timer=setTimeout(()=>setLate(target),frameAfter); return ()=>{ clearTimeout(timer); setLate(null); }; },[target]);
@@ -126,9 +126,10 @@ export function Frame({sidebar,chat,rail,top,tabbar,dock,drawerTop,drawerFoot,ke
  const value=useMemo(()=>({open,setOpen,covered,menu,opening}),[open,covered,opening]);
  const [panels,setPanels]=useState(kept);
  const work=isWork(place.section);
- // The Agents place has no context panel (#3707; design-reference-layout: app/agents.js, noPanel): its own page lists
- // the Agents, so there is nothing to fold, and the top bar offers no fold.
- const bare=place.section==='agents';
+ // The Agents place and Settings have no context panel (#3707, #3812; design-reference-layout: app/agents.js and
+ // app/r5-pages.js, noPanel): each page holds its own list (the Agents, the Settings sections), so there is nothing to
+ // fold, and the top bar offers no fold.
+ const bare=place.section==='agents'||place.section==='settings';
  const panel=bare?false:work?panels.work:panels.rest;
  const [dockOpen,setDockOpen]=useState(false);
  const frame=useMemo<ShellFrame>(()=>({panel,foldable:!bare,dock:dockOpen,setDock:setDockOpen,

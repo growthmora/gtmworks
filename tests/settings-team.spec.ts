@@ -36,7 +36,7 @@ test.beforeAll(async ({},testInfo)=>{
 // Opens Settings › Members, where the Team table is, as the sidebar's gear and the Members row do.
 async function openTeam(page:Page) {
  await page.goto('/c/rs-learning/settings?section=members');
- const dialog=page.getByRole('dialog',{name:'Settings'});
+ const dialog=page.getByRole('main',{name:'Settings'});
  await expect(dialog.locator('.ta-table')).toBeVisible();
  return {dialog};
 }
@@ -57,10 +57,10 @@ test('the Owner turns a switch in Settings › Members: Settings reads it again 
 
  // The same switch, read again after the change; the Owner's add from another Company is there too (#952).
  await page.reload();
- const settingsTable=page.getByRole('dialog',{name:'Settings'}).locator('.ta-table');
+ const settingsTable=page.getByRole('main',{name:'Settings'}).locator('.ta-table');
  const inSettings=settingsTable.locator('tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · Meta Ads'});
  await expect(inSettings).toHaveAttribute('aria-checked','true');
- await expect(page.getByRole('dialog',{name:'Settings'}).getByRole('button',{name:'Add someone from another company'})).toBeVisible();
+ await expect(page.getByRole('main',{name:'Settings'}).getByRole('button',{name:'Add someone from another company'})).toBeVisible();
 
  // The second Member finds the Agent in their sidebar.
  const context=await browser.newContext(); const member=await context.newPage();
@@ -124,7 +124,7 @@ test('a Contributor and a Viewer read the Members with no Team table',async({pag
  for(const email of ['reviewer@example.com','viewer@example.com']) {
   await page.context().clearCookies();
   await signIn(page,email,'/c/rs-learning/settings?section=members');
-  const dialog=page.getByRole('dialog',{name:'Settings'});
+  const dialog=page.getByRole('main',{name:'Settings'});
   await expect(dialog.locator('.ta-member').first()).toBeVisible();
   await expect(dialog.locator('.ta-table')).toHaveCount(0);
   await expect(dialog.getByRole('switch')).toHaveCount(0);

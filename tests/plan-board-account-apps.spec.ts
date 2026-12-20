@@ -20,7 +20,7 @@ const accountWords=JSON.parse(readFileSync('lib/messages/areas/settings-account.
 /** Settings › Your account, where the person's Plan board choices are made (#3420), once its Plan board part has read them. */
 async function aiSettings(page:Page) {
  await page.goto('/c/rs-learning/settings?section=account');
- const settings=page.getByRole('dialog',{name:'Settings'});
+ const settings=page.getByRole('main',{name:'Settings'});
  await expect(settings.getByRole('switch',{name:accountWords.accountAiActs})).toBeVisible();
  return settings;
 }

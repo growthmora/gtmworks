@@ -3,39 +3,29 @@ import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { AppsList, AppDetail, type AppItem, type AppsPlace } from '@/app/settings-apps-client';
-import { redrawMark } from '@/app/settings-redraw';
 import en from '@/lib/messages/apps.en.json';
 import { apps, appSearchWords, mergedState, type AppAgent } from '@/lib/app-catalogue.mjs';
 import { repository } from '../../lib/repository.mjs';
 
-const replace = vi.fn<(href: string) => void>(), refresh = vi.fn();
+// Every address the page reads afresh, in order: a replace's own, and the address shown for each router.refresh().
+const readAfresh: string[] = [];
+const replace = vi.fn<(href: string) => void>(href => { readAfresh.push(href); }), refresh = vi.fn(() => { readAfresh.push(`${location.pathname}${location.search}${location.hash}`); });
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, refresh, push: vi.fn(), prefetch: vi.fn() }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'> & { replace?: boolean }) => <a {...Object.fromEntries(Object.entries(props).filter(([name]) => name !== 'replace'))}/> }));
 vi.mock('@/app/toast', () => ({ toast }));
-// #3063, #3035: Settings at their own address, over the Company's frame (app/c/[slug]/[[...section]] at `settings`), draw again by a replace
-// to the address they show with a one-off `redrawn` parameter, never with router.refresh(), which reloads the whole page
-// there; a move to another address is one such replace. The test page stands at that address, over that frame, moved inside.
+// #3063, #3812: Settings are a page of the Company's frame at their own address; a change draws the page again where it is
+// (router.refresh()), and a move to another address is a replace there. The test page stands at Settings › Apps.
 const testPage = `${location.pathname}${location.search}`;
-let frame: HTMLElement | null = null;
-beforeEach(() => {
- history.replaceState(null, '', '/c/rs-learning/settings?section=apps');
- frame = document.body.appendChild(Object.assign(document.createElement('div'), { hidden: true }));
- frame.setAttribute('data-settings-frame', '');
- // A move inside them was drawn over that frame, where a refresh would reload the page.
- frame.appendChild(document.createElement('i')).setAttribute('data-settings-moved', '');
-});
-// The page leaves Settings after each case: once a redraw has been read afresh that is where the router's kept copies are
-// refreshed (app/settings-redraw.ts), so the case waits for that frame before the next begins.
+beforeEach(() => { history.replaceState(null, '', '/c/rs-learning/settings?section=apps'); });
 afterEach(async () => {
- expect(refresh, 'Apps never call router.refresh() at Settings\' own address (#3063)').not.toHaveBeenCalled();
- frame?.remove(); history.replaceState(null, '', testPage);
+ history.replaceState(null, '', testPage);
  await new Promise(drawn => requestAnimationFrame(() => requestAnimationFrame(drawn)));
- replace.mockReset(); refresh.mockReset(); toast.mockReset(); vi.unstubAllGlobals();
+ readAfresh.length = 0; replace.mockClear(); refresh.mockClear(); toast.mockReset(); vi.unstubAllGlobals();
 });
 const here = () => `${location.pathname}${location.search}${location.hash}`;
-// Each address a replace asked for, without its one-off mark, which every replace carries.
-const asked = () => replace.mock.calls.map(([href]) => { const url = new URL(href, location.href); expect(url.searchParams.get(redrawMark), `${href} is read afresh`).toBeTruthy(); url.searchParams.delete(redrawMark); return `${url.pathname}${url.search}${url.hash}`; });
+// Each address read afresh, in order.
+const asked = () => [...readAfresh];
 const redrawn = () => asked().filter(href => href === here()).length;
 const moved = (href: string) => [href];
 
@@ -1098,7 +1088,7 @@ for (const [key, custom, running] of [['client-docs', true, 'Removing…'], ['kl
   await document.getElementById('app-off-go')!.click();
   await expect.poll(() => document.getElementById('app-off-go')?.textContent).toBe(running);
   answer(new Response(JSON.stringify({ status: 'off' }), { status: 200 }));
-  await expect.poll(() => replace.mock.calls.length).toBe(1);
+  await expect.poll(() => asked().length).toBe(1);
 });
 
 // #2608: an Add for several Agents asks every one of them, whatever the one before answered, and ends with each Agent's

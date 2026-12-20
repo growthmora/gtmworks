@@ -13,7 +13,7 @@ const editable = (target: EventTarget | null) => target instanceof HTMLElement &
 // The overlay's section list in its groups (#612) with "Find a setting" above it (#613). The list is the Role's own
 // (findGroups, built on overlayGroups; the Engine dashboard's row only for the install owner, #915), so a search shows
 // a section only to someone who may open it. `/` anywhere in Settings outside a field takes the person to the search;
-// Enter opens the first section found, Escape empties the search before it closes Settings, and a section opened (from the search or any other way) starts with an empty search, whichever of the
+// Enter opens the first section found, Escape empties the search (it never leaves the page, #3812), and a section opened (from the search or any other way) starts with an empty search, whichever of the
 // layer's routes (#612) draws it.
 export function SettingsNav({slug,role,installOwner=false,section}:{slug:string,role:string,installOwner?:boolean,section:OverlaySection}) {
  const {t}=useI18n();

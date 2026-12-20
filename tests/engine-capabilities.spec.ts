@@ -25,7 +25,7 @@ test.afterAll(async()=>{ if(made) await laneRunAsync(`delete from public.hermes_
 
 test('a Manager finds a capability, reads where it lives, and opens its home',async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/settings?section=capabilities');
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  await expect(overlay.getByRole('heading',{name:'Everything the Engine can do'})).toBeVisible();
  await expect(overlay.getByRole('status').filter({hasText:/of 102$/})).toHaveText('102 of 102');
  for(const heading of ['Memory and learning','Skills','Scheduled work','Conversations and in-chat controls','Models and providers','Tools','Voice','Surfaces and operations'])
@@ -53,10 +53,10 @@ test('a Manager finds a capability, reads where it lives, and opens its home',as
 
 test('a search that finds nothing says so; a Viewer is not offered the page',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=capabilities');
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  await overlay.getByRole('searchbox',{name:'Find a capability'}).fill('zebra');
  await expect(overlay.getByText('No capability matches “zebra”.')).toBeVisible();
  await page.context().clearCookies();
  await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=capabilities');
- await expect(page.getByRole('dialog',{name:'Settings'}).getByRole('heading',{name:'Everything the Engine can do'})).toHaveCount(0);
+ await expect(page.getByRole('main',{name:'Settings'}).getByRole('heading',{name:'Everything the Engine can do'})).toHaveCount(0);
 });

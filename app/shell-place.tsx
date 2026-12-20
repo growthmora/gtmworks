@@ -5,7 +5,7 @@ import { useSelectedLayoutSegments } from 'next/navigation';
 // Which page of the Company the Shell is drawn around (#789). The Shell lives in the Company's layout, which is not drawn
 // again when a person moves between its pages, so the sidebar's marks (the entry, the Agent, the Conversation that is
 // open) follow the page shown under it here, in the browser. The page's place comes from its address segments
-// below the layout: Settings opened over a page keep that page's segments, so the page underneath stays marked. What the
+// below the layout (Settings among them, a page of their own, #3812). What the
 // address does not say (the Agent a Conversation is with, Lead's chat at /chat, the Card open over the board), the page
 // names with <PageMarks/>; the Shell names what it already knows from its own reads, so the first paint is marked too.
 export type Place={section:string,chat:boolean,agent?:string,conversation?:string,card?:number};
@@ -16,9 +16,7 @@ type Known={lead?:string,chatAgents:Record<string,string>};
 export function placeOf(segments:readonly string[]):Omit<Place,'chat'|'card'> {
  const parts=segments.join('/').split('/').filter(part=>part&&!part.startsWith('__PAGE__'));
  const [first,second]=parts;
- // The page slot's default is the Company's frame under Settings at their own address (app/c/[slug]/default.tsx).
  if(!first) return {section:'home'};
- if(first.startsWith('__DEFAULT__')) return {section:'settings'};
  if(first==='chat') return {section:'chat',agent:second};
  if(first==='team') return {section:'team',agent:second};
  if(first==='conversations') return second?{section:'conversations',conversation:second}:{section:'all-conversations'};

@@ -56,7 +56,7 @@ test.beforeAll(async({browser},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 test.afterEach(()=>{ fake.settings.cronOutcome='ok'; });
 
-const settings=(page:Page)=>page.getByRole('dialog',{name:'Settings'});
+const settings=(page:Page)=>page.getByRole('main',{name:'Settings'});
 const row=(page:Page,title:string)=>settings(page).locator('.rt-row').filter({hasText:title});
 const chatSwitch=(page:Page)=>row(page,'Leads brief').getByRole('switch',{name:'Send the result of “Leads brief” to the team chat'});
 const run=async(page:Page)=>{

@@ -113,7 +113,7 @@ const grantWords=['Publishing','Money figures','Customer data'];
 const rsLearning='10000000-0000-0000-0000-000000000001';
 // A Member's row in Settings › Members (#1351), by their whole name, and the Members' change log under the table.
 const membersPage=(page:Page)=>{
- const settings=page.getByRole('dialog',{name:'Settings'});
+ const settings=page.getByRole('main',{name:'Settings'});
  return {settings,
   row:(name:string)=>settings.getByRole('row').filter({has:page.locator('.ta-name bdi',{hasText:new RegExp(`^${name}$`)})}),
   log:settings.getByRole('region',{name:'Change log'})};
@@ -195,7 +195,7 @@ test('Invite link signs the new member into the company',async({page,context})=>
  await page.getByRole('button',{name:"Make an invite link"}).click();
  await page.getByLabel("Person’s name").fill('Invited Person');
  // #931: the form sets the Role and the Agents, and no Grant.
- for(const gone of grantWords) await expect(page.getByRole('dialog',{name:'Settings'}).getByText(gone)).toHaveCount(0);
+ for(const gone of grantWords) await expect(page.getByRole('main',{name:'Settings'}).getByText(gone)).toHaveCount(0);
  await page.getByRole('button',{name:"Make the link"}).click();
  const link=await page.getByLabel('Invite link for Invited Person').inputValue();
  expect(link).toMatch(/\/join#code=[a-f0-9]{64}$/);

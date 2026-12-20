@@ -199,7 +199,7 @@ test('Settings › Members offers no agent role, the Task window follows a renam
    insert into public.kanban_cards(company_id,task_id,made_by) values (${quote(writer.company_id)},${quote(card)},${quote(person)});
    end $$;`);
   await page.goto('/c/rs-learning/settings?section=members');
-  const settings=page.getByRole('dialog',{name:'Settings'});
+  const settings=page.getByRole('main',{name:'Settings'});
   await expect(settings.getByRole('combobox',{name:`Member role · ${initialName}`,exact:true})).toHaveValue('contributor');
   await expect(settings.getByRole('combobox',{name:/Agent role/})).toHaveCount(0);
   await expect(settings.getByRole('region',{name:'Change log'}).getByRole('listitem').filter({hasText:initialName}).filter({hasText:'Agent role: — to writer'})).toHaveCount(1);

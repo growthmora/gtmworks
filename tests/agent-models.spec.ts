@@ -119,7 +119,7 @@ test('the Owner applies the Company default and chooses one Agent\'s own model, 
  expect(await storedChoices(),'no choice is stored').toEqual({writer:'-',lead:'-'});
  const rows=await laneRowsAsync<{setting:string}>(`select details->>'setting' as setting from public.company_log where source='hermes_agent_audit' and action='agent_setting_changed' order by id`);
  expect(rows.filter(row=>row.setting==='model').length).toBeGreaterThanOrEqual(3);
- await expect(page.getByRole('dialog',{name:'Settings'})).not.toContainText('Follows the default');
+ await expect(page.getByRole('main',{name:'Settings'})).not.toContainText('Follows the default');
 });
 
 test('the Owner changes the main Agent\'s model from its own page; it stays until the default is applied again', async({page})=>{

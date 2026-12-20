@@ -46,7 +46,7 @@ const everywhere=(read:(name:string)=>unknown)=>profiles.map(read);
 
 test('the Owner sets the language to Automatic once and every profile of the Company holds it; Arabic, the model and the vocabulary too',async({page})=>{
  await voicePage(page,'omar@example.com');
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  await expect(overlay.getByRole('heading',{name:'Voice',exact:true})).toBeVisible();
  const language=overlay.getByRole('combobox',{name:'Language'});
  await expect(overlay.getByRole('combobox',{name:'Transcribe with'})).toHaveValue('openai');
@@ -72,13 +72,13 @@ test('the Owner sets the language to Automatic once and every profile of the Com
  await expect(overlay.getByRole('switch',{name:'Silence trim'})).toHaveAttribute('aria-checked','false');
  // The Writer's own page keeps its voice and speed, and has no listening language of its own.
  await page.goto(`/c/rs-learning/settings?agent=${writer}`);
- await expect(page.getByRole('dialog',{name:'Settings'}).locator('#set-h-voice')).toBeVisible();
+ await expect(page.getByRole('main',{name:'Settings'}).locator('#set-h-voice')).toBeVisible();
  await expect(page.locator('#set-voice-lang')).toHaveCount(0);
 });
 
 test('a Manager reads the Voice page with no control and the server refuses their save; a Contributor has no Voice page',async({page})=>{
  await voicePage(page,'manager@example.com');
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  await expect(overlay.getByText('Only an Administrator changes these.')).toBeVisible();
  await expect(overlay.locator('#vc-language-row')).toContainText('Arabic');
  await expect(overlay.getByRole('combobox')).toHaveCount(0);
@@ -87,7 +87,7 @@ test('a Manager reads the Voice page with no control and the server refuses thei
  expect(everywhere(name=>stt(name).language)).toEqual(['ar','ar','ar']);
  await page.context().clearCookies();
  await voicePage(page,'reviewer@example.com');
- await expect(page.getByRole('dialog',{name:'Settings'}).getByRole('heading',{name:'Voice',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('main',{name:'Settings'}).getByRole('heading',{name:'Voice',exact:true})).toHaveCount(0);
  expect((await page.request.get(`/api/voice-settings?company=${company}`)).status()).toBe(403);
 });
 

@@ -1,5 +1,4 @@
-import { test, expect, freshSeed } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -11,7 +10,6 @@ import { signIn } from './sign-in';
 // Owner and a Manager switch, a Contributor reads On and Off and is refused by the server; the Company's shared skill
 // stays on the team's Skills page (#2039: with every Agent's own, by plain name), and the Engine's essential skill is never drawn. The Engine's learning graph marks
 // only the skills it says the Agent wrote on its own, with no version. Each switched skill is one row of the Company log.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const space=`cs-${company.replaceAll('-','')}`;
@@ -44,7 +42,7 @@ test.beforeAll(async({browser},testInfo)=>{
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  query(`do $$ begin
+  await laneRunAsync(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${writer}','${company}');
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
     ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}'),
@@ -57,7 +55,7 @@ test.beforeAll(async({browser},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 const agentPage=(email:string,page:import('@playwright/test').Page,id=lead)=>signIn(page,email,`/c/rs-learning/settings?agent=${id}`);
-const overlayOf=(page:import('@playwright/test').Page)=>page.getByRole('dialog',{name:'Settings'});
+const overlayOf=(page:import('@playwright/test').Page)=>page.getByRole('main',{name:'Settings'});
 
 test('an Agent\'s page lists its own skills in the Engine\'s order, with the learned mark and no shared or essential skill', async ({page}) => {
  await agentPage('omar@example.com',page);
@@ -94,7 +92,7 @@ test('an Agent\'s page lists its own skills in the Engine\'s order, with the lea
 test('a Manager changes two Skills and saves them together: the Engine holds both, and each is one log row', async ({page}) => {
  await agentPage('manager@example.com',page);
  const overlay=overlayOf(page);
- const before=JSON.parse(query(`select count(*) as n from public.company_log where action like 'skill_%'`))[0].n;
+ const before=(await laneRowsAsync<{n:number}>(`select count(*) as n from public.company_log where action like 'skill_%'`))[0].n;
  await overlay.getByRole('switch',{name:'weekly-recap'}).click();
  await overlay.getByRole('switch',{name:'ads-brief'}).click();
  // One switch off and one on: the count stays 3/4, and the bar appears once.
@@ -112,8 +110,8 @@ test('a Manager changes two Skills and saves them together: the Engine holds bot
   expect(request.path).toBe(`/api/skills/toggle?profile=${profile}`);
  }
  // Each Skill changed in the one save is its own row of the Company log.
- const logged=JSON.parse(query(`select action,details->>'skill' as skill from public.company_log where company_id='${company}' and agent_id='${lead}' and action like 'skill_%' order by id`));
- expect(JSON.parse(query(`select count(*) as n from public.company_log where action like 'skill_%'`))[0].n).toBe(before+2);
+ const logged=(await laneRowsAsync(`select action,details->>'skill' as skill from public.company_log where company_id='${company}' and agent_id='${lead}' and action like 'skill_%' order by id`));
+ expect((await laneRowsAsync<{n:number}>(`select count(*) as n from public.company_log where action like 'skill_%'`))[0].n).toBe(before+2);
  expect(logged.slice(-2)).toEqual([{action:'skill_disabled',skill:'weekly-recap'},{action:'skill_enabled',skill:'ads-brief'}]);
 });
 

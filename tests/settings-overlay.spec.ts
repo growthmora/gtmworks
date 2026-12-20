@@ -2,10 +2,9 @@ import { test, expect, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { signIn, openNavigation } from './sign-in';
 import { laneHermes } from './lane-hermes';
-import { dialogExit, recordDialogExit, dialogRecords, type DialogExitRecord } from './dialog-exit';
 import { tabUntil } from './keyboard';
 
-// The settings overlay (#26): opened from the sidebar's gear (#3418) over the page, closed back to it, one address per state,
+// Settings (#26), a page of the frame since #3812: opened from the rail's gear (#3418), one address per state,
 // the company's real Agents (the main one first), and the Owner's agent controls checked again on the server.
 const company='10000000-0000-0000-0000-000000000003';
 const owner='20000000-0000-0000-0000-000000000001';
@@ -21,69 +20,67 @@ const sections=[
 ];
 const staffSections=sections.filter(section=>section!=='Backups'&&section!=='Add-ons'&&section!==dashboardRow&&section!==toolKeysRow);
 
-test('the gear opens Settings over the page, Escape and the close button return to it',async({page})=>{
+test('the rail\'s gear opens Settings as a page of the frame, Escape stays on it, and Back returns to the board',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
- for(const close of ['button','Escape']) {
-  await openNavigation(page);
-  const settings=page.locator('.shell-rail #btn-settings');
-  await expect(settings).toBeVisible();
-  await settings.click();
-  const overlay=page.getByRole('dialog',{name:'Settings'});
-  await expect(overlay).toBeVisible();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/settings$/);
-  await expect(overlay.getByRole('heading',{name:'Company',exact:true})).toBeVisible();
-  await expect(overlay.locator('.sov-nav .sb-item')).toHaveText(sections);
-  await expect(overlay.locator('#sov-nav-company')).toHaveAttribute('aria-current','page');
-  await overlay.locator('#sov-nav-account').click();
-  await expect(page).toHaveURL(/\?section=account$/);
-  await expect(overlay.getByRole('heading',{name:'Your account',exact:true})).toBeVisible();
-  // The Backup section is the Owner's read-only page (#33): what the archive holds and leaves out, and the commands.
-  await overlay.locator('#sov-nav-backup').click();
-  await expect(overlay.getByRole('heading',{name:'Backups',exact:true})).toBeVisible();
-  await expect(overlay.getByRole('heading',{name:'What a backup holds'})).toBeVisible();
-  if(close==='button') await overlay.getByRole('button',{name:'Close settings and go back'}).click();
-  else await page.keyboard.press('Escape');
-  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
-  await expect(overlay).toHaveCount(0);
- }
-});
-
-// #612: Settings open over the page the person is on. On a wide screen a floating dialog with its breadcrumb leaves that
-// page in view behind it, out of reach; on a phone it covers the window. Closing finds the page as it was left: the same
-// drawing of it, not one drawn again, with the focus back on the gear that opened Settings.
-test('Settings open over the board, which stays as it was left, and closing gives the focus back to the gear',async({page})=>{
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
- const board=page.locator('.work-root');
- await expect(board).toBeVisible();
- // A mark only this drawing of the board carries: a board drawn again would not have it.
- await board.evaluate(node=>node.setAttribute('data-kept','yes'));
  await openNavigation(page);
  const settings=page.locator('.shell-rail #btn-settings');
  await expect(settings).toBeVisible();
  await settings.click();
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  await expect(overlay).toBeVisible();
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings$/);
- const crumbs=overlay.getByRole('navigation',{name:'Breadcrumb'}).getByRole('listitem');
- await expect(crumbs).toHaveText(['Settings','Company']);
- // A floating dialog: the board shows around it, and nothing of the board can be reached while it is open.
- const box=(await overlay.boundingBox())!, view=page.viewportSize()!;
- expect(box.x).toBeGreaterThan(0); expect(box.y).toBeGreaterThan(0); expect(box.x+box.width).toBeLessThan(view.width);
- await expect(board).toHaveAttribute('data-kept','yes');
- await expect(page.locator('[data-workspace]')).toHaveAttribute('inert','');
- await overlay.locator('#sov-nav-members').click();
- await expect(page).toHaveURL(/\?section=members$/);
- await expect(overlay.getByRole('heading',{name:'Members',exact:true})).toBeVisible();
- await expect(crumbs).toHaveText(['Settings','Company','Members']);
- await expect(crumbs.last()).toHaveAttribute('aria-current','page');
- await overlay.locator('#sov-nav-about').click();
- await expect(crumbs).toHaveText(['Settings','About']);
+ // The rail marks Settings as the place shown (#3812).
+ await expect(settings).toHaveAttribute('aria-current','page');
+ await expect(page.locator('.frame-head .page-title')).toHaveText('Settings');
+ await expect(overlay.getByRole('heading',{name:'Company',exact:true})).toBeVisible();
+ await expect(overlay.locator('.sov-nav .sb-item')).toHaveText(sections);
+ await expect(overlay.locator('#sov-nav-company')).toHaveAttribute('aria-current','page');
+ await overlay.locator('#sov-nav-account').click();
+ await expect(page).toHaveURL(/\?section=account$/);
+ await expect(overlay.getByRole('heading',{name:'Your account',exact:true})).toBeVisible();
+ // The Backup section is the Owner's read-only page (#33): what the archive holds and leaves out, and the commands.
+ await overlay.locator('#sov-nav-backup').click();
+ await expect(overlay.getByRole('heading',{name:'Backups',exact:true})).toBeVisible();
+ await expect(overlay.getByRole('heading',{name:'What a backup holds'})).toBeVisible();
+ // The reference's Settings page never leaves on Escape (design-reference-layout: app/r5-pages.js).
  await page.keyboard.press('Escape');
+ await expect(page).toHaveURL(/\?section=backup$/);
+ await expect(overlay).toBeVisible();
+ // A section replaces the one before it in the history, so Back returns to the page Settings were opened from.
+ await page.goBack();
  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
  await expect(overlay).toHaveCount(0);
- await expect(board).toHaveAttribute('data-kept','yes');
- await expect(page.locator('[data-workspace]')).not.toHaveAttribute('inert');
- await expect(page.locator('#btn-settings')).toBeFocused();
+});
+
+// #3812 (design-reference-layout, spec #3698 story 29): Settings are a page of the frame, not a dialog over a page. At
+// 1440 × 900 the rail and the top bar stay in reach, no context panel is drawn, the page head names Settings at 64,40 and
+// the page fills the rest; at 390 × 844 the page sits between the phone's head and its tab bar. A rail place leaves them.
+for(const [width,height] of [[1440,900],[390,844]] as const) test(`${width}: Settings are a page of the frame, with the rail and top bar in reach and no context panel`,async({page})=>{
+ await page.setViewportSize({width,height});
+ await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
+ const overlay=page.getByRole('main',{name:'Settings'});
+ await expect(overlay.getByRole('heading',{name:'Members',exact:true})).toBeVisible();
+ await expect(page.getByRole('dialog')).toHaveCount(0);
+ await expect(page.locator('[inert]')).toHaveCount(0);
+ const head=(await page.locator('.frame-head').boundingBox())!, box=(await overlay.boundingBox())!;
+ if(width===1440) {
+  await expect(page.locator('#sidebar')).toBeHidden();
+  expect([head.x,head.y,head.height]).toEqual([64,40,44]);
+  expect(head.x+head.width).toBe(1440);
+  expect(box).toEqual({x:64,y:84,width:1376,height:816});
+  // The section list is the reference's 220 px, at the left of the page's one column.
+  expect((await overlay.locator('.sov-side').boundingBox())!.width).toBe(220);
+ } else {
+  const tabs=(await page.locator('.shell-tabbar').boundingBox())!;
+  expect([box.x,box.width]).toEqual([0,390]);
+  expect(box.y).toBe(head.y+head.height);
+  expect(box.y+box.height).toBe(tabs.y);
+ }
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+ // The rail (on a phone, the tab bar) is in reach: its Chats leaves Settings for the chats.
+ await page.locator(width===1440?'.shell-rail [data-place="chats"]':'.shell-tabbar [data-place="chats"]').click();
+ await expect(page).not.toHaveURL(/\/settings/);
+ await expect(overlay).toHaveCount(0);
 });
 
 // #612: a session that ran out while the board stayed open. Settings opened over it go to sign in, and back to Settings.
@@ -99,12 +96,12 @@ test('Settings opened over a page after the session ran out go to sign in, then 
  await page.getByLabel('Password',{exact:true}).fill('local-seed-password');
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings$/);
- await expect(page.getByRole('dialog',{name:'Settings'})).toBeVisible();
+ await expect(page.getByRole('main',{name:'Settings'})).toBeVisible();
 });
 
-// #612: on a phone the gear sits in the navigation drawer's foot (#3701: a phone has no rail), which is closed again once
-// Settings are open, so closing them gives the focus to the button that opens the drawer.
-test('on a phone, closing Settings opened from the gear gives the focus to the menu button',async({page})=>{
+// #612: on a phone the gear sits in the navigation drawer's foot (#3701: a phone has no rail); Settings open as the page.
+// Moving between sections keeps the one page, the focus on the section just chosen, and nothing wider than the screen.
+test('on a phone the drawer\'s gear opens the Settings page, and a section keeps the focus on the one chosen',async({page})=>{
  await page.setViewportSize({width:390,height:844});
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  // openNavigation waits for the phone's drawer; the gear is pressed once the drawer is open and hydrated.
@@ -112,25 +109,12 @@ test('on a phone, closing Settings opened from the gear gives the focus to the m
  const settings=page.locator('.drawer-foot').getByRole('link',{name:'Settings',exact:true});
  await expect(settings).toBeVisible();
  await settings.click();
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  await expect(overlay).toBeVisible();
- // The dialog takes the focus in the same pass that starts listening for Escape.
- await expect.poll(()=>overlay.evaluate(node=>node.contains(document.activeElement))).toBe(true);
- await page.keyboard.press('Escape');
- await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
- await expect(overlay).toHaveCount(0);
- await expect(page.locator('.mobile-menu')).toBeFocused();
-});
-
-test('on a phone Settings cover the whole window, and the open page is the breadcrumb’s last crumb',async({page})=>{
- await page.setViewportSize({width:390,height:844});
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
- const overlay=page.getByRole('dialog',{name:'Settings'});
- await expect(overlay.getByRole('heading',{name:'Members',exact:true})).toBeVisible();
- expect(await overlay.boundingBox()).toEqual({x:0,y:0,width:390,height:844});
- await expect(overlay.getByRole('navigation',{name:'Breadcrumb'}).getByRole('listitem').filter({visible:true})).toHaveText(['Settings','Members']);
+ await expect(page).toHaveURL(/\/c\/rs-learning\/settings$/);
+ // The drawer closed with the move, and the page behind it is in reach again.
+ await expect(page.locator('#sidebar')).not.toHaveClass(/is-open/);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
- // Moving between pages keeps one dialog, which neither enters again nor drops the focus from the section just chosen.
  await overlay.locator('#sov-nav-agents').click();
  await expect(page).toHaveURL(/\?section=agents$/);
  await expect(page.locator('.sov-root')).toHaveCount(1);
@@ -141,16 +125,15 @@ test('on a phone Settings cover the whole window, and the open page is the bread
 test('Settings offer no way to connect an outside Hermes, in any section, the sidebar or the old address',async({page})=>{
  await laneRunAsync(`update public.people set language='en' where id='${owner}'`);
  await signIn(page,'omar@example.com','/c/rs-learning/settings');
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  await expect(overlay.locator('.sov-nav .sb-item')).toHaveText(sections);
- // Each section is drawn before the next click (#630): the breadcrumb's last crumb names it, so no click lands on a page
- // being replaced. The gtmworks row leaves Settings for the Company's own Engine's dashboard (#869), which connects nothing.
- const lastCrumb=overlay.getByRole('navigation',{name:'Breadcrumb'}).getByRole('listitem').last();
+ // Each section is drawn before the next click (#630): its row marked current, so no click lands on a page being
+ // replaced. The gtmworks row leaves Settings for the Company's own Engine's dashboard (#869), which connects nothing.
  for(const item of await overlay.locator('.sov-nav .sb-item:not(#sov-nav-hermes)').all()) {
   const name=(await item.textContent())!.trim();
   await item.click();
   await expect(item).toHaveAttribute('aria-current','page');
-  await expect(lastCrumb).toHaveText(name);
+  await expect(item).toHaveText(name);
   await expect(overlay.getByLabel(/Hermes address|Engine address|API key/i)).toHaveCount(0);
   await expect(overlay.getByRole('button',{name:/^Connect (a )?Hermes|^Attach agent$/i})).toHaveCount(0);
  }
@@ -161,7 +144,7 @@ test('Settings offer no way to connect an outside Hermes, in any section, the si
  expect((await page.request.post('/api/hermes-connections',{data:{company:'10000000-0000-0000-0000-000000000001',intent:'save'}})).status()).toBe(404);
 });
 
-test('the keyboard alone opens Settings from the gear, moves between sections and closes it with Escape',async({page})=>{
+test('the keyboard alone opens Settings from the gear, moves between sections and stays on Escape',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
  await openNavigation(page);
  const settings=page.locator('.shell-rail #btn-settings');
@@ -169,23 +152,22 @@ test('the keyboard alone opens Settings from the gear, moves between sections an
  await settings.focus();
  await expect(settings).toBeFocused();
  await page.keyboard.press('Enter');
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  await expect(overlay).toBeVisible();
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings$/);
  await expect(overlay.locator('.sov-nav .sb-item')).toHaveText(sections);
- // Focus moves into the overlay, so Tab walks the overlay's own controls and reaches the sections.
- await expect.poll(()=>overlay.evaluate(node=>node.contains(document.activeElement))).toBe(true);
+ // A page keeps the focus where the move left it (the rail's gear, #3812); Tab walks on through the frame into the page,
+ // past Find a setting (#613), and reaches the sections in the order the server draws them.
  const agents=overlay.locator('#sov-nav-agents');
- // The close button, Find a setting (#613), then Company, Members, Company knowledge, Business lines and Add-ons come
- // before Agents (#612, #1157, #1367).
- expect(await tabUntil(page,()=>agents.evaluate(node=>node===document.activeElement),'Agents in the Settings menu'),'presses before Agents').toBeLessThanOrEqual(8);
+ await tabUntil(page,()=>agents.evaluate(node=>node===document.activeElement),'Agents in the Settings menu');
  await expect(agents).toBeFocused();
+ await expect.poll(()=>page.evaluate(()=>[...document.querySelectorAll('.sov-nav .sb-item')].indexOf(document.activeElement as Element))).toBe(5);
  await page.keyboard.press('Enter');
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=agents$/);
  await expect(overlay.getByRole('heading',{name:'Agents',exact:true})).toBeVisible();
  await page.keyboard.press('Escape');
- await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
- await expect(overlay).toHaveCount(0);
+ await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=agents$/);
+ await expect(overlay).toBeVisible();
 });
 
 test('the Owner sees the company’s real Agents, main first, and cannot move or remove the main one',async({page})=>{
@@ -203,7 +185,7 @@ test('the Owner sees the company’s real Agents, main first, and cannot move or
  try {
   await signIn(page,'omar@example.com','/c/aleem/home');
   await page.goto('/c/aleem/settings?section=agents');
-  const overlay=page.getByRole('dialog',{name:'Settings'});
+  const overlay=page.getByRole('main',{name:'Settings'});
   const rows=overlay.locator('.sov-ag');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText('Lead');
@@ -272,7 +254,7 @@ test('the Owner renames the Company from Settings; other Roles read the name and
  try {
   await signIn(page,'omar@example.com','/c/aleem/home');
   await page.goto('/c/aleem/settings?section=company');
-  const overlay=page.getByRole('dialog',{name:'Settings'});
+  const overlay=page.getByRole('main',{name:'Settings'});
   const field=overlay.locator('#co-name');
   await expect(field).toHaveValue(original);
   const save=overlay.getByRole('button',{name:'Save',exact:true});
@@ -301,7 +283,7 @@ test('the Owner renames the Company from Settings; other Roles read the name and
   try {
    await signIn(contributor,'multi@example.com','/c/aleem/home');
    await contributor.goto('/c/aleem/settings?section=company');
-   const theirs=contributor.getByRole('dialog',{name:'Settings'});
+   const theirs=contributor.getByRole('main',{name:'Settings'});
    await expect(theirs.locator('.ro-text')).toHaveText(renamed);
    await expect(theirs.locator('#co-name')).toHaveCount(0);
    const refused=await contributor.request.post('/api/company-name',{data:{company,name:'Taken over'}});
@@ -323,7 +305,7 @@ test('a Manager and a Viewer cannot rename their Company, on the page or on the 
   await signIn(page,email,'/c/rs-learning/home');
   if(email==='manager@example.com') {
    await page.goto('/c/rs-learning/settings?section=company');
-   const overlay=page.getByRole('dialog',{name:'Settings'});
+   const overlay=page.getByRole('main',{name:'Settings'});
    await expect(overlay.locator('.ro-text').first()).toHaveText(original);
    await expect(overlay.locator('#co-name')).toHaveCount(0);
   }
@@ -336,7 +318,7 @@ test('a Manager and a Viewer cannot rename their Company, on the page or on the 
 test('a Viewer sees only the Members, the Business lines, the Agents and their account, read only, and no Owner controls',async({page})=>{
  await signIn(page,'viewer@example.com','/c/rs-learning/home');
  await page.goto('/c/rs-learning/settings?section=company');
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  await expect(overlay.locator('.sov-nav .sb-item')).toHaveText(['Members','Business lines','Agents','Your profile','Your account','About']);
  // Asking for the Company section falls back to the Viewer's first one, the Agents (#1157), and says so above it (#3402).
  await expect(overlay.getByRole('heading',{name:'Agents',exact:true})).toBeVisible();
@@ -383,7 +365,7 @@ for(const view of roleViews) test(`${view.role}: Settings shows only what the Ro
  const main=async ()=>(await laneRowsAsync<{id:string}>(`select id from public.hermes_agents where company_id='${rsLearning}' and is_default`)).map(row=>row.id);
  try {
   await signIn(page,view.email,'/c/rs-learning/home');
-  const overlay=page.getByRole('dialog',{name:'Settings'});
+  const overlay=page.getByRole('main',{name:'Settings'});
   // Called once the surface is drawn, so an absent selector is read from the finished page.
   const shows=async(surface:keyof typeof surfaces,named:string[])=>{
    for(const selector of surfaces[surface]) {
@@ -444,7 +426,7 @@ for(const view of roleViews) test(`${view.role}: Settings shows only what the Ro
 test('the Owner makes an Invite link from the Team table, a Manager reads the pending row, and the Person becomes a Member row when they join',async({page,browser})=>{
  const label=`Team Person ${Date.now()}`, email=`team-person-${Date.now()}@example.com`;
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  const address=page.url();
  await overlay.getByRole('button',{name:'Make an invite link'}).click();
  await expect(overlay.locator('#lnk-label')).toBeFocused();
@@ -464,7 +446,7 @@ test('the Owner makes an Invite link from the Team table, a Manager reads the pe
  const other=await browser.newContext(); const manager=await other.newPage();
  try {
   await signIn(manager,'manager@example.com','/c/rs-learning/settings?section=members');
-  const theirs=manager.getByRole('dialog',{name:'Settings'});
+  const theirs=manager.getByRole('main',{name:'Settings'});
   // A pending Invite link is the Administrator’s alone (#951); a Manager reads neither its row nor a way to make one.
   await expect(theirs.locator('.ta-table tbody tr').filter({hasText:label})).toHaveCount(0);
   await expect(theirs.getByRole('button',{name:'Make an invite link'})).toHaveCount(0);
@@ -482,7 +464,7 @@ test('the Owner makes an Invite link from the Team table, a Manager reads the pe
  await fresh.close();
 
  await page.goto('/c/rs-learning/settings?section=members');
- const joined=page.getByRole('dialog',{name:'Settings'}).locator('.ta-table tbody tr').filter({hasText:'Team Person'});
+ const joined=page.getByRole('main',{name:'Settings'}).locator('.ta-table tbody tr').filter({hasText:'Team Person'});
  await expect(joined.locator('.ta-role')).toHaveText('Viewer');
  await expect(joined.locator('.ta-pending')).toHaveCount(0);
 });
@@ -493,7 +475,7 @@ test('Company settings say what every agent can use and offer no level choice',a
  await laneRunAsync(`update public.people set language='en' where id='${owner}'`);
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/settings');
-  const overlay=page.getByRole('dialog',{name:'Settings'});
+  const overlay=page.getByRole('main',{name:'Settings'});
   const line=overlay.locator('section[aria-labelledby="co-h-tools"]');
   await expect(line.locator('#co-h-tools')).toHaveText('What every agent can use');
   await expect(line).toContainText('Every agent of the company works in its work sandbox with a terminal, files and code.');
@@ -524,66 +506,15 @@ test('a Viewer raises none of the toasts, on the screens or through the routes',
  await expect(page.locator('.toast')).toHaveCount(0);
 });
 
-// #130: the overlay leaves with the dialog's exit (design-reference: sovClose, .sov.is-closing) and only then returns to
-// the page it was opened from; moving between sections plays neither its entrance again nor its exit. A Viewer's close
-// is the same.
-for(const who of [{role:'Owner',email:'omar@example.com',sections:['account','agents','company']},{role:'Viewer',email:'viewer@example.com',sections:['account','agents','account']}]) test(`${who.role}: Settings opened from the board leaves with its exit, then is gone, then the board returns; three sections play one entrance`,async({page})=>{
- await signIn(page,who.email,'/c/rs-learning/work/kanban');
- await recordDialogExit(page,{part:'.sov',shown:'.sov-root:not([hidden])'});
- await page.evaluate(()=>{
-  const {seen}=window as unknown as {seen:DialogExitRecord[]};
-  // The entrance, and any other animation of the overlay, from animationstart: the overlay stays, so the event comes
-  // however late the frame. The exit of an overlay already closing is skipped: tests/dialog-exit.ts reads it from the
-  // closing class (#595, #725). An exit started without the closing class (a section change) is still recorded.
-  document.addEventListener('animationstart',event=>{ const part=event.target as Element; if(part.classList.contains('sov')&&!(event.animationName==='gw-modal-out'&&part.classList.contains('is-closing'))) seen.push([event.animationName,location.pathname+location.search]); });
- });
- const seen=()=>dialogRecords(page);
- await openNavigation(page);
- const settings=page.locator('.shell-rail #btn-settings');
- await expect(settings).toBeVisible();
- await settings.click();
- const overlay=page.getByRole('dialog',{name:'Settings'});
- await expect(overlay).toBeVisible();
- for(const section of who.sections) {
-  await overlay.locator(`#sov-nav-${section}`).click();
-  await expect(overlay.locator(`#sov-nav-${section}`)).toHaveAttribute('aria-current','page');
- }
- expect(await seen()).toEqual([['gw-fade-in','/c/rs-learning/settings']]);
- await overlay.getByRole('button',{name:'Close settings and go back'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
- await expect(overlay).toHaveCount(0);
- // The exit leaves from the last section's address; Company, the default section, has the bare one.
- const last=`/c/rs-learning/settings${who.sections.at(-1)==='company'?'':`?section=${who.sections.at(-1)}`}`;
- expect(await seen()).toEqual([['gw-fade-in','/c/rs-learning/settings'],['closing',dialogExit,last],['gone',last]]);
-});
-
-test('with reduced motion Settings leave at once, with no exit, by Escape',async({page})=>{
- await page.emulateMedia({reducedMotion:'reduce'});
- await signIn(page,'omar@example.com','/c/rs-learning/work/kanban');
- await openNavigation(page);
- const settings=page.locator('.shell-rail #btn-settings');
- await expect(settings).toBeVisible();
- await settings.click();
- const overlay=page.getByRole('dialog',{name:'Settings'});
- await expect(overlay).toBeVisible();
- // In the frame after Escape the overlay is out of the page, never marked closing.
- const after=await page.evaluate(()=>new Promise<[boolean,boolean]>(resolve=>{
-  document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
-  requestAnimationFrame(()=>resolve([!!document.querySelector('.sov-root:not([hidden])'),!!document.querySelector('.sov.is-closing')]));
- }));
- expect(after).toEqual([false,false]);
- await expect(page).toHaveURL(/\/c\/rs-learning\/work\/kanban$/);
-});
-
 // Finding a setting by name (#613), through the app as the server draws each Role's Settings.
 test('the Owner finds a setting by name with /, opens it with an empty search, and a name nothing has says so until cleared',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=account');
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  const find=overlay.getByRole('searchbox',{name:'Find a setting'});
  const shown=overlay.locator('.sov-nav .sb-item');
  await expect(shown).toHaveText(sections);
  // A key pressed before the page has hydrated does nothing, so it is pressed again until the search takes the focus.
- await expect(async()=>{ await overlay.locator('.sov__title').click(); await page.keyboard.press('/'); await expect(find).toBeFocused({timeout:2000}); }).toPass({timeout:30000});
+ await expect(async()=>{ await page.locator('.frame-head .page-title').click(); await page.keyboard.press('/'); await expect(find).toBeFocused({timeout:2000}); }).toPass({timeout:30000});
  await expect(find).toHaveValue('');
  await page.keyboard.type('back');
  await expect(shown).toHaveText(['Backups']);
@@ -612,11 +543,11 @@ test('the Owner finds a setting by name with /, opens it with an empty search, a
 test('a Viewer finds their sections by name and never one the Role may not open',async({page})=>{
  await signIn(page,'viewer@example.com','/c/rs-learning/settings?section=account');
  await expect(page.locator('html')).toHaveAttribute('lang','en');
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  const find=overlay.getByRole('searchbox',{name:'Find a setting'});
  const shown=overlay.locator('.sov-nav .sb-item');
  await expect(shown).toHaveText(['Members','Business lines','Agents','Your profile','Your account','About']);
- await expect(async()=>{ await overlay.locator('.sov__title').click(); await page.keyboard.press('/'); await expect(find).toBeFocused({timeout:2000}); }).toPass({timeout:30000});
+ await expect(async()=>{ await page.locator('.frame-head .page-title').click(); await page.keyboard.press('/'); await expect(find).toBeFocused({timeout:2000}); }).toPass({timeout:30000});
  await page.keyboard.type('agen');
  await expect(shown).toHaveText(['Agents']);
  await page.keyboard.press('Enter');

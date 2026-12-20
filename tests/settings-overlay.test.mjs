@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { overlaySections, overlayGroups, sectionGroup, visibleSections, pickSection, refusedSection, overlayHref, closeTarget, agentsMainFirst, usageTotals, usageModels, usageDays, usageMoney, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, learningSkillHref, activityLogHref, agentTab, agentTabs, agentTabFocus, memoryAgent, findSections, findGroups } from '../lib/settings-overlay.mjs';
+import { overlaySections, overlayGroups, sectionGroup, visibleSections, pickSection, refusedSection, overlayHref, agentsMainFirst, usageTotals, usageModels, usageDays, usageMoney, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, learningSkillHref, activityLogHref, agentTab, agentTabs, agentTabFocus, memoryAgent, findSections, findGroups } from '../lib/settings-overlay.mjs';
 import { messages } from '../lib/i18n.mjs';
 
 // #612 (spec #610): the sidebar is grouped by what a person changes. Company holds Company, Members, Company
@@ -142,15 +142,6 @@ test('every overlay state has one address', () => {
   assert.equal(overlayHref('rs', 'usage', { period: '30' }), '/c/rs/settings?section=usage&period=30');
   assert.equal(overlayHref('rs', 'account'), '/c/rs/settings?section=account');
   assert.equal(overlayHref('rs', 'members'), '/c/rs/settings?section=members');
-});
-
-test('closing returns to the page Settings was opened from, never outside the company or back into the overlay', () => {
-  assert.equal(closeTarget('/c/rs/work/board?month=2026-06', 'rs'), '/c/rs/work/board?month=2026-06');
-  assert.equal(closeTarget(null, 'rs'), '/c/rs/chat');
-  assert.equal(closeTarget('/c/other/home', 'rs'), '/c/rs/chat');
-  assert.equal(closeTarget('//evil.example/c/rs/', 'rs'), '/c/rs/chat');
-  assert.equal(closeTarget('/c/rs/settings?section=agents', 'rs'), '/c/rs/chat');
-  assert.equal(closeTarget('/c/rs/settings/members', 'rs'), '/c/rs/settings/members');
 });
 
 test('the Agents list puts the main Agent first and keeps the others in order', () => {
