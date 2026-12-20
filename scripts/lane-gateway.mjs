@@ -9,11 +9,12 @@
 // second container of the same image under the name `web`, which only passes each connection on to the lane's web server
 // on this machine (stream mode, nothing read or changed).
 //
-// Supabase is reached through it too (#3791), as on an install: the lane's own Auth, REST and Storage containers join the
-// gateway's network under the names the file asks for (`auth`, `rest`, `storage`), so the browser's Supabase calls and
-// the web server's take the file's /auth/v1, /rest/v1 and /storage/v1 locations, their rewrites, headers and limits
-// (scripts/web.sh points the lane's NEXT_PUBLIC_SUPABASE_URL and SUPABASE_PUBLIC_URL at the lane's address). Realtime
-// stays out: the gateway routes no /realtime/v1, as an install runs no Realtime and the app opens no channel.
+// The lane's Supabase is reached through it too (#3791), as on an install: the lane's own Auth, REST and Storage containers
+// join the gateway's network under the names the file asks for (`auth`, `rest`, `storage`), so the file's /auth/v1,
+// /rest/v1 and /storage/v1 locations, their rewrites, headers and limits, answer on the lane's address
+// (tests/lane-gateway.test.mjs). The browser and the web server move onto them once the lane's Auth names the lane's
+// address as its tokens' issuer (scripts/web.sh, #3814). Realtime stays out: the gateway routes no /realtime/v1, as an
+// install runs no Realtime and the app opens no channel.
 //
 // Every answer nginx makes itself (a 502 or 504: a header too big for its buffer, the web server unreachable or too
 // slow) writes one line in its error log, kept in gatewayLogOf; an answer of the web server's own, a 500 included,
