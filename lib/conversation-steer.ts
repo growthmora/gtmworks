@@ -157,14 +157,15 @@ async function keptKeys(db:Database,steer:Steer,keys:string[]):Promise<string[]>
 }
 // The person's record of what they allowed always (#3786): written once the Engine took the choice, so a failed write
 // leaves the Engine's entry with no person named. It is tried again, a few times apart (one call is one insert, so a
-// failed one wrote nothing); one that still fails is logged by name: the Company, the Agent, the entries, never a key.
+// failed one wrote nothing; one whose reply alone was lost may be written twice, which agent_permission_grants reads as
+// one, by its distinct entries); one that still fails is logged by name: the Company, the Agent, the entries, never a key.
 // The person is still told it was decided, because the Engine took it.
-const recordTries=3, recordApart=200;
+const recordTries=3, recordApartMs=200;
 async function recordAllowedBy(db:Database,steer:Steer,entries:string[]) {
  if(!entries.length) return;
  let code:string|null=null;
  for(let tried=0;tried<recordTries;tried++) {
-  if(tried) await new Promise(resolve=>setTimeout(resolve,recordApart*tried));
+  if(tried) await new Promise(resolve=>setTimeout(resolve,recordApartMs*tried));
   const {error}=await Promise.resolve(db.rpc('record_permission_allowed',{c:steer.company,conversation:steer.conversation,entries})).catch(()=>({error:{code:'unreachable'}}));
   if(!error) return;
   code=error.code||null;
