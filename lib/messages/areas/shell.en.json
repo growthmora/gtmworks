@@ -57,6 +57,5 @@
   "dockPrivateFoot": "Private: only you and {0} read this. Press Team to write where the team reads.",
   "shellWordmark": "gtmworks",
   "topSearchKey": "⌘K",
-  "askLeadKey": "⌘J",
-  "agentStripLabel": "Agents"
+  "askLeadKey": "⌘J"
 }

@@ -51,10 +51,9 @@ const isWork=(section:string)=>section==='plan'||section.startsWith('work/');
 /**
  * `sidebar`: the context panel's content, and on a phone the drawer's. `rail` and `tabbar` hold the places beside it and
  * on a phone below; `top` the top bar; `drawerTop` and `drawerFoot` what the drawer adds on a phone, the rail's places and
- * the person; `dock` Lead's dock, drawn while it is open; `strip` the Agent strip down the end edge on a computer
- * (app/agent-strip). `kept`: the panel as the person last left it.
+ * the person; `dock` Lead's dock, drawn while it is open. `kept`: the panel as the person last left it.
  */
-export function Frame({sidebar,chat,rail,top,tabbar,dock,strip,drawerTop,drawerFoot,kept={rest:true,work:false},children}:{sidebar:ReactNode,chat?:boolean,rail?:ReactNode,top?:ReactNode,tabbar?:ReactNode,dock?:ReactNode,strip?:ReactNode,drawerTop?:ReactNode,drawerFoot?:ReactNode,kept?:PanelKept,children:ReactNode}) {
+export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,drawerFoot,kept={rest:true,work:false},children}:{sidebar:ReactNode,chat?:boolean,rail?:ReactNode,top?:ReactNode,tabbar?:ReactNode,agentStrip?:ReactNode,dock?:ReactNode,drawerTop?:ReactNode,drawerFoot?:ReactNode,kept?:PanelKept,children:ReactNode}) {
  const {t}=useI18n();
  // A chat page (a chat, a Conversation) lays the frame out for its thread; the place says which page is shown.
  const place=useShellPlace(); const isChat=chat??place.chat;
@@ -149,9 +148,8 @@ export function Frame({sidebar,chat,rail,top,tabbar,dock,strip,drawerTop,drawerF
   <aside ref={drawer} id="sidebar" className={`sidebar${open?' is-open':''}`} aria-label={t('mainMenu')} role={covered?'dialog':undefined} aria-modal={covered||undefined} onClick={closeOnLinkPress}>{drawerTop}{sidebar}{drawerFoot}</aside>
   <div className="scrim" hidden={!open} onClick={()=>setOpen(false)}/>
   <div ref={shell} className="shell"><DrawerContext value={value}>{children}</DrawerContext></div>
+  {agentStrip}
   {dock&&dockOpen&&dock}
-  {/* The strip shows only on a computer, where the drawer never covers the page. */}
-  {strip}
   {tabbar&&<div className="contents" inert={covered}>{tabbar}</div>}
  </div></ShellFrameContext>;
 }

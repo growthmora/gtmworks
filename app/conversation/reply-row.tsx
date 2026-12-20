@@ -15,9 +15,9 @@ import { RegenerateButton } from '@/app/conversation/rerun';
 // A reply that can be read aloud (#1482): an Agent's reply in its Engine session, with words. A stopped or cut-off turn,
 // the main Agent's opening (no message of the session) and a question's card are not.
 // The reply's face is awake while it is read aloud (design-reference-conversation/NOTES.md, "While it reads").
-export function ReplyFace({reply,agent,name}:{reply:number,agent:string,name:string}) {
+export function ReplyFace({reply,agent,name,size=20}:{reply:number,agent:string,name:string,size?:number}) {
  const reading=useReadingReply(reply);
- return <span aria-hidden="true"><AgentFace agent={agent} name={name} size={20} state={reading?'working':undefined}/></span>;
+ return <span aria-hidden="true"><AgentFace agent={agent} name={name} size={size} state={reading?'working':undefined}/></span>;
 }
 // On a phone only the newest reply shows its row, as a phone has no hover: a tap on another message opens its row, and a
 // second tap or Esc closes it (design-reference-conversation/NOTES.md, Phone). A tap on a link, a button or a Step's

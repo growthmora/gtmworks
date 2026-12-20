@@ -170,7 +170,7 @@ export function useAgentState(agent:string,drawn:AgentFaceState='idle'):AgentFac
 }
 // The one state an Agent's live face shows (lib/live-runs shownState): the sidebar's, with what the chat this person has
 // open knows of it, so the tile, the chat's head and the reply being worked on agree, and the words say the same.
-export function useShownState(agent:string|null|undefined,drawn:AgentFaceState='idle'):FaceState {
+function useShownState(agent:string|null|undefined,drawn:AgentFaceState='idle'):FaceState {
  return shownState(useAgentState(agent??'',drawn),useChatKnows(agent));
 }
 export function useAgentStates():(agent:string)=>AgentFaceState|undefined {
