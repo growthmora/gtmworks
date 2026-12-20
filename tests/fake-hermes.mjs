@@ -3104,6 +3104,29 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     return send(response,200,[...configurable.map(name=>({name,label:`${name[0].toUpperCase()}${name.slice(1).replaceAll('_',' ')}`,description:`The ${name.replaceAll('_',' ')} toolset.`,
      enabled:on.includes(name),available:on.includes(name),configured:true,tools:[`${name}_tool`]})),...appToolsets(home.config).map(entry=>({...entry,label:entry.name,description:'',available:true,configured:true,tools:[]}))]);
    }
+   // Mixture of Agents (#3707; GET/PUT /api/model/moa, docs/engine-probes/models.md M4): the profile's presets, the
+   // Engine's own default preset until one is saved; a preset whose aggregator or an adviser lacks its provider or model is
+   // refused (422), and a save keeps the profile's privacy filter.
+   if(url.pathname==='/api/model/moa') {
+    if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
+    const engineDefault={default_preset:'default',active_preset:'',privacy_filter:'',presets:{default:{enabled:true,
+     reference_models:[{provider:'openai-codex',model:'gpt-5.5',enabled:true},{provider:'openrouter',model:'deepseek/deepseek-v4-pro',enabled:true}],
+     aggregator:{provider:'openrouter',model:'anthropic/claude-opus-4.8'},reference_temperature:null,aggregator_temperature:null,reference_timeout:null,
+     degraded_reference_policy:'loud',fanout:'user_turn'}}};
+    const held=()=>{ const moa=home.config?.moa; return moa&&typeof moa==='object'?{...engineDefault,...structuredClone(moa)}:structuredClone(engineDefault); };
+    if(request.method==='GET') return send(response,200,held());
+    if(request.method==='PUT') {
+     for(const [name,preset] of Object.entries(body?.presets??{})) {
+      const slot=one=>typeof one?.provider==='string'&&one.provider&&typeof one?.model==='string'&&one.model;
+      if(!slot(preset?.aggregator)) return send(response,422,{detail:`Invalid MoA config: preset '${name}' aggregator: provider and model are required`});
+      if(!Array.isArray(preset?.reference_models)||!preset.reference_models.every(slot)) return send(response,422,{detail:`Invalid MoA config: preset '${name}' reference model: provider and model are required`});
+     }
+     const saved={default_preset:body?.default_preset??'default',active_preset:body?.active_preset??'',presets:body?.presets??{},privacy_filter:held().privacy_filter};
+     if(!settings.staleConfig) { home.config={...home.config,moa:saved}; if(scoped==='default') settings.defaultConfig=home.config; }
+     return send(response,200,{ok:true,...saved});
+    }
+    return send(response,405,{detail:'Method Not Allowed'});
+   }
    // The Engine's image backend picker (#1131): the rows a profile can use now, the one it uses, and the pick that writes
    // the row's own id into its config. `status` is the Engine's readiness, so a row without its key or sign-in is listed
    // but never offered by gtmworks.

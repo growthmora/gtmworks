@@ -2,6 +2,7 @@
 import { type ComponentProps, type ReactNode, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { CompanyProviders, accountState } from './settings-providers';
+import { MixtureOfAgents } from './settings-moa';
 import { AgentsStatus } from './settings-providers-status';
 import { SpeechToText, DefaultModel, FallbackModel, ImagesMadeWith, SideJobs, EachAgent, DefaultEffort, fallbackKey, type GroupOf } from './settings-models';
 import type { CompanyKeysOut, CompanySignIns } from '@/lib/company-sign-in.mjs';
@@ -134,6 +135,7 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
     {speech.data!==undefined||speech.state==='failed'?<SpeechToText company={company} owner={owner} data={speech.data??{provider:null,keys:null,missing:null}} readAt={speech.readAt}/>:<p className="panel-empty">{t('settingsPartReading')}</p>}
     {choices?<>
      <SideJobs company={company} owner={owner} agents={agents} jobs={choices.sideJobs?.jobs??null} options={choices.default.options} readAt={models.readAt}/>
+     <MixtureOfAgents company={company} owner={owner} options={choices.default.options} asked={asked}/>
      <ImagesMadeWith company={company} owner={owner} agents={agents} options={choices.images?.options??null} readAt={models.readAt}/>
      <EachAgent company={company} owner={owner} models={choices} readAt={models.readAt} asked={asked}/>
     </>:null}
