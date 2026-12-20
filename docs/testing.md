@@ -425,6 +425,16 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   to the job summary. It holds `contents: read` only and reads no secret. Day boundaries are checked with
   `tests/clock.mjs` in the runner's own zone (`sidebar.test.mjs`), so the same check meets a different midnight in each
   zone. A change to the workflow or its test runs it on its own pull request.
+- The nightly `Clock ahead` workflow (`clock-ahead.yml`, #3773) runs the node tests and `./ci.sh components` with the
+  runner's system clock 3 days ahead of the real one (`scripts/clock-ahead.sh`: its time sync stopped, the clock set,
+  checked once set and again after the tests, then put back). The clock itself moves, not libfaketime: every process reads
+  the same time whatever environment a test starts it with, a file's times agree with it, and no lock shared between
+  processes can be killed with one of them and hang the rest. A test that writes a calendar day into a fixture fails here
+  3 days before that day, never on the day on every pull request's `fast` check, as `tests/plan-board-addon.test.mjs`'s
+  card due 2026-12-20 did (#3743): derive a fixture's date from `Date.now()`, never write a calendar day. On `main` a red
+  run is one finding of `area:tests` filed through `scripts/finding.mjs file` under the same title every night
+  (`scripts/clock-ahead.mjs` writes its brief). Its tests' job holds `contents: read` only and reads no secret. A change
+  to the workflow, its scripts or its test runs it on its own pull request.
 
 Every job has a time limit (#1635). A job of the full check has a ceiling for a hang, not a limit near its own time:
 well clear of the slowest green run of any job on `main`, so a job is never cancelled for being slow: a slow run is not

@@ -1,0 +1,134 @@
+# The node and component tests with the system clock set 3 days ahead of the real one (#3773). A test that holds a
+# calendar date fixed in the code's future (a card due on a day written in the test) fails here 3 days before that day,
+# never on the day on every pull request's `fast` check, as tests/plan-board-addon.test.mjs's card due 2026-12-20 did
+# (#3743). A fixture's date is derived from Date.now(), never written as a calendar day.
+# The runner's own clock is moved, with its time sync stopped, and put back at the end (scripts/clock-ahead.sh says why
+# not libfaketime); it is checked once set and again after the tests.
+# On main a red run is one finding of `area:tests` (scripts/clock-ahead.mjs, filed with scripts/finding.mjs); a run by
+# hand on another branch, or a pull request's, is that branch's own diagnosis. The tests' job reads the code only and is
+# given no secret; only the findings job may write issues, with the run's own token. It blocks nothing: no ruleset
+# requires it. A pull request that changes the run runs it too, so the change is proved before it merges.
+name: Clock ahead
+
+on:
+  schedule:
+    # Nightly, 04:23 UTC: after the time zones' (02:35) and the disorderly Engine's (03:41).
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/clock-ahead.yml
+      - scripts/clock-ahead.mjs
+      - scripts/clock-ahead.sh
+      - tests/clock-ahead.test.mjs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clock-ahead-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The same as DAYS in scripts/clock-ahead.mjs (tests/clock-ahead.test.mjs).
+  CLOCK_AHEAD_DAYS: '3'
+
+jobs:
+  tests:
+    name: node and component tests, the clock 3 days ahead
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: install
+        run: npm ci
+      - name: set the clock ahead
+        id: clock
+        run: |
+          bash scripts/clock-ahead.sh set "$CLOCK_AHEAD_DAYS"
+          echo "at=$(date -u '+%Y-%m-%d %H:%M:%S %Z')" >> "$GITHUB_OUTPUT"
+      # `npm test` with scripts/node-test-failures.mjs beside it, so the finding names each failing test.
+      - name: node tests
+        id: node-tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/clock-ahead"
+          node --import ./tests/offline.mjs --test --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=./scripts/node-test-failures.mjs --test-reporter-destination="$RUNNER_TEMP/clock-ahead/node-failures.jsonl" \
+            'tests/**/*.test.mjs'
+      - name: components
+        id: components
+        if: ${{ !cancelled() && steps.clock.outcome == 'success' }}
+        # Installed above: without CI, ci.sh does not install again.
+        env:
+          CI: ''
+        run: ./ci.sh components
+      - name: the clock is still ahead
+        id: still-ahead
+        if: ${{ !cancelled() && steps.clock.outcome == 'success' }}
+        run: bash scripts/clock-ahead.sh check
+      - name: put the clock back
+        if: always()
+        run: bash scripts/clock-ahead.sh unset
+      - name: keep the reports
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/clock-ahead"
+          cp "ci-ledger/$GITHUB_JOB/components.json" "$RUNNER_TEMP/clock-ahead/" 2> /dev/null || true
+      - name: upload the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clock-ahead
+          path: ${{ runner.temp }}/clock-ahead/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: summary
+        if: always()
+        env:
+          AT: ${{ steps.clock.outputs.at }}
+          NODE_TESTS: ${{ steps.node-tests.outcome }}
+          COMPONENTS: ${{ steps.components.outcome }}
+          STILL_AHEAD: ${{ steps.still-ahead.outcome }}
+        run: |
+          {
+            echo '| days ahead | the clock the tests read | node tests | components | still ahead at the end |'
+            echo '| --- | --- | --- | --- | --- |'
+            echo "| $CLOCK_AHEAD_DAYS | ${AT:-not set} | $NODE_TESTS | $COMPONENTS | $STILL_AHEAD |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # One finding of `area:tests` for a red night (scripts/finding.mjs, #3130): a line of the area's findings ticket, or a
+  # comment on that line when a night before filed it. It reads the open pull requests, as one that closes the ticket
+  # makes it taken. Only main's runs file.
+  findings:
+    needs: [tests]
+    if: ${{ !cancelled() && needs.tests.result == 'failure' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: download the reports
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: clock-ahead
+          path: ${{ runner.temp }}/clock-ahead
+      # A finding that could not be filed turns this job red, so it is seen on the run.
+      - name: file the finding
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          node scripts/clock-ahead.mjs brief "$RUNNER_TEMP/clock-ahead" "$GITHUB_SHA" "$RUN_URL" > "$RUNNER_TEMP/brief.md"
+          node scripts/finding.mjs file --area "$(node scripts/clock-ahead.mjs area)" --title "$(node scripts/clock-ahead.mjs title)" \
+            --source "the clock-ahead run at $GITHUB_SHA, $RUN_URL" --body-file "$RUNNER_TEMP/brief.md" --category bug
