@@ -38,7 +38,7 @@ const otherCompany='10000000-0000-0000-0000-000000000003';
 // proof drive on the real database): a board of this Company and one of another.
 // The embeds' cards are due a year after the test runs, never on a fixed day a calendar passes (they read 'soon' from
 // 2026-12-19 and 'overdue' after the 20th, #3652).
-const dueLater='2026-12-22T12:00:00.000Z';
+const dueLater=new Date(Date.now()+365*86400000).toISOString();
 const plan={id:'70000000-0000-4000-8000-000000000001',name:'Content plan',madeAt:'2026-12-05T00:00:00.000Z'};
 const open={id:'70000000-0000-4000-8000-000000000003',name:'Open plan',madeAt:'2026-12-05T00:00:00.000Z',visibility:'public'};
 const boards=[{company,...plan},{company:otherCompany,id:'70000000-0000-4000-8000-000000000002',name:'Aleem plan',madeAt:'2026-12-05T00:00:00.000Z'},{company,...open}];
