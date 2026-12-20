@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { gatewayEntrypoint, gatewayImage, namesOf, runArgs } from '../scripts/lane-gateway.mjs';
 import { assertNoGatewayRefusal, gatewayRefusals, runLine } from '../scripts/gateway-refusals.mjs';
-import { freePort } from './lane.mjs';
+import { freePort, projectOf } from './lane.mjs';
+import { LOCAL_ANON_KEY } from '../lib/settings.mjs';
 
 // #3789: the browser suite reaches each lane through the install's own gateway (scripts/lane-gateway.mjs): the image, the
 // file and the start the install uses (docker-compose.install.yml), so a limit of the gateway fails a test as it fails a
@@ -78,6 +79,10 @@ const skip = reachable ? false : process.env.CI ? false : 'Docker is not reachab
 // A lane no browser run uses, so its names and its log are this test's own.
 const lane = 9;
 const logFile = join(root, 'playwright-report/gateway-9.log');
+// #3791: the lane's Supabase is reached through its gateway. Lane 9 has no stack, so the gateway joins lane 0's
+// (scripts/local-db.sh) when it runs; without it the Supabase case is skipped, saying why.
+const stack = projectOf(0);
+const stackRuns = !skip && spawnSync('docker', ['inspect', '-f', '{{.State.Running}}', `supabase_auth_${stack}`], { encoding: 'utf8' }).stdout.trim() === 'true';
 /** @type {import('node:http').Server} */ let web;
 /** @type {import('node:child_process').ChildProcess} */ let gateway;
 let gatewayPort = 0;
@@ -97,7 +102,7 @@ before(async () => {
  gatewayPort = /** @type {number} */ (await freePort());
  // Every address, as a lane's web server listens (scripts/web-server.mjs): the gateway's `web` reaches it from Docker.
  await new Promise(done => web.listen(webPort, '0.0.0.0', () => done(null)));
- gateway = spawn(process.execPath, [join(root, 'scripts/lane-gateway.mjs'), String(lane), String(gatewayPort), String(webPort), String(process.pid)], { cwd: root, env: { ...process.env, GTMWORKS_TEST_RUN: 'lane-gateway-test' }, stdio: ['ignore', 'inherit', 'inherit'] });
+ gateway = spawn(process.execPath, [join(root, 'scripts/lane-gateway.mjs'), String(lane), String(gatewayPort), String(webPort), String(process.pid)], { cwd: root, env: { ...process.env, GTMWORKS_TEST_RUN: 'lane-gateway-test', GTMWORKS_LANE_SUPABASE: stackRuns ? stack : '' }, stdio: ['ignore', 'inherit', 'inherit'] });
  for (const end = Date.now() + 120000; ; await new Promise(done => setTimeout(done, 250))) {
   if (gateway.exitCode !== null) throw new Error(`the lane gateway ended (${gateway.exitCode})`);
   if (Date.now() > end) throw new Error('the lane gateway never answered');
@@ -126,12 +131,28 @@ test('a header too big for the production gateway fails as it fails a person, an
  assert.throws(() => assertNoGatewayRefusal([logFile], 'lane-gateway-test'), /answered 1 request itself[\s\S]*GET \/big HTTP\/1\.1: upstream sent too big header/);
 });
 
+test('a lane\'s Supabase is reached through its gateway: a sign-in through /auth/v1/token, then a read through /rest/v1/ with its token (#3791)', { skip: skip || (!stackRuns && 'the local Supabase stack is not running (scripts/local-db.sh)') }, async () => {
+ const signIn = await fetch(`http://127.0.0.1:${gatewayPort}/auth/v1/token?grant_type=password`, { method: 'POST', headers: { apikey: LOCAL_ANON_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ email: 'omar@example.com', password: 'local-seed-password' }) });
+ assert.equal(signIn.status, 200, await signIn.clone().text());
+ assert.equal(signIn.headers.get('x-frame-options'), 'SAMEORIGIN', 'the gateway\'s own /auth/v1 location answered, with its frame headers');
+ const { access_token: token } = await signIn.json();
+ assert.ok(token, 'Auth gave a session');
+ const read = await fetch(`http://127.0.0.1:${gatewayPort}/rest/v1/companies?select=slug`, { headers: { apikey: LOCAL_ANON_KEY, authorization: `Bearer ${token}` } });
+ assert.equal(read.status, 200);
+ assert.equal(read.headers.get('x-frame-options'), 'SAMEORIGIN', 'through the gateway\'s /rest/v1 location');
+ const companies = await read.json();
+ assert.ok(Array.isArray(companies) && companies.some(company => company.slug === 'rs-learning'), 'the signed-in Administrator reads the Companies');
+ const storage = await fetch(`http://127.0.0.1:${gatewayPort}/storage/v1/bucket`, { headers: { apikey: LOCAL_ANON_KEY, authorization: `Bearer ${token}` } });
+ assert.notEqual(storage.status, 502, 'Storage answered, not the gateway');
+});
+
 test('a stopped lane gateway removes its containers and network, freeing the lane\'s address', { skip }, async () => {
  const ended = new Promise(done => gateway.once('exit', done));
  gateway.kill('SIGTERM');
  assert.equal(await ended, 0);
  const left = spawnSync('docker', ['ps', '-a', '--format', '{{.Names}}', '--filter', `name=gtmworks-lane-${lane}-`], { encoding: 'utf8' }).stdout.trim();
  assert.equal(left, '');
+ if (stackRuns) assert.doesNotMatch(spawnSync('docker', ['inspect', '-f', '{{json .NetworkSettings.Networks}}', `supabase_auth_${stack}`], { encoding: 'utf8' }).stdout, new RegExp(namesOf(lane).network), 'the stack left the lane\'s network');
  assert.notEqual(spawnSync('docker', ['network', 'inspect', namesOf(lane).network], { stdio: 'ignore' }).status, 0);
  assert.equal(await fetch(`http://127.0.0.1:${gatewayPort}/`).then(() => 'answered', () => 'nothing listens'), 'nothing listens');
 });
