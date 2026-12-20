@@ -49,6 +49,12 @@ import { repository as ownRepository } from '../lib/repository.mjs';
 // which says the list is full, so the area keeps its one issue and no later finding is refused (#2927). A comment is kept
 // to as many: a wish's or a call's is cut, but a fault's is its whole brief, so a fault too long for one is refused before
 // any call, naming the part to shorten (#3145).
+// A fault is built on `main`: each repository path its **What is wrong** names (`dir/file.ext`, a URL's path left out) is
+// read there, with the export it names after it (`path:name` or `path#name`, a line number being digits), before anything
+// is written. One `main` lacks is refused with exit code 2, naming the open pull requests that change that file: the
+// finding is posted as a comment on that pull request, so no session is launched on a base `main` does not have (#3775;
+// #3736 fixed a tab only #3738 had, and its session waited about an hour on it). A wish or a call for Omar names no file
+// to build on and is not checked. A bare name (`file.mjs`) names no path and is not read.
 // shortcut: two findings of one area filed within the same second can each read the body before the other writes it, and
 // one line is lost (both comments stay). Sessions share no lock to serialize them on (#2927). Upgrade when one is seen.
 // So too a line or a `building` label that reaches a filing's own new issue between its second read and its close as a
@@ -63,6 +69,7 @@ import { repository as ownRepository } from '../lib/repository.mjs';
 //                                          --category bug|enhancement [--effort high]      a fault: lands on the findings ticket
 //                                          --category wish | --needs-omar [--category …]   waits for triage
 //          files the finding; prints what it did
+//          exits 2 on a fault naming code `main` does not have, naming the open pull requests that add it (#3775)
 // The repository is GITHUB_REPOSITORY, else this one (lib/repository.mjs). FINDING_SETTLE_MS sets the wait for GitHub's
 // list after an issue is opened (6000 ms; a test with a stand-in `gh` sets 0).
 
@@ -105,7 +112,7 @@ export const FORM = [
   'A fault (--category bug or enhancement) is filed complete, ready to build: its body holds four headed parts.',
   '',
   '## What is wrong',
-  'What fails and where, naming the file (`path/to/file.mjs:12`).',
+  'What fails and where, naming the file as `main` has it (`path/to/file.mjs:12`, an export as `path/to/file.mjs:name`); code only an open pull request has is a comment on that pull request instead.',
   '',
   '## The fix',
   'Its shape: what changes, in which file.',
@@ -263,6 +270,72 @@ function refuseTooLongFault(clean) {
   throw new Error(`a fault's brief is one comment, and GitHub keeps 65,536 characters of a comment: this one would be ${length} with its title, source and notes; shorten its **${longest[0]}** (${longest[1].length} characters), or link a long log instead of pasting it (#3145).`);
 }
 
+/** The repository paths a text names, each with the export named after it, if any: `dir/file.ext`, `dir/file.ext:12` (a
+ * line), `dir/file.ext:name` or `dir/file.ext#name`. A path inside a URL, or one starting at `/`, is none. */
+export function namedPaths(text) {
+  const named = new Map();
+  const pattern = /(?<![\w./:#-])((?:[\w.-]+\/)+[\w.-]*[\w-]\.(?:[cm]?[jt]sx?|json|ya?ml|md|css|sql|sh|html|py|toml))\b(?:[:#]([A-Za-z_$][\w$]*))?/g;
+  for (const [, raw, name] of String(text ?? '').matchAll(pattern)) {
+    const path = raw.replace(/^(?:\.\/)+/, '');
+    if (path.startsWith('../')) continue;
+    const names = named.get(path) ?? new Set();
+    if (name && !/^L\d+$/.test(name)) names.add(name); // `#L40` is GitHub's line anchor, no export
+    named.set(path, names);
+  }
+  return [...named].map(([path, names]) => ({ path, names: [...names] }));
+}
+
+const SCRIPT = /\.[cm]?[jt]sx?$/;
+/** Whether a script's text exports the name: a declaration (`export const name`, `export function name`, a type…) or the
+ * name an export list gives (`export { name }`, `export { other as name } from '…'`). */
+export function exportsName(text, name) {
+  const word = name.replace(/\$/g, '\\$');
+  return new RegExp(`\\bexport\\s+(?:declare\\s+)?(?:default\\s+)?(?:async\\s+)?(?:abstract\\s+)?(?:function\\*?|class|const|let|var|type|interface|enum)\\s+${word}(?![\\w$])|\\bexport\\s+default\\s+${word}\\s*(?:;|$)`, 'm').test(text)
+    || [...text.matchAll(/\bexport\s+(?:type\s+)?\{([^}]*)\}/g)].some(([, list]) => list.split(',').some(item => oneLine(item).replace(/^type\s+/, '').split(/\s+as\s+/).at(-1) === name));
+}
+
+/** A refusal the command exits 2 on: the finding belongs on a pull request, not on `main`'s findings ticket (#3775). */
+export class HeldOnPull extends Error {
+  exitCode = 2;
+}
+
+/** A file's text on `main`, or undefined when `main` has no such file (GitHub's 404). */
+function onMain({ repository, path, gh }) {
+  try {
+    return gh(['api', '-H', 'Accept: application/vnd.github.raw', `repos/${repository}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=main`]);
+  } catch (error) {
+    if (/HTTP 404|Not Found/.test(String(error.stderr || error.message))) return undefined;
+    throw error;
+  }
+}
+
+/** Refuses a fault whose **What is wrong** names a file, or an export of one, that `main` lacks, naming the open pull
+ * requests that change that file (#3775). */
+function refuseUnmergedBase({ repository, body, gh }) {
+  const missing = [];
+  for (const { path, names } of namedPaths(briefParts(body)['What is wrong'])) {
+    const text = onMain({ repository, path, gh });
+    if (text === undefined) missing.push({ path, what: `\`${path}\` is not on \`main\`` });
+    else if (SCRIPT.test(path)) {
+      const lacking = names.filter(name => !exportsName(text, name));
+      if (lacking.length) missing.push({ path, what: `\`${path}\` has no export ${lacking.map(name => `\`${name}\``).join(', ')} on \`main\`` });
+    }
+  }
+  if (!missing.length) return;
+  const pulls = pages(gh, `repos/${repository}/pulls?state=open`);
+  // Each pull request's files are read once, whatever the number of paths missing.
+  const files = pulls.map(pull => ({ pull, names: new Set(pages(gh, `repos/${repository}/pulls/${pull.number}/files`).map(({ filename }) => filename)) }));
+  const changing = path => files.filter(({ names }) => names.has(path)).map(({ pull }) => pull);
+  const held = missing.map(({ path, what }) => ({ what, by: changing(path) }));
+  throw new HeldOnPull([
+    'A fault is built on `main`, and this one names code `main` does not have (#3775):',
+    ...held.map(({ what, by }) => by.length
+      ? `  ${what}: an open pull request adds it, ${by.map(pull => `#${pull.number} ${pull.html_url ?? ''}`.trim()).join(', ')}.`
+      : `  ${what}, and no open pull request adds it: name the file as \`main\` has it (its path from the repository's root); a file the fix creates is named under **The fix** alone.`),
+    ...(held.some(({ by }) => by.length) ? ['A finding about code only an open pull request has is not filed: post it as a comment on that pull request, so its own session fixes it before the merge.'] : []),
+  ].join('\n'));
+}
+
 function commentOf(clean, again, full = false) {
   const text = commentText(clean, again);
   const note = full ? fullNote : '';
@@ -393,7 +466,10 @@ export function fileFinding({ repository, finding, gh, settle = gh.settle ?? (()
   const needsOmar = Boolean(finding.needsOmar);
   const kind = kindOf({ category: finding.category, needsOmar, body: finding.body });
   const clean = { title, source, body: finding.body ?? '', category: finding.category, needsOmar };
-  if (kind === 'fault') refuseTooLongFault(clean);
+  if (kind === 'fault') {
+    refuseTooLongFault(clean);
+    refuseUnmergedBase({ repository, body: clean.body, gh });
+  }
   const area = areaOf(finding.area, areaLabels({ repository, gh }));
   const where = destination({ repository, area, kind, category: finding.category, effortHigh: finding.effort === 'high', today, gh });
   const list = () => listOf({ repository, labels: where.labels, fits: where.fits, gh })[0];
@@ -500,6 +576,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
   } catch (error) {
     console.error(String(error.stderr || error.message).trim());
+    if (error instanceof HeldOnPull) process.exit(error.exitCode);
     console.error(usage);
     process.exit(1);
   }
