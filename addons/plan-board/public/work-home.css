@@ -96,12 +96,13 @@ html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
 .tpl-tile .bd summary { color: var(--pb-text-2); font-size: var(--pb-fs-xs); }
 .hm-tpl-row { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: var(--pb-fs-xs); color: var(--pb-text-3); }
 .hm-tpl-row select { height: var(--pb-row); border: 1px solid var(--pb-line-2); border-radius: var(--pb-r-6); background: var(--pb-bg-input); color: var(--pb-text-1); font-size: var(--pb-fs-xs); }
-/* the layout's tile is one button of its name and category: Use template covers the tile until its form opens, a
-   Company template's name stays its link above it; the category to choose sits in the head, its words for a reader only */
+/* the layout's tile is one button of its name and category: Use template covers the whole tile until its form opens, with
+   no link above it (#3889; a reader, offered no Use template, has the name as its link); the category to choose sits in
+   the head, its words for a reader only */
 .templates.hm-sec .tpl-tile { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; background: none; border-color: var(--pb-line-2); border-radius: var(--pb-r-6); }
 .templates.hm-sec .tpl-tile:hover { background: var(--pb-hover); }
 .templates.hm-sec .tpl-tile .bd { display: contents; }
-.templates.hm-sec .tpl-tile .bd > a { position: relative; z-index: 1; align-self: start; }
+.templates.hm-sec .tpl-tile .bd > a { align-self: start; }
 .templates.hm-sec .tpl-tile .bd strong { font-size: inherit; font-weight: var(--pb-fw-semibold); line-height: 1.5; }
 .templates.hm-sec .tpl-tile .tpl-cat { line-height: 1.5; }
 .templates.hm-sec .tpl-tile details:not([open]) { position: absolute; inset: 0; margin: 0; border-radius: inherit; }
