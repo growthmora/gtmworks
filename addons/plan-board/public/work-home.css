@@ -1,6 +1,6 @@
 /* The Plan board's pages around its boards in gtmworks's new look (#3704, spec #3698, design-reference-layout: Home,
    Templates, Your cards): inside gtmworks's Work page each starts with the page's one 44 px head row (the Work tabs, the
-   page's name, Create, the bell and the information menu), then a column at most 1240 px wide with the 220 px left
+   page's name, Create, the bell and the information menu), then the page's whole width with the 220 px left
    navigation of 28 px rows, its groups labelled, and the page's sections. A board's tile is its ground 96 px tall with its
    name, its visibility and its star on it. It comes after home.css, workspace.css and account.css (the sheets are joined
    in name order, assets.mjs); the values are tokens.css's, written by scripts/plan-board-tokens.mjs (#808). */
@@ -8,9 +8,9 @@
 /* ───────── inside gtmworks's Work page: the page's own head row, the Add-on's top bar not drawn ───────── */
 html[data-in-work] body > .top-bar { display: none; }
 html:not([data-in-work]) .work-head { display: none; }
-.work-head { display: flex; align-items: center; gap: 8px; height: var(--pb-head-h); flex: none; padding: 0 8px 0 12px; background: var(--pb-pane); color: var(--pb-text-1); border-block-end: 1px solid var(--pb-line-1); }
+.work-head { display: flex; align-items: center; gap: 8px; height: var(--pb-head-h); flex: none; padding: 0 12px; background: transparent; color: var(--pb-text-1); font-size: var(--pb-fs-sm); border-block-end: 1px solid var(--pb-line-1); }
 .work-head .work-tabs { height: 100%; }
-.wh-title { margin: 0; min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--pb-fw-semibold) var(--pb-fs-sm)/var(--pb-row) var(--pb-font); color: var(--pb-text-1); }
+.wh-title { margin: 0; min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--pb-fw-semibold) var(--pb-fs-base)/var(--pb-row) var(--pb-font); color: var(--pb-text-1); }
 .wh-acts { display: flex; align-items: center; gap: 4px; flex: none; }
 .wh-btn { display: inline-flex; align-items: center; gap: 6px; height: var(--pb-row); padding: 0 8px; border: 0; border-radius: var(--pb-r-6); background: none; color: var(--pb-text-1); font: var(--pb-fw-medium) var(--pb-fs-sm)/1 var(--pb-font); cursor: pointer; transition: background-color var(--pb-dur-fast) var(--pb-ease-out); }
 .wh-btn:hover { background: var(--pb-hover); }
@@ -24,9 +24,9 @@ html:not([data-in-work]) .work-head { display: none; }
 .wh-acts .tb-icon:hover, .wh-acts .bell:hover { background: var(--pb-hover); color: var(--pb-text-1); }
 .wh-acts .bell-icon { width: 16px; height: 16px; }
 
-/* ───────── the boards home: a 1240 px column, the 220 px navigation and the sections ───────── */
+/* ───────── the boards home: the page's whole width, the 220 px navigation and the sections ───────── */
 html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
-.hm-wrap { grid-template-columns: 220px minmax(0, 1fr); max-width: 1240px; width: 100%; margin-inline: auto; background: var(--pb-pane); }
+.hm-wrap { grid-template-columns: 220px minmax(0, 1fr); width: 100%; background: transparent; font-size: var(--pb-fs-sm); }
 .hm-side { padding: 12px 8px 24px; border-inline-end: 1px solid var(--pb-line-1); min-height: 100%; align-self: stretch; }
 .hm-nav { margin: 0 0 12px; }
 .hm-nav ul { margin: 0; }
@@ -91,6 +91,8 @@ html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
 .tpl-tile .bd { padding: 10px 12px; gap: 2px; }
 .tpl-tile .bd strong { font-size: var(--pb-fs-sm); }
 .tpl-tile .tpl-cat, .tpl-tile .note { font-size: var(--pb-fs-xs); color: var(--pb-text-3); }
+/* Home's row says a template's name and category alone; the gallery says what each is too */
+.templates.hm-sec .tpl-tile .note { display: none; }
 .tpl-tile .bd summary { color: var(--pb-text-2); font-size: var(--pb-fs-xs); }
 .hm-tpl-row { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: var(--pb-fs-xs); color: var(--pb-text-3); }
 .hm-tpl-row select { height: var(--pb-row); border: 1px solid var(--pb-line-2); border-radius: var(--pb-r-6); background: var(--pb-bg-input); color: var(--pb-text-1); font-size: var(--pb-fs-xs); }
@@ -99,7 +101,10 @@ html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
 
 /* ───────── a phone: the navigation a strip above the page, every target 44 px ───────── */
 @media (max-width: 720px) {
-  .work-head { padding: 0 4px 0 8px; gap: 4px; }
+  /* on a phone the navigation strip below marks the page shown: the head row keeps the tabs and the actions (design-reference-layout) */
+  .work-head { padding: 0 8px; gap: 4px; font-size: var(--pb-fs-base); }
+  .wh-title { display: none; }
+  .hm-wrap { font-size: var(--pb-fs-base); }
   .wh-btn span:not(.wh-plus):not(.menu-icon) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .wh-btn, .wh-acts .tb-icon, .wh-acts .bell, .wh-acts .tb-create { min-width: var(--pb-row-touch); height: var(--pb-row-touch); justify-content: center; }
   /* the bell fills the 44 px head row on a phone: its count sits inside the bell's corner, not over the frame's top edge (#3764) */
@@ -131,4 +136,5 @@ html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
 .templates-gallery .chip[aria-current="true"] { background: var(--pb-active); color: var(--pb-text-1); border-color: transparent; }
 .templates-gallery h1 { margin: 0; font: var(--pb-fw-semibold) var(--pb-fs-lg)/24px var(--pb-font); }
 .templates-gallery .tpl-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
-@media (max-width: 720px) { .templates.hm-sec .tpl-grid, .templates-gallery .tpl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* a phone: Home's row one template a line, the gallery two a line */
+@media (max-width: 720px) { .templates.hm-sec .tpl-grid { grid-template-columns: minmax(0, 1fr); } .templates-gallery .tpl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
