@@ -3,7 +3,7 @@
    panel keep their own looks, the Settings page's and the details panel's (app/settings.css, app/shell/details.css). */
 /* The page draws a tab's parts with the details panel's and Settings' rules (Routines, Memory, Learning), so it holds their
    spacing and button tokens. */
-.gw .ag-page { overflow-y: auto; --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px;
+.gw .ag-page { height: 100%; overflow-y: auto; padding: 0; font-family: var(--gw-font); --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px;
   --sov-btn2-bg: var(--gw-btn2-bg); --sov-btn2-ring: var(--gw-btn2-ring); --sov-btn2-hover: var(--gw-btn2-hover); }
 .gw .ag-page > .ag-in { max-width: 1240px; width: 100%; min-width: 0; box-sizing: border-box; margin-inline: auto; padding: 20px 24px 32px; display: flex; flex-direction: column; gap: 16px; }
 .gw .ag-page .ag-intro { color: var(--gw-text-2); font-size: var(--gw-fs-base); line-height: 1.6; margin: 0; }
@@ -45,7 +45,9 @@
 .gw .ag-panel .ag-held-intro { padding: 6px 8px; }
 
 @media (max-width: 720px) {
-  .gw .ag-page > .ag-in { padding: 12px 16px 32px; }
+  .gw .ag-page > .ag-in { padding: 12px 12px 32px; }
+  /* The top bar already says Agents, so the list's head keeps its title for the reader only (design-reference-layout round-5.css). */
+  .gw .frame-head:has(+ .app-content > .ag-page) > .contents > .heading > .page-title { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .gw .ag-hero { gap: 12px; }
   .gw .ag-tabs { height: 44px; }
   .gw .ag-tab { min-height: 44px; min-width: 44px; justify-content: center; }
