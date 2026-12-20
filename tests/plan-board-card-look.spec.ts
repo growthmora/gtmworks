@@ -63,11 +63,20 @@ test('on a computer the card opens as a side peek beside the board, opens full a
   let window=await opened(page,card);
   const head=await inside(page).locator('.board-head').boundingBox();
   const peek=(await window.boundingBox())!;
-  // The peek is 600 px wide at the window's end edge, under the board's head; the board shows beside it.
+  // The peek is 600 px wide at the board's end edge (the Plan tab's frame's, where the shell's Agent strip begins, #3809),
+  // under the board's head; the board shows beside it.
+  const board=(await page.locator('iframe').boundingBox())!;
   expect(Math.round(peek.width)).toBe(600);
-  expect(Math.round(peek.x+peek.width)).toBe(desktop.width);
+  expect(Math.round(peek.x+peek.width)).toBe(Math.round(board.x+board.width));
   expect(Math.abs(peek.y-head!.y-head!.height)).toBeLessThanOrEqual(1);
   await expect(inside(page).getByRole('heading',{name:'Ideas'})).toBeVisible();
+  // The board's head stays uncovered and usable beside the peek (#3810): its Menu opens the board's menu where the card was.
+  expect(await inside(page).locator('.board-head').evaluate(found=>{ const box=found.getBoundingClientRect(); return !(found as HTMLElement).inert&&found.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)); })).toBe(true);
+  await inside(page).locator('.board-head').getByRole('button',{name:'Menu',exact:true}).click();
+  await expect(inside(page).locator('.board-menu')).toBeVisible();
+  await expect(inside(page).locator('.card-window')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  window=await opened(page,card);
   const full=window.getByRole('button',{name:en.openFull});
   await expect(full).toHaveAttribute('aria-pressed','false');
   await full.click();
@@ -84,6 +93,11 @@ test('on a computer the card opens as a side peek beside the board, opens full a
   await page.setViewportSize(phone);
   window=await opened(page,card);
   expect(Math.round((await window.boundingBox())!.width)).toBe(phone.width);
+  // From the screen's top edge to the tab bar, with no head row of gtmworks's above it (#3810).
+  await expect(page.locator('.frame-head')).toBeHidden();
+  const tabs=(await page.locator('.shell-tabbar').boundingBox())!, screen=(await window.boundingBox())!;
+  expect(Math.round(screen.y)).toBe(0);
+  expect(Math.round(screen.y+screen.height)).toBe(Math.round(tabs.y));
   await expect(window.getByRole('button',{name:en.openFull})).toBeHidden();
   await expect(window.getByRole('button',{name:en.sidePeek})).toBeHidden();
  } finally { await context.close(); }
