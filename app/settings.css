@@ -458,6 +458,8 @@
      ring below. */
   .gw :is(.sov, .ag-page) .ta-change select.set-input { height: 44px; }
   .gw :is(.sov, .ag-page) .sov-password :is(input, button[type="submit"]) { height: 44px; }
+  /* The days an idle chat waits before it is archived (#3828): a box a finger types in, 44px on a phone. */
+  .gw :is(.sov, .ag-page) .vc-row > input.set-input { height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .gw :is(.sov, .ag-page) { animation: none; } .gw :is(.sov, .ag-page) .chip { transition: none; } }
 .gw :is(.sov, .ag-page) .co-name-form { display: grid; gap: 6px; }

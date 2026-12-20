@@ -128,8 +128,10 @@ async function opened(browser:Browser,email:string,size:{width:number,height:num
  await signIn(page,email,`/c/${slug}/chats`);
  return {page,errors:consoleErrors(page),close:()=>context.close()};
 }
-const chats=async(page:Page)=>{ await page.goto(`/c/${slug}/chats`); await expect(page.locator('.frame-head')).toBeVisible(); };
-// The faults are planted into the shell's rail (the tab bar on a phone) only once React has hydrated it (#3746): `.frame-head`
+// Chats opens on the Team chat, which draws its own head and hides the frame's (#3796, app/conversation/head.css), so the
+// page is drawn once the Team chat's head shows.
+const chats=async(page:Page)=>{ await page.goto(`/c/${slug}/chats`); await expect(page.locator('.team-chat .chat__top')).toBeVisible(); };
+// The faults are planted into the shell's rail (the tab bar on a phone) only once React has hydrated it (#3746): the Team chat's head
 // shows from the server's HTML, and on a busy runner React had not hydrated the rail yet when the planted nodes went into it,
 // so it met elements its server HTML did not hold and reported React error #418 (`args[]=HTML`), one run in ten.
 const plant=async(page:Page)=>{ await expect(page.locator(page.viewportSize()!.width<768?'.shell-tabbar':'.shell-rail')).toBeWired(); await page.evaluate(plantFaults); };
