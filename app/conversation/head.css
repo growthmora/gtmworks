@@ -50,3 +50,25 @@
 /* The Team chat's pen (#2080, ADR 0041 item 2): beside the Agent's name, outside its pill, opening a new private Conversation. */
 .gw .head-pen { flex: none; height: var(--gw-row-lg); padding: 0 8px; gap: 6px; border-radius: var(--gw-r-sm); display: inline-flex; align-items: center; justify-content: center; background: transparent; color: var(--gw-text-2); font-size: var(--gw-fs-sm); }
 @media (hover: hover) { .gw .head-pen:hover { background: var(--gw-bg-elevated-hover); } }
+
+/* The Team chat has its own heading. The frame supplies navigation on phones. */
+@media (min-width: 768px) {
+  .gw .frame-head:has(+ .app-content:not([aria-busy="true"]) .team-chat) { display: none; }
+}
+.gw .team-chat .chat {
+  grid-template-rows: var(--gw-head-h) minmax(0, 1fr); min-width: 0;
+  background: var(--gw-bg-pane); font-size: var(--gw-fs-row-now); line-height: 1.5;
+}
+.gw .team-chat .chat__top { position: relative; background: transparent; padding: 0 12px; }
+.gw .team-chat .head-pen { width: auto; }
+.gw .team-chat .head-pill {
+  background: var(--gw-bg-active); border-radius: var(--gw-r-xs); height: var(--gw-row-now); gap: 4px;
+  padding: 0 8px; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium);
+}
+.gw .team-body { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+@media (max-width: 767px) {
+  .gw .team-chat .chat { grid-template-rows: auto minmax(0, 1fr); }
+  .gw .team-chat .chat__top { height: auto; padding: 0 8px; gap: 4px; }
+  .gw .team-chat .head-pen span { display: none; }
+  .gw .team-chat .head-pen { width: 44px; }
+}

@@ -75,6 +75,9 @@ colors:
   gw-bg-list: '#1B1B1B'
   gw-bg-card: '#242424'
   gw-bg-raise: '#1E1E1E'
+  gw-bg-soft: '#F5F5F50A'
+  gw-text-control: '#F5F5F5CC'
+  gw-text-muted: '#F5F5F59E'
   gw-bg-input: '#1A1A1A'
   gw-line-1: '#F5F5F512'
   gw-line-2: '#F5F5F51F'
@@ -101,22 +104,22 @@ typography:
     fontWeight: 500
     lineHeight: 1.5
   nav-item:
-    fontFamily: 'var(--font-plex), "IBM Plex Sans", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
+    fontFamily: 'InterVariable, Inter, "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: 13px
     fontWeight: 400
     lineHeight: 1.5
   nav-group-label:
-    fontFamily: 'var(--font-plex), "IBM Plex Sans", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
+    fontFamily: 'InterVariable, Inter, "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: 12px
     fontWeight: 600
     lineHeight: 1.6
   column-title:
-    fontFamily: 'var(--font-plex), "IBM Plex Sans", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
+    fontFamily: 'InterVariable, Inter, "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: 13px
     fontWeight: 600
     lineHeight: 18px
   toolbar-action:
-    fontFamily: 'var(--font-plex), "IBM Plex Sans", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
+    fontFamily: 'InterVariable, Inter, "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: 13px
     fontWeight: 600
   caption:
@@ -173,7 +176,7 @@ typography:
     fontSize: 11px
     fontWeight: 400
   gw-font:
-    fontFamily: 'var(--font-plex), "IBM Plex Sans", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
+    fontFamily: 'InterVariable, Inter, "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
   gw-font-mono:
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
   gw-fs-2xs:
@@ -211,7 +214,7 @@ rounded:
   gw-r-md: 12px
   gw-r-lg: 16px
   gw-r-bubble: 18px
-  gw-r-composer: 22px
+  gw-r-composer: 12px
   gw-r-card: 24px
   gw-r-full: 9999px
 spacing:
@@ -230,8 +233,9 @@ spacing:
   card-aside: 320px
   gw-sidebar-w: 300px
   gw-details-w: 320px
-  gw-chat-col: 620px
+  gw-chat-col: 720px
   gw-head-h: 44px
+  gw-strip-w: 48px
   gw-rail-w: 64px
   gw-panel-w: 248px
   gw-top-h: 40px
@@ -389,7 +393,7 @@ A neutral palette with no brand accent. The shell (the signed-in app layout) run
 
 ## Typography
 
-**Sans Font:** Inter (variable, bundled; `InterVariable`), then system sans. The shell and the Conversation use IBM Plex Sans (`--gw-font`, supplied by `next/font` in `app/layout.tsx` as `--font-plex`). No Arabic font is loaded: Arabic a person writes is drawn in the machine's own Arabic face, `"Noto Sans Arabic"` or Tahoma, named after the sans stack's first face (ADR 0070).
+**Sans Font:** The shell and Conversation share the bundled Inter variable face from the approved layout. The system font stack handles authored text in other scripts.
 **Mono Font:** Paper Mono (variable, bundled) for identifiers and English navigation group labels.
 
 **Character:** a quiet, dense product voice: small sizes (12 to 14px), a single semibold weight for emphasis and tight tracking only on the big numbers and the page title. Both font licences ship beside the copied fonts.

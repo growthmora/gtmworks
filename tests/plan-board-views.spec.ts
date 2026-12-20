@@ -444,8 +444,9 @@ test(`a Member changes a card's list, labels, members and due date from its row,
   await page.keyboard.press('Escape');
   await expect(inner.getByRole('dialog')).toHaveCount(0);
   await expect(cell(reel,'list')).toBeFocused();
-  // A press outside puts it away too, and opens nothing else.
+  // A press outside puts it away too, and opens nothing else. A cell's editor keeps the board's head behind it (#3810).
   await cell(reel,'list').click();
+  expect(await inner.locator('.board-head').evaluate(found=>(found as HTMLElement).inert)).toBe(true);
   await inner.locator('.card-backdrop').click({position:{x:5,y:5}});
   await expect(inner.getByRole('dialog')).toHaveCount(0);
   await expect(inner.locator('.card-window')).toHaveCount(0);
