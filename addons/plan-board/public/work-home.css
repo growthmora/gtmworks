@@ -107,7 +107,7 @@ html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
   .hm-wrap { font-size: var(--pb-fs-base); }
   .wh-btn span:not(.wh-plus):not(.menu-icon) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .wh-btn, .wh-acts .tb-icon, .wh-acts .bell, .wh-acts .tb-create { min-width: var(--pb-row-touch); height: var(--pb-row-touch); justify-content: center; }
-  /* the bell fills the 44 px head row on a phone: its count sits inside the bell's corner, not over the frame's top edge (#3764) */
+  /* the bell fills the head row (44 px at least) on a phone: its count sits inside the bell's corner, not over the frame's top edge (#3764) */
   .wh-acts .bell .bell-count { inset-block-start: 4px; inset-inline-end: 4px; }
   .hm-wrap { display: block; }
   .hm-side { position: static; display: flex; gap: 4px; overflow-x: auto; padding: 8px 12px; border-inline-end: 0; border-block-end: 1px solid var(--pb-line-1); min-height: 0; scrollbar-width: none; }
