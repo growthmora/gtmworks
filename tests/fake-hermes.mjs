@@ -80,7 +80,7 @@ const pluginTurn=async(settings,work)=>{
  finally { const next=held.waiting.shift(); if(next) next(); else held.open--; }
 };
 const batchableProfile='profile=[a-z0-9][a-z0-9_-]{0,63}';
-const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/image_gen/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|skills/content\\?${batchableProfile}&name=[a-z0-9][a-z0-9_.-]{0,63}|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
+const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/(?:image_gen|web)/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|skills/content\\?${batchableProfile}&name=[a-z0-9][a-z0-9_.-]{0,63}|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
 const pluginLoaded=(settings,name)=>settings.bundledPlugin===true||settings.pluginsLoaded.has(name);
 // #1384: the three Plan card tools the plugin registers on every profile it loads on, the main Agent's among them.
 // #1385: the cover image an AI act's Run hands: a 1×1 PNG.
@@ -913,6 +913,20 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    {name:'OpenAI (Codex auth)',id:'openai-codex',post_setup:'openai_codex',signIn:'openai-codex'},
    // gtmworks's own plugin's backend (#3697, lib/engine/gtmworks-plugin/image_fallback.py): ready with a Gemini key.
    {name:'OpenAI, then Gemini when OpenAI is out',id:'codex-gemini',env:'GEMINI_API_KEY'}]),
+  // The web backends the Engine's picker lists (#3707; GET /api/tools/toolsets/web/config and PUT .../provider with
+  // `capability: search`), as the pinned Engine answers them: a row is ready with its key, a keyless one always, the Nous
+  // row only with a Nous sign-in, DuckDuckGo after its install. A search with none picked resolves to `searchDefault`: the
+  // keyless tier's first backend when it answers, `firecrawl` (the Engine's fallback, not ready) when nothing answers, as on
+  // the probe's stack with no route out (docs/engine-probes/tools-safety.md T3).
+  webBackends:/** @type {{name:string,backend:string,capabilities:string[],env?:string,keyless?:true,nous?:true,setup?:true}[]} */([
+   {name:'Nous Subscription',backend:'firecrawl',capabilities:['search','extract'],nous:true},
+   {name:'Brave Search (Free)',backend:'brave-free',capabilities:['search'],env:'BRAVE_SEARCH_API_KEY'},
+   {name:'DuckDuckGo (ddgs)',backend:'ddgs',capabilities:['search'],setup:true},
+   {name:'Exa \u00b7 Free (keyless)',backend:'exa',capabilities:['search','extract'],keyless:true},
+   {name:'Exa \u00b7 Paid (API key)',backend:'exa',capabilities:['search','extract'],env:'EXA_API_KEY'},
+   {name:'Keenable \u00b7 Free (keyless)',backend:'keenable',capabilities:['search','extract'],keyless:true},
+   {name:'Tavily',backend:'tavily',capabilities:['search','extract'],env:'TAVILY_API_KEY'}]),
+  searchDefault:'keenable',
   envWriteFail:/** @type {Set<string>} */(new Set()),serverCreateFail:/** @type {Set<string>} */(new Set()),serverCreateDrop:/** @type {Set<string>} */(new Set()),serverCreateLost:/** @type {Set<string>} */(new Set()),configGarbleAt:/** @type {Map<string,number>} */(new Map()),serverDeleteFail:/** @type {Set<string>} */(new Set()),envDeleteFail:/** @type {Set<string>} */(new Set()),
   // A profile whose every management request is answered with this status (#937): 403 refuses it, 503 does not answer.
   profileStatus:/** @type {Map<string,number>} */(new Map()),
@@ -3104,6 +3118,34 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
       if(scoped==='default') settings.defaultConfig=home.config;
      }
      return send(response,200,{ok:true,name:'image_gen',provider:row.name});
+    }
+    return send(response,405,{detail:'Method Not Allowed'});
+   }
+   // The Engine's web backend picker (#3707): the rows, each search backend's key and capabilities, the backend a search
+   // resolves to now, and the pick that writes a row's backend as the profile's search backend.
+   if(url.pathname==='/api/tools/toolsets/web/config'||url.pathname==='/api/tools/toolsets/web/provider') {
+    if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
+    const env=(scoped==='default'?settings.defaultEnv:home.env)||{};
+    const status=row=>row.keyless?'ready':row.nous?'needs_auth':row.setup?'needs_setup':env[row.env??'']?'ready':'needs_keys';
+    const rows=settings.webBackends.map(row=>({name:row.name,badge:'',tag:'',env_vars:row.env?[{key:row.env,prompt:row.env,url:null,default:null,is_set:Boolean(env[row.env])}]:[],
+     post_setup:row.setup?'ddgs':null,requires_nous_auth:Boolean(row.nous),managed_nous_feature:row.nous?'web':null,is_active:false,status:status(row),
+     web_backend:row.backend,capabilities:row.capabilities}));
+    const web=home.config?.web||{};
+    if(url.pathname.endsWith('/config')&&request.method==='GET') {
+     const search=web.search_backend||web.backend||settings.searchDefault;
+     return send(response,200,{name:'web',has_category:true,providers:rows,active_provider:null,active_search_backend:search,
+      active_extract_backend:web.extract_backend||web.backend||settings.searchDefault,search_via_nous:search==='nous',extract_via_nous:false});
+    }
+    if(url.pathname.endsWith('/provider')&&request.method==='PUT') {
+     const row=settings.webBackends.find(found=>found.name===body?.provider);
+     if(!row) return send(response,400,{detail:`Unknown provider ${JSON.stringify(body?.provider)} for toolset 'web'`});
+     if(body?.capability!=null&&!row.capabilities.includes(body.capability)) return send(response,400,{detail:`${row.name} does not support ${body.capability}`});
+     if(!settings.staleConfig) {
+      const key=body?.capability?`${body.capability}_backend`:'backend';
+      home.config={...home.config,web:{...web,[key]:row.nous?'nous':row.backend}};
+      if(scoped==='default') settings.defaultConfig=home.config;
+     }
+     return send(response,200,{ok:true,name:'web',provider:row.name,...(body?.capability?{capability:body.capability}:{})});
     }
     return send(response,405,{detail:'Method Not Allowed'});
    }

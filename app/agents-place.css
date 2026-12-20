@@ -102,3 +102,31 @@
   .gw .ag-panel :is(.rt-form, .rt-add) :is(.set-input, input:not([type="radio"], [type="checkbox"])) { min-height: 44px; }
   .gw .ag-panel #dp-routines .link-btn { min-width: 44px; justify-content: center; }
 }
+
+/* How an Agent asks first and what it keeps away from (#3707, the Tools and safety slice; design-reference-layout/app/
+   agent-tools.js .ag-chips, r5-fixes.js): a list the Engine keeps whole is a row of chips, each removed by its own button,
+   with the field that adds one under it; "Never ask" is the risky choice. */
+.gw .ag-panel .ag-choice.is-risk[aria-checked="true"] { border-color: var(--gw-danger-text); }
+.gw .ag-panel .ag-list { display: grid; gap: 8px; padding: 12px 0 4px; }
+.gw .ag-panel .ag-list__t { font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); color: var(--gw-text-2); }
+.gw .ag-panel .ag-list .panel-empty { padding: 0; }
+.gw .ag-panel .ag-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.gw .ag-panel .ag-chips .chip { max-width: 100%; padding-inline-end: 4px; }
+.gw .ag-panel .ag-chips .chip bdi { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+.gw .ag-panel .ag-chip-x { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--gw-r-full); background: none; color: var(--gw-text-2); cursor: pointer; --od-icon-size: 12px; }
+.gw .ag-panel .ag-chip-x:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 1px; }
+@media (hover: hover) { .gw .ag-panel .ag-chip-x:hover { background: var(--gw-bg-elevated-hover); color: var(--gw-text-1); } }
+.gw .ag-panel .ag-list__add { display: flex; gap: 8px; max-width: 520px; }
+.gw .ag-panel .ag-list__add > .set-input { flex: 1 1 auto; min-width: 0; }
+/* A setting chosen from a list, its question above its choices, so the question keeps its width (#3707). */
+/* Settings' phone rule wraps a row holding a select (app/settings.css); a column has nothing to wrap. */
+.gw .ag-page .ag-panel .panel-row.ag-pick { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 6px; }
+.gw .ag-page .ag-panel .panel-row.ag-pick > .panel-row__text { flex: none; }
+.gw .ag-page .ag-panel .panel-row.ag-pick > select { width: 100%; max-width: 420px; }
+.gw .ag-panel .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+@media (max-width: 767px) {
+  .gw .ag-panel .ag-chips .chip { height: auto; min-height: 44px; }
+  .gw .ag-panel .ag-chip-x { width: 44px; height: 44px; }
+  .gw .ag-panel .ag-list__add > :is(.set-input, .btn) { min-height: 44px; }
+  .gw .ag-panel .ag-safety select.set-input { min-height: 44px; }
+}

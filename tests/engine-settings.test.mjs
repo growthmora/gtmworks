@@ -58,7 +58,7 @@ const driver=fake=>({
 const requestsOf=(fake,method)=>fake.settings.managementRequests.filter(request=>request.method===method);
 
 test('every listed setting is in the pinned Engine schema, or names the source line that has it', () => {
- assert.equal(engineSettings.length,18,'the ticket\'s list, #1470\'s two keys of the Engine\'s stale-session sweep, #3707\'s three of how its memory works, and not the two write approvals the managed configuration holds (#1483)');
+ assert.equal(engineSettings.length,25,'the ticket\'s list, #1470\'s two keys of the Engine\'s stale-session sweep, #3707\'s three of how its memory works and seven of an Agent\'s approval policy and safety, and not the two write approvals the managed configuration holds (#1483)');
  assert.deepEqual(settingsSchemaProblems(engineSettings,{fields:fixture.schema},fixture.defaults),[],'the list and the pinned fixture agree');
  const keys=engineSettings.map(entry=>entry.key);
  assert.equal(new Set(keys).size,keys.length,'no setting is listed twice');
@@ -85,7 +85,7 @@ test('every listed setting is in the pinned Engine schema, or names the source l
  assert.equal(speed.type,'number');
  assert.equal(speed.default,fixture.source.ttsSpeed.absent,'an absent speed is the Engine\'s 1');
  assert.equal(speed.source,fixture.source.ttsSpeed.file);
- for(const key of ['agent.disabled_toolsets','platform_toolsets','platform_toolsets.api_server','skills.external_dirs','skills.create_dir','mcp_servers','mcp_servers.klaviyo','auth.token','approvals.mode','terminal.timeout','gateway.host','model.api_key','delegation.base_url',
+ for(const key of ['agent.disabled_toolsets','platform_toolsets','platform_toolsets.api_server','skills.external_dirs','skills.create_dir','mcp_servers','mcp_servers.klaviyo','auth.token','approvals.timeout','approvals.unattended_mode','security.allow_private_urls','terminal.timeout','gateway.host','model.api_key','delegation.base_url',
   // #1211: the Engine dashboard's own sign-in, which an Agent's Advanced settings never draw.
   'dashboard.basic_auth.password_hash','dashboard.basic_auth.username','dashboard.oauth.client_id','dashboard.session_token_auth.enabled','dashboard.drain_auth.scope',
   // #1262: a side job's key and address, whichever side job, one the Engine adds later too.
@@ -207,7 +207,7 @@ test('a Company-wide write reaches every Agent profile and the shared space, nam
   fake.settings.configWriteFail=new Set([agentProfile(writer)]);
   const {db,logged}=database();
   const read=await withDriver(DRIVER,driver(fake),()=>readAgentSettings(db,{company,agent:lead}));
-  assert.deepEqual(read.agents.map(agent=>[agent.id,agent.settings.length]),[[lead,18]],'the service reads one Agent\'s profile');
+  assert.deepEqual(read.agents.map(agent=>[agent.id,agent.settings.length]),[[lead,engineSettings.length]],'the service reads one Agent\'s profile');
   const before=requestsOf(fake,'PUT').length;
   const changed=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,setting:'memory.memory_char_limit',value:2400}));
   assert.equal(changed.state,'written',JSON.stringify(changed));
@@ -365,5 +365,42 @@ test('a setting only the Engine describes is written to one Agent\'s profile, ch
   fake.settings.staleConfig=true;
   assert.equal((await change('display.skin','ember')).state,'mismatch');
   assert.equal(logged().length,rowsBefore,'a write the Engine dropped is not logged');
+ } finally { await fake.close(); }
+});
+
+test('an Agent\'s approval policy and safety keys are written, lists included; every other approval and security key stays owned (#3707)', async () => {
+ const fake=await engineServing(company);
+ try {
+  setup(fake);
+  profileOn(fake,agentProfile(writer),{approvals:{deny:[]},security:{website_blocklist:{enabled:false,domains:[]}}});
+  const at_=await profileOf(agentProfile(writer));
+  const fixtureDefault=key=>at(fixture.defaults,key);
+  assert.deepEqual(await writeSetting(at_,{setting:'approvals.mode',value:'manual'}),{state:'saved',old:fixtureDefault('approvals.mode'),new:'manual'},'approvals.mode');
+  assert.deepEqual(await writeSetting(at_,{setting:'approvals.cron_mode',value:'approve'}),{state:'saved',old:fixtureDefault('approvals.cron_mode'),new:'approve'},'approvals.cron_mode');
+  assert.deepEqual(await writeSetting(at_,{setting:'approvals.denial_breaker_threshold',value:0}),{state:'saved',old:fixtureDefault('approvals.denial_breaker_threshold'),new:0},'approvals.denial_breaker_threshold');
+  assert.deepEqual(await writeSetting(at_,{setting:'security.redact_secrets',value:false}),{state:'saved',old:fixtureDefault('security.redact_secrets'),new:false},'security.redact_secrets');
+  const deny=await writeSetting(at_,{setting:'approvals.deny',value:['git push --force*','rm -rf /']});
+  assert.deepEqual(deny,{state:'saved',old:[],new:['git push --force*','rm -rf /']});
+  assert.deepEqual(requestsOf(fake,'PUT').at(-1).body,{config:{approvals:{deny:['git push --force*','rm -rf /']}}},'a list is sent whole');
+  assert.deepEqual((await writeSetting(at_,{setting:'approvals.deny',value:['git push --force*','rm -rf /']})).state,'unchanged','the same list again changes nothing');
+  assert.equal((await writeSetting(at_,{setting:'security.website_blocklist.domains',value:['*.onion','pastebin.com']})).state,'saved');
+  assert.equal((await writeSetting(at_,{setting:'security.website_blocklist.enabled',value:true})).state,'saved');
+  const config=fake.settings.profiles.get(agentProfile(writer)).config;
+  assert.deepEqual(config.approvals,{deny:['git push --force*','rm -rf /'],mode:'manual',cron_mode:'approve',denial_breaker_threshold:0});
+  assert.deepEqual(config.security,{website_blocklist:{enabled:true,domains:['*.onion','pastebin.com']},redact_secrets:false});
+  // Each bad value is refused before a write: a choice the Engine does not read, a list that is not text, one too long.
+  const before=requestsOf(fake,'PUT').length;
+  const bad=[['approvals.mode','yolo','choice'],['approvals.cron_mode','wait','choice'],['approvals.denial_breaker_threshold',-1,'limit'],
+   ['approvals.deny','rm -rf /','type'],['approvals.deny',[1],'type'],['approvals.deny',['ok','ok'],'type'],['approvals.deny',[''],'type'],
+   ['approvals.deny',Array.from({length:101},(_,each)=>`c${each}`),'limit'],['security.website_blocklist.domains',['not a site'],'type'],
+   // A list sent to a key that holds one value is refused as any other wrong value is.
+   ['approvals.mode',['off'],'choice'],['security.redact_secrets',['x'],'type'],['approvals.denial_breaker_threshold',['1'],'type'],['approvals.cron_mode',['deny'],'type']];
+  for(const [setting,value,problem] of bad) assert.deepEqual(await writeSetting(at_,{setting,value}),{state:'invalid',problem},`${setting} ${JSON.stringify(value)}`);
+  for(const setting of ['approvals.timeout','approvals.smart_policy','approvals.single_query_mode','security.allow_private_urls','security.website_blocklist.shared_files',
+   'security.fake_ip_ranges','security.allow_lazy_installs','security.approval.transport']) {
+   assert.equal(engineOwnsSetting(setting),true,setting);
+   assert.deepEqual(await writeSetting(at_,{setting,value:'x'}),{state:'owned'},setting);
+  }
+  assert.equal(requestsOf(fake,'PUT').length,before,'no bad or owned value reached the Engine');
  } finally { await fake.close(); }
 });

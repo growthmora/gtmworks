@@ -595,6 +595,46 @@
    "type": "number",
    "description": "Sessions \u2192 Auto Archive Days",
    "category": "sessions"
+  },
+  "approvals.mode": {
+   "type": "select",
+   "description": "Dangerous command approval mode",
+   "category": "security",
+   "options": [
+    "manual",
+    "smart",
+    "off"
+   ]
+  },
+  "approvals.cron_mode": {
+   "type": "string",
+   "description": "Approvals \u2192 Cron Mode",
+   "category": "security"
+  },
+  "approvals.denial_breaker_threshold": {
+   "type": "number",
+   "description": "Approvals \u2192 Denial Breaker Threshold",
+   "category": "security"
+  },
+  "approvals.deny": {
+   "type": "list",
+   "description": "Approvals \u2192 Deny",
+   "category": "security"
+  },
+  "security.redact_secrets": {
+   "type": "boolean",
+   "description": "Security \u2192 Redact Secrets",
+   "category": "security"
+  },
+  "security.website_blocklist.enabled": {
+   "type": "boolean",
+   "description": "Security \u2192 Website Blocklist \u2192 Enabled",
+   "category": "security"
+  },
+  "security.website_blocklist.domains": {
+   "type": "list",
+   "description": "Security \u2192 Website Blocklist \u2192 Domains",
+   "category": "security"
   }
  },
  "defaults": {
@@ -628,6 +668,19 @@
   "sessions": {
    "auto_archive": false,
    "auto_archive_days": 3
+  },
+  "approvals": {
+   "mode": "smart",
+   "cron_mode": "deny",
+   "denial_breaker_threshold": 3,
+   "deny": []
+  },
+  "security": {
+   "redact_secrets": true,
+   "website_blocklist": {
+    "enabled": false,
+    "domains": []
+   }
   }
  },
  "source": {

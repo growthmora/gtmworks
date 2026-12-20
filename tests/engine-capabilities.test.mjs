@@ -30,7 +30,21 @@ test('a held row names its decision, a partly shown row the slice that finishes 
   for (const adr of capabilityAdrs) assert.ok(words[`capAdr.${adr}`], adr);
   for (const slice of capabilitySlices) assert.ok(words[`capSlice.${slice}`], slice);
   assert.deepEqual(capabilities.filter(row => row.state === 'held').map(row => row.id).sort(),
-    ['botRoom', 'browser', 'commandsRun', 'desktop', 'gateways', 'mcpFilters', 'plugins', 'ttsFiles', 'writeApproval']);
+    ['botRoom', 'browser', 'codeWork', 'commandsRun', 'desktop', 'gateways', 'liveChrome', 'mcpFilters', 'plugins', 'ttsFiles', 'vault', 'writeApproval']);
+});
+
+// #3707, the Tools and safety slice: its rows open where they live, the three that work only through the Engine's disk or
+// its browser toolset are held by their decision, and the three the pinned Engine offers in no form that works here wait on
+// the closing slice (Omar's call, asked on #3707).
+test('the Tools and safety slice leaves no row partly shown on it: each opens where it lives or names its decision', () => {
+  assert.ok(!capabilitySlices.includes('tools'));
+  const at = id => capabilities.find(item => item.id === id);
+  for (const id of ['webBackend', 'connections', 'approvalPolicy', 'urlSafety']) assert.equal(at(id).state, 'shown', id);
+  assert.deepEqual(['liveChrome', 'vault', 'codeWork'].map(id => at(id).adr), ['0042', '0042', '0018']);
+  for (const id of ['emergencyStop', 'egress', 'checkpoints']) assert.equal(at(id).slice, 'surfaces', id);
+  assert.equal(capabilityHref(at('approvalPolicy').home, { slug: 'acme', role: 'viewer', main: 'm1' }), '/c/acme/agents/m1/tools#sa-h');
+  assert.equal(capabilityHref(at('urlSafety').home, { slug: 'acme', role: 'manager', main: 'm1' }), '/c/acme/agents/m1/tools#sn-h');
+  assert.equal(capabilityHref(at('webBackend').home, { slug: 'acme', role: 'owner', main: 'm1' }), '/c/acme/settings?section=tools');
 });
 
 // #3707, the Routines slice: its five rows are shown where they live, and no row waits on it any more.
