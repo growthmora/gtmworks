@@ -148,6 +148,7 @@ that is real is filed in its area's findings ticket with `node scripts/finding.m
 wrong**, **The fix**, **Proved by** and **Home** (#3130, decision 0194, `docs/agents/issue-tracker.md`; a wish or a
 call only Omar can make is `--category wish` or `--needs-omar`, with **What is wrong** and **Why**, and waits for
 triage), even when the original issue is closed: leave a reference to it on that issue, answer the review thread with
-the ticket's link, and resolve the thread; a session builds the ticket in a new pull request. A finding the session
+the ticket's link, and resolve the thread (a fault about code only the queued pull request has is refused until it
+merges, #3775: it is filed once the merge lands, and the thread waits for that link); a session builds the ticket in a new pull request. A finding the session
 fixes in its own pull request is not filed. If Omar decides that reviews must finish before a pull request is armed,
 this rule and the merge line of `AGENTS.md` change with it.

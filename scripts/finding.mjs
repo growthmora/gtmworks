@@ -69,7 +69,7 @@ import { repository as ownRepository } from '../lib/repository.mjs';
 //                                          --category bug|enhancement [--effort high]      a fault: lands on the findings ticket
 //                                          --category wish | --needs-omar [--category …]   waits for triage
 //          files the finding; prints what it did
-//          exits 2 on a fault naming code `main` does not have, naming the open pull requests that add it (#3775)
+//          exits 2 on a fault naming code `main` does not have, naming the open pull requests that hold it (#3775)
 // The repository is GITHUB_REPOSITORY, else this one (lib/repository.mjs). FINDING_SETTLE_MS sets the wait for GitHub's
 // list after an issue is opened (6000 ms; a test with a stand-in `gh` sets 0).
 
@@ -299,10 +299,10 @@ export class HeldOnPull extends Error {
   exitCode = 2;
 }
 
-/** A file's text on `main`, or undefined when `main` has no such file (GitHub's 404). */
-function onMain({ repository, path, gh }) {
+/** A file's text at a ref (`main`, or a pull request's head), or undefined when the ref has no such file (GitHub's 404). */
+function textAt({ repository, path, ref, gh }) {
   try {
-    return gh(['api', '-H', 'Accept: application/vnd.github.raw', `repos/${repository}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=main`]);
+    return gh(['api', '-H', 'Accept: application/vnd.github.raw', `repos/${repository}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(ref)}`]);
   } catch (error) {
     if (/HTTP 404|Not Found/.test(String(error.stderr || error.message))) return undefined;
     throw error;
@@ -310,29 +310,37 @@ function onMain({ repository, path, gh }) {
 }
 
 /** Refuses a fault whose **What is wrong** names a file, or an export of one, that `main` lacks, naming the open pull
- * requests that change that file (#3775). */
+ * requests that hold it: a pull request is named only when it adds or changes the file and, for an export, its head
+ * exports the name, so the finding is never handed to a session that does not own the code (#3775, CodeRabbit's late
+ * review of #3777). */
 function refuseUnmergedBase({ repository, body, gh }) {
   const missing = [];
   for (const { path, names } of namedPaths(briefParts(body)['What is wrong'])) {
-    const text = onMain({ repository, path, gh });
-    if (text === undefined) missing.push({ path, what: `\`${path}\` is not on \`main\`` });
+    const text = textAt({ repository, path, ref: 'main', gh });
+    if (text === undefined) missing.push({ path, lacking: [], what: `\`${path}\` is not on \`main\`` });
     else if (SCRIPT.test(path)) {
       const lacking = names.filter(name => !exportsName(text, name));
-      if (lacking.length) missing.push({ path, what: `\`${path}\` has no export ${lacking.map(name => `\`${name}\``).join(', ')} on \`main\`` });
+      if (lacking.length) missing.push({ path, lacking, what: `\`${path}\` has no export ${lacking.map(name => `\`${name}\``).join(', ')} on \`main\`` });
     }
   }
   if (!missing.length) return;
   const pulls = pages(gh, `repos/${repository}/pulls?state=open`);
-  // Each pull request's files are read once, whatever the number of paths missing.
-  const files = pulls.map(pull => ({ pull, names: new Set(pages(gh, `repos/${repository}/pulls/${pull.number}/files`).map(({ filename }) => filename)) }));
-  const changing = path => files.filter(({ names }) => names.has(path)).map(({ pull }) => pull);
-  const held = missing.map(({ path, what }) => ({ what, by: changing(path) }));
+  // Each pull request's files are read once, whatever the number of paths missing; a file it removes it does not hold.
+  const files = pulls.map(pull => ({ pull, kept: new Set(pages(gh, `repos/${repository}/pulls/${pull.number}/files`).filter(({ status }) => status !== 'removed').map(({ filename }) => filename)) }));
+  const exportsAtHead = (pull, path, lacking) => {
+    const text = pull.head?.sha && textAt({ repository, path, ref: pull.head.sha, gh });
+    return typeof text === 'string' && lacking.every(name => exportsName(text, name));
+  };
+  const holding = ({ path, lacking }) => files
+    .filter(({ pull, kept }) => kept.has(path) && (!lacking.length || exportsAtHead(pull, path, lacking)))
+    .map(({ pull }) => pull);
+  const held = missing.map(item => ({ what: item.what, by: holding(item), file: !item.lacking.length }));
   throw new HeldOnPull([
     'A fault is built on `main`, and this one names code `main` does not have (#3775):',
-    ...held.map(({ what, by }) => by.length
-      ? `  ${what}: an open pull request adds it, ${by.map(pull => `#${pull.number} ${pull.html_url ?? ''}`.trim()).join(', ')}.`
-      : `  ${what}, and no open pull request adds it: name the file as \`main\` has it (its path from the repository's root); a file the fix creates is named under **The fix** alone.`),
-    ...(held.some(({ by }) => by.length) ? ['A finding about code only an open pull request has is not filed: post it as a comment on that pull request, so its own session fixes it before the merge.'] : []),
+    ...held.map(({ what, by, file }) => by.length
+      ? `  ${what}: an open pull request holds it, ${by.map(pull => `#${pull.number} ${pull.html_url ?? ''}`.trim()).join(', ')}.`
+      : `  ${what}, and no open pull request holds it: ${file ? 'name the file as `main` has it (its path from the repository\'s root); a file the fix creates is named under **The fix** alone' : 'name an export `main` has, or the file alone'}.`),
+    ...(held.some(({ by }) => by.length) ? ['A finding about code only an open pull request has is not filed: post it as a comment on that pull request, so its own session fixes it before the merge; once it is merged, the finding is filed.'] : []),
   ].join('\n'));
 }
 
