@@ -764,7 +764,7 @@ test('a fault naming an export main lacks is refused, naming the open pull reque
     });
   }
   assert.deepEqual(issues, {});
-  assert.equal(file(gh, { body: faultBody({ wrong: 'The field in `app/settings/apps/key-field.tsx:KeyField` blurs; `scripts/ci-verdict.mjs#verdict` too.' }) }).action, 'opened');
+  assert.equal(file(gh, { body: faultBody({ wrong: 'The field in `app/settings/apps/key-field.tsx:KeyField` blurs; `scripts/ci-verdict.mjs#verdict` too, at `scripts/ci-verdict.mjs#L12`.' }) }).action, 'opened', 'a line anchor is no export');
 });
 
 test('a fault naming a file no open pull request adds is refused too, saying no pull request adds it; a URL or a bare name is not read', () => {

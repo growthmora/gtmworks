@@ -112,7 +112,7 @@ export const FORM = [
   'A fault (--category bug or enhancement) is filed complete, ready to build: its body holds four headed parts.',
   '',
   '## What is wrong',
-  'What fails and where, naming the file (`path/to/file.mjs:12`).',
+  'What fails and where, naming the file as `main` has it (`path/to/file.mjs:12`, an export as `path/to/file.mjs:name`); code only an open pull request has is a comment on that pull request instead.',
   '',
   '## The fix',
   'Its shape: what changes, in which file.',
@@ -279,7 +279,7 @@ export function namedPaths(text) {
     const path = raw.replace(/^(?:\.\/)+/, '');
     if (path.startsWith('../')) continue;
     const names = named.get(path) ?? new Set();
-    if (name) names.add(name);
+    if (name && !/^L\d+$/.test(name)) names.add(name); // `#L40` is GitHub's line anchor, no export
     named.set(path, names);
   }
   return [...named].map(([path, names]) => ({ path, names: [...names] }));
@@ -290,7 +290,7 @@ const SCRIPT = /\.[cm]?[jt]sx?$/;
  * name an export list gives (`export { name }`, `export { other as name } from '…'`). */
 export function exportsName(text, name) {
   const word = name.replace(/\$/g, '\\$');
-  return new RegExp(`\\bexport\\s+(?:declare\\s+)?(?:default\\s+)?(?:async\\s+)?(?:abstract\\s+)?(?:function\\*?|class|const|let|var|type|interface|enum)\\s+${word}(?![\\w$])`).test(text)
+  return new RegExp(`\\bexport\\s+(?:declare\\s+)?(?:default\\s+)?(?:async\\s+)?(?:abstract\\s+)?(?:function\\*?|class|const|let|var|type|interface|enum)\\s+${word}(?![\\w$])|\\bexport\\s+default\\s+${word}\\s*(?:;|$)`, 'm').test(text)
     || [...text.matchAll(/\bexport\s+(?:type\s+)?\{([^}]*)\}/g)].some(([, list]) => list.split(',').some(item => oneLine(item).replace(/^type\s+/, '').split(/\s+as\s+/).at(-1) === name));
 }
 
@@ -323,13 +323,15 @@ function refuseUnmergedBase({ repository, body, gh }) {
   }
   if (!missing.length) return;
   const pulls = pages(gh, `repos/${repository}/pulls?state=open`);
-  const changing = path => pulls.filter(pull => pages(gh, `repos/${repository}/pulls/${pull.number}/files`).some(({ filename }) => filename === path));
+  // Each pull request's files are read once, whatever the number of paths missing.
+  const files = pulls.map(pull => ({ pull, names: new Set(pages(gh, `repos/${repository}/pulls/${pull.number}/files`).map(({ filename }) => filename)) }));
+  const changing = path => files.filter(({ names }) => names.has(path)).map(({ pull }) => pull);
   const held = missing.map(({ path, what }) => ({ what, by: changing(path) }));
   throw new HeldOnPull([
     'A fault is built on `main`, and this one names code `main` does not have (#3775):',
     ...held.map(({ what, by }) => by.length
       ? `  ${what}: an open pull request adds it, ${by.map(pull => `#${pull.number} ${pull.html_url ?? ''}`.trim()).join(', ')}.`
-      : `  ${what}, and no open pull request adds it: name the file as \`main\` has it (its path from the repository's root).`),
+      : `  ${what}, and no open pull request adds it: name the file as \`main\` has it (its path from the repository's root); a file the fix creates is named under **The fix** alone.`),
     ...(held.some(({ by }) => by.length) ? ['A finding about code only an open pull request has is not filed: post it as a comment on that pull request, so its own session fixes it before the merge.'] : []),
   ].join('\n'));
 }
