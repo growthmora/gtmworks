@@ -1,0 +1,5 @@
+{
+ "issue": 3884,
+ "date": "2026-12-20",
+ "en": { "title": "Settings › Providers opens its accounts and controls at once", "body": "The connected accounts, default model, speech and status now draw without waiting for every Agent’s key usage; each key’s usage and cooled models fill in just behind them." }
+}

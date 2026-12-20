@@ -42,6 +42,33 @@ const draw = (company: string, asked = 1) => render(<>
   <ModelsParts company={company} companyName="RS Learning" owner names={{}} order={{}} asked={asked}/>
 </>);
 
+// #3884: the quota is read apart from the sign-ins and asked behind the screen's controls, never as a reason to wait
+// before the accounts and the status draw; it fills the key states in when it answers.
+test('the quota is its own read when the sign-ins do not carry it, and reading it first is no read again', async () => {
+  const withoutQuota = { ...read.signIns as object } as Record<string, unknown>;
+  delete withoutQuota.keysOut;
+  let quotaAsks = 0;
+  let answer: (body: object) => void = () => {};
+  const pending = new Promise<object>(done => { answer = done; });
+  vi.stubGlobal('fetch', (url: string) => {
+    const asked = new URL(url, 'http://x').searchParams;
+    if (asked.get('kept') === '1') return Promise.resolve(new Response(JSON.stringify({ kept: false }), { status: 200 }));
+    if (asked.get('part') === 'keysOut') {
+      quotaAsks++;
+      return pending.then(body => new Response(JSON.stringify({ data: body, readAt: Date.now() }), { status: 200 }));
+    }
+    const data = asked.get('part') === 'signIns' ? withoutQuota : read[asked.get('part')!] as object;
+    return Promise.resolve(new Response(JSON.stringify({ data, readAt: Date.now() }), { status: 200 }));
+  });
+  const screen = await draw('co-quota-apart-3884');
+  await expect.poll(() => document.querySelector('#pv-row-key-anthropic')?.textContent).toMatch(new RegExp(`^.*${en.providersUnsure}`));
+  await expect.poll(() => quotaAsks, { timeout: 8000 }).toBeGreaterThanOrEqual(1);
+  expect(document.querySelector('#pv-read-again')).toBeNull();
+  answer({ keysOut: ['anthropic'], agentsOut: {} });
+  await expect.poll(() => document.querySelector('#pv-row-key-anthropic-state')?.textContent).toBe(en.providersLimit);
+  await screen.unmount();
+});
+
 test(`a part on its first read says so while the others fill in`, async () => {
   stub(part => part === 'signIns' ? 'never' : read[part] as object);
   const screen = await draw('co-first');

@@ -273,3 +273,23 @@ test('a part the page was drawn without asks the Engine at once and first, and t
  expect(asked.filter(url=>url.endsWith('&kept=1'))).toEqual([]);
  await screen.unmount();
 });
+
+// #3884: a secondary part whose data is not needed to draw the controls is asked after the screen's other parts have
+// read, so it neither holds up the controls nor competes with their Engine reads.
+test('a secondary part is asked only after the screen\'s other parts have read', async () => {
+ const asked:string[]=[]; let release=()=>{};
+ const hold=new Promise<void>(done=>{ release=done; });
+ vi.stubGlobal('fetch',(url:string)=> {
+  if(url.endsWith('&kept=1')) return Promise.resolve(new Response(JSON.stringify({kept:false}),{status:200}));
+  asked.push(url);
+  if(url.includes('part=about')) return hold.then(()=>new Response(JSON.stringify({data:{who:'primary'},readAt:Date.now()}),{status:200}));
+  return Promise.resolve(new Response(JSON.stringify({data:{who:'secondary'},readAt:Date.now()}),{status:200}));
+ });
+ function Primary() { useSettingsPart<{who:string}>(partUrl('co-after','about',{agent:'a'}),1,data=>typeof data?.who==='string'); return null; }
+ function Secondary() { useSettingsPart<{who:string}>(partUrl('co-after','knowledge'),1,data=>typeof data?.who==='string',()=>false,true); return null; }
+ const screen=await render(<><PartsReader person="person-a"/><Primary/><Secondary/></>);
+ await expect.poll(()=>asked.length).toBe(1);
+ release();
+ await expect.poll(()=>asked.length).toBe(2);
+ await screen.unmount();
+});
