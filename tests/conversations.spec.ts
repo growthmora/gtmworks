@@ -352,9 +352,10 @@ test('An Agent face hops when its tile is pressed, lifts on hover, and shows its
   // The tile's face hops as the press opens the Agent's Team chat (#2080), once; each hop is over after 620ms. The Team chat
   // head draws the same Agent's face at 18px, the approved prototype's size (#3796), and a face under 24px moves nothing
   // (ADR 0027), so it is drawn still and takes no hop (#3834). A live copy drawn on the opened page hopping once too is
-  // components/face-life.test.tsx's "a pressed link carries its hop to the page it opens".
+  // tests/components/face-life.test.tsx's "a pressed link carries its hop to the page it opens however long that takes".
   const hops=()=>page.evaluate(()=>(window as unknown as {hops:string[]}).hops);
   await expect(page.locator('.chat .head-pill .face')).toHaveClass(/\bface--still\b/);
+  await expect.poll(hops).toEqual(['tile']);
   await expect(page.locator('.face[data-moment]')).toHaveCount(0);
   expect(await hops()).toEqual(['tile']);
   expect(await page.evaluate(()=>(window as unknown as {twice:()=>number}).twice())).toBe(0);
