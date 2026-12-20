@@ -24,8 +24,10 @@ import { firstLineOf, pages, post as write, realGh } from './gh-rest.mjs';
 // and its causes told apart by the step each failed at; a later run while it is open comments on it with its own
 // evidence, and adds a job new to it to its checks unless a session is building it (`building`), never dropping one. A
 // job whose own ticket from before (`Full suite after merge fails: job <name>`) is still open gets its comment there.
-// Only a test's ticket is held back so: a job's title names the job, not the fault, so a new fault of the same job is a
-// new ticket. The fix is the commit of the ticket's last close, a completed one, and only a fix `main` holds counts; a
+// A test's ticket is held back so, and so is a job of an incident whose failing tests the newest closed incident held
+// each of, by its name (#3873: a run on a commit before #3865's fix opened #3873 for the test #3865 held); a job that
+// names no test never is: its title names the job, not the fault, so a new fault of the same job is a new ticket.
+// The fix is the commit of the ticket's last close, a completed one, and only a fix `main` holds counts; a
 // comment there that fails opens the ticket after all, so the failure is never left unrecorded (#2927).
 // The reports folder holds each shard's browser-times-<shard>/times.json and the fast job's fast-tests/ (#3633).
 // Usage: node scripts/full-suite-tickets.mjs <jobs jsonl> <reports folder> <sha> <run url>
@@ -241,6 +243,9 @@ export function withChecks(body, jobs, sha, runUrl) {
 /** Whether the incident's body already holds a check for the job. */
 export const holdsJob = (body, name) => String(body ?? '').includes(jobCheck(name));
 
+/** A failing test's line in an incident, up to its place (`tests/<file>:<line>`), which a fix to the test may move. */
+const testName = test => `  - \`${test.name}\` (`;
+
 /** The tickets a run's failures open or comment on: a failing test each, and one CI incident for every failing job whose
  * failure names no test (#3598); past the limit, the failing jobs list their tests in the incident. */
 export function tickets({ jobs, shards, fast, sha, runUrl }) {
@@ -271,23 +276,39 @@ export function tickets({ jobs, shards, fast, sha, runUrl }) {
     const step = job.step || undefined;
     const also = own.length > 0 && unnamed?.length ? `; the steps ${names(unnamed.map(name => ({ name })))} failed naming no test` : '';
     const line = `- [${job.name}](${url}): ${job.conclusion === 'timed_out' ? 'timed out' : 'failed'}${step ? ` at the step \`${step}\`` : ''}${own.length > 0 ? `, ${own.length} tests failed${also}:` : ', and named no failing test.'}`;
-    const tests = own.map(test => `  - \`${test.name}\` (\`${test.where}\`): ${quote(test.failure)}`);
+    const tests = own.map(test => `${testName(test)}\`${test.where}\`): ${quote(test.failure)}`);
     // The comment its own ticket from before gets, while that ticket is open.
     const { title, comment } = ticket({ title: ticketTitle(`job ${job.name}`), what: `The job \`${job.name}\``, detail: 'The job', sha, runUrl, lines: [line, ...tests] });
-    incident.push({ name: job.name, url, step, line, tests, title, comment });
+    // The tests it names, as an incident's body lists them (`testName`) up to their place, which a fix may move, and its
+    // comment on a closed incident that held them all whose fix the run lacks (#3873). A job naming none is never held so,
+    // nor one with a red step its tests do not account for (the fast job's lint, say), which a closed incident never held.
+    const named = unnamed?.length === 0 ? own.map(testName) : [];
+    const olderThanFix = named.length === 0 ? undefined : [`Failed at ${sha} ([run](${runUrl})), a commit older than @FIX@, the fix that closed this incident: the run did not have the fix, and this incident held each of the job's failing tests, so it stays closed and no new one is opened (#3873).`, '', line, ...tests].join('\n');
+    incident.push({ name: job.name, url, step, line, tests, title, comment, named, olderThanFix });
   }
   if (incident.length > 0) out.push({ ...incidentTicket({ jobs: incident, sha, runUrl }), sha, runUrl, jobs: incident });
   return out;
 }
 
+/** The number of the newest CI incident closed as completed whose body names each of `named`, the failing tests a job
+ * names (#3873), or undefined; a job that names none is held by none. */
+export function closedIncident(named, issues) {
+  if (!named?.length) return undefined;
+  return newestClosed(issues, INCIDENT_TITLE, issue => named.every(test => String(issue.body ?? '').includes(test)));
+}
+
 /** The number of the newest issue closed as completed that holds `title`, by its own title or its "## Also records"
- * list, or undefined. A close as a duplicate or as not planned is no fix, so a run is never compared with it. */
-export function closedTicket(title, issues) {
+ * list, and that `holds` says yes to; undefined when none. */
+function newestClosed(issues, title, holds = () => true) {
   const fixed = issues.filter(issue => issue.state === 'closed' && issue.state_reason === 'completed'
-    && (issue.title === title || alsoRecords(issue.body).includes(title)));
+    && (issue.title === title || alsoRecords(issue.body).includes(title)) && holds(issue));
   fixed.sort((a, b) => Date.parse(b.closed_at) - Date.parse(a.closed_at) || b.number - a.number);
   return fixed[0]?.number;
 }
+
+/** The number of the newest issue closed as completed that holds `title`, by its own title or its "## Also records"
+ * list, or undefined. A close as a duplicate or as not planned is no fix, so a run is never compared with it. */
+export const closedTicket = (title, issues) => newestClosed(issues, title);
 
 // A pull request merged by the queue closes its issue with no commit on the close; its squash commit's "referenced" event
 // comes a second or two before it when GitHub writes one, and the pull request itself merged as long before (#3499: #3484
@@ -397,6 +418,16 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
     }
     return undefined;
   };
+  /** The fix of the closed ticket `held`: who closed it (#3513), or, only when GraphQL cannot be read, the REST paths. */
+  const fixOf = (held, title) => {
+    let closer;
+    const [owner, name] = repository.split('/');
+    try { closer = closerFix(JSON.parse(gh(['api', 'graphql', '-f', `query=${CLOSER_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `number=${held}`]))); }
+    catch (error) { log(`::warning::could not read who closed #${held} from GraphQL (${firstLineOf(error)}); its fix is read from its events`); }
+    return closer ? closer.fix : restFix(held, title);
+  };
+  /** Whether the run lacks the fix and `main` holds it (#3033, #2927). */
+  const runLacksFix = fix => Boolean(fix) && lacksFix(status(`repos/${repository}/compare/${fix}...${sha}`)) && onMain(status(`repos/${repository}/compare/${fix}...main`));
   let failed = false;
   /** The CI incident (#3598): each job whose own ticket from before is open comments there. Each open incident that
    * holds a job gets that job's evidence. The jobs none holds are added to the newest open incident nobody is building,
@@ -440,6 +471,19 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
         markReady(incident.number, labelsOf(incident), 'once its jobs\' evidence was on it again');
       rest = rest.filter(job => !held.includes(job));
     }
+    if (rest.length === 0) return;
+    // A job whose failing tests a closed incident held, on a run older than the fix that closed it, failed for the fault
+    // already fixed: it comments there, as a test's run does on its ticket (#3033, #3873). A comment that fails leaves it
+    // in the incident, so the failure is still recorded. An open incident that holds the job takes it first, above.
+    const unheld = [];
+    for (const job of rest) {
+      const heldBy = closedIncident(job.named, closedList());
+      const fix = heldBy === undefined ? undefined : fixOf(heldBy, INCIDENT_TITLE);
+      if (!runLacksFix(fix)) { unheld.push(job); continue; }
+      try { log(post(`repos/${repository}/issues/${heldBy}/comments`, { body: job.olderThanFix.replaceAll('@FIX@', fix) }).html_url); }
+      catch (error) { log(`::warning::could not comment on #${heldBy} for ${job.name} (${firstLineOf(error)}); it stays in the incident`); unheld.push(job); }
+    }
+    rest = unheld;
     if (rest.length === 0) return;
     // The body is written as read just before: GitHub's REST has no conditional write, so an edit or a claim in the
     // second between the read and the write is the one window left (#3610's review); a claim before the read is kept.
@@ -496,13 +540,8 @@ export function fileTickets({ repository, sha, items, gh, log = console.log }) {
     // A test's run older than the fix that closed its ticket failed for the fault already fixed (#3033).
     const held = item.olderThanFix === undefined ? undefined : closedTicket(item.title, closedList());
     if (held !== undefined) {
-      // Who closed the ticket names its fix (#3513); only when GraphQL cannot be read are the REST paths tried.
-      let closer;
-      const [owner, name] = repository.split('/');
-      try { closer = closerFix(JSON.parse(gh(['api', 'graphql', '-f', `query=${CLOSER_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `number=${held}`]))); }
-      catch (error) { log(`::warning::could not read who closed #${held} from GraphQL (${firstLineOf(error)}); its fix is read from its events`); }
-      const fix = closer ? closer.fix : restFix(held, item.title);
-      if (fix && lacksFix(status(`repos/${repository}/compare/${fix}...${sha}`)) && onMain(status(`repos/${repository}/compare/${fix}...main`))) {
+      const fix = fixOf(held, item.title);
+      if (runLacksFix(fix)) {
         try { log(post(`repos/${repository}/issues/${held}/comments`, { body: item.olderThanFix.replaceAll('@FIX@', fix) }).html_url); continue; }
         catch (error) { log(`::warning::could not comment on #${held} for ${item.title} (${firstLineOf(error)}); a ticket is opened instead`); }
       }
