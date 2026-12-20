@@ -12,8 +12,8 @@
 // The lane's Supabase is reached through it too (#3791), as on an install: the lane's own Auth, REST and Storage containers
 // join the gateway's network under the names the file asks for (`auth`, `rest`, `storage`), so the file's /auth/v1,
 // /rest/v1 and /storage/v1 locations, their rewrites, headers and limits, answer on the lane's address
-// (tests/lane-gateway.test.mjs). The browser and the web server move onto them once the lane's Auth names the lane's
-// address as its tokens' issuer (scripts/web.sh, #3814). Realtime stays out: the gateway routes no /realtime/v1, as an
+// (tests/lane-gateway.test.mjs). The browser and the web server reach Supabase there (scripts/web.sh), and the lane's Auth
+// names the lane's address as its tokens' issuer (scripts/local-db.sh, #3814), as an install's does. Realtime stays out: the gateway routes no /realtime/v1, as an
 // install runs no Realtime and the app opens no channel.
 //
 // Every answer nginx makes itself (a 502 or 504: a header too big for its buffer, the web server unreachable or too
