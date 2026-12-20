@@ -96,13 +96,14 @@ test('the window opens as a side peek at the board\'s end, opens full with the d
  // The new layout's side peek (#3705, #3811; design-reference-layout's `.peek`): not modal, 600px at the page's end edge
  // from the columns' top to the bottom, the page head and the board beside it still usable, one column (the details under
  // the title).
+ // Its end is the page's end, wherever the shell's Agent strip or Lead's dock ends the page (#3815).
  const columns=page.locator('.board-view > .board-cols');
  const [peek,top,side,cols]=await Promise.all([sheet.boundingBox(),sheet.locator('.cw-top').boundingBox(),details.boundingBox(),columns.boundingBox()]);
+ const end=Math.round(cols!.x+cols!.width);
  expect(await sheet.evaluate(element=>element.matches(':modal'))).toBe(false);
- expect(Object.values(peek!).map(Math.round)).toEqual([840,Math.round(cols!.y),600,900-Math.round(cols!.y)]);
+ expect(Object.values(peek!).map(Math.round)).toEqual([end-600,Math.round(cols!.y),600,900-Math.round(cols!.y)]);
  expect(side!.y).toBeGreaterThan(top!.y+top!.height-1);
  // The page head's controls and the board's other Tasks take a press while it is open: another Task opens in the same window.
- await expect(page.getByRole('button',{name:'New task'}).first()).toBeEnabled();
  await page.getByRole('button',{name:'New task'}).first().click({trial:true});
  // The board keeps room at its end as wide as the peek, so a column under it scrolls out to beside it.
  const pageCard=page.locator(`#board-cols .kcard[data-card="${cards.page}"]`);
@@ -116,7 +117,7 @@ test('the window opens as a side peek at the board\'s end, opens full with the d
  // Open full: the details sit beside the rest, at the reading direction's end.
  await sheet.getByRole('button',{name:'Open full'}).click();
  const [wide,fullTop,fullSide]=await Promise.all([sheet.boundingBox(),sheet.locator('.cw-top').boundingBox(),details.boundingBox()]);
- expect(Object.values(wide!).map(Math.round)).toEqual([64,Math.round(peek!.y),1376,900-Math.round(peek!.y)]);
+ expect(Object.values(wide!).map(Math.round)).toEqual([Math.round(cols!.x),Math.round(peek!.y),end-Math.round(cols!.x),900-Math.round(peek!.y)]);
  expect(fullSide!.x).toBeGreaterThanOrEqual(fullTop!.x+fullTop!.width-1);
  expect(Math.abs(fullSide!.y-fullTop!.y)).toBeLessThan(40);
  await sheet.getByRole('button',{name:'Side peek'}).click();

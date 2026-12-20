@@ -54,7 +54,7 @@
 
 @media (max-width: 1023px) { .gw .cw.is-full .cw-body { grid-template-columns: minmax(0, 1fr) 256px; } }
 @media (max-width: 767px) {
-  .gw .cw, .gw .cw.is-full { position: fixed; inset: 0 0 var(--gw-tabbar-h) 0; width: auto; max-width: none; }
+  .gw .cw, .gw .cw.is-full { position: fixed; inset: 0 0 calc(var(--gw-tabbar-h) + env(safe-area-inset-bottom)) 0; width: auto; max-width: none; }
   .gw:has(.board-view > .cw[open]) .frame-head { display: none; }
   .gw .cw .cw-full { display: none; }
   .gw .cw-head { padding: 4px; }

@@ -29,9 +29,10 @@ import './card-window-peek.css';
 import { counted } from '@/lib/i18n.mjs';
 
 // The Card window (spec #831, #835, #2158; design-reference-card: openCard, renderCardWin, cwHeadHTML, cwSideHTML,
-// cwTabsHTML, cwRunsHTML, cwListHTML), drawn as the new layout's side peek (design-reference-layout: Work › Kanban's
-// `.peek`, #3811): a non-modal window at the board's end, under the page head and the board's strips, the board still
-// usable beside it; full height above the tab bar on a phone (app/card-window-peek.css). It draws at once from what the board already holds of the Card (its title, column, symbol and Agent), and the
+// cwTabsHTML, cwRunsHTML, cwListHTML), drawn as the new layout's side peek (design-reference-layout:
+// Work › Kanban's `.peek`, #3811): a non-modal window at the board's end, under the page head and the
+// board's strips, the board still usable beside it; full height above the tab bar on a phone
+// (app/card-window-peek.css). It draws at once from what the board already holds of the Card (its title, column, symbol and Agent), and the
 // rest arrives in a read of its own from the Engine (ADR 0030): the description with its to-do items, the summary or
 // result of a done Task above the tabs, the details (Assignee, priority, model, Business line (#1158), workspace, skills,
 // goal mode, the Tasks it waits for and those waiting for it with each child's result, who made it), Hermes's acts, and
