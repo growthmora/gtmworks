@@ -19,6 +19,10 @@ export function FirstPreview({first,children}:{first?:Promise<EngineRead>,childr
  return <FirstMessages read={use(first)}/>;
 }
 
+// Runs as the parser reaches it, before the first frame that shows these messages (#3891): the preview opens at its last
+// message, as the transcript does once it takes the preview's place.
+const scrollToEnd=`(function(){var s=document.currentScript,v=s&&s.parentElement;if(!v||!v.classList.contains('transcript'))return;var end=function(){v.scrollTop=v.scrollHeight;};end();if(typeof ResizeObserver==='function'){var r=new ResizeObserver(function(){if(!v.isConnected){r.disconnect();return;}end();});r.observe(v);if(v.firstElementChild)r.observe(v.firstElementChild);}})();`;
+
 function FirstMessages({read}:{read:EngineRead}) {
  const {t}=useI18n();
  const messages=read.state==='found'?read.messages.filter(message=>(message.author==='person'||message.author==='agent')&&!message.kind&&message.body.trim()):[];
@@ -29,5 +33,5 @@ function FirstMessages({read}:{read:EngineRead}) {
    ?<li key={message.id} className="turn turn--user msg" data-author="person"><div className="bubble-row"><div className="bubble bubble--user" dir="auto">{message.body}</div></div></li>
    :<li key={message.id} className="turn turn--agent msg" data-author="agent"><div className="sender"><bdi>{message.author_name}</bdi></div>
     <div className="bubble bubble--agent md" dir="auto">{message.body.split(/\n{2,}/).map((part,at)=><p key={at}>{part}</p>)}</div></li>)}</ol>
- </div></div>;
+ </div><script dangerouslySetInnerHTML={{__html:scrollToEnd}}/></div>;
 }

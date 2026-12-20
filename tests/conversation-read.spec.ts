@@ -78,6 +78,47 @@ test('a Conversation of 2 000 messages opens on its last 50, and scrolling back 
  await expect(page.getByRole('list',{name:'Messages'}).getByText('Message 0',{exact:true})).toBeVisible();
 });
 
+// #3891: a long Conversation opens at its last message in the first frame that draws a message, and no frame shows its
+// messages away from the end while the browser's own read replaces the page the server drew, on an open and a reload.
+test('a long Conversation draws at its last message in every frame of an open and a reload, while the browser read replaces the server page',async({page})=>{
+ test.setTimeout(180000);
+ const messages:Record<string,unknown>[]=[];
+ for(let n=0;n<60;n++) messages.push(
+  user(n*2+1,`Message ${n+1}`),
+  replied(n*2+2,Array.from({length:20},(_,line)=>`Paragraph ${line+1} of reply ${n+1} with a few words so the transcript is long.`).join('\n\n')));
+ const {conversation}=talk(messages);
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await page.addInitScript(()=>{
+  const store=window as unknown as {__frames:{turns:number,fromEnd:number}[]};
+  store.__frames=[];
+  const frames=store.__frames;
+  const sample=()=>{
+   const views=[...document.querySelectorAll<HTMLElement>('.transcript')].filter(view=>view.offsetParent!==null&&view.querySelector('.turns > *'));
+   if(views.length) { const view=views[0]; frames.push({turns:view.querySelectorAll('.turns > *').length,fromEnd:Math.round(view.scrollHeight-view.scrollTop-view.clientHeight)}); }
+   requestAnimationFrame(sample);
+  };
+  requestAnimationFrame(sample);
+ });
+ const frames=()=>page.evaluate(()=>(window as unknown as {__frames:{turns:number,fromEnd:number}[]}).__frames);
+ const settled=async()=>{
+  await expect(page.locator('.transcript:not(.sk-hold)')).toHaveAttribute('aria-busy','false',{timeout:20000});
+  await expect(page.locator('.transcript:not(.sk-hold) .msg')).toHaveCount(50,{timeout:20000});
+  await page.evaluate(()=>new Promise(requestAnimationFrame));
+ };
+ const checked=async()=>{
+  const sampled=await frames();
+  const withMessages=sampled.filter(frame=>frame.turns>0);
+  expect(withMessages.length,'some frame drew messages').toBeGreaterThan(0);
+  for(const frame of withMessages) expect(frame.fromEnd,`frame away from the end: ${JSON.stringify(frame)}`).toBeLessThan(40);
+ };
+ await open(page,conversation);
+ await settled();
+ await checked();
+ await page.reload();
+ await settled();
+ await checked();
+});
+
 test('the frame, the Agent and the composer are in the first response; the messages arrive on a request of their own',async({page})=>{
  test.setTimeout(120000);
  const {conversation}=talk([user(1,'Plan the launch'),replied(2,'Here is the plan.')]);
