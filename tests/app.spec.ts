@@ -6,7 +6,7 @@ import { signIn, chooseCompany } from './sign-in';
 import { appOrigin } from './lane.mjs';
 // Every page here is read at 1440, and the List and the Agents page also at 390; the next case reads every page at 390
 // (#257). The interface is English only (ADR 0070), so there is no Arabic-only face.
-test('Paperclip Inter and IBM Plex Sans load locally',async({page,context})=>{
+test('Paperclip Inter loads locally, and the shell and the board draw in it',async({page,context})=>{
  // Whole pages, one after another, on a shard of four lanes on four cores: the budget is the time this test may take;
  // every face, page and width is still read as below.
  test.setTimeout(120000);
@@ -27,18 +27,14 @@ test('Paperclip Inter and IBM Plex Sans load locally',async({page,context})=>{
    await page.evaluate(()=>document.fonts.ready);
    const family=await page.locator('body').evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].trim().replaceAll(/["']/g,''));
    expect(family).toMatch(/^InterVariable$/);
-   // Every face that draws text on the page has loaded. The board views (ADR 0013) draw every word in the approved
-   // reference's IBM Plex Sans, so the body face draws nothing there and is rightly never fetched; every other page
-   // draws its own text in the body face.
+   // Every word on the page is drawn in the one face, Inter, and it has loaded: the shell, the board and the
+   // Conversation take it too (--gw-font), as the approved layout sets every word in Inter (#3809,
+   // design-reference-layout/system/tokens.css).
    const drawn=await page.evaluate(()=>[...new Set([...document.querySelectorAll('body *')].filter(el=>el.getClientRects().length&&[...el.childNodes].some(node=>node.nodeType===Node.TEXT_NODE&&node.textContent!.trim())).map(el=>getComputedStyle(el).fontFamily.split(',')[0].trim().replaceAll(/["']/g,'')))]);
-   const plex=drawn.find(font=>/^(?:__)?IBM[_ ]Plex[_ ]Sans(?:_|$)/.test(font));
-   expect(plex,'the shell draws in IBM Plex Sans').toBeTruthy();
-   expect(drawn.filter(font=>font!==family&&font!==plex),'no other face draws text').toEqual([]);
-   if(!['work/kanban','approvals'].includes(path)) expect(drawn).toContain(family);
-   for(const font of drawn) expect(await page.evaluate(font=>Array.from(document.fonts).some(face=>face.family.replaceAll(/["']/g,'')===font&&face.status==='loaded'),font),`${font} loaded`).toBe(true);
-   for(const el of await page.locator(':is(.content h1,.content h2,.content h3,.modal h2):not(.board-view *)').all()) expect(await el.evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].trim().replaceAll(/["']/g,''))).toBe(family);
-   // The shell and the board (ADR 0013) take the approved reference's face (IBM Plex Sans).
-   if(width===1440) for(const heading of await page.locator('.sidebar .sb-label, .board-view h1, .board-view h2').all()) expect(await heading.evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].trim().replaceAll(/["']/g,''))).toMatch(/^(?:__)?IBM[_ ]Plex[_ ]Sans(?:_|$)/);
+   expect(drawn,'every word is drawn in Inter').toEqual([family]);
+   expect(await page.evaluate(font=>Array.from(document.fonts).some(face=>face.family.replaceAll(/["']/g,'')===font&&face.status==='loaded'),family),`${family} loaded`).toBe(true);
+   for(const el of await page.locator(':is(.content h1,.content h2,.content h3,.modal h2)').all()) expect(await el.evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].trim().replaceAll(/["']/g,''))).toBe(family);
+   if(width===1440) for(const part of await page.locator('.shell-rail .rail-item, .shell-word, .sidebar .sb-label, .board-view h1, .board-view h2').all()) expect(await part.evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].trim().replaceAll(/["']/g,''))).toBe(family);
    if(path==='home') for(const metric of await page.locator('.stats .stat').all()) {
     // "Waiting on you" is read in the browser after the page has drawn, and says nothing until it has (home-board.tsx):
     // its empty box sits at 0,0, which would read as no overlap (#1952). Each figure is measured once it is written.

@@ -10,19 +10,22 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 
 /* ---------- the frame: the rail down the start edge, the top bar across, the panel, the page and the dock ---------- */
 .gw.app-layout.has-rail {
-  grid-template-columns: var(--gw-rail-w) var(--gw-panel-w) minmax(0, 1fr) auto;
+  grid-template-columns: var(--gw-rail-w) var(--gw-panel-w) minmax(0, 1fr) auto var(--gw-strip-w);
   grid-template-rows: var(--gw-top-h) minmax(0, 1fr);
-  grid-template-areas: "rail top top top" "rail panel main dock";
+  grid-template-areas: "rail top top top top" "rail panel main dock strip";
   background: var(--gw-bg-pane);
 }
 /* The shell's own parts take the shell's face; each page keeps the face its own stylesheet gives it. */
-.gw .shell-rail, .gw .shell-top, .gw .shell-tabbar, .gw .frame-head, .gw .lead-dock { font-family: var(--gw-font); }
-.gw.app-layout.has-rail[data-panel="0"] { grid-template-columns: var(--gw-rail-w) 0 minmax(0, 1fr) auto; }
+.gw .shell-rail, .gw .shell-top, .gw .shell-tabbar, .gw .frame-head, .gw .lead-dock, .gw .astrip { font-family: var(--gw-font); }
+.gw.app-layout.has-rail[data-panel="0"] { grid-template-columns: var(--gw-rail-w) 0 minmax(0, 1fr) auto var(--gw-strip-w); }
 .gw.has-rail > .shell-rail { grid-area: rail; }
 .gw.has-rail > .shell-top { grid-area: top; }
 .gw.has-rail > .sidebar { grid-area: panel; }
 .gw.has-rail > .shell { grid-area: main; background: var(--gw-bg-pane); }
 .gw.has-rail > .lead-dock { grid-area: dock; }
+.gw.has-rail .astrip { grid-area: strip; }
+/* A frame without the strip (a Company with no Agent drawn yet, a page outside the shell) gives its column back. */
+.gw.app-layout.has-rail:not(:has(.astrip)) { --gw-strip-w: 0px; }
 .gw.has-rail[data-panel="0"] > .sidebar { display: none; }
 .gw .shell-tabbar, .gw .drawer-top, .gw .drawer-foot, .gw .m-top-end { display: none; }
 
@@ -105,6 +108,22 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 .gw .top-lead[aria-pressed="true"] { background: var(--gw-bg-active); }
 @media (hover: hover) { .gw .top-lead:hover { background: var(--gw-bg-hover); } }
 
+/* ---------- the Agent strip (design-reference-layout/system/components.css .astrip, NOTES "Agent strip 48") ---------- */
+.gw .astrip {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; min-height: 0; padding: 8px 0; overflow-y: auto; overflow-x: hidden;
+  background: var(--gw-bg-chrome); border-inline-start: 1px solid var(--gw-line-1);
+}
+.gw .aface, .gw .astrip-new {
+  position: relative; display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: var(--gw-r-sm);
+  color: var(--gw-text-2); text-decoration: none; transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .astrip-new .gw-icon { width: 16px; height: 16px; }
+@media (hover: hover) { .gw .aface:hover, .gw .astrip-new:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+.gw .aface[aria-current="page"] { background: var(--gw-bg-active); }
+/* The one bar that says "you are here", at the strip's start edge, as the rail's. */
+.gw .aface[aria-current="page"]::before { content: ""; position: absolute; inset-inline-start: -6px; top: 8px; bottom: 8px; width: 2px; border-radius: var(--gw-r-full); background: var(--gw-primary); }
+.gw .astrip-sep { width: 20px; height: 1px; margin: 2px 0; flex: none; background: var(--gw-line-2); }
+
 /* ---------- the context panel ---------- */
 .gw.has-rail > .sidebar {
   display: flex; flex-direction: column; min-height: 0; background: var(--gw-bg-chrome); border-inline-end: 1px solid var(--gw-line-1);
@@ -175,7 +194,7 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 /* ---------- a phone: the page head is the top bar, the drawer holds the places, the tab bar runs along the foot ---------- */
 @media (max-width: 767px) {
   .gw.app-layout.has-rail, .gw.app-layout.has-rail[data-panel="0"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "main" "tabs"; }
-  .gw.has-rail > .shell-rail, .gw.has-rail > .shell-top { display: none; }
+  .gw.has-rail > .shell-rail, .gw.has-rail > .shell-top, .gw.has-rail .astrip { display: none; }
   .gw.has-rail[data-panel="0"] > .sidebar, .gw.has-rail > .sidebar { display: flex; }
   .gw .drawer-top, .gw .drawer-foot, .gw .drawer-update { display: block; flex: none; }
   .gw .drawer-update { padding: 0 8px; }

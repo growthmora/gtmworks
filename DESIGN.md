@@ -101,22 +101,22 @@ typography:
     fontWeight: 500
     lineHeight: 1.5
   nav-item:
-    fontFamily: 'var(--font-plex), "IBM Plex Sans", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 13px
     fontWeight: 400
     lineHeight: 1.5
   nav-group-label:
-    fontFamily: 'var(--font-plex), "IBM Plex Sans", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 12px
     fontWeight: 600
     lineHeight: 1.6
   column-title:
-    fontFamily: 'var(--font-plex), "IBM Plex Sans", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 13px
     fontWeight: 600
     lineHeight: 18px
   toolbar-action:
-    fontFamily: 'var(--font-plex), "IBM Plex Sans", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: 13px
     fontWeight: 600
   caption:
@@ -173,7 +173,7 @@ typography:
     fontSize: 11px
     fontWeight: 400
   gw-font:
-    fontFamily: 'var(--font-plex), "IBM Plex Sans", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
+    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
   gw-font-mono:
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
   gw-fs-2xs:
@@ -236,6 +236,7 @@ spacing:
   gw-panel-w: 248px
   gw-top-h: 40px
   gw-dock-w: 360px
+  gw-strip-w: 48px
   gw-peek-w: 600px
   gw-row: 28px
   gw-row-lg: 32px
@@ -389,7 +390,7 @@ A neutral palette with no brand accent. The shell (the signed-in app layout) run
 
 ## Typography
 
-**Sans Font:** Inter (variable, bundled; `InterVariable`), then system sans. The shell and the Conversation use IBM Plex Sans (`--gw-font`, supplied by `next/font` in `app/layout.tsx` as `--font-plex`). No Arabic font is loaded: Arabic a person writes is drawn in the machine's own Arabic face, `"Noto Sans Arabic"` or Tahoma, named after the sans stack's first face (ADR 0070).
+**Sans Font:** Inter (variable, bundled; `InterVariable`), then system sans. The shell and the Conversation use it too (`--gw-font`), as the approved layout (`design-reference-layout/system/tokens.css`) sets every word in Inter (#3809). No Arabic font is loaded: Arabic a person writes is drawn in the machine's own Arabic face, `"Noto Sans Arabic"` or Tahoma, named after the sans stack's first face (ADR 0070).
 **Mono Font:** Paper Mono (variable, bundled) for identifiers and English navigation group labels.
 
 **Character:** a quiet, dense product voice: small sizes (12 to 14px), a single semibold weight for emphasis and tight tracking only on the big numbers and the page title. Both font licences ship beside the copied fonts.
@@ -528,7 +529,7 @@ Settings shows names and controls, not a manual above each one (#614, spec #610)
 
 ### Motion
 
-The type, the rows and the motion are the layout design's (#3701, `design-reference-layout/system/tokens.css` and `motion.css`), written into `app/tokens.css` and, through `node scripts/plan-board-tokens.mjs write`, into the Plan board's `pb-` tokens (`--pb-dur-fast`, `--pb-row`, `--pb-bg-chrome`…), so the board and every other page sit in one frame and move alike. The type scale is 11, 12, 13, 14, 16 and 20px (`gw-fs-2xs` to `gw-fs-xl`), every size on a 4px grid of line heights. A row is `gw-row` (28px) on a computer in the compact density, `gw-row-lg` (32px) in the comfortable one, and `gw-row-touch` (44px) on a phone, where every target is 44px; the density is the person's choice in Settings › Your account, compact by default on a computer and comfortable on a phone, kept per browser (`gw-density`) and set on `<html data-density>`. The frame's sizes are `gw-rail-w` (64px), `gw-top-h` (40px), `gw-panel-w` (248px), `gw-head-h` (44px, every page's head), `gw-dock-w` (360px, Lead's dock), `gw-peek-w` (600px, a side peek) and `gw-tabbar-h` (56px, the phone's tab bar). Orange (`gw-wait`) means "waiting on you" and nothing else.
+The type, the rows and the motion are the layout design's (#3701, `design-reference-layout/system/tokens.css` and `motion.css`), written into `app/tokens.css` and, through `node scripts/plan-board-tokens.mjs write`, into the Plan board's `pb-` tokens (`--pb-dur-fast`, `--pb-row`, `--pb-bg-chrome`…), so the board and every other page sit in one frame and move alike. The type scale is 11, 12, 13, 14, 16 and 20px (`gw-fs-2xs` to `gw-fs-xl`), every size on a 4px grid of line heights. A row is `gw-row` (28px) on a computer in the compact density, `gw-row-lg` (32px) in the comfortable one, and `gw-row-touch` (44px) on a phone, where every target is 44px; the density is the person's choice in Settings › Your account, compact by default on a computer and comfortable on a phone, kept per browser (`gw-density`) and set on `<html data-density>`. The frame's sizes are `gw-rail-w` (64px), `gw-top-h` (40px), `gw-panel-w` (248px), `gw-head-h` (44px, every page's head), `gw-dock-w` (360px, Lead's dock), `gw-strip-w` (48px, the Agent strip down the end edge, #3809), `gw-peek-w` (600px, a side peek) and `gw-tabbar-h` (56px, the phone's tab bar). Orange (`gw-wait`) means "waiting on you" and nothing else.
 
 What moves animates `transform` and `opacity` only, and under reduced motion it fades instead of travelling. The screens move on these tokens, set on `.gw` in `app/tokens.css` (the switch's own `gw-switch-dur` is apart, above). The durations: `--gw-dur-fast` 120ms for hover, press and colour, `--gw-dur` 180ms for panes, menus and fades, and `--gw-dur-slow` 260ms for what rises into view (a dialog, the dock); what leaves takes `--gw-dur-fast-out` 80ms, `--gw-dur-out` 120ms or `--gw-dur-slow-out` 170ms, and a list's rows arrive `--gw-stagger` (30ms) apart. Three are curves: `--gw-ease-out` `cubic-bezier(0.16, 1, 0.3, 1)` for what arrives, `--gw-ease-in` `cubic-bezier(0.4, 0, 1, 1)` for what leaves, and `--gw-ease-spring` `cubic-bezier(0.34, 1.45, 0.64, 1)` for a small overshoot. These screens are the shell (sidebar, drawer and frame), the Conversation and its details panel, the settings overlay, first run, the dialog (the ready-made gallery), the board, the toast, and the Activity log and Numbers pages. The reference's shared keyframes are written once in `app/shell.css`, as `gw-fade-in`, `gw-rise`, `gw-breathe` and `gw-modal-out`. Each part's match with the reference was checked once, when it was delivered (`design/DELIVERY.md`); no standing test compares with the reference (#271). `tests/motion-table.mjs` lists every part that moves. `tests/components/motion.test.tsx` draws each one inside the app's stylesheets and checks that it moves and that it stops under reduced motion, `tests/design-values.test.mjs` holds each of its motion tokens to the front matter's `motion` entries, and `tests/motion-tokens.test.mjs` keeps each keyframe written once.
 
