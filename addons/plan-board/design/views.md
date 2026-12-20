@@ -53,12 +53,12 @@ colors:
   pb-done-icon: '#82B536'
 typography:
   pb-label:
-    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: '"InterVariable", "Inter", "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: 12px
     fontWeight: 500
     lineHeight: 16px
   pb-badge:
-    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: '"InterVariable", "Inter", "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: 12px
     fontWeight: 400
     lineHeight: 20px

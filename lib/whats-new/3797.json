@@ -1,0 +1,5 @@
+{
+ "issue": 3797,
+ "date": "2026-12-20",
+ "en": { "title": "A steadier phone top bar", "body": "On a phone the top bar now always holds the menu, the place you are in, search and Lead, and a page's own title and actions sit in a row of their own under it. Inbox also sits on the page's own background instead of the board's." }
+}

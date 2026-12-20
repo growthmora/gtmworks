@@ -3,7 +3,7 @@ const shell = {
   rail: ['.rail', '.shell-rail'],
   tabs: ['.tabbar', '.shell-tabbar'],
   top: ['.topbar', '.shell-top'],
-  phoneTop: ['.m-top', '.frame-head:has(.mobile-menu)'],
+  phoneTop: ['.m-top', '.m-top'],
   context: ['.ctx', '#sidebar'],
   head: ['.page-head', '.frame-head'],
   title: ['.ph-title', '.page-title'],
@@ -24,10 +24,11 @@ const chat = {
 const screenParts = {
   chats: chat, phone: chat,
   inbox: { items: ['.ibx', '.work-root'] },
-  plan: { board: ['.board-wrap', '#canvas'] },
+  // The Plan board Add-on draws its own head and body inside its frame; under the head, what shows is the board's floor.
+  plan: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], board: ['.board-wrap', '#canvas'] },
   'boards-home': { boards: ['.hm-grid', '.board-tiles'] },
   card: { card: ['.peek', '.card-window'] },
-  kanban: { board: ['.kwrap', '.board, .kanban-page'], task: ['.peek', '.card-detail'] },
+  kanban: { board: ['.kwrap', '.board, .kanban-page'], task: ['.peek', 'dialog.cw'] },
   dock: { dock: ['.dock', '.lead-dock'] },
   search: { palette: ['.cmdk', '.pal'] },
   agents: { grid: ['.ag-grid', '.ag-grid'], filters: ['.ag-listbar', '.ag-listbar'],
