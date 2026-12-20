@@ -1,0 +1,5 @@
+{
+ "issue": 3849,
+ "date": "2026-12-20",
+ "en": { "title": "The Plan board's tabs are easier to tap on a phone", "body": "On a phone, the Plan and Kanban tabs at the top of a board and of the boards home are now a full finger's size, and a long board name ends in an ellipsis instead of being cut off." }
+}
