@@ -7,7 +7,7 @@ import { Frame, PageFrame } from '@/app/frame';
 import type { AppItem } from '@/app/settings-apps-client';
 import { ToastHost } from '@/app/toast';
 import { useAppsSheet } from '@/app/apps-sheet-open';
-import { appsChanged } from '@/app/company-apps-read';
+import { appsChanged, useCompanyApps } from '@/app/company-apps-read';
 import { settingsReads } from '@/lib/settings-part-queue.mjs';
 import { settled } from '../settled';
 import en from '@/lib/messages/apps.en.json';
@@ -81,10 +81,19 @@ function engine(first: Read, step: (body: Record<string, string>) => object = ()
 }
 // Each test draws its own Company: the browser keeps each Company's last read across the pages it is drawn on.
 let companies = 0;
+// A part of the page that shows the apps' states, as Settings › Apps does: these cases test the sheet's store, whose
+// reading with tests the page's own part asks for (#3892). The closed sheet alone asks no test, proved below.
+function Tested({ company, person }: { company: string, person: string }) { useCompanyApps({ company, person }, { tests: true }); return null; }
 const shell = (owner = true, company = `c-${++companies}`, person = 'p-owner') => <div className="gw"><>
  <AppsSheetProvider company={company} person={person} owner={owner}>
+  <Tested company={company} person={person}/>
   <AppsButton/>
  </AppsSheetProvider>
+ <ToastHost/>
+</></div>;
+// A page that only counts the apps, as a Conversation does: no part asks for tests.
+const countingShell = (owner = true, company = `c-${++companies}`, person = 'p-owner') => <div className="gw"><>
+ <AppsSheetProvider company={company} person={person} owner={owner}><AppsButton/></AppsSheetProvider>
  <ToastHost/>
 </></div>;
 const dialog = () => document.querySelector<HTMLDialogElement>('dialog.apps-sheet')!;
@@ -374,6 +383,18 @@ test('on a phone the sheet opened from the drawer holds Tab, and Escape closes t
  await expect.poll(() => document.querySelector('dialog.apps-sheet')).toBeNull();
  await expect.element(appsButton()).toHaveFocus();
  expect(document.querySelector('.sidebar')!.classList.contains('is-open'), 'the drawer stays open').toBe(true);
+});
+
+test('a closed sheet on a page that only counts the apps asks no test; opening it asks the tests', async () => {
+ const seen = testedEngine(answer);
+ await render(countingShell(true, 'c-count-only'));
+ await expect.element(appsButton()).toBeVisible();
+ await new Promise(resolve => setTimeout(resolve, 100));
+ expect(seen.tests, 'a page not about apps asks no test').toEqual([]);
+ expect(appsButton().textContent).toBe('Connect apps');
+ await userEvent.click(appsButton());
+ await expect.poll(() => seen.tests.sort()).toEqual(['klaviyo', 'notion']);
+ await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
 });
 
 test('the next page shows the count read a moment ago, with no read of its own', async () => {

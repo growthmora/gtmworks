@@ -26,7 +26,9 @@ export const settledState=(tool:AgentToolItem,tested:Record<string,AgentToolItem
 // `given` is a list the caller already holds, which is then never read. undefined is a list still being read, null one
 // that cannot be read. `reload` reads again (an App was signed in to elsewhere).
 // `only`: the Apps whose own test is asked for; a part that shows a few of the Agent's Apps tests no others (#2517).
-export function useAgentToolsRead({company,agent,given,only}:{company:string,agent:string,given?:AgentToolItem[]|null,only?:readonly string[]}) {
+// `tests`: this part shows the Agent's Apps' states (the Agent's Tools tab, its Apps in Settings), so each App that is on is
+// tested (#3892); any part that only draws the list (a Conversation's details and made-Agent card) asks no test.
+export function useAgentToolsRead({company,agent,given,only,tests=true}:{company:string,agent:string,given?:AgentToolItem[]|null,only?:readonly string[],tests?:boolean}) {
  // Until the read lands the list is undefined, or the last good list this browser read for the Agent in the last minute
  // (#770); a failed read keeps that list and is tried again, more slowly each time, and with none is null, still tried again.
  const [read,setRead]=useState<AgentToolItem[]|null|undefined>(()=>keptOf(`${company}:${agent}`)); const [reads,setReads]=useState(0);
@@ -52,7 +54,7 @@ export function useAgentToolsRead({company,agent,given,only}:{company:string,age
   return ()=>{ live=false; clearTimeout(timer); };
  },[given,company,agent,reads]);
  // Each connected app's own test (#770): its row reads "Checking…" until its answer, which no other row waits for.
- const checking=(read??[]).filter(tool=>tool.state==='checking'&&(!only||only.includes(tool.key))).map(tool=>tool.key).join(',');
+ const checking=tests?(read??[]).filter(tool=>tool.state==='checking'&&(!only||only.includes(tool.key))).map(tool=>tool.key).join(','):'';
  useEffect(()=>{
   if(!checking) return;
   let live=true;
@@ -61,8 +63,8 @@ export function useAgentToolsRead({company,agent,given,only}:{company:string,age
    .then(body=>{ if(live) setAnswered(now=>({checking,keys:[...(now.checking===checking?now.keys:[]),key]})); if(live&&(body?.state==='connected'||body?.state==='waiting'||body?.state==='attention'||body?.state==='unchecked')) setTested(now=>({...now,[key]:body.state})); });
   return ()=>{ live=false; };
  },[checking,company,agent]);
- // The part is busy while its list is read, a request of it is out, or an app's test has not answered yet.
- useReadOpen(given===undefined&&(out||read===undefined||(read??[]).some(tool=>tool.state==='checking'&&!(answered.checking===checking&&answered.keys.includes(tool.key)))));
+ // The part is busy while its list is read, a request of it is out, or a test it asked for has not answered yet.
+ useReadOpen(given===undefined&&(out||read===undefined||(tests&&(read??[]).some(tool=>tool.state==='checking'&&!(answered.checking===checking&&answered.keys.includes(tool.key))))));
  const reload=useCallback(()=>setReads(count=>count+1),[]);
  return {tools:given!==undefined?given:read,tested,reload};
 }
