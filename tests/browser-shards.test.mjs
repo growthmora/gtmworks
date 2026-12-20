@@ -2,8 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { affectedSpecs, browserSpecs, measuredTimes, shardFiles, shardSeconds, shardTimes } from '../scripts/browser-shards.mjs';
+import { affectedSpecs, browserSpecs, measuredTimes, shardFiles, shardSeconds, shardTimes, timesOf } from '../scripts/browser-shards.mjs';
 
 // The browser shards split the suite by measured time, not by test count (#653): Playwright's own --shard cuts the
 // suite into runs of equal test counts in file order, so the slow conversation and Engine files, side by side in that
@@ -61,6 +62,22 @@ test('the measured times are each file\'s seconds from the shards\' JSON reports
   // Two runs' reports: a file in both counts its mean.
   const again = { suites: [{ specs: [{ file: 'board.spec.ts', tests: [{ results: [result(20000)] }] }] }] };
   assert.deepEqual(measuredTimes([shard1, shard2, again]), { 'app.spec.ts': 2, 'board.spec.ts': 30 });
+});
+
+test('the times leave out a report of a job of its own, such as smoke or chat-open, when they measure the split (#3866)', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'browser-shards-times-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const write = (folder, file, seconds) => {
+    mkdirSync(join(dir, folder), { recursive: true });
+    const path = join(dir, folder, 'times.json');
+    writeFileSync(path, JSON.stringify({ suites: [{ specs: [{ file, tests: [{ results: [{ duration: seconds * 1000 }] }] }] }] }));
+    return path;
+  };
+  const shard = write('browser-times-1', 'board.spec.ts', 30);
+  const chat = write('browser-times-chat-open', 'chat-steps.spec.ts', 5);
+  const smoke = write('browser-times-smoke', 'home.spec.ts', 10);
+  assert.deepEqual(timesOf([shard, chat, smoke]), { 'board.spec.ts': 30 });
+  assert.throws(() => timesOf([chat, smoke]), /numbered shards/);
 });
 
 test('the measured times name only spec files the suite has', () => {
