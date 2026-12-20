@@ -1,0 +1,5 @@
+{
+ "issue": 3788,
+ "date": "2026-12-20",
+ "en": { "title": "An Agent's page opens again when you are signed in", "body": "An Agent's team page and other pages that send a long answer no longer fail with “502 Bad Gateway” on an installed server." }
+}

@@ -1,10 +1,11 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { docker, gatewayImage, nodeImage, present, skip } from './gateway-docker.mjs';
 import { routedConf } from '../scripts/pair-routing.mjs';
 
 // #3651: the gateway answers every page a candidate is given within the blind limit, whatever the candidate does. Each
@@ -22,22 +23,8 @@ import { routedConf } from '../scripts/pair-routing.mjs';
 // It needs Docker: on CI a missing daemon fails it; elsewhere it is skipped, saying why.
 
 const root=resolve(import.meta.dirname,'..');
-const gatewayImage=/^ {4}image: (nginx:\S+)$/m.exec(readFileSync(join(root,'docker-compose.install.yml'),'utf8'))?.[1];
-const nodeImage=/^node_image='([^']+)'$/m.exec(readFileSync(join(root,'scripts/ci-install-lib.sh'),'utf8'))?.[1];
-const docker=(/** @type {string[]} */ ...args)=>execFileSync('docker',args,{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
-const reachable=spawnSync('docker',['info'],{stdio:'ignore'}).status===0;
-const skip=reachable?false:process.env.CI?false:'Docker is not reachable here';
 const run=`pair-gateway-${process.pid}`;
 const sleep=(/** @type {number} */ ms)=>new Promise(done=>setTimeout(done,ms));
-
-/** An image by its pinned reference, from mirror.gcr.io first (Docker Hub limits a cloud session's pulls, #3624). */
-function present(/** @type {string} */ image) {
- if(spawnSync('docker',['image','inspect',image],{stdio:'ignore'}).status===0) return;
- const [name]=image.split('@');
- const mirrored=`mirror.gcr.io/library/${name}`;
- if(spawnSync('docker',['pull','-q',mirrored],{stdio:'ignore'}).status===0) { docker('tag',mirrored,name); if(spawnSync('docker',['image','inspect',image],{stdio:'ignore'}).status===0) return; }
- docker('pull','-q',image);
-}
 
 // A page process: `/sign-in` answers a page naming its build (gA or gB). The candidate is a page process
 // (GTMWORKS_WEB_ROLE=page), which sends each answer whole as gtmworks's web server does (lib/whole-answer.mjs, #3687);
