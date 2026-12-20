@@ -162,6 +162,85 @@ test('the app build gets NODE_OPTIONS without the guard, also when it was inheri
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+// A node test runs where no browser is (CI's node job installs none, #3774): the guard refuses to start one in a node
+// test, by Playwright's launch or by a spawn of a browser binary, on this machine as on CI, naming the browser runners.
+const home = /belongs in a Playwright spec \(tests\/\*\.spec\.ts\) or a component test \(tests\/components\/\*\*\/\*\.test\.tsx\)/;
+const runFile = (dir, name, lines) => {
+  writeFileSync(join(dir, name), lines.join('\n'));
+  const run = node(['--import', guard, '--test', '--test-reporter=spec', join(dir, name)], { cwd: process.cwd(), timeout: 60_000 });
+  return { status: run.status, output: run.stdout + run.stderr };
+};
+
+test('a node test that launches a browser through Playwright fails, naming where the test belongs', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'offline-browser-'));
+  try {
+    const run = runFile(dir, 'launch.test.mjs', [
+      "import { test } from 'node:test';",
+      "import assert from 'node:assert/strict';",
+      `import { chromium, firefox } from ${JSON.stringify(pathToFileURL(resolve('node_modules/playwright/index.mjs')).href)};`,
+      "test('launches chromium', async () => { const browser = await chromium.launch(); await browser.close(); });",
+      "test('every way of starting one is refused', async () => {",
+      "  for (const start of [() => chromium.launchPersistentContext(''), () => chromium.launchServer(), () => firefox.launch()])",
+      "    await assert.rejects(start, /offline test run: a node test started a browser/);",
+      '});',
+    ]);
+    assert.notEqual(run.status, 0, run.output);
+    assert.match(run.output, /✖ launches chromium/);
+    assert.match(run.output, /offline test run: a node test started a browser \(chromium\.launch\)/);
+    assert.match(run.output, home);
+    assert.match(run.output, /✔ every way of starting one is refused/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a node test that spawns a browser binary fails, and one that talks to a stand-in server passes', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'offline-spawn-'));
+  try {
+    const browser = join(dir, 'chrome-linux', 'chrome');
+    const spawned = runFile(dir, 'spawn.test.mjs', [
+      "import { test } from 'node:test';",
+      "import assert from 'node:assert/strict';",
+      "import { execFile, execFileSync, execSync, spawn, spawnSync } from 'node:child_process';",
+      "const refused = /offline test run: a node test started a browser \\(a spawn of /;",
+      `const browser = ${JSON.stringify(browser)};`,
+      "test('spawns chrome', () => { spawn(browser, ['--headless']); });",
+      "test('every way of spawning one is refused', () => {",
+      "  for (const start of [() => execFile(browser), () => spawnSync('chromium', ['--headless']), () => execFileSync('/usr/bin/firefox'),",
+      "    () => execSync(`HOME=/tmp exec ${browser} --headless`), () => spawn('true && google-chrome', { shell: true })]) assert.throws(start, refused);",
+      '});',
+      "test('a program whose arguments name a browser is not one', () => {",
+      "  assert.equal(spawnSync(process.execPath, ['-e', '', 'chromium']).status, 0);",
+      "  assert.equal(execSync('echo chrome', { encoding: 'utf8' }).trim(), 'chrome');",
+      '});',
+    ]);
+    assert.notEqual(spawned.status, 0, spawned.output);
+    assert.match(spawned.output, /✖ spawns chrome/);
+    assert.match(spawned.output, /a node test started a browser \(a spawn of chrome\)/);
+    assert.match(spawned.output, home);
+    assert.match(spawned.output, /✔ every way of spawning one is refused/);
+    assert.match(spawned.output, /✔ a program whose arguments name a browser is not one/);
+    const standIn = runFile(dir, 'stand-in.test.mjs', [
+      "import { test } from 'node:test';",
+      "import assert from 'node:assert/strict';",
+      "import { createServer } from 'node:http';",
+      `import { chromium } from ${JSON.stringify(pathToFileURL(resolve('node_modules/playwright/index.mjs')).href)};`,
+      "test('asks a stand-in browser server for its address', async () => {",
+      "  const server = createServer((_, response) => response.end(JSON.stringify({ webSocketDebuggerUrl: 'ws://127.0.0.1:9/devtools/browser/x' })));",
+      "  await new Promise(done => server.listen(0, '127.0.0.1', done));",
+      "  try { assert.match((await (await fetch(`http://127.0.0.1:${server.address().port}/json/version`)).json()).webSocketDebuggerUrl, /^ws:/); }",
+      "  finally { server.close(); }",
+      "  assert.equal(typeof chromium.launch, 'function', 'Playwright loads; only starting a browser is refused');",
+      '});',
+    ]);
+    assert.equal(standIn.status, 0, standIn.output);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('outside a node test (the Playwright and Vitest runs) the guard leaves starting a browser alone', () => {
+  const missing = join(tmpdir(), 'offline-no-browser', 'chrome');
+  const child = node(['--import', guard, '-e', `require('node:child_process').spawn(${JSON.stringify(missing)}).on('error', error => console.log(error.code))`]);
+  assert.equal(child.stdout.trim(), 'ENOENT', child.stderr);
+});
+
 // The proofs above load the guard themselves, so this pins that every runner still loads it.
 test('every test runner loads the guard, and every browser spec uses the guarded test', () => {
   const read = path => readFileSync(path, 'utf8');
