@@ -11,7 +11,7 @@
 //
 // Every answer nginx makes itself (a 502 or 504: a header too big for its buffer, the web server unreachable or too
 // slow) writes one line in its error log, kept in gatewayLogOf; an answer of the web server's own, a 500 included,
-// writes none. The browser suite's teardown (tests/browser-teardown.ts) fails the run naming each such line, so a gateway
+// writes none. The browser suite's teardown (tests/offline-teardown.ts) fails the run naming each such line, so a gateway
 // refusal names itself instead of reading as a flaky page (scripts/gateway-refusals.mjs reads it).
 //
 // Usage (scripts/web.sh, GTMWORKS_LANE_GATEWAY=true): node scripts/lane-gateway.mjs <lane> <gateway port> <web port> <web pid>
@@ -24,6 +24,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { present } from './docker-image.mjs';
 import { runLine } from './gateway-refusals.mjs';
+import { gatewayLogOf } from '../tests/lane.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const compose = () => readFileSync(join(root, 'docker-compose.install.yml'), 'utf8');
@@ -74,10 +75,11 @@ const alive = (/** @type {number} */ pid) => { try { process.kill(pid, 0); retur
 async function main(/** @type {string[]} */ argv) {
  const [lane, gatewayPort, webPort, webPid] = argv.map(Number);
  if (![lane, gatewayPort, webPort, webPid].every(Number.isInteger)) { console.error('Usage: node scripts/lane-gateway.mjs <lane> <gateway port> <web port> <web pid>'); process.exit(2); }
- const log = join(root, `playwright-report/gateway${lane ? `-${lane}` : ''}.log`);
+ const log = join(root, gatewayLogOf(lane));
  const folder = mkdtempSync(join(tmpdir(), `gtmworks-lane-${lane}-gateway-`));
  let stopping = false;
- const stop = (/** @type {number} */ code) => { stopping = true; removeLane(lane); rmSync(folder, { recursive: true, force: true }); process.exit(code); };
+ /** @type {import('node:child_process').ChildProcess|null} */ let gateway = null;
+ const stop = (/** @type {number} */ code) => { stopping = true; gateway?.kill(); removeLane(lane); rmSync(folder, { recursive: true, force: true }); process.exit(code); };
  process.on('SIGTERM', () => stop(0));
  process.on('SIGINT', () => stop(0));
  removeLane(lane);
@@ -97,7 +99,7 @@ async function main(/** @type {string[]} */ argv) {
  const web = made.status === 0 ? docker(...args.web) : made;
  if (web.status !== 0) { console.error(`the lane's gateway did not start: ${web.stderr.trim()}`); stop(1); }
  // nginx's access log (its stdout) is not kept; its error log (stderr) is the lane's gateway log.
- const gateway = spawn('docker', args.gateway, { stdio: ['ignore', 'ignore', out] });
+ gateway = spawn('docker', args.gateway, { stdio: ['ignore', 'ignore', out] });
  closeSync(out);
  gateway.on('exit', code => { if (!stopping) { console.error(`the lane's gateway stopped (exit ${code}); its log: ${log}`); stop(1); } });
  const watch = setInterval(() => { if (!alive(webPid)) { clearInterval(watch); stop(0); } }, 1000);
