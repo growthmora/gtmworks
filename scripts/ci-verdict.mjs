@@ -102,7 +102,7 @@ function supersededStep() {
 function verdict() {
   const env = process.env;
   // The navigation budgets are not a stage: they run on main only and never judge a pull request (#257, #805).
-  const stages = ['IMAGE', 'DATABASE', 'SMOKE', 'BOOT', 'INTEGRATION', 'SPECS', 'AREA_SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
+  const stages = ['IMAGE', 'DATABASE', 'SMOKE', 'BOOT', 'INTEGRATION', 'SPECS', 'AREA_SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'DESIGN_COMPARE', 'INSTALL'];
   const keys = ['CHANGES_RESULT', 'FAST_RESULT', 'EDIT_ONLY', 'COMPONENTS_RUN', ...stages.flatMap(stage => [`${stage}_RUN`, `${stage}_RESULT`])];
   console.log(keys.map(key => `${key}=${env[key] ?? ''}`).join(' '));
   const fast = new Map((env.FAST_STEPS ?? '').split(' ').filter(Boolean).map(pair => pair.split('=')));

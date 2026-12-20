@@ -1,35 +1,20 @@
-# Produces a side-by-side image of a design reference screen and the same built screen where the seeded database
-# exists (#285). Run it from the Actions tab (or `gh workflow run design-compare.yml --ref <branch>`); it also runs
-# on pull requests that change the tool or the reference, with the default inputs. Download the `design-compare`
-# artifact. Flags and screen names: design/COMPARE.md.
+# The measured design compare by hand (#3792, design/COMPARE.md): every screen of spec #3698, or the ones named, against
+# design-reference-layout/ at 1440 × 900 and 390 × 844, on this run's own cloud stack, as a pull request's `design-compare`
+# job measures them (ci.yml). Run it on main to read where the product stands:
+#   gh workflow run design-compare.yml --ref main [-f screens=chats,inbox]
+# The verdict is the job summary; the side-by-side images are the `design-compare` artifact.
 name: Design compare
 on:
-  pull_request:
-    paths:
-      - .github/workflows/design-compare.yml
-      - scripts/design-compare.mjs
-      - scripts/design-compare-lib.mjs
-      - design-reference/**
   workflow_dispatch:
     inputs:
-      screen:
-        description: Reference screen name (scripts/design-compare-lib.mjs)
-        default: home
-      width:
-        description: Width in pixels
-        default: '1440'
-      fixture:
-        description: Load scripts/design-compare-fixture.sql (real Agents and their access) into this run's fresh database first
-        type: boolean
-        default: false
-      built_path:
-        description: Built page to capture instead of the screen's default (optional, e.g. a fixture Conversation)
+      screens:
+        description: Screens to measure, comma-separated (scripts/design-compare-lib.mjs); empty for every screen
         default: ''
 
 jobs:
   compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -39,46 +24,16 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: bash scripts/local-db.sh
-      # Only when asked, and only into the database this run just created; the fixture also refuses any other.
-      - name: load the comparison fixture
-        if: ${{ inputs.fixture == true }}
-        run: docker exec -i "supabase_db_$(sed -n 's/^project_id = "\([A-Za-z0-9_-]*\)"$/\1/p' supabase/config.toml)" psql -X -h /var/run/postgresql -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/design-compare-fixture.sql
-        # psql runs the file's several commands (supabase db query sends one prepared statement and refuses them);
-        # the file's own begin/commit makes it one transaction and ON_ERROR_STOP fails the step on the guard.
-      # #172. A loading screen slows the one table its waiting part reads, in this run's own fresh database only; the
-      # file refuses any other database, and the compare tool itself never writes.
-      - name: slow the loading screen's read
+      - run: npx playwright install chromium
+      - name: measure the screens against the prototype
         env:
-          SCREEN: ${{ inputs.screen }}
-        run: |
-          case "$SCREEN" in numbers-loading) ;; *) exit 0;; esac
-          docker exec -i "supabase_db_$(sed -n 's/^project_id = "\([A-Za-z0-9_-]*\)"$/\1/p' supabase/config.toml)" psql -X -h /var/run/postgresql -U postgres -d postgres -v ON_ERROR_STOP=1 < "scripts/design-compare-$SCREEN.sql"
-      - name: start the production app
-        run: |
-          mkdir -p playwright-report
-          nohup bash scripts/web.sh production > playwright-report/server.log 2>&1 &
-          for _ in $(seq 240); do
-            if curl -fsS -o /dev/null http://127.0.0.1:3000/sign-in; then exit 0; fi
-            sleep 1
-          done
-          cat playwright-report/server.log
-          exit 1
-      - name: capture the reference and the built screen
-        env:
-          # A pull_request run has no inputs; it uses the same defaults as a manual run.
-          SCREEN: ${{ inputs.screen || 'home' }}
-          WIDTH: ${{ inputs.width || '1440' }}
-          BUILT_PATH: ${{ inputs.built_path || '' }}
-        run: npm run design:compare -- --screen "$SCREEN" --width "$WIDTH" --sign-in omar@example.com ${BUILT_PATH:+--built-path "$BUILT_PATH"}
-      - name: upload the images
+          SCREENS: ${{ inputs.screens }}
+        run: ./ci.sh design-compare "$SCREENS"
+      - name: upload the side-by-side images
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: design-compare
-          path: |
-            test-results/design-compare/
-            playwright-report/server.log
+          path: test-results/design-compare/
           if-no-files-found: ignore
           retention-days: 14

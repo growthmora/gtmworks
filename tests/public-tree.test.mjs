@@ -64,7 +64,7 @@ test('the public tree deploys nothing of ours', () => {
  const ci = load(texts.get('.github/workflows/ci.yml'));
  for (const job of ['changes', 'fast', 'image', 'database', 'smoke', 'boot', 'budgets', 'integration', 'specs', 'chat-open', 'cloud-verify', 'install', 'edit-code-result', 'check']) assert.ok(ci.jobs[job], job);
  for (const job of ['deploy', 'deploy-db']) assert.equal(ci.jobs[job], undefined, job);
- assert.deepEqual(ci.jobs.check.needs, ['changes', 'fast', 'image', 'database', 'smoke', 'boot', 'integration', 'chat-open', 'cloud-verify', 'specs', 'area-specs', 'flaky-repeat', 'install', 'edit-code-result']);
+ assert.deepEqual(ci.jobs.check.needs, ['changes', 'fast', 'image', 'database', 'smoke', 'boot', 'integration', 'chat-open', 'cloud-verify', 'design-compare', 'specs', 'area-specs', 'flaky-repeat', 'install', 'edit-code-result']);
 });
 
 // Playwright's own reporters and retries replace our CI tooling around it (#81). The one exception records a test

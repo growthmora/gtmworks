@@ -105,6 +105,7 @@ jobs:
       area-specs-run: ${{ steps.classify.outputs.area-specs-run }}
       area-specs: ${{ steps.classify.outputs.area-specs }}
       area-specs-left: ${{ steps.classify.outputs.area-specs-left }}
+      design-screens: ${{ steps.classify.outputs.design-screens }}
       flaky-repeat: ${{ steps.flaky.outputs.flaky-repeat }}
       flaky-tests: ${{ steps.flaky.outputs.flaky-tests }}
       repeat: ${{ steps.repeat.outputs.repeat }}
@@ -231,6 +232,12 @@ jobs:
           fi
           echo "$areas" | tee -a "$GITHUB_OUTPUT"
           echo 'edit-only=false' >> "$GITHUB_OUTPUT"
+          # #3792: a pull request measures the screens of design-reference-layout/ its files draw (scripts/design-compare-lib.mjs
+          # screensFor), the `design-compare` job; every screen when its change could not be read. Nothing else asks for it.
+          if [[ "$EVENT_NAME" == pull_request ]]; then
+            if [[ -f "$RUNNER_TEMP/changed-files" ]]; then node scripts/design-compare.mjs plan < "$RUNNER_TEMP/changed-files"
+            else node scripts/design-compare.mjs plan --all; fi | tee -a "$GITHUB_OUTPUT"
+          fi
           # The install job's matrix (#2368): every area, or none. Only the whole suite and a manual run ask for any (#2494, #2800).
           all_areas=(first-install companies agents agents-sandbox backup backup-engines proxy rollback update previous-archive release-update sandbox-update sandbox-update-failed staged-update staged-update-failed sandbox-rollback sizes engines-update one-line updater)
           install=$(sed -n 's/^install=//p' <<< "$areas")
@@ -1617,6 +1624,98 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # The measured design compare (#3792, design/COMPARE.md): a pull request whose files draw a screen of spec #3698 measures
+  # those screens against the approved prototype `design-reference-layout/` at 1440 × 900 and 390 × 844, on this run's
+  # own cloud stack (`./ci.sh design-compare`), and `check` is red when a measure differs with no line in
+  # design/compare-allow.json. The verdict and its tables are the job summary; the side-by-side images are the
+  # `design-compare` artifact, linked there.
+  design-compare:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.design-screens != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        id: node
+        with:
+          node-version: 22
+      # The dependencies and the browser the fast job already saved, exactly as the shards restore them (#404).
+      - name: restore dependencies
+        id: modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            !node_modules/.vite
+            !node_modules/.cache
+          key: node-modules-${{ runner.os }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+      - name: install dependencies
+        if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+        run: npm ci
+      - name: browser version
+        id: browser-version
+        run: echo "version=$(node -p "require('playwright-core/package.json').version")-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: restore the browser
+        id: browser
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.browser-version.outputs.version }}
+      - name: install the browser
+        if: ${{ steps.browser.outputs.cache-hit != 'true' }}
+        run: npx playwright install chromium
+      # The stack's images from the cache the supabase-images job keeps (#259).
+      - name: Supabase images cache key
+        id: images
+        run: echo "key=$(bash scripts/supabase-images.sh key)" >> "$GITHUB_OUTPUT"
+      - name: restore the Supabase images
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/supabase-images
+          key: ${{ steps.images.outputs.key }}
+      - name: measure the screens against the prototype
+        env:
+          SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
+          SCREENS: ${{ needs.changes.outputs.design-screens }}
+        run: ./ci.sh design-compare "$SCREENS"
+      - name: upload the side-by-side images
+        id: images-upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: design-compare
+          path: test-results/design-compare/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: link the images in the job summary
+        if: ${{ always() && steps.images-upload.outputs.artifact-url != '' }}
+        env:
+          URL: ${{ steps.images-upload.outputs.artifact-url }}
+        run: |
+          printf '\nThe side-by-side images, prototype beside built: %s\n' "$URL" >> "$GITHUB_STEP_SUMMARY"
+      - name: upload the stack's logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: design-compare-logs
+          path: |
+            /tmp/gtmworks-cloud/*.log
+            /tmp/gtmworks-local-db.log
+          if-no-files-found: ignore
+          retention-days: 14
+
   # The install proof is one job, one matrix entry per area, each on a fresh isolated Docker machine of its own (#406):
   # the first install and its repeat; Companies and their Engines; Agents on their Engines; an Agent's work in its
   # Company's sandbox (`./ci.sh install agents-sandbox`, split from the agents area by #553); backup and restore; every
@@ -1899,7 +1998,7 @@ jobs:
         run: node scripts/pr-edit-code-result.mjs
 
   check:
-    needs: [changes, fast, image, database, smoke, boot, integration, chat-open, cloud-verify, specs, area-specs, flaky-repeat, install, edit-code-result]
+    needs: [changes, fast, image, database, smoke, boot, integration, chat-open, cloud-verify, design-compare, specs, area-specs, flaky-repeat, install, edit-code-result]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -2033,6 +2132,9 @@ jobs:
           CHAT_OPEN_RESULT: ${{ needs.chat-open.result }}
           CLOUD_VERIFY_RUN: ${{ (needs.changes.outputs.integration == 'true' && needs.changes.outputs.repeat != 'true') || needs.changes.result != 'success' }}
           CLOUD_VERIFY_RESULT: ${{ needs.cloud-verify.result }}
+          # #3792: the measured design compare, asked for by a pull request whose files draw a screen of the map.
+          DESIGN_COMPARE_RUN: ${{ needs.changes.outputs.design-screens != '' }}
+          DESIGN_COMPARE_RESULT: ${{ needs.design-compare.result }}
           INSTALL_RUN: ${{ needs.changes.outputs.install }}
           INSTALL_RESULT: ${{ needs.install.result }}
           # #2407: a title or body edited alone runs `check` and no suite, so the fast job passes skipped there.
