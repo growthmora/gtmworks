@@ -383,14 +383,19 @@ test('a page is drawn with no read of the Engine, and the sidebar\'s count comes
  let release=()=>{}; const held=new Promise<void>(resolve=>{ release=resolve; });
  const reads=/\/api\/company-apps\?company=/;
  await page.route(reads,async route=>{ await held; await route.continue().catch(()=>{}); });
+ const sent:string[]=[]; const named=(url:string)=>url.replace(/^https?:\/\/[^/]+/,'');
+ page.context().on('request',request=>{ if(new URL(request.url()).pathname.startsWith('/api/')) sent.push(`${request.method()} ${named(request.url())}`); });
+ page.context().on('response',response=>{ if(new URL(response.url()).pathname==='/api/company-apps') sent.push(`answered ${response.status()} ${named(response.url())}`); });
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  const catalogueReads=()=>fake.settings.managementRequests.filter(request=>request.path?.startsWith('/api/mcp/catalog')).length;
  const before=catalogueReads(), asked=fake.settings.managementRequests.length, batched=fake.settings.batchedReads.length;
+ sent.push('(the page is drawn from here)');
  const drawn=await page.goto('/c/rs-learning/home');
  await openMore(page); await expect(page.locator('#btn-apps')).toHaveText('Connect apps');
  expect(await drawn!.text(),'the page carries no count').not.toContain('sb-apps__n');
- // A failure names what the Engine was asked meanwhile, and what of it came through gtmworks's batch route (#3784).
- const meanwhile=()=>JSON.stringify({asked:fake.settings.managementRequests.slice(asked).map(request=>`${request.method} ${request.path}`),batched:fake.settings.batchedReads.slice(batched)});
+ // A failure names what the Engine was asked meanwhile, what of it came through gtmworks's batch route, and what the browser
+ // sent to gtmworks's routes (#3784).
+ const meanwhile=()=>JSON.stringify({asked:fake.settings.managementRequests.slice(asked).map(request=>`${request.method} ${request.path}`),batched:fake.settings.batchedReads.slice(batched),sent});
  expect(catalogueReads(),`drawing the page asked the Engine nothing: ${meanwhile()}`).toBe(before);
  const answer=page.waitForResponse(response=>reads.test(response.url())&&response.request().method()==='GET');
  release();
