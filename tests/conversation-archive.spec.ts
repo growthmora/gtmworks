@@ -152,11 +152,14 @@ test('A person archives several Conversations from All conversations and one fro
  const counted=async(name:'Current'|'Archived')=>Number((await page.getByRole('button',{name:new RegExp(`^${name} \\d+$`)}).getAttribute('aria-label'))!.split(' ')[1]);
  // The lists draw the Engine's last read, fresh for 15 seconds (lib/conversation-list.ts): the counts are read once a
  // read began after the test before this one changed its own Conversation's mark, past that window on the server's clock.
- // A stale read is drawn while the new one is asked for, so the first load past the window asks, and the next draws it.
- const listReads=()=>fake.settings.managementRequests.filter(request=>/^\/api\/sessions\?(?=.*[?&]limit=100(&|$))/.test(String(request.path))).length;
- const readsBefore=listReads();
+ // A stale read is drawn while the new one is asked for, so the first load past the window asks, and the next draws it
+ // once every list read it began has its answer: the test before this one left its Conversation on a profile this test's
+ // Engine does not know, which drops out of the counts only once that profile's own read is answered, however late a
+ // disorderly Engine lets it go (#3814).
+ const listReads=()=>fake.settings.managementRequests.filter(request=>/^\/api\/sessions\?(?=.*[?&]limit=100(&|$))/.test(String(request.path)));
+ const readsBefore=listReads().length;
  await moveServerClockOn(16000); await page.reload();
- await expect.poll(listReads,{message:'a list read begins past the window'}).toBeGreaterThan(readsBefore);
+ await expect.poll(()=>{ const since=listReads().slice(readsBefore); return since.length>0&&since.every(read=>read.answered); },{message:'every list read begun past the window is answered'}).toBe(true);
  await page.reload(); await expect(titled(mark)).toHaveCount(3);
  await expect.poll(async()=>(await counted('Current'))+(await counted('Archived'))).toBeGreaterThan(0);
  const count=await counted('Current'); const before=await counted('Archived');
