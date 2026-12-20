@@ -80,7 +80,7 @@ const pluginTurn=async(settings,work)=>{
  finally { const next=held.waiting.shift(); if(next) next(); else held.open--; }
 };
 const batchableProfile='profile=[a-z0-9][a-z0-9_-]{0,63}';
-const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/(?:image_gen|web)/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|skills/content\\?${batchableProfile}&name=[a-z0-9][a-z0-9_.-]{0,63}|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
+const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/(?:image_gen|video_gen|web)/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|skills/content\\?${batchableProfile}&name=[a-z0-9][a-z0-9_.-]{0,63}|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
 const pluginLoaded=(settings,name)=>settings.bundledPlugin===true||settings.pluginsLoaded.has(name);
 // #1384: the three Plan card tools the plugin registers on every profile it loads on, the main Agent's among them.
 // #1385: the cover image an AI act's Run hands: a 1×1 PNG.
@@ -913,6 +913,14 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    {name:'OpenAI (Codex auth)',id:'openai-codex',post_setup:'openai_codex',signIn:'openai-codex'},
    // gtmworks's own plugin's backend (#3697, lib/engine/gtmworks-plugin/image_fallback.py): ready with a Gemini key.
    {name:'OpenAI, then Gemini when OpenAI is out',id:'codex-gemini',env:'GEMINI_API_KEY'}]),
+  // The video backends the Engine's picker lists (#3707; GET /api/tools/toolsets/video_gen/config and PUT .../provider),
+  // as the pinned Engine answers them (docs/engine-probes/models.md M3): the Nous row needs its sign-in, xAI its own.
+  videoBackends:/** @type {{name:string,id:string,post_setup?:string,signIn?:string,env?:string,nous?:true}[]} */([
+   {name:'Nous Subscription',id:'nous',signIn:'nous',nous:true},
+   {name:'DeepInfra',id:'deepinfra',env:'DEEPINFRA_API_KEY'},
+   {name:'FAL',id:'fal',env:'FAL_KEY'},
+   {name:'OpenRouter',id:'openrouter',env:'OPENROUTER_API_KEY'},
+   {name:'xAI Grok Imagine',id:'xai',post_setup:'xai_grok',signIn:'xai'}]),
   // The web backends the Engine's picker lists (#3707; GET /api/tools/toolsets/web/config and PUT .../provider with
   // `capability: search`), as the pinned Engine answers them: a row is ready with its key, a keyless one always, the Nous
   // row only with a Nous sign-in, DuckDuckGo after its install. A search with none picked resolves to `searchDefault`: the
@@ -1287,7 +1295,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   return 0;
  };
  const skillFolders=name=>[name,...(profileOf(name)?.config?.skills?.external_dirs||[]).map(folder=>/^\/opt\/data\/profiles\/([^/]+)\/skills$/.exec(folder)?.[1]).filter(owner=>settings.profiles.has(owner))];
- const imageProviderOfRow=(home,row)=>home?.config?.image_gen?.provider===row.id;
+ const providerOfRow=(home,toolset,row)=>home?.config?.[toolset]?.provider===row.id;
  const allowlistOf=name=>{ const list=profileOf(name)?.config?.command_allowlist; return Array.isArray(list)?list:[]; };
  // `always` keeps the request's keys in the profile's `command_allowlist`, as a Run's answer and a viewer's both do (#2079), so
  // the next turn with the same key does not ask again; `keptDelay` spaces the writes.
@@ -3099,25 +3107,29 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    // The Engine's image backend picker (#1131): the rows a profile can use now, the one it uses, and the pick that writes
    // the row's own id into its config. `status` is the Engine's readiness, so a row without its key or sign-in is listed
    // but never offered by gtmworks.
-   if(url.pathname==='/api/tools/toolsets/image_gen/config'||url.pathname==='/api/tools/toolsets/image_gen/provider') {
+   // The video backend picker (#3707) answers the same way for the video toolset.
+   const media=/^\/api\/tools\/toolsets\/(image_gen|video_gen)\/(config|provider)$/.exec(url.pathname);
+   if(media) {
+    const [,toolset,step]=media;
     if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
     const env=(scoped==='default'?settings.defaultEnv:home.env)||{};
-    const rows=settings.imageBackends.map(row=>{
+    const listed=toolset==='image_gen'?settings.imageBackends:settings.videoBackends;
+    const rows=listed.map(row=>{
      const ready=row.signIn?Boolean(home.credentials?.[row.signIn]||settings.defaultCredentials[row.signIn]):Boolean(env[row.env??'']);
      return {name:row.name,badge:'',tag:'',env_vars:row.env?[{key:row.env,prompt:row.env,url:null,default:null,is_set:Boolean(env[row.env])}]:[],
-      post_setup:row.post_setup??null,requires_nous_auth:false,managed_nous_feature:null,is_active:imageProviderOfRow(home,row),
+      post_setup:row.post_setup??null,requires_nous_auth:Boolean(row.nous),managed_nous_feature:row.nous?toolset:null,is_active:providerOfRow(home,toolset,row),
       status:ready?'ready':row.signIn?'needs_auth':'needs_keys'};
     });
-    if(url.pathname.endsWith('/config')&&request.method==='GET')
-     return send(response,200,{name:'image_gen',has_category:true,providers:rows,active_provider:rows.find(row=>row.is_active)?.name??null});
-    if(url.pathname.endsWith('/provider')&&request.method==='PUT') {
-     const row=settings.imageBackends.find(found=>found.name===body?.provider);
-     if(!row) return send(response,400,{detail:`Unknown provider ${JSON.stringify(body?.provider)} for toolset 'image_gen'`});
+    if(step==='config'&&request.method==='GET')
+     return send(response,200,{name:toolset,has_category:true,providers:rows,active_provider:rows.find(row=>row.is_active)?.name??null});
+    if(step==='provider'&&request.method==='PUT') {
+     const row=listed.find(found=>found.name===body?.provider);
+     if(!row) return send(response,400,{detail:`Unknown provider ${JSON.stringify(body?.provider)} for toolset '${toolset}'`});
      if(!settings.staleConfig) {
-      home.config={...home.config,image_gen:{...(home.config.image_gen||{}),provider:row.id}};
+      home.config={...home.config,[toolset]:{...(home.config[toolset]||{}),provider:row.id}};
       if(scoped==='default') settings.defaultConfig=home.config;
      }
-     return send(response,200,{ok:true,name:'image_gen',provider:row.name});
+     return send(response,200,{ok:true,name:toolset,provider:row.name});
     }
     return send(response,405,{detail:'Method Not Allowed'});
    }

@@ -635,6 +635,31 @@
    "type": "list",
    "description": "Security \u2192 Website Blocklist \u2192 Domains",
    "category": "security"
+  },
+  "compression.enabled": {
+   "type": "boolean",
+   "description": "Compression \u2192 Enabled",
+   "category": "compression"
+  },
+  "compression.threshold": {
+   "type": "number",
+   "description": "Compression \u2192 Threshold",
+   "category": "compression"
+  },
+  "prompt_caching.cache_ttl": {
+   "type": "string",
+   "description": "Prompt Caching \u2192 Cache Ttl",
+   "category": "agent"
+  },
+  "tool_output.max_bytes": {
+   "type": "number",
+   "description": "Tool Output \u2192 Max Bytes",
+   "category": "tool_output"
+  },
+  "tool_loop_guardrails.hard_stop_enabled": {
+   "type": "boolean",
+   "description": "Tool Loop Guardrails \u2192 Hard Stop Enabled",
+   "category": "tool_loop_guardrails"
   }
  },
  "defaults": {
@@ -681,6 +706,19 @@
     "enabled": false,
     "domains": []
    }
+  },
+  "compression": {
+   "enabled": true,
+   "threshold": 0.5
+  },
+  "prompt_caching": {
+   "cache_ttl": "5m"
+  },
+  "tool_output": {
+   "max_bytes": 50000
+  },
+  "tool_loop_guardrails": {
+   "hard_stop_enabled": false
   }
  },
  "source": {

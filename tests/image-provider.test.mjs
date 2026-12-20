@@ -4,7 +4,7 @@ import { engineServing, withNoEngine } from './engine-records.mjs';
 import { applyCompanySetting } from '../lib/company-apply.mjs';
 import { readCompanyModels } from '../lib/engine-settings.mjs';
 import { provideAgent } from '../lib/engine/agents.mjs';
-import { readImageBackend, writeImageBackend } from '../lib/engine/images.mjs';
+import { readImageBackend, writeImageBackend } from '../lib/engine/media-backends.mjs';
 import { imageProviderSetting } from '../lib/image-provider.mjs';
 import { fakeHermes } from './fake-hermes.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
