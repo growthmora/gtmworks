@@ -8,7 +8,9 @@ lane=${LANE:-0}
 port=$((3000 + lane))
 # GTMWORKS_LANE_GATEWAY=true (the browser suite, playwright.config.ts, #3789, ADR 0071): the lane's address is the install's
 # own gateway (scripts/lane-gateway.mjs), and the web server listens behind it on 3100+n (tests/lane.mjs webPortOf), as an
-# install's gateway publishes 127.0.0.1:3000 in front of `web`. APP_ORIGIN stays the lane's address, the gateway's.
+# install's gateway publishes 127.0.0.1:3000 in front of `web`. APP_ORIGIN stays the lane's address, the gateway's, and
+# the web server and the browser reach the lane's Supabase there too, through the gateway's /auth/v1, /rest/v1 and
+# /storage/v1 (#3791), as an install's do; the worker and the Plan board keep the stack's own address.
 gateway=false
 if [[ ${GTMWORKS_LANE_GATEWAY:-} == true && ${1:-dev} == production ]]; then gateway=true; fi
 web_port=$port
@@ -100,7 +102,7 @@ if [[ "${1:-dev}" == "production" ]]; then
  if [[ $lane == 0 && "${GTMWORKS_WEB_PREBUILT:-}" != true ]]; then NODE_OPTIONS=${GTMWORKS_BUILD_NODE_OPTIONS-${NODE_OPTIONS:-}} npm run build; fi
  # gtmworks's own web server serves the build and carries the Screen's live stream (scripts/web-server.mjs, ADR 0060).
  if [[ $gateway == true ]]; then
-  PORT=$web_port node scripts/web-server.mjs &
+  NEXT_PUBLIC_SUPABASE_URL=$APP_ORIGIN SUPABASE_PUBLIC_URL=$APP_ORIGIN PORT=$web_port node scripts/web-server.mjs &
   web_pid=$!
   node scripts/lane-gateway.mjs "$lane" "$port" "$web_port" "$web_pid" &
   gateway_pid=$!

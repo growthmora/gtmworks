@@ -7,7 +7,13 @@
 // 127.0.0.1:3000; the web server listens behind it on webPortOf (scripts/web.sh). The file names the web server `web:3000`
 // and asks the network's own resolver for it, as the install's network answers it: a network of the lane's own has a
 // second container of the same image under the name `web`, which only passes each connection on to the lane's web server
-// on this machine (stream mode, nothing read or changed). Supabase is reached directly, as by the browser suite before.
+// on this machine (stream mode, nothing read or changed).
+//
+// Supabase is reached through it too (#3791), as on an install: the lane's own Auth, REST and Storage containers join the
+// gateway's network under the names the file asks for (`auth`, `rest`, `storage`), so the browser's Supabase calls and
+// the web server's take the file's /auth/v1, /rest/v1 and /storage/v1 locations, their rewrites, headers and limits
+// (scripts/web.sh points the lane's NEXT_PUBLIC_SUPABASE_URL and SUPABASE_PUBLIC_URL at the lane's address). Realtime
+// stays out: the gateway routes no /realtime/v1, as an install runs no Realtime and the app opens no channel.
 //
 // Every answer nginx makes itself (a 502 or 504: a header too big for its buffer, the web server unreachable or too
 // slow) writes one line in its error log, kept in gatewayLogOf; an answer of the web server's own, a 500 included,
@@ -18,13 +24,13 @@
 // It starts the gateway once the web server listens, and removes it when stopped (SIGTERM, SIGINT) or when the web
 // server's process ends; a gateway left by a killed run is removed at the next start.
 import { spawn, spawnSync } from 'node:child_process';
-import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { present } from './docker-image.mjs';
 import { runLine } from './gateway-refusals.mjs';
-import { gatewayLogOf } from '../tests/lane.mjs';
+import { gatewayLogOf, projectOf } from '../tests/lane.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const compose = () => readFileSync(join(root, 'docker-compose.install.yml'), 'utf8');
@@ -38,6 +44,13 @@ export const gatewayImage = (text = compose()) => {
 export const gatewayEntrypoint = 'sh /gtmworks/gateway-real-ip.sh /etc/nginx/gtmworks-real-ip.conf; exec /docker-entrypoint.sh "$@"';
 /** The names of a lane's gateway, its `web` and their network. */
 export const namesOf = (/** @type {number} */ lane) => ({ network: `gtmworks-lane-${lane}-gateway`, gateway: `gtmworks-lane-${lane}-gateway`, web: `gtmworks-lane-${lane}-web` });
+/**
+ * The lane's Supabase containers the gateway reaches, each with the name the gateway's file asks for: the Supabase CLI's
+ * own container names for the lane's project (tests/lane.mjs projectOf). GTMWORKS_LANE_SUPABASE names another project
+ * (a test's gateway on a lane no stack serves); empty, none is joined.
+ * @param {number} lane @returns {[string, string][]}
+ */
+export const supabaseOf = (lane, project = process.env.GTMWORKS_LANE_SUPABASE ?? projectOf(lane)) => project ? [['auth', `supabase_auth_${project}`], ['rest', `supabase_rest_${project}`], ['storage', `supabase_storage_${project}`]] : [];
 /** The `web` container's whole nginx file: each connection on its port 3000 passed on to the lane's web server. */
 export const forwardConf = (/** @type {number} */ webPort) => `events {}\nstream {\n    server {\n        listen 3000;\n        proxy_pass host.docker.internal:${webPort};\n    }\n}\n`;
 
@@ -59,11 +72,20 @@ export function runArgs({ lane, gatewayPort, image, forwardFile }) {
 }
 
 const docker = (/** @type {string[]} */ ...args) => spawnSync('docker', args, { encoding: 'utf8' });
-/** Removes a lane's containers and network, a killed run's included. */
+/** Removes a lane's containers and network, a killed run's included; the lane's Supabase containers leave it first. */
 export function removeLane(/** @type {number} */ lane) {
  const names = namesOf(lane);
  docker('rm', '-f', names.gateway, names.web);
+ for (const [, container] of supabaseOf(lane)) docker('network', 'disconnect', '-f', names.network, container);
  docker('network', 'rm', names.network);
+}
+/** Joins the lane's Supabase containers to its gateway's network under the names the gateway asks for; the first refusal. */
+export function joinSupabase(/** @type {number} */ lane) {
+ for (const [alias, container] of supabaseOf(lane)) {
+  const joined = docker('network', 'connect', '--alias', alias, namesOf(lane).network, container);
+  if (joined.status !== 0) return joined;
+ }
+ return null;
 }
 const listens = (/** @type {number} */ port) => new Promise(done => {
  const socket = connect(port, '127.0.0.1');
@@ -86,6 +108,7 @@ async function main(/** @type {string[]} */ argv) {
  const image = present(gatewayImage());
  const forwardFile = join(folder, 'nginx.conf');
  writeFileSync(forwardFile, forwardConf(webPort));
+ mkdirSync(dirname(log), { recursive: true });
  const out = openSync(log, 'w');
  writeFileSync(out, `${runLine(process.env.GTMWORKS_TEST_RUN ?? 'none')}\n`);
  // The gateway starts once the web server answers, so a page asked before (Playwright's wait for the lane) is never one
@@ -96,7 +119,7 @@ async function main(/** @type {string[]} */ argv) {
  }
  const args = runArgs({ lane, gatewayPort, image, forwardFile });
  const made = docker('network', 'create', namesOf(lane).network);
- const web = made.status === 0 ? docker(...args.web) : made;
+ const web = made.status === 0 ? joinSupabase(lane) ?? docker(...args.web) : made;
  if (web.status !== 0) { console.error(`the lane's gateway did not start: ${web.stderr.trim()}`); stop(1); }
  // nginx's access log (its stdout) is not kept; its error log (stderr) is the lane's gateway log.
  gateway = spawn('docker', args.gateway, { stdio: ['ignore', 'ignore', out] });
