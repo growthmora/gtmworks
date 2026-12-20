@@ -123,6 +123,30 @@ test('the fast job\'s failing component and node tests are read from its reports
   assert.deepEqual(fastTests({ components: undefined, node: [] }), []);
 });
 
+// #3866: the chat-open job's report (`browser-times-chat-open`) names its failing test, as a shard's does, and keeps the
+// job out of the CI incident.
+test('a failed chat-open job names its failing test from browser-times-chat-open and opens no CI incident (#3866)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'full-suite-tickets-chat-'));
+  try {
+    const jobsFile = join(dir, 'jobs.jsonl');
+    writeFileSync(jobsFile, `${JSON.stringify({ name: 'suite / chat-open', conclusion: 'failure', html_url: 'https://x/job/chat', step: 'chat open' })}\n`);
+    mkdirSync(join(dir, 'reports', 'browser-times-chat-open'), { recursive: true });
+    writeFileSync(join(dir, 'reports', 'browser-times-chat-open', 'times.json'), JSON.stringify({
+      suites: [{
+        title: 'chat-steps.spec.ts', file: 'chat-steps.spec.ts',
+        specs: [{ title: 'the chat opens', line: 12, tests: [{ status: 'unexpected', results: [result('failed', 'too slow')] }] }],
+      }],
+    }));
+    const printed = execFileSync(process.execPath, [resolve('scripts/full-suite-tickets.mjs'), jobsFile, join(dir, 'reports'), sha, runUrl], { encoding: 'utf8' })
+      .trim().split('\n').map(line => JSON.parse(line));
+    assert.deepEqual(printed.map(item => item.title), ['Full suite after merge fails: chat-steps.spec.ts › the chat opens']);
+    assert.match(printed[0].body, /job `chat-open`: `too slow`/);
+    assert.doesNotMatch(printed[0].body, /named no failing test/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a fast job that failed with a failing component test names that test, never "named no failing test" (#3633)', () => {
   const jobs = [{ name: 'suite / fast', conclusion: 'failure', html_url: 'https://x/job/154048294952', step: 'fast' }];
   const steps = (...red) => ['lint', 'typecheck', 'node', 'components'].map(name => ({ name, result: red.includes(name) ? 'failure' : 'success' }));

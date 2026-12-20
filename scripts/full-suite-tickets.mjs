@@ -71,8 +71,9 @@ export function failingTests(shards) {
   return tests;
 }
 
-/** The job that ran a shard, when it is a browser shard (`browser-times-3` was run by `integration (3)`). */
-const shardJob = shard => (/^\d+$/.test(shard) ? `integration (${shard})` : undefined);
+/** The job that ran a shard: `browser-times-3` was run by `integration (3)`, and a job of its own (`smoke`, `chat-open`)
+ * by itself. */
+const shardJob = shard => (/^\d+$/.test(shard) ? `integration (${shard})` : shard);
 
 /** A path inside the checkout, from the runner's absolute one. */
 const checkoutPath = path => String(path ?? '').replace(/^.*?\/(?=tests\/)/, '');
@@ -256,7 +257,7 @@ export function tickets({ jobs, shards, fast, sha, runUrl }) {
     for (const test of tests) {
       out.push(ticket({
         title: ticketTitle(test.name), what: `The ${test.kind} test \`${test.where}\``, detail: 'The test', sha, runUrl, perTest: true,
-        lines: [`- \`${test.name}\`, ${test.shard ? `shard ${test.shard}` : `job \`${test.job}\``}: ${quote(test.failure)}`],
+        lines: [`- \`${test.name}\`, ${/^\d+$/.test(test.shard ?? '') ? `shard ${test.shard}` : `job \`${test.job}\``}: ${quote(test.failure)}`],
       }));
     }
   }
