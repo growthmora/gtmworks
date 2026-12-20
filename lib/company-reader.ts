@@ -1,11 +1,12 @@
 import { cache } from 'react';
+import { headers } from 'next/headers';
 import { personRow, signedInUser, supabase } from './supabase';
 import { mustRead } from './read-failed';
 import { photoHref } from './person-profile.mjs';
 import { roleAtLeast } from './member-roles.mjs';
 import { companyPageReads, startCompanyPageReads } from './company-page-reads';
 import { tokenClaims } from './session-token.mjs';
-import { touchMemberActivity } from './member-activity.mjs';
+import { notesActivity, touchMemberActivity } from './member-activity.mjs';
 
 type ReaderCompany={id:string,slug:string,name:string,work_mode:string|null};
 
@@ -55,8 +56,9 @@ export const companyReader=cache(async(slug:string)=>{
  ]);
  const members=(mustRead(membersRead,'membership')||[]) as unknown as {person_id:string,role:string,people:{id:string,name:string,photo:string|null}|null}[];
  const role=String(members.find(member=>member.person_id===user.id)?.role||'');
-// #3704: a Member opening a page of their Company is noted as active (lib/member-activity.mjs), once in five minutes, never awaited.
- if(role) void touchMemberActivity(db,company.id,user.id);
+// #3704: a Member opening a page of their Company is noted as active (lib/member-activity.mjs), once in five minutes, never awaited;
+ // a render the install asks for itself, carrying its own key, notes nobody (#3766).
+ if(role&&await notesActivity(await headers())) void touchMemberActivity(db,company.id,user.id);
  const manage=roleAtLeast(role,'manager'), canWrite=roleAtLeast(role,'contributor');
  const own=person as {name:string,photo:string|null,reduce_motion?:boolean,show_suggestions?:boolean}|null;
  const faces=members.flatMap(({people:row})=>row?[{id:row.id,name:row.name,photo:photoHref(row.id,row.photo)}]:[]);
