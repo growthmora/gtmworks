@@ -26,7 +26,9 @@ const screenParts = {
   inbox: { items: ['.ibx', '.work-root'] },
   // The Plan board Add-on draws its own head and body inside its frame; under the head, what shows is the board's floor.
   plan: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], board: ['.board-wrap', '#canvas'] },
-  'boards-home': { boards: ['.hm-grid', '.board-tiles'] },
+  // The Add-on draws the boards home's own head row inside its frame (addons/plan-board/public/work-home.css).
+  'boards-home': { head: ['.page-head', '.work-head'], title: ['.ph-title', '.wh-title'], content: ['.page-body', '.hm-wrap'],
+    boards: ['.hm-grid', '.board-tiles'] },
   // The card opens over the board, whose own head and floor the Add-on draws inside its frame, as on Plan.
   card: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], card: ['.peek', '.card-window'] },
   kanban: { board: ['.kwrap', '.board, .kanban-page'], task: ['.peek', 'dialog.cw'] },
