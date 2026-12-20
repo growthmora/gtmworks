@@ -88,6 +88,25 @@ test('a press another tab was first to answers that first choice and does not se
  expect(group.element().classList.contains('is-just')).toBe(false);
 });
 
+// #3784: the Engine's own word that a request settled can reach the page before gtmworks's answer to the press, which comes
+// only once gtmworks recorded the choice (who allowed an Always allow). While this page's press is on its way the card stays
+// busy, whatever the record says, and shows the outcome when its press is answered: "Always allowed" is never read before
+// it is recorded.
+test('a record that lands while this page\'s press is on its way is drawn only once the press is answered', async () => {
+ const at = new Date().toISOString();
+ let answer: (outcome: PermissionOutcome) => void = () => {};
+ const decide = vi.fn<DecidePermission>(() => new Promise(resolve => { answer = resolve; }));
+ const screen = await drawn(request(), decide);
+ const group = screen.getByRole('group', { name: words.en.label });
+ await group.getByRole('button', { name: words.en.always }).click();
+ await screen.rerender(<><div><ReplyCard card={request({ state: 'decided', choice: 'always', at } as Partial<Request>)} fresh={false} decide={decide} may={everyone}/></div></>);
+ expect(outcomeOf(group), 'no outcome while the press is on its way').toBeUndefined();
+ expect(group.getByRole('button', { name: words.en.always }).element().getAttribute('aria-busy')).toBe('true');
+ answer({ state: 'decided', choice: 'always', at, first: true });
+ await expect.poll(() => outcomeOf(group)).toBe(`${words.en.outcome.always} · ${timeOf(at)}`);
+ expect(group.element().classList.contains('is-just'), 'it settles on the page where it was decided').toBe(true);
+});
+
 // #2834: a Team chat's past request the Engine's session says was allowed, which keeps no choice: "Allowed", its icon and time.
 test.each([['en', 'Allowed']] as const)('in the %s interface, a past request allowed with no choice kept is drawn allowed with its icon and its time, and no button', async (language, allowed) => {
  const at = new Date().toISOString();

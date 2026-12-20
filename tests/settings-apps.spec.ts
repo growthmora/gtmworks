@@ -385,6 +385,11 @@ test('a page is drawn with no read of the Engine, and the sidebar\'s count comes
  await page.route(reads,async route=>{ await held; await route.continue().catch(()=>{}); });
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  const catalogueReads=()=>fake.settings.managementRequests.filter(request=>request.path?.startsWith('/api/mcp/catalog')).length;
+ // An earlier test's page closed while its list read was on its way: the web process still finishes that read (the Engine
+ // reads it shares, #3237), and under the disorderly Engine its catalogue read could land inside this window (#3784). This
+ // page's own reads are all held above, so the window opens once no catalogue read has reached the Engine for a second.
+ let seen=-1, since=Date.now();
+ await expect.poll(()=>{ const now=catalogueReads(); if(now!==seen) { seen=now; since=Date.now(); } return Date.now()-since; },{timeout:20000,intervals:[100]}).toBeGreaterThanOrEqual(1000);
  const before=catalogueReads();
  const drawn=await page.goto('/c/rs-learning/home');
  await openMore(page); await expect(page.locator('#btn-apps')).toHaveText('Connect apps');

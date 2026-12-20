@@ -36,8 +36,11 @@ export function PermissionCard({card,fresh,offered,decide}:{card:PermissionReque
   const timer=setTimeout(()=>setJust(false),settling);
   return ()=>clearTimeout(timer);
  },[just]);
- // The record has the last word once it has one; until then, what the press was answered.
- const shown=card.state==='decided'?{state:'decided' as const,choice:card.choice,at:card.at}:card.state==='closed'?{state:'closed' as const}:card.state==='allowed'?{state:'allowed' as const,at:card.at}:pressed;
+ // The record has the last word once it has one; until then, what the press was answered. While this page's own press is on
+ // its way nothing is shown settled (#3784): the Engine's word that the request settled can reach the page before the press
+ // is answered, and the answer comes only once gtmworks recorded the choice (who allowed an Always allow,
+ // lib/conversation-steer.ts), so the card never says it is allowed before that record exists.
+ const shown=pending?null:card.state==='decided'?{state:'decided' as const,choice:card.choice,at:card.at}:card.state==='closed'?{state:'closed' as const}:card.state==='allowed'?{state:'allowed' as const,at:card.at}:pressed;
  const press=async(choice:PermissionChoice)=>{
   if(busy.current||!decide) return;
   busy.current=true; setPending(choice); setError('');
