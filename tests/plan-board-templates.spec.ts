@@ -113,6 +113,14 @@ test('through the gate, a board is made a template by its Admin, boards are made
   const html=await home.text();
   expect(html).toContain(`data-template="${board}"`);
   expect(html.split('<ul class="boards">')[1]??'').not.toContain(`href="b/${board}"`);
+  // Home's tile is one Use template, its name no link above it (#3889); a Viewer, offered no Use template, has the name as
+  // its way to the template's board.
+  const tileOf=(page:string)=>page.split(`data-template="${board}"`)[1]?.split('</li>')[0]??'';
+  expect(tileOf(html)).toContain(`<summary>${en.useTemplate}</summary>`);
+  expect(tileOf(html)).not.toContain(`<a href="b/${board}">`);
+  const theirs=tileOf(await (await viewer.request.get(`${addon}/`)).text());
+  expect(theirs).toContain(`<a href="b/${board}"><strong>`);
+  expect(theirs).not.toContain('<summary>');
   const form=await member.request.post(`${addon}/boards`,{form:{name:'From the gallery',visibility:'company',template:board,cards:'1'},maxRedirects:0});
   expect(form.status()).toBe(303);
   const fromGallery=/\/b\/([0-9a-f-]{36})$/.exec(form.headers().location??'')?.[1] as string;
