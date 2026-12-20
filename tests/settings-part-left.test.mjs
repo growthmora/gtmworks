@@ -134,3 +134,56 @@ test('the plugin\'s batch of reads another read joined goes on when the request 
   await Promise.all([first,joined]);
  } finally { engine.stop(); }
 });
+
+// #3784: a read the browser left before it asked the Engine asks nothing, the plugin's batch included. The batch goes apart
+// from the read's signal so others can join it, so a read that was already left once sent it anyway, and a Company's apps
+// list read whose page was gone reached the Engine seconds later.
+test('a read the browser left before its batch asks no batch, and its calls are never sent',async()=>{
+ const engine=await heldEngine();
+ try {
+  const left=new AbortController(); left.abort();
+  let asked=false; engine.asked.then(()=>{ asked=true; });
+  const connection={address:engine.address,managementAddress:engine.address,key:'k'};
+  const read=await measuredRead(()=>inReadScope(()=>prefetchReads(connection,['/api/mcp/catalog?profile=a'])),{signal:left.signal});
+  await new Promise(resolve=>setTimeout(resolve,50));
+  assert.deepEqual([read.value,asked],[false,false]);
+ } finally { engine.stop(); }
+});
+
+/** The Company's apps route, its list read answered by `read` through the real kept-read code (#3784). */
+function loadAppsRoute(address,read) {
+ const chain={select:()=>chain,eq:()=>chain,is:()=>chain,order:()=>chain,maybeSingle:async()=>({data:{role:'owner'}})};
+ const db={auth:{getUser:async()=>({data:{user:{id:person}}})},from:()=>chain};
+ const stub=()=>new Proxy({},{get:(_,key)=>key==='__esModule'?true:async()=>undefined});
+ const given={
+  'next/server':server,
+  '@/lib/supabase':{supabase:async()=>db},
+  '@/lib/route-permissions.mjs':{routeAllowed:async()=>true},
+  '@/lib/company-app-items':{companyAppItems:read},
+  '@/lib/engine/handle.mjs':{inReadScope,readStats:()=>undefined,seenAgents:async()=>[]},
+  '@/lib/company-engine.mjs':{engineOf:async()=>({address})},
+  '@/lib/uuid.mjs':require('../lib/uuid.mjs'),
+  '@/lib/settings-part-kept.mjs':require('../lib/settings-part-kept.mjs'),
+  '@/lib/diagnostics.mjs':require('../lib/diagnostics.mjs'),
+ };
+ const {outputText}=ts.transpileModule(readFileSync('app/api/company-apps/route.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ESNext,esModuleInterop:true}});
+ const exports={};
+ runInNewContext(outputText,{exports,require:name=>given[name]??(name.startsWith('@/')?stub():require(name)),URL,URLSearchParams,Error,Response,Request,Headers,process,performance});
+ return exports;
+}
+
+test('the Company\'s apps list read is its request\'s own: a browser that left asks the Engine nothing',async()=>{
+ const engine=await heldEngine();
+ try {
+  let asked=false; engine.asked.then(()=>{ asked=true; });
+  const route=loadAppsRoute(engine.address,async()=>{ await engineRequest({address:engine.address,key:'k'},{path:'/api/mcp/catalog'}); return []; });
+  const left=new AbortController(); left.abort();
+  await route.GET(new server.NextRequest(`http://app.test/api/company-apps?company=${company}`,{signal:left.signal}));
+  await new Promise(resolve=>setTimeout(resolve,50));
+  assert.equal(asked,false,'no Engine call is sent for a page that is gone');
+  engine.release();
+  const stayed=route.GET(new server.NextRequest(`http://app.test/api/company-apps?company=${company}`,{signal:new AbortController().signal}));
+  await engine.asked; engine.release();
+  assert.deepEqual((await (await stayed).json()).apps,[],'a browser that stays is answered as before');
+ } finally { engine.stop(); }
+});
