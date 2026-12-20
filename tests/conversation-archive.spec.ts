@@ -1,20 +1,18 @@
-import { test, expect, type Page, laneRowsAsync } from './fresh-seed';
+import { test, expect, type Page, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
 import { holdManaged } from './hold-managed';
 import { signIn } from './sign-in';
 import { moveServerClockOn } from './server-time';
 
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const owner='20000000-0000-0000-0000-000000000001';
 
 // Nour on a profile of the lane's fake Hermes, the install's one Hermes (#342).
 // Nour runs on an Engine profile of its own, as an Agent the Company made does (its archived mark is written there, #881).
-function attachNour() {
+async function attachNour() {
  const id=randomUUID(); const [profile,connection]=[`ag-${id.replaceAll('-','')}`,randomUUID()];
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-'||replace('${company}','-',''),true)
    on conflict (company_id) do nothing;
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${id}','${company}',true);
@@ -23,25 +21,27 @@ function attachNour() {
  return {id,profile};
 }
 async function ownerSignIn(page:Page,path:string) {
- query(`update public.people set language='en' where id='${owner}'`);
+ await laneRunAsync(`update public.people set language='en' where id='${owner}'`);
  await signIn(page,'omar@example.com',path);
 }
 // The Owner's Conversations with Nour, each its own Engine session (#883), one an hour apart, the last written newest.
-function conversations(fake:Awaited<ReturnType<typeof laneHermes>>,nour:{id:string,profile:string},titles:string[]) {
+async function conversations(fake:Awaited<ReturnType<typeof laneHermes>>,nour:{id:string,profile:string},titles:string[]) {
  const now=Math.floor(Date.now()/1000);
- return titles.map((title,index)=>{
+ const made:{id:string,mark:string}[]=[];
+ for(const [index,title] of titles.entries()) {
   const id=randomUUID(); const session=`gtmworks-${id}`; const at=now-(titles.length-index)*3600;
   fake.settings.sessions.set(session,{profile:nour.profile,messages:[{role:'user',content:title,timestamp:at},{role:'assistant',content:`Done: ${title}`,timestamp:at+1}]});
-  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${id}','${company}','${owner}','${nour.id}','Nour','${session}')`);
-  return {id,mark:`${nour.profile}:${session}`};
- });
+  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${id}','${company}','${owner}','${nour.id}','Nour','${session}')`);
+  made.push({id,mark:`${nour.profile}:${session}`});
+ }
+ return made;
 }
 test.use({actionTimeout:15000});
 
 test('A person archives their Conversation from its head while its Agent replies: one confirmation names what stops, Undo brings it back, and writing in it brings it back too; the archive is the own mark of its Engine session, and nothing is archived while the Engine does not answer, which the person is told',async({page})=>{
  test.setTimeout(150000);
  const fake=await laneHermes();
- const nour=attachNour();
+ const nour=await attachNour();
  fake.settings.profiles.set(nour.profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  let sessionList:ReturnType<typeof holdManaged>|undefined;
  try {
@@ -139,10 +139,10 @@ test('A person archives their Conversation from its head while its Agent replies
 test('A person archives several Conversations from All conversations and one from the sidebar, with Undo, is told which the Engine did not take, and restores them from Archived',async({page})=>{
  test.setTimeout(120000);
  const fake=await laneHermes();
- const nour=attachNour();
+ const nour=await attachNour();
  fake.settings.profiles.set(nour.profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  const mark=randomUUID().slice(0,6); const [june,july,august]=[`Ads for June ${mark}`,`Ads for July ${mark}`,`Ads for August ${mark}`];
- const [first,second,third]=conversations(fake,nour,[june,july,august]);
+ const [first,second,third]=await conversations(fake,nour,[june,july,august]);
  const archived=(...which:{mark:string}[])=>which.filter(one=>fake.settings.archivedSessions.has(one.mark)).length;
  try {
  await ownerSignIn(page,'/c/rs-learning/conversations');
@@ -152,11 +152,14 @@ test('A person archives several Conversations from All conversations and one fro
  const counted=async(name:'Current'|'Archived')=>Number((await page.getByRole('button',{name:new RegExp(`^${name} \\d+$`)}).getAttribute('aria-label'))!.split(' ')[1]);
  // The lists draw the Engine's last read, fresh for 15 seconds (lib/conversation-list.ts): the counts are read once a
  // read began after the test before this one changed its own Conversation's mark, past that window on the server's clock.
- // A stale read is drawn while the new one is asked for, so the first load past the window asks, and the next draws it.
- const listReads=()=>fake.settings.managementRequests.filter(request=>/^\/api\/sessions\?(?=.*[?&]limit=100(&|$))/.test(String(request.path))).length;
- const readsBefore=listReads();
+ // A stale read is drawn while the new one is asked for, so the first load past the window asks, and the next draws it
+ // once every list read it began has its answer: the test before this one left its Conversation on a profile this test's
+ // Engine does not know, which drops out of the counts only once that profile's own read is answered, however late a
+ // disorderly Engine lets it go (#3814).
+ const listReads=()=>fake.settings.managementRequests.filter(request=>/^\/api\/sessions\?(?=.*[?&]limit=100(&|$))/.test(String(request.path)));
+ const readsBefore=listReads().length;
  await moveServerClockOn(16000); await page.reload();
- await expect.poll(listReads,{message:'a list read begins past the window'}).toBeGreaterThan(readsBefore);
+ await expect.poll(()=>{ const since=listReads().slice(readsBefore); return since.length>0&&since.every(read=>read.answered); },{message:'every list read begun past the window is answered'}).toBe(true);
  await page.reload(); await expect(titled(mark)).toHaveCount(3);
  await expect.poll(async()=>(await counted('Current'))+(await counted('Archived'))).toBeGreaterThan(0);
  const count=await counted('Current'); const before=await counted('Archived');
