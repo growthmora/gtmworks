@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeSince, forgetActivityNotes, noteLife, touchMemberActivity } from '../lib/member-activity.mjs';
+import { activeSince, forgetActivityNotes, noteLife, notesActivity, touchMemberActivity } from '../lib/member-activity.mjs';
+import { ownerKey, ownerKeyHeader } from '../lib/open-turns-read.mjs';
 
 // #3704: Last active is noted at most once in five minutes per person and Company, and said in a few words.
 const db=()=>{ const calls=[]; return {calls,rpc:async(name,args)=>{ calls.push([name,args]); return {error:null}; }}; };
@@ -30,4 +31,14 @@ test('last active is said as never, now, minutes, hours or days',()=>{
  assert.deepEqual(activeSince(ago(30),now),{key:'membersActiveMinutes',count:30});
  assert.deepEqual(activeSince(ago(180),now),{key:'membersActiveHours',count:3});
  assert.deepEqual(activeSince(ago(60*24*5),now),{key:'membersActiveDays',count:5});
+});
+test('a render the install asks for with its own key notes nobody; a person\'s visit is noted',async()=>{
+ const env={SUPABASE_SERVICE_ROLE_KEY:'service-key-of-this-install'};
+ const key=await ownerKey(env);
+ const headersOf=entries=>new Headers(entries);
+ assert.equal(await notesActivity(headersOf({[ownerKeyHeader]:key}),env),false);
+ assert.equal(await notesActivity(headersOf({}),env),true);
+ assert.equal(await notesActivity(headersOf({[ownerKeyHeader]:'0'.repeat(key.length)}),env),true);
+ assert.equal(await notesActivity(headersOf({[ownerKeyHeader]:key}),{}),true,'without the service key no key matches');
+ assert.equal(await notesActivity(null,env),true);
 });

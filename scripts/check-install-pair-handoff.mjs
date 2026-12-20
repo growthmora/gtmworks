@@ -942,6 +942,16 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   await docker('POST',`/containers/${candidate}/restart?t=10`);
   repeated.push({audit:await auditStart(candidate,`candidate B, start ${again+1}`),from,to:wall()});
  }
+ /** A candidate warmed privately before it is validated (#3755), B before the switch and each failure case's candidate
+  * before its gate: the pages a Member's visit asks of a page process, the signed-out page and a Member's Home, each
+  * rendered three times from inside it, so the first Members routed to it after the commit are not the ones its first
+  * renders keep waiting. A candidate started again for a case had served only the signed-out page to the gate, and its
+  * first Home took over a second. What it answered is not judged here: a candidate that cannot render is the gate's and
+  * the watcher's to refuse. One process in the container asks them all, one after another. Each carries the install's
+  * own key (lib/open-turns-read.mjs ownerKey), as the private checks do: a render the install asks for itself notes no
+  * Member as active (lib/member-activity.mjs notesActivity, #3766). @param {string} container */
+ const warmPrivately=container=>inside(container,['node','-e',`(async()=>{ for(let round=0;round<3;round++) for(const [path,cookie] of [['/sign-in',''],[process.argv[1],process.env.PAIR_COOKIE]])
+  await fetch('http://127.0.0.1:3000'+path,{headers:{cookie,'${ownerKeyHeader}':process.env.PAIR_KEY},redirect:'manual'}).then(r=>r.text(),()=>null); })()`,`/c/${slug}/home`],{env:[`PAIR_COOKIE=${member.cookie}`,`PAIR_KEY=${loopKey}`],timeout:60000}).catch(()=>null);
  // The run's own private signed-in checks: Home and Account, each through B's own address from inside it, as the
  // Owner, each in a window of its own; the candidate is then sampled 20 s more after the last. Each page's result is
  // kept, redacted (#3532): its status, where a redirect pointed (its path only), the build it names, whether it carries
@@ -955,14 +965,20 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   for(const [page,path,marker] of [['home',`/c/${slug}/home`,'class="home-dashboard"'],['account',`/c/${slug}/settings?section=your-voice`,'id="yv-limit"']]) {
    const window={from:now(),wallFrom:wall()};
    const visit=await inside(candidate,['node','-e',`const [path,marker,a,b]=process.argv.slice(1);
-fetch('http://127.0.0.1:3000'+path,{headers:{cookie:process.env.PAIR_COOKIE},redirect:'manual'}).then(async r=>{const t=await r.text(); const at=r.headers.get('location');
-console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candidate').pathname:null,build:t.includes(b)?(t.includes(a)?'mixed':'B'):t.includes(a)?'A':null,signedIn:t.includes(marker),signInForm:t.includes('autocomplete="current-password"')}));},e=>console.log(JSON.stringify({status:'failed'})))`,path,marker,builds.A??'',b.identity??''],{env:[`PAIR_COOKIE=${admin.cookie}`]}).catch(()=>({out:''}));
+fetch('http://127.0.0.1:3000'+path,{headers:{cookie:process.env.PAIR_COOKIE,'${ownerKeyHeader}':process.env.PAIR_KEY},redirect:'manual'}).then(async r=>{const t=await r.text(); const at=r.headers.get('location');
+console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candidate').pathname:null,build:t.includes(b)?(t.includes(a)?'mixed':'B'):t.includes(a)?'A':null,signedIn:t.includes(marker),signInForm:t.includes('autocomplete="current-password"')}));},e=>console.log(JSON.stringify({status:'failed'})))`,path,marker,builds.A??'',b.identity??''],{env:[`PAIR_COOKIE=${admin.cookie}`,`PAIR_KEY=${loopKey}`]}).catch(()=>({out:''}));
    let result={status:null,location:null,build:null,signedIn:null,signInForm:null};
    try { result={...result,...JSON.parse(visit.out.trim().split('\n').pop()??'')}; } catch { /* unread: no result */ }
    privatePagesSeen.push({page,...result,location:result.location?.replace(slug,'<slug>')??null});
    window.to=now(); window.wallTo=wall(); window.what=`${page}: ${result.status} ${result.build??'?'}${result.signedIn?' signed in':''}${result.signInForm?' sign-in form':''}`;
    windows.push(window);
   }
+  // B warmed as each failure case's candidate is (#3755), inside this audit and in a window of its own (#3766): its
+  // private checks drew Home once, and the first Members routed to it at the switch waited 1.1-1.2 s (run 50524824020).
+  // Its renders are judged as the checks' are, so a write one of them made (a Member noted as active) fails the line.
+  const warm={from:now(),wallFrom:wall()};
+  await warmPrivately(candidate);
+  windows.push({...warm,to:now(),wallTo:wall(),what:'warm-up: sign-in and Home, three rounds'});
  };
  const privateFrom=wall();
  const privateAudit=await auditStart(candidate,'candidate B, private checks',{during:privateCheck});
@@ -982,17 +998,6 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  note(`Engine connections with the held Turn working: A ${ownersOfTurn.A}, B ${ownersOfTurn.B}`);
  evidence.turnSockets={beforeB:toEngine(connectionsBefore.web)?.length??null,warm:ownersOfTurn};
 
- /** A candidate warmed privately before it is validated (#3755), B before the switch and each failure case's candidate
-  * before its gate: the pages a Member's visit asks of a page process, the signed-out page and a Member's Home, each
-  * rendered three times from inside it, so the first Members routed to it after the commit are not the ones its first
-  * renders keep waiting. A candidate started again for a case had served only the signed-out page to the gate, and its
-  * first Home took over a second. What it answered is not judged here: a candidate that cannot render is the gate's and
-  * the watcher's to refuse. One process in the container asks them all, one after another. @param {string} container */
- const warmPrivately=container=>inside(container,['node','-e',`(async()=>{ for(let round=0;round<3;round++) for(const [path,cookie] of [['/sign-in',''],[process.argv[1],process.env.PAIR_COOKIE]])
-  await fetch('http://127.0.0.1:3000'+path,{headers:{cookie},redirect:'manual'}).then(r=>r.text(),()=>null); })()`,`/c/${slug}/home`],{env:[`PAIR_COOKIE=${member.cookie}`],timeout:60000}).catch(()=>null);
- // B warmed as each failure case's candidate is (#3755), once its start-up has been audited: its private checks drew
- // Home once, and the first Members routed to it at the switch waited 1.1-1.2 s (run 50524824020).
- await warmPrivately(candidate);
 
  // The routing gate every switch to a candidate passes before any traffic moves (the proof's own, since no updater path
  // exists): the candidate's own health check says healthy, a page it serves privately names the build expected of it,
