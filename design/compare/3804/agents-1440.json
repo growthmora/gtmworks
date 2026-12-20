@@ -261,7 +261,7 @@
     },
     "grid": {
       "x": 132,
-      "y": 142.390625,
+      "y": 185,
       "width": 1192,
       "height": 142,
       "backgroundColor": "0,0,0,0",
@@ -272,25 +272,27 @@
       "padding": "0px",
       "gap": "8px"
     },
-    "filters": null,
+    "filters": {
+      "x": 132,
+      "y": 141,
+      "width": 1192,
+      "height": 28,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "13px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "8px"
+    },
     "copyPanel": null
   },
   "changes": [
     {
       "name": "grid",
-      "property": "y",
-      "reference": 183.5,
-      "built": 142.390625
-    },
-    {
-      "name": "grid",
       "property": "height",
       "reference": 123.25,
       "built": 142
-    },
-    {
-      "name": "filters",
-      "visibility": "reference only"
     },
     {
       "name": "copyPanel",

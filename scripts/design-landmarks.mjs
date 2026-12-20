@@ -38,7 +38,7 @@ const screenParts = {
   // ⌘K opens over the board: its head and floor are the Add-on's, as on Plan.
   search: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], palette: ['.cmdk', '.pal'] },
   // The Agents place names its own face on its page (app/agents-place.css), not on the frame's content box.
-  agents: { content: ['.page-body', '.ag-page'], grid: ['.ag-grid', '.ag-grid'], filters: ['.ag-listbar', '.ag-listbar'],
+  agents: { content: ['.page-body', '.ag-page'], grid: ['.ag-grid', '.ag-grid'], filters: ['.ag-listbar', '.ag-page .sl-bar'],
     copyPanel: ['.ag-sec:has([data-act="pfExportTeam"])', 'section:has(> h2:text-is("Copy Agents between Companies")), .ag-sec:has(h3:text-is("Copy Agents between Companies"))'] },
   // An Agent's page names its own face on its page, as the list does.
   agent: { content: ['.page-body', '.ag-page'], agentTabs: ['.ag-tabs', '.ag-tabs'] },

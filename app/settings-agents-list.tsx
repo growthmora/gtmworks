@@ -11,12 +11,18 @@ import { useSettingsList } from './settings-list-bar';
 // list is in its own order (the main Agent first) or by name, and filtered by a state some Agent is in.
 export type ListedAgent={id:string,name:string,main:boolean,state:string,stateWords:string,row:ReactNode};
 
-export function AgentsList({agents,empty}:{agents:ListedAgent[],empty:ReactNode}) {
+// The Agents place draws the same bar over its tiles (#3804, design-reference-layout: the list's .ag-listbar): `id` names
+// its bar apart from Settings', and `grid` names the list of tiles the rows are laid in (.ag-grid); the empty and
+// no-match lines stay outside it.
+export function AgentsList({agents,empty,id='sov-ags',grid}:{agents:ListedAgent[],empty:ReactNode,id?:string,grid?:string}) {
  const {t}=useI18n(); const abouts=useAgentAbouts();
  const states=[...new Map(agents.map(agent=>[agent.state,agent.stateWords])).entries()];
- const {shown,bar,none}=useSettingsList(agents,{id:'sov-ags',label:t('agentsSearch'),
+ const {shown,bar,none}=useSettingsList(agents,{id,label:t('agentsSearch'),counted:!!grid,
   text:agent=>`${agent.name} ${abouts[agent.id]??''} ${agent.stateWords} ${agent.main?t('mainAgent'):''}`,
   sorts:[{key:'given',label:t('agentsSortMain'),compare:null},{key:'name',label:t('agentsSortName'),compare:byText(agent=>agent.name)}],
-  filters:states.length>1?states.map(([state,words])=>({key:state,label:words,keep:(agent:ListedAgent)=>agent.state===state})):[]});
- return <>{agents.length>0&&bar}<div className="panel-card sov-ags">{!agents.length?empty:none??shown.map(agent=><Fragment key={agent.id}>{agent.row}</Fragment>)}</div></>;
+  // The Agents place's bar is the design's search and sort only (design-reference-layout: .ag-listbar).
+  filters:!grid&&states.length>1?states.map(([state,words])=>({key:state,label:words,keep:(agent:ListedAgent)=>agent.state===state})):[]});
+ const rows=shown.map(agent=><Fragment key={agent.id}>{agent.row}</Fragment>);
+ if(grid) return <>{agents.length>0&&bar}{!agents.length?empty:none??<ul className="ag-grid" aria-label={grid}>{rows}</ul>}</>;
+ return <>{agents.length>0&&bar}<div className="panel-card sov-ags">{!agents.length?empty:none??rows}</div></>;
 }
