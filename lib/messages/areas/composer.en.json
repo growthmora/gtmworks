@@ -27,6 +27,7 @@
   "questionHintPicks": "Pick one or more, then send, or write your answer in the message",
   "plusCallAgent": "Call an agent",
   "mentionSuggestions": "Suggestions",
+  "composerAttach": "Attach",
   "plusCommands": "Commands",
   "plusCommandAgent": "Make a new agent",
   "slashMostUsed": "Most used",

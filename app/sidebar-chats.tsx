@@ -2,9 +2,11 @@
 import { useEffect } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import Link from '@/lib/link';
+import { AgentFace } from '@/components/agent-face';
+import { faceStateWords } from '@/lib/agent-face-states';
 import { Birth } from '@/components/face-moments';
 import { ShellIcon } from '@/components/shell-icon';
-import { AgentTile, useSidebarTeam } from './sidebar-live';
+import { AgentTile, useAgentStates, useSidebarTeam } from './sidebar-live';
 import AgentGrid from './agent-grid';
 import { useShellPlace } from './shell-place';
 import { useAgentAbouts } from './agent-abouts';
@@ -48,4 +50,24 @@ export default function SidebarChats({slug,company,agents,owner,writer,team:draw
   {owner&&<li><Link className="agent-tile agent-tile--new" href={`/c/${slug}/chat?new=agent`}><span className="agent-tile__plus"><ShellIcon name="plus"/></span><span className="agent-tile__name">{t('newAgent')}</span></Link></li>}
   </AgentGrid>}
  </section>;
+}
+
+// The same accessible Agent list as the Chats panel, available while the panel is folded.
+export function AgentStrip({slug,agents,owner}:{slug:string,agents:readonly {id:string,name:string}[],owner:boolean}) {
+ const {t}=useI18n();
+ const states=useAgentStates();
+ const renamed=useAgentRenames();
+ const place=useShellPlace();
+ return <aside className="astrip" aria-label={t('agents')}>
+  {agents.map(agent=>{
+   const state=states(agent.id)??'idle';
+   const name=shownName(renamed,agent.id,agent.name);
+   const label=name+' · '+t(faceStateWords[state]);
+   return <Link key={agent.id} href={`/c/${slug}/team/${agent.id}`} aria-label={label} title={label}
+    aria-current={place.section==='team'&&place.agent===agent.id?'page':undefined}>
+    <AgentFace agent={agent.id} size={24} state={state} dot live/>
+   </Link>;
+  })}
+  {owner&&<><span className="astrip-sep"/><Link href={`/c/${slug}/chat?new=agent`} aria-label={t('newAgent')} title={t('newAgent')}><ShellIcon name="plus"/></Link></>}
+ </aside>;
 }
