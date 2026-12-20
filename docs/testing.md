@@ -632,7 +632,7 @@ the parts are timed from run 43642299138.
 | install-measure | install measurement | the disk and memory twenty Agent profiles take, printed for the README | inside `install`, 85 s of every install run | its own job on a push to `main` and on a manual run only, never a pull request, no stage of `check` (#408) | moved off the pull request's path (Omar, 2026-11-19) |
 | compare-failures, flaky-tests | our own CI tooling | names failures inherited from main; files an issue per flaky test | 0.1 to 0.2 min after `integration` | none | removed (#81): Playwright's HTML report (uploaded by `integration`) and GitHub reporter show each failure and mark each flaky test |
 | check | summary | the one required check | 0.1 min | 0.1 min | keep; judges every stage asked for |
-| design-compare.yml | design tool | a screen against the design reference | its own paths, or by hand | unchanged | keep |
+| design-compare.yml | design tool | a screen against the design reference | by hand | manual workflow only | keep |
 | visual-baselines.yml | tool | refreshed the visual lane's approved images | by hand | none | removed with the visual lane (#805) |
 | visual lane (`visual` job: `visual-lane.spec.ts`, its guards, 52 approved images, a pinned renderer) | compared screens | 14 key screens byte for byte, on `main` (#257) | its own job on `main` | none; the navigation budgets keep the job as `budgets`, and contrast moved to `contrast.spec.ts` | removed (Omar, 2026-11-25, #805): screens are held to the design system |
 | release.yml install test | release | the release installs and updates from its two files | per release | unchanged | keep |

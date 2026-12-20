@@ -1,35 +1,16 @@
-# Produces a side-by-side image of a design reference screen and the same built screen where the seeded database
-# exists (#285). Run it from the Actions tab (or `gh workflow run design-compare.yml --ref <branch>`); it also runs
-# on pull requests that change the tool or the reference, with the default inputs. Download the `design-compare`
-# artifact. Flags and screen names: design/COMPARE.md.
 name: Design compare
 on:
-  pull_request:
-    paths:
-      - .github/workflows/design-compare.yml
-      - scripts/design-compare.mjs
-      - scripts/design-compare-lib.mjs
-      - design-reference/**
   workflow_dispatch:
     inputs:
       screen:
-        description: Reference screen name (scripts/design-compare-lib.mjs)
-        default: home
-      width:
-        description: Width in pixels
-        default: '1440'
-      fixture:
-        description: Load scripts/design-compare-fixture.sql (real Agents and their access) into this run's fresh database first
-        type: boolean
-        default: false
-      built_path:
-        description: Built page to capture instead of the screen's default (optional, e.g. a fixture Conversation)
-        default: ''
+        description: Layout screen name, or all
+        default: all
+        required: true
 
 jobs:
   compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     permissions:
       contents: read
     steps:
@@ -40,45 +21,30 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: bash scripts/local-db.sh
-      # Only when asked, and only into the database this run just created; the fixture also refuses any other.
+      - run: npm run cloud:up
       - name: load the comparison fixture
-        if: ${{ inputs.fixture == true }}
-        run: docker exec -i "supabase_db_$(sed -n 's/^project_id = "\([A-Za-z0-9_-]*\)"$/\1/p' supabase/config.toml)" psql -X -h /var/run/postgresql -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/design-compare-fixture.sql
-        # psql runs the file's several commands (supabase db query sends one prepared statement and refuses them);
-        # the file's own begin/commit makes it one transaction and ON_ERROR_STOP fails the step on the guard.
-      # #172. A loading screen slows the one table its waiting part reads, in this run's own fresh database only; the
-      # file refuses any other database, and the compare tool itself never writes.
-      - name: slow the loading screen's read
+        run: docker exec -i supabase_db_repo psql -X -h /var/run/postgresql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 < scripts/design-compare-fixture.sql
+      - name: measure the requested screens
         env:
           SCREEN: ${{ inputs.screen }}
-        run: |
-          case "$SCREEN" in numbers-loading) ;; *) exit 0;; esac
-          docker exec -i "supabase_db_$(sed -n 's/^project_id = "\([A-Za-z0-9_-]*\)"$/\1/p' supabase/config.toml)" psql -X -h /var/run/postgresql -U postgres -d postgres -v ON_ERROR_STOP=1 < "scripts/design-compare-$SCREEN.sql"
-      - name: start the production app
-        run: |
-          mkdir -p playwright-report
-          nohup bash scripts/web.sh production > playwright-report/server.log 2>&1 &
-          for _ in $(seq 240); do
-            if curl -fsS -o /dev/null http://127.0.0.1:3000/sign-in; then exit 0; fi
-            sleep 1
-          done
-          cat playwright-report/server.log
-          exit 1
-      - name: capture the reference and the built screen
-        env:
-          # A pull_request run has no inputs; it uses the same defaults as a manual run.
-          SCREEN: ${{ inputs.screen || 'home' }}
-          WIDTH: ${{ inputs.width || '1440' }}
-          BUILT_PATH: ${{ inputs.built_path || '' }}
-        run: npm run design:compare -- --screen "$SCREEN" --width "$WIDTH" --sign-in omar@example.com ${BUILT_PATH:+--built-path "$BUILT_PATH"}
-      - name: upload the images
+        run: node scripts/design-compare.mjs "$SCREEN"
+      - name: upload the comparisons
         if: always()
+        id: captures
         uses: actions/upload-artifact@v4
         with:
           name: design-compare
-          path: |
-            test-results/design-compare/
-            playwright-report/server.log
-          if-no-files-found: ignore
+          path: test-results/design-compare/
           retention-days: 14
+      - name: report the verdicts
+        if: always()
+        env:
+          ARTIFACT: ${{ steps.captures.outputs.artifact-url }}
+        run: |
+          echo "[Side-by-side PNGs and measurements]($ARTIFACT)" >> "$GITHUB_STEP_SUMMARY"
+          echo '| Screen | Width | Height | Verdict |' >> "$GITHUB_STEP_SUMMARY"
+          echo '|---|---:|---:|---|' >> "$GITHUB_STEP_SUMMARY"
+          for report in test-results/design-compare/*.json; do
+            [ -f "$report" ] || continue
+            jq -r '"| \(.screen) | \(.width) | \(.height) | \(if .pass then "Pass" else "Diff" end) |"' "$report" >> "$GITHUB_STEP_SUMMARY"
+          done

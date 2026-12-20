@@ -1,0 +1,490 @@
+{
+  "screen": "agents",
+  "width": 1440,
+  "height": 900,
+  "prototypeHash": "#/agents",
+  "builtPath": "/c/rs-learning/agents",
+  "pass": false,
+  "reference": {
+    "rail": {
+      "x": 0,
+      "y": 0,
+      "width": 64,
+      "height": 900,
+      "backgroundColor": "14,14,14,255",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "13px",
+      "fontWeight": "400",
+      "padding": "4px 0px 8px",
+      "gap": "4px"
+    },
+    "tabs": null,
+    "top": {
+      "x": 64,
+      "y": 0,
+      "width": 1376,
+      "height": 40,
+      "backgroundColor": "18,18,18,255",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "13px",
+      "fontWeight": "400",
+      "padding": "0px 16px 0px 8px",
+      "gap": "4px"
+    },
+    "context": null,
+    "head": {
+      "x": 64,
+      "y": 40,
+      "width": 1328,
+      "height": 44,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "13px",
+      "fontWeight": "400",
+      "padding": "0px 12px",
+      "gap": "8px"
+    },
+    "title": {
+      "x": 76,
+      "y": 51,
+      "width": 49,
+      "height": 21,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "600",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "content": {
+      "x": 64,
+      "y": 84,
+      "width": 1328,
+      "height": 816,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "13px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "agents": {
+      "x": 1392,
+      "y": 40,
+      "width": 48,
+      "height": 860,
+      "backgroundColor": "18,18,18,255",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "13px",
+      "fontWeight": "400",
+      "padding": "8px 0px",
+      "gap": "8px"
+    },
+    "searchButton": {
+      "x": 521.4375,
+      "y": 5.5,
+      "width": 440,
+      "height": 28,
+      "backgroundColor": "255,255,255,10",
+      "color": "245,245,245,158",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "13px",
+      "fontWeight": "400",
+      "padding": "0px 4px 0px 8px",
+      "gap": "8px"
+    },
+    "askLead": {
+      "x": 1267,
+      "y": 5.5,
+      "width": 125,
+      "height": 28,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,204",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "13px",
+      "fontWeight": "500",
+      "padding": "0px 4px 0px 6px",
+      "gap": "6px"
+    },
+    "grid": {
+      "x": 132,
+      "y": 183.5,
+      "width": 1192,
+      "height": 123.25,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "13px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "8px"
+    },
+    "filters": {
+      "x": 132,
+      "y": 139.5,
+      "width": 1192,
+      "height": 28,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "13px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "8px"
+    },
+    "copyPanel": {
+      "x": 132,
+      "y": 322.75,
+      "width": 1192,
+      "height": 116,
+      "backgroundColor": "30,30,30,255",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "13px",
+      "fontWeight": "400",
+      "padding": "12px 16px",
+      "gap": "8px"
+    }
+  },
+  "built": {
+    "rail": {
+      "x": 0,
+      "y": 0,
+      "width": 64,
+      "height": 900,
+      "backgroundColor": "14,14,14,255",
+      "color": "250,250,250,255",
+      "fontFamily": "\"IBM Plex Sans\", \"IBM Plex Sans Fallback\", \"IBM Plex Sans\", \"Noto Sans Arabic\", Tahoma, system-ui, sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "8px 0px",
+      "gap": "4px"
+    },
+    "tabs": null,
+    "top": {
+      "x": 64,
+      "y": 0,
+      "width": 1376,
+      "height": 40,
+      "backgroundColor": "18,18,18,255",
+      "color": "245,245,245,255",
+      "fontFamily": "\"IBM Plex Sans\", \"IBM Plex Sans Fallback\", \"IBM Plex Sans\", \"Noto Sans Arabic\", Tahoma, system-ui, sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px 8px 0px 12px",
+      "gap": "4px"
+    },
+    "context": null,
+    "head": {
+      "x": 64,
+      "y": 40,
+      "width": 1376,
+      "height": 44,
+      "backgroundColor": "22,22,22,255",
+      "color": "250,250,250,255",
+      "fontFamily": "\"IBM Plex Sans\", \"IBM Plex Sans Fallback\", \"IBM Plex Sans\", \"Noto Sans Arabic\", Tahoma, system-ui, sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px 12px 0px 16px",
+      "gap": "8px"
+    },
+    "title": {
+      "x": 80,
+      "y": 45.5,
+      "width": 46,
+      "height": 32,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "\"IBM Plex Sans\", \"IBM Plex Sans Fallback\", \"IBM Plex Sans\", \"Noto Sans Arabic\", Tahoma, system-ui, sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "600",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "content": {
+      "x": 64,
+      "y": 84,
+      "width": 1376,
+      "height": 816,
+      "backgroundColor": "0,0,0,0",
+      "color": "250,250,250,255",
+      "fontFamily": "InterVariable, Inter, \"Noto Sans Arabic\", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "agents": null,
+    "searchButton": {
+      "x": 543.5,
+      "y": 5.5,
+      "width": 440,
+      "height": 28,
+      "backgroundColor": "26,26,26,255",
+      "color": "245,245,245,153",
+      "fontFamily": "\"IBM Plex Sans\", \"IBM Plex Sans Fallback\", \"IBM Plex Sans\", \"Noto Sans Arabic\", Tahoma, system-ui, sans-serif",
+      "fontSize": "13px",
+      "fontWeight": "500",
+      "padding": "0px 6px 0px 10px",
+      "gap": "8px"
+    },
+    "askLead": {
+      "x": 1309,
+      "y": 5.5,
+      "width": 123,
+      "height": 28,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "\"IBM Plex Sans\", \"IBM Plex Sans Fallback\", \"IBM Plex Sans\", \"Noto Sans Arabic\", Tahoma, system-ui, sans-serif",
+      "fontSize": "13px",
+      "fontWeight": "500",
+      "padding": "0px 6px 0px 4px",
+      "gap": "6px"
+    },
+    "grid": {
+      "x": 112,
+      "y": 166.390625,
+      "width": 1144,
+      "height": 143,
+      "backgroundColor": "0,0,0,0",
+      "color": "250,250,250,255",
+      "fontFamily": "InterVariable, Inter, \"Noto Sans Arabic\", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "8px"
+    },
+    "filters": null,
+    "copyPanel": null
+  },
+  "changes": [
+    {
+      "name": "rail",
+      "property": "color",
+      "reference": "245,245,245,255",
+      "built": "250,250,250,255"
+    },
+    {
+      "name": "rail",
+      "property": "fontFamily",
+      "reference": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "built": "\"IBM Plex Sans\", \"IBM Plex Sans Fallback\", \"IBM Plex Sans\", \"Noto Sans Arabic\", Tahoma, system-ui, sans-serif"
+    },
+    {
+      "name": "rail",
+      "property": "fontSize",
+      "reference": "13px",
+      "built": "14px"
+    },
+    {
+      "name": "rail",
+      "property": "padding",
+      "reference": "4px 0px 8px",
+      "built": "8px 0px"
+    },
+    {
+      "name": "top",
+      "property": "fontFamily",
+      "reference": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "built": "\"IBM Plex Sans\", \"IBM Plex Sans Fallback\", \"IBM Plex Sans\", \"Noto Sans Arabic\", Tahoma, system-ui, sans-serif"
+    },
+    {
+      "name": "top",
+      "property": "fontSize",
+      "reference": "13px",
+      "built": "14px"
+    },
+    {
+      "name": "top",
+      "property": "padding",
+      "reference": "0px 16px 0px 8px",
+      "built": "0px 8px 0px 12px"
+    },
+    {
+      "name": "head",
+      "property": "width",
+      "reference": 1328,
+      "built": 1376
+    },
+    {
+      "name": "head",
+      "property": "backgroundColor",
+      "reference": "0,0,0,0",
+      "built": "22,22,22,255"
+    },
+    {
+      "name": "head",
+      "property": "color",
+      "reference": "245,245,245,255",
+      "built": "250,250,250,255"
+    },
+    {
+      "name": "head",
+      "property": "fontFamily",
+      "reference": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "built": "\"IBM Plex Sans\", \"IBM Plex Sans Fallback\", \"IBM Plex Sans\", \"Noto Sans Arabic\", Tahoma, system-ui, sans-serif"
+    },
+    {
+      "name": "head",
+      "property": "fontSize",
+      "reference": "13px",
+      "built": "14px"
+    },
+    {
+      "name": "head",
+      "property": "padding",
+      "reference": "0px 12px",
+      "built": "0px 12px 0px 16px"
+    },
+    {
+      "name": "title",
+      "property": "fontFamily",
+      "reference": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "built": "\"IBM Plex Sans\", \"IBM Plex Sans Fallback\", \"IBM Plex Sans\", \"Noto Sans Arabic\", Tahoma, system-ui, sans-serif"
+    },
+    {
+      "name": "content",
+      "property": "width",
+      "reference": 1328,
+      "built": 1376
+    },
+    {
+      "name": "content",
+      "property": "color",
+      "reference": "245,245,245,255",
+      "built": "250,250,250,255"
+    },
+    {
+      "name": "content",
+      "property": "fontFamily",
+      "reference": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "built": "InterVariable, Inter, \"Noto Sans Arabic\", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"
+    },
+    {
+      "name": "content",
+      "property": "fontSize",
+      "reference": "13px",
+      "built": "14px"
+    },
+    {
+      "name": "agents",
+      "visibility": "reference only"
+    },
+    {
+      "name": "searchButton",
+      "property": "x",
+      "reference": 521.4375,
+      "built": 543.5
+    },
+    {
+      "name": "searchButton",
+      "property": "backgroundColor",
+      "reference": "255,255,255,10",
+      "built": "26,26,26,255"
+    },
+    {
+      "name": "searchButton",
+      "property": "color",
+      "reference": "245,245,245,158",
+      "built": "245,245,245,153"
+    },
+    {
+      "name": "searchButton",
+      "property": "fontFamily",
+      "reference": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "built": "\"IBM Plex Sans\", \"IBM Plex Sans Fallback\", \"IBM Plex Sans\", \"Noto Sans Arabic\", Tahoma, system-ui, sans-serif"
+    },
+    {
+      "name": "searchButton",
+      "property": "fontWeight",
+      "reference": "400",
+      "built": "500"
+    },
+    {
+      "name": "searchButton",
+      "property": "padding",
+      "reference": "0px 4px 0px 8px",
+      "built": "0px 6px 0px 10px"
+    },
+    {
+      "name": "askLead",
+      "property": "x",
+      "reference": 1267,
+      "built": 1309
+    },
+    {
+      "name": "askLead",
+      "property": "color",
+      "reference": "245,245,245,204",
+      "built": "245,245,245,255"
+    },
+    {
+      "name": "askLead",
+      "property": "fontFamily",
+      "reference": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "built": "\"IBM Plex Sans\", \"IBM Plex Sans Fallback\", \"IBM Plex Sans\", \"Noto Sans Arabic\", Tahoma, system-ui, sans-serif"
+    },
+    {
+      "name": "askLead",
+      "property": "padding",
+      "reference": "0px 4px 0px 6px",
+      "built": "0px 6px 0px 4px"
+    },
+    {
+      "name": "grid",
+      "property": "x",
+      "reference": 132,
+      "built": 112
+    },
+    {
+      "name": "grid",
+      "property": "y",
+      "reference": 183.5,
+      "built": 166.390625
+    },
+    {
+      "name": "grid",
+      "property": "width",
+      "reference": 1192,
+      "built": 1144
+    },
+    {
+      "name": "grid",
+      "property": "height",
+      "reference": 123.25,
+      "built": 143
+    },
+    {
+      "name": "grid",
+      "property": "color",
+      "reference": "245,245,245,255",
+      "built": "250,250,250,255"
+    },
+    {
+      "name": "grid",
+      "property": "fontFamily",
+      "reference": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "built": "InterVariable, Inter, \"Noto Sans Arabic\", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"
+    },
+    {
+      "name": "grid",
+      "property": "fontSize",
+      "reference": "13px",
+      "built": "14px"
+    },
+    {
+      "name": "filters",
+      "visibility": "reference only"
+    },
+    {
+      "name": "copyPanel",
+      "visibility": "reference only"
+    }
+  ]
+}
