@@ -56,7 +56,7 @@ running full run holds such an edit.
 | `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `cloud-verify` | the main journey, walked on the dev server a cloud session uses | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
-| `flaky-record` | a browser test that passed only on its retry is written to the flaky test ledger, and its issue opens or reopens when it is due (#2902); judged by nothing | never | after the smoke set | after the smoke set, and after the browser suite in `Full suite after merge` | in `Full suite after merge` | |
+| `flaky-record` | a browser test that passed only on its retry is written to the flaky test ledger, and its issue opens or reopens when it is due (#2902); judged by nothing | never | after the smoke set | after the smoke set and `chat-open`, and after the browser suite in `Full suite after merge` | in `Full suite after merge` | |
 | `budgets` | the measured navigation budgets; a failure opens `budget-regression` | never | never | in `Full suite after merge` | in `Full suite after merge` | |
 | `install-measure` | the disk and memory Agent profiles take, for the README; judged by nothing | never | never | in `Full suite after merge` | in `Full suite after merge` | |
 | `install-lane` | the install lane by hand on one runner: with `install_room` its floor (#3681), one complete `./ci.sh install` sampled for the free space its Docker keeps, judged by `scripts/install-lane-room.mjs`; with `install_area` one area alone, as `pair-handoff` (#3694); the sample and the pair proof's evidence kept as artifacts | never | never | never | never | with `install_room` or `install_area` |
@@ -246,7 +246,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   measures sixteen moving faces on a CPU slowed four times: 50 frames a second or more, and no long task of their own
   (#697). `tests/settings-engine-fanout.spec.ts` measures the six Settings sections it visits (Models, Apps, Company, Learning, Routines and Company knowledge) of a Company of 20 Agents, each with no "Reading…" left one second after its page drew and every read of it answered, none in an error, with every Engine call taking 150 ms (#2478, #2521); on a shard four lanes left Models past that second. A change to it runs it with the full browser suite's own area, in the merge queue and on main, and on a manual run
   with `-f full=true` (#2494), and `check` is red when its job failed or was cancelled or was skipped while
-  the full browser suite was asked for (`scripts/ci-verdict.mjs`).
+  the full browser suite was asked for (`scripts/ci-verdict.mjs`). Its report is kept as `browser-times-chat-open`, which
+  `flaky-record`, the quarantine watch and the full suite's ticket job read as they read a shard's.
 - `cloud-verify` is the product's main journey, walked as a cloud session would (`npm run cloud:verify`,
   `docs/agents/cloud-verify.md`), as a stage of its own (#1221, vault decision 0100): `./ci.sh cloud-verify` brings the cloud
   stack up (`npm run cloud:up`: the local stack with its seed, the fake Engine `scripts/cloud-hermes.mjs`, the app and
@@ -533,8 +534,11 @@ whole browser suite for about 25 minutes, and a flake anywhere in it ejected goo
   `priority:p0` issues; the fix is the commit of its last close, only when that close was as completed (the commit the
   close names, or the one that referenced it in the minute before, as a merge-queue close does), read from every page
   of its events, a history past the page cap holding nothing back; GitHub's compare says the run's commit is `behind`
-  the fix and `main` is `ahead` of it or `identical`. A job's ticket is never held back so (its title names the job, not
-  the fault), and a comment on the closed ticket that fails opens the ticket instead (#2927). A test that passed only on its retry
+  the fix and `main` is `ahead` of it or `identical`. A job of an incident that names failing tests is held back
+  the same way when the newest closed incident whose body holds each of those tests was fixed after the run's commit, a test
+  matched by its name, whatever job listed it and wherever a fix moved its line: it comments there and is left out of the
+  incident (#3873: a run on a commit before #3865's fix opened #3873 for the test #3865 held). A job that names no test is never held back so (its title names the
+  job, not the fault), and a comment on the closed ticket that fails opens the ticket instead (#2927). A test that passed only on its retry
   goes to its `flaky` issue. The navigation budgets keep their own `budget-regression` issue, opened as `bug`,
   `priority:p0` and `ready-for-agent` like these tickets (#2927). Only main's runs file
   anything: a push, the nightly run, and a run by hand on `main`; a run by hand on another branch is that branch's own

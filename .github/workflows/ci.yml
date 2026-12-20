@@ -1381,13 +1381,13 @@ jobs:
   # close reopens it at once (scripts/flaky-record.mjs; docs/testing.md, "Recording an unstable test"). A pull request's own
   # run records nothing, so a fault it introduced is not filed as the test's. `check` does not wait for this job, and no
   # step of it fails the run. The retry stays, and nothing is set aside by itself.
-  # The smoke set's report (`browser-times-smoke`, #2800) is read the same way, so a smoke test that passed only on its retry
-  # in the queue is recorded too.
+  # The smoke set's (`browser-times-smoke`, #2800) and the chat-open job's (`browser-times-chat-open`) reports are read the
+  # same way, so a smoke or chat test that passed only on its retry is recorded too.
   flaky-record:
-    needs: [integration, smoke]
+    needs: [integration, smoke, chat-open]
     # No step of this job, the download included, turns a run red.
     continue-on-error: true
-    if: ${{ !cancelled() && (needs.integration.result == 'success' || needs.integration.result == 'failure' || needs.smoke.result == 'success' || needs.smoke.result == 'failure') && (github.event_name == 'push' || github.event_name == 'merge_group' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full && github.ref == 'refs/heads/main')) }}
+    if: ${{ !cancelled() && (needs.integration.result == 'success' || needs.integration.result == 'failure' || needs.smoke.result == 'success' || needs.smoke.result == 'failure' || needs.chat-open.result == 'success' || needs.chat-open.result == 'failure') && (github.event_name == 'push' || github.event_name == 'merge_group' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full && github.ref == 'refs/heads/main')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -1503,6 +1503,8 @@ jobs:
           # The queue's run leaves out a quarantined test here too (#2747).
           GTMWORKS_QUARANTINE: ${{ github.event_name == 'merge_group' && 'true' || 'false' }}
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
+          # The report flaky-record, the quarantine watch and the full suite's ticket job read, as each shard's (#1220, #2747).
+          PLAYWRIGHT_JSON_OUTPUT_FILE: playwright-report/times.json
         run: ./ci.sh chat-open
       # Recovered at the upload when the store loses its answer, never by running the tests again (#3211).
       - name: upload Playwright report
@@ -1511,6 +1513,14 @@ jobs:
         with:
           name: playwright-report-chat-open
           path: playwright-report/html/
+          retention-days: 30
+      - name: upload the chat-open test times
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-times-chat-open
+          path: playwright-report/times.json
+          if-no-files-found: ignore
           retention-days: 30
 
   # The walk a cloud session runs before a push (`npm run cloud:verify`, docs/agents/cloud-verify.md) as a stage of its own

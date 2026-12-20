@@ -16,7 +16,8 @@ type BarSort<T>=ListSort<T>&{label:string};
 type BarFilter<T>=ListFilter<T>&{label:string};
 // `id` prefixes the bar's own ids; `label` names the search ("Search members"), and the bar itself; `placeholder` is the
 // search's hint where it is not the label.
-export type BarSpec<T>={id:string,label:string,placeholder?:string,text:(item:T)=>string,sorts:BarSort<T>[],filters?:BarFilter<T>[]};
+// `counted`: the count shows before anything is narrowed too ("4 of 4 shown"), as the Agents place's bar draws it.
+export type BarSpec<T>={id:string,label:string,placeholder?:string,text:(item:T)=>string,sorts:BarSort<T>[],filters?:BarFilter<T>[],counted?:boolean};
 
 const items='[role="menuitemradio"]';
 const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n)=>n-1};
@@ -74,7 +75,7 @@ export function useSettingsList<T>(rows:readonly T[],spec:BarSpec<T>) {
     }}/></label>
   {spec.sorts.length>1&&<ListMenu id={`${spec.id}-sort`} name={t('listSort')} value={view.sort} choices={spec.sorts} icon="sort" on={view.sort!==spec.sorts[0].key} choose={setSort}/>}
   {filters.length>0&&<ListMenu id={`${spec.id}-filter`} name={t('listFilter')} value={view.filter} choices={filters} icon="filter" on={view.filter!=='all'} choose={setFilter}/>}
-  <span className="sl-count num" id={`${spec.id}-count`} role="status">{view.narrowed?t('listShownOf',String(view.shown.length),String(view.total)):''}</span>
+  <span className="sl-count num" id={`${spec.id}-count`} role="status">{view.narrowed||spec.counted?t('listShownOf',String(view.shown.length),String(view.total)):''}</span>
  </div>;
  // Nothing found for what was asked; a list with no rows at all says so in its own words, unless a search was typed in it.
  const none=view.narrowed&&!view.shown.length?<div className="sl-none" id={`${spec.id}-none`}><span>{t('listNoMatch')}</span>

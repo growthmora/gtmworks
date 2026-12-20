@@ -139,21 +139,21 @@
       "x": 0,
       "y": 52,
       "width": 390,
-      "height": 45,
+      "height": 81,
       "backgroundColor": "0,0,0,0",
       "color": "245,245,245,255",
       "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
       "fontSize": "14px",
       "fontWeight": "400",
-      "padding": "0px 8px",
+      "padding": "4px 8px",
       "gap": "4px"
     },
     "title": null,
     "content": {
       "x": 0,
-      "y": 97,
+      "y": 133,
       "width": 390,
-      "height": 691,
+      "height": 655,
       "backgroundColor": "0,0,0,0",
       "color": "245,245,245,255",
       "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
@@ -167,7 +167,7 @@
     "askLead": null,
     "grid": {
       "x": 12,
-      "y": 192.171875,
+      "y": 310,
       "width": 366,
       "height": 368,
       "backgroundColor": "0,0,0,0",
@@ -178,49 +178,27 @@
       "padding": "0px",
       "gap": "8px"
     },
-    "filters": null,
+    "filters": {
+      "x": 12,
+      "y": 224,
+      "width": 366,
+      "height": 70,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "8px"
+    },
     "copyPanel": null
   },
   "changes": [
-    {
-      "name": "head",
-      "property": "height",
-      "reference": 81,
-      "built": 45
-    },
-    {
-      "name": "head",
-      "property": "padding",
-      "reference": "4px 8px",
-      "built": "0px 8px"
-    },
-    {
-      "name": "content",
-      "property": "y",
-      "reference": 133,
-      "built": 97
-    },
-    {
-      "name": "content",
-      "property": "height",
-      "reference": 655,
-      "built": 691
-    },
-    {
-      "name": "grid",
-      "property": "y",
-      "reference": 310,
-      "built": 192.171875
-    },
     {
       "name": "grid",
       "property": "height",
       "reference": 449.25,
       "built": 368
-    },
-    {
-      "name": "filters",
-      "visibility": "reference only"
     },
     {
       "name": "copyPanel",
