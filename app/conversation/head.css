@@ -51,10 +51,8 @@
 .gw .head-pen { flex: none; height: var(--gw-row-lg); padding: 0 8px; gap: 6px; border-radius: var(--gw-r-sm); display: inline-flex; align-items: center; justify-content: center; background: transparent; color: var(--gw-text-2); font-size: var(--gw-fs-sm); }
 @media (hover: hover) { .gw .head-pen:hover { background: var(--gw-bg-elevated-hover); } }
 
-/* The Team chat has its own heading. The frame supplies navigation on phones. */
-@media (min-width: 768px) {
-  .gw .frame-head:has(+ .app-content:not([aria-busy="true"]) .team-chat) { display: none; }
-}
+/* The Team chat has its own heading; on a phone the frame's top bar above it holds the navigation. */
+.gw .frame-head:has(+ .app-content:not([aria-busy="true"]) .team-chat) { display: none; }
 .gw .team-chat .chat {
   grid-template-rows: var(--gw-head-h) minmax(0, 1fr); min-width: 0;
   background: var(--gw-bg-pane); font-size: var(--gw-fs-row-now); line-height: 1.5;

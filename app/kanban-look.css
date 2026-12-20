@@ -32,11 +32,10 @@
 .gw .board-view--head .bt-filter .ib__l { display: none; }
 @media (max-width: 1279px) { .gw .board-view--head .bt-check > span:not(.num), .gw .board-view--head .bt-nudge .ib__l, .gw .board-view--head .bf-pick .ib__l { display: none; } }
 @media (max-width: 767px) {
-  /* A phone's head is two rows (design-reference-layout's phone Work): the menu, the tabs, search and Lead, then the
-     board's own tools under them. */
+  /* A phone's Work head, under the top bar, is two rows (design-reference-layout's phone Work): the tabs, then the board's
+     own tools under them. */
   .gw .frame-head:has(.work-head-tools) { flex-wrap: wrap; row-gap: 0; }
   .gw .frame-head:has(.work-head-tools) .contents > .heading { order: 1; }
-  .gw .frame-head:has(.work-head-tools) .m-top-end { order: 2; margin-inline-start: auto; }
   .gw .frame-head .topbar__actions:has(> .work-head-tools) { order: 3; flex: 1 1 100%; border-top: 1px solid var(--gw-line-1); }
   .gw .board-view--head .bt-lead { padding-inline-start: 0; border-inline-start: 0; }
   /* A Viewer's "Read only" keeps its eye on a phone; its words are read out, and are its tooltip. */
@@ -53,7 +52,7 @@
 }
 
 /* ---------- the board under the head: sunken, columns of tiles ---------- */
-.gw .app-content:has(.board-view) { background: var(--gw-bg-sunken); }
+.gw .app-content:has(.board-view:not(.waiting-view)) { background: var(--gw-bg-sunken); }
 .gw .board-view { --b-col-w: 256px; font-size: var(--gw-fs-sm); line-height: 1.4; }
 .gw .board-view:not(.board-view--page) { position: relative; }
 .gw .board-view .board-cols { gap: 8px; padding: 12px 16px 12px 12px; background: var(--gw-bg-sunken); align-items: flex-start; -webkit-mask-image: none; mask-image: none; }

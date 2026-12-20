@@ -1,0 +1,4 @@
+/* The Plan board's page inside gtmworks's frame (#3810, design-reference-layout: the phone's Card): a card open on a phone
+   covers the screen from its top edge down to the tab bar, so the head row above the Plan board's frame is not drawn, and
+   the card's own head holds Close. PlanBoardFrame marks the frame `data-card="open"` while the page inside shows a card. */
+@media (max-width: 767px) { .gw :is(.m-top, .frame-head):has(~ .app-content .plan-board-frame[data-card="open"]) { display: none; } }

@@ -35,8 +35,6 @@
   [dir="ltr"] .gw .sidebar { transform: translateX(-105%); }
   .gw .sidebar.is-open, [dir="ltr"] .gw .sidebar.is-open { transform: none; visibility: visible; }
   .gw .scrim:not([hidden]) { display: block; position: fixed; inset: 0; background: var(--gw-bg-scrim); z-index: 45; }
-  .gw.is-chat .topbar { display: flex; min-height: 56px; height: auto; padding: 0 12px; background: var(--gw-bg-chrome); border: 0; font-family: var(--gw-font); }
-  .gw.is-chat .topbar h1 { font-weight: var(--gw-fw-semibold); font-size: var(--gw-fs-base); text-transform: none; letter-spacing: normal; color: var(--gw-text-1); }
   /* 44px touch targets on a phone (PRODUCT.md), where the reference draws 36px rows and buttons. */
   .gw .circle-btn { width: 44px; height: 44px; }
   .gw .thread-more { width: 44px; height: 44px; }

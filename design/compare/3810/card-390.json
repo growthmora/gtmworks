@@ -1,0 +1,146 @@
+{
+  "screen": "card",
+  "width": 390,
+  "height": 844,
+  "prototypeHash": "#/card",
+  "builtPath": "/c/rs-learning/plan/c/61000000-0000-0000-0000-000000000013",
+  "pass": false,
+  "reference": {
+    "rail": null,
+    "tabs": {
+      "x": 0,
+      "y": 788,
+      "width": 390,
+      "height": 56,
+      "backgroundColor": "18,18,18,255",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "top": null,
+    "phoneTop": null,
+    "context": null,
+    "head": null,
+    "title": null,
+    "content": {
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 788,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "agents": null,
+    "searchButton": null,
+    "askLead": null,
+    "card": {
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 788,
+      "backgroundColor": "30,30,30,255",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "normal"
+    }
+  },
+  "built": {
+    "rail": null,
+    "tabs": {
+      "x": 0,
+      "y": 788,
+      "width": 390,
+      "height": 56,
+      "backgroundColor": "18,18,18,255",
+      "color": "250,250,250,255",
+      "fontFamily": "InterVariable, Inter, \"Noto Sans Arabic\", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "top": null,
+    "phoneTop": null,
+    "context": null,
+    "head": null,
+    "title": null,
+    "content": {
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 788,
+      "backgroundColor": "0,0,0,0",
+      "color": "250,250,250,255",
+      "fontFamily": "InterVariable, Inter, \"Noto Sans Arabic\", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "agents": null,
+    "searchButton": null,
+    "askLead": null,
+    "card": {
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 788,
+      "backgroundColor": "36,36,36,255",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"Noto Sans Arabic\", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "normal"
+    }
+  },
+  "changes": [
+    {
+      "name": "tabs",
+      "property": "color",
+      "reference": "245,245,245,255",
+      "built": "250,250,250,255"
+    },
+    {
+      "name": "tabs",
+      "property": "fontFamily",
+      "reference": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "built": "InterVariable, Inter, \"Noto Sans Arabic\", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"
+    },
+    {
+      "name": "content",
+      "property": "color",
+      "reference": "245,245,245,255",
+      "built": "250,250,250,255"
+    },
+    {
+      "name": "content",
+      "property": "fontFamily",
+      "reference": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "built": "InterVariable, Inter, \"Noto Sans Arabic\", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"
+    },
+    {
+      "name": "card",
+      "property": "backgroundColor",
+      "reference": "30,30,30,255",
+      "built": "36,36,36,255"
+    },
+    {
+      "name": "card",
+      "property": "fontFamily",
+      "reference": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "built": "InterVariable, Inter, \"Noto Sans Arabic\", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"
+    }
+  ]
+}

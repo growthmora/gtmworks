@@ -50,6 +50,10 @@ before(async () => {
  // The stand-in listens once its container has started: asked from the gateway's container over the run's network.
  const listening=()=>spawnSync('docker',['exec',`${run}-gateway`,'wget','-qO','/dev/null','-T','1','http://web:3000/'],{stdio:'ignore'}).status===0;
  for(const end=Date.now()+30000;!listening();await sleep(100)) if(Date.now()>end) throw new Error('the stand-in never listened');
+ // #3793: nginx itself binds 8080 a moment after its container starts. Any answer from the published port proves it bound,
+ // a 502 included: asking for a 200 would wait out a config without the buffers and hide the `502 !== 200` below.
+ const bound=()=>fetch(`http://127.0.0.1:${port}/`,{signal:AbortSignal.timeout(1000)}).then(answer=>answer.body?.cancel().then(()=>true)??true,()=>false);
+ for(const end=Date.now()+30000;!await bound();await sleep(100)) if(Date.now()>end) throw new Error('the gateway never listened on 8080');
 });
 after(() => {
  if(skip) return;

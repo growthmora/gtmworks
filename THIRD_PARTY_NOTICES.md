@@ -71,7 +71,7 @@ Adaptations bind gtmworks data, routing and both message catalogues, preserve au
 
 ## Fonts bundled at build time
 
-None: since #3809 the shell, the board and the Conversation draw every word in Inter, as the approved layout does, so `app/layout.tsx` loads no face through `next/font/google` and no build downloads a font. Inter is bundled under `components/paperclip/fonts/`, with its licence (`Inter-OFL.txt`) and `NOTICE.md` beside it.
+None: since #3796 the shell, the board and the Conversation draw every word in Inter, as the approved layout does, so `app/layout.tsx` loads no face through `next/font/google` and no build downloads a font. Inter is bundled under `components/paperclip/fonts/`, with its licence (`Inter-OFL.txt`) and `NOTICE.md` beside it.
 
 ## Hermes Agent (hermes-agent)
 

@@ -9,6 +9,9 @@ port=$((3000 + lane))
 # GTMWORKS_LANE_GATEWAY=true (the browser suite, playwright.config.ts, #3789, ADR 0071): the lane's address is the install's
 # own gateway (scripts/lane-gateway.mjs), and the web server listens behind it on 3100+n (tests/lane.mjs webPortOf), as an
 # install's gateway publishes 127.0.0.1:3000 in front of `web`. APP_ORIGIN stays the lane's address, the gateway's.
+# The gateway reaches the lane's Supabase as an install's does (#3791), but the browser and the web server still call the
+# stack's own address: its Auth signs tokens naming that address as their issuer, which a page holds a session to
+# (lib/session-token.mjs), so they move onto the gateway with an issuer of the lane's address (#3814).
 gateway=false
 if [[ ${GTMWORKS_LANE_GATEWAY:-} == true && ${1:-dev} == production ]]; then gateway=true; fi
 web_port=$port
