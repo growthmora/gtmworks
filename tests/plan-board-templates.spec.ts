@@ -319,9 +319,9 @@ test(`an Admin makes a board a template, a Member makes boards from it, groups t
   const tile=home.locator(`[data-template="${board}"]`);
   await expect(home.getByRole('heading',{name:en.templates})).toBeVisible();
   await expect(tile).toContainText(`Weekly reel en`);
-  // Home's tile is its Use template, the template's name a link to its board above the tile's middle (#3885): the tile
-  // is clicked away from the name, in its padding at the top-start corner, where the click uses the template (#3899).
-  await tile.getByText(en.useTemplate,{exact:true}).click({position:{x:4,y:4}});
+  // Home's tile is one button, Use template, under its name's link (#3885): it is pressed off the name, at its far corner (#3849).
+  const use=tile.getByText(en.useTemplate,{exact:true}), useBox=(await use.boundingBox())!;
+  await use.click({position:{x:useBox.width-6,y:useBox.height-6}});
   await tile.getByLabel(en.boardName,{exact:true}).fill(`Reel week 2 en`);
   await home.locator('.home').screenshot({path:test.info().outputPath(`template-gallery-en.png`)});
   await tile.getByRole('button',{name:en.copyBoardButton,exact:true}).click();
