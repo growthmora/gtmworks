@@ -188,6 +188,11 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   lanes (as many as the workflow sets), one per Playwright worker:
   each lane is a whole local Supabase stack and an app server of its own (`tests/lane.mjs`, `scripts/local-db.sh`,
   `scripts/web.sh`), so spec files run side by side and never share data.
+  Every test reaches its lane through the install's own gateway (#3789, ADR 0071): the production nginx image with
+  `scripts/install-nginx.conf` unchanged listens on the lane's address and the web server behind it on 3100+n
+  (`scripts/lane-gateway.mjs`), so a gateway limit fails a test as it fails a person; an answer nginx made itself (a 502
+  or 504 that never reached a page) is written to `playwright-report/gateway[-n].log` and fails the run in its teardown,
+  named by its request and reason. A proxy layer added in front of the app joins this path in the same pull request.
   A port a server from an earlier run still holds stops that lane's stack at start (#2555): `scripts/web.sh` waits a few
   seconds (`GTMWORKS_START_WAIT_SECONDS`, 10 by default) for the Plan board Add-on to answer and the worker to be alive, and otherwise
   exits with `the Plan board Add-on did not start on <address> (held by PID <n>)`; stop that process (`kill <n>`) and run again.

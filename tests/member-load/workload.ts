@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { signIn } from '../sign-in';
 import { settled } from '../settled';
-import { originOf } from '../lane.mjs';
+import { webPortOf } from '../lane.mjs';
 import { holdConversationPages, memberLoadProbe } from './in-page.mjs';
 import { loadEngine, loadMessage, profileOf } from './engines.mjs';
 import { watchResources, cores } from './resources.mjs';
@@ -146,7 +146,7 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
    // The recovery check is a round of its own before the measured ones, so it takes no measured sample's place.
    const rounds=Math.ceil(options.samples/level)+(options.recovery?1:0);
    const samples:Sample[]=[]; const notes:string[]=[]; let stopped:string|null=null;
-   const watch=watchResources({port:Number(new URL(originOf()).port),engine});
+   const watch=watchResources({port:webPortOf(),engine});
    const started=Date.now(); const turns:{from:number,to:number}[]=[]; let ran=0;
    // The recovery check's own verdict, taken on the page that held its read back, before any page is opened again.
    const unrecovered:DeliveryFault[]=[];
