@@ -5,22 +5,25 @@ import { ownReplyFile, readReplyFile } from '../reply-files.mjs';
 import { diffFiles } from '../turn-cards.mjs';
 import { sharedSpace } from '../shared-skills.mjs';
 import { fileKey, idOf, messageParts, pageMessages, personImageTrust, type Database } from '../conversation-messages';
+import { readableConversation } from '../conversation-access';
 
 // A Conversation's files (#880, #1331, #1753): one read by its key, and every file of the Conversation as its Files tab
 // lists them. Where each concern of the Conversation lives: docs/conversation-code.md.
 
 // One file of a Conversation (#880), by its key, read from the Engine each time and kept nowhere: a person's image from
 // the message in the session that carried it to the Agent, or a file the Agent's reply names from that Agent's own work
-// folder in the Company's work sandbox, through the Engine's file routes. Only the Conversation's own person reads it
-// (the row is read with their session and named as theirs). `notNow` is an Engine or a work sandbox that cannot be read
-// now, never a file that is gone.
+// folder in the Company's work sandbox, through the Engine's file routes. The Conversation's owner or an Administrator of
+// its Company reads it (lib/conversation-access). `notNow` is an Engine or a work sandbox that cannot be read now, never
+// a file that is gone.
 export async function readConversationFile(db:Database,{company,person,conversation,file}:{company:string,person:string,conversation:string,file:string}):Promise<{state:'found',name:string,type:string,body:Uint8Array<ArrayBuffer>}|{state:'missing'|'notNow'|'tooLarge'}> {
  const key=fileKey.exec(file);
  if(!key) return {state:'missing'};
  const id=Number(key[2]); const n=Number(key[3]);
- const {data:found,error}=await db.from('conversations').select('agent_id,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{agent_id:string|null,hermes_session_id:string|null}>();
- if(error) return {state:'notNow'};
- if(!found?.agent_id||!found.hermes_session_id) return {state:'missing'};
+ const guarded=await readableConversation<{agent_id:string|null,hermes_session_id:string|null}>(db,{company,person,conversation,columns:'agent_id,hermes_session_id'});
+ if(guarded.state==='failed') return {state:'notNow'};
+ if(guarded.state==='missing') return {state:'missing'};
+ const found=guarded.row;
+ if(!found.agent_id||!found.hermes_session_id) return {state:'missing'};
  const target=await agentEngine(db,{company,agent:found.agent_id});
  if(target.state==='missing'||target.state==='noEngine'||target.state==='invalid') return {state:'missing'};
  if(target.state!=='found') return {state:'notNow'};
@@ -60,14 +63,14 @@ export type ConversationFile={key:string,name:string,author:'person'|'agent',ima
 
 // Every file attached to a message of one Conversation (#1331), newest first: the thread's own files, the person's images
 // and the files the Agent's replies named (pageMessages over the whole session), read from the Engine's session each time
-// and kept nowhere (#880, ADR 0033). Only the Conversation's own person reads them, as only they open its files: the row
-// is read with their session and named as theirs, so another Member's Conversation with the same Agent is missing. An
-// Agent's file is looked for in the folder it lies in, one listing a folder, for its size, and is `gone` when the folder
-// no longer holds it.
+// and kept nowhere (#880, ADR 0033). The Conversation's owner or an Administrator of its Company reads them
+// (lib/conversation-access); another Member's Conversation with the same Agent is missing. An Agent's file is looked for
+// in the folder it lies in, one listing a folder, for its size, and is `gone` when the folder no longer holds it.
 export async function conversationFiles(db:Database,{company,person,conversation}:{company:string,person:string,conversation:string}):Promise<{state:'found',files:ConversationFile[]}|{state:'missing'|'notNow'}> {
- const {data:found,error}=await db.from('conversations').select('agent_id,agent_name,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{agent_id:string|null,agent_name:string,hermes_session_id:string|null}>();
- if(error) return {state:'notNow'};
- if(!found) return {state:'missing'};
+ const guarded=await readableConversation<{agent_id:string|null,agent_name:string,hermes_session_id:string|null}>(db,{company,person,conversation,columns:'agent_id,agent_name,hermes_session_id'});
+ if(guarded.state==='failed') return {state:'notNow'};
+ if(guarded.state==='missing') return {state:'missing'};
+ const found=guarded.row;
  if(!found.agent_id||!found.hermes_session_id) return {state:'found',files:[]};
  const target=await agentEngine(db,{company,agent:found.agent_id});
  if(target.state==='missing') return {state:'missing'};

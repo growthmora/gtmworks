@@ -1,0 +1,5 @@
+{
+ "issue": 3902,
+ "date": "2026-12-21",
+ "en": { "title": "Administrators read every Conversation in their Company", "body": "All conversations gains a People choice for Administrators, who can open and read any Member's Conversation, live Turn and files included, without changing its owner's unread mark or pins." }
+}

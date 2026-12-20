@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { actionAllowed } from '@/lib/route-permissions.mjs';
 import { archiveIntents, type ArchiveAnswer, type ArchiveIntent } from '@/lib/archive-stops';
 import { isUuid } from '@/lib/uuid.mjs';
+import { readableConversation } from '@/lib/conversation-access';
 
 // What archiving would stop in these Conversations (#674), or archiving or restoring them: each the signed-in person's
 // own. `stops` answers what the one confirmation names (each line `about` its Conversation, which the asking page
@@ -13,18 +14,18 @@ import { isUuid } from '@/lib/uuid.mjs';
 // down changes nothing (`engine: 'down'`). The page that asked reads itself again
 // (useConversationArchive), so nothing here imports the server's cache.
 export const archiveConversations=withActionLog('archiveConversations',async function archiveConversations(company:string,intent:ArchiveIntent,chats:string[]):Promise<ArchiveAnswer<string>> {
- const db=await supabase();
- if(!archiveIntents.includes(intent)||!await actionAllowed(db,'archiveConversations',company)) return {state:'refused'};
+ const db=await supabase(); const {data:{user}}=await db.auth.getUser();
+ if(!user||!archiveIntents.includes(intent)||!await actionAllowed(db,'archiveConversations',company,undefined,user.id)) return {state:'refused'};
  const ids=(Array.isArray(chats)?chats:[]).filter(isUuid).slice(0,500);
  if(intent==='stops') {
   // The work archiving stops is a Turn open on the Engine's socket (#1473): every private Conversation's since #1511.
   const {turnsNow}=await import('@/lib/conversation-session-marks');
-  return {state:'stops',stops:await turnsNow(db,company,ids)};
+  return {state:'stops',stops:await turnsNow(db,company,ids,user.id)};
  }
  const archived=intent!=='restore';
  // Loaded here, not at the top: the chat's client modules import this file, and its Engine code is the server's alone.
  const {markConversations}=await import('@/lib/conversation-session-marks');
- const written=await markConversations(db,company,ids,archived);
+ const written=await markConversations(db,company,ids,archived,user.id);
  if(!written) return {state:'refused'};
  // Nothing the Engine did not take changes: the page names those itself, from the ones it asked for and these.
  if(!written.marked.length) return written.down?{state:'refused',engine:'down'}:{state:'refused'};
@@ -41,12 +42,12 @@ export const archiveConversations=withActionLog('archiveConversations',async fun
 // A Conversation's title is its session's title (#881): renaming writes it on the Engine. `invalid` is a title the
 // Engine does not take (empty, too long, or another of the Agent's sessions holds it).
 export const renameConversation=withActionLog('renameConversation',async function renameConversation(company:string,chat:string,title:string):Promise<{state:'done',title:string}|{state:'invalid'|'refused'}> {
- const db=await supabase();
+ const db=await supabase(); const {data:{user}}=await db.auth.getUser();
  const name=typeof title==='string'?title.replace(/\s+/g,' ').trim():'';
- if(!isUuid(chat)||!await actionAllowed(db,'renameConversation',company)) return {state:'refused'};
+ if(!user||!isUuid(chat)||!await actionAllowed(db,'renameConversation',company,undefined,user.id)) return {state:'refused'};
  if(!name||Array.from(name).length>100) return {state:'invalid'};
  const {titleConversation}=await import('@/lib/conversation-session-marks');
- const answer=await titleConversation(db,company,chat,name);
+ const answer=await titleConversation(db,company,chat,name,user.id);
  if(answer==='marked') return {state:'done',title:name};
  return answer==='invalid'?{state:'invalid'}:{state:'refused'};
 });
@@ -57,10 +58,10 @@ export const renameConversation=withActionLog('renameConversation',async functio
 // Engine that did not answer, `half` a session the Engine deleted whose row stayed (deleting again removes it); a
 // Conversation that is not theirs is `refused`, as anything else is.
 export const deleteConversation=withActionLog('deleteConversation',async function deleteConversation(company:string,chat:string):Promise<{state:'done'}|{state:'busy'|'kept'|'down'|'half'|'refused'}> {
- const db=await supabase();
- if(!isUuid(chat)||!await actionAllowed(db,'deleteConversation',company)) return {state:'refused'};
+ const db=await supabase(); const {data:{user}}=await db.auth.getUser();
+ if(!user||!isUuid(chat)||!await actionAllowed(db,'deleteConversation',company,undefined,user.id)) return {state:'refused'};
  const {deleteConversation:remove}=await import('@/lib/conversation-session-marks');
- const answer=await remove(db,company,chat).catch(()=>'unreachable' as const);
+ const answer=await remove(db,company,chat,user.id).catch(()=>'unreachable' as const);
  if(answer==='deleted') return {state:'done'};
  if(answer==='failed') { logActionFailure('deleteConversation',new Error('the Engine deleted the session; the row was not removed')); return {state:'half'}; }
  return answer==='busy'||answer==='kept'?{state:answer}:answer==='unreachable'?{state:'down'}:{state:'refused'};
@@ -92,10 +93,10 @@ export const markConversations=withActionLog('markConversations',async function 
 // `none`: no Turn has made its session yet. The page that drew the Conversation passes the id it read; this is asked
 // only when that read held none, as a Turn may have made one since.
 export const conversationSessionId=withActionLog('conversationSessionId',async function conversationSessionId(company:string,chat:string):Promise<{state:'done',session:string}|{state:'none'|'refused'}> {
- const db=await supabase();
- if(!isUuid(chat)||!await actionAllowed(db,'conversationSessionId',company)) return {state:'refused'};
- const {data,error}=await db.from('conversations').select('hermes_session_id').eq('id',chat).eq('company_id',company).maybeSingle();
- if(error) { logActionFailure('conversationSessionId',error); return {state:'refused'}; }
- if(!data) return {state:'refused'};
- return data.hermes_session_id?{state:'done',session:data.hermes_session_id}:{state:'none'};
+ const db=await supabase(); const {data:{user}}=await db.auth.getUser();
+ if(!user||!isUuid(chat)||!await actionAllowed(db,'conversationSessionId',company,undefined,user.id)) return {state:'refused'};
+ const read=await readableConversation<{hermes_session_id:string|null}>(db,{company,person:user.id,conversation:chat,columns:'hermes_session_id'});
+ if(read.state==='failed') { logActionFailure('conversationSessionId',new Error('Conversation session id not read')); return {state:'refused'}; }
+ if(read.state==='missing') return {state:'refused'};
+ return read.row.hermes_session_id?{state:'done',session:read.row.hermes_session_id}:{state:'none'};
 });

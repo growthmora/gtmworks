@@ -87,7 +87,7 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  })):null;
  const details=pickers?pickers.find(choice=>choice.agent.id===agent?.id)?.details??null:await detailsRead;
  // The roles the reader already asked Lead for, or had an Agent made from, as the Engine holds them (#2983).
- const [looks,marks]=mode==='ready'&&newAgent&&agent?await Promise.all([readyRoleLooks(db,company.id),readyRoleMarks(db,{company:company.id,lead:agent.id})]):[{},{}];
+ const [looks,marks]=mode==='ready'&&newAgent&&agent?await Promise.all([readyRoleLooks(db,company.id),readyRoleMarks(db,{company:company.id,lead:agent.id,person:user.id})]):[{},{}];
  // The search box opens the gallery on one role (?role=, #3075). A card a new chat's "@" named (`back=chat`, #3238)
  // closes back to that chat, whose box still holds its words.
  const gallery=mode==='ready'&&newAgent?{company:company.name,person:user.id,alone,roles:readyRoles(alone,looks),marks,picked:isRoleId(pickedRole)?pickedRole:null,back:back==='chat'}:null;

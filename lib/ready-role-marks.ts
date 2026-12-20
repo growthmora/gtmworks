@@ -42,10 +42,11 @@ const newest=200;
 // is not found and the role stays asked. Upgrade with the plugin's own record of the session an Agent was made in.
 const pages=20;
 
-export async function readyRoleMarks(db:Database,{company,lead}:{company:string,lead:string}):Promise<RoleMarks> {
+export async function readyRoleMarks(db:Database,{company,lead,person}:{company:string,lead:string,person?:string}):Promise<RoleMarks> {
  try {
-  const {data,error}=await db.from('conversations').select('id,hermes_session_id').eq('company_id',company).eq('agent_id',lead)
-   .not('hermes_session_id','is',null).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(newest);
+  let query=db.from('conversations').select('id,hermes_session_id').eq('company_id',company).eq('agent_id',lead);
+  if(person) query=query.eq('person_id',person);
+  const {data,error}=await query.not('hermes_session_id','is',null).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(newest);
   if(error||!data?.length) return {};
   const rows=data as {id:string,hermes_session_id:string}[];
   const listed=await listedSessions(db,company,lead,rows.map(row=>row.hermes_session_id));

@@ -49,7 +49,7 @@ export async function agentDetailsParts(db:Db,{company,companyName,agent,name:na
  const {privateOpen,run:runOf}=agentTurns(await openTurnsRead(company,{render}),agent);
  const [{t},name,role,{data:logRows,count},{data:mine}]=await Promise.all([i18n(),named,roled,
   db.from('company_log').select(logColumns,{count:'exact'}).eq('company_id',company).or(agentLogFilter(agent)).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(logShown),
-  privateOpen.length?db.from('conversations').select('id').eq('company_id',company).in('id',privateOpen):Promise.resolve({data:[]}),
+  privateOpen.length?db.from('conversations').select('id').eq('company_id',company).eq('person_id',me).in('id',privateOpen):Promise.resolve({data:[]}),
  ]);
  const writer=canCreateCard({role});
  const rows=(logRows||[]) as LogRow[];

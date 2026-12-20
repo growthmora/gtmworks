@@ -5,6 +5,7 @@ import { routePermission } from '@/lib/route-permissions.mjs';
 import { agentEngine, actOnGoal, readShelf, stopProcess } from '@/lib/engine/handle.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import type { ShelfView } from '@/lib/engine/turns.mjs';
+import { readableConversation } from '@/lib/conversation-access';
 
 // The shelf above the box (#1508; spec #1460 A133, A134, B11, B12; ADR 0046 item 6): the Agent's background processes,
 // its goal and its to-do list on a private Conversation's session, read from the socket this process holds
@@ -13,7 +14,8 @@ import type { ShelfView } from '@/lib/engine/turns.mjs';
 // the Turn's live read says it changed (`{shelf}`, withShelf), when a Turn begins or ends, and shortly while a process
 // runs, since the Engine says no process's end on its socket (section 13 of docs/engine-probes/conversation-socket.md).
 // POST acts: Stop on one of its processes, and pause,
-// resume or clear on its goal. Only the Conversation's own person: the row is read with their session and named as theirs.
+// resume or clear on its goal. Its owner reads it, or an Administrator of its Company (lib/conversation-access); the acts
+// stay its owner's (#3903 opens them).
 // Nothing of it is stored; dismissing an ended process and hiding the shelf are the person's browser's (app/conversation/
 // shelf-store.ts).
 const file='app/api/conversation-shelf/route.ts';
@@ -29,9 +31,16 @@ const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'C
 type Db=Awaited<ReturnType<typeof supabase>>;
 type Opened={state:'open'}|{state:'none'|'refused',error:string,status:number};
 
-// The person's own Conversation, its session held here.
-async function opened(db:Db,company:string,conversation:string,person:string):Promise<Opened> {
- const {data:found}=await db.from('conversations').select('id,agent_id,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{id:string,agent_id:string|null,hermes_session_id:string|null}>();
+// A Conversation the person may read, or (for an act) one of their own, its session held here.
+async function opened(db:Db,company:string,conversation:string,person:string,read=false):Promise<Opened> {
+ let found:{id:string,agent_id:string|null,hermes_session_id:string|null}|null=null;
+ if(read) {
+  const got=await readableConversation<{id:string,agent_id:string|null,hermes_session_id:string|null}>(db,{company,person,conversation,columns:'id,agent_id,hermes_session_id'});
+  if(got.state==='found') found=got.row;
+ } else {
+  const {data}=await db.from('conversations').select('id,agent_id,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{id:string,agent_id:string|null,hermes_session_id:string|null}>();
+  found=data;
+ }
  if(!found) return {state:'refused',error:'conversationNotFound',status:404};
  if(!found.agent_id||!found.hermes_session_id) return {state:'none',error:'',status:200};
  const target=await agentEngine(db,{company,agent:found.agent_id,presence:true});

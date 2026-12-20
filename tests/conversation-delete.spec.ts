@@ -142,9 +142,9 @@ test('A person exports and deletes a Conversation from its row in All conversati
   await menu('Export the conversation');
   expect(JSON.parse(readFileSync((await (await downloading).path())!,'utf8')).id).toBe(chat.session);
 
-  // Another person's Conversation: its export is not found, and nothing of it is deleted.
+  // Another person's Conversation: an Administrator reads its export, and deleting it (an act, #3903) is still refused.
   const other=await page.request.get(`/c/rs-learning/conversations/${theirs.id}/export`);
-  expect(other.status()).toBe(404);
+  expect(other.status()).toBe(200);
 
   await menu('Delete the conversation');
   await page.getByRole('dialog',{name:'Delete this conversation?'}).getByRole('button',{name:'Delete for good'}).click();

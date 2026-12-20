@@ -22,6 +22,7 @@ import { isRoleId, readyRoleAsk } from '@/lib/ready-roles';
 import { isUuid } from '@/lib/uuid.mjs';
 import { linkable } from '@/lib/conversation-links.mjs';
 import { messageJsonChars, messageTooLong } from '@/lib/message-length.mjs';
+import { readableConversation } from '@/lib/conversation-access';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
@@ -99,7 +100,7 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
   const done=await taken;
   if(done.state==='started') {
    // Writing in an archived Conversation brings it back (#881): its session's archived mark is cleared after the answer.
-   after(async()=>{ try { await (await unarchiveOnWrite(db,company,conversation))?.(); } catch { /* It stays in the archive; the message was sent. */ } });
+   after(async()=>{ try { await (await unarchiveOnWrite(db,company,conversation,person))?.(); } catch { /* It stays in the archive; the message was sent. */ } });
    return reply({conversation,...(done.run?{run:done.run}:{}),...(done.row!==undefined?{row:done.row}:{}),engine:true,...(done.queued?{queued:true}:{}),again:true});
   }
  }
@@ -115,7 +116,7 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  if(engine.state==='nothing') return reply({state:'nothing'});
  if(engine.state==='started') {
   // Writing in an archived Conversation brings it back (#881): its session's archived mark is cleared after the answer.
-  after(async()=>{ try { await (await unarchiveOnWrite(db,company,conversation))?.(); } catch { /* It stays in the archive; the message was sent. */ } });
+  after(async()=>{ try { await (await unarchiveOnWrite(db,company,conversation,person))?.(); } catch { /* It stays in the archive; the message was sent. */ } });
   return reply({conversation,...(engine.run?{run:engine.run}:{}),...(engine.row!==undefined?{row:engine.row}:{}),engine:true,...(engine.queued?{queued:true}:{}),...(engine.again?{again:true}:{})});
  }
  return engine.code?(engine.code==='22023'?refuse('conversationFailed',400):refuseFor(engine.code)):refuse(engine.error??'conversationFailed',engine.status??500);
@@ -123,35 +124,35 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
 
 // Stop (#878, #1473): the browser names the Turn it follows, and only the Conversation's person stops it, with the
 // Engine's own stop.
-async function stop(db:Database,body:Record<string,unknown>) {
+async function stop(db:Database,body:Record<string,unknown>,person:string) {
  if(!isUuid(body.conversation)||!runId(body.run)) return refuse('conversationFailed',400);
- return steered(await stopConversationTurn(db,{company:body.company as string,conversation:body.conversation,run:body.run}));
+ return steered(await stopConversationTurn(db,{company:body.company as string,conversation:body.conversation,run:body.run,person}));
 }
 
 // Retry at the reset (#2520): the press that schedules a far rate limit's retry (lib/conversation-steer.ts).
-async function arm(db:Database,body:Record<string,unknown>) {
+async function arm(db:Database,body:Record<string,unknown>,person:string) {
  if(!isUuid(body.conversation)) return refuse('conversationFailed',400);
  // The reset the person saw, so a limit a newer Turn ended on is not armed in its place.
  const reset=typeof body.resetsAt==='number'&&Number.isFinite(body.resetsAt)?body.resetsAt:undefined;
- return steered(await armConversationRetry(db,{company:body.company as string,conversation:body.conversation,reset}));
+ return steered(await armConversationRetry(db,{company:body.company as string,conversation:body.conversation,reset,person}));
 }
 
 // Steer (#1499): the person's words sent into the Turn the page follows, named by it, on the Engine's socket; the Agent
 // reads them after its current Step.
-async function steer(db:Database,body:Record<string,unknown>) {
+async function steer(db:Database,body:Record<string,unknown>,person:string) {
  const text=typeof body.text==='string'?body.text.trim():'';
  if(!isUuid(body.conversation)||!runId(body.run)||!text) return refuse('conversationFailed',400);
  if(messageTooLong(text)) return tooLong();
  if(imageMarkerWords(text)) return refuse(imageMarkerRefusal,400);
  if(assistantMarkWords(text)) return refuse(assistantMarkRefusal,400);
- return steered(await steerConversationTurn(db,{company:body.company as string,conversation:body.conversation,run:body.run,text}));
+ return steered(await steerConversationTurn(db,{company:body.company as string,conversation:body.conversation,run:body.run,text,person}));
 }
 
 // An answer to the question the Agent's Turn waits on (#138, #1484): it names the Turn and the question the Engine gave
 // it, and is a pick (the choice's index, never its text), several picks on a question where several may be picked (#648),
 // or the person's typed words. Only the Conversation's person answers. A question may have several parts (`parts`): each
 // a pick, several picks, words or a skip, in the question's order.
-async function answer(db:Database,body:Record<string,unknown>) {
+async function answer(db:Database,body:Record<string,unknown>,person:string) {
  const isChoiceIndex=(value:unknown):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0&&value<4;
  const picksOf=(value:unknown)=>Array.isArray(value)&&value.length>=1&&value.length<=4&&value.every(isChoiceIndex)?value as number[]:null;
  const givenOf=(part:Record<string,unknown>)=>{ const picks=picksOf(part.choice); return typeof part.text==='string'?(part.text.trim()?{text:part.text}:null):isChoiceIndex(part.choice)?{pick:part.choice}:picks?{picks}:null; };
@@ -159,7 +160,7 @@ async function answer(db:Database,body:Record<string,unknown>) {
  // Typed words past the limit, in the answer or one of its parts, have their own answer.
  const typed=[body,...(Array.isArray(body.parts)?body.parts:[])].map(part=>part&&typeof part==='object'?(part as Record<string,unknown>).text:undefined);
  if(typed.some(text=>typeof text==='string'&&messageTooLong(text))) return tooLong();
- const steer={company:body.company as string,conversation:body.conversation,run:body.run,question:body.question};
+ const steer={company:body.company as string,conversation:body.conversation,run:body.run,question:body.question,person};
  if(Array.isArray(body.parts)) {
   if(body.parts.length<2||body.parts.length>5) return refuse('conversationFailed',400);
   const parts=body.parts.map(part=>part&&typeof part==='object'?(part as Record<string,unknown>).skip===true?{skip:true as const}:givenOf(part as Record<string,unknown>):null);
@@ -174,45 +175,46 @@ async function answer(db:Database,body:Record<string,unknown>) {
 // A choice on the request the Agent's Turn waits on (#163, #1484): one of four fixed words, never text, naming the Turn
 // and the request the Engine gave it; "For the rest of this Conversation" is `session`. Only the Conversation's person decides; "Always allow" from a Role that may not send
 // it is refused (permission_choices) before the Engine is asked. Nothing of the request is logged.
-async function permit(db:Database,body:Record<string,unknown>) {
+async function permit(db:Database,body:Record<string,unknown>,person:string) {
  if(!isUuid(body.conversation)||!runId(body.run)||!askedId(body.permission)||!permissionChoices.includes(body.choice)) return refuse('conversationFailed',400);
- return steered(await permitConversationTurn(db,{company:body.company as string,conversation:body.conversation,run:body.run,permission:body.permission,choice:body.choice as PermissionChoice}));
+ return steered(await permitConversationTurn(db,{company:body.company as string,conversation:body.conversation,run:body.run,permission:body.permission,choice:body.choice as PermissionChoice,person}));
 }
 
 // A page of the Conversation's messages, read from its Agent's Engine session (#875): the last 50 when it opens, then
 // the 50 before each time the person scrolls back. This is the messages' own request, never the page's (ADR 0030): the
 // frame, the Agent and the composer are drawn without it, and the browser keeps the last page it read while this one
-// answers. Only the Conversation's own person reads it (the row is read with their session, and named as theirs), and
-// another Member of the Company or of another Company is answered not found as the row is. `none` is a Conversation
-// with no Engine session yet, which holds no message.
+// answers. The Conversation's owner or an Administrator of its Company reads it (lib/conversation-access), and another
+// Member of the Company or of another Company is answered not found as the row is. `none` is a Conversation with no
+// Engine session yet, which holds no message.
 async function messages(db:Database,person:string,company:string,conversation:string,offset:unknown,limit:unknown) {
  const from=typeof offset==='string'?Number.parseInt(offset,10):0;
  const size=typeof limit==='string'?Number.parseInt(limit,10):50;
  if(!Number.isSafeInteger(from)||from<0||!Number.isSafeInteger(size)||size<1||size>50) return refuse('conversationFailed',400);
- const {data:found,error}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id,lead_opening,person_id,created_at').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle();
- if(error) return refuse('conversationUnread',503);
- if(!found) return refuse('conversationNotFound',404);
- const read=await conversationMessagesPage(db,company,found,{offset:from,limit:size}).catch(()=>null);
+ const found=await readableConversation<{id:string,agent_id:string|null,agent_name:string,hermes_session_id:string|null,lead_opening:boolean,person_id:string,created_at:string}>(db,{company,person,conversation,columns:'id,agent_id,agent_name,hermes_session_id,lead_opening,person_id,created_at'});
+ if(found.state==='failed') return refuse('conversationUnread',503);
+ if(found.state==='missing') return refuse('conversationNotFound',404);
+ const read=await conversationMessagesPage(db,company,found.row,{offset:from,limit:size}).catch(()=>null);
  if(!read) return refuse('conversationUnread',503);
  if(read.state==='notSeen') return refuse('conversationNotFound',404);
  return reply(read);
 }
 
 // The Conversation's token use (#347), its Engine session's detail read on its own request after the messages (ADR 0030).
-// Only its own person asks; a session the Engine does not know is null, and the page keeps no usage line.
+// Its owner or an Administrator of its Company asks (lib/conversation-access); a session the Engine does not know is
+// null, and the page keeps no usage line.
 async function usage(db:Database,person:string,company:string,conversation:string) {
- const {data:found,error}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle();
- if(error) return refuse('conversationUnread',503);
- if(!found) return refuse('conversationNotFound',404);
- return reply({usage:await conversationUsage(db,company,found).catch(()=>null)});
+ const found=await readableConversation<{id:string,agent_id:string|null,agent_name:string,hermes_session_id:string|null,person_id:string}>(db,{company,person,conversation,columns:'id,agent_id,agent_name,hermes_session_id'});
+ if(found.state==='failed') return refuse('conversationUnread',503);
+ if(found.state==='missing') return refuse('conversationNotFound',404);
+ return reply({usage:await conversationUsage(db,company,found.row).catch(()=>null)});
 }
 
 // A reaction on the Agent's reply (#1492): the Engine's row of the reply and one of the six, or null to take the person's
 // off; lib/conversation-react.ts checks the person and the Conversation, and the Engine keeps it on that row.
-async function react(db:Database,body:Record<string,unknown>) {
+async function react(db:Database,body:Record<string,unknown>,person:string) {
  const row=body.row;
  if(!isUuid(body.conversation)||!(typeof row==='number'&&Number.isSafeInteger(row)&&row>0)||!(body.reaction===null||isReaction(body.reaction))) return refuse('conversationFailed',400);
- return steered(await reactToReply(db,{company:body.company as string,conversation:body.conversation,row,reaction:body.reaction}));
+ return steered(await reactToReply(db,{company:body.company as string,conversation:body.conversation,row,reaction:body.reaction,person}));
 }
 
 // Branch (#1491): the person's own Conversation goes on from one of its Agent's replies, named by the id the thread draws
@@ -240,7 +242,7 @@ async function rerun(db:Database,person:string,body:Record<string,unknown>) {
  const done=await rerunConversation(db,service(),{company,person,conversation,row,message:edit?body.message as string:undefined,sendKey:body.sendKey});
  if(done.state==='nothing') return reply({state:'nothing'});
  if(done.state==='started') {
-  after(async()=>{ try { await (await unarchiveOnWrite(db,company,conversation))?.(); } catch { /* It stays in the archive; the message was sent. */ } });
+  after(async()=>{ try { await (await unarchiveOnWrite(db,company,conversation,person))?.(); } catch { /* It stays in the archive; the message was sent. */ } });
   return reply({conversation,...(done.run?{run:done.run}:{}),...(done.row!==undefined?{row:done.row}:{}),engine:true});
  }
  return done.code?(done.code==='22023'?refuse('conversationFailed',400):refuseFor(done.code)):refuse(done.error??'conversationFailed',done.status??500);
@@ -248,8 +250,10 @@ async function rerun(db:Database,person:string,body:Record<string,unknown>) {
 
 // Where the Conversation parts from another of its person's (#1491), read on its own request after the messages (ADR 0030).
 async function branches(db:Database,person:string,company:string,conversation:string) {
- const read=await conversationBranches(db,{company,person,conversation}).catch(()=>null);
- return read?reply(read):refuse('conversationUnread',503);
+ const read=await conversationBranches(db,{company,person,conversation}).catch(()=>undefined);
+ if(read===undefined) return refuse('conversationUnread',503);
+ if(read===null) return refuse('conversationNotFound',404);
+ return reply(read);
 }
 
 // Each write's intent and its handler; any other intent is a message to send.
@@ -296,7 +300,7 @@ async function respond(request:NextRequest) {
   if(!await routeAllowed(db,'app/api/conversations/route.ts',request.method,body.company,user.id)) return refuse('conversationNotAllowed',403);
   if(writing&&body.intent==='branch') return await branch(db,user.id,body);
   if(writing&&(body.intent==='regenerate'||body.intent==='edit')) return await rerun(db,user.id,body);
-  if(writing) return await (typeof body.intent==='string'&&Object.hasOwn(writes,body.intent)?writes[body.intent as keyof typeof writes](db,body):send(db,user.id,body,chosen,company.name));
+  if(writing) return await (typeof body.intent==='string'&&Object.hasOwn(writes,body.intent)?writes[body.intent as keyof typeof writes](db,body,user.id):send(db,user.id,body,chosen,company.name));
   if(body.conversation===undefined) {
    // What the composer needs: whether this person may chat (any Member but a Viewer, #287), and the company's agents.
    const {data:writer}=await db.rpc('conversation_can_write',{c:body.company});

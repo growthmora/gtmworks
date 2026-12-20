@@ -17,7 +17,7 @@ type Database=Awaited<ReturnType<typeof supabase>>;
 // asked them (lib/company-page-reads, #3672), and are read on their own otherwise.
 const seenAgents=cache(async(db:Database,company:string)=>(await companyPageReads(db,company))?.seen??seenAgentsRead(db,company));
 type Translate=(key:string,...values:unknown[])=>string;
-type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:string|null,created_at:string,last_message_at:string|null,pinned_at:string|null,read_at:string|null};
+type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:string|null,person_id:string,created_at:string,last_message_at:string|null,pinned_at:string|null,read_at:string|null};
 
 // One of the person's Conversations as the sidebar and All conversations list it (#881): its row joined with its
 // session in the Engine's list. The title is the session's title, else its preview (the opening words of its first
@@ -29,7 +29,7 @@ type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:str
 // on its own list (#1495; null when it has not been read or counts none). gtmworks stores neither figure. `status` is
 // whether its Agent works on it now (a Turn open on the Engine's socket, #1485), waits on its person (that Turn asks a
 // question or a Permission request), or neither.
-export type PersonConversation={id:string,agent:string,agentName:string,title:string,line:string,at:string,created:string,tokens:number|null,
+export type PersonConversation={id:string,owner:string,agent:string,agentName:string,title:string,line:string,at:string,created:string,tokens:number|null,
  status:ConversationStatus,settling:boolean,archived:boolean,pinned:boolean,unread:boolean,session:string|null,profile:string|null};
 
 // The last good read of each Agent's sessions, by Company and profile, in the server's memory only: moving between pages
@@ -154,16 +154,20 @@ export async function listedSessions(db:Database,company:string,agent:string,ses
 }
 
 // Every row of the person's in the Company, read as them a page of 1,000 at a time (the API's own cap per read), so a
-// Conversation made long ago and used today is never left out before the lists sort by the Engine's activity. Null when
-// a page could not be read.
+// Conversation made long ago and used today is never left out before the lists sort by the Engine's activity. An
+// Administrator's All conversations read (`all`) reads every row of the Company instead: the database's read policy lets
+// them see each, and the row's own person names whom it belongs to. Null when a page could not be read.
 const rowPage=1000;
-async function rowsOf(db:Database,company:string):Promise<Row[]|null> {
- const given=await companyPageReads(db,company);
- if(given) return given.conversations;
+async function rowsOf(db:Database,company:string,person:string,all=false):Promise<Row[]|null> {
+ if(!all) {
+  const given=await companyPageReads(db,company);
+  if(given&&given.person===person) return given.conversations.map(row=>({...row,person_id:person}));
+ }
  const rows:Row[]=[];
  for(let from=0;;from+=rowPage) {
-  const {data,error}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id,created_at,last_message_at,pinned_at,read_at').eq('company_id',company).not('agent_id','is',null)
-   .order('created_at',{ascending:false}).order('id',{ascending:false}).range(from,from+rowPage-1);
+  let query=db.from('conversations').select('id,agent_id,agent_name,hermes_session_id,person_id,created_at,last_message_at,pinned_at,read_at').eq('company_id',company).not('agent_id','is',null);
+  if(!all) query=query.eq('person_id',person);
+  const {data,error}=await query.order('created_at',{ascending:false}).order('id',{ascending:false}).range(from,from+rowPage-1);
   if(error) return null;
   rows.push(...(data||[]) as Row[]);
   if(!data||data.length<rowPage) return rows;
@@ -175,9 +179,9 @@ async function rowsOf(db:Database,company:string):Promise<Row[]|null> {
 // gone, is none of theirs to list; one whose session the Engine's list no longer holds is gone. An Agent whose sessions
 // have never been read (its Engine down since the server started) has its Conversations drawn from their rows. Null when
 // the rows could not be read: the lists then keep what they show.
-export async function personConversations(db:Database,company:string,t:Translate,{now=Date.now()}:{now?:number}={}):Promise<PersonConversation[]|null> {
+export async function personConversations(db:Database,company:string,t:Translate,{now=Date.now(),person,all=false}:{now?:number,person:string,all?:boolean}):Promise<PersonConversation[]|null> {
  const [data,seen,engine]=await Promise.all([
-  rowsOf(db,company),
+  rowsOf(db,company,person,all),
   seenAgents(db,company),
   companyEngine(company).catch(()=>null),
  ]);
@@ -223,8 +227,9 @@ export async function personConversations(db:Database,company:string,t:Translate
   // A Conversation whose own session the last read has not shown yet is drawn from its row: the list is read again
   // shortly, so its archived mark arrives with the read rather than after the list was drawn (#1636).
   const settling=!!row.hermes_session_id&&!session&&!!keptOf(row)?.reading;
-  return {id:row.id,agent:row.agent_id!,agentName:row.agent_name,title,line:session?.title?session.preview:'',at,
-   created:new Date(row.created_at).toISOString(),tokens:session?.tokens??null,status,settling,archived,pinned:!archived&&!!row.pinned_at,unread:conversationUnread({at,readAt:row.read_at,archived}),session:row.hermes_session_id,profile};
+  return {id:row.id,owner:row.person_id,agent:row.agent_id!,agentName:row.agent_name,title,line:session?.title?session.preview:'',at,
+   created:new Date(row.created_at).toISOString(),tokens:session?.tokens??null,status,settling,archived,pinned:!archived&&!!row.pinned_at,
+   unread:row.person_id===person&&conversationUnread({at,readAt:row.read_at,archived}),session:row.hermes_session_id,profile};
  }).sort((a,b)=>b.at.localeCompare(a.at)||b.id.localeCompare(a.id));
 }
 

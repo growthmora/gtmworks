@@ -284,7 +284,7 @@ export function registerTurnTools(server:McpServer,caller:Caller) {
   if(!via) return failure(assistantUnread);
   const open=await turnOf(caller,own.found,run);
   if(!open) return failure('The Agent is not running a Turn now: it may have just finished. Call wait_for_reply to read its reply.');
-  const done=await steerConversationTurn(db,{company:own.found.company_id,conversation,run:open,text:words,via:assistantMarkName(via)});
+  const done=await steerConversationTurn(db,{company:own.found.company_id,conversation,run:open,text:words,via:assistantMarkName(via),person});
   if('error' in done) return steerRefusal(done,'steer');
   const logged=await logAct(caller,own.found,'conversation_steer');
   return text({steered:true,run:open,...logged,next:'Call wait_for_reply to follow the Turn.'});
@@ -300,7 +300,7 @@ export function registerTurnTools(server:McpServer,caller:Caller) {
   if('refusal' in own) return own.refusal;
   const open=await turnOf(caller,own.found,run);
   if(!open) return text({stopped:false,note:'The Agent is not running a Turn now.'});
-  const done=await stopConversationTurn(db,{company:own.found.company_id,conversation,run:open});
+  const done=await stopConversationTurn(db,{company:own.found.company_id,conversation,run:open,person});
   if('error' in done) return steerRefusal(done,'stop');
   const logged=done.stopped?await logAct(caller,own.found,'conversation_stop'):{};
   return text({stopped:done.stopped,run:open,...logged});
@@ -328,7 +328,7 @@ export function registerTurnTools(server:McpServer,caller:Caller) {
   });
   if(parts.some(part=>!part)) return failure('Give each part exactly one of pick, picks, text or skip, and text that is not empty.');
   if(answers.some(each=>each.text!==undefined&&messageTooLong(each.text))) return failure(tooLong);
-  const steer={company:own.found.company_id,conversation,run:open,question};
+  const steer={company:own.found.company_id,conversation,run:open,question,person};
   const done=await answerConversationTurn(db,{...steer,answer:parts.length>1?{parts:parts as NonNullable<(typeof parts)[number]>[]}:parts[0]!});
   if('error' in done) return steerRefusal(done,'answer');
   const logged=await logAct(caller,own.found,'conversation_answer');
@@ -346,7 +346,7 @@ export function registerTurnTools(server:McpServer,caller:Caller) {
   if('refusal' in own) return own.refusal;
   const open=await openRun(db,own.found);
   if(!open) return failure('That request is no longer waiting: the Turn moved on or ended. Call wait_for_reply to see where it is.');
-  const done=await permitConversationTurn(db,{company:own.found.company_id,conversation,run:open,permission,choice});
+  const done=await permitConversationTurn(db,{company:own.found.company_id,conversation,run:open,permission,choice,person});
   if('error' in done) return steerRefusal(done,'permission');
   if(done.state==='closed') return text({decided:null,note:'The request was closed with the Turn: nothing was allowed.'});
   // Settled before this call with what the holder no longer keeps: not told as a denial, which it may not have been.

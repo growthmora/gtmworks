@@ -20,17 +20,18 @@ type Refused={error:string,status:number};
 // so two writes of one choice that both read the row before either wrote would leave none. In this server's process,
 // which holds every socket of the install (ADR 0046).
 const writing=new Map<string,Promise<unknown>>();
-export function reactToReply(db:Database,asked:{company:string,conversation:string,row:number,reaction:Reaction|null}):Promise<{mine:Reaction|null,agent:Reaction|null}|Refused> {
+export function reactToReply(db:Database,asked:{company:string,conversation:string,row:number,reaction:Reaction|null,person?:string}):Promise<{mine:Reaction|null,agent:Reaction|null}|Refused> {
  const key=`${asked.conversation}:${asked.row}`;
  const done=(writing.get(key)??Promise.resolve()).catch(()=>undefined).then(()=>reactOnce(db,asked));
  writing.set(key,done);
  void done.finally(()=>{ if(writing.get(key)===done) writing.delete(key); }).catch(()=>undefined);
  return done;
 }
-async function reactOnce(db:Database,{company,conversation,row,reaction}:{company:string,conversation:string,row:number,reaction:Reaction|null}):Promise<{mine:Reaction|null,agent:Reaction|null}|Refused> {
+async function reactOnce(db:Database,{company,conversation,row,reaction,person}:{company:string,conversation:string,row:number,reaction:Reaction|null,person?:string}):Promise<{mine:Reaction|null,agent:Reaction|null}|Refused> {
  const {data:writer}=await db.rpc('conversation_can_write',{c:company});
  if(!writer) return {error:'conversationNotAllowed',status:403};
- const {data:found}=await db.from('conversations').select('agent_id,hermes_session_id').eq('id',conversation).eq('company_id',company).maybeSingle<{agent_id:string|null,hermes_session_id:string|null}>();
+ const query=db.from('conversations').select('agent_id,hermes_session_id').eq('id',conversation).eq('company_id',company);
+ const {data:found}=await (person?query.eq('person_id',person):query).maybeSingle<{agent_id:string|null,hermes_session_id:string|null}>();
  if(!found?.agent_id||!found.hermes_session_id) return {error:'conversationNotFound',status:404};
  const target=await agentEngine(db,{company,agent:found.agent_id});
  if(target.state==='missing') return {error:'conversationNotFound',status:404};

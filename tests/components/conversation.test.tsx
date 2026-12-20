@@ -54,6 +54,23 @@ const transcript = (record: ConversationRecord, working = false): ReactNode => <
  <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={{ view: null, reply: '', working }}/></div></>;
 const sent = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Draft the long launch plan', created_at: at };
 
+// #3902: another person's Conversation, read by an Administrator, draws no composer and no acts on it yet (those open in
+// #3903). Copy and the messages stay.
+test('another person\'s Conversation draws no composer and no acts', async () => {
+ const reply = { id: 2, author: 'agent' as const, author_name: 'Mona', body: 'Here is the plan.', created_at: at };
+ const initial = talk([sent, reply]);
+ sessions.set(initial.conversation.id, initial.messages);
+ const screen = await render(<div className="gw"><ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="Mona’s plan" writer={false} own={false}><EngineLoaded initial={{ ...initial, messages: [] }} team={false}/></ConversationView></div>);
+ await expect.element(screen.getByText('Here is the plan.')).toBeVisible();
+ expect(screen.container.querySelector('.composer-area')).toBeNull();
+ expect(screen.container.querySelector('textarea')).toBeNull();
+ expect(screen.container.querySelector('.ro-line')).toBeNull();
+ expect(screen.container.querySelector('.more-menu')).toBeNull();
+ expect(screen.container.querySelector('[data-act="regenerate"]')).toBeNull();
+ expect(screen.container.querySelector('[data-act="edit"]')).toBeNull();
+ expect(screen.getByRole('button', { name: 'Read aloud' }).query()).toBeNull();
+});
+
 // #2143: the usage line counts what the Engine counted as input, the cache reads and writes among it, and its hover
 // names the part read from the cache, so a long Conversation that mostly read its cache does not look cheap.
 test('a Conversation whose session read its input from the cache shows the full total, and its detail names the cached part', async () => {
