@@ -1,0 +1,5 @@
+{
+ "issue": 3806,
+ "date": "2026-12-20",
+ "en": { "title": "Settings look like the approved design", "body": "Settings read at the interface's smaller size. The section list is a column of short rows by name, under a smaller Find a setting field, its groups named in small strong letters. The open section has a smaller name, and each of its parts is one box with its name inside, its fields shorter and its labels small and strong, as on an Agent's page. On a phone the parts' boxes sit closer to the edge and every field is a finger's size." }
+}
