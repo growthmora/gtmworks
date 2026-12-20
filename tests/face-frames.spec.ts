@@ -55,10 +55,12 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
  // a later poll that changes nothing draws nothing. Each request is seen in the order the page made it, so a projects read
  // asked after the first poll's answer is the one that answer started (#3860: it fell inside the faces' window, and on a
  // slow runner made its one long task).
- const path=(url:string)=>new URL(url).pathname;
- let polled=false; const readsAfterPoll:Promise<unknown>[]=[];
- page.on('response',response=>{ if(path(response.url())==='/api/sidebar') polled=true; });
- page.on('request',request=>{ if(polled&&path(request.url())==='/api/projects') readsAfterPoll.push(request.response()); });
+ const pathOf=(url:string)=>new URL(url).pathname;
+ let firstPollAnswered=false; let projectsReadAfterPoll:Promise<unknown>|undefined;
+ page.on('response',response=>{ if(pathOf(response.url())==='/api/sidebar') firstPollAnswered=true; });
+ page.on('request',request=>{
+  if(firstPollAnswered&&!projectsReadAfterPoll&&request.method()==='GET'&&pathOf(request.url())==='/api/projects') projectsReadAfterPoll=request.response();
+ });
  const faces=page.locator('.sidebar .agent-tile .face--live');
  await expect(faces).toHaveCount(16);
  await expect(page.locator('.sidebar .agent-tile .face[data-state="working"]')).toHaveCount(2);
@@ -71,10 +73,10 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
  await session.send('Emulation.setCPUThrottlingRate',{rate:4});
  // The page settles first: what it does once, as it opens, is not the faces' cost. Its sidebar's first poll is answered and
  // drawn, the projects' read that answer started has landed, and the page has had an idle moment: its opening work is done.
- await expect.poll(()=>readsAfterPoll.length,{timeout:20000,message:'the projects\' read the sidebar\'s first poll starts'}).toBeGreaterThan(0);
+ // (A load state such as `networkidle` is reached once, at the page's load, so it would answer at once here: #810.)
+ await expect.poll(()=>projectsReadAfterPoll!==undefined,{timeout:20000,message:'the projects\' read the sidebar\'s first poll starts'}).toBe(true);
  await settled(page.locator('#sb-recent'),'the sidebar\'s recent chats');
- await Promise.all(readsAfterPoll);
- await page.waitForLoadState('networkidle');
+ await projectsReadAfterPoll;
  await page.evaluate(()=>new Promise(idle=>requestIdleCallback(()=>idle(0))));
  // Frames drawn and long tasks over the ten seconds.
  // Each window starts from a heap just collected: a major collection is a long task, and the first window would
