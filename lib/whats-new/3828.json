@@ -1,0 +1,5 @@
+{
+ "issue": 3828,
+ "date": "2026-12-20",
+ "en": { "title": "The archive-days box is easier to tap on a phone", "body": "In an Agent's Settings tab, the box for how many days an idle chat waits before it is archived is now a full finger's height on a phone." }
+}
