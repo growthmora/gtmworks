@@ -5,65 +5,13 @@ import { dirname } from 'node:path';
 import { chromium } from '@playwright/test';
 import { defaultSignIn, outputPaths, parseArgs, referenceProblems, referenceRoot, screens, startStaticServer } from './design-compare-lib.mjs';
 
-const height = 900;
+import { measure, differences } from './design-landmarks.mjs';
 
-async function settle(page, network = true) {
-  if (network) await page.waitForLoadState('networkidle').catch(() => {});
+async function capture(page, options, side) {
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(300);
-}
-
-// One step of the screen table. Below 1024 px the prototype's sidebar sits behind #mobile-menu (the built app's below
-// 768 px, behind button.mobile-menu), so a hidden target inside it opens the menu first.
-async function runStep(page, step) {
-  const [[action, value]] = Object.entries(step);
-  if (action === 'goto') return page.goto(new URL(value, page.url()).toString(), { waitUntil: 'commit' });
-  const [selector, text] = Array.isArray(value) ? value : [value];
-  const target = page.locator(selector).first();
-  if (action === 'waitFor') return target.waitFor({ state: 'visible' });
-  if (action === 'fill') return target.fill(text);
-  if (action === 'waitGone') return page.locator(selector).waitFor({ state: 'hidden' });
-  if (action === 'scrollTo') return target.scrollIntoViewIfNeeded();
-  if (action === 'press') return page.keyboard.press(value);
-  // A click only where its target is drawn: the details panel's pill below 1024 px, which a wide window has open already.
-  if (action === 'clickIf') return await target.isVisible() ? target.click() : undefined;
-  if (action === 'finish') {
-    await target.waitFor({ state: 'attached' });
-    return target.evaluate(element => element.getAnimations().forEach(animation => animation.finish()));
-  }
-  // A narrow sidebar still sliding shut (after the "viewing as" switch) reads as visible until its transition ends;
-  // an endless one (a pulse, a spinner) never ends and is not waited for.
-  await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== 'running' || animation.effect?.getComputedTiming().endTime === Infinity));
-  const menu = page.locator('#mobile-menu, button.mobile-menu').first();
-  if (!await target.isVisible() && await menu.isVisible()) await menu.click();
-  await target.click();
-}
-
-async function captureReference(browser, options) {
-  const server = await startStaticServer(referenceRoot);
-  const context = await browser.newContext({ viewport: { width: options.width, height }, colorScheme: 'dark', reducedMotion: 'reduce' });
-  try {
-    const page = await context.newPage();
-    // The prototype keeps its theme under this key and reads it before it draws.
-    await page.addInitScript(() => { localStorage.setItem('gtm-theme-v2', 'dark'); });
-    // A loading state the prototype shows for a moment (#172): it stays, since what replaces it waits on a timer.
-    if (screens[options.screen].reference.hold) await page.addInitScript(() => {
-      const start = window.setTimeout.bind(window);
-      window.setTimeout = ((run, ms, ...rest) => (ms ?? 0) >= 100 ? 0 : start(run, ms, ...rest));
-    });
-    const fontFailures = [];
-    page.on('requestfailed', request => { if (/fonts\.(googleapis|gstatic)\.com/.test(request.url())) fontFailures.push(request.url()); });
-    const { port } = server.address();
-    await page.goto(`http://127.0.0.1:${port}/index.html?lang=en`);
-    await settle(page);
-    for (const step of screens[options.screen].reference.steps) await runStep(page, step);
-    await settle(page);
-    if (fontFailures.length) console.warn('Warning: IBM Plex could not be loaded from Google Fonts; the reference is drawn with fallback fonts.');
-    return await page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide' });
-  } finally {
-    await context.close();
-    await new Promise(resolve => server.close(resolve));
-  }
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const image = await page.screenshot({ animations: 'disabled', caret: 'hide' });
+  return { image, landmarks: await measure(page, options.screen, side), url: page.url() };
 }
 
 // The password sign-in of tests/sign-in.ts, with the local seed's password unless GTMWORKS_SIGN_IN_PASSWORD names another.
@@ -74,31 +22,7 @@ async function signIn(page, options) {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   try { await page.waitForURL(url => !url.pathname.startsWith('/sign-in'), { timeout: 30000 }); }
   catch { throw new Error(`Could not sign in as ${options.signIn} with a password.`); }
-  await settle(page);
-}
 
-async function captureBuilt(browser, options) {
-  // The product is dark whatever the device asks; the browser asks for dark as the reference's capture does.
-  const context = await browser.newContext({ viewport: { width: options.width, height }, colorScheme: 'dark', reducedMotion: 'reduce' });
-  try {
-    const page = await context.newPage();
-    if (options.signIn) {
-      await signIn(page, options);
-      await page.goto(`${options.builtUrl}${options.builtPath}`);
-    } else {
-      // A visitor is captured on the page reached, never navigated past it.
-      await page.goto(`${options.builtUrl}${options.builtPath}`);
-    }
-    await settle(page);
-    const screen = screens[options.screen];
-    for (const step of screen.builtSteps ?? []) await runStep(page, step);
-    if (screen.builtSteps) await settle(page, screen.builtSettle !== false);
-    const landed = new URL(page.url()).pathname;
-    if (landed.startsWith('/sign-in')) console.warn(`The built page asked for sign-in; pass --sign-in ${defaultSignIn} to reach ${options.builtPath}. The image shows the sign-in page.`);
-    return await page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide' });
-  } finally {
-    await context.close();
-  }
 }
 
 async function compose(browser, options, shots) {
@@ -111,7 +35,7 @@ async function compose(browser, options, shots) {
     figcaption { padding: 12px 16px; border-bottom: 1px solid #d4d4d4; }
     img { display: block; width: ${options.width}px; }
   </style><main>${column('reference', shots.reference)}${shots.built ? column('built', shots.built) : ''}</main></html>`;
-  const page = await browser.newPage({ viewport: { width: (shots.built ? 2 : 1) * options.width + (shots.built ? 48 : 32), height } });
+  const page = await browser.newPage({ viewport: { width: (shots.built ? 2 : 1) * options.width + (shots.built ? 48 : 32), height: options.height } });
   try {
     await page.setContent(html);
     await page.evaluate(() => Promise.all(Array.from(document.images, image => image.decode())));
@@ -122,32 +46,64 @@ async function compose(browser, options, shots) {
 }
 
 async function main() {
-  let options;
-  try {
-    options = parseArgs(process.argv.slice(2));
-  } catch (error) {
-    console.error(error.message);
-    process.exit(error.exitCode ?? 1);
-  }
-  // The reference is the approved copy, byte for byte, or nothing is compared with it.
+  const args = process.argv.slice(2);
+  const positional = args.length === 1 && !args[0].startsWith('-');
+  const names = positional && args[0] === 'all' ? Object.keys(screens) : [args[0]];
+  const runs = positional ? names.flatMap(name => [1440, 390].map(width =>
+    parseArgs(['--screen', name, '--width', String(width), '--sign-in', defaultSignIn]))) : [parseArgs(args)];
   const problems = referenceProblems(referenceRoot);
-  if (problems.length) {
-    console.error(`design-reference/ is not the approved copy (design/COMPARE.md):\n${problems.join('\n')}`);
-    process.exit(1);
-  }
-  const paths = outputPaths(options);
+  if (problems.length) throw new Error('design-reference-layout/ is not the approved copy:\n' + problems.join('\n'));
+  const server = await startStaticServer(referenceRoot);
   const browser = await chromium.launch();
   try {
-    const shots = { reference: await captureReference(browser, options) };
-    if (!options.referenceOnly) shots.built = await captureBuilt(browser, options);
-    mkdirSync(dirname(paths.sideBySide), { recursive: true });
-    writeFileSync(paths.reference, shots.reference);
-    if (shots.built) writeFileSync(paths.built, shots.built);
-    writeFileSync(paths.sideBySide, await compose(browser, options, shots));
+    let storageState;
+    for (const options of runs) {
+      options.height = options.width === 390 ? 844 : 900;
+      const paths = outputPaths(options);
+      const context = await browser.newContext({
+        viewport: { width: options.width, height: options.height }, storageState,
+        colorScheme: 'dark', reducedMotion: 'reduce',
+      });
+      try {
+        const screen = screens[options.screen];
+        const page = await context.newPage();
+        await page.goto('http://127.0.0.1:' + server.address().port + '/app/index.html' + screen.hash);
+        await page.locator('#screens .scr').first().waitFor({ state: 'attached' });
+        // The review strip belongs outside the product viewport.
+        await page.addStyleTag({ content: '.proto { bottom: 0 !important } #screens { display: none }' });
+        const reference = await capture(page, options, 0);
+        const shots = { reference: reference.image };
+        mkdirSync(dirname(paths.sideBySide), { recursive: true });
+        writeFileSync(paths.reference, shots.reference);
+        if (!options.referenceOnly) {
+          if (options.signIn && !storageState) {
+            await signIn(page, options);
+            storageState = await context.storageState();
+          }
+          const response = await page.goto(options.builtUrl + options.builtPath);
+          if (!response.ok()) throw new Error('Built route returned ' + response.status() + ': ' + options.builtPath);
+          await page.locator('[data-workspace]').waitFor();
+          const boardMarker = { card: '.card-window', 'boards-home': '#hm-main', plan: '#canvas', dock: '#canvas', search: '#canvas' }[options.screen];
+          if (boardMarker) await page.frameLocator('main.plan-board-frame iframe').locator(boardMarker).waitFor();
+          if (options.screen === 'dock') await page.locator('.top-lead:visible, .m-lead:visible').click();
+          if (options.screen === 'search') await page.locator('.top-search:visible, .m-top-end [aria-haspopup=dialog]:visible').click();
+          if (options.screen === 'search') await page.locator('.pal').waitFor();
+          if (options.screen === 'dock') await page.locator('.lead-dock').waitFor();
+          const built = await capture(page, options, 1);
+          const changes = differences(reference.landmarks, built.landmarks);
+          const report = { screen: options.screen, width: options.width, height: options.height,
+            pass: changes.length === 0, reference: reference.landmarks, built: built.landmarks, changes };
+          writeFileSync(paths.sideBySide.replace(/\.png$/i, '.json'), JSON.stringify(report, null, 2));
+          console.log(options.screen, options.width, report.pass ? 'PASS' : 'DIFF', changes.length, paths.sideBySide);
+          shots.built = built.image;
+          writeFileSync(paths.built, shots.built);
+        }
+        writeFileSync(paths.sideBySide, await compose(browser, options, shots));
+      } finally { await context.close(); }
+    }
   } finally {
     await browser.close();
+    await new Promise(resolve => server.close(resolve));
   }
-  console.log(paths.sideBySide);
 }
-
-await main();
+main().catch(error => { console.error(error.message); process.exitCode = error.exitCode ?? 1; });

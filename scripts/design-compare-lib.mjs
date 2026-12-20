@@ -5,28 +5,6 @@ import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 
-// A named screen says how to reach it in the reference and which built page it is compared with (null: none yet).
-// The prototype has no URL routes: its sidebar switches views by `data-view` (chat, board, dashboard, log) and the
-// account menu opens the settings overlay (`#sov`) with its sections. Each step is one `click`, `waitFor`, `waitGone`, `fill` ([selector, text]) or
-// `scrollTo` with a CSS selector, or one `press` with a key as Playwright names it (`{ press: 'ArrowDown' }`), pressed
-// where the focus is; a click on a sidebar item hidden behind the narrow-screen menu opens the menu first. A `clickIf`
-// clicks its target only where it is drawn (the details pill a narrow window shows). A screen's `builtSteps` run the same way on the built page after it opens.
-// The built steps also take `goto` (a built page opened as a document, captured while it still streams) and `finish` (a
-// selector whose own animations are ended at once); `builtSettle: false` captures right after the steps, without waiting
-// for the network to go quiet.
-// Every screen starts from the prototype's default state. Only the alone screens touch the "viewing as" switcher: they
-// show the workspace of an Owner working alone (#10); built, that is seeded R&S Consultations, its one Member Omar, with
-// work_mode set to 'alone'. The request, access and change screens left with the request queues (#930).
-const settings = [{ click: '#btn-me' }, { click: '[data-action="sov-open"]' }, { waitFor: '#sov[open] #sov-nav-company' }];
-const alone = [{ click: '#btn-me' }, { click: '[data-action="set-as"][data-person="omar"][data-world="solo"]' }, { waitFor: '#sb-recent' }];
-// #185. The Team table's invitation, the same on both sides: open the form, send one, see its "Invite sent" row, then
-// open the form again.
-const inviteSteps = [{ click: '#inv-toggle' }, { fill: ['#inv-email', 'nour.hassan@rslearning.com'] }, { click: '.inv-go' }, { waitFor: '.ta-pending' }, { click: '#inv-toggle' }, { waitFor: '#inv-email' }];
-const board = [{ click: '#sb-nav [data-view="board"]' }, { waitFor: '#board-cols' }];
-// #167. Youssef asks the main Agent for an article, the job of SEO & Content, which is hidden from him.
-const settingsSection = section => [...settings, { click: `#sov-nav-${section}` }, { waitFor: `#sov-nav-${section}[aria-current]` }];
-// The ids of the optional comparison fixture (design/COMPARE.md, "Representative captures"). The tool never applies
-// it: a person loads it by hand into a throwaway local database, then passes these ids with --built-path.
 export const fixture = {
   file: 'scripts/design-compare-fixture.sql',
   mainAgent: '61000000-0000-0000-0000-000000000001',
@@ -36,115 +14,24 @@ export const fixture = {
   // Analyst, for which Lead proposed a faster model (#19), waiting on Omar's OK (#178).
   analyst: '61000000-0000-0000-0000-000000000004',
 };
-// #172. Numbers while its waiting part is still on its way. The workflow first applies the screen's own
-// scripts/design-compare-<screen>.sql, which slows the one table that part reads; the tool itself never writes. The page
-// is then opened as a document, which streams its frame and placeholder first (a sidebar link would show the page it
-// had already prefetched whole), its 400ms hidden start is ended, and it is captured at once.
-const openSlowly = (page, placeholder) => [{ goto: page }, { finish: placeholder }, { waitFor: placeholder }];
-
+const company = '/c/rs-learning/';
+const board = 'plan/b/61000000-0000-0000-0000-000000000011';
+const route = (hash, path) => ({ hash: '#/' + hash, builtPath: company + path });
 export const screens = {
-  // The prototype's main screen: the Conversation with the main Agent, Lead, which it opens on.
-  home: { reference: { steps: [] }, builtPath: '/c/rs-learning/chat' },
-  board: { reference: { steps: [{ click: '#sb-nav [data-view="board"]' }, { waitFor: '#board-cols' }] }, builtPath: '/c/rs-learning/work/kanban' },
-  // "Waiting on you" is the board's first column in the prototype; the product gathers it on Approvals.
-  waiting: { reference: { steps: [{ click: '#sb-nav [data-view="board"]' }, { waitFor: '#board-cols' }, { scrollTo: '#col-waiting' }] }, builtPath: '/c/rs-learning/approvals' },
-  // The dashboard loads for 650 ms before its figures appear.
-  numbers: { reference: { steps: [{ click: '#sb-nav [data-view="dashboard"]' }, { waitFor: '#view-dashboard .kpis' }] }, builtPath: '/c/rs-learning/numbers' },
-  log: { reference: { steps: [{ click: '#sb-nav [data-view="log"]' }, { waitFor: '#view-log:not([hidden])' }] }, builtPath: '/c/rs-learning/log' },
-  // A Card's log with its note field (#22): the reference's card sheet on its Log tab, beside the built Card's sheet (#116).
-  'card-log': { reference: { steps: [{ click: '#sb-nav [data-view="board"]' }, { waitFor: '#board-cols' }, { click: '.kcard[data-action="open-card"]' }, { click: '#sh-tab-log' }, { waitFor: '#ta-note' }] }, builtPath: '/c/rs-learning/work/kanban?card=1' },
-  // A Conversation with an Agent other than Lead, opened from its tile in the sidebar. In a team it starts with the
-  // private line (#25).
-  'agent-chat': { reference: { steps: [{ click: '#sb-agents [data-action="open-agent"][data-agent="ads"]' }] }, builtPath: null },
-  // #21. The Activity tab of SEO, whose screen is asleep: the empty frame the product always shows. Built: the
-  // fixture's Ads.
-  'agent-screen': { reference: { steps: [{ click: '#sb-agents [data-action="open-agent"][data-agent="seo"]' }, { waitFor: '.scr-card' }] }, builtPath: `/c/rs-learning/chat/${fixture.agent}` },
-  // #204. Ads's details, Activity: "Connected tools" (Meta Ads and Google Ads connected, GA4 not), then Manage pressed.
-  // Built: an Agent with apps in its own Engine profile and one it was made to use (pass --built-path).
-  'agent-tools': { reference: { steps: [{ click: '#sb-agents [data-action="open-agent"][data-agent="ads"]' }, { waitFor: '[data-action="manage-tools"]' }, { scrollTo: '[data-action="manage-tools"]' }] },
-   builtPath: null, builtSteps: [{ waitFor: '.dp-tools .panel-row' }, { scrollTo: '.dp-tools' }] },
-  'agent-tools-manage': { reference: { steps: [{ click: '#sb-agents [data-action="open-agent"][data-agent="ads"]' }, { click: '[data-action="manage-tools"]' }, { waitFor: '[data-action="disconnect"]' }, { scrollTo: '[data-action="manage-tools"]' }] },
-   builtPath: null, builtSteps: [{ click: '.dp-tools .dp-label .link-btn' }, { waitFor: '.dp-tools .panel-row .link-btn' }, { scrollTo: '.dp-tools' }] },
-  // #205. Ads's details, Activity: "Routines" with its rows, then Add pressed (its one-line field). Built: the fixture's
-  // Ads on a profile of its own whose Engine holds Routines (pass --built-path for another Agent).
-  'agent-routines': { reference: { steps: [{ click: '#sb-agents [data-action="open-agent"][data-agent="ads"]' }, { waitFor: '#dp-routines .rt-row' }, { scrollTo: '#dp-routines' }] },
-   builtPath: `/c/rs-learning/chat/${fixture.agent}`, builtSteps: [{ waitFor: '#dp-routines .rt-row' }, { scrollTo: '#dp-routines' }] },
-  'agent-routines-add': { reference: { steps: [{ click: '#sb-agents [data-action="open-agent"][data-agent="ads"]' }, { waitFor: '#dp-routines .rt-row' }, { click: '[data-action="add-routine"]' }, { waitFor: '#rt-new' }, { scrollTo: '#rt-new' }] },
-   builtPath: `/c/rs-learning/chat/${fixture.agent}`, builtSteps: [{ waitFor: '#dp-routines .rt-row' }, { click: '#dp-routines .dp-label .link-btn' }, { waitFor: '#dp-rt-new' }, { scrollTo: '#dp-rt-new' }] },
-  // A new Agent's details with no Routine: the empty line and "Try writing". Built: the fixture's SEO & Content, on a
-  // profile of its own with no Routine.
-  'agent-routines-empty': { reference: { steps: [{ click: '#sb-agents [data-action="new-agent"]' }, { waitFor: '.new-hint' }, { click: '[data-action="open-gallery-alt"]' }, { waitFor: '#modal[open] .tpl' }, { click: '[data-action="tpl-add"][data-tpl="writer"]' }, { waitFor: '.card__actions [data-action="ac-open"]' }, { click: '.card__actions [data-action="ac-open"]' }, { waitFor: '#dp-routines .rt-try' }, { scrollTo: '#dp-routines' }] },
-   builtPath: `/c/rs-learning/chat/${fixture.newAgent}`, builtSteps: [{ waitFor: '#dp-routines .rt-try' }, { scrollTo: '#dp-routines' }] },
-  // The settings overlay opens on its Company section. The built overlay is route-backed (app/settings-overlay.tsx):
-  // ?section= opens a section and ?agent=<id> one Agent's page.
-  settings: { reference: { steps: settings }, builtPath: '/c/rs-learning/settings' },
-  invite: { reference: { steps: [...settings, ...inviteSteps] }, builtPath: '/c/rs-learning/settings', builtSteps: inviteSteps },
-  agents: { reference: { steps: settingsSection('agents') }, builtPath: '/c/rs-learning/settings?section=agents' },
-  // One Agent's page: Lead's settings inside the overlay. Built: the comparison fixture's main Agent, Lead (the seed
-  // alone has no Agent with that id, so without the fixture the overlay shows the Agents list).
-  agent: { reference: { steps: [...settingsSection('agents'), { click: '#sov-ag-lead' }, { waitFor: '#sov-tab-settings' }] }, builtPath: `/c/rs-learning/settings?agent=${fixture.mainAgent}` },
-  // #30. Settings, Apps: the reference draws its app catalogue there; built, the apps the Engine offers the Company.
-  apps: { reference: { steps: [...settingsSection('apps'), { waitFor: '#sov-apps .app-card' }] }, builtPath: '/c/rs-learning/settings?section=apps' },
-  account: { reference: { steps: settingsSection('account') }, builtPath: '/c/rs-learning/settings?section=account' },
-  knowledge: { reference: { steps: settingsSection('knowledge') }, builtPath: '/c/rs-learning/settings?section=knowledge' },
-  // Recurring tasks (#31): every Agent's Routines. Built: the Routines are the Engine's, so they need an Engine that holds
-  // some (`npm run cloud:up`'s fake Engine with Routines made there).
-  routines: { reference: { steps: settingsSection('routines') }, builtPath: '/c/rs-learning/settings?section=routines' },
-  'home-alone': { reference: { steps: alone }, builtPath: '/c/rs-consultations/chat' },
-  'settings-alone': { reference: { steps: [...alone, ...settings] }, builtPath: '/c/rs-consultations/settings' },
-  // #13. "New agent" opens Lead's chat ready to type, with one hint line.
-  'new-agent': { reference: { steps: [{ click: '#sb-agents [data-action="new-agent"]' }, { waitFor: '.new-hint' }] }, builtPath: '/c/rs-learning/chat?new=agent' },
-  // #14. The ready-made gallery, opened from that hint line's link. Built, it has its own address and needs a main
-  // Agent: the comparison fixture's Lead (the seed alone has none, so it shows the plain chat).
-  'ready-roles': { reference: { steps: [{ click: '#sb-agents [data-action="new-agent"]' }, { waitFor: '.new-hint' }, { click: '[data-action="open-gallery-alt"]' }, { waitFor: '#modal[open] .tpl' }] }, builtPath: '/c/rs-learning/chat?new=ready' },
-  // #170. The main Agent's empty chat once the workspace has other Agents: the reference's New chat, with Lead picked. Built: Lead's chat
-  // with the comparison fixture's five Agents.
-  'main-empty': { reference: { steps: [{ click: '#btn-newchat' }, { click: '[data-action="pick-new-agent"][data-agent="lead"]' }, { waitFor: '.empty-chat--agent .suggest' }] }, builtPath: '/c/rs-learning/chat' },
-  // #170. A new Agent's empty chat: in the reference the Owner adds the ready-made SEO content writer from the gallery,
-  // Lead makes it in the chat, and its card's Open opens it.
-  // Built: the comparison fixture's SEO & Content, made from that role, which Omar has not written to.
-  'new-agent-empty': { reference: { steps: [{ click: '#sb-agents [data-action="new-agent"]' }, { waitFor: '.new-hint' }, { click: '[data-action="open-gallery-alt"]' }, { waitFor: '#modal[open] .tpl' }, { click: '[data-action="tpl-add"][data-tpl="writer"]' }, { waitFor: '.card__actions [data-action="ac-open"]' }, { click: '.card__actions [data-action="ac-open"]' }, { waitFor: '.try-one' }] }, builtPath: `/c/rs-learning/chat/${fixture.newAgent}` },
-  // #165. "Waiting on you" with the request Ads's Run waits on: the reference's board, its card waiting on Omar's OK to
-  // publish the SEO article (c-seo); built, Approvals with the Engine board's own Card.
-  'permission-waiting': { reference: { steps: [...board, { waitFor: '.kcard[data-card="c-seo"]' }, { scrollTo: '.kcard[data-card="c-seo"]' }] }, builtPath: '/c/rs-learning/approvals' },
-  // #166. An Agent's standing permissions: on the reference, Always allow on the SEO article chat's approval (th-seo)
-  // gives SEO its one standing permission, then SEO's details on Activity end with it, and its settings page shows it
-  // after Tools. Built: an Agent whose own profile keeps an entry an Always allow put there (pass --built-path).
-  'standing-activity': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-seo"]' }, { click: '[data-action="approve"][data-decision="always"]' },
-   { click: '#sb-agents [data-action="open-agent"][data-agent="seo"]' }, { clickIf: '#btn-details[aria-expanded="false"]' }, { waitFor: '#details [data-action="revoke"]' }, { scrollTo: '#details [data-action="revoke"]' }] }, builtPath: null,
-   builtSteps: [{ clickIf: '#btn-details[aria-expanded="false"]' }, { waitFor: '.details .sp' }, { scrollTo: '.details .sp' }] },
-  'standing-settings': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-seo"]' }, { click: '[data-action="approve"][data-decision="always"]' },
-   ...settingsSection('agents'), { click: '#sov-ag-seo' }, { waitFor: '#sov [data-action="revoke"]' }, { scrollTo: '#sov [data-action="revoke"]' }] }, builtPath: null,
-   builtSteps: [{ waitFor: '#sov-agent-panel .sp' }, { scrollTo: '#sov-agent-panel .sp' }] },
-  // #144. A chat with Ads whose Card is on the board (`th-meta`), with the corner pill "On the board". Built: a
-  // Conversation with an Agent other than the main one whose first reply put its Card In progress (pass --built-path).
-  'chat-on-board': { reference: { steps: [{ click: '#sb-threads [data-action="open-thread"][data-thread="th-meta"]' }, { waitFor: '.corner-pill' }] }, builtPath: null },
-  // Settings, Learning (#28). The reference also offers the learning mode and lists Youssef's rule for Ads as a learning
-  // suggestion; every Agent learns by itself (#1483) and the rule record and the approval of a lesson are gone (#929), so
-  // the built page has neither.
-  learning: { reference: { steps: [...settingsSection('learning'), { waitFor: '.ln-sugg' }] }, builtPath: '/c/rs-learning/settings?section=learning' },
-  // Ads's page in Settings, saying when it was made and at whose request (#13). The reference also lists the rule it was
-  // told; the built page has no Rules list (#929). Built: the fixture's Ads, which Lead made.
-  'made-agent': { reference: { steps: [...settingsSection('agents'), { click: '#sov-ag-ads' }, { waitFor: '#sov-tab-settings' }] }, builtPath: `/c/rs-learning/settings?agent=${fixture.agent}` },
-  // #153. The composer's "+" menu, opened in the Conversation with Lead.
-  'plus-menu': { reference: { steps: [{ click: '.composer [data-action="plus-menu"]:visible' }, { waitFor: '[data-plus-menu]:not([hidden])' }, { finish: '[data-plus-menu]:not([hidden])' }] }, builtPath: '/c/rs-learning/chat',
-   builtSteps: [{ click: '.composer__btn[aria-haspopup="menu"]' }, { waitFor: '.composer .menu' }, { finish: '.composer .menu' }] },
-  // #202. The composer's "+" menu, Connect apps: the apps sheet over the Conversation with Lead, the keyboard in its search.
-  'plus-apps': { reference: { steps: [{ click: '.composer [data-action="plus-menu"]:visible' }, { waitFor: '[data-plus-menu]:not([hidden])' }, { click: '[data-plus-menu]:not([hidden]) [data-action="open-apps"]' }, { waitFor: '#apps[open] #apps-q' }, { finish: '#apps[open]' }] }, builtPath: '/c/rs-learning/chat',
-   builtSteps: [{ click: '.composer__btn[aria-haspopup="menu"]' }, { waitFor: '.composer .menu' }, { click: '.composer .menu [aria-haspopup="dialog"]' }, { waitFor: 'dialog.apps-sheet[open] #apps-q' }, { finish: 'dialog.apps-sheet[open]' }] },
-  // #173. "N" on the board opens the new chat with its composer focused. Built, the chat has a composer only when the
-  // Company has an Agent (the comparison fixture's Lead).
-  'new-chat-key': { reference: { steps: [...board, { press: 'n' }, { waitFor: '#ta-main:focus' }] }, builtPath: '/c/rs-learning/work/kanban', builtSteps: [{ press: 'KeyN' }, { waitFor: '.composer__input:focus' }] },
-  // #172. The placeholder the reference shows while the dashboard loads, held on screen (`hold`: the prototype's
-  // timers of 100ms or more never fire, so the content that replaces them never comes). Built: the same page while the
-  // one table its waiting part reads is slow (above). A chat's own loading placeholder is not compared: it needs a
-  // Conversation whose Engine session the compare tool cannot run.
-  'numbers-loading': { reference: { hold: true, steps: [{ click: '#sb-nav [data-view="dashboard"]' }, { waitFor: '#view-dashboard [aria-busy="true"]' }] }, builtPath: '/c/rs-learning/home',
-   builtSteps: openSlowly('/c/rs-learning/numbers', '.numbers-page [aria-busy="true"]'), builtSettle: false },
+  chats: route('chats', 'chat'),
+  inbox: route('inbox', 'approvals'),
+  plan: route('plan', board),
+  'boards-home': route('home', 'plan'),
+  card: route('card', 'plan/c/61000000-0000-0000-0000-000000000013'),
+  kanban: route('kanban', 'work/kanban'),
+  dock: route('dock', board),
+  search: route('search', board),
+  phone: route('phone', 'chat'),
+  agents: route('agents', 'agents'),
+  agent: route('agents/lead', 'agents/' + fixture.mainAgent),
+  settings: route('settings', 'settings'),
 };
 
-// gtmworks is English and dark only (ADR 0070), so both sides are captured in English and dark; the frozen reference
-// still has its Arabic and light theme, which the tool never asks for.
 export const defaultBuiltUrl = 'http://127.0.0.1:3000';
 // The seeded Owner of every company.
 export const defaultSignIn = 'omar@example.com';
@@ -227,7 +114,7 @@ export function startStaticServer(root) {
 }
 
 // GTMWORKS_DESIGN_REFERENCE points the tool at another copy of the reference: a test gives it a broken one (#271).
-export const referenceRoot = process.env.GTMWORKS_DESIGN_REFERENCE || join(import.meta.dirname, '..', 'design-reference');
+export const referenceRoot = process.env.GTMWORKS_DESIGN_REFERENCE || join(import.meta.dirname, '..', 'design-reference-layout');
 
 /**
  * What differs between a reference folder and its SHA256SUMS: a listed file changed or missing, a file the list does not
@@ -248,7 +135,7 @@ export function referenceProblems(root) {
     if (!existsSync(file)) problems.push(`listed file is missing: ${path}`);
     else if (createHash('sha256').update(readFileSync(file)).digest('hex') !== match[1]) problems.push(`changed: ${path}`);
   }
-  if (!listed.has('index.html')) problems.push('SHA256SUMS does not list index.html');
+  if (!listed.has('app/index.html')) problems.push('SHA256SUMS does not list app/index.html');
   const files = (directory, prefix = '') => readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
     const path = prefix ? `${prefix}/${entry.name}` : entry.name;
     return entry.isDirectory() ? files(join(directory, entry.name), path) : [path];

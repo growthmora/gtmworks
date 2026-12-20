@@ -33,4 +33,20 @@ select '10000000-0000-0000-0000-000000000001',('20000000-0000-0000-0000-00000000
 from (values (2,2),(2,3),(2,4),(2,5),(3,2),(3,4),(4,3),(4,4),(4,5)) x(person,n)
 on conflict do nothing;
 
+-- A board and an openable card at stable addresses for the two layout captures.
+insert into plan_board.boards(id,company_id,name,made_by,visibility)
+values ('61000000-0000-0000-0000-000000000011','10000000-0000-0000-0000-000000000001',
+ 'Content plan','20000000-0000-0000-0000-000000000001','company')
+on conflict (id) do nothing;
+
+insert into plan_board.lists(id,company_id,board_id,name,position,created_by)
+select '61000000-0000-0000-0000-000000000012',company_id,id,'Brief & Copy',1024,made_by
+from plan_board.boards where id='61000000-0000-0000-0000-000000000011'
+on conflict (id) do nothing;
+
+insert into plan_board.cards(id,company_id,board_id,list_id,name,position,created_by)
+select '61000000-0000-0000-0000-000000000013',company_id,board_id,id,'Launch brief',1024,created_by
+from plan_board.lists where id='61000000-0000-0000-0000-000000000012'
+on conflict (id) do nothing;
+
 commit;

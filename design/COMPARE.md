@@ -1,162 +1,41 @@
-# Comparing a built screen with the design reference
+# Compare a screen with the approved layout
 
-`design-reference/` (repo root) is the approved prototype for the #284 build, as plain HTML, CSS and JavaScript. Every screen built for #284 must match the same prototype screen at the same width, in English and dark: gtmworks has one interface language and one theme (ADR 0070), so the reference's Arabic and light theme are never compared. You prove that by attaching a side-by-side capture to the pull request.
+The **Design compare** workflow in Actions runs on demand. Choose one screen or
+`all`. Its summary links the downloadable PNGs and JSON measurements. Each
+screen is captured at 1440 × 900 and 390 × 844 with the seeded Administrator.
 
-## The reference is frozen
+## Local command
 
-- Nobody edits it. Its source of truth is the frozen approval `d893-approved-2026-11-12`, kept outside this repository, and its `SHA256SUMS` ships with it. Everything in that folder is copied into the repo unchanged, dot-folders included.
-- The comparison tool recomputes every checksum before it captures (`referenceProblems` in `scripts/design-compare-lib.mjs`). It stops when a file changes, goes missing, or is added without a line in `SHA256SUMS`, and the `Design compare` workflow runs it on every pull request that changes `design-reference/`. `GTMWORKS_DESIGN_REFERENCE` points the tool at another copy; its test gives it a broken one. A change to the reference needs a new approval and a new `SHA256SUMS`, copied in as a whole.
-- The tool is the reference's one reader. No CI suite compares the product with it (#271): matching it is a delivery check, done once per screen (below).
-- The product never serves it. Next serves only its routes, and the runtime image copies only the build output. `tests/design-reference.spec.ts` asks the production build for `/design-reference/...` and expects 404.
-
-## Opening the reference by hand
+Start the throwaway seeded stack, load the fixture into its database, and run
+the comparison from the repository root.
 
 ```sh
-python3 -m http.server -d design-reference 8800
+npm run cloud:up
+docker exec -i supabase_db_repo psql -X -h /var/run/postgresql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 < scripts/design-compare-fixture.sql
+node scripts/design-compare.mjs chats
 ```
 
-Then open `http://127.0.0.1:8800/index.html?lang=ar` or `http://127.0.0.1:8800/index.html?lang=en`. The `lang` query parameter picks the language (top of `app.js`). Without it, the prototype falls back to the language it saved in `localStorage` under `gtm-lang`, else English. The prototype stores the theme in `localStorage` under `gtm-theme-v2` (`light` or `dark`). It reads that key when it starts (near the end of `app.js`), and its theme switch writes the same key. The tool opens it with `?lang=en` and `dark`, the product's one language and theme.
+Use `all` for the full run. Screen names in strip order are `chats`, `inbox`,
+`plan`, `card`, `kanban`, `dock`, `search`, `phone`, `agents`, `agent` and
+`settings`. Use `boards-home` for the Work landing page. The fixture gives the
+board and card permanent local addresses and adds the sample Agents. It only
+applies inside the local seed and can be run again.
 
-## The capture command
+For one width or a different seeded route use the flag form, for example
+`npm run design:compare -- --screen chats --width 390 --sign-in omar@example.com`.
+Use `--reference-only` for a prototype capture.
 
-```sh
-npm run design:compare -- --screen NAME --width PX \
-  [--built-url URL] [--built-path PATH] [--sign-in EMAIL] [--out FILE.png] [--reference-only]
-```
+## Reading the report
 
-| Flag | Meaning |
-| --- | --- |
-| `--screen` | A reference screen name from the table in `scripts/design-compare-lib.mjs`. An unknown name prints the valid ones and exits 2. |
-| `--width` | Window width in pixels, used for both sides. |
-| `--built-url` | Where the built app runs. Default `http://127.0.0.1:3000`. |
-| `--built-path` | The built page. Default: the screen's path from the table below. A screen with no built equivalent needs this flag or `--reference-only`. |
-| `--sign-in` | Signs in through the local Supabase mailbox first, as `tests/sign-in.ts` does. Use the seeded agency owner `omar@example.com`. Without it, a built page that asks for sign-in is captured as the sign-in page, with a message saying so. |
-| `--out` | The side-by-side image. Default `test-results/design-compare/NAME-WIDTH.png`. |
-| `--reference-only` | A debugging aid: captures only the reference side. |
+Open the side-by-side PNG and its matching JSON in `test-results/design-compare/`.
+The tool verifies the approved folder's SHA256SUMS before opening
+`design-reference-layout/app/index.html`. It hides the review strip and gives
+that space back to the product viewport. Names and sample content can differ.
 
-The tool prints the image path. It also writes the two single captures next to the image, as `...-reference.png` and `...-built.png`. Each side has a caption strip naming it (`reference` or `built`) with the width. The prototype loads IBM Plex from Google Fonts; offline, the tool warns and the reference is drawn with fallback fonts.
-
-Example, the reference's main screen against the built Conversation with the main Agent:
-
-```sh
-npm run design:compare -- --screen home --width 1440 --sign-in omar@example.com
-```
-
-### Screen names
-
-The prototype has no URL routes. Its sidebar switches between four views (`data-view`: `chat`, `board`, `dashboard`, `log`). The account menu (`#btn-me`, then Settings) opens the settings overlay with its sections. The tool reaches each screen by clicking, as a person would. Below 1024 px the sidebar sits behind the menu button, and the tool opens it first.
-
-| Name | Reference screen | Built default |
-| --- | --- | --- |
-| `home` | The screen the prototype opens on: the Conversation with the main Agent, Lead | `/c/rs-learning/chat` |
-| `board` | Sidebar, Marketing board | `/c/rs-learning/work/board` |
-| `waiting` | The board scrolled to its "Waiting on you" column | `/c/rs-learning/approvals` |
-| `numbers` | Sidebar, Numbers (the dashboard) | `/c/rs-learning/numbers` |
-| `log` | Sidebar, Activity log | `/c/rs-learning/log` |
-| `card-log` | Board, the first card, its sheet's Log tab: the card's log with the note field (#22, #116) | `/c/rs-learning/work/board?card=1` |
-| `numbers-loading` | Sidebar, Numbers, while it loads: the header and the period switch over four grey tiles and two rows of panels (renderDashboard's loading branch, held on screen) (#172) | `/c/rs-learning/home`, then Numbers opened while its log reads are slow (the workflow slows its read first: below) |
-| `agent-chat` | The Ads Agent's tile in the sidebar: a Conversation with an Agent other than Lead, with the private line of a team at its top (#25) | none |
-| `agent-screen` | The SEO Agent's chat, details on Activity: its screen card, asleep (#21). The product always shows the empty frame: the pinned Engine shows no Agent's screen | `/c/rs-learning/chat/61000000-0000-0000-0000-000000000002` (the fixture's Ads) |
-| `agent-tools` | The Ads Agent's details, Activity: "Connected tools", Meta Ads and Google Ads connected and GA4 not (#204) | none (needs an Agent with apps in its own Engine profile; pass `--built-path /c/rs-learning/chat/<its id>`) |
-| `agent-tools-manage` | The same, with Manage pressed: each connected row ends in Disconnect and the heading reads Done (#204) | none (as `agent-tools`) |
-| `agent-routines` | The Ads Agent's details, Activity: "Routines" with its count and rows, each with its schedule, next run, Run now and the switch (#205) | `/c/rs-learning/chat/61000000-0000-0000-0000-000000000002` (needs the fixture's Ads on a profile of its own whose Engine holds Routines) |
-| `agent-routines-add` | The same, with Add pressed: the one-line field under the rows (#205) | as `agent-routines` |
-| `agent-routines-empty` | A newly made Agent's details, Activity: "No routines yet" and Try writing (#205) | `/c/rs-learning/chat/61000000-0000-0000-0000-000000000003` (the fixture's SEO & Content on a profile of its own with no Routine) |
-| `settings` | Account menu, Settings: the overlay's Company section | `/c/rs-learning/settings` |
-| `invite` | Settings, Company: "Invite a member", one invitation sent (its row marked Invite sent and the toast), then the form opened again (#185). The same steps run on the built page | `/c/rs-learning/settings` |
-| `agents` | Settings, Agents | `/c/rs-learning/settings?section=agents` |
-| `agent` | Settings, Agents, Lead: one Agent's page | `/c/rs-learning/settings?agent=61000000-0000-0000-0000-000000000001` (the fixture's Lead) |
-| `apps` | Settings, Apps: the app catalogue (#30) | `/c/rs-learning/settings?section=apps` (needs a Company profile in the Engine) |
-| `account` | Settings, Your account | `/c/rs-learning/settings?section=account` |
-| `knowledge` | Settings, Company knowledge, on its first part, Brand voice (#27) | `/c/rs-learning/settings?section=knowledge` |
-| `routines` | Settings, Recurring tasks: every Agent's Routines with schedule, next run, Run now and the switch (#31) | `/c/rs-learning/settings?section=routines` (needs an Engine holding Routines, such as `npm run cloud:up`'s fake Engine with Routines made there) |
-| `new-agent` | Sidebar, New agent: Lead's chat with the hint line (#13) | `/c/rs-learning/chat?new=agent` |
-| `ready-roles` | New agent, then the hint line's "or pick a ready-made one": the ready-made gallery (#14) | `/c/rs-learning/chat?new=ready` (needs the fixture's Lead) |
-| `main-empty` | New chat: the main Agent's empty chat with its paragraph and suggestions (#170) | `/c/rs-learning/chat` (needs the fixture's Agents) |
-| `new-agent-empty` | The ready-made SEO content writer added from the gallery: a new Agent's empty chat with its sentence to try (#170) | `/c/rs-learning/chat/61000000-0000-0000-0000-000000000003` (needs the fixture's SEO & Content) |
-| `permission-waiting` | Sidebar, Marketing board, scrolled to the SEO article's card waiting on Omar's OK to publish (`c-seo`): the reference's "Waiting on you" for a request an Agent's Run waits on (#165) | `/c/rs-learning/approvals`, scrolled to its permission item (needs a live Run waiting on the request, #163) |
-| `standing-activity` | Always allow on the SEO article chat's approval (`th-seo`), then SEO's details on Activity: its standing permission at the end (#166) | none (pass `--built-path /c/rs-learning/chat/<agent>` of an Agent whose own profile keeps an entry an Always allow put there) |
-| `standing-settings` | The same Always allow, then Settings, Agents, SEO: its standing permission after Tools (#166) | none (pass `--built-path /c/rs-learning/settings?section=agents&agent=<agent>` of that Agent) |
-| `made-agent` | Settings, Agents, Ads: the page of an Agent Lead made, with when and at whose request (#13). The reference also lists the rules it was told; the product has no Rules list (#929) | `/c/rs-learning/settings?agent=61000000-0000-0000-0000-000000000002` (the fixture's Ads) |
-| `chat-on-board` | Sidebar, the chat with Ads about the Meta campaign (`th-meta`), with the corner pill "On the board" (#144) | none (a uuid path; pass `--built-path /c/rs-learning/conversations/<id>` of a chat with an Agent other than the main one whose first reply put its Card on the board) |
-| `plus-menu` | The Conversation with Lead, the composer's "+" pressed: "Call an agent" and "Commands" (#153) | `/c/rs-learning/chat`, its "+" pressed |
-| `plus-apps` | The Conversation with Lead, the composer's "+" pressed, then Connect apps: the apps sheet over the chat, the keyboard in its search (#202) | `/c/rs-learning/chat`, its "+" pressed, then Connect apps (needs a Company profile in the Engine for the apps; without one the sheet says they can't be read) |
-| `learning` | Settings, Learning: the learning mode (#28). The reference also lists Youssef's rule for Ads as a learning suggestion; the product has no rule or lesson (#929) | `/c/rs-learning/settings?section=learning` |
-
-The built settings overlay is route-backed: `/c/<slug>/settings` opens it, `?section=<name>` opens a section and `?agent=<id>` one Agent's page, so each state has one address. The `agent`, `made-agent` and `ready-roles` rows need the comparison fixture (below); on the seed alone the overlay shows the Agents list. "none" means the product has no equivalent page yet. Pass `--built-path` once a ticket builds one, and add it to the table in the same change.
-
-Every screen starts from the prototype's default state. The "viewing as" switcher is touched only by the alone screens. The request, access and change screens left with the request queues (#930), and `ask-agent` with the Member's tile (#1012). To add a screen, add a row in `scripts/design-compare-lib.mjs` with its steps (`click`, `waitFor` or `scrollTo`, each with a CSS selector) and its built path.
-
-The card-chat screens (`card-chat`, `card-chat-empty`, `card-chat-locked`) left with #2218 for the same reason as the chat screens below: they opened the old board's Cards (`640006`, `640001`, `640007`), which no fixture makes — the board is now the Engine's own Kanban, for Agents only, drawn exactly (ADR 0050), and a Card's id is the Engine's (`t_…`). `agent-files` left too: since #1331 the Files tab lists a Conversation's files only when the details are opened from that Conversation, and the compare tool runs no Engine to hold one, so its built side always showed no files.
-
-#### Built steps for a page still loading
-
-A screen's built steps may also take two actions the reference never has:
-
-| Step | What it does |
-| --- | --- |
-| `{ goto: '<built path>' }` | Opens that page as a document and goes on as soon as it starts arriving, so a page still streaming is captured as it is. |
-| `{ finish: '<selector>' }` | Ends that element's own animations at once, such as the placeholder's 400ms hold. |
-
-`builtSettle: false` takes the picture right after the steps, without waiting for the network to go quiet, which would outlast a slowed read.
-
-`numbers-loading` uses them. Before the capture, the workflow applies the screen's own `scripts/design-compare-<screen>.sql` into the run's own fresh database, as it loads the fixture: the page's rows and a policy that slows the one table its waiting part reads for 7s (under the signed-in role's 8s statement timeout). The file refuses any database without the seed's Omar and its test-only agent key, so it cannot touch a real installation; the tool itself never writes. The page is then opened as a document: a sidebar link prefetches its page whole and keeps it for five minutes, so a click would show the page as read before the table was slowed.
-
-### Where the database exists
-
-The built side needs the app on the seeded local database. Without one, run the `Design compare` workflow (`.github/workflows/design-compare.yml`). It starts the local database and the production app, runs the command with the owner signed in, and uploads the images as the `design-compare` artifact. Its inputs are `screen` and `width`, with defaults `home` and `1440`. It also runs, with those defaults, on every pull request that changes the tool (`scripts/design-compare.mjs`, `scripts/design-compare-lib.mjs`), the workflow itself, or `design-reference/`. Download the `design-compare` artifact from that run.
-
-```sh
-gh workflow run design-compare.yml --ref <branch> -R growthmora/gtmworks
-gh run download <run-id> -n design-compare -R growthmora/gtmworks
-```
-
-### Representative captures
-
-The seed has no real Agents, so the default captures show an empty agent grid and a chat with no Agent attached. For a capture with the reference's five Agents (Lead the main one), run the workflow with `fixture` checked. That loads `scripts/design-compare-fixture.sql` into the run's own fresh database before the capture. The tool itself never writes to a database. The fixture and the loading screen's file refuse any database without the seed's Omar and test-only agent key, so neither can touch a real installation. Pull request runs never load the fixture.
-
-A chat screen is not compared: its messages are its Engine session's (ADR 0033), and the compare tool runs no Engine. Its cards, Steps and loading placeholder are held by the Conversation's own browser specs; to compare one by hand, add its row back in `scripts/design-compare-lib.mjs` and pass the Conversation's address with `--built-path` against an Engine that holds the session.
-
-```sh
-# The main Agent's empty chat, with the full agent grid in the sidebar
-gh workflow run design-compare.yml --ref <branch> -f screen=home -f fixture=true
-# Another Agent's empty chat (Ads)
-gh workflow run design-compare.yml --ref <branch> -f screen=agent-chat -f fixture=true -f built_path=/c/rs-learning/chat/61000000-0000-0000-0000-000000000002
-# The ready-made gallery over Lead's New agent chat (#14)
-gh workflow run design-compare.yml --ref <branch> -f screen=ready-roles -f fixture=true
-# Settings, Learning: the learning mode (#28, #929)
-gh workflow run design-compare.yml --ref <branch> -f screen=learning
-```
-
-Add `-f width=390` for the narrow variant; both sides always use the same width, in English and dark.
-
-## The delivery record
-
-A screen, or a part's motion, is matched with the reference once, in the pull request that delivers it. That pull request's body carries its delivery record, under a `## Delivery record` heading:
-
-```md
-## Delivery record
-
-- Screen: `NAME` (`scripts/design-compare-lib.mjs`), the page's name for a screen built from a design approved on its issue, or the motion issue it ships.
-- Captures: the side-by-side image for each width the issue names (at least 1440 and 390 wide), made by `npm run design:compare` or the `Design compare` workflow.
-- Motion: what moves, its time and curve as the reference has it, and the test that holds the behaviour (reduced motion, a timer, a press).
-- Differences kept on purpose: each one with its reason, or "none".
-```
-
-The same pull request adds its own file to [`deliveries/`](deliveries/), named `<screen>-<issue>.md` as its [README](deliveries/README.md) says, with the pull request that holds its record; it edits no shared table (#3209). [DELIVERY.md](DELIVERY.md) is where every delivery is found: its tables hold those before #3209 and it links the folder for the rest. After delivery the screen is held to the design system (`DESIGN.md`, the tokens and `design-reference/`); no screenshot is compared with an approved image in CI (#805).
-
-## Demo-only parts of the reference (do not build)
-
-The prototype shows these so the screens look alive. They are not part of the product:
-
-- The "viewing as" switcher and the three demo worlds.
-- All seeded RS Learning people, Cards, messages and numbers in the prototype.
-- Invented figures: usage prices, backup progress, subscription tiles.
-- Email, phone or WhatsApp notifications.
-- A private personal assistant per Member.
-- An Agent publishing, spending or messaging a customer by itself.
-- A public marketplace of Agents.
-- The keyword matching that stands in for Lead creating an Agent. It is a stand-in and is not built.
-- The GitLab wording, which is a slip. The product uses GitHub and "pull request".
-
-The look comes from the approved prototype and the gtmworks design system, not Paperclip.
+A pass means visible named landmarks match on both sides. The report compares
+viewport position and dimensions within four CSS pixels and records computed
+foreground, background, font size, weight, padding and gap. Each difference
+identifies the landmark and property. An element visible on one side alone
+also counts as a difference. Inspect the images for details outside these
+landmarks. A difference is reported in the artifact. Capture errors fail the
+command. Neither verdict is a required pull request check.
