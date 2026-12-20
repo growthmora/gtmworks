@@ -17,8 +17,9 @@ html:not([data-in-work]) .work-tabs { display: none; }
 .work-tab:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: -2px; border-radius: var(--pb-r-4); }
 
 /* ───────── the board header: one 44 px row ───────── */
-.board-head { min-height: var(--pb-head-h); height: auto; padding: 0 8px 0 12px; flex-wrap: nowrap; column-gap: 4px; row-gap: 0;
-  background: var(--pb-pane); color: var(--pb-text-1); border-block-end: 1px solid var(--pb-line-1); }
+/* design-reference-layout .page-head: on the page's own ground, 12px in from each edge, 8px between its parts. */
+.board-head { min-height: var(--pb-head-h); height: auto; padding: 0 12px; flex-wrap: nowrap; gap: 8px;
+  background: transparent; color: var(--pb-text-1); border-block-end: 1px solid var(--pb-line-1); }
 #board-name { max-width: 260px; font-size: var(--pb-fs-sm); line-height: var(--pb-row); font-weight: var(--pb-fw-semibold); }
 .board-name-button { height: var(--pb-row); padding: 0 6px; border-radius: var(--pb-r-6); }
 .board-name-input { height: var(--pb-row); font-size: var(--pb-fs-sm); line-height: var(--pb-row); }
@@ -64,9 +65,12 @@ html:not([data-in-work]) .work-tabs { display: none; }
 @media (min-width: 721px) { .board-head .filter-clear { display: none; } }
 
 /* ───────── the ground, the lists and the card fronts ───────── */
-body:has(#board):not([data-ground]) .board .canvas { background: var(--pb-bg-sunken); }
-.board .canvas { padding-block-start: 12px; }
-.board .lists { padding: 0 6px 72px; }
+/* A board with no ground chosen sits on the sunken floor (design-reference-layout .board-wrap), its lists inset inside it. */
+body:has(#board):is(:not([data-ground]), [data-ground="none"]) .board .canvas { background: var(--pb-bg-sunken); }
+.board .canvas { padding: 0; }
+.board .lists { padding: 12px 6px 72px; }
+/* The board reads at the shell's size: 13px on a computer, the body's 14px on a phone. */
+@media (min-width: 721px) { .board { font-size: var(--pb-fs-sm); } }
 .board .list { border: 1px solid var(--pb-line-1); border-radius: var(--pb-r-8); background: var(--pb-list-bg); color: var(--pb-list-fg-subtle); box-shadow: none; }
 .board .list[data-colour] { box-shadow: inset 0 3px 0 var(--list-hue); }
 .board .list-head { min-height: 36px; padding: 4px 4px 0 4px; align-items: center; }
@@ -124,7 +128,11 @@ body:has(#board):not([data-ground]) .board .canvas { background: var(--pb-bg-sun
 /* the list pager: a phone's row of chips, one a list (list-pager.js) */
 .list-pager { display: none; }
 @media (max-width: 720px) {
-  .board:has(> .canvas[data-view="board"]) .list-pager, .board:has(> .canvas:not([data-view])) .list-pager { display: flex; gap: 6px; padding: 8px; overflow-x: auto; scrollbar-width: none; background: var(--pb-bg-sunken); flex: none; }
+  .board:has(> .canvas[data-view="board"]) .list-pager, .board:has(> .canvas:not([data-view])) .list-pager { display: flex; gap: 6px; padding: 8px; overflow-x: auto; scrollbar-width: none; background: var(--pb-bg-sunken); flex: none;
+    position: sticky; inset-inline-start: 0; }
+  /* The pager is the board's first row (design-reference-layout .board-wrap > .m-pager), the lists the row under it. */
+  .board .canvas { display: flex; flex-direction: column; }
+  .board .canvas > .lists { flex: 1 1 auto; min-height: 0; }
 }
 .list-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--pb-line-2); border-radius: var(--pb-radius-full);
   background: none; color: var(--pb-text-2); font: var(--pb-fw-medium) var(--pb-fs-sm)/1 var(--pb-font); white-space: nowrap; cursor: pointer; }
@@ -135,11 +143,10 @@ body:has(#board):not([data-ground]) .board .canvas { background: var(--pb-bg-sun
 .views-menu a.views-item { text-decoration: none; color: inherit; }
 
 /* ───────── a phone ───────── */
-@media (max-width: 767px) {
-  .work-tabs { display: none; }
-}
 @media (max-width: 720px) {
-  .board-head { flex-wrap: wrap; padding: 0 4px 0 8px; }
+  .board-head { flex-wrap: wrap; padding: 0 8px; gap: 4px; }
+  /* One row, as the reference's phone head: the board's name takes what the tabs and tools leave, cut short with an ellipsis. */
+  .board-head #board-name { flex: 1 1 0; min-width: 0; max-width: none; }
   .board-head #star-button, .board-head .watch-eye, .board-head .live, .board-head .views-word { display: none; }
   .board-head #board-tools { overflow: visible; }
   .board-head #board-tools > :is(#visibility-button, #visibility-text, #share-button, #power-ups-button, #automation-button) { display: none; }
