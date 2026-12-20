@@ -85,7 +85,15 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
  const talkHref=agent.is_default?`/c/${slug}/team/${agent.id}`:`/c/${slug}/chat/${agent.id}`;
  const actions=canWrite?<Link className="ag-head-btn" href={talkHref} aria-label={t('agentsPlaceTalkTo',agent.name)}><SettingsIcon name="chat"/><span>{t('agentsPlaceTalk')}</span></Link>:undefined;
  const panel=await agentTab({t,tab,slug,company:company.id,companyName:company.name,agent,userId:user.id,personName:reader.person?.name||user.email||'',role,readAt,owner,canManage,canWrite,advanced:asked.view==='advanced'});
- return <Page title={agent.name} agent={agent.id} crumbs={[{label:t('teamAgents'),href:agentPageHref(slug)},{label:agent.name}]} actions={actions}><main className="content ag-page"><div className="ag-in">
+ // The head names the Agent with its face, its Main mark and its state, after a way back to all Agents (design-reference-layout: agents.js head).
+ const heading=<div className="heading m-0 min-w-0 ag-head">
+  <Link className="ag-back" href={agentPageHref(slug)} aria-label={t('agentsPlaceAllAgents')}><SettingsIcon name="back"/></Link>
+  <AgentFace agent={agent.id} size={20} state={state}/>
+  <h1 className="page-title"><bdi>{agent.name}</bdi></h1>
+  {agent.is_default&&<span className="ag-head__tag">{t('mainAgent')}</span>}
+  <span className="ag-head__state">{t(faceStateWords[state])}</span>
+ </div>;
+ return <Page title={agent.name} agent={agent.id} heading={heading} actions={actions}><main className="content ag-page"><div className="ag-in">
   {isNewFor(agent,user.id)&&<OpenedMark company={company.id} agent={agent.id}/>}
   <div className="ag-hero">
    <DetailsFace agent={{id:agent.id,name:agent.name}}><AgentFace agent={agent.id} size={72} state={state} dot/></DetailsFace>

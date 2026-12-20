@@ -40,7 +40,8 @@ const screenParts = {
   // The Agents place names its own face on its page (app/agents-place.css), not on the frame's content box.
   agents: { content: ['.page-body', '.ag-page'], grid: ['.ag-grid', '.ag-grid'], filters: ['.ag-listbar', '.ag-listbar'],
     copyPanel: ['.ag-sec:has([data-act="pfExportTeam"])', 'section:has(> h2:text-is("Copy Agents between Companies")), .ag-sec:has(h3:text-is("Copy Agents between Companies"))'] },
-  agent: { agentTabs: ['.ag-tabs', '.ag-tabs'] },
+  // An Agent's page names its own face on its page, as the list does.
+  agent: { content: ['.page-body', '.ag-page'], agentTabs: ['.ag-tabs', '.ag-tabs'] },
   settings: { panel: ['.st-panel', '.sov'] },
 };
 
