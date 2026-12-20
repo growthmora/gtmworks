@@ -24,8 +24,6 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 .gw.has-rail > .shell { grid-area: main; background: var(--gw-bg-pane); }
 .gw.has-rail > .lead-dock { grid-area: dock; }
 .gw.has-rail .astrip { grid-area: strip; }
-/* A frame without the strip (a Company with no Agent drawn yet, a page outside the shell) gives its column back. */
-.gw.app-layout.has-rail:not(:has(.astrip)) { --gw-strip-w: 0px; }
 .gw.has-rail[data-panel="0"] > .sidebar { display: none; }
 .gw .shell-tabbar, .gw .drawer-top, .gw .drawer-foot, .gw .m-top-end { display: none; }
 
