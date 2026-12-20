@@ -3,11 +3,19 @@
    panel keep their own looks, the Settings page's and the details panel's (app/settings.css, app/shell/details.css). */
 /* The page draws a tab's parts with the details panel's and Settings' rules (Routines, Memory, Learning), so it holds their
    spacing and button tokens. */
-.gw .ag-page { overflow-y: auto; --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px;
+.gw .ag-page { height: 100%; overflow-y: auto; padding: 0; font-family: var(--gw-font); --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px;
   --sov-btn2-bg: var(--gw-btn2-bg); --sov-btn2-ring: var(--gw-btn2-ring); --sov-btn2-hover: var(--gw-btn2-hover); }
 .gw .ag-page > .ag-in { max-width: 1240px; width: 100%; min-width: 0; box-sizing: border-box; margin-inline: auto; padding: 20px 24px 32px; display: flex; flex-direction: column; gap: 16px; }
-.gw .ag-page .ag-intro { color: var(--gw-text-2); font-size: var(--gw-fs-base); line-height: 1.6; margin: 0; }
+.gw .ag-page .ag-intro { color: var(--gw-text-2); font-size: var(--gw-fs-base); line-height: 1.5; margin: 0; }
 .gw .ag-page .ag-note, .gw .ag-page .ag-more { font-size: var(--gw-fs-sm); color: var(--gw-text-3); margin: 0; }
+
+/* The list's search and sort bar (app/settings-list-bar.tsx) sits between the intro and the tiles, the search a short
+   box (design-reference-layout: .ag-listbar). */
+.gw .ag-page .sl-bar { margin: 0; }
+.gw .ag-page .sl-find { flex: 1 1 200px; max-width: 320px; }
+.gw .ag-page .sl-bar :is(.sl-find input, .sl-btn) { height: 28px; border-radius: var(--gw-r-xs); font-size: var(--gw-fs-sm); }
+/* How many Agents, beside the head's title, quieter. */
+.gw .ag-head__count { color: var(--gw-text-3); font-size: var(--gw-fs-xs); }
 
 .gw .ag-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; list-style: none; margin: 0; padding: 0; }
 .gw .ag-tile { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: var(--gw-r-md); background: var(--gw-bg-raise); border: 0.5px solid var(--gw-border-2); color: var(--gw-text-1); text-decoration: none; min-height: 44px; transition: border-color var(--gw-dur-fast) var(--gw-ease-out); }
@@ -23,29 +31,64 @@
 .gw .ag-hero__about { margin: 0; color: var(--gw-text-2); font-size: var(--gw-fs-base); }
 .gw .ag-hero__state { margin: 0; color: var(--gw-text-3); font-size: var(--gw-fs-sm); }
 
-.gw .ag-tabs { display: flex; height: 36px; border-bottom: 0.5px solid var(--gw-border-2); overflow-x: auto; scrollbar-width: none; flex: none; min-width: 0; max-width: 100%; }
+.gw .ag-tabs { display: flex; gap: var(--s1); height: 36px; border-bottom: 0.5px solid var(--gw-border-2); overflow-x: auto; scrollbar-width: none; flex: none; min-width: 0; max-width: 100%; }
 .gw .ag-tab { position: relative; flex: none; display: inline-flex; align-items: center; padding: 0 8px; color: var(--gw-text-3); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); white-space: nowrap; text-decoration: none; }
 @media (hover: hover) { .gw .ag-tab:hover { color: var(--gw-text-1); } }
 .gw .ag-tab[aria-selected="true"] { color: var(--gw-text-1); }
 .gw .ag-tab[aria-selected="true"]::after { content: ""; position: absolute; inset-inline: 8px; bottom: -0.5px; height: 2px; background: var(--gw-text-1); }
 .gw .ag-tab:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: -2px; }
-.gw .ag-panel { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.gw .ag-panel { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+/* Each part of a tab is one box with its name on top (design-reference-layout: U.sec, .ag-sec and .ag-sec-h in
+   round-4.css); the rows inside it sit on the box, not on a second card. */
+.gw .ag-panel .dp-sections { gap: 12px; padding: 0; }
+.gw .ag-panel :is(.dp-sec, .set-group) { gap: 8px; min-width: 0; padding: 12px 16px; border-radius: var(--gw-r-sm); background: var(--gw-bg-raise); border: 1px solid var(--gw-line-1); }
+.gw .ag-panel .dp-sec > .dp-label { min-height: 28px; padding-inline: 0; color: var(--gw-text-1); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); }
+.gw .ag-panel :is(.dp-sec, .set-group) .panel-card { padding: 0; border: 0; border-radius: 0; background: none; }
+/* The Settings tab's groups are the boxes; a part inside one is not boxed again, and the group's name is the box's. */
+.gw .ag-panel .set-group .dp-sec { padding: 0; border: 0; border-radius: 0; background: none; }
+.gw .ag-panel .set-group > .set-group__h, .gw .ag-panel .set-group > .set-group__row > .set-group__h { min-height: 28px; display: flex; align-items: center; padding-inline: 0; font-size: var(--gw-fs-sm); line-height: 1.4; }
+/* A row's picker takes its own width beside the row's words (design-reference-layout round-5.css: .ag-panel select.input). */
+.gw .ag-panel .panel-row > select.set-input { flex: none; width: auto; max-width: 100%; min-width: 160px; }
 .gw .ag-panel .ag-held { list-style: none; margin: 0; padding: 0; }
 .gw .ag-panel .ag-held-intro { padding: 6px 8px; }
 
 @media (max-width: 720px) {
-  .gw .ag-page > .ag-in { padding: 12px 16px 32px; }
+  .gw .ag-page > .ag-in { padding: 12px 12px 32px; }
+  .gw .ag-page .sl-find { max-width: none; }
+  .gw .ag-page .sl-bar :is(.sl-find input, .sl-btn) { height: 44px; }
+  /* With the title for the reader only, the count is the head's own line over its button (design-reference-layout r6-sub). */
+  .gw .frame-head:has(.ag-head__count) { flex-wrap: wrap; padding-block: 4px; }
+  .gw .frame-head .heading:has(> .ag-head__count) { flex: 1 1 100%; }
+  .gw .ag-head__count { line-height: 16px; padding-block: 4px; }
+  /* The top bar already says Agents, so the list's head keeps its title for the reader only (design-reference-layout round-5.css). */
+  .gw .frame-head:has(+ .app-content > .ag-page) > .contents > .heading > .page-title { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .gw .ag-hero { gap: 12px; }
   .gw .ag-tabs { height: 44px; }
   .gw .ag-tab { min-height: 44px; min-width: 44px; justify-content: center; }
 }
+
+/* An Agent's head: back to all Agents, its face, its name, its Main mark and its state (design-reference-layout: agents.js
+   head, .ph-left, .tag). On a phone the state leaves the head; the hero under it says it. */
+.gw .ag-head { display: flex; align-items: center; gap: 4px; }
+.gw .ag-head .page-title { margin-inline: 4px 2px; }
+.gw .ag-back { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: var(--gw-r-sm); color: var(--gw-text-2); }
+.gw .ag-back .sov-icon { width: 16px; height: 16px; }
+@media (hover: hover) { .gw .ag-back:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+.gw .ag-back:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
+.gw .ag-head__tag { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--gw-r-xs); background: var(--gw-bg-tertiary); color: var(--gw-text-2); font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-medium); white-space: nowrap; }
+.gw .ag-head__state { color: var(--gw-text-3); font-size: var(--gw-fs-xs); white-space: nowrap; }
+@media (max-width: 720px) { .gw .ag-back { width: 44px; height: 44px; } .gw .ag-head__state { display: none; } }
 
 /* The page head's own controls: Talk, and Ask Lead for an agent (design-reference-layout: .ph-right .btn). */
 .gw .ag-head-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: var(--gw-r-sm); color: var(--gw-text-2); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); text-decoration: none; white-space: nowrap; }
 .gw .ag-head-btn .sov-icon { width: 16px; height: 16px; flex: none; }
 @media (hover: hover) { .gw .ag-head-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
 .gw .ag-head-btn:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
-@media (max-width: 720px) { .gw .ag-head-btn { min-height: 44px; min-width: 44px; justify-content: center; } }
+@media (max-width: 720px) {
+  .gw .ag-head-btn { min-height: 44px; min-width: 44px; justify-content: center; }
+  /* A phone's head shows the control's icon; its words stay its name (design-reference-layout: .ph-label). */
+  .gw .ag-head-btn > span { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
 /* The Agent's screen keeps the design's frame height on a wide page: a picture, not a wall. */
 .gw .ag-panel .scr-card { max-width: 720px; }
 
@@ -133,3 +176,9 @@
   .gw .ag-panel .ag-working select.set-input { min-height: 44px; }
   .gw .ag-page .ag-panel .info__btn { width: 44px; height: 44px; }
 }
+/* An asleep or unread screen is a short box with its one line, the page's whole width (design-reference-layout
+   round-4.css: .scr-frame.is-off); an awake one keeps the picture's frame above. */
+.gw .ag-panel .scr-card:has(.scr.is-off) { max-width: none; }
+.gw .ag-panel .scr.is-off { aspect-ratio: auto; height: 96px; grid-template-rows: minmax(0, 1fr); border-radius: var(--gw-r-xs); border: 1px solid var(--gw-line-2); background: var(--gw-bg-sunken); }
+.gw .ag-panel .scr.is-off .scr__bar, .gw .ag-panel .scr.is-off .scr__off .gw-icon { display: none; }
+.gw .ag-panel .scr.is-off .scr__off { background: none; font-size: var(--gw-fs-sm); }

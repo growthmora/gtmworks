@@ -56,7 +56,7 @@ running full run holds such an edit.
 | `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `cloud-verify` | the main journey, walked on the dev server a cloud session uses | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
-| `flaky-record` | a browser test that passed only on its retry is written to the flaky test ledger, and its issue opens or reopens when it is due (#2902); judged by nothing | never | after the smoke set | after the smoke set, and after the browser suite in `Full suite after merge` | in `Full suite after merge` | |
+| `flaky-record` | a browser test that passed only on its retry is written to the flaky test ledger, and its issue opens or reopens when it is due (#2902); judged by nothing | never | after the smoke set | after the smoke set and `chat-open`, and after the browser suite in `Full suite after merge` | in `Full suite after merge` | |
 | `budgets` | the measured navigation budgets; a failure opens `budget-regression` | never | never | in `Full suite after merge` | in `Full suite after merge` | |
 | `install-measure` | the disk and memory Agent profiles take, for the README; judged by nothing | never | never | in `Full suite after merge` | in `Full suite after merge` | |
 | `install-lane` | the install lane by hand on one runner: with `install_room` its floor (#3681), one complete `./ci.sh install` sampled for the free space its Docker keeps, judged by `scripts/install-lane-room.mjs`; with `install_area` one area alone, as `pair-handoff` (#3694); the sample and the pair proof's evidence kept as artifacts | never | never | never | never | with `install_room` or `install_area` |
@@ -193,12 +193,18 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   (`scripts/lane-gateway.mjs`), so a gateway limit fails a test as it fails a person; an answer nginx made itself (a 502
   or 504 that never reached a page) is written to `playwright-report/gateway[-n].log` and fails the run in its teardown,
   named by its request and reason. A proxy layer added in front of the app joins this path in the same pull request.
+  The browser and the web server reach the lane's Supabase there too, through the gateway's `/auth/v1`, `/rest/v1` and
+  `/storage/v1` (#3791, #3814): the gateway's network names the lane's own Auth, REST API and Storage containers as an
+  install's names its own, and the browser suite's stacks are built with `GTMWORKS_LANE_GATEWAY=true`, which makes the
+  lane's Auth name the lane's address as its tokens' issuer, as an install's names its own (`scripts/local-db.sh`).
   A port a server from an earlier run still holds stops that lane's stack at start (#2555): `scripts/web.sh` waits a few
   seconds (`GTMWORKS_START_WAIT_SECONDS`, 10 by default) for the Plan board Add-on to answer and the worker to be alive, and otherwise
   exits with `the Plan board Add-on did not start on <address> (held by PID <n>)`; stop that process (`kill <n>`) and run again.
   A local run on a lane database that lacks a migration of the tree (a branch that merged `main` with new migrations)
   stops before the build and its first spec (#3459): `scripts/lane-migrations.mjs` names each missing version and the
-  command that rebuilds that lane, `LANE=<n> scripts/local-db.sh`. CI builds a fresh database for each run and skips it.
+  command that rebuilds that lane, `GTMWORKS_LANE_GATEWAY=true LANE=<n> scripts/local-db.sh`; it stops the same way on a
+  lane whose Auth names another issuer than the lane's address (a stack `cloud:up` or `npm run dev` built, #3814). CI
+  builds a fresh database for each run and skips it.
   Each functional spec file starts from the seed (`tests/fresh-seed.ts`); tests inside one file still run in order.
   The order is functional, then first run; the chat's open time, a sent message's draw and the faces' frame rate and the Settings sections' read time (project `alone`,
   `chat-steps.spec.ts`, `message-drawn.spec.ts`, `face-frames.spec.ts` and `settings-engine-fanout.spec.ts`, one worker and no other browser beside it, #346, #697) and the navigation time budgets (project `measured`) are empty here: they run in
@@ -240,7 +246,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   measures sixteen moving faces on a CPU slowed four times: 50 frames a second or more, and no long task of their own
   (#697). `tests/settings-engine-fanout.spec.ts` measures the six Settings sections it visits (Models, Apps, Company, Learning, Routines and Company knowledge) of a Company of 20 Agents, each with no "Reading…" left one second after its page drew and every read of it answered, none in an error, with every Engine call taking 150 ms (#2478, #2521); on a shard four lanes left Models past that second. A change to it runs it with the full browser suite's own area, in the merge queue and on main, and on a manual run
   with `-f full=true` (#2494), and `check` is red when its job failed or was cancelled or was skipped while
-  the full browser suite was asked for (`scripts/ci-verdict.mjs`).
+  the full browser suite was asked for (`scripts/ci-verdict.mjs`). Its report is kept as `browser-times-chat-open`, which
+  `flaky-record`, the quarantine watch and the full suite's ticket job read as they read a shard's.
 - `cloud-verify` is the product's main journey, walked as a cloud session would (`npm run cloud:verify`,
   `docs/agents/cloud-verify.md`), as a stage of its own (#1221, vault decision 0100): `./ci.sh cloud-verify` brings the cloud
   stack up (`npm run cloud:up`: the local stack with its seed, the fake Engine `scripts/cloud-hermes.mjs`, the app and

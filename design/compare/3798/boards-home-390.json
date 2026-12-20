@@ -1,0 +1,150 @@
+{
+  "screen": "boards-home",
+  "width": 390,
+  "height": 844,
+  "prototypeHash": "#/home",
+  "builtPath": "/c/rs-learning/plan",
+  "pass": false,
+  "reference": {
+    "rail": null,
+    "tabs": {
+      "x": 0,
+      "y": 788,
+      "width": 390,
+      "height": 56,
+      "backgroundColor": "18,18,18,255",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "top": null,
+    "phoneTop": {
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 52,
+      "backgroundColor": "18,18,18,255",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px 8px",
+      "gap": "4px"
+    },
+    "context": null,
+    "head": {
+      "x": 0,
+      "y": 52,
+      "width": 390,
+      "height": 45,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px 8px",
+      "gap": "4px"
+    },
+    "title": null,
+    "content": {
+      "x": 0,
+      "y": 97,
+      "width": 390,
+      "height": 691,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "agents": null,
+    "searchButton": null,
+    "askLead": null,
+    "boards": {
+      "x": 12,
+      "y": 714,
+      "width": 366,
+      "height": 96,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "8px"
+    }
+  },
+  "built": {
+    "rail": null,
+    "tabs": {
+      "x": 0,
+      "y": 788,
+      "width": 390,
+      "height": 56,
+      "backgroundColor": "18,18,18,255",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "top": null,
+    "phoneTop": {
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 52,
+      "backgroundColor": "18,18,18,255",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px 8px",
+      "gap": "4px"
+    },
+    "context": null,
+    "head": {
+      "x": 0,
+      "y": 52,
+      "width": 390,
+      "height": 44,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px 8px",
+      "gap": "4px"
+    },
+    "title": null,
+    "content": {
+      "x": 0,
+      "y": 96,
+      "width": 390,
+      "height": 692,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "normal"
+    },
+    "agents": null,
+    "searchButton": null,
+    "askLead": null,
+    "boards": null
+  },
+  "changes": [
+    {
+      "name": "boards",
+      "visibility": "reference only"
+    }
+  ]
+}

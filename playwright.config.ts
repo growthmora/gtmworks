@@ -50,9 +50,10 @@ export default defineConfig({
   // browser sends such a request again; a test's client does not. Each test's contexts close their connections at its end.
   // GTMWORKS_TEST_CLOCK and GTMWORKS_WORKER_PASSES (#2753, lib/test-hooks.mjs): a test moves the lane's server clock on and
   // waits on its worker's passes (tests/server-time.ts) instead of waiting real time; no install sets either.
-  // A local run first checks that the lane's database has every migration of the tree (scripts/lane-migrations.mjs, #3459):
-  // a missing one stops the run before the build, naming it and `LANE=<n> scripts/local-db.sh`, on the terminal, since
-  // only what comes before the log's redirect reaches it. CI builds a fresh database for each run and skips the check.
+  // A local run first checks that the lane's database has every migration of the tree and that its Auth names the lane's
+  // address as its tokens' issuer (scripts/lane-migrations.mjs, #3459, #3814): either fault stops the run before the build,
+  // naming it and `GTMWORKS_LANE_GATEWAY=true LANE=<n> scripts/local-db.sh`, on the terminal, since only what comes before
+  // the log's redirect reaches it. CI builds a fresh database for each run and skips the check.
   // NO_COLOR: a lane's log is a file, read line by line as an install's container log is. Next 16 dims, with colour codes
   // wherever colour is on (CI is), what a page writes after its render ended, as its `after()` log lines are; plain, each
   // event line stays one JSON object (docs/production-logs.md, #2886).

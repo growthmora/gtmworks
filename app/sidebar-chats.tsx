@@ -1,5 +1,5 @@
 'use client';
-import { useEffect } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import Link from '@/lib/link';
 import { AgentFace } from '@/components/agent-face';
@@ -13,6 +13,7 @@ import { useAgentAbouts } from './agent-abouts';
 import { agentsRead, shownName, useAgentRenames } from './agent-renames';
 import NewPrivateChatLink from './new-private-chat-link';
 import { FoldButton, useSectionFold } from './sidebar-view';
+import { agentPageHref } from '@/lib/agent-page.mjs';
 
 export type SidebarAgent={id:string,name:string,is_default:boolean,fresh:boolean};
 
@@ -52,22 +53,66 @@ export default function SidebarChats({slug,company,agents,owner,writer,team:draw
  </section>;
 }
 
-// The same accessible Agent list as the Chats panel, available while the panel is folded.
-export function AgentStrip({slug,agents,owner}:{slug:string,agents:readonly {id:string,name:string}[],owner:boolean}) {
+// The same accessible Agent list as the Chats panel, available while the panel is folded. Each face opens its Agent's
+// card beside the strip (design-reference-layout/app/agents.js GW.pops.agentCard): its face, name and Main, state and
+// line, with Open its page, Talk for a writer, and Screen; Escape or a press outside closes it back to the face. The
+// white dot says the Agent's Team chat has something new, left off while its state already says it waits on the reader.
+export function AgentStrip({slug,agents,owner,writer,team={}}:{slug:string,agents:readonly {id:string,name:string,is_default:boolean}[],owner:boolean,writer:boolean,team?:Record<string,string>}) {
  const {t}=useI18n();
  const states=useAgentStates();
  const renamed=useAgentRenames();
  const place=useShellPlace();
- return <aside className="astrip" aria-label={t('agents')}>
+ const abouts=useAgentAbouts();
+ const marks=useSidebarTeam()??team;
+ const openTeam=place.section==='team'?place.agent:undefined;
+ const [open,setOpen]=useState<string|null>(null);
+ const id=useId();
+ const card=useRef<HTMLDivElement>(null);
+ const faces=useRef(new Map<string,HTMLButtonElement>());
+ const current=agents.find(agent=>agent.id===open);
+ const currentState=current?states(current.id)??'idle':'idle';
+ const currentName=current?shownName(renamed,current.id,current.name):'';
+ const currentAbout=current?abouts[current.id]:undefined;
+ useEffect(()=>{
+  if(!open) return;
+  card.current?.querySelector<HTMLElement>('a[href],button')?.focus();
+  const close=()=>{ const at=faces.current.get(open); setOpen(null); at?.focus(); };
+  const keys=(event:KeyboardEvent)=>{ if(event.key==='Escape'&&!event.isComposing) { event.preventDefault(); event.stopPropagation(); close(); } };
+  const outside=(event:PointerEvent)=>{ const at=event.target as Node; if(!card.current?.contains(at)&&!faces.current.get(open)?.contains(at)) close(); };
+  document.addEventListener('keydown',keys);
+  document.addEventListener('pointerdown',outside);
+  return ()=>{ document.removeEventListener('keydown',keys); document.removeEventListener('pointerdown',outside); };
+ },[open]);
+ return <><aside className="astrip" aria-label={t('agents')}>
   {agents.map(agent=>{
    const state=states(agent.id)??'idle';
    const name=shownName(renamed,agent.id,agent.name);
    const label=name+' · '+t(faceStateWords[state]);
-   return <Link key={agent.id} href={`/c/${slug}/team/${agent.id}`} aria-label={label} title={label}
-    aria-current={place.section==='team'&&place.agent===agent.id?'page':undefined}>
+   const news=!!marks[agent.id]&&agent.id!==openTeam;
+   return <button key={agent.id} type="button" className="aface" ref={node=>{ if(node) faces.current.set(agent.id,node); else faces.current.delete(agent.id); }}
+    aria-haspopup="dialog" aria-expanded={open===agent.id} aria-controls={open===agent.id?id:undefined} aria-label={label} title={label}
+    aria-current={place.section==='team'&&place.agent===agent.id?'page':undefined}
+    onClick={()=>setOpen(open===agent.id?null:agent.id)}>
     <AgentFace agent={agent.id} size={24} state={state} dot live/>
-   </Link>;
+    {news&&state!=='waiting'&&<span className="newdot" data-new aria-hidden="true"/>}
+   </button>;
   })}
   {owner&&<><span className="astrip-sep"/><Link href={`/c/${slug}/chat?new=agent`} aria-label={t('newAgent')} title={t('newAgent')}><ShellIcon name="plus"/></Link></>}
- </aside>;
+ </aside>
+ {current&&<div ref={card} className="astrip-card" id={id} role="dialog" aria-label={currentName}>
+  <div className="astrip-card__head">
+   <AgentFace agent={current.id} size={40} state={currentState} dot live/>
+   <div className="astrip-card__who">
+    <p className="astrip-card__name"><bdi>{currentName}</bdi>{current.is_default&&<span className="astrip-card__main">{t('mainAgent')}</span>}</p>
+    <p className="astrip-card__state">{t(faceStateWords[currentState])}</p>
+   </div>
+  </div>
+  {currentAbout&&<p className="astrip-card__about"><bdi dir="auto">{currentAbout}</bdi></p>}
+  <div className="astrip-card__acts">
+   <Link className="astrip-card__act astrip-card__act--primary" href={agentPageHref(slug,current.id)}>{t('agentCardOpenPage')}</Link>
+   {writer&&<Link className="astrip-card__act" href={`/c/${slug}/chat/${current.id}`}>{t('agentCardTalk')}</Link>}
+   <Link className="astrip-card__act" href={agentPageHref(slug,current.id,'activity')}>{t('agentCardScreen')}</Link>
+  </div>
+ </div>}
+ </>;
 }

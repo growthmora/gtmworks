@@ -51,6 +51,21 @@ test('the Agents are searched by name and state, the main Agent first or by name
  await expect.element(screen.getByRole('status')).toHaveTextContent('2 of 3 shown');
 });
 
+test('the Agents place lays its tiles in a named list under a search and sort bar that always counts them', async () => {
+ const tile = (id: string, name: string) => <li><a href={`#${id}`}><bdi className="ag-name">{name}</bdi></a></li>;
+ const screen = await render(inEnglish(<AgentsList id="ag-list" grid="Agents" empty={<p>none</p>} agents={[
+  { id: 'a1', name: 'Lead', main: true, state: 'idle', stateWords: 'Idle', row: tile('a1', 'Lead') },
+  { id: 'a2', name: 'Writer', main: false, state: 'working', stateWords: 'Working', row: tile('a2', 'Writer') },
+ ]}/>));
+ await expect.element(screen.getByRole('list', { name: 'Agents' })).toBeVisible();
+ await expect.element(screen.getByRole('status')).toHaveTextContent('2 of 2 shown');
+ await expect.element(screen.getByRole('button', { name: 'Sort: Main agent first' })).toBeVisible();
+ expect(screen.getByRole('button', { name: /^Filter/ }).elements()).toHaveLength(0);
+ await screen.getByRole('searchbox', { name: 'Search agents' }).fill('writ');
+ await expect.poll(texts('.ag-name')).toEqual(['Writer']);
+ await expect.element(screen.getByRole('status')).toHaveTextContent('1 of 2 shown');
+});
+
 test('an Agent\'s Skills are searched by name and description, sorted by name, and filtered on, off or learned', async () => {
  const skills: AgentSkillRow[] = [
   { name: 'writing', description: 'Drafts posts', enabled: true, learned: false },

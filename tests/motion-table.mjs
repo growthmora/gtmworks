@@ -147,8 +147,6 @@ export const motionTable = [
   // Update now's progress bar (#3098): a measured bar grows to its share, and one with no known total moves a band along it.
   { built: '.gw .update-bar__fill', file: 'app/update-progress.css', html: '<div class="gw"><div class="update-bar" role="progressbar"><span class="update-bar__fill"></span></div></div>' },
   { built: '.gw .update-bar.is-unknown .update-bar__fill', file: 'app/update-progress.css', html: '<div class="gw"><div class="update-bar is-unknown" role="progressbar"><span class="update-bar__fill"></span></div></div>' },
-  // The Agent page fades in (#130); Settings are a page of the frame, with no entrance of their own (#3812).
-  { built: '.gw .ag-page', file: 'app/settings.css', html: '<div class="gw"><div class="ag-page"></div></div>' },
   // The product's one on/off switch (#3160, app/switch.css): its track fades and its thumb travels on the spring, in
   // Settings, the Team dialog, an Agent's details and card, the Apps sheet and the Skills page. The rows keep each
   // surface's own stylesheet, so a rule there cannot still the switch unseen. A row may name a part's ::before or ::after;

@@ -1,0 +1,8 @@
+{
+ "issue": 3804,
+ "date": "2026-12-20",
+ "en": {
+  "title": "The Agents list is a page, not a window",
+  "body": "The list of Agents opens on the page itself, as wide as the page allows, in the shell's face, instead of in a box floating over it. On a phone the top bar names the page, so the head under it keeps only its Ask Lead button. Over the tiles, a search and a sort find an Agent and say how many show, and the head says how many Agents there are."
+ }
+}

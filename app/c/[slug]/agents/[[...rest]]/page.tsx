@@ -24,6 +24,7 @@ import { AgentMissingMeta, AgentMissingNote } from '@/app/agent-missing';
 import { agentDetailsParts } from '@/app/agent-details-server';
 import { Empty } from '@/app/agent-details-tabs';
 import { AgentPageTabs } from '@/app/agents-place-tabs';
+import { AgentsList } from '@/app/settings-agents-list';
 import { AgentMemoryWorks } from '@/app/agent-memory-works';
 import { AgentLearning } from '@/app/agent-learning';
 import { lastChatWith } from '@/lib/last-chat';
@@ -65,15 +66,18 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
  if(!address.agent) {
   // Only an Administrator adds an Agent, by asking the main Agent for one (#1012).
   const ask=owner&&main?<Link className="ag-head-btn" href={`/c/${slug}/chat?new=agent`}><SettingsIcon name="chat"/><span>{t('settingsAskLead',main.name)}</span></Link>:undefined;
-  return <Page title={t('teamAgents')} actions={ask}><main className="content ag-page"><div className="ag-in">
+  // The head says how many Agents there are beside its title (design-reference-layout: agents.js head).
+  const heading=<div className="heading m-0 min-w-0 flex items-center gap-1"><h1 className="page-title">{t('teamAgents')}</h1><span className="ag-head__count num">{agents.length}</span></div>;
+  return <Page title={t('teamAgents')} heading={heading} actions={ask}><main className="content ag-page"><div className="ag-in">
    <p className="ag-intro">{t('agentsPlaceIntro')}</p>
-   {agents.length?<ul className="ag-grid" aria-label={t('teamAgents')}>{agents.map(agent=>{const state=faces.of(agent.id).state; return <li key={agent.id}>
+   <AgentsList id="ag-list" empty={<Empty text={t('agentsPlaceNone')}/>} grid={t('teamAgents')}
+    agents={agents.map(agent=>{const state=faces.of(agent.id).state; return {id:agent.id,name:agent.name,main:!!agent.is_default,state,stateWords:t(faceStateWords[state]),row:<li>
     <Link className="ag-tile" href={agentPageHref(slug,agent.id)}>
      <AgentFace agent={agent.id} size={40} state={state} dot/>
      <span className="ag-tile__t"><span className="ag-tile__name"><bdi>{agent.name}</bdi>{agent.is_default&&<span className="badge">{t('mainAgent')}</span>}</span>
       <AgentAboutLine agent={agent.id}/>
       <AgentMissingMeta company={company.id} agent={agent.id} asked={pageReadAt()}><span className="ag-tile__state">{t(faceStateWords[state])}</span></AgentMissingMeta></span>
-    </Link></li>;})}</ul>:<Empty text={t('agentsPlaceNone')}/>}
+    </Link></li>};})}/>
   </div></main></Page>;
  }
  const agent=agents.find(item=>item.id===address.agent);
@@ -85,7 +89,15 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
  const talkHref=agent.is_default?`/c/${slug}/team/${agent.id}`:`/c/${slug}/chat/${agent.id}`;
  const actions=canWrite?<Link className="ag-head-btn" href={talkHref} aria-label={t('agentsPlaceTalkTo',agent.name)}><SettingsIcon name="chat"/><span>{t('agentsPlaceTalk')}</span></Link>:undefined;
  const panel=await agentTab({t,tab,slug,company:company.id,companyName:company.name,agent,userId:user.id,personName:reader.person?.name||user.email||'',role,readAt,owner,canManage,canWrite,advanced:asked.view==='advanced'});
- return <Page title={agent.name} agent={agent.id} crumbs={[{label:t('teamAgents'),href:agentPageHref(slug)},{label:agent.name}]} actions={actions}><main className="content ag-page"><div className="ag-in">
+ // The head names the Agent with its face, its Main mark and its state, after a way back to all Agents (design-reference-layout: agents.js head).
+ const heading=<div className="heading m-0 min-w-0 ag-head">
+  <Link className="ag-back" href={agentPageHref(slug)} aria-label={t('agentsPlaceAllAgents')}><SettingsIcon name="back"/></Link>
+  <AgentFace agent={agent.id} size={20} state={state}/>
+  <h1 className="page-title"><bdi>{agent.name}</bdi></h1>
+  {agent.is_default&&<span className="ag-head__tag">{t('mainAgent')}</span>}
+  <span className="ag-head__state">{t(faceStateWords[state])}</span>
+ </div>;
+ return <Page title={agent.name} agent={agent.id} heading={heading} actions={actions}><main className="content ag-page"><div className="ag-in">
   {isNewFor(agent,user.id)&&<OpenedMark company={company.id} agent={agent.id}/>}
   <div className="ag-hero">
    <DetailsFace agent={{id:agent.id,name:agent.name}}><AgentFace agent={agent.id} size={72} state={state} dot/></DetailsFace>

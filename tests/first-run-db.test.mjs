@@ -1,14 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import fs, { readFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
-import { localQuery, resetFirstRun, resetRetryPause } from '../scripts/first-run-db.mjs';
+import { hostDocker, localQuery, resetFirstRun, resetRetryPause } from '../scripts/first-run-db.mjs';
 
 const baseURL='http://127.0.0.1:3000';
 
 function stubExecution(t,implementation) {
  const command=t.mock.method(childProcess,'execFileSync',implementation);
+ t.mock.method(fs,'existsSync',path=>path==='/var/run/docker.sock');
  syncBuiltinESMExports();
  t.after(()=>{t.mock.restoreAll(); syncBuiltinESMExports();});
  const previous=process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -58,6 +59,16 @@ test('a reset that meets a deadlock runs its whole transaction again; any other 
  const other=stubExecution(t,()=>{throw wrong;});
  assert.throws(()=>resetFirstRun(baseURL),error=>error===wrong);
  assert.equal(other.mock.callCount(),1);
+});
+
+test('docker names the host socket only when it exists, so rootless DOCKER_HOST answers (#3823)',t=>{
+ let present=true;
+ t.mock.method(fs,'existsSync',path=>path==='/var/run/docker.sock'&&present);
+ syncBuiltinESMExports();
+ t.after(()=>{t.mock.restoreAll(); syncBuiltinESMExports();});
+ assert.deepEqual(hostDocker(),['--host','unix:///var/run/docker.sock']);
+ present=false;
+ assert.deepEqual(hostDocker(),[]);
 });
 
 test('only a deadlock in a transaction rolled back whole is retried, five attempts at most',()=>{

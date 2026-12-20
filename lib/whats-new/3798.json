@@ -1,5 +1,5 @@
 {
  "issue": 3798,
  "date": "2026-12-20",
- "en": { "title": "The Plan board, closer to the approved look", "body": "A board's lists sit on a darker floor and read at the shell's size on a computer. On a phone the board's head is one row with the Plan and Kanban tabs, and the row of list chips is the board's first row." }
+ "en": { "title": "The Plan board and its boards home, closer to the approved look", "body": "A board's lists sit on a darker floor and read at the shell's size on a computer. On a phone the board's head is one row with the Plan and Kanban tabs, and the row of list chips is the board's first row. The boards home fills the page in the shell's smaller type, under one head row with no colour of its own, and its popular templates are small tiles of a name and a category." }
 }

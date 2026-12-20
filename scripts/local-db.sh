@@ -34,11 +34,32 @@ if [[ $lane != 0 ]]; then
     -e "s/^inspector_port = 8083$/inspector_port = $((8083 + lane))/" -e "s#\(127\.0\.0\.1\|localhost\):3000\b#\1:$((3000 + lane))#g" \
     "$config"
 fi
+# GTMWORKS_LANE_GATEWAY=true (the browser suite's stacks: ci.sh start_lanes, playwright.config.ts, #3814): the lane's Auth
+# names the lane's own address as its tokens' issuer, as an install's names its APP_ORIGIN (docker-compose.install.yml
+# GOTRUE_JWT_ISSUER). The browser suite's pages and web server reach Supabase there, through the lane's gateway
+# (scripts/web.sh, scripts/lane-gateway.mjs), and a page's sign-in check holds a token to that issuer
+# (lib/session-token.mjs). Every other run on a stack (cloud:up, `npm run dev`, the proxy suite, the image boot) reaches
+# Supabase at the stack's own address, which is the issuer's default.
+if [[ ${GTMWORKS_LANE_GATEWAY:-} == true ]]; then
+  config="$tmp_dir/supabase/config.toml"
+  grep -qx '# jwt_issuer = ""' "$config" || { echo 'supabase/config.toml has no "# jwt_issuer" line to set' >&2; exit 1; }
+  sed -i "s|^# jwt_issuer = \"\"$|jwt_issuer = \"http://127.0.0.1:$((3000 + lane))/auth/v1\"|" "$config"
+fi
 [[ $config_only == false ]] || exit 0
 # A first start applies the migrations and the seed itself; a stack whose database already exists is rebuilt.
 project=$(sed -n 's/^project_id = "\(.*\)"$/\1/p' "$tmp_dir/supabase/config.toml")
 existing=false
 if docker volume inspect "supabase_db_$project" > /dev/null 2>&1; then existing=true; fi
+# A running stack keeps its Auth's settings through `supabase start` and the reset below: one whose Auth names another
+# issuer than this run's (#3814, a stack `cloud:up` left beside a browser run) is stopped first, its data kept, and the
+# reset below rebuilds it.
+api_port=$(awk '/^\[api\]$/ { api = 1; next } /^\[/ { api = 0 } api && /^port = [0-9]+$/ { print $3; exit }' "$tmp_dir/supabase/config.toml")
+issuer=$(sed -n 's/^jwt_issuer = "\(.*\)"$/\1/p' "$tmp_dir/supabase/config.toml")
+issuer=${issuer:-http://127.0.0.1:$api_port/auth/v1}
+running=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "supabase_auth_$project" 2> /dev/null | sed -n 's/^GOTRUE_JWT_ISSUER=//p') || true
+if [[ -n $running && $running != "$issuer" ]]; then
+  npx --no-install supabase stop --project-id "$project" > /dev/null
+fi
 # A stack that does not start says what holds a port in the stacks' range (#1621): a port another socket or container
 # took makes Docker refuse the container that publishes it, and the CLI's error names only the port.
 npx --no-install supabase start --workdir "$tmp_dir" || {

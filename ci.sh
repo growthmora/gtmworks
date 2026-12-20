@@ -26,11 +26,17 @@ install_chromium() {
 chromium_installed() {
   wait "$chromium" || { cat playwright-report/chromium.log >&2; echo 'Chromium did not install' >&2; exit 1; }
 }
+# Each lane's stack is the browser suite's (GTMWORKS_LANE_GATEWAY=true, #3814): its Auth names the lane's own address as its
+# tokens' issuer, where the lane's gateway serves Supabase (scripts/local-db.sh). `start_lanes false` builds lane 0 on the
+# stack's own address instead, for a run that serves lane 0 without the gateway first (the proxy suite, the image boot).
 start_lanes() {
+  local first=${1:-true} gateway
   mkdir -p playwright-report
   for ((n = 0; n < lanes; n++)); do
     rm -f "playwright-report/lane-$n.status"
-    nohup setsid bash -c 'LANE=$1 bash scripts/local-db.sh > "playwright-report/lane-$1-db.log" 2>&1; echo $? > "playwright-report/lane-$1.status"' _ "$n" < /dev/null > /dev/null 2>&1 &
+    gateway=true
+    if [[ $n == 0 ]]; then gateway=$first; fi
+    nohup setsid bash -c 'GTMWORKS_LANE_GATEWAY=$2 LANE=$1 bash scripts/local-db.sh > "playwright-report/lane-$1-db.log" 2>&1; echo $? > "playwright-report/lane-$1.status"' _ "$n" "$gateway" < /dev/null > /dev/null 2>&1 &
   done
 }
 wait_lanes() {
@@ -170,7 +176,8 @@ case "${1:-check}" in
   # run uses the checkout's own node_modules and browser.
   load_images
   images_loaded
-  start_lanes
+  # Lane 0 serves the proxy suite first, on the stack's own address, and is rebuilt for the browser suite below.
+  start_lanes false
   wait_lanes
   # The image and the proxy suite run inside it belong to the full check (#403, #2364); the light check drives the app
   # scripts/web.sh builds below.
@@ -183,7 +190,7 @@ case "${1:-check}" in
   # The production-shaped stack (proxy, https, public-looking host) runs on the database exactly as the seed builds it and
   # changes it (an enrolled authenticator, an invited member), so the seed is rebuilt before the main browser suite.
   if [[ $proxy == true ]]; then npm run test:e2e:proxy; fi
-  bash scripts/local-db.sh
+  GTMWORKS_LANE_GATEWAY=true bash scripts/local-db.sh
   wait "$build_pid" || { cat playwright-report/build.log >&2; echo 'the browser suite build failed' >&2; exit 1; }
   # The measured budgets run on their own (`ci.sh budgets`), on a GitHub-hosted runner.
   GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- "${files[@]}" "$@"
@@ -362,7 +369,7 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);co
   if [[ ! -e playwright-report/boot-started ]]; then
     load_images
     images_loaded
-    start_lanes
+    start_lanes false
   fi
   rm -f playwright-report/boot-started
   wait_lanes

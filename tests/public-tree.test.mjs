@@ -86,7 +86,7 @@ test('a flaky browser test is recorded outside a pull request and outside the re
  const ci = load(texts.get('.github/workflows/ci.yml'));
  const job = ci.jobs['flaky-record'];
  assert.ok(job, 'the flaky-record job');
- assert.deepEqual(job.needs, ['integration', 'smoke']);
+ assert.deepEqual(job.needs, ['integration', 'smoke', 'chat-open']);
  assert.match(job.if, /github\.event_name == 'push' \|\| github\.event_name == 'merge_group'/);
  assert.doesNotMatch(job.if, /pull_request/);
  assert.deepEqual(ci.on.push.branches, ['main']);
