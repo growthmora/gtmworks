@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -13,7 +12,7 @@ import appsEn from '../lib/messages/apps.en.json';
 // own (`ag-<id>`, as #120 makes one). Each Agent's rows are its own profile's apps; the Owner disconnects one for Writer
 // only and connects it again from its row; a Manager and a Viewer read the rows with no button, and the route refuses them;
 // an Engine that does not answer gives the apps' line and no rows.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const query=(sql:string)=>laneRunAsync(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -34,12 +33,12 @@ test.beforeAll(async({browser},testInfo)=>{
  fake.settings.appTokens.add(`${profile}:canva`);
  fake.settings.profiles.get(own)!.config.mcp_servers={canva:installed('canva'),notion:{...installed('notion'),enabled:false}};
  fake.settings.appTokens.add(`${own}:canva`);
- query(`update public.people set language='en' where id in ('${omar}','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000004')`);
+ await query(`update public.people set language='en' where id in ('${omar}','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000004')`);
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   const [connection,second]=[randomUUID(),randomUUID()];
-  query(`do $$ begin
+  await query(`do $$ begin
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${connection}','Lead',true,'${profile}');
       insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -62,7 +61,7 @@ const toolsPage=(agent:string)=>`/c/rs-learning/agents/${agent}/tools`;
 // Each row's name, line and end, as the person reads them.
 const rowsOf=(page:Page)=>page.locator('.dp-tools .panel-row').evaluateAll(rows=>rows.map(row=>[row.querySelector('.panel-row__t')!.textContent,
  row.querySelector('.panel-row__d')!.textContent,row.querySelector('.panel-row__meta, :scope > button')!.textContent]));
-const appLog=()=>JSON.parse(query(`select actor_id,action,details->>'app' as app,details->>'agent_name' as agent from public.company_log where company_id='${company}' and action in ('app_connected','app_disconnected') order by id`));
+const appLog=async()=>JSON.parse(await query(`select actor_id,action,details->>'app' as app,details->>'agent_name' as agent from public.company_log where company_id='${company}' and action in ('app_connected','app_disconnected') order by id`));
 // What each app is for, as the reader sees it (lib/messages/apps.en.json).
 const use=(key:string)=>(appsEn as Record<string,string>)[`use.${key}`];
 
@@ -130,6 +129,8 @@ test('opening a Conversation asks no App\'s test',async({page})=>{
  await expect(page.locator('.composer__input')).toBeVisible();
  await Promise.all([companyList,agentList]);
  await expect(page.locator('.dp-tools').getByRole('heading',{name:'Connected tools'})).toBeVisible();
- await page.waitForTimeout(300);
+ await expect(page.locator('.dp-tools .panel-row').first(),'the Agent\'s Apps list is drawn').toBeVisible();
+ // Let the effects of the lists' answers run, as they do before any test request would be sent.
+ await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))));
  expect(tests,'opening a Conversation asks no App\'s test').toEqual([]);
 });
