@@ -14,10 +14,11 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   grid-template-rows: var(--gw-top-h) minmax(0, 1fr);
   grid-template-areas: "rail top top top top" "rail panel main agents dock";
   background: var(--gw-bg-pane); color: var(--gw-text-1);
-  font-family: var(--gw-font); font-size: var(--gw-fs-row-now); font-weight: var(--gw-fw-regular); line-height: 1.5;
+  font-size: var(--gw-fs-row-now); font-weight: var(--gw-fw-regular); line-height: 1.5;
 }
-/* The shell's own parts take the shell's face; each page keeps the face its own stylesheet gives it. */
-.gw .shell-rail, .gw .shell-top, .gw .shell-tabbar, .gw .frame-head, .gw .lead-dock { font-family: var(--gw-font); }
+/* The shell's own parts take the shell's face; each page keeps the face its own stylesheet gives it, so the grid names
+   none (#3835: a face set here reached every page, the Home's figures included, past DESIGN.md's). */
+.gw .shell-rail, .gw .shell-top, .gw .shell-tabbar, .gw .frame-head, .gw .lead-dock, .gw .astrip { font-family: var(--gw-font); }
 .gw.app-layout.has-rail[data-panel="0"] { grid-template-columns: var(--gw-rail-w) 0 minmax(0, 1fr) auto auto; }
 .gw.has-rail > .shell-rail { grid-area: rail; }
 .gw.has-rail > .shell-top { grid-area: top; }
@@ -25,7 +26,7 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 .gw.has-rail > .shell { grid-area: main; background: var(--gw-bg-pane); }
 .gw.has-rail > .lead-dock { grid-area: dock; }
 .gw.has-rail[data-panel="0"] > .sidebar { display: none; }
-.gw .shell-tabbar, .gw .drawer-top, .gw .drawer-foot, .gw .m-top-end { display: none; }
+.gw .shell-tabbar, .gw .drawer-top, .gw .drawer-foot, .gw .m-top { display: none; }
 
 /* An Agent's Team chat stays within reach when the context panel is folded. */
 .gw .astrip {
@@ -147,10 +148,20 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 .gw.has-rail .sidebar .agent-tile--new { padding-block: 2px; }
 .gw.has-rail .sidebar .agent-cell__pen { top: 50%; transform: translateY(-50%); inset-inline-end: 4px; inset-block-start: 50%; }
 
+/* ---------- a phone's top bar (design-reference-layout: mtop()): the menu, the place, search and Lead, over the page's own
+   head. A frame with no rail (no Company) draws it at every width, where its menu still opens the sidebar (#218). A head
+   that only repeats the title the bar shows is kept for the reader, not drawn. ---------- */
+.gw .m-top {
+  flex: none; align-items: center; gap: 4px; height: 52px; min-width: 0; padding: 0 8px;
+  background: var(--gw-bg-chrome); border-bottom: 1px solid var(--gw-line-1); color: var(--gw-text-1); font-family: var(--gw-font);
+}
+.gw .m-title { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-semibold); }
+.gw .m-top .mobile-menu { width: 44px; height: 44px; background: none; box-shadow: none; }
+.gw.app-layout:not(.has-rail) .m-top { display: flex; }
+.gw.app-layout:not(.has-rail) .frame-head--plain { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
 /* ---------- every page's head: one row, one height ---------- */
 .gw .frame-head { height: var(--gw-head-h); min-height: var(--gw-head-h); padding: 0 12px; background: transparent; border-bottom: 1px solid var(--gw-line-1); }
-/* On a computer the rail and the panel are always there: the drawer's button is the phone's alone. */
-@media (min-width: 768px) { .gw.has-rail .frame-head .mobile-menu { display: none; } }
 .gw .frame-head .page-title { margin: 0; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); text-transform: none; letter-spacing: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* The Work page's tabs (design-reference-layout: Work › Plan and Work › Kanban), in its head: the one shown underlined. */
@@ -162,9 +173,9 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 .gw .work-tab[aria-current="page"] { color: var(--gw-text-1); }
 .gw .work-tab[aria-current="page"]::after { content: ""; position: absolute; inset-inline: 8px; bottom: -1px; height: 2px; background: var(--gw-text-1); }
 @media (hover: hover) { .gw .work-tab:hover { color: var(--gw-text-1); } }
-/* A page of the Plan board draws the Work page's head itself, its tabs first, in the page inside (#3702, #3704): on a computer
-   gtmworks's own head row is not drawn above it. A phone keeps it: its menu button, the tabs, search and Lead. */
-@media (min-width: 768px) { .gw .frame-head:has(+ .app-content .plan-board-frame[data-on="board"]) { display: none; } }
+/* A page of the Plan board draws the Work page's head itself, its tabs first, in the page inside (#3702, #3704): gtmworks's
+   own head row is not drawn above it. On a phone the top bar over it keeps the menu, the place, search and Lead. */
+.gw .frame-head:has(+ .app-content .plan-board-frame[data-on="board"]) { display: none; }
 @media (max-width: 767px) { .gw .work-tab { min-width: 44px; min-height: 44px; justify-content: center; } .gw .work-tabs { height: auto; } }
 
 /* ---------- Lead's dock ---------- */
@@ -212,19 +223,18 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   .gw .tab-item[aria-current="page"]::before { content: ""; position: absolute; top: 0; inset-inline: 30%; height: 2px; background: var(--gw-primary); }
   .gw .shell-tabbar .rail-pop { position: fixed; inset-inline: 8px; bottom: calc(var(--gw-tabbar-h) + 8px + env(safe-area-inset-bottom)); top: auto; }
   .gw .shell-tabbar .rail-pop .menu__item { min-height: 44px; }
-  .gw .frame-head { height: auto; min-height: 52px; padding: 0 8px; gap: 4px; background: var(--gw-bg-chrome); }
-  .gw.is-chat .frame-head { display: flex; min-height: 52px; gap: 4px; padding: 0 8px; }
+  .gw .m-top { display: flex; }
+  .gw .frame-head { height: auto; min-height: var(--gw-head-h); padding: 0 8px; gap: 4px; }
+  .gw .frame-head--plain { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .gw .frame-head .heading { margin: 0; }
-  .gw .frame-head .page-title { font-size: var(--gw-fs-lg); }
   .gw .m-top-end { display: flex; align-items: center; margin-inline-start: auto; }
-  .gw .m-top-end .circle-btn, .gw.has-rail .frame-head .mobile-menu { width: 44px; height: 44px; background: none; box-shadow: none; }
+  .gw .m-top-end .circle-btn { width: 44px; height: 44px; background: none; box-shadow: none; }
   /* A finger's target: a page's own action in its head (Skills' Add a skill), and the panel's New chat in the drawer. */
   .gw .frame-head .topbar__actions :is(a, button) { min-height: 44px; }
   /* A crumb of the trail (#3707: Agents › an Agent) is a finger's target too. */
   .gw .frame-head nav li > :is(a, [role="link"]) { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
   .gw .ctx-head { height: 52px; }
   .gw .ctx-head .circle-btn { width: 44px; height: 44px; }
-  .gw .topbar__actions + .m-top-end { margin-inline-start: 0; }
   .gw .lead-dock { position: fixed; inset: 0; z-index: 60; width: auto; border: 0; }
   .gw .dock-head { min-height: 52px; }
   .gw .dock-head .top-btn, .gw .dock-seg button { min-width: 44px; min-height: 44px; }

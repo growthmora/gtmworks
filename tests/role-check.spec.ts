@@ -95,13 +95,14 @@ async function opened(browser:Browser,who:keyof typeof people,size:{width:number
  await signIn(page,`${who}@example.com`,`/c/${slug}/chats`);
  return {page,close:()=>context.close()};
 }
-// The app opens Chats on the main Agent's Team chat: where it landed is the page each press starts from.
-// At 1440 the Team chat draws its own head and the frame's head is hidden (#3796), so the chat itself says it landed.
+// The app opens Chats on the main Agent's Team chat: where it landed is the page each press starts from. The Team chat's own
+// head takes the frame head's place at both sizes (app/conversation/head.css, #3796, #3797), so the page is drawn once that
+// head shows; the frame head is only in the page, hidden (#3827).
 let landed='';
-async function chats(page:Page) { await page.goto(`/c/${slug}/chats`); await expect(page.locator('.team-chat').first()).toBeVisible(); landed=new URL(page.url()).pathname; }
+async function chats(page:Page) { await page.goto(`/c/${slug}/chats`); await expect(page.locator('.frame-head').first()).toBeAttached(); await expect(page.locator('.team-chat .chat__top')).toBeVisible(); landed=new URL(page.url()).pathname; }
 
 // The shell's own controls on the page shown, named so each is found again on a fresh page: where it is, its name, its address.
-const shellRoots=(narrow:boolean)=>narrow?['.shell-tabbar','.frame-head','#sidebar']:['.shell-rail','.shell-top','.astrip','.frame-head','#sidebar'];
+const shellRoots=(narrow:boolean)=>narrow?['.shell-tabbar','.frame-head','#sidebar']:['.shell-rail','.shell-top','.frame-head','#sidebar'];
 type Control={root:string,name:string,href:string|null,index:number};
 const controls='a[href],button,[role="menuitem"],[role="button"],[role="tab"],summary';
 async function controlsIn(page:Page,root:string):Promise<Control[]> {

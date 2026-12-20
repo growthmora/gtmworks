@@ -71,9 +71,12 @@ for(const [width,height] of [[1440,900],[390,844]] as const) test(`${width}: Set
   // The section list is the reference's 220 px, at the left of the page's one column.
   expect((await overlay.locator('.sov-side').boundingBox())!.width).toBe(220);
  } else {
-  const tabs=(await page.locator('.shell-tabbar').boundingBox())!;
+  // A phone's top bar (#3840) says the page's title, so the frame head that only repeats it is kept for the reader, not
+  // drawn: the page starts under the bar.
+  const top=(await page.locator('.m-top').boundingBox())!, tabs=(await page.locator('.shell-tabbar').boundingBox())!;
+  await expect(page.locator('.m-top .m-title')).toHaveText('Settings');
   expect([box.x,box.width]).toEqual([0,390]);
-  expect(box.y).toBe(head.y+head.height);
+  expect(box.y).toBe(top.y+top.height);
   expect(box.y+box.height).toBe(tabs.y);
  }
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);

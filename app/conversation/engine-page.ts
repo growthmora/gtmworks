@@ -83,12 +83,14 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  // The server's page is waited for (the transcript's boundary shows its placeholder meanwhile) only where nothing is drawn
  // sooner: a chat just started here, or reached inside the page with a read this browser kept, draws that at once.
  // Only the page the transcript opened with: the page drawn again (a refresh) hands no newer one, and is never waited for.
- const [opened]=useState(served);
- const servedFirst=servedPage(opened&&!(sentInto&&sentHere(conversation))&&!(inPage&&rememberedPage(storage))?use(opened):null);
+ // Decided once, as the transcript mounts (#3793): the send it then takes from the new chat, or a cut that forgets the kept
+ // read, must not make a later render wait for a server read still out and put the placeholder over what is drawn.
+ const [drawnFirst]=useState(()=>sentInto&&sentHere(conversation)?{messages:[],nextOffset:0,hasMore:false}:inPage?rememberedPage(storage):null);
+ const [opened]=useState(()=>drawnFirst?undefined:served);
+ const servedFirst=servedPage(opened?use(opened):null);
  const [store]=useState(()=>{
   const held=shared??createConversationStore(null,pageKeep(storage));
-  const first=sentInto&&sentHere(conversation)?{messages:[],nextOffset:0,hasMore:false}:inPage?rememberedPage(storage):null;
-  if(first) held.seed(first);
+  if(drawnFirst) held.seed(drawnFirst);
   else if(servedFirst) held.seed(servedFirst);
   return held;
  });
