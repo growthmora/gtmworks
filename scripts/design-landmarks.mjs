@@ -37,7 +37,8 @@ const screenParts = {
   dock: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], dock: ['.dock', '.lead-dock'] },
   // ⌘K opens over the board: its head and floor are the Add-on's, as on Plan.
   search: { head: ['.page-head', '.board-head'], content: ['.board-wrap', '#canvas'], palette: ['.cmdk', '.pal'] },
-  agents: { grid: ['.ag-grid', '.ag-grid'], filters: ['.ag-listbar', '.ag-listbar'],
+  // The Agents place names its own face on its page (app/agents-place.css), not on the frame's content box.
+  agents: { content: ['.page-body', '.ag-page'], grid: ['.ag-grid', '.ag-grid'], filters: ['.ag-listbar', '.ag-listbar'],
     copyPanel: ['.ag-sec:has([data-act="pfExportTeam"])', 'section:has(> h2:text-is("Copy Agents between Companies")), .ag-sec:has(h3:text-is("Copy Agents between Companies"))'] },
   agent: { agentTabs: ['.ag-tabs', '.ag-tabs'] },
   settings: { panel: ['.st-panel', '.sov'] },
@@ -54,7 +55,8 @@ export async function measure(page, screen, side) {
       if (!await item.count()) continue;
       const box = await item.boundingBox();
       const viewport = page.viewportSize();
-      if (!box || box.x + box.width <= 0 || box.x >= viewport.width || box.y + box.height <= 0 || box.y >= viewport.height) continue;
+      // A part kept for the reader only (clipped to 1 px) is not drawn.
+      if (!box || (box.width <= 1 && box.height <= 1) || box.x + box.width <= 0 || box.x >= viewport.width || box.y + box.height <= 0 || box.y >= viewport.height) continue;
       const styles = await item.evaluate(el => {
         const css = getComputedStyle(el);
         const canvas = document.createElement('canvas');
