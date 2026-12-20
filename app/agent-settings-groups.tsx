@@ -1,7 +1,7 @@
 import type { I18n } from '@/lib/i18n.mjs';
 import Link from '@/lib/link';
 import { isolate } from '@/lib/bidi';
-import { Group, SubLabel } from './settings-overlay-parts';
+import { Group, SubLabel } from './settings-page-parts';
 import { SettingsIcon } from './settings-icons';
 import { LookRow } from './agent-look-window';
 import { AgentAppsPart, AgentToolsetsPart } from './settings-agent-tools';
@@ -9,7 +9,7 @@ import { NamePart, AboutPart, HowPart, ThinkingPart, VoicePart, VoiceSpeedPart, 
 import { DeleteAgent } from './settings-delete-agent';
 import { AgentAboutValue } from './agent-about-text';
 import { AgentWorking } from './agent-working';
-import { agentToolsAnchor } from '@/lib/settings-overlay.mjs';
+import { agentToolsAnchor } from '@/lib/settings-sections.mjs';
 
 type T=I18n['t'];
 type Agent={id:string,connection_id:string,name:string,is_default:boolean};

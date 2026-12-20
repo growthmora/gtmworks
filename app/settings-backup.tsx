@@ -2,7 +2,7 @@ import type { I18n } from '@/lib/i18n.mjs';
 import { backupExcludes, backupIncludes, backupCommands } from '@/lib/backup.mjs';
 import { SettingsIcon } from './settings-icons';
 import { CopyCommand } from './settings-backup-copy';
-import { Head } from './settings-overlay-parts';
+import { Head } from './settings-page-parts';
 
 // Settings › Backup, for the install owner alone (#33, #917). The reference's "What a backup holds" section (design-reference/app.js,
 // sovBackupHTML), without its Back up now button, automatic-backup switch, backups list and restore buttons: this screen

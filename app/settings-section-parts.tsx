@@ -3,13 +3,13 @@ import { useState, type ReactNode } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
-import { overlayHref, usageTotals, usageModels, usageDays, usageHeaviest, usageEmpty, usageRead, usageMoney } from '@/lib/settings-overlay.mjs';
+import { settingsHref, usageTotals, usageModels, usageDays, usageHeaviest, usageEmpty, usageRead, usageMoney } from '@/lib/settings-sections.mjs';
 import { knowledgeBlocks } from '@/lib/company-knowledge.mjs';
 import type { UsageRow } from '@/lib/company-app-items';
 import type { CompanyLearning } from '@/lib/company-learning.mjs';
 import type { CompanySkillPage } from '@/lib/company-skill-page.mjs';
 import type { AgentRoutines } from '@/lib/agent-routines.mjs';
-import { Head, Label } from './settings-overlay-parts';
+import { Head, Label } from './settings-page-parts';
 import { SettingsIcon } from './settings-icons';
 import { PersonFace } from './person-face';
 import { LearningSection } from './settings-learning';
@@ -42,7 +42,7 @@ export function UsagePart({slug,company,period,asked}:{slug:string,company:strin
  const {t,locale}=useI18n();
  const read=useSettingsPart<UsageRow[]>(partUrl(company,'usage',{period:String(period)}),asked,usageRead);
  const rows=read.data??[];
- const seg=<div className="segmented use-seg" role="group" aria-label={t('settingsPeriod')}>{([[7,'settingsLast7'],[30,'settingsLast30']] as const).map(([days,label])=><Link key={days} replace href={overlayHref(slug,'usage',days===30?{period:'30'}:{})} aria-pressed={period===days} id={`use-p-${days}`}>{t(label)}</Link>)}</div>;
+ const seg=<div className="segmented use-seg" role="group" aria-label={t('settingsPeriod')}>{([[7,'settingsLast7'],[30,'settingsLast30']] as const).map(([days,label])=><Link key={days} replace href={settingsHref(slug,'usage',days===30?{period:'30'}:{})} aria-pressed={period===days} id={`use-p-${days}`}>{t(label)}</Link>)}</div>;
  const head=<Head title={t('usage')} info={t('settingsUsageSub')} extra={seg}/>;
  if(reading(read)) return <>{head}<ReadingLine/></>;
  return <>{head}

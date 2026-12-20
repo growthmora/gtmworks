@@ -1,4 +1,4 @@
-file: `settings-overlay.test.mjs`
+file: `settings-page.test.mjs`
 promise: The overlay lists the reference's sections then About, which every Role sees (#616)
 promise, and a Viewer sees only theirs; a search finds only the sections the Role sees, by their name in the interface language, Arabic without its marks (#613)
 promise, and by what each page does, from its `settingsFind.<section>` words in both catalogues, the English and the Arabic words finding Members and every section having them (#1552)

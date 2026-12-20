@@ -6,7 +6,7 @@ import { expect, type Page, type Request } from '@playwright/test';
 // the one the person can share again, without the one-off mark a fresh read at Settings' own address carries. A case that
 // asks for a dialog kept (`kept: 'dialog'`) also proves the Settings dialog the page drew is the one open after the redraw
 // (#3160); only where the case says so, since a move or a close may draw the overlay anew on purpose. A closed overlay
-// stays in the page hidden (app/settings-overlay-frame.tsx), so it is no dialog either.
+// stays in the page hidden (app/settings-page-frame.tsx), so it is no dialog either.
 export async function drawnWithoutReload(page:Page,act:()=>Promise<void>,kept:{dialog?:true}={}) {
  const place=()=>page.evaluate(()=>{ const sov=document.querySelector('.sov'); return { open:!!sov&&!sov.classList.contains('is-closing')&&!sov.closest('[hidden]'), at:`${location.pathname}${location.search.replace(/[?&]redrawn=[^&]*/,'')}` }; });
  const before=kept.dialog?await place():null;

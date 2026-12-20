@@ -6,7 +6,7 @@ import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { railMore, railPlaces, switchedSection, tabMorePlaces, tabPlaces } from '@/lib/navigation';
 import { useMoreMenu } from './more-menu';
 import { SidebarEntry } from './sidebar-entry';
-import { rememberOpener } from './settings-opener';
+import { rememberOpener } from './settings-return-focus';
 import { SidebarShown, useSidebarView } from './sidebar-view';
 import { AppsButton } from './apps-sheet';
 import { PersonFace } from './person-face';

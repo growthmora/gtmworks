@@ -5,7 +5,7 @@ import { effortDefault, effortHintKey, effortLabelKey } from '@/lib/engine-effor
 import { counted } from '@/lib/i18n.mjs';
 import { toast } from './toast';
 import { Advanced } from './settings-info';
-import { Label } from './settings-overlay-parts';
+import { Label } from './settings-page-parts';
 import { AppTile } from '@/components/app-tile';
 import { markOf, modelMarkOf } from '@/lib/app-mark.mjs';
 import { savedToast, send, useSave, useSaved, useSavedEach, type Answer } from './settings-saved';

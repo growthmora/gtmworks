@@ -20,7 +20,7 @@ import { DashPlace, NumbersPlaceholder } from './numbers-client';
 import { AgentsFigures, AgentsWeek, WaitingPanel } from './numbers-board';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { PersonFace } from '@/app/person-face';
-import { pageReadAt, visibleSections } from '@/lib/settings-overlay.mjs';
+import { pageReadAt, visibleSections } from '@/lib/settings-sections.mjs';
 
 // The Numbers page (#35, design-reference: renderDashboard). The four figures, the leads chart and the channel table
 // are read only from the Company's connected apps. "The Agents' work" (#3369) is the Agents' own: the Tasks they finished

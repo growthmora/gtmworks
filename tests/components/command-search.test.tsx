@@ -5,7 +5,7 @@ import { CommandSearch, SearchBoxButton } from '@/app/command-search';
 import { ShellPlace } from '@/app/shell-place';
 import { takeComposerFocus } from '@/lib/composer-focus';
 import { registerSave, restoreDraft, seedDraft, setDraftValue } from '@/app/settings-draft';
-import { leaveOverlay, rememberOpener } from '@/app/settings-opener';
+import { leaveSettings, rememberOpener } from '@/app/settings-return-focus';
 import { AppsContext } from '@/app/apps-sheet-open';
 import { useSignedIn } from '@/app/company-apps-read';
 import { readyRoleNames } from '@/lib/ready-roles';
@@ -241,7 +241,7 @@ test('over Settings opened on a Conversation, opening another Settings page from
  await userEvent.type(screen.getByRole('combobox'), 'members');
  await screen.getByRole('option', { name: /^Members/ }).click();
  expect(push).toHaveBeenCalledWith(expect.stringMatching(/^\/c\/rs\/settings/));
- expect(leaveOverlay('rs')).toBe('/c/rs/conversations/cv-1');
+ expect(leaveSettings('rs')).toBe('/c/rs/conversations/cv-1');
 });
 
 // The Conversations are read each time the box opens: until that read is back, a search that finds nothing else says
@@ -291,7 +291,7 @@ test('Invite member, chosen on a Conversation, opens Settings with the way back 
  await userEvent.type(screen.getByRole('combobox'), 'invite');
  await screen.getByRole('option', { name: /^Invite/ }).click();
  expect(push).toHaveBeenCalledWith('/c/rs/settings?section=members');
- expect(leaveOverlay('rs')).toBe('/c/rs/conversations/cv-1');
+ expect(leaveSettings('rs')).toBe('/c/rs/conversations/cv-1');
 });
 
 // Another modal sheet (the Apps sheet, a Card) holds the page: Ctrl K waits until it closes, so nothing is opened under it.

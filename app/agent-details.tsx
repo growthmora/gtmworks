@@ -13,8 +13,8 @@ import { pickTab, type DetailsTab } from '@/lib/agent-details.mjs';
 import { faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
 import { useChatKnows } from '@/lib/live-runs';
 import { useAgentState } from '@/app/sidebar-live';
-import { overlayHref } from '@/lib/settings-overlay.mjs';
-import { rememberOpener, takeReturnFocus } from '@/app/settings-opener';
+import { settingsHref } from '@/lib/settings-sections.mjs';
+import { rememberOpener, takeReturnFocus } from '@/app/settings-return-focus';
 import type { AgentDetailsView } from '@/app/agent-details-server';
 import { DetailsChat, onShowRoutines } from '@/app/details-routines';
 import { DetailsFace } from '@/app/agent-look-window';
@@ -125,7 +125,7 @@ export function AgentDetails({panel,agent,details,tab:first,slug,suggest}:{panel
   const next=open[(from+step+open.length)%open.length].key;
   setTab(next); document.getElementById(`dp-tab-${next}`)?.focus();
  };
- return <DetailsShell panel={panel} label={t('chatDetailsOf',agent.name)} start={<Link className="circle-btn" id="dp-settings" href={overlayHref(slug,'agents',{agent:agent.id})} aria-haspopup="dialog" aria-label={t('chatAgentSettings',agent.name)} title={t('settings')} onClick={()=>rememberOpener('dp-settings')}><ShellIcon name="gear"/></Link>}>
+ return <DetailsShell panel={panel} label={t('chatDetailsOf',agent.name)} start={<Link className="circle-btn" id="dp-settings" href={settingsHref(slug,'agents',{agent:agent.id})} aria-haspopup="dialog" aria-label={t('chatAgentSettings',agent.name)} title={t('settings')} onClick={()=>rememberOpener('dp-settings')}><ShellIcon name="gear"/></Link>}>
   <div className="dp-id">
    <DetailsFace agent={agent}><Later details={details} part="face" agent={agent.id}/></DetailsFace>
    <div>

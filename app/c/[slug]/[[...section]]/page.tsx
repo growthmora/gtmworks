@@ -17,7 +17,7 @@ import Board from './board';
 import { WorkTabs } from '@/app/work-tabs';
 import Waiting from './waiting';
 import { InboxHead, InboxMarkAll, InboxNotes } from '@/app/inbox';
-import { overlayHref } from '@/lib/settings-overlay.mjs';
+import { settingsHref } from '@/lib/settings-sections.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { catalogueAddon } from '@/lib/addons.mjs';
 import { planBoardRuns } from '@/lib/plan-board-gate.mjs';
@@ -40,7 +40,7 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  const manage=roleAtLeast(role,'manager'); const canOwner=roleAtLeast(role,'owner');
  // Usage is the Owner's and the Managers' (#32), checked here as the database checks each read. Its page is Settings ›
  // Usage (#900, ADR 0030): this address opens it on the last 30 days it always showed, waiting on no Engine read.
- if(section==='usage') { if(!manage) notFound(); redirect(overlayHref(slug,'usage',{period:'30'})); }
+ if(section==='usage') { if(!manage) notFound(); redirect(settingsHref(slug,'usage',{period:'30'})); }
  // An old section with a newer place (#1335) sends an old bookmark on to it; what the reader may see there is that
  // place's to say. The other old sections are gone, so their addresses are not found below.
  const moved=movedSections(slug); if(Object.hasOwn(moved,section)) redirect(moved[section]);

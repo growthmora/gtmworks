@@ -8,7 +8,7 @@ promise, and gets the missing page on their own Company's dashboard, its code, i
 promise; an install owner's own dashboard opens for them and a code file asked for from another Company's dashboard page, or from no dashboard page, is the missing page.
 runtime: 25 s
 also guarded by: route-permissions.test.mjs (the routes are in the table, the install owner's)
-also guarded by, settings-overlay.test.mjs (the row is the install owner's)
+also guarded by, settings-page.test.mjs (the row is the install owner's)
 also guarded by, supabase/tests/install_owner.sql (who the install owner is)
 also guarded by, screen-stream.test.mjs (the web server hands the dashboard's upgrades to its gate)
 also guarded by, install-proxy.test.mjs (the gateway passes them to the web server)

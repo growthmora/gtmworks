@@ -2,8 +2,8 @@ import type { ReactNode } from 'react';
 import { InfoTip } from './settings-info';
 import { SettingsIcon } from './settings-icons';
 
-// The settings overlay's page head and section label (design-reference/app.js: sovHead, Label), kept apart from the
-// overlay's data so a section in its own file, and a component test, draw the same ones. A page or a section carries no
+// The Settings page's page head and section label (design-reference/app.js: sovHead, Label), kept apart from the
+// page's data so a section in its own file, and a component test, draw the same ones. A page or a section carries no
 // paragraph under its name (#614; DESIGN.md "Settings copy"): its explanation is `info`, behind the "i" after the name,
 // and `meta` is one short muted fact beside the name, such as a count.
 export const Head=({title,info,meta,extra}:{title:string,info?:ReactNode,meta?:ReactNode,extra?:ReactNode})=><header className="sov-head"><div className="sov-head__t"><div className="sov-head__row"><h3 className="sov-h" id="sov-h" tabIndex={-1}>{title}</h3>{info&&<InfoTip about={title} id="sov-h-info">{info}</InfoTip>}{meta&&<span className="sov-h-meta">{meta}</span>}</div></div>{extra}</header>;

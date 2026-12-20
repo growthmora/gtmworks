@@ -3,28 +3,28 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
-import { overlayHref } from '@/lib/settings-overlay.mjs';
+import { settingsHref } from '@/lib/settings-sections.mjs';
 import { SettingsIcon } from './settings-icons';
-import { forgetOpener, leaveOverlay, returnFocusTo, takeReturnFocus } from './settings-opener';
+import { forgetOpener, leaveSettings, returnFocusTo, takeReturnFocus } from './settings-return-focus';
 import { holdLeave } from './settings-draft';
 import { useLeave } from '@/lib/motion';
 
-// Kept apart from the overlay's controls (settings-overlay-client.tsx), which import server actions, so the frame and
+// Kept apart from the Settings page's controls (settings-page-client.tsx), which import server actions, so the frame and
 // its close button alone are a client module that a component test can render.
 
-// Closing the overlay, as its close button and Escape do: a draft that differs keeps the page (the bar flashes and Save
-// takes the focus); otherwise the overlay leaves with the dialog's exit and only then returns to the page it was opened
-// from (#130; design-reference: sovClose). The overlay stays mounted from one section to the next, so moving between
+// Closing the Settings page, as its close button and Escape do: a draft that differs keeps the page (the bar flashes and Save
+// takes the focus); otherwise the Settings page leaves with the dialog's exit and only then returns to the page it was opened
+// from (#130; design-reference: sovClose). The Settings page stays mounted from one section to the next, so moving between
 // them plays neither its entrance nor its leave.
-const CloseOverlay=createContext<()=>void>(()=>{});
+const CloseSettings=createContext<()=>void>(()=>{});
 
 // How many overlays are drawn right now. Settings opened over the workspace and Settings opened at its own address are
-// two places of the same overlay (app/c/[slug]/@settings): moving from one to the other draws the new one while the old
+// two places of the same Settings page (app/c/[slug]/@settings): moving from one to the other draws the new one while the old
 // one is still there, and the new one then neither enters again nor takes the focus from where it was.
 let drawn=0;
 let lastFocus:string|undefined;
 
-// The workspace the overlay opens over (app/shell.tsx): out of reach while Settings are open, so the keyboard
+// The workspace the Settings page opens over (app/shell.tsx): out of reach while Settings are open, so the keyboard
 // and a screen reader stay in the dialog, and back as it was once they close (#612).
 function useWorkspaceInert() {
  // A layout effect, so the workspace is back in reach before a page drawn in the same change takes the focus.
@@ -35,10 +35,10 @@ function useWorkspaceInert() {
  },[]);
 }
 
-// Once the overlay is gone, the element it was opened from takes the focus back (the account menu's button, an Agent's
+// Once the Settings page is gone, the element it was opened from takes the focus back (the account menu's button, an Agent's
 // gear), when the page it returned to holds it; a page drawn later takes it itself (takeReturnFocus). An opener Close did
-// not use up (Settings left by Back or a link) goes with the overlay. Checked a frame later, so moving from one place of
-// the overlay to the other, which draws the new one before the old one goes, keeps it.
+// not use up (Settings left by Back or a link) goes with the Settings page. Checked a frame later, so moving from one place of
+// the Settings page to the other, which draws the new one before the old one goes, keeps it.
 function giveFocusBack() {
  requestAnimationFrame(()=>{
   if(drawn>0) return;
@@ -52,27 +52,27 @@ function giveFocusBack() {
 }
 
 const modalOpen=()=>{ try { return document.querySelector('dialog:modal')!==null; } catch { return document.querySelector('dialog[open]')!==null; } };
-// The full-window overlay (reference: dialog#sov): it holds the keyboard's first stop and closes on Escape.
-export function OverlayFrame({slug,initialFocus,children}:{slug:string,initialFocus?:string,children:ReactNode}) {
+// The Settings page (reference: dialog#sov): it holds the keyboard's first stop and closes on Escape.
+export function SettingsFrame({slug,initialFocus,children}:{slug:string,initialFocus?:string,children:ReactNode}) {
  const router=useRouter();
  const {t}=useI18n();
  const box=useRef<HTMLDivElement>(null);
  const leaving=useLeave();
  const {close:leaveThen}=leaving;
  // The page behind keeps its scroll: closing returns to it as it was left.
- const close=useCallback(()=>{ if(!holdLeave(t('settingsSaveFirst'))) leaveThen(()=>router.push(leaveOverlay(slug),{scroll:false})); },[leaveThen,router,slug,t]);
+ const close=useCallback(()=>{ if(!holdLeave(t('settingsSaveFirst'))) leaveThen(()=>router.push(leaveSettings(slug),{scroll:false})); },[leaveThen,router,slug,t]);
  const [continued]=useState(()=>drawn>0);
  const keepFocus=useRef(continued);
  useLayoutEffect(()=>{ const frame=box.current; drawn++; return ()=>{ drawn--; lastFocus=frame?.contains(document.activeElement)?document.activeElement?.id||undefined:undefined; giveFocusBack(); }; },[]);
  useWorkspaceInert();
- // Opening moves focus into the overlay: to the element the page names (an Agent's page: its Settings tab, as the
+ // Opening moves focus into the Settings page: to the element the page names (an Agent's page: its Settings tab, as the
  // reference's openSov and sov-agent do, also when a row of the list opens it), else the dialog itself, so Tab starts at
  // its close button and section list. Focus already inside (a list row taking it back) stays.
  // A field a lazy section draws a moment later is waited for, briefly,
  // and focused once it is there.
  useEffect(()=>{
-  // The same overlay drawn again for the next address keeps the focus on the control that had it.
-  // Once only: the next page the overlay draws focuses as it always does.
+  // The same Settings page drawn again for the next address keeps the focus on the control that had it.
+  // Once only: the next page the Settings page draws focuses as it always does.
   const kept=keepFocus.current&&lastFocus?document.getElementById(lastFocus):null;
   keepFocus.current=false;
   // A fragment the address opens at (the search box opens an Agent's Tools and skills group this way) keeps the focus:
@@ -111,11 +111,11 @@ export function OverlayFrame({slug,initialFocus,children}:{slug:string,initialFo
  },[close]);
  // While it leaves nothing in it can be pressed (a section link would move the page the leave is about to leave); once the
  // leave has run it is taken out, so the page behind shows while the address moves back to it.
- return <CloseOverlay.Provider value={close}><div className="gw sov-root" hidden={leaving.gone}><div ref={box} className={`sov${leaving.closing?' is-closing':''}${continued?' is-continued':''}`} inert={leaving.closing||undefined} role="dialog" aria-modal="true" aria-labelledby="sov-title" tabIndex={-1}>{children}</div></div></CloseOverlay.Provider>;
+ return <CloseSettings.Provider value={close}><div className="gw sov-root" hidden={leaving.gone}><div ref={box} className={`sov${leaving.closing?' is-closing':''}${continued?' is-continued':''}`} inert={leaving.closing||undefined} role="dialog" aria-modal="true" aria-labelledby="sov-title" tabIndex={-1}>{children}</div></div></CloseSettings.Provider>;
 }
 
 export function CloseButton() {
- const {t}=useI18n(); const close=useContext(CloseOverlay);
+ const {t}=useI18n(); const close=useContext(CloseSettings);
  return <button type="button" className="circle-btn" id="sov-close" aria-label={t('settingsCloseLabel')} title={t('settingsCloseTitle')} onClick={close}><SettingsIcon name="x"/></button>;
 }
 
@@ -123,14 +123,14 @@ export function CloseButton() {
 // "Back" in The job). A draft that differs keeps the page, as every way out does.
 export function BackLink({slug,agent,id,className,children}:{slug:string,agent:string,id?:string,className:string,children:ReactNode}) {
  const {t}=useI18n();
- return <Link className={className} id={id} href={overlayHref(slug,'agents')} replace onClick={event=>{ if(holdLeave(t('settingsSaveFirst'))) { event.preventDefault(); return; } returnFocusTo(`sov-ag-${agent}`); }}>{children}</Link>;
+ return <Link className={className} id={id} href={settingsHref(slug,'agents')} replace onClick={event=>{ if(holdLeave(t('settingsSaveFirst'))) { event.preventDefault(); return; } returnFocusTo(`sov-ag-${agent}`); }}>{children}</Link>;
 }
 
 // From a Skill's page back to Learning, where the learned Skill's own link takes the focus (reference: sov-skill-back,
-// design-reference/app.js 7585). The skill page's own Back is the first stop when it opens (OverlayFrame).
+// design-reference/app.js 7585). The skill page's own Back is the first stop when it opens (SettingsFrame).
 export function SkillBack({slug,agent,skill}:{slug:string,agent:string,skill:string}) {
  const {t}=useI18n();
- return <Link className="link-btn sov-back" id="sov-skill-back" href={overlayHref(slug,'learning')} replace onClick={()=>returnFocusTo(`ln-see-${agent}:${skill}`)}><SettingsIcon name="back"/><span>{t('settingsLearning')}</span></Link>;
+ return <Link className="link-btn sov-back" id="sov-skill-back" href={settingsHref(slug,'learning')} replace onClick={()=>returnFocusTo(`ln-see-${agent}:${skill}`)}><SettingsIcon name="back"/><span>{t('settingsLearning')}</span></Link>;
 }
 
 // Drawn in a list: gives the focus back to the row whose page was just left, when that row is on this page.

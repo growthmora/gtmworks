@@ -5,16 +5,16 @@ import { settingsRenderKind } from '@/lib/diagnostics.mjs';
 import { logSettingsOpen, markSettingsOpen, startSettingsOpen } from '@/lib/settings-open-timing';
 import { supabase } from '@/lib/supabase';
 import { companyOf, companyReader } from '@/lib/company-reader';
-import SettingsOverlay from './settings-overlay';
+import SettingsPage from './settings-page';
 import { OnSettingsAddress } from './settings-address';
 import { companyLooks } from '@/lib/agent-looks';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import { changeAgentLook, resetAgentLook } from './agent-look-actions';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 
-export type SettingsQuery = Parameters<typeof SettingsOverlay>[0]['query'];
+export type SettingsQuery = Parameters<typeof SettingsPage>[0]['query'];
 
-// Settings as a layer of the Company's pages (#612; app/c/[slug]/@settings): the overlay over whatever page the person
+// Settings as a layer of the Company's pages (#612; app/c/[slug]/@settings): the Settings page over whatever page the person
 // was on, read with their own session. A Company they cannot read draws nothing here: the page says it was not found.
 // It is drawn beside the page, outside its Shell, so it reads the Company's looks for its own faces once (#697). The Shell
 // the Company's layout draws holds the faces' outlines (#2554); with no Shell (a reader the Company does not know), Settings draws them.
@@ -35,5 +35,5 @@ export default async function SettingsLayer({slug,query}:{slug:string,query:Sett
  // Each step's time, written once the response has gone (docs/production-logs.md: settings_opened).
  const render=settingsRenderKind(await headers(),slug,query);
  after(()=>logSettingsOpen(timing,company.id,render));
- return <OnSettingsAddress slug={slug}><LooksProvider looks={looks} outlines={!reader} change={roleAtLeast(role,'owner')?{company:company.id,slug,save:changeAgentLook,reset:resetAgentLook}:null}><SettingsOverlay slug={slug} company={company} userId={user.id} role={role} installOwner={reader?.installOwner??false} personName={person?.name || user.email || ''} workMode={company.work_mode} query={query}/></LooksProvider></OnSettingsAddress>;
+ return <OnSettingsAddress slug={slug}><LooksProvider looks={looks} outlines={!reader} change={roleAtLeast(role,'owner')?{company:company.id,slug,save:changeAgentLook,reset:resetAgentLook}:null}><SettingsPage slug={slug} company={company} userId={user.id} role={role} installOwner={reader?.installOwner??false} personName={person?.name || user.email || ''} workMode={company.work_mode} query={query}/></LooksProvider></OnSettingsAddress>;
 }

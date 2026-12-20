@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
-import { overlayHref } from '@/lib/settings-overlay.mjs';
+import { settingsHref } from '@/lib/settings-sections.mjs';
 import { toast } from './toast';
 import { useSettingsRedraw } from './settings-redraw';
 import { reflow } from '@/lib/motion';
@@ -70,7 +70,7 @@ function SkillRow({agent,slug,learning,skill,editable,index}:{agent:string,slug:
    <span className="panel-row__t" id={title} dir="auto">{skill.name}</span>
    {skill.description&&<span className="panel-row__d" dir="auto">{skill.description}</span>}
    {skill.learned&&<span className="sk-learned"><SettingsIcon name="spark"/><span>{t('settingsSkillLearned')}</span>
-    {learning&&<GuardedSectionLink className="link-btn" id={`sk-see-${skill.name}`} href={overlayHref(slug,'learning',{agent,skill:skill.name})} current={false}>{t('settingsSkillSeeSteps')}</GuardedSectionLink>}
+    {learning&&<GuardedSectionLink className="link-btn" id={`sk-see-${skill.name}`} href={settingsHref(slug,'learning',{agent,skill:skill.name})} current={false}>{t('settingsSkillSeeSteps')}</GuardedSectionLink>}
    </span>}
   </span>
   {editable?<button type="button" className="switch" role="switch" aria-checked={on} aria-labelledby={title} onClick={()=>setDraftValue(agent,field,on?'off':'on')}/>

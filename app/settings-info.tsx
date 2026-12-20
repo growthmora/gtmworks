@@ -18,7 +18,7 @@ export function InfoTip({about,id,children}:{about:string,id?:string,children:Re
  const box=useRef<HTMLSpanElement>(null); const pop=useRef<HTMLSpanElement>(null);
  const open=hovered||focused||pinned;
  const hide=()=>{ setHovered(false); setFocused(false); setPinned(false); };
- // A tap or a click anywhere else hides it; Escape hides it before Settings sees the key (the overlay leaves a key another
+ // A tap or a click anywhere else hides it; Escape hides it before Settings sees the key (the Settings page leaves a key another
  // part took), also when the mouse opened it and the focus is elsewhere.
  useEffect(()=>{
   if(!open) return;

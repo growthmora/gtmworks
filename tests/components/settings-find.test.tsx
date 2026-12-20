@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
-import { OverlayChrome } from '@/app/settings-overlay-chrome';
+import { SettingsChrome } from '@/app/settings-page-chrome';
 import { i18n } from '@/lib/i18n.mjs';
 import '@/app/globals.css';
 import '@/app/tokens.css';
@@ -23,9 +23,9 @@ afterEach(() => { document.removeEventListener('click', keep); opened.length = 0
 // The overlay's chrome as the server draws it: the install owner is an Administrator here (its row in this test), and a
 // Viewer is not one.
 const settings = (role = 'owner', installOwner = role === 'owner') => render(<>
- <OverlayChrome t={i18n().t} slug="rs-learning" companyName="RS Learning" role={role} installOwner={installOwner} readOnly={role !== 'owner'} section="account">
+ <SettingsChrome t={i18n().t} slug="rs-learning" companyName="RS Learning" role={role} installOwner={installOwner} readOnly={role !== 'owner'} section="account">
   <label>{'Note'}<input/></label>
- </OverlayChrome>
+ </SettingsChrome>
 </>);
 // What a finger can reach: the control's box, grown by the invisible ring around it.
 const tapArea = (node: Element) => {

@@ -11,7 +11,7 @@ import conversationEn from '@/lib/messages/conversation.en.json';
 import { createContext, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import Link from '@/lib/link';
 import { ShellIcon } from '@/components/shell-icon';
-import { overlayHref } from '@/lib/settings-overlay.mjs';
+import { settingsHref } from '@/lib/settings-sections.mjs';
 import { clockOf, useZone } from '@/app/agent-made';
 import { toast } from '@/app/toast';
 
@@ -171,7 +171,7 @@ export function ReadAloudNotSetUp() {
  const where=useReadAloudPlace(); const c=useText(); const {notSetUp}=useReadAloud();
  if(!where||notSetUp?.conversation!==where.conversation) return null;
  return <p className="composer-note" role="status" data-read-aloud-note><ShellIcon name="speaker"/><span>{c('readAloudNotSetUp')}{' '}
-  {notSetUp.admin?<Link className="link-btn" href={overlayHref(where.slug,'agents',{agent:where.agent.id,tab:'advanced'})}>{c('readAloudSetUp')}</Link>:<bdi>{c('readAloudAskAdmin',where.agent.name)}</bdi>}</span></p>;
+  {notSetUp.admin?<Link className="link-btn" href={settingsHref(where.slug,'agents',{agent:where.agent.id,tab:'advanced'})}>{c('readAloudSetUp')}</Link>:<bdi>{c('readAloudAskAdmin',where.agent.name)}</bdi>}</span></p>;
 }
 
 // The switch, in the person's browser under their own id.

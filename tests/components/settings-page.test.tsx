@@ -2,8 +2,8 @@ import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { Fragment, type ComponentProps } from 'react';
-import { OverlayChrome } from '@/app/settings-overlay-chrome';
-import { BackLink, CloseButton, FocusReturn, OverlayFrame } from '@/app/settings-overlay-frame';
+import { SettingsChrome } from '@/app/settings-page-chrome';
+import { BackLink, CloseButton, FocusReturn, SettingsFrame } from '@/app/settings-page-frame';
 import { AboutSection } from '@/app/settings-about';
 import { whatsNew } from './whats-new';
 import { i18n } from '@/lib/i18n.mjs';
@@ -22,9 +22,9 @@ afterEach(() => { vi.useRealTimers(); push.mockReset(); sessionStorage.clear(); 
 
 // The Owner's Settings open on Your account, as the server draws them (its own parts are proved where they are drawn).
 const account = () => render(<>
- <OverlayChrome t={i18n().t} slug="rs-learning" companyName="RS Learning" role="owner" installOwner readOnly={false} section="account">
+ <SettingsChrome t={i18n().t} slug="rs-learning" companyName="RS Learning" role="owner" installOwner readOnly={false} section="account">
   <p>Your account</p>
- </OverlayChrome>
+ </SettingsChrome>
 </>);
 
 // What a finger can reach: the control's box, grown by an invisible ring untilDrawn around it.
@@ -72,11 +72,11 @@ test('on a wide screen Settings float over the page; on a phone they cover it', 
 });
 
 // An Agent's page as the server draws its focus targets: the Settings tab and "All agents".
-const agentFrame = (key = 0) => <Fragment key={key}><OverlayFrame slug="rs-learning" initialFocus="sov-tab-settings">
+const agentFrame = (key = 0) => <Fragment key={key}><SettingsFrame slug="rs-learning" initialFocus="sov-tab-settings">
  <CloseButton/>
  <BackLink className="link-btn sov-back" id="sov-back" slug="rs-learning" agent="ag-2">All agents</BackLink>
  <div role="tablist"><button type="button" role="tab" id="sov-tab-settings" aria-selected="true">Settings</button></div>
-</OverlayFrame></Fragment>;
+</SettingsFrame></Fragment>;
 const agentPage = () => render(agentFrame());
 
 test('an Agent\'s page opens with the focus on its Settings tab', async () => {
@@ -90,23 +90,23 @@ test('an address at a fragment keeps the fragment\'s focus over the page\'s Sett
  const start = location.href;
  onTestFinished(() => history.replaceState(history.state, '', start));
  history.replaceState(history.state, '', '#set-h-tools');
- const screen = await render(<><OverlayFrame slug="rs-learning" initialFocus="sov-tab-settings">
+ const screen = await render(<><SettingsFrame slug="rs-learning" initialFocus="sov-tab-settings">
   <CloseButton/>
   <div role="tablist"><button type="button" role="tab" id="sov-tab-settings" aria-selected="true">Settings</button></div>
   <h4 id="set-h-tools" tabIndex={-1}>Tools and skills</h4>
- </OverlayFrame></>);
+ </SettingsFrame></>);
  await expect.element(screen.getByRole('heading', { name: 'Tools and skills' })).toHaveFocus();
 });
 
 test('a row of the Agents list opens that Agent\'s page with the focus on its Settings tab, in the overlay already open', async () => {
  const list = <a href="#ag-2" id="sov-ag-ag-2">SEO</a>;
  const agent = <div role="tablist"><button type="button" role="tab" id="sov-tab-settings" aria-selected="true">Settings</button></div>;
- const screen = await render(<><OverlayFrame slug="rs-learning">{list}</OverlayFrame></>);
+ const screen = await render(<><SettingsFrame slug="rs-learning">{list}</SettingsFrame></>);
  const row = screen.getByRole('link', { name: 'SEO' });
  row.element().addEventListener('click', event => event.preventDefault());
  await row.click();
  await expect.element(row).toHaveFocus();
- await screen.rerender(<><OverlayFrame slug="rs-learning" initialFocus="sov-tab-settings">{agent}</OverlayFrame></>);
+ await screen.rerender(<><SettingsFrame slug="rs-learning" initialFocus="sov-tab-settings">{agent}</SettingsFrame></>);
  await expect.element(screen.getByRole('tab', { name: 'Settings' })).toHaveFocus();
 });
 
@@ -238,9 +238,9 @@ test('"All agents" goes to the Agents list, where that Agent\'s row takes the fo
 // #616: About names the installed version, lists What's new from the shipped release notes,
 // newest first, and opens the licenses.
 const about = (version?: string) => render(<>
- <OverlayChrome t={i18n().t} slug="rs-learning" companyName="RS Learning" role="viewer" readOnly section="about">
+ <SettingsChrome t={i18n().t} slug="rs-learning" companyName="RS Learning" role="viewer" readOnly section="about">
   <AboutSection t={i18n().t} locale={i18n().locale} version={version} entries={whatsNew}/>
- </OverlayChrome>
+ </SettingsChrome>
 </>);
 
 test('About shows the installed version, What\'s new from the release notes and the licenses', async () => {

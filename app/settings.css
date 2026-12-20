@@ -167,7 +167,7 @@
 .gw :is(.sov, .ag-page) .ta-ag { display: inline-flex; align-items: center; gap: 6px; color: var(--gw-text-2); }
 .gw :is(.sov, .ag-page) .ta-who { display: flex; align-items: center; gap: var(--s2); }
 /* A Member an Activity log line or the search box opened (#3370, #3701): the row the link names reads as the one in view,
-   and takes the focus (app/settings-overlay-frame.tsx), so a link that opens it without reloading marks it too. */
+   and takes the focus (app/settings-page-frame.tsx), so a link that opens it without reloading marks it too. */
 .gw :is(.sov, .ag-page) .ta-member:is(:target, :focus) { background: var(--gw-bg-active); outline: none; }
 .gw :is(.sov, .ag-page) .ta-name { font-size: var(--gw-fs-sm); color: var(--gw-text-1); font-weight: var(--gw-fw-regular); }
 .gw :is(.sov, .ag-page) .ta-role { font-size: var(--gw-fs-xs); color: var(--gw-text-3); font-weight: var(--gw-fw-regular); }
