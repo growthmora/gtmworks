@@ -336,6 +336,9 @@ for(const [role,email] of roles) for(const size of sizes){
    .filter(one=>one.checkVisibility()&&!(one as HTMLButtonElement).disabled).map(one=>one.getAttribute('data-focus')!));
   const again=async()=>{ if(!await card.isVisible()) { await page.goto(`/c/${slug}/plan/c/${walkedCard}`); await expect(card).toBeVisible(); } };
   let walked=0;
+  // The walk only looks (#3771): who is on the card is the same after it, or a later test walks pages that lost it.
+  const onCard=async()=>(await laneRowsAsync<{person_id:string}>(`select person_id from plan_board.card_members where card_id='${walkedCard}' order by person_id`)).map(row=>row.person_id);
+  const membersBefore=await onCard();
   // The card draws its parts as its reads answer: Add is looked for once it has settled.
   await settled(card,'the open card');
   if(role!=='Viewer') await expect.poll(openers,{message:`${role} is offered a writer's Add`}).toContain('add-action');
@@ -380,6 +383,7 @@ for(const [role,email] of roles) for(const size of sizes){
    }
   }
   expect(walked,'the popovers walked').toBeGreaterThan(role==='Viewer'?1:12);
+  expect(await onCard(),'the card keeps its members').toEqual(membersBefore);
   expect(found,`${role} at ${size.width}`).toEqual([]);
   expect(errors,`the console, ${role} at ${size.width}`).toEqual([]);
   await close();
