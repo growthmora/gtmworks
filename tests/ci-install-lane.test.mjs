@@ -47,9 +47,13 @@ exit 0
 // The area writes its markers with the shell's own redirections, never a command of its own such as `touch`: a Ctrl-C
 // the test sends once it sees the marker could land after that command has exited and before the area has reaped it,
 // which bash also reads as a Ctrl-C its child handled, so the area went on to its sleep and held the run open (#1768).
+// The area's subshell execs a shell of its own first, which writes the markers: a `( … )` subshell catches SIGINT with
+// bash's own handler, so a Ctrl-C the test sent once it saw the marker, landing before the subshell's `exec sleep`, was
+// taken by that handler and lost at the exec, and the sleep held the run open (#3795). A new shell leaves SIGINT at its
+// default, as `sleep` does, so a Ctrl-C ends it wherever it lands; SIGTERM stays ignored through both execs.
 const proof = `#!/usr/bin/env bash
 printf %s "\${DOCKER_HOST:-}" > "$FAKE_DOCKER_STATE/proof-docker-host"; echo $$ > "$FAKE_DOCKER_STATE/proof-pid"
-case $LANE_PROOF in pass) exit 0;; fail) exit 1;; wait) (trap '' TERM; echo $BASHPID > "$FAKE_DOCKER_STATE/area-pid"; : > "$FAKE_DOCKER_STATE/proving"; exec sleep 100000);; esac
+case $LANE_PROOF in pass) exit 0;; fail) exit 1;; wait) (trap '' TERM; exec bash -c 'echo $$ > "$FAKE_DOCKER_STATE/area-pid"; : > "$FAKE_DOCKER_STATE/proving"; exec sleep 100000');; esac
 `;
 
 // The two helpers of scripts/ci-install-lib.sh the lane runs on this host (#3640), standing in as the proof does: the
@@ -104,14 +108,26 @@ const within = (promise, ms, what, detail) => {
   return Promise.race([promise, bound]).finally(() => clearTimeout(timer));
 };
 // Polls `ok` until it holds, against the same bound, and names what did not come: a check that throws (a git or ps
-// timeout) has not held yet, so the deadline still names the wait.
+// timeout) has not held yet, so the deadline still names the wait, unless its error is marked `final`: what it waits
+// for can no longer come, and the wait fails at once with that error.
 const until = async (ok, ms, what, detail, step = 50) => {
   const deadline = Date.now() + ms;
   for (;;) {
-    try { if (ok()) return; } catch {}
+    try { if (ok()) return; } catch (error) { if (error.final) throw error; }
     if (Date.now() >= deadline) throw waitError(ms, what, detail);
     await sleep(step);
   }
+};
+
+// The processes still in a process group, each with its parent, state and command; a `ps` that fails or times out says
+// so, never hiding the wait it describes (#1647).
+const nothingLeft = "nothing is left in the run's process group";
+const groupLeft = pgid => {
+  try {
+    const rows = execFileSync('ps', ['-e', '-o', 'pid=,ppid=,pgid=,stat=,args='], { encoding: 'utf8', timeout: 10000 })
+      .split('\n').filter(row => row.trim().split(/\s+/)[2] === String(pgid));
+    return rows.length ? `still in the run's process group (pid ppid pgid stat args):\n${rows.join('\n')}` : nothingLeft;
+  } catch (error) { return `the run's process group could not be listed: ${error.message}`; }
 };
 
 // Runs `./ci.sh install` in its own process group, as a terminal or an agent's tool would, and resolves with how it ended.
@@ -129,8 +145,11 @@ function lane(t, { proof: mode = 'pass', env = {}, leftover = false, setup = () 
   // `ended` is the lane's own end, which a test times. A process the lane left behind may still hold its stderr open
   // then, so what the lane wrote is read whole from `written`, once every pipe has closed (#1662). Each is bounded, as
   // every wait here is: a run that does not end fails its own test with what it wrote (#1760, #1647).
-  const ended = within(new Promise(done => child.on('exit', (code, signal) => done({ code, signal }))), 120000, 'end', () => stderr);
-  const written = within(new Promise(done => child.on('close', () => done(stderr))), 120000, 'close its output', () => stderr);
+  // A bound that expires names, beside what the lane wrote, every process still in the run's group and what each is
+  // doing, so a hang names where it is held (#3795), not only that the lane did not end.
+  const held = () => `${stderr}\n${groupLeft(child.pid)}`;
+  const ended = within(new Promise(done => child.on('exit', (code, signal) => done({ code, signal }))), 120000, 'end', held);
+  const written = within(new Promise(done => child.on('close', () => done(stderr))), 120000, 'close its output', held);
   // A process the lane started in a session of its own is not in the group the kill reaches, and could keep the lane's
   // stderr open after the group is gone: dropping the pipe and the handle lets the file end once its tests have,
   // whatever the lane left (#1647).
@@ -139,7 +158,15 @@ function lane(t, { proof: mode = 'pass', env = {}, leftover = false, setup = () 
     child.stderr.destroy();
     child.unref();
   });
-  const reached = marker => until(() => existsSync(join(state, marker)), 10000, `reach ${marker}`, () => stderr);
+  // A marker that is not there once the lane has ended and nothing is left in its group to write it never comes: the
+  // wait fails at once, naming how the lane ended and what it wrote, not at its bound (#3795). A command the lane left
+  // running, as a `docker run` still starting the machine, can still write one after the lane's end.
+  const reached = marker => until(() => {
+    if (existsSync(join(state, marker))) return true;
+    if (child.exitCode === null && child.signalCode === null) return false;
+    if (groupLeft(child.pid) !== nothingLeft || existsSync(join(state, marker))) return false;
+    throw Object.assign(new Error(`the lane ended (${child.signalCode ?? `exit ${child.exitCode}`}) before it reached ${marker}: ${stderr}`), { final: true });
+  }, 10000, `reach ${marker}`, () => stderr);
   return { child, state, ended, written, reached };
 }
 
@@ -156,6 +183,16 @@ test('a wait that never settles fails within its bound, naming the wait, so a st
   const marker = await until(() => false, 100, 'reach proving').catch(error => error);
   assert.match(marker.message, /^the lane did not reach proving within 0\.1 s$/);
   assert.ok(Date.now() - started < 5000, 'both fail in seconds, not at the step\'s limit');
+});
+
+test('a bound that expires names what is still running in the run\'s process group, and that nothing is once it is gone (#3795)', async () => {
+  const held = spawn('bash', ['-c', 'sleep 1000 & wait'], { detached: true, stdio: 'ignore' });
+  try {
+    // Its own row, the child `sleep` under the stand-in's shell, never the shell's command line, which names it too.
+    await until(() => new RegExp(`^\\s*\\d+\\s+${held.pid}\\s+${held.pid}\\s+\\S+\\s+sleep 1000$`, 'm').test(groupLeft(held.pid)), 10000, 'start its stand-in');
+    assert.match(groupLeft(held.pid), new RegExp(`^still in the run's process group \\(pid ppid pgid stat args\\):\\n.*\\b${held.pid}\\b.*bash -c sleep 1000 & wait\\n.*sleep 1000`, 's'));
+  } finally { process.kill(-held.pid, 'SIGKILL'); }
+  await until(() => groupLeft(held.pid) === nothingLeft, 10000, 'leave its group empty');
 });
 
 test('after a pass the machine, the checkout and the work folder are gone, and only the proof talks to the machine', async t => {
@@ -345,6 +382,15 @@ test('a host Docker with less free space than the floor, even after the lane fre
   assert.equal(code, 1);
   assert.equal(existsSync(join(run.state, 'started')), false, 'no machine was started');
   assert.match(stderr, new RegExp(`^the install lane needs ${floor} GB free where this host's Docker keeps its data \\(/var/lib/docker\\), which has 3 GB after it freed 0\\.0 GB of its own build cache and leftover images: free more, then run it again$`, 'm'));
+  cleanedUp(run.state);
+});
+
+test('a wait for a marker the lane can no longer write fails at once, naming how the lane ended and what it wrote (#3795)', async t => {
+  const run = lane(t, { env: withFree(3) });
+  const started = Date.now();
+  const error = await run.reached('proving').catch(error => error);
+  assert.match(error.message, new RegExp(`^the lane ended \\(exit 1\\) before it reached proving: .*needs ${floor} GB free`, 's'));
+  assert.ok(Date.now() - started < 9000, `it failed in ${Date.now() - started} ms, before its 10 s bound`);
   cleanedUp(run.state);
 });
 
