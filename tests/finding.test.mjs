@@ -4,7 +4,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FORM, INTAKE, TICKET, areas, briefParts, closedByOpenPulls, fileFinding } from '../scripts/finding.mjs';
+import { FORM, INTAKE, TICKET, areas, briefParts, closedByOpenPulls, exportsName, fileFinding } from '../scripts/finding.mjs';
 import { AREA_LABELS, fakeGithub } from './fake-github-issues.mjs';
 
 // #2903, #3130: a wish or a call for Omar a session or a workflow files lands in its area's one open `needs-triage` issue
@@ -825,6 +825,54 @@ test('a pull request that changes the file without exporting the name at its hea
   assert.throws(() => file(gh, { body: faultBody({ wrong: 'The tab in `lib/learning-tab.tsx` lets a Member in.' }) }), error => {
     assert.match(error.message, /no open pull request holds it/);
     assert.doesNotMatch(error.message, /#902/);
+    return true;
+  });
+});
+
+// CodeRabbit's review of #3780: every binding of a declaration is an export, and a comment is none.
+test('an export is read from every binding of a declaration and never from a comment', () => {
+  assert.ok(exportsName('export const other = 1, LearningTab = 2;\n', 'LearningTab'), 'a later binding');
+  assert.ok(exportsName('export let LearningTab: Tab = make();\n', 'LearningTab'), 'a typed binding');
+  assert.ok(!exportsName('export const other = LearningTab;\n', 'LearningTab'), 'a value is no binding');
+  assert.ok(!exportsName('export const other = make(a, LearningTab);\n', 'LearningTab'), 'an argument is no binding');
+  assert.ok(!exportsName('export const LearningTabs = 1;\n', 'LearningTab'), 'a longer name');
+  assert.ok(!exportsName('export const other = { a: 1, LearningTab: 2 };\n', 'LearningTab'), 'an object key is no binding');
+  assert.ok(!exportsName('export const other = [1, LearningTab, 2];\n', 'LearningTab'), 'an array item is no binding');
+  assert.ok(!exportsName('export const other = make(a, LearningTab = 1);\n', 'LearningTab'), 'a call argument is no binding');
+  assert.ok(!exportsName('export const other = "a, LearningTab = 1";\n', 'LearningTab'), 'a string is no binding');
+  assert.ok(!exportsName('export const a = 1\nfoo(x, LearningTab = 2)\n', 'LearningTab'), 'a declaration without a semicolon ends at its line');
+  assert.ok(exportsName('export const a = 1,\n  LearningTab = f(x, y);\n', 'LearningTab'), 'a binding on the next line');
+  assert.ok(!exportsName('// export function LearningTab() {}\n', 'LearningTab'), 'a line comment');
+  assert.ok(!exportsName('/* export const LearningTab = 1; */\n', 'LearningTab'), 'a block comment');
+  assert.ok(!exportsName('/*\n * export { LearningTab };\n */\n', 'LearningTab'), 'a block comment over lines');
+  assert.ok(exportsName('const url = "https://example.test";\nexport function LearningTab() {}\n', 'LearningTab'), 'after a string holding //');
+  assert.ok(exportsName("const pattern = /^\\/\\//;\nexport function LearningTab() {}\n", 'LearningTab'), 'after a regex holding \\/\\/');
+  assert.ok(exportsName('const tag = `/* ${x} */`;\nexport const LearningTab = 1;\n', 'LearningTab'), 'after a template holding /*');
+  assert.ok(!exportsName("const Tab = () => <p>Don't go</p>;\n// export function LearningTab() {}\n", 'LearningTab'), 'an apostrophe in JSX text ends at its line');
+});
+
+test('a fault naming an export of a file main lacks names only the pull request whose head exports it, and lists one whose head cannot be read apart', () => {
+  const { gh } = fakeGithub({}, { main: onMain, pulls: [
+    { body: 'Adds the file without it', files: ['lib/learning-tab.tsx'], head: { 'lib/learning-tab.tsx': 'export const other = 1;\n// export function LearningTab() {}\n' } },
+    { body: 'Adds it', files: ['lib/learning-tab.tsx'], head: { 'lib/learning-tab.tsx': 'export const other = 1, LearningTab = 2;\n' } },
+    { body: 'Unreadable', files: ['lib/learning-tab.tsx'], head: { 'lib/learning-tab.tsx': Object.assign(new Error('gh: Bad Gateway (HTTP 502)'), { stderr: 'gh: Bad Gateway (HTTP 502)' }) } },
+  ] });
+  assert.throws(() => file(gh, { body: faultBody({ wrong: 'The guard in `lib/learning-tab.tsx:LearningTab` lets a Member in.' }) }), error => {
+    assert.equal(error.exitCode, 2);
+    assert.match(error.message, /`lib\/learning-tab\.tsx` is not on `main`: an open pull request holds it, #901 /);
+    assert.doesNotMatch(error.message, /#900/, 'the head that adds the file without the export');
+    assert.match(error.message, /the head of #902 .*could not be read: check it by hand/);
+    return true;
+  });
+  const lone = fakeGithub({}, { main: onMain, pulls: [{ body: 'Adds the file without it', files: ['lib/learning-tab.tsx'], head: { 'lib/learning-tab.tsx': 'export const other = 1;\n' } }] });
+  assert.throws(() => file(lone.gh, { body: faultBody({ wrong: 'The guard in `lib/learning-tab.tsx:LearningTab` lets a Member in.' }) }), error => {
+    assert.match(error.message, /no open pull request holds it: name the file as `main` has it/, 'the file hint, as the file is not on main');
+    return true;
+  });
+  const unread = fakeGithub({}, { main: onMain, pulls: [{ body: 'Unreadable', files: ['lib/learning-tab.tsx'], head: { 'lib/learning-tab.tsx': new Error('gh: Bad Gateway (HTTP 502)') } }] });
+  assert.throws(() => file(unread.gh, { body: faultBody({ wrong: 'The guard in `lib/learning-tab.tsx:LearningTab` lets a Member in.' }) }), error => {
+    assert.match(error.message, /the head of #900 .*could not be read: check it by hand/);
+    assert.doesNotMatch(error.message, /no open pull request holds it/, 'an unread head may hold it');
     return true;
   });
 });

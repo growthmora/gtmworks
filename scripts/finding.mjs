@@ -286,11 +286,71 @@ export function namedPaths(text) {
 }
 
 const SCRIPT = /\.[cm]?[jt]sx?$/;
-/** Whether a script's text exports the name: a declaration (`export const name`, `export function name`, a type…) or the
- * name an export list gives (`export { name }`, `export { other as name } from '…'`). */
-export function exportsName(text, name) {
+/** A script's text with its comments blanked (a line comment to its end, a block comment keeping its line breaks), so a
+ * commented-out export is none. A string or template literal is kept whole (a quoted string ends at its line at the
+ * latest, so an apostrophe in JSX text does not swallow the file), and outside one the character after a backslash is kept, so `"https://…"` and a regex's `\/\/` start no comment (CodeRabbit's review of #3780). */
+function withoutComments(text) {
+  let out = '';
+  let quote = null;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (char === '\\') { out += text.slice(i, i + 2); i++; continue; }
+    if (quote) { out += char; if (char === quote || (char === '\n' && quote !== '`')) quote = null; continue; }
+    if (char === '"' || char === "'" || char === '`') { quote = char; out += char; continue; }
+    if (char === '/' && text[i + 1] === '/') {
+      const end = text.indexOf('\n', i);
+      i = (end === -1 ? text.length : end) - 1;
+      continue;
+    }
+    if (char === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      const comment = text.slice(i, end === -1 ? text.length : end + 2);
+      out += comment.replace(/[^\n]/g, ' ');
+      i += comment.length - 1;
+      continue;
+    }
+    out += char;
+  }
+  return out;
+}
+
+/** The names `export const|let|var` declares in a comment-free text: each top-level binding's, so a comma inside an
+ * object, an array, a call or a string starts no binding. A declaration ends at a top-level `;`, or at a line break whose
+ * line does not end in `,` or `=`. */
+function declaredNames(text) {
+  const names = [];
+  for (const declaration of text.matchAll(/\bexport\s+(?:declare\s+)?(?:const|let|var)\s+/g)) {
+    let depth = 0;
+    let quote = null;
+    let binding = '';
+    const bindings = [];
+    for (let i = declaration.index + declaration[0].length; i < text.length; i++) {
+      const char = text[i];
+      if (quote) { if (char === '\\') i++; else if (char === quote || (char === '\n' && quote !== '`')) quote = null; continue; }
+      if (char === '"' || char === "'" || char === '`') { quote = char; continue; }
+      if ('([{'.includes(char)) depth++;
+      else if (')]}'.includes(char)) depth--;
+      if (depth === 0 && (char === ';' || (char === '\n' && binding.trim() && !/[,=]\s*$/.test(binding)))) break;
+      if (depth === 0 && char === ',') { bindings.push(binding); binding = ''; continue; }
+      if (depth === 0 || '([{'.includes(char)) binding += char;
+    }
+    bindings.push(binding);
+    for (const item of bindings) {
+      const found = item.match(/^\s*([A-Za-z_$][\w$]*)\s*(?:[=:]|$)/);
+      if (found) names.push(found[1]);
+    }
+  }
+  return names;
+}
+
+/** Whether a script's text exports the name: a declaration (`export function name`, a class, a type…), any binding of
+ * `export const|let|var` (`export const other = 1, name = 2`), or the name an export list gives (`export { name }`,
+ * `export { other as name } from '…'`). A comment exports nothing. */
+export function exportsName(source, name) {
+  const text = withoutComments(source);
   const word = name.replace(/\$/g, '\\$');
-  return new RegExp(`\\bexport\\s+(?:declare\\s+)?(?:default\\s+)?(?:async\\s+)?(?:abstract\\s+)?(?:function\\*?|class|const|let|var|type|interface|enum)\\s+${word}(?![\\w$])|\\bexport\\s+default\\s+${word}\\s*(?:;|$)`, 'm').test(text)
+  return new RegExp(`\\bexport\\s+(?:declare\\s+)?(?:default\\s+)?(?:async\\s+)?(?:abstract\\s+)?(?:function\\*?|class|type|interface|enum)\\s+${word}(?![\\w$])|\\bexport\\s+default\\s+${word}\\s*(?:;|$)`, 'm').test(text)
+    || declaredNames(text).includes(name)
     || [...text.matchAll(/\bexport\s+(?:type\s+)?\{([^}]*)\}/g)].some(([, list]) => list.split(',').some(item => oneLine(item).replace(/^type\s+/, '').split(/\s+as\s+/).at(-1) === name));
 }
 
@@ -317,7 +377,7 @@ function refuseUnmergedBase({ repository, body, gh }) {
   const missing = [];
   for (const { path, names } of namedPaths(briefParts(body)['What is wrong'])) {
     const text = textAt({ repository, path, ref: 'main', gh });
-    if (text === undefined) missing.push({ path, lacking: [], what: `\`${path}\` is not on \`main\`` });
+    if (text === undefined) missing.push({ path, lacking: SCRIPT.test(path) ? names : [], absent: true, what: `\`${path}\` is not on \`main\`` });
     else if (SCRIPT.test(path)) {
       const lacking = names.filter(name => !exportsName(text, name));
       if (lacking.length) missing.push({ path, lacking, what: `\`${path}\` has no export ${lacking.map(name => `\`${name}\``).join(', ')} on \`main\`` });
@@ -327,19 +387,30 @@ function refuseUnmergedBase({ repository, body, gh }) {
   const pulls = pages(gh, `repos/${repository}/pulls?state=open`);
   // Each pull request's files are read once, whatever the number of paths missing; a file it removes it does not hold.
   const files = pulls.map(pull => ({ pull, kept: new Set(pages(gh, `repos/${repository}/pulls/${pull.number}/files`).filter(({ status }) => status !== 'removed').map(({ filename }) => filename)) }));
-  const exportsAtHead = (pull, path, lacking) => {
-    const text = pull.head?.sha && textAt({ repository, path, ref: pull.head.sha, gh });
-    return typeof text === 'string' && lacking.every(name => exportsName(text, name));
+  // Each candidate holds the code, lacks it, or has a head that could not be read (a 502): an unread head is named apart, to
+  // check by hand, and never hides a holder or stops the others being read (CodeRabbit's review of #3780).
+  const verdict = (pull, path, lacking) => {
+    if (!lacking.length) return 'holds';
+    let text;
+    try {
+      text = pull.head?.sha && textAt({ repository, path, ref: pull.head.sha, gh });
+    } catch {
+      return 'unread';
+    }
+    return typeof text === 'string' && lacking.every(name => exportsName(text, name)) ? 'holds' : 'lacks';
   };
-  const holding = ({ path, lacking }) => files
-    .filter(({ pull, kept }) => kept.has(path) && (!lacking.length || exportsAtHead(pull, path, lacking)))
-    .map(({ pull }) => pull);
-  const held = missing.map(item => ({ what: item.what, by: holding(item), file: !item.lacking.length }));
+  const held = missing.map(({ path, lacking, absent, what }) => {
+    const judged = files.filter(({ kept }) => kept.has(path)).map(({ pull }) => ({ pull, is: verdict(pull, path, lacking) }));
+    const of = is => judged.filter(item => item.is === is).map(({ pull }) => pull);
+    return { what, by: of('holds'), unread: of('unread'), file: Boolean(absent) };
+  });
+  const named = pull => `#${pull.number} ${pull.html_url ?? ''}`.trim();
   throw new HeldOnPull([
     'A fault is built on `main`, and this one names code `main` does not have (#3775):',
-    ...held.map(({ what, by, file }) => by.length
-      ? `  ${what}: an open pull request holds it, ${by.map(pull => `#${pull.number} ${pull.html_url ?? ''}`.trim()).join(', ')}.`
+    ...held.filter(({ by, unread }) => by.length || !unread.length).map(({ what, by, file }) => by.length
+      ? `  ${what}: an open pull request holds it, ${by.map(named).join(', ')}.`
       : `  ${what}, and no open pull request holds it: ${file ? 'name the file as `main` has it (its path from the repository\'s root); a file the fix creates is named under **The fix** alone' : 'name an export `main` has, or the file alone'}.`),
+    ...held.flatMap(({ what, unread }) => unread.map(pull => `  ${what}: the head of ${named(pull)} could not be read: check it by hand.`)),
     ...(held.some(({ by }) => by.length) ? ['A finding about code only an open pull request has is not filed: post it as a comment on that pull request, so its own session fixes it before the merge; once it is merged, the finding is filed.'] : []),
   ].join('\n'));
 }
