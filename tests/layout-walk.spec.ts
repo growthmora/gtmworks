@@ -128,7 +128,9 @@ async function opened(browser:Browser,email:string,size:{width:number,height:num
  await signIn(page,email,`/c/${slug}/chats`);
  return {page,errors:consoleErrors(page),close:()=>context.close()};
 }
-const chats=async(page:Page)=>{ await page.goto(`/c/${slug}/chats`); await expect(page.locator('.frame-head')).toBeVisible(); };
+// Chats opens on the main Agent's Team chat, read once the page is no longer loading. Its own heading takes the place of the
+// frame's head row on a computer (#3796, app/conversation/head.css), so the frame's head is no sign the page is drawn (#3831).
+const chats=async(page:Page)=>{ await page.goto(`/c/${slug}/chats`); await expect(page.locator('.app-content:not([aria-busy="true"]) .team-chat')).toBeVisible(); };
 // The faults are planted into the shell's rail (the tab bar on a phone) only once React has hydrated it (#3746): `.frame-head`
 // shows from the server's HTML, and on a busy runner React had not hydrated the rail yet when the planted nodes went into it,
 // so it met elements its server HTML did not hold and reported React error #418 (`args[]=HTML`), one run in ten.
