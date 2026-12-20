@@ -1,5 +1,5 @@
 // Pure helpers for scripts/design-compare.mjs (#285): argument checks, the screen table, output names and a
-// static server over design-reference/ that never answers outside it.
+// static server over design-reference-layout/ that never answers outside it.
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -28,7 +28,7 @@ export const screens = {
   search: route('search', board),
   phone: route('phone', 'chat'),
   agents: route('agents', 'agents'),
-  agent: route('agents/lead', 'agents/' + fixture.mainAgent),
+  agent: route('agents/lead', 'agents'),
   settings: route('settings', 'settings'),
 };
 
@@ -60,7 +60,6 @@ export function parseArgs(argv) {
   if (!Object.hasOwn(screens, raw.screen)) throw new UsageError(`Unknown screen "${raw.screen}". Valid screens: ${Object.keys(screens).join(', ')}.`);
   if (!/^[1-9]\d{1,4}$/.test(raw.width)) throw new UsageError('--width must be a whole number of pixels between 10 and 99999.');
   const builtPath = raw.builtPath ?? screens[raw.screen].builtPath;
-  if (builtPath === null && !referenceOnly) throw new UsageError(`Screen "${raw.screen}" has no built equivalent yet; pass --built-path PATH or --reference-only.`);
   return {
     screen: raw.screen,
     width: Number(raw.width),
@@ -75,7 +74,7 @@ export function parseArgs(argv) {
 export function outputPaths({ screen, width, out }) {
   const sideBySide = out ?? `test-results/design-compare/${screen}-${width}.png`;
   const stem = sideBySide.replace(/\.png$/i, '');
-  return { sideBySide, reference: `${stem}-reference.png`, built: `${stem}-built.png` };
+  return { sideBySide, report: stem + '.json', reference: `${stem}-reference.png`, built: `${stem}-built.png` };
 }
 
 // Maps a request path to a file inside root, or null when it is malformed or would leave root.
@@ -113,8 +112,8 @@ export function startStaticServer(root) {
   });
 }
 
-// GTMWORKS_DESIGN_REFERENCE points the tool at another copy of the reference: a test gives it a broken one (#271).
-export const referenceRoot = process.env.GTMWORKS_DESIGN_REFERENCE || join(import.meta.dirname, '..', 'design-reference-layout');
+// Resolve from this checkout independently of the invoking directory.
+export const referenceRoot = join(import.meta.dirname, '..', 'design-reference-layout');
 
 /**
  * What differs between a reference folder and its SHA256SUMS: a listed file changed or missing, a file the list does not

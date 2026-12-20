@@ -23,10 +23,11 @@ const screenParts = {
   plan: { board: ['.board-wrap', '#canvas'] },
   'boards-home': { boards: ['.hm-grid', '.board-tiles'] },
   card: { card: ['.peek', '.card-window'] },
-  kanban: { board: ['.kwrap', '.board, .kanban-page'] },
+  kanban: { board: ['.kwrap', '.board, .kanban-page'], task: ['.peek', '.card-detail'] },
   dock: { dock: ['.dock', '.lead-dock'] },
   search: { palette: ['.cmdk', '.pal'] },
-  agents: { grid: ['.ag-grid', '.ag-grid'], filters: ['.ag-listbar', '.ag-listbar'] },
+  agents: { grid: ['.ag-grid', '.ag-grid'], filters: ['.ag-listbar', '.ag-listbar'],
+    copyPanel: ['.ag-sec:has([data-act="pfExportTeam"])', 'section:has(> h2:text-is("Copy Agents between Companies")), .ag-sec:has(h3:text-is("Copy Agents between Companies"))'] },
   agent: { agentTabs: ['.ag-tabs', '.ag-tabs'] },
   settings: { panel: ['.st-panel', '.sov'] },
 };
@@ -45,7 +46,17 @@ export async function measure(page, screen, side) {
       if (!box || box.x + box.width <= 0 || box.x >= viewport.width || box.y + box.height <= 0 || box.y >= viewport.height) continue;
       const styles = await item.evaluate(el => {
         const css = getComputedStyle(el);
-        return Object.fromEntries(['backgroundColor', 'color', 'fontSize', 'fontWeight', 'padding', 'gap'].map(key => [key, css[key]]));
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 1;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        const rgba = value => {
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = value;
+          ctx.fillRect(0, 0, 1, 1);
+          return Array.from(ctx.getImageData(0, 0, 1, 1).data).join(',');
+        };
+        const colors = { backgroundColor: rgba(css.backgroundColor), color: rgba(css.color) };
+        return { ...colors, ...Object.fromEntries(['fontFamily', 'fontSize', 'fontWeight', 'padding', 'gap'].map(key => [key, css[key]])) };
       });
       result[name] = { ...box, ...styles };
       break;
@@ -63,6 +74,9 @@ export function differences(reference, built) {
       continue;
     }
     for (const [property, value] of Object.entries(expected)) {
+      // Sample titles wrap and grow with their words. Compare the typography on
+      // the title and the geometry on the page head containing it.
+      if (name === 'title' && ['x', 'y', 'width', 'height'].includes(property)) continue;
       const equal = typeof value === 'number' ? Math.abs(actual[property] - value) <= 4 : actual[property] === value;
       if (!equal) changes.push({ name, property, reference: value, built: actual[property] });
     }

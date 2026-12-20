@@ -34,8 +34,14 @@ that space back to the product viewport. Names and sample content can differ.
 
 A pass means visible named landmarks match on both sides. The report compares
 viewport position and dimensions within four CSS pixels and records computed
-foreground, background, font size, weight, padding and gap. Each difference
+foreground, background, font family, size, weight, padding and gap. Each difference
 identifies the landmark and property. An element visible on one side alone
-also counts as a difference. Inspect the images for details outside these
+also counts as a difference. Colours are converted to sRGB before comparison.
+For Phone, both captures enter the handset's Chats state before sizing the page.
+The desktop prototype also has a device demonstration frame in its review strip.
+The Kanban capture opens the local Engine's seeded task, matching the prototype's
+open task. Chats opens the main Agent's Team chat from the rail. Inspect the images for details outside these
 landmarks. A difference is reported in the artifact. Capture errors fail the
 command. Neither verdict is a required pull request check.
+
+Approved differences listed by decision are in [COMPARE-EXCEPTIONS.md](COMPARE-EXCEPTIONS.md).

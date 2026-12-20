@@ -1,10 +1,6 @@
--- Optional data for representative design comparisons (design/COMPARE.md, "Representative captures"): the
--- reference's five Agents in RS Learning, Lead the main one, and which Agents each Member sees. No chat is seeded:
--- a Conversation's messages are its Engine session's (ADR 0033), and the comparison tool runs no Engine, so a chat
--- screen is set up by hand against an Engine that holds the session instead.
--- The old board's Cards and their files left with its tables (#1296). Nothing applies it automatically; load it by hand
--- into a throwaway local database only. Fixed ids (scripts/design-compare-lib.mjs, fixture); running it again adds nothing.
--- The connections point nowhere and hold no key: they are never called.
+-- Representative Agents, their access, and a Plan board with one card for the
+-- manual layout comparison. The local Engine keeps chat messages (ADR 0033).
+-- The seed guard and transaction apply to every insert, including a repeated run.
 begin;
 
 -- Refuse every database but the seeded local one: it must hold the seed's Omar and its RS Learning, by their fixed ids,
@@ -24,6 +20,7 @@ select ('61000000-0000-0000-0000-00000000000'||x.n)::uuid,'10000000-0000-0000-00
  x.made,case when x.made is not null then '20000000-0000-0000-0000-000000000001'::uuid end,x.apps,x.made+interval '2 minutes',x.template,'compare-'||x.n
 from (values (1,'Lead',null::timestamptz,null::text[],null::text),(2,'Ads','2026-10-10T11:03:00Z',array['Meta Ads','Google Ads','GA4'],null),
  (3,'SEO & Content',null,null,'writer'),(4,'Analyst',null,null,null),(5,'Critic',null,null,null)) x(n,name,made,apps,template)
+where x.n <> 1 or not exists(select 1 from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000001' and is_default)
 on conflict (id) do nothing;
 
 -- Which Agents each Member sees (#15), as in the reference's ACCESS: the Manager every Agent, the first Contributor Ads
@@ -38,6 +35,11 @@ insert into plan_board.boards(id,company_id,name,made_by,visibility)
 values ('61000000-0000-0000-0000-000000000011','10000000-0000-0000-0000-000000000001',
  'Content plan','20000000-0000-0000-0000-000000000001','company')
 on conflict (id) do nothing;
+
+insert into plan_board.members(company_id,board_id,person_id,role,added_by)
+select company_id,id,made_by,'admin',made_by from plan_board.boards
+where id='61000000-0000-0000-0000-000000000011'
+on conflict do nothing;
 
 insert into plan_board.lists(id,company_id,board_id,name,position,created_by)
 select '61000000-0000-0000-0000-000000000012',company_id,id,'Brief & Copy',1024,made_by

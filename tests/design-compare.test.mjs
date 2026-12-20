@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { cpSync, symlinkSync, existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request } from 'node:http';
@@ -24,10 +24,20 @@ test('a full set of arguments gives the options with per-screen defaults', () =>
 });
 
 test('the comparison accepts every named layout screen against the seeded Company', () => {
-  for (const name of ['chats', 'inbox', 'plan', 'boards-home', 'card', 'kanban', 'dock', 'search', 'phone', 'agents', 'agent', 'settings']) {
+  const board = 'plan/b/61000000-0000-0000-0000-000000000011';
+  const routes = {
+    chats: ['chats', 'chat'], inbox: ['inbox', 'approvals'], plan: ['plan', board],
+    'boards-home': ['home', 'plan'], card: ['card', 'plan/c/61000000-0000-0000-0000-000000000013'],
+    kanban: ['kanban', 'work/kanban'], dock: ['dock', board], search: ['search', board],
+    phone: ['phone', 'chat'], agents: ['agents', 'agents'], agent: ['agents/lead', 'agents'], settings: ['settings', 'settings'],
+  };
+  for (const [name, [hash, path]] of Object.entries(routes)) {
     const options = parseArgs(['--screen', name, '--width', '390']);
-    assert.match(options.builtPath, /^\/c\/rs-learning\//);
+    assert.equal(options.builtPath, '/c/rs-learning/' + path);
+    assert.equal(screens[name].hash, '#/' + hash);
   }
+  const paths = outputPaths({ screen: 'chats', width: 390, out: 'shots/chats' });
+  assert.notEqual(paths.report, paths.sideBySide);
 });
 
 test('the optional compare fixture holds the reference agent grid and Lead as the main Agent, and no chat', () => {
@@ -103,12 +113,12 @@ test('bad arguments are rejected with a message naming the problem', () => {
 test('the output name is deterministic and the single images sit next to it', () => {
   const options = parseArgs(valid);
   assert.deepEqual(outputPaths(options), {
-    sideBySide: 'test-results/design-compare/chats-1440.png',
+    sideBySide: 'test-results/design-compare/chats-1440.png', report: 'test-results/design-compare/chats-1440.json',
     reference: 'test-results/design-compare/chats-1440-reference.png',
     built: 'test-results/design-compare/chats-1440-built.png',
   });
   assert.deepEqual(outputPaths(parseArgs([...valid, '--out', 'shots/a.png'])), {
-    sideBySide: 'shots/a.png', reference: 'shots/a-reference.png', built: 'shots/a-built.png',
+    sideBySide: 'shots/a.png', report: 'shots/a.json', reference: 'shots/a-reference.png', built: 'shots/a-built.png',
   });
 });
 
@@ -189,19 +199,23 @@ test('the tool accepts a reference that is its SHA256SUMS, file for file, and na
 });
 
 test('the tool stops before it captures when the reference is not its SHA256SUMS, and writes no image', () => {
-  const root = mkdtempSync(join(tmpdir(), 'design-reference-'));
+  const checkout = mkdtempSync(join(tmpdir(), 'compare-checkout-'));
+  const root = join(checkout, 'design-reference-layout');
   const out = join(root, 'out', 'home.png');
   try {
     mkdirSync(join(root, 'app'), { recursive: true });
     writeFileSync(join(root, 'app/index.html'), '<p>edited</p>');
     writeFileSync(join(root, 'SHA256SUMS'), `${createHash('sha256').update('<p>reference</p>').digest('hex')}  ./app/index.html\n`);
+    mkdirSync(join(checkout, 'scripts'));
+    for (const name of ['design-compare.mjs', 'design-compare-lib.mjs', 'design-landmarks.mjs']) cpSync('scripts/' + name, join(checkout, 'scripts', name));
+    symlinkSync(join(process.cwd(), 'node_modules'), join(checkout, 'node_modules'));
     const run = spawnSync(process.execPath, ['scripts/design-compare.mjs', '--screen', 'chats', '--width', '1440', '--reference-only', '--out', out], {
-      encoding: 'utf8', env: { ...process.env, GTMWORKS_DESIGN_REFERENCE: root },
+      encoding: 'utf8', cwd: checkout,
     });
     assert.equal(run.status, 1, run.stderr);
     assert.match(run.stderr, /design-reference-layout\/ is not the approved copy[\s\S]*changed: app\/index\.html/);
     assert.equal(existsSync(join(root, 'out')), false, 'no capture was written');
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(checkout, { recursive: true, force: true });
   }
 });

@@ -22,7 +22,6 @@ async function signIn(page, options) {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   try { await page.waitForURL(url => !url.pathname.startsWith('/sign-in'), { timeout: 30000 }); }
   catch { throw new Error(`Could not sign in as ${options.signIn} with a password.`); }
-
 }
 
 async function compose(browser, options, shots) {
@@ -45,6 +44,37 @@ async function compose(browser, options, shots) {
   }
 }
 
+async function openBuilt(page, options, screen) {
+  const response = await page.goto(options.builtUrl + options.builtPath);
+  if (!response.ok()) throw new Error('Built route returned ' + response.status() + ': ' + options.builtPath);
+  await page.locator('[data-workspace]').waitFor();
+  if (options.builtPath === screen.builtPath) {
+    if (options.screen === 'agent') {
+      await page.locator('.ag-tile').filter({ has: page.locator('.badge') }).click();
+      await page.locator('.ag-tabs').waitFor();
+    }
+    if (['chats', 'phone'].includes(options.screen)) {
+      const team = await page.locator('a[data-place="chats"]').first().getAttribute('href');
+      await page.goto(new URL(team, page.url()).href);
+      await page.locator('.composer').waitFor();
+    }
+    if (options.screen === 'kanban') {
+      await page.locator('.kcard a').first().click();
+      await page.waitForURL(url => url.searchParams.has('card'));
+    }
+  }
+  const boardMarker = { card: '.card-window', 'boards-home': '#hm-main', plan: '#canvas', dock: '#canvas', search: '#canvas' }[options.screen];
+  if (boardMarker) await page.frameLocator('main.plan-board-frame iframe').locator(boardMarker).waitFor();
+  if (options.screen === 'dock') {
+    await page.locator('.top-lead:visible, .m-lead:visible').click();
+    await page.locator('.lead-dock').waitFor();
+  }
+  if (options.screen === 'search') {
+    await page.locator('.top-search:visible, .m-top-end [aria-haspopup=dialog]:visible').click();
+    await page.locator('.pal').waitFor();
+  }
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const positional = args.length === 1 && !args[0].startsWith('-');
@@ -53,8 +83,8 @@ async function main() {
     parseArgs(['--screen', name, '--width', String(width), '--sign-in', defaultSignIn]))) : [parseArgs(args)];
   const problems = referenceProblems(referenceRoot);
   if (problems.length) throw new Error('design-reference-layout/ is not the approved copy:\n' + problems.join('\n'));
-  const server = await startStaticServer(referenceRoot);
   const browser = await chromium.launch();
+  const server = await startStaticServer(referenceRoot);
   try {
     let storageState;
     for (const options of runs) {
@@ -67,8 +97,13 @@ async function main() {
       try {
         const screen = screens[options.screen];
         const page = await context.newPage();
+        const viewport = page.viewportSize();
+        // Enter the handset's actual Chats state before resizing. At desktop width the strip
+        // otherwise routes to a review-only drawing of a device inside a separate desktop app.
+        if (options.screen === 'phone') await page.setViewportSize({ width: 390, height: 844 });
         await page.goto('http://127.0.0.1:' + server.address().port + '/app/index.html' + screen.hash);
         await page.locator('#screens .scr').first().waitFor({ state: 'attached' });
+        if (options.screen === 'phone') await page.setViewportSize(viewport);
         // The review strip belongs outside the product viewport.
         await page.addStyleTag({ content: '.proto { bottom: 0 !important } #screens { display: none }' });
         const reference = await capture(page, options, 0);
@@ -80,20 +115,13 @@ async function main() {
             await signIn(page, options);
             storageState = await context.storageState();
           }
-          const response = await page.goto(options.builtUrl + options.builtPath);
-          if (!response.ok()) throw new Error('Built route returned ' + response.status() + ': ' + options.builtPath);
-          await page.locator('[data-workspace]').waitFor();
-          const boardMarker = { card: '.card-window', 'boards-home': '#hm-main', plan: '#canvas', dock: '#canvas', search: '#canvas' }[options.screen];
-          if (boardMarker) await page.frameLocator('main.plan-board-frame iframe').locator(boardMarker).waitFor();
-          if (options.screen === 'dock') await page.locator('.top-lead:visible, .m-lead:visible').click();
-          if (options.screen === 'search') await page.locator('.top-search:visible, .m-top-end [aria-haspopup=dialog]:visible').click();
-          if (options.screen === 'search') await page.locator('.pal').waitFor();
-          if (options.screen === 'dock') await page.locator('.lead-dock').waitFor();
+          await openBuilt(page, options, screen);
           const built = await capture(page, options, 1);
           const changes = differences(reference.landmarks, built.landmarks);
           const report = { screen: options.screen, width: options.width, height: options.height,
+            prototypeHash: screen.hash, builtPath: new URL(built.url).pathname + new URL(built.url).search,
             pass: changes.length === 0, reference: reference.landmarks, built: built.landmarks, changes };
-          writeFileSync(paths.sideBySide.replace(/\.png$/i, '.json'), JSON.stringify(report, null, 2));
+          writeFileSync(paths.report, JSON.stringify(report, null, 2));
           console.log(options.screen, options.width, report.pass ? 'PASS' : 'DIFF', changes.length, paths.sideBySide);
           shots.built = built.image;
           writeFileSync(paths.built, shots.built);
