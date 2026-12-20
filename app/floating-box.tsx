@@ -142,10 +142,10 @@ export function FloatingBox({person,className,children}:{person:string,className
   document.addEventListener('pointermove',moved); document.addEventListener('pointerup',ended); document.addEventListener('pointercancel',ended);
  };
  const nudge=(event:KeyboardEvent<HTMLButtonElement>)=>{
-  if(!floating||!place) return;
-  const box=boxOf(), chat=chatOf(); if(!box||!chat) return;
-  const room=chat.getBoundingClientRect(), at=box.getBoundingClientRect(), right=rtl();
-  const next=nudged({x:Math.round(right?room.right-at.right:at.left-room.left),y:Math.round(at.top-room.top)},event.key,event.shiftKey,right);
+  if(!floating||!place||!boxOf()||!chatOf()) return;
+  // From the place it is kept and drawn at, held inside the Conversation, not from its drawn box: that box can sit a
+  // fraction of a pixel off the whole-pixel place, and a rounded read of it moved the box 63 or 65 pixels, not 64.
+  const next=nudged(inChat(place),event.key,event.shiftKey,rtl());
   if(!next) return;
   event.preventDefault(); put(inChat(next));
  };
