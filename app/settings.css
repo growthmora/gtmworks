@@ -394,16 +394,18 @@
    .ctx-row, .menu-label, .st-main, .ag-sec, .input and .field-label): 13 px on the page's own ground; the section list a
    column of 28 px rows by name alone, its groups' names small and strong, "Find a setting" a 28 px field; the open
    section's name 16 px, its parts boxes of at most 760 px (the box rules below are the Agent's page's too). */
-.gw :is(.sov-root, .sov) { font-family: var(--gw-font); font-size: var(--gw-fs-sm); }
+.gw :is(.sov-root, .sov) { font-family: var(--gw-font); font-size: var(--gw-fs-row-now); }
 .gw .sov-side { padding: 12px 8px; gap: 2px; background: none; border-inline-end: 1px solid var(--gw-line-1); }
 .gw .sov-find { padding: 0 0 2px; }
 .gw .sov-find .tpl-search > .gw-icon, .gw .sov-find .tpl-search > svg { display: none; }
-.gw .sov-find input { height: 28px; padding: 0 8px; border-radius: var(--gw-r-xs); background: var(--gw-bg-input); font-size: var(--gw-fs-sm); }
+.gw .sov-find input { height: var(--gw-row-now); padding: 0 8px; border-radius: var(--gw-r-xs); background: var(--gw-bg-input); font-size: var(--gw-fs-sm); }
 .gw .sov-nav { padding: 0 0 var(--s8); }
 .gw .sov-nav__l { margin: 0; padding: 8px 8px 4px; font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-semibold); line-height: 17px; color: var(--gw-text-muted); }
-.gw .sov-nav .sb-item { height: 28px; padding: 0 8px; gap: 8px; border-radius: var(--gw-r-xs); font-size: var(--gw-fs-sm); }
+/* a row is as tall as the person's density says, and taller for a name that takes two lines */
+.gw .sov-nav .sb-item { position: relative; height: auto; min-height: var(--gw-row-now); padding: 2px 8px; gap: 8px; border-radius: var(--gw-r-xs); font-size: var(--gw-fs-row-now); line-height: 1.4; }
 .gw .sov-nav .sb-item .sov-icon { display: none; }
 .gw .sov-nav .sb-item[aria-current="page"] { background: var(--gw-bg-selected); }
+@media (min-width: 768px) { .gw .sov-nav .sb-item[aria-current="page"]::before { content: ""; position: absolute; inset-inline-start: 0; inset-block: 6px; width: 2px; border-radius: var(--gw-r-full); background: var(--gw-text-1); } }
 .gw .sov-page { width: 100%; padding: 20px 24px 32px; gap: 12px; }
 .gw .sov-page > * { max-width: 760px; }
 .gw .sov-h { font-size: var(--gw-fs-lg); line-height: 1.5; }
@@ -419,6 +421,13 @@
 /* A group's parts are not boxed again, and the group's name is the box's. */
 .gw :is(.sov-page, .ag-panel) :is(.set-group, .dp-sec) .dp-sec { padding: 0; border: 0; border-radius: 0; background: none; }
 .gw :is(.sov-page, .ag-panel) .set-group > .set-group__h, .gw :is(.sov-page, .ag-panel) .set-group > .set-group__row > .set-group__h { min-height: 28px; display: flex; align-items: center; padding-inline: 0; font-size: var(--gw-fs-sm); line-height: 1.4; }
+/* A part whose groups are the boxes (Tools' keys) is not a box around them. */
+.gw .sov-page .dp-sec:has(.set-group) { gap: 12px; padding: 0; border: 0; border-radius: 0; background: none; }
+.gw .sov-page .tk-groups { gap: 12px; }
+/* A card that stands alone in a section is the same box, and a part's table sits on its box. */
+.gw .sov-page > .panel-card, .gw .sov-page :is(.know-vs__c, .know-page, .kpi) { border-radius: var(--gw-r-sm); background: var(--gw-bg-raise); border: 1px solid var(--gw-line-1); }
+.gw .sov-page .dp-sec .sov-ta :is(.table-wrap, .panel) { padding: 0; border: 0; border-radius: 0; background: none; }
+.gw .sov-page .ta-table th.ta-names { background: var(--gw-bg-raise); inset-inline-start: 0; }
 /* A row's picker takes its own width beside the row's words (design-reference-layout round-5.css: .st-main select.input, .ag-panel select.input). */
 .gw :is(.sov-page, .ag-panel) .panel-row > select.set-input { flex: none; width: auto; max-width: 100%; min-width: 160px; }
 
@@ -440,7 +449,6 @@
   /* a phone reads Settings at 14 px, its parts' boxes 12 px in, its fields a finger's 44 px (design-reference-layout
      round-4.css, ≤720px); the section list a strip above the open section */
   .gw .sov-page { padding: 12px 12px 32px; }
-  .gw :is(.sov-root, .sov) { font-size: var(--gw-fs-base); }
   .gw .sov-side { padding: 0; gap: 0; }
   .gw .sov-find input { height: 36px; }
   .gw :is(.sov-page, .ag-panel) :is(.dp-sec, .set-group) { padding: 12px; }
@@ -452,7 +460,7 @@
   .gw :is(.sov, .ag-page) .kpis { grid-template-columns: minmax(0, 1fr); }
   /* 44px touch targets on a phone (PRODUCT.md): each control keeps the reference's size, and an invisible ring around
      it (inside the space the reference leaves around it) makes the tap area 44px. */
-  .gw .sov-nav .sb-item { width: auto; height: 36px; white-space: nowrap; position: relative; }
+  .gw .sov-nav .sb-item { width: auto; height: 36px; min-height: 0; padding-block: 0; white-space: nowrap; position: relative; }
   .gw .sov-nav .sb-item::before { content: ""; position: absolute; inset: -4px 0; }
   .gw :is(.sov, .ag-page) .circle-btn { width: 36px; height: 36px; }
   .gw :is(.sov, .apps-sheet) .circle-btn::before { content: ""; position: absolute; inset: -4px; }
