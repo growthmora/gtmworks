@@ -6,11 +6,12 @@
 create or replace function public.sidebar_view_fits(view jsonb) returns boolean
 language plpgsql immutable set search_path='' as $$
 declare
- fields constant jsonb := '{"conversations":["sort","group","then","rows","unread","agents","everyone","people","labels","folded"],"projects":["sort","agents","order"],"sections":["order","hidden","folded"]}';
- choices constant jsonb := '{"conversations":{"sort":["activity","created","name"],"group":["day","status","agent","person","project","none"],"then":["day","status","agent","person","project","none"],"rows":["one","two"]},"projects":{"sort":["activity","name","manual"]}}';
+ fields constant jsonb := '{"conversations":["sort","group","rows","unread","agents","everyone","people","labels","then","folded"],"projects":["sort","agents","order"],"sections":["order","hidden","folded"]}';
+ choices constant jsonb := '{"conversations":{"sort":["activity","created","name"],"group":["day","status","agent","person","project","none"],"rows":["one","two"]},"projects":{"sort":["activity","name","manual"]}}';
  extra_groups constant jsonb := '["label"]';
  lists constant jsonb := '{"conversations":{"agents":null,"people":null},"projects":{"agents":null,"order":null},"sections":{"order":["agents","projects","conversations","addons","more"],"hidden":["agents","projects","conversations","addons","more"],"folded":["agents","projects","conversations"]}}';
- extra_lists constant jsonb := '{"conversations":{"labels":null,"folded":null}}';
+ extra_lists constant jsonb := '{"conversations":{"labels":null}}';
+ then_lists constant jsonb := '{"conversations":{"folded":null}}';
  part text; field text; value jsonb; item jsonb;
 begin
  if view is null or jsonb_typeof(view)<>'object' then return false; end if;
@@ -20,11 +21,12 @@ begin
    if not fields->part ? field then return false; end if;
   end loop;
   for field in select jsonb_object_keys(coalesce(choices->part,'{}')) loop
-   if value ? field and not (case when part='conversations' and field in ('group','then') then (choices->part->field) || extra_groups else choices->part->field end) @> jsonb_build_array(value->field) then return false; end if;
+   if value ? field and not (case when part='conversations' and field='group' then (choices->part->field) || extra_groups else choices->part->field end) @> jsonb_build_array(value->field) then return false; end if;
   end loop;
+  if part='conversations' and value ? 'then' and not ((coalesce(choices->'conversations'->'group','[]'::jsonb) || extra_groups) @> jsonb_build_array(value->'then')) then return false; end if;
   if part='conversations' and value ? 'unread' and jsonb_typeof(value->'unread')<>'boolean' then return false; end if;
   if part='conversations' and value ? 'everyone' and jsonb_typeof(value->'everyone')<>'boolean' then return false; end if;
-  for field in select jsonb_object_keys(coalesce(lists->part,'{}'::jsonb) || coalesce(extra_lists->part,'{}'::jsonb)) loop
+  for field in select jsonb_object_keys(coalesce(lists->part,'{}'::jsonb) || coalesce(extra_lists->part,'{}'::jsonb) || coalesce(then_lists->part,'{}'::jsonb)) loop
    continue when not value ? field;
    if jsonb_typeof(value->field)<>'array' or jsonb_array_length(value->field)>200 then return false; end if;
    for item in select jsonb_array_elements(value->field) loop
