@@ -433,23 +433,23 @@
 
 @media (max-width: 1023px) { .gw .sov-page { padding-inline: var(--s6); } }
 @media (max-width: 767px) {
-  .gw .sov-nav__g { flex-direction: row; flex: none; }
-  .gw .sov-nav__g--own { margin-top: 0; padding-top: 0; border-top: 0; }
-  .gw .sov__body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .gw .sov-side { border-inline-end: 0; border-bottom: 0.5px solid var(--gw-border-3); }
-  .gw .sov-find { flex-direction: row; align-items: center; gap: var(--s3); padding: var(--s3) var(--s3) 0; }
-  .gw .sov-find .tpl-search { flex: 1 1 auto; min-width: 0; padding-block: 4px; margin-block: -4px; }
+  /* On a phone the section list and the open section take turns filling the page (#3950; design-reference-layout:
+     round-4.css .st-panel[data-view]): the list is a column with its groups, or the section alone. */
+  .gw .sov__body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .gw .sov[data-view="page"] .sov-side { display: none; }
+  .gw .sov[data-view="nav"] .sov-main { display: none; }
+  .gw .sov-side { border-inline-end: 0; }
+  .gw .sov[data-view="nav"] .sov-find { padding-bottom: var(--s2); }
+  .gw .sov-find .tpl-search { min-width: 0; padding-block: 4px; margin-block: -4px; }
   .gw .sov-find__none { white-space: normal; padding-block: 0; min-height: 36px; align-content: center; }
   /* Clear search keeps its size, with an invisible ring that makes its tap area 44px (PRODUCT.md). */
   .gw .sov-side .link-btn { position: relative; }
   .gw .sov-side .link-btn::before { content: ""; position: absolute; inset: -12px -4px; }
-  .gw .sov-nav { flex-direction: row; overflow-x: auto; overflow-y: hidden; padding: var(--s2) var(--s3); scrollbar-width: none; }
+  .gw .sov-nav { scrollbar-width: none; }
   .gw .sov-nav::-webkit-scrollbar { display: none; }
-  .gw .sov-nav__l { display: none; }
   /* a phone reads Settings at 14 px, its parts' boxes 12 px in, its fields a finger's 44 px (design-reference-layout
-     round-4.css, ≤720px); the section list a strip above the open section */
+     round-4.css, ≤720px) */
   .gw .sov-page { padding: 12px 12px 32px; }
-  .gw .sov-side { padding: 0; gap: 0; }
   .gw .sov-find input { height: 36px; }
   .gw :is(.sov-page, .ag-panel) :is(.dp-sec, .set-group) { padding: 12px; }
   .gw .sov-page :is(.set-input, input.set-input, select.set-input) { min-height: 44px; }
@@ -460,8 +460,6 @@
   .gw :is(.sov, .ag-page) .kpis { grid-template-columns: minmax(0, 1fr); }
   /* 44px touch targets on a phone (PRODUCT.md): each control keeps the reference's size, and an invisible ring around
      it (inside the space the reference leaves around it) makes the tap area 44px. */
-  .gw .sov-nav .sb-item { width: auto; height: 36px; min-height: 0; padding-block: 0; white-space: nowrap; position: relative; }
-  .gw .sov-nav .sb-item::before { content: ""; position: absolute; inset: -4px 0; }
   .gw :is(.sov, .ag-page) .circle-btn { width: 36px; height: 36px; }
   .gw :is(.sov, .apps-sheet) .circle-btn::before { content: ""; position: absolute; inset: -4px; }
   .gw :is(.sov, .apps-sheet, .ag-page) :is(.circle-btn, .btn--sm, .link-btn, .segmented :is(button, a), .switch, .chip) { position: relative; }

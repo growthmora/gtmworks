@@ -204,6 +204,10 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 /* ---------- every page's head: one row, one height ---------- */
 .gw .frame-head { height: var(--gw-head-h); min-height: var(--gw-head-h); padding: 0 12px; background: transparent; border-bottom: 1px solid var(--gw-line-1); }
 .gw .frame-head .page-title { margin: 0; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); text-transform: none; letter-spacing: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A phone's head row Back (Settings, #3950; design-reference-layout: app/r5-pages.js S.settings.head): hidden on a
+   computer, where the title is the whole head. */
+.gw .frame-head__back { display: none; }
+.gw .frame-head__back .sov-icon { width: 18px; height: 18px; flex: none; display: inline-block; }
 
 /* The Work page's tabs (design-reference-layout: Work › Plan and Work › Kanban), in its head: the one shown underlined. */
 .gw .work-tabs { display: flex; align-items: stretch; gap: 4px; height: var(--gw-head-h); }
@@ -267,6 +271,11 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   .gw .m-top { display: flex; }
   .gw .frame-head { height: auto; min-height: var(--gw-head-h); padding: 0 8px; gap: 4px; }
   .gw .frame-head--plain { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .gw .frame-head--back { height: var(--gw-head-h); min-height: var(--gw-head-h); }
+  .gw .frame-head--back .frame-head__back { display: inline-flex; flex: none; }
+  .gw .frame-head--back .frame-head__back .circle-btn { width: 44px; height: 44px; background: none; box-shadow: none; }
+  /* The phone's top bar over it already names the page, so the head keeps its title for the reader only. */
+  .gw .frame-head--back .heading { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .gw .frame-head .heading { margin: 0; }
   .gw .m-top-end { display: flex; align-items: center; margin-inline-start: auto; }
   .gw .m-top-end .circle-btn { width: 44px; height: 44px; background: none; box-shadow: none; }

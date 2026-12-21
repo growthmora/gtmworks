@@ -1,5 +1,5 @@
 file: `components/settings-page.test.tsx`
-promise: On a phone the Settings overlay's sections become a row with no sideways scroll, and its section links, close button and Your account choices each have a 44px tap area; while a chosen language is being saved the other choice waits, so one save carries the choice made.
+promise: On a phone the Settings list is a column of sections with its groups' names and Find a setting, the open section takes its place with no sideways scroll, and its section links and Your account choices each have a 44px tap area; while a chosen language is being saved the other choice waits, so one save carries the choice made.
 promise: (moved from settings-overlay.spec.ts and language.spec.ts, #218)
 promise: Appearance offers Light, Dark and System in both languages, checks the saved one, saves only a new choice and moves by arrow keys; About names a release, a main build and a source build, lists every shipped What's new entry in the interface language with the earlier ones opened and closed in place, and links both licenses (#616).
 promise: Your voice is the eighteenth row, among the pages on their own.

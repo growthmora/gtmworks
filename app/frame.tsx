@@ -161,8 +161,9 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
 // frame: the top bar names it when its title is known before its data (a chat's, a section's), the content area is
 // busy and says the page is opening, and the page's own content stays mounted out of sight (app/shell.css), so the
 // frame adds no second top bar and no page is drawn again. The page that lands fades in as any new page does.
-// `actions`: the page's own controls at the top bar's end (the Skills page's Add a skill, #2039).
-export function PageFrame({title,breadcrumb,actions,children}:{title:string,breadcrumb?:ReactNode,actions?:ReactNode,children:ReactNode}) {
+// `actions`: the page's own controls at the top bar's end (the Skills page's Add a skill, #2039). `back`: a phone's head
+// row Back button (Settings, #3950), hidden on a computer.
+export function PageFrame({title,breadcrumb,actions,back,children}:{title:string,breadcrumb?:ReactNode,actions?:ReactNode,back?:ReactNode,children:ReactNode}) {
  const {t}=useI18n();
  const {open,setOpen,covered,menu,opening}=useContext(DrawerContext);
  // Unread Conversations show on the closed drawer's button (#1479): a dot, and the count in its name.
@@ -186,15 +187,15 @@ export function PageFrame({title,breadcrumb,actions,children}:{title:string,brea
  },[pathname]);
  const loading=opening===null?null:loadingTitle(opening,t);
  // A head that only repeats the page's title: on a phone the top bar above it already says it (design-reference-layout r6-dup).
- const plain=loading!==null||(!breadcrumb&&!actions);
+ const plain=loading!==null||(!breadcrumb&&!actions&&!back);
  return <>
   {/* A phone's top bar (design-reference-layout: mtop()): the menu, the place, search and Lead, over the page's own head. */}
   <header className="m-top">
    <button ref={menu} type="button" className="mobile-menu circle-btn" aria-label={unread?t('openMenuUnread',unread):t('openMenu')} aria-controls="sidebar" aria-expanded={open} onClick={()=>setOpen(true)}><ShellIcon name="menu"/>{!!unread&&<span className="mobile-menu__dot" aria-hidden="true"/>}</button>
    <div className="contents" inert={covered}><span className="m-title" aria-hidden="true">{loading??title}</span><PhoneTop/></div>
   </header>
-  <header className={`topbar frame-head${plain?' frame-head--plain':''} shrink-0 flex items-center gap-2`}>
-   <div className="contents" inert={covered}>{loading!==null?<div className="heading m-0 min-w-0"><h1 className="page-title">{loading}</h1></div>
+  <header className={`topbar frame-head${plain?' frame-head--plain':''}${back?' frame-head--back':''} shrink-0 flex items-center gap-2`}>
+   <div className="contents" inert={covered}>{back&&loading===null&&<div className="frame-head__back">{back}</div>}{loading!==null?<div className="heading m-0 min-w-0"><h1 className="page-title">{loading}</h1></div>
     :breadcrumb??<div className="heading m-0 min-w-0"><h1 className="page-title">{title}</h1></div>}
     {actions&&loading===null&&<div className="topbar__actions ms-auto flex items-center gap-2">{actions}</div>}</div>
   </header>

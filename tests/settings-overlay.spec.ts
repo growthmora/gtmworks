@@ -71,12 +71,15 @@ for(const [width,height] of [[1440,900],[390,844]] as const) test(`${width}: Set
   // The section list is the reference's 220 px, at the left of the page's one column.
   expect((await overlay.locator('.sov-side').boundingBox())!.width).toBe(220);
  } else {
-  // A phone's top bar (#3840) says the page's title, so the frame head that only repeats it is kept for the reader, not
-  // drawn: the page starts under the bar.
+  // A phone's top bar (#3840) says the page's title; under it the 44px head row holds Back, and the open section fills
+  // the page between that head and the tab bar (#3950).
   const top=(await page.locator('.m-top').boundingBox())!, tabs=(await page.locator('.shell-tabbar').boundingBox())!;
   await expect(page.locator('.m-top .m-title')).toHaveText('Settings');
+  await expect(page.getByRole('link', { name: 'All settings' })).toBeVisible();
   expect([box.x,box.width]).toEqual([0,390]);
-  expect(box.y).toBe(top.y+top.height);
+  expect(head.y).toBe(top.y+top.height);
+  expect(head.height).toBe(44);
+  expect(box.y).toBe(head.y+head.height);
   expect(box.y+box.height).toBe(tabs.y);
  }
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
@@ -121,7 +124,67 @@ test('on a phone the drawer\'s gear opens the Settings page, and a section keeps
  await overlay.locator('#sov-nav-agents').click();
  await expect(page).toHaveURL(/\?section=agents$/);
  await expect(page.locator('.sov-root')).toHaveCount(1);
- await expect(overlay.locator('#sov-nav-agents')).toBeFocused();
+ await expect(overlay.getByRole('heading',{name:'Agents',exact:true})).toBeVisible();
+ await expect(page.getByRole('link',{name:'All settings'})).toBeVisible();
+});
+
+// #3950 (design-reference-layout: app/r5-pages.js S.settings and A.stBackNav): on a phone Settings shows its list, then
+// a section with Back; Back returns to the list with the focus on that section's link, and again leaves Settings. A
+// draft holds Back first.
+test('on a phone a section has Back to the list, Back again leaves Settings, and a draft holds Back',async({page})=>{
+ const rs='10000000-0000-0000-0000-000000000001';
+ const agent=randomUUID(), profile=`ag-${agent.replaceAll('-','')}`;
+ await laneRunAsync(`do $$ begin
+  insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','co-${rs.replaceAll('-','')}',true) on conflict (company_id) do nothing;
+  insert into public.agent_profiles(agent_id,company_id) values ('${agent}','${rs}');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${rs}','${randomUUID()}','Phone agent',false,'${profile}');
+ end $$;`);
+ const fake=await laneHermes();
+ fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},display_name:'Phone agent',description:'Runs the phone.',description_auto:false});
+ try {
+  await page.setViewportSize({width:390,height:844});
+  await signIn(page,'omar@example.com','/c/rs-learning/home');
+  await page.goto('/c/rs-learning/settings?section=members');
+  const overlay=page.getByRole('main',{name:'Settings'});
+  await expect(overlay.locator('.sov-side')).toBeHidden();
+  const back=page.getByRole('link',{name:'All settings'});
+  await expect(back).toBeVisible();
+  const box=(await back.boundingBox())!;
+  expect([box.width,box.height]).toEqual([44,44]);
+  await back.click();
+  await expect(page).toHaveURL(/\/c\/rs-learning\/settings$/);
+  await expect(overlay.locator('.sov-side')).toBeVisible();
+  await expect(overlay.locator('#sov-find')).toBeVisible();
+  await expect(overlay.locator('#sov-nav-members')).toBeFocused();
+  expect(await overlay.locator('#sov-nav').evaluate(node=>getComputedStyle(node).flexDirection)).toBe('column');
+  await expect(overlay.locator('#sov-nav-l-company')).toBeVisible();
+  // The way in is the section's own address, so the browser's Back returns to the list too.
+  await overlay.locator('#sov-nav-members').click();
+  await expect(page).toHaveURL(/\?section=members$/);
+  await expect(overlay.getByRole('heading',{name:'Members',exact:true})).toBeVisible();
+  await expect(overlay.locator('.sov-side')).toBeHidden();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/c\/rs-learning\/settings$/);
+  await expect(overlay.locator('.sov-side')).toBeVisible();
+  await expect(overlay.locator('#sov-nav-members')).toBeFocused();
+  // The list's Back leaves Settings.
+  await page.getByRole('button',{name:'Back',exact:true}).click();
+  await expect(page).not.toHaveURL(/\/c\/rs-learning\/settings/);
+  await expect(overlay).toHaveCount(0);
+  // An unsaved Agent draft holds the section's Back: the page stays, the toast says so and Save takes the focus.
+  await page.goto(`/c/rs-learning/settings?agent=${agent}`);
+  const field=overlay.locator('#set-desc');
+  await expect(field).toHaveValue('Runs the phone.');
+  await field.fill('Unsaved phone change.');
+  await expect(overlay.locator('#dp-savebar')).toBeVisible();
+  await back.click();
+  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?agent=${agent}$`));
+  await expect(page.locator('.toast')).toContainText('Save or discard your changes first');
+  await expect(overlay.getByRole('button',{name:'Save',exact:true})).toBeFocused();
+ } finally {
+  await fake.close();
+  await laneRunAsync(`do $$ begin delete from public.hermes_agents where id='${agent}'; delete from public.company_profiles where company_id='${rs}'; end $$;`);
+ }
 });
 
 // #342: the bundled Hermes is the only Hermes. No Settings section, menu entry or address connects another one.

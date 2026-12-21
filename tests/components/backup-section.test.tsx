@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import type { ComponentProps } from 'react';
 import { SettingsChrome } from '@/app/settings-page-chrome';
@@ -13,7 +14,8 @@ import '@/app/settings.css';
 // #33: Settings › Backup is read-only. It says what a backup holds and leaves out, and shows the commands; only the
 // copy button does anything. The server decides the install owner rule (#917; pickSection, tested in tests/settings-page).
 const writeText = vi.fn<(text: string) => Promise<void>>();
-beforeEach(() => {
+beforeEach(async () => {
+  await page.viewport(1440, 900);
   writeText.mockReset();
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
 });

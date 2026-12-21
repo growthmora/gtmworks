@@ -22,10 +22,12 @@ function redrawsOf(router:Router) {
  return {
   // The page draws the address it shows again, where it is, and every layout over it (the rail and the context panel).
   inPlace,
-  // The page moves to `href` as a link does, and reads it afresh there.
-  to:(href:string)=>{
+  // The page moves to `href` as a link does, and reads it afresh there. A phone section opened from the list pushes it so
+  // the browser's Back returns to the list (#3950); every other move replaces the one before it.
+  to:(href:string,replace=true)=>{
    if(href===here()) { router.refresh(); return; }
-   router.replace(href,{scroll:false}); whenAddress(at=>at===href,()=>router.refresh());
+   if(replace) router.replace(href,{scroll:false}); else router.push(href,{scroll:false});
+   whenAddress(at=>at===href,()=>router.refresh());
   },
   // A part left as the person moves away: the page they reach is read again once the address is no longer this one.
   left:()=>{ const from=here(); whenAddress(at=>at!==from,inPlace); },

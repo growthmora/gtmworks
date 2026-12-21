@@ -136,7 +136,8 @@ test('Company knowledge has an address for everyone but a Viewer', () => {
 });
 
 test('every overlay state has one address', () => {
-  assert.equal(settingsHref('rs', 'company'), '/c/rs/settings');
+  // The bare address is Settings' own page: on a phone its list, on a computer the first section too (#3950).
+  assert.equal(settingsHref('rs', 'company'), '/c/rs/settings?section=company');
   assert.equal(settingsHref('rs', 'agents'), '/c/rs/settings?section=agents');
   assert.equal(settingsHref('rs', 'agents', { agent: 'a-1' }), '/c/rs/settings?agent=a-1');
   assert.equal(settingsHref('rs', 'usage', { period: '30' }), '/c/rs/settings?section=usage&period=30');
