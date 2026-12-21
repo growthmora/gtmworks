@@ -204,6 +204,8 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 /* ---------- every page's head: one row, one height ---------- */
 .gw .frame-head { height: var(--gw-head-h); min-height: var(--gw-head-h); padding: 0 12px; background: transparent; border-bottom: 1px solid var(--gw-line-1); }
 .gw .frame-head .page-title { margin: 0; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); text-transform: none; letter-spacing: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A page's icon before its title (Settings' gear; design-reference-layout: app/r5-pages.js S.settings.head) */
+.gw .frame-head > .contents > .gw-icon { width: 16px; height: 16px; flex: none; margin-inline-end: -4px; }
 /* A phone's head row Back (Settings, #3950; design-reference-layout: app/r5-pages.js S.settings.head): hidden on a
    computer, where the title is the whole head. */
 .gw .frame-head__back { display: none; }

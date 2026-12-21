@@ -58,8 +58,8 @@ export async function measure(page, screen, side) {
       if (!await item.count()) continue;
       const box = await item.boundingBox();
       const viewport = page.viewportSize();
-      // A part kept for the reader only (clipped to 1 px) is not drawn.
-      if (!box || (box.width <= 1 && box.height <= 1) || box.x + box.width <= 0 || box.x >= viewport.width || box.y + box.height <= 0 || box.y >= viewport.height) continue;
+      // A part kept for the reader only (clipped to 1 px, or inside a box that is) is not drawn.
+      if (!box || box.width <= 1 || box.height <= 1 || box.x + box.width <= 0 || box.x >= viewport.width || box.y + box.height <= 0 || box.y >= viewport.height) continue;
       const styles = await item.evaluate(el => {
         const css = getComputedStyle(el);
         const canvas = document.createElement('canvas');
