@@ -40,7 +40,7 @@ async function polled(times: number, polls: ReturnType<typeof vi.fn>) {
 }
 const sidebar = () => render(<>
  <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}>
-  <ProjectsProvider company="co-1" slug="rs"><Names/><Refresh/></ProjectsProvider>
+  <ProjectsProvider company="co-1" slug="rs" person="p-1"><Names/><Refresh/></ProjectsProvider>
  </SidebarLive>
 </>);
 
