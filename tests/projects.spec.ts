@@ -236,29 +236,37 @@ test('the Projects section holds its place while its read is on its way, so the 
 });
 
 // #3028 review: a person with projects holds the height the section last had in this browser, so its rows landing move
-// nothing under it either.
+// nothing under it either. #3972: a Conversation of one of those projects, newer than the row, stays out of the flat list
+// while the projects are read again, as the last read in this browser placed it, so it does not leave from above the row
+// when the read lands.
 test('a person with projects keeps the Conversations under the section in place while it is read again',async({page})=>{
  const conversation=randomUUID(); const session=`gtmworks-${conversation}`;
+ const inProject=randomUUID(); const projectSession=`gtmworks-${inProject}`;
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Keep the place',timestamp:Math.floor(Date.now()/1000)-60}]});
- await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Mira','${session}')`);
+ fake.settings.sessions.set(projectSession,{profile,cwd:`/work/${profile}/tidewater/launch`,messages:[{role:'user',content:'Plan the launch',timestamp:Math.floor(Date.now()/1000)-30}]});
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Mira','${session}'),('${inProject}','${company}','${omar}','${agent}','Mira','${projectSession}')`);
  fake.settings.chat.projects.set(profile,{list:[made('launch'),made('spring-plan')],active:null});
  let release=()=>{};
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/chat');
   await expect(row(page,'spring-plan')).toBeVisible({timeout:20000});
+  const flat=(name:string)=>page.locator('#sb-recent .thread-row').filter({has:page.getByRole('link',{name})});
+  await expect(sidebar(page).getByRole('button',{name:/^launch, \d+ Conversations?$/})).toBeVisible({timeout:20000});
+  await expect(flat('Plan the launch')).toHaveCount(0);
   const held=new Promise<void>(resolve=>{ release=resolve; });
   await page.route(/\/api\/projects\?company=/,async route=>{ await held; await route.continue(); });
   await page.reload();
-  const chat=page.locator('#sb-recent .thread-row').filter({has:page.getByRole('link',{name:'Keep the place'})});
+  const chat=flat('Keep the place');
   await expect(chat).toBeVisible({timeout:20000});
   await expect(sidebar(page)).toHaveAttribute('aria-busy','true');
+  await expect(flat('Plan the launch'),'the project\'s Conversation stays out of the flat list').toHaveCount(0);
   const before=(await chat.boundingBox())!.y;
   release();
   await expect(row(page,'spring-plan')).toBeVisible({timeout:20000});
   expect((await chat.boundingBox())!.y,'the row is where it was').toBe(before);
  } finally {
   release();
-  await laneRunAsync(`delete from public.conversations where id='${conversation}'`);
+  await laneRunAsync(`delete from public.conversations where id in ('${conversation}','${inProject}')`);
  }
 });
 

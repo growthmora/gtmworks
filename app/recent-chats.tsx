@@ -1,6 +1,6 @@
 'use client';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { useHydrated } from '@/lib/hydrated';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { noChange, useHydrated } from '@/lib/hydrated';
 import { useI18n } from '@/lib/i18n-client';
 import { useShellPlace } from './shell-place';
 import { useSidebarChats, useSidebarRefresh } from './sidebar-live';
@@ -30,6 +30,17 @@ import { useConversationAddress } from './conversation-address';
 // Engine session list's preview, shown under the title in Two-line rows (#3906). `labels` are the reader's own coloured
 // labels on it (#3908). `snoozedUntil` is set while the reader's own snooze hides it in the Snoozed fold (#3909).
 export type Chat={id:string,title:string,line?:string,at:string,created?:string,agent?:string,owner?:string,ownerName?:string,ownerPhoto?:string|null,pinned?:boolean,unread?:boolean,snoozedUntil?:string,status?:'running'|'waiting'|'idle',tasksDone?:boolean,labels?:ConversationLabel[]};
+// The Conversations the last projects read placed under the Projects section, kept in this browser (#3972) beside the
+// section's height (app/sidebar-projects.tsx): the server knows none of it, so it is read once hydrated, when the rows
+// are first drawn.
+const placedKey=(company:string)=>`gw-projects-placed:${company}`;
+function useHeldPlaced(company:string,placedNow:string[]|null):string[] {
+ const kept=useSyncExternalStore(noChange,()=>{ if(!company) return null; try { return localStorage.getItem(placedKey(company)); } catch { return null; } },()=>null);
+ const now=placedNow?JSON.stringify(placedNow):null;
+ useEffect(()=>{ if(!company||now===null) return; try { if(localStorage.getItem(placedKey(company))!==now) localStorage.setItem(placedKey(company),now); } catch { /* Nothing kept. */ } },[company,now]);
+ return useMemo(()=>{ try { const ids:unknown=JSON.parse(kept??'[]'); return Array.isArray(ids)?ids.filter((id):id is string=>typeof id==='string'):[]; } catch { return []; } },[kept]);
+}
+
 const ownsChat=(chat:Chat,person?:string)=>!chat.owner||!person||chat.owner===person;
 const labels:Record<string,string>={pinned:'conversationsPinned',today:'today',yesterday:'yesterday',thisWeek:'sbViewDayThisWeek',thisMonth:'sbViewDayThisMonth',older:'sbViewDayOlder',
  waiting:'sbViewStatusWaiting',working:'sbViewStatusWorking',unread:'sbViewStatusUnread',other:'sbViewStatusOther'};
@@ -117,7 +128,12 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  // section holds is listed there (app/sidebar-projects.tsx), not here (#1497). A project that section does not show (the
  // section hidden, or the project left out by its filter) leaves its Conversations here, so none is lost (#3426).
  const underProjects=projects&&!view.sections.hidden.includes('projects')?placed.filter(project=>!projectsFiltered(view)||view.projects.agents.includes(project.agent)):[];
- const grouped=new Set(underProjects.flatMap(project=>project.conversations));
+ // While the projects are read again (#3972), the Conversations the last read in this browser placed under one stay out,
+ // as the Projects section holds the height it last had (app/sidebar-projects.tsx): none leaves from above a row when the
+ // read lands.
+ const placedNow=projects?.read?underProjects.flatMap(project=>project.conversations):null;
+ const heldPlaced=useHeldPlaced(company,placedNow);
+ const grouped=new Set(placedNow??(projects&&!view.sections.hidden.includes('projects')?heldPlaced:[]));
  const inList=!chats?[]:conversations.group==='project'?chats:chats.filter(chat=>!grouped.has(chat.id));
  const now=new Date();
  const arranged=arrangeConversations(inList,view,{now,agents,people,person,projects:placed,projectOf:(id:string)=>placed.find(project=>project.conversations.includes(id))??null,labels:allLabels});
