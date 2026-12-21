@@ -74,6 +74,10 @@ test('an image a person attaches reaches the Agent\'s Turn and is drawn in the C
  expect(images).toHaveLength(1);
  expect(bytesOf(images[0])).toEqual(png);
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Our logo/,{timeout:30000});
+ // Drawn before the reload: its own answer is kept by the browser (`Cache-Control: immutable`, #3891), so the reload
+ // draws it from that copy instead of asking the route again while the page's own reads load.
+ const drawn=page.locator('.msg[data-author=person]').last().locator('.msg-files .file-thumb img');
+ await expect.poll(()=>drawn.evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
  await page.reload();
  const sent=page.locator('.msg[data-author=person]').last();
  await expect(sent.locator('.bubble--user')).toHaveText('Our logo',{timeout:20000});
