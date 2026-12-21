@@ -68,12 +68,12 @@ export function markStyle(color:string|null):Record<string,string> {
 }
 export const ProjectMark=({color,large=false}:{color:string|null,large?:boolean})=><span className={`prj-mark${large?' prj-mark--lg':''}`} style={markStyle(color)} aria-hidden="true"/>;
 
-async function readProjects(company:string):Promise<Read|null> {
- const answer=await fetch(`/api/projects?company=${encodeURIComponent(company)}`,{cache:'no-store'}).catch(()=>null);
+async function readProjects(company:string,person:string):Promise<Read|null> {
+ const answer=await fetch(`/api/projects?company=${encodeURIComponent(company)}&person=${encodeURIComponent(person)}`,{cache:'no-store'}).catch(()=>null);
  return answer?.ok?await answer.json().catch(()=>null) as Read|null:null;
 }
 
-export function ProjectsProvider({company,slug,children}:{company:string,slug:string,children:ReactNode}) {
+export function ProjectsProvider({company,slug,person,children}:{company:string,slug:string,person:string,children:ReactNode}) {
  const [read,setRead]=useState<Read|null>(null);
  const [store]=useState(()=>readStore<Read|null>(null)); const {subscribe,get}=store;
  const [missed]=useState(()=>readStore(false));
@@ -84,11 +84,11 @@ export function ProjectsProvider({company,slug,children}:{company:string,slug:st
  // Conversation, a person's own act) never put an older list back when the first asked lands last.
  const issued=useRef(0); const drawnRead=useRef(0);
  const readInOrder=useCallback(async()=>{
-  const mine=++issued.current; const got=await readProjects(company);
+  const mine=++issued.current; const got=await readProjects(company,person);
   if(got) { pending.current=false; failures.current=0; } else if(!drawnRead.current&&mine===issued.current) missed.set(true);
   if(got&&mine>drawnRead.current) { drawnRead.current=mine; setRead(got); store.set(got); }
   return got;
- },[company,store,missed]);
+ },[company,person,store,missed]);
  const refresh=useCallback(async()=>{ await readInOrder(); },[readInOrder]);
  // Read once the tab shows, and again whenever the sidebar's poll brings a different list of Conversations: one just
  // started in a project joins it there. A tab in the background reads nothing until it shows (#1692).

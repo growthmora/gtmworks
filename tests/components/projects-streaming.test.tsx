@@ -38,7 +38,7 @@ const boundaryOf = (box: Element) => {
  for (let node = walker.nextNode(); node; node = walker.nextNode()) if ((node as Comment).data.startsWith('$')) return node as Comment & { _reactRetry?: () => void };
  return null;
 };
-const page = (content: ReactNode) => <ProjectsProvider company="co-1" slug="rs"><Names/><main><Suspense fallback={<p data-fallback>Loading</p>}>{content}</Suspense></main></ProjectsProvider>;
+const page = (content: ReactNode) => <ProjectsProvider company="co-1" slug="rs" person="p-1"><Names/><main><Suspense fallback={<p data-fallback>Loading</p>}>{content}</Suspense></main></ProjectsProvider>;
 
 test('a projects read that lands while a boundary still streams in leaves the boundary to its streamed content (#3535)', async () => {
  const answers = projectsRead();
@@ -68,7 +68,7 @@ test('a projects read that lands while a boundary still streams in leaves the bo
 // error 418, conversation-list under the disorderly Engine); the read is drawn once it has hydrated.
 test('a reader of the projects inside a boundary still streaming in hydrates as the server drew it, then draws the read that landed meanwhile (#3535)', async () => {
  const answers = projectsRead();
- const streamed = (content: ReactNode) => <ProjectsProvider company="co-1" slug="rs"><Suspense fallback={<p data-fallback>Loading</p>}><Names/>{content}</Suspense></ProjectsProvider>;
+ const streamed = (content: ReactNode) => <ProjectsProvider company="co-1" slug="rs" person="p-1"><Suspense fallback={<p data-fallback>Loading</p>}><Names/>{content}</Suspense></ProjectsProvider>;
  // The server's HTML with the boundary's content in place, as React's reveal leaves it, still marked to be revealed ("$~").
  const box = document.createElement('div'); box.dataset.streaming = '';
  box.innerHTML = renderToString(streamed(<Streamed/>));

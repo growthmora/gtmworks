@@ -21,6 +21,10 @@ export async function GET(request:NextRequest) {
   const asked=request.nextUrl.searchParams;
   const company=asked.get('company');
   if(!isUuid(company)) return reply({error:'projectInvalid'},400);
+  // A read for another reader than the one signed in now (another tab changed the account) gets nothing: the page
+  // keeps what it shows and keeps nothing under this reader's key.
+  const person=asked.get('person');
+  if(person!==null&&person!==user.id) return reply({error:'readerChanged'},409);
   if(!await routeAllowed(db,'app/api/projects/route.ts','GET',company,user.id)) return reply({error:'projectNotAllowed'},403);
   const intent=asked.get('intent');
   if(intent===null) return answer(await sidebarProjects(db,{company,person:user.id}));
