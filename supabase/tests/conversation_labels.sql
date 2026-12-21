@@ -8,7 +8,7 @@ select plan(30);
 do $$ begin
  if not exists(select 1 from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000001' and is_default) then
   insert into public.hermes_agents(id,company_id,name,is_default,profile)
-   values('a3908000-0000-4000-8000-000000000001','10000000-0000-0000-0000-000000000001','Lead',true,'co-1000000000000000000000000000000001');
+   values('a3908000-0000-4000-8000-000000000001','10000000-0000-0000-0000-000000000001','Lead',true,'co-10000000000000000000000000000001');
  end if;
 end $$;
 insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id)
