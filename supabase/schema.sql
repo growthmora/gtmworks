@@ -6125,6 +6125,25 @@ $$;
 ALTER FUNCTION public.invite_link_agents(link uuid) OWNER TO postgres;
 
 --
+-- Name: invite_link_joins(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.invite_link_joins(c uuid) RETURNS TABLE(link uuid, label text, role text, person_name text, used_at timestamp with time zone)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if c is null or not public.is_company_owner(c) then raise exception 'inviteLinkNotAllowed' using errcode='42501'; end if;
+ return query select l.id,l.label,l.role,coalesce(p.name,l.label),l.used_at
+  from public.company_links l left join public.people p on p.id=l.used_by
+  where l.company_id=c and l.kind='invite' and l.made_by=auth.uid() and l.used_at is not null
+  order by l.used_at desc
+  limit 50;
+end $$;
+
+ALTER FUNCTION public.invite_link_joins(c uuid) OWNER TO postgres;
+
+--
 -- Name: invite_link_member(text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -6145,11 +6164,20 @@ ALTER FUNCTION public.invite_link_member(link_hash text, person uuid) OWNER TO p
 -- Name: invite_link_open(text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.invite_link_open(link_hash text) RETURNS TABLE(company text, role text)
+CREATE FUNCTION public.invite_link_open(link_hash text) RETURNS TABLE(company text, role text, inviter text, agents text[], label text)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select c.name,case when l.kind='guest' then 'guest' else l.role end from public.company_links l join public.companies c on c.id=l.company_id
+ select c.name,
+  case when l.kind='guest' then 'guest' else l.role end,
+  p.name,
+  coalesce((select array_agg(a.name order by a.name,a.id)
+   from public.company_link_agents la join public.hermes_agents a on a.id=la.agent_id
+   where la.link_id=l.id),'{}'::text[]),
+  l.label
+ from public.company_links l
+ join public.companies c on c.id=l.company_id
+ left join public.people p on p.id=l.made_by
  where l.secret_hash=link_hash and l.kind in ('invite','guest') and l.used_at is null and l.cancelled_at is null and l.ends_at>now();
 $$;
 
@@ -8748,13 +8776,16 @@ ALTER FUNCTION public.password_link_open(link_hash text) OWNER TO postgres;
 -- Name: pending_invite_links(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.pending_invite_links(c uuid) RETURNS TABLE(id uuid, label text, role text, made_by_name text, ends_at timestamp with time zone)
+CREATE FUNCTION public.pending_invite_links(c uuid) RETURNS TABLE(id uuid, label text, role text, made_by_name text, ends_at timestamp with time zone, agents text[])
     LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
 begin
  if c is null or not public.is_company_owner(c) then raise exception 'inviteLinkNotAllowed' using errcode='42501'; end if;
- return query select l.id,l.label,l.role,p.name,l.ends_at
+ return query select l.id,l.label,l.role,p.name,l.ends_at,
+   coalesce((select array_agg(a.name order by a.name,a.id)
+    from public.company_link_agents la join public.hermes_agents a on a.id=la.agent_id
+    where la.link_id=l.id),'{}'::text[])
   from public.company_links l left join public.people p on p.id=l.made_by
   where l.company_id=c and l.kind='invite' and l.used_at is null and l.cancelled_at is null and l.ends_at>now()
   order by l.created_at;
@@ -22662,6 +22693,13 @@ GRANT ALL ON FUNCTION public.install_update() TO authenticated;
 --
 
 REVOKE ALL ON FUNCTION public.invite_link_agents(link uuid) FROM PUBLIC;
+
+--
+-- Name: FUNCTION invite_link_joins(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.invite_link_joins(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.invite_link_joins(c uuid) TO authenticated;
 
 --
 -- Name: FUNCTION invite_link_member(link_hash text, person uuid); Type: ACL; Schema: public; Owner: postgres

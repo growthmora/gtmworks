@@ -98,6 +98,55 @@ test(`on a phone the Invite link form's controls reach 44px, and its small contr
  }
 });
 
+// #3993: the inviter picks the Agents before making the link, at a phone's 390 and a computer's 1440.
+for (const width of [390, 1440]) test(`the Agents choice comes before Make the link at ${width}px`, async () => {
+ await page.viewport(width, 900);
+ const screen = await show();
+ await screen.getByRole('button', { name: 'Make an invite link' }).click();
+ const agents = document.querySelector('.inv-agents')!;
+ const submit = screen.getByRole('button', { name: 'Make the link' }).element();
+ await expect.element(screen.getByRole('button', { name: 'Make the link' })).toBeVisible();
+ expect(agents.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+ expect(agents.getBoundingClientRect().bottom).toBeLessThanOrEqual(submit.getBoundingClientRect().top + 1);
+});
+
+// #3993: a phone that supports the Web Share API offers Share beside Copy; Copy stays everywhere.
+test('a phone that supports the Web Share API offers Share beside Copy, and Copy stays', async () => {
+ const share = vi.fn(async () => ({}));
+ const copied: string[] = [];
+ vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (text: string) => { copied.push(text); } }, share });
+ await page.viewport(390, 900);
+ make.mockResolvedValue({ link });
+ const screen = await show();
+ await screen.getByRole('button', { name: 'Make an invite link' }).click();
+ await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
+ await screen.getByRole('button', { name: 'Make the link' }).click();
+ await expect.element(screen.getByRole('button', { name: 'Share' })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Copy the link' })).toBeVisible();
+ await screen.getByRole('button', { name: 'Share' }).click();
+ expect(share).toHaveBeenCalledWith({ title: 'Invite link for Nour Salah', url: link });
+ await screen.getByRole('button', { name: 'Copy the link' }).click();
+ expect(copied).toEqual([link]);
+ for (const id of ['lnk-share', 'lnk-copy']) {
+  const area = tapArea(document.getElementById(id)!);
+  expect(area.reach, `${id} reaches 44px`).toBeGreaterThanOrEqual(44);
+ }
+});
+
+test('without the Web Share API no Share button is drawn and Copy stays', async () => {
+ const copied: string[] = [];
+ vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (text: string) => { copied.push(text); } }, share: undefined });
+ make.mockResolvedValue({ link });
+ const screen = await show();
+ await screen.getByRole('button', { name: 'Make an invite link' }).click();
+ await userEvent.type(document.getElementById('lnk-label')!, 'Nour Salah');
+ await screen.getByRole('button', { name: 'Make the link' }).click();
+ await expect.element(screen.getByRole('button', { name: 'Copy the link' })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Share' })).not.toBeInTheDocument();
+ await screen.getByRole('button', { name: 'Copy the link' }).click();
+ expect(copied).toEqual([link]);
+});
+
 // #3171: the page drawn again after a make (app/settings-redraw.ts) can answer with its tree drawn anew above the section,
 // so React mounts a new section in the old one's place in the same commit. The link is shown only once: the new section
 // still shows it, until Done. Another Company's section, or a section drawn later (the page left and opened again), shows none.

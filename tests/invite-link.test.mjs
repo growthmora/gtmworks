@@ -35,6 +35,10 @@ test('only the hash reaches the database: the action sends it with the Administr
  assert.doesNotMatch(action,/link_hash:secret\b/);
  assert.match(route,/hash=linkSecretHash\(secret\)/);
  assert.match(route,/rpc\('invite_link_open',\{link_hash:hash\}\)/);
+ // #3993: the page is told who invited the Person, the Role, the Agents and the name typed for them, only after the
+ // server finds the link open; a closed link answers 410 before any of them is read.
+ assert.match(route,/inviter:link\.inviter\?\?null,agents:Array\.isArray\(link\.agents\)\?link\.agents:\[\],label:link\.label\?\?null/);
+ assert.match(form,/defaultValue=\{typed\.name\|\|checked\.label\|\|''\}/);
  assert.match(route,/rpc\('claim_invite_link',\{link_hash:hash,person,person_name:input\.name,language:'en'\}\)/);
  assert.doesNotMatch(route,/link_hash:secret\b/);
 });
@@ -85,6 +89,6 @@ test('a refused join sends the typed name and email back after #, never the pass
  assert.match(route,/const typed=new URLSearchParams\(\{code:secret,name:[^}]*email:[^}]*\}\)/);
  assert.doesNotMatch(route.match(/const typed=[^\n]*/)[0],/password/);
  assert.match(route,/const again=\(problem:string\)=>appUrl\(`\/join\?invalid=\$\{problem\}#\$\{typed\}`\)/);
- assert.match(form,/defaultValue=\{typed\.name\}/);
+ assert.match(form,/defaultValue=\{typed\.name/);
  assert.match(form,/defaultValue=\{typed\.email\}/);
 });

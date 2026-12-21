@@ -37,13 +37,13 @@ export async function POST(request:NextRequest) {
   logActionFailure('invite_link_read',error);
   throw new Error('The Invite link could not be read');
  }
- const link=(open as {company:string,role:string}[]|null)?.[0];
+ const link=(open as {company:string,role:string,inviter:string|null,agents:string[]|null,label:string|null}[]|null)?.[0];
  if(!link) {
   logActionFailure('invite_link_refused',new Error('The Invite link is unknown, used, cancelled or ended'));
   return refused();
  }
- // The page asks which Company and Role wait behind its link before it shows the form, and whether the signed-in person
- // is already a Member (an answer that spends nothing). Opening the link never uses it up.
+ // The page asks which Company, Role, inviter, Agents and name wait behind its link before it shows the form, and
+ // whether the signed-in person is already a Member (an answer that spends nothing). Opening the link never uses it up.
  if(form.get('check')==='1') {
   const db=await supabase();
   const {data:{user}}=await db.auth.getUser();
@@ -53,7 +53,7 @@ export async function POST(request:NextRequest) {
    if(membership) logActionFailure('invite_link_member',membership);
    else member=data===true;
   }
-  return NextResponse.json({company:link.company,role:link.role,member});
+  return NextResponse.json({company:link.company,role:link.role,inviter:link.inviter??null,agents:Array.isArray(link.agents)?link.agents:[],label:link.label??null,member});
  }
  const landing=(slug:string)=>link.role==='guest'?`/c/${slug}/plan`:`/c/${slug}/chats`;
  // Back to the form with the secret in the fragment, as the link carries it, so the next request does not. The name and

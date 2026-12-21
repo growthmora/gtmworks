@@ -10,6 +10,7 @@ import { changeMember } from './member-actions';
 import { InviteLinkSection } from './invite-link-section';
 import { AddMemberSection } from './add-member-section';
 import { TeamTable, PendingLinks, type ChangeMember, type TeamAgent, type TeamCandidate, type TeamEndedInvitation, type TeamLink, type TeamMember } from './team-table';
+import { useMembersLive, type LiveJoin } from './members-live';
 import { useRedrawnSave, useSettingsRedraw } from './settings-redraw';
 
 // Your voice (settings-your-voice.tsx), its saves drawn by the page in place once kept, so a section kept from before is
@@ -33,8 +34,9 @@ export function InviteLink({company,agents}:{company:string,agents:TeamAgent[]})
 
 // The pending Invite links of a Company worked alone (#951), cancelled through the Administrator's action; the page reads
 // the section again after a cancel, or after a press on a link already used or ended (#3401), so the row leaves at once.
-export function PendingInviteLinks({company,links}:{company:string,links:TeamLink[]}) {
+export function PendingInviteLinks({company,links,joined}:{company:string,links:TeamLink[],joined:LiveJoin[]}) {
  const redraw=useSettingsRedraw();
+ useMembersLive({company,links,joined});
  const cancelLink=async(link:string)=>{
   const answer=await cancelInviteLink(company,link);
   if(!('error' in answer)) redraw.inPlace();
@@ -54,8 +56,9 @@ export function AddMember({company,candidates,agents}:{company:string,candidates
 // link (#951) is made and cancelled through the Administrator's actions; the page reads the table again after either. A
 // Person from another Company the Administrator administers is added through its action (#952). A Member's Role is
 // changed, or the Member removed, through changeMember (#1351), and the page reads the table and its change log again.
-export function SettingsTeamTable({company,members,ended,links,agents,allowed,userId,owner,candidates}:{company:string,members:TeamMember[],ended:TeamEndedInvitation[],links:TeamLink[],agents:TeamAgent[],allowed:ReadonlySet<string>,userId:string,owner:boolean,candidates:TeamCandidate[]}) {
+export function SettingsTeamTable({company,members,ended,links,joined,agents,allowed,userId,owner,candidates}:{company:string,members:TeamMember[],ended:TeamEndedInvitation[],links:TeamLink[],joined:LiveJoin[],agents:TeamAgent[],allowed:ReadonlySet<string>,userId:string,owner:boolean,candidates:TeamCandidate[]}) {
  const redraw=useSettingsRedraw();
+ useMembersLive({company,members,links,joined});
  const makeLink=async(label:string,role:string,chosen:string[],extra?:{email:string,note:string})=>{
   const answer=await makeInviteLink(company,label,role,chosen,extra);
   if(answer.link) redraw.inPlace();

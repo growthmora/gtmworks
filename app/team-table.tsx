@@ -27,7 +27,7 @@ export type TeamAgent={id:string,connection_id:string,name:string,is_default?:bo
 // `last_active_at` and `boards` are Settings › Members' Last active and Boards (n) (#3704, app/member-meta.tsx).
 export type TeamMember={person_id:string,role:string,people:{name:string|null}|null,last_active_at?:string|null,boards?:number|null};
 export type TeamEndedInvitation={id:string,email:string,role:string};
-export type TeamLink={id:string,label:string,role:string,made_by_name:string|null,ends_at:string};
+export type TeamLink={id:string,label:string,role:string,made_by_name:string|null,ends_at:string,agents:string[]};
 // A Person the Administrator may add from another Company they administer (#952): the Company they come from is shown
 // beside their name, as two People may share one.
 export type TeamCandidate={person_id:string,name:string,company:string};
@@ -121,7 +121,7 @@ function InviteLinkRow({link,cancelLink,cols}:{link:TeamLink,cancelLink:CancelLi
  return <tr><th scope="row" colSpan={cols}><span className="ta-link">
   <span className="ta-who"><span className="me__av pp-av" aria-hidden="true">{initial(link.label)}</span>
    <span className="od-field"><span className="ta-name"><bdi>{link.label}</bdi></span>
-    <span className="ta-role">{t(link.role)}{link.made_by_name?<> · {t('inviteLinkMadeBy',link.made_by_name)}</>:null} · {t('inviteLinkEnds',day)}</span>
+    <span className="ta-role">{t(link.role)}{link.agents?.length?<> · {t('inviteLinkAgentsNamed',link.agents.join(', '))}</>:null}{link.made_by_name?<> · {t('inviteLinkMadeBy',link.made_by_name)}</>:null} · {t('inviteLinkEnds',day)}</span>
     <span className="badge ta-pending"><SettingsIcon name="clock"/>{t('inviteLinkBadge')}</span></span></span>
   <CancelInviteLink link={link.id} label={link.label} cancelLink={cancelLink}/>
  </span></th></tr>;
@@ -151,7 +151,7 @@ export function PendingLinks({links,cancelLink}:{links:TeamLink[],cancelLink:Can
    return <li className="panel-row" key={link.id}>
     <span className="me__av pp-av" aria-hidden="true">{initial(link.label)}</span>
     <span className="panel-row__text"><span className="panel-row__t"><bdi>{link.label}</bdi></span>
-     <span className="panel-row__d">{t(link.role)}{link.made_by_name?<> · {t('inviteLinkMadeBy',link.made_by_name)}</>:null} · {t('inviteLinkEnds',day)}</span>
+     <span className="panel-row__d">{t(link.role)}{link.agents?.length?<> · {t('inviteLinkAgentsNamed',link.agents.join(', '))}</>:null}{link.made_by_name?<> · {t('inviteLinkMadeBy',link.made_by_name)}</>:null} · {t('inviteLinkEnds',day)}</span>
      <span className="badge ta-pending"><SettingsIcon name="clock"/>{t('inviteLinkBadge')}</span></span>
     <CancelInviteLink link={link.id} label={link.label} cancelLink={cancelLink}/>
    </li>;

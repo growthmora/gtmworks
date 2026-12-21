@@ -74,7 +74,7 @@ for (const [name, seesAll, description] of [
 
 // #951: an Administrator sees each Invite link still waiting for its Person with its label, Role, maker and end; Cancel
 // stops it and it leaves the table, and a refusal says why and keeps it.
-const link:TeamLink={id:'l-1',label:'Nour Salah',role:'viewer',made_by_name:'Omar',ends_at:'2026-12-04T10:00:00+00:00'};
+const link:TeamLink={id:'l-1',label:'Nour Salah',role:'viewer',made_by_name:'Omar',ends_at:'2026-12-04T10:00:00+00:00',agents:['SEO']};
 const tableWithLinks = (cancelLink:CancelLink, links:TeamLink[] = [link]) => <><ToastHost/>
  <TeamTable company="co-1" members={[]} ended={[]} links={links} agents={agents}
   allowed={new Set()} userId="p-0" owner={true} save={save} cancelLink={cancelLink}/>
@@ -84,7 +84,7 @@ test('a pending Invite link shows its label, Role, maker and end, and Cancel sto
  const cancelLink=vi.fn<CancelLink>(async () => ({outcome:'cancelled'}));
  const screen=await render(tableWithLinks(cancelLink));
  const row=screen.getByRole('row').filter({hasText:'Nour Salah'});
- await expect.element(row.getByText('Viewer · Made by Omar · Ends Dec 4')).toBeVisible();
+ await expect.element(row.getByText('Viewer · Agents: SEO · Made by Omar · Ends Dec 4')).toBeVisible();
  await expect.element(row.getByText('Invite link', {exact:true})).toBeVisible();
  await screen.getByRole('button', {name:'Cancel Nour Salah’s invite link'}).click();
  expect(cancelLink).toHaveBeenCalledWith('l-1');

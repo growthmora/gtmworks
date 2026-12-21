@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(71);
+select plan(76);
 -- #950, ADR 0019: an Administrator makes an Invite link with a label, a Role and the Agents the new Person will see. Only
 -- its secret's hash is kept, in a table no Member reads; the link ends after 7 days and never gives the Administrator
 -- role. Sending its form claims it once, in one transaction, and the new Member sees the chosen Agents and the main one.
@@ -69,6 +69,8 @@ select is((select array_agg(agent_id) from public.company_link_agents),array['a9
 set local role service_role;
 -- Opening the page asks whether the link is open, which uses nothing.
 select is((select company||' '||role from public.invite_link_open(encode(extensions.digest(repeat('b',64),'sha256'),'hex'))),'RS Learning contributor','an open link names its Company and its Role');
+select is((select inviter||' '||label||' '||array_to_string(agents,',') from public.invite_link_open(encode(extensions.digest(repeat('b',64),'sha256'),'hex'))),
+ (select name||' Nour Salah Ads' from public.people where id='20000000-0000-0000-0000-000000000001'),'an open link names who invited the Person, the Agents and the name typed for them');
 select is((select used_at from public.company_links),null,'asking leaves the link unused');
 select is((select count(*)::int from public.invite_link_open(repeat('cd',32))),0,'an unknown link is not open');
 select lives_ok($$select public.claim_invite_link(encode(extensions.digest(repeat('b',64),'sha256'),'hex'),'a9500000-0000-0000-0000-000000000011','Nour','ar')$$,'sending the form makes the Person and the Member');
@@ -102,6 +104,7 @@ insert into public.company_links(id,company_id,kind,secret_hash,made_by,label,ro
  ('b9510000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000003','invite',repeat('44',32),'a9500000-0000-0000-0000-000000000010','Other Company','viewer',now(),now()+interval '7 days',null,null),
  ('b9510000-0000-0000-0000-000000000005','10000000-0000-0000-0000-000000000001','invite',repeat('55',32),'20000000-0000-0000-0000-000000000001','Spent One','viewer',now()-interval '2 days',now()+interval '5 days',now()-interval '1 day','a9500000-0000-0000-0000-000000000011');
 update public.company_links set cancelled_at=now() where id='b9510000-0000-0000-0000-000000000002';
+insert into public.company_link_agents(company_id,link_id,agent_id) values ('10000000-0000-0000-0000-000000000001','b9510000-0000-0000-0000-000000000001','a9500000-0000-0000-0000-000000000003');
 
 select ok(has_function_privilege('authenticated','public.pending_invite_links(uuid)','execute')
  and not has_function_privilege('anon','public.pending_invite_links(uuid)','execute')
@@ -109,6 +112,9 @@ select ok(has_function_privilege('authenticated','public.pending_invite_links(uu
  and has_function_privilege('authenticated','public.cancel_invite_link(uuid,uuid)','execute')
  and not has_function_privilege('anon','public.cancel_invite_link(uuid,uuid)','execute')
  and not has_function_privilege('service_role','public.cancel_invite_link(uuid,uuid)','execute'),'only a signed-in person reaches the list and the cancel, checked again in the database');
+select ok(has_function_privilege('authenticated','public.invite_link_joins(uuid)','execute')
+ and not has_function_privilege('anon','public.invite_link_joins(uuid)','execute')
+ and not has_function_privilege('service_role','public.invite_link_joins(uuid)','execute'),'only a signed-in Administrator reads the joins of the links they made');
 
 set local role authenticated;
 select set_config('request.jwt.claims','{"aal":"aal1"}',true);
@@ -116,8 +122,12 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001'
 select is((select count(*)::int from public.pending_invite_links('10000000-0000-0000-0000-000000000001')),1,'an Administrator lists only the link still waiting: not cancelled, not used, not ended');
 select is((select label||' '||role||' '||made_by_name from public.pending_invite_links('10000000-0000-0000-0000-000000000001')),
  (select 'Pending One viewer '||name from public.people where id='20000000-0000-0000-0000-000000000001'),'with its label, Role and maker');
+select is((select agents from public.pending_invite_links('10000000-0000-0000-0000-000000000001')),array['SEO']::text[],'and the Agents the link gives');
+select is((select person_name||' '||role||' '||label from public.invite_link_joins('10000000-0000-0000-0000-000000000001') where link='b9510000-0000-0000-0000-000000000005'),
+ 'Nour viewer Spent One','an Administrator is told their own used link and who joined with it');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select throws_ok($$select count(*) from public.pending_invite_links('10000000-0000-0000-0000-000000000001')$$,'42501','inviteLinkNotAllowed','a Manager lists no link');
+select throws_ok($$select count(*) from public.invite_link_joins('10000000-0000-0000-0000-000000000001')$$,'42501','inviteLinkNotAllowed','nor reads the links that joined');
 select set_config('request.jwt.claim.sub','a9500000-0000-0000-0000-000000000010',true);
 select throws_ok($$select count(*) from public.pending_invite_links('10000000-0000-0000-0000-000000000001')$$,'42501','inviteLinkNotAllowed','nor another Company''s Administrator');
 select is((select count(*)::int from public.pending_invite_links('10000000-0000-0000-0000-000000000003')),1,'each Administrator lists its own Company''s links only');
