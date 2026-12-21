@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withNoEngine, engineServing } from './engine-records.mjs';
-import { readRoutines, createRoutine, changeRoutine, pauseRoutine, resumeRoutine, triggerRoutine, deleteRoutine, deliverRoutine, readLastResult, readRoutineRun, editRoutine } from '../lib/engine/routines.mjs';
+import { readRoutines, createRoutine, changeRoutine, pauseRoutine, resumeRoutine, triggerRoutine, deleteRoutine, deliverRoutine, readLastResult, readRoutineRun, readRoutineRuns, editRoutine } from '../lib/engine/routines.mjs';
 import { startRun } from '../lib/engine/runs.mjs';
 import { readToolsets } from '../lib/engine/agents.mjs';
-import { readCompanyRoutines, readCompanyRoutineWeek, readAgentRoutines, changeAgentRoutine, readRoutineLastResult, readRoutineRun as readAgentRun, readRoutineChoices } from '../lib/agent-routines.mjs';
+import { readCompanyRoutines, readCompanyRoutineWeek, readAgentRoutines, changeAgentRoutine, readRoutineLastResult, readRoutineRuns as readAgentRuns, readRoutineRun as readAgentRun, readRoutineChoices } from '../lib/agent-routines.mjs';
 import { readConfig } from '../lib/engine/config.mjs';
 import { cronOf, formOf, scheduleLabel, whenOf } from '../lib/routine-schedule.mjs';
 import { profileConfig, noAgentGets, fixedToolsets, managedToolsets } from '../lib/agent-toolsets.mjs';
@@ -474,6 +474,52 @@ test('a Routine\'s last result is read from its newest run: none yet, its text, 
   await triggerRoutine(at(fake,adsProfile),{id:routine.id});
   assert.equal((await last()).result.outcome,'failed');
   assert.equal((await readLastResult(at(fake,seoProfile),{id:routine.id})).state,'missing','never through another Agent\'s profile');
+ } finally { await fake.close(); }
+});
+
+// #3996: a Routine's earlier runs come from the Engine's run history, newest first, each with when it started, how long
+// it took, how it ended and what it answered. The job's last status names the failure of the run it names; an earlier
+// row says its own FAILED, CANCELLED or MISSED in its title; a normal finished run is finished, never guessed failed.
+test('a Routine\'s earlier runs list their time, duration, outcome and result, and a failed last run is known from the job', async () => {
+ const fake=await twoAgents();
+ try {
+  const {db}=session({agents:rows});
+  const {routine}=await createRoutine(at(fake,adsProfile),{name:'Weekly report',prompt:'Report',schedule:'0 9 * * 4'});
+  const job=fake.settings.cron.get(adsProfile).find(each=>each.id===routine.id);
+  const now=Math.floor(Date.now()/1000);
+  const put=(suffix,fields)=>{ const id=`cron_${routine.id}_${suffix}`; fake.settings.sessions.set(id,{profile:adsProfile,source:'cron',messages:[],...fields}); return id; };
+  const newest=put('5',{started_at:now-100,ended_at:now-60,messages:[{role:'user',content:'Report',timestamp:now-100},{role:'assistant',content:'The newest answer.',timestamp:now-61}],runTitle:'Weekly report'});
+  const olderFail=put('4',{started_at:now-300,ended_at:now-295,runTitle:'FAILED · The model did not answer.'});
+  const cancelled=put('3',{started_at:now-500,ended_at:now-498,runTitle:'CANCELLED · job removed while running'});
+  const missed=put('2',{started_at:now-700,ended_at:now-700,runTitle:'MISSED · missed ×3'});
+  const active=put('1',{started_at:now-900,active:true,runTitle:'Weekly report'});
+  Object.assign(job,{last_run_at:new Date((now-100)*1000).toISOString(),last_status:'error'});
+  const read=await readRoutineRuns(at(fake,adsProfile),{id:routine.id});
+  assert.equal(read.state,'found');
+  assert.deepEqual(read.runs.map(run=>({at:run.at,duration:run.duration,outcome:run.outcome,result:run.result,session:run.session})),[
+   {at:new Date((now-100)*1000).toISOString(),duration:40,outcome:'failed',result:'The newest answer.',session:newest},
+   {at:new Date((now-300)*1000).toISOString(),duration:5,outcome:'failed',result:null,session:olderFail},
+   {at:new Date((now-500)*1000).toISOString(),duration:2,outcome:'cancelled',result:null,session:cancelled},
+   {at:new Date((now-700)*1000).toISOString(),duration:0,outcome:'missed',result:null,session:missed},
+   {at:new Date((now-900)*1000).toISOString(),duration:null,outcome:'running',result:null,session:active},
+  ]);
+  assert.ok(fake.settings.managementRequests.some(request=>String(request.path).startsWith(`/api/cron/jobs/${routine.id}/runs?`)&&request.path.includes('limit=10')));
+  // The job now says its last run passed: its newest normal row is finished.
+  job.last_status='ok';
+  assert.equal((await readRoutineRuns(at(fake,adsProfile),{id:routine.id})).runs[0].outcome,'finished');
+  // Another Agent's profile never reads this job's runs, and a malformed history is unreadable, never empty.
+  assert.equal((await readRoutineRuns(at(fake,seoProfile),{id:routine.id})).state,'missing');
+  fake.settings.cronRunsMalformed=true;
+  assert.equal((await readRoutineRuns(at(fake,adsProfile),{id:routine.id})).state,'unreachable');
+  fake.settings.cronRunsMalformed=false;
+  // The route wrapper reads the same history for a reader who sees the Agent, and nothing for one who does not.
+  const shown=await readAgentRuns(db,{company,agent:ads,routine:routine.id});
+  assert.equal(shown.state,'found'); assert.equal(shown.runs.length,5);
+  const asked=fake.settings.managementRequests.length;
+  assert.deepEqual(await readAgentRuns(session({agents:[rows[1]]}).db,{company,agent:ads,routine:routine.id}),{state:'missing',runs:null});
+  assert.equal(fake.settings.managementRequests.length,asked,'nothing is asked of the Engine for an Agent hidden from the reader');
+  assert.equal((await readAgentRuns(db,{company,agent:ads,routine:'../x'})).state,'invalid');
+  assert.equal((await readAgentRuns(db,{company,agent:'nope',routine:routine.id})).state,'invalid');
  } finally { await fake.close(); }
 });
 

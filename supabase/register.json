@@ -49,6 +49,10 @@
    "group": "people",
    "why": "Each rename of a Company, with who renamed it, copied into the Activity log."
   },
+  "company_knowledge_edits": {
+   "group": "people",
+   "why": "The text before and after each Company knowledge edit (#3996), readable only by Roles that may read the knowledge; the Activity log keeps that the edit happened and older edits say the earlier text was not kept."
+  },
   "company_link_agents": {
    "group": "people",
    "why": "The Agents an invited person will see beside the main Agent, moved onto the Member when the link is used."

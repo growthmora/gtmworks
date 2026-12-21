@@ -52,5 +52,8 @@
   "numbersRoutineTimesMany": "{0} times",
   "numbersRoutineFailed": "Its last run failed",
   "numbersRoutineTimesAtLeast": "at least {0} times",
-  "numbersRoutinesUnread": "Some routines couldn’t be read, so this week may show less than the agents did."
+  "numbersRoutinesUnread": "Some routines couldn’t be read, so this week may show less than the agents did.",
+  "numbersWeekMore": "{0} more this week",
+  "numbersWeekShowRest": "Show the rest",
+  "numbersWeekShowFewer": "Show fewer"
 }

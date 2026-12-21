@@ -33,6 +33,18 @@ export async function logPeople(db: Db, company: string) {
  };
 }
 
+/** The text before and after each Company knowledge edit of these log rows, by the company_audit id it came from (#3996).
+ * Read with the reader's own session: the table's row-level security gives it only to a Role that may read the knowledge
+ * (an active Owner, Manager or Contributor). Null when the read failed, so an older edit is never claimed as having lost
+ * its text because of a failed read. */
+export async function readKnowledgeEdits(db: Db, company: string, rows: LogRow[]) {
+ const ids = rows.filter(row => row.action === 'company_knowledge_changed' && row.source === 'company_audit' && typeof row.source_id === 'number').map(row => row.source_id as number);
+ if (!ids.length) return new Map<number, { old: string, new: string }>();
+ const { data, error } = await db.from('company_knowledge_edits').select('audit_id,old_text,new_text').eq('company_id', company).in('audit_id', ids);
+ if (error) return null;
+ return new Map(((data || []) as unknown as { audit_id: number, old_text: string, new_text: string }[]).map(row => [row.audit_id, { old: row.old_text, new: row.new_text }]));
+}
+
 export function whoOf(row: LogRow, people: LogPeople, t: I18n['t']): Who {
  if (row.actor_kind === 'system' || !row.actor_id) return { kind: 'system', id: null, name: t('logSystemName') };
  const member = people.members.find(member => member.person_id === row.actor_id);

@@ -153,5 +153,10 @@
   "logRoutineOption.failures_to": "where failures go",
   "logRoutineOption.watch": "the page it watches",
   "logRoutineOption.after": "the routines it follows",
-  "logRoutineOptionPair": "{0}, {1}"
+  "logRoutineOptionPair": "{0}, {1}",
+  "logLoading": "Loading the activity log",
+  "logKnowledgeBefore": "Before",
+  "logKnowledgeAfter": "After",
+  "logKnowledgeEmpty": "Empty",
+  "logKnowledgeOlder": "The earlier text was not kept for this edit."
 }

@@ -1,5 +1,6 @@
 import { test, expect, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { signIn, openMore } from './sign-in';
+import { holdReads, unprefetched, watchPlaceholders } from './slow-reads';
 import { asAdmin } from './slow-reads';
 import { laneHermes } from './lane-hermes';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
@@ -269,4 +270,32 @@ test('an Activity log line opens the App, Routine, Agent setting and Member it i
    delete from public.hermes_agents where company_id='${company}';
    update public.members set removed_at=now() where company_id='${company}' and person_id='${owner}';`);
  }
+});
+
+
+// #3996: the Activity log's page and head are drawn first, and its filters and rows follow with their loading frame in
+// their place while the log is read.
+test('while the log is slow the page keeps its head and draws its loading frame', async ({page}) => {
+ const placeholders = await watchPlaceholders(page);
+ await unprefetched(page);
+ await signIn(page, 'manager@example.com', '/c/rs-learning/home');
+ let holds: Awaited<ReturnType<typeof holdReads>> | undefined;
+ try {
+  holds = await holdReads('company_log');
+  await openMore(page);
+  const link = page.getByRole('menu', { name: 'More sections' }).locator('a[href$="/log"]');
+  await link.focus();
+  await page.keyboard.press('Enter');
+  const frame = page.locator('.log-page .log-loading');
+  await expect(frame).toBeVisible();
+  await expect(frame).toHaveAttribute('aria-busy', 'true');
+  await expect(frame).toHaveText(t('logLoading'));
+  await expect(frame.locator('.sk').first()).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: t('activityLog') })).toBeVisible();
+  await expect(page).toHaveURL(/\/c\/rs-learning\/log$/);
+  holds.letGo();
+  await expect(page.locator('.lgp-body .lg-row').first()).toBeVisible();
+  await expect(frame).toHaveCount(0);
+  expect(placeholders.seen()).toContain(t('logLoading'));
+ } finally { await holds?.stop(); }
 });

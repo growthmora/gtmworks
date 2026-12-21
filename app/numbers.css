@@ -72,6 +72,8 @@
 .gw .numbers-page .feed__t { font-size: var(--gw-fs-base); line-height: 1.7; }
 .gw .numbers-page .feed__m { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .numbers-page .feed__m--failed { color: var(--gw-danger-text); }
+.gw .numbers-page .feed__more { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s2); margin: var(--s4) 0 0; padding-inline-start: 0; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .numbers-page .feed__more .link-btn { font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
 
 @media (max-width: 1279px) { .gw .numbers-page .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gw .numbers-page .agent-work__figures { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 1023px) {

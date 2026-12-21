@@ -17,6 +17,7 @@ import { readCompanyKeys } from '@/lib/provider-keys.mjs';
 import { readProviderModels } from '@/lib/provider-models.mjs';
 import { readCompanySpeech } from '@/lib/company-speech.mjs';
 import { managedUsage } from '@/lib/company-app-items';
+import { readAgentUsage } from '@/lib/company-apps.mjs';
 import { readCompanyLearning } from '@/lib/company-learning.mjs';
 import { readCompanySkillPage } from '@/lib/company-skill-page.mjs';
 import { readCompanyRoutines } from '@/lib/agent-routines.mjs';
@@ -63,7 +64,7 @@ const serverTiming=(auth:number,read:number,engine:ScopeStats|undefined)=>[`auth
 // The service client the key read settles key holds with (lib/provider-keys.mjs), as the keys route does.
 const service=()=>createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false}});
 type Db=Awaited<ReturnType<typeof supabase>>;
-type Ask={db:Db,company:string,role:string,person:string,agent:string,skill:string,days:7|30};
+type Ask={db:Db,company:string,role:string,person:string,agent:string,skill:string,days:7|30|90};
 // Each part: the least Role it is read by when that is more than its section's (lib/settings-part-sections.mjs: read only by
 // a Role that section opens for), whether it needs an Agent (or a Skill), and its read.
 const parts:Record<string,{role?:Role,agent?:boolean,skill?:boolean,read:(ask:Ask)=>Promise<unknown>}>={
@@ -89,6 +90,8 @@ const parts:Record<string,{role?:Role,agent?:boolean,skill?:boolean,read:(ask:As
  abouts:{read:({db,company})=>readAgentAbouts(db,{company})},
  // The token use of the period of every Company the reader manages (#347, #32).
  usage:{read:({person,days})=>managedUsage(person,days)},
+ // One Agent's own usage for its page (#3996): the Agent must be one the reader sees (agentEngine), any Role that sees it.
+ agentUsage:{agent:true,read:({db,company,agent,days})=>readAgentUsage(db,{company,agent,days})},
  learning:{read:({db,company})=>readCompanyLearning(db,{company}).catch(()=>({state:'failed',agents:null}))},
  skillPage:{agent:true,skill:true,read:({db,company,agent,skill,person})=>readCompanySkillPage(db,{company,agent,name:skill,person}).catch(()=>null)},
  routines:{read:({db,company})=>readCompanyRoutines(db,{company}).catch(()=>({state:'failed',agents:null}))},
@@ -126,7 +129,7 @@ export async function GET(request:NextRequest) {
   const {data:member}=await db.from('members').select('role').eq('company_id',company).eq('person_id',user.id).is('removed_at',null).maybeSingle();
   const role=String(member?.role??'');
   if(!visibleSections(role).some(([key])=>key===section)||(part.role&&!roleAtLeast(role,part.role))) return reply({error:'settingNotAllowed'},403);
-  const days=query.get('period')==='30'?30:7;
+  const days=query.get('period')==='90'?90:query.get('period')==='30'?30:7;
   // The last good read is the reader's own, for the Agents they see now: no kept read is given or made without both known.
   const [seen,record]=await Promise.all([seenAgents(db,company),engineOf(company)]);
   // Usage reads every Company the reader manages, which no one Company's key stands for (#2477): it is never kept.

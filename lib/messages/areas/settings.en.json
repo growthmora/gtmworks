@@ -58,5 +58,6 @@
   "settingsDefaultDifferTwo": "A different model from {2} on {0} of the two agents.",
   "settingsDefaultDifferFew": "A different model from {2} on {0} of {1} agents.",
   "settingsDefaultDifferMany": "A different model from {2} on {0} of {1} agents.",
-  "settingsAllSections": "All settings"
+  "settingsAllSections": "All settings",
+  "settingsLast90": "Last 90 days"
 }
