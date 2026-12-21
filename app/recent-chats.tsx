@@ -5,7 +5,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { useShellPlace } from './shell-place';
 import { useSidebarChats, useSidebarRefresh } from './sidebar-live';
 import { locale } from '@/lib/i18n.mjs';
-import { arrangeConversations, conversationsFiltered, projectsFiltered, recentDay } from '@/lib/sidebar.mjs';
+import { arrangeConversations, conversationsFiltered, dayGroup, projectsFiltered, recentDay } from '@/lib/sidebar.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { toast } from './toast';
 import type { MoreMenuItem } from '@/app/more-menu';
@@ -13,6 +13,7 @@ import { markConversations } from './conversation-archive-actions';
 import { publishUnread } from './unread-count';
 import { ChatRowLink, ChatRowMenu } from './conversation/linked-chat-row';
 import { ConversationLabelsDialog, useConversationLabels, type ConversationLabel } from './conversation-labels';
+import { ConversationSnoozeDialog } from './conversation-snooze';
 import { markStyle } from './projects';
 import { useConversationArchive } from './conversation-archive';
 import { useConversationRename } from './conversation-rename';
@@ -26,14 +27,14 @@ import { useConversationAddress } from './conversation-address';
 // the other person's name and photo is another person's Conversation an Administrator lists (#3904). `status` is
 // whether its Agent works on it or waits on the person (#1485), which Group by status orders by (#3905). `line` is the
 // Engine session list's preview, shown under the title in Two-line rows (#3906). `labels` are the reader's own coloured
-// labels on it (#3908).
-export type Chat={id:string,title:string,line?:string,at:string,created?:string,agent?:string,owner?:string,ownerName?:string,ownerPhoto?:string|null,pinned?:boolean,unread?:boolean,status?:'running'|'waiting'|'idle',tasksDone?:boolean,labels?:ConversationLabel[]};
+// labels on it (#3908). `snoozedUntil` is set while the reader's own snooze hides it in the Snoozed fold (#3909).
+export type Chat={id:string,title:string,line?:string,at:string,created?:string,agent?:string,owner?:string,ownerName?:string,ownerPhoto?:string|null,pinned?:boolean,unread?:boolean,snoozedUntil?:string,status?:'running'|'waiting'|'idle',tasksDone?:boolean,labels?:ConversationLabel[]};
 const ownsChat=(chat:Chat,person?:string)=>!chat.owner||!person||chat.owner===person;
 const labels:Record<string,string>={pinned:'conversationsPinned',today:'today',yesterday:'yesterday',thisWeek:'sbViewDayThisWeek',thisMonth:'sbViewDayThisMonth',older:'sbViewDayOlder',
  waiting:'sbViewStatusWaiting',working:'sbViewStatusWorking',unread:'sbViewStatusUnread',other:'sbViewStatusOther'};
 // A pin or mark the reader just changed is drawn so at once, while the list it was made over is the one shown: the
 // sidebar's poll, asked again after each change, brings the next list, which holds it.
-type Marked={pinned?:boolean,unread?:boolean,over:Chat[]|null};
+type Marked={pinned?:boolean,unread?:boolean,snoozedUntil?:string|null,over:Chat[]|null};
 
 // The person's own Conversations in this company, by their newest message (#673), grouped by its local day (so the groups render after mount,
 // in the browser's time zone, never the server's); the one search box finds any of them by its title (#1476). Each row's Done button and menu archive it (#674;
@@ -153,12 +154,18 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  // is timed by its own day.
  const time=(value:string,key:string)=>{ const shownDay=key==='today'||key==='yesterday'||key==='earlier'?key:recentDay(value,now); return new Date(value).toLocaleString(locale,shownDay==='earlier'?{day:'numeric',month:'short'}:{hour:'numeric',minute:'2-digit'}); };
  const named=(group:{key:string,name?:string})=>labels[group.key]?t(labels[group.key]):group.key==='project:'?t('sbViewNoProject'):group.key==='label:'?t('sbViewNoLabel'):group.name||'';
+ const snoozedTime=(value:string)=>{ const day=dayGroup(value,now); return time(value,day==='today'?'today':day==='yesterday'?'yesterday':'earlier'); };
  return <>{head}{notice}<div id="sb-conversations">{arranged.groups.map((group,index)=>{ const id=group.key in labels?`lbl-day-${group.key}`:`lbl-group-${index}`; const all=group.key==='all'; const ownerId=group.key.startsWith('person:')?group.key.slice('person:'.length):null; const owner=ownerId?people.find(one=>one.id===ownerId):undefined; const labelled=group.key.startsWith('label:'); return <div key={group.key} className={`thread-group${group.key==='pinned'?' thread-group--pin':''}${ownerId?' thread-group--person':''}${labelled?' thread-group--label':''}`} data-group={group.key}>
   {!all&&<h2 className="sb-label" id={id}>{group.key==='pinned'&&<ShellIcon name="pin"/>}{ownerId&&<PersonFace person={ownerId} name={group.name||owner?.name||''} photo={owner?.photo} size={18}/>}{labelled&&group.color&&<span className="sb-label-mark" style={markStyle(group.color)} aria-hidden="true"/>}<bdi>{named(group)}</bdi></h2>}
   <ul aria-labelledby={all?'lbl-conversations':id}>{group.items.map(chat=><li key={chat.id} className="thread-row">
    {row(chat,<time className="thread-item__time" dateTime={chat.at}>{time(chat.at,group.key)}</time>)}</li>)}</ul>
  </div>; })}
- {!arranged.groups.length&&<p className="sb-empty">{t('sbViewNoMatch')}</p>}</div>{dialogs}</>;
+ {!!arranged.snoozed.length&&<details className="thread-group thread-group--snoozed" data-group="snoozed">
+  <summary className="sb-label"><ShellIcon name="chevronDown"/><span>{t('conversationSnoozed',arranged.snoozed.length)}</span></summary>
+  <ul aria-label={t('conversationSnoozed',arranged.snoozed.length)}>{arranged.snoozed.map(chat=><li key={chat.id} className="thread-row">
+   {row(chat,<time className="thread-item__time" dateTime={chat.snoozedUntil}>{snoozedTime(chat.snoozedUntil!)}</time>)}</li>)}</ul>
+ </details>}
+ {!arranged.groups.length&&!arranged.snoozed.length&&<p className="sb-empty">{t('sbViewNoMatch')}</p>}</div>{dialogs}</>;
 }
 
 /**
@@ -169,7 +176,7 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  */
 export function useChatRows({slug,company,listed,read,current,person}:{slug:string,company:string,listed:Chat[]|null,read:Chat[]|null,current?:string,person?:string}) {
  const {t}=useI18n(); const refresh=useSidebarRefresh(); const {view}=useSidebarView(); const two=view.conversations.rows==='two';
- const {labels:allLabels,marks}=useConversationLabels(); const [labeling,setLabeling]=useState<Chat|null>(null);
+ const {labels:allLabels,marks}=useConversationLabels(); const [labeling,setLabeling]=useState<Chat|null>(null); const [snoozing,setSnoozing]=useState<Chat|null>(null);
  const [marked,setMarked]=useState<Record<string,Marked>>({});
  const over=read;
  // The list shown when a change lands: a mark is made over it, and drawn while it is the one shown.
@@ -179,7 +186,8 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
  // The marks stay the reader's own Conversations only (#3904): another person's row shows no pin or unread dot.
  const chats=listed&&listed.map(chat=>{ const held=marked[chat.id]?.over===over?marked[chat.id]:undefined; const mine=ownsChat(chat,person);
   const labels=(marks[chat.id]??[]).flatMap(id=>{ const label=allLabels.find(one=>one.id===id); return label?[label]:[]; });
-  return {...chat,pinned:mine&&(held?.pinned??!!chat.pinned),unread:mine&&chat.id!==current&&(held?.unread??!!chat.unread),labels}; });
+  const snoozedUntil=held&&'snoozedUntil' in held?held.snoozedUntil:chat.snoozedUntil;
+  return {...chat,pinned:mine&&(held?.pinned??!!chat.pinned),unread:mine&&chat.id!==current&&(held?.unread??!!chat.unread),labels,snoozedUntil:snoozedUntil||undefined}; });
  const address=useConversationAddress(slug);
  const {archive,confirm}=useConversationArchive(company);
  const {rename,dialog}=useConversationRename(company);
@@ -202,6 +210,17 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
   if(failed) { toast(t('conversationsPartlyMarked',done.length),{icon:'x',action:undo(done,kind,!on)}); return null; }
   return done;
  };
+ const setSnooze=async(chat:Chat,until:string|null)=>{
+  const answer=await fetch('/api/conversation-snooze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,person,chats:[chat.id],until})})
+   .then(async response=>response.ok?await response.json().catch(()=>null) as {done?:unknown}|null:null).catch(()=>null);
+  const done=!!answer&&Array.isArray(answer.done)&&answer.done.includes(chat.id);
+  if(!done){ toast(t('conversationSnoozeFailed'),{icon:'x'}); return false; }
+  mark([chat.id],until?{snoozedUntil:until,unread:false}:{snoozedUntil:null});
+  refresh?.();
+  toast(t(until?'conversationSnoozedToast':'conversationUnsnoozedToast'),{icon:'clock'});
+  return true;
+ };
+ const unsnooze=(chat:Chat)=>setSnooze(chat,null);
  const pin=async(chat:Chat,on:boolean)=>{ const done=await change([chat.id],'pin',on); if(done) toast(t(on?'conversationPinnedToast':'conversationUnpinnedToast'),{icon:on?'pin':'unpin',action:undo(done,'pin',!on)}); };
  const readOne=async(chat:Chat,on:boolean)=>{ const done=await change([chat.id],'read',on); if(done) toast(t(on?'conversationMarkedReadToast':'conversationMarkedUnreadToast'),{icon:on?'markRead':'unread',action:undo(done,'read',!on)}); };
  // Its Agent finished its whole to-do list while it was unread (#1508, B12): the row, in a project or not, says so in its
@@ -211,6 +230,10 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
   chat.unread?{key:'read',icon:'markRead',label:t('conversationMarkRead'),run:()=>void readOne(chat,true)}
    :{key:'unread',icon:'unread',label:t('conversationMarkUnread'),note:t(here?'conversationMarkUnreadHere':'conversationMarkUnreadNote'),off:here,run:()=>void readOne(chat,false)}];
   const done=()=>void archive([{id:chat.id,title:chat.title}]);
+  const snoozed=!!chat.snoozedUntil;
+  const snoozeItems:MoreMenuItem[]=!mine?[]:[
+   {key:'snooze',icon:'clock',label:t(snoozed?'conversationSnoozeChange':'conversationSnoozeMenu'),run:()=>setSnoozing(chat)},
+   ...(snoozed?[{key:'unsnooze',icon:'clock' as const,label:t('conversationUnsnooze'),run:()=>void unsnooze(chat)}]:[])];
   return <>
   <ChatRowLink chat={chat} here={here} href={`/c/${slug}/conversations/${chat.id}`} two={two}>
    {!mine&&chat.owner&&<span className="thread-owner" title={chat.ownerName}><PersonFace person={chat.owner} name={chat.ownerName||''} photo={chat.ownerPhoto} size={18}/></span>}
@@ -221,15 +244,18 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
    {chat.unread&&<span className="sb-unread sb-unread--dot" data-new><span className="sr-only">{t('teamChatNew')}</span></span>}
   </ChatRowLink>
   <div className="thread-acts">
-   <button type="button" className="thread-done" onClick={done}>{t('conversationDone')}</button>
+   {snoozed&&mine
+    ?<button type="button" className="thread-done thread-unsnooze" onClick={()=>void unsnooze(chat)}>{t('conversationUnsnooze')}</button>
+    :<button type="button" className="thread-done" onClick={done}>{t('conversationDone')}</button>}
    <ChatRowMenu chat={chat} label={t('conversationMoreOf',chat.title)}
     items={[
      ...marks,
+     ...snoozeItems,
      {key:'labels',icon:'label',label:t('conversationLabelsMenu'),run:()=>setLabeling(chat)},
      {key:'rename',icon:'pencil',label:t('conversationRename'),run:()=>rename({id:chat.id,title:chat.title})},
      ...address(chat),
      {key:'done',icon:'check',label:t('conversationDone'),apart:true,run:done}]}/>
   </div>
   </>; };
- return {chats,mark,change,undo,row,dialogs:<>{confirm}{dialog}{labeling&&<ConversationLabelsDialog key={labeling.id} chat={labeling} close={()=>setLabeling(null)}/>}</>};
+ return {chats,mark,change,undo,row,dialogs:<>{confirm}{dialog}{labeling&&<ConversationLabelsDialog key={labeling.id} chat={labeling} close={()=>setLabeling(null)}/>}{snoozing&&<ConversationSnoozeDialog key={snoozing.id} chat={snoozing} close={()=>setSnoozing(null)} snooze={until=>setSnooze(snoozing,until)}/>}</>};
 }

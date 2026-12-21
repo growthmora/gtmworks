@@ -3953,7 +3953,8 @@ CREATE FUNCTION public.company_page_reads(s text) RETURNS jsonb
    from public.agent_looks l where l.company_id=c.id),
   'faces',(select coalesce(jsonb_agg(to_jsonb(f)-'n' order by n),'[]'::jsonb) from public.agent_face_states(c.id) with ordinality f(agent,state,working,waiting,failed_at,failed_conversation,failed_channel,failed_card,last_work_at,created_at,woken_at,n)),
   'conversations',(select coalesce(jsonb_agg(jsonb_build_object('id',v.id,'agent_id',v.agent_id,'agent_name',v.agent_name,'hermes_session_id',v.hermes_session_id,
-    'created_at',v.created_at,'last_message_at',v.last_message_at,'pinned_at',v.pinned_at,'read_at',v.read_at) order by v.created_at desc,v.id desc),'[]'::jsonb)
+    'created_at',v.created_at,'last_message_at',v.last_message_at,'pinned_at',v.pinned_at,'read_at',v.read_at,
+    'snoozed_until',v.snoozed_until,'snoozed_at',v.snoozed_at) order by v.created_at desc,v.id desc),'[]'::jsonb)
    from public.conversations v where v.company_id=c.id and v.agent_id is not null and v.person_id=auth.uid()),
   'seen',(select coalesce(jsonb_agg(to_jsonb(g)-'n' order by n),'[]'::jsonb) from public.company_app_agents(c.id) with ordinality g(agent,name,connection,profile,main,own,n)),
   'team_opened',(select coalesce(jsonb_agg(to_jsonb(t)-'n' order by n),'[]'::jsonb) from public.team_chat_opened(c.id) with ordinality t(agent,opened_at,n)),
@@ -8673,12 +8674,26 @@ CREATE TABLE public.conversations (
     lead_opening boolean DEFAULT false NOT NULL,
     pinned_at timestamp with time zone,
     read_at timestamp with time zone DEFAULT now(),
+    snoozed_until timestamp with time zone,
+    snoozed_at timestamp with time zone,
     CONSTRAINT conversations_archived_by_archived CHECK (((archived_by IS NULL) OR (archived_at IS NOT NULL))),
     CONSTRAINT conversations_good_morning_day CHECK (((good_morning IS NULL) OR (good_morning_day IS NOT NULL))),
     CONSTRAINT conversations_model_valid CHECK ((public.model_choice_valid(model) AND public.model_choice_valid(model_before)))
 );
 
 ALTER TABLE public.conversations OWNER TO postgres;
+
+--
+-- Name: COLUMN conversations.snoozed_until; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.conversations.snoozed_until IS 'When the owner''s snooze of this Conversation ends (#3909); null with no snooze. The list read returns it then, or early after a Turn.';
+
+--
+-- Name: COLUMN conversations.snoozed_at; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.conversations.snoozed_at IS 'When the owner set the snooze (#3909): a later Turn activity than this returns the Conversation early to the list.';
 
 --
 -- Name: own_conversations(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12779,6 +12794,24 @@ CREATE FUNCTION public.sidebar_view_kept(c uuid) RETURNS jsonb
 $$;
 
 ALTER FUNCTION public.sidebar_view_kept(c uuid) OWNER TO postgres;
+
+--
+-- Name: snooze_conversations(uuid, uuid[], timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.snooze_conversations(c uuid, chats uuid[], until timestamp with time zone) RETURNS SETOF uuid
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ update public.conversations v
+ set snoozed_until=case when snooze_conversations.until is null then null else snooze_conversations.until end,
+     snoozed_at=case when snooze_conversations.until is null then null else now() end
+ where v.company_id=c and v.person_id=auth.uid() and v.id=any(chats) and public.is_member(c)
+  and public.can_see_agent(c, v.agent_id)
+ returning v.id;
+$$;
+
+ALTER FUNCTION public.snooze_conversations(c uuid, chats uuid[], until timestamp with time zone) OWNER TO postgres;
 
 --
 -- Name: start_app_sign_in(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -24603,6 +24636,13 @@ REVOKE ALL ON FUNCTION public.sidebar_view_fits(view jsonb) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.sidebar_view_kept(c uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.sidebar_view_kept(c uuid) TO authenticated;
+
+--
+-- Name: FUNCTION snooze_conversations(c uuid, chats uuid[], until timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.snooze_conversations(c uuid, chats uuid[], until timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.snooze_conversations(c uuid, chats uuid[], until timestamp with time zone) TO authenticated;
 
 --
 -- Name: FUNCTION start_app_sign_in(c uuid, app_key text, flow text); Type: ACL; Schema: public; Owner: postgres

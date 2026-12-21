@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arrangeConversations, arrangeProjects, projectsFiltered, moveTo, moveBy, sidebarSections, conversationsFiltered, defaultSidebarView, sidebarView, orderAgents, dayGroup, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, companyAgents, moreSections, isNewFor } from '../lib/sidebar.mjs';
+import { arrangeConversations, arrangeProjects, projectsFiltered, moveTo, moveBy, sidebarSections, conversationsFiltered, defaultSidebarView, sidebarView, orderAgents, dayGroup, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, companyAgents, moreSections, isNewFor, settleSnooze, snoozePresets } from '../lib/sidebar.mjs';
 import { beforeMidnight, runnerZone, uuid } from './clock.mjs';
 import { messages as appMessages } from '../lib/i18n.mjs';
 import { settingsHref } from '../lib/settings-sections.mjs';
@@ -325,6 +325,43 @@ test('Pinned is on top in every combination of sort, group and filter (#3426)', 
   assert.deepEqual(pins, [...pins].sort((a, b) => Number(b) - Number(a)), `${sort} ${group} ${unread}`);
   assert.equal(arranged.groups[0].key, 'pinned', `${sort} ${group} ${unread}`);
  }
+});
+
+test('A snoozed Conversation is hidden until its time, comes back at that time marked unread, and comes back early when its Agent ends a Turn (#3909)', () => {
+ const at = (hour, minute = 0) => new Date(2026, 11, 16, hour, minute).toISOString();
+ const readAt = at(7);
+ const snoozedAt = at(9);
+ const snoozedUntil = at(12);
+ const before = settleSnooze({ at: at(8), readAt, snoozedAt, snoozedUntil, archived: false }, new Date(2026, 11, 16, 10, 0));
+ assert.deepEqual([before.snoozed, before.unread], [true, false], 'hidden and not unread before the time');
+ const hidden = arrangeConversations([{ id: 'snoozed', at: before.at, snoozedUntil: before.snoozedUntil }, { id: 'other', at: at(9, 30) }], defaultSidebarView, { now: new Date(2026, 11, 16, 10, 0) });
+ assert.deepEqual(hidden.groups.map(group => [group.key, group.items.map(chat => chat.id)]), [['today', ['other']]], 'it leaves the panel\'s groups');
+ assert.deepEqual(hidden.snoozed.map(chat => chat.id), ['snoozed'], 'and sits in the Snoozed fold');
+ assert.ok(sidebarChats(Array.from({ length: 25 }, (_, n) => ({ id: `c${n}`, at: new Date(Date.UTC(2026, 11, 4, 0, 60 - n)).toISOString(), archived: false, pinned: false, unread: false })).concat([{ id: 'snoozed', at: at(8), archived: false, pinned: false, unread: false, snoozedUntil }])).some(chat => chat.id === 'snoozed'), 'an older snoozed one stays in the fold beyond the twenty');
+ const after = settleSnooze({ at: at(8), readAt, snoozedAt, snoozedUntil, archived: false }, new Date(2026, 11, 16, 12, 30));
+ assert.equal(after.snoozed, false, 'not snoozed once the time passes');
+ assert.equal(after.unread, true, 'back marked unread');
+ assert.equal(after.at, snoozedUntil, 'at the time it returned, so it comes back at the top');
+ const back = arrangeConversations([{ id: 'snoozed', at: after.at }, { id: 'other', at: at(11) }], defaultSidebarView, { now: new Date(2026, 11, 16, 12, 30) });
+ assert.deepEqual(back.groups[0].items.map(chat => chat.id), ['snoozed', 'other'], 'back above newer activity');
+ assert.equal(settleSnooze({ at: at(8), readAt: at(12, 10), snoozedAt, snoozedUntil, archived: false }, new Date(2026, 11, 16, 12, 30)).unread, false, 'read after it returned is no longer unread');
+ // Its Agent ends a Turn at 9:45, after the snooze was set at 9:00 and before its 12:00 time.
+ const early = settleSnooze({ at: at(9, 45), readAt, snoozedAt, snoozedUntil, archived: false }, new Date(2026, 11, 16, 10, 0));
+ assert.deepEqual([early.snoozed, early.unread, early.at], [false, true, at(9, 45)], 'a Turn ending in it brings it back at once, unread');
+ const earlyBack = arrangeConversations([{ id: 'early', at: early.at }, { id: 'other', at: at(9, 30) }], defaultSidebarView, { now: new Date(2026, 11, 16, 10, 0) });
+ assert.deepEqual(earlyBack.groups[0].items.map(chat => chat.id), ['early', 'other'], 'the Turn\'s conversation is at the top');
+});
+
+test('Snooze presets are Later today in three hours, Tomorrow at 9:00 and Next week\'s first day at 9:00 (#3909)', () => {
+ const now = new Date(2026, 11, 16, 12, 30); // Wednesday
+ const us = snoozePresets(now, 'en-US');
+ assert.deepEqual(us.map(preset => [preset.key, new Date(preset.at).getFullYear(), new Date(preset.at).getMonth(), new Date(preset.at).getDate(), new Date(preset.at).getHours(), new Date(preset.at).getMinutes()]), [
+  ['laterToday', 2026, 11, 16, 15, 30],
+  ['tomorrow', 2026, 11, 17, 9, 0],
+  ['nextWeek', 2026, 11, 20, 9, 0],
+ ]);
+ const gb = snoozePresets(now, 'en-GB');
+ assert.equal(new Date(gb[2].at).getDate(), 21, 'Monday in a Monday-first locale');
 });
 
 test('Group by label puts a Conversation under each of its labels, and Filter by labels keeps those under any chosen label (#3908)', () => {
