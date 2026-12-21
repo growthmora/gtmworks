@@ -1385,7 +1385,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     ...Object.fromEntries(['fallback_providers','fallback_model'].filter(key=>main.config?.[key]&&typeof main.config[key]==='object').map(key=>[key,structuredClone(main.config[key])])),
     // Each side job's provider and model (#1262), never its address or key.
     ...(main.config?.auxiliary&&typeof main.config.auxiliary==='object'?{auxiliary:Object.fromEntries(Object.entries(main.config.auxiliary)
-     .map(([job,block])=>[job,Object.fromEntries(['provider','model'].filter(key=>typeof block?.[key]==='string').map(key=>[key,block[key]]))]).filter(([,route])=>Object.keys(route).length))}:{})};
+     .map(([job,block])=>[job,Object.fromEntries(['provider','model'].filter(key=>typeof block?.[key]==='string').map(key=>[key,block[key]]))]).filter(([,route])=>Object.keys(route).length))}:{}),
+    // As the plugin's _same_tools (#3912): the Company's auto-archive keys, read from the main Agent's profile.
+    ...(main.config?.sessions&&typeof main.config.sessions==='object'?{sessions:Object.fromEntries(['auto_archive','auto_archive_days','min_interval_hours']
+     .filter(key=>key in main.config.sessions).map(key=>[key,main.config.sessions[key]]))}:{})};
    // As the plugin's _shared_skills (#1057, #1155): the line that reads the Company's shared Skills folder, and the
    // profile's own lock on each locked shared Skill, kept by name.
    config.skills={...(config.skills||{}),external_dirs:[`/opt/data/profiles/cs-${run.profile.slice(3)}/skills`]};

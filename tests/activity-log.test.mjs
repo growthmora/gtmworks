@@ -130,6 +130,8 @@ test('Card, Member and Agent rows say who changed what', () => {
  assert.deepEqual([archive.act, archive.from, archive.to], [['logActSettingChanged', { key: 'logFieldArchive' }, { text: 'Lead' }], { key: 'logOff' }, { key: 'logArchiveAfter', values: ['7'] }]);
  const archiveOff = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Lead', field: 'archive', old: '30', new: 'off' } });
  assert.deepEqual([archiveOff.from, archiveOff.to], [{ key: 'logArchiveAfter', values: ['30'] }, { key: 'logOff' }]);
+ const archiveHalf = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Lead', field: 'archive', old: 'off', new: '0.5' } });
+ assert.deepEqual([archiveHalf.from, archiveHalf.to], [{ key: 'logOff' }, { key: 'logArchiveAfterHours', values: ['12'] }]);
  // A rename (#1569): the old name and the new one, as written.
  const renamed = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, actor_name: 'Karim', details: { agent_name: 'Docs Desk', field: 'name', old: 'FAQ Tuesday', new: 'Docs Desk' } });
  assert.deepEqual([renamed.act, renamed.from, renamed.to], [['logActSettingChanged', { key: 'logFieldName' }, { text: 'Docs Desk' }], { text: 'FAQ Tuesday' }, { text: 'Docs Desk' }]);

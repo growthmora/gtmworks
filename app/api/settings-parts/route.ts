@@ -29,7 +29,7 @@ import { readAppSkills } from '@/lib/app-skills.mjs';
 import { readAgentToolsets } from '@/lib/agent-engine-tools.mjs';
 import { readAgentInstructions } from '@/lib/agent-instructions.mjs';
 import { readAgentVoice } from '@/lib/agent-voice.mjs';
-import { readAgentArchive } from '@/lib/agent-archive.mjs';
+import { readAgentArchive, readCompanyArchive } from '@/lib/agent-archive.mjs';
 import { readAgentPermissions } from '@/lib/standing-permissions.mjs';
 import { readAgentPresence } from '@/lib/agent-presence.mjs';
 import { roleAtLeast, type Role } from '@/lib/member-roles.mjs';
@@ -79,6 +79,9 @@ const parts:Record<string,{role?:Role,agent?:boolean,skill?:boolean,read:(ask:As
  speech:{read:({db,company})=>readCompanySpeech(db,{company})},
  // Whether the Company's work sandbox answers (#398), from its own Engine's ssh backend.
  sandbox:{read:async({company})=>{ try { return await (await companyEngine(company))?.on('default')?.files.sandbox()??{state:'unreachable'}; } catch { return {state:'unreachable'}; } }},
+ // The Company's auto-archive choice (#3912), read from every Agent's profile: every Role that opens Company reads it,
+ // an Administrator alone changes it.
+ companyArchive:{read:({db,company})=>readCompanyArchive(db,{company})},
  // The Agents whose Engine profile the Engine no longer holds (#1058): one read for the page and the list that draw them.
  presence:{read:({db,company})=>readAgentPresence(db,{company})},
  // Every Agent's About, from the Engine's own profile list (#2104): one read for every screen that shows one, so a copy

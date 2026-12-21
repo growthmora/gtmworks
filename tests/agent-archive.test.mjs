@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { withDriver, engineServing } from './engine-records.mjs';
 import { settingLog } from './setting-log.mjs';
 import { readConfig, readSavedConfig, writeConfig } from '../lib/engine/config.mjs';
-import { readAgentArchive, changeAgentArchive, archiveKeys, validArchive } from '../lib/agent-archive.mjs';
+import { readAgentArchive, changeAgentArchive, archiveKeys, archiveIntervalKey, validArchive } from '../lib/agent-archive.mjs';
 import { engineSettings, settingsSchemaProblems } from '../lib/engine-settings.mjs';
 import { settingLabels } from '../lib/engine-setting-labels.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
@@ -51,16 +51,20 @@ const run=(fake,fn)=>withDriver(DRIVER,driverAt(fake),fn);
 
 test('the two keys are the Engine\'s own, listed with their type, default and source, and named in the catalogue', () => {
  assert.deepEqual(archiveKeys,{on:'sessions.auto_archive',days:'sessions.auto_archive_days'});
+ assert.equal(archiveIntervalKey,'sessions.min_interval_hours');
  const on=engineSettings.find(entry=>entry.key==='sessions.auto_archive');
  const days=engineSettings.find(entry=>entry.key==='sessions.auto_archive_days');
+ const interval=engineSettings.find(entry=>entry.key==='sessions.min_interval_hours');
  assert.deepEqual([on?.type,on?.where,on?.default],['boolean','profile',false]);
- assert.deepEqual([days?.type,days?.where,days?.default,days?.limits?.min,days?.limits?.integer],['number','profile',3,1,true]);
- // The pinned release's own schema and defaults carry both, with the types and defaults the list names.
+ assert.deepEqual([days?.type,days?.where,days?.default,days?.limits?.min,days?.limits?.integer],['number','profile',3,0.5,undefined]);
+ assert.deepEqual([interval?.type,interval?.where,interval?.default,interval?.limits?.min,interval?.limits?.integer],['number','profile',24,1,true]);
+ // The pinned release's own schema and defaults carry the two keys it publishes, and min_interval_hours names its source.
  const pinned=JSON.parse(readFileSync(new URL('./engine-schema.json',import.meta.url),'utf8'));
- assert.deepEqual(settingsSchemaProblems([on,days],{fields:pinned.schema},pinned.defaults),[]);
+ assert.deepEqual(settingsSchemaProblems([on,days,interval],{fields:pinned.schema},pinned.defaults),[]);
  const en=appMessages;
- for(const key of [settingLabels['sessions.auto_archive'],settingLabels['sessions.auto_archive_days'],'logFieldArchive','logArchiveAfter',
-  'settingsGroupConversations','settingsArchiveIdle','settingsArchiveIdleHint','settingsArchiveDays','settingsArchiveDaysUnit','settingsArchiveOff']) {
+ for(const key of [settingLabels['sessions.auto_archive'],settingLabels['sessions.auto_archive_days'],settingLabels['sessions.min_interval_hours'],
+  'logFieldArchive','logArchiveAfter','logArchiveAfterHours','settingsGroupConversations','settingsArchiveIdle','settingsArchiveIdleHint',
+  'settingsArchiveDays','settingsArchiveDaysUnit','settingsArchiveOff','settingsArchive12Hours']) {
   assert.ok(typeof en[key]==='string'&&en[key],`${key} has English words`);
  }
 });
@@ -74,10 +78,9 @@ test('the Agent\'s own profile is read: off with the Engine\'s 3 days when it sa
   profileOn(fake,{sessions:{auto_archive:true,auto_archive_days:14}});
   assert.deepEqual(await run(fake,()=>readAgentArchive(db,{company,agent:lead})),{state:'found',own:true,on:true,days:14});
   assert.equal((await run(fake,()=>readAgentArchive(db,{company,agent:helper}))).own,false);
-  // A fraction the Engine holds (it takes one; Advanced settings can write one) reads as the next whole day, and turning
-  // it off logs the days it held.
+  // 12 hours reads as the half day (#3912), and turning it off logs the half day it held.
   profileOn(fake,{sessions:{auto_archive:true,auto_archive_days:0.5}});
-  assert.deepEqual(await run(fake,()=>readAgentArchive(db,{company,agent:lead})),{state:'found',own:true,on:true,days:1});
+  assert.deepEqual(await run(fake,()=>readAgentArchive(db,{company,agent:lead})),{state:'found',own:true,on:true,days:0.5});
   const {db:saver,logged}=sessions(fake);
   assert.equal((await run(fake,()=>changeAgentArchive(saver,{company,agent:lead,archive:{on:false,days:1}}))).state,'written');
   assert.deepEqual(logged().at(-1),{c:company,agent:lead,field:'archive',old_value:'0.5',new_value:'off'});
@@ -102,6 +105,11 @@ test('a Manager turns it on: both keys go in one write, read back, every other k
   assert.deepEqual(await run(fake,()=>changeAgentArchive(db,{company,agent:lead,archive:{on:false,days:7}})),{state:'written',archive:{on:false,days:7}});
   assert.deepEqual(writes(fake).at(-1).body,{config:{sessions:{auto_archive:false}}});
   assert.deepEqual(logged().at(-1),{c:company,agent:lead,field:'archive',old_value:'7',new_value:'off'});
+  // The Agent's own control saves 12 hours as the half day (#3912).
+  const twelve=sessions(fake);
+  assert.deepEqual(await run(fake,()=>changeAgentArchive(twelve.db,{company,agent:lead,archive:{on:true,days:0.5}})),{state:'written',archive:{on:true,days:0.5}});
+  assert.deepEqual(writes(fake).at(-1).body,{config:{sessions:{auto_archive:true,auto_archive_days:0.5}}});
+  assert.deepEqual(twelve.logged(),[{c:company,agent:lead,field:'archive',old_value:'off',new_value:'0.5'}]);
  } finally { await fake.close(); }
 });
 
@@ -140,8 +148,13 @@ test('only what the person changed is sent: days saved from a stale draft do not
   assert.deepEqual(await run(fake,()=>changeAgentArchive(db,{company,agent:lead,archive:{on:true}})),{state:'written',archive:{on:true,days:30}});
   assert.deepEqual(writes(fake).at(-1).body,{config:{sessions:{auto_archive:true}}});
   assert.deepEqual(logged(),[{c:company,agent:lead,field:'archive',old_value:'off',new_value:'30'}]);
-  // Turned on over a fraction the Engine holds, the whole days the page showed are written with it.
+  // Turned on over 12 hours the Engine holds, the half day stays; a fraction it does not count as 12 hours or a whole
+  // day is written as the next whole day.
   profileOn(fake,{sessions:{auto_archive:false,auto_archive_days:0.5}});
+  assert.deepEqual(await run(fake,()=>changeAgentArchive(db,{company,agent:lead,archive:{on:true}})),{state:'written',archive:{on:true,days:0.5}});
+  assert.deepEqual(saved(fake).sessions,{auto_archive:true,auto_archive_days:0.5});
+  assert.deepEqual(logged().at(-1),{c:company,agent:lead,field:'archive',old_value:'off',new_value:'0.5'});
+  profileOn(fake,{sessions:{auto_archive:false,auto_archive_days:0.25}});
   assert.deepEqual(await run(fake,()=>changeAgentArchive(db,{company,agent:lead,archive:{on:true}})),{state:'written',archive:{on:true,days:1}});
   assert.deepEqual(saved(fake).sessions,{auto_archive:true,auto_archive_days:1});
   assert.deepEqual(logged().at(-1),{c:company,agent:lead,field:'archive',old_value:'off',new_value:'1'});
@@ -158,7 +171,7 @@ test('a value the Engine would not count as whole days, a Contributor, and an Ag
    // The route asks the same question before it writes any field, so a bad one saves nothing beside it.
    assert.equal(validArchive(archive),false,JSON.stringify(archive));
   }
-  assert.equal(validArchive({on:true,days:999999}),true); assert.equal(validArchive({on:false,days:1}),true);
+  assert.equal(validArchive({on:true,days:999999}),true); assert.equal(validArchive({on:true,days:0.5}),true); assert.equal(validArchive({on:false,days:1}),true);
   assert.equal(validArchive({on:true}),true,'the switch alone'); assert.equal(validArchive({days:30}),true,'the days alone');
   assert.equal((await run(fake,()=>changeAgentArchive(db,{company,agent:helper,archive:{on:true,days:7}}))).state,'notOwn');
   const contributor=sessions(fake,{refuse:'agentSettingNotAllowed'});
