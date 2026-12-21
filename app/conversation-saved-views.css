@@ -1,0 +1,13 @@
+/* The Conversations panel's saved views (#3911): the rows at the top of the view menu and the name dialog. Values are
+   the shared system's tokens (DESIGN.md). */
+.gw .sb-savedviews { display: grid; gap: 2px; }
+.gw .sb-savedview { display: flex; align-items: center; gap: 2px; }
+.gw .sb-viewpop .sb-savedview__apply { flex: 1 1 0; min-width: 0; }
+.gw .sb-viewpop .sb-savedview__act { width: 28px; min-height: 28px; padding: 0; flex: none; justify-content: center; }
+.gw .sb-viewpop .sb-savedview__act > .gw-icon { width: 14px; height: 14px; color: var(--gw-text-2); }
+.gw .sb-viewpop .sb-savedview__del:hover > .gw-icon { color: var(--gw-danger-text); }
+.gw .sb-viewpop .sb-savedview__save[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+.gw.modal.sv-dlg .modal__body { display: grid; gap: 8px; }
+@media (max-width: 767px) {
+  .gw .sb-viewpop .sb-savedview__act { width: 44px; min-height: 44px; }
+}

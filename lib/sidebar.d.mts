@@ -16,14 +16,23 @@ export const moreSections: readonly (readonly [string, string, 'home' | 'folder'
 
 // The person's own view of the sidebar (#3426).
 export type SidebarSection = 'agents' | 'projects' | 'conversations' | 'addons' | 'more';
+export type ConversationView = { sort: 'activity' | 'created' | 'name', group: 'day' | 'status' | 'label' | 'agent' | 'person' | 'project' | 'none', then: 'day' | 'status' | 'label' | 'agent' | 'person' | 'project' | 'none', rows: 'one' | 'two', unread: boolean, agents: string[], everyone: boolean, people: string[], labels: string[], folded: string[] };
+export type SavedView = { id: string, name: string, conversations: Omit<ConversationView, 'folded'> };
 export type SidebarView = {
- conversations: { sort: 'activity' | 'created' | 'name', group: 'day' | 'status' | 'label' | 'agent' | 'person' | 'project' | 'none', then: 'day' | 'status' | 'label' | 'agent' | 'person' | 'project' | 'none', rows: 'one' | 'two', unread: boolean, agents: string[], everyone: boolean, people: string[], labels: string[], folded: string[] },
+ conversations: ConversationView,
  projects: { sort: 'activity' | 'name' | 'manual', agents: string[], order: string[] },
  sections: { order: SidebarSection[], hidden: SidebarSection[], folded: SidebarSection[] },
+ saved: SavedView[],
 };
 export const sidebarSections: readonly SidebarSection[];
+export const savedViewMost: number;
 export const defaultSidebarView: SidebarView;
 export function sidebarView(value: unknown, options?: { admin?: boolean }): SidebarView;
+export function addSavedView(view: SidebarView, name: string, id: string): SidebarView;
+export function renameSavedView(view: SidebarView, id: string, name: string): SidebarView;
+export function updateSavedView(view: SidebarView, id: string): SidebarView;
+export function removeSavedView(view: SidebarView, id: string): SidebarView;
+export function applySavedView(view: SidebarView, id: string, options?: { people?: string[] | null, labels?: string[] | null }): SidebarView;
 export function conversationsFiltered(view: SidebarView): boolean;
 export function projectsFiltered(view: SidebarView): boolean;
 export function moveTo<T>(list: T[], key: T, to: number): T[];

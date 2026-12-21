@@ -169,12 +169,14 @@ type ViewAct={key:string,label:string,icon:ShellIconName,run:()=>void};
  * several can be made; an act closes it. The keys are every "More" menu's (app/more-menu.tsx): the arrows, Home and End
  * move through the items, Escape gives the keyboard back to the button, a press outside closes it.
  */
-export function ViewMenu({label,groups,acts,on}:{label:string,groups:ViewGroup[],acts:ViewAct[],on:boolean}) {
+export function ViewMenu({label,groups,acts,on,top}:{label:string,groups:ViewGroup[],acts:ViewAct[],on:boolean,top?:(close:()=>void)=>ReactNode}) {
  const id=useId();
  const {open,box,button,pop,close,keys,toggle,under}=useMoreMenu();
  return <div ref={box} className="more-menu sb-viewmenu">
   <button ref={button} type="button" className={`ibtn sb-viewbtn${on?' is-on':''}`} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={under} aria-controls={open?id:undefined} onClick={toggle}><ShellIcon name="sort"/></button>
   {open&&<div ref={pop} className="menu more-menu__pop sb-viewpop" id={id} role="menu" aria-label={label} onKeyDown={keys}>
+   {top?.(close)}
+   {top&&groups.length>0&&<div className="menu__sep" role="separator"/>}
    {groups.map((group,index)=><Fragment key={group.key}>{index>0&&<div className="menu__sep" role="separator"/>}
     <div role="group" aria-labelledby={`${id}-${group.key}`}>
      <div className="menu__label" id={`${id}-${group.key}`}>{group.label}</div>
