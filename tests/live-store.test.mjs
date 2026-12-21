@@ -30,3 +30,16 @@ test('an early send keeps what it carried, so Send again still holds its file', 
  assert.deepEqual(drawn?.files,[{name:'brief.txt'}]);
  assert.equal(drawn?.carried?.files[0]?.name,'brief.txt','the File the tab chose goes with the drawn send');
 });
+
+// #2171: the composer still sends through sendEarly for the frame between the transcript mounting and its live value
+// reaching the composer. Such a send must go straight to the transcript's send, never sit in the list only drawEarly drains,
+// where it would be lost from the thread and "Send again" would never be offered.
+test('a send made after the transcript drew its early sends goes straight to the transcript', () => {
+ const store=newLive();
+ const drawn=[]; let answer;
+ store.drawEarly((key,body,files,carried)=>{ drawn.push({key,body,files,carried}); return (failure,accepted)=>{ answer=[failure,accepted]; return false; }; });
+ const settled=store.sendEarly('k','Plan the lost launch',[{name:'brief.txt'}],undefined);
+ assert.deepEqual(drawn,[{key:'k',body:'Plan the lost launch',files:[{name:'brief.txt'}],carried:undefined}]);
+ assert.equal(settled(null,{run:'t-1'}),false);
+ assert.deepEqual(answer,[null,{run:'t-1'}]);
+});

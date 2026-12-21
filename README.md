@@ -613,7 +613,7 @@ Start with [docs/README.md](docs/README.md) for every document in `docs/`. The p
 
 ## Contributing
 
-New here? Start with [CONTRIBUTING.md](CONTRIBUTING.md). Issues labelled `good first issue` are the easiest way in.
+New here? Start with [CONTRIBUTING.md](CONTRIBUTING.md). [Issues labelled `good first issue`](https://github.com/growthmora/gtmworks/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are the easiest way in. If that list is empty, [open an issue](https://github.com/growthmora/gtmworks/issues/new/choose) with the bug report or feature request form, or offer a small fix or docs change.
 
 ## Roadmap
 

@@ -50,6 +50,48 @@ test('a Member holds the microphone and the Engine\'s words land in the composer
  expect(fake.settings.transcriptions.length).toBeGreaterThan(0);
 });
 
+// #3985: on a phone with the keyboard open, a press on the mic never takes the focus from the field, so the keyboard does
+// not close and open again and the composer stays still under the finger: held two seconds by touch, the field is the
+// focused element the whole time, the mic moves no more than 2 px, and the release ends the recording with its words.
+test.describe('on a phone', () => {
+ test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+ test('a two-second touch hold on the mic keeps the field focused and the mic still, and the words land (#3985)', async ({ page }) => {
+  await signIn(page, 'omar@example.com', '/c/rs-learning/chat');
+  const box = page.getByRole('textbox', { name: 'Message' });
+  await box.fill('Plan:');
+  await box.focus();
+  const mic = page.locator('.composer__mic').first();
+  const at = (await mic.boundingBox())!;
+  // Every frame from the press to the release: whether the field holds the focus, where the mic is, and any cancel.
+  await page.evaluate(() => {
+   const seen = { frames: [] as { focused: boolean, x: number, y: number }[], cancels: 0, running: true };
+   (window as unknown as { seen: typeof seen }).seen = seen;
+   document.addEventListener('pointercancel', () => { seen.cancels += 1; }, true);
+   const frame = () => {
+    if (!seen.running) return;
+    const field = document.querySelector('.composer__input'); const button = document.querySelector('.composer__mic')!.getBoundingClientRect();
+    seen.frames.push({ focused: document.activeElement === field, x: button.x, y: button.y });
+    requestAnimationFrame(frame);
+   };
+   requestAnimationFrame(frame);
+  });
+  const session = await page.context().newCDPSession(page);
+  const x = at.x + at.width / 2; const y = at.y + at.height / 2;
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  await expect(page.locator('.composer.is-rec')).toBeVisible();
+  // Held two seconds of recording: the clock counts from the moment the microphone is open.
+  await expect(page.locator('.composer__rec')).toContainText(/0:0[2-9]/);
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(box).toHaveValue('Plan: Draft the launch note');
+  const seen = await page.evaluate(() => { const held = (window as unknown as { seen: { frames: { focused: boolean, x: number, y: number }[], cancels: number, running: boolean } }).seen; held.running = false; return held; });
+  expect(seen.frames.length).toBeGreaterThan(20);
+  expect(seen.frames.every(frame => frame.focused), 'the field holds the focus in every frame of the hold').toBe(true);
+  expect(Math.max(...seen.frames.map(frame => Math.max(Math.abs(frame.x - at.x), Math.abs(frame.y - at.y)))), 'the mic stays within 2 px').toBeLessThanOrEqual(2);
+  expect(seen.cancels).toBe(0);
+  await expect(box).toBeFocused();
+ });
+});
+
 // #1481: Ctrl+Shift+Space starts dictation in the box that holds the focus and stops it, and the longest recording is the
 // Agent profile's own `voice.max_recording_seconds`, which the route answers with the listening language.
 test('a Member starts and stops dictation with Ctrl+Shift+Space, and the route answers the profile\'s longest recording', async ({ page }) => {

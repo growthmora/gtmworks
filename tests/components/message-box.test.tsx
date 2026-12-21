@@ -574,6 +574,48 @@ const hold = async (element: Element) => {
 const field = (screen: { container: HTMLElement }) => screen.container.querySelector('textarea')!;
 const boxOf = (screen: Awaited<ReturnType<typeof voiced>>) => screen.container.querySelector<HTMLButtonElement>('.composer__mic')!;
 
+// #3985: the mic and the cross never take the focus from the field, and the field keeps it, out of sight, while it
+// records, so a phone's keyboard does not close and open again; what is typed meanwhile is not kept.
+test('pressing the mic leaves the focus in the field through the recording, and typing meanwhile is not kept (#3985)', async () => {
+ vi.useFakeTimers(); mic(); const engine = dictate({ text: 'kept words' });
+ const screen = await render(<div className="gw"><MessageBox placeholder="Write" voice={voice} send={async () => null} /></div>);
+ const message = screen.getByRole('textbox', { name: 'Message' });
+ await userEvent.type(message, 'Plan');
+ const button = screen.container.querySelector<HTMLButtonElement>('.composer__mic')!;
+ const pressed = (type: string) => { const event = new (type === 'mousedown' ? MouseEvent : PointerEvent)(type, { bubbles: true, cancelable: true, button: 0 }); button.dispatchEvent(event); return event.defaultPrevented; };
+ let down = false;
+ await act(async () => { down = pressed('pointerdown'); });
+ expect(down, 'the mic\'s pointerdown keeps the focus where it was').toBe(true);
+ expect(pressed('mousedown'), 'the mic\'s mousedown keeps the focus where it was').toBe(true);
+ await flush(); await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+ expect(FakeRecorder.made[0].state).toBe('recording');
+ expect(document.activeElement, 'the field keeps the focus while the waveform shows').toBe(field(screen));
+ expect(getComputedStyle(field(screen)).display).not.toBe('none');
+ const cross = screen.getByRole('button', { name: 'Cancel recording' }).element();
+ const crossDown = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }); cross.dispatchEvent(crossDown);
+ expect(crossDown.defaultPrevented, 'the cross keeps the focus where it was').toBe(true);
+ // A key typed into the hidden field while it records is not kept.
+ await act(async () => { field(screen).setRangeText('x', 4, 4, 'end'); field(screen).dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: 'x' })); });
+ await pointer(button, 'pointerup'); await act(async () => { await vi.advanceTimersByTimeAsync(0); await Promise.resolve(); });
+ await expect.poll(() => engine.calls.length).toBe(1);
+ await expect.element(message).toHaveValue('Plan kept words');
+ expect(document.activeElement).toBe(field(screen));
+});
+
+// #3985: a press from outside the box never gives the field the focus, so a phone's closed keyboard stays closed.
+test('a mic press with the focus outside the box leaves the field unfocused when the words land (#3985)', async () => {
+ vi.useFakeTimers(); mic(); const engine = dictate({ text: 'quiet words' });
+ const screen = await voiced({ send: async () => null });
+ const message = screen.getByRole('textbox', { name: 'Message' });
+ (document.activeElement as HTMLElement | null)?.blur?.();
+ expect(document.activeElement).toBe(document.body);
+ await hold(boxOf(screen));
+ await expect.poll(() => engine.calls.length).toBe(1);
+ await expect.element(message).toHaveValue('quiet words');
+ await act(async () => { await vi.advanceTimersByTimeAsync(10); });
+ expect(document.activeElement).toBe(document.body);
+});
+
 test('holding the microphone longer than 400 ms records until release and keeps the words at the caret', async () => {
  vi.useFakeTimers(); mic(); const engine = dictate({ text: 'hello from the Engine' });
  const send = vi.fn<Send>(async () => null); const screen = await voiced({ send });
@@ -1132,6 +1174,31 @@ test('Enter while recording in the box finishes it and sends, even with nothing 
  boxOf(screen).focus();
  await act(async () => { boxOf(screen).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); }); await flush();
  await expect.poll(() => send.mock.calls.length).toBe(1);
+ expect(engine.calls).toHaveLength(1);
+ expect(send.mock.calls[0][0]).toBe('Draft the launch note');
+});
+
+// #3985: the field keeps the focus while it records, so its keys are the recording's: Enter there sends once with the words,
+// and the field's own keys (the history's ArrowUp) do nothing to the box meanwhile.
+test('Enter in the focused field while recording sends once with the words, and its own keys do nothing meanwhile (#3985)', async () => {
+ const send = vi.fn<Send>(async () => null);
+ // A history to recall, so an ArrowUp the field handled would fill it.
+ const screen = await render(<><MessageBox placeholder="Write" voice={voice} history={['earlier message']} send={send} /></>);
+ vi.useFakeTimers(); mic(); const engine = dictate({ text: 'Draft the launch note' });
+ await act(async () => { field(screen).focus(); });
+ await pointer(boxOf(screen), 'pointerdown'); await flush(); await pointer(boxOf(screen), 'pointerup'); await flush();
+ expect(document.activeElement).toBe(field(screen));
+ const key = (name: string) => act(async () => { field(screen).dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })); });
+ await key('ArrowUp'); await flush();
+ expect(field(screen).value).toBe('');
+ // The keys that move the caret leave it where the words will go.
+ const left = new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true });
+ await act(async () => { field(screen).dispatchEvent(left); });
+ expect(left.defaultPrevented).toBe(true);
+ await key('Enter'); await flush();
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+ expect(send).toHaveBeenCalledTimes(1);
  expect(engine.calls).toHaveLength(1);
  expect(send.mock.calls[0][0]).toBe('Draft the launch note');
 });

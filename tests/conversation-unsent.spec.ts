@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { settled } from './settled';
 
 // #1940: a send whose prompt.submit answer is lost and whose message the session never receives is drawn as not sent,
 // with "Send again" and a line saying it may then appear twice; nothing is sent on its own. A press sends the words and
@@ -36,10 +37,11 @@ const mine=(page:Page,text:string)=>page.locator('.msg[data-author=person]').fil
 const open=async(page:Page,conversation:string)=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
- // The transcript itself, not its loading skeleton (#2185): a send pressed before it is on the page is kept aside until
- // it arrives (#1896), and its Turn is only followed from there. A loaded shard lands the transcript after the press
- // (16s, seen on #2185), so the page is waited for before anything is sent.
- await expect(page.locator('.transcript:not(.sk-hold)')).toBeVisible({timeout:30000});
+ // The live transcript, not the server's first-messages preview or the loading skeleton (#2185, #3028): a send pressed
+ // before it is drawn waits for it, and its Turn is only followed from there. A loaded shard lands the transcript after
+ // the press (16s, seen on #2185), so the page is waited for before anything is sent. The two frames let the transcript
+ // hand its live value to the composer.
+ await settled(page.locator('.transcript:not(.sk-hold)'),'the Conversation',{timeout:30000});
  await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
 };
 
