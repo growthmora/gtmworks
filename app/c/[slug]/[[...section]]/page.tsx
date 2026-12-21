@@ -87,5 +87,5 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
    people={{slug}}/>}</main></Page>;
  }
  const waitingRows=section==='home'?await approvalQueue(db,company.id,user.id,role).then(({waiting,available})=>available?waiting:null):null;
- return <Page title={title}><main className="content">{section==='library'?<Library key={company.id} slug={slug} company={company.id}/>:section==='home'?<Home slug={slug} companyId={company.id} companyName={company.name} waitingRows={waitingRows}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={t('noDataToDisplayYet')}/></section>}</main></Page>;
+ return <Page title={title}><main className="content">{section==='library'?<Library key={company.id} slug={slug} company={company.id}/>:section==='home'?<Home slug={slug} companyId={company.id} personId={user.id} companyName={company.name} waitingRows={waitingRows}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={t('noDataToDisplayYet')}/></section>}</main></Page>;
 }
