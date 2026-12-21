@@ -15,11 +15,13 @@ import { connectionsTool, noteToolSignIns } from '@/lib/company-apps.mjs';
 import { adoptAgentActs, agentRemovalTool, madeAgentTool, agentSettingTool, giveAppsTool } from '@/lib/agent-acts.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { withBeat } from '@/lib/live-beat.mjs';
+import { readableConversation } from '@/lib/conversation-access';
 
 // The open Turn of a private Conversation as it happens (#1473, ADR 0046): the Turn runs on the Engine's socket, which
 // gtmworks's server holds in this process (lib/engine/turns.mjs) from the Turn's start to its end, whether or not a page
-// is open; this route reads it from there and relays it to the Conversation's own person, one JSON line each, as it
-// carries the Screen's stream (ADR 0011, ADR 0060: no browser reaches the Engine or holds its key). A view line is the
+// is open; this route reads it from there and relays it to the Conversation's owner or an Administrator of its Company
+// (lib/conversation-access), one JSON line each, as it carries the Screen's stream (ADR 0011, ADR 0060: no browser
+// reaches the Engine or holds its key). A view line is the
 // Turn's steps so far and the call it makes now; a `{delta}` line is the next words of the reply; the last line says how
 // it ended. Between them (#1484), what the Turn waits on its person for, a question or a request to act, with the choices
 // of the request this person's Role may send (permission_choices: "Always allow" for an Owner and a Manager only).
@@ -52,9 +54,10 @@ export async function GET(request:NextRequest) {
   const company=params.get('company'); const conversation=params.get('conversation');
   if(!isUuid(company)||!isUuid(conversation)) return refuse('conversationFailed',400);
   if(!await routeAllowed(db,'app/api/conversation-live/route.ts','GET',company,user.id)) return refuse('conversationNotAllowed',403);
-  // Only the Conversation's own person: the row is read with their session and named as theirs.
-  const {data:found}=await db.from('conversations').select('id,agent_id,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',user.id).maybeSingle<{id:string,agent_id:string|null,hermes_session_id:string|null}>();
-  if(!found) return refuse('conversationNotFound',404);
+  // The Conversation's owner or an Administrator of its Company (lib/conversation-access).
+  const read=await readableConversation<{id:string,agent_id:string|null,hermes_session_id:string|null}>(db,{company,person:user.id,conversation,columns:'id,agent_id,hermes_session_id'});
+  if(read.state!=='found') return refuse('conversationNotFound',404);
+  const found=read.row; const owner=found.person_id;
   if(!found.agent_id) return only({end:'none'});
   const target=await agentEngine(db,{company,agent:found.agent_id,presence:true});
   if(target.state==='missing'||target.state==='profileMissing') return refuse('conversationNotFound',404);
@@ -72,7 +75,7 @@ export async function GET(request:NextRequest) {
   const {data:may}=await db.rpc('permission_choices',{c:company});
   // The Turn the page sent and follows by its name (#1511): told by its own end even when it ended before this read.
   const mine=params.get('turn'); if(mine!==null&&!/^[\w-]{1,100}$/.test(mine)) return refuse('conversationFailed',400);
-  return turnStream(request,db,{company,conversation,person:user.id,session:found.hermes_session_id,may:(may as PermissionChoice[]|null)??[],mine,
+  return turnStream(request,db,{company,conversation,person:owner,session:found.hermes_session_id,may:(may as PermissionChoice[]|null)??[],mine,
    ...(target.state==='found'?{engine:target.engine,main:target.agent.main===true,profile:target.agent.profile}:{})});
  } catch { return refuse('conversationFailed',500); }
 }

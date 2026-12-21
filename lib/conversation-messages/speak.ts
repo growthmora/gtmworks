@@ -4,15 +4,16 @@ import { agentEngine } from '../engine/handle.mjs';
 import { speechParts } from '../reply-speech.mjs';
 import type { PageMessage } from '../conversation-steps';
 import { pageMessages, type Database } from '../conversation-messages';
+import { readableConversation } from '../conversation-access';
 
 // A reply read aloud (#1482, #1753). Where each concern of the Conversation lives: docs/conversation-code.md.
 
 // One part of an Agent's reply read aloud (#1482), spoken by the Engine's own speech route with the Agent's own voice
 // (lib/engine/speech.mjs speakText; the profile's tts.* settings, as Listen plays them, #162). The page names the
 // Conversation, the reply and the part; the words are read from the Engine's session each time, never taken from the
-// browser, so a person can only hear what their own Agent said to them. Only the Conversation's own person asks: the
-// row is read with their session and named as theirs. gtmworks supplies no key and keeps no sound: the answer is the
-// Engine's data URL, passed on once. `parts` is how many parts the reply has (lib/reply-speech.mjs), so the page asks
+// browser, so a person can only hear what their own Agent said to them. The Conversation's owner or an Administrator of
+// its Company asks (lib/conversation-access). gtmworks supplies no key and keeps no sound: the answer is the Engine's data
+// URL, passed on once. `parts` is how many parts the reply has (lib/reply-speech.mjs), so the page asks
 // for the next while one plays. `unavailable` is a profile with no voice engine it can use; `notNow` an Engine that
 // cannot be reached now; `missing` a Conversation, a reply or a part that is not there.
 export type SpokenPart={state:'spoken',dataUrl:string,mimeType:string|null,part:number,parts:number}|{state:'missing'|'unavailable'|'notNow'|'failed'};
@@ -20,9 +21,11 @@ export type SpokenPart={state:'spoken',dataUrl:string,mimeType:string|null,part:
 export const replyPage=50;
 export async function speakConversationReply(db:Database,{company,person,conversation,reply,part}:{company:string,person:string,conversation:string,reply:number,part:number}):Promise<SpokenPart> {
  if(!Number.isSafeInteger(reply)||reply<0||!Number.isSafeInteger(part)||part<0) return {state:'missing'};
- const {data:found,error}=await db.from('conversations').select('agent_id,agent_name,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{agent_id:string|null,agent_name:string,hermes_session_id:string|null}>();
- if(error) return {state:'notNow'};
- if(!found?.agent_id||!found.hermes_session_id) return {state:'missing'};
+ const guarded=await readableConversation<{agent_id:string|null,agent_name:string,hermes_session_id:string|null}>(db,{company,person,conversation,columns:'agent_id,agent_name,hermes_session_id'});
+ if(guarded.state==='failed') return {state:'notNow'};
+ if(guarded.state==='missing') return {state:'missing'};
+ const found=guarded.row;
+ if(!found.agent_id||!found.hermes_session_id) return {state:'missing'};
  const target=await agentEngine(db,{company,agent:found.agent_id});
  if(target.state==='missing'||target.state==='invalid'||target.state==='profileMissing') return {state:'missing'};
  if(target.state==='noEngine') return {state:'unavailable'};

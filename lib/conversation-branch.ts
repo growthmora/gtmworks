@@ -6,6 +6,7 @@ import { agentEngine, heldSession, type ProfileEngine } from './engine/handle.mj
 import { idOf, pageMessages, textOf } from './conversation-messages';
 import { listedSessions } from './conversation-list';
 import { isAsked } from './conversations';
+import { readableConversation } from './conversation-access';
 import { conversationTitle } from './conversation-title.mjs';
 import { i18n } from './i18n.mjs';
 import conversationEn from './messages/conversation.en.json';
@@ -121,15 +122,17 @@ async function partedAt(engine:ProfileEngine,session:string,started:string|null|
  return last?.role==='assistant'?{reply:idOf(last),at:new Date(Number(last.timestamp)*1000).toISOString()}:null;
 }
 
-export async function conversationBranches(db:Database,{company,person,conversation}:{company:string,person:string,conversation:string}):Promise<ConversationBranches|null> {
- const {data:found,error}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<Row>();
- if(error) return null;
- const may=!!found?.agent_id;
- if(!found?.agent_id||!found.hermes_session_id) return {may,complete:true,from:null,branches:[]};
- // Every row of theirs with this Agent, a page at a time past the database API's cap (as lib/conversation-list.ts rowsOf).
+export async function conversationBranches(db:Database,{company,person,conversation}:{company:string,person:string,conversation:string}):Promise<ConversationBranches|null|undefined> {
+ const read=await readableConversation<Row&{person_id:string}>(db,{company,person,conversation,columns:'id,agent_id,agent_name,hermes_session_id'});
+ if(read.state==='missing') return null;
+ if(read.state==='failed') return undefined;
+ const found=read.row; const owner=found.person_id;
+ const may=!!found.agent_id&&owner===person;
+ if(!found.agent_id||!found.hermes_session_id) return {may,complete:true,from:null,branches:[]};
+ // Every row of the owner's with this Agent, a page at a time past the database API's cap (as lib/conversation-list.ts).
  const rows:Row[]=[]; let rowsError=false;
  for(let from=0;;from+=rowPage) {
-  const {data,error:pageError}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id').eq('company_id',company).eq('person_id',person).eq('agent_id',found.agent_id).not('hermes_session_id','is',null)
+  const {data,error:pageError}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id').eq('company_id',company).eq('person_id',owner).eq('agent_id',found.agent_id).not('hermes_session_id','is',null)
    .order('created_at',{ascending:false}).order('id',{ascending:false}).range(from,from+rowPage-1).returns<Row[]>();
   if(pageError) { rowsError=true; break; }
   rows.push(...data??[]);

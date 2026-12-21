@@ -2,6 +2,7 @@ import 'server-only';
 import type { supabase } from './supabase';
 import { agentEngine, stoppableTurn } from './engine/handle.mjs';
 import { noteSession, sessionFor } from './conversation-list';
+import { readableConversation } from './conversation-access';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Found={id:string,agent_id:string|null,hermes_session_id:string|null};
@@ -9,10 +10,10 @@ export type SessionWrite='marked'|'missing'|'invalid'|'refused'|'unreachable';
 
 // A Conversation's title and archived mark are its session's own (#881, spec #864): they are written on the Engine,
 // through the Engine handle on the profile the reader sees its Agent on, and the lists' last read is told at once.
-// The rows are read as the reader, so only their own Conversations are written; one with no session yet (its first Turn
-// not started) has no mark to write, and is `missing`.
-async function rowsOf(db:Database,company:string,ids:string[]) {
- const {data,error}=await db.from('conversations').select('id,agent_id,hermes_session_id').eq('company_id',company).in('id',ids);
+// The rows are held to the person's own, as these acts stay the owner's (#3903 opens them to Administrators); one with no
+// session yet (its first Turn not started) has no mark to write, and is `missing`.
+async function rowsOf(db:Database,company:string,ids:string[],person:string) {
+ const {data,error}=await db.from('conversations').select('id,agent_id,hermes_session_id').eq('company_id',company).eq('person_id',person).in('id',ids);
  return error?null:(data||[]) as Found[];
 }
 async function write(db:Database,company:string,row:Found,change:{archived:boolean}|{title:string}):Promise<SessionWrite> {
@@ -30,8 +31,8 @@ async function write(db:Database,company:string,row:Found,change:{archived:boole
  * kept nowhere else. Answers the ids the Engine marked, and whether every write that was not taken found the Engine
  * not answering (`down`; a key it refuses is not that): one with no session the Engine holds (its first Turn not started), or whose Agent is gone, is not
  * taken either, and changes nothing. Null when the rows could not be read. */
-export async function markConversations(db:Database,company:string,ids:string[],archived:boolean):Promise<{marked:string[],down:boolean}|null> {
- const rows=await rowsOf(db,company,ids);
+export async function markConversations(db:Database,company:string,ids:string[],archived:boolean,person:string):Promise<{marked:string[],down:boolean}|null> {
+ const rows=await rowsOf(db,company,ids,person);
  if(!rows) return null;
  const answers=await Promise.all(rows.map(async row=>[row.id,await write(db,company,row,{archived}).catch(()=>'unreachable' as const)] as const));
  // Archiving stops the work its confirmation named (#674): the holder's open Turn on the Engine's socket (#1473) is
@@ -47,16 +48,16 @@ export async function markConversations(db:Database,company:string,ids:string[],
 /** The reader's own Conversations among `ids` with a Turn open on the Engine's socket (#1473), as what archiving them
  * stops: each one's Agent at work. A `/bg` task the Conversation follows is not among them: nothing stops it on the
  * socket, so archiving does not promise to (#1502). */
-export async function turnsNow(db:Database,company:string,ids:string[]) {
+export async function turnsNow(db:Database,company:string,ids:string[],person:string) {
  const open=ids.filter(id=>stoppableTurn(id));
  if(!open.length) return [];
- const {data}=await db.from('conversations').select('id,agent_id,agent_name').eq('company_id',company).in('id',open);
+ const {data}=await db.from('conversations').select('id,agent_id,agent_name').eq('company_id',company).eq('person_id',person).in('id',open);
  return ((data||[]) as {id:string,agent_id:string|null,agent_name:string|null}[]).map(row=>({kind:'run' as const,agent:row.agent_name,agent_id:row.agent_id,about:row.id,title:''}));
 }
 
 /** Renames one of the reader's own Conversations on its session. */
-export async function titleConversation(db:Database,company:string,id:string,title:string):Promise<SessionWrite> {
- const rows=await rowsOf(db,company,[id]);
+export async function titleConversation(db:Database,company:string,id:string,title:string,person:string):Promise<SessionWrite> {
+ const rows=await rowsOf(db,company,[id],person);
  if(!rows) return 'unreachable';
  const row=rows[0];
  return row?await write(db,company,row,{title}).catch(()=>'unreachable' as const):'missing';
@@ -66,8 +67,8 @@ export async function titleConversation(db:Database,company:string,id:string,tit
  * another tab may have archived it since the lists' last read. Nothing is logged: the person wrote, they did not
  * restore. The rows are read as the reader now; the answer is the Engine's write, which the caller runs after its own
  * answer, so a send's acknowledgement never waits on the Engine. Null when there is nothing to clear. */
-export async function unarchiveOnWrite(db:Database,company:string,id:string):Promise<(()=>Promise<void>)|null> {
- const rows=await rowsOf(db,company,[id]);
+export async function unarchiveOnWrite(db:Database,company:string,id:string,person:string):Promise<(()=>Promise<void>)|null> {
+ const rows=await rowsOf(db,company,[id],person);
  const row=rows?.[0];
  if(!row?.agent_id||!row.hermes_session_id) return null;
  const target=await agentEngine(db,{company,agent:row.agent_id});
@@ -76,9 +77,9 @@ export async function unarchiveOnWrite(db:Database,company:string,id:string):Pro
  return async()=>{ if(await engine.sessions.mark(session,false)==='marked') noteSession(company,agent.profile,session,{archived:false}); };
 }
 
-/** One of the reader's own Conversations, read as them (another's is not read): undefined when it could not be read. */
-async function ownRow(db:Database,company:string,id:string) {
- const {data,error}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id').eq('company_id',company).eq('id',id).maybeSingle();
+/** One of the reader's own Conversations (another's is not read here): undefined when it could not be read. */
+async function ownRow(db:Database,company:string,id:string,person:string) {
+ const {data,error}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id').eq('company_id',company).eq('person_id',person).eq('id',id).maybeSingle();
  return error?undefined:data as (Found&{agent_name:string})|null;
 }
 
@@ -100,8 +101,8 @@ async function titleOf(db:Database,company:string,row:Found&{agent_name:string})
  *   message from another tab gave it a session after it was read here (delete_conversation refuses that);
  * - `refused`/`unreachable`: the Engine refused the key or did not answer;
  * - `failed`: the Engine deleted the session but the row could not be removed. */
-export async function deleteConversation(db:Database,company:string,id:string):Promise<ConversationDelete> {
- const row=await ownRow(db,company,id);
+export async function deleteConversation(db:Database,company:string,id:string,person:string):Promise<ConversationDelete> {
+ const row=await ownRow(db,company,id,person);
  if(row===undefined) return 'unreachable';
  if(!row) return 'missing';
  const deletable=await db.rpc('conversation_deletable',{c:company,chat:id});
@@ -123,13 +124,15 @@ export async function deleteConversation(db:Database,company:string,id:string):P
  return removed.data===true?'deleted':'missing';
 }
 
-/** One of the reader's own Conversations as the Engine exports its session (#1261): the Engine's own file, its name the
- * Conversation's title. `missing` for one that is not theirs, has no session yet, or whose session the Engine no longer
- * holds. Nothing is logged. */
-export async function exportConversation(db:Database,company:string,id:string):Promise<{state:'found',title:string,body:Uint8Array<ArrayBuffer>}|{state:'missing'|'refused'|'unreachable'|'tooLarge'}> {
- const row=await ownRow(db,company,id);
- if(row===undefined) return {state:'unreachable'};
- if(!row?.agent_id||!row.hermes_session_id) return {state:'missing'};
+/** A Conversation the reader may read (its owner or an Administrator of its Company, lib/conversation-access) as the
+ * Engine exports its session (#1261): the Engine's own file, its name the Conversation's title. `missing` for one the
+ * reader may not read, has no session yet, or whose session the Engine no longer holds. Nothing is logged. */
+export async function exportConversation(db:Database,company:string,id:string,person:string):Promise<{state:'found',title:string,body:Uint8Array<ArrayBuffer>}|{state:'missing'|'refused'|'unreachable'|'tooLarge'}> {
+ const guarded=await readableConversation<Found&{agent_name:string}>(db,{company,person,conversation:id,columns:'id,agent_id,agent_name,hermes_session_id'});
+ if(guarded.state==='failed') return {state:'unreachable'};
+ if(guarded.state==='missing') return {state:'missing'};
+ const row=guarded.row;
+ if(!row.agent_id||!row.hermes_session_id) return {state:'missing'};
  const target=await agentEngine(db,{company,agent:row.agent_id}).catch(()=>null);
  if(!target) return {state:'unreachable'};
  if(target.state!=='found') return {state:['missing','invalid','profileMissing'].includes(target.state)?'missing':'unreachable'};

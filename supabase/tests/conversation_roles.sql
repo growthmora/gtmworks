@@ -37,10 +37,11 @@ select is((select count(*)::int from public.conversations),0,'a Viewer sees no c
 -- A Member of one company cannot write in a company they are not a member of.
 select throws_ok($$select public.send_conversation_message('e2000000-0000-0000-0000-000000000109','10000000-0000-0000-0000-000000000003','e1000000-0000-0000-0000-000000000011','Hi','e3000000-0000-0000-0000-000000000019','run_9')$$,'42501','conversationNotAllowed','a non-member cannot write in another company');
 
--- Each Member, the Owner included, reads only their own conversation and its messages and usage.
+-- The Owner (an Administrator) reads every conversation of the Company and its messages; every other Member reads
+-- only their own conversation and its messages and usage (#3902).
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select is((select string_agg(id::text,',') from public.conversations),'e2000000-0000-0000-0000-000000000101','the Owner reads only their own conversation');
-select is((select count(*)::int from public.conversation_messages where conversation_id<>'e2000000-0000-0000-0000-000000000101'),0,'the Owner reads no message of another Member');
+select is((select string_agg(id::text,',' order by id) from public.conversations),'e2000000-0000-0000-0000-000000000101,e2000000-0000-0000-0000-000000000102,e2000000-0000-0000-0000-000000000103,e2000000-0000-0000-0000-000000000104','the Owner reads every conversation of the Company');
+select is((select count(*)::int from public.conversation_messages where conversation_id<>'e2000000-0000-0000-0000-000000000101'),4,'the Owner reads every message of the Company''s conversations');
 select is((select count(*)::int from public.conversation_run_ends),0,'the Owner reads no Run end of another Member''s conversation');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 select is((select string_agg(id::text,',') from public.conversations),'e2000000-0000-0000-0000-000000000102','a Manager reads only their own conversation');

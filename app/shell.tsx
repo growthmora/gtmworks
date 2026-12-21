@@ -62,14 +62,14 @@ const unknownView={known:false,view:null,revision:0};
 // Company's page reads, asked with the sign-in check (lib/company-page-reads, #3672), and is read on its own only when
 // those failed: the Conversations and the Agents the reader is shown (lib/conversation-list), the team chats they opened
 // (lib/team-chat) and what waits on them (lib/approval-queue) find it there too.
-export const sidebarReads=cache(async(id:string|undefined)=>{
+export const sidebarReads=cache(async(id:string|undefined,person?:string)=>{
  const db=await supabase();
  // The render's own id goes with its owner read (#3591, lib/open-turns-read.mjs).
  const render=renderOf(await headers());
  const reads=await companyPageReads(db,id);
  return Promise.all([
   id?Promise.all([reads?orderAgents(reads.agents):companyAgents(db,id),agentFaceStates(db,id,undefined,render,reads?.faces).then(({states})=>states)]):[[],{} as Record<string,AgentFaceState>] as const,
-  id?recentChats(db,id):[],
+  id?recentChats(db,id,person??reads?.person??undefined):[],
   companyLooks(db,id,reads?.looks),
   // The Team chats with something new for this reader (#1028), marked on their Agents' faces, from the same session-list reads as the recent chats.
   id?teamChatMarks(db,id).catch(()=>null):null,
@@ -93,7 +93,7 @@ const waitingCount=cache(async(id:string|undefined,person:string)=>
  * reader's Role rather than after them. Each read is the reader's own, which the database checks as before; the Shell and
  * the page under it then find them under React's cache. */
 export function preloadShell(id:string,person:string) {
- sidebarReads(id).catch(()=>undefined);
+ sidebarReads(id,person).catch(()=>undefined);
  void waitingCount(id,person);
 }
 // `work_mode` is the Company's first-run answer, read with the Company itself (lib/company-reader companyOf): null while
@@ -116,7 +116,7 @@ type Company = {id:string,slug:string,name:string,work_mode?:string|null};
 export default async function Shell({company,companies,personId,personName,role,memberRole='',owner=false,installOwner=false,canWrite=false,children}:{company?:Company,companies:Company[],personId:string,personName:string,role:string,owner?:boolean,installOwner?:boolean,canWrite?:boolean,children:ReactNode,memberRole?:string}) { const {t}=i18n();
  const slug=company?.slug;
  const id=company?.id;
- const [[[agents,states],chats,looks,team,{on:addonsOn,at:addonsReadAt},sidebarViewRead],approvalCount]=await Promise.all([sidebarReads(id),waitingCount(id,personId)]);
+ const [[[agents,states],chats,looks,team,{on:addonsOn,at:addonsReadAt},sidebarViewRead],approvalCount]=await Promise.all([sidebarReads(id,personId),waitingCount(id,personId)]);
  const workMode=company?.work_mode;
  const writer=!!id&&(owner||canWrite);
  markOpen('sidebar');

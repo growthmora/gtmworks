@@ -56,6 +56,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | One Step of a reply opened | `lib/conversation-messages/step.ts` |
 | A Conversation a message links, checked as the sender's own and written as Hermes Desktop's `@session:` line; read back as the reader's own (#1505) | `lib/conversation-links.mjs` |
 | The Engine's Kanban wake (`[kanban] Task …`) read as its Task, title and state, drawn as an Engine line over the Agent's answer, never as the person's message (#2882) | `lib/kanban-notice.mjs` |
+| The one server gate on reading a Conversation: its owner or an Administrator of its Company, the same clause as the database's read policies (#3902) | `lib/conversation-access.ts` |
 
 ## The page
 

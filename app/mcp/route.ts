@@ -129,7 +129,7 @@ async function handle(request: NextRequest) {
   const picked = await pickedAgent(signer.db, place.id, agent);
   if (!picked) return failure(agentNotPicked);
   const { t } = i18n();
-  const all = await personConversations(signer.db, place.id, t).catch(() => null);
+  const all = await personConversations(signer.db, place.id, t, { person: signer.person }).catch(() => null);
   if (!all) return failure('The Conversations could not be read. Try again.');
   const conversations = all.filter(row => row.agent === picked)
    .map(({ id, agentName, title, line, at, created, archived, unread, pinned }) => ({ id, agentName, title, line, at, created, archived, unread, pinned }));

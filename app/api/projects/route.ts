@@ -23,7 +23,7 @@ export async function GET(request:NextRequest) {
   if(!isUuid(company)) return reply({error:'projectInvalid'},400);
   if(!await routeAllowed(db,'app/api/projects/route.ts','GET',company,user.id)) return reply({error:'projectNotAllowed'},403);
   const intent=asked.get('intent');
-  if(intent===null) return answer(await sidebarProjects(db,{company}));
+  if(intent===null) return answer(await sidebarProjects(db,{company,person:user.id}));
   if(intent==='folders') return answer(await projectFolders(db,{company,agent:asked.get('agent'),folder:asked.get('folder')??''}));
   if(intent==='idea') return answer(await readIdea(db,{company,agent:asked.get('agent'),id:asked.get('id')}));
   return reply({error:'projectInvalid'},400);
