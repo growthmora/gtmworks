@@ -1,0 +1,14 @@
+{
+  "conversationLabelsMenu": "Labels…",
+  "conversationLabelsNew": "New label",
+  "conversationLabelsName": "Label name",
+  "conversationLabelsMake": "Make label",
+  "conversationLabelsNone": "No labels yet. Make one to group and filter your Conversations.",
+  "conversationLabelsRename": "Rename {0}",
+  "conversationLabelsDelete": "Delete {0}",
+  "conversationLabelsDeleteAsk": "Delete “{0}”? It will be taken off every Conversation.",
+  "conversationLabelsDeleteGo": "Delete label",
+  "conversationLabelsDone": "Done",
+  "conversationLabelsFailed": "The label didn’t save. Try again.",
+  "conversationLabelsInvalid": "A label needs a name of up to 60 characters and one of the colours."
+}

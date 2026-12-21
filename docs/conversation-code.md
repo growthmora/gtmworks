@@ -102,6 +102,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A Conversation linked in a message (#1505): the tile and its preview, the drop layer, the line said as one is linked, the sent chip | `linked-chat.tsx` | `composer.css` |
 | An Agent's empty chat | | `empty-chat.css` |
 | The Conversation's own strings (`conversation.en.json`) | `text.tsx` | |
+| A person's own coloured labels on Conversations (#3908): the provider, the row's marks, the group's mark and the label dialog | `app/conversation-labels.tsx` | `conversation-labels.css` |
 
 The voice bar and reading aloud are their own modules already (`app/read-aloud.tsx`, `app/live-voice.tsx`, `app/wake-word.tsx`).
 

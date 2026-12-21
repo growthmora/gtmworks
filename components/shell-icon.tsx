@@ -59,6 +59,8 @@ const paths = {
  // Read aloud (#1482; design-reference-conversation/4-voice.html: speaker).
  speaker: <><path d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6"/><path d="M18.2 6.5a7.8 7.8 0 0 1 0 11"/></>,
  folder: <path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>,
+ // A person's own coloured label on a Conversation (#3908).
+ label: <><path d="M4 5.5h8.5l7.5 6.5-7.5 6.5H4z"/><circle cx="8" cy="12" r="1.25"/></>,
  // design-reference-card: ICONS.user, the board's Assignee filter (#837).
  user: <><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></>,
  file: <><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/></>,

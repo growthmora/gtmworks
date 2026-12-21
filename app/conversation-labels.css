@@ -1,0 +1,30 @@
+/* A person's own coloured labels on Conversations (#3908): the row's small marks, the group's mark and the label dialog. */
+.gw .thread-labels { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+.gw .thread-label-mark { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: var(--gw-r-xs); background: linear-gradient(135deg, var(--m1), var(--m2)); box-shadow: var(--gw-block-ring); }
+.gw .thread-row:hover .thread-labels, .gw .thread-row:focus-within .thread-labels, .gw .thread-row:has(.thread-more[aria-expanded="true"]) .thread-labels { visibility: hidden; }
+.gw .thread-group--label .sb-label { display: flex; align-items: center; gap: 6px; }
+.gw .sb-label-mark { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: var(--gw-r-xs); background: linear-gradient(135deg, var(--m1), var(--m2)); box-shadow: var(--gw-block-ring); }
+.gw.modal.lb-dlg .modal__body { display: grid; gap: 12px; }
+.gw .lb-chat { overflow-wrap: anywhere; }
+.gw .lb-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; max-height: 240px; overflow-y: auto; }
+.gw .lb-row { display: flex; align-items: center; gap: 4px; min-height: 40px; padding: 2px 4px; border-radius: var(--gw-r-sm); }
+.gw .lb-check { display: flex; align-items: center; gap: 10px; flex: 1 1 0; min-width: 0; padding-inline-start: 4px; cursor: pointer; }
+.gw .lb-check input { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--gw-primary); }
+.gw .lb-mark { display: inline-block; width: 12px; height: 12px; flex: none; border-radius: var(--gw-r-xs); background: linear-gradient(135deg, var(--m1), var(--m2)); box-shadow: var(--gw-block-ring); }
+.gw .lb-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-base); color: var(--gw-text-1); }
+.gw .lb-act { width: 28px; height: 28px; }
+.gw .lb-del { color: var(--gw-danger-text); }
+.gw .lb-rename { flex: 1 1 0; min-width: 0; }
+.gw .lb-ask { flex: 1 1 0; min-width: 0; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-2); overflow-wrap: anywhere; }
+.gw .lb-askbtns { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.gw .lb-askbtns .btn { height: 30px; padding: 0 10px; font-size: var(--gw-fs-xs); }
+.gw .lb-none { margin: 0; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-3); }
+.gw .lb-new { display: grid; gap: 8px; padding-top: 10px; border-top: 0.5px solid var(--gw-border-2); }
+.gw .lb-colours { display: grid; gap: 4px; }
+.gw .lb-swatches { padding: 0; }
+.gw .lb-make { justify-self: start; }
+@media (hover: hover) {
+  .gw .lb-row:not(.lb-row--ask):hover { background: var(--gw-bg-hover); }
+  .gw .lb-act:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); }
+  .gw .lb-del:hover { color: var(--gw-danger-text); }
+}

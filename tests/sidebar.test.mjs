@@ -309,9 +309,9 @@ test('a stored People or Person choice is dropped when read by someone who is no
   { id: 'mona', owner: 'mona', at: at(12, 9), unread: true },
  ];
  const stored = { conversations: { sort: 'name', group: 'person', everyone: true, people: ['mona'], unread: false, agents: [] } };
- assert.deepEqual(sidebarView(stored, { admin: true }).conversations, { sort: 'name', group: 'person', rows: 'one', unread: false, agents: [], everyone: true, people: ['mona'] });
+ assert.deepEqual(sidebarView(stored, { admin: true }).conversations, { sort: 'name', group: 'person', rows: 'one', unread: false, agents: [], everyone: true, people: ['mona'], labels: [] });
  const read = sidebarView(stored, { admin: false });
- assert.deepEqual(read.conversations, { sort: 'name', group: 'day', rows: 'one', unread: false, agents: [], everyone: false, people: [] });
+ assert.deepEqual(read.conversations, { sort: 'name', group: 'day', rows: 'one', unread: false, agents: [], everyone: false, people: [], labels: [] });
  const arranged = arrangeConversations(chats, read, { now: new Date(2026, 10, 12, 9, 0), person: 'omar' });
  assert.deepEqual(shape(arranged), [['today', ['own']]], 'the non-Administrator keeps their own list only');
  assert.equal(arranged.hidden, 1);
@@ -325,6 +325,29 @@ test('Pinned is on top in every combination of sort, group and filter (#3426)', 
   assert.deepEqual(pins, [...pins].sort((a, b) => Number(b) - Number(a)), `${sort} ${group} ${unread}`);
   assert.equal(arranged.groups[0].key, 'pinned', `${sort} ${group} ${unread}`);
  }
+});
+
+test('Group by label puts a Conversation under each of its labels, and Filter by labels keeps those under any chosen label (#3908)', () => {
+ const at = (day, hour) => new Date(2026, 10, day, hour).toISOString();
+ const labels = [{ id: 'client', name: 'Client', color: 'jade' }, { id: 'launch', name: 'Launch', color: 'sky' }];
+ const chats = [
+  { id: 'both', title: 'Both', at: at(12, 8), labels: [labels[0], labels[1]] },
+  { id: 'client-only', title: 'Client only', at: at(12, 7), labels: [labels[0]] },
+  { id: 'none', title: 'None', at: at(12, 6), labels: [] },
+  { id: 'pin', title: 'Pinned', at: at(11, 8), pinned: true, labels: [] },
+ ];
+ const arrange = (conversations, extra = {}) => arrangeConversations(chats, viewWith({ group: 'label', ...conversations }), { now: new Date(2026, 10, 12, 9, 0), labels, ...extra });
+ const grouped = arrange({});
+ assert.deepEqual(shape(grouped), [['pinned', ['pin']], ['label:client', ['both', 'client-only']], ['label:launch', ['both']], ['label:', ['none']]], 'a Conversation under two labels is in both groups; Pinned stays first');
+ assert.deepEqual(grouped.groups.map(group => group.color), [undefined, 'jade', 'sky', undefined]);
+ const client = arrange({ labels: ['client'] });
+ assert.deepEqual(shape(client), [['label:client', ['both', 'client-only']], ['label:launch', ['both']]], 'Filter by labels keeps the chosen label\'s, still in each of its label groups');
+ assert.equal(client.hidden, 2, 'what the filter left out is counted');
+ assert.deepEqual(shape(arrange({ labels: ['launch'] })), [['label:client', ['both']], ['label:launch', ['both']]]);
+ assert.deepEqual(shape(arrange({ labels: ['client', 'launch'] })), [['label:client', ['both', 'client-only']], ['label:launch', ['both']]], 'and keeps any chosen label');
+ assert.deepEqual(shape(arrange({ labels: ['client'], sort: 'name' })), [['label:client', ['both', 'client-only']], ['label:launch', ['both']]], 'the sort still orders each group');
+ assert.equal(conversationsFiltered(viewWith({ labels: ['client'] })), true);
+ assert.deepEqual(sidebarView({ conversations: { group: 'label', labels: ['client', 'client', '', 3] } }).conversations.labels, ['client'], 'a stored view keeps its labels list whole');
 });
 
 test('Projects sort by their newest Conversation, by name, or by the person\'s own order, and filter by Agent (#3426)', () => {
@@ -354,11 +377,11 @@ test('a project moved by hand lands where it was dropped or one place up or down
 test('a stored view is read whole: an unknown or wrong choice is the default\'s, and every section is in the order once (#3426)', () => {
  assert.deepEqual(sidebarView(null), defaultSidebarView);
  assert.deepEqual(sidebarView('nonsense'), defaultSidebarView);
- assert.deepEqual(sidebarView({ conversations: { sort: 'size', group: 'colour', unread: 'yes', agents: 'lead', everyone: 'yes', people: 'mona' } }).conversations, defaultSidebarView.conversations);
+ assert.deepEqual(sidebarView({ conversations: { sort: 'size', group: 'colour', unread: 'yes', agents: 'lead', everyone: 'yes', people: 'mona', labels: 'l1' } }).conversations, defaultSidebarView.conversations);
  const read = sidebarView({ conversations: { sort: 'name', group: 'agent', unread: true, agents: ['lead', 'lead', 3, ''], everyone: true, people: ['mona', 'mona', 3, ''] },
   projects: { sort: 'manual', order: ['ads p1'], agents: ['ads'] },
   sections: { order: ['more', 'conversations', 'bogus', 'more'], hidden: ['addons', 'bogus'], folded: ['agents', 'addons'] } }, { admin: true });
- assert.deepEqual(read.conversations, { sort: 'name', group: 'agent', rows: 'one', unread: true, agents: ['lead'], everyone: true, people: ['mona'] });
+ assert.deepEqual(read.conversations, { sort: 'name', group: 'agent', rows: 'one', unread: true, agents: ['lead'], everyone: true, people: ['mona'], labels: [] });
  assert.deepEqual(read.projects, { sort: 'manual', agents: ['ads'], order: ['ads p1'] });
  assert.deepEqual(read.sections.order, ['addons', 'agents', 'projects', 'more', 'conversations'], 'a missing section where the default has it');
  assert.deepEqual(read.sections.hidden, ['addons']);
@@ -381,11 +404,11 @@ test('every view the sidebar keeps fits what public.sidebar_views stores, howeve
  const stored = view => Buffer.byteLength(JSON.stringify(view)) + separators(view);
  // The longest each list holds, of the longest names, each a character jsonb writes as six bytes.
  const longest = n => Array.from({ length: 900 }, (_, index) => `${String(index).padStart(4, '0')}${'\u0001'.repeat(195)}${n}`);
- const view = sidebarView({ conversations: { agents: longest('a'), people: longest('d') }, projects: { agents: longest('b'), order: longest('c') } }, { admin: true });
+ const view = sidebarView({ conversations: { agents: longest('a'), people: longest('d'), labels: longest('e') }, projects: { agents: longest('b'), order: longest('c') } }, { admin: true });
  assert.ok(stored(view) <= most, `${stored(view)} bytes, at most ${most}`);
- assert.ok(view.projects.order.length > 0 && view.conversations.agents.length > 0 && view.conversations.people.length > 0 && view.projects.agents.length > 0, 'each list keeps what fits');
+ assert.ok(view.projects.order.length > 0 && view.conversations.agents.length > 0 && view.conversations.people.length > 0 && view.conversations.labels.length > 0 && view.projects.agents.length > 0, 'each list keeps what fits');
  // A view of the size people make is kept whole: 200 Agents in each filter and 200 projects in a hand-made order.
- const real = sidebarView({ conversations: { agents: Array.from({ length: 200 }, (_, n) => uuid(n)), people: Array.from({ length: 200 }, (_, n) => uuid(n + 600)) }, projects: { agents: Array.from({ length: 200 }, (_, n) => uuid(n + 200)), order: Array.from({ length: 200 }, (_, n) => `${uuid(n)} ${uuid(n + 400)}`) } }, { admin: true });
- assert.deepEqual([real.conversations.agents.length, real.conversations.people.length, real.projects.agents.length, real.projects.order.length], [200, 200, 200, 200]);
+ const real = sidebarView({ conversations: { agents: Array.from({ length: 200 }, (_, n) => uuid(n)), people: Array.from({ length: 200 }, (_, n) => uuid(n + 600)), labels: Array.from({ length: 200 }, (_, n) => uuid(n + 800)) }, projects: { agents: Array.from({ length: 200 }, (_, n) => uuid(n + 200)), order: Array.from({ length: 200 }, (_, n) => `${uuid(n)} ${uuid(n + 400)}`) } }, { admin: true });
+ assert.deepEqual([real.conversations.agents.length, real.conversations.people.length, real.conversations.labels.length, real.projects.agents.length, real.projects.order.length], [200, 200, 200, 200, 200]);
  assert.ok(stored(real) <= most);
 });
