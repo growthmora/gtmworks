@@ -3953,7 +3953,8 @@ CREATE FUNCTION public.company_page_reads(s text) RETURNS jsonb
    from public.agent_looks l where l.company_id=c.id),
   'faces',(select coalesce(jsonb_agg(to_jsonb(f)-'n' order by n),'[]'::jsonb) from public.agent_face_states(c.id) with ordinality f(agent,state,working,waiting,failed_at,failed_conversation,failed_channel,failed_card,last_work_at,created_at,woken_at,n)),
   'conversations',(select coalesce(jsonb_agg(jsonb_build_object('id',v.id,'agent_id',v.agent_id,'agent_name',v.agent_name,'hermes_session_id',v.hermes_session_id,
-    'created_at',v.created_at,'last_message_at',v.last_message_at,'pinned_at',v.pinned_at,'read_at',v.read_at) order by v.created_at desc,v.id desc),'[]'::jsonb)
+    'created_at',v.created_at,'last_message_at',v.last_message_at,'pinned_at',v.pinned_at,'read_at',v.read_at,
+    'snoozed_until',v.snoozed_until,'snoozed_at',v.snoozed_at) order by v.created_at desc,v.id desc),'[]'::jsonb)
    from public.conversations v where v.company_id=c.id and v.agent_id is not null and v.person_id=auth.uid()),
   'seen',(select coalesce(jsonb_agg(to_jsonb(g)-'n' order by n),'[]'::jsonb) from public.company_app_agents(c.id) with ordinality g(agent,name,connection,profile,main,own,n)),
   'team_opened',(select coalesce(jsonb_agg(to_jsonb(t)-'n' order by n),'[]'::jsonb) from public.team_chat_opened(c.id) with ordinality t(agent,opened_at,n)),
@@ -4296,6 +4297,31 @@ CREATE FUNCTION public.conversation_handovers(conversation uuid) RETURNS TABLE(i
 $$;
 
 ALTER FUNCTION public.conversation_handovers(conversation uuid) OWNER TO postgres;
+
+--
+-- Name: conversation_labels_read(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.conversation_labels_read(c uuid) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select case when auth.uid() is not null and public.is_member(c) then jsonb_build_object(
+  'labels', coalesce((
+   select jsonb_agg(jsonb_build_object('id',l.id,'name',l.name,'color',l.color) order by l.created_at,l.id)
+   from public.conversation_labels l where l.company_id=c and l.person_id=auth.uid()), '[]'::jsonb),
+  'marks', coalesce((
+   select jsonb_object_agg(per.conversation_id::text, per.label_ids)
+   from (
+    select m.conversation_id, jsonb_agg(m.label_id order by l.created_at,l.id) as label_ids
+    from public.conversation_label_marks m
+    join public.conversation_labels l on l.id=m.label_id and l.company_id=m.company_id
+    where m.company_id=c and l.person_id=auth.uid() and public.conversation_can_act(c,m.conversation_id,auth.uid())
+    group by m.conversation_id) per), '{}'::jsonb)
+ ) else null end;
+$$;
+
+ALTER FUNCTION public.conversation_labels_read(c uuid) OWNER TO postgres;
 
 --
 -- Name: conversation_list(uuid, text, boolean, timestamp with time zone, uuid, integer, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -4780,6 +4806,22 @@ ALTER FUNCTION public.delete_conversation(c uuid, chat uuid, title text, session
 --
 
 COMMENT ON FUNCTION public.delete_conversation(c uuid, chat uuid, title text, session text) IS 'Deletes one of the person''s own Conversations once the Engine deleted its session (#1261), with one Activity log row naming who and its title.';
+
+--
+-- Name: delete_conversation_label(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.delete_conversation_label(c uuid, label uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+begin
+ if auth.uid() is null or not public.is_member(c) then raise exception 'conversationLabelNotAllowed' using errcode='42501'; end if;
+ delete from public.conversation_labels l where l.id=$2 and l.company_id=c and l.person_id=auth.uid();
+ return found;
+end $_$;
+
+ALTER FUNCTION public.delete_conversation_label(c uuid, label uuid) OWNER TO postgres;
 
 --
 -- Name: delete_my_account(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -7776,6 +7818,27 @@ end $_$;
 ALTER FUNCTION public.make_administrator_password_link(c uuid, person uuid, link_hash text) OWNER TO postgres;
 
 --
+-- Name: make_conversation_label(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.make_conversation_label(c uuid, name text, color text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare clean text; made public.conversation_labels;
+begin
+ if auth.uid() is null or not public.is_member(c) then raise exception 'conversationLabelNotAllowed' using errcode='42501'; end if;
+ clean:=btrim(regexp_replace(coalesce($2,''),'\s+',' ','g'));
+ if char_length(clean) not between 1 and 60 or $3 is null or $3 not in ('indigo','violet','sky','teal','jade','rose','dusk','slate') then
+  raise exception 'conversationLabelInvalid' using errcode='22023';
+ end if;
+ insert into public.conversation_labels(company_id,person_id,name,color) values (c,auth.uid(),clean,$3) returning * into made;
+ return jsonb_build_object('id',made.id,'name',made.name,'color',made.color);
+end $_$;
+
+ALTER FUNCTION public.make_conversation_label(c uuid, name text, color text) OWNER TO postgres;
+
+--
 -- Name: make_invite_link(uuid, text, text, uuid[], text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -8611,12 +8674,26 @@ CREATE TABLE public.conversations (
     lead_opening boolean DEFAULT false NOT NULL,
     pinned_at timestamp with time zone,
     read_at timestamp with time zone DEFAULT now(),
+    snoozed_until timestamp with time zone,
+    snoozed_at timestamp with time zone,
     CONSTRAINT conversations_archived_by_archived CHECK (((archived_by IS NULL) OR (archived_at IS NOT NULL))),
     CONSTRAINT conversations_good_morning_day CHECK (((good_morning IS NULL) OR (good_morning_day IS NOT NULL))),
     CONSTRAINT conversations_model_valid CHECK ((public.model_choice_valid(model) AND public.model_choice_valid(model_before)))
 );
 
 ALTER TABLE public.conversations OWNER TO postgres;
+
+--
+-- Name: COLUMN conversations.snoozed_until; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.conversations.snoozed_until IS 'When the owner''s snooze of this Conversation ends (#3909); null with no snooze. The list read returns it then, or early after a Turn.';
+
+--
+-- Name: COLUMN conversations.snoozed_at; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.conversations.snoozed_at IS 'When the owner set the snooze (#3909): a later Turn activity than this returns the Conversation early to the list.';
 
 --
 -- Name: own_conversations(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -11034,6 +11111,26 @@ end $$;
 ALTER FUNCTION public.rename_company(c uuid, company_name text) OWNER TO postgres;
 
 --
+-- Name: rename_conversation_label(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.rename_conversation_label(c uuid, label uuid, name text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare clean text; made public.conversation_labels;
+begin
+ if auth.uid() is null or not public.is_member(c) then raise exception 'conversationLabelNotAllowed' using errcode='42501'; end if;
+ clean:=btrim(regexp_replace(coalesce($3,''),'\s+',' ','g'));
+ if char_length(clean) not between 1 and 60 then raise exception 'conversationLabelInvalid' using errcode='22023'; end if;
+ update public.conversation_labels l set name=clean where l.id=$2 and l.company_id=c and l.person_id=auth.uid() returning * into made;
+ if not found then return null; end if;
+ return jsonb_build_object('id',made.id,'name',made.name,'color',made.color);
+end $_$;
+
+ALTER FUNCTION public.rename_conversation_label(c uuid, label uuid, name text) OWNER TO postgres;
+
+--
 -- Name: rename_provider(uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12198,6 +12295,29 @@ end $$;
 ALTER FUNCTION public.set_company_logo(c uuid, chosen_logo text) OWNER TO postgres;
 
 --
+-- Name: set_conversation_label(uuid, uuid, uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.set_conversation_label(c uuid, label uuid, conversation uuid, marked boolean) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+begin
+ if auth.uid() is null or not public.is_member(c) then raise exception 'conversationLabelNotAllowed' using errcode='42501'; end if;
+ if $4 is null then raise exception 'conversationLabelInvalid' using errcode='22023'; end if;
+ if not exists(select 1 from public.conversation_labels l where l.id=$2 and l.company_id=c and l.person_id=auth.uid()) then return false; end if;
+ if not public.conversation_can_act(c,$3,auth.uid()) then return false; end if;
+ if $4 then
+  insert into public.conversation_label_marks(company_id,label_id,conversation_id) values (c,$2,$3) on conflict do nothing;
+ else
+  delete from public.conversation_label_marks m where m.label_id=$2 and m.conversation_id=$3;
+ end if;
+ return true;
+end $_$;
+
+ALTER FUNCTION public.set_conversation_label(c uuid, label uuid, conversation uuid, marked boolean) OWNER TO postgres;
+
+--
 -- Name: set_conversation_model(uuid, uuid, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12623,9 +12743,11 @@ CREATE FUNCTION public.sidebar_view_fits(view jsonb) RETURNS boolean
     SET search_path TO ''
     AS $$
 declare
- fields constant jsonb := '{"conversations":["sort","group","rows","unread","agents","everyone","people"],"projects":["sort","agents","order"],"sections":["order","hidden","folded"]}';
+ fields constant jsonb := '{"conversations":["sort","group","rows","unread","agents","everyone","people","labels"],"projects":["sort","agents","order"],"sections":["order","hidden","folded"]}';
  choices constant jsonb := '{"conversations":{"sort":["activity","created","name"],"group":["day","status","agent","person","project","none"],"rows":["one","two"]},"projects":{"sort":["activity","name","manual"]}}';
+ extra_groups constant jsonb := '["label"]';
  lists constant jsonb := '{"conversations":{"agents":null,"people":null},"projects":{"agents":null,"order":null},"sections":{"order":["agents","projects","conversations","addons","more"],"hidden":["agents","projects","conversations","addons","more"],"folded":["agents","projects","conversations"]}}';
+ extra_lists constant jsonb := '{"conversations":{"labels":null}}';
  part text; field text; value jsonb; item jsonb;
 begin
  if view is null or jsonb_typeof(view)<>'object' then return false; end if;
@@ -12635,11 +12757,11 @@ begin
    if not fields->part ? field then return false; end if;
   end loop;
   for field in select jsonb_object_keys(coalesce(choices->part,'{}')) loop
-   if value ? field and not choices->part->field @> jsonb_build_array(value->field) then return false; end if;
+   if value ? field and not (case when part='conversations' and field='group' then (choices->part->field) || extra_groups else choices->part->field end) @> jsonb_build_array(value->field) then return false; end if;
   end loop;
   if part='conversations' and value ? 'unread' and jsonb_typeof(value->'unread')<>'boolean' then return false; end if;
   if part='conversations' and value ? 'everyone' and jsonb_typeof(value->'everyone')<>'boolean' then return false; end if;
-  for field in select jsonb_object_keys(lists->part) loop
+  for field in select jsonb_object_keys(coalesce(lists->part,'{}'::jsonb) || coalesce(extra_lists->part,'{}'::jsonb)) loop
    continue when not value ? field;
    if jsonb_typeof(value->field)<>'array' or jsonb_array_length(value->field)>200 then return false; end if;
    for item in select jsonb_array_elements(value->field) loop
@@ -12672,6 +12794,24 @@ CREATE FUNCTION public.sidebar_view_kept(c uuid) RETURNS jsonb
 $$;
 
 ALTER FUNCTION public.sidebar_view_kept(c uuid) OWNER TO postgres;
+
+--
+-- Name: snooze_conversations(uuid, uuid[], timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.snooze_conversations(c uuid, chats uuid[], until timestamp with time zone) RETURNS SETOF uuid
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ update public.conversations v
+ set snoozed_until=case when snooze_conversations.until is null then null else snooze_conversations.until end,
+     snoozed_at=case when snooze_conversations.until is null then null else now() end
+ where v.company_id=c and v.person_id=auth.uid() and v.id=any(chats) and public.is_member(c)
+  and public.can_see_agent(c, v.agent_id)
+ returning v.id;
+$$;
+
+ALTER FUNCTION public.snooze_conversations(c uuid, chats uuid[], until timestamp with time zone) OWNER TO postgres;
 
 --
 -- Name: start_app_sign_in(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -14962,6 +15102,48 @@ CREATE SEQUENCE public.conversation_delete_log_ids
 ALTER SEQUENCE public.conversation_delete_log_ids OWNER TO postgres;
 
 --
+-- Name: conversation_label_marks; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.conversation_label_marks (
+    label_id uuid NOT NULL,
+    conversation_id uuid NOT NULL,
+    company_id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+ALTER TABLE public.conversation_label_marks OWNER TO postgres;
+
+--
+-- Name: TABLE conversation_label_marks; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.conversation_label_marks IS 'Which of a person''s own labels a Conversation is under (#3908), as many as they choose; follows the label and the Conversation when either is deleted.';
+
+--
+-- Name: conversation_labels; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.conversation_labels (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    company_id uuid NOT NULL,
+    person_id uuid NOT NULL,
+    name text NOT NULL,
+    color text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT conversation_labels_color_check CHECK ((color = ANY (ARRAY['indigo'::text, 'violet'::text, 'sky'::text, 'teal'::text, 'jade'::text, 'rose'::text, 'dusk'::text, 'slate'::text]))),
+    CONSTRAINT conversation_labels_name_check CHECK (((char_length(name) >= 1) AND (char_length(name) <= 60)))
+);
+
+ALTER TABLE public.conversation_labels OWNER TO postgres;
+
+--
+-- Name: TABLE conversation_labels; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.conversation_labels IS 'Each person''s own coloured labels on their Conversations in a Company (#3908): a name and one of the faces'' eight colours, kept for them alone.';
+
+--
 -- Name: conversation_messages_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
 --
 
@@ -16548,6 +16730,27 @@ ALTER TABLE ONLY public.conversation_attachments
     ADD CONSTRAINT conversation_attachments_pkey PRIMARY KEY (id);
 
 --
+-- Name: conversation_label_marks conversation_label_marks_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.conversation_label_marks
+    ADD CONSTRAINT conversation_label_marks_pkey PRIMARY KEY (label_id, conversation_id);
+
+--
+-- Name: conversation_labels conversation_labels_id_company_key; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.conversation_labels
+    ADD CONSTRAINT conversation_labels_id_company_key UNIQUE (id, company_id);
+
+--
+-- Name: conversation_labels conversation_labels_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.conversation_labels
+    ADD CONSTRAINT conversation_labels_pkey PRIMARY KEY (id);
+
+--
 -- Name: conversation_messages conversation_messages_conversation_id_author_run_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -17294,6 +17497,18 @@ CREATE INDEX conversation_attachments_message ON public.conversation_attachments
 --
 
 CREATE INDEX conversation_attachments_send ON public.conversation_attachments USING btree (conversation_id, send_key);
+
+--
+-- Name: conversation_label_marks_conversation; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX conversation_label_marks_conversation ON public.conversation_label_marks USING btree (company_id, conversation_id);
+
+--
+-- Name: conversation_labels_person; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX conversation_labels_person ON public.conversation_labels USING btree (company_id, person_id);
 
 --
 -- Name: conversation_messages_order; Type: INDEX; Schema: public; Owner: postgres
@@ -18580,6 +18795,34 @@ ALTER TABLE ONLY public.conversation_attachments
     ADD CONSTRAINT conversation_attachments_message_id_fkey FOREIGN KEY (message_id) REFERENCES public.conversation_messages(id);
 
 --
+-- Name: conversation_label_marks conversation_label_marks_conversation_id_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.conversation_label_marks
+    ADD CONSTRAINT conversation_label_marks_conversation_id_company_id_fkey FOREIGN KEY (conversation_id, company_id) REFERENCES public.conversations(id, company_id) ON DELETE CASCADE;
+
+--
+-- Name: conversation_label_marks conversation_label_marks_label_id_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.conversation_label_marks
+    ADD CONSTRAINT conversation_label_marks_label_id_company_id_fkey FOREIGN KEY (label_id, company_id) REFERENCES public.conversation_labels(id, company_id) ON DELETE CASCADE;
+
+--
+-- Name: conversation_labels conversation_labels_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.conversation_labels
+    ADD CONSTRAINT conversation_labels_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: conversation_labels conversation_labels_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.conversation_labels
+    ADD CONSTRAINT conversation_labels_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+
+--
 -- Name: conversation_messages conversation_messages_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -19827,6 +20070,18 @@ ALTER TABLE public.conversation_attachments ENABLE ROW LEVEL SECURITY;
 CREATE POLICY conversation_attachments_read ON public.conversation_attachments FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.conversations c
   WHERE ((c.id = conversation_attachments.conversation_id) AND (c.company_id = conversation_attachments.company_id) AND ((c.person_id = auth.uid()) OR public.is_company_owner(c.company_id)) AND public.is_member(c.company_id) AND public.can_see_agent(c.company_id, c.agent_id)))));
+
+--
+-- Name: conversation_label_marks; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.conversation_label_marks ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: conversation_labels; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.conversation_labels ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: conversation_messages; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -21697,6 +21952,13 @@ REVOKE ALL ON FUNCTION public.conversation_handovers(conversation uuid) FROM PUB
 GRANT ALL ON FUNCTION public.conversation_handovers(conversation uuid) TO authenticated;
 
 --
+-- Name: FUNCTION conversation_labels_read(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.conversation_labels_read(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.conversation_labels_read(c uuid) TO authenticated;
+
+--
 -- Name: FUNCTION conversation_list(c uuid, q text, archived boolean, after_at timestamp with time zone, after_id uuid, lim integer, morning text, general text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -21832,6 +22094,13 @@ GRANT ALL ON FUNCTION public.delete_addon_data(c uuid, a text, typed text) TO au
 
 REVOKE ALL ON FUNCTION public.delete_conversation(c uuid, chat uuid, title text, session text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.delete_conversation(c uuid, chat uuid, title text, session text) TO authenticated;
+
+--
+-- Name: FUNCTION delete_conversation_label(c uuid, label uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.delete_conversation_label(c uuid, label uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.delete_conversation_label(c uuid, label uuid) TO authenticated;
 
 --
 -- Name: FUNCTION delete_my_account(); Type: ACL; Schema: public; Owner: postgres
@@ -22874,6 +23143,13 @@ REVOKE ALL ON FUNCTION public.make_administrator_password_link(c uuid, person uu
 GRANT ALL ON FUNCTION public.make_administrator_password_link(c uuid, person uuid, link_hash text) TO service_role;
 
 --
+-- Name: FUNCTION make_conversation_label(c uuid, name text, color text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.make_conversation_label(c uuid, name text, color text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.make_conversation_label(c uuid, name text, color text) TO authenticated;
+
+--
 -- Name: FUNCTION make_invite_link(c uuid, label text, link_role text, agents uuid[], link_hash text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -23876,6 +24152,13 @@ REVOKE ALL ON FUNCTION public.rename_company(c uuid, company_name text) FROM PUB
 GRANT ALL ON FUNCTION public.rename_company(c uuid, company_name text) TO authenticated;
 
 --
+-- Name: FUNCTION rename_conversation_label(c uuid, label uuid, name text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.rename_conversation_label(c uuid, label uuid, name text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rename_conversation_label(c uuid, label uuid, name text) TO authenticated;
+
+--
 -- Name: FUNCTION rename_provider(c uuid, provider text, account text, name text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -24211,6 +24494,13 @@ REVOKE ALL ON FUNCTION public.set_company_logo(c uuid, chosen_logo text) FROM PU
 GRANT ALL ON FUNCTION public.set_company_logo(c uuid, chosen_logo text) TO authenticated;
 
 --
+-- Name: FUNCTION set_conversation_label(c uuid, label uuid, conversation uuid, marked boolean); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.set_conversation_label(c uuid, label uuid, conversation uuid, marked boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_conversation_label(c uuid, label uuid, conversation uuid, marked boolean) TO authenticated;
+
+--
 -- Name: FUNCTION set_conversation_model(c uuid, conversation uuid, choice jsonb); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -24346,6 +24636,13 @@ REVOKE ALL ON FUNCTION public.sidebar_view_fits(view jsonb) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.sidebar_view_kept(c uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.sidebar_view_kept(c uuid) TO authenticated;
+
+--
+-- Name: FUNCTION snooze_conversations(c uuid, chats uuid[], until timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.snooze_conversations(c uuid, chats uuid[], until timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.snooze_conversations(c uuid, chats uuid[], until timestamp with time zone) TO authenticated;
 
 --
 -- Name: FUNCTION start_app_sign_in(c uuid, app_key text, flow text); Type: ACL; Schema: public; Owner: postgres

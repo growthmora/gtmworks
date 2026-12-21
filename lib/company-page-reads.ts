@@ -11,7 +11,7 @@ export type CompanyPageReads={
  agents:{id:string,connection_id:string,name:string,is_default:boolean,requested_by:string|null,requester_opened_at:string|null}[],
  looks:Record<string,unknown>[],
  faces:Record<string,unknown>[],
- conversations:{id:string,agent_id:string|null,agent_name:string,hermes_session_id:string|null,created_at:string,last_message_at:string|null,pinned_at:string|null,read_at:string|null}[],
+ conversations:{id:string,agent_id:string|null,agent_name:string,hermes_session_id:string|null,created_at:string,last_message_at:string|null,pinned_at:string|null,read_at:string|null,snoozed_at:string|null,snoozed_until:string|null}[],
  seen:{agent:string,name:string,connection:string|null,profile:string|null,main:boolean,own:boolean}[],
  team_opened:{agent:string,opened_at:string}[],
  addons_on:string[]|null,

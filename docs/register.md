@@ -6,9 +6,9 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 99 |
+| Tables | 101 |
 |---|---|
-| people | 36 |
+| people | 38 |
 | install | 9 |
 | exception | 9 |
 | off | 45 |
@@ -42,7 +42,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `routine_results` | `routine_results_agent_id_fkey` | cascade |
 | `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
 
-## Tables: people (36)
+## Tables: people (38)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
@@ -64,6 +64,8 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `company_log` | The Activity log: every change in a Company, by a Member, an Agent or gtmworks, with who and when (#11). |  |
 | `company_owner_links` | The first-Administrator link of a Company made with no named Owner (ADR 0019): an invitation, held by its hash. |  |
 | `conversation_archives` | Each archive and restore of a Conversation, with who did it: the source of its Activity log row. |  |
+| `conversation_label_marks` | Which of a person's own labels a Conversation is under (#3908): a person's own arrangement, as many labels as they choose; follows the label and the Conversation when either is deleted. |  |
+| `conversation_labels` | Each person's own coloured labels on their Conversations in a Company (#3908): a name and one of the faces' eight colours, kept for them alone, so their laptop and phone show the same. |  |
 | `kanban_cards` | The row gtmworks keeps beside a Task of the Engine's board to say who made it (#2155, ADR 0050). |  |
 | `member_agent_access` | Which Agents beside the main one a Member is shown and may talk to (#15). |  |
 | `member_audit` | Each change to a Member (joined, Role changed, removed), kept as the source of its Activity log row. |  |
@@ -79,7 +81,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `team_chat_stops` | Who stopped a Turn of an Agent's team chat (#2082): the Member, the Turn's execution generation and the Engine's id of the Bot Chat session it was stopped in (#3122), and no text of the chat. |  |
 | `team_chat_writers` | Who wrote each message a person sends in an Agent's team chat (#1027): the Engine's delivery id and the Member, and no text of any message. |  |
 | `waiting_items` | "Waiting on you": what is addressed to one Member, by kind, until they act where it came from. |  |
-| `conversations` | Each Conversation, which is about people: whose it is, with which Agent, and the Engine session it is; its archived mark is that session's own, and who archived or restored it is conversation_archives's (#1098). last_message_at lets the unread mark be drawn without waiting on the Engine (ADR 0030); its Turn is held by gtmworks's server, never on the row (#1511); agent_name and kept_agent_id are how history shows a Conversation's Agent. pinned_at and read_at are its person's own pin and the last time they read it (#1479): unread is the session's last activity newer than read_at. | `good_morning`, `good_morning_day`, `model`, `model_before`, `archived_at`, `archived_by`, `session_archived`, `session_mark_after`, `session_missing_since` |
+| `conversations` | Each Conversation, which is about people: whose it is, with which Agent, and the Engine session it is; its archived mark is that session's own, and who archived or restored it is conversation_archives's (#1098). last_message_at lets the unread mark be drawn without waiting on the Engine (ADR 0030); its Turn is held by gtmworks's server, never on the row (#1511); agent_name and kept_agent_id are how history shows a Conversation's Agent. pinned_at and read_at are its person's own pin and the last time they read it (#1479): unread is the session's last activity newer than read_at. snoozed_until and snoozed_at are its person's own snooze of it (#3909): hidden until snoozed_until, or back early when the session's last activity is newer than snoozed_at, read when the list is drawn. | `good_morning`, `good_morning_day`, `model`, `model_before`, `archived_at`, `archived_by`, `session_archived`, `session_mark_after`, `session_missing_since` |
 | `conversation_writers` | Who wrote each person's message in a Conversation (#3903), joined to the Engine's message by the send key (#2755) or its row number; the message's words are never kept. |  |
 | `hermes_agents` | Each Agent of a Company, which is about people: its name as people see it, who may talk to it, who asked for it and when, the mark of the main Agent, and the name of its profile, named nowhere else (#1097). Its About is the Engine profile's description, kept in the Engine only (#2104, #2317). Its instructions, apps and template are read by no product code. | `instructions`, `apps`, `template` |
 

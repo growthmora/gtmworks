@@ -1,0 +1,5 @@
+{
+ "issue": 3909,
+ "date": "2026-12-21",
+ "en": { "title": "Snooze a Conversation until a time", "body": "From a Conversation's menu, snooze it for later today, tomorrow at 9:00, next week, or a time you pick; it waits in a Snoozed fold, where you can Unsnooze it, and comes back at the top unread at its time or sooner when its Agent replies." }
+}

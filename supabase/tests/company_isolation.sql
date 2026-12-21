@@ -16,7 +16,7 @@ insert into isolation_matrix(name) values
  ('addon_erasures'),('plan_board_file_drops'),('plan_board_file_writes'),('plan_board_mentions'),('plan_board_acts'),('company_addons'),('company_app_sign_ins'),('company_guests'),('company_link_agents'),('company_links'),('company_audit'),('company_key_holds'),('company_key_unfinished'),('company_log'),
  ('company_fallback_models'),('company_profile_keepers'),('company_profiles'),('company_provider_models'),('company_shared_spaces'),
  ('good_morning_results'),('good_mornings'),('good_morning_switches'),
- ('conversation_archives'),('conversation_attachments'),('conversation_messages'),('conversation_notes'),('conversation_queued_turns'),
+ ('conversation_archives'),('conversation_attachments'),('conversation_label_marks'),('conversation_labels'),('conversation_messages'),('conversation_notes'),('conversation_queued_turns'),
  ('conversation_run_notes'),('conversation_run_reservations'),('conversation_run_ends'),('conversation_run_resets'),('conversation_run_ran_out'),('conversation_writers'),('conversations'),
  ('held_agent_changes'),('hermes_agents'),
  ('invitation_agent_access'),('kanban_cards'),('lead_agent_requests'),('lead_agent_temperaments'),('lead_made_agents'),
@@ -48,6 +48,8 @@ update isolation_matrix m set fixed = v.fixed::jsonb from (values
  ('channel_archives', $${"action": "'archived'"}$$),
  -- A Conversation's archive or restore (#674).
  ('conversation_archives', $${"action": "'archived'"}$$),
+ -- A person's own label on their Conversations (#3908): a name and one of the eight face colours.
+ ('conversation_labels', $${"name": "'Isolation'", "color": "'jade'"}$$),
  -- A proposal off the list is kept as refused (#19), which its checks allow with any value.
  ('agent_change_proposals', $${"change": "'model'", "state": "'refused'"}$$),
  -- Good morning's lease (#182) names who holds it and until when.

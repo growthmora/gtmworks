@@ -321,6 +321,30 @@ test('a change heard from another tab while the first read is on its way reads t
  } finally { other.close(); }
 });
 
+test('a change heard from another tab while the first read is on its way leaves a part that shows states testing the apps', async () => {
+ const lists: ((response: Response) => void)[] = []; const tests: string[] = [];
+ vi.stubGlobal('fetch', (url: string) => {
+  const address = new URL(url, 'http://gtm.test');
+  if (address.searchParams.has('kept')) return Promise.resolve(Response.json({ kept: false }));
+  if (address.searchParams.has('test')) { tests.push(address.searchParams.get('test')!); return Promise.resolve(tested('connected')); }
+  return new Promise<Response>(resolve => lists.push(resolve));
+ });
+ const company = `c-heard-tests-${++companies}`;
+ const reader = { company, person: '' };
+ function Show() { const held = useCompanyApps(reader, { shows: true, tests: true }); return <p data-tested>{held?.find(each => each.key === 'linear')?.state ?? 'reading'}</p>; }
+ await render(<><Show/></>);
+ await expect.poll(() => lists.length, { timeout: 2000 }).toBe(1);
+ const other = new BroadcastChannel('gtmworks-apps');
+ try {
+  other.postMessage({ company, person: '' });
+  await expect.poll(() => lists.length, { timeout: 2000 }).toBe(2);
+  lists[0](Response.json({ apps: [item('linear', 'connected')], person: '' }));
+  lists[1](Response.json({ apps: [item('linear', 'checking')], person: '' }));
+  await expect.poll(() => tests, { timeout: 2000, message: 'the part that shows states tests its apps after the change' }).toEqual(['linear']);
+  await expect.poll(() => document.querySelector('[data-tested]')?.textContent, { timeout: 2000 }).toBe('connected');
+ } finally { other.close(); }
+});
+
 test('a retired read the server refuses still drops the list the web process kept', async () => {
  const lists = answeredByHand([item('linear', 'connected')]);
  const company = `c-retired-refused-${++companies}`;

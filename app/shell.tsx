@@ -51,6 +51,7 @@ import { planBoardRuns } from '@/lib/plan-board-gate.mjs';
 import { SidebarAddon } from './sidebar-addons';
 import { InboxPanel, PlacePanel } from './inbox';
 import { SidebarSections, SidebarViewProvider } from './sidebar-view';
+import { ConversationLabelsProvider } from './conversation-labels';
 
 // The view the Shell draws when its read failed: the default, not known, so the kept one is read before a change is kept.
 const unknownView={known:false,view:null,revision:0};
@@ -144,7 +145,7 @@ export default async function Shell({company,companies,personId,personName,role,
     agents:<SidebarChats slug={slug} company={id||''} agents={agents.map(agent=>({id:agent.id,name:agent.name,is_default:agent.is_default,fresh:isNewFor(agent,personId)}))} owner={owner} writer={writer} team={team??{}}/>,
     // Projects (#1497): the Engine's own projects of the Agents this person writes to; drawn only where the Company's
     // Conversations run on the Engine's socket.
-    projects:writer?<SidebarProjects slug={slug} chats={chats}/>:null,
+    projects:writer?<SidebarProjects slug={slug} chats={chats} person={personId}/>:null,
     conversations:<SidebarRegion className="sb-sec" id="sb-recent" aria-label={t('recentChats')}>
      <RecentChats slug={slug} company={company?.id||''} person={personId} chats={chats} lead={agents[0]?.name||'Lead'} admin={owner} people={people}/>
      {/* design-reference-card: "All conversations", under the recent chats (#673; design-reference-layout: the panel's last row). */}
@@ -187,7 +188,8 @@ export default async function Shell({company,companies,personId,personName,role,
  const viewed=company?.id?<SidebarViewProvider company={company.id} person={personId} initial={sidebarViewRead} agents={agents.map(agent=>({id:agent.id,name:agent.name}))} drawn={writer?sidebarSections:sidebarSections.filter(section=>section!=='projects')} admin={owner}><PhoneTopContext value={phoneTop}>{framedPage}</PhoneTopContext></SidebarViewProvider>:framedPage;
  const frame=company?.id&&writer?<ProjectsProvider company={company.id} slug={company.slug}>{viewed}</ProjectsProvider>:viewed;
  // The apps sheet sits around the whole frame, so the sidebar and every composer's "+" open it (#202).
- const framed=company?.id?<AppsSheetProvider company={company.id} slug={company.slug} person={personId} owner={owner}>{frame}</AppsSheetProvider>:frame;
+ const labels=company?.id?<ConversationLabelsProvider company={company.id} person={personId}>{frame}</ConversationLabelsProvider>:frame;
+ const framed=company?.id?<AppsSheetProvider company={company.id} slug={company.slug} person={personId} owner={owner}>{labels}</AppsSheetProvider>:frame;
  const shown=<FirstRunGate question={question}>{framed}</FirstRunGate>;
  // The composer's "+" menu calls the Agents this Member sees, as the sidebar lists them (#153); the "@" list offers the
  // same Agents with the line under each name and their state (#154; design-reference: mentionMenu).

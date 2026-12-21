@@ -317,7 +317,11 @@ const scrolledBack=async(page:Page,onRead:(offset:string)=>Promise<'go'|'fail'>)
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await commandsReady(page);
  const drawn=page.getByRole('list',{name:'Messages'});
- const scrollBack=()=>page.locator('.transcript:not(.sk-hold)').evaluate(element=>{ element.scrollTop=0; element.dispatchEvent(new Event('scroll')); });
+ const scrollBack=async()=>{
+  const transcript=page.locator('.transcript:not(.sk-hold):not(.transcript--first)');
+  await expect(transcript).toBeWired({timeout:20000});
+  await transcript.evaluate(element=>{ element.scrollTop=0; element.dispatchEvent(new Event('scroll')); });
+ };
  await expect(drawn.getByText('Reply 149',{exact:true})).toBeVisible({timeout:20000});
  await scrollBack();
  await expect(drawn.getByText('Message 101',{exact:true})).toBeVisible({timeout:20000});

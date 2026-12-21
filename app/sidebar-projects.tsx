@@ -42,11 +42,11 @@ function useHeldHeight(company:string|undefined):number|null {
  return useSyncExternalStore(noChange,()=>{ if(!company) return null; try { return Number(localStorage.getItem(heightKey(company)))||null; } catch { return null; } },()=>null);
 }
 
-export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Chat[]|null}) {
+export default function SidebarProjects({slug,chats:drawn,person}:{slug:string,chats:Chat[]|null,person?:string}) {
  const {t}=useI18n(); const projects=useProjects(); const router=useRouter();
  const {conversation:current}=useShellPlace();
  const polled=useSidebarChats(); const listed=polled!==undefined?polled:drawn;
- const {chats,row:chatRow,dialogs}=useChatRows({slug,company:projects?.company??'',listed,read:listed,current});
+ const {chats,row:chatRow,dialogs}=useChatRows({slug,company:projects?.company??'',listed,read:listed,current,person});
  const [folded,setFolded]=useState<Record<string,boolean>>({});
  const [showHidden,setShowHidden]=useState(false);
  const [renaming,setRenaming]=useState<string|null>(null);
