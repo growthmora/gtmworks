@@ -86,7 +86,7 @@ test('Sort, Group and Filter change the Conversations as named, Pinned stays on 
  // A choice is a radio item, a filter a checkbox item; each changes the list at once and leaves the menu open.
  await expect(menu.getByRole('menuitemradio',{name:'Last activity'})).toHaveAttribute('aria-checked','true');
  await expect(menu.getByRole('menuitemradio',{name:'By day'})).toHaveAttribute('aria-checked','true');
- await menu.getByRole('menuitemradio',{name:'None'}).click();
+ await menu.getByRole('group',{name:'Group'}).getByRole('menuitemradio',{name:'None',exact:true}).click();
  await menu.getByRole('menuitemradio',{name:'Name'}).click();
  await expect.poll(()=>rowsShown(page)).toEqual(['Echo brief','Alpha notes','Bravo draft','Charlie plan','Delta copy']);
  expect(await groupsShown(page)).toEqual(['pinned','all']);

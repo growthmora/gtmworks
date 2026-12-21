@@ -17,7 +17,7 @@ export const moreSections: readonly (readonly [string, string, 'home' | 'folder'
 // The person's own view of the sidebar (#3426).
 export type SidebarSection = 'agents' | 'projects' | 'conversations' | 'addons' | 'more';
 export type SidebarView = {
- conversations: { sort: 'activity' | 'created' | 'name', group: 'day' | 'status' | 'label' | 'agent' | 'person' | 'project' | 'none', rows: 'one' | 'two', unread: boolean, agents: string[], everyone: boolean, people: string[], labels: string[] },
+ conversations: { sort: 'activity' | 'created' | 'name', group: 'day' | 'status' | 'label' | 'agent' | 'person' | 'project' | 'none', then: 'day' | 'status' | 'label' | 'agent' | 'person' | 'project' | 'none', rows: 'one' | 'two', unread: boolean, agents: string[], everyone: boolean, people: string[], labels: string[], folded: string[] },
  projects: { sort: 'activity' | 'name' | 'manual', agents: string[], order: string[] },
  sections: { order: SidebarSection[], hidden: SidebarSection[], folded: SidebarSection[] },
 };
@@ -28,7 +28,7 @@ export function conversationsFiltered(view: SidebarView): boolean;
 export function projectsFiltered(view: SidebarView): boolean;
 export function moveTo<T>(list: T[], key: T, to: number): T[];
 export function moveBy<T>(list: T[], key: T, by: number): T[];
-export type ConversationGroup<T> = { key: string, name?: string, color?: string, items: T[] };
+export type ConversationGroup<T> = { key: string, name?: string, color?: string, items: T[], groups?: ConversationGroup<T>[] };
 export function arrangeConversations<T extends { id: string, at: string, created?: string, title?: string, agent?: string, owner?: string, ownerName?: string, pinned?: boolean, unread?: boolean, snoozedUntil?: string, status?: 'running' | 'waiting' | 'idle', labels?: readonly { id: string, name?: string, color?: string }[] }>(chats: T[], view: SidebarView,
  options?: { now?: Date, agents?: { id: string, name: string }[], people?: readonly { id: string, name: string }[], projects?: { key: string, name: string }[], projectOf?: (id: string) => { key: string } | null, person?: string, labels?: readonly { id: string, name: string, color?: string }[] }): { groups: ConversationGroup<T>[], snoozed: T[], hidden: number };
 export function arrangeProjects<T extends { key: string, agent: string, name: string }>(projects: T[], view: SidebarView, activity?: Record<string, string>): { shown: T[], hidden: number };

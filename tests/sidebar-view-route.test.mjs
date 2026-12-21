@@ -193,3 +193,17 @@ test('a stored view keeps Group by label and the labels filter with the rest (#3
  assert.deepEqual(kept.body.view.conversations,sidebarView(chosen).conversations);
  assert.deepEqual(rows.get(`${omar} ${company}`).view.conversations,sidebarView(chosen).conversations);
 });
+
+test('a stored view keeps Then by and the folded inner groups; a non-Administrator reads Then by Person or a match dropped (#3910)', async () => {
+ const {browser,rows}=server();
+ const chosen={conversations:{group:'agent',then:'day',folded:['agent:lead>today','agent:ads>today']}};
+ const kept=await browser(omar).keep(chosen);
+ assert.equal(kept.status,200);
+ assert.deepEqual(kept.body.view.conversations,sidebarView(chosen).conversations);
+ assert.deepEqual(rows.get(`${omar} ${company}`).view.conversations,sidebarView(chosen).conversations);
+ assert.deepEqual((await browser(omar).read()).body.view.conversations,sidebarView(chosen).conversations,'the phone reads Then by and its folds');
+ const readPerson=sidebarView({conversations:{group:'status',then:'person'}});
+ assert.equal(readPerson.conversations.then,'none','a non-Administrator reads Then by Person dropped');
+ const readDemoted=sidebarView({conversations:{group:'person',then:'day'}});
+ assert.deepEqual([readDemoted.conversations.group,readDemoted.conversations.then],['day','none'],'a demoted Group by Person drops Then by day with it');
+});
