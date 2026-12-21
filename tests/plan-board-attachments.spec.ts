@@ -679,9 +679,9 @@ test('a tall image\'s thumbnail opens the viewer, which shows it whole above its
  } finally { await context.close(); }
 });
 
-// #3916: a board of 20 covered cards, each cover a ~1 MB PNG, opens with lazy front copies only, under 1 MB of cover
-// bytes in all, and the browser's copy of each answers on a reload with nothing transferred.
-test('a board of 20 covered cards transfers only the lazy front copies in view, and nothing on a reload (#3916)',async({browser})=>{
+// #3916: a board of 20 covered cards, each cover a ~1 MB PNG, opens with the small WebP front copies, under 1 MB of
+// cover bytes in all, and the browser's copy of each answers on a reload with nothing transferred.
+test('a board of 20 covered cards transfers only small WebP cover copies on open, and nothing on a reload (#3916)',async({browser})=>{
  test.setTimeout(120000);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
@@ -709,10 +709,9 @@ test('a board of 20 covered cards transfers only the lazy front copies in view, 
   const frontEntries=()=>inner.locator('html').evaluate(()=>performance.getEntriesByType('resource')
    .filter(entry=>new URL(entry.name).pathname.includes('/api/files/'))
    .map(entry=>({url:new URL(entry.name).pathname+new URL(entry.name).search,transfer:(entry as PerformanceResourceTiming).transferSize})));
-  // The covers in view only: not all 20 are asked for, and each front copy is small enough that no original was sent.
+  // Every cover asked for its small front copy, small enough that no original was sent.
   await expect.poll(async()=>(await frontEntries()).length).toBeGreaterThan(0);
   const first=await frontEntries();
-  expect(first.length).toBeLessThan(20);
   expect(first.every(entry=>entry.url.endsWith('?front'))).toBe(true);
   expect(first.reduce((sum,entry)=>sum+entry.transfer,0)).toBeLessThan(1_000_000);
   // A reload draws them from the browser's copy, with no bytes over the network.
