@@ -145,7 +145,7 @@ export default async function Shell({company,companies,personId,personName,role,
     agents:<SidebarChats slug={slug} company={id||''} agents={agents.map(agent=>({id:agent.id,name:agent.name,is_default:agent.is_default,fresh:isNewFor(agent,personId)}))} owner={owner} writer={writer} team={team??{}}/>,
     // Projects (#1497): the Engine's own projects of the Agents this person writes to; drawn only where the Company's
     // Conversations run on the Engine's socket.
-    projects:writer?<SidebarProjects slug={slug} chats={chats}/>:null,
+    projects:writer?<SidebarProjects slug={slug} chats={chats} person={personId}/>:null,
     conversations:<SidebarRegion className="sb-sec" id="sb-recent" aria-label={t('recentChats')}>
      <RecentChats slug={slug} company={company?.id||''} person={personId} chats={chats} lead={agents[0]?.name||'Lead'} admin={owner} people={people}/>
      {/* design-reference-card: "All conversations", under the recent chats (#673; design-reference-layout: the panel's last row). */}

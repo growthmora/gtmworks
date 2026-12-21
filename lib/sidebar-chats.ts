@@ -19,7 +19,7 @@ type Db=Awaited<ReturnType<typeof supabase>>;
 // to-do list there (#1508, B12: "Tasks completed", as the socket holder heard the list, with no Engine call), which stays
 // until it is read; and, with no Turn open, the reset of a limit a day or more away its last Turn ended on, held for a
 // press (#2520), so a page of it left idle in another tab offers Retry with no reload (#2669).
-export type SidebarChat={id:string,at:string,created?:string,title:string,line?:string,agent?:string,owner?:string,ownerName?:string,ownerPhoto?:string|null,pinned?:boolean,unread?:boolean,status?:'running'|'waiting'|'idle',turn?:string,tasksDone?:boolean,limited?:number};
+export type SidebarChat={id:string,at:string,created?:string,title:string,line?:string,agent?:string,owner?:string,ownerName?:string,ownerPhoto?:string|null,pinned?:boolean,unread?:boolean,snoozedUntil?:string,status?:'running'|'waiting'|'idle',turn?:string,tasksDone?:boolean,limited?:number};
 
 // The reader's stored sidebar view, with whether they are an Administrator of the Company: only an Administrator's
 // People choice and Group by Person count, and a stored one read for anyone else is dropped (#3904). Both come with the
@@ -61,9 +61,10 @@ export async function recentChats(db:Db,company:string,person?:string):Promise<S
   if(error) return null;
   for(const row of (data??[]) as {id:string,name:string,photo:string|null}[]) faces.set(row.id,{name:row.name,photo:photoHref(row.id,row.photo)});
  }
- // Another person's pin or unread mark is not the reader's: it never keeps an older row in the sidebar's list.
- const unmarked=kept.map(chat=>chat.owner===person?chat:{...chat,pinned:false,unread:false});
+ // Another person's pin, unread mark or snooze is not the reader's: it never keeps an older row in the sidebar's list
+ // or hides their Conversation from an Administrator who lists it.
+ const unmarked=kept.map(chat=>chat.owner===person?chat:{...chat,pinned:false,unread:false,snoozedUntil:undefined});
  return sidebarChats(unmarked).map(chat=>{ const own=chat.owner===person; const turn=openTurn(chat.id); const limited=turn?null:armableRetry(chat.id); const face=faces.get(chat.owner); return {id:chat.id,at:chat.at,created:chat.created,title:chat.title,line:chat.line,agent:chat.agent,owner:chat.owner,status:chat.status,
   ...(!own?{ownerName:face?.name??'',ownerPhoto:face?.photo??null}:{}),
-  ...(own&&chat.pinned?{pinned:true}:{}),...(own&&chat.unread?{unread:true}:{}),...(turn?{turn}:{}),...(own&&chat.unread&&!turn&&tasksDone(chat.id)?{tasksDone:true}:{}),...(limited!==null?{limited}:{})}; });
+  ...(own&&chat.pinned?{pinned:true}:{}),...(own&&chat.unread?{unread:true}:{}),...(own&&chat.snoozedUntil?{snoozedUntil:chat.snoozedUntil}:{}),...(turn?{turn}:{}),...(own&&chat.unread&&!turn&&tasksDone(chat.id)?{tasksDone:true}:{}),...(limited!==null?{limited}:{})}; });
 }

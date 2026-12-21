@@ -5,7 +5,7 @@ import type { SessionListed } from './engine.mjs';
 import { companyPageReads } from './company-page-reads';
 import { companyEngine, listedBotChat, openTurn, seenAgents as seenAgentsRead, turnActivity, turnWaits } from './engine/handle.mjs';
 import { conversationTitle } from './conversation-title.mjs';
-import { conversationAt, conversationUnread } from './sidebar.mjs';
+import { conversationAt, settleSnooze } from './sidebar.mjs';
 import { referenceWords } from './reference-text.mjs';
 import { askList, youngFor } from './session-list-reads';
 import type { ConversationStatus } from './conversation-filter.mjs';
@@ -17,7 +17,7 @@ type Database=Awaited<ReturnType<typeof supabase>>;
 // asked them (lib/company-page-reads, #3672), and are read on their own otherwise.
 const seenAgents=cache(async(db:Database,company:string)=>(await companyPageReads(db,company))?.seen??seenAgentsRead(db,company));
 type Translate=(key:string,...values:unknown[])=>string;
-type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:string|null,person_id:string,created_at:string,last_message_at:string|null,pinned_at:string|null,read_at:string|null};
+type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:string|null,person_id:string,created_at:string,last_message_at:string|null,pinned_at:string|null,read_at:string|null,snoozed_until:string|null,snoozed_at:string|null};
 
 // One of the person's Conversations as the sidebar and All conversations list it (#881): its row joined with its
 // session in the Engine's list. The title is the session's title, else its preview (the opening words of its first
@@ -30,7 +30,7 @@ type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:str
 // whether its Agent works on it now (a Turn open on the Engine's socket, #1485), waits on its person (that Turn asks a
 // question or a Permission request), or neither.
 export type PersonConversation={id:string,owner:string,agent:string,agentName:string,title:string,line:string,at:string,created:string,tokens:number|null,
- status:ConversationStatus,settling:boolean,archived:boolean,pinned:boolean,unread:boolean,session:string|null,profile:string|null};
+ status:ConversationStatus,settling:boolean,archived:boolean,pinned:boolean,unread:boolean,session:string|null,profile:string|null,snoozedUntil?:string};
 
 // The last good read of each Agent's sessions, by Company and profile, in the server's memory only: moving between pages
 // draws the lists from it and never waits on the Engine (ADR 0030). A read is fresh for 15 seconds; after that the next
@@ -165,7 +165,7 @@ async function rowsOf(db:Database,company:string,person:string,all=false):Promis
  }
  const rows:Row[]=[];
  for(let from=0;;from+=rowPage) {
-  let query=db.from('conversations').select('id,agent_id,agent_name,hermes_session_id,person_id,created_at,last_message_at,pinned_at,read_at').eq('company_id',company).not('agent_id','is',null);
+  let query=db.from('conversations').select('id,agent_id,agent_name,hermes_session_id,person_id,created_at,last_message_at,pinned_at,read_at,snoozed_at,snoozed_until').eq('company_id',company).not('agent_id','is',null);
   if(!all) query=query.eq('person_id',person);
   const {data,error}=await query.order('created_at',{ascending:false}).order('id',{ascending:false}).range(from,from+rowPage-1);
   if(error) return null;
@@ -218,8 +218,12 @@ export async function personConversations(db:Database,company:string,t:Translate
   const named=session?session.title||(session.preview&&referenceWords(session.preview)):'';
   const title=session?.title||named||conversationTitle({agent:row.agent_name});
   const last=row.last_message_at&&Number.isFinite(Date.parse(row.last_message_at))?row.last_message_at:row.created_at;
-  const at=conversationAt({session:session?.at??null,heardAt:turnActivity(row.id),last});
+  const rawAt=conversationAt({session:session?.at??null,heardAt:turnActivity(row.id),last});
   const archived=session?.archived??false;
+  // The owner's snooze (#3909) is read when the list is drawn: hidden while its time is ahead, back at that time (or
+  // early after a Turn) as unread, with no worker loop.
+  const snooze=settleSnooze({at:rawAt,readAt:row.read_at,snoozedAt:row.snoozed_at,snoozedUntil:row.snoozed_until,archived},new Date(now));
+  const at=snooze.at;
   // A Turn on the Engine's socket (#1485) is read from the holder in this process: running while open, waiting while
   // the Engine asks its person a question or an approval.
   const turn=!archived&&openTurn(row.id);
@@ -229,7 +233,7 @@ export async function personConversations(db:Database,company:string,t:Translate
   const settling=!!row.hermes_session_id&&!session&&!!keptOf(row)?.reading;
   return {id:row.id,owner:row.person_id,agent:row.agent_id!,agentName:row.agent_name,title,line:session?.title?session.preview:'',at,
    created:new Date(row.created_at).toISOString(),tokens:session?.tokens??null,status,settling,archived,pinned:!archived&&!!row.pinned_at,
-   unread:row.person_id===person&&conversationUnread({at,readAt:row.read_at,archived}),session:row.hermes_session_id,profile};
+   unread:row.person_id===person&&snooze.unread,session:row.hermes_session_id,profile,...(snooze.snoozed?{snoozedUntil:snooze.snoozedUntil}:{})};
  }).sort((a,b)=>b.at.localeCompare(a.at)||b.id.localeCompare(a.id));
 }
 

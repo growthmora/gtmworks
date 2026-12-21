@@ -1,0 +1,21 @@
+{
+  "conversationSnoozeMenu": "Snooze…",
+  "conversationSnoozeChange": "Change snooze…",
+  "conversationUnsnooze": "Unsnooze",
+  "conversationSnoozed": "Snoozed · {0}",
+  "conversationSnoozedToast": "Snoozed",
+  "conversationUnsnoozedToast": "Unsnoozed",
+  "conversationSnoozeFailed": "The snooze didn’t save. Try again.",
+  "conversationSnoozeTitle": "Snooze conversation",
+  "conversationSnoozeSub": "It leaves your list and comes back then, or sooner when its Agent replies.",
+  "conversationSnoozeLaterToday": "Later today",
+  "conversationSnoozeLaterTodayNote": "In 3 hours",
+  "conversationSnoozeTomorrow": "Tomorrow at 9:00",
+  "conversationSnoozeNextWeek": "Next week",
+  "conversationSnoozeNextWeekNote": "Its first day at 9:00",
+  "conversationSnoozePick": "Or pick a date and time",
+  "conversationSnoozeDateTime": "Date and time",
+  "conversationSnoozeGo": "Snooze",
+  "conversationSnoozeInvalid": "Pick a time in the future.",
+  "conversationSnoozeCancel": "Cancel"
+}
