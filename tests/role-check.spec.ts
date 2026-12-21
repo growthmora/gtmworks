@@ -453,9 +453,14 @@ async function cardWork(page:Page,narrow:boolean) {
  const ready=async()=>{ await page.goto(`/c/${slug}/plan/c/${checkedCard}`); await expect(card.getByRole('button',{name:'Close the card'})).toBeVisible({timeout:15000}); await settled(card,'the open card'); };
  const press=async(target:Locator)=>(narrow?target.tap({timeout:3000}):target.click({timeout:3000})).then(()=>true,()=>false);
  await ready();
- const buttons=await card.evaluate(box=>[...box.querySelectorAll('button[data-focus], input[type="checkbox"][data-focus]')]
-  .filter(one=>one.checkVisibility()&&!(one as HTMLButtonElement).disabled)
-  .map(one=>[one.getAttribute('data-focus')!,(one.getAttribute('aria-label')||one.textContent||'').trim()]));
+ // evaluateAll reads the card in the page's own task: a live change's redraw between a locator handle and its evaluate
+ // left that handle detached, so every button's checkVisibility() was false and the walk pressed nothing.
+ const buttons=await card.evaluateAll(boxes=>{
+  const box=boxes[0]; if(!box) return [];
+  return [...box.querySelectorAll('button[data-focus], input[type="checkbox"][data-focus]')]
+   .filter(one=>one.checkVisibility()&&!(one as HTMLButtonElement).disabled)
+   .map(one=>[one.getAttribute('data-focus')!,(one.getAttribute('aria-label')||one.textContent||'').trim()]);
+ });
  for(const [focus,name] of buttons){
   if(leftAlone.test(name)||leftAlone.test(focus)) continue;
   await ready();
@@ -474,7 +479,7 @@ async function cardWork(page:Page,narrow:boolean) {
  };
  await typed(card.getByRole('textbox',{name:'Card title'}),' ·',box=>box.press('Enter'));
  await typed(card.getByRole('textbox',{name:'Budget'}),'1200',box=>box.press('Tab'));
- if(await press(card.getByRole('button',{name:'Edit',exact:true}))) await typed(card.getByRole('textbox',{name:/description/i}).first(),' More.',()=>card.getByRole('button',{name:'Save',exact:true}).click());
+ if(await press(card.locator('[data-focus="description-edit"]').first())) await typed(card.getByRole('textbox',{name:/description/i}).first(),' More.',()=>card.locator('[data-focus="description-save"]').first().click());
  // The comment box opens from its folded line.
  if(await press(card.getByRole('button',{name:'Write a comment…'}))) await typed(card.getByRole('textbox',{name:'Write a comment…'}),'Role check',box=>box.press('Control+Enter'));
  await ready();
