@@ -237,6 +237,7 @@ test('the per-day table adds each calendar day across the company’s profiles, 
   // A profile whose days the Engine did not answer makes the table unknown, never a subtotal of the rest (#3369); a read
   // that answered an empty list is an empty table.
   assert.equal(usageDays([{ company_id: 'rs', input: 0, output: 0, sessions: 0, daily: null }], 'rs'), null);
+  assert.equal(usageDays([{ company_id: 'rs', input: 0, output: 0, sessions: 0, daily: [{ day: '2026-12-13', sessions: 1, cost: 0.2 }] }], 'rs'), null, 'a day missing its tokens or API calls is unknown, never zero');
   assert.deepEqual(usageDays([{ company_id: 'rs', input: 0, output: 0, sessions: 0, daily: [] }], 'rs'), []);
 });
 
