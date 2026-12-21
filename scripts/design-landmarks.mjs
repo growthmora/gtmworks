@@ -43,7 +43,8 @@ const screenParts = {
     copyPanel: ['.ag-sec:has([data-act="pfExportTeam"])', 'section:has(> h2:text-is("Copy Agents between Companies")), .ag-sec:has(h3:text-is("Copy Agents between Companies"))'] },
   // An Agent's page names its own face on its page, as the list does.
   agent: { content: ['.page-body', '.ag-page'], agentTabs: ['.ag-tabs', '.ag-tabs'] },
-  settings: { panel: ['.st-panel', '.sov'] },
+  // Settings' page root, main.sov-root, names its own face (#3844); its panel is the section list and the open section.
+  settings: { content: ['.page-body', '.sov-root'], panel: ['.st-panel', '.sov'] },
 };
 
 export async function measure(page, screen, side) {
