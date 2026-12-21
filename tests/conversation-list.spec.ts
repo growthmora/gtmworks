@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { moveServerClockOn } from './server-time';
+import { moveServerClockOn, workerPasses } from './server-time';
 
 // #881: the sidebar and All conversations list a person's Conversations from their rows joined with one list read per
 // Agent from the Engine, newest first, each by its session's title or, untitled, its first words. The list is kept as
@@ -85,6 +85,9 @@ test('the sidebar lists the person\'s Conversations by title, newest first, an u
 
 test('moving between two pages of the Company makes no new Engine read for the sidebar while its last read is fresh',async({page})=>{
  test.setTimeout(120000);
+ // The worker's two slow drift checks read the same page of 100 every five minutes (#1694, #1244): let a pass of each
+ // end before counting, so no drift read lands in the window; the next pass is a minute away.
+ await workerPasses(['Conversation rows','Conversation branches'],1);
  const {conversation}=await talk({words:'A fresh one',title:'Fresh one'});
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await expect(page.locator('#sb-recent')).toContainText('Fresh one',{timeout:20000});
