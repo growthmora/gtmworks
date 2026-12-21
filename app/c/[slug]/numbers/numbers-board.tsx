@@ -140,11 +140,19 @@ export function AgentsWeek({company,slug,role,asked=0,logged}:{company:string,sl
   {face(line.agent)}<div className="feed__body"><span className="feed__t">{t(weekLineKey[line.kind],line.agent.name)} <Link href={cardAddress(slug,line.id,line.board??undefined)} data-card={line.id}><bdi>{quote(line.title)}</bdi></Link></span>
    {card?.board&&<span className="feed__m"><bdi>{card.board.name}</bdi></span>}<FeedWhen value={at}/></div></>}; });
 
- const lines=[...tasks,...logged.map(row=>({key:`log:${row.id}`,at:row.at,node:row.node}))].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,weekShown);
+ // The week's whole list is kept here, not only the first six lines: a busy week says how many more there are and
+ // opens the rest in place (#3385).
+ const all=[...tasks,...logged.map(row=>({key:`log:${row.id}`,at:row.at,node:row.node}))].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
+ // Opened for the page drawing `asked` alone: a refresh of the page folds the list back to its first six lines.
+ const [expandedFor,setExpandedFor]=useState<number|null>(null);
+ const expanded=expandedFor===asked;
+ const lines=expanded?all:all.slice(0,weekShown);
+ const more=all.length-weekShown;
  return <section className="panel" aria-labelledby="h-feed"><div className="panel__h"><h2 id="h-feed">{t('numbersAgentsDid')}</h2></div>
   {!every.cards&&every.state==='failed'&&<p className="wait-empty" role="status"><span>{t('numbersBoardUnread')}</span></p>}
   {routinesUnread&&<p className="wait-empty" role="status" data-routines-unread=""><span>{t('numbersRoutinesUnread')}</span></p>}
-  {lines.length?<ul className="feed">{lines.map(line=><li key={line.key}>{line.node}</li>)}</ul>
+  {lines.length?<><ul className="feed">{lines.map(line=><li key={line.key}>{line.node}</li>)}</ul>
+   {all.length>weekShown&&<p className="feed__more">{expanded?<button type="button" className="link-btn" onClick={()=>setExpandedFor(null)}>{t('numbersWeekShowFewer')}</button>:<><span>{t('numbersWeekMore',more)}</span><button type="button" className="link-btn" onClick={()=>setExpandedFor(asked)}>{t('numbersWeekShowRest')}</button></>}</p>}</>
    :(!every.cards&&every.state==='failed')||routinesUnread?null:(!every.cards&&every.state==='reading')||routines===undefined?<div className="wait-empty" role="status"><span>{t('boardReading')}</span></div>
    :<div className="wait-empty"><span>{t('numbersAgentsNone')}</span></div>}
  </section>;

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
-import { changeAgentRoutine, readAgentRoutines, readCompanyRoutineWeek, readRoutineLastResult, readRoutineRun } from '@/lib/agent-routines.mjs';
+import { changeAgentRoutine, readAgentRoutines, readCompanyRoutineWeek, readRoutineLastResult, readRoutineRuns, readRoutineRun } from '@/lib/agent-routines.mjs';
 import { openTeamChat } from '@/lib/team-chat';
 import { isUuid } from '@/lib/uuid.mjs';
 
@@ -54,6 +54,11 @@ export async function GET(request:NextRequest) {
   }
   const routine=request.nextUrl.searchParams.get('routine');
   if(routine!==null) {
+   // A Routine's earlier runs (#3996), asked with `runs=1`.
+   if(request.nextUrl.searchParams.get('runs')==='1') {
+    const runs=await readRoutineRuns(db,{company,agent,routine});
+    return runs.state==='found'?reply({runs:runs.runs}):refused(runs.state);
+   }
    const last=await readRoutineLastResult(db,{company,agent,routine});
    return last.state==='found'?reply({result:last.result}):refused(last.state);
   }

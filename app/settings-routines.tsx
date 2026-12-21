@@ -7,7 +7,8 @@ import { AgentFace } from '@/components/agent-face';
 import { cronOf, formOf, onceFormOf, scheduleLabel, whenOf, type ScheduleForm } from '@/lib/routine-schedule.mjs';
 import type { ScheduleDraft } from '@/lib/routine-sentence.mjs';
 import type { AgentRoutines, RoutineAction, RoutineChoices } from '@/lib/agent-routines.mjs';
-import type { Routine, RoutineLastResult } from '@/lib/engine.mjs';
+import type { Routine, RoutineLastResult, RoutineRunSummary } from '@/lib/engine.mjs';
+import { RunHistoryList } from './routine-runs';
 import { Head } from './settings-page-parts';
 import { SettingsIcon } from './settings-icons';
 import { toast } from './toast';
@@ -183,6 +184,17 @@ function LastResult({t,id,agent,routine,read,timezone,now}:{t:T,id:string,agent:
  </span>;
 }
 
+// A Routine's earlier runs (#3996), read from the Engine when the person asks for them: each with when it started, how
+// long it took, how it ended and the result it answered, newest first. A run the Engine keeps a session for opens its
+// run page, as the last result does.
+type RunsRead={state:'loading'}|{state:'unread'}|{state:'found',runs:RoutineRunSummary[]};
+function EarlierRuns({t,id,agent,routine,read,timezone,now}:{t:T,id:string,agent:string,routine:string,read:RunsRead,timezone:string|null,now:string}) {
+ if(read.state==='loading') return <span className="rt-result rt-runs" id={id} role="status"><span className="shimmer">{t('routineEarlierRunsLoading')}</span></span>;
+ if(read.state==='unread') return <span className="rt-result rt-runs" id={id} role="alert">{t('routineEarlierRunsUnread')}</span>;
+ if(!read.runs.length) return <span className="rt-result rt-runs" id={id}>{t('routineEarlierRunsNone')}</span>;
+ return <div className="rt-result rt-runs" id={id}><RunHistoryList runs={read.runs} agent={agent} routine={routine} timezone={timezone} now={now}/></div>;
+}
+
 // One Routine's row (design-reference: routineRowHTML), in Settings and in the Agent's details (#205). After a change
 // Settings draws the page again; the details read the Agent's list again (`onChanged`). `idPrefix` keeps the row's ids
 // apart from the same Routine's row in Settings, which can be open over the details. `flash` marks a row just made.
@@ -200,6 +212,7 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  // How it runs beyond its schedule (#3707), one form of its own beside the text and the schedule.
  const [tuning,setTuning]=useState(false);
  const [lastResult,setLastResult]=useState<LastRead|null>(null);
+ const [lastRuns,setLastRuns]=useState<RunsRead|null>(null);
  const title=routine.name||routine.prompt;
  const readLast=useCallback(async()=>{
   const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine.id)}`,{cache:'no-store'}).catch(()=>null);
@@ -210,6 +223,16 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
   if(lastResult) { if(lastResult.state!=='loading') setLastResult(null); return; }
   setLastResult({state:'loading'});
   setLastResult(await readLast());
+ };
+ const readRuns=useCallback(async()=>{
+  const response=await fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}&routine=${encodeURIComponent(routine.id)}&runs=1`,{cache:'no-store'}).catch(()=>null);
+  const body=await response?.json().catch(()=>null) as {runs?:RoutineRunSummary[]}|null;
+  return response?.ok&&body&&Array.isArray(body.runs)?{state:'found' as const,runs:body.runs}:{state:'unread' as const};
+ },[company,agent,routine.id]);
+ const showRuns=async()=>{
+  if(lastRuns) { if(lastRuns.state!=='loading') setLastRuns(null); return; }
+  setLastRuns({state:'loading'});
+  setLastRuns(await readRuns());
  };
  // A run still going is read again until it ends, so the result it promises shows without reopening.
  const stillRunning=lastResult?.state==='found'&&lastResult.result?.outcome==='running';
@@ -282,6 +305,7 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
     {running?<span className="rt-running shimmer" role="status">{t('routineRunning')}</span>
      :canManage&&routine.on&&<button type="button" className="link-btn rt-run" {...whileSaving(pending)} aria-label={t('routineRunLabel',title)} onClick={()=>act('run',{routine:routine.id},()=>toast(t('routineStarted',title)))}>{t('routineRunNow')}</button>}
     <button type="button" className="link-btn rt-last" ref={lastButton} aria-expanded={!!lastResult} aria-controls={lastResult?`${id}-last`:undefined} aria-label={lastResult?undefined:t('routineLastResultLabel',title)} onClick={()=>void showLast()}>{lastResult?t('routineLastResultHide'):t('routineLastResult')}</button>
+    <button type="button" className="link-btn rt-runs-btn" aria-expanded={!!lastRuns} aria-controls={lastRuns?`${id}-runs`:undefined} aria-label={lastRuns?undefined:t('routineEarlierRunsLabel',title)} onClick={()=>void showRuns()}>{lastRuns?t('routineEarlierRunsHide'):t('routineEarlierRuns')}</button>
     {canManage&&!editingText&&<button type="button" className="link-btn rt-edit" ref={editButton} {...whileSaving(pending)} aria-label={t('routineEditLabel',title)} onClick={()=>{ if(pending) return; setEditing(false); setTuning(false); setEditingText(true); }}>{t('routineEdit')}</button>}
     {canManage&&!editing&&<button type="button" className="link-btn rt-change" ref={changeButton} {...whileSaving(pending)} aria-label={t('routineChangeLabel',title)} onClick={()=>{ if(pending) return; setEditingText(false); setTuning(false); setEditing(true); }}>{t('routineChange')}</button>}
     {canManage&&!tuning&&<button type="button" className="link-btn rt-tune" ref={tuneButton} {...whileSaving(pending)} aria-label={t('routineOptionsLabel',title)} onClick={()=>{ if(pending) return; setEditingText(false); setEditing(false); setTuning(true); }}>{t('routineOptions')}</button>}</span>
@@ -291,6 +315,7 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
     :routine.toTeamChat&&<span className="rt-chat rt-chat__d">{t('routineSendsToTeamChat')}</span>}
    {failed&&<span className="set-err" role="alert">{t(failed)}</span>}
    {lastResult&&<LastResult t={t} id={`${id}-last`} agent={agent} routine={routine.id} read={lastResult} timezone={routine.timezone} now={now}/>}
+   {lastRuns&&<EarlierRuns t={t} id={`${id}-runs`} agent={agent} routine={routine.id} read={lastRuns} timezone={routine.timezone} now={now}/>}
    {editingText&&<RoutineEditor t={t} company={company} agent={agent} routine={routine} idPrefix={`${idPrefix}-x-${routine.id}`} onClose={closeEditor}
     onChanged={()=>{ if(onChanged) onChanged(); else redraw.inPlace(); }}/>}
    {tuning&&<RoutineOptionsForm t={t} company={company} agent={agent} routine={routine} idPrefix={`${idPrefix}-o-${routine.id}`} onClose={closeTuning}

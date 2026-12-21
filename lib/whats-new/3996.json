@@ -1,0 +1,5 @@
+{
+ "issue": 3996,
+ "date": "2026-12-22",
+ "en": { "title": "Usage, routines and the log answer who spent what, what ran and what changed", "body": "Usage shows each Agent's tokens by kind of work, top Skills and tools, and API calls over 7, 30 or 90 days; a Routine and its run page list earlier runs; an Agent's page shows its usage and a failed Routine; Numbers opens the rest of a busy week; and an Activity log edit of Company knowledge shows the text before and after to people who may read it." }
+}

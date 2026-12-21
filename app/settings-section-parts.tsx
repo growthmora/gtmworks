@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
-import { settingsHref, usageTotals, usageModels, usageDays, usageHeaviest, usageEmpty, usageRead, usageMoney } from '@/lib/settings-sections.mjs';
+import { settingsHref, usageTotals, usageModels, usageDays, usageApiCalls, usageSkills, usageTools, usageHeaviest, usageEmpty, usageRead, usageMoney } from '@/lib/settings-sections.mjs';
 import { knowledgeBlocks } from '@/lib/company-knowledge.mjs';
 import type { UsageRow } from '@/lib/company-app-items';
 import type { CompanyLearning } from '@/lib/company-learning.mjs';
@@ -16,7 +16,7 @@ import { LearningSection } from './settings-learning';
 import { SkillPage } from './settings-skill-page';
 import { RoutinesSection } from './settings-routines';
 import { KnowledgeEditedAt, KnowledgeEditor } from './settings-lazy';
-import { UsageTable, UsageModels, UsageDays } from './usage-tables';
+import { UsageTable, UsageModels, UsageDays, UsageKinds, UsageSkills, UsageTools } from './usage-tables';
 import { partUrl, useSettingsPart, foundRead as found, firstReading as reading, PartReading as ReadingLine } from './settings-part-read';
 
 // The parts of Settings' Company sections that the Engine backs (#898, ADR 0030): the work sandbox's state, usage,
@@ -38,11 +38,11 @@ export function SandboxNote({company,asked}:{company:string,asked:number}) {
 // Managers see every Company they manage. The Engine's estimate is shown in dollars, in total and per day, and each
 // model's own beside its count; its sum can pass the totals because Hermes counts auxiliary use there too, which the
 // line under the per-model table says.
-export function UsagePart({slug,company,period,asked}:{slug:string,company:string,period:7|30,asked:number}) {
+export function UsagePart({slug,company,period,asked}:{slug:string,company:string,period:7|30|90,asked:number}) {
  const {t,locale}=useI18n();
  const read=useSettingsPart<UsageRow[]>(partUrl(company,'usage',{period:String(period)}),asked,usageRead);
  const rows=read.data??[];
- const seg=<div className="segmented use-seg" role="group" aria-label={t('settingsPeriod')}>{([[7,'settingsLast7'],[30,'settingsLast30']] as const).map(([days,label])=><Link key={days} replace href={settingsHref(slug,'usage',days===30?{period:'30'}:{})} aria-pressed={period===days} id={`use-p-${days}`}>{t(label)}</Link>)}</div>;
+ const seg=<div className="segmented use-seg" role="group" aria-label={t('settingsPeriod')}>{([[7,'settingsLast7'],[30,'settingsLast30'],[90,'settingsLast90']] as const).map(([days,label])=><Link key={days} replace href={settingsHref(slug,'usage',days===30?{period:'30'}:days===90?{period:'90'}:{})} aria-pressed={period===days} id={`use-p-${days}`}>{t(label)}</Link>)}</div>;
  const head=<Head title={t('usage')} info={t('settingsUsageSub')} extra={seg}/>;
  if(reading(read)) return <>{head}<ReadingLine/></>;
  return <>{head}
@@ -57,6 +57,9 @@ export function UsageSection({t,locale,company,rows}:{t:ReturnType<typeof useI18
  const totals=usageTotals(rows,company);
  const models=usageModels(rows,company);
  const days=usageDays(rows,company);
+ const apiCalls=usageApiCalls(rows,company);
+ const skills=usageSkills(rows,company);
+ const tools=usageTools(rows,company);
  const heaviest=usageHeaviest(rows,company);
  const count=(value:number)=>new Intl.NumberFormat(locale).format(value);
  // A profile two Agents share is one row with both names, as the reference names each Agent on the profile.
@@ -64,16 +67,24 @@ export function UsageSection({t,locale,company,rows}:{t:ReturnType<typeof useI18
  const kpi=(label:string,value:ReactNode,note?:ReactNode)=><div className="kpi"><span className="kpi__label">{label}</span><span className="kpi__val num">{value}</span>{note&&<span className="kpi__note">{note}</span>}</div>;
  const actual=totals.actual!==null&&totals.actual>0?t('usageActualNote',usageMoney(totals.actual,locale)):undefined;
  return <>
-  <div className="kpis use-kpis">{kpi(t('settingsTokens'),count(totals.tokens))}{kpi(t('usageCost'),totals.cost===null?t('unavailable'):usageMoney(totals.cost,locale),actual)}{kpi(t('usageSessions'),count(totals.sessions))}{kpi(t('usageHeaviest'),<bdi>{heaviestName}</bdi>)}</div>
+  <div className="kpis use-kpis">{kpi(t('settingsTokens'),count(totals.tokens))}{kpi(t('usageApiCalls'),apiCalls===null?t('unavailable'):count(apiCalls))}{kpi(t('usageCost'),totals.cost===null?t('unavailable'):usageMoney(totals.cost,locale),actual)}{kpi(t('usageSessions'),count(totals.sessions))}{kpi(t('usageHeaviest'),<bdi>{heaviestName}</bdi>)}</div>
   <p className="set-hint use-estimate">{t('usageEngineEstimate')}</p>
-  {/* The count is every Engine session of the profile (#3404): a Task's and a Routine's runs, the team chat and the private
+  {/* The count is every Engine session of the profile (#3404): a Task's and a Routine's run, the team chat and the private
       Conversations, so it is named for all of them and says so. */}
   <p className="set-hint use-sessions">{t('usageSessionsNote')}</p>
   <section className="dp-sec" aria-labelledby="use-h"><Label id="use-h">{t('settingsPerAgent')}</Label>
    <div className="sov-ta"><UsageTable t={t} locale={locale} rows={rows}/></div></section>
-  {/* The Engine's cost day by day, as its own daily rows answer it (#3369). */}
+  {/* Each Agent's tokens by kind of work, from the Engine's own session source (#3996). */}
+  <section className="dp-sec" aria-labelledby="use-h-kind"><Label id="use-h-kind">{t('usageByKind')}</Label>
+   <UsageKinds t={t} locale={locale} rows={rows} company={company}/></section>
+  {/* The Engine's use day by day, as its own daily rows answer it (#3369, #3996). */}
   {days&&days.length>0&&<section className="dp-sec" aria-labelledby="use-h-day"><Label id="use-h-day">{t('usagePerDay')}</Label>
    <div className="sov-ta"><UsageDays t={t} locale={locale} days={days}/></div></section>}
+  {/* The Skills and tools the Engine counted in the period (#3996). */}
+  {skills&&<section className="dp-sec" aria-labelledby="use-h-skill"><Label id="use-h-skill">{t('usageTopSkills')}</Label>
+   <div className="sov-ta"><UsageSkills t={t} locale={locale} skills={skills}/></div></section>}
+  {tools&&<section className="dp-sec" aria-labelledby="use-h-tool"><Label id="use-h-tool">{t('usageTopTools')}</Label>
+   <div className="sov-ta"><UsageTools t={t} locale={locale} tools={tools}/></div></section>}
   {/* Each model's own count and estimate, apart from the totals: Hermes merges auxiliary usage into these rows (#32), so
       the line under the table says why its sum can pass them (#3369). */}
   {models&&models.length>0&&<section className="dp-sec" aria-labelledby="use-h-model"><Label id="use-h-model">{t('settingsPerModel')}</Label>
@@ -141,14 +152,14 @@ export function KnowledgeText({company,part,title,canManage,person,edit,agents,a
 // Insights (#3707 closing slice): how the Agents worked beside what they cost, from the Engine's analytics: the tools
 // they called and the Skills they viewed or changed, summed over the Company's profiles for the period.
 function UsageInsights({t,locale,company,rows}:{t:ReturnType<typeof useI18n>['t'],locale:string,company:string,rows:UsageRow[]}) {
- const tools=new Map<string,number>(); const skills=new Map<string,{views:number,manages:number}>();
+ const tools=new Map<string,number>(); const skills=new Map<string,{views:number,edits:number}>();
  for(const row of rows) {
   if(row.company_id!==company) continue;
   for(const tool of row.tools??[]) tools.set(tool.tool,(tools.get(tool.tool)??0)+tool.count);
-  for(const skill of row.skills??[]) { const seen=skills.get(skill.skill)??{views:0,manages:0}; seen.views+=skill.views; seen.manages+=skill.manages; skills.set(skill.skill,seen); }
+  for(const skill of row.skills??[]) { const seen=skills.get(skill.skill)??{views:0,edits:0}; seen.views+=skill.views; seen.edits+=skill.edits; skills.set(skill.skill,seen); }
  }
  const listed=[...tools.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
- const named=[...skills.entries()].sort((a,b)=>(b[1].views+b[1].manages+a[1].views+a[1].manages)-(a[1].views+a[1].manages+b[1].views+b[1].manages)||a[0].localeCompare(b[0]));
+ const named=[...skills.entries()].sort((a,b)=>(b[1].views+b[1].edits)-(a[1].views+a[1].edits)||a[0].localeCompare(b[0]));
  const count=(value:number)=>new Intl.NumberFormat(locale).format(value);
  const max=listed[0]?.[1]??1;
  return <section className="dp-sec" aria-labelledby="use-h-insights"><Label id="use-h-insights" info={t('usageInsightsHint')}>{t('usageInsights')}</Label>
@@ -161,7 +172,7 @@ function UsageInsights({t,locale,company,rows}:{t:ReturnType<typeof useI18n>['t'
     {named.length>0&&<div role="group" aria-label={t('usageSkills')}><p className="set-label">{t('usageSkills')}</p>
      <ul className="ag-lines">{named.slice(0,12).map(([name,use])=><li key={name} className="panel-row">
       <span className="panel-row__text"><span className="panel-row__t"><code dir="ltr">{name}</code></span></span>
-      <span className="panel-row__meta">{t('usageInsightSkill',count(use.views),count(use.manages))}</span></li>)}</ul></div>}
+      <span className="panel-row__meta">{t('usageInsightSkill',count(use.views),count(use.edits))}</span></li>)}</ul></div>}
    </div>}
  </section>;
 }

@@ -216,5 +216,20 @@
   "routineHeartbeat": "Check in regularly",
   "routineHeartbeatHint": "/heartbeat checks in on the chat at an interval with the prompt you give it.",
   "routineWatchPlaceholder": "https://",
-  "routineBlueprintAddedNoZone": "Added “{0}”, but it runs on the engine’s clock: change its time to set yours."
+  "routineBlueprintAddedNoZone": "Added “{0}”, but it runs on the engine’s clock: change its time to set yours.",
+  "routineEarlierRuns": "Earlier runs",
+  "routineEarlierRunsLabel": "Show the earlier runs of “{0}”",
+  "routineEarlierRunsHide": "Hide the earlier runs",
+  "routineEarlierRunsLoading": "Reading the earlier runs…",
+  "routineEarlierRunsUnread": "The earlier runs could not be read. Try again in a moment.",
+  "routineEarlierRunsNone": "No earlier runs yet.",
+  "routineRunDurationSeconds": "{0} s",
+  "routineRunDurationMinutes": "{0} min",
+  "routineRunDurationMinutesSeconds": "{0} min {1} s",
+  "routineRunOutcomeFinished": "Finished",
+  "routineRunOutcomeFailed": "Failed",
+  "routineRunOutcomeRunning": "Running now",
+  "routineRunOutcomeCancelled": "Stopped",
+  "routineRunOutcomeMissed": "Missed",
+  "routineRunNoResult": "No result"
 }

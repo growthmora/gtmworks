@@ -51,7 +51,7 @@ const openEditor=(part:Locator)=>expect(async()=>{
 // The knowledge box keeps its own 300px over the shared multi-line box's floor, whichever stylesheet loads first (#1454).
 const tallEditor=async(part:Locator)=>expect((await part.locator('#know-edit').boundingBox())?.height??0).toBeGreaterThanOrEqual(300);
 
-test('a Manager fills an empty part, cancels and saves with the keyboard, then clears it back to its empty state; each change is logged',async({page})=>{
+test('a Manager fills an empty part, cancels and saves with the keyboard, then clears it back to its empty state; each change is logged',async({page,browser})=>{
 
  await signIn(page,'manager@example.com','/c/rs-learning/home');
  await page.goto('/c/rs-learning/settings?section=knowledge&part=audience');
@@ -119,11 +119,33 @@ test('a Manager fills an empty part, cancels and saves with the keyboard, then c
  expect(await lastEditor('audience')).toBe(manager);
  expect(await logged('audience')).toEqual([{part:'audience',cleared:false},{part:'audience',cleared:true}]);
 
- // The Activity log names the part and says when it was cleared.
+ // The Activity log names the part and says when it was cleared, and shows the text before and after each edit to a
+ // reader who may read the knowledge (#3996).
  await page.goto('/c/rs-learning/log');
  const entries=page.locator('.lgp-body .lg-row');
- await expect(entries.filter({hasText:'edited “Audience” in the company knowledge'})).toHaveCount(1);
- await expect(entries.filter({hasText:'cleared “Audience” in the company knowledge'})).toHaveCount(1);
+ const edited=entries.filter({hasText:'edited “Audience” in the company knowledge'});
+ const cleared=entries.filter({hasText:'cleared “Audience” in the company knowledge'});
+ await expect(edited).toHaveCount(1);
+ await expect(cleared).toHaveCount(1);
+ await expect(edited.locator('.lg-knowledge__side')).toHaveCount(2);
+ await expect(edited.locator('.lg-knowledge__side').nth(0)).toContainText('Before');
+ await expect(edited.locator('.lg-knowledge__side').nth(0)).toContainText('Empty');
+ await expect(edited.locator('.lg-knowledge__side').nth(1)).toContainText('After');
+ await expect(edited.locator('.lg-knowledge__side').nth(1)).toContainText('Accounting graduates aged 22 to 30.');
+ await expect(cleared.locator('.lg-knowledge__side').nth(0)).toContainText('Accounting graduates aged 22 to 30.');
+ await expect(cleared.locator('.lg-knowledge__side').nth(1)).toContainText('Empty');
+ // An edit made before the text was kept says the earlier text was not kept, and the Viewer reads no text at all.
+ const older=entries.filter({hasText:'edited “Brand voice” in the company knowledge'});
+ await expect(older).toContainText('The earlier text was not kept for this edit.');
+ await expect(older.locator('.lg-knowledge__side')).toHaveCount(0);
+ const viewerContext=await browser.newContext(); const viewerPage=await viewerContext.newPage();
+ try {
+  await signIn(viewerPage,'viewer@example.com','/c/rs-learning/log');
+  const viewerEntries=viewerPage.locator('.lgp-body .lg-row');
+  await expect(viewerEntries.filter({hasText:'edited “Audience” in the company knowledge'})).toHaveCount(1);
+  await expect(viewerEntries.locator('.lg-knowledge')).toHaveCount(0);
+  await expect(viewerPage.getByText('Accounting graduates aged 22 to 30.')).toHaveCount(0);
+ } finally { await viewerContext.close(); }
 });
 
 // #2069: Enter at the end of a "•" line starts the next "• " line, so the new item is saved inside the page's one list,

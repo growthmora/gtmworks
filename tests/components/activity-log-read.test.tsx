@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { entryLine, readLogPage } from '@/lib/activity-log-read';
+import { entryLine, readKnowledgeEdits, readLogPage } from '@/lib/activity-log-read';
 import { i18n } from '@/lib/i18n.mjs';
 
 // The Activity log's "Who" names the doer (#3284): for an Agent as for a person, the rows it wrote, never the rows a
@@ -96,4 +96,34 @@ test('a Routine line links only while the Engine holds its id',()=>{
  const removed={members:[],agents:[]};
  expect(entryLine(row,removed,i18n().t).link).toBeUndefined();
  expect(entryLine(row,removed,i18n().t,new Map()).link).toBeUndefined();
+});
+
+
+// #3996: the knowledge edits of the log rows shown are read by their company_audit id, with the reader's own session;
+// an empty or failed read is told apart, so a failed read never marks a kept edit as having lost its text.
+test('the knowledge edit texts are read for the shown edits alone, and a failed read is null', () => {
+ const rows = [
+  { id: 1, created_at: '2026-12-14T09:00:00Z', actor_kind: 'person', actor_id: null, subject: 'company', action: 'company_knowledge_changed', source: 'company_audit', source_id: 10 },
+  { id: 2, created_at: '2026-12-14T08:00:00Z', actor_kind: 'person', actor_id: null, subject: 'company', action: 'company_knowledge_changed', source: 'company_audit', source_id: 9 },
+  { id: 3, created_at: '2026-12-14T07:00:00Z', actor_kind: 'person', actor_id: null, subject: 'company', action: 'company_changed', source: 'company_audit', source_id: 8 },
+ ];
+ const seen: { columns?: string, ids?: unknown[] } = {};
+ const db = { from: (table: string) => {
+  expect(table).toBe('company_knowledge_edits');
+  const query = {
+   select: (columns: string) => { seen.columns = columns; return query; },
+   eq: () => query,
+   in: async (_column: string, ids: unknown[]) => { seen.ids = ids; return { data: [{ audit_id: 10, old_text: 'Old', new_text: 'New' }], error: null }; },
+  };
+  return query;
+ } };
+ return readKnowledgeEdits(db as never, 'c', rows as never).then(edits => {
+  expect(seen.ids).toEqual([10, 9]);
+  expect(seen.columns).toBe('audit_id,old_text,new_text');
+  expect([...edits!.entries()]).toEqual([[10, { old: 'Old', new: 'New' }]]);
+  const failing = { from: () => ({ select: () => ({ eq: () => ({ in: async () => ({ data: null, error: { message: 'nope' } }) }) }) }) };
+  return readKnowledgeEdits(failing as never, 'c', rows as never);
+ }).then(none => {
+  expect(none).toBeNull();
+ });
 });

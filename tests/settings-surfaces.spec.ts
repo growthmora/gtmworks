@@ -31,9 +31,15 @@ test.beforeAll(async ({}, testInfo) => {
   ],
   model_map: { options: [], default: null }, profile_routes: { profiles: [], default: null }, profiles: [],
  };
- fake.settings.analyticsTools = [{ tool: 'web_search', count: 12 }, { tool: 'kanban', count: 4 }];
- fake.settings.analyticsSkills = [{ skill: 'weekly-report', view_count: 3, manage_count: 1 }, { skill: 'brand-voice', view_count: 2, manage_count: 0 }];
- fake.settings.sessions.set('insight-1', { profile, messages: [], input_tokens: 1200, output_tokens: 12, model: 'openai-codex/gpt-5.5', started_at: Date.now() / 1000 - 3600 });
+  const call=(name:string,args:string='{}')=>({function:{name,arguments:args}});
+  const insightMessages=[{role:'assistant',tool_calls:[
+   ...Array.from({length:12},()=>call('web_search',JSON.stringify({query:'x'}))),
+   ...Array.from({length:4},()=>call('kanban',JSON.stringify({action:'list'}))),
+   ...Array.from({length:3},()=>call('skill_view',JSON.stringify({name:'weekly-report'}))),
+   call('skill_manage',JSON.stringify({name:'weekly-report'})),
+   ...Array.from({length:2},()=>call('skill_view',JSON.stringify({name:'brand-voice'}))),
+  ]}];
+  fake.settings.sessions.set('insight-1', { profile, messages: insightMessages, input_tokens: 1200, output_tokens: 12, model: 'openai-codex/gpt-5.5', started_at: Date.now() / 1000 - 3600 });
  await laneRunAsync(`do $$ begin
   update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000004');
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${randomUUID()}','${company}','${randomUUID()}','Lead',true,'${profile}')
@@ -107,18 +113,18 @@ test('Settings › Usage shows Insights from the Engine\'s analytics for the Rol
   const insights = main(page).getByRole('region', { name: 'Insights' });
   await expect(insights.getByRole('heading', { name: /Insights/ }), role).toBeVisible({ timeout: 30000 });
   const tools = insights.getByRole('group', { name: 'Tool use' });
-  await expect(tools.getByRole('listitem'), role).toContainText([/web_search[\s\S]*12 calls/, /kanban[\s\S]*4 calls/]);
+  await expect(tools.getByRole('listitem'), role).toContainText([/web_search[\s\S]*12 calls/, /skill_view[\s\S]*5 calls/, /kanban[\s\S]*4 calls/, /skill_manage[\s\S]*1 calls/]);
   const skills = insights.getByRole('group', { name: 'Skills used' });
   await expect(skills.getByRole('listitem'), role).toContainText([/weekly-report[\s\S]*3 views · 1 changes/, /brand-voice[\s\S]*2 views · 0 changes/]);
  }
- fake.settings.analyticsTools = [];
- fake.settings.analyticsSkills = [];
+ const session = fake.settings.sessions.get('insight-1')!;
+ const originalMessages = session.messages;
+ session.messages = [];
  try {
   await page.reload();
   await expect(main(page).getByRole('region', { name: 'Insights' }).getByText('No tool or skill use in this period.'), 'Administrator sees the empty insights').toBeVisible({ timeout: 30000 });
  } finally {
-  fake.settings.analyticsTools = [{ tool: 'web_search', count: 12 }, { tool: 'kanban', count: 4 }];
-  fake.settings.analyticsSkills = [{ skill: 'weekly-report', view_count: 3, manage_count: 1 }, { skill: 'brand-voice', view_count: 2, manage_count: 0 }];
+  session.messages = originalMessages;
  }
 });
 

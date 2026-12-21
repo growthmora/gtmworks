@@ -97,7 +97,7 @@ test('the Owner reads each Agent\'s tokens and cost and each model\'s own count 
  await expect(row(page,'RS Learning','Writer').getByRole('cell')).toHaveText(['RS Learning','Writer','5,000','60','1']);
  await expect(row(page,'Aleem','Lead').getByRole('cell')).toHaveText(['Aleem','Lead','700','7','1']);
  // #3369: the total is the Engine's estimate in dollars, with the actual cost beside it when it reports one.
- await expect(page.locator('.use-kpis .kpi__val')).toHaveText(['7,100','$4.41','3','Writer']);
+ await expect(page.locator('.use-kpis .kpi__val')).toHaveText(['7,100','0','$4.41','3','Writer']);
  await expect(page.getByText('The Engine’s estimate, from the model prices it knows.',{exact:true})).toBeVisible();
  await expect(page.getByText('The Engine also reports an actual cost of $0.60.',{exact:true})).toBeVisible();
  // Each Per agent row opens that Agent's conversations (#3369).
@@ -118,10 +118,15 @@ test('the Owner reads each Agent\'s tokens and cost and each model\'s own count 
  await expect(page.locator('.usage-days tbody tr').last()).toContainText('$0.50');
  await page.getByRole('link',{name:'Last 30 days'}).click();
  await expect(row(page,'RS Learning','Writer').getByRole('cell')).toHaveText(['RS Learning','Writer','14,000','150','2']);
- await expect(page.locator('.use-kpis .kpi__val')).toHaveText(['16,190','$10.05','4','Writer']);
+ await expect(page.locator('.use-kpis .kpi__val')).toHaveText(['16,190','0','$10.05','4','Writer']);
  await expect(model(page,gpt).getByRole('cell')).toHaveText(['14,000','150','$8.78']);
  await expect(page.locator('.usage-models tbody tr')).toHaveCount(2);
  await expect(page.locator('.usage-days tbody tr')).toHaveCount(3);
+ // #3996: the period switch reaches the last 90 days too, asked of the Engine as 90 days.
+ await page.getByRole('link',{name:'Last 90 days'}).click();
+ await expect(page).toHaveURL(/period=90$/);
+ await expect(page.getByRole('link',{name:'Last 90 days'})).toHaveAttribute('aria-pressed','true');
+ await expect.poll(()=>fake.settings.managementRequests.some(request=>request.path===`/api/analytics/usage?profile=${writerProfile}&days=90`),'read from the Agent\'s own profile').toBe(true);
 });
 
 test('the Manager opens Usage, the Contributor and the Viewer cannot, and the server reads usage for neither',async({browser})=>{

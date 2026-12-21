@@ -48,9 +48,10 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.webhooksOn=true;
  fake.settings.webhooks.set('weekly-lead-from-the-website-form',{name:'weekly-lead-from-the-website-form',events:['form.submitted','lead.created'],prompt:'A new lead arrived: add it to Triage and tell the account manager in the team chat.',deliver:'log',url:'https://engine.example/webhooks/weekly-lead-from-the-website-form',secret_set:true,enabled:true});
  // Usage's Insights (#3707 closing slice): one session with tokens and the Engine's ranked tools and Skills.
- fake.settings.sessions.set('walk-usage',{profile,messages:[],input_tokens:1200,output_tokens:12,model:'openai-codex/gpt-5.5',started_at:Date.now()/1000-3600});
- fake.settings.analyticsTools=[{tool:'web_search',count:12},{tool:'kanban',count:4}];
- fake.settings.analyticsSkills=[{skill:'weekly-report',view_count:3,manage_count:1},{skill:'brand-voice',view_count:2,manage_count:0}];
+ fake.settings.sessions.set('walk-usage',{profile,messages:[{role:'assistant',tool_calls:[
+  {function:{name:'web_search',arguments:'{"query":"weekly report"}'}},
+  {function:{name:'skill_view',arguments:'{"name":"weekly-report"}'}},
+ ]}],input_tokens:1200,output_tokens:12,model:'openai-codex/gpt-5.5',started_at:Date.now()/1000-3600});
  // Its shared space, as the worker gives every Company one (tests/shared-space.ts): without it the Engine's keys are unread,
  // and Settings › Tools draws no key group and no web search picker (#3707, the Tools and safety slice).
  await giveSharedSpace(fake,company);

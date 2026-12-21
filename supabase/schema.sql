@@ -1971,6 +1971,19 @@ $$;
 ALTER FUNCTION public.can_open_agent_for(c uuid, agent uuid, asker uuid) OWNER TO postgres;
 
 --
+-- Name: can_read_knowledge(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.can_read_knowledge(c uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select exists(select 1 from public.members where company_id=c and person_id=auth.uid() and removed_at is null and role in ('owner','manager','contributor'));
+$$;
+
+ALTER FUNCTION public.can_read_knowledge(c uuid) OWNER TO postgres;
+
+--
 -- Name: can_see_agent(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -7150,10 +7163,35 @@ CREATE FUNCTION public.log_company_knowledge(c uuid, part text, cleared boolean)
 begin
  if not public.can_manage_company(c) then raise exception 'companyKnowledgeNotAllowed' using errcode='42501'; end if;
  if log_company_knowledge.part is null or array_position(public.company_knowledge_parts(),log_company_knowledge.part) is null or cleared is null then raise exception 'companyKnowledgeInvalid' using errcode='22023'; end if;
- insert into public.company_audit(company_id,actor_id,action,knowledge_part,knowledge_cleared) values (c,auth.uid(),'company_knowledge_changed',log_company_knowledge.part,cleared);
+ perform public.log_company_knowledge(c,part,cleared,null::text,null::text);
 end $$;
 
 ALTER FUNCTION public.log_company_knowledge(c uuid, part text, cleared boolean) OWNER TO postgres;
+
+--
+-- Name: log_company_knowledge(uuid, text, boolean, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.log_company_knowledge(c uuid, part text, cleared boolean, old_text text, new_text text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare audit bigint;
+begin
+ if not public.can_manage_company(c) then raise exception 'companyKnowledgeNotAllowed' using errcode='42501'; end if;
+ if log_company_knowledge.part is null or array_position(public.company_knowledge_parts(),log_company_knowledge.part) is null or cleared is null then raise exception 'companyKnowledgeInvalid' using errcode='22023'; end if;
+ if (old_text is null) <> (new_text is null) then raise exception 'companyKnowledgeInvalid' using errcode='22023'; end if;
+ if length(coalesce(old_text,'')) > 20000 or length(coalesce(new_text,'')) > 20000 then raise exception 'companyKnowledgeTooLong' using errcode='22023'; end if;
+ if public.secret_like(coalesce(new_text,'')) then raise exception 'companyKnowledgeSecret' using errcode='22023'; end if;
+ insert into public.company_audit(company_id,actor_id,action,knowledge_part,knowledge_cleared)
+  values (c,auth.uid(),'company_knowledge_changed',log_company_knowledge.part,cleared) returning id into audit;
+ if old_text is not null then
+  insert into public.company_knowledge_edits(audit_id,company_id,part,old_text,new_text)
+   values (audit,c,log_company_knowledge.part,old_text,new_text);
+ end if;
+end $$;
+
+ALTER FUNCTION public.log_company_knowledge(c uuid, part text, cleared boolean, old_text text, new_text text) OWNER TO postgres;
 
 --
 -- Name: log_conversation_archive(uuid, boolean, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -14936,6 +14974,38 @@ CREATE TABLE public.company_key_unfinished (
 ALTER TABLE public.company_key_unfinished OWNER TO postgres;
 
 --
+-- Name: company_knowledge_edits; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.company_knowledge_edits (
+    id bigint NOT NULL,
+    audit_id bigint NOT NULL,
+    company_id uuid NOT NULL,
+    part text NOT NULL,
+    old_text text NOT NULL,
+    new_text text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT company_knowledge_edits_new_text_check CHECK ((char_length(new_text) <= 20000)),
+    CONSTRAINT company_knowledge_edits_old_text_check CHECK ((char_length(old_text) <= 20000)),
+    CONSTRAINT company_knowledge_edits_part_check CHECK ((part = ANY (public.company_knowledge_parts())))
+);
+
+ALTER TABLE public.company_knowledge_edits OWNER TO postgres;
+
+--
+-- Name: company_knowledge_edits_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.company_knowledge_edits ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.company_knowledge_edits_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+--
 -- Name: company_link_agents; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -16705,6 +16775,20 @@ ALTER TABLE ONLY public.company_key_unfinished
     ADD CONSTRAINT company_key_unfinished_pkey PRIMARY KEY (company_id, provider);
 
 --
+-- Name: company_knowledge_edits company_knowledge_edits_audit_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.company_knowledge_edits
+    ADD CONSTRAINT company_knowledge_edits_audit_id_key UNIQUE (audit_id);
+
+--
+-- Name: company_knowledge_edits company_knowledge_edits_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.company_knowledge_edits
+    ADD CONSTRAINT company_knowledge_edits_pkey PRIMARY KEY (id);
+
+--
 -- Name: company_link_agents company_link_agents_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -17524,6 +17608,12 @@ CREATE UNIQUE INDEX company_audit_sign_in_session ON public.company_audit USING 
 --
 
 CREATE UNIQUE INDEX company_audit_switch ON public.company_audit USING btree (company_id, switch_id) WHERE (switch_id IS NOT NULL);
+
+--
+-- Name: company_knowledge_edits_company; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX company_knowledge_edits_company ON public.company_knowledge_edits USING btree (company_id);
 
 --
 -- Name: company_links_company; Type: INDEX; Schema: public; Owner: postgres
@@ -18747,6 +18837,20 @@ ALTER TABLE ONLY public.company_key_holds
 
 ALTER TABLE ONLY public.company_key_unfinished
     ADD CONSTRAINT company_key_unfinished_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: company_knowledge_edits company_knowledge_edits_audit_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.company_knowledge_edits
+    ADD CONSTRAINT company_knowledge_edits_audit_id_fkey FOREIGN KEY (audit_id) REFERENCES public.company_audit(id) ON DELETE CASCADE;
+
+--
+-- Name: company_knowledge_edits company_knowledge_edits_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.company_knowledge_edits
+    ADD CONSTRAINT company_knowledge_edits_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
 
 --
 -- Name: company_link_agents company_link_agents_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
@@ -20069,6 +20173,18 @@ ALTER TABLE public.company_key_holds ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.company_key_unfinished ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: company_knowledge_edits; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.company_knowledge_edits ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: company_knowledge_edits company_knowledge_edits_read; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY company_knowledge_edits_read ON public.company_knowledge_edits FOR SELECT TO authenticated USING ((public.is_member(company_id) AND public.can_read_knowledge(company_id)));
+
+--
 -- Name: company_link_agents; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
@@ -21328,6 +21444,13 @@ GRANT ALL ON FUNCTION public.can_manage_company(target uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.can_open_agent_for(c uuid, agent uuid, asker uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.can_open_agent_for(c uuid, agent uuid, asker uuid) TO authenticated;
+
+--
+-- Name: FUNCTION can_read_knowledge(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.can_read_knowledge(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.can_read_knowledge(c uuid) TO authenticated;
 
 --
 -- Name: FUNCTION can_see_agent(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
@@ -23038,6 +23161,13 @@ REVOKE ALL ON FUNCTION public.log_company_change() FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.log_company_knowledge(c uuid, part text, cleared boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_company_knowledge(c uuid, part text, cleared boolean) TO authenticated;
+
+--
+-- Name: FUNCTION log_company_knowledge(c uuid, part text, cleared boolean, old_text text, new_text text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.log_company_knowledge(c uuid, part text, cleared boolean, old_text text, new_text text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_company_knowledge(c uuid, part text, cleared boolean, old_text text, new_text text) TO authenticated;
 
 --
 -- Name: FUNCTION log_conversation_archive(v uuid, archived boolean, actor uuid); Type: ACL; Schema: public; Owner: postgres
@@ -25449,6 +25579,12 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.company_engines TO service_rol
 
 GRANT SELECT ON TABLE public.company_fallback_models TO authenticated;
 GRANT SELECT ON TABLE public.company_fallback_models TO service_role;
+
+--
+-- Name: TABLE company_knowledge_edits; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT ON TABLE public.company_knowledge_edits TO authenticated;
 
 --
 -- Name: TABLE company_link_agents; Type: ACL; Schema: public; Owner: postgres

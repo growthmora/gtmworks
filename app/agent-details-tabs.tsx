@@ -10,7 +10,7 @@ export const Empty=({text}:{text:string})=><div className="panel-card"><p classN
 // The details panel's tabs around the lists the server read (agent-details-server.tsx): a list left out is empty and
 // shows the reference's empty line. The Agent's standing permissions (#166) close the Activity tab, as activityHTML ends
 // with permsHTML. It imports no server code, so a component test draws the tabs as the server does.
-export function detailsTabs({t,slug,agent,screen:live,activity,tools,routines,permissions,tasks,files,agentName,library,memory,log,logCount}:{t:I18n['t'],slug:string,agent:string,agentName:string,screen?:ReactNode,activity?:ReactNode,tools?:ReactNode,routines?:ReactNode,permissions?:ReactNode,tasks?:ReactNode,files?:ReactNode,library?:ReactNode,memory?:ReactNode,log?:ReactNode,logCount:number}):Record<DetailsTab,ReactNode> {
+export function detailsTabs({t,slug,agent,screen:live,activity,needs,usage,tools,routines,permissions,tasks,files,agentName,library,memory,log,logCount}:{t:I18n['t'],slug:string,agent:string,agentName:string,screen?:ReactNode,activity?:ReactNode,needs?:ReactNode,usage?:ReactNode,tools?:ReactNode,routines?:ReactNode,permissions?:ReactNode,tasks?:ReactNode,files?:ReactNode,library?:ReactNode,memory?:ReactNode,log?:ReactNode,logCount:number}):Record<DetailsTab,ReactNode> {
  // design-reference: screenSecHTML. The Agent's Screen (#712) is read in the browser (app/agent-screen.tsx); until a
  // page gives it, the screen is the reference's asleep frame: not a button.
  const screen=live??<section className="dp-sec" aria-labelledby="scr-h"><h3 className="dp-label"><span id="scr-h">{t('agentScreen')}</span></h3>
@@ -19,7 +19,7 @@ export function detailsTabs({t,slug,agent,screen:live,activity,tools,routines,pe
    <span className="scr__body"><span className="scr__off"><ShellIcon name="moon"/><span>{t('agentScreenOff')}</span></span></span>
   </div></div></div></section>;
  return {
-  activity:<>{screen}<section className="dp-sec"><h3 className="dp-label"><span>{t('agentLatestActivity')}</span></h3>{activity??<Empty text={t('agentActivityEmpty')}/>}</section>{tools}{routines}{permissions}</>,
+  activity:<>{screen}{needs}<section className="dp-sec"><h3 className="dp-label"><span>{t('agentLatestActivity')}</span></h3>{activity??<Empty text={t('agentActivityEmpty')}/>}</section>{usage}{tools}{routines}{permissions}</>,
   tasks:tasks??<section className="dp-sec"><Empty text={t('agentTasksEmpty')}/></section>,
   // design-reference: filesTabHTML, without its Add button, which is not built: the Agent's Library (#194) above the
   // files of the Conversation it is opened from (#1331, app/agent-details-parts.tsx ConversationFilesPart). Opened
