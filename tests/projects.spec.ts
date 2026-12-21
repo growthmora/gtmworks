@@ -270,6 +270,28 @@ test('a person with projects keeps the Conversations under the section in place 
  }
 });
 
+// #3972: what the last read placed under a project is let go when the read again fails, so no Conversation is lost
+// from both the list and the section.
+test('a project\'s Conversation is back in the list when the projects cannot be read again',async({page})=>{
+ const inProject=randomUUID(); const projectSession=`gtmworks-${inProject}`;
+ fake.settings.sessions.set(projectSession,{profile,cwd:`/work/${profile}/tidewater/launch`,messages:[{role:'user',content:'Brief the launch',timestamp:Math.floor(Date.now()/1000)-30}]});
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${inProject}','${company}','${omar}','${agent}','Mira','${projectSession}')`);
+ fake.settings.chat.projects.set(profile,{list:[made('launch')],active:null});
+ const flat=page.locator('#sb-recent .thread-row').filter({has:page.getByRole('link',{name:'Brief the launch'})});
+ try {
+  await signIn(page,'omar@example.com','/c/rs-learning/chat');
+  await expect(sidebar(page).getByRole('button',{name:/^launch, \d+ Conversations?$/})).toBeVisible({timeout:20000});
+  await expect(flat).toHaveCount(0);
+  await page.route(/\/api\/projects\?company=/,route=>route.fulfill({status:503,contentType:'application/json',body:'{"error":"projectUnavailable"}'}));
+  await page.reload();
+  await expect(flat,'the Conversation is listed while no read can place it').toBeVisible({timeout:20000});
+  await expect(sidebar(page)).toHaveAttribute('aria-busy','true');
+ } finally {
+  await page.unroute(/\/api\/projects\?company=/);
+  await laneRunAsync(`delete from public.conversations where id='${inProject}'`);
+ }
+});
+
 // #3500 (the review of #3488): the section folded while it is read again holds only its head, not the height it last had
 // open in this browser, so no blank space stays under it until the read lands.
 test('the Projects section folded while it is read again holds only its head',async({page})=>{
