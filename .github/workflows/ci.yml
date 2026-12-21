@@ -212,8 +212,9 @@ jobs:
             if git diff --no-ext-diff --no-renames --name-only -z "$range" -- > "$RUNNER_TEMP/changed-files"; then
               # An answer the script cannot give keeps the event's own default above.
               if answer=$(node scripts/ci-areas.mjs $main < "$RUNNER_TEMP/changed-files"); then areas=$answer; fi
-              # #3536: a pull request runs the browser specs of the app areas it changes, once (scripts/area-specs.mjs), unless
-              # it already runs the whole browser suite (over the specs budget, #2317). The queue and main never do (#2800).
+              # #3536/#3941: a pull request runs the browser specs of the app areas, Add-ons, shared components and shared
+              # shell it changes, once (scripts/area-specs.mjs), unless it already runs the whole browser suite (over the
+              # specs budget, #2317). The queue and main never do (#2800).
               # It leaves out the specs the `specs` stage repeats, from that stage's own list (#3557); a list it cannot read
               # leaves out none, so a spec runs here once more rather than in neither stage. The list is left out only when
               # that stage repeats exactly it (#3563): `specs=true` here, and within the repeat's budget of files and measured
@@ -1163,11 +1164,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The browser specs of the app areas a pull request changes, each run once (#3536): `changes` maps each changed file under
-  # `app/c/[slug]/<area>/`, `app/api/<area>/` and `lib/<area>*` to that area's specs (scripts/area-specs.mjs, the one map,
-  # with the stage's time budget beside it) and passes the list here. A fault in a spec the change breaks is caught on the
-  # pull request, never as a `Full suite after merge` p0. It runs on a pull request only: the merge queue stays the fast
-  # gate (#2800, ADR 0055). It starts no image: the app is built from the checkout, as `specs` builds it.
+  # The browser specs of the app areas, Add-ons, shared components and shared shell a pull request changes, each run once
+  # (#3536, #3941): `changes` maps each changed file under `app/c/[slug]/<area>/`, `app/api/<area>/`, `lib/<area>*` and
+  # `addons/<name>/` to that area's specs, a shared component to the area whose specs cover it, and a shared-shell file to
+  # the cross-screen set (scripts/area-specs.mjs, the one map, with the stage's time budget beside it) and passes the list
+  # here. A fault in a spec the change breaks is caught on the pull request, never as a `Full suite after merge` p0. It
+  # runs on a pull request only: the merge queue stays the fast gate (#2800, ADR 0055). It starts no image: the app is
+  # built from the checkout, as `specs` builds it.
   area-specs:
     needs: [changes]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.area-specs-run == 'true' }}

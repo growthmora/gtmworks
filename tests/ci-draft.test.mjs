@@ -299,6 +299,9 @@ function classify(event, files, action = '', baseFrom = '', extra = {}, baseFile
     copyFileSync(resolve('scripts/browser-shards.mjs'), join(dir, 'scripts/browser-shards.mjs'));
     mkdirSync(join(dir, 'tests'));
     copyFileSync(resolve('tests/browser-shard-times.json'), join(dir, 'tests/browser-shard-times.json'));
+    // #3536/#3941: the shared shell's specs include the smoke set tests/smoke.json names.
+    copyFileSync(resolve('scripts/smoke.mjs'), join(dir, 'scripts/smoke.mjs'));
+    copyFileSync(resolve('tests/smoke.json'), join(dir, 'tests/smoke.json'));
     // #3536: a pull request's step maps the app areas it changes to their browser specs, the files of the base it names.
     copyFileSync(resolve('scripts/area-specs.mjs'), join(dir, 'scripts/area-specs.mjs'));
     // #3557: it leaves out the specs the `specs` stage repeats, from that stage's own list.
