@@ -4,8 +4,9 @@ import { i18n } from './i18n.mjs';
 import { personConversations } from './conversation-list';
 import { sidebarChats, sidebarView, type SidebarView } from './sidebar.mjs';
 import { armableRetry, openTurn, tasksDone } from './engine/handle.mjs';
-import { companyMembersRead, companyPageReads } from './company-page-reads';
+import { companyMembers, sidebarViewKept } from './company-page-reads';
 import { roleAtLeast } from './member-roles.mjs';
+import { standingIn } from './route-permissions.mjs';
 import { photoHref } from './person-profile.mjs';
 
 type Db=Awaited<ReturnType<typeof supabase>>;
@@ -20,31 +21,16 @@ type Db=Awaited<ReturnType<typeof supabase>>;
 export type SidebarChat={id:string,at:string,created?:string,title:string,agent?:string,owner?:string,ownerName?:string,ownerPhoto?:string|null,pinned?:boolean,unread?:boolean,status?:'running'|'waiting'|'idle',turn?:string,tasksDone?:boolean,limited?:number};
 
 // The reader's stored sidebar view, with whether they are an Administrator of the Company: only an Administrator's
-// People choice and Group by Person count, and a stored one read for anyone else is dropped (#3904). `read` is the view
-// as the Shell keeps it for the browser (known false when it could not be read).
-export type SidebarReader={admin:boolean,view:SidebarView,read:{known:boolean,view:unknown,revision:number}};
-const unknownView={known:false,view:null,revision:0};
-const readers=new WeakMap<object,Map<string,Promise<SidebarReader>>>();
-async function readView(db:Db,company:string,person:string):Promise<SidebarReader> {
- const reads=await companyPageReads(db,company);
- if(reads&&reads.person===person) {
-  const admin=roleAtLeast(reads.members.find(member=>member.person_id===person)?.role,'owner');
-  const kept=reads.sidebar_view;
-  return {admin,view:sidebarView(kept?.view??null,{admin}),read:kept?{known:true,view:kept.view,revision:kept.revision}:unknownView};
- }
- const [membersRead,kept]=await Promise.all([companyMembersRead(db,company),db.rpc('sidebar_view_kept',{c:company})]);
- const role=(membersRead.data??[]).find(member=>member.person_id===person)?.role;
- const admin=roleAtLeast(role,'owner');
- const data=kept.error?null:(kept.data as {view?:unknown,revision?:number}|null);
- return {admin,view:sidebarView(data?.view??null,{admin}),read:data?{known:true,view:data.view,revision:typeof data.revision==='number'?data.revision:0}:unknownView};
-}
-/** The reader's Role in the view and their stored sidebar view, read once per request's own client (#3672, #3904): the
- * Shell's read and the Conversations beside it share the one `sidebar_view_kept`. */
-export function sidebarReader(db:Db,company:string,person:string):Promise<SidebarReader> {
- let byDb=readers.get(db); if(!byDb) readers.set(db,byDb=new Map());
- const key=`${company}:${person}`;
- let read=byDb.get(key); if(!read) { read=readView(db,company,person); byDb.set(key,read); }
- return read;
+// People choice and Group by Person count, and a stored one read for anyone else is dropped (#3904). Both come with the
+// Company's page reads, or else from the request's one read of each, which the Company's layout and the Shell share
+// (lib/company-page-reads, #3945).
+async function readerView(db:Db,company:string,person:string):Promise<{admin:boolean,view:SidebarView}> {
+ const [members,kept]=await Promise.all([companyMembers(db,company),sidebarViewKept(db,company)]);
+ // A Member always has their own row: one the shared read lacks (a Company past the API's 1,000 rows a read) is asked
+ // for on its own, so their Role is never taken from a list that left them out.
+ const own=members.data?.find(member=>member.person_id===person)?.role;
+ const admin=roleAtLeast(own??(members.error?undefined:await standingIn(db,company,person)),'owner');
+ return {admin,view:sidebarView(kept.error?null:kept.data?.view??null,{admin})};
 }
 
 // The sidebar's recent chats (#881): the twenty current Conversations of the reader with the newest activity, and every
@@ -55,30 +41,17 @@ export function sidebarReader(db:Db,company:string,person:string):Promise<Sideba
 // conversations holds the rest, and the archived. Null when the read failed (#776): the sidebar keeps the list it shows.
 // The Shell draws them (app/shell.tsx), and its poll reads them again (app/api/sidebar), since the Shell is drawn once by
 // the Company's layout and a page move draws it no more (#789).
-export async function recentChats(db:Db,company:string,person?:string,reader?:Promise<SidebarReader>):Promise<SidebarChat[]|null> {
+export async function recentChats(db:Db,company:string,person?:string):Promise<SidebarChat[]|null> {
  if(!person) return null;
  const {t}=i18n();
- const viewRead=reader??sidebarReader(db,company,person);
- const reads=await companyPageReads(db,company);
- const page=reads&&reads.person===person?reads:null;
- let resolved:SidebarReader, conversations:Awaited<ReturnType<typeof personConversations>>;
- if(page) {
-  resolved=await viewRead;
-  const {everyone,people}=resolved.view.conversations;
-  const all=resolved.admin&&(everyone||people.length>0);
-  conversations=await personConversations(db,company,t,{person,all}).catch(()=>null);
- } else {
-  // The page reads failed: read the reader's own Conversations beside the Role and view, in one round; the database's
-  // read policy keeps a non-Administrator to their own, and an Administrator's Everyone or chosen people reads all.
-  const [who,own]=await Promise.all([viewRead,personConversations(db,company,t,{person}).catch(()=>null)]);
-  resolved=who;
-  const {everyone,people}=resolved.view.conversations;
-  const all=resolved.admin&&(everyone||people.length>0);
-  conversations=all?await personConversations(db,company,t,{person,all:true}).catch(()=>null):own;
- }
- if(!conversations) return null;
- const {admin,view}=resolved;
+ // The reader's own Conversations are read beside their view and Role, never after them (#3945): only an Administrator
+ // whose view filters by people reads the Company's instead, once both have said so.
+ const own=personConversations(db,company,t,{person}).catch(()=>null);
+ const {admin,view}=await readerView(db,company,person);
  const {everyone,people}=view.conversations;
+ const all=admin&&(everyone||people.length>0);
+ const conversations=await (all?personConversations(db,company,t,{person,all}).catch(()=>null):own);
+ if(!conversations) return null;
  const kept=conversations.filter(chat=>!admin?chat.owner===person:people.length?people.includes(chat.owner):everyone||chat.owner===person);
  const others=[...new Set(kept.filter(chat=>chat.owner!==person).map(chat=>chat.owner))];
  const faces=new Map<string,{name:string,photo:string|null}>();

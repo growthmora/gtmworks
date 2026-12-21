@@ -5,9 +5,9 @@ import { signedInUser, supabase } from '@/lib/supabase';
 import { panelCookies } from '@/lib/panel-cookies';
 import { SidebarPerson, SettingsGear } from './sidebar-foot';
 import Link from '@/lib/link';
-import { recentChats, sidebarReader } from '@/lib/sidebar-chats';
+import { recentChats } from '@/lib/sidebar-chats';
 import { companyAgents, isNewFor, orderAgents, sidebarSections } from '@/lib/sidebar.mjs';
-import { companyPageReads } from '@/lib/company-page-reads';
+import { companyPageReads, sidebarViewKept } from '@/lib/company-page-reads';
 import { companyLooks } from '@/lib/agent-looks';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import { changeAgentLook, resetAgentLook } from './agent-look-actions';
@@ -70,10 +70,9 @@ export const sidebarReads=cache(async(id:string|undefined)=>{
  const render=renderOf(await headers());
  const [reads,{data:{user}}]=await Promise.all([companyPageReads(db,id),signedInUser()]);
  const person=user?.id;
- const viewRead=id&&person?sidebarReader(db,id,person):null;
  return Promise.all([
   id?Promise.all([reads?orderAgents(reads.agents):companyAgents(db,id),agentFaceStates(db,id,undefined,render,reads?.faces).then(({states})=>states)]):[[],{} as Record<string,AgentFaceState>] as const,
-  id?recentChats(db,id,person,viewRead??undefined):[],
+  id?recentChats(db,id,person):[],
   companyLooks(db,id,reads?.looks),
   // The Team chats with something new for this reader (#1028), marked on their Agents' faces, from the same session-list reads as the recent chats.
   id?teamChatMarks(db,id).catch(()=>null):null,
@@ -84,7 +83,7 @@ export const sidebarReads=cache(async(id:string|undefined)=>{
   // revision (#3489), which each save names. A read that failed draws the default but is not known: before their first
   // change is kept, the view kept for them is read again, so a default drawn for a failed read never replaces the
   // choices they keep (app/sidebar-view).
-  viewRead?viewRead.then(({read})=>read):unknownView,
+  id?sidebarViewKept(db,id).then(({data,error})=>{ const kept=data as {view:unknown,revision:number}|null; return error||!kept?unknownView:{known:true,view:kept.view,revision:kept.revision}; },()=>unknownView):unknownView,
  ]);
 });
 // The count of what waits on the reader (#841), read beside the sidebar's reads so it never holds the frame, and kept as
