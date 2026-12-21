@@ -44,6 +44,11 @@
   "sbViewUnfold": "Open {0}",
   "sbViewSectionNamed": "{0} section",
   "sbViewGroupPerson": "By person",
+  "sbViewGroupStatus": "By status",
+  "sbViewStatusWaiting": "Waiting on you",
+  "sbViewStatusWorking": "Working",
+  "sbViewStatusUnread": "Unread",
+  "sbViewStatusOther": "Everything else",
   "sbViewPeople": "People",
   "sbViewPeopleMe": "Me",
   "sbViewPeopleEveryone": "Everyone"

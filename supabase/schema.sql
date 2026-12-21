@@ -12624,7 +12624,7 @@ CREATE FUNCTION public.sidebar_view_fits(view jsonb) RETURNS boolean
     AS $$
 declare
  fields constant jsonb := '{"conversations":["sort","group","unread","agents","everyone","people"],"projects":["sort","agents","order"],"sections":["order","hidden","folded"]}';
- choices constant jsonb := '{"conversations":{"sort":["activity","created","name"],"group":["day","agent","person","project","none"]},"projects":{"sort":["activity","name","manual"]}}';
+ choices constant jsonb := '{"conversations":{"sort":["activity","created","name"],"group":["day","status","agent","person","project","none"]},"projects":{"sort":["activity","name","manual"]}}';
  lists constant jsonb := '{"conversations":{"agents":null,"people":null},"projects":{"agents":null,"order":null},"sections":{"order":["agents","projects","conversations","addons","more"],"hidden":["agents","projects","conversations","addons","more"],"folded":["agents","projects","conversations"]}}';
  part text; field text; value jsonb; item jsonb;
 begin

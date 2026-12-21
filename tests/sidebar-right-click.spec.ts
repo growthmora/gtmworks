@@ -165,7 +165,7 @@ test('a second right-click moves the menu, a press outside closes it, and an act
  await expect(projectRow(page,'launch').locator('a,button').first()).toBeFocused();
  // Archive from right-click asks as it does from ⋯, and Undo brings it back.
  await chatRow(page,3).click({button:'right'});
- await page.getByRole('menuitem',{name:'Archive the conversation'}).click();
+ await page.getByRole('menuitem',{name:'Done'}).click();
  const confirm=page.getByRole('alertdialog');
  if(await confirm.count()) await confirm.getByRole('button',{name:/Archive/}).click();
  await expect(chatRow(page,3)).toHaveCount(0);

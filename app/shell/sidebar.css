@@ -120,20 +120,26 @@
 .gw .thread-item__time { font-size: var(--gw-fs-xs); color: var(--gw-text-3); flex: none; }
 /* "Tasks completed" in the time's place (#1508, design-reference-conversation NOTES "List"); on a phone it stays in view. */
 .gw .thread-item__done { color: var(--gw-text-2); white-space: nowrap; }
-/* A recent chat's own menu (#674; design-reference-card: .thread-row, .thread-more): its dots take the time's place
-   while the row is hovered or holds the keyboard, and stay on a touch screen. */
+/* A recent chat's Done button and its own menu (#674, #3905; design-reference-card: .thread-row, .thread-more): they
+   take the time's place while the row is hovered or holds the keyboard, and stay on a touch screen. */
 .gw .thread-row { position: relative; display: flex; align-items: center; }
 .gw .thread-row > .thread-item { flex: 1 1 0; min-width: 0; }
-.gw .thread-menu { position: absolute; top: 4px; inset-inline-end: 4px; }
+.gw .thread-acts { position: absolute; top: 4px; inset-inline-end: 4px; display: flex; align-items: center; gap: 4px; }
+.gw .thread-menu { position: relative; }
+.gw .thread-done {
+  height: 28px; padding: 0 8px; border-radius: var(--gw-r-xs); display: inline-flex; align-items: center;
+  font-size: var(--gw-fs-xs); line-height: 1; color: var(--gw-text-2); white-space: nowrap; opacity: 0;
+}
 .gw .thread-more {
   width: 28px; height: 28px; border-radius: var(--gw-r-xs); display: inline-flex; align-items: center; justify-content: center;
   color: var(--gw-text-2); opacity: 0;
 }
 .gw .thread-more .gw-icon { width: 16px; height: 16px; }
+.gw .thread-row:hover .thread-done, .gw .thread-row:focus-within .thread-done,
 .gw .thread-row:hover .thread-more, .gw .thread-row:focus-within .thread-more, .gw .thread-more[aria-expanded="true"] { opacity: 1; }
 .gw .thread-row:hover .thread-item__time, .gw .thread-row:focus-within .thread-item__time, .gw .thread-row:has(.thread-more[aria-expanded="true"]) .thread-item__time { visibility: hidden; }
-@media (hover: hover) { .gw .thread-more:hover { background: var(--gw-bg-active); color: var(--gw-text-1); } }
-@media (hover: none) { .gw .thread-more { opacity: 1; } .gw .thread-row .thread-item__time { visibility: hidden; } }
+@media (hover: hover) { .gw .thread-done:hover, .gw .thread-more:hover { background: var(--gw-bg-active); color: var(--gw-text-1); } }
+@media (hover: none) { .gw .thread-done, .gw .thread-more { opacity: 1; } .gw .thread-row .thread-item__time { visibility: hidden; } }
 .gw .thread-menu .more-menu__pop { inset-inline: auto 0; top: calc(100% + 4px); min-width: 200px; }
 .gw .sb-empty { margin: 0; padding: 8px 12px; font-size: var(--gw-fs-sm); color: var(--gw-text-3); }
 .gw .sb-foot { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; row-gap: 4px; padding: 8px 16px 16px; }

@@ -137,7 +137,7 @@ test('archiving moves a Conversation to All conversations\' Archived list, and w
  await expect(row).toBeVisible({timeout:20000});
  await row.hover();
  await row.getByRole('button',{name:'More: To shelve'}).click();
- await page.getByRole('menuitem',{name:'Archive the conversation'}).click();
+ await page.getByRole('menuitem',{name:'Done'}).click();
  await expect(page.getByText('Archived',{exact:true})).toBeVisible();
  expect(fake.settings.archivedSessions.has(`${profile}:${session}`)).toBe(true);
  await expect(page.locator('#sb-recent')).not.toContainText('To shelve');

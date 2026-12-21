@@ -217,7 +217,7 @@ test('A person archives several Conversations from All conversations and one fro
  const recent=page.locator('#sb-recent .thread-row').filter({hasText:august});
  await recent.hover();
  await recent.getByRole('button',{name:`More: ${august}`}).click();
- await page.getByRole('menuitem',{name:'Archive the conversation'}).click();
+ await page.getByRole('menuitem',{name:'Done'}).click();
  await expect(page.locator('#sb-recent .thread-row').filter({hasText:august})).toHaveCount(0);
  await expect.poll(()=>archived(first,third)).toBe(2);
 
