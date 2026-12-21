@@ -205,7 +205,12 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   command that rebuilds that lane, `GTMWORKS_LANE_GATEWAY=true LANE=<n> scripts/local-db.sh`; it stops the same way on a
   lane whose Auth names another issuer than the lane's address (a stack `cloud:up` or `npm run dev` built, #3814). CI
   builds a fresh database for each run and skips it.
-  Each functional spec file starts from the seed (`tests/fresh-seed.ts`); tests inside one file still run in order.
+  Each functional spec file starts from the seed (`tests/fresh-seed.ts`); tests inside one file still run in order,
+  unless the file is in parallel mode (`test.describe.configure({mode:'parallel'})`, `conversations.spec.ts` and
+  `role-check.spec.ts`): each of its tests then takes a worker and that worker's lane, and each lane that takes the file
+  up runs its `beforeAll` on its own stack. The role check (#3929) runs its four Roles at both widths and the Plan
+  board, card and pages-around checks that way: each test is independent, its oracle tests put back the rows they plant,
+  and its tests spread over a shard's lanes instead of holding one worker for a serial group of 30 to 55 minutes.
   The order is functional, then first run; the chat's open time, a sent message's draw and the faces' frame rate and the Settings sections' read time (project `alone`,
   `chat-steps.spec.ts`, `message-drawn.spec.ts`, `face-frames.spec.ts` and `settings-engine-fanout.spec.ts`, one worker and no other browser beside it, #346, #697) and the navigation time budgets (project `measured`) are empty here: they run in
   their own jobs with the machine to themselves (`chat-open`, #421, and `budgets`), and a failure in one group skips none
