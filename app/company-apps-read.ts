@@ -270,16 +270,18 @@ export function retestApp(reader:Reader,app:string) {
 }
 
 // This person's read of this Company is stale (no one else's copy is held). Returns whether a read on its way was retired,
-// so a caller asks it again: a first read retired so would leave its list unread (#3236).
-function staleFor(reader:Pick<Reader,'company'|'person'>):boolean {
+// so a caller asks it again: a first read retired so would leave its list unread (#3236), and whether a part that shows app
+// states wanted tests so the read after a change keeps testing them (#3962).
+function staleFor(reader:Pick<Reader,'company'|'person'>):{retired:boolean,tests:boolean} {
  changes++;
  // A read begun before the change is not the one asked for now: its list may be from before it.
  const prefix=companyOf(reader);
  const retired=[...going.keys()].filter(key=>key.startsWith(prefix));
+ const tests=retired.some(key=>going.get(key)?.tests===true)||[...held].some(([key,entry])=>key.startsWith(prefix)&&entry.tested===true);
  for(const key of retired) retire(key);
  for(const [key,entry] of held) if(key.startsWith(prefix)) { entry.at=0; entry.changed=true; }
  listeners.forEach(listener=>listener());
- return retired.length>0;
+ return {retired:retired.length>0,tests};
 }
 // The other tabs of this browser hear of a change made here (#2614), so a tab opened before an App was removed no longer
 // shows it on, and a press there never acts on what is gone. Only the person signed in there reads again.
@@ -290,9 +292,10 @@ const appsChannel=()=>{
  channel=typeof BroadcastChannel==='function'?new BroadcastChannel('gtmworks-apps'):null;
  if(channel) channel.onmessage=({data}:MessageEvent<Heard>)=>{
   if(typeof data?.company!=='string'||typeof data.person!=='string'||!current(data)) return;
-  const retired=staleFor(data);
-  // A change heard follows a change, not a page load: each list it made stale, or whose read it retired, is read at once (#3236).
-  if(retired||held.has(keyOf(data))) void readApps(data,{now:true,tests:false});
+  const {retired,tests}=staleFor(data);
+  // A change heard follows a change, not a page load: each list it made stale, or whose read it retired, is read at once (#3236),
+  // and still tests when a part of this tab that shows app states wanted tests (#3962).
+  if(retired||held.has(keyOf(data))) void readApps(data,{now:true,tests});
  };
  return channel;
 };
