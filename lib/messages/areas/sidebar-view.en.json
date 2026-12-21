@@ -57,5 +57,7 @@
   "sbViewStatusOther": "Everything else",
   "sbViewPeople": "People",
   "sbViewPeopleMe": "Me",
-  "sbViewPeopleEveryone": "Everyone"
+  "sbViewPeopleEveryone": "Everyone",
+  "sbViewGroupLabel": "By label",
+  "sbViewNoLabel": "No label"
 }

@@ -6,9 +6,9 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 99 |
+| Tables | 101 |
 |---|---|
-| people | 36 |
+| people | 38 |
 | install | 9 |
 | exception | 9 |
 | off | 45 |
@@ -42,7 +42,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `routine_results` | `routine_results_agent_id_fkey` | cascade |
 | `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
 
-## Tables: people (36)
+## Tables: people (38)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
@@ -64,6 +64,8 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `company_log` | The Activity log: every change in a Company, by a Member, an Agent or gtmworks, with who and when (#11). |  |
 | `company_owner_links` | The first-Administrator link of a Company made with no named Owner (ADR 0019): an invitation, held by its hash. |  |
 | `conversation_archives` | Each archive and restore of a Conversation, with who did it: the source of its Activity log row. |  |
+| `conversation_label_marks` | Which of a person's own labels a Conversation is under (#3908): a person's own arrangement, as many labels as they choose; follows the label and the Conversation when either is deleted. |  |
+| `conversation_labels` | Each person's own coloured labels on their Conversations in a Company (#3908): a name and one of the faces' eight colours, kept for them alone, so their laptop and phone show the same. |  |
 | `kanban_cards` | The row gtmworks keeps beside a Task of the Engine's board to say who made it (#2155, ADR 0050). |  |
 | `member_agent_access` | Which Agents beside the main one a Member is shown and may talk to (#15). |  |
 | `member_audit` | Each change to a Member (joined, Role changed, removed), kept as the source of its Activity log row. |  |

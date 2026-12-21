@@ -73,6 +73,14 @@
    "group": "people",
    "why": "Each archive and restore of a Conversation, with who did it: the source of its Activity log row."
   },
+  "conversation_label_marks": {
+   "group": "people",
+   "why": "Which of a person's own labels a Conversation is under (#3908): a person's own arrangement, as many labels as they choose; follows the label and the Conversation when either is deleted."
+  },
+  "conversation_labels": {
+   "group": "people",
+   "why": "Each person's own coloured labels on their Conversations in a Company (#3908): a name and one of the faces' eight colours, kept for them alone, so their laptop and phone show the same."
+  },
   "kanban_cards": {
    "group": "people",
    "why": "The row gtmworks keeps beside a Task of the Engine's board to say who made it (#2155, ADR 0050)."

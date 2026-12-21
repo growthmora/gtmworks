@@ -184,3 +184,12 @@ test('a save names the revision it was built on; a page of the previous release,
  assert.equal(calls.length,1,'only the save with its revision reached the database');
  assert.equal((await browser(nour).keep({},company,{sent:undefined})).status,400,'not a Member: refused all the same');
 });
+
+test('a stored view keeps Group by label and the labels filter with the rest (#3908)', async () => {
+ const {browser,rows}=server();
+ const chosen={conversations:{group:'label',labels:['l1']}};
+ const kept=await browser(omar).keep(chosen);
+ assert.equal(kept.status,200);
+ assert.deepEqual(kept.body.view.conversations,sidebarView(chosen).conversations);
+ assert.deepEqual(rows.get(`${omar} ${company}`).view.conversations,sidebarView(chosen).conversations);
+});
