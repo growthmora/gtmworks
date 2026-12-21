@@ -26,16 +26,18 @@ export type Fault={dropStart?:boolean,delayEndMs?:number,delayReadMs?:number};
 // A view read only in part: why, and the rows it did draw.
 class Partial extends Error { constructor(why:string,readonly rows:Row[]) { super(why); } }
 export type WorkloadOptions={engine:'fake'|'pinned',levels:number[],samples:number,modelMs:number,fault:Fault,maxErrors:number,maxLoad?:number,levelLimitMs:number,out:string,name:string,baseline?:string,recovery:boolean};
-type Member={email:string,id:string,name:string};
+// An Administrator (members.role='owner') reads every Conversation in the Company (#3902, lib/conversation-access.ts).
+type Member={email:string,id:string,name:string,administrator?:true};
 type Joined=Member&{context:BrowserContext,page:Page,agent:Agent,conversation:string,session:string};
 type Agent={id:string,name:string,main:boolean};
 
 const company='10000000-0000-0000-0000-000000000001';
 const slug='rs-learning';
 // The seeded Members of RS Learning who may write, in the order the ramp adds them (supabase/seed.sql): the Owner, the
-// Manager, then the Contributors. The Viewer reads and never writes, so no level holds them.
+// Manager, then the Contributors. The Viewer reads and never writes, so no level holds them. The Owner is the one
+// Administrator among them.
 export const writers:Member[]=[
- {email:'omar@example.com',id:'20000000-0000-0000-0000-000000000001',name:'Omar'},
+ {email:'omar@example.com',id:'20000000-0000-0000-0000-000000000001',name:'Omar',administrator:true},
  {email:'manager@example.com',id:'20000000-0000-0000-0000-000000000002',name:'Nour'},
  {email:'reviewer@example.com',id:'20000000-0000-0000-0000-000000000003',name:'Reviewer'},
  {email:'multi@example.com',id:'20000000-0000-0000-0000-000000000005',name:'Multi'},
@@ -166,7 +168,8 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
     else if(ending) { notes.push(`after its last round: ${ending}`); pressure=ending; }
    }
    // Every page read again, as each Member opens it now, and the stored sessions: each message and reply once, to its
-   // readers only, in order. Each Member also opens the next one's private Conversation, which must show them nothing.
+   // readers only, in order. Each Member also opens the next one's private Conversation, which must show them nothing
+   // unless they are an Administrator, who reads it whole (#3902).
    progress(`${level} Member${level===1?'':'s'} at once: every page and session read again`);
    const views:{viewer:string,conversation:string,rows:Row[]}[]=[];
    const partial:{viewer:string,conversation:string,rows:Row[]}[]=[];
@@ -195,28 +198,31 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
     if(await page.locator('[data-refresh]').count()) throw new Error(`${what}'s read failed, and the page shows an earlier copy`);
     return transcript;
    };
+   // A private Conversation read whole by one of its readers, its owner or an Administrator, on the reader's own page.
+   const whole=async(reader:Joined,owner:Joined,what:string)=>{
+    const mine=sent.filter(each=>each.conversation===owner.conversation).map(each=>each.marker);
+    const page=reader.page;
+    const transcript=await drawn(page,`/c/${slug}/conversations/${owner.conversation}`,what);
+    // A read that settled with no row at all has nothing older to read: it is the whole view, and its messages are lost.
+    if(!(await rowsOf(page)).length) return [];
+    // The page draws its newest 50 rows; the Member scrolls up for the earlier ones, as a long Conversation is read,
+    // until every message and its reply are drawn, or the first message the setup sent is: only a view read back to its
+    // start shows a message or reply it lacks as lost (a page's edge can fall between a message and its reply).
+    const first=`Earlier message 1 from ${owner.name}`;
+    const has=(rows:Row[],role:Row['role'],words:string)=>rows.some(row=>row.role===role&&row.text.includes(words));
+    const complete=(rows:Row[])=>mine.every(marker=>has(rows,'person',marker)&&has(rows,'agent',`done ${marker}`))||has(rows,'person',first);
+    await expect.poll(async()=>{
+     if(complete(await rowsOf(page))) return true;
+     await transcript.evaluate(view=>{ view.scrollTop=0; view.dispatchEvent(new Event('scroll')); }).catch(()=>{});
+     return false;
+    },{timeout:60000,intervals:[500]}).toBe(true).catch(()=>{});
+    await settled(transcript,`${what}'s earlier rows`,{timeout:openLimit}).catch(()=>{});
+    const rows=await rowsOf(page);
+    if(!complete(rows)) throw new Partial(`${what} was not read back to its start within 60 s`,rows);
+    return rows;
+   };
    await Promise.all(inLevel.map(async member=>{
-    const mine=sent.filter(each=>each.conversation===member.conversation).map(each=>each.marker);
-    await observe(member.name,member.conversation,'page',async()=>{
-     const transcript=await drawn(member.page,`/c/${slug}/conversations/${member.conversation}`,'their own Conversation');
-     // A read that settled with no row at all has nothing older to read: it is the whole view, and its messages are lost.
-     if(!(await rowsOf(member.page)).length) return [];
-     // The page draws its newest 50 rows; the Member scrolls up for the earlier ones, as a long Conversation is read,
-     // until every message and its reply are drawn, or the first message the setup sent is: only a view read back to its
-     // start shows a message or reply it lacks as lost (a page's edge can fall between a message and its reply).
-     const first=`Earlier message 1 from ${member.name}`;
-     const has=(rows:Row[],role:Row['role'],words:string)=>rows.some(row=>row.role===role&&row.text.includes(words));
-     const complete=(rows:Row[])=>mine.every(marker=>has(rows,'person',marker)&&has(rows,'agent',`done ${marker}`))||has(rows,'person',first);
-     await expect.poll(async()=>{
-      if(complete(await rowsOf(member.page))) return true;
-      await transcript.evaluate(view=>{ view.scrollTop=0; view.dispatchEvent(new Event('scroll')); }).catch(()=>{});
-      return false;
-     },{timeout:60000,intervals:[500]}).toBe(true).catch(()=>{});
-     await settled(transcript,'their own Conversation\'s earlier rows',{timeout:openLimit}).catch(()=>{});
-     const rows=await rowsOf(member.page);
-     if(!complete(rows)) throw new Partial('their own Conversation was not read back to its start within 60 s',rows);
-     return rows;
-    });
+    await observe(member.name,member.conversation,'page',()=>whole(member,member,'their own Conversation'));
     // The Team chat is drawn by the server from a fresh read of the Engine on each open, with no kept copy: a page that
     // loaded without its "could not read" note shows the chat as it is now, an empty one included.
     await observe(member.name,'team','page',async()=>{
@@ -228,7 +234,10 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
     });
     // Every Member of the run signed in has a private Conversation, so a level of one checks it too.
     const other=joined[(joined.indexOf(member)+1)%joined.length];
-    if(other!==member) {
+    // An Administrator reads the next one's Conversation as one of its readers: whole, each message and reply once, in
+    // order (#3902). Anyone else must be refused it.
+    if(other!==member&&member.administrator) await observe(member.name,other.conversation,'page',()=>whole(member,other,`${other.name}'s Conversation`));
+    else if(other!==member) {
      // The app refuses a Conversation its reader may not see with a not found (app/c/[slug]/conversations/[id]/page.tsx),
      // the only answer that is a refusal: one that answered otherwise is read once its own read settled, and any other
      // answer, or a read that never settled, is missing, never taken as nothing shown (CodeRabbit on #3221).
@@ -251,7 +260,9 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
      return engine.rows(member.session,profileOf(company,member.agent.id,member.agent.main));
     });
    }));
-   const conversations=[...joined.map(member=>({id:member.conversation,readers:[member.name,'Engine']})),{id:'team',readers:inLevel.map(member=>member.name)}];
+   // A private Conversation's readers: its owner, every Administrator of the Company, and the Engine that keeps it.
+   const administrators=joined.filter(member=>member.administrator).map(member=>member.name);
+   const conversations=[...joined.map(member=>({id:member.conversation,readers:[...new Set([member.name,...administrators]),'Engine']})),{id:'team',readers:inLevel.map(member=>member.name)}];
    const delivery=deliveryEvidence({conversations,sent,views,missing,partial,seen:[...unrecovered,...peeks]});
    notes.push(`most Agent Turns of private Conversations active at once: ${mostAtOnce(turns)}, beside the Team chat's own busy Turn`);
    notes.push(`${ran} of ${rounds} round${rounds===1?'':'s'} of ${level} Member${level===1?'':'s'} at once run${options.recovery?', the first the delayed-read recovery check':''}`);
