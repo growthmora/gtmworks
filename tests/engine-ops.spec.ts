@@ -74,7 +74,7 @@ test('the install owner reads the Engine\'s logs, runs its checks, reads its sys
   await expect(action).toBeEnabled();
  }
  // System: its host stats in words.
- for (const text of ['Engine version', 'v0.23.0', 'Linux 6.8.0', 'x86_64 · engine.local', '13% · 4 cores', '2 GB / 8 GB · 25%', '10 GB / 100 GB · 20%', '1 d 2 h']) {
+ for (const text of ['Engine version', 'v0.23.0', 'Linux 6.8.0', 'x86_64 · engine.local', '13% · 4 cores', '2 GB / 8 GB · 25%', '20 GB / 100 GB · 20%', '1 d 2 h']) {
   await expect(view.getByText(text, { exact: true })).toBeVisible();
  }
  // Hooks are shown read-only, each with whether it is approved.

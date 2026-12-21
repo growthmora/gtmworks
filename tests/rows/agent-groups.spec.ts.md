@@ -1,5 +1,5 @@
 file: `agent-groups.spec.ts`
-promise: An Agent's page in six groups (#615): Identity, How it works, Thinking, Personality and context (#3707), Voice, and Tools and skills in that order (with Conversations after Voice for a Manager and up, #1470)
+promise: An Agent's page in groups (#615): Identity, How it works, Thinking, Personality and context (#3707), Voice, Tools and skills and Quick commands (#3707) in that order (with Conversations after Voice for a Manager and up, #1470)
 promise, no Good morning row on the main Agent's page (a Routine since #1030)
 promise, and More closed until opened with the voice's speed, Pause and Delete.
 promise: The Owner changes one control of each group and the speed, saves once with the bar, and the Engine's profile and the reopened page hold them, with no job made; More opens from the keyboard, Pause stays Soon, the main Agent cannot be deleted and Delete asks for the exact name; a Manager saves the speed with no Pause or Delete; a Viewer on a phone opens More with a tap, reads every group and the speed with no control, nothing is wider than the phone, and the route refuses their save; in Arabic the groups read in the catalogue's words, right to left.

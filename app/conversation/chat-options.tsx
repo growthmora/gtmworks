@@ -38,8 +38,8 @@ export function ChatOptions({company,conversation,writer,onPlan,refresh}:{compan
   } catch { setError('chatOptionFailed'); }
   finally { setBusy(false); }
  };
- if(read.state==='reading'||read.state==='gone') return null;
- if(read.state==='failed') return <p className="chat-usage" role="status">{t('chatOptionNoEngine')}</p>;
+ if(read.state==='reading'||read.state==='gone') return <div className="chat-options" aria-hidden="true"/>;
+ if(read.state==='failed') return <div className="chat-options"><p className="chat-usage" role="status">{t('chatOptionNoEngine')}</p></div>;
  const {options,usage,models}=read;
  if(!options) return null;
  const context=usage.context;

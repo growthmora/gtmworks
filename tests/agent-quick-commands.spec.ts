@@ -41,7 +41,7 @@ test('an Administrator adds an alias quick command, sees it refused twice, remov
  const quick = quickOf(page);
  await expect(panelOf(page).getByRole('heading', { name: 'Quick commands' })).toBeVisible();
  await expect(quick.getByText('None yet. A quick command is a short name for a request you make often.')).toBeVisible();
- const name = quick.getByLabel('Name', { exact: true }), target = quick.getByLabel('What it runs');
+ const name = quick.getByLabel('Quick command name', { exact: true }), target = quick.getByLabel('What it runs');
  await name.fill('weekly');
  await target.fill('/goal Write the weekly report');
  await quick.getByRole('button', { name: 'Add', exact: true }).click();
@@ -108,7 +108,7 @@ test('a Manager, a Contributor and a Viewer read the Agent\'s quick commands wit
   await expect(list, role).toContainText('/weekly');
   await expect(list, role).toContainText('/goal Write the weekly report');
   await expect(quick.getByRole('button', { name: /Add|Remove/ }), role).toHaveCount(0);
-  await expect(quick.getByLabel('Name', { exact: true }), role).toHaveCount(0);
+  await expect(quick.getByLabel('Quick command name', { exact: true }), role).toHaveCount(0);
   await expect(quick.getByText('Only an Administrator changes quick commands.'), role).toBeVisible();
   const create = await page.request.post('/api/agent-quick-commands', { data: { company, agent: lead, action: 'create', name: 'other', target: '/goal x' } });
   expect(create.status(), role).toBe(403);

@@ -140,7 +140,7 @@ export function KnowledgeText({company,part,title,canManage,person,edit,agents,a
 
 // Insights (#3707 closing slice): how the Agents worked beside what they cost, from the Engine's analytics: the tools
 // they called and the Skills they viewed or changed, summed over the Company's profiles for the period.
-export function UsageInsights({t,locale,company,rows}:{t:ReturnType<typeof useI18n>['t'],locale:string,company:string,rows:UsageRow[]}) {
+function UsageInsights({t,locale,company,rows}:{t:ReturnType<typeof useI18n>['t'],locale:string,company:string,rows:UsageRow[]}) {
  const tools=new Map<string,number>(); const skills=new Map<string,{views:number,manages:number}>();
  for(const row of rows) {
   if(row.company_id!==company) continue;

@@ -4,7 +4,7 @@
   "quickCommandsReading": "Reading quick commands…",
   "quickCommandsUnread": "The Engine’s quick commands could not be read now.",
   "quickCommandsNone": "None yet. A quick command is a short name for a request you make often.",
-  "quickCommandsName": "Name",
+  "quickCommandsName": "Quick command name",
   "quickCommandsNamePlaceholder": "name, e.g. weekly",
   "quickCommandsTarget": "What it runs",
   "quickCommandsTargetPlaceholder": "/goal Write the weekly report",

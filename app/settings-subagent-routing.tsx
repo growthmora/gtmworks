@@ -22,7 +22,7 @@ export function SubagentRouting({company}:{company:string}) {
   return ()=>{ live=false; };
  },[company]);
  const chosen=read.backends.find(backend=>backend.name===read.configured);
- return <SettingRow id="md-routing" title={t('settingsSubagentRouting')} value={read.state==='found'?chosen?.label??read.configured:read.state==='failed'?t('settingsSubagentRoutingUnread'):t('settingsPartReading')}>
+ return <SettingRow id="md-routing" title={t('settingsSubagentRouting')} value={read.state==='found'?chosen?.label??read.configured:read.state==='failed'?t('settingsSubagentRoutingUnread'):'—'}>
   <p className="set-hint">{t('settingsSubagentRoutingHint')}</p>
   {read.state==='found'?<ul className="panel-card" aria-label={t('settingsSubagentRoutingList')}>
    {read.backends.map(backend=><li key={backend.name} className="panel-row">
@@ -31,7 +31,7 @@ export function SubagentRouting({company}:{company:string}) {
      {backend.reason&&<span className="panel-row__d">{backend.reason}</span>}</span>
     <span className="panel-row__meta">{backend.available?t('settingsSubagentBackendAvailable'):t('settingsSubagentBackendUnavailable')}</span>
    </li>)}
-  </ul>:<div className="panel-card"><p className="panel-empty" role={read.state==='failed'?'alert':'status'}>{t(read.state==='failed'?'settingsSubagentRoutingUnread':'settingsPartReading')}</p></div>}
+  </ul>:read.state==='failed'?<div className="panel-card"><p className="panel-empty" role="alert">{t('settingsSubagentRoutingUnread')}</p></div>:null}
   <p className="set-hint">{t('settingsSubagentRoutingHeld')}</p>
  </SettingRow>;
 }

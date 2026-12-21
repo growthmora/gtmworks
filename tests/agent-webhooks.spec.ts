@@ -40,8 +40,9 @@ test('an Administrator turns webhooks on, adds a route whose secret is shown onc
  await expect(panel.getByText('Webhooks are off for this Agent.')).toBeVisible();
  await expect(panel.getByText(/Replies go to the Engine’s log; messaging channels left the product \(ADR 0036\)\./)).toBeVisible();
  await panel.getByRole('button', { name: 'Turn webhooks on' }).click();
+ await expect(panel.getByText('Webhooks are off for this Agent.')).toHaveCount(0);
  await expect(panel.getByText('No webhooks. Add one to let another system wake this Agent.')).toBeVisible();
- expect(fake.settings.webhooksOn).toBe(true);
+ await expect.poll(() => fake.settings.webhooksOn).toBe(true);
 
  await panel.getByRole('button', { name: 'Add a webhook' }).click();
  await panel.getByLabel('Name', { exact: true }).fill('New-Lead');
