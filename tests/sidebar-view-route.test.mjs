@@ -193,3 +193,24 @@ test('a stored view keeps Group by label and the labels filter with the rest (#3
  assert.deepEqual(kept.body.view.conversations,sidebarView(chosen).conversations);
  assert.deepEqual(rows.get(`${omar} ${company}`).view.conversations,sidebarView(chosen).conversations);
 });
+
+test('a stored view keeps saved views, and a non-Administrator reads and saves them without People choices (#3911)', async () => {
+ const roles = {};
+ const { browser, rows } = server({ members: { [omar]: [company], [sara]: [company] }, roles });
+ roles[omar] = 'owner';
+ const chosen = { conversations: { sort: 'activity', group: 'day', rows: 'one' }, saved: [
+  { id: 'v1', name: 'Clients', conversations: { sort: 'name', group: 'label', rows: 'two', unread: true, agents: ['lead'], everyone: true, people: ['mona'], labels: ['client'] } },
+ ] };
+ const kept = await browser(omar).keep(chosen);
+ assert.equal(kept.status, 200);
+ assert.deepEqual(kept.body.view.saved, sidebarView(chosen, { admin: true }).saved);
+ assert.deepEqual(rows.get(`${omar} ${company}`).view.saved, sidebarView(chosen, { admin: true }).saved);
+ roles[sara] = 'owner';
+ const saraBrowser = browser(sara);
+ assert.equal((await saraBrowser.keep(chosen)).status, 200);
+ roles[sara] = 'manager';
+ assert.deepEqual((await saraBrowser.read()).body.view.saved, sidebarView(chosen, { admin: false }).saved, 'a demoted Administrator reads the saved view without People choices');
+ const saved = await saraBrowser.keep(chosen);
+ assert.equal(saved.status, 200);
+ assert.deepEqual(saved.body.view.saved[0].conversations, sidebarView(chosen, { admin: false }).saved[0].conversations);
+});

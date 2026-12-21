@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arrangeConversations, arrangeProjects, projectsFiltered, moveTo, moveBy, sidebarSections, conversationsFiltered, defaultSidebarView, sidebarView, orderAgents, dayGroup, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, companyAgents, moreSections, isNewFor, settleSnooze, snoozePresets } from '../lib/sidebar.mjs';
+import { arrangeConversations, arrangeProjects, projectsFiltered, moveTo, moveBy, sidebarSections, conversationsFiltered, defaultSidebarView, sidebarView, orderAgents, dayGroup, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, companyAgents, moreSections, isNewFor, settleSnooze, snoozePresets, addSavedView, renameSavedView, updateSavedView, removeSavedView, applySavedView, savedViewMost } from '../lib/sidebar.mjs';
 import { beforeMidnight, runnerZone, uuid } from './clock.mjs';
 import { messages as appMessages } from '../lib/i18n.mjs';
 import { settingsHref } from '../lib/settings-sections.mjs';
@@ -448,4 +448,58 @@ test('every view the sidebar keeps fits what public.sidebar_views stores, howeve
  const real = sidebarView({ conversations: { agents: Array.from({ length: 200 }, (_, n) => uuid(n)), people: Array.from({ length: 200 }, (_, n) => uuid(n + 600)), labels: Array.from({ length: 200 }, (_, n) => uuid(n + 800)) }, projects: { agents: Array.from({ length: 200 }, (_, n) => uuid(n + 200)), order: Array.from({ length: 200 }, (_, n) => `${uuid(n)} ${uuid(n + 400)}`) } }, { admin: true });
  assert.deepEqual([real.conversations.agents.length, real.conversations.people.length, real.conversations.labels.length, real.projects.agents.length, real.projects.order.length], [200, 200, 200, 200, 200]);
  assert.ok(stored(real) <= most);
+});
+
+
+// #3911: saved views of the Conversations panel live in the person's sidebar view, hold every arrangement choice under a
+// name, apply the rest when a stored label or person is gone, and cap at 20.
+test('a saved view holds and applies every Conversations choice, under a name, and at most 20 are kept (#3911)', () => {
+ const base = sidebarView({ conversations: { sort: 'activity', group: 'day', rows: 'one' } });
+ let view = sidebarView({ ...base, conversations: { sort: 'name', group: 'label', rows: 'two', unread: true, agents: ['ads'], everyone: true, people: ['omar'], labels: ['client'] } }, { admin: true });
+ view = addSavedView(view, '  By   client  ', 'v1');
+ assert.deepEqual(view.saved, [{ id: 'v1', name: 'By client', conversations: { sort: 'name', group: 'label', rows: 'two', unread: true, agents: ['ads'], everyone: true, people: ['omar'], labels: ['client'] } }]);
+ view = sidebarView({ ...view, conversations: { ...view.conversations, sort: 'created', group: 'agent', rows: 'one', unread: false, agents: ['lead'], everyone: false, people: [], labels: [] } }, { admin: true });
+ view = addSavedView(view, 'Lead alone', 'v2');
+ assert.equal(view.saved.length, 2);
+ const applied = applySavedView(view, 'v1');
+ assert.deepEqual(applied.conversations, { sort: 'name', group: 'label', rows: 'two', unread: true, agents: ['ads'], everyone: true, people: ['omar'], labels: ['client'] });
+ assert.deepEqual(view.saved.map(one => one.name), ['By client', 'Lead alone'], 'the stored view keeps both');
+ view = sidebarView({ ...view, conversations: { ...view.conversations, sort: 'name', group: 'status', rows: 'two', unread: true, agents: ['lead'], labels: ['client'] } }, { admin: true });
+ view = updateSavedView(view, 'v2');
+ assert.deepEqual(view.saved[1].conversations, { sort: 'name', group: 'status', rows: 'two', unread: true, agents: ['lead'], everyone: false, people: [], labels: ['client'] }, 'update saves the current choices under the same name');
+ view = renameSavedView(view, 'v2', 'Waiting');
+ assert.deepEqual(view.saved.map(one => [one.id, one.name]), [['v1', 'By client'], ['v2', 'Waiting']]);
+ view = removeSavedView(view, 'v1');
+ assert.deepEqual(view.saved.map(one => one.id), ['v2'], 'delete leaves the other view');
+ // At most 20 saved views: the 21st change does nothing.
+ for (let n = 2; n <= savedViewMost; n++) view = addSavedView(view, `View ${n}`, `v${n + 1}`);
+ assert.equal(view.saved.length, savedViewMost);
+ assert.equal(addSavedView(view, 'One more', 'extra').saved.length, savedViewMost);
+ assert.deepEqual(sidebarView({ saved: view.saved.concat({ id: 'v22', name: 'Extra', conversations: {} }) }).saved.length, savedViewMost, 'a stored view keeps at most 20');
+});
+
+test('a stored saved view naming a label or person that is gone applies the rest (#3911)', () => {
+ const view = sidebarView({ conversations: { sort: 'activity', group: 'day', rows: 'one' }, saved: [
+  { id: 'v1', name: 'Client launch', conversations: { sort: 'created', group: 'label', rows: 'two', unread: true, agents: ['ads'], everyone: false, people: ['gina', 'omar'], labels: ['gone', 'client'] } },
+ ] }, { admin: true });
+ const applied = applySavedView(view, 'v1', { people: ['omar'], labels: ['client'] });
+ assert.deepEqual(applied.conversations, { sort: 'created', group: 'label', rows: 'two', unread: true, agents: ['ads'], everyone: false, people: ['omar'], labels: ['client'] }, 'the gone person and label are left out and the rest applies');
+ assert.deepEqual(applySavedView(view, 'v1', { people: ['omar'], labels: [] }).conversations, { ...applied.conversations, labels: [] }, 'a filter whose label is gone becomes no label filter, the rest staying');
+ assert.equal(applySavedView(view, 'missing', { people: ['omar'], labels: ['client'] }), view, 'an unknown saved view changes nothing');
+});
+
+test('a saved view drops Administrator-only person choices for anyone else, and malformed saved entries are dropped (#3911)', () => {
+ const stored = { saved: [
+  { id: 'v1', name: 'People', conversations: { group: 'person', everyone: true, people: ['mona'], sort: 'name' } },
+  { id: 'v1', name: 'Duplicate id', conversations: {} },
+  { id: '', name: 'No id', conversations: {} },
+  { id: 'v2', name: '', conversations: {} },
+  { id: 'v3', name: 'Bad choices', conversations: { group: 'colour' } },
+  'not an object',
+ ] };
+ const admin = sidebarView(stored, { admin: true });
+ assert.deepEqual(admin.saved.map(one => one.id), ['v1', 'v3']);
+ assert.deepEqual(admin.saved[0].conversations, { sort: 'name', group: 'person', rows: 'one', unread: false, agents: [], everyone: true, people: ['mona'], labels: [] });
+ const member = sidebarView(stored, { admin: false });
+ assert.deepEqual(member.saved[0].conversations, { sort: 'name', group: 'day', rows: 'one', unread: false, agents: [], everyone: false, people: [], labels: [] }, 'a demoted Administrator\'s saved People view reads as the default arrangement');
 });

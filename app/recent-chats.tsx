@@ -5,7 +5,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { useShellPlace } from './shell-place';
 import { useSidebarChats, useSidebarRefresh } from './sidebar-live';
 import { locale } from '@/lib/i18n.mjs';
-import { arrangeConversations, conversationsFiltered, dayGroup, projectsFiltered, recentDay } from '@/lib/sidebar.mjs';
+import { addSavedView, applySavedView, arrangeConversations, conversationsFiltered, dayGroup, projectsFiltered, recentDay, removeSavedView, renameSavedView, updateSavedView, type SavedView } from '@/lib/sidebar.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { toast } from './toast';
 import type { MoreMenuItem } from '@/app/more-menu';
@@ -14,6 +14,7 @@ import { publishUnread } from './unread-count';
 import { ChatRowLink, ChatRowMenu } from './conversation/linked-chat-row';
 import { ConversationLabelsDialog, useConversationLabels, type ConversationLabel } from './conversation-labels';
 import { ConversationSnoozeDialog } from './conversation-snooze';
+import { SavedViewDialog, SavedViewsMenu } from './conversation-saved-views';
 import { markStyle } from './projects';
 import { useConversationArchive } from './conversation-archive';
 import { useConversationRename } from './conversation-rename';
@@ -100,6 +101,14 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  const placed=useShownProjects();
  const {view,change:changeView,agents}=useSidebarView(); const acts=useViewActs(); const {folded}=useSectionFold('conversations');
  const {labels:allLabels}=useConversationLabels();
+ const [savingView,setSavingView]=useState(false); const [renamingView,setRenamingView]=useState<SavedView|null>(null);
+ const newViewId=()=>typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function'?crypto.randomUUID():`view-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+ const saveView=(name:string)=>changeView(was=>addSavedView(was,name,newViewId()));
+ const renameView=(id:string,name:string)=>changeView(was=>renameSavedView(was,id,name));
+ const applyView=(id:string)=>changeView(was=>applySavedView(was,id,{people:people.map(one=>one.id),labels:allLabels.map(one=>one.id)}));
+ const updateView=(saved:SavedView)=>{ changeView(was=>updateSavedView(was,saved.id)); toast(t('sbViewSavedUpdated',saved.name),{icon:'check'}); };
+ const deleteView=(saved:SavedView)=>{ changeView(was=>removeSavedView(was,saved.id)); toast(t('sbViewSavedDeleted',saved.name),{icon:'trash'}); };
+ const savedTop=(close:()=>void)=><SavedViewsMenu views={view.saved} close={close} save={()=>setSavingView(true)} apply={applyView} rename={setRenamingView} update={updateView} remove={deleteView}/>;
  const projects=useProjects();
  const readAll=async()=>{ const done=await change(unread.map(chat=>chat.id),'read',true); if(done) toast(t('conversationsMarkedReadToast',done.length),{icon:'readAll',action:undo(done,'read',false)}); };
  const conversations=view.conversations;
@@ -127,7 +136,7 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
   ...people.map(one=>{ const on=!conversations.everyone&&conversations.people.includes(one.id);
    return {key:one.id,label:one.name,checked:on,run:()=>togglePerson(one.id,!on)}; })];
  const labelChoices:ViewChoice[]=allLabels.map((one,index)=>({key:`label:${one.id}`,heading:index===0?t('labels'):undefined,label:one.name,checked:conversations.labels.includes(one.id),run:()=>toggleLabel(one.id,!conversations.labels.includes(one.id))}));
- const menu=<ViewMenu label={t('sbViewConversations')} on={filtered||conversations.sort!=='activity'||conversations.group!=='day'||conversations.rows!=='one'} acts={acts} groups={[
+ const menu=<ViewMenu label={t('sbViewConversations')} on={filtered||conversations.sort!=='activity'||conversations.group!=='day'||conversations.rows!=='one'} acts={acts} top={savedTop} groups={[
   {key:'sort',label:t('sbViewSort'),kind:'radio',choices:(['activity','created','name'] as const).map(sort=>({key:sort,label:t(sortWords[sort]),checked:conversations.sort===sort,run:()=>setConversations({sort})}))},
   // By project only where the reader has projects (app/projects.tsx): a Viewer's list has none to group under. By person
   // only for an Administrator (#3904).
@@ -136,6 +145,10 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
   {key:'filter',label:t('sbViewFilter'),kind:'check',choices:[{key:'unread',label:t('sbViewUnread'),checked:conversations.unread,run:()=>setConversations({unread:!conversations.unread})},
    ...agentChoices(agents,conversations.agents,toggle=>changeView(was=>({...was,conversations:{...was.conversations,agents:toggle(was.conversations.agents)}}))),...peopleChoices,...labelChoices]},
  ]}/>;
+ const savedDialogs=<>
+  {savingView&&<SavedViewDialog title={t('sbViewSaveTitle')} say={t('sbViewSaveSay')} submit={t('sbViewSaveGo')} done={name=>{ setSavingView(false); if(name) saveView(name); }}/>}
+  {renamingView&&<SavedViewDialog title={t('sbViewRenameTitle')} say={t('sbViewRenameSay')} submit={t('sbViewRenameGo')} initial={renamingView.name} done={name=>{ const one=renamingView; setRenamingView(null); if(name&&one&&name!==one.name) renameView(one.id,name); }}/>}
+ </>;
  const head=<div className="lhead">
   <h2 className="lhead__t" id="lbl-conversations">{t('conversations')}</h2>
   <FoldButton section="conversations" name={t('conversations')} controls="sb-conversations"/>
@@ -147,9 +160,9 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  // A filter that hides rows says so under the head, with one press to clear it (folded, the head alone shows).
  const notice=filtered&&!folded?<div className="sb-filterline"><FilterOn hidden={arranged.hidden} clear={()=>setConversations({unread:false,agents:[],everyone:false,people:[],labels:[]})}/></div>:null;
  // The head is drawn whatever the list holds: its view options open Customize, which may be the one way back to a section.
- if(!chats) return <>{head}<p className="sb-empty">{t('sidebarNotRead')}</p></>;
- if(!chats.length) return <>{head}<p className="sb-empty">{t('noChatsYet',lead)}</p></>;
- if(!browser||folded) return <>{head}{notice}{dialogs}</>;
+ if(!chats) return <>{head}{savedDialogs}<p className="sb-empty">{t('sidebarNotRead')}</p></>;
+ if(!chats.length) return <>{head}{savedDialogs}<p className="sb-empty">{t('noChatsYet',lead)}</p></>;
+ if(!browser||folded) return <>{head}{notice}{dialogs}{savedDialogs}</>;
  // As the reference writes it: "9:00 ص" today and yesterday, the day and month before that. A row outside a day's group
  // is timed by its own day.
  const time=(value:string,key:string)=>{ const shownDay=key==='today'||key==='yesterday'||key==='earlier'?key:recentDay(value,now); return new Date(value).toLocaleString(locale,shownDay==='earlier'?{day:'numeric',month:'short'}:{hour:'numeric',minute:'2-digit'}); };
@@ -165,7 +178,7 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
   <ul aria-label={t('conversationSnoozed',arranged.snoozed.length)}>{arranged.snoozed.map(chat=><li key={chat.id} className="thread-row">
    {row(chat,<time className="thread-item__time" dateTime={chat.snoozedUntil}>{snoozedTime(chat.snoozedUntil!)}</time>)}</li>)}</ul>
  </details>}
- {!arranged.groups.length&&!arranged.snoozed.length&&<p className="sb-empty">{t('sbViewNoMatch')}</p>}</div>{dialogs}</>;
+ {!arranged.groups.length&&!arranged.snoozed.length&&<p className="sb-empty">{t('sbViewNoMatch')}</p>}</div>{dialogs}{savedDialogs}</>;
 }
 
 /**

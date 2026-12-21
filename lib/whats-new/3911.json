@@ -1,0 +1,5 @@
+{
+ "issue": 3911,
+ "date": "2026-12-21",
+ "en": { "title": "Saved views of the Conversations panel", "body": "Save the current sort, group, filters and rows under a name from the Conversations view menu, then switch between your saved views, rename one, update it with your current choices or delete it." }
+}

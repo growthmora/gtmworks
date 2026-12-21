@@ -59,5 +59,20 @@
   "sbViewPeopleMe": "Me",
   "sbViewPeopleEveryone": "Everyone",
   "sbViewGroupLabel": "By label",
-  "sbViewNoLabel": "No label"
+  "sbViewNoLabel": "No label",
+  "sbViewSaved": "Saved views",
+  "sbViewSave": "Save view…",
+  "sbViewSaveTitle": "Save view",
+  "sbViewSaveSay": "Save the current sort, group, filters and rows under a name.",
+  "sbViewSaveName": "View name",
+  "sbViewSaveGo": "Save view",
+  "sbViewRenameTitle": "Rename view",
+  "sbViewRenameSay": "Change this saved view's name.",
+  "sbViewRenameGo": "Rename",
+  "sbViewSavedRenameNamed": "Rename view {0}",
+  "sbViewSavedUpdateNamed": "Update view {0} with the current choices",
+  "sbViewSavedDeleteNamed": "Delete view {0}",
+  "sbViewSavedDeleted": "View “{0}” deleted",
+  "sbViewSavedUpdated": "View “{0}” updated to your current choices",
+  "sbViewSavedMost": "At most 20 saved views"
 }
