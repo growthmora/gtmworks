@@ -1380,8 +1380,12 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    const profile=`ag-${randomUUID().replaceAll('-','')}`; const main=profileOf(run.profile)??{};
    const listed=main.config?.platform_toolsets?.api_server;
    // As the plugin's _same_tools: the main Agent's tools, its model (provider and model below), its Fallback model (#937)
-   // and its side jobs' models (#1262); never its two write approvals (#1483).
-   const config={...(Array.isArray(listed)?{platform_toolsets:{api_server:listed.filter(each=>each!=='gtmworks')}}:{}),...(main.config?.agent?{agent:{...main.config.agent}}:{}),terminal:{cwd:`/work/${profile}`},
+   // and its side jobs' models (#1262); never its two write approvals (#1483). Its thinking level is the Company's default
+   // the mark carried (#3986), never the main Agent's own override.
+   const mainAgent=main.config?.agent&&typeof main.config.agent==='object'?{...main.config.agent}:{};
+   delete mainAgent.reasoning_effort;
+   const agent={...mainAgent,...(typeof mark.effort==='string'&&['low','medium','high'].includes(mark.effort)?{reasoning_effort:mark.effort}:{})};
+   const config={...(Array.isArray(listed)?{platform_toolsets:{api_server:listed.filter(each=>each!=='gtmworks')}}:{}),...(Object.keys(agent).length?{agent}:{}),terminal:{cwd:`/work/${profile}`},
     ...Object.fromEntries(['fallback_providers','fallback_model'].filter(key=>main.config?.[key]&&typeof main.config[key]==='object').map(key=>[key,structuredClone(main.config[key])])),
     // Each side job's provider and model (#1262), never its address or key.
     ...(main.config?.auxiliary&&typeof main.config.auxiliary==='object'?{auxiliary:Object.fromEntries(Object.entries(main.config.auxiliary)
@@ -2413,7 +2417,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      if(members!==undefined&&(!Array.isArray(members)||!members.every(one=>one&&typeof one.name==='string'&&typeof one.role==='string'&&Array.isArray(one.agents)&&one.agents.every(agent=>typeof agent==='string')))) return send(response,422,{detail:'members'});
      const until=now+Math.min(Math.max(Number.isInteger(body.seconds)?body.seconds:900,1),3600);
      const tools=Array.isArray(body.tools)&&body.tools.every(tool=>['make','connections'].includes(tool))?body.tools:undefined;
-     held.set(body.session_id,{person:body.person,until,...(tools?{tools}:{}),...(members?{members}:{})});
+     const effort=typeof body.effort==='string'&&['low','medium','high'].includes(body.effort)?body.effort:undefined;
+     held.set(body.session_id,{person:body.person,until,...(tools?{tools}:{}),...(members?{members}:{}),...(effort?{effort}:{})});
      return send(response,200,{ok:true,session_id:body.session_id,until});
     }
     // #886: a person's every mark taken off, as the plugin's DELETE route does. #3903: one session's mark taken off

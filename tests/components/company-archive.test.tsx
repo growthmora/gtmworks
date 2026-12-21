@@ -50,9 +50,9 @@ test('a Manager reads the Company control with no change and its line', async ()
   return Promise.resolve(new Response('{}', { status: 404 }));
  });
  const screen = await render(<><CompanyArchive company="10000000-0000-0000-0000-000000000913" owner={false} asked={1} /></>);
- const select = screen.getByRole('combobox', { name: en.settingsCompanyArchiveLabel });
- await expect.poll(() => (select.element() as HTMLSelectElement).value).toBe('off');
- expect((select.element() as HTMLSelectElement).disabled).toBe(true);
+ await expect.poll(() => document.querySelector('#co-archive')?.getAttribute('data-fact')).toBe('true');
+ await expect.poll(() => document.querySelector('#co-archive')?.textContent).toContain(en.settingsCompanyArchiveOff);
+ expect(document.querySelector('select#co-archive')).toBeNull();
  await expect.element(screen.getByText(en.settingsCompanyArchiveReadOnly)).toBeVisible();
  expect(calls.some(call => call.startsWith('POST'))).toBe(false);
  await screen.unmount();

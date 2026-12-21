@@ -1,11 +1,11 @@
 'use client';
-import { useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
-import { effortDefault, effortHintKey, effortLabelKey } from '@/lib/engine-effort.mjs';
+import { companyEffortOf, companyEfforts, effortHintKey, effortLabelKey } from '@/lib/engine-effort.mjs';
 import { counted } from '@/lib/i18n.mjs';
 import { toast } from './toast';
 import { Advanced } from './settings-info';
-import { Label } from './settings-page-parts';
+import { FactRow, Label } from './settings-page-parts';
 import { AppTile } from '@/components/app-tile';
 import { markOf, modelMarkOf } from '@/lib/app-mark.mjs';
 import { savedToast, send, useSave, useSaved, useSavedEach, type Answer } from './settings-saved';
@@ -315,18 +315,86 @@ export function AgentFallbackModel({company,agent,fallback,readAt}:{company:stri
   <span className="panel-row__d">{t('settingsAgentFallbackHint')}</span></span></li></ul>;
 }
 
-// The thinking level every new Agent starts with (#179): the Engine has no setting that gives a new profile a level, so a
-// new profile has none and reads as the reference's Medium. A closed row (#2705) for every Role: the three levels the
-// reference words, each with its line, the one a new Agent starts with marked, and nothing to change here: each Agent's
-// own level is on its page in Settings › Agents.
-const shownLevels=['low','medium','high'] as const;
-export function DefaultEffort() {
+// The Company's default thinking level for a new Agent (#179, #3986; ADR 0073): the Engine has no setting that gives a
+// new profile a level, so gtmworks keeps this choice on the Company and writes it into each new Agent's profile. The
+// Owner chooses Low, Medium or High as radios; after a change, the row offers once to apply the new level to the Agents
+// still using the old default, with each Agent's overrides unticked unless chosen. Every other Role reads it as a fact.
+export function DefaultEffort({company,owner,effort,agents,readAt}:{company:string,owner:boolean,effort:string,agents:AgentModels[],readAt:number}) {
  const {t}=useI18n();
- return <SettingRow id="md-effort" title={t('settingsThinkingRow')} value={t(effortLabelKey(effortDefault))}>
-  <ul className="panel-card md-levels" id="mdl-eff" aria-label={t('settingsThinkingRow')}>{shownLevels.map(level=>{ const hint=effortHintKey(level); const on=level===effortDefault;
-   return <li className="panel-row" key={level} id={`mdl-eff-${level}`} aria-current={on||undefined}><span className="panel-row__text"><span className="panel-row__t">{t(effortLabelKey(level))}</span>
-    {hint&&<span className="panel-row__d">{t(hint)}</span>}</span>{on&&<span className="panel-row__meta" aria-hidden="true">✓</span>}</li>; })}</ul>
+ const saved=useSave<string>(`company-effort:${company}`,companyEffortOf(effort),readAt);
+ const current=saved.value;
+ const [offer,setOffer]=useState<{from:string,to:string}|null>(null);
+ const [picked,setPicked]=useState<Set<string>|null>(null);
+ const [applying,setApplying]=useState(false);
+ const [tick,setTick]=useState(false);
+ const tickTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+ useEffect(()=>()=>{ if(tickTimer.current) clearTimeout(tickTimer.current); },[]);
+ const showTick=()=>{ setTick(true); if(tickTimer.current) clearTimeout(tickTimer.current); tickTimer.current=setTimeout(()=>setTick(false),2500); };
+ const list=agents.filter(agent=>agent.choosable&&agent.effort);
+ const hint=effortHintKey(current);
+ if(!owner) return <SettingRow id="md-effort" title={t('settingsThinkingRow')} value={t(effortLabelKey(current))}>
+  <FactRow id="mdl-eff" label={t('settingsEffortFactLabel')} value={<span id="mdl-eff-value">{t(effortLabelKey(current))}</span>} hint={hint?t(hint):undefined}/>
   <p className="set-hint">{t('settingsEffortEachAgent')}</p>
+  <p className="set-hint">{t('settingsEffortOwnerOnly')}</p>
+ </SettingRow>;
+ const change=async(level:string)=>{
+  if(level===current||saved.saving) return;
+  const before=current;
+  const answer=await saved.save(level,()=>send('/api/company-effort',{company,effort:level}),found=>companyEffortOf(found.data?.effort));
+  if(!answer.ok||!answer.newest) return;
+  showTick();
+  setOffer({from:before,to:level});
+  setPicked(null);
+ };
+ const chosenIndex=companyEfforts.indexOf(current as typeof companyEfforts[number]);
+ const move=(event:KeyboardEvent<HTMLButtonElement>,index:number)=>{
+  const step=moveChoice(event); if(step===null) return;
+  const next=Math.max(0,Math.min(companyEfforts.length-1,index+step));
+  void change(companyEfforts[next]);
+  document.getElementById(`mdl-eff-${companyEfforts[next]}`)?.focus();
+ };
+ const selected=picked??new Set(list.filter(agent=>agent.effort===offer?.from).map(agent=>agent.id));
+ const toggle=(id:string)=>{ const next=new Set(selected); if(next.has(id)) next.delete(id); else next.add(id); setPicked(next); };
+ const apply=async()=>{
+  if(!offer||!selected.size||applying) return;
+  const names=new Map(list.map(agent=>[agent.id,agent.name]));
+  const chosen=[...selected].filter(id=>names.has(id));
+  setApplying(true);
+  const answers=await Promise.all(chosen.map(async id=>({id,answer:await send('/api/agent-settings',{company,agent:id,setting:'agent.reasoning_effort',value:offer.to})})));
+  setApplying(false);
+  const failed=answers.filter(found=>!found.answer.ok).map(found=>names.get(found.id)??found.id);
+  setOffer(null); setPicked(null);
+  if(failed.length) toast(t('settingsEffortApplyMissed',failed.join(', ')));
+  else if(chosen.length) toast(t('settingsEffortApplied'));
+ };
+ return <SettingRow id="md-effort" title={t('settingsThinkingRow')} value={t(effortLabelKey(current))} saved={tick}>
+  <p className="set-hint">{t('settingsEffortEachAgent')}</p>
+  <div className="panel-card" role="radiogroup" aria-label={t('settingsThinkingRow')} aria-busy={saved.saving||undefined}>
+   {companyEfforts.map((level,index)=>{ const line=effortHintKey(level); const on=level===current;
+    return <button type="button" className="panel-row" role="radio" key={level} id={`mdl-eff-${level}`} aria-checked={on}
+     tabIndex={on||(chosenIndex<0&&index===0)?0:-1} disabled={saved.saving} onClick={()=>{ if(!on) void change(level); }} onKeyDown={event=>move(event,index)}>
+     <span className="panel-row__text"><span className="panel-row__t">{t(effortLabelKey(level))}</span>
+      {line&&<span className="panel-row__d">{t(line)}</span>}</span>
+     {on&&<span className="panel-row__meta" aria-hidden="true">✓</span>}
+    </button>; })}
+  </div>
+  {offer&&list.length>0&&<div className="panel-card md-effort-apply" id="md-effort-apply">
+   <p className="set-label" id="md-effort-apply-title">{t('settingsEffortApplyOffer',t(effortLabelKey(offer.from)))}</p>
+   <div role="group" aria-labelledby="md-effort-apply-title">
+    {list.map(agent=>{ const on=selected.has(agent.id);
+     return <button type="button" className="panel-row" role="checkbox" key={agent.id} id={`mdl-eff-apply-${agent.id}`} aria-checked={on} onClick={()=>toggle(agent.id)}>
+      <span className="panel-row__text"><span className="panel-row__t"><bdi>{agent.name}</bdi></span>
+       <span className="panel-row__d">{t(effortLabelKey(agent.effort))}</span></span>
+      {on&&<span className="panel-row__meta" aria-hidden="true">✓</span>}
+     </button>; })}
+   </div>
+   <div className="panel-form__row panel-form__row--end">
+    <button type="button" className="btn btn--secondary btn--sm" disabled={applying} onClick={()=>{ setOffer(null); setPicked(null); }}>{t('settingsEffortApplyDismiss')}</button>
+    <button type="button" className="btn btn--primary btn--sm" id="md-effort-apply-btn" disabled={applying||!selected.size} onClick={()=>void apply()}>
+     {t(...counted('settingsEffortApply',selected.size))}</button>
+   </div>
+  </div>}
+  {saved.error&&<p className="set-err" role="alert">{t(saved.error==='companyEffortNotAllowed'?'settingsEffortOwnerOnly':'settingsEffortError')}</p>}
  </SettingRow>;
 }
 

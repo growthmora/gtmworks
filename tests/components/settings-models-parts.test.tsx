@@ -39,7 +39,7 @@ const stub = (answer: (part: string) => object | Promise<object> | 'fail' | 'nev
   return Promise.resolve(new Response(JSON.stringify({ data: given, readAt: Date.now() }), { status: 200 }));
 });
 const draw = (company: string, asked = 1) => render(<>
-  <ModelsParts company={company} companyName="RS Learning" owner names={{}} order={{}} asked={asked}/>
+  <ModelsParts company={company} companyName="RS Learning" owner names={{}} order={{}} defaultEffort="medium" asked={asked}/>
 </>);
 
 // #3884: the quota is read apart from the sign-ins and asked behind the screen's controls, never as a reason to wait
@@ -163,7 +163,7 @@ test('a key quota read that fails after a good one says the list is read again',
   expect(document.querySelector('#pv-read-again')).toBeNull();
   // The next read of the quota alone, asked by a save that draws the section again, fails.
   quota = 'fail';
-  await screen.rerender(<><ModelsParts company="co-quota-3109" companyName="RS Learning" owner names={{}} order={{}} asked={2}/></>);
+  await screen.rerender(<><ModelsParts company="co-quota-3109" companyName="RS Learning" owner names={{}} order={{}} defaultEffort="medium" asked={2}/></>);
   await expect.poll(() => document.querySelector('#pv-read-again')?.textContent, { timeout: 8000 }).toBe(en.settingsPartReadAgain);
   quota = 'good';
   await expect.poll(() => document.querySelector('#pv-read-again'), { timeout: 15000 }).toBeNull();

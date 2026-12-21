@@ -42,9 +42,11 @@ function adopting() {
 }
 /** The sender's database, as start_engine_conversation and company_app_agents answer it: an Owner's Conversation with the
  * main Agent, whose session the Engine holds already. */
-function sender(session) {
+function sender(session,defaultEffort='medium') {
  return {
-  from:()=>{ const chain={select:()=>chain,eq:()=>chain,is:()=>chain,maybeSingle:async()=>({data:{id:lead},error:null}),then:(/** @type {(rows:{data:unknown})=>unknown} */ done)=>done({data:[{id:lead,name:'Lead',is_default:true}]})}; return chain; },
+  from:(/** @type {string} */ table)=>{ const chain={select:()=>chain,eq:()=>chain,is:()=>chain,
+   maybeSingle:async()=>({data:table==='companies'?{default_effort:defaultEffort}:{id:lead},error:null}),
+   then:(/** @type {(rows:{data:unknown})=>unknown} */ done)=>done({data:[{id:lead,name:'Lead',is_default:true}]})}; return chain; },
   rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{
    if(name==='start_engine_conversation') return {data:{state:'engine',agent:args?.agent??lead,session,note:null,owner:true},error:null};
    if(name==='company_app_agents') return {data:[{agent:lead,name:'Lead',profile:main,main:true,own:true}],error:null};
@@ -53,10 +55,10 @@ function sender(session) {
 }
 const service={rpc:async()=>({error:null})};
 /** One send in the Conversation as its Turn on the Engine's socket (#1511), played to its end: its events. */
-async function played(fake,session,input,key='k1') {
+async function played(fake,session,input,key='k1',defaultEffort='medium') {
  if(!fake.settings.sessions.has(session)) fake.settings.sessions.set(session,{profile:main,messages:[]});
  const conversation=`c-${session}`;
- const started=await startConversationTurn(sender(session),service,{company,person:owner,conversation,agent:lead,message:input,sendKey:key});
+ const started=await startConversationTurn(sender(session,defaultEffort),service,{company,person:owner,conversation,agent:lead,message:input,sendKey:key});
  assert.equal(started.state,'started');
  const turn=started.state==='started'?started.run:'';
  const of=()=>turnEvents(conversation,0).filter(event=>event.turn===turn);
@@ -94,6 +96,25 @@ test('an Owner\'s marked session makes the Agent on the Engine, and gtmworks add
   db.calls.length=0;
   assert.deepEqual(await adoptMadeAgents(db,{company,owner,from:{on,session:`gtmworks-${crypto.randomUUID()}`}}),[]);
   assert.deepEqual(db.calls,[]);
+ } finally { await fake.close(); }
+});
+
+test('a new Agent made by the main Agent starts at the Company default thinking level, not the main Agent\'s own override', async () => {
+ const fake=await engineServing(company);
+ try {
+  await withPlugin(fake);
+  // The main Agent has its own override; the Company's default is High (#3986).
+  const mainProfile=fake.settings.profiles.get(main);
+  mainProfile.config={...mainProfile.config,agent:{...mainProfile.config.agent,reasoning_effort:'low'}};
+  const on=(await companyEngine(company))?.on(main);
+  const session=`gtmworks-${crypto.randomUUID()}`;
+  const events=await played(fake,session,makeAsk,'make-effort','high');
+  assert.equal(events.filter(event=>event.kind==='step'&&event.step.tool===madeAgentTool).at(-1)?.step.state,'done');
+  assert.equal(fake.settings.ownerSessions.get(main)?.get(session)?.effort,'high','the mark carries the Company default');
+  const [profile]=fake.settings.agentsMade;
+  assert.equal(fake.settings.profiles.get(profile)?.config?.agent?.reasoning_effort,'high','the new profile holds it in its own setting');
+  assert.equal(fake.settings.agentsMade.length,1);
+  assert.ok(on);
  } finally { await fake.close(); }
 });
 
