@@ -30,6 +30,8 @@
   "joinTitle": "Join your team",
   "joinDescription": "Make your account, or sign in if you already have one.",
   "joinCompanyAs": "You’re joining {0} as {1}.",
+  "joinInvitedBy": "{0} invited you.",
+  "joinAgents": "Agents you’ll see: {0}.",
   "joinAndSignIn": "Join and sign in",
   "forgotPasswordDescription": "gtmworks sends no email: a password link brings you back in.",
   "forgotPasswordAsk": "Ask an Administrator or a Manager of your Company for a password link. They make one from the Team page; it works once, for 24 hours.",

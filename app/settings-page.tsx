@@ -69,7 +69,8 @@ import { photoHref } from '@/lib/person-profile.mjs';
 
 type Agent={id:string,connection_id:string,name:string,is_default:boolean,created_at:string|null,requested_by:string|null,requester_opened_at:string|null,requester:unknown};
 type Member={person_id:string,role:string,people:{name:string|null}|null,last_active_at?:string|null,boards?:number|null};
-type InviteLink={id:string,label:string,role:string,made_by_name:string|null,ends_at:string};
+type InviteLink={id:string,label:string,role:string,made_by_name:string|null,ends_at:string,agents:string[]};
+type JoinedInviteLink={link:string,label:string,role:string,person_name:string,used_at:string};
 type T=import('@/lib/i18n.mjs').I18n['t'];
 // The main Agent, whose page the capability list opens; every Member sees it.
 const mainOf=(agents:Agent[])=>{ const main=agents.find(agent=>agent.is_default); return main?{id:main.id,name:main.name}:null; };
@@ -92,7 +93,7 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
  // here at once and the page waits for them together, so its first byte waits for its slowest read, never for the sum
  // of them (#1565: an Agent's page read seven in a row, and a busy server pushed it past half a second). The install
  // owner's flag is the reader's own read (lib/company-reader, #915, #917).
- const [agentRows,memberRows,memberCount,accessRows,ended,links,auditRead,names,order,voiceRead,memberNote,faces,candidates,storedLearning,knowledge,addons,assistantGrants,assistantUses,companyAssistants,keptPage,ownProfile,planBoardOn,lastActive,boardCounts,companyDetails,ownChoices,defaultEffort]=await Promise.all([
+ const [agentRows,memberRows,memberCount,accessRows,ended,links,joinedLinks,auditRead,names,order,voiceRead,memberNote,faces,candidates,storedLearning,knowledge,addons,assistantGrants,assistantUses,companyAssistants,keptPage,ownProfile,planBoardOn,lastActive,boardCounts,companyDetails,ownChoices,defaultEffort]=await Promise.all([
   needAgents?db.from('hermes_agents').select(`id,connection_id,name,is_default,${madeColumns}`).eq('company_id',company.id).order('name').then(({data})=>data||[]):[],
   section==='members'?db.from('members').select('person_id,role,people(name)').eq('company_id',company.id).is('removed_at',null).then(({data})=>data||[]):[],
   // The team's size, for the Company page's way of working line; the people themselves are on Members (#612).
@@ -105,6 +106,9 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
   // Invite links still waiting for their Person (#951), read only for an Administrator: pending_invite_links checks that
   // Role again, and another Role asks for none.
   section==='members'&&owner?db.rpc('pending_invite_links',{c:company.id}).then(({data})=>(data||[]) as unknown as InviteLink[]):[],
+  // The links this Administrator made that a Person has joined with (#3993): read for the Members table's live update,
+  // to tell them who arrived without a reload. A failed read leaves none; the next poll asks again.
+  section==='members'&&owner?db.rpc('invite_link_joins',{c:company.id}).then(({data})=>(data||[]) as unknown as JoinedInviteLink[]):[],
   // The Members' change log (#1351), newest first, for every Member of a Company with a team, as row-level security allows.
   // A read that fails is null, said as unread rather than as an empty history, and logged.
   section==='members'&&workMode!=='alone'?db.from('member_audit').select('id,actor_id,actor_name,person_id,person_name,action,created_at,before_data,after_data').eq('company_id',company.id).order('created_at',{ascending:false}).then(read=>read):null,
@@ -186,7 +190,7 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
  // A learned Skill's page (#181) at ?agent=…&skill=…; one this person has no page for opens Learning once read.
  const skillAsked=!!(query.agent&&query.skill);
  const page=section==='company'?<CompanySection t={t} company={company} solo={workMode==='alone'} count={memberCount} owner={owner} ro={ro} readAt={readAt} details={companyDetails}/>
-  :section==='members'?<MembersSection t={t} company={company} solo={workMode==='alone'} members={members} ended={ended} links={links} agents={agents} allowed={allowed} candidates={candidates} audit={audit} userId={userId} owner={owner} canManage={canManage} ro={ro} assistants={companyAssistants as CompanyAssistant[]|null}/>
+  :section==='members'?<MembersSection t={t} company={company} solo={workMode==='alone'} members={members} ended={ended} links={links} joined={joinedLinks} agents={agents} allowed={allowed} candidates={candidates} audit={audit} userId={userId} owner={owner} canManage={canManage} ro={ro} assistants={companyAssistants as CompanyAssistant[]|null}/>
   :section==='agents'?(agent?<AgentPage t={t} slug={slug} company={company.id} userId={userId} personName={personName} agent={agent} tab={tab} status={stateOf(agent.id).state} readAt={readAt} owner={owner} canManage={canManage} canWrite={canWrite} learning={canWrite}/>:<AgentsSection t={t} slug={slug} company={company.id} agents={agents} stateOf={agent=>stateOf(agent).state} readAt={readAt} canManage={canManage} canWrite={canWrite} owner={owner}/>)
   :section==='apps'?<AppsSection slug={slug} company={company.id} owner={owner} app={query.app} failed={query.signin==='failed'}/>
   // Voice is the Owner's and the Managers' (#863): pickSection opens it for no other Role, and only the Owner changes it.
@@ -245,17 +249,17 @@ function CompanySection({t,company,solo,count,owner,ro,readAt,details}:{t:T,comp
 // The Company's Members on their own page (#612): who is in the team, which Agents each one sees, and each one's Role and
 // removal (#1351), for an Administrator or a Manager; the names and Roles for anyone else; the change log of the Members for
 // everyone in a team; and, for a Company worked alone, the Owner's invitation to the first one.
-function MembersSection({t,company,solo,members,ended,links,agents,allowed,candidates,audit,userId,owner,canManage,ro,assistants}:{t:T,company:{id:string,name:string},solo:boolean,members:Member[],ended:TeamEndedInvitation[],links:InviteLink[],agents:Agent[],allowed:Set<string>,candidates:{person_id:string,name:string,company:string}[],audit:MemberAudit[]|null,userId:string,owner:boolean,canManage:boolean,ro:ReactNode,assistants:CompanyAssistant[]|null}) {
+function MembersSection({t,company,solo,members,ended,links,joined,agents,allowed,candidates,audit,userId,owner,canManage,ro,assistants}:{t:T,company:{id:string,name:string},solo:boolean,members:Member[],ended:TeamEndedInvitation[],links:InviteLink[],joined:JoinedInviteLink[],agents:Agent[],allowed:Set<string>,candidates:{person_id:string,name:string,company:string}[],audit:MemberAudit[]|null,userId:string,owner:boolean,canManage:boolean,ro:ReactNode,assistants:CompanyAssistant[]|null}) {
  const count=members.length;
  const table=<section className="dp-sec" aria-labelledby="co-h-mem"><Label id="co-h-mem" info={t('settingsTeamHint')}>{t('settingsMembersAgents')}</Label><div className="ta sov-ta">
-  <SettingsTeamTable company={company.id} members={members} ended={ended} links={links} agents={agents} allowed={allowed} userId={userId} owner={owner} candidates={candidates}/>
+  <SettingsTeamTable company={company.id} members={members} ended={ended} links={links} joined={joined} agents={agents} allowed={allowed} userId={userId} owner={owner} candidates={candidates}/>
  </div></section>;
  // Alone (#10): no members, no per-member Agents; the Owner makes the first Member's Invite link here, and the Company
  // becomes a team when that Person joins. A link made for that first Member waits here (#951), with its Cancel, until it
  // is used.
  const invite=owner&&<>
   {ended.length>0&&<section className="dp-sec" aria-labelledby="co-h-ended"><Label id="co-h-ended">{t('settingsInviteEnded')}</Label><EndedInvitations ended={ended}/></section>}
-  {links.length>0&&<section className="dp-sec" aria-labelledby="co-h-links"><Label id="co-h-links">{t('inviteLinks')}</Label><PendingInviteLinks company={company.id} links={links}/></section>}
+  {links.length>0&&<section className="dp-sec" aria-labelledby="co-h-links"><Label id="co-h-links">{t('inviteLinks')}</Label><PendingInviteLinks company={company.id} links={links} joined={joined}/></section>}
   <InviteLink company={company.id} agents={agents}/><AddMember company={company.id} candidates={candidates} agents={agents}/></>;
  const list=<section className="dp-sec" aria-labelledby="co-h-mem"><Label id="co-h-mem">{t('members')} <span className="muted num">{count}</span></Label>
   <MembersList members={members} userId={userId}/></section>;

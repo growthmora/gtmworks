@@ -81,6 +81,11 @@ export function InviteLinkSection({company,agents,make}:{company:string,agents:L
   setCopied(true); clearTimeout(timer.current); timer.current=setTimeout(()=>setCopied(false),2000);
   toast(t('inviteLinkCopied',made.label),{icon:'link'});
  };
+ const canShare=typeof navigator!=='undefined'&&typeof navigator.share==='function';
+ const share=async()=>{
+  if(!made||typeof navigator==='undefined'||typeof navigator.share!=='function') return;
+  try { await navigator.share({title:t('inviteLinkFor',made.label),url:made.link}); } catch { /* Closing the phone's share sheet changes nothing. */ }
+ };
  if(state.step==='closed'&&!made) return <section className="inv-sec" aria-labelledby="lnk-h"><h3 className="sr-only" id="lnk-h">{t('inviteLinkMake')}</h3>
   <button type="button" className="btn btn--secondary inv-open" id="lnk-toggle" onClick={()=>go(fresh,'lnk-label')}><SettingsIcon name="plus"/><span>{t('inviteLinkMake')}</span></button></section>;
  const head=<h3 className="dp-label" id="lnk-h"><span>{t('inviteLinkMake')}</span><button type="button" className="link-btn" onClick={made?done:()=>go({step:'closed'},'lnk-toggle')}>{made?t('teamDone'):t('cancel')}</button></h3>;
@@ -88,7 +93,10 @@ export function InviteLinkSection({company,agents,make}:{company:string,agents:L
   <div className="inv">
    <div className="set-field"><label className="set-label" htmlFor="lnk-link">{t('inviteLinkFor',made.label)}</label>
     <div className="inv-row inv-row--link"><input className="set-input" id="lnk-link" type="text" dir="ltr" readOnly value={made.link} aria-describedby="lnk-link-d" onFocus={event=>event.currentTarget.select()}/>
-     <button type="button" className="btn btn--primary inv-go inv-go--flush" id="lnk-copy" onClick={()=>void copy()}><SettingsIcon name="copy"/><span aria-live="polite">{copied?t('settingsBackupCopied'):t('inviteLinkCopy')}</span></button></div></div>
+     <span className="inv-actions">
+      {canShare&&<button type="button" className="btn btn--secondary inv-go inv-go--flush" id="lnk-share" onClick={()=>void share()}><SettingsIcon name="share"/><span>{t('inviteLinkShare')}</span></button>}
+      <button type="button" className="btn btn--primary inv-go inv-go--flush" id="lnk-copy" onClick={()=>void copy()}><SettingsIcon name="copy"/><span aria-live="polite">{copied?t('settingsBackupCopied'):t('inviteLinkCopy')}</span></button>
+     </span></div></div>
    <p className="set-hint" id="lnk-link-d">{t('inviteLinkOnce')}</p>
    {made.mail&&<p className={made.mail==='sent'?'set-hint':'set-err'} role="status" id="lnk-mail">{t(made.mail==='sent'?'inviteLinkMailSent':made.mail==='notSet'?'inviteLinkMailNotSet':'inviteLinkMailNotSent',made.email??'')}</p>}
   </div></section>;
@@ -105,7 +113,6 @@ export function InviteLinkSection({company,agents,make}:{company:string,agents:L
      <span className="set-err" id="lnk-label-err" hidden={!state.error}>{state.error&&t(state.error)}</span></div>
     <div className="set-field"><label className="set-label" htmlFor="lnk-role">{t('settingsRole')}</label>
      <select className="set-input" id="lnk-role" aria-describedby="lnk-role-d" value={state.role} onChange={event=>setState({...state,role:event.target.value})}>{roles.map(item=><option key={item.key} value={item.key}>{item.name}</option>)}</select></div>
-    <button type="submit" className="btn btn--primary inv-go" disabled={state.pending}>{t('inviteLinkGo')}</button>
    </div>
    <p className="set-hint" id="lnk-role-d">{chosen.name}: {chosen.description}</p>
    {/* Invite by email (#3704): the same link, also sent to the Person's email with the Administrator's note. */}
@@ -124,5 +131,6 @@ export function InviteLinkSection({company,agents,make}:{company:string,agents:L
      <span className="panel-row__text"><span className="panel-row__t"><bdi>{agent.name}</bdi></span></span>
      <button type="button" className="switch" role="switch" aria-checked={on} aria-label={agent.name} onClick={()=>toggle(agent.id)}/></li>; })}</ul>
     <p className="set-hint">{t('inviteLinkMainAgent')}</p></fieldset>}
+   <button type="submit" className="btn btn--primary inv-go inv-go--end" disabled={state.pending}>{t('inviteLinkGo')}</button>
   </form></section>;
 }

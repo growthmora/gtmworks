@@ -13,9 +13,18 @@ const onHashChange=(changed:()=>void)=>{ window.addEventListener('hashchange',ch
 // The Supabase browser client is large: it loads only when someone signs in.
 const browserSupabase=async()=>(await import('@/lib/browser-supabase')).browserSupabase();
 export type JoinInvalid='setupInvalid'|'passwordTooShort'|'passwordsDoNotMatch'|'inviteLinkEmailTaken'|'couldNotSignIn';
-type Checked={code:string,state:'open'|'refused',company?:string,role?:string,member?:boolean};
+type Checked={code:string,state:'open'|'refused',company?:string,role?:string,member?:boolean,inviter?:string|null,agents?:string[],label?:string|null};
 // An invite link's Role, or a Guest link's (#1371), which gives no Role.
 const roles=new Set([...inviteRoleKeys,'guest']);
+// Who invited the Person and what the link gives them (#3993): shown only after the server says the link is open, so a
+// used, cancelled, ended or unknown link names nothing of its inviter, Role, Agents or Person.
+function JoinIntro({checked,t}:{checked:Checked,t:ReturnType<typeof useI18n>['t']}) {
+ return <div className="space-y-1">
+  {checked.inviter&&<p className="text-sm"><bdi>{t('joinInvitedBy',checked.inviter)}</bdi></p>}
+  <p className="text-sm"><bdi>{checked.role==='guest'?t('joinCompanyAsGuest',checked.company??''):t('joinCompanyAs',checked.company??'',t(checked.role??''))}</bdi></p>
+  {!!checked.agents?.length&&<p className="text-sm"><bdi>{t('joinAgents',checked.agents.join(', '))}</bdi></p>}
+ </div>;
+}
 
 // An Invite link's page (#950, ADR 0019). Its secret sits after `#`, so the page reads it from the fragment and sends
 // it only in a request body. It first asks the server whether the link is open, and which Company and Role it gives;
@@ -40,8 +49,12 @@ export default function JoinForm({invalid,signIn=false}:{invalid?:JoinInvalid,si
   body.set('check','1');
   fetch('/join/submit',{method:'POST',body}).then(async response=>{
    if(!response.ok) return null;
-   const answer=await response.json().catch(()=>null) as {company?:unknown,role?:unknown,member?:unknown}|null;
-   return answer&&typeof answer.company==='string'&&answer.company&&typeof answer.role==='string'&&roles.has(answer.role)?{company:answer.company,role:answer.role,member:answer.member===true}:null;
+   const answer=await response.json().catch(()=>null) as {company?:unknown,role?:unknown,member?:unknown,inviter?:unknown,agents?:unknown,label?:unknown}|null;
+   return answer&&typeof answer.company==='string'&&answer.company&&typeof answer.role==='string'&&roles.has(answer.role)
+    ?{company:answer.company,role:answer.role,member:answer.member===true,
+     inviter:typeof answer.inviter==='string'&&answer.inviter?answer.inviter:null,
+     agents:Array.isArray(answer.agents)?answer.agents.filter((agent):agent is string=>typeof agent==='string'&&agent.length>0):[],
+     label:typeof answer.label==='string'&&answer.label?answer.label:null}:null;
   },()=>null).then(open=>{
    if(current) setChecked(open?{code,state:'open',...open}:{code,state:'refused'});
   });
@@ -73,7 +86,7 @@ export default function JoinForm({invalid,signIn=false}:{invalid?:JoinInvalid,si
  }
  if(signingIn) return <>
   <form onSubmit={joinWithAccount} className="mt-6 space-y-4">
-   <p className="text-sm"><bdi>{checked.role==='guest'?t('joinCompanyAsGuest',checked.company??''):t('joinCompanyAs',checked.company??'',t(checked.role??''))}</bdi></p>
+   <JoinIntro checked={checked} t={t}/>
    <label className="block text-xs text-muted-foreground">{t('email')}<Input className="field max-md:min-h-11" dir="ltr" name="email" type="email" autoComplete="email" required maxLength={254}/></label>
    <label className="block text-xs text-muted-foreground">{t('password')}<Input className="field max-md:min-h-11" dir="ltr" name="password" type="password" autoComplete="current-password" required/></label>
    {signInError && <p role="alert">{t(signInError)}</p>}
@@ -87,9 +100,9 @@ export default function JoinForm({invalid,signIn=false}:{invalid?:JoinInvalid,si
   </form>
  </>;
  return <form action="/join/submit" method="post" onSubmit={()=>setPending(true)} className="mt-6 space-y-4">
-  <p className="text-sm"><bdi>{checked.role==='guest'?t('joinCompanyAsGuest',checked.company??''):t('joinCompanyAs',checked.company??'',t(checked.role??''))}</bdi></p>
+  <JoinIntro checked={checked} t={t}/>
   <input type="hidden" name="code" value={code}/>
-  <label className="block text-xs text-muted-foreground">{t('yourName')}<Input className="field max-md:min-h-11" dir="auto" name="name" autoComplete="name" required maxLength={120} defaultValue={typed.name}/></label>
+  <label className="block text-xs text-muted-foreground">{t('yourName')}<Input className="field max-md:min-h-11" dir="auto" name="name" autoComplete="name" required maxLength={120} defaultValue={typed.name||checked.label||''}/></label>
   <label className="block text-xs text-muted-foreground">{t('email')}<Input className="field max-md:min-h-11" dir="ltr" name="email" type="email" autoComplete="email" required maxLength={254} defaultValue={typed.email}/></label>
   {/* The length rule is checked on the server too, so its message is the page's own rather than the browser's. */}
   <label className="block text-xs text-muted-foreground">{t('password')}<Input className="field max-md:min-h-11" dir="ltr" name="password" type="password" autoComplete="new-password" required aria-describedby="join-password-rule"/></label>
