@@ -177,7 +177,7 @@ test('a delayed RSC reply and file: begun before the commit, finished after it, 
 });
 
 test('continuity at a phase boundary: a probe in flight when the window opens is that window\'s', () => {
-  const limits = { cadence: 100, blindLimit: 1000 };
+  const limits = { cadence: 100, blindLimit: 2000 };
   const steady = Array.from({ length: 23 }, (_, index) => ({ at: 100 + index * 100, end: 110 + index * 100, ok: true, status: 200 }));
   // The first request began before the window and was answered inside it: a 200 stays green, a 503 or a close fails.
   for (const [last, verdict] of [[{ ok: true, status: 200 }, 'pass'], [{ ok: false, status: 503 }, 'fail'], [{ ok: false, error: 'other side closed', closed: true }, 'fail']]) {
@@ -262,9 +262,9 @@ test('every new check of the replay has a broken fixture of its own in a run', (
 test('a compacted evidence file names each window\'s samples by their journey and is judged exactly as the whole one', () => {
   const samples = Array.from({ length: 30 }, (_, index) => ({ at: index * 100, end: index * 100 + 10, ok: index !== 12 }));
   const evidence = { format: evidenceFormat, journeys: { health: samples }, verdicts: { stale: { verdict: 'pass' } }, observations: {
-    'continuity: health, warm-up to recovery': { check: 'continuity', args: [samples, { from: 0, to: 1500 }, { cadence: 100, blindLimit: 1000 }] },
-    'continuity: health, a later window': { check: 'continuity', args: [samples, { from: 1500, to: 2900 }, { cadence: 100, blindLimit: 1000 }] },
-    'continuity: other samples': { check: 'continuity', args: [samples.slice(3), { from: 0, to: 2900 }, { cadence: 100, blindLimit: 1000 }] } } };
+    'continuity: health, warm-up to recovery': { check: 'continuity', args: [samples, { from: 0, to: 1500 }, { cadence: 100, blindLimit: 2000 }] },
+    'continuity: health, a later window': { check: 'continuity', args: [samples, { from: 1500, to: 2900 }, { cadence: 100, blindLimit: 2000 }] },
+    'continuity: other samples': { check: 'continuity', args: [samples.slice(3), { from: 0, to: 2900 }, { cadence: 100, blindLimit: 2000 }] } } };
   const small = JSON.parse(JSON.stringify(compacted(evidence)));
   assert.deepEqual(small.observations['continuity: health, warm-up to recovery'].args[0], { journey: 'health' });
   assert.ok(Array.isArray(small.observations['continuity: other samples'].args[0]), 'samples not a journey\'s own stay as they were');

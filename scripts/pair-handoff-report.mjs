@@ -70,7 +70,9 @@ export function loadByWindow(evidence,verdicts) {
 export function reportTables(evidence) {
  const verdicts=judgeAgain(evidence);
  const by=(/** @type {string} */ verdict)=>Object.entries(verdicts).filter(([,judged])=>judged.verdict===verdict);
- const out=[`**Judged again: ${overall(verdicts).toUpperCase()}**, ${by('pass').length} pass, ${by('fail').length} fail, ${by('inconclusive').length} inconclusive.`,'','## Matrix by invariant',''];
+ const out=[`**Judged again: ${overall(verdicts).toUpperCase()}**, ${by('pass').length} pass, ${by('fail').length} fail, ${by('inconclusive').length} inconclusive.`,''];
+ if(evidence.placement) out.push('## Where the browser and probes ran (#3755)','',`- **Placement:** ${cell(evidence.placement.where??evidence.placement.mode??'not recorded')}`,'');
+ out.push('## Matrix by invariant','');
  for(const verdict of ['fail','inconclusive','pass']) { const found=by(verdict); out.push(details(verdict==='pass'?`pass (${found.length})`:`<b>${verdict} (${found.length})</b>`,found.map(([name,judged])=>`- ${name}: ${judged.reason}`).join('\n')||'- none'),''); }
  // Continuity and cadence, each window of each journey, as the grader judged them.
  const windows=Object.entries(evidence.observations??{}).filter(([name,found])=>/** @type {any} */ (found).check==='continuity'&&!name.startsWith('broken fixture'));

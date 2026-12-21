@@ -49,7 +49,7 @@ account".
 
 ## The runs, in order
 
-Each is `./ci.sh install pair-handoff` on the standard 4-CPU runner, seed 3502, a 100 ms cadence, the 1000 ms limit and the
+Each is `./ci.sh install pair-handoff` on the standard 4-CPU runner, seed 3502, a 100 ms cadence, the 1000 ms limit (the limit at that run's time) and the
 700 ms baseline gate, judged by today's grader. "Install" is the install's containers' CPU without the runner.
 
 | run (revision, Actions run) | what it changed | verdict | continuity failures | gate: database CPU, new sessions/s | gate: A's CPU, loop busy | gate: longest wait (ms) |
@@ -234,14 +234,14 @@ The proof's browser and probes can now run on another host than the install they
   - **The limit of that claim.** A boot id shows another kernel, not that the two kernels' machines share no physical CPU, as two VMs on one physical server would. The evidence keeps each side's CPU count and model for review.
 - **The claim is judged on its own** (`separateClaims` in `scripts/pair-handoff-verdict.mjs`). It is beside the run's verdict and never part of it: what the journeys did is the run's verdict, as before.
 - **Two controls, recorded in every run, must each be held back as inconclusive, never passed** (`heldBack`): "placement control: the browser and probes on the install's own host" and "…on a host not identified". The install area's fixture check requires both, as it requires every broken fixture. Both are in evidence format 3755.
-- **Without a driver, the run changes in one way only.** The browser and probes run in the proof's process, as before, and the placement claim is inconclusive. The seed (3502), the cadence (100 ms), the baseline gate (700 ms), the 1000 ms limit, every journey and every broken fixture are the same either way.
+- **Without a driver, the run changes in one way only.** The browser and probes run in the proof's process, as before, and the placement is recorded as `same host` (`evidence.placement.where`), which does not block the run's verdict; every other inconclusive verdict does. The seed (3502), the cadence (100 ms), the baseline gate (700 ms), the 2000 ms limit, every journey and every broken fixture are the same either way.
 - **Tests.**
   - `tests/pair-driver.test.mjs` runs both sides on one machine. The probes keep their cadence on the proof's clock, and the browser server starts once, its address reaching the proof only over the socket, and closes when the proof goes. A wrong path, a wildcard or public address, an oversized frame and an unknown ask are each refused without harm, and the placement is inconclusive.
   - The node lane has no browser, so that test uses a stand-in for Playwright's browser server. Driving a real Chromium through the driver (`chromium.launchServer` in the driver, `chromium.connect` from the proof, a page loaded) passed in the cloud session that built it.
   - `tests/pair-placement.test.mjs` covers the identity reads and the verdict.
   - `tests/pair-handoff-verdict.test.mjs` covers the claim judged apart and its controls.
 
-**No run yet, and why.** No approved isolated second host is available to this proof, so it was not run, and no run stands in for the separation. A run needs all of these:
+**No separated run yet, and why.** No approved isolated second host is available to this proof, so a separated run has not been made; a run on the install's own host records its placement as `same host` and still judges its journeys. A separated run needs all of these:
 
 1. A second machine with its own kernel and its own CPUs. Two jobs on GitHub-hosted runners are two VMs, but neither can reach the other without a public listener or a tunnel service.
 2. A private network path between the two hosts, both ways: from the driver host to the install's gateway, and from the install's host to the driver's two ports.

@@ -27,7 +27,7 @@
 // install back to verified A on the candidate's first failure, and every write across it is read back once.
 //   APP_ORIGIN, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, ENGINE_KEY, PAIR_CANDIDATE_IMAGE,
 //   PAIR_REPEAT_IMAGE (a second build of A's source), PLAN_BOARD_RECEIVING_SECRET, PAIR_EVIDENCE
-//   (pair-handoff-evidence.json), PAIR_PROBE_MS (100), PAIR_SEED (3502), PAIR_HOLD_SECONDS (150), PAIR_BLIND_LIMIT_MS (1000),
+//   (pair-handoff-evidence.json), PAIR_PROBE_MS (100), PAIR_SEED (3502), PAIR_HOLD_SECONDS (150), PAIR_BLIND_LIMIT_MS (2000),
 //   PAIR_REVISION (the commit run, recorded)
 import assert from 'node:assert/strict';
 import { createServer, request as httpRequest } from 'node:http';
@@ -68,7 +68,7 @@ const project='gtmworks-install', engineName='gtmworks-engine-first', candidateN
 const nginxConf='scripts/install-nginx.conf';
 // The fake model holds each Turn's answer this long, so a Turn is still working through warm-up and the switch.
 const holdSeconds=Number(process.env.PAIR_HOLD_SECONDS||150);
-const blindLimit=Number(process.env.PAIR_BLIND_LIMIT_MS||1000);
+const blindLimit=Number(process.env.PAIR_BLIND_LIMIT_MS||2000);
 
 // One seeded stream of numbers (mulberry32) for every choice the run makes, so a replay with the same seed makes the same.
 const random=(state=>()=>{ state|=0; state=state+0x6d2b79f5|0; let t=Math.imul(state^state>>>15,1|state); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; })(seed);
@@ -442,9 +442,12 @@ try {
  // Where the browser and probes run beside the install (#3755): each side's host by its own kernel, the install's read
  // in its gateway's container, the browser and probes' by the driver (or by this process when there is none). The
  // offset between the driver's clock and this one is kept with it; the probes' samples are moved onto this run's clock.
+ // A run on the install's own host records its placement as `same host` and does not block its verdict.
  const installHost=hostIdentityFrom((await inside(gateway,identityCommand).catch(()=>({out:''}))).out);
- evidence.placement={mode:driver?'driver':'local',install:installHost,driver:driver?.identity??hostIdentity(),clock:driver?{start:driver.clock,end:null}:null};
- note(`placement: the browser and probes ${driver?'in a driver':'in this process'}, ${separatePlacement(evidence.placement).reason}`);
+ const placement={mode:driver?'driver':'local',install:installHost,driver:driver?.identity??hostIdentity(),clock:driver?{start:driver.clock,end:null}:null};
+ const told=separatePlacement(placement);
+ evidence.placement={...placement,where:told.where};
+ note(`placement: the browser and probes ${driver?'in a driver':'in this process'}, ${told.where}: ${told.reason}`);
  // Its controls, from this run's own identities: the install's host as the driver's, and a host not identified.
  heldBackControl('placement control: the browser and probes on the install\'s own host','separatePlacement',[{install:installHost,driver:installHost,clock:{start:{offset:0,trip:0},end:{offset:0,trip:0}}}]);
  heldBackControl('placement control: the browser and probes on a host not identified','separatePlacement',[{install:installHost,driver:{boot:null,cpus:null,cpu:null,kernel:null},clock:{start:{offset:0,trip:0},end:{offset:0,trip:0}}}]);

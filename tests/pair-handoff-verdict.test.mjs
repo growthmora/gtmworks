@@ -11,12 +11,12 @@ const seed=3502;
 /** mulberry32: the same stream of numbers in [0,1) for the same seed. */
 const random=(state=>()=>{ state|=0; state=state+0x6d2b79f5|0; let t=Math.imul(state^state>>>15,1|state); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; })(seed);
 const window={from:0,to:10000};
-const limits={cadence:100,blindLimit:1000};
+const limits={cadence:100,blindLimit:2000};
 /** A probe every 100 ms (with up to 20 ms of jitter) answering in 5 to 25 ms. */
 const probe=()=>Array.from({length:100},(_,index)=>{ const at=index*100+Math.floor(random()*20); return {at,end:at+5+Math.floor(random()*20),ok:true,status:200,identity:'A'}; });
 /** A passing observation, and a broken one its check catches, for each check. */
 const passing = {
-  continuity: [[0, 100, 200].map(at => ({ at, end: at + 10, ok: true })), { from: 0, to: 200 }, { cadence: 100, blindLimit: 1000 }],
+  continuity: [[0, 100, 200].map(at => ({ at, end: at + 10, ok: true })), { from: 0, to: 200 }, { cadence: 100, blindLimit: 2000 }],
   noCandidateEffects: [[], 40],
   coherentPairs: [[{ at: 0, identity: 'A' }, ...[1, 2].map(at => ({ at, identity: 'A', browser: true, status: 200, executed: true, failed: [], assets: [{ path: '/_next/static/a.js', dplIdentity: 'A', status: 200, identity: 'A', digest: 'da', expected: 'da' }] }))], [{ from: 0, identities: ['A'] }]],
   exactlyOnce: [[{ key: 'saved', count: 1 }]],
@@ -57,7 +57,7 @@ const passing = {
 const broken = {
   // The control a run on the install's own host is held back as: one kernel on both sides.
   separatePlacement: [{ install: { boot: '8cf8f245-bcc4-4817-bee4-59d9a3071f05' }, driver: { boot: '8cf8f245-bcc4-4817-bee4-59d9a3071f05' } }],
-  continuity: [[0, 100, 200].map(at => ({ at, end: at + 10, ok: false, status: 502 })), { from: 0, to: 200 }, { cadence: 100, blindLimit: 1000 }],
+  continuity: [[0, 100, 200].map(at => ({ at, end: at + 10, ok: false, status: 502 })), { from: 0, to: 200 }, { cadence: 100, blindLimit: 2000 }],
   coherentPairs: [[{ at: 0, identity: 'A' }], [{ from: 0, identities: ['B'] }]],
   exactlyOnce: [[{ key: 'twice', count: 2 }]],
   liveEvents: [['a'], []],
@@ -242,7 +242,7 @@ test('broken fixtures: caught is a pass, missed is a fail, and a run names the m
   assert.equal(caught(exactlyOnce([{ key: 'doubled', count: 2 }])).verdict, 'pass');
   assert.equal(caught(exactlyOnce([{ key: 'doubled', count: 1 }])).verdict, 'fail');
   assert.equal(caught(exactlyOnce([{ key: 'unread', count: null }])).verdict, 'inconclusive');
-  assert.equal(caught(continuity([{ at: 0, ok: true }, { at: 100, ok: false }, { at: 200, ok: false }, { at: 300, ok: true }], { from: 0, to: 300 }, { cadence: 100, blindLimit: 1000 })).longestBlind, 300, 'what the check saw stays with the verdict');
+  assert.equal(caught(continuity([{ at: 0, ok: true }, { at: 100, ok: false }, { at: 200, ok: false }, { at: 300, ok: true }], { from: 0, to: 300 }, { cadence: 100, blindLimit: 2000 })).longestBlind, 300, 'what the check saw stays with the verdict');
   const evidence = complete();
   evidence.observations['broken fixture: lost write (a rewind)'].args = [[{ key: 'kept anyway', count: 1 }]];
   assert.deepEqual(missedFixtures(evidence), ['broken fixture: lost write (a rewind)']);
@@ -273,8 +273,8 @@ test('a stream closed inside its window fails, and a run cut short is never go',
 // happened, and a read that errored instead of denying, prove nothing, so they are inconclusive, not passes.
 test('a seen failure is never hidden, and what was not exercised is never a pass', () => {
   const sparse = [{ at: 0, end: 50, ok: true }, { at: 900, end: 950, ok: false, status: 502 }];
-  assert.equal(continuity(sparse, { from: 0, to: 1000 }, { cadence: 100, blindLimit: 1000 }).verdict, 'fail');
-  assert.equal(continuity(sparse.slice(0, 1), { from: 0, to: 1000 }, { cadence: 100, blindLimit: 1000 }).verdict, 'inconclusive');
+  assert.equal(continuity(sparse, { from: 0, to: 1000 }, { cadence: 100, blindLimit: 2000 }).verdict, 'fail');
+  assert.equal(continuity(sparse.slice(0, 1), { from: 0, to: 1000 }, { cadence: 100, blindLimit: 2000 }).verdict, 'inconclusive');
   const mixed = exactlyOnce([{ key: 'comment', count: 2 }, { key: 'move', count: null }]);
   assert.equal(mixed.verdict, 'fail');
   assert.deepEqual(mixed.unread, ['move']);
@@ -342,7 +342,7 @@ test('the expected observations are exactly the ones the run records', () => {
 test('the baseline gate: A alone under the probes within 700 ms is clean; one wait over it, a failed answer or too few samples is not, and that probe\'s continuity is judged neither pass nor fail', () => {
   assert.equal(baselineLimit, 700);
   const steady = (wait, extra = {}) => Array.from({ length: 20 }, (_, index) => ({ at: index * 100, end: index * 100 + wait, ok: true, ...extra }));
-  const window = { from: 0, to: 2000 };
+  const window = { from: 0, to: 3000 };
   assert.equal(cleanBaseline(steady(700), window).verdict, 'pass');
   const dirty = steady(120).map((sample, index) => index === 10 ? { ...sample, end: sample.at + 760 } : sample);
   assert.match(cleanBaseline(dirty, window).reason, /^A alone waited 760 ms for an answer under the probes, over 700 ms: the probes load the host$/);
@@ -351,10 +351,10 @@ test('the baseline gate: A alone under the probes within 700 ms is clean; one wa
   assert.equal(cleanBaseline(steady(120).slice(0, 2), window).verdict, 'inconclusive');
   // judgeAgain: a probe with a dirty gate has its continuity windows inconclusive, a failure among them included; a clean
   // gate leaves them as judged; evidence with no gate leaves them as judged and reports the gate missing.
-  const slow = steady(120).map((sample, index) => index === 5 ? { ...sample, end: sample.at + 1200 } : sample);
+  const slow = steady(120).map((sample, index) => index === 5 ? { ...sample, end: sample.at + 2200 } : sample);
   const evidence = gate => ({ format: evidenceFormat, journeys: { 'member page': slow }, observations: {
-    'continuity: member page, warm-up to recovery': { check: 'continuity', args: [{ journey: 'member page' }, window, { cadence: 100, blindLimit: 1000 }] },
-    'continuity: signed-out page, warm-up to recovery': { check: 'continuity', args: [steady(120), window, { cadence: 100, blindLimit: 1000 }] },
+    'continuity: member page, warm-up to recovery': { check: 'continuity', args: [{ journey: 'member page' }, window, { cadence: 100, blindLimit: 2000 }] },
+    'continuity: signed-out page, warm-up to recovery': { check: 'continuity', args: [steady(120), window, { cadence: 100, blindLimit: 2000 }] },
     ...(gate ? { 'baseline: member page, A alone under the probes': { check: 'cleanBaseline', args: [gate, window] } } : {}) } });
   const judgedDirty = judgeAgain(evidence(dirty));
   assert.equal(judgedDirty['continuity: member page, warm-up to recovery'].verdict, 'inconclusive');

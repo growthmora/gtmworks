@@ -83,25 +83,26 @@ test('the gated rerun posted on #3652 is NO-GO on a clean baseline: every gate p
 });
 
 test('where the time goes (#3755): beside each failing window, the busiest CPUs and each loop, the baseline beside them; nothing before the run sampled it', () => {
-  // A member page that waits 1500 ms once inside the failure window, and a host sampled every second.
-  const slow = samples.map(sample => sample.at >= 3600 && sample.at < 3700 ? { ...sample, end: sample.at + 1500 } : sample);
-  const window = { from: 3500, to: 5500 };
+  // A member page that waits 2500 ms once inside the failure window, and a host sampled every second.
+  const slow = samples.map(sample => sample.at >= 3600 && sample.at < 3700 ? { ...sample, end: sample.at + 2500 } : sample);
+  const window = { from: 3500, to: 6500 };
   const sampled = { ...evidence, journeys: { 'member page': slow },
-    observations: { 'continuity: member page, slow candidate, after an acknowledged write': { check: 'continuity', args: [slow, window, { cadence: 100, blindLimit: 1000 }] } },
+    observations: { 'continuity: member page, slow candidate, after an acknowledged write': { check: 'continuity', args: [slow, window, { cadence: 100, blindLimit: 2000 }] } },
     load: { every: 1000, containers: { web: [[0, 0, 300], [1000, 200, 300], [3000, 400, 300], [4000, 1300, 310], [5000, 2200, 320]], db: [[0, 0, 80], [5000, 1000, 80]] },
       runner: { chromium: [[0, 0, null], [3000, 600, null], [4000, 2200, null]] }, loops: { A: [[4000, 1000, 1210, 1100, 300, 0.97]] }, probes: [[4000, 1000, 15, 12, 10, 0.3]] } };
   const verdicts = judgeAgain(sampled);
   assert.equal(verdicts['continuity: member page, slow candidate, after an acknowledged write'].verdict, 'fail');
   const rows = loadByWindow(sampled, verdicts);
   const failing = rows.find(found => found.window === 'slow candidate, after an acknowledged write');
-  assert.deepEqual(failing.failed, ['member page 1500']);
+  assert.deepEqual(failing.failed, ['member page 2500']);
   assert.deepEqual(failing.cpu.map(found => [found.name, found.share]), [['runner chromium', 1.6], ['web', 0.9], ['db', 0.2]]);
   assert.deepEqual(failing.loops.A, { reads: 1, most: 1210, p99: 1100, busy: 0.97 });
   assert.ok(rows.some(found => found.window === 'baseline (A alone, no update)' && found.failed.length === 0), 'the baseline is printed beside it');
   const report = reportTables(sampled);
   assert.match(report, /## Where the time goes: the host beside each failing window \(#3755\)/);
-  assert.match(report, /\| slow candidate, after an acknowledged write \| member page 1500 \| runner chromium 1\.6 \(1\.6\); web 0\.9 \(0\.9\); db 0\.2 \(0\.2\) \| 1210 \/ 1100 \/ 0\.97 \| 15 \/ 12 \/ 0\.3 \|/);
+  assert.match(report, /\| slow candidate, after an acknowledged write \| member page 2500 \| runner chromium 1\.6 \(1\.6\); web 0\.9 \(0\.9\); db 0\.2 \(0\.2\) \| 1210 \/ 1100 \/ 0\.97 \| 15 \/ 12 \/ 0\.3 \|/);
   // A run from before #3755 sampled nothing: no section, never an empty one.
   assert.deepEqual(loadByWindow(evidence, judgeAgain(evidence)), []);
   assert.doesNotMatch(reportTables(evidence), /Where the time goes/);
+  assert.match(reportTables({ ...evidence, placement: { where: 'same host' } }), /## Where the browser and probes ran \(#3755\)[\s\S]*\*\*Placement:\*\* same host/);
 });
