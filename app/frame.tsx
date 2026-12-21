@@ -24,7 +24,7 @@ const subscribe=(notify:()=>void)=>{const media=window.matchMedia(narrowQuery);m
 // `covered`: on a phone an overlay (the drawer or Lead's dock) covers the page; `overlay` says which.
 type Drawer={open:boolean,setOpen:(open:boolean)=>void,covered:boolean,overlay:Overlay,menu:RefObject<HTMLButtonElement|null>,opening:string|null};
 const DrawerContext=createContext<Drawer>({open:false,setOpen:()=>{},covered:false,overlay:'none',menu:{current:null},opening:null});
-// The phone shell's one overlay layer (#3984, ADR 0073): the drawer and Lead's dock are one state, so opening one closes
+// The phone shell's one overlay layer (#3984, ADR 0074): the drawer and Lead's dock are one state, so opening one closes
 // the other and two never stack. A new overlay of the shell joins this type in the pull request that adds it.
 export type Overlay='none'|'drawer'|'dock';
 // A press whose page has not landed this long after it draws that page's loading frame (#771): a page that was prepared
