@@ -3,6 +3,7 @@ import { use, useState, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { useHydrated } from '@/lib/hydrated';
 import { OpenedWithPage, type EngineRead } from '@/app/conversation/engine-page';
+import { PersonFace } from '@/app/person-face';
 
 // A private Conversation's first messages, read on the server as its page is drawn (#3028), are in the page's first HTML:
 // a person opening it reads them before the page's code has loaded. Until the page has hydrated, they are drawn here as a
@@ -24,10 +25,13 @@ function FirstMessages({read}:{read:EngineRead}) {
  const messages=read.state==='found'?read.messages.filter(message=>(message.author==='person'||message.author==='agent')&&!message.kind&&message.body.trim()):[];
  // Nothing read (none, or a read that failed): the transcript's own placeholder and read follow once hydrated.
  if(read.state!=='found'&&read.state!=='none') return null;
+ // A Conversation more than one person wrote in names each writer over their message, even in the server's first HTML
+ // (#3903), as the transcript does after hydration.
+ const showNames=new Set(messages.filter(message=>message.author==='person'&&(message.author_id||message.author_name)).map(message=>message.author_id??`name:${message.author_name}`)).size>1;
  // `transcript--first` keeps this server preview at its last message from its first frame (#3891).
  return <div className="transcript transcript--first" aria-busy="true"><div className="transcript__col">
   <ol className="turns" aria-label={t('conversationMessages')}>{messages.map(message=>message.author==='person'
-   ?<li key={message.id} className="turn turn--user msg" data-author="person"><div className="bubble-row"><div className="bubble bubble--user" dir="auto">{message.body}</div></div></li>
+   ?<li key={message.id} className="turn turn--user msg" data-author="person">{showNames&&<div className="sender"><PersonFace person={message.author_id} name={message.author_name||t('teamChatMember')} photo={message.author_photo} size={28}/><bdi className="sender--user">{message.author_name||t('teamChatMember')}</bdi></div>}<div className="bubble-row"><div className="bubble bubble--user" dir="auto">{message.body}</div></div></li>
    :<li key={message.id} className="turn turn--agent msg" data-author="agent"><div className="sender"><bdi>{message.author_name}</bdi></div>
     <div className="bubble bubble--agent md" dir="auto">{message.body.split(/\n{2,}/).map((part,at)=><p key={at}>{part}</p>)}</div></li>)}</ol>
  </div></div>;

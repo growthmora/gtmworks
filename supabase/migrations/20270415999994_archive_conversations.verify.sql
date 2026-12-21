@@ -21,7 +21,8 @@ select json_build_object(
   'public.conversation_session_marked(uuid,boolean)'::regprocedure,'public.conversation_session_missing(uuid,boolean)'::regprocedure,'public.restore_written_conversation()'::regprocedure)),
  'helpers_closed',(select bool_and(not has_function_privilege(r,f,'execute')) from unnest(array['public.restore_written_conversation()']) f,
   unnest(array['anon','authenticated','service_role']) r),
- 'own_only',position('own_conversations(c)' in pg_get_functiondef('public.archive_conversations(uuid,uuid[])'::regprocedure))>0,
+ 'own_only',position('conversation_can_act(c,o.id)' in pg_get_functiondef('public.archive_conversations(uuid,uuid[])'::regprocedure))>0
+  and position('conversation_can_act(c,o.id)' in pg_get_functiondef('public.restore_conversations(uuid,uuid[])'::regprocedure))>0,
  'restored_by_writing',(select count(*)=3 from pg_trigger g join (values ('conversation_messages','conversation_messages_restore'),
   ('conversation_queued_turns','conversation_queued_turns_restore'),('conversation_notes','conversation_notes_restore')) x(tab,name)
   on g.tgrelid=('public.'||x.tab)::regclass and g.tgname=x.name

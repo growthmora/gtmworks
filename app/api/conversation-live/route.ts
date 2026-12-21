@@ -16,6 +16,7 @@ import { adoptAgentActs, agentRemovalTool, madeAgentTool, agentSettingTool, give
 import { isUuid } from '@/lib/uuid.mjs';
 import { withBeat } from '@/lib/live-beat.mjs';
 import { readableConversation } from '@/lib/conversation-access';
+import { conversationWriterAt } from '@/lib/conversation-writers.mjs';
 
 // The open Turn of a private Conversation as it happens (#1473, ADR 0046): the Turn runs on the Engine's socket, which
 // gtmworks's server holds in this process (lib/engine/turns.mjs) from the Turn's start to its end, whether or not a page
@@ -87,10 +88,14 @@ export async function GET(request:NextRequest) {
 // sign-in row it matches names the person, the Company and the Agent whose profile the tool ran in, and nothing of it is
 // told to the page. Turns name their messages' rows; without them the session's last turn is read.
 function sessionHooks(db:Database,{company,conversation,person,engine,session}:{company:string,conversation:string,person:string,engine:Engine,session:string|null}) {
- const adopted=async():Promise<LiveMade|null>=>{
+ // The writer of a Turn's message names the Administrator the main Agent's acts are logged under (#3903); an old
+ // Conversation's message, with no writer row, is its owner's.
+ const writerOf=(row?:number)=>conversationWriterAt(db,{company,conversation,row,fallback:person});
+ const adopted=async(row?:number):Promise<LiveMade|null>=>{
   if(!session) return null;
+  const owner=await writerOf(row??turnRows(conversation).at(-1));
   const [made,acts]=await Promise.all([
-   adoptMadeAgents(service(),{company,owner:person,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Made Agent not added')); return []; }),
+   adoptMadeAgents(service(),{company,owner,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Made Agent not added')); return []; }),
    adoptAgentActs(service(),{company,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Main Agent act not logged')); return {written:0,cursor:0,removed:[],added:[] as string[],unread:null}; }),
   ]);
   // Either read may add the Agent first (the make tool's own act names this reader too, #1353): the page is told it either way.
@@ -100,7 +105,8 @@ function sessionHooks(db:Database,{company,conversation,person,engine,session}:{
  // `rows`: the Engine's rows of the messages of the Turns to read (#1473), each read from its own message on.
  const signIns=async(rows?:number[]):Promise<void>=>{
   if(!session) return;
-  await noteToolSignIns(db,{company,conversation,profile:engine.profile,session,person,on:engine,...(rows?.length?{rows}:{})}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
+  const writer=rows?.length?await writerOf(rows.at(-1)):person;
+  await noteToolSignIns(db,{company,conversation,profile:engine.profile,session,person:writer,on:engine,...(rows?.length?{rows}:{})}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
  };
  return {adopted,signIns};
 }
@@ -144,10 +150,10 @@ function turnStream(request:NextRequest,db:Database,{company,conversation,person
  const ended=new AbortController();
  request.signal.addEventListener('abort',()=>ended.abort(),{once:true});
  const hooks=engine?sessionHooks(db,{company,conversation,person,engine,session}):null;
- const kept=async(controller:ReadableStreamDefaultController)=>{
+ const kept=async(controller:ReadableStreamDefaultController,row?:number)=>{
   if(!hooks) return;
   await hooks.signIns(turnRows(conversation));
-  const made=main?await hooks.adopted():null;
+  const made=main?await hooks.adopted(row):null;
   if(made) controller.enqueue(line(made));
  };
  const endedHere=turnEnded(conversation);
@@ -164,11 +170,11 @@ function turnStream(request:NextRequest,db:Database,{company,conversation,person
     if(next.done) { controller.close(); return; }
     const value=next.value;
     if('beat' in value||'shelf' in value) { controller.enqueue(line(value)); return; }
-    if('end' in value&&(value.end==='ended'||value.end==='none'&&endedHere)) await kept(controller);
+    if('end' in value&&(value.end==='ended'||value.end==='none'&&endedHere)) await kept(controller,'row' in value&&typeof value.row==='number'?value.row:undefined);
     if('steps' in value&&hooks) {
      const done=value.steps.filter(step=>[madeAgentTool,agentSettingTool,giveAppsTool,agentRemovalTool].includes(step.tool)&&step.state==='done').length;
      const signs=value.steps.filter(step=>step.tool===connectionsTool&&step.state==='done').length;
-     if(done>doneCalls) { doneCalls=done; const made=main?await hooks.adopted():null; if(made) controller.enqueue(line(made)); }
+     if(done>doneCalls) { doneCalls=done; const made=main?await hooks.adopted(turnRows(conversation).at(-1)):null; if(made) controller.enqueue(line(made)); }
      if(signs>doneSignIns) { doneSignIns=signs; await hooks.signIns(turnRows(conversation)); }
     }
     controller.enqueue(line(await named(db,company,profile,value)));

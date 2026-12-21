@@ -3,6 +3,7 @@ import type { supabase } from './supabase';
 import { agentEngine } from './engine/handle.mjs';
 import { emojiOf, rowReactions, type Reaction } from './message-reactions.mjs';
 import { isReplyRow } from './conversation-messages';
+import { conversationForAct } from './conversation-access';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type SessionMessage=Parameters<typeof isReplyRow>[0];
@@ -30,9 +31,11 @@ export function reactToReply(db:Database,asked:{company:string,conversation:stri
 async function reactOnce(db:Database,{company,conversation,row,reaction,person}:{company:string,conversation:string,row:number,reaction:Reaction|null,person?:string}):Promise<{mine:Reaction|null,agent:Reaction|null}|Refused> {
  const {data:writer}=await db.rpc('conversation_can_write',{c:company});
  if(!writer) return {error:'conversationNotAllowed',status:403};
- const query=db.from('conversations').select('agent_id,hermes_session_id').eq('id',conversation).eq('company_id',company);
- const {data:found}=await (person?query.eq('person_id',person):query).maybeSingle<{agent_id:string|null,hermes_session_id:string|null}>();
- if(!found?.agent_id||!found.hermes_session_id) return {error:'conversationNotFound',status:404};
+ const read=await conversationForAct<{agent_id:string|null,hermes_session_id:string|null}>(db,{company,person:person??'',conversation,columns:'agent_id,hermes_session_id'});
+ if(read.state==='failed') return {error:'conversationEngineNotReached',status:502};
+ if(read.state==='missing') return {error:'conversationNotFound',status:404};
+ const found=read.row;
+ if(!found.agent_id||!found.hermes_session_id) return {error:'conversationNotFound',status:404};
  const target=await agentEngine(db,{company,agent:found.agent_id});
  if(target.state==='missing') return {error:'conversationNotFound',status:404};
  if(target.state!=='found') return {error:'conversationEngineNotReached',status:502};

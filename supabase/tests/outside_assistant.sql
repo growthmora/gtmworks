@@ -109,7 +109,9 @@ select lives_ok($$select public.log_outside_assistant_act('10000000-0000-0000-00
 select throws_ok($$select public.log_outside_assistant_act('10000000-0000-0000-0000-000000000001','c1384000-0000-4000-8000-000000000001','card_changed',null)$$,'22023','outsideAssistantActUnknown','an act outside the five writes nothing');
 select throws_ok($$select public.log_outside_assistant_act('10000000-0000-0000-0000-000000000001','c1384000-0000-4000-8000-000000000001','conversation_steer','once')$$,'22023','outsideAssistantActUnknown','a choice belongs to a Permission request alone');
 select throws_ok($$select public.log_outside_assistant_act('10000000-0000-0000-0000-000000000001','c1384000-0000-4000-8000-000000000001','conversation_permission','maybe')$$,'22023','outsideAssistantActUnknown','a choice is one of the four');
-select throws_ok($$select public.log_outside_assistant_act('10000000-0000-0000-0000-000000000001','c1384000-0000-4000-8000-000000000002','conversation_steer',null)$$,'P0002','conversationNotFound','another person''s Conversation is not theirs');
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
+select set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000002","client_id":"c2135000-0000-4000-8000-000000000001"}',true);
+select throws_ok($$select public.log_outside_assistant_act('10000000-0000-0000-0000-000000000001','c1384000-0000-4000-8000-000000000001','conversation_steer',null)$$,'P0002','conversationNotFound','another person''s Conversation is not theirs');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
 select set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000004","client_id":"c2135000-0000-4000-8000-000000000001"}',true);
 select throws_ok($$select public.log_outside_assistant_act('10000000-0000-0000-0000-000000000001','c1384000-0000-4000-8000-000000000001','conversation_stop',null)$$,'42501','conversationNotAllowed','a Viewer acting is refused');

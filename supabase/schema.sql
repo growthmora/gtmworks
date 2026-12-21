@@ -1281,7 +1281,7 @@ declare talk public.conversations; asked public.reply_cards; said jsonb;
 begin
  if not public.conversation_can_write(c) then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
  select * into talk from public.conversations v where v.id=conversation and v.company_id=c;
- if not found or talk.person_id<>auth.uid() or not public.can_see_agent(c,talk.agent_id) then raise exception 'conversationNotFound' using errcode='P0002'; end if;
+ if not found or not public.conversation_can_act(c,conversation) or not public.can_see_agent(c,talk.agent_id) then raise exception 'conversationNotFound' using errcode='P0002'; end if;
  if answer_question.answer_key is null then raise exception 'questionAnswerInvalid' using errcode='22023'; end if;
  -- Picks name their card, and are the whole answer.
  if picks is not null and (card is null or choice is not null or answer is not null) then raise exception 'questionAnswerInvalid' using errcode='22023'; end if;
@@ -1393,7 +1393,7 @@ CREATE FUNCTION public.archive_conversations(c uuid, chats uuid[]) RETURNS SETOF
 declare v uuid;
 begin
  if auth.uid() is null or not public.is_member(c) then raise exception 'conversationArchiveNotAllowed' using errcode='42501'; end if;
- for v in select o.id from public.own_conversations(c) o where o.id=any(chats) and o.archived_at is null order by o.id loop
+ for v in select o.id from public.conversations o where o.company_id=c and o.id=any(chats) and public.conversation_can_act(c,o.id) and o.archived_at is null order by o.id loop
   perform 1 from public.conversations x where x.id=v and x.archived_at is null for update;
   if not found then continue; end if;
   update public.conversations x set archived_at=now(), archived_by=auth.uid() where x.id=v;
@@ -1749,7 +1749,7 @@ CREATE FUNCTION public.begin_permission_delivery(c uuid, conversation uuid) RETU
     AS $$
 declare chat public.conversations; taken timestamptz;
 begin
- select * into chat from public.conversations v where v.id=conversation and v.company_id=c and v.person_id=auth.uid() and v.agent_id is not null;
+ select * into chat from public.conversations v where v.id=conversation and v.company_id=c and public.conversation_can_act(c,conversation) and v.agent_id is not null;
  if not found or not public.is_member(c) or not ('always'=any(public.permission_choices(c))) then
   raise exception 'conversationNotAllowed' using errcode='42501';
  end if;
@@ -1864,7 +1864,7 @@ begin
   then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
  if conversation is null or session is null or session !~ '^[A-Za-z0-9_.:-]{1,200}$' then raise exception 'conversationNotFound' using errcode='22023'; end if;
  select * into o from public.conversations where id=original;
- if not found or o.person_id<>person or o.company_id<>c or o.agent_id is null or not public.agent_visible_to(c,person,o.agent_id) then
+ if not found or not public.conversation_can_act(c,original,person) or o.company_id<>c or o.agent_id is null or not public.agent_visible_to(c,person,o.agent_id) then
   raise exception 'conversationNotFound' using errcode='P0002'; end if;
  if exists(select 1 from public.conversations v where v.hermes_session_id=session and v.id<>conversation) then return false; end if;
  insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,last_message_at)
@@ -1895,7 +1895,7 @@ begin
   then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
  if conversation is null or session is null or session !~ '^[A-Za-z0-9_.:-]{1,200}$' then raise exception 'conversationNotFound' using errcode='22023'; end if;
  select * into o from public.conversations where id=original;
- if not found or o.person_id<>person or o.company_id<>c or o.agent_id is null or not public.agent_visible_to(c,person,o.agent_id) then
+ if not found or not public.conversation_can_act(c,original,person) or o.company_id<>c or o.agent_id is null or not public.agent_visible_to(c,person,o.agent_id) then
   raise exception 'conversationNotFound' using errcode='P0002'; end if;
  -- One row for one session, however many passes or workers ask at once.
  perform pg_advisory_xact_lock(hashtext('branch_conversation:'||session)::bigint);
@@ -4112,7 +4112,7 @@ begin
  if not public.conversation_can_write(c) then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
  select * into existing from public.conversations where id=conversation;
  if not found then return null; end if;
- if existing.person_id<>auth.uid() or existing.company_id<>c or existing.agent_id is null then raise exception 'conversationNotFound' using errcode='P0002'; end if;
+ if not public.conversation_can_act(c,conversation) or existing.company_id<>c or existing.agent_id is null then raise exception 'conversationNotFound' using errcode='P0002'; end if;
  return existing.agent_id;
 end;
 $$;
@@ -4163,6 +4163,21 @@ $$;
 ALTER FUNCTION public.conversation_busy(conversation uuid, except_key uuid) OWNER TO postgres;
 
 --
+-- Name: conversation_can_act(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.conversation_can_act(c uuid, conversation uuid, person uuid DEFAULT auth.uid()) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select person is not null and exists(select 1 from public.conversations v
+  where v.id=conversation and v.company_id=c
+   and (v.person_id=person or exists(select 1 from public.members m where m.company_id=c and m.person_id=person and m.removed_at is null and m.role='owner')));
+$$;
+
+ALTER FUNCTION public.conversation_can_act(c uuid, conversation uuid, person uuid) OWNER TO postgres;
+
+--
 -- Name: conversation_can_write(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -4202,7 +4217,7 @@ CREATE FUNCTION public.conversation_deletable(c uuid, chat uuid) RETURNS boolean
     AS $$
 begin
  if auth.uid() is null or not public.is_member(c) then raise exception 'conversationDeleteNotAllowed' using errcode='42501'; end if;
- if not exists(select 1 from public.own_conversations(c) o where o.id=chat) then return false; end if;
+ if not exists(select 1 from public.conversations o where o.id=chat and o.company_id=c and public.conversation_can_act(c,o.id)) then return false; end if;
  begin
   delete from public.waiting_items w where w.conversation_id=chat;
   delete from public.conversations x where x.id=chat;
@@ -4470,7 +4485,7 @@ begin
   raise exception 'conversationNotFound' using errcode='P0002'; end if;
  select * into running from public.conversation_open_run(conversation);
  if running.run is null then raise exception 'conversationNothingToStop' using errcode='P0002'; end if;
- if running.person<>auth.uid() and not public.can_manage_company(c) then raise exception 'conversationStopNotAllowed' using errcode='42501'; end if;
+ if running.person<>auth.uid() and not public.is_company_owner(c) then raise exception 'conversationStopNotAllowed' using errcode='42501'; end if;
  select a.profile into named from public.conversations cv join public.hermes_agents a on a.id=cv.agent_id and a.company_id=cv.company_id where cv.id=conversation;
  return query select running.run,named;
 end $$;
@@ -4683,7 +4698,7 @@ declare talk public.conversations; asked public.reply_cards;
 begin
  if not public.conversation_can_write(c) then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
  select * into talk from public.conversations v where v.id=conversation and v.company_id=c;
- if not found or talk.person_id<>auth.uid() or not public.can_see_agent(c,talk.agent_id) then raise exception 'conversationNotFound' using errcode='P0002'; end if;
+ if not found or not public.conversation_can_act(c,conversation) or not public.can_see_agent(c,talk.agent_id) then raise exception 'conversationNotFound' using errcode='P0002'; end if;
  select * into asked from public.reply_cards r where r.id=card and r.conversation_id=conversation and r.kind='permission' for update;
  if not found then raise exception 'conversationNotFound' using errcode='P0002'; end if;
  if asked.state in ('sending','decided') then
@@ -4745,8 +4760,8 @@ declare me uuid:=auth.uid(); talk public.conversations; said text:=left(btrim(re
 begin
  if me is null or not public.is_member(c) then raise exception 'conversationDeleteNotAllowed' using errcode='42501'; end if;
  -- The person's row is locked before it is read, so of two deletes at once the second finds it gone and logs nothing.
- perform 1 from public.conversations x where x.id=chat and x.company_id=c and x.person_id=me for update;
- select o.* into talk from public.own_conversations(c) o where o.id=chat;
+ perform 1 from public.conversations x where x.id=chat and x.company_id=c and public.conversation_can_act(c,chat,me) for update;
+ select o.* into talk from public.conversations o where o.id=chat and o.company_id=c and public.conversation_can_act(c,chat,me);
  if talk.id is null then return false; end if;
  if talk.hermes_session_id is distinct from session then raise exception 'conversationSessionChanged' using errcode='GW002'; end if;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,card_id,agent_id,action,details,source,source_id,created_at)
@@ -4857,7 +4872,7 @@ CREATE FUNCTION public.discard_conversation_files(conversation uuid, c uuid, mes
     AS $$
 begin
  if not public.conversation_can_write(c) then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
- if not exists(select 1 from public.conversations v where v.id=conversation and v.company_id=c and v.person_id=auth.uid()) then
+ if not exists(select 1 from public.conversations v where v.id=conversation and v.company_id=c and public.conversation_can_act(c,conversation)) then
   raise exception 'conversationNotFound' using errcode='P0002'; end if;
  -- Under the Conversation's turn lock (a turn is queued and claimed under it) and then the agents lock (a turn is
  -- recorded or failed, and a reservation begun, released, kept unknown or abandoned, under it), in the order every
@@ -4889,7 +4904,7 @@ CREATE FUNCTION public.discard_conversation_files(conversation uuid, c uuid, mes
     AS $$
 begin
  if not public.conversation_can_write(c) then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
- if not exists(select 1 from public.conversations v where v.id=conversation and v.company_id=c and v.person_id=auth.uid()) then
+ if not exists(select 1 from public.conversations v where v.id=conversation and v.company_id=c and public.conversation_can_act(c,conversation)) then
   raise exception 'conversationNotFound' using errcode='P0002'; end if;
  -- Under the Conversation's turn lock (a turn is queued and claimed under it) and then the agents lock (a turn is
  -- recorded or failed, and a reservation begun, released, kept unknown or abandoned, under it), in the order every
@@ -5937,7 +5952,7 @@ CREATE FUNCTION public.hold_conversation_session(conversation uuid, person uuid,
     AS $_$
  with written as (
   update public.conversations v set hermes_session_id=session
-  where v.id=conversation and v.person_id=person and v.hermes_session_id in (held,session) and session ~ '^[A-Za-z0-9_.:-]{1,200}$'
+  where v.id=conversation and public.conversation_can_act(v.company_id, v.id, person) and v.hermes_session_id in (held,session) and session ~ '^[A-Za-z0-9_.:-]{1,200}$'
    and exists(select 1 from public.members m where m.company_id=v.company_id and m.person_id=person and m.removed_at is null and m.role<>'viewer')
   returning 1)
  select exists(select 1 from written);
@@ -7101,7 +7116,7 @@ CREATE FUNCTION public.log_conversations_archived(c uuid, chats uuid[], archived
 declare v uuid;
 begin
  if auth.uid() is null or not public.is_member(c) then raise exception 'conversationArchiveNotAllowed' using errcode='42501'; end if;
- for v in select o.id from public.own_conversations(c) o where o.id=any(chats) order by o.id loop
+ for v in select o.id from public.conversations o where o.company_id=c and o.id=any(chats) and public.conversation_can_act(c,o.id) order by o.id loop
   perform public.log_conversation_archive(v,archived,auth.uid());
   return next v;
  end loop;
@@ -7421,7 +7436,7 @@ begin
  if choice is not null and (act<>'conversation_permission' or choice not in ('once','session','always','deny'))
   then raise exception 'outsideAssistantActUnknown' using errcode='22023'; end if;
  if not public.conversation_can_write(c) then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
- select * into talk from public.conversations v where v.id=conversation and v.company_id=c and v.person_id=auth.uid();
+ select * into talk from public.conversations v where v.id=conversation and v.company_id=c and public.conversation_can_act(c,conversation);
  if not found or talk.agent_id is null or not public.agent_visible_to(c,auth.uid(),talk.agent_id)
   then raise exception 'conversationNotFound' using errcode='P0002'; end if;
  client:=nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'client_id';
@@ -9334,7 +9349,7 @@ begin
  if message is null or length(message) not between 0 and 200000 or message_key is null then raise exception 'conversationNotFound' using errcode='22023'; end if;
  perform pg_advisory_xact_lock(hashtextextended('conversation_turn:'||conversation::text,0));
  select * into existing from public.conversations where id=conversation;
- if found and (existing.person_id<>auth.uid() or existing.company_id<>c or existing.agent_id is distinct from agent) then raise exception 'conversationNotFound' using errcode='P0002'; end if;
+ if found and (not public.conversation_can_act(c,conversation) or existing.company_id<>c or existing.agent_id is distinct from agent) then raise exception 'conversationNotFound' using errcode='P0002'; end if;
  select * into chosen from public.hermes_agents where id=agent and company_id=c;
  if not found then raise exception 'conversationNotFound' using errcode='P0002'; end if;
  if open_only then
@@ -9974,6 +9989,33 @@ end $$;
 ALTER FUNCTION public.record_conversation_turn(conversation uuid, message_key uuid, run text, started_on uuid) OWNER TO postgres;
 
 --
+-- Name: record_conversation_writer(uuid, uuid, uuid, uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_conversation_writer(c uuid, conversation uuid, send_key uuid, person uuid, message_row bigint DEFAULT NULL::bigint) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if c is null or conversation is null or send_key is null or person is null then raise exception 'conversationFailed' using errcode='22023'; end if;
+ if not exists(select 1 from public.conversations v where v.id=conversation and v.company_id=c) then return false; end if;
+ if not public.conversation_can_act(c,conversation,person)
+  or not exists(select 1 from public.members m where m.company_id=c and m.person_id=person and m.removed_at is null and m.role<>'viewer') then
+  raise exception 'conversationNotAllowed' using errcode='42501';
+ end if;
+ insert into public.conversation_writers(company_id,conversation_id,send_key,person_id,message_row)
+  values(c,conversation,send_key,person,record_conversation_writer.message_row)
+  on conflict on constraint conversation_writers_pkey do nothing;
+ if record_conversation_writer.message_row is not null then
+  update public.conversation_writers w set message_row=record_conversation_writer.message_row
+   where w.conversation_id=record_conversation_writer.conversation and w.send_key=record_conversation_writer.send_key and w.person_id=record_conversation_writer.person;
+ end if;
+ return exists(select 1 from public.conversation_writers w where w.conversation_id=record_conversation_writer.conversation and w.send_key=record_conversation_writer.send_key and w.person_id=record_conversation_writer.person);
+end $$;
+
+ALTER FUNCTION public.record_conversation_writer(c uuid, conversation uuid, send_key uuid, person uuid, message_row bigint) OWNER TO postgres;
+
+--
 -- Name: record_fallback_move(uuid, text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -10289,7 +10331,7 @@ CREATE FUNCTION public.record_permission_allowed(c uuid, conversation uuid, entr
     AS $$
 declare chat public.conversations; kept integer;
 begin
- select * into chat from public.conversations v where v.id=conversation and v.company_id=c and v.person_id=auth.uid() and v.agent_id is not null;
+ select * into chat from public.conversations v where v.id=conversation and v.company_id=c and public.conversation_can_act(c,conversation) and v.agent_id is not null;
  if not found or not public.is_member(c) or not ('always'=any(public.permission_choices(c))) then return 0; end if;
  if entries is null or cardinality(entries)>20 then return 0; end if;
  insert into public.agent_permission_allowed(company_id,agent_id,entry,allowed_by)
@@ -10584,9 +10626,10 @@ CREATE FUNCTION public.refuse_conversation_model(c uuid, conversation uuid, refu
     SET search_path TO ''
     AS $$
 begin
+ if not public.conversation_can_write(c) then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
  if refused is null or jsonb_typeof(refused)='null' then return false; end if;
  update public.conversations cv set model=cv.model_before, model_before=null
-  where cv.id=conversation and cv.company_id=c and cv.person_id=auth.uid() and public.is_member(c) and cv.model=refused;
+  where cv.id=conversation and cv.company_id=c and public.conversation_can_act(c,conversation) and public.is_member(c) and cv.model=refused;
  return found;
 end $$;
 
@@ -11251,7 +11294,7 @@ begin
    where coalesce(file->>'content_type','') not in ('image/png','image/jpeg','image/gif','image/webp')) then
   raise exception 'conversationFilesInvalid' using errcode='22023'; end if;
  select * into existing from public.conversations where id=conversation;
- if not found or existing.person_id<>auth.uid() or existing.company_id<>c then
+ if not found or not public.conversation_can_act(c,conversation) or existing.company_id<>c then
   raise exception 'conversationNotFound' using errcode='P0002'; end if;
  if exists(select 1 from public.conversation_attachments a
    join public.conversation_messages m on m.id=a.message_id
@@ -11303,7 +11346,7 @@ begin
    where coalesce(file->>'content_type','') not in ('image/png','image/jpeg','image/gif','image/webp')) then
   raise exception 'conversationFilesInvalid' using errcode='22023'; end if;
  select * into existing from public.conversations where id=conversation;
- if not found or existing.person_id<>auth.uid() or existing.company_id<>c then
+ if not found or not public.conversation_can_act(c,conversation) or existing.company_id<>c then
   raise exception 'conversationNotFound' using errcode='P0002'; end if;
  if exists(select 1 from public.conversation_attachments a
    join public.conversation_messages m on m.id=a.message_id
@@ -11352,7 +11395,7 @@ begin
  if not public.conversation_can_write(c) then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
  if message is null or length(message) not between 0 and 200000 then raise exception 'conversationNotFound' using errcode='22023'; end if;
  select * into existing from public.conversations where id=conversation;
- if found and (existing.person_id<>auth.uid() or existing.company_id<>c or existing.agent_id is distinct from agent) then raise exception 'conversationNotFound' using errcode='P0002'; end if;
+ if found and (not public.conversation_can_act(c,conversation) or existing.company_id<>c or existing.agent_id is distinct from agent) then raise exception 'conversationNotFound' using errcode='P0002'; end if;
  perform pg_advisory_xact_lock(hashtextextended('hermes_agents',0));
  if not exists(select 1 from public.hermes_agents a where a.id=agent and a.company_id=c) then raise exception 'conversationNotFound' using errcode='P0002'; end if;
  select * into held from public.conversation_run_reservations r where r.conversation_id=conversation and r.send_key=message_key;
@@ -11395,7 +11438,7 @@ begin
  -- Lock order: this Conversation's turns first, then the agents lock reserve_conversation_run takes.
  perform pg_advisory_xact_lock(hashtextextended('conversation_turn:'||conversation::text,0));
  select * into existing from public.conversations where id=conversation;
- if found and (existing.person_id<>auth.uid() or existing.company_id<>c or existing.agent_id is distinct from agent) then raise exception 'conversationNotFound' using errcode='P0002'; end if;
+ if found and (not public.conversation_can_act(c,conversation) or existing.company_id<>c or existing.agent_id is distinct from agent) then raise exception 'conversationNotFound' using errcode='P0002'; end if;
  select * into chosen from public.hermes_agents where id=agent and company_id=c;
  if not found then raise exception 'conversationNotFound' using errcode='P0002'; end if;
  -- A send key already answered keeps its answer, before anything is resolved again.
@@ -11526,7 +11569,7 @@ CREATE FUNCTION public.restore_conversations(c uuid, chats uuid[]) RETURNS SETOF
 declare v uuid;
 begin
  if auth.uid() is null or not public.is_member(c) then raise exception 'conversationRestoreNotAllowed' using errcode='42501'; end if;
- for v in select o.id from public.own_conversations(c) o where o.id=any(chats) and o.archived_at is not null order by o.id loop
+ for v in select o.id from public.conversations o where o.company_id=c and o.id=any(chats) and public.conversation_can_act(c,o.id) and o.archived_at is not null order by o.id loop
   update public.conversations x set archived_at=null, archived_by=null where x.id=v and x.archived_at is not null;
   if found then perform public.log_conversation_archive(v,false,auth.uid()); return next v; end if;
  end loop;
@@ -11881,7 +11924,7 @@ begin
   raise exception 'conversationSendAgain' using errcode='55000'; end if;
  insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values(conversation,c,auth.uid(),agent,chosen.name) on conflict (id) do nothing;
  select * into existing from public.conversations where id=conversation;
- if existing.person_id<>auth.uid() or existing.company_id<>c or existing.agent_id is distinct from agent then raise exception 'conversationNotFound' using errcode='P0002'; end if;
+ if not public.conversation_can_act(c,conversation) or existing.company_id<>c or existing.agent_id is distinct from agent then raise exception 'conversationNotFound' using errcode='P0002'; end if;
  -- A Member cannot register a run that belongs to another conversation: each copy would be closed again and its
  -- engine usage counted twice. The lock keeps two calls at once from both passing. A retry in the same conversation
  -- stays idempotent.
@@ -12164,9 +12207,9 @@ CREATE FUNCTION public.set_conversation_model(c uuid, conversation uuid, choice 
     AS $$
 declare talk public.conversations;
 begin
- select * into talk from public.conversations cv where cv.id=conversation and cv.company_id=c and cv.person_id=auth.uid() and public.is_member(c) for update;
+ if not public.conversation_can_write(c) then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
+ select * into talk from public.conversations cv where cv.id=conversation and cv.company_id=c and public.conversation_can_act(c,conversation) and public.is_member(c) for update;
  if not found then raise exception 'conversationNotFound' using errcode='P0002'; end if;
- if not public.is_company_owner(c) then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
  if jsonb_typeof(choice)='null' then choice:=null; end if;
  if not public.model_choice_valid(choice) then raise exception 'conversationModelInvalid' using errcode='22023'; end if;
  if talk.model is distinct from choice then
@@ -12707,7 +12750,7 @@ begin
  perform pg_advisory_xact_lock(hashtextextended('conversation_turn:'||conversation::text,0));
  select * into existing from public.conversations where id=conversation;
  if found then
-  if existing.person_id<>auth.uid() or existing.company_id<>c or existing.agent_id is null then raise exception 'conversationNotFound' using errcode='P0002'; end if;
+  if not public.conversation_can_act(c,conversation) or existing.company_id<>c or existing.agent_id is null then raise exception 'conversationNotFound' using errcode='P0002'; end if;
   agent := existing.agent_id;
  end if;
  select * into chosen from public.hermes_agents where id=agent and company_id=c;
@@ -12815,7 +12858,7 @@ begin
   raise exception 'conversationNotFound' using errcode='P0002'; end if;
  if not exists(select 1 from public.agent_handovers h where h.conversation_id=talk.id and h.state not in ('done','failed'))
   and not exists(select 1 from public.conversation_open_run(talk.id)) then return; end if;
- if talk.person_id is distinct from auth.uid() and not public.can_manage_company(c) then raise exception 'conversationStopNotAllowed' using errcode='42501'; end if;
+ if talk.person_id is distinct from auth.uid() and not public.is_company_owner(c) then raise exception 'conversationStopNotAllowed' using errcode='42501'; end if;
  return query select s.run, s.profile from public.stop_open_handovers(talk.id,null) s;
 end $$;
 
@@ -15046,6 +15089,21 @@ CREATE TABLE public.conversation_run_resets (
 ALTER TABLE public.conversation_run_resets OWNER TO postgres;
 
 --
+-- Name: conversation_writers; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.conversation_writers (
+    company_id uuid NOT NULL,
+    conversation_id uuid NOT NULL,
+    send_key uuid NOT NULL,
+    person_id uuid NOT NULL,
+    message_row bigint,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+ALTER TABLE public.conversation_writers OWNER TO postgres;
+
+--
 -- Name: engine_dashboard_log_ids; Type: SEQUENCE; Schema: public; Owner: postgres
 --
 
@@ -16561,6 +16619,13 @@ ALTER TABLE ONLY public.conversation_run_ends
     ADD CONSTRAINT conversation_usage_pkey PRIMARY KEY (conversation_id, run_id);
 
 --
+-- Name: conversation_writers conversation_writers_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.conversation_writers
+    ADD CONSTRAINT conversation_writers_pkey PRIMARY KEY (conversation_id, send_key);
+
+--
 -- Name: conversations conversations_id_company_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -17247,6 +17312,18 @@ CREATE UNIQUE INDEX conversation_queued_turns_one_per_hand ON public.conversatio
 --
 
 CREATE INDEX conversation_queued_turns_waiting ON public.conversation_queued_turns USING btree (conversation_id, queued_at) WHERE ((started_at IS NULL) AND (failed_at IS NULL));
+
+--
+-- Name: conversation_writers_person; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX conversation_writers_person ON public.conversation_writers USING btree (company_id, conversation_id, person_id);
+
+--
+-- Name: conversation_writers_row; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX conversation_writers_row ON public.conversation_writers USING btree (conversation_id, message_row);
 
 --
 -- Name: conversations_agent; Type: INDEX; Schema: public; Owner: postgres
@@ -18644,6 +18721,20 @@ ALTER TABLE ONLY public.conversation_run_ends
     ADD CONSTRAINT conversation_usage_conversation_id_company_id_fkey FOREIGN KEY (conversation_id, company_id) REFERENCES public.conversations(id, company_id);
 
 --
+-- Name: conversation_writers conversation_writers_conversation_id_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.conversation_writers
+    ADD CONSTRAINT conversation_writers_conversation_id_company_id_fkey FOREIGN KEY (conversation_id, company_id) REFERENCES public.conversations(id, company_id) ON DELETE CASCADE;
+
+--
+-- Name: conversation_writers conversation_writers_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.conversation_writers
+    ADD CONSTRAINT conversation_writers_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+
+--
 -- Name: conversations conversations_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -19826,6 +19917,20 @@ ALTER TABLE public.conversation_run_resets ENABLE ROW LEVEL SECURITY;
 CREATE POLICY conversation_run_resets_read ON public.conversation_run_resets FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.conversations c
   WHERE ((c.id = conversation_run_resets.conversation_id) AND (c.company_id = conversation_run_resets.company_id) AND ((c.person_id = auth.uid()) OR public.is_company_owner(c.company_id)) AND public.is_member(c.company_id)))));
+
+--
+-- Name: conversation_writers; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.conversation_writers ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: conversation_writers conversation_writers_read; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY conversation_writers_read ON public.conversation_writers FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
+   FROM public.conversations c
+  WHERE ((c.id = conversation_writers.conversation_id) AND (c.company_id = conversation_writers.company_id) AND ((c.person_id = auth.uid()) OR public.is_company_owner(c.company_id)) AND public.is_member(c.company_id)))));
 
 --
 -- Name: conversations; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -21535,6 +21640,13 @@ GRANT ALL ON FUNCTION public.conversation_agent_access(conversation uuid) TO aut
 --
 
 REVOKE ALL ON FUNCTION public.conversation_busy(conversation uuid, except_key uuid) FROM PUBLIC;
+
+--
+-- Name: FUNCTION conversation_can_act(c uuid, conversation uuid, person uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.conversation_can_act(c uuid, conversation uuid, person uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.conversation_can_act(c uuid, conversation uuid, person uuid) TO service_role;
 
 --
 -- Name: FUNCTION conversation_can_write(c uuid); Type: ACL; Schema: public; Owner: postgres
@@ -23448,6 +23560,13 @@ REVOKE ALL ON FUNCTION public.record_conversation_turn(conversation uuid, messag
 GRANT ALL ON FUNCTION public.record_conversation_turn(conversation uuid, message_key uuid, run text, started_on uuid) TO service_role;
 
 --
+-- Name: FUNCTION record_conversation_writer(c uuid, conversation uuid, send_key uuid, person uuid, message_row bigint); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.record_conversation_writer(c uuid, conversation uuid, send_key uuid, person uuid, message_row bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_conversation_writer(c uuid, conversation uuid, send_key uuid, person uuid, message_row bigint) TO service_role;
+
+--
 -- Name: FUNCTION record_fallback_move(c uuid, run text, from_provider text, from_model text, to_provider text, to_model text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -24987,6 +25106,13 @@ GRANT SELECT ON TABLE public.conversation_run_ran_out TO authenticated;
 --
 
 GRANT SELECT ON TABLE public.conversation_run_resets TO authenticated;
+
+--
+-- Name: TABLE conversation_writers; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT ON TABLE public.conversation_writers TO authenticated;
+GRANT ALL ON TABLE public.conversation_writers TO service_role;
 
 --
 -- Name: TABLE good_morning_results; Type: ACL; Schema: public; Owner: postgres
