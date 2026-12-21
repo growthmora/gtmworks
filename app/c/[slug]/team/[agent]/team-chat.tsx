@@ -296,13 +296,12 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
       <ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>{}} live={{...live,card}} names/>
      </div>
     </div>
-    <section className="team-work" data-shelf aria-label={t('teamChatWork',agent.name)}>
-     <div><ShellIcon name="spark"/><span>{t('teamChatNoGoal')}</span></div>
-     <div><ShellIcon name="cpu"/><span>{t('teamChatRunning',running?'1':'0')}</span></div>
-    </section>
+    {running&&<section className="team-work" data-shelf aria-label={t('teamChatWork',agent.name)}>
+     <div><ShellIcon name="cpu"/><span>{t('teamChatRunning','1')}</span></div>
+    </section>}
     <div className="composer-area">
      {open&&!live.working&&<WorkingLine view={null} writing agent={agent.name} face={agent.id} c={c} cb={cb}/>}
-     {writer&&<div className="chat-starters" role="group" aria-label={t('teamChatStartFrom')}>
+     {writer&&shown.messages.length===0&&<div className="chat-starters" role="group" aria-label={t('teamChatStartFrom')}>
       {starters.map(([name,words])=><button key={name} type="button" className="chat-starters__btn" onClick={()=>box.current?.fill(t(words,agent.name))}>{t(name)}</button>)}
      </div>}
      {writer

@@ -264,7 +264,7 @@
 .gw .chat-usage { max-width: var(--gw-chat-col); margin: 8px auto 0; text-align: center; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 
 .gw .team-chat .composer-area { flex: none; width: min(100%, var(--gw-chat-col)); margin-inline: auto; padding: 0 0 16px; background: transparent; }
-.gw .team-chat .chat-starters { gap: 4px; padding: 0; }
+.gw .team-chat .chat-starters { gap: 4px; padding: 0 0 8px; }
 .gw .team-chat .chat-starters__btn {
   padding: 0 8px; min-height: 26px; background: transparent; border: 1px solid var(--gw-line-2);
   font-size: var(--gw-fs-xs); color: var(--gw-text-control); border-radius: var(--gw-r-full);
