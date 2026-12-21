@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { motionEnded } from './settled';
 
 // #2742: a Lead turn of 19 tool calls, some of them failed with a long error path, read on a desktop (1920 px) and a phone
 // (390 px, 360 px), in English and in Arabic. Each step's status reads in full, the list keeps to the Conversation's column,
@@ -45,7 +46,7 @@ async function pinned(page:Page) {
  });
  const chip=page.locator('.kept');
  await expect(chip).toBeVisible();
- await chip.evaluate(element=>Promise.all(element.getAnimations({subtree:true}).filter(animation=>Number.isFinite(animation.effect?.getComputedTiming().endTime)).map(animation=>animation.finished)));
+ await motionEnded(chip,'the chip',{subtree:true});
 }
 
 // Whether anything is drawn in a box of the page: its pixels with the pinned question hidden, all the colour of the page.

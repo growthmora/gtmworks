@@ -21,7 +21,11 @@ export function newLive():LiveStore {
  let live:Live|undefined; let early=0; let earlyTurn:string|null=null; let undrawn:Early[]=[]; const listeners=new Set<()=>void>();
  const changed=(next:()=>void)=>{ next(); listeners.forEach(listener=>listener()); };
  // A refused one is let go: the box takes its words back. One answered before the transcript came is drawn with its answer.
+ // Once the transcript has drawn what came before it, a send goes straight to it: the composer keeps this path until the
+ // transcript's live value reaches it a frame later (#2171), and an entry only drawEarly drains would never be drawn.
+ let started:Send|undefined;
  const sendEarly:Send=(key,body,files,carried)=>{
+  if(started) return started(key,body,files,carried);
   const entry:Early={key,body,files:[...files],...(carried?{carried}:{})}; undrawn=[...undrawn.filter(each=>each.key!==key),entry];
   return (failure,accepted)=>{
    if(entry.settle) return entry.settle(failure,accepted);
@@ -30,6 +34,7 @@ export function newLive():LiveStore {
   };
  };
  const drawEarly=(start:Send)=>{
+  started=start;
   const taken=undrawn; undrawn=[];
   for(const entry of taken) {
    entry.settle=start(entry.key,entry.body,entry.files,entry.carried);

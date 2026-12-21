@@ -487,9 +487,9 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // The shortcodes completed while the emoji table loads, each with the text it was typed in and the send it came before.
  const waiting=useRef<{value:string,found:{start:number,end:number,code:string},sent:number}[]>([]);
  // Every text the box takes other than the person's own typing is one step of its undo, the caret put at `at`.
- function put(next:string,at:number) {
+ function put(next:string,at:number,focus=true) {
   undo.record({text,caret:field.current?.selectionStart??text.length,references});
-  show(next,at); walk.current=notWalking;
+  show(next,at,focus); walk.current=notWalking;
  }
  // The box shows `next` with the caret at `at` (or the text from `at` to `end` selected), as an edit, an undo or a redo
  // leaves it. A shortcode turned after the person has moved to another field (`focus` false) leaves the focus where they put it.
@@ -519,7 +519,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   setReferences(current=>current.filter(each=>each!==reference));
  }
  function travel(way:'undo'|'redo') {
-  if(busy) return;
+  // A recording's out-of-sight field undoes nothing, from a key or the browser's own menu (#3985).
+  if(busy||dictation.recording) return;
   const current={text,caret:field.current?.selectionStart??text.length,references};
   const next=way==='undo'?undo.undo(current):undo.redo(current); if(!next) return;
   // The chips picked with "@" come back with the text they went with.
@@ -536,6 +537,9 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // The person's own typing: a burst of it is one undo step, a paste or a drop is a step of its own. A colon typed loads
  // the emoji table, and one that closes a known shortcode turns it into its emoji, as its own step.
  function typed(event:ChangeEvent<HTMLTextAreaElement>) {
+  // While it records the field stays focused under the waveform, so a phone's keyboard stays open (#3985): what is typed
+  // there meanwhile is not kept, as the field is not seen.
+  if(dictation.recording) return;
   const value=event.target.value; const at=event.target.selectionStart??value.length; const input=event.nativeEvent as InputEvent;
   undo.record({text,caret:selected.current,references},{typed:typing.test(input.inputType??'')});
   walk.current=notWalking;
@@ -581,13 +585,13 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // Whether Up or Down walks `history` rather than moving the caret: Up in an empty box starts, and either goes on while walking.
  const walks=(up:boolean)=>walk.current.at>=0||(up&&!text.trim()&&!!history?.length);
  // design-reference: insertAtCaret. While a message is on its way the box keeps it, so nothing is put in.
- function insertAtCaret(insert:string, suggest=false) {
+ function insertAtCaret(insert:string, suggest=false, focus=true) {
   const box=field.current; if(!box) return;
-  if(busy) { box.focus(); return; }
+  if(busy) { if(focus) box.focus(); return; }
   const at=box.selectionStart??text.length; const before=text.slice(0,at);
   const added=(before&&!/\s$/.test(before)?' ':'')+insert;
   const next=before+added+text.slice(at);
-  put(next,at+added.length);
+  put(next,at+added.length,focus);
   if(suggest) updateList(next,at+added.length);
  }
  // design-reference: updatePop. The list follows the token under the caret; a space after it or a query nothing matches
@@ -695,6 +699,10 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   slashRead.current=false; setList(null);
  }
  function typeKeys(event:KeyboardEvent<HTMLTextAreaElement>) {
+  // While it records the field is out of sight but focused (#3985): its keys are the recording's (Escape cancels, Enter
+  // sends, on the document), never the field's own history, list or edits.
+  // Its caret stays where the words will go: the keys that move it do nothing while it is out of sight.
+  if(dictation.recording) { if(/^(Arrow|Home$|End$|PageUp$|PageDown$)/.test(event.key)) event.preventDefault(); return; }
   if(isUndo(event)||isRedo(event)) { event.preventDefault(); travel(isUndo(event)?'undo':'redo'); return; }
   if(list&&list.items.length) {
    if(event.key==='ArrowDown') { event.preventDefault(); setList(current=>current&&{...current,index:(current.index+1)%current.items.length}); return; }
@@ -727,7 +735,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // Recording takes the field's place, so the suggestion list and the "+" menu close as it starts (design-reference:
  // startMic calls closePlus and closePop).
  // Dictating stops a reply read aloud (#1482), so the microphone never hears the Agent's voice.
- const dictation=useComposerDictation({target:voice,insert:insertAtCaret,field:()=>field.current?.focus(),holds:node=>!!node&&!!box.current?.contains(node),usable:()=>!!box.current&&!box.current.closest('[inert]'),onStart:()=>{ setList(null); setPlusOpen(false); stopReading({quiet:true}); },send:sendWords});
+ const dictation=useComposerDictation({target:voice,insert:spoken=>insertAtCaret(spoken,false,document.activeElement===field.current),field:()=>field.current?.focus(),holds:node=>!!node&&!!box.current?.contains(node),usable:()=>!!box.current&&!box.current.closest('[inert]'),onStart:()=>{ setList(null); setPlusOpen(false); stopReading({quiet:true}); },send:sendWords});
  // Send with the words still to come (#3558, #3587): pressed while recording it finishes the recording, and pressed while
  // the words are being written it waits for them (app/composer-mic.tsx); either way the box goes once they are in it,
  // words and files together. A dictation that fails leaves the box unsent with its line. Send keeps the look of a send in
@@ -808,6 +816,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // attached as it is, and words longer than pasteAttachChars go in as one "Pasted content" file, so the box stays
  // readable. A shorter paste goes into the words as usual.
  function pasted(event:ClipboardEvent<HTMLTextAreaElement>) {
+  if(dictation.recording) { event.preventDefault(); return; }
   if(!attachAny||busy) return;
   const found=[...event.clipboardData.files];
   // The browser names a picture taken from the clipboard "image.png", or nothing: it is the person's "Pasted image".

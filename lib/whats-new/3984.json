@@ -1,0 +1,5 @@
+{
+ "issue": 3984,
+ "date": "2026-12-21",
+ "en": { "title": "On a phone, one layer at a time", "body": "On a phone the menu and Lead's dock never open together: opening one closes the other, the dock covers the screen with its one head and its note above the chat, nothing sits under the composer, the phone's Back closes the open one and stays on the page, and a chat's title keeps its words beside the import button." }
+}

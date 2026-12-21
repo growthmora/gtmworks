@@ -6,7 +6,7 @@ import { SettingRow } from './settings-models-rows';
 // Settings › Providers: where sub-tasks go (#3707 closing slice; design-reference-layout/app/settings-engine.js "Send
 // sub-tasks to"; docs/engine-probes/models.md M6). The Engine's own delegation routing for the Company's main Agent
 // profile, read-only: the backend in use and every backend the Engine registered. Routing a sub-agent to another model
-// or Agent profile is held by ADR 0074: the pinned Engine ships only its default backend.
+// or Agent profile is held by ADR 0076: the pinned Engine ships only its default backend.
 type Backend={name:string,label:string,description:string,available:boolean,reason:string};
 type Read={state:'reading'|'found'|'failed',configured:string,blockedReason:string|null,backends:Backend[]};
 

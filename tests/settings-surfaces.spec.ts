@@ -6,7 +6,7 @@ import { giveSharedSpace } from './shared-space';
 import { hermesHostOf } from './lane.mjs';
 import { signIn } from './sign-in';
 
-// The closing slice's Settings surfaces (#3707): Settings › Providers' read-only sub-agent routing list (and the ADR 0074
+// The closing slice's Settings surfaces (#3707): Settings › Providers' read-only sub-agent routing list (and the ADR 0076
 // note for what the pinned Engine does not offer), Settings › Apps' Editors and the API rows with one-press Copy buttons
 // and the held Plugins note, Settings › Usage's Insights from the Engine's analytics, and Your profile's note that the
 // Engine's terminal pets and skins do not show here. Screenshots for the delivery record are written to
@@ -60,7 +60,7 @@ test('Settings › Providers lists the Engine\'s sub-agent backends read-only an
    /Default[\s\S]*Runs each sub-agent on the delegation model or the parent model\.[\s\S]*Available/,
    /Sandbox[\s\S]*Runs each sub-agent in the Company work sandbox\.[\s\S]*Not built in this Engine\.[\s\S]*Unavailable/,
   ]);
-  await expect(row.getByText('Sending sub-tasks to another model or Agent profile is held: the pinned Engine ships only its default backend (ADR 0074).'), role).toBeVisible();
+  await expect(row.getByText('Sending sub-tasks to another model or Agent profile is held: the pinned Engine ships only its default backend (ADR 0076).'), role).toBeVisible();
   for (const kind of ['button', 'combobox', 'switch', 'textbox'] as const) await expect(row.getByRole(kind), `${role} ${kind}`).toHaveCount(0);
   const read = await page.request.get(`/api/subagent-routing?company=${company}`);
   expect(read.ok(), role).toBe(true);

@@ -1,0 +1,5 @@
+{
+ "issue": 3985,
+ "date": "2026-12-21",
+ "en": { "title": "Dictating on a phone keeps the keyboard still", "body": "Pressing the microphone with the keyboard open no longer closes and reopens it, so the screen stays still and you can hold the button to record." }
+}

@@ -150,5 +150,5 @@
   "settingsSubagentRoutingUnread": "Couldn’t read where sub-tasks go right now.",
   "settingsSubagentBackendAvailable": "Available",
   "settingsSubagentBackendUnavailable": "Unavailable",
-  "settingsSubagentRoutingHeld": "Sending sub-tasks to another model or Agent profile is held: the pinned Engine ships only its default backend (ADR 0074)."
+  "settingsSubagentRoutingHeld": "Sending sub-tasks to another model or Agent profile is held: the pinned Engine ships only its default backend (ADR 0076)."
 }

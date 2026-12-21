@@ -43,6 +43,8 @@ const paths = {
  play: <path d="M8 5.5v13l10.5-6.5z"/>,
  stopFill: <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>,
  copy: <><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 8.5V5.5a1.5 1.5 0 0 0-1.5-1.5H5.5A1.5 1.5 0 0 0 4 5.5V14a1.5 1.5 0 0 0 1.5 1.5h3"/></>,
+ // Share a made Invite link from the phone (#3993): an arrow out of a box.
+ share: <><path d="M12 15.5V3.5"/><path d="M8 7.5l4-4 4 4"/><path d="M5 12v6.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5V12"/></>,
 };
 export type SettingsIconName = keyof typeof paths;
 // `forward` points where reading goes (right), `back` the other way.

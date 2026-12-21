@@ -48,7 +48,7 @@ export const SHAPES = [
     name: 'test wait',
     meaning: 'the test waits on time or a count, not on an event',
     example: 'a fixed step count; a port worked out from another port',
-    source: 'a settled signal: a region that loads says when it is done (`aria-busy`), and tests wait on that one signal, never on a timeout or a step count',
+    source: 'a settled signal: a region that loads says when it is done (`aria-busy`), an element in motion is measured once its motion has ended (`motionEnded`), a file goes to a composer only once it is free (tests/composer-files.ts), and tests wait on those shared waits, never on a timeout, a step count or a copy of their own',
   },
   {
     name: 'acted before ready',

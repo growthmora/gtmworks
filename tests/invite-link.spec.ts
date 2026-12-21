@@ -105,6 +105,9 @@ test('the Administrator makes an Invite link, a preview leaves it unused, and th
  person.on('request',request=>requests.push(request.url()));
  await person.goto(link);
  await expect(person.getByText('You’re joining RS Learning as Viewer.')).toBeVisible();
+ await expect(person.getByText('عمر invited you.')).toBeVisible();
+ await expect(person.getByText('Agents you’ll see: SEO.')).toBeVisible();
+ await expect(person.getByLabel('Your name')).toHaveValue(joiner.name);
  await expect(person.getByText('Use at least 10 characters for your password.')).toBeVisible();
  expect((await laneRowsAsync(`select used_at is null unused from public.company_links`))).toEqual([{unused:true}]);
  await join(person,joiner);
@@ -129,6 +132,8 @@ test('the Administrator makes an Invite link, a preview leaves it unused, and th
  await late.goto(link);
  await expect(late.getByRole('main').getByRole('alert')).toHaveText('This invite link can’t be used any more. Ask your Administrator for a new one.');
  await expect(late.getByLabel('Your name')).toHaveCount(0);
+ await expect(late.getByText(/invited you/)).toHaveCount(0);
+ await expect(late.getByText(/Agents you’ll see/)).toHaveCount(0);
  const again=await late.request.post('/join/submit',{form:{code:secret,name:'Late',email:'late-950@example.test',password:'late-person-password',confirm:'late-person-password'},maxRedirects:0});
  expect(again.status()).toBe(410);
  expect((await laneRowsAsync(`select count(*)::int n from auth.users where email='late-950@example.test'`))).toEqual([{n:0}]);
@@ -217,6 +222,7 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  const row=dialog.getByRole('row').filter({hasText:'Mona Adel'});
  await expect(row).toHaveCount(1);
  await expect(row).toContainText('Viewer');
+ await expect(row).toContainText('Agents: SEO');
  await expect(row).toContainText('Made by عمر');
  await expect(row).toContainText(/Ends \w{3} \d{1,2}/);
  await expect(row.getByText('Invite link',{exact:true})).toBeVisible();
@@ -299,6 +305,7 @@ test('a Company worked alone lists its pending Invite link in Members settings, 
  const list=dialog.getByRole('list',{name:'Invite links'});
  await expect(list).toHaveCount(1);
  await expect(list).toContainText('Solo Person');
+ await expect(list).toContainText('Agents: SEO');
  await expect(list).toContainText('Made by عمر');
  await list.getByRole('button',{name:'Cancel Solo Person’s invite link'}).click();
  await expect(page.getByText('The invite link for Solo Person was cancelled.')).toBeVisible();
@@ -447,4 +454,29 @@ test('on a phone the invitation note is a multi-line box and its fields reach 44
  expect(await height(page.locator('#lnk-note'))).toBeGreaterThanOrEqual(88);
  expect(await height(page.locator('#lnk-email'))).toBe(44);
  expect(await height(page.locator('#lnk-role'))).toBe(44);
+});
+
+// #3993: an open Members table shows a join without a reload, and tells the Administrator who made the link.
+test('an open Members table shows a join without a reload and tells the Administrator who made the link',async({page,browser})=>{
+ const stamp=Date.now(), label=`Live Join ${stamp}`, email=`live-${stamp}@example.test`;
+ await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
+ const overlay=page.getByRole('main',{name:'Settings'});
+ const link=await makeLink(page,overlay,label,'viewer','SEO');
+ await overlay.locator('section[aria-labelledby="lnk-h"]').getByRole('button',{name:'Done'}).click();
+ const pending=overlay.locator('.ta-table tbody tr').filter({hasText:label}).filter({has:page.locator('.ta-pending')});
+ await expect(pending).toContainText('Agents: SEO');
+ await page.evaluate(()=>{ (window as unknown as {__open?:boolean}).__open=true; });
+
+ const fresh=await browser.newContext(); const person=await fresh.newPage();
+ try {
+  await person.goto(link);
+  await expect(person.getByLabel('Your name')).toHaveValue(label);
+  await join(person,{name:label,email,password:'live-join-password'});
+  await expect(person).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
+ } finally { await fresh.close(); }
+
+ await expect(page.locator('.toast')).toHaveText(`${label} joined as Viewer with your invite link.`,{timeout:20000});
+ await expect(overlay.locator('.ta-table tbody tr.ta-member').filter({hasText:label})).toContainText('Viewer',{timeout:20000});
+ await expect(pending).toHaveCount(0);
+ expect(await page.evaluate(()=> (window as unknown as {__open?:boolean}).__open)).toBe(true);
 });

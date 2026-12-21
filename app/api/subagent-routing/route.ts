@@ -7,7 +7,7 @@ import { isUuid } from '@/lib/uuid.mjs';
 // Settings › Providers' sub-agent routing list (#3707 closing slice; design-reference-layout/app/settings-engine.js
 // "Send sub-tasks to"; docs/engine-probes/models.md M6): the Engine's own delegation route for the Company's main Agent
 // profile, read-only. The pinned Engine ships only its default backend, so the screen lists what the Engine reports and
-// says that routing to another model or profile is held (ADR 0074). Any Member who may read Settings reads it.
+// says that routing to another model or profile is held (ADR 0076). Any Member who may read Settings reads it.
 const file = 'app/api/subagent-routing/route.ts';
 const reply = (body: object, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 

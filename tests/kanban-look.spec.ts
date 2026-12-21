@@ -3,6 +3,7 @@ import { test, expect, freshSeed, laneRunAsync as query, type Page } from './fre
 import type { Browser, Locator } from '@playwright/test';
 import { laneTaskWindowHermes } from './lane-task-window-hermes';
 import { signIn } from './sign-in';
+import { motionEnded } from './settled';
 import { consoleErrors, measureScrolled, shellParts, type Layout } from './layout-walk';
 import { leaks, snapshot } from './role-check';
 
@@ -122,7 +123,7 @@ test('an Agent\'s question: "Waiting on your answer" on its tile, the strip, and
   await expect(asked.locator('.cw-call__from')).toHaveCSS('color','rgb(240, 164, 67)');
   // The side peek sits under the strip, as the prototype's does (design-reference-layout: Work › Kanban, the window at
   // 124 under the 40px strip, #3811): the strip and its buttons stay in view and take a press while the window is open.
-  await window.evaluate(element=>Promise.all(element.getAnimations().map(animation=>animation.finished)));
+  await motionEnded(window,'the task window');
   const [shown,line]=await Promise.all([window.boundingBox(),strip.boundingBox()]);
   expect(Math.round(shown!.y)).toBe(Math.round(line!.y+line!.height));
   expect(Math.round(shown!.y+shown!.height)).toBe(900);

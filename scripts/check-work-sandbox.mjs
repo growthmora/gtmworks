@@ -130,7 +130,7 @@ try {
   // Criterion: an Arabic line, drawn by this Chromium in an installed Arabic font, joined, with the expected width and
   // captured as an image.
   inside('mkdir -p /tmp/check');
-  for (const fixture of ['arabic.html', 'arabic.mjs']) inside(`cat > /tmp/check/${fixture}`, { input: readFileSync(`sandbox/check/${fixture}`, 'utf8') });
+  for (const fixture of ['arabic.html', 'arabic.mjs', 'measure-arabic.mjs']) inside(`cat > /tmp/check/${fixture}`, { input: readFileSync(`sandbox/check/${fixture}`, 'utf8') });
   const drawing = inside('node /tmp/check/arabic.mjs').stdout.trim().split('\n').pop();
   let arabic;
   try {

@@ -4,6 +4,7 @@ import { idle } from './navigation-measure';
 import { asAdmin } from './slow-reads';
 import { design, differences, expected, placements, split } from './design-components';
 import { laneHermes } from './lane-hermes';
+import { motionEnded } from './settled';
 
 // Every component DESIGN.md names is drawn with its values (#808): its background, text colour, radius, padding, height,
 // shadow and font, read from the computed styles where a screen of the seed draws it, in English and the one dark theme
@@ -71,7 +72,7 @@ test('every component is drawn with DESIGN.md\'s values', async ({ page }) => {
       if (place.hover) {
         await element.hover();
         // The hover's colour transition runs out before the colour is read.
-        await expect.poll(() => element.evaluate(found => found.getAnimations().length)).toBe(0);
+        await motionEnded(element, `${name}'s ${place.selector}`);
       }
       for (const [selector, values] of split(place, expected(name))) problems.push(...await differences(page, name, selector, values));
     });

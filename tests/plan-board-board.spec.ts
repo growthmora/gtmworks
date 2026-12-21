@@ -1,6 +1,7 @@
 import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
 import { signIn } from './sign-in';
+import { motionEnded } from './settled';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
 const catalogues=cataloguesOf('addons/plan-board/messages');
@@ -171,7 +172,7 @@ test('the open card is the layout\'s side peek, 600 wide at the window\'s end un
   const open=page.getByRole('dialog',{name:'A card'});
   await expect(open).toBeVisible();
   // Measured once the peek has slid in.
-  await expect.poll(()=>open.evaluate(found=>found.getAnimations().length)).toBe(0);
+  await motionEnded(open,'the card window');
   const box=async(selector:string)=>(await page.locator(selector).first().boundingBox())!;
   const head=await box('.board-head'), peek=(await open.boundingBox())!, main=await box('.card-main'), side=await box('.card-side');
   expect(Math.abs(peek.width-600),'the peek is 600 wide').toBeLessThanOrEqual(2);
@@ -203,7 +204,7 @@ test('the open card is the layout\'s side peek, 600 wide at the window\'s end un
   expect((await box('.card-main')).width).toBeGreaterThan(300);
   // Back to the side peek, which at 800 is still 600 wide at the window's end.
   await open.getByRole('button',{name:'Side peek'}).click();
-  await expect.poll(()=>open.evaluate(found=>found.getAnimations().length)).toBe(0);
+  await motionEnded(open,'the card window');
   const narrower=(await open.boundingBox())!;
   expect(Math.abs(narrower.width-600)).toBeLessThanOrEqual(2);
   expect(Math.abs(narrower.x+narrower.width-800)).toBeLessThanOrEqual(2);
@@ -245,7 +246,7 @@ test('the open card\'s popovers are Trello\'s: 304 wide under their buttons, eac
    return pop;
   };
   // The peek slides in (#3703): measured once it rests, where a person reads it.
-  const reopen=async()=>{ await page.goto(`${addon}/c/${card.id}`); await expect(open).toBeVisible(); await expect.poll(()=>open.evaluate(n=>n.getAnimations().length)).toBe(0); };
+  const reopen=async()=>{ await page.goto(`${addon}/c/${card.id}`); await expect(open).toBeVisible(); await motionEnded(open,'the card window'); };
   const closePopover=async()=>{ await page.keyboard.press('Escape'); await expect(page.locator('.card-back .popover')).toHaveCount(0); };
   await reopen();
   await expect(page.locator('html')).toHaveAttribute('lang','en');
@@ -351,7 +352,7 @@ test('the card\'s actions menu and its panels are Trello\'s: rows 232 x 32 at th
   const box=async(selector:string)=>{ let found=null as Awaited<ReturnType<ReturnType<typeof page.locator>["boundingBox"]>>; await expect.poll(async()=>{ found=await page.locator(selector).first().boundingBox(); return found!==null; },{message:`${selector} is drawn`}).toBe(true); return found!; };
   await page.goto(`${addon}/c/${card.id}`);
   await expect(open).toBeVisible();
-  await expect.poll(()=>open.evaluate(n=>n.getAnimations().length)).toBe(0);
+  await motionEnded(open,'the card window');
   await expect(page.locator('html')).toHaveAttribute('lang','en');
   // The ⋯ stands in the side peek's head (#3703), so the menu is measured from it, not from the old dialog's x 1172.
   const button=await box('.card-tools [data-focus="actions"]'), peek=(await open.boundingBox())!;

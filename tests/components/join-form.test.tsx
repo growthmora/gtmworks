@@ -9,7 +9,7 @@ import '@/app/settings.css';
 // #950, #952: the link's page offers making an account and, for a Person who has one, signing in. A failed signed-in join
 // comes back in sign-in mode, so its error sits under the sign-in form and never under the new-account one.
 const secret='a'.repeat(64);
-const open=()=>vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ company: 'RS Learning', role: 'viewer', member: false }) })));
+const open=(fields:Record<string,unknown>={})=>vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ company: 'RS Learning', role: 'viewer', member: false, ...fields }) })));
 afterEach(() => { window.location.hash=''; vi.unstubAllGlobals(); });
 const show = (props: { invalid?: 'couldNotSignIn', signIn?: boolean } = {}) =>
  render(<><JoinForm {...props}/></>);
@@ -36,4 +36,41 @@ test('the page opens on making an account, and choosing the account you have swa
  await expect.element(screen.getByLabelText('Your name')).not.toBeInTheDocument();
  await userEvent.click(screen.getByRole('button',{name:'Make a new account'}));
  await expect.element(screen.getByLabelText('Your name')).toBeVisible();
+});
+
+// #3993: the join page names who invited the Person and what the link gives, fills the name typed in the invite, and the
+// Person can edit it. Both the new-account and sign-in forms show it, after the link is known open.
+test('the join page names the inviter, the Role and the Agents, and fills the name from the invite, editable', async () => {
+ open({ inviter: 'Omar', agents: ['Meta Ads', 'SEO'], label: 'Nour Salah' });
+ window.location.hash=`#code=${secret}`;
+ const screen=await show();
+ await expect.element(screen.getByText('Omar invited you.')).toBeVisible();
+ await expect.element(screen.getByText('You’re joining RS Learning as Viewer.')).toBeVisible();
+ await expect.element(screen.getByText('Agents you’ll see: Meta Ads, SEO.')).toBeVisible();
+ const name=screen.getByLabelText('Your name');
+ await expect.element(name).toHaveValue('Nour Salah');
+ await name.fill('Nour Adel');
+ await expect.element(name).toHaveValue('Nour Adel');
+ await screen.getByRole('button',{name:'I already have an account'}).click();
+ await expect.element(screen.getByText('Omar invited you.')).toBeVisible();
+ await expect.element(screen.getByText('Agents you’ll see: Meta Ads, SEO.')).toBeVisible();
+ await expect.element(screen.getByRole('button',{name:'Sign in and join'})).toBeVisible();
+});
+
+// #3466: a name the Person typed before a refusal still stands over the name the invite was labelled with.
+test('the typed name after a refusal stands over the invite’s label', async () => {
+ open({ inviter: 'Omar', agents: ['SEO'], label: 'Nour Salah' });
+ window.location.hash=`#code=${secret}&name=Nour%20Adel`;
+ const screen=await show();
+ await expect.element(screen.getByLabelText('Your name')).toHaveValue('Nour Adel');
+});
+
+// #3993: a used, cancelled, ended or unknown link names no inviter, Role or Agents.
+test('a refused link names no inviter, Role or Agents', async () => {
+ vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 410, json: async () => ({}) })));
+ window.location.hash=`#code=${secret}`;
+ const screen=await show();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('This invite link can’t be used any more. Ask your Administrator for a new one.');
+ await expect.element(screen.getByText(/invited you/)).not.toBeInTheDocument();
+ await expect.element(screen.getByText(/Agents you’ll see/)).not.toBeInTheDocument();
 });

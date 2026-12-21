@@ -8,7 +8,8 @@ import { fixedWaits, browserTestFiles, componentTestFiles, treeWaits } from '../
 // sleeps too. Since #2752 (spec #2749) it also refuses a loop that waits a fixed count of steps, the shape of #2736, in the
 // browser tests and the component tests, and since #2753 it allows no exception: what a test waits for is a region's own
 // signal (`settled`, tests/settled.ts), a locator, `expect.poll`, a response, or the lane's server clock and its worker's
-// passes (tests/server-time.ts).
+// passes (tests/server-time.ts). Since #3924 it refuses a test's own copy of the wait for motion to end: the one wait is
+// `motionEnded` (tests/settled.ts).
 
 test('a fixed wait is a waitForTimeout call, a timer with a delay inside a new Promise, or an awaited timer', () => {
   assert.deepEqual(fixedWaits(`
@@ -71,6 +72,28 @@ test('a loop that repeats an act, or that is bounded by no number written in the
     for (const step of clickPath) await measureClick(page, step);
     while (!(await settled(region))) await advance();
     for (let n = 0; n < rows.length && await rows[n].isVisible(); n++) await rows[n].click();
+  `), []);
+});
+
+test('a test\'s own copy of the wait for motion to end is refused: the one wait is motionEnded (tests/settled.ts, #3924)', () => {
+  assert.deepEqual(fixedWaits(`
+    const settled=async(page)=>{ await composer(page).evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished))); };
+    await expect.poll(() => open.evaluate(found => found.getAnimations().length)).toBe(0);
+    await Promise.all(document.getAnimations().filter(one => !face(one)).map(one => one.finished.catch(() => {})));
+  `), [
+    'Promise.all(node.getAnimations().map(animation=>animation.finished))',
+    'expect.poll(() => open.evaluate(found => found.getAnimations().length))',
+    'Promise.all(document.getAnimations().filter(one => !face(one)).map(one => one.finished.catch(() => {})))',
+  ]);
+});
+
+test('the shared wait, an animation finished by the test, and a look at what moves are no copy of it', () => {
+  assert.deepEqual(fixedWaits(`
+    await motionEnded(composer(page), 'the box');
+    part.getAnimations().forEach(animation => animation.finish());
+    expect(face.getAnimations({ subtree: true })).toHaveLength(0);
+    await expect.poll(() => running(page)).toEqual([]);
+    await Promise.all(rows.map(row => row.click()));
   `), []);
 });
 

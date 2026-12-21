@@ -287,9 +287,17 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   .gw .frame-head nav li > :is(a, [role="link"]) { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
   .gw .ctx-head { height: 52px; }
   .gw .ctx-head .circle-btn { width: 44px; height: 44px; }
-  /* The dock opens full width between the page's head and the tab bar (#3808; design-reference-layout: the phone's dock). */
-  .gw .lead-dock, .gw.has-rail > .lead-dock { position: fixed; inset: 52px 0 calc(var(--gw-tabbar-h) + env(safe-area-inset-bottom)); margin: 0; z-index: 60; width: auto; border: 0; box-shadow: none; }
+  /* The phone shell's one overlay (#3984, ADR 0075): the dock covers the whole screen with its one head (Lead, Private or
+     Team, close), over the page's top bars and its tab bar, inside the safe area. Its note is one line under that head,
+     above the chat and its composer, never under them; the page behind does not scroll. */
+  .gw .lead-dock, .gw.has-rail > .lead-dock {
+    position: fixed; inset: 0; margin: 0; z-index: 60; width: auto; border: 0; box-shadow: none;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
   .gw .dock-head { min-height: 52px; }
+  .gw .lead-dock .dock-foot { order: 1; border-top: 0; border-bottom: 1px solid var(--gw-line-1); }
+  .gw .lead-dock .dock-frame { order: 2; }
+  .gw.app-layout[data-overlay] .app-content { overflow: hidden; }
   .gw .dock-head .top-btn, .gw .dock-seg button { min-width: 44px; min-height: 44px; }
 }
 /* Under reduced motion nothing travels: the dock fades in, at its own pace, over the global cut (app/globals.css). */

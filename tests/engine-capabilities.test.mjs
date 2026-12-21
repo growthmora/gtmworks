@@ -53,24 +53,24 @@ test('the closing slice leaves no row partly shown: every capability is shown at
     assert.equal(at(id).state, 'shown', id);
     assert.equal(capabilityHref(at(id).home, { slug: 'acme', role: 'owner', installOwner: true, main: 'm1' }), href, id);
   }
-  // Held rows name their decision; the ones whose Engine route is missing are held by the closing slice's ADR 0074.
+  // Held rows name their decision; the ones whose Engine route is missing are held by the closing slice's ADR 0076.
   for (const [id, adr] of [
-    ['emergencyStop', '0074'], ['egress', '0074'], ['checkpoints', '0074'], ['snapshots', '0074'],
-    ['localModels', '0074'], ['subAgentRouting', '0074'], ['swarm', '0074'],
+    ['emergencyStop', '0076'], ['egress', '0076'], ['checkpoints', '0076'], ['snapshots', '0076'],
+    ['localModels', '0076'], ['subAgentRouting', '0076'], ['swarm', '0076'],
     ['pairing', '0036'], ['kanbanAlerts', '0036'], ['meetings', '0040'],
   ]) {
     assert.equal(at(id).state, 'held', id);
     assert.equal(at(id).adr, adr, id);
     assert.equal(capabilityHref(at(id).home, { slug: 'acme', role: 'viewer', main: 'm1' }), '/c/acme/agents/m1/tools#held-' + id, id);
   }
-  assert.ok(words['capAdr.0074'], 'the closing slice ADR is named in the catalogue');
+  assert.ok(words['capAdr.0076'], 'the closing slice ADR is named in the catalogue');
 });
 
 test('the Tools and safety and Models rows that waited on the closing slice now open or name their decision', () => {
   const at = id => capabilities.find(item => item.id === id);
   for (const id of ['webBackend', 'connections', 'approvalPolicy', 'urlSafety', 'moa', 'compression', 'personality', 'timeZone', 'promptCaching', 'video', 'limits']) assert.equal(at(id).state, 'shown', id);
   for (const id of ['liveChrome', 'vault', 'codeWork']) assert.equal(at(id).state, 'held', id);
-  for (const id of ['emergencyStop', 'egress', 'checkpoints', 'localModels', 'subAgentRouting', 'swarm']) assert.equal(at(id).adr, '0074', id);
+  for (const id of ['emergencyStop', 'egress', 'checkpoints', 'localModels', 'subAgentRouting', 'swarm']) assert.equal(at(id).adr, '0076', id);
   assert.equal(capabilityHref(at('approvalPolicy').home, { slug: 'acme', role: 'viewer', main: 'm1' }), '/c/acme/agents/m1/tools#sa-h');
   assert.equal(capabilityHref(at('urlSafety').home, { slug: 'acme', role: 'manager', main: 'm1' }), '/c/acme/agents/m1/tools#sn-h');
   assert.equal(capabilityHref(at('webBackend').home, { slug: 'acme', role: 'owner', main: 'm1' }), '/c/acme/settings?section=tools');
