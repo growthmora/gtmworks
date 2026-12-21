@@ -99,7 +99,7 @@ def create_profile(name, soul=None, description=None):
 profiles.create_profile = create_profile
 profiles.seed_profile_skills = lambda path, quiet=True: None
 profiles.set_profile_display_name = lambda name, shown: None
-module._same_tools = lambda path: None
+module._same_tools = lambda path, effort=None: None
 module._shared_skills = lambda path: None
 recorded_before_make = len(recorded)
 made = json.loads(module.make_agent({'name': 'Researcher', 'speciality': 'Researches.', 'instructions': ''}, session_id='s'))
