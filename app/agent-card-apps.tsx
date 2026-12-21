@@ -2,8 +2,8 @@
 // The Apps a made Agent starts with, on its card (#2517): the make tool gives the new Agent the main Agent's Apps
 // (#1135, ADR 0020), and the person who asked for it is told which, each with its state, and may take any one from that
 // Agent alone. The list is the tool's answer, which the session keeps; each App's state is read now from the Agent's own
-// profile as its Connected tools do (app/agent-tools-read.ts), the tool's answer standing until that read lands or when it
-// cannot be read. An App the Agent no longer has reads as taken away, so a reload never offers it again. Undo is the
+// profile as its Connected tools do (app/agent-tools-read.ts), the tool's answer standing until that read lands, when it
+// cannot be read, or while the read says only `checking`: the card asks no test (#3892), so nothing would ever settle it (#3927). An App the Agent no longer has reads as taken away, so a reload never offers it again. Undo is the
 // Owner's only, and is the one remove the App's page and the Agent's details make (app/agent-app-remove.ts), which logs the
 // person who pressed. An Agent made with no App draws nothing.
 import { useEffect, useRef, useState } from 'react';
@@ -59,7 +59,8 @@ function AppsRow({agent}:{agent:MadeAgent}) {
    const away=taken.has(given.app)||(Array.isArray(tools)&&(!tool||tool.state==='missing'||tool.state==='turnedOff'));
    const entry=appByKey(given.app)??customApp(given.app);
    const name=tool?.name??entry.name;
-   const state=tool?settledState(tool,tested):null;
+   // `checking` is an App no test has answered; the card asks none, so the tool's answer stands for it (#3927).
+   const state=tool&&tool.state!=='checking'?settledState(tool,tested):null;
    const words=away?c('madeAgentAppGone'):state?t(toolStateWords[state]):t(givenWords[given.state]);
    const waiting=!away&&(state?toolStatesWaiting.has(state):given.state==='sign_in');
    return <li key={given.app} data-app={given.app} data-state={away?'gone':state??given.state}>
