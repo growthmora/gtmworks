@@ -1,6 +1,6 @@
 import type { I18n } from '@/lib/i18n.mjs';
 import { installedVersion, type WhatsNewEntry } from '@/lib/updates.mjs';
-import { Head, Label } from './settings-overlay-parts';
+import { Head, Label } from './settings-page-parts';
 import { SettingsIcon } from './settings-icons';
 import { counted } from '@/lib/i18n.mjs';
 
@@ -13,7 +13,7 @@ const day=(date:string,locale:string)=>new Intl.DateTimeFormat(locale,{day:'nume
 
 // Settings › About (#616), for every Role: the installed version as the image knows it (GTMWORKS_VERSION), What's new
 // from the same release notes Update ready reads, and the licenses, each opened as plain text
-// from the app itself (/licenses/<name>), so an install offline still shows them. The overlay hands in the release notes
+// from the app itself (/licenses/<name>), so an install offline still shows them. The Settings page hands in the release notes
 // the server reads from their files (lib/whats-new.mjs, #1231). It reads nothing from the database and imports no server
 // code, so its component test draws it as the server does.
 export function AboutSection({t,locale,version,entries}:{t:I18n['t'],locale:string,version?:string,entries:Entry[]}) {

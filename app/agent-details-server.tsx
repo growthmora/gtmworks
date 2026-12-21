@@ -15,7 +15,7 @@ import { AgentLibrary } from '@/app/agent-library';
 import { AgentScreen } from '@/app/agent-screen';
 import { AgentMemoryPart, AgentPermissionsPart, ConversationFilesPart } from '@/app/agent-details-parts';
 import { AgentRoutines } from '@/app/agent-routines';
-import { companyKnowledgeHref } from '@/lib/settings-overlay.mjs';
+import { companyKnowledgeHref } from '@/lib/settings-sections.mjs';
 import { AgentBoardTasks } from '@/app/agent-board-tasks';
 import { AgentActivity } from '@/app/agent-activity';
 import { roleAtLeast } from '@/lib/member-roles.mjs';

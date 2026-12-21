@@ -1,17 +1,17 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import type { ComponentProps } from 'react';
-import { OverlayChrome } from '@/app/settings-overlay-chrome';
+import { SettingsChrome } from '@/app/settings-page-chrome';
 import { BackupSection } from '@/app/settings-backup';
 import { i18n } from '@/lib/i18n.mjs';
-import { pickSection } from '@/lib/settings-overlay.mjs';
+import { pickSection } from '@/lib/settings-sections.mjs';
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
 
 // #33: Settings › Backup is read-only. It says what a backup holds and leaves out, and shows the commands; only the
-// copy button does anything. The server decides the install owner rule (#917; pickSection, tested in tests/settings-overlay).
+// copy button does anything. The server decides the install owner rule (#917; pickSection, tested in tests/settings-page).
 const writeText = vi.fn<(text: string) => Promise<void>>();
 beforeEach(() => {
   writeText.mockReset();
@@ -30,9 +30,9 @@ const backup = () => render(<>
 const overlay = (role: string, installOwner = false) => {
   const section = pickSection('backup', role, installOwner);
   return render(<>
-    <OverlayChrome t={i18n().t} slug="rs-learning" role={role} installOwner={installOwner} section={section}>
+    <SettingsChrome t={i18n().t} slug="rs-learning" role={role} installOwner={installOwner} section={section}>
       {section === 'backup' ? <BackupSection t={i18n().t}/> : <p>{section}</p>}
-    </OverlayChrome>
+    </SettingsChrome>
   </>);
 };
 

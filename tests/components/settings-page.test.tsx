@@ -2,8 +2,8 @@ import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { Fragment, type ComponentProps } from 'react';
-import { OverlayChrome } from '@/app/settings-overlay-chrome';
-import { BackLink, FocusReturn, SettingsFrame } from '@/app/settings-overlay-frame';
+import { SettingsChrome } from '@/app/settings-page-chrome';
+import { BackLink, FocusReturn, SettingsFrame } from '@/app/settings-page-frame';
 import { AboutSection } from '@/app/settings-about';
 import { whatsNew } from './whats-new';
 import { i18n } from '@/lib/i18n.mjs';
@@ -21,9 +21,9 @@ afterEach(() => { vi.useRealTimers(); push.mockReset(); sessionStorage.clear(); 
 
 // The Owner's Settings open on Your account, as the server draws them (its own parts are proved where they are drawn).
 const account = () => render(<>
- <OverlayChrome t={i18n().t} slug="rs-learning" role="owner" installOwner section="account">
+ <SettingsChrome t={i18n().t} slug="rs-learning" role="owner" installOwner section="account">
   <p>Your account</p>
- </OverlayChrome>
+ </SettingsChrome>
 </>);
 
 // What a finger can reach: the control's box, grown by an invisible ring untilDrawn around it.
@@ -63,7 +63,7 @@ test('the sections sit in their groups', async () => {
 test('Settings are a page: the main landmark named Settings fills the place the frame gives it, its list 220 px wide, with no dialog', async () => {
  await page.viewport(1440, 900);
  const screen = await render(<div style={{ position: 'fixed', left: 64, top: 84, width: 1376, height: 816, display: 'flex', flexDirection: 'column' }}>
-  <div style={{ flex: '1 1 auto', minHeight: 0 }}><OverlayChrome t={i18n().t} slug="rs-learning" role="owner" installOwner section="account"><p>Your account</p></OverlayChrome></div>
+  <div style={{ flex: '1 1 auto', minHeight: 0 }}><SettingsChrome t={i18n().t} slug="rs-learning" role="owner" installOwner section="account"><p>Your account</p></SettingsChrome></div>
  </div>);
  const main = screen.getByRole('main', { name: 'Settings' }).element().getBoundingClientRect();
  expect([main.left, main.top, main.width, main.height]).toEqual([64, 84, 1376, 816]);
@@ -152,9 +152,9 @@ test('"All agents" goes to the Agents list, where that Agent\'s row takes the fo
 // #616: About names the installed version, lists What's new from the shipped release notes,
 // newest first, and opens the licenses.
 const about = (version?: string) => render(<>
- <OverlayChrome t={i18n().t} slug="rs-learning" role="viewer" section="about">
+ <SettingsChrome t={i18n().t} slug="rs-learning" role="viewer" section="about">
   <AboutSection t={i18n().t} locale={i18n().locale} version={version} entries={whatsNew}/>
- </OverlayChrome>
+ </SettingsChrome>
 </>);
 
 test('About shows the installed version, What\'s new from the release notes and the licenses', async () => {

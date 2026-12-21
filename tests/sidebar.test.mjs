@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { arrangeConversations, arrangeProjects, projectsFiltered, moveTo, moveBy, sidebarSections, conversationsFiltered, defaultSidebarView, sidebarView, orderAgents, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, companyAgents, moreSections, isNewFor } from '../lib/sidebar.mjs';
 import { beforeMidnight, runnerZone, uuid } from './clock.mjs';
 import { messages as appMessages } from '../lib/i18n.mjs';
-import { overlayHref } from '../lib/settings-overlay.mjs';
+import { settingsHref } from '../lib/settings-sections.mjs';
 
 test('the Inbox entry is named at zero too, so it stays reachable when nothing waits', () => {
  assert.deepEqual(waitingLabel(0), ['nothingWaitingOnYou']);
@@ -89,7 +89,7 @@ test('"More sections" reaches every existing section the rail has no place for, 
  // and a link to it leaves that redirect under Settings, which sends the router back to Settings over and over and can
  // undo the move Close makes.
  const usage = moreSections.find(([, key]) => key === 'usage')[0];
- assert.equal(`/c/x/${usage}`, overlayHref('x', 'usage', { period: '30' }));
+ assert.equal(`/c/x/${usage}`, settingsHref('x', 'usage', { period: '30' }));
  for (const [path, key] of moreSections) assert.ok(appMessages[key], `${path} has a name`);
 });
 

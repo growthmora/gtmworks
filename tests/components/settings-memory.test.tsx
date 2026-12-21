@@ -5,8 +5,8 @@ import { userEvent } from 'vitest/browser';
 import { AgentTabs } from '@/app/settings-agent-tabs';
 import { AgentMemory } from '@/app/agent-memory';
 import { detailsTabs } from '@/app/agent-details-tabs';
-import { agentTabFocus } from '@/lib/settings-overlay.mjs';
-import { SettingsFrame } from '@/app/settings-overlay-frame';
+import { agentTabFocus } from '@/lib/settings-sections.mjs';
+import { SettingsFrame } from '@/app/settings-page-frame';
 import { i18n } from '@/lib/i18n.mjs';
 import '@/app/shell.css';
 

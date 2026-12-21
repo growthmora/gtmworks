@@ -10,7 +10,7 @@ import { LooksProvider, useKeptLook, useLookChanger } from '@/lib/agent-looks-cl
 import { changeLook, lookPicked, shownLook, type LookPart } from '@/lib/agent-look-saves';
 import { lookChoices, lookPartKey, lookValueKey, temperamentNameKey, temperamentSayKey } from '@/lib/agent-look-words.mjs';
 import type { AgentLook } from '@/lib/agent-look';
-import { overlayHref } from '@/lib/settings-overlay.mjs';
+import { settingsHref } from '@/lib/settings-sections.mjs';
 import { useLeave, prefersReducedMotion } from '@/lib/motion';
 import { toast } from '@/app/toast';
 
@@ -88,7 +88,7 @@ function AgentLookWindow({agent,inSettings=false,onClose}:{agent:Agent,inSetting
   <span className="lk-tile__t">{label}</span><span className="lk-ck" aria-hidden="true"><ShellIcon name="check"/></span></label>;
  const settings=inSettings
   ?<button type="button" className="link-btn lk-all" onClick={close}>{t('lookAllSettings')}<ShellIcon name="chevron"/></button>
-  :<Link className="link-btn lk-all" href={overlayHref(changer.slug,'agents',{agent:agent.id})} onClick={()=>{ box.current?.close(); onClose(); }}>{t('lookAllSettings')}<ShellIcon name="chevron"/></Link>;
+  :<Link className="link-btn lk-all" href={settingsHref(changer.slug,'agents',{agent:agent.id})} onClick={()=>{ box.current?.close(); onClose(); }}>{t('lookAllSettings')}<ShellIcon name="chevron"/></Link>;
  return <dialog ref={box} className={`lk-dlg${leaving.closing?' is-closing':''}`} aria-labelledby={title}
   // Its keys and presses are its own: Escape closes this window alone, not the panel or the Settings behind it.
   onKeyDown={event=>{ event.stopPropagation(); if(event.key==='Escape'&&!event.nativeEvent.isComposing) { event.preventDefault(); close(); } }}

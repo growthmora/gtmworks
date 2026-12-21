@@ -92,7 +92,7 @@ export function VoiceSpeedPart({company,agent,canManage,asked}:{company:string,a
 }
 
 // Archiving the Agent's idle Conversations (#1470): the Engine's own sweep, read and drawn for a Manager and up alone (the
-// overlay draws no part for anyone else, and the read refuses them). An Agent on another Agent's profile, or an Engine
+// Settings page draws no part for anyone else, and the read refuses them). An Agent on another Agent's profile, or an Engine
 // that cannot be read, shows the line that says so instead of the switch.
 export function ArchivePart({company,agent,asked}:{company:string,agent:string,asked:number}) {
  const {t}=useI18n();

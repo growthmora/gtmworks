@@ -1,4 +1,4 @@
-// The settings overlay's line icons, copied from the approved reference (design-reference/app.js, ICONS): 24px box,
+// The Settings page's line icons, copied from the approved reference (design-reference/app.js, ICONS): 24px box,
 // 1.75 stroke. Chevrons point the reading direction: the reference swaps them in English (FLIP).
 const paths = {
  building: <path d="M4.5 20.5h15M6.5 20.5V5.5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v15M14.5 9.5h3a1 1 0 0 1 1 1v10M9.5 8h2M9.5 11.5h2M9.5 15h2"/>,

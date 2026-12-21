@@ -1,7 +1,7 @@
 'use client';
 import { useState, useTransition } from 'react';
 import { useI18n } from '@/lib/i18n-client';
-import { overlayHref } from '@/lib/settings-overlay.mjs';
+import { settingsHref } from '@/lib/settings-sections.mjs';
 import { useSettingsRedraw } from './settings-redraw';
 import { whileSaving } from './while-saving';
 
@@ -31,7 +31,7 @@ export function DeleteAgent({company,slug,agent,after}:{company:string,slug:stri
    <input className="set-input" id="del-confirm" type="text" dir="auto" autoComplete="off" value={typed} onChange={event=>setTyped(event.target.value)}/>
    {error&&<p className="set-err" role="alert">{t(error)}</p>}
    <div className="panel-form__row panel-form__row--end"><button type="button" className="btn btn--secondary btn--sm" onClick={()=>setOpen(false)}>{t('cancel')}</button>
-    <button type="button" className="btn btn--primary btn--sm" id="del-go" disabled={!pending&&typed.trim()!==agent.name.trim()} {...whileSaving(pending)} onClick={()=>{ if(!pending) startTransition(async()=>{ const failure=await manage(company,agent.id); setError(failure); if(!failure) redraw.to(after??overlayHref(slug,'agents')); }); }}>{t('settingsDeleteGo')}</button></div>
+    <button type="button" className="btn btn--primary btn--sm" id="del-go" disabled={!pending&&typed.trim()!==agent.name.trim()} {...whileSaving(pending)} onClick={()=>{ if(!pending) startTransition(async()=>{ const failure=await manage(company,agent.id); setError(failure); if(!failure) redraw.to(after??settingsHref(slug,'agents')); }); }}>{t('settingsDeleteGo')}</button></div>
   </li>}
  </>;
 }

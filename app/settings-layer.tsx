@@ -5,13 +5,13 @@ import { settingsRenderKind } from '@/lib/diagnostics.mjs';
 import { logSettingsOpen, markSettingsOpen, startSettingsOpen } from '@/lib/settings-open-timing';
 import { supabase } from '@/lib/supabase';
 import { companyOf, companyReader } from '@/lib/company-reader';
-import SettingsOverlay from './settings-overlay';
+import SettingsPage from './settings-page';
 import { companyLooks } from '@/lib/agent-looks';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import { changeAgentLook, resetAgentLook } from './agent-look-actions';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 
-export type SettingsQuery = Parameters<typeof SettingsOverlay>[0]['query'];
+export type SettingsQuery = Parameters<typeof SettingsPage>[0]['query'];
 
 // Settings, a page of the Company's frame (#3812; app/c/[slug]/settings), read with the reader's own session. A Company
 // they cannot read is not found. It reads the Company's looks for its own faces once (#697); the Shell the Company's
@@ -33,5 +33,5 @@ export default async function SettingsLayer({slug,query}:{slug:string,query:Sett
  // Each step's time, written once the response has gone (docs/production-logs.md: settings_opened).
  const render=settingsRenderKind(await headers(),slug,query);
  after(()=>logSettingsOpen(timing,company.id,render));
- return <LooksProvider looks={looks} outlines={!reader} change={roleAtLeast(role,'owner')?{company:company.id,slug,save:changeAgentLook,reset:resetAgentLook}:null}><SettingsOverlay slug={slug} company={company} userId={user.id} role={role} installOwner={reader?.installOwner??false} personName={person?.name || user.email || ''} workMode={company.work_mode} query={query}/></LooksProvider>;
+ return <LooksProvider looks={looks} outlines={!reader} change={roleAtLeast(role,'owner')?{company:company.id,slug,save:changeAgentLook,reset:resetAgentLook}:null}><SettingsPage slug={slug} company={company} userId={user.id} role={role} installOwner={reader?.installOwner??false} personName={person?.name || user.email || ''} workMode={company.work_mode} query={query}/></LooksProvider>;
 }

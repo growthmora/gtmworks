@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
-import { findGroups, leavingSections, overlayHref, type OverlaySection, type OverlaySectionEntry } from '@/lib/settings-overlay.mjs';
+import { findGroups, leavingSections, settingsHref, type SettingsSection, type SettingsSectionEntry } from '@/lib/settings-sections.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { SettingsIcon } from './settings-icons';
 import { GuardedSectionLink } from './settings-guard-link';
@@ -11,11 +11,11 @@ import { holdLeave } from './settings-draft';
 const editable = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || !!target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"], [role="combobox"], [role="searchbox"]'));
 
 // The Settings page's section list in its groups (#612) with "Find a setting" above it (#613). The list is the Role's own
-// (findGroups, built on overlayGroups; the Engine dashboard's row only for the install owner, #915), so a search shows
+// (findGroups, built on settingsGroups; the Engine dashboard's row only for the install owner, #915), so a search shows
 // a section only to someone who may open it. `/` anywhere in Settings outside a field takes the person to the search;
 // Enter opens the first section found, Escape empties the search (it never leaves the page, #3812), and a section opened (from the search or any other way) starts with an empty search, whichever of the
 // layer's routes (#612) draws it.
-export function SettingsNav({slug,role,installOwner=false,section}:{slug:string,role:string,installOwner?:boolean,section:OverlaySection}) {
+export function SettingsNav({slug,role,installOwner=false,section}:{slug:string,role:string,installOwner?:boolean,section:SettingsSection}) {
  const {t}=useI18n();
  const [query,setQuery]=useState('');
  const search=useRef<HTMLInputElement>(null);
@@ -42,9 +42,9 @@ export function SettingsNav({slug,role,installOwner=false,section}:{slug:string,
  // No section carries a number: Learning's left with the rule record (#929), the Agents' with the change proposals (#930).
  // A row that leaves Settings (the Company's Hermes dashboard, #869) is a plain link: the page it opens is not one of the
  // app's, so it loads in this tab as a whole page, held like every other way out while an Agent's draft differs.
- const item=([key,label,icon]:OverlaySectionEntry)=>leavingSections.has(key)
-  ?<a key={key} className="sb-item sov-nav__i" id={`sov-nav-${key}`} href={overlayHref(slug,key)} onClick={event=>{ if(holdLeave(t('settingsSaveFirst'))) event.preventDefault(); }}><SettingsIcon name={icon}/><span className="od-fill">{t(label)}</span></a>
-  :<GuardedSectionLink key={key} className="sb-item sov-nav__i" id={`sov-nav-${key}`} href={overlayHref(slug,key)} current={key===section}><SettingsIcon name={icon}/><span className="od-fill">{t(label)}</span></GuardedSectionLink>;
+ const item=([key,label,icon]:SettingsSectionEntry)=>leavingSections.has(key)
+  ?<a key={key} className="sb-item sov-nav__i" id={`sov-nav-${key}`} href={settingsHref(slug,key)} onClick={event=>{ if(holdLeave(t('settingsSaveFirst'))) event.preventDefault(); }}><SettingsIcon name={icon}/><span className="od-fill">{t(label)}</span></a>
+  :<GuardedSectionLink key={key} className="sb-item sov-nav__i" id={`sov-nav-${key}`} href={settingsHref(slug,key)} current={key===section}><SettingsIcon name={icon}/><span className="od-fill">{t(label)}</span></GuardedSectionLink>;
  return <div className="sov-side">
   <div className="sov-find" role="search">
    <label className="tpl-search"><ShellIcon name="search"/><span className="sr-only">{t('settingsFind')}</span>

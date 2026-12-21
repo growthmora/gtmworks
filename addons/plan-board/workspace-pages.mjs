@@ -17,15 +17,17 @@ const escape=(/** @type {string} */ text)=>text.replace(/[&<>"']/g,mark=>`&#${ma
 /**
  * One template's tile (#1383): opened to see it, made into a board from here by a Member who makes boards; its category
  * named, so the gallery's filter shows it (#2458). @param {Words} t @param {Template} one
- * @param {{makes:boolean,visibilityChoice:(name:string)=>string,prefix:string}} options `prefix` keeps each tile's ids apart
+ * @param {{makes:boolean,visibilityChoice:(name:string)=>string,prefix:string,nameLink?:boolean}} options `prefix` keeps each tile's
+ * ids apart; `nameLink` false draws a Company template's name as words, the tile itself being its Use template
  */
-function templateTile(t,one,{makes,visibilityChoice,prefix}) {
+function templateTile(t,one,{makes,visibilityChoice,prefix,nameLink=true}) {
  const id=`${prefix}${escape(one.id)}`;
  // A built-in template (#3074) is no board of the Company's: it has no board to open, only one to make from it.
  const builtIn=Boolean(one.builtIn);
+ const name=`<strong><bdi>${escape(one.name)}</bdi></strong>`;
  return `<li class="tpl-tile" data-template="${escape(one.id)}" data-category="${escape(one.templateCategory??'')}">`
   +(builtIn?`<span class="bg"><span class="tag">${escape(t('templateBadge'))}</span></span>`:`<a class="bg" href="b/${escape(one.id)}" aria-label="${escape(t('openTemplate',one.name))}"><span class="tag">${escape(t('templateBadge'))}</span></a>`)
-  +`<div class="bd">${builtIn?`<strong><bdi>${escape(one.name)}</bdi></strong><span class="note">${escape(t('builtInTemplateSaid'))}</span>`:`<a href="b/${escape(one.id)}"><strong><bdi>${escape(one.name)}</bdi></strong></a>`}`
+  +`<div class="bd">${builtIn?`${name}<span class="note">${escape(t('builtInTemplateSaid'))}</span>`:nameLink?`<a href="b/${escape(one.id)}">${name}</a>`:name}`
   +(one.templateCategory?`<span class="tpl-cat">${escape(t(categoryWordOf(one.templateCategory)))}</span>`:'')
   +(makes?`<details><summary>${escape(t('useTemplate'))}</summary><form method="post" action="boards"><input type="hidden" name="template" value="${escape(one.id)}">`
    +`<label for="from-${id}-name">${escape(t('boardName'))}</label><input id="from-${id}-name" name="name" type="text" dir="auto" maxlength="200" required autocomplete="off" value="${escape(one.name)}">`
@@ -50,7 +52,11 @@ export function popularTemplates(t,companys,{makes,visibilityChoice,icon,dismiss
   +`<div class="hm-tpl-row"><label for="template-category-filter">${escape(t('templatesLede'))}</label><select id="template-category-filter"><option value="">${escape(t('chooseCategory'))}</option>`
   +used.map(category=>`<option value="${category}">${escape(t(categoryWordOf(category)))}</option>`).join('')+'</select></div>'
   +`<button type="button" class="ibtn" id="templates-dismiss" aria-label="${escape(t('dismissTemplates'))}">${icon('close')}</button></div>`
-  +`<ul class="template-tiles tpl-grid">${templates.map(one=>templateTile(t,one,{makes,visibilityChoice,prefix:''})).join('')}</ul>`
+  // Each tile is one button of its name and category, the template's Use template (design-reference-layout: Home's
+  // Popular templates, #3889): a Company template's name is no link above it, which caught a click on the tile's middle
+  // and opened the template's board. Its board opens from the full gallery; with no Use template (a reader), the name is
+  // the tile's way to it.
+  +`<ul class="template-tiles tpl-grid">${templates.map(one=>templateTile(t,one,{makes,visibilityChoice,prefix:'',nameLink:!makes})).join('')}</ul>`
   +`<a class="d-link" href="templates">${escape(t('browseTemplates'))}</a></section>`;
 }
 

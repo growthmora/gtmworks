@@ -13,7 +13,7 @@ import { invalidateAgentAbouts } from '@/app/agent-abouts';
 import type { Refreshed } from '@/app/conversation/engine-page';
 import type { Filing } from '@/lib/turn-filing';
 import type { LiveShelf } from '@/lib/engine/turns.mjs';
-import { shelfChanged } from '@/app/conversation/shelf';
+import { shelfChanged, shelfSeenOf } from '@/app/conversation/shelf';
 
 // The open Run of a Conversation whose messages are the Engine's, as it happens (#876): read from gtmworks's own live
 // route (app/api/conversation-live), never from the Engine. Its view is the Run's steps so far and the call it makes
@@ -181,7 +181,8 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
     // The Turn this page sent is asked for by its name until a read answers.
     // Kept until this read's end line comes: a read cut before it asks for the same Turn again.
     const asked=mineTurnRef.current;
-    const response=await fetch(`/api/conversation-live?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}${asked?`&turn=${encodeURIComponent(asked)}`:''}`,{cache:'no-store',signal:stopped.signal});
+    const shelf=shelfSeenOf(conversation);
+    const response=await fetch(`/api/conversation-live?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}${asked?`&turn=${encodeURIComponent(asked)}`:''}${shelf!==undefined?`&shelf=${shelf}`:''}`,{cache:'no-store',signal:stopped.signal});
     // The server answered: whatever it says, the page's connection is back.
     setNoConnection(false);
     // Signed out, no longer allowed, or the Conversation or its Agent gone: no later read can answer, so the read ends.

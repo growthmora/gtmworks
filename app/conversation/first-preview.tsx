@@ -24,7 +24,8 @@ function FirstMessages({read}:{read:EngineRead}) {
  const messages=read.state==='found'?read.messages.filter(message=>(message.author==='person'||message.author==='agent')&&!message.kind&&message.body.trim()):[];
  // Nothing read (none, or a read that failed): the transcript's own placeholder and read follow once hydrated.
  if(read.state!=='found'&&read.state!=='none') return null;
- return <div className="transcript" aria-busy="true"><div className="transcript__col">
+ // `transcript--first` keeps this server preview at its last message from its first frame (#3891).
+ return <div className="transcript transcript--first" aria-busy="true"><div className="transcript__col">
   <ol className="turns" aria-label={t('conversationMessages')}>{messages.map(message=>message.author==='person'
    ?<li key={message.id} className="turn turn--user msg" data-author="person"><div className="bubble-row"><div className="bubble bubble--user" dir="auto">{message.body}</div></div></li>
    :<li key={message.id} className="turn turn--agent msg" data-author="agent"><div className="sender"><bdi>{message.author_name}</bdi></div>

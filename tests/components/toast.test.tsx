@@ -3,7 +3,7 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
 import { ToastHost, toast } from '@/app/toast';
-import { SettingsFrame } from '@/app/settings-overlay-frame';
+import { SettingsFrame } from '@/app/settings-page-frame';
 import { ShellIcon } from '@/components/shell-icon';
 import { untilDrawn } from './fake-clock';
 import { twoFrames } from './two-frames';

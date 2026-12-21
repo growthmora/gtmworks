@@ -40,10 +40,13 @@ const idleAfter=15000;
 const narrowQuery='(max-width: 767px)';
 const onNarrow=(notify:()=>void)=>{ const media=window.matchMedia(narrowQuery); media.addEventListener('change',notify); return ()=>media.removeEventListener('change',notify); };
 
-// The Turn's live read (app/conversation/engine-run.ts) says when the shelf changed (`{shelf}`, #3028), and once as it opens,
-// for a change heard before it opened: the shelf of that Conversation is read again then.
+// The Turn's live read (app/conversation/engine-run.ts) says when the shelf changed (`{shelf}`, #3028): the shelf of that
+// Conversation is read again then. Its first read's number, `seen`, goes back on the live read so a change heard between
+// the two is told and a Turn that touches no shelf part sends no shelf line (#3891).
 const changes=new Map<string,Set<()=>void>>();
+const seenByConversation=new Map<string,number>();
 export function shelfChanged(conversation:string) { for(const heard of changes.get(conversation)??[]) heard(); }
+export const shelfSeenOf=(conversation:string)=>seenByConversation.get(conversation);
 function onShelfChange(conversation:string,heard:()=>void) {
  const set=changes.get(conversation)??new Set(); set.add(heard); changes.set(conversation,set);
  return ()=>{ set.delete(heard); if(!set.size) changes.delete(conversation); };
@@ -61,24 +64,30 @@ async function post(company:string,conversation:string,act:Act):Promise<{error?:
 
 // The shelf as the server reads it, which answers at once (#3028): no read is held open waiting for a change, so the
 // page never holds more of the browser's few connections than its live reads. It is read again when the Turn's live read
-// says it changed (shelfChanged), when a Turn begins or ends (`busy`), and every few seconds while a process runs, since
-// the Engine tells no process's end, and every 15 seconds while one is shown with no Turn running (`idleAfter`). A
-// Conversation with no session yet answers no shelf, and is read again shortly while a Turn runs, since its first Turn
-// makes the session. Each wait ends when the page leaves.
+// says it changed (shelfChanged), and every few seconds while a process runs, since the Engine tells no process's end,
+// and every 15 seconds while one is shown with no Turn running (`idleAfter`). A Conversation with no session yet answers
+// no shelf, and is read again shortly while a Turn runs, since its first Turn makes the session. Each wait ends when the
+// page leaves; a Turn beginning or ending only re-times the wait, without reading the shelf again (#3891).
 function useShelf(company:string,conversation:string,busy:boolean) {
  const [shelf,setShelf]=useState<Shelf|null>(null);
  const [nudge,setNudge]=useState(0);
+ const busyRef=useRef(busy); const rewake=useRef<()=>void>(()=>{});
+ useEffect(()=>{ if(busyRef.current===busy) return; busyRef.current=busy; rewake.current(); },[busy]);
  useEffect(()=>{
   const stop=new AbortController();
   // A change told while a read is on its way is kept, so the next wait does not wait for it.
   let wake=()=>{}; let changed=false;
   const off=onShelfChange(conversation,()=>{ changed=true; wake(); });
-  // Until the shelf changed, `ms` passed (none: no time), or the page left.
-  const rest=(ms:number|null)=>new Promise<void>(resolve=>{
+  // Until the shelf changed, the wait next asks for has passed (none: wait for a change or a Turn's end), or the page left.
+  const rest=(next:()=>number|null)=>new Promise<void>(resolve=>{
    if(changed) { resolve(); return; }
-   const done=()=>{ clearTimeout(timer); stop.signal.removeEventListener('abort',done); wake=()=>{}; resolve(); };
-   const timer=ms===null?undefined:setTimeout(done,ms);
-   wake=done; stop.signal.addEventListener('abort',done,{once:true});
+   let timer:ReturnType<typeof setTimeout>|undefined;
+   const done=()=>{ if(timer) clearTimeout(timer); stop.signal.removeEventListener('abort',done); wake=()=>{}; rewake.current=()=>{}; resolve(); };
+   const arm=()=>{ if(timer) { clearTimeout(timer); timer=undefined; } const ms=next(); if(ms!==null) timer=setTimeout(done,ms); };
+   wake=()=>{ changed=true; done(); };
+   rewake.current=arm;
+   stop.signal.addEventListener('abort',done,{once:true});
+   arm();
   });
   void (async()=>{
    while(!stop.signal.aborted) {
@@ -86,19 +95,20 @@ function useShelf(company:string,conversation:string,busy:boolean) {
     try {
      const query=new URLSearchParams({company,conversation});
      const answer=await fetch(`/api/conversation-shelf?${query}`,{signal:stop.signal,cache:'no-store'});
-     const body=await answer.json() as {shelf?:Shelf|null,error?:string};
+     const body=await answer.json() as {shelf?:Shelf|null,seen?:number,error?:string};
      if(!answer.ok) throw new Error(body.error);
-     setShelf(body.shelf??null);
-     const running=!!body.shelf?.processes.some(each=>each.state==='running');
-     await rest(running?runningAfter:body.shelf&&!busy?idleAfter:body.shelf||!busy?null:againAfter);
+     if(typeof body.seen==='number') seenByConversation.set(conversation,body.seen);
+     const shown=body.shelf??null; setShelf(shown);
+     const running=!!shown?.processes.some(each=>each.state==='running');
+     await rest(()=>running?runningAfter:shown&&!busyRef.current?idleAfter:shown||!busyRef.current?null:againAfter);
     } catch {
      if(stop.signal.aborted) return;
-     await rest(againAfter);
+     await rest(()=>againAfter);
     }
    }
   })();
-  return ()=>{ off(); stop.abort(); };
- },[company,conversation,nudge,busy]);
+  return ()=>{ off(); stop.abort(); rewake.current=()=>{}; };
+ },[company,conversation,nudge]);
  return {shelf,read:()=>setNudge(count=>count+1)};
 }
 

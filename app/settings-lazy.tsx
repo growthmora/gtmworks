@@ -7,7 +7,7 @@ import type { ModelsParts as Parts } from './settings-models-parts';
 import type Knowledge from './company-knowledge-client';
 import type { AgentModel as Model, AgentFallbackModel as AgentFallback } from './settings-models';
 
-// Parts of the settings overlay that only one of its sections shows, loaded on demand so they stay out of the page chunk
+// Parts of the Settings page that only one of its sections shows, loaded on demand so they stay out of the page chunk
 // every company route loads (page weight, #55): the Company's Providers (#617), the member's
 // note (Your account), the list of everything the Engine can do, the Company knowledge's editor and edit time, and an Agent's About, instructions, voice, model and
 // save bar (#161, #162, #176, #179, #29), which later settings fields join. The server still draws them, and React

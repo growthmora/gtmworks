@@ -11,7 +11,7 @@ import { useAppsReader, useAppsSheet } from '@/app/apps-sheet-open';
 import { showRoutines } from '@/app/details-routines';
 import { formOf, scheduleLabel } from '@/lib/routine-schedule.mjs';
 import { useConversationText } from '@/app/conversation/text';
-import { overlayHref } from '@/lib/settings-overlay.mjs';
+import { settingsHref } from '@/lib/settings-sections.mjs';
 
 // Under a reply in which the Agent made a Routine (#205; design-reference: routineFromChat's note): its name and when it
 // runs, and the way to it in the details beside the chat (design-reference: showRoutines).
@@ -23,7 +23,7 @@ export function RoutineLine({slug,routine,details,rise}:{slug:string,routine:Run
  const schedule=scheduleLabel(t,{expr:formOf(routine.schedule)?routine.schedule:null,display:routine.schedule});
  return <li className={`note note--icon${rise}`} data-kind="routine"><ShellIcon name="repeat" className="note__icon"/>
   {routine.agent?<><span>{cb('chatRoutineMadeFor',routine.agent.name,<bdi dir="auto">{routine.name}</bdi>,schedule)}</span>
-   <Link className="link-btn note__link" href={overlayHref(slug,'routines')}>{c('chatRoutineSeeSettings')}</Link></>
+   <Link className="link-btn note__link" href={settingsHref(slug,'routines')}>{c('chatRoutineSeeSettings')}</Link></>
   :<><span><bdi>{t('chatRoutineMade',routine.name,schedule)}</bdi></span>
    {details&&<button type="button" className="link-btn note__link" onClick={showRoutines}>{t('chatRoutineSee')}</button>}</>}</li>;
 }

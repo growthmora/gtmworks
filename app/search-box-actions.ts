@@ -6,7 +6,7 @@ import { actionAllowed } from '@/lib/route-permissions.mjs';
 type BoxPerson={id:string,name:string,role:string};
 
 // The one search box's people (#3701, CRITIQUE Fix 5): the Company's Members by name and Role, read as the person, as
-// Settings › Members reads them (app/settings-overlay.tsx), each opening their row there. Null when the read failed, so
+// Settings › Members reads them (app/settings-page.tsx), each opening their row there. Null when the read failed, so
 // the box can tell "nobody" from "not read".
 export const searchBoxPeople=withActionLog('searchBoxPeople',async function searchBoxPeople(company:string):Promise<BoxPerson[]|null> {
  const db=await supabase();

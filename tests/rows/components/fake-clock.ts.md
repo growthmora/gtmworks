@@ -3,7 +3,7 @@ promise: component helper: a fake clock for a dialog's 190 ms leave and a wait f
 runtime: —
 also guarded by: components/ready-made.test.tsx
 also guarded by, components/first-run-choice.test.tsx
-also guarded by, components/settings-overlay.test.tsx
+also guarded by, components/settings-page.test.tsx
 also guarded by, components/card-sheet.test.tsx
 decision: helper
 decision, new

@@ -96,6 +96,47 @@ test('an image a person attaches reaches the Agent\'s Turn and is drawn in the C
  expect(await kept(),'no row and no stored object for the image').toEqual(before);
 });
 
+test('an image the Conversation drew is drawn again from the browser\'s copy after a reload or a return from another chat, with no request to the server',async({page})=>{
+ test.setTimeout(180000);
+ const url=`data:image/png;base64,${png.toString('base64')}`;
+ const messages=[
+  {role:'user',content:fake.settings.storedInput(profile,[{type:'text',text:'Our logo\n'},{type:'image_url',image_url:{url}}]),timestamp:1},
+  {role:'assistant',content:`Here is the plan and its cover.\nMEDIA:/work/${profile}/cover.png`,finish_reason:'stop',timestamp:2},
+ ];
+ const {conversation}=await openConversation(page,messages);
+ const person=page.locator('.msg[data-author=person] .msg-files .file-thumb img');
+ const cover=page.locator('.msg[data-author=agent] .reply-media__image');
+ await expect.poll(()=>person.evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBe(1);
+ await expect.poll(()=>cover.evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBe(1);
+ const personHref=(await page.locator('.msg[data-author=person] .msg-files a.file-thumb').getAttribute('href'))!;
+ const coverHref=(await page.locator('.msg[data-author=agent] .reply-media__item--image img').getAttribute('src'))!;
+ const personAnswer=await page.request.get(personHref);
+ expect(personAnswer.headers()['cache-control']).toBe('private, max-age=31536000, immutable');
+ const coverAnswer=await page.request.get(coverHref);
+ expect(coverAnswer.headers()['cache-control']).toBe('private, max-age=60');
+ const tag=coverAnswer.headers()['etag'];
+ expect((await page.request.get(coverHref,{headers:{'If-None-Match':tag}})).status()).toBe(304);
+ // The browser's copy answers: each image entry of the page's resources carried no bytes over the network.
+ const drawnFromCopy=async(what:string)=>{
+  const entries=await page.evaluate(prefix=>performance.getEntriesByType('resource').filter(entry=>new URL(entry.name).pathname.startsWith(prefix))
+   .map(entry=>({path:new URL(entry.name).pathname,transfer:(entry as PerformanceResourceTiming).transferSize})),`/c/rs-learning/files/conversation/${conversation}/`);
+  expect(entries.length,what).toBe(2);
+  expect(entries.every(entry=>entry.transfer===0),`${what}: ${JSON.stringify(entries)}`).toBe(true);
+ };
+ await page.reload();
+ await expect.poll(()=>person.evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBe(1);
+ await expect.poll(()=>cover.evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBe(1);
+ await drawnFromCopy('a reload asks the server for no image');
+ const other=randomUUID();
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${other}','${company}','${omar}','${lead}','Lead',null)`);
+ await page.goto(`/c/rs-learning/conversations/${other}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await page.goto(`/c/rs-learning/conversations/${conversation}`);
+ await expect.poll(()=>person.evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBe(1);
+ await expect.poll(()=>cover.evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBe(1);
+ await drawnFromCopy('a return from another chat asks the server for no image');
+});
+
 test('Try again on an image message with no reply sends its words as they were and its images again, read back from the session',async({page})=>{
  test.setTimeout(180000);
  const url=`data:image/png;base64,${png.toString('base64')}`;

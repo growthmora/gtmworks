@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { toast } from './toast';
-import { overlayHref } from '@/lib/settings-overlay.mjs';
+import { settingsHref } from '@/lib/settings-sections.mjs';
 import { addon, noteFace, noteHref, noteWords, noteWhen as when, notesRead, onNotesRead, pageSize, type Note, type NoteWords as Words } from './plan-notes';
 
 // The bell of the top bar (#3706; design-reference-layout/system/shell.js topbar() and pops.bell, app/r8-pages.js 18,
@@ -162,7 +162,7 @@ export function ShellBell({slug,plan}:{slug:string,plan:string}) {
    <div className="bell-pop__foot">
     <button type="button" className="btn btn--primary btn--sm" disabled={!unread} onClick={()=>void markAll()}>{t('bellMarkAll')}</button>
     {more&&<button type="button" className="btn btn--secondary btn--sm" onClick={()=>void read(true,notes??[])}>{t('bellMore')}</button>}
-    <Link className="btn btn--secondary btn--sm bell-pop__prefs" href={overlayHref(slug,'account')} onClick={()=>setOpen(false)}>{t('bellPreferences')}</Link>
+    <Link className="btn btn--secondary btn--sm bell-pop__prefs" href={settingsHref(slug,'account')} onClick={()=>setOpen(false)}>{t('bellPreferences')}</Link>
    </div>
   </div>}
  </div>;

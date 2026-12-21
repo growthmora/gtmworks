@@ -3,7 +3,7 @@ import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { locale } from '@/lib/i18n.mjs';
 import { clockOf, useZone } from '@/app/agent-made';
-import { overlayHref } from '@/lib/settings-overlay.mjs';
+import { settingsHref } from '@/lib/settings-sections.mjs';
 import type { ModelCause } from '@/lib/model-causes';
 
 // What a Conversation and a Card note say when a model call cannot succeed on a retry (#422, #457, #530):
@@ -19,7 +19,7 @@ export function ModelLine({cause,agent,slug,owner,resets,ranOut}:{cause:ModelCau
  const {t}=useI18n();
  const zone=useZone();
  // Every account ran out (#622): the Owner adds one, or picks the Company's Fallback model, in Providers.
- const fix=<Link className="note__link" href={overlayHref(slug,'models')}>{t(cause==='noModel'?'noModelConnect':cause==='noAccess'?'modelNoAccessFix':'modelRefusedFix')}</Link>;
+ const fix=<Link className="note__link" href={settingsHref(slug,'models')}>{t(cause==='noModel'?'noModelConnect':cause==='noAccess'?'modelNoAccessFix':'modelRefusedFix')}</Link>;
  if(cause==='noModel') return <>{t('noModelLine')} {owner?fix:t('noModelAskOwner')}</>;
  const at=cause==='noAccess'&&resets?new Date(resets):null;
  const reset=at&&!Number.isNaN(at.getTime())&&<><time dateTime={at.toISOString()} data-utc={zone}>{t('modelUsageResets',

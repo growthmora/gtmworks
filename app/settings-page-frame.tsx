@@ -3,12 +3,12 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { opensHere } from '@/lib/opens-here';
-import { overlayHref } from '@/lib/settings-overlay.mjs';
+import { settingsHref } from '@/lib/settings-sections.mjs';
 import { SettingsIcon } from './settings-icons';
-import { returnFocusTo, takeReturnFocus } from './settings-opener';
+import { returnFocusTo, takeReturnFocus } from './settings-return-focus';
 import { holdLeave } from './settings-draft';
 
-// Kept apart from the Settings page's controls (settings-overlay-client.tsx), which import server actions, so the frame
+// Kept apart from the Settings page's controls (settings-page-client.tsx), which import server actions, so the frame
 // alone is a client module that a component test can render.
 
 // Settings, a page of the Company's frame (#3812; design-reference-layout: app/r5-pages.js, Settings as a page): the rail,
@@ -60,14 +60,14 @@ export function SettingsFrame({label,initialFocus,children}:{label:string,initia
 // "Back" in The job). A draft that differs keeps the page, as every way out does.
 export function BackLink({slug,agent,id,className,children}:{slug:string,agent:string,id?:string,className:string,children:ReactNode}) {
  const {t}=useI18n();
- return <Link className={className} id={id} href={overlayHref(slug,'agents')} replace onClick={event=>{ if(holdLeave(t('settingsSaveFirst'))) { event.preventDefault(); return; } returnFocusTo(`sov-ag-${agent}`); }}>{children}</Link>;
+ return <Link className={className} id={id} href={settingsHref(slug,'agents')} replace onClick={event=>{ if(holdLeave(t('settingsSaveFirst'))) { event.preventDefault(); return; } returnFocusTo(`sov-ag-${agent}`); }}>{children}</Link>;
 }
 
 // From a Skill's page back to Learning, where the learned Skill's own link takes the focus (reference: sov-skill-back,
 // design-reference/app.js 7585). The skill page's own Back is the first stop when it opens (SettingsFrame).
 export function SkillBack({slug,agent,skill}:{slug:string,agent:string,skill:string}) {
  const {t}=useI18n();
- return <Link className="link-btn sov-back" id="sov-skill-back" href={overlayHref(slug,'learning')} replace onClick={()=>returnFocusTo(`ln-see-${agent}:${skill}`)}><SettingsIcon name="back"/><span>{t('settingsLearning')}</span></Link>;
+ return <Link className="link-btn sov-back" id="sov-skill-back" href={settingsHref(slug,'learning')} replace onClick={()=>returnFocusTo(`ln-see-${agent}:${skill}`)}><SettingsIcon name="back"/><span>{t('settingsLearning')}</span></Link>;
 }
 
 // Drawn in a list: gives the focus back to the row whose page was just left, when that row is on this page.

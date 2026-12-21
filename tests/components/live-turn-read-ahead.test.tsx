@@ -49,6 +49,8 @@ test('a session read that holds the open Turn\'s reply draws it once, and the li
  fake.pushLine({ sent: { turn: 't-1', text: asked.body, row: 1 } });
  await vi.advanceTimersByTimeAsync(100);
  await expect.poll(() => document.querySelectorAll('.msg[data-live]').length).toBe(1);
+ // The sidebar's first read is the page's baseline (the open while the Turn is still at its activity).
+ await vi.advanceTimersByTimeAsync(5000);
  // The Turn ends in the Engine, which stores its reply; the sidebar's poll names newer activity and the page reads the session.
  fake.state.replied = true; fake.state.at = '2026-12-11T10:00:02Z';
  await vi.advanceTimersByTimeAsync(10000);
@@ -73,4 +75,32 @@ test('a session read that holds only an earlier Turn\'s reply keeps the live tur
  await vi.advanceTimersByTimeAsync(10000);
  await expect.poll(() => document.querySelector('.msg[data-author=agent]:not([data-live])')?.textContent ?? '').toContain('counted');
  expect(document.querySelectorAll('.msg[data-live]').length, 'the newer Turn still works').toBe(1);
+});
+
+// #3891: the sidebar's first read names the Conversation the page opened, at the activity it already had: that is the
+// page's baseline, not a change, so the open reads its newest page and its usage once, never again on the first poll.
+test('an open reads its newest page and its usage once, though the sidebar names the Conversation', async () => {
+ vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+ vi.setSystemTime(new Date(2026, 11, 11, 12, 0, 0));
+ const id = 'cv-ahead-once';
+ const reads: string[] = [];
+ let usage = 0;
+ const messages = [asked, reply];
+ vi.stubGlobal('fetch', (url: string) => {
+  if (url.startsWith('/api/sidebar?')) return Promise.resolve(Response.json({ agents: {}, chats: [{ id, at: '2026-12-11T10:00:02Z', title: 'Count' }] }));
+  if (url.includes('&intent=read')) { reads.push(url); return Promise.resolve(Response.json({ state: 'found', messages, nextOffset: messages.length, hasMore: false })); }
+  if (url.includes('&intent=usage')) { usage += 1; return Promise.resolve(Response.json({})); }
+  if (url.includes('&intent=branches')) return Promise.resolve(Response.json({}));
+  if (url.startsWith('/api/conversation-live?')) return Promise.resolve(new Response(`${JSON.stringify({ end: 'none' })}\n`));
+  return new Promise<Response>(() => {});
+ });
+ const frame = { ...record, conversation: { ...record.conversation, id } };
+ await render(<SidebarLive company="co-1" person="p-1" agents={[]} states={{}}><><ConversationView slug="rs" agent={null} details={null} company="co-1" conversation={frame.conversation} title="" writer>
+  <EngineLoaded initial={frame} team={false}/></ConversationView></></SidebarLive>);
+ await vi.advanceTimersByTimeAsync(100);
+ await expect.poll(() => document.querySelectorAll('.msg[data-author=person]').length).toBe(1);
+ await vi.advanceTimersByTimeAsync(5100);
+ await vi.advanceTimersByTimeAsync(2000);
+ expect(reads.length).toBe(1);
+ expect(usage).toBe(1);
 });

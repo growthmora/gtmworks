@@ -113,6 +113,14 @@ test('through the gate, a board is made a template by its Admin, boards are made
   const html=await home.text();
   expect(html).toContain(`data-template="${board}"`);
   expect(html.split('<ul class="boards">')[1]??'').not.toContain(`href="b/${board}"`);
+  // Home's tile is one Use template, its name no link above it (#3889); a Viewer, offered no Use template, has the name as
+  // its way to the template's board.
+  const tileOf=(page:string)=>page.split(`data-template="${board}"`)[1]?.split('</li>')[0]??'';
+  expect(tileOf(html)).toContain(`<summary>${en.useTemplate}</summary>`);
+  expect(tileOf(html)).not.toContain(`<a href="b/${board}">`);
+  const theirs=tileOf(await (await viewer.request.get(`${addon}/`)).text());
+  expect(theirs).toContain(`<a href="b/${board}"><strong>`);
+  expect(theirs).not.toContain('<summary>');
   const form=await member.request.post(`${addon}/boards`,{form:{name:'From the gallery',visibility:'company',template:board,cards:'1'},maxRedirects:0});
   expect(form.status()).toBe(303);
   const fromGallery=/\/b\/([0-9a-f-]{36})$/.exec(form.headers().location??'')?.[1] as string;
@@ -319,9 +327,10 @@ test(`an Admin makes a board a template, a Member makes boards from it, groups t
   const tile=home.locator(`[data-template="${board}"]`);
   await expect(home.getByRole('heading',{name:en.templates})).toBeVisible();
   await expect(tile).toContainText(`Weekly reel en`);
-  // Home's tile is one button, Use template, under its name's link (#3885): it is pressed off the name, at its far corner (#3849).
-  const use=tile.getByText(en.useTemplate,{exact:true}), useBox=(await use.boundingBox())!;
-  await use.click({position:{x:useBox.width-6,y:useBox.height-6}});
+  // The tile is one button, the template's Use template (design-reference-layout: Home's Popular templates): no link of
+  // its own catches a click on its middle and opens the template's board instead (#3889).
+  await expect(tile.getByRole('link')).toHaveCount(0);
+  await tile.click();
   await tile.getByLabel(en.boardName,{exact:true}).fill(`Reel week 2 en`);
   await home.locator('.home').screenshot({path:test.info().outputPath(`template-gallery-en.png`)});
   await tile.getByRole('button',{name:en.copyBoardButton,exact:true}).click();

@@ -1,8 +1,15 @@
 # gtmworks
 
-A multi-company marketing operating system. gtmworks holds the work, approvals
-and results; agents run in Hermes, which the install includes. The interface is English and dark; agents
-answer in the language you write to them in.
+## What it is
+
+gtmworks is a self-hosted marketing operating system for the people who run one or many companies: monthly strategy, content calendar, captions, designs, publishing, metrics and comments, each company kept apart from the others. Company members — Administrator, Manager, Contributor and Viewer — direct their marketing work, review it and read the results with agents. The interface is English and dark ([ADR 0070](docs/adr/0070-one-interface-language-english-and-one-dark-theme.md)); agents answer in the language you write to them in.
+
+- **Hermes** is the open-source agent runtime the install includes.
+- An **Engine** is the agent program that runs a Company's agents and their work, today the Hermes that ships inside the install; every Company has its own.
+- A **Company** is one client business served by the product, with its own data, connected accounts and voice.
+- **Lead** is a Company's main Agent, the one people talk to first; it runs the team and can make new Agents.
+
+Read [GLOSSARY.md](GLOSSARY.md) for the product's words and [PRODUCT.md](PRODUCT.md) for who gtmworks is for and what it does.
 
 ## Install
 
@@ -16,7 +23,8 @@ It installs the latest stable release into `~/gtmworks`: it downloads that
 release's two files (`docker-compose.install.yml` and `install.sh`) from its GitHub
 Release, generates the secrets, pulls the images by digest and starts gtmworks.
 Nothing is built on the server and no source is downloaded. Options go after
-`sh -s --`, for example `... | sh -s -- --version v1.2.3`:
+`sh -s --`, for example `... | sh -s -- --version vX.Y.Z` (the published tags
+are on the [Releases page](https://github.com/growthmora/gtmworks/releases)):
 
 - `--version vX.Y.Z` installs that release instead of the latest.
 - `--channel main` installs the newest build of `main`, which no release has
@@ -115,7 +123,7 @@ below what the disk holds is refused, the command says how much it holds, and th
 disk stays as it was. The limits of all Companies together may be more than the
 server's disk, so size the server for what your Companies write. Making and mounting
 a disk takes a short-lived privileged container from the work sandbox image, with no
-network, that exits once the disk is ready (ADR 0032). After the server restarts, each
+network, that exits once the disk is ready ([ADR 0032](docs/adr/0032-a-fixed-size-work-disk-per-company-made-by-a-one-off-privileged-helper.md)). After the server restarts, each
 Company's Engine and sandbox start once the gtmworks updater (which runs every minute,
 see Update) has mounted its disk, within a minute; on a machine without the updater,
 run `gtmworks install`. An update from a release before the work disks moves each
@@ -171,7 +179,7 @@ docker-compose.install.yml -f docker-compose.engines.yml up -d web worker`. An
 Engine counts as healthy only while both its Run API and its management listener
 answer.
 
-**The work sandbox image (ADR 0059).** Every Company's work sandbox runs it: one image,
+**The work sandbox image ([ADR 0059](docs/adr/0059-the-work-sandbox-image.md)).** Every Company's work sandbox runs it: one image,
 built on the Engine's own sandbox image with ffmpeg, Chromium, Node, Python and the
 Arabic fonts added and an ordinary user to work as. A release pins it by tag and digest
 and the install pulls it, so a release install builds nothing; a source checkout builds
@@ -179,7 +187,7 @@ it from `sandbox/Dockerfile`. It takes about **3.26 GB** on disk, with no Open D
 the measured size on every run). A Company's work folder is a volume, not a copy of the
 image, so the image is fetched once for the whole install.
 
-**One Engine per Company (ADR 0018).** Every Company runs on its own Engine, so one
+**One Engine per Company ([ADR 0018](docs/adr/0018-an-engine-and-a-work-sandbox-per-company.md)).** Every Company runs on its own Engine, so one
 Company's Agents, memory, Skills, Conversations and model sign-in stay in its own
 container and are not reachable from another Company's Engine. The installer makes
 the first Company's Engine; a later Company gets its own Engine from the same
@@ -216,12 +224,12 @@ Each Engine adds roughly the memory one Engine takes. The install job prints the
 (`install-sizes`): 466 MiB with its main Agent, as Server size states. An Engine that holds many Agent profiles takes more: the `install-measure`
 job's Engine held 825 MiB with twenty of them (below), so size the server for that much per Company with many Agents.
 
-**Agent profiles and isolation (ADR 0014).** Inside its Engine a Company keeps the
+**Agent profiles and isolation ([ADR 0014](docs/adr/0014-one-hermes-profile-per-company.md)).** Inside its Engine a Company keeps the
 shape gtmworks has: the worker gives the Company its own profile (`co-<company
 id>`), with its own memory, skills and sessions, and attaches the Company's agents
 to it; each other agent gets its own `ag-` profile once it moves there, and a
 Company's shared space is `cs-<company id>`. Every Agent gets one fixed set of
-tools (ADR 0018): web, vision, image generation, skills, a task list, memory,
+tools ([ADR 0018](docs/adr/0018-an-engine-and-a-work-sandbox-per-company.md)): web, vision, image generation, skills, a task list, memory,
 session search, the question tool and scheduled work. The work sandbox's terminal,
 files and code, and the Agent's tools as a whole, are set out in Settings, Company.
 Every Agent also gets `computer_use` on its Company's Screen: one desktop and
@@ -249,7 +257,7 @@ only from the install's command line, with the command shown there, run from thi
 folder:
 `gtmworks sign-in claude --company "<Company id or name>"`.
 A Company's API key lives in its own Engine only: gtmworks passes it to that Company's Engine, never to another Company's, and never keeps, logs or shows it.
-An install updated from before ADR 0014 keeps a Company's agents on the shared
+An install updated from before [ADR 0014](docs/adr/0014-one-hermes-profile-per-company.md) keeps a Company's agents on the shared
 `default` profile until its own profile holds a sign-in; the worker then moves it
 there. Memory already written on `default` stays there, and earlier conversations
 do not carry their Engine context to the new profile.
@@ -259,7 +267,7 @@ backup made before this was included holds none of it; restoring one says so in 
 line, and the worker makes the profiles again, empty, so the Companies sign in
 again.
 A backup leaves out what an Engine rebuilds by itself, its tool environments and
-their cache, and every link in an Engine's volume or a work folder (ADR 0048): after
+their cache, and every link in an Engine's volume or a work folder ([ADR 0048](docs/adr/0048-a-backup-leaves-out-what-an-engine-rebuilds-and-every-link.md)): after
 a restore, a tool an Agent had installed is installed again the next time it is used.
 Realtime, Studio, analytics and edge functions are not installed. Service settings
 follow the [official Supabase self-hosted stack](https://github.com/supabase/supabase/blob/master/docker/docker-compose.yml).
@@ -343,14 +351,14 @@ how much memory it adds.
 
 ```sh
 gtmworks update                              # back up, then move to the latest stable release
-gtmworks update --version v1.2.3             # or to that release
+gtmworks update --version vX.Y.Z             # or to that release
 gtmworks update --channel stable             # a main install back to the latest stable release
 ```
 
 The install owner can also update from the app: **Update now** asks the install's updater, a
 small timer the install puts on the server (a systemd user timer, or cron), which
 runs `gtmworks update` within a minute and shows "Updated to <version>", or that
-the update failed and which version still runs (ADR 0058). The app never reaches
+the update failed and which version still runs ([ADR 0058](docs/adr/0058-update-now-through-an-updater-on-the-host.md)). The app never reaches
 Docker and never names the version: the updater always takes the newest of the
 install's channel.
 
@@ -473,7 +481,7 @@ gtmworks backup                              # dated archive in backups/
 ```
 
 Backup keeps gtmworks serving: nothing stops or starts again, and Members keep opening and
-reading their Conversations while it runs (ADR 0057). It copies the database and its
+reading their Conversations while it runs ([ADR 0057](docs/adr/0057-a-backup-holds-the-install-still-for-a-moment-instead-of-stopping-it.md)). It copies the database and its
 configuration (which holds each Company's Engine record), the Storage files,
 each Company's Engine data volume, each Company's work folder (the files its Agents made
 in its work sandbox), each Engine's key file (`.engines/`) and `.env.install` while
@@ -599,6 +607,10 @@ a release's install test stops on its anonymous read, and
 `stable`, `latest` and the GitHub Release are not published; afterwards, re-run that
 workflow run's failed jobs.
 
+## Docs
+
+Start with [docs/README.md](docs/README.md) for every document in `docs/`. The product's words are in [GLOSSARY.md](GLOSSARY.md) and who it is for is in [PRODUCT.md](PRODUCT.md).
+
 ## Contributing
 
 New here? Start with [CONTRIBUTING.md](CONTRIBUTING.md). Issues labelled `good first issue` are the easiest way in.
@@ -608,13 +620,13 @@ New here? Start with [CONTRIBUTING.md](CONTRIBUTING.md). Issues labelled `good f
 Next: the first real Company goes live on gtmworks, then keys for sandbox tools, then triggers and efficiency, then the rest. Building software from gtmworks comes last.
 
 - ✅ Install with one line, update with one click
-- 🟡 Hermes inside, one Engine and one work sandbox per Company (merged, waiting for the release, #572)
+- ✅ Hermes inside, one Engine and one work sandbox per Company
 - ✅ Lead, the main Agent, runs the team and makes new Agents
 - ✅ Every Agent asks any other Agent for a job (Handovers): replaced by Agents messaging each other in their team chats (#1031)
 - ✅ Conversations and "Waiting on you"
-- 🟡 Board, Cards and Routines (merged, waiting for the release, #572)
+- ✅ Board, Cards and Routines
 - ✅ Company knowledge, Skills and memory
-- 🟡 Connect any MCP server, and run command tools in the sandbox (merged, waiting for the release, #572)
+- ✅ Connect any MCP server, and run command tools in the sandbox
 - ✅ Roles, Invite links without email and per-Member Agent access [#948]
 - ✅ Good morning: a Routine of the main Agent whose message arrives in its team chat [#1030]
 - ✅ English and Egyptian Arabic, dictation in Egyptian Arabic

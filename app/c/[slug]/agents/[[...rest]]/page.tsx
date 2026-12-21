@@ -12,7 +12,7 @@ import { agentFaceStates, faceStateWords } from '@/lib/agent-face-states';
 import { renderOf } from '@/lib/open-turns-read.mjs';
 import { agentPageAddress, agentPageHref, type AgentPageTab } from '@/lib/agent-page.mjs';
 import { capabilities, heldAnchor } from '@/lib/engine-capabilities.mjs';
-import { agentsMainFirst, overlayHref, pageReadAt } from '@/lib/settings-overlay.mjs';
+import { agentsMainFirst, settingsHref, pageReadAt } from '@/lib/settings-sections.mjs';
 import { madeColumns, madeOf } from '@/lib/agent-made';
 import { isNewFor } from '@/lib/sidebar.mjs';
 import Page from '@/app/page-frame';
@@ -137,7 +137,7 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
    <div className="dp-sections"><AgentLearning company={company} agent={agent.id} name={agent.name} chatHref={`/c/${slug}/chat/${agent.id}`} lastChatHref={last?`/c/${slug}/conversations/${last}`:null} writer={canWrite} manager={canManage}>
     <SkillsPart key={agent.id} company={company} agent={agent.id} name={agent.name} slug={slug} learning={canWrite} canManage={canManage} asked={readAt}/>
    </AgentLearning></div>
-   {canWrite&&<p className="ag-more"><Link className="link-btn" href={overlayHref(slug,'learning')}>{t('agentsPlaceLearningAll')}</Link></p>}
+   {canWrite&&<p className="ag-more"><Link className="link-btn" href={settingsHref(slug,'learning')}>{t('agentsPlaceLearningAll')}</Link></p>}
   </>;
  }
  const db=await supabase();
@@ -145,7 +145,7 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
  if(tab==='activity') return <>{parts.screen}<section className="dp-sec"><h3 className="dp-label"><span>{t('agentLatestActivity')}</span></h3>{parts.activity??<Empty text={t('agentActivityEmpty')}/>}</section></>;
  if(tab==='tasks') return parts.tasks??<Empty text={t('agentTasksEmpty')}/>;
  if(tab==='files') return <>{parts.library}<p className="ag-note">{t('agentsPlaceFilesConversations')} <Link className="link-btn" href={`/c/${slug}/library`}>{t('library')}</Link></p></>;
- if(tab==='memory') return <>{parts.memory}<AgentMemoryWorks company={company} agent={agent.id} name={agent.name} owner={owner} toolKeysHref={owner?`${overlayHref(slug,'tools')}#tk-group-memory`:undefined}/></>;
+ if(tab==='memory') return <>{parts.memory}<AgentMemoryWorks company={company} agent={agent.id} name={agent.name} owner={owner} toolKeysHref={owner?`${settingsHref(slug,'tools')}#tk-group-memory`:undefined}/></>;
  if(tab==='routines') return parts.routines;
  if(tab==='tools') return <>
   {parts.tools}
