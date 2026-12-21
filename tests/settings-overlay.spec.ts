@@ -135,6 +135,7 @@ test('on a phone a section has Back to the list, Back again leaves Settings, and
  const rs='10000000-0000-0000-0000-000000000001';
  const agent=randomUUID(), profile=`ag-${agent.replaceAll('-','')}`;
  await laneRunAsync(`do $$ begin
+  insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${rs}','co-${rs.replaceAll('-','')}',true) on conflict (company_id) do nothing;
   insert into public.agent_profiles(agent_id,company_id) values ('${agent}','${rs}');
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${rs}','${randomUUID()}','Phone agent',false,'${profile}');
  end $$;`);
@@ -182,7 +183,7 @@ test('on a phone a section has Back to the list, Back again leaves Settings, and
   await expect(overlay.getByRole('button',{name:'Save',exact:true})).toBeFocused();
  } finally {
   await fake.close();
-  await laneRunAsync(`delete from public.hermes_agents where id='${agent}'`);
+  await laneRunAsync(`do $$ begin delete from public.hermes_agents where id='${agent}'; delete from public.company_profiles where company_id='${rs}'; end $$;`);
  }
 });
 
