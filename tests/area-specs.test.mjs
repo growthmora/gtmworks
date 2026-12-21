@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { AREA_SPECS, BUDGET_SECONDS, LANES, appAreas, appSegment, areasOf, selectSpecs, specsOf } from '../scripts/area-specs.mjs';
+import { AREA_SPECS, BUDGET_SECONDS, COMPONENT_AREAS, LANES, NO_BROWSER_SPECS, appAreas, appSegment, areasOf, selectSpecs, specsOf } from '../scripts/area-specs.mjs';
 
 // #3536: a pull request runs, once, the browser specs of the app areas it changes. One map (scripts/area-specs.mjs) says
 // which specs an area has, with the stage's time budget beside it; past the budget the first shard that fits runs and the
@@ -115,4 +115,88 @@ test('the plan command writes the run flag, the list and what it left, from git 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// #3941: an Add-on's folder and a shared component map to the area whose browser specs cover them, from the one map.
+test('addons and components map to the area whose specs cover them (#3941)', () => {
+  const areas = appAreas();
+  assert.deepEqual(areasOf('addons/plan-board/public/tokens.css', areas), ['plan-board']);
+  assert.deepEqual(areasOf('components/paperclip/KanbanBoard.tsx', areas), ['kanban']);
+  // Every shared component in the map belongs to an area, and a path in it maps there.
+  for (const [path, area] of Object.entries(COMPONENT_AREAS)) {
+    assert.ok(areas.includes(area), `${path} names a real area`);
+    assert.deepEqual(areasOf(path.endsWith('/') ? `${path}KanbanBoard.tsx` : path, areas), [area], path);
+  }
+  const addon = selectSpecs(['addons/plan-board/public/tokens.css']);
+  const board = [...addon.run, ...addon.left];
+  assert.ok(board.length > 0, 'an Add-on change selects its specs');
+  assert.ok(board.every(spec => /^tests\/plan-board.*\.spec\.ts$/.test(spec)), board.join(' '));
+  const kanban = selectSpecs(['components/paperclip/KanbanBoard.tsx']);
+  assert.ok(kanban.run.length > 0, 'a shared component change selects its specs');
+  assert.ok(kanban.run.every(spec => /^tests\/kanban.*\.spec\.ts$/.test(spec)), kanban.run.join(' '));
+});
+
+// #3941: the shared shell files select the cross-screen set, within the stage's budget; past it the overflow is `left`.
+test('a shared-shell change selects the cross-screen set within the budget, and the overflow is left (#3941)', () => {
+  const files = ['app/shell/frame.css', 'app/shell.tsx', 'app/frame.tsx', 'app/layout.tsx', 'app/tokens.css', 'lib/design-tokens.mjs'];
+  const smoke = JSON.parse(readFileSync('tests/smoke.json', 'utf8')).map(entry => entry.spec);
+  const crossScreen = [
+    'tests/layout-walk.spec.ts', 'tests/role-check.spec.ts', 'tests/app.spec.ts',
+    'tests/design-components.spec.ts', 'tests/member-load.spec.ts', 'tests/member-page-reads.spec.ts', ...smoke,
+  ];
+  const want = [...new Set(crossScreen)].sort();
+  for (const file of files) {
+    assert.deepEqual(areasOf(file, appAreas()), ['shell'], file);
+    const { run, left } = selectSpecs([file]);
+    assert.deepEqual(left, [], `${file} fits the stage's budget`);
+    assert.deepEqual(run, want, file);
+  }
+  // On a budget too small for the set, the first shard that fits runs and the rest are reported as left.
+  const times = Object.fromEntries(want.map(spec => [spec.slice('tests/'.length), 120]));
+  const cut = selectSpecs([files[0]], { times, budget: 60 });
+  assert.ok(cut.run.length > 0 && cut.left.length > 0, `${cut.run.length} run, ${cut.left.length} left`);
+  assert.deepEqual([...cut.run, ...cut.left].sort(), want);
+});
+
+// #3941: every tracked source file under app/, components/, addons/<name>/ and lib/ maps to an area or is listed as
+// having no browser spec, so a new source path gets a decision when it is added.
+test('every tracked source file maps to an area or is listed in NO_BROWSER_SPECS (#3941)', () => {
+  const source = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean)
+    .filter(path => /^(?:app|components|lib|addons\/[^/]+)\//.test(path) && /\.(?:mjs|js|tsx?|css|py)$/.test(path));
+  assert.ok(source.length > 1000, `only ${source.length} source files listed`);
+  const areas = appAreas();
+  const listed = new Set(NO_BROWSER_SPECS);
+  assert.deepEqual(source.filter(path => areasOf(path, areas).length === 0 && !listed.has(path)), []);
+  // Every NO_BROWSER_SPECS entry is a tracked source file with no area; an entry that gains an area leaves the list.
+  const tracked = new Set(source);
+  for (const path of NO_BROWSER_SPECS) {
+    assert.ok(tracked.has(path), `${path} is a tracked source file`);
+    assert.equal(areasOf(path, areas).length, 0, `${path} maps to no area`);
+  }
+});
+
+// #3941: each of the four pull requests that ran no browser spec on its area before this map selected at least one.
+test('each of the four pull requests of #3941 would have selected at least one browser spec (#3941)', () => {
+  const requests = {
+    // #3816: the shared shell files.
+    '#3816': ['app/frame.tsx', 'app/layout.tsx', 'app/shell.tsx', 'app/shell/frame.css', 'app/tokens.css', 'lib/design-tokens.mjs'],
+    // #3839: the Plan board Add-on's styles and the shared shell frame.
+    '#3839': ['addons/plan-board/public/tokens.css', 'addons/plan-board/public/work-look.css', 'app/shell/frame.css'],
+    // #3877: the board styles and the Kanban board component.
+    '#3877': ['app/board.css', 'app/kanban-look.css', 'components/paperclip/KanbanBoard.tsx'],
+    // #3919: the shared shell and Conversation files.
+    '#3919': ['app/shell.tsx', 'app/all-conversations-actions.ts', 'app/api/conversations/route.ts', 'lib/conversation-access.ts', 'lib/conversation-list.ts'],
+  };
+  for (const [pr, paths] of Object.entries(requests)) {
+    const { run, left } = selectSpecs(paths);
+    assert.ok(run.length + left.length > 0, `${pr} selects at least one spec`);
+  }
+  const selected = pr => {
+    const { run, left } = selectSpecs(requests[pr]);
+    return [...run, ...left];
+  };
+  assert.ok(selected('#3816').includes('tests/layout-walk.spec.ts'), '#3816 runs the shared-shell walk');
+  assert.ok(selected('#3839').some(spec => /^tests\/plan-board/.test(spec)), '#3839 runs the Plan board specs');
+  assert.ok(selected('#3877').some(spec => /^tests\/kanban/.test(spec)), '#3877 runs the Kanban specs');
+  assert.ok(selected('#3919').includes('tests/layout-walk.spec.ts'), '#3919 runs the shared-shell walk');
 });
