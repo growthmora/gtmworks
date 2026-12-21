@@ -28,7 +28,8 @@ type Projects={company:string,slug:string,read:Read|null,refresh:()=>Promise<voi
 // boundary under it, and one whose content is still streaming in from the server is then drawn again in the browser
 // beside its streamed copy (a Conversation's transcript, #172, #3535): the projects read lands at any time while a page
 // opens.
-type Held=Omit<Projects,'read'|'projectOf'|'find'>&{subscribe:(listener:()=>void)=>()=>void,get:()=>Read|null};
+type Held=Omit<Projects,'read'|'projectOf'|'find'>&{subscribe:(listener:()=>void)=>()=>void,get:()=>Read|null,
+ missed:{subscribe:(listener:()=>void)=>()=>void,get:()=>boolean}};
 const ProjectsContext=createContext<Held|null>(null);
 const unread=()=>null;
 const placedIn=(read:Read|null):Placed[]=>read?read.agents.flatMap(agent=>agent.projects.map(project=>({...project,agent:agent.agent,agentName:agent.name}))):[];
@@ -43,6 +44,13 @@ export function useProjects():Projects|null {
    projectOf:(conversation:string|undefined)=>conversation?placed.find(project=>!project.hidden&&project.conversations.includes(conversation))??null:null,
    find:(agent:string,id:string)=>placed.find(project=>project.agent===agent&&project.id===id)??null};
  },[held,read]);
+}
+const notMissed=()=>false;
+/** Whether a projects read failed before any landed (#3972): what a page held from an earlier read is then let go, since
+ * no read may come to replace it. */
+export function useProjectsMissed():boolean {
+ const held=useContext(ProjectsContext);
+ return useSyncExternalStore(held?.missed.subscribe??noChange,held?.missed.get??notMissed,notMissed);
 }
 /** A project's key in the sidebar and in the person's own order of projects (#3426): its Agent and the Engine's id. */
 export const projectKey=(project:{agent:string,id:string})=>`${project.agent} ${project.id}`;
@@ -68,6 +76,7 @@ async function readProjects(company:string):Promise<Read|null> {
 export function ProjectsProvider({company,slug,children}:{company:string,slug:string,children:ReactNode}) {
  const [read,setRead]=useState<Read|null>(null);
  const [store]=useState(()=>readStore<Read|null>(null)); const {subscribe,get}=store;
+ const [missed]=useState(()=>readStore(false));
  // `pending`: a read a changed mark asked for failed and is asked again, whatever the poll tells meanwhile, until any read
  // lands; `failures` sets how long the next try waits.
  const pending=useRef(false); const failures=useRef(0);
@@ -76,10 +85,10 @@ export function ProjectsProvider({company,slug,children}:{company:string,slug:st
  const issued=useRef(0); const drawnRead=useRef(0);
  const readInOrder=useCallback(async()=>{
   const mine=++issued.current; const got=await readProjects(company);
-  if(got) { pending.current=false; failures.current=0; }
+  if(got) { pending.current=false; failures.current=0; } else if(!drawnRead.current) missed.set(true);
   if(got&&mine>drawnRead.current) { drawnRead.current=mine; setRead(got); store.set(got); }
   return got;
- },[company,store]);
+ },[company,store,missed]);
  const refresh=useCallback(async()=>{ await readInOrder(); },[readInOrder]);
  // Read once the tab shows, and again whenever the sidebar's poll brings a different list of Conversations: one just
  // started in a project joins it there. A tab in the background reads nothing until it shows (#1692).
@@ -131,7 +140,7 @@ export function ProjectsProvider({company,slug,children}:{company:string,slug:st
   return {ok:true as const,data};
  },[company]);
  const [idea,setIdea]=useState<Placed|null>(null);
- const value=useMemo(()=>({company,slug,refresh,act,openIdea:setIdea,subscribe,get}),[company,slug,refresh,act,subscribe,get]);
+ const value=useMemo(()=>({company,slug,refresh,act,openIdea:setIdea,subscribe,get,missed}),[company,slug,refresh,act,subscribe,get,missed]);
  return <ProjectsContext.Provider value={value}>{children}{idea&&<IdeaPanel key={`${idea.agent} ${idea.id}`} project={idea} close={()=>setIdea(null)}/>}</ProjectsContext.Provider>;
 }
 

@@ -1,0 +1,5 @@
+{
+ "issue": 3972,
+ "date": "2026-12-21",
+ "en": { "title": "The Conversations list holds still while projects load", "body": "A Conversation that belongs to a project no longer shows in the Conversations list for a moment after a page opens, so the rows under it stay where you aim." }
+}

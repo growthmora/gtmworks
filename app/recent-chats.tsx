@@ -1,6 +1,6 @@
 'use client';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { useHydrated } from '@/lib/hydrated';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { noChange, useHydrated } from '@/lib/hydrated';
 import { useI18n } from '@/lib/i18n-client';
 import { useShellPlace } from './shell-place';
 import { useSidebarChats, useSidebarRefresh } from './sidebar-live';
@@ -18,7 +18,7 @@ import { SavedViewDialog, SavedViewsMenu } from './conversation-saved-views';
 import { markStyle } from './projects';
 import { useConversationArchive } from './conversation-archive';
 import { useConversationRename } from './conversation-rename';
-import { useProjects, useShownProjects } from './projects';
+import { useProjects, useProjectsMissed, useShownProjects } from './projects';
 import { FilterOn, FoldButton, ViewMenu, agentChoices, useSectionFold, useSidebarView, useViewActs, type ViewChoice } from './sidebar-view';
 import { PersonFace, type PersonPhoto } from '@/app/person-face';
 import { useConversationAddress } from './conversation-address';
@@ -30,6 +30,23 @@ import { useConversationAddress } from './conversation-address';
 // Engine session list's preview, shown under the title in Two-line rows (#3906). `labels` are the reader's own coloured
 // labels on it (#3908). `snoozedUntil` is set while the reader's own snooze hides it in the Snoozed fold (#3909).
 export type Chat={id:string,title:string,line?:string,at:string,created?:string,agent?:string,owner?:string,ownerName?:string,ownerPhoto?:string|null,pinned?:boolean,unread?:boolean,snoozedUntil?:string,status?:'running'|'waiting'|'idle',tasksDone?:boolean,labels?:ConversationLabel[]};
+// The projects the last read showed, each its Agent and its Conversations, kept in this browser (#3972) beside the
+// Projects section's height (app/sidebar-projects.tsx): the server knows none of it, so it is read once hydrated, when the
+// rows are first drawn. `now` is the read's, written down once it lands; null while it is on its way.
+type ShownProjects={agent:string,conversations:string[]}[];
+const shownKey=(company:string)=>`gw-projects-shown:${company}`;
+function useHeldShown(company:string,now:ShownProjects|null):ShownProjects {
+ const kept=useSyncExternalStore(noChange,()=>{ if(!company) return null; try { return localStorage.getItem(shownKey(company)); } catch { return null; } },()=>null);
+ const written=now?JSON.stringify(now):null;
+ useEffect(()=>{ if(!company||written===null) return; try { if(localStorage.getItem(shownKey(company))!==written) localStorage.setItem(shownKey(company),written); } catch { /* Nothing kept. */ } },[company,written]);
+ return useMemo(()=>{
+  try {
+   const list:unknown=JSON.parse(kept??'[]');
+   return Array.isArray(list)?list.flatMap(one=>one&&typeof one.agent==='string'&&Array.isArray(one.conversations)?[{agent:one.agent as string,conversations:(one.conversations as unknown[]).filter((id):id is string=>typeof id==='string')}]:[]):[];
+  } catch { return []; }
+ },[kept]);
+}
+
 const ownsChat=(chat:Chat,person?:string)=>!chat.owner||!person||chat.owner===person;
 const labels:Record<string,string>={pinned:'conversationsPinned',today:'today',yesterday:'yesterday',thisWeek:'sbViewDayThisWeek',thisMonth:'sbViewDayThisMonth',older:'sbViewDayOlder',
  waiting:'sbViewStatusWaiting',working:'sbViewStatusWorking',unread:'sbViewStatusUnread',other:'sbViewStatusOther'};
@@ -116,7 +133,14 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  // Grouped by project, the list holds every Conversation under its project; otherwise one a project of the Projects
  // section holds is listed there (app/sidebar-projects.tsx), not here (#1497). A project that section does not show (the
  // section hidden, or the project left out by its filter) leaves its Conversations here, so none is lost (#3426).
- const underProjects=projects&&!view.sections.hidden.includes('projects')?placed.filter(project=>!projectsFiltered(view)||view.projects.agents.includes(project.agent)):[];
+ // While the projects are read again (#3972), the projects the last read in this browser showed stand in for them, as
+ // the Projects section holds the height it last had (app/sidebar-projects.tsx): no Conversation of one leaves from above
+ // a row when the read lands. A read that fails lets them go, so none is lost.
+ const missed=useProjectsMissed();
+ const shownNow=projects?.read?placed.map(project=>({agent:project.agent,conversations:project.conversations})):null;
+ const heldShown=useHeldShown(company,shownNow);
+ const shown=shownNow??(missed?[]:heldShown);
+ const underProjects=projects&&!view.sections.hidden.includes('projects')?shown.filter(project=>!projectsFiltered(view)||view.projects.agents.includes(project.agent)):[];
  const grouped=new Set(underProjects.flatMap(project=>project.conversations));
  const inList=!chats?[]:conversations.group==='project'?chats:chats.filter(chat=>!grouped.has(chat.id));
  const now=new Date();
