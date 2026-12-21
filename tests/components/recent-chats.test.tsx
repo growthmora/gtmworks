@@ -18,15 +18,24 @@ const drawn = (company: string, chats: { id: string, title: string, at: string }
 test('a failed read of the chats keeps the ones shown last for that Company', async () => {
  const first = await render(drawn('co-1', [{ id: 'c-1', title: 'Plan the launch week', at: new Date().toISOString() }]));
  await expect.element(first.getByText('Plan the launch week')).toBeVisible();
- first.unmount();
+ // Each unmount is async and wraps act: awaiting it keeps the next render's act from overlapping it (#3974).
+ await first.unmount();
  const next = await render(drawn('co-1', null));
  await expect.element(next.getByText('Plan the launch week')).toBeVisible();
- next.unmount();
+ await next.unmount();
  // Another account signed in from another tab: this reader's list is never theirs.
  const someoneElse = await render(drawn('co-1', null, 'p-2'));
  await expect.element(someoneElse.getByText('Your chats couldn’t be read just now.')).toBeVisible();
  expect(someoneElse.container.textContent).not.toContain('Plan the launch week');
- someoneElse.unmount();
+ await someoneElse.unmount();
  const other = await render(drawn('co-2', null));
  await expect.element(other.getByText('Your chats couldn’t be read just now.')).toBeVisible();
+ await other.unmount();
+});
+
+// #3974: a second RecentChats test in this file renders too.
+test('a second test in the same file renders the chats', async () => {
+ const r = await render(drawn('co-9', [{ id: 'c-1', title: 'x', at: new Date().toISOString() }]));
+ await expect.element(r.getByText('x')).toBeVisible();
+ await r.unmount();
 });
