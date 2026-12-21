@@ -23,7 +23,7 @@
 /* While it records, a waveform takes the place of the field, with the dot and the clock beside it (design-reference:
    .composer.is-rec, .wave, .composer__rec, .rec-dot; #160). */
 /* The field stays focused under the waveform, never `display: none`, so a phone's keyboard does not close and open again
-   as the recording starts and ends (#3985, ADR 0073). */
+   as the recording starts and ends (#3985, ADR 0074). */
 .gw .composer.is-rec .composer__row > .composer__input { position: absolute; inset-inline-start: 0; bottom: 0; width: 1px; min-width: 0; height: 1px; min-height: 0; padding: 0; margin: 0; border: 0; opacity: 0; overflow: hidden; pointer-events: none; caret-color: transparent; }
 /* The waveform and its hint take the room the row has and never widen it (a definite width of 0 that grows), so a long
    hint never pushes the page wider than a phone and the mic off it (#3985). */

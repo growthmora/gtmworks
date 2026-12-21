@@ -108,7 +108,7 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
  const doneWriting=(id:number)=>{ if(writingFor.current!==id) return; letSendGo(); if(mounted.current) setWriting(false); };
  const holdsNow=useRef(holds); holdsNow.current=holds;
  const focusField=useRef(field); focusField.current=field;
- // Composer controls never take the focus from the text field (#3985, ADR 0073): the field keeps it, out of sight, while
+ // Composer controls never take the focus from the text field (#3985, ADR 0074): the field keeps it, out of sight, while
  // it records, so a phone's keyboard never closes and opens again under the finger. The focus is given to the field only
  // when it was in this box as the recording started and has since left the field for one of the box's controls or for
  // nothing (a keyboard press on the mic or the cross, or a control that went away); the words go in without asking for
