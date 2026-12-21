@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef } from 'react';
 
-// The phone's Back closes the shell's open overlay and stays on the page (#3984, ADR 0074). Opening one adds a history
+// The phone's Back closes the shell's open overlay and stays on the page (#3984, ADR 0075). Opening one adds a history
 // entry of the same address, marked as the overlay's; Back off that entry closes it. Closed by its own control, Escape
 // or its scrim, the overlay takes its entry back (history.back()), so the next Back leaves the page as before. Closed for a
 // new page (`leaving`: a link pressed in the drawer, "N", the dock's Open as a full chat), the entry stays under that page,

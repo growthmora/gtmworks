@@ -287,7 +287,7 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   .gw .frame-head nav li > :is(a, [role="link"]) { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
   .gw .ctx-head { height: 52px; }
   .gw .ctx-head .circle-btn { width: 44px; height: 44px; }
-  /* The phone shell's one overlay (#3984, ADR 0074): the dock covers the whole screen with its one head (Lead, Private or
+  /* The phone shell's one overlay (#3984, ADR 0075): the dock covers the whole screen with its one head (Lead, Private or
      Team, close), over the page's top bars and its tab bar, inside the safe area. Its note is one line under that head,
      above the chat and its composer, never under them; the page behind does not scroll. */
   .gw .lead-dock, .gw.has-rail > .lead-dock {

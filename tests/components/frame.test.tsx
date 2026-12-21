@@ -237,7 +237,7 @@ test('on a narrow screen a press on any link in the drawer closes it, even to th
  await expect.element(screen.getByRole('dialog', { name: 'Main menu' }), { message: 'a button that is no link' }).toBeVisible();
 });
 
-// The phone shell's one overlay (#3984, ADR 0074): the drawer and Lead's dock are one state, so opening one closes the
+// The phone shell's one overlay (#3984, ADR 0075): the drawer and Lead's dock are one state, so opening one closes the
 // other, and either makes the page behind inert.
 function DockClose() { const { setDock } = useShellFrame(); return <button type="button" onClick={() => setDock(false)}>Close dock</button>; }
 const withDock = () => <Frame sidebar={<nav aria-label="Navigation"><a href="#chats" onClick={stay}>Chats</a></nav>}

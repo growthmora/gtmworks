@@ -2,7 +2,7 @@ import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import type { Page } from '@playwright/test';
 import { signIn } from './sign-in';
 
-// The phone shell's one overlay (#3984, ADR 0074): at 390 x 844 the drawer and Lead's dock are one layer, so opening one
+// The phone shell's one overlay (#3984, ADR 0075): at 390 x 844 the drawer and Lead's dock are one layer, so opening one
 // closes the other; the dock covers the screen with its one head, its note above the chat and the chat's composer, the
 // suggestions scroll above that composer, Back and Escape close the open overlay and stay on the page, and a chat's
 // head keeps its title's words beside the import action.

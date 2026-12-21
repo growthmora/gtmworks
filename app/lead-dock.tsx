@@ -14,7 +14,7 @@ import { useShellPlace } from './shell-place';
 // everyone who works with Lead reads. Nothing of either is kept here: the chats are the Engine's, as on their pages.
 // A Company Viewer writes in neither (GLOSSARY: Viewer): the dock opens on Team, Private is not offered, and its foot
 // says why the chat is read-only. "Open as a full chat" opens the page the dock shows, in the window. On a phone the dock
-// is the shell's one overlay (app/frame Overlay, ADR 0074): it covers the screen as a modal dialog with its one head, and
+// is the shell's one overlay (app/frame Overlay, ADR 0075): it covers the screen as a modal dialog with its one head, and
 // its note sits under that head, above the chat and its composer (app/shell/frame.css).
 export type DockMode='private'|'team';
 // What Escape belongs to before the dock: an open dialog or menu, the dock itself aside (a modal dialog on a phone).
