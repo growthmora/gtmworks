@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
-import { agentEngine, actOnGoal, noShelfSeen, readShelf, stopProcess } from '@/lib/engine/handle.mjs';
+import { agentEngine, actOnGoal, readShelf, stopProcess } from '@/lib/engine/handle.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import type { ShelfView } from '@/lib/engine/turns.mjs';
 
@@ -54,9 +54,7 @@ export async function GET(request:NextRequest) {
   if(allowed==='failed') return reply({error:'conversationFailed'},503);
   if(allowed!=='allowed') return reply({error:'conversationNotAllowed'},403);
   const open=await opened(db,company,conversation,user.id);
-  // No session yet: the page saw the shelf before any change, so the live read of the Turn that makes the session tells
-  // it of what that Turn put there, a goal set with /goal included (#3925).
-  if(open.state==='none') return reply({shelf:null,seen:noShelfSeen});
+  if(open.state==='none') return reply({shelf:null});
   if(open.state==='refused') return reply({error:open.error},open.status);
   if(params.has('seen')) { await paced(request.signal); if(request.signal.aborted) return reply({error:'conversationFailed'},499); }
   const read=await readShelf({conversation});

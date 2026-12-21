@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { actOnGoal, followShelf, forgetTurns, noShelfSeen, openTurn, openTurns, readShelf, runCommand, sendTurn, stopProcess, tasksDone, turnEvents, withShelf } from '../lib/engine/turns.mjs';
+import { actOnGoal, followShelf, forgetTurns, openTurn, openTurns, readShelf, runCommand, sendTurn, stopProcess, tasksDone, turnEvents, withShelf } from '../lib/engine/turns.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
 import { fake, connection, until, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
@@ -108,14 +108,14 @@ test('a to-do list written while the socket was away, whose event the playback n
  assert.deepEqual((await shelfOf(conversation)).shelf.todos.map(todo=>todo.state),['done']);
 });
 
-// #3925: a page whose shelf read came before its Conversation had a session read the shelf as it is before any change
-// (`noShelfSeen`), so the goal its first Turn set is told by the live read, opened after it, before any line of its own.
-test('a live read from a page that read no session yet tells it of the goal its first Turn set',async()=>{
+// #3925: a page that read no shelf yet (its Conversation had no session, or its first read had not answered) sends no
+// number on the live read; the goal its first Turn set is told by that read, opened after it, before any line of its own.
+test('a live read from a page that read no shelf yet tells it of the goal its first Turn set',async()=>{
  const {conversation}=await opened();
  const set=await runCommand({conversation,name:'/goal',arg:'Write three posts'});
  assert.equal(set.state,'send');
  const stop=new AbortController();
- const read=withShelf((async function*(){ yield 'own line'; })(),conversation,stop.signal,noShelfSeen);
+ const read=withShelf((async function*(){ yield 'own line'; })(),conversation,stop.signal);
  const first=await read.next();
  assert.ok(typeof first.value==='object'&&'shelf' in first.value,'the goal set before the opening is told first');
  assert.deepEqual(await read.next(),{done:false,value:'own line'});
@@ -163,10 +163,11 @@ test('the live read says when the shelf changed, between its own lines, and keep
 // only when the goal, its to-do list or a background process changed.
 test('a Turn of several Steps that does not touch the shelf sends no shelf line',async()=>{
  const {conversation,session}=await opened();
+ const {seen}=await shelfOf(conversation);
  const sent=await sendTurn({conversation,text:`HOLD\n${call('terminal',{command:'echo one'})}\n${call('terminal',{command:'echo two'})}\n${call('terminal',{command:'echo three'})}\nREPLY three steps`});
  await until(()=>openTurn(conversation)===sent.turn,'the Turn to open');
  const stop=new AbortController();
- const read=withShelf(turnLines(conversation,stop.signal),conversation,stop.signal);
+ const read=withShelf(turnLines(conversation,stop.signal),conversation,stop.signal,seen);
  const lines=[];
  const reading=(async()=>{ for await(const line of read) { lines.push(line); if('end' in line) break; } })();
  fake.settings.chat.release(liveOf(session).live);
