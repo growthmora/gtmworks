@@ -53,7 +53,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 test.afterEach(()=>{ fake.settings.toolsetsFail.clear(); });
 
 const agentPage=(agent:string)=>`/c/rs-learning/settings?section=agents&agent=${agent}`;
-const group=(page:Page,name:string)=>page.getByRole('dialog',{name}).locator('section.set-group[aria-labelledby="set-h-tools"]');
+const group=(page:Page,name:string)=>page.getByRole('main',{name}).locator('section.set-group[aria-labelledby="set-h-tools"]');
 const appRows=(page:Page,name:string)=>group(page,name).locator('section[aria-labelledby="set-h-settingsApps"] .set-app');
 const toolRows=(page:Page,name:string)=>group(page,name).locator('section[aria-labelledby="set-h-settingsTools"] .set-toolset');
 // What the Engine lists and the install gives every Agent (lib/agent-toolsets.mjs), On first, then Off, as the fake words them.

@@ -53,7 +53,7 @@ test.beforeAll(async({browser},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const section=(page:Page)=>page.getByRole('dialog',{name:'Settings'});
+const section=(page:Page)=>page.getByRole('main',{name:'Settings'});
 const row=(page:Page,name:string)=>section(page).locator('.rt-row').filter({hasText:name});
 
 test('the Owner sees each Agent\'s Routines and pauses, resumes, runs now, reschedules, adds and deletes one, each logged',async({page})=>{
@@ -165,8 +165,8 @@ test('a Contributor reads the Routines of the Agents shown to them, On or Off, w
  await expect(row(page,'Ads summary').locator('.panel-row__meta')).toHaveText('On');
  await expect(overlay.getByRole('switch')).toHaveCount(0);
  await expect(overlay.getByRole('button',{name:/Run|Change|Add a routine|Edit/})).toHaveCount(0);
- // Closing returns to the page the entry was pressed from, not the chat fallback.
- await page.keyboard.press('Escape');
+ // Settings are a page (#3812): Back returns to the page the entry was pressed from.
+ await page.goBack();
  await expect(page.locator('.sov-root')).toHaveCount(0);
  await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
  const refused=await page.request.post('/api/agent-routines',{data:{company,agent:ads,action:'pause',routine:'bb00000000b1'}});

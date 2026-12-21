@@ -60,9 +60,10 @@ test('the help opens on a resting mouse and the keyboard, and Escape closes it w
  await expect(button).toBeFocused();
  await expect(page).toHaveURL(/section=models/);
  await expect(overlay).toBeVisible();
- // With nothing open, Escape is the overlay's own again.
+ // With nothing open, Escape leaves the Settings page as it is (#3812: a page of the frame, with no close).
  await page.keyboard.press('Escape');
- await expect(overlay).toHaveCount(0);
+ await expect(overlay).toBeVisible();
+ await expect(page).toHaveURL(/section=models/);
 });
 
 test('on a phone a tap opens the help inside the screen and a tap elsewhere closes it', async ({ browser, baseURL }) => {

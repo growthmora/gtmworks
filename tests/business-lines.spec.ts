@@ -50,7 +50,7 @@ test.beforeAll(async({browser},testInfo)=>{
 });
 test.afterAll(async()=>{ await query(`update public.people set language='en' where id=${omar}`); await fake?.close(); });
 
-const section=(page:Page,name='Settings')=>page.getByRole('dialog',{name});
+const section=(page:Page,name='Settings')=>page.getByRole('main',{name});
 // Add does nothing until the page has hydrated: the form is filled and sent again until its request leaves, then the
 // toast or the error under the form answers.
 const add=async(page:Page,name:string,description:string,answer:string)=>{

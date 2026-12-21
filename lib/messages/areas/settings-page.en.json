@@ -2,8 +2,6 @@
   "agents": "Agents",
   "noAgentsYet": "No agents yet",
   "mainAgent": "Main",
-  "settingsCloseLabel": "Close settings and go back",
-  "settingsCloseTitle": "Close (Esc)",
   "settingsFind": "Find a setting",
   "settingsFindNone": "No setting matches “{0}”.",
   "settingsFindClear": "Clear search",

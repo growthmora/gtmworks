@@ -13,7 +13,7 @@ const editable = (target: EventTarget | null) => target instanceof HTMLElement &
 // The Settings page's section list in its groups (#612) with "Find a setting" above it (#613). The list is the Role's own
 // (findGroups, built on settingsGroups; the Engine dashboard's row only for the install owner, #915), so a search shows
 // a section only to someone who may open it. `/` anywhere in Settings outside a field takes the person to the search;
-// Enter opens the first section found, Escape empties the search before it closes Settings, and a section opened (from the search or any other way) starts with an empty search, whichever of the
+// Enter opens the first section found, Escape empties the search (it never leaves the page, #3812), and a section opened (from the search or any other way) starts with an empty search, whichever of the
 // layer's routes (#612) draws it.
 export function SettingsNav({slug,role,installOwner=false,section}:{slug:string,role:string,installOwner?:boolean,section:SettingsSection}) {
  const {t}=useI18n();
@@ -26,8 +26,8 @@ export function SettingsNav({slug,role,installOwner=false,section}:{slug:string,
  useEffect(()=>{
   const keys=(event:KeyboardEvent)=>{
    if(event.key!=='/'||event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||editable(event.target)) return;
-   // Only while Settings are in front: the Settings page leaving (inert) or taken out (hidden), or a modal opened over it (a
-   // file's preview), gives the key back to what is in front.
+   // Only while Settings are in front: a modal opened over them (a file's preview, the first-run question, which makes
+   // the page inert) gives the key back to what is in front.
    const field=search.current; if(!field||field.closest('[inert], [hidden]')) return;
    const modal=document.querySelector('dialog:modal'); if(modal&&!modal.contains(field)) return;
    event.preventDefault(); field.focus(); field.select();

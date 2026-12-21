@@ -55,7 +55,7 @@ test('a Manager fills an empty part, cancels and saves with the keyboard, then c
 
  await signIn(page,'manager@example.com','/c/rs-learning/home');
  await page.goto('/c/rs-learning/settings?section=knowledge&part=audience');
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  await expect(overlay.getByRole('heading',{name:'Company knowledge',exact:true})).toBeVisible();
  // The page names itself with no paragraph under it; what the page is waits behind its "i" (#614).
  await expect(overlay.locator('.sov-head p')).toHaveCount(0);
@@ -132,7 +132,7 @@ test('Enter after a "•" line starts the next "• " line, and the saved page h
  // Signing in keeps section but not part (app/c/[slug]/[[...section]]/page.tsx), so the part is opened after the sign-in.
  await signIn(page,'manager@example.com','/c/rs-learning/home');
  await page.goto('/c/rs-learning/settings?section=knowledge&part=products');
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  const part=overlay.locator('.know-page');
  const field=part.getByLabel('Edit “Products and prices”');
  await openEditor(part);
@@ -149,16 +149,14 @@ test('Enter after a "•" line starts the next "• " line, and the saved page h
  expect(await lastEditor('products')).toBe(manager);
 });
 
-// #3142: after a move inside Settings at their own address, a save is read afresh under a one-off address
-// (app/settings-redraw.ts), not with router.refresh() as with no move; the part stays mounted, and Edit takes the focus
-// back as it does there.
+// #3142: after a move inside Settings at their own address, a save draws the page again (app/settings-redraw.ts); the
+// part stays mounted, and Edit takes the focus back.
 test('after a move inside Settings at their own address, a save puts the focus back on Edit',async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/home');
  await page.goto('/c/rs-learning/settings?section=knowledge');
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  // A press made before the page has its script does nothing, so it is made again until the move is drawn.
  await expect(async()=>{ await overlay.locator('#know-tab-decisions').click(); await expect(page).toHaveURL(/part=decisions$/,{timeout:2000}); }).toPass({timeout:30000});
- await expect(page.locator('[data-settings-moved]')).toHaveCount(1);
  const part=overlay.locator('.know-page');
  const field=part.getByLabel('Edit “Decisions”');
  await openEditor(part);
@@ -182,10 +180,10 @@ test('the rail\'s More opens Company knowledge on its Settings section, and a Vi
  await expect(menu.getByRole('menuitem',{name:'Activity log'})).toBeVisible();
  await entry.click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=knowledge$/);
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  await expect(overlay.getByRole('heading',{name:'Company knowledge',exact:true})).toBeVisible();
- // Closing returns to the page the item was opened from, not the chat fallback.
- await page.keyboard.press('Escape');
+ // Settings are a page (#3812): Back returns to the page the item was opened from, not the chat fallback.
+ await page.goBack();
  await expect(overlay).toHaveCount(0);
  await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
  // A Viewer is not shown the Company's sections, nor the item that opens this one.
@@ -199,7 +197,7 @@ test('a Contributor reads the knowledge with no Edit button, and the server refu
  const before={skill:skill(),logged:await logged('voice')};
  await signIn(page,'reviewer@example.com','/c/rs-learning/home');
  await page.goto('/c/rs-learning/settings?section=knowledge');
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  await expect(overlay.locator('#know-tab-voice')).toHaveAttribute('aria-pressed','true');
  await expect(overlay.locator('.ro-note')).toBeVisible();
  await expect(overlay.locator('.know-body')).toContainText('بنكلّم خريج تجارة');
@@ -239,7 +237,7 @@ test('when the Engine does not answer, the part says it cannot be read, with no 
  fake.settings.managementStatus=503;
  try {
   await signIn(page,'manager@example.com','/c/rs-learning/settings?section=knowledge');
-  const overlay=page.getByRole('dialog',{name:'Settings'});
+  const overlay=page.getByRole('main',{name:'Settings'});
   await expect(overlay.getByRole('heading',{name:'Company knowledge',exact:true})).toBeVisible();
   await expect(overlay.locator('.know-unread')).toHaveText('The Company knowledge can’t be read right now.');
   await expect(overlay.locator('#know-tab-voice')).toHaveAttribute('aria-pressed','true');

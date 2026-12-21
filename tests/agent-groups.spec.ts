@@ -51,13 +51,13 @@ test.beforeAll(async({browser},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const overlay=(page:Page)=>page.getByRole('dialog',{name:'Settings'});
+const overlay=(page:Page)=>page.getByRole('main',{name:'Settings'});
 const agentPage=(agent:string)=>`/c/rs-learning/settings?section=agents&agent=${agent}`;
 // A Manager and up also have Conversations, archiving the Agent's idle Conversations (#1470); everyone else does not.
 const groups=['Identity','How it works','Thinking','Personality and context','Voice','Conversations','Tools and skills','More'];
 const readerGroups=groups.filter(group=>group!=='Conversations');
 // The page's group headings, read as a person's screen reader lists them: the groups, then More.
-const groupHeadings=(page:Page,name='Settings')=>page.getByRole('dialog',{name}).getByRole('heading',{level:4});
+const groupHeadings=(page:Page,name='Settings')=>page.getByRole('main',{name}).getByRole('heading',{level:4});
 
 test('the Owner finds every control in its group, changes one of each, saves once, and the reopened page and the Engine hold them',async({page})=>{
  await signIn(page,'omar@example.com',agentPage(lead));

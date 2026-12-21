@@ -70,9 +70,12 @@ test('a right-click on a Task opens the Task window\'s acts at the pointer, off 
   const expected=await windowActs(page,id);
   await expect(onBoard(page,id)).toBeVisible();
   await onBoard(page,id).scrollIntoViewIfNeeded();
-  const at=(await onBoard(page,id).boundingBox())!;
+  // A board scrolled sideways draws the start gutter (app/kanban-look.css .board-edge.is-start, #3877) and its columns
+  // move over to leave it room, so the Task can move while the board scrolls to it: the pointer goes where the Task is
+  // at the right-click, and its box is read there, once the menu is open and the board is still.
   await rightClick(page,id,{position:{x:30,y:20}});
   const menu=menuOf(page); await expect(menu,what).toBeVisible();
+  const at=(await onBoard(page,id).boundingBox())!;
   expect(await itemsOf(menu),what).toEqual(expected);
   expect(expected.length,what).toBeGreaterThanOrEqual(6);
   // It opens at the pointer, inside the window, named for the Task, with the keyboard on its first item.

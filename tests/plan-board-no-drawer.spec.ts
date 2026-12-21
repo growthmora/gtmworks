@@ -72,7 +72,7 @@ test('the avatar menu leads to gtmworks\'s Settings, and every old Drawer, Plann
  await expect(account).toHaveAttribute('href',new RegExp(`/c/${slug}/settings\\?section=account$`));
  await account.click();
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=account$`));
- await expect(page.getByRole('dialog',{name:'Settings'})).toBeVisible();
+ await expect(page.getByRole('main',{name:'Settings'})).toBeVisible();
  // Each old address, as a bookmark opens it: the Drawer's and the Planner's lead to the board's Home, a Personal
  // Settings page to Settings, its profile or its account.
  for(const [old,to] of [['drawer',`${frame}$`],['planner',`${frame}$`],['inbox',`${frame}$`],['split',`${frame}$`],

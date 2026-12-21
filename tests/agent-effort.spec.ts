@@ -50,7 +50,7 @@ const english=(...ids:string[])=>laneRunAsync(`update public.people set language
 test('the Owner picks a level, saves it with the bar, and the Engine and the log hold it with the old and the new',async({page})=>{
  await english('20000000-0000-0000-0000-000000000001');
  await agentPage('omar@example.com',page);
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  const bar=overlay.locator('#dp-savebar');
  // No level saved reads as the reference's Medium, with its line; all eight of the Engine's levels are offered, and the
  // other four carry no line.
@@ -84,7 +84,7 @@ test('"Subscription and models" reads each Agent\'s level beside its model, and 
  const main=fake.settings.profiles.get(co)!;
  main.config={...main.config,agent:{...main.config.agent,reasoning_effort:'max'}};
  await modelsPage('omar@example.com',page);
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  // Thinking before answering is a closed row showing the level a new Agent starts with (#2705); opened, it lists the three
  // levels with their lines, Medium marked, and nothing to choose.
  const effort=overlay.locator('#md-effort');
@@ -103,7 +103,7 @@ test('"Subscription and models" reads each Agent\'s level beside its model, and 
 test('a Manager reads the level as text, and the server refuses their save',async({page})=>{
  await english('20000000-0000-0000-0000-000000000002');
  await agentPage('manager@example.com',page);
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  await expect(overlay.locator('[role=radio][id^="set-effort-"]')).toHaveCount(0);
  await expect(overlay.locator('#set-effort-val')).toHaveText('Max');
  // The page's save bar is not the level's: a Manager has one for the fields they may save on the same page (#161), and

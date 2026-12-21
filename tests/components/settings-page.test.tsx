@@ -3,11 +3,10 @@ import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { Fragment, type ComponentProps } from 'react';
 import { SettingsChrome } from '@/app/settings-page-chrome';
-import { BackLink, CloseButton, FocusReturn, SettingsFrame } from '@/app/settings-page-frame';
+import { BackLink, FocusReturn, SettingsFrame } from '@/app/settings-page-frame';
 import { AboutSection } from '@/app/settings-about';
 import { whatsNew } from './whats-new';
 import { i18n } from '@/lib/i18n.mjs';
-import { untilDrawn, fakeClock } from './fake-clock';
 import { twoFrames } from './two-frames';
 import '@/app/globals.css';
 import '@/app/tokens.css';
@@ -22,7 +21,7 @@ afterEach(() => { vi.useRealTimers(); push.mockReset(); sessionStorage.clear(); 
 
 // The Owner's Settings open on Your account, as the server draws them (its own parts are proved where they are drawn).
 const account = () => render(<>
- <SettingsChrome t={i18n().t} slug="rs-learning" companyName="RS Learning" role="owner" installOwner readOnly={false} section="account">
+ <SettingsChrome t={i18n().t} slug="rs-learning" role="owner" installOwner section="account">
   <p>Your account</p>
  </SettingsChrome>
 </>);
@@ -40,40 +39,48 @@ test('on a phone the sections become a row and every control has a 44px tap area
  const sections = screen.getByRole('navigation', { name: 'Settings sections' });
  await expect.element(sections).toBeVisible();
  expect(getComputedStyle(sections.element()).flexDirection).toBe('row');
- // The overlay is a fixed layer over the window: what could scroll sideways is the open section's own area.
+ // What could scroll sideways is the open section's own area.
  const open = document.getElementById('sov-main')!;
  expect(open.scrollWidth).toBe(open.clientWidth);
- const controls = [...sections.getByRole('link').elements(), screen.getByRole('button', { name: 'Close settings and go back' }).element()];
- // Twenty rows (#612, Voice #863, the Hermes row of #869, Tools' keys #1132, Business lines #1157, Add-ons #1367, Your voice #1481, Your profile #3418, Everything the Engine can do #3707) and the close button.
- expect(controls).toHaveLength(21);
+ const controls = sections.getByRole('link').elements();
+ // Twenty rows (#612, Voice #863, the Hermes row of #869, Tools' keys #1132, Business lines #1157, Add-ons #1367, Your voice #1481, Your profile #3418, Everything the Engine can do #3707).
+ expect(controls).toHaveLength(20);
  expect(controls.map(control => [control.textContent, ...tapArea(control)]).filter(([, width, height]) => Number(width) < 44 || Number(height) < 44)).toEqual([]);
 });
 
-// #612: the sidebar's groups, each under its name, and the breadcrumb naming the open page's group and the page itself.
-test('the sections sit in their groups, and the breadcrumb names the group and the open page', async () => {
+// #612: the sidebar's groups, each under its name.
+test('the sections sit in their groups', async () => {
  await page.viewport(1440, 900);
  const screen = await account();
  const sections = screen.getByRole('navigation', { name: 'Settings sections' });
  expect(sections.getByRole('group').elements().map(group => group.getAttribute('aria-labelledby') && document.getElementById(group.getAttribute('aria-labelledby')!)?.textContent)).toEqual(['Company', 'Agents', 'Engine']);
  expect(sections.getByRole('group', { name: 'Engine' }).getByRole('link').elements().map(link => link.textContent)).toEqual(['Providers', 'Voice', "Tools' keys", 'Usage', 'Everything the Engine can do', 'Engine logs and system (advanced)']);
  expect(sections.getByRole('link').elements().slice(-5).map(link => link.textContent)).toEqual(['Backups', 'Your profile', 'Your account', 'Your voice', 'About']);
- const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('listitem');
- expect(crumbs.elements().map(crumb => crumb.textContent)).toEqual(['Settings', 'Your account']);
- await expect.element(crumbs.last()).toHaveAttribute('aria-current', 'page');
 });
 
-test('on a wide screen Settings float over the page; on a phone they cover it', async () => {
+// #3812 (design-reference-layout: Settings as a page): Settings are the page's main landmark, named Settings, filling the
+// page the frame gives them, with no dialog, no close button and nothing of the page around them out of reach.
+test('Settings are a page: the main landmark named Settings fills the place the frame gives it, its list 220 px wide, with no dialog', async () => {
  await page.viewport(1440, 900);
- const screen = await account();
- const dialog = screen.getByRole('dialog').element().getBoundingClientRect();
- expect(dialog.left).toBeGreaterThan(0); expect(dialog.top).toBeGreaterThan(0); expect(dialog.right).toBeLessThan(1440);
+ const screen = await render(<div style={{ position: 'fixed', left: 64, top: 84, width: 1376, height: 816, display: 'flex', flexDirection: 'column' }}>
+  <div style={{ flex: '1 1 auto', minHeight: 0 }}><SettingsChrome t={i18n().t} slug="rs-learning" role="owner" installOwner section="account"><p>Your account</p></SettingsChrome></div>
+ </div>);
+ const main = screen.getByRole('main', { name: 'Settings' }).element().getBoundingClientRect();
+ expect([main.left, main.top, main.width, main.height]).toEqual([64, 84, 1376, 816]);
+ expect(document.querySelector('[role="dialog"], [aria-modal]')).toBeNull();
+ expect(screen.getByRole('button', { name: 'Close settings and go back' }).elements()).toHaveLength(0);
+ expect(document.querySelector('[inert]')).toBeNull();
+ const list = document.querySelector('.sov-side')!.getBoundingClientRect();
+ expect(list.width).toBe(220);
+ // The section list and the open section sit in one column of at most 1240 px in the middle of the page.
+ const body = document.querySelector('.sov__body')!.getBoundingClientRect();
+ expect([body.width, body.left]).toEqual([1240, 64 + (1376 - 1240) / 2]);
  await page.viewport(390, 900);
- await expect.poll(() => { const box = screen.getByRole('dialog').element().getBoundingClientRect(); return [box.left, box.top, box.width, box.height]; }).toEqual([0, 0, 390, 900]);
+ await expect.poll(() => { const box = screen.getByRole('main', { name: 'Settings' }).element().getBoundingClientRect(); return [box.left, box.top, box.width, box.height]; }).toEqual([64, 84, 1376, 816]);
 });
 
 // An Agent's page as the server draws its focus targets: the Settings tab and "All agents".
-const agentFrame = (key = 0) => <Fragment key={key}><SettingsFrame slug="rs-learning" initialFocus="sov-tab-settings">
- <CloseButton/>
+const agentFrame = (key = 0) => <Fragment key={key}><SettingsFrame label="Settings" initialFocus="sov-tab-settings">
  <BackLink className="link-btn sov-back" id="sov-back" slug="rs-learning" agent="ag-2">All agents</BackLink>
  <div role="tablist"><button type="button" role="tab" id="sov-tab-settings" aria-selected="true">Settings</button></div>
 </SettingsFrame></Fragment>;
@@ -90,134 +97,41 @@ test('an address at a fragment keeps the fragment\'s focus over the page\'s Sett
  const start = location.href;
  onTestFinished(() => history.replaceState(history.state, '', start));
  history.replaceState(history.state, '', '#set-h-tools');
- const screen = await render(<><SettingsFrame slug="rs-learning" initialFocus="sov-tab-settings">
-  <CloseButton/>
+ const screen = await render(<><SettingsFrame label="Settings" initialFocus="sov-tab-settings">
   <div role="tablist"><button type="button" role="tab" id="sov-tab-settings" aria-selected="true">Settings</button></div>
   <h4 id="set-h-tools" tabIndex={-1}>Tools and skills</h4>
  </SettingsFrame></>);
  await expect.element(screen.getByRole('heading', { name: 'Tools and skills' })).toHaveFocus();
 });
 
-test('a row of the Agents list opens that Agent\'s page with the focus on its Settings tab, in the overlay already open', async () => {
+test('a row of the Agents list opens that Agent\'s page with the focus on its Settings tab, in the page already drawn', async () => {
  const list = <a href="#ag-2" id="sov-ag-ag-2">SEO</a>;
  const agent = <div role="tablist"><button type="button" role="tab" id="sov-tab-settings" aria-selected="true">Settings</button></div>;
- const screen = await render(<><SettingsFrame slug="rs-learning">{list}</SettingsFrame></>);
+ const screen = await render(<><SettingsFrame label="Settings">{list}</SettingsFrame></>);
  const row = screen.getByRole('link', { name: 'SEO' });
  row.element().addEventListener('click', event => event.preventDefault());
  await row.click();
  await expect.element(row).toHaveFocus();
- await screen.rerender(<><SettingsFrame slug="rs-learning" initialFocus="sov-tab-settings">{agent}</SettingsFrame></>);
+ await screen.rerender(<><SettingsFrame label="Settings" initialFocus="sov-tab-settings">{agent}</SettingsFrame></>);
  await expect.element(screen.getByRole('tab', { name: 'Settings' })).toHaveFocus();
 });
 
-test('closing goes back to where the gear was pressed and leaves the gear its focus there, by the button and by Escape', async () => {
+// #3812: the reference's Settings page steps back inside on Escape and never leaves (app/r5-pages.js, P.escape).
+test('Escape never leaves the Settings page', async () => {
  const screen = await agentPage();
- for (const [index, close] of [() => screen.getByRole('button', { name: 'Close settings and go back' }).click(), () => userEvent.keyboard('{Escape}')].entries()) {
-  // Each close is of an overlay opened afresh, as the gear opens it.
-  push.mockReset();
-  sessionStorage.setItem('gw-settings-from', JSON.stringify({ from: '/c/rs-learning/conversations/cv-1', focus: 'dp-settings' }));
-  await screen.rerender(agentFrame(index + 1));
-  await close();
-  await expect.poll(() => push.mock.calls).toEqual([['/c/rs-learning/conversations/cv-1', { scroll: false }]]);
-  expect(sessionStorage.getItem('gw-return-focus')).toBe('dp-settings');
-  expect(sessionStorage.getItem('gw-settings-from')).toBeNull();
-  sessionStorage.removeItem('gw-return-focus');
- }
-});
-
-// #2705: a modal dialog open over Settings (Add an account) takes its own Escape, even with the focus on the page behind it.
-test('an Escape while a modal dialog is open over Settings closes that dialog only, wherever the focus is', async () => {
- await agentPage();
- const dialog = document.createElement('dialog');
- dialog.append(document.createElement('button'));
- document.body.append(dialog);
- onTestFinished(() => dialog.remove());
- dialog.showModal();
- (document.activeElement as HTMLElement | null)?.blur();
- document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+ await userEvent.keyboard('{Escape}');
  await twoFrames();
  expect(push).not.toHaveBeenCalled();
- expect(document.querySelector('.sov')).not.toHaveClass('is-closing');
- dialog.close();
- document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
- await expect.poll(() => document.querySelector('.sov')?.classList.contains('is-closing')).toBe(true);
+ await expect.element(screen.getByRole('main', { name: 'Settings' })).toBeVisible();
 });
 
-// #130: the overlay leaves with the dialog's exit (design-reference: sovClose) and returns only once it has run.
-test('closing keeps the overlay in the page with its exit running, then takes it out and goes back, once', async () => {
- const screen = await agentPage();
- // The leave is timed on a fake clock (#501), and pressed and keyed in the page so no driver round trip runs inside it.
- fakeClock();
- (screen.getByRole('button', { name: 'Close settings and go back' }).element() as HTMLButtonElement).click();
- await vi.advanceTimersByTimeAsync(0);
- const overlay = document.querySelector<HTMLElement>('.sov')!;
- expect(overlay).toHaveClass('is-closing');
- // A section link pressed during the leave cannot move the page the leave is about to leave.
- expect(overlay.inert).toBe(true);
- expect(getComputedStyle(overlay).animationName).toBe('gw-modal-out');
- // A second way out during the leave adds nothing.
- document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
- await vi.advanceTimersByTimeAsync(189);
- expect(overlay).toHaveClass('is-closing');
- expect(push).not.toHaveBeenCalled();
- await vi.advanceTimersByTimeAsync(1);
- expect(push.mock.calls).toEqual([['/c/rs-learning/chat', { scroll: false }]]);
- // useLeave marks the overlay gone and navigates in one callback; React draws it gone on its next render.
- await untilDrawn(() => document.querySelector<HTMLElement>('.sov-root')?.hidden === true, 'the overlay gone');
- await vi.advanceTimersByTimeAsync(1000);
- expect(push).toHaveBeenCalledOnce();
-});
-
-test('the place it was opened from is used once: the next close with none stored goes to the chat and focuses nothing', async () => {
- sessionStorage.setItem('gw-settings-from', JSON.stringify({ from: '/c/rs-learning/conversations/cv-1', focus: 'dp-settings' }));
- const screen = await agentPage();
- await screen.getByRole('button', { name: 'Close settings and go back' }).click();
- await expect.poll(() => push.mock.calls.length).toBe(1);
- sessionStorage.removeItem('gw-return-focus');
- await screen.rerender(agentFrame(1));
- await screen.getByRole('button', { name: 'Close settings and go back' }).click();
- await expect.poll(() => push.mock.calls.length).toBe(2);
- expect(push).toHaveBeenLastCalledWith('/c/rs-learning/chat', { scroll: false });
- expect(sessionStorage.getItem('gw-return-focus')).toBeNull();
-});
-
-// #3485: an opener Close did not use up (Settings left by the browser's Back) goes with the overlay: a later visit that
-// records none closes to the chat.
-test('Settings left by Back forget where they were opened from: the next visit with none stored closes to the chat', async () => {
- sessionStorage.setItem('gw-settings-from', JSON.stringify({ from: '/c/rs-learning/conversations/cv-1', focus: 'dp-settings' }));
- const screen = await agentPage();
- await screen.rerender(<div/>);
- await twoFrames();
- expect(sessionStorage.getItem('gw-settings-from')).toBeNull();
- await screen.rerender(agentFrame(1));
- await screen.getByRole('button', { name: 'Close settings and go back' }).click();
- await expect.poll(() => push.mock.calls).toEqual([['/c/rs-learning/chat', { scroll: false }]]);
-});
-
-test('moving from one place of the overlay to the other keeps where it was opened from', async () => {
- sessionStorage.setItem('gw-settings-from', JSON.stringify({ from: '/c/rs-learning/conversations/cv-1', focus: 'dp-settings' }));
- const screen = await agentPage();
- await screen.rerender(<>{agentFrame(0)}{agentFrame(1)}</>);
- await screen.rerender(agentFrame(1));
- await twoFrames();
- await screen.getByRole('button', { name: 'Close settings and go back' }).click();
- await expect.poll(() => push.mock.calls).toEqual([['/c/rs-learning/conversations/cv-1', { scroll: false }]]);
-});
-
-for (const [from, why] of [['/c/aleem/conversations/cv-9', 'another Company'], ['/c/rs-learning/settings?section=agents', 'the settings themselves']] as const) test(`closing to the chat instead of ${why} leaves no gear focus to take there`, async () => {
- sessionStorage.setItem('gw-settings-from', JSON.stringify({ from, focus: 'dp-settings' }));
- const screen = await agentPage();
- await screen.getByRole('button', { name: 'Close settings and go back' }).click();
- await expect.poll(() => push.mock.calls).toEqual([['/c/rs-learning/chat', { scroll: false }]]);
- expect(sessionStorage.getItem('gw-return-focus')).toBeNull();
-});
-
-test('an address stored before the focus was kept still closes to it, with no focus to return', async () => {
- sessionStorage.setItem('gw-settings-from', '/c/rs-learning/chat/ag-2');
- const screen = await agentPage();
- await screen.getByRole('button', { name: 'Close settings and go back' }).click();
- await expect.poll(() => push.mock.calls).toEqual([['/c/rs-learning/chat/ag-2', { scroll: false }]]);
- expect(sessionStorage.getItem('gw-return-focus')).toBeNull();
+// #3812: with no draft a link out of Settings (the rail, the top bar) moves the page as it always does.
+test('with no draft a link out of the Settings page is followed as the link says', async () => {
+ const screen = await render(<><a href="#out">Chats</a>{agentFrame()}</>);
+ const start = location.href;
+ onTestFinished(() => history.replaceState(history.state, '', start));
+ (screen.getByRole('link', { name: 'Chats' }).element() as HTMLAnchorElement).click();
+ await expect.poll(() => location.hash).toBe('#out');
 });
 
 test('"All agents" goes to the Agents list, where that Agent\'s row takes the focus once', async () => {
@@ -238,7 +152,7 @@ test('"All agents" goes to the Agents list, where that Agent\'s row takes the fo
 // #616: About names the installed version, lists What's new from the shipped release notes,
 // newest first, and opens the licenses.
 const about = (version?: string) => render(<>
- <SettingsChrome t={i18n().t} slug="rs-learning" companyName="RS Learning" role="viewer" readOnly section="about">
+ <SettingsChrome t={i18n().t} slug="rs-learning" role="viewer" section="about">
   <AboutSection t={i18n().t} locale={i18n().locale} version={version} entries={whatsNew}/>
  </SettingsChrome>
 </>);

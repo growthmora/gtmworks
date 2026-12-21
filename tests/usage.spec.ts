@@ -141,7 +141,7 @@ test('the Manager opens Usage, the Contributor and the Viewer cannot, and the se
   // The standalone address the account menu links to opens Settings › Usage for them too, on its last 30 days (#900).
   expect((await manager.goto('/c/rs-learning/usage'))!.status()).toBe(200);
   await expect(manager).toHaveURL(/\/c\/rs-learning\/settings\?section=usage&period=30$/);
-  await expect(manager.getByRole('dialog',{name:'Settings'}).getByRole('heading',{name:'Usage',exact:true})).toBeVisible();
+  await expect(manager.getByRole('main',{name:'Settings'}).getByRole('heading',{name:'Usage',exact:true})).toBeVisible();
  } finally { await managerContext.close(); }
  // A Contributor and a Viewer see no Usage section, and asking for it falls back to their first section; the page refuses.
  for(const [email,heading] of [['reviewer@example.com','Company'],['viewer@example.com','Agents']] as const) {
@@ -149,7 +149,7 @@ test('the Manager opens Usage, the Contributor and the Viewer cannot, and the se
   try {
    await signIn(viewer,email,'/c/rs-learning/home');
    await viewer.goto('/c/rs-learning/settings?section=usage');
-   await expect(viewer.getByRole('dialog',{name:'Settings'}).getByRole('heading',{name:heading,exact:true})).toBeVisible();
+   await expect(viewer.getByRole('main',{name:'Settings'}).getByRole('heading',{name:heading,exact:true})).toBeVisible();
    await expect(viewer.getByRole('link',{name:'Usage',exact:true})).toHaveCount(0);
    expect((await viewer.goto('/c/rs-learning/usage'))!.status()).toBe(404);
   } finally { await context.close(); }
@@ -216,7 +216,7 @@ test('the usage address answers at once with every usage read held, and the rows
  try {
   const opened=Date.now();
   await page.goto('/c/rs-learning/usage',{waitUntil:'commit'});
-  const dialog=page.getByRole('dialog',{name:'Settings'});
+  const dialog=page.getByRole('main',{name:'Settings'});
   await expect(dialog.getByRole('heading',{name:'Usage',exact:true})).toBeVisible();
   const took=Date.now()-opened;
   const firstByte=await page.evaluate(()=>Math.round((performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).responseStart));

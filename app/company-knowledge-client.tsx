@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import { opensHere } from '@/lib/opens-here';
 import { useSaidWhen } from './agent-made';
 import { SettingsIcon } from './settings-icons';
 import { InfoTip } from './settings-info';
@@ -58,12 +59,13 @@ export default function KnowledgeEditor({company,part,title,body,person,fresh,re
  // Saved words waiting for the page read again are not unsaved: a link out of Settings is not held back for them.
  const editing=draft!==null; const dirty=draft!==null&&!closing&&draft.trim()!==body.trim();
  useEffect(()=>{ if(moved.current) (editing?field:editButton).current?.focus(); },[editing]);
- // A link that would leave the page with the text changed keeps the person here: the reference's sovDirty (#169).
+ // A link that would leave the page with the text changed keeps the person here: the reference's sovDirty (#169), a
+ // section's or, beside the Settings page, the rail's and the top bar's (#3812).
  useEffect(()=>{
   if(!dirty) return;
   const leaving=(event:MouseEvent)=>{
-   const target=event.target instanceof Element?event.target.closest('.sov a[href], #sov-close'):null;
-   if(!target) return;
+   const target=event.target instanceof Element?event.target.closest('a[href]'):null;
+   if(!(target instanceof HTMLAnchorElement)||!opensHere(event,target)) return;
    event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
    toast(t('knowSaveOrCancel'));
    document.getElementById('know-save')?.focus();

@@ -1,5 +1,6 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { laneHermes } from './lane-hermes';
@@ -15,8 +16,6 @@ import { workerPasses } from './server-time';
 // the job keeps its time. Its run then lands in the main Agent's team chat and opens no Conversation for any Member; it
 // is listed, paused, resumed, re-timed and deleted among that Agent's Routines; a Company made after the update has none.
 // RS Learning: Owner (omar@), Manager (manager@); Mona is the main Agent, on its own profile. The Engine is the fake.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const company='10000000-0000-0000-0000-000000000001';
 const profileOf=(id:string)=>`ag-${id.replaceAll('-','')}`;
 const mona=randomUUID();
@@ -30,12 +29,12 @@ const morningJob=()=>({id:morning,name:'Good morning',prompt:'[gtmworks: good mo
 const job=()=>fake.settings.cron.get(profileOf(mona))?.find(each=>each.id===morning);
 const chat=()=>fake.settings.botChats.get(profileOf(mona));
 // The worker's own client, on this lane's database, as the first start after the update runs it.
-const service=()=>{
- const env=execFileSync('npx',['--no-install','supabase','status','-o','env',...(lane?['--workdir',workdirOf(lane)]:[])],{encoding:'utf8'});
+const service=async()=>{
+ const env=(await promisify(execFile)('npx',['--no-install','supabase','status','-o','env',...(lane?['--workdir',workdirOf(lane)]:[])],{encoding:'utf8',timeout:30000})).stdout;
  const value=(name:string)=>env.match(new RegExp(`^${name}="(.*)"$`,'m'))![1];
  return createClient(value('API_URL'),value('SERVICE_ROLE_KEY'),{auth:{persistSession:false,autoRefreshToken:false}});
 };
-const conversations=()=>rows(`select count(*)::int as n from public.conversations where company_id='${company}'`)[0].n;
+const conversations=async()=>(await laneRowsAsync<{n:number}>(`select count(*)::int as n from public.conversations where company_id='${company}'`))[0].n;
 
 test.describe.configure({mode:'serial'});
 test.use({actionTimeout:15000});
@@ -46,11 +45,11 @@ test.beforeAll(async({browser},testInfo)=>{
  fake.settings.profiles.set(profileOf(mona),{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  fake.settings.cron.set(profileOf(mona),[morningJob()]);
  fake.settings.reply=(input:string)=>input.startsWith('[Cronjob "')?'Thanks, I will follow the two leads first.':'Got it.';
- query(`update public.people set language='en' where id::text like '20000000%'`);
+ await laneRunAsync(`update public.people set language='en' where id::text like '20000000%'`);
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  query(`do $$ begin
+  await laneRunAsync(`do $$ begin
    set local session_replication_role=replica;
    update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${mona}','${company}','${randomUUID()}','Mona',true,'${profileOf(mona)}');
@@ -65,23 +64,23 @@ test.beforeAll(async({browser},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const settings=(page:Page)=>page.getByRole('dialog',{name:'Settings'});
+const settings=(page:Page)=>page.getByRole('main',{name:'Settings'});
 const morningRow=(page:Page)=>settings(page).locator('.rt-row').filter({hasText:'Good morning'});
 
 test('the first start after the update turns the job\'s team chat switch on and keeps its time; a second start changes nothing',async()=>{
  expect(chat(),'no team chat yet').toBeUndefined();
- expect(await switchGoodMornings(service())).toEqual({switched:1,kept:0,none:0,pending:0});
+ expect(await switchGoodMornings(await service())).toEqual({switched:1,kept:0,none:0,pending:0});
  expect([job()!.deliver,job()!.schedule.expr,job()!.timezone,job()!.state]).toEqual(['bot-chat','30 8 * * *','Africa/Cairo','scheduled']);
  expect(chat()?.title,'the main Agent\'s team chat, made for it to deliver into').toBe('Bot Chat');
- expect(rows(`select done_at is not null as done from public.good_morning_switches where company_id='${company}'`)).toEqual([{done:true}]);
+ expect(await laneRowsAsync(`select done_at is not null as done from public.good_morning_switches where company_id='${company}'`)).toEqual([{done:true}]);
  const before=JSON.stringify(job());
- expect(await switchGoodMornings(service())).toEqual({switched:0,kept:0,none:0,pending:0});
+ expect(await switchGoodMornings(await service())).toEqual({switched:0,kept:0,none:0,pending:0});
  expect(JSON.stringify(job())).toBe(before);
 });
 
 test('its run lands in the main Agent\'s team chat with the Agent\'s answer, and opens no Conversation for any Member',async({page})=>{
  test.setTimeout(120000);
- const before=conversations();
+ const before=await conversations();
  fake.settings.cronReply='Good morning, team. Two leads wait on a reply today.';
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${mona}`);
  const ran=await page.request.post('/api/agent-routines',{data:{company,agent:mona,action:'run',routine:morning}});
@@ -95,7 +94,7 @@ test('its run lands in the main Agent\'s team chat with the Agent\'s answer, and
  // The worker has no Good morning loop any more: two passes of each of its loops later still no Conversation was made,
  // and nothing was copied.
  await workerPasses();
- expect(conversations()).toBe(before);
+ expect(await conversations()).toBe(before);
 });
 
 test('it is listed among the main Agent\'s Routines and paused, resumed, re-timed and deleted there; the main Agent\'s page has no row of it',async({page})=>{
@@ -125,16 +124,16 @@ test('it is listed among the main Agent\'s Routines and paused, resumed, re-time
  await morningRow(page).getByRole('button',{name:'Delete “Good morning”'}).click();
  await expect(morningRow(page)).toHaveCount(0);
  expect(job()).toBeUndefined();
- expect(rows(`select action from public.company_log where company_id='${company}' and details->>'routine'='Good morning' and action like 'routine_%' order by id`).map(entry=>entry.action))
+ expect((await laneRowsAsync<{action:string}>(`select action from public.company_log where company_id='${company}' and details->>'routine'='Good morning' and action like 'routine_%' order by id`)).map(entry=>entry.action))
   .toEqual(['routine_run','routine_paused','routine_resumed','routine_changed','routine_deleted']);
 });
 
 test('a Company made after the update has no Good morning job and no switch to do',async()=>{
  const made=randomUUID();
- query(`do $$ declare engine uuid; begin
+ await laneRunAsync(`do $$ declare engine uuid; begin
   insert into public.company_engines(address,key_encrypted) values ('http://127.0.0.1:8642','seed') returning id into engine;
   insert into public.companies(id,slug,name,engine_id) values ('${made}','gm-after-${made.slice(0,8)}','After the update',engine);
  end $$;`);
- expect(rows(`select count(*)::int as n from public.good_morning_switches where company_id='${made}'`)[0].n).toBe(0);
+ expect((await laneRowsAsync<{n:number}>(`select count(*)::int as n from public.good_morning_switches where company_id='${made}'`))[0].n).toBe(0);
  expect([...fake.settings.cron.values()].flat().filter(each=>String(each.prompt).startsWith('[gtmworks: good morning]'))).toEqual([]);
 });

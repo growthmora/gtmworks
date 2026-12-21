@@ -21,7 +21,6 @@ type BoxConversation={id:string,title:string,agent:string,agentName:string,at:st
 type BoxPerson=NonNullable<Awaited<ReturnType<typeof searchBoxPeople>>>[number];
 type BoxMessage={id:string,snippet:string};
 import type { searchBoxPeople } from './search-box-actions';
-import { rememberOpener } from './settings-return-focus';
 import { holdLeave } from './settings-draft';
 import { useAppsSheet } from './apps-sheet-open';
 import { useCompanyApps, useHeldApps } from './company-apps-read';
@@ -76,11 +75,10 @@ export function CommandSearch(who:Who) {
 
  const show=useCallback(()=>{
   if(open) return;
-  if(anchor.current?.closest('[inert]:not([data-workspace])')) return;
+  if(anchor.current?.closest('[inert]')) return;
   // Another dialog holds the page (the Apps sheet, a Card, Paperclip's Update ready or What's new): nothing is opened
-  // under it, as "N" waits for it too. The Settings overlay (.sov) and the phone drawer (#sidebar) are the two the box
-  // opens over.
-  if(document.querySelector('dialog:modal, [role="dialog"]:not(.sov):not(#sidebar), [role="alertdialog"]')) return;
+  // under it, as "N" waits for it too. The phone drawer (#sidebar) is the one the box opens over.
+  if(document.querySelector('dialog:modal, [role="dialog"]:not(#sidebar), [role="alertdialog"]')) return;
   returnTo.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
   setQuery(''); setSelected(0); setConversations(undefined); setMessages(null);
   try { setKept(JSON.parse(localStorage.getItem(recentKey)||'[]')); } catch { setKept([]); }
@@ -176,11 +174,11 @@ export function CommandSearch(who:Who) {
  const current=Math.min(selected,Math.max(0,items.length-1));
  useEffect(()=>{ list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest'}); },[current,items]);
 
- // Settings open over the page (the workspace inert): every way out asks the Agent's draft first, which keeps the page
- // and puts the focus on Save while a change is unsaved (app/settings-draft.ts).
- const overSettings=()=>!!document.querySelector('[data-workspace][inert]');
+ // On the Settings page (#3812) every way out asks the Agent's draft first, which keeps the page and puts the focus on
+ // Save while a change is unsaved (app/settings-draft.ts).
+ const onSettings=()=>!!document.querySelector('.sov-root');
  // The box closes first: Save, outside it, could not take the focus while it is open.
- const held=()=>{ if(!overSettings()) return false; returnTo.current=null; hide(); return holdLeave(t('settingsSaveFirst')); };
+ const held=()=>{ if(!onSettings()) return false; returnTo.current=null; hide(); return holdLeave(t('settingsSaveFirst')); };
  const go=(entry:BoxEntry)=>{
   if(held()) return;
   const next=keepRecent(recent,entry);
@@ -189,9 +187,6 @@ export function CommandSearch(who:Who) {
   returnTo.current=null; hide();
   // An App opens Connect apps on its own page, over the page that is open (#3075).
   if(entry.app) { openApps?.(null,entry.app); return; }
-  // Settings remember the page they open over (a setting, or an action such as Invite a Member that opens them); from
-  // one Settings page to another, that page stays the way back.
-  if(entry.href.split(/[?#]/)[0]===`/c/${slug}/settings`&&!overSettings()) rememberOpener();
   if(entry.id==='action:new-chat') askComposerFocus(entry.href);
   router.push(entry.href);
  };
@@ -203,13 +198,10 @@ export function CommandSearch(who:Who) {
  const ask=()=>{
   if(held()) return;
   returnTo.current=null; hide();
-  // Settings opened over the page keep its marks while the page is out of reach (inert, and its Message box takes no
-  // focus): Ask leaves Settings for that Conversation, or that Agent's chat, whose box then takes the words.
-  const covered=overSettings();
-  if(here&&!covered) { askComposerFocus(location.pathname+location.search,wanted); return; }
-  const href=here?(place.conversation?`/c/${slug}/conversations/${place.conversation}`:`/c/${slug}/chat/${here.id}`):`/c/${slug}/chat`;
+  if(here) { askComposerFocus(location.pathname+location.search,wanted); return; }
+  const href=`/c/${slug}/chat`;
   // A new chat with the main Agent may open its opening Conversation instead, on an Administrator's first visit.
-  askComposerFocus(href,wanted,here?null:`/c/${slug}/conversations/`); router.push(href);
+  askComposerFocus(href,wanted,`/c/${slug}/conversations/`); router.push(href);
  };
  const clear=()=>{ setQuery(''); setSelected(0); field.current?.focus(); };
 
@@ -241,7 +233,7 @@ export function CommandSearch(who:Who) {
   else if(event.key==='Home'&&items.length&&!query) { event.preventDefault(); setSelected(0); }
   else if(event.key==='Enter'&&items[current]) { event.preventDefault(); go(items[current]); }
  };
- // Esc closes the box alone: a layer under it that closes on Escape (the settings overlay) never sees the key.
+ // Esc closes the box alone: a layer under it that closes on Escape (a sheet or a menu) never sees the key.
  const dialog=<dialog ref={box} className="gw pal" aria-label={t('search')}
   onKeyDown={event=>{ if(event.key!=='Escape'||event.nativeEvent.isComposing) return; event.preventDefault(); event.stopPropagation(); hide(); }}
   onMouseDown={event=>{ pressed.current=event.target===event.currentTarget; }}

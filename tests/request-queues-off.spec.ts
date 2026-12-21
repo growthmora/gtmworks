@@ -1,6 +1,5 @@
-import { test, expect, freshSeed } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
-import { execFileSync } from 'node:child_process';
 import { openNavigation, signIn } from './sign-in';
 
 // #930 (spec #926): the three request queues are gone. A Manager or a Contributor who wants an Agent, wants an Agent
@@ -9,8 +8,6 @@ import { openNavigation, signIn } from './sign-in';
 // (hidden from them), Ads's proposed model change from their Conversation, the made request Reach came from with the
 // look it gave Reach, and the log rows they wrote. The tables stay, unread: since #1093 waiting_list answers none of the
 // three items either, and no screen lists, counts, marks or draws them; Reach keeps its look; the log rows read in words.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const reviewer='20000000-0000-0000-0000-000000000003';
@@ -21,8 +18,8 @@ const connection=(agent:string)=>agent.replace(/^93/,'94');
 const asked='I want someone to write our blog every week';
 const reason='Cheaper for drafts, the same quality.';
 // What waiting_list answers Omar, read as him (auth.uid() reads the claims set first).
-const waitingKinds=()=>rows(`select w.kind from (select set_config('request.jwt.claims','{"sub":"${omar}","role":"authenticated"}',false) as claims) s
- cross join lateral public.waiting_list(case when s.claims is not null then '${company}'::uuid end) w order by w.kind`).map(row=>row.kind as string);
+const waitingKinds=async()=>(await laneRowsAsync<{kind:string}>(`select w.kind from (select set_config('request.jwt.claims','{"sub":"${omar}","role":"authenticated"}',false) as claims) s
+ cross join lateral public.waiting_list(case when s.claims is not null then '${company}'::uuid end) w order by w.kind`)).map(row=>row.kind);
 
 // The lane's fake Engine (#342): the seed's Companies point their board reads at it, so what waits on the reader is a
 // read that answers — an empty board here — and not a read that failed, which says it does not know (#3338).
@@ -33,7 +30,7 @@ test.use({timezoneId:'UTC'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   update public.people set language='en' where id='${omar}';
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
    ('${lead}','${company}','${connection(lead)}','Lead',true,'co-${company.replaceAll('-','')}'),
@@ -64,7 +61,7 @@ test.beforeAll(async({},testInfo)=>{
 
 test('a request, a request to open an Agent and a change proposal written straight into the database are neither listed nor counted in Waiting on you',async({page})=>{
  // The database no longer returns them to Omar: the queue left "Waiting on you" with its feature (#1093).
- expect(waitingKinds().filter(kind=>['agent_access','agent_change','agent_request'].includes(kind))).toEqual([]);
+ expect((await waitingKinds()).filter(kind=>['agent_access','agent_change','agent_request'].includes(kind))).toEqual([]);
  await signIn(page,'omar@example.com','/c/rs-learning/approvals');
  const column=page.getByRole('region',{name:'Waiting on you'});
  await expect(column.getByText('Nothing waiting on you')).toBeVisible();
@@ -81,7 +78,7 @@ test('a request, a request to open an Agent and a change proposal written straig
 test('Settings draws no waiting badge for a proposal, on Agents or on the Agent\'s page',async({page})=>{
  for(const email of ['omar@example.com','reviewer@example.com']) {
   await signIn(page,email,'/c/rs-learning/settings?section=agents');
-  const settings=page.getByRole('dialog',{name:'Settings'});
+  const settings=page.getByRole('main',{name:'Settings'});
   await expect(settings.locator('.sov-ag').first()).toBeVisible();
   await expect(settings.getByText('Proposal waiting')).toHaveCount(0);
   await expect(settings.locator('#sov-nav-agents .sov-count, .panel-row__meta--wait')).toHaveCount(0);
@@ -107,7 +104,7 @@ test('the Conversation the requests came from draws no request, access or change
 });
 
 test('an Agent\'s Look that an old request made still draws',async({page})=>{
- expect(rows(`select request_id::int as request from public.agent_looks where agent_id='${reach}'`)).toEqual([{request:930002}]);
+ expect(await laneRowsAsync(`select request_id::int as request from public.agent_looks where agent_id='${reach}'`)).toEqual([{request:930002}]);
  await signIn(page,'reviewer@example.com','/c/rs-learning/home');
  await openNavigation(page);
  const face=page.locator(`.sidebar .face[data-agent="${reach}"]`).first();
@@ -140,7 +137,7 @@ test('a Manager and a Contributor have no way in to ask for an agent; a Viewer h
    await expect(page.getByRole('dialog')).toHaveCount(0);
   }
   await page.goto('/c/rs-learning/settings?section=agents');
-  const settings=page.getByRole('dialog',{name:'Settings'});
+  const settings=page.getByRole('main',{name:'Settings'});
   await expect(settings.locator('.sov-ag').first()).toBeVisible();
   await expect(settings.getByText('Ask for an agent')).toHaveCount(0);
   await expect(settings.locator('a[href$="/chat?new=agent"]')).toHaveCount(0);
@@ -156,7 +153,7 @@ test('a Manager and a Contributor have no way in to ask for an agent; a Viewer h
  await expect(page.locator('.new-hint')).toHaveCount(0);
  await expect(page.getByRole('textbox',{name:'Message'})).toHaveCount(0);
  await page.goto('/c/rs-learning/settings?section=agents');
- const settings=page.getByRole('dialog',{name:'Settings'});
+ const settings=page.getByRole('main',{name:'Settings'});
  await expect(settings.locator('.sov-ag').first()).toBeVisible();
  await expect(settings.getByText('Ask for an agent')).toHaveCount(0);
  await expect(settings.locator('a[href$="/chat?new=agent"]')).toHaveCount(0);

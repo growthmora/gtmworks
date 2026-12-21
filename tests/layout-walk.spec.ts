@@ -168,7 +168,7 @@ const desktop:State[]=[
  {name:'You',open:async page=>{ await page.locator('#btn-you').click(); await expect(page.locator('.shell-rail [role="menu"]')).toBeVisible(); }},
  {name:'the Company menu',open:async page=>{ await page.locator('.shell-rail').getByRole('button',{name:'Choose company'}).click(); await expect(page.getByRole('menu')).toBeVisible(); }},
  {name:'the panel folded',open:async page=>{ await page.getByRole('button',{name:'Hide the side panel'}).click(); await expect(page.locator('.gw[data-panel="0"]')).toBeVisible(); }},
- {name:'Settings',open:async page=>{ await page.locator('#btn-settings').click(); await expect(page).toHaveURL(/\/settings/); await expect(page.getByRole('dialog')).toBeVisible(); }},
+ {name:'Settings',open:async page=>{ await page.locator('#btn-settings').click(); await expect(page).toHaveURL(/\/settings/); await expect(page.getByRole('main',{name:'Settings'})).toBeVisible(); }},
 ];
 const phone:State[]=[
  {name:'the search box',open:async page=>{ await page.locator('.m-top-end').getByRole('button',{name:'Search'}).click(); await expect(page.getByRole('dialog')).toBeVisible(); }},
@@ -176,7 +176,7 @@ const phone:State[]=[
  {name:"Lead's dock",open:async page=>{ await page.locator('.m-lead').click(); await expect(page.locator('.lead-dock')).toBeVisible(); }},
  {name:'the drawer',open:async page=>{ await page.locator('.mobile-menu').click(); await expect(page.locator('.sidebar.is-open')).toBeVisible(); }},
  {name:'More',open:async page=>{ await page.locator('#tab-more').click(); await expect(page.locator('.shell-tabbar [role="menu"]')).toBeVisible(); }},
- {name:'Settings',open:async page=>{ await page.locator('.mobile-menu').click(); await page.locator('#drawer-settings').click(); await expect(page).toHaveURL(/\/settings/); await expect(page.getByRole('dialog')).toBeVisible(); }},
+ {name:'Settings',open:async page=>{ await page.locator('.mobile-menu').click(); await page.locator('#drawer-settings').click(); await expect(page).toHaveURL(/\/settings/); await expect(page.getByRole('main',{name:'Settings'})).toBeVisible(); }},
 ];
 
 for(const [role,email] of roles) for(const size of sizes){
@@ -217,7 +217,7 @@ for(const [role,email] of roles) for(const size of sizes){
    await expect(page.getByRole('checkbox',{name:'Telegram'})).toBeVisible();
    await walk('how a Routine runs',withPage);
    await page.goto(`/c/${slug}/settings?section=routines`);
-   await page.getByRole('dialog',{name:'Settings'}).getByRole('button',{name:'Start from a blueprint'}).click();
+   await page.getByRole('main',{name:'Settings'}).getByRole('button',{name:'Start from a blueprint'}).click();
    const blueprint=page.getByRole('form',{name:'Start from a blueprint'});
    const agentPick=blueprint.getByRole('combobox',{name:'Agent'});
    if(await agentPick.count()) await agentPick.selectOption({label:'Scout'});

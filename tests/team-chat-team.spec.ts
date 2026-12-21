@@ -214,13 +214,14 @@ test('a name changed on Your profile shows in the sidebar and over the person\'s
   const mine=page.locator('.msg[data-author=person]').filter({hasText:'Plan the launch'});
   await expect(mine.locator('.sender--user')).toHaveText('Omar');
   await page.locator('.shell-rail #btn-settings').click();
-  const settings=page.getByRole('dialog',{name:'Settings'});
+  const settings=page.getByRole('main',{name:'Settings'});
   await settings.locator('#sov-nav-profile').click();
   await settings.getByLabel('Name',{exact:true}).fill('  Omar Said  ');
   await settings.getByRole('button',{name:'Save profile'}).click();
   await expect(page.getByText('Your profile is saved.')).toBeVisible();
   await expect(settings.getByLabel('Name',{exact:true})).toHaveValue('Omar Said');
-  await settings.locator('#sov-close').click();
+  // Settings are a page (#3812): Back returns to the Team chat.
+  await page.goBack();
   await expect(settings).toHaveCount(0);
   // The rail's You names the person as they are now (#3701).
   await expect(page.locator('#btn-you')).toHaveAccessibleName(/^You: Omar Said, /);

@@ -178,7 +178,7 @@ test('the old Account address opens gtmworks\'s own password setting, and the ne
   await signIn(second,'reviewer@example.com',`${frame}/account`,'plan-board-new-41');
   await expect(second).toHaveURL(/\/c\/rs-learning\/settings\?section=account$/);
   // Log out of all, in Settings › Your account, ends every session of the person: the second browser is signed out on its next request.
-  await page.getByRole('dialog',{name:'Settings'}).getByRole('button',{name:'Log out of all',exact:true}).click();
+  await page.getByRole('main',{name:'Settings'}).getByRole('button',{name:'Log out of all',exact:true}).click();
   await expect(page).toHaveURL(/\/sign-in/);
   await second.goto(`${frame}/account`);
   await expect(second).toHaveURL(/\/sign-in/);
@@ -199,7 +199,7 @@ test('Delete account, reached by the old Account address, refuses a Company\'s l
  test.setTimeout(180_000);
  // gtmworks's Settings › Your account holds Delete account since #3420; the Plan board's old Account address leads there.
  const words=JSON.parse(readFileSync('lib/messages/areas/settings-account.en.json','utf8')) as Record<string,string>;
- const settingsOf=(page:Page)=>page.getByRole('dialog',{name:'Settings'});
+ const settingsOf=(page:Page)=>page.getByRole('main',{name:'Settings'});
  const deleteFrom=async(page:Page)=>{
   await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=account$/);
   const settings=settingsOf(page);

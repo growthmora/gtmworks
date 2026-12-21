@@ -227,7 +227,7 @@ test('an Activity log line opens the App, Routine, Agent setting and Member it i
   await rows.getByRole('link',{name:/Airtable/}).click();
   await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=apps&app=airtable$`));
   // The Routines Settings draws, grouped by Agent: a group is the section its Agent's heading names.
-  const settings=page.getByRole('dialog',{name:'Settings'});
+  const settings=page.getByRole('main',{name:'Settings'});
   const group=(id:string)=>settings.locator(`section[aria-labelledby="rt-h-${id}"]`);
   const routine=(id:string,job:string)=>group(id).locator(`.rt-row[data-rt="${job}"]`);
   const opened=async()=>{

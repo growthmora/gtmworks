@@ -1,4 +1,4 @@
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { headers } from 'next/headers';
 import { settingsRenderKind } from '@/lib/diagnostics.mjs';
@@ -6,7 +6,6 @@ import { logSettingsOpen, markSettingsOpen, startSettingsOpen } from '@/lib/sett
 import { supabase } from '@/lib/supabase';
 import { companyOf, companyReader } from '@/lib/company-reader';
 import SettingsPage from './settings-page';
-import { OnSettingsAddress } from './settings-address';
 import { companyLooks } from '@/lib/agent-looks';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import { changeAgentLook, resetAgentLook } from './agent-look-actions';
@@ -14,10 +13,9 @@ import { roleAtLeast } from '@/lib/member-roles.mjs';
 
 export type SettingsQuery = Parameters<typeof SettingsPage>[0]['query'];
 
-// Settings as a layer of the Company's pages (#612; app/c/[slug]/@settings): the Settings page over whatever page the person
-// was on, read with their own session. A Company they cannot read draws nothing here: the page says it was not found.
-// It is drawn beside the page, outside its Shell, so it reads the Company's looks for its own faces once (#697). The Shell
-// the Company's layout draws holds the faces' outlines (#2554); with no Shell (a reader the Company does not know), Settings draws them.
+// Settings, a page of the Company's frame (#3812; app/c/[slug]/settings), read with the reader's own session. A Company
+// they cannot read is not found. It reads the Company's looks for its own faces once (#697); the Shell the Company's
+// layout draws holds the faces' outlines (#2554), and with no Shell (a reader the Company does not know) Settings draw them.
 export default async function SettingsLayer({slug,query}:{slug:string,query:SettingsQuery}) {
  const timing=startSettingsOpen();
  // The reader and their Company are the layout's own read (lib/company-reader, once per request), and the Agents'
@@ -28,12 +26,12 @@ export default async function SettingsLayer({slug,query}:{slug:string,query:Sett
  if(!of) { const kept=new URLSearchParams(Object.entries({section:query.section,agent:query.agent,period:query.period,routine:query.routine,app:query.app,tab:query.tab}).filter((entry):entry is [string,string]=>typeof entry[1]==='string')).toString();
   redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/settings${kept?`?${kept}`:''}`)}`); }
  const {user,company}=of;
- if(!company) return null;
+ if(!company) notFound();
  const [reader,looks]=await Promise.all([companyReader(slug),companyLooks(await supabase(),company.id)]);
  const role=reader?.role||'', person=reader?.person;
  markSettingsOpen('frame');
  // Each step's time, written once the response has gone (docs/production-logs.md: settings_opened).
  const render=settingsRenderKind(await headers(),slug,query);
  after(()=>logSettingsOpen(timing,company.id,render));
- return <OnSettingsAddress slug={slug}><LooksProvider looks={looks} outlines={!reader} change={roleAtLeast(role,'owner')?{company:company.id,slug,save:changeAgentLook,reset:resetAgentLook}:null}><SettingsPage slug={slug} company={company} userId={user.id} role={role} installOwner={reader?.installOwner??false} personName={person?.name || user.email || ''} workMode={company.work_mode} query={query}/></LooksProvider></OnSettingsAddress>;
+ return <LooksProvider looks={looks} outlines={!reader} change={roleAtLeast(role,'owner')?{company:company.id,slug,save:changeAgentLook,reset:resetAgentLook}:null}><SettingsPage slug={slug} company={company} userId={user.id} role={role} installOwner={reader?.installOwner??false} personName={person?.name || user.email || ''} workMode={company.work_mode} query={query}/></LooksProvider>;
 }

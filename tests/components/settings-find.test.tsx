@@ -23,7 +23,7 @@ afterEach(() => { document.removeEventListener('click', keep); opened.length = 0
 // The overlay's chrome as the server draws it: the install owner is an Administrator here (its row in this test), and a
 // Viewer is not one.
 const settings = (role = 'owner', installOwner = role === 'owner') => render(<>
- <SettingsChrome t={i18n().t} slug="rs-learning" companyName="RS Learning" role={role} installOwner={installOwner} readOnly={role !== 'owner'} section="account">
+ <SettingsChrome t={i18n().t} slug="rs-learning" role={role} installOwner={installOwner} section="account">
   <label>{'Note'}<input/></label>
  </SettingsChrome>
 </>);
@@ -38,7 +38,7 @@ const names = (screen: Awaited<ReturnType<typeof settings>>) => screen.getByRole
 test('/ outside a field finds a setting by name, Enter opens it, and clearing the search brings every section back', async () => {
  const screen = await settings();
  const find = screen.getByRole('searchbox', { name: 'Find a setting' });
- await expect.element(screen.getByRole('dialog')).toBeVisible();
+ await expect.element(screen.getByRole('main', { name: 'Settings' })).toBeVisible();
  await userEvent.keyboard('/');
  await expect.element(find).toHaveFocus();
  await expect.element(find).toHaveValue('');
@@ -62,7 +62,7 @@ test('a name nothing is called says so, offers to clear, and Escape clears the s
  await expect.element(find).toHaveValue('');
  expect(names(screen)).toHaveLength(20);
  expect(push).not.toHaveBeenCalled();
- await expect.element(screen.getByRole('dialog')).toBeVisible();
+ await expect.element(screen.getByRole('main', { name: 'Settings' })).toBeVisible();
 });
 
 test('Enter and Escape that confirm a word being composed (an input method) neither open a section nor clear the search', async () => {

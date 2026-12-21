@@ -864,7 +864,7 @@ test('an Administrator who stops being one loses the mark, and their next ask in
    await signIn(owner,'omar@example.com','/c/rs-learning/settings?section=members');
    await owner.getByRole('combobox',{name:'Member role · مدير',exact:true}).selectOption('manager');
    await owner.getByRole('button',{name:'Save · مدير'}).click();
-   await expect(owner.getByRole('dialog',{name:'Settings'}).getByRole('row').filter({has:owner.locator('.ta-name bdi',{hasText:/^مدير$/})}).locator('.ta-role')).toHaveText('Manager');
+   await expect(owner.getByRole('main',{name:'Settings'}).getByRole('row').filter({has:owner.locator('.ta-name bdi',{hasText:/^مدير$/})}).locator('.ta-role')).toHaveText('Manager');
   } finally { await other.close(); }
   expect(fake.settings.ownerSessions.get(profile)?.has(stored),'the mark was taken off').toBe(false);
   const made=fake.settings.agentsMade.length;

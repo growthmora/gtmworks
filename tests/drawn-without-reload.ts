@@ -3,14 +3,13 @@ import { expect, type Page, type Request } from '@playwright/test';
 // #3063, #3035: a change made in Settings draws the page again from the server without loading the whole page, which
 // would lose an open form and cut off a click made meanwhile (app/settings-redraw.ts). `act` makes the change and waits
 // for what it shows; then every read the page asked for since is drawn, no page was loaded in between, and the address is
-// the one the person can share again, without the one-off mark a fresh read at Settings' own address carries. A case that
-// asks for a dialog kept (`kept: 'dialog'`) also proves the Settings dialog the page drew is the one open after the redraw
-// (#3160); only where the case says so, since a move or a close may draw the overlay anew on purpose. A closed overlay
-// stays in the page hidden (app/settings-page-frame.tsx), so it is no dialog either.
-export async function drawnWithoutReload(page:Page,act:()=>Promise<void>,kept:{dialog?:true}={}) {
- const place=()=>page.evaluate(()=>{ const sov=document.querySelector('.sov'); return { open:!!sov&&!sov.classList.contains('is-closing')&&!sov.closest('[hidden]'), at:`${location.pathname}${location.search.replace(/[?&]redrawn=[^&]*/,'')}` }; });
- const before=kept.dialog?await place():null;
- const dialog=before?.open?await page.evaluateHandle(()=>document.querySelector('.sov')):null;
+// the one the person can share. A case that asks for the Settings page kept (`kept: {settings: true}`) also proves the
+// Settings page drawn before is the one open after the redraw (#3160); only where the case says so, since a move or a
+// link out draws another page on purpose. Settings are a page of the frame (#3812).
+export async function drawnWithoutReload(page:Page,act:()=>Promise<void>,kept:{settings?:true}={}) {
+ const place=()=>page.evaluate(()=>({ open:!!document.querySelector('.sov'), at:`${location.pathname}${location.search}` }));
+ const before=kept.settings?await place():null;
+ const settings=before?.open?await page.evaluateHandle(()=>document.querySelector('.sov')):null;
  const redraws:Promise<unknown>[]=[]; const reloads:string[]=[];
  const watch=(request:Request)=>{
   if(request.isNavigationRequest()&&request.frame()===page.mainFrame()) reloads.push(request.url());
@@ -28,12 +27,11 @@ export async function drawnWithoutReload(page:Page,act:()=>Promise<void>,kept:{d
   },'every read the page asked for is drawn').toBe(true);
  } finally { page.off('request',watch); }
  expect(reloads,'the page is never loaded again').toEqual([]);
- // Settings still open at the same address are the same drawing: a redraw that mounts the dialog anew drops every part's
+ // Settings still open at the same address are the same drawing: a redraw that mounts the page anew drops every part's
  // state (#3160).
  if(before) {
   const after=await place();
-  if(dialog&&after.open&&after.at===before.at) expect(await dialog.evaluate(node=>(node as Element).isConnected),'the Settings dialog is the one drawn before, not a new one').toBe(true);
-  await dialog?.dispose();
+  if(settings&&after.open&&after.at===before.at) expect(await settings.evaluate(node=>(node as Element).isConnected),'the Settings page is the one drawn before, not a new one').toBe(true);
+  await settings?.dispose();
  }
- await expect.poll(()=>new URL(page.url()).searchParams.has('redrawn'),'the address is clean again, with no redrawMark (app/settings-redraw.ts)').toBe(false);
 }

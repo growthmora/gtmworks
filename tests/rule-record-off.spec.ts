@@ -63,7 +63,7 @@ test('an Agent\'s page has no Rules list, though the database holds its rules',a
 
 test('Learning shows nothing about rules or lessons',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=learning');
- await expect(page.getByRole('dialog',{name:'Settings'}).getByRole('heading',{name:'Learning',exact:true})).toBeVisible();
+ await expect(page.getByRole('main',{name:'Settings'}).getByRole('heading',{name:'Learning',exact:true})).toBeVisible();
  await expect(page.locator('#ln-h-rules')).toBeVisible();
  for(const gone of ['A rule it was told','Lessons for the whole company','Forget this','Bring it back',rule,later,suggestion]) await expect(page.getByText(gone)).toHaveCount(0);
  await expect(page.locator('#ln-h-lessons, .ln-rule-act')).toHaveCount(0);

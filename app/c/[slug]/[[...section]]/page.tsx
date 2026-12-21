@@ -31,7 +31,7 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  // The Marketing board became the Kanban board at work/kanban (#2154): an old link keeps the Task it had open.
  if(section==='work/board') { const kept=new URLSearchParams(asked.card?{card:asked.card}:{}).toString(); redirect(`/c/${slug}/work/kanban${kept?`?${kept}`:''}`); }
  const db=await supabase(); const reader=await companyReader(slug);
- // Signing in returns to the page asked for, with the settings overlay's own state (section, agent, period), the Task
+ // Signing in returns to the page asked for, with Settings' own state (section, agent, period), the Task
  // open over the board (card) kept, so a link to Settings, Subscription and models or to a Task opens there; other query
  // values (one-time notices) are not carried.
  if(!reader) { const kept=new URLSearchParams(Object.entries({section:asked.section,agent:asked.agent,period:asked.period,card:asked.card,routine:asked.routine,app:asked.app,tab:asked.tab}).filter((entry):entry is [string,string]=>typeof entry[1]==='string')).toString();
@@ -87,7 +87,5 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
    people={{slug}}/>}</main></Page>;
  }
  const waitingRows=section==='home'?await approvalQueue(db,company.id,user.id,role).then(({waiting,available})=>available?waiting:null):null;
- // Under Settings reached at their own address this page is the Company's frame, which `data-settings-frame` names for the
- // parts in Settings: over it they draw again by app/settings-redraw.ts's one-off address, never a refresh (#3035).
- return <Page title={title}><main className="content" data-settings-frame={section==='settings'?'':undefined}>{section==='library'?<Library key={company.id} slug={slug} company={company.id}/>:section==='home'?<Home slug={slug} companyId={company.id} companyName={company.name} waitingRows={waitingRows}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={t('noDataToDisplayYet')}/></section>}</main></Page>;
+ return <Page title={title}><main className="content">{section==='library'?<Library key={company.id} slug={slug} company={company.id}/>:section==='home'?<Home slug={slug} companyId={company.id} companyName={company.name} waitingRows={waitingRows}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={t('noDataToDisplayYet')}/></section>}</main></Page>;
 }

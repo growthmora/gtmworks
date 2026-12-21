@@ -42,7 +42,7 @@ const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/rs-learning/sett
 
 test('the Owner edits About, cancels back to the saved words, saves, and each save is one row of the log',async({page})=>{
  await agentPage('omar@example.com',page);
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  // Name is a field for the Owner, saved with the bar (#1569, tests/agent-rename.spec.ts); Role is the reference's
  // read-only row for everyone (#161): the pinned Engine writes none on a named profile.
  await expect(overlay.locator('#set-name')).toHaveValue('Lead');
@@ -72,9 +72,9 @@ test('the Owner edits About, cancels back to the saved words, saves, and each sa
   .toEqual({field:'about',agent:'Lead',actor:'20000000-0000-0000-0000-000000000001'});
 });
 
-test('while the draft differs, a section, "All agents", the Memory tab, the close button and Escape all keep the page',async({page})=>{
+test('while the draft differs, a section, "All agents", the Memory tab and a rail place all keep the page',async({page})=>{
  await agentPage('omar@example.com',page);
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  const field=overlay.locator('#set-desc'), bar=overlay.locator('#dp-savebar'), save=overlay.getByRole('button',{name:'Save',exact:true});
  const agent=page.url();
  await field.fill('Something else.');
@@ -83,8 +83,8 @@ test('while the draft differs, a section, "All agents", the Memory tab, the clos
   ['a section',async()=>{ await overlay.locator('#sov-nav-usage').click(); }],
   ['All agents',async()=>{ await overlay.locator('#sov-back').click(); }],
   ['the Memory tab',async()=>{ await overlay.locator('#sov-tab-memory').click({force:true}); }],
-  ['the close button',async()=>{ await overlay.locator('#sov-close').click(); }],
-  ['Escape',async()=>{ await page.keyboard.press('Escape'); }],
+  // #3812: Settings are a page of the frame, and a link out of it asks the draft first as every way out does.
+  ['a rail place',async()=>{ await page.locator('.shell-rail [data-place="chats"]').click(); }],
  ];
  for(const [way,go] of ways) {
   await go();
@@ -118,7 +118,7 @@ test('a key pasted into About or How it works, and a body past the page\'s cap, 
 
 test('a Manager saves About; a Contributor reads it and the server refuses their save',async({page})=>{
  await agentPage('manager@example.com',page);
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  const field=overlay.locator('#set-desc');
  await expect(field).toBeVisible();
  await expect(field).toHaveValue('Runs the team and its ads.');

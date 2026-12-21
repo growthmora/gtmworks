@@ -11,6 +11,7 @@ import { renderOf } from '@/lib/open-turns-read.mjs';
 import { headers } from 'next/headers';
 import { pickSection, refusedSection, pageReadAt, settingsHref, agentsMainFirst, agentTab, agentTabFocus, type SettingsSection, type AgentTab } from '@/lib/settings-sections.mjs';
 import { SettingsChrome } from './settings-page-chrome';
+import Page from './page-frame';
 import { Head, Label, ReadOnlyNote } from './settings-page-parts';
 import { readOnlyNote } from '@/lib/settings-read-only.mjs';
 import { BackLink, FocusReturn } from './settings-page-frame';
@@ -70,11 +71,10 @@ type T=import('@/lib/i18n.mjs').I18n['t'];
 // The main Agent, whose page the capability list opens; every Member sees it.
 const mainOf=(agents:Agent[])=>{ const main=agents.find(agent=>agent.is_default); return main?{id:main.id,name:main.name}:null; };
 
-// The Settings page (#26; reference: dialog#sov in design-reference/app.js, renderSov). It is route-backed:
-// /c/<slug>/settings opens it on the person's first section and ?section=…&agent=… opens any other state, so the
-// account menu, links and tests all reach the same screen. It covers the whole window like the reference's dialog,
-// so no page is drawn behind it; closing returns to the page it was opened from. Data is read with the signed-in
-// person's session (RLS); every change goes through an existing server action or route that checks the role again.
+// Settings (#26, #3812; design-reference-layout: app/settings.js, a page of the frame). It is route-backed:
+// /c/<slug>/settings opens it on the person's first section and ?section=…&agent=… opens any other state, so the rail,
+// the account menu, links and tests all reach the same page. Data is read with the signed-in person's session (RLS);
+// every change goes through an existing server action or route that checks the role again.
 export default async function SettingsPage({slug,company,userId,role,installOwner,personName,workMode,query}:{slug:string,company:{id:string,name:string},userId:string,role:string,installOwner:boolean,personName:string,workMode?:string|null,query:{section?:string,agent?:string,period?:string,message?:string,part?:string,app?:string,signin?:string,skill?:string,tab?:string,focus?:string,routine?:string}}) {
  const {t,locale}=i18n();
  const readAt=pageReadAt();
@@ -209,7 +209,9 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
   :<SoonSection t={t} section={section} ro={ro} models={<ModelsParts company={company.id} companyName={company.name} owner={owner} names={names} order={order} asked={readAt}/>}/>;
  // Nothing is left to wait for: the page's first bytes leave next.
  markSettingsOpen('firstByte');
- return <SettingsChrome t={t} slug={slug} companyName={company.name} role={role} installOwner={installOwner} readOnly={!canManage} section={section} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':agent?agentTabFocus(tab):undefined}><PartsReader person={userId}/><DrawnParts kept={keptPage}>{refusedNote}{page}</DrawnParts></SettingsChrome>;
+ // The page's head is the frame's (#3812): its title, and Read only where the reader may only look.
+ const readOnly=!canManage?<span className="badge sov-ro"><SettingsIcon name="eye"/>{t('settingsReadOnly')}</span>:undefined;
+ return <Page title={t('settings')} actions={readOnly}><SettingsChrome t={t} slug={slug} role={role} installOwner={installOwner} section={section} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':agent?agentTabFocus(tab):undefined}><PartsReader person={userId}/><DrawnParts kept={keptPage}>{refusedNote}{page}</DrawnParts></SettingsChrome></Page>;
 }
 
 function CompanySection({t,company,solo,count,owner,ro,readAt,details}:{t:T,company:{id:string,name:string},solo:boolean,count:number,owner:boolean,ro:ReactNode,readAt:number,details:CompanyDetails|null}) {

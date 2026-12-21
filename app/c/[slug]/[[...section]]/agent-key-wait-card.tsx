@@ -3,7 +3,6 @@ import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { workDate as date } from '@/lib/work-date.mjs';
 import { settingsHref } from '@/lib/settings-sections.mjs';
-import { rememberOpener } from '@/app/settings-return-focus';
 import type { WaitingItem } from '@/lib/approval-queue';
 
 // An Agent made while the Company had no account that gives it a model waits on its own profile (#299). Every Agent
@@ -11,7 +10,7 @@ import type { WaitingItem } from '@/lib/approval-queue';
 // card says so in plain words and opens Settings at Providers, and the Agent starts on its own once one is connected.
 export function AgentKeyWaitCard({item,slug}:{item:WaitingItem,slug:string}) {
  const {t}=useI18n();
- return <Link className="mcard mcard--rule" data-kind={item.kind} href={`${settingsHref(slug,'models')}#md-providers`} onClick={()=>rememberOpener()} aria-label={t('waitingAgentKeyLabel',item.title)}>
+ return <Link className="mcard mcard--rule" data-kind={item.kind} href={`${settingsHref(slug,'models')}#md-providers`} aria-label={t('waitingAgentKeyLabel',item.title)}>
   <span className="mcard__top"><span className="od-fill mcard__who"><b dir="auto">{item.title}</b></span><span className="mcard__time num">{date(item.created_at,{month:'short'})}</span></span>
   <span className="mcard__q">{t('waitingAgentKeyReason')}</span>
   <span className="ln-meta"><span>{t('waitingAgentKeyWayOut')}</span><span className="badge badge--wait"><span className="dot dot--waiting" aria-hidden="true"/>{t('waitingAgentKeyBadge')}</span></span>
