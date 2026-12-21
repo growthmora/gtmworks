@@ -1,0 +1,5 @@
+{
+ "issue": 3904,
+ "date": "2026-12-21",
+ "en": { "title": "An Administrator filters the Conversations panel by People and groups it by Person", "body": "An Administrator's Conversations panel gains a People filter (Me, Everyone or chosen people) and Group by Person, with each person's Conversations under their name and photo and another person's row showing its owner's photo." }
+}

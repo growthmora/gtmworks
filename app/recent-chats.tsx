@@ -8,18 +8,22 @@ import { locale } from '@/lib/i18n.mjs';
 import { arrangeConversations, conversationsFiltered, projectsFiltered, recentDay } from '@/lib/sidebar.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { toast } from './toast';
+import type { MoreMenuItem } from '@/app/more-menu';
 import { markConversations } from './conversation-archive-actions';
 import { publishUnread } from './unread-count';
 import { ChatRowLink, ChatRowMenu } from './conversation/linked-chat-row';
 import { useConversationArchive } from './conversation-archive';
 import { useConversationRename } from './conversation-rename';
 import { useProjects, useShownProjects } from './projects';
-import { FilterOn, FoldButton, ViewMenu, agentChoices, useSectionFold, useSidebarView, useViewActs } from './sidebar-view';
+import { FilterOn, FoldButton, ViewMenu, agentChoices, useSectionFold, useSidebarView, useViewActs, type ViewChoice } from './sidebar-view';
+import { PersonFace, type PersonPhoto } from '@/app/person-face';
 import { useConversationAddress } from './conversation-address';
 
 // `tasksDone` (#1508, B12): its Agent finished its whole to-do list while it was unread; the row says so in its time's place.
-// `agent` and `created` (#3426): whose it is and when it was started, for the person's own view of the list.
-export type Chat={id:string,title:string,at:string,created?:string,agent?:string,pinned?:boolean,unread?:boolean,tasksDone?:boolean};
+// `agent` and `created` (#3426): whose it is and when it was started, for the person's own view of the list. `owner` with
+// the other person's name and photo is another person's Conversation an Administrator lists (#3904).
+export type Chat={id:string,title:string,at:string,created?:string,agent?:string,owner?:string,ownerName?:string,ownerPhoto?:string|null,pinned?:boolean,unread?:boolean,tasksDone?:boolean};
+const ownsChat=(chat:Chat,person?:string)=>!chat.owner||!person||chat.owner===person;
 const labels:Record<string,string>={pinned:'conversationsPinned',today:'today',yesterday:'yesterday',earlier:'earlier'};
 // A pin or mark the reader just changed is drawn so at once, while the list it was made over is the one shown: the
 // sidebar's poll, asked again after each change, brings the next list, which holds it.
@@ -49,7 +53,7 @@ const markAtMost=500;
 // whichever clock timed that activity.
 const shownAt=(list:Chat[]|null|undefined,ids:string[])=>Object.fromEntries((list??[]).filter(chat=>ids.includes(chat.id)).map(chat=>[chat.id,chat.at]));
 const inBrowser=typeof window!=='undefined';
-export default function RecentChats({slug,company,person,chats:drawnChats,current:drawn,lead}:{slug:string,company:string,person:string,chats:Chat[]|null,current?:string,lead:string}) {
+export default function RecentChats({slug,company,person,chats:drawnChats,current:drawn,lead,admin=false,people=[]}:{slug:string,company:string,person:string,chats:Chat[]|null,current?:string,lead:string,admin?:boolean,people?:readonly PersonPhoto[]}) {
  const place=useShellPlace(); const current=drawn??place.conversation;
  // The Shell's list until the sidebar's poll has read them again (#789: a page move does not draw the Shell again).
  const polled=useSidebarChats(); const read=polled!==undefined?polled:drawnChats;
@@ -62,8 +66,8 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  const shownKey=`${person}:${company}`;
  if(read&&inBrowser) shownLast.set(shownKey,read);
  const listed=read??(inBrowser?shownLast.get(shownKey):undefined)??null;
- const {chats,mark,change,undo,row,dialogs}=useChatRows({slug,company,listed,read:read??null,current});
- const unread=chats?chats.filter(chat=>chat.unread):[];
+ const {chats,mark,change,undo,row,dialogs}=useChatRows({slug,company,listed,read:read??null,current,person});
+ const unread=chats?chats.filter(chat=>chat.unread&&ownsChat(chat,person)):[];
  useEffect(()=>{ publishUnread(unread.length); },[unread.length]);
  // A list that is no longer drawn (another Company's page) counts nothing.
  useEffect(()=>()=>publishUnread(0),[]);
@@ -98,16 +102,25 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  const grouped=new Set(underProjects.flatMap(project=>project.conversations));
  const inList=!chats?[]:conversations.group==='project'?chats:chats.filter(chat=>!grouped.has(chat.id));
  const now=new Date();
- const arranged=arrangeConversations(inList,view,{now,agents,projects:placed,projectOf:(id:string)=>placed.find(project=>project.conversations.includes(id))??null});
+ const arranged=arrangeConversations(inList,view,{now,agents,people,person,projects:placed,projectOf:(id:string)=>placed.find(project=>project.conversations.includes(id))??null});
  const filtered=conversationsFiltered(view);
+ const togglePerson=(id:string,on:boolean)=>changeView(was=>{ const chosen=was.conversations.people; const next=on?[...chosen.filter(one=>one!==id),id]:chosen.filter(one=>one!==id);
+  return {...was,conversations:{...was.conversations,everyone:false,people:next}}; });
  const sortWords={activity:'sbViewSortActivity',created:'sbViewSortCreated',name:'sbViewSortName'} as const;
- const groupWords={day:'sbViewGroupDay',agent:'sbViewGroupAgent',project:'sbViewGroupProject',none:'sbViewGroupNone'} as const;
+ const groupWords={day:'sbViewGroupDay',agent:'sbViewGroupAgent',person:'sbViewGroupPerson',project:'sbViewGroupProject',none:'sbViewGroupNone'} as const;
+ const groupChoices:readonly ('day'|'agent'|'person'|'project'|'none')[]=['day','agent',...(admin?['person'] as const:[]),...(projects?['project'] as const:[]),'none'];
+ const peopleChoices:ViewChoice[]=!admin?[]:[
+  {key:'me',heading:t('sbViewPeople'),label:t('sbViewPeopleMe'),checked:!conversations.everyone&&!conversations.people.length,run:()=>setConversations({everyone:false,people:[]})},
+  {key:'everyone',label:t('sbViewPeopleEveryone'),checked:conversations.everyone,run:()=>setConversations({everyone:true,people:[]})},
+  ...people.map(one=>{ const on=!conversations.everyone&&conversations.people.includes(one.id);
+   return {key:one.id,label:one.name,checked:on,run:()=>togglePerson(one.id,!on)}; })];
  const menu=<ViewMenu label={t('sbViewConversations')} on={filtered||conversations.sort!=='activity'||conversations.group!=='day'} acts={acts} groups={[
   {key:'sort',label:t('sbViewSort'),kind:'radio',choices:(['activity','created','name'] as const).map(sort=>({key:sort,label:t(sortWords[sort]),checked:conversations.sort===sort,run:()=>setConversations({sort})}))},
-  // By project only where the reader has projects (app/projects.tsx): a Viewer's list has none to group under.
-  {key:'group',label:t('sbViewGroup'),kind:'radio',choices:(projects?['day','agent','project','none'] as const:['day','agent','none'] as const).map(group=>({key:group,label:t(groupWords[group]),checked:conversations.group===group,run:()=>setConversations({group})}))},
+  // By project only where the reader has projects (app/projects.tsx): a Viewer's list has none to group under. By person
+  // only for an Administrator (#3904).
+  {key:'group',label:t('sbViewGroup'),kind:'radio',choices:groupChoices.map(group=>({key:group,label:t(groupWords[group]),checked:conversations.group===group,run:()=>setConversations({group})}))},
   {key:'filter',label:t('sbViewFilter'),kind:'check',choices:[{key:'unread',label:t('sbViewUnread'),checked:conversations.unread,run:()=>setConversations({unread:!conversations.unread})},
-   ...agentChoices(agents,conversations.agents,toggle=>changeView(was=>({...was,conversations:{...was.conversations,agents:toggle(was.conversations.agents)}})))]},
+   ...agentChoices(agents,conversations.agents,toggle=>changeView(was=>({...was,conversations:{...was.conversations,agents:toggle(was.conversations.agents)}}))),...peopleChoices]},
  ]}/>;
  const head=<div className="lhead">
   <h2 className="lhead__t" id="lbl-conversations">{t('conversations')}</h2>
@@ -118,7 +131,7 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
   {menu}
  </div>;
  // A filter that hides rows says so under the head, with one press to clear it (folded, the head alone shows).
- const notice=filtered&&!folded?<div className="sb-filterline"><FilterOn hidden={arranged.hidden} clear={()=>setConversations({unread:false,agents:[]})}/></div>:null;
+ const notice=filtered&&!folded?<div className="sb-filterline"><FilterOn hidden={arranged.hidden} clear={()=>setConversations({unread:false,agents:[],everyone:false,people:[]})}/></div>:null;
  // The head is drawn whatever the list holds: its view options open Customize, which may be the one way back to a section.
  if(!chats) return <>{head}<p className="sb-empty">{t('sidebarNotRead')}</p></>;
  if(!chats.length) return <>{head}<p className="sb-empty">{t('noChatsYet',lead)}</p></>;
@@ -127,8 +140,8 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  // is timed by its own day.
  const time=(value:string,key:string)=>{ const shownDay=key==='today'||key==='yesterday'||key==='earlier'?key:recentDay(value,now); return new Date(value).toLocaleString(locale,shownDay==='earlier'?{day:'numeric',month:'short'}:{hour:'numeric',minute:'2-digit'}); };
  const named=(group:{key:string,name?:string})=>labels[group.key]?t(labels[group.key]):group.key==='project:'?t('sbViewNoProject'):group.name||'';
- return <>{head}{notice}<div id="sb-conversations">{arranged.groups.map((group,index)=>{ const id=group.key in labels?`lbl-day-${group.key}`:`lbl-group-${index}`; const all=group.key==='all'; return <div key={group.key} className={`thread-group${group.key==='pinned'?' thread-group--pin':''}`} data-group={group.key}>
-  {!all&&<h2 className="sb-label" id={id}>{group.key==='pinned'&&<ShellIcon name="pin"/>}<bdi>{named(group)}</bdi></h2>}
+ return <>{head}{notice}<div id="sb-conversations">{arranged.groups.map((group,index)=>{ const id=group.key in labels?`lbl-day-${group.key}`:`lbl-group-${index}`; const all=group.key==='all'; const ownerId=group.key.startsWith('person:')?group.key.slice('person:'.length):null; const owner=ownerId?people.find(one=>one.id===ownerId):undefined; return <div key={group.key} className={`thread-group${group.key==='pinned'?' thread-group--pin':''}${ownerId?' thread-group--person':''}`} data-group={group.key}>
+  {!all&&<h2 className="sb-label" id={id}>{group.key==='pinned'&&<ShellIcon name="pin"/>}{ownerId&&<PersonFace person={ownerId} name={group.name||owner?.name||''} photo={owner?.photo} size={18}/>}<bdi>{named(group)}</bdi></h2>}
   <ul aria-labelledby={all?'lbl-conversations':id}>{group.items.map(chat=><li key={chat.id} className="thread-row">
    {row(chat,<time className="thread-item__time" dateTime={chat.at}>{time(chat.at,group.key)}</time>)}</li>)}</ul>
  </div>; })}
@@ -141,7 +154,7 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  * menu pinning, reading, renaming and archiving it. The flat list here and a project's Conversations in the sidebar
  * (app/sidebar-projects.tsx, #1497) draw the same row. The open Conversation is never unread.
  */
-export function useChatRows({slug,company,listed,read,current}:{slug:string,company:string,listed:Chat[]|null,read:Chat[]|null,current?:string}) {
+export function useChatRows({slug,company,listed,read,current,person}:{slug:string,company:string,listed:Chat[]|null,read:Chat[]|null,current?:string,person?:string}) {
  const {t}=useI18n(); const refresh=useSidebarRefresh();
  const [marked,setMarked]=useState<Record<string,Marked>>({});
  const over=read;
@@ -149,7 +162,9 @@ export function useChatRows({slug,company,listed,read,current}:{slug:string,comp
  const shownNow=useRef(over);
  useEffect(()=>{ shownNow.current=over; },[over]);
  const mark=useCallback((ids:string[],change:Omit<Marked,'over'>)=>setMarked(was=>{ const now=shownNow.current; return {...was,...Object.fromEntries(ids.map(id=>[id,{...(was[id]?.over===now?was[id]:{}),...change,over:now}]))}; }),[]);
- const chats=listed&&listed.map(chat=>{ const held=marked[chat.id]?.over===over?marked[chat.id]:undefined; return {...chat,pinned:held?.pinned??!!chat.pinned,unread:chat.id!==current&&(held?.unread??!!chat.unread)}; });
+ // The marks stay the reader's own Conversations only (#3904): another person's row shows no pin or unread dot.
+ const chats=listed&&listed.map(chat=>{ const held=marked[chat.id]?.over===over?marked[chat.id]:undefined; const mine=ownsChat(chat,person);
+  return {...chat,pinned:mine&&(held?.pinned??!!chat.pinned),unread:mine&&chat.id!==current&&(held?.unread??!!chat.unread)}; });
  const address=useConversationAddress(slug);
  const {archive,confirm}=useConversationArchive(company);
  const {rename,dialog}=useConversationRename(company);
@@ -176,17 +191,20 @@ export function useChatRows({slug,company,listed,read,current}:{slug:string,comp
  const readOne=async(chat:Chat,on:boolean)=>{ const done=await change([chat.id],'read',on); if(done) toast(t(on?'conversationMarkedReadToast':'conversationMarkedUnreadToast'),{icon:on?'markRead':'unread',action:undo(done,'read',!on)}); };
  // Its Agent finished its whole to-do list while it was unread (#1508, B12): the row, in a project or not, says so in its
  // time's place.
- const row=(chat:Chat,time?:ReactNode)=>{ const here=chat.id===current; return <>
+ const row=(chat:Chat,time?:ReactNode)=>{ const here=chat.id===current; const mine=ownsChat(chat,person); const marks:MoreMenuItem[]=!mine?[]:[
+  chat.pinned?{key:'unpin',icon:'unpin',label:t('conversationUnpin'),run:()=>void pin(chat,false)}:{key:'pin',icon:'pin',label:t('conversationPin'),note:t('conversationPinNote'),run:()=>void pin(chat,true)},
+  chat.unread?{key:'read',icon:'markRead',label:t('conversationMarkRead'),run:()=>void readOne(chat,true)}
+   :{key:'unread',icon:'unread',label:t('conversationMarkUnread'),note:t(here?'conversationMarkUnreadHere':'conversationMarkUnreadNote'),off:here,run:()=>void readOne(chat,false)}];
+  return <>
   <ChatRowLink chat={chat} here={here} href={`/c/${slug}/conversations/${chat.id}`}>
+   {!mine&&chat.owner&&<span className="thread-owner" title={chat.ownerName}><PersonFace person={chat.owner} name={chat.ownerName||''} photo={chat.ownerPhoto} size={18}/></span>}
    <span className="od-truncate" dir="auto">{chat.title}</span>
    {chat.unread&&chat.tasksDone?<span className="thread-item__time thread-item__done" data-tasks-done><span className="sr-only">, </span>{t('conversationTasksDone')}</span>:time}
    {chat.unread&&<span className="sb-unread sb-unread--dot" data-new><span className="sr-only">{t('teamChatNew')}</span></span>}
   </ChatRowLink>
   <ChatRowMenu chat={chat} label={t('conversationMoreOf',chat.title)}
    items={[
-    chat.pinned?{key:'unpin',icon:'unpin',label:t('conversationUnpin'),run:()=>void pin(chat,false)}:{key:'pin',icon:'pin',label:t('conversationPin'),note:t('conversationPinNote'),run:()=>void pin(chat,true)},
-    chat.unread?{key:'read',icon:'markRead',label:t('conversationMarkRead'),run:()=>void readOne(chat,true)}
-     :{key:'unread',icon:'unread',label:t('conversationMarkUnread'),note:t(here?'conversationMarkUnreadHere':'conversationMarkUnreadNote'),off:here,run:()=>void readOne(chat,false)},
+    ...marks,
     {key:'rename',icon:'pencil',label:t('conversationRename'),run:()=>rename({id:chat.id,title:chat.title})},
     ...address(chat),
     {key:'archive',icon:'archive',label:t('conversationArchive'),apart:true,run:()=>void archive([{id:chat.id,title:chat.title}])}]}/>

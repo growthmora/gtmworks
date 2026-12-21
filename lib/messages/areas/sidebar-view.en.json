@@ -42,5 +42,9 @@
   "sbViewDone": "Done",
   "sbViewFold": "Fold {0}",
   "sbViewUnfold": "Open {0}",
-  "sbViewSectionNamed": "{0} section"
+  "sbViewSectionNamed": "{0} section",
+  "sbViewGroupPerson": "By person",
+  "sbViewPeople": "People",
+  "sbViewPeopleMe": "Me",
+  "sbViewPeopleEveryone": "Everyone"
 }

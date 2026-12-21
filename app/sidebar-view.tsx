@@ -5,6 +5,7 @@ import { counted } from '@/lib/i18n.mjs';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { defaultSidebarView, moveBy, moveTo, sidebarSections, sidebarView, type SidebarSection, type SidebarView } from '@/lib/sidebar.mjs';
 import { useMoreMenu } from './more-menu';
+import { useSidebarRefresh } from './sidebar-live';
 import { toast } from './toast';
 import './archive-confirm.css';
 import './sidebar-view.css';
@@ -34,9 +35,12 @@ const rebaseMost=3;
  * the default is drawn. Every save names `person`, the one this sidebar was drawn for: after another tab signed in as
  * someone else, the route keeps nothing of this one (app/api/sidebar/view), so it never changes another person's view.
  */
-export function SidebarViewProvider({company,person,initial,agents,drawn,children}:{company:string,person:string,initial:{known:boolean,view:unknown,revision:number},agents:ViewAgent[],drawn:readonly SidebarSection[],children:ReactNode}) {
- const {t}=useI18n();
- const [view,setView]=useState(()=>sidebarView(initial.view));
+export function SidebarViewProvider({company,person,initial,agents,drawn,admin=false,children}:{company:string,person:string,initial:{known:boolean,view:unknown,revision:number},agents:ViewAgent[],drawn:readonly SidebarSection[],admin?:boolean,children:ReactNode}) {
+ const {t}=useI18n(); const refresh=useSidebarRefresh();
+ const scopeOf=(of:SidebarView)=>`${of.conversations.everyone}:${of.conversations.people.join(',')}`;
+ const [view,setView]=useState(()=>sidebarView(initial.view,{admin}));
+ // The People choice the server's recent chats were last read for (#3904): only a change to it asks the sidebar poll again.
+ const listScope=useRef(scopeOf(sidebarView(initial.known?initial.view:null,{admin})));
  const [customizing,setCustomizing]=useState(false); const back=useRef<HTMLElement|null>(null);
  // Saves go one at a time, each the newest view: a later change never lands before an earlier one, and a run of quick
  // changes sends only the last. `undefined` is nothing to send; null is Reset view, said done only once it is kept.
@@ -51,7 +55,7 @@ export function SidebarViewProvider({company,person,initial,agents,drawn,childre
  const current=useRef(view);
  const rebased=(kept:Kept)=>{
   if(Number.isSafeInteger(kept.revision)) revision.current=kept.revision; known.current=true;
-  let made=sidebarView(kept.view); for(const make of held.current) made=sidebarView(make(made));
+  let made=sidebarView(kept.view,{admin}); for(const make of held.current) made=sidebarView(make(made),{admin});
   current.current=made; setView(made);
  };
  const send=async()=>{
@@ -64,14 +68,14 @@ export function SidebarViewProvider({company,person,initial,agents,drawn,childre
    // A Reset view held stays a Reset view; any other change is sent as the view it is now made on.
    if(next.current!==null) next.current=current.current;
   }
-  let rebases=0;
+  let rebases=0, keptSomething=false;
   while(next.current!==undefined) {
    const body=next.current; next.current=undefined; const sent=held.current.length;
    const answer=await fetch('/api/sidebar/view',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,person,view:body,revision:revision.current})})
     .then(async answer=>({status:answer.status,body:await answer.json().catch(()=>null) as (Kept&{error?:string})|null}),()=>null);
    if(answer?.status===200&&answer.body) {
     if(Number.isSafeInteger(answer.body.revision)) revision.current=answer.body.revision;
-    held.current.splice(0,sent);
+    held.current.splice(0,sent); keptSomething=true;
     if(next.current===undefined&&body===null) toast(t('sbViewResetDone'),{icon:'restore'});
     continue;
    }
@@ -85,15 +89,17 @@ export function SidebarViewProvider({company,person,initial,agents,drawn,childre
    if(next.current===undefined) toast(t('sbViewNotSaved'),{icon:'x'});
   }
   sending.current=false;
+  // A changed People filter changes which Conversations the sidebar's read lists (#3904).
+  if(keptSomething&&listScope.current!==scopeOf(current.current)) { listScope.current=scopeOf(current.current); refresh?.(); }
  };
  const change=(make:Make)=>{
-  const made=sidebarView(make(current.current)); current.current=made; setView(made);
+  const made=sidebarView(make(current.current),{admin}); current.current=made; setView(made);
   held.current.push(make); next.current=made; void send();
  };
  // Reset view replaces the whole view, whatever is kept: made again on a view another browser kept, it is still the default.
  const reset=()=>{
-  const made=sidebarView(null); current.current=made; setView(made);
-  held.current.push(()=>sidebarView(null)); next.current=null; void send();
+  const made=sidebarView(null,{admin}); current.current=made; setView(made);
+  held.current.push(()=>sidebarView(null,{admin})); next.current=null; void send();
  };
  const customize=(to?:HTMLElement|null)=>{ back.current=to??(document.activeElement instanceof HTMLElement?document.activeElement:null); setCustomizing(true); };
  // Closed, the focus goes back to what opened it; if Customize hid that (More, or the Conversations and their menu), to
@@ -153,7 +159,7 @@ export function FilterOn({hidden,clear}:{hidden:number,clear:()=>void}) {
  </button>;
 }
 
-export type ViewChoice={key:string,label:string,note?:string,checked:boolean,run:()=>void};
+export type ViewChoice={key:string,label:string,note?:string,heading?:string,checked:boolean,run:()=>void};
 export type ViewGroup={key:string,label:string,kind:'radio'|'check',choices:ViewChoice[]};
 type ViewAct={key:string,label:string,icon:ShellIconName,run:()=>void};
 
@@ -172,10 +178,11 @@ export function ViewMenu({label,groups,acts,on}:{label:string,groups:ViewGroup[]
    {groups.map((group,index)=><Fragment key={group.key}>{index>0&&<div className="menu__sep" role="separator"/>}
     <div role="group" aria-labelledby={`${id}-${group.key}`}>
      <div className="menu__label" id={`${id}-${group.key}`}>{group.label}</div>
-     {group.choices.map(choice=><button key={choice.key} type="button" className="menu__item" role={group.kind==='radio'?'menuitemradio':'menuitemcheckbox'} aria-checked={choice.checked} onClick={choice.run}>
-      <span className="menu__t">{choice.note?<><span>{choice.label}</span><span className="menu__d">{choice.note}</span></>:choice.label}</span>
-      <span className="sb-viewpop__mark" aria-hidden="true">{choice.checked&&<ShellIcon name="check"/>}</span>
-     </button>)}
+     {group.choices.map(choice=><Fragment key={choice.key}>{choice.heading&&<div className="menu__label">{choice.heading}</div>}
+      <button type="button" className="menu__item" role={group.kind==='radio'?'menuitemradio':'menuitemcheckbox'} aria-checked={choice.checked} onClick={choice.run}>
+       <span className="menu__t">{choice.note?<><span>{choice.label}</span><span className="menu__d">{choice.note}</span></>:choice.label}</span>
+       <span className="sb-viewpop__mark" aria-hidden="true">{choice.checked&&<ShellIcon name="check"/>}</span>
+      </button></Fragment>)}
     </div></Fragment>)}
    {acts.map((act,index)=><Fragment key={act.key}>{index===0&&<div className="menu__sep" role="separator"/>}
     <button type="button" className="menu__item" role="menuitem" onClick={()=>{ close(); act.run(); }}><ShellIcon name={act.icon}/><span className="menu__t">{act.label}</span></button></Fragment>)}
