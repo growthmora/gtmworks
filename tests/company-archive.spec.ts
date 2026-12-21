@@ -62,8 +62,8 @@ test('an Administrator sets After 12 hours: the control counts the two Agents se
  const logged=await laneRowsAsync<{row:{agent:string,old:string,new:string,actor:string}}>(`select jsonb_build_object('agent',details->>'agent_name','old',details->>'old','new',details->>'new','actor',actor_id) as row
   from public.company_log where company_id='${company}' and action='agent_setting_changed' and details->>'field'='archive' order by id`);
  expect(logged.map(row=>row.row)).toEqual([
-  {agent:'Lead',old:'off',new:'0.5',actor:owner},{agent:'Writer',old:'7',new:'0.5',actor:owner},
-  {agent:'Ads',old:'7',new:'0.5',actor:owner},{agent:'SEO',old:'off',new:'0.5',actor:owner}]);
+  {agent:'Lead',old:'off',new:'0.5',actor:owner},{agent:'Ads',old:'7',new:'0.5',actor:owner},
+  {agent:'SEO',old:'off',new:'0.5',actor:owner},{agent:'Writer',old:'7',new:'0.5',actor:owner}]);
 });
 
 test('a Conversation idle past 12 hours reads as archived after the Engine\'s sweep, which the test triggers, without waiting a fixed time', async({page})=>{
