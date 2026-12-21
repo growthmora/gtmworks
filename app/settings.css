@@ -74,7 +74,7 @@
 }
 .gw :is(.sov, .apps-sheet, .ag-page) .btn--primary { background: var(--gw-primary); color: var(--gw-on-primary); }
 .gw :is(.sov, .apps-sheet, .ag-page) .btn--secondary { background: var(--sov-btn2-bg); color: var(--gw-text-1); box-shadow: var(--sov-btn2-ring) 0 0 0 1px inset; }
-.gw :is(.sov, .apps-sheet, .ag-page) :is(.btn--primary, .btn--secondary):disabled { background: var(--gw-primary-disabled); color: var(--gw-text-4); box-shadow: none; }
+.gw :is(.sov, .apps-sheet, .ag-page) :is(.btn--primary, .btn--secondary):disabled { background: var(--gw-primary-disabled); color: var(--gw-text-3); box-shadow: none; }
 .gw :is(.sov, .apps-sheet, .ag-page) .btn--sm { height: 30px; padding: 0 var(--s3); font-size: var(--gw-fs-sm); }
 .gw :is(.sov, .apps-sheet, .ag-page) .link-btn { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: var(--gw-r-xs); font-size: var(--gw-fs-sm); color: var(--gw-text-2); --od-icon-size: 14px; }
 .gw :is(.sov, .ag-page) .badge { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; height: 22px; padding: 0 var(--s2); border-radius: var(--gw-r-full); font-size: var(--gw-fs-xs); background: var(--gw-bg-tertiary); color: var(--gw-text-1); }
@@ -216,7 +216,7 @@
 @container (max-width: 639px) { .gw :is(.sov, .ag-page) .ta-table .ta-change { padding-inline-start: 0; } }
 /* A control waiting for its save keeps the focus (whileSaving, #3485, #3518) and a disabled control's dimmed look, in every section. */
 .gw :is(.sov, .ag-page) [data-saving]:is(.switch, select, .link-btn, input) { opacity: .5; }
-.gw :is(.sov, .ag-page) [data-saving]:is(.btn--primary, .btn--secondary) { background: var(--gw-primary-disabled); color: var(--gw-text-4); box-shadow: none; }
+.gw :is(.sov, .ag-page) [data-saving]:is(.btn--primary, .btn--secondary) { background: var(--gw-primary-disabled); color: var(--gw-text-3); box-shadow: none; }
 .gw :is(.sov, .ag-page) .ta-change__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-width: 0; }
 .gw :is(.sov, .ag-page) .ta-change select.set-input { appearance: auto; width: auto; max-width: 100%; min-width: 0; height: 30px; padding-block: 0; padding-inline-end: 6px; }
 .gw :is(.sov, .ag-page) .ta-change .btn { max-width: 100%; height: auto; min-height: 30px; white-space: normal; text-align: start; }
@@ -409,7 +409,7 @@
 .gw .sov-page { width: 100%; padding: 20px 24px 32px; gap: 12px; }
 .gw .sov-page > * { max-width: 760px; }
 .gw .sov-h { font-size: var(--gw-fs-lg); line-height: 1.5; }
-.gw .sov-page :is(.set-input, input.set-input, select.set-input) { min-height: 32px; height: auto; padding-inline: 8px; background: var(--gw-bg-input); font-size: var(--gw-fs-sm); }
+.gw .sov-page :is(input.set-input, select.set-input) { min-height: 32px; height: auto; padding-inline: 8px; background: var(--gw-bg-input); font-size: var(--gw-fs-sm); }
 .gw .sov-page textarea.set-input { padding-block: 6px; }
 .gw .sov-page .set-label { font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-muted); }
 /* Each part is one box with its name on top (design-reference-layout: U.sec, .ag-sec and .ag-sec-h in round-4.css), on
@@ -452,7 +452,7 @@
   .gw .sov-side { padding: 0; gap: 0; }
   .gw .sov-find input { height: 36px; }
   .gw :is(.sov-page, .ag-panel) :is(.dp-sec, .set-group) { padding: 12px; }
-  .gw .sov-page :is(.set-input, input.set-input, select.set-input) { min-height: 44px; }
+  .gw .sov-page :is(input.set-input, select.set-input) { min-height: 44px; }
   .gw :is(.sov, .ag-page) .know-vs { grid-template-columns: minmax(0, 1fr); }
   .gw :is(.sov, .ag-page) .ln-rules { grid-template-columns: minmax(0, 1fr); }
   /* The part chips keep the reference's 34px, with a 44px tap area inside the rail's own padding. */
