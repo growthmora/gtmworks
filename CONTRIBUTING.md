@@ -5,7 +5,7 @@ Thanks for helping. You do not need to be a programmer: translations, docs and b
 ## Ways to help
 
 - **Report a bug or ask for a feature.** Open an issue and say what you expected and what happened instead. Search first, a similar one may exist.
-- **Pick up an issue.** Issues labelled `good first issue` and `help wanted` are meant for outside contributions. Comment that you are taking it so two people do not build the same thing.
+- **Pick up an issue.** [Issues labelled `good first issue`](https://github.com/growthmora/gtmworks/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) and [`help wanted`](https://github.com/growthmora/gtmworks/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) are meant for outside contributions. Comment that you are taking it so two people do not build the same thing. If either list is empty, [open an issue](https://github.com/growthmora/gtmworks/issues/new/choose) with one of the two forms, or offer a small fix or docs change.
 - **Fix wording.** Every interface string is English (ADR 0070), in its area's file under `lib/messages/areas/` (or, for a screen that has its own catalogue, such as the Conversation's `conversation.en.json`, in that file).
 - **Improve docs.** Anything in `docs/`, `README.md` or `GLOSSARY.md`.
 
