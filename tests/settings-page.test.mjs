@@ -401,7 +401,7 @@ test('no height rule of Settings reaches a textarea through a bare .set-input (#
     if (!/(^|[;\s])(min-)?height\s*:/.test(body)) continue;
     for (const { index } of selector.matchAll(/\.set-input(?![\w-])/g)) {
       const before = selector.slice(0, index), after = selector.slice(index + '.set-input'.length);
-      if (!/(input|select)\)?$/.test(before) && !after.startsWith('.set-textarea')) bare.push(selector.trim());
+      if (!/(^|[\s>+~(,])(input|select)\)?$/.test(before) && !after.startsWith('.set-textarea')) bare.push(selector.trim());
     }
   }
   assert.deepEqual(bare, []);
