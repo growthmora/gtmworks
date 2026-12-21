@@ -2,6 +2,7 @@
 import { withActionLog } from '@/lib/diagnostics.mjs';
 import { supabase } from '@/lib/supabase';
 import { actionAllowed } from '@/lib/route-permissions.mjs';
+import { roleAtLeast } from '@/lib/member-roles.mjs';
 
 // What the open Members page polls while its Administrator or Manager looks at it (#3993): the Company's active Members,
 // the Administrator's pending Invite links, and the links they made that a Person has joined with. A read that fails is
@@ -15,7 +16,7 @@ export const readMembersLive=withActionLog('readMembersLive',async function read
  const {data:{user}}=await db.auth.getUser();
  if(!await actionAllowed(db,'readMembersLive',company,undefined,user?.id)) return {};
  const {data:member}=user?await db.from('members').select('role').eq('company_id',company).eq('person_id',user.id).is('removed_at',null).maybeSingle():{data:null};
- const owner=member?.role==='owner';
+ const owner=roleAtLeast(member?.role,'owner');
  const [members,links,joins]=await Promise.all([
   db.from('members').select('person_id,role,people(name)').eq('company_id',company).is('removed_at',null).then(({data,error})=>error?undefined:(data||[]) as unknown as LiveMember[]),
   // Only an Administrator reads the pending and joined links; a Manager's poll leaves them out.
