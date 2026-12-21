@@ -115,6 +115,9 @@ const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||mess
 export function ConversationTurns({slug,company,record,writer,asked,details=false,live:engineLive,names=false,branching,subagentsEnded,rerun}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean,branching?:Branching,subagentsEnded?:()=>void,rerun?:Rerun}) {
  const {t}=useI18n(); const {c,cb}=useConversationText(); const zone=useZone();
  const {conversation,messages,pending,failed}=record;
+ // A Conversation two or more people wrote in names each person's message with its writer's name and photo (#3903), as
+ // a Team chat names every Member; a Conversation one person wrote in looks as it did.
+ const showNames=names||new Set(messages.filter(message=>message.author==='person'&&(message.author_id||message.author_name)).map(message=>message.author_id??`name:${message.author_name}`)).size>1;
  // The Company knowledge the Agent is given (#2064), read after the page as every Engine-backed part is (ADR 0030):
  // current Company knowledge, never a claim about what a finished reply used. The Engine reports no use of a Skill. It is
  // a detail, so it is the first row of the newest reply's steps fold (#2476), never a line under the thread.
@@ -277,9 +280,10 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     :<li key={`limit${message.id}`} className={`turn turn--note${rise(index)}`} data-author="engine" data-kind="limit"><LimitLine kept agent={conversation.agent_name} resets={message.resets}/></li>)
    :message.author==='engine'?<li key={`summary${message.id}`} className={`turn turn--note${rise(index)}`} data-author="engine" data-kind="summary"><SummaryNote at={message.created_at} text={message.body}/></li>
    :message.author==='person'?<li key={drawn[index].element} className={`turn turn--user msg${message.steer?' steer-in':''}${queuedBehind(message)?' is-queued':''}${message.posting?' is-sending':''}${isOn(index)?' is-on':''}${rise(index)}`} data-author="person" data-kind={message.kind} data-prompt={message.id} aria-busy={message.posting?true:undefined}>
-   {/* A team chat names the Member over every message they sent (#1027); a message whose row is gone is a Member's, unnamed. */}
-   {names&&<div className="sender">
-    <PersonFace name={message.author_name||t('teamChatMember')} size={28}/>
+   {/* A team chat names the Member over every message they sent (#1027); a shared Conversation with more than one writer
+       names its writer too (#3903). A message whose row is gone is a Member's, unnamed. */}
+   {showNames&&<div className="sender">
+    <PersonFace person={message.author_id} name={message.author_name||t('teamChatMember')} photo={message.author_photo} size={28}/>
     <bdi className="sender--user">{message.author_name||t('teamChatMember')}</bdi>
     <ReaderTime at={message.created_at} className="sender__time"/>
    </div>}
@@ -291,7 +295,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     {references.length>0&&<div className="msg-refs" onClick={words.trim()?undefined:event=>row.tap(event,drawn[index].element)}>{references.map((reference,at)=><span key={at} className="rchip-set rchip-set--ref" data-ref={reference.kind}><span className="rchip"><ShellIcon name={referenceIcons[reference.kind]}/><bdi className="rchip__n" dir="auto">{reference.name}</bdi></span></span>)}</div>}
     {editing===message.id&&rerun?<EditBox c={c} message={message} time={clock(message.created_at)} agent={conversation.agent_name}
       later={messages.slice(index+1).some(later=>later.author!=='engine')} close={()=>setEditing(null)} say={setSaid} rerun={words=>rerun.edit(message,words)}/>
-    :!!words.trim()&&<Bubble className="bubble bubble--user" c={c} time={names?undefined:<ReaderTime at={message.created_at} className="bubble__time"/>} onClick={event=>row.tap(event,drawn[index].element)}>{words}</Bubble>}
+    :!!words.trim()&&<Bubble className="bubble bubble--user" c={c} time={showNames?undefined:<ReaderTime at={message.created_at} className="bubble__time"/>} onClick={event=>row.tap(event,drawn[index].element)}>{words}</Bubble>}
    </>; })()}
    {/* A message being sent has no stored files to open yet: their names alone (#756). */}
    {!!message.files?.length&&message.kind==='sending'&&<div className="msg-files">{message.files.map(file=>/^https?:\/\//i.test(file.name)
@@ -316,7 +320,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    <ReactionRow reaction={message.reaction} agent={conversation.agent_name} face={conversation.face} c={c}/>
    {/* Copy under a person's message (#1477), once it is sent: their own, or in a team chat a Member's, named. */}
    {!!message.body.trim()&&!message.posting&&editing!==message.id&&<MessageActions user text={message.body} c={c} say={setSaid} open={isOn(index)}
-    label={names&&message.author_name?c('messageActsTheirs',message.author_name,clock(message.created_at)):c('messageActsYours',clock(message.created_at))}>
+    label={showNames&&message.author_name?c('messageActsTheirs',message.author_name,clock(message.created_at)):c('messageActsYours',clock(message.created_at))}>
     {editable(message)&&<EditButton c={c} message={message.id} open={()=>setEditing(message.id)}/>}</MessageActions>}
    {queuedBehind(message)&&<span className="queued"><ShellIcon name="clock"/>{c('conversationQueued')}</span>}
    {message.kind==='answer'&&message.failed&&<p className="note" role="status">{c('conversationAnswerNotDelivered')}</p>}

@@ -14,11 +14,18 @@ type Refused={error:string,status:number};
 // browser names a Turn of anyone else's. What the Turn waits on is read from the holder, never taken from the browser.
 
 type Steer={company:string,conversation:string,run:string,person?:string};
-// A Conversation's row as its owner sees it: a write's act stays the owner's (#3903 opens it to Administrators).
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function ownRow<T>(query:any,person?:string):Promise<{data:T|null}> {
- const {data}=await (person?query.eq('person_id',person):query).maybeSingle();
- return {data};
+// A Conversation's row that the person may act on (#3903): its owner's or a Company Administrator's. `missing` and a
+// failed read both answer not found here, as the owner-filtered read did before.
+async function ownRow<T extends object>(db:Database,{company,conversation,person,columns}:{company:string,conversation:string,person?:string,columns:string}):Promise<{data:T|null}> {
+ const select=columns.includes('person_id')?columns:`${columns},person_id`;
+ const {data,error}=await Promise.resolve(db.from('conversations').select(select).eq('id',conversation).eq('company_id',company).maybeSingle()).catch(()=>({data:null,error:true}));
+ if(error||!data) return {data:null};
+ const row=data as unknown as T&{person_id?:string};
+ if(typeof row.person_id==='string'&&row.person_id!==person) {
+  const {data:admin,error:gate}=await db.rpc('is_company_owner',{c:company});
+  if(gate||admin!==true) return {data:null};
+ }
+ return {data:row};
 }
 
 // Stop of a Turn (#1473): the Turn the page follows is the Conversation's open one, as the socket holder follows it, and
@@ -26,7 +33,7 @@ async function ownRow<T>(query:any,person?:string):Promise<{data:T|null}> {
 export async function stopConversationTurn(db:Database,steer:Steer):Promise<{stopped:boolean}|Refused> {
  const {data:writer}=await db.rpc('conversation_can_write',{c:steer.company});
  if(!writer) return {error:'conversationNotAllowed',status:403};
- const {data:found}=await ownRow<{agent_id:string|null}>(db.from('conversations').select('agent_id').eq('id',steer.conversation).eq('company_id',steer.company),steer.person);
+ const {data:found}=await ownRow<{agent_id:string|null}>(db,{company:steer.company,conversation:steer.conversation,person:steer.person,columns:'agent_id'});
  if(!found?.agent_id) return {error:'conversationNotFound',status:404};
  if(openTurn(steer.conversation)!==steer.run) return {stopped:false};
  const target=await agentEngine(db,{company:steer.company,agent:found.agent_id});
@@ -43,7 +50,7 @@ export async function stopConversationTurn(db:Database,steer:Steer):Promise<{sto
 export async function armConversationRetry(db:Database,arm:{company:string,conversation:string,reset?:number,person?:string}):Promise<{retry:{run:string,in:number}}|Refused> {
  const {data:writer}=await db.rpc('conversation_can_write',{c:arm.company});
  if(!writer) return {error:'conversationNotAllowed',status:403};
- const {data:found}=await ownRow<{id:string}>(db.from('conversations').select('id').eq('id',arm.conversation).eq('company_id',arm.company),arm.person);
+ const {data:found}=await ownRow<{id:string}>(db,{company:arm.company,conversation:arm.conversation,person:arm.person,columns:'id'});
  if(!found) return {error:'conversationNotFound',status:404};
  const armed=armRetry(arm.conversation,arm.reset);
  return armed?{retry:{run:armed.turn,in:Math.max(0,armed.at-Date.now())}}:{error:'conversationFailed',status:409};
@@ -59,7 +66,7 @@ export async function armConversationRetry(db:Database,arm:{company:string,conve
 export async function steerConversationTurn(db:Database,steer:Steer&{text:string,via?:string}):Promise<{steered:string}|Refused> {
  const {data:writer}=await db.rpc('conversation_can_write',{c:steer.company});
  if(!writer) return {error:'conversationNotAllowed',status:403};
- const {data:found}=await ownRow<{agent_id:string|null}>(db.from('conversations').select('agent_id').eq('id',steer.conversation).eq('company_id',steer.company),steer.person);
+ const {data:found}=await ownRow<{agent_id:string|null}>(db,{company:steer.company,conversation:steer.conversation,person:steer.person,columns:'agent_id'});
  if(!found?.agent_id) return {error:'conversationNotFound',status:404};
  if(openTurn(steer.conversation)!==steer.run) return {error:'steerNotRunning',status:409};
  const target=await agentEngine(db,{company:steer.company,agent:found.agent_id});
@@ -92,7 +99,7 @@ type Given={pick:number}|{picks:number[]}|{text:string}|{skip:true};
 async function ownTurn(db:Database,{company,conversation,run,person}:Steer):Promise<true|Refused> {
  const {data:writer}=await db.rpc('conversation_can_write',{c:company});
  if(!writer) return {error:'conversationNotAllowed',status:403};
- const {data:found}=await ownRow<{id:string}>(db.from('conversations').select('id').eq('id',conversation).eq('company_id',company),person);
+ const {data:found}=await ownRow<{id:string}>(db,{company,conversation,person,columns:'id'});
  if(!found) return {error:'conversationNotFound',status:404};
  return openTurn(conversation)===run?true:{error:'conversationNotRunning',status:409};
 }
@@ -146,7 +153,7 @@ async function settledWithin(conversation:string,request:string,wait:number) {
 // later revoke (CodeRabbit on #1693). Nothing when the profile cannot be read; the hold then runs out with no record.
 const keptWait=250, keptFor=2000;
 async function keptKeys(db:Database,steer:Steer,keys:string[]):Promise<string[]> {
- const {data:found}=await ownRow<{agent_id:string|null}>(db.from('conversations').select('agent_id').eq('id',steer.conversation).eq('company_id',steer.company),steer.person);
+ const {data:found}=await ownRow<{agent_id:string|null}>(db,{company:steer.company,conversation:steer.conversation,person:steer.person,columns:'agent_id'});
  if(!found?.agent_id) return [];
  const target=await agentEngine(db,{company:steer.company,agent:found.agent_id});
  if(target.state!=='found') return [];
@@ -176,7 +183,7 @@ async function recordAllowedBy(db:Database,steer:Steer,entries:string[]) {
   if(!error) return;
   code=error.code||null;
  }
- const agent=await ownRow<{agent_id:string|null}>(db.from('conversations').select('agent_id').eq('id',steer.conversation).eq('company_id',steer.company),steer.person).then(({data})=>data?.agent_id??null,()=>null);
+ const agent=await ownRow<{agent_id:string|null}>(db,{company:steer.company,conversation:steer.conversation,person:steer.person,columns:'agent_id'}).then(({data})=>data?.agent_id??null,()=>null);
  console.error(JSON.stringify({event:'permission_allowed_not_recorded',company:steer.company,agent,conversation:steer.conversation,entries,code}));
 }
 export async function permitConversationTurn(db:Database,steer:Steer&{permission:string,choice:PermissionChoice}):Promise<PermitOutcome|Refused> {

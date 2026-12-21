@@ -10,7 +10,7 @@ select json_build_object(
   and not has_function_privilege('service_role','public.stop_open_handovers(uuid,bigint)','execute'),
  'the_person_stops',(select bool_and(has_function_privilege('authenticated',f,'execute') and not has_function_privilege('anon',f,'execute') and not has_function_privilege('service_role',f,'execute'))
   from unnest(array['public.stop_conversation_handovers(uuid,uuid)','public.stop_channel_message(uuid,uuid,bigint)','public.channel_stoppable(uuid)']) f)
-  and position('can_manage_company' in pg_get_functiondef('public.stop_conversation_handovers(uuid,uuid)'::regprocedure))>0
+  and position('is_company_owner(c)' in pg_get_functiondef('public.stop_conversation_handovers(uuid,uuid)'::regprocedure))>0
   and position('can_manage_company' in pg_get_functiondef('public.stop_channel_message(uuid,uuid,bigint)'::regprocedure))>0,
  'the_worker_keeps_stopping',exists(select 1 from information_schema.columns where table_schema='public' and table_name='agent_handovers' and column_name='stopping_run' and is_nullable='YES')
   and (select bool_and(has_function_privilege('service_role',f,'execute') and not has_function_privilege('authenticated',f,'execute') and not has_function_privilege('anon',f,'execute'))

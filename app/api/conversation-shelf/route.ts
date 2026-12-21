@@ -5,7 +5,7 @@ import { routePermission } from '@/lib/route-permissions.mjs';
 import { agentEngine, actOnGoal, readShelf, stopProcess } from '@/lib/engine/handle.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import type { ShelfView } from '@/lib/engine/turns.mjs';
-import { readableConversation } from '@/lib/conversation-access';
+import { conversationForAct, readableConversation } from '@/lib/conversation-access';
 
 // The shelf above the box (#1508; spec #1460 A133, A134, B11, B12; ADR 0046 item 6): the Agent's background processes,
 // its goal and its to-do list on a private Conversation's session, read from the socket this process holds
@@ -38,8 +38,9 @@ async function opened(db:Db,company:string,conversation:string,person:string,rea
   const got=await readableConversation<{id:string,agent_id:string|null,hermes_session_id:string|null}>(db,{company,person,conversation,columns:'id,agent_id,hermes_session_id'});
   if(got.state==='found') found=got.row;
  } else {
-  const {data}=await db.from('conversations').select('id,agent_id,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{id:string,agent_id:string|null,hermes_session_id:string|null}>();
-  found=data;
+  const act=await conversationForAct<{id:string,agent_id:string|null,hermes_session_id:string|null}>(db,{company,person,conversation,columns:'id,agent_id,hermes_session_id'});
+  if(act.state==='failed') return {state:'refused',error:'conversationUnread',status:503};
+  if(act.state==='found') found=act.row;
  }
  if(!found) return {state:'refused',error:'conversationNotFound',status:404};
  if(!found.agent_id||!found.hermes_session_id) return {state:'none',error:'',status:200};

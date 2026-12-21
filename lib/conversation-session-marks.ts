@@ -2,7 +2,7 @@ import 'server-only';
 import type { supabase } from './supabase';
 import { agentEngine, stoppableTurn } from './engine/handle.mjs';
 import { noteSession, sessionFor } from './conversation-list';
-import { readableConversation } from './conversation-access';
+import { conversationForAct, readableConversation } from './conversation-access';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Found={id:string,agent_id:string|null,hermes_session_id:string|null};
@@ -10,11 +10,19 @@ export type SessionWrite='marked'|'missing'|'invalid'|'refused'|'unreachable';
 
 // A Conversation's title and archived mark are its session's own (#881, spec #864): they are written on the Engine,
 // through the Engine handle on the profile the reader sees its Agent on, and the lists' last read is told at once.
-// The rows are held to the person's own, as these acts stay the owner's (#3903 opens them to Administrators); one with no
+// The rows are the person's own or an Administrator's of their Company (#3902, #3903); one with no
 // session yet (its first Turn not started) has no mark to write, and is `missing`.
+type RowWithOwner=Found&{person_id?:string};
+async function allowedRows(db:Database,company:string,rows:RowWithOwner[],person:string):Promise<Found[]|null> {
+ if(rows.every(row=>!row.person_id||row.person_id===person)) return rows.map(({person_id:_,...row})=>row);
+ const {data:admin,error}=await db.rpc('is_company_owner',{c:company});
+ if(error) return null;
+ return admin===true?rows.map(({person_id:_,...row})=>row):rows.filter(row=>!row.person_id||row.person_id===person).map(({person_id:_,...row})=>row);
+}
 async function rowsOf(db:Database,company:string,ids:string[],person:string) {
- const {data,error}=await db.from('conversations').select('id,agent_id,hermes_session_id').eq('company_id',company).eq('person_id',person).in('id',ids);
- return error?null:(data||[]) as Found[];
+ // The owner or a Company Administrator of the Company (#3902, #3903).
+ const {data,error}=await db.from('conversations').select('id,agent_id,hermes_session_id,person_id').eq('company_id',company).in('id',ids);
+ return error?null:await allowedRows(db,company,(data||[]) as RowWithOwner[],person);
 }
 async function write(db:Database,company:string,row:Found,change:{archived:boolean}|{title:string}):Promise<SessionWrite> {
  if(!row.agent_id||!row.hermes_session_id) return 'missing';
@@ -51,8 +59,9 @@ export async function markConversations(db:Database,company:string,ids:string[],
 export async function turnsNow(db:Database,company:string,ids:string[],person:string) {
  const open=ids.filter(id=>stoppableTurn(id));
  if(!open.length) return [];
- const {data}=await db.from('conversations').select('id,agent_id,agent_name').eq('company_id',company).eq('person_id',person).in('id',open);
- return ((data||[]) as {id:string,agent_id:string|null,agent_name:string|null}[]).map(row=>({kind:'run' as const,agent:row.agent_name,agent_id:row.agent_id,about:row.id,title:''}));
+ const {data}=await db.from('conversations').select('id,agent_id,agent_name,person_id').eq('company_id',company).in('id',open);
+ const rows=await allowedRows(db,company,(data||[]) as (RowWithOwner&{agent_name:string|null})[],person) as {id:string,agent_id:string|null,agent_name:string|null}[]|null;
+ return (rows||[]).map(row=>({kind:'run' as const,agent:row.agent_name,agent_id:row.agent_id,about:row.id,title:''}));
 }
 
 /** Renames one of the reader's own Conversations on its session. */
@@ -79,8 +88,8 @@ export async function unarchiveOnWrite(db:Database,company:string,id:string,pers
 
 /** One of the reader's own Conversations (another's is not read here): undefined when it could not be read. */
 async function ownRow(db:Database,company:string,id:string,person:string) {
- const {data,error}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id').eq('company_id',company).eq('person_id',person).eq('id',id).maybeSingle();
- return error?undefined:data as (Found&{agent_name:string})|null;
+ const read=await conversationForAct<Found&{agent_name:string}>(db,{company,person,conversation:id,columns:'id,agent_id,agent_name,hermes_session_id'});
+ return read.state==='failed'?undefined:read.state==='missing'?null:read.row;
 }
 
 export type ConversationDelete='deleted'|'missing'|'kept'|'busy'|'refused'|'unreachable'|'failed';

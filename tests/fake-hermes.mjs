@@ -2416,10 +2416,16 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      held.set(body.session_id,{person:body.person,until,...(tools?{tools}:{}),...(members?{members}:{})});
      return send(response,200,{ok:true,session_id:body.session_id,until});
     }
-    // #886: a person's every mark taken off, as the plugin's DELETE route does.
+    // #886: a person's every mark taken off, as the plugin's DELETE route does. #3903: one session's mark taken off
+    // before a non-Administrator's Turn (`session_id`).
     if(request.method==='DELETE') {
      const person=url.searchParams.get('person')||'';
-     if(!person) return send(response,422,{detail:'person'});
+     const session=url.searchParams.get('session_id')||'';
+     if(!person&&!session||person&&session) return send(response,422,{detail:'person or session_id'});
+     if(session) {
+      const removed=held.delete(session)?1:0;
+      return send(response,200,{ok:true,session_id:session,removed});
+     }
      let removed=0; for(const [session_id,mark] of held) if(mark.person===person) { held.delete(session_id); removed++; }
      return send(response,200,{ok:true,person,removed});
     }

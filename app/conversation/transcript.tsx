@@ -63,8 +63,8 @@ function placeIn(view:HTMLElement,oldest?:number):Held {
 // `limited` (#2520): when the limit a provider ended the last Turn on resets, when it is a day or more away and its retry waits
 // for the person's press, so a page opened after it says so as the page that saw it end did.
 export function EngineLoaded({initial,team,open=false,limited,owner=false,first}:{initial:ConversationRecord,team:boolean,open?:boolean,limited?:string,owner?:boolean,first?:Promise<EngineRead>}) {
- const {slug,agent,company,conversation,writer,suggest,live:store,store:chat}=useView();
- const {record,sent:sentHereList,sending,release,unbegun,end,claim,handed,settle}=useConversationRecord({company,initial,filing:chat.filing});
+ const {slug,agent,company,conversation,writer,person,personName,suggest,live:store,store:chat}=useView();
+ const {record,sent:sentHereList,sending,release,unbegun,end,claim,handed,settle}=useConversationRecord({company,initial,filing:chat.filing,me:person?{id:person,name:personName??''}:undefined});
  const {c}=useConversationText(); const {t}=useI18n();
  // Where this Conversation parts from its person's others (#1491), read beside its usage after each read of its messages.
  const branches=useConversationBranches(company,conversation.id);

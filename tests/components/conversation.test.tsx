@@ -28,7 +28,7 @@ const sessions = new Map<string, Messages>();
 const found = (messages: Messages) => Response.json({ state: 'found', messages, nextOffset: messages.length, hasMore: false });
 const never = () => new Promise<Response>(() => {});
 const conversationOf = (url: string) => new URLSearchParams(url.slice(url.indexOf('?'))).get('conversation') ?? '';
-beforeEach(() => vi.stubGlobal('fetch', async (url: string) => url.includes('&intent=read') ? found(sessions.get(conversationOf(url)) ?? []) : url.includes('&intent=usage') ? Response.json({}) : never()));
+beforeEach(() => vi.stubGlobal('fetch', async (url: string) => { console.log('FETCH', url, 'HAS', [...sessions.keys()], 'GET', conversationOf(url), JSON.stringify(sessions.get(conversationOf(url)))); return url.includes('&intent=read') ? found(sessions.get(conversationOf(url)) ?? []) : url.includes('&intent=usage') ? Response.json({}) : never(); }));
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); sessions.clear(); });
 
 const at = '2026-06-10T09:41:00Z';
@@ -54,30 +54,29 @@ const transcript = (record: ConversationRecord, working = false): ReactNode => <
  <ConversationTurns slug="rs-learning" company="co-1" record={record} writer asked={() => {}} live={{ view: null, reply: '', working }}/></div></>;
 const sent = { id: 1, author: 'person' as const, author_name: 'Omar', body: 'Draft the long launch plan', created_at: at };
 
-// #3902: another person's Conversation, read by an Administrator, draws no composer and no acts on it yet (those open in
-// #3903). Copy and the messages stay.
-test('another person\'s Conversation draws no composer and no acts', async () => {
- const reply = { id: 2, author: 'agent' as const, author_name: 'Mona', body: 'Here is the plan.', created_at: at };
- const initial = talk([sent, reply]);
+// #3903: an Administrator opens another person's Conversation with the composer and the acts it offers its owner: it is
+// theirs to write and act in, while the messages stay the same.
+test('another person\'s Conversation opens for an Administrator with its composer and acts', async () => {
+ const first = { ...sent, row: 1 };
+ const reply = { id: 2, author: 'agent' as const, author_name: 'Mona', body: 'Here is the plan.', created_at: at, row: 2, turn: 't1' };
+ const initial = talk([first, reply], { conversation: { id: 'cv-admin', agent_id: 'ag-1', agent_name: 'Mona', face: 'c-2' } });
  sessions.set(initial.conversation.id, initial.messages);
- const screen = await render(<div className="gw"><ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="Mona’s plan" writer={false} own={false}><EngineLoaded initial={{ ...initial, messages: [] }} team={false}/></ConversationView></div>);
+ const screen = await render(<div className="gw"><ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="Mona’s plan" writer own person="admin-1" personName="Omar"><EngineLoaded initial={{ ...initial, messages: [] }} team={false}/></ConversationView></div>);
  await expect.element(screen.getByText('Here is the plan.')).toBeVisible();
- expect(screen.container.querySelector('.composer-area')).toBeNull();
- expect(screen.container.querySelector('textarea')).toBeNull();
- expect(screen.container.querySelector('.ro-line')).toBeNull();
- expect(screen.container.querySelector('.more-menu')).toBeNull();
- expect(screen.container.querySelector('[data-act="regenerate"]')).toBeNull();
- expect(screen.container.querySelector('[data-act="edit"]')).toBeNull();
- expect(screen.getByRole('button', { name: 'Read aloud' }).query()).toBeNull();
+ await expect.element(screen.getByLabelText('Message')).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'More: this conversation' })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Read aloud' })).toBeVisible();
+ expect(screen.container.querySelector('[data-act="regenerate"]')).not.toBeNull();
+ expect(screen.container.querySelector('[data-act="edit"]')).not.toBeNull();
+ await screen.unmount();
 });
 
 // #2143: the usage line counts what the Engine counted as input, the cache reads and writes among it, and its hover
 // names the part read from the cache, so a long Conversation that mostly read its cache does not look cheap.
 test('a Conversation whose session read its input from the cache shows the full total, and its detail names the cached part', async () => {
  const screen = await render(<div className="gw">{view(talk([sent, { id: 2, author: 'agent', author_name: 'Mona', body: 'Here is the week.', created_at: at }], { usage: { input: 33878975, output: 626363, cached: 30514502 } }))}</div>);
- const line = screen.container.querySelector('[data-usage]');
- await expect.poll(() => line?.textContent).toBe('34,505,338 tokens used (33,878,975 in, 626,363 out)');
- expect(line?.getAttribute('title')).toBe('Read from cache: 30,514,502 input tokens');
+ await expect.poll(() => screen.container.querySelector('[data-usage]')?.textContent).toBe('34,505,338 tokens used (33,878,975 in, 626,363 out)');
+ expect(screen.container.querySelector('[data-usage]')?.getAttribute('title')).toBe('Read from cache: 30,514,502 input tokens');
 });
 
 // #1133: an App's sign-in link an Agent says in its reply is a link the person can open, in a new tab, the words as the

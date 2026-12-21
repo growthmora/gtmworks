@@ -6,6 +6,7 @@ import { readConversationFile } from './conversation-messages/files';
 import { stagedReferences } from './conversation-references.mjs';
 import { leadingReferences } from './reference-text.mjs';
 import { startConversationTurn } from './conversation-start.mjs';
+import { readableConversation } from './conversation-access';
 import { linkedAgain } from './conversation-links.mjs';
 import type { EngineSend } from './conversation-send';
 
@@ -25,9 +26,12 @@ type Service={rpc:(name:string,args:object)=>PromiseLike<{data?:unknown,error:un
 // `nothing`: the session no longer holds that message as the page drew it (another tab ran it again, or the page is
 // behind); the page reads the session again.
 export async function rerunConversation(db:Database,service:Service,{company,person,conversation,row,message,sendKey}:{company:string,person:string,conversation:string,row:number,message?:string,sendKey:string}):Promise<EngineSend> {
- const {data:found}=await db.from('conversations').select('id,agent_id,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{id:string,agent_id:string|null,hermes_session_id:string|null}>();
- if(!found?.agent_id||!found.hermes_session_id) return {state:'refused',error:'conversationNotFound',status:404};
- const target={id:conversation,agent_id:found.agent_id,agent_name:'',hermes_session_id:found.hermes_session_id};
+ const read=await readableConversation<{id:string,agent_id:string|null,hermes_session_id:string|null}>(db,{company,person,conversation,columns:'id,agent_id,hermes_session_id'});
+ if(read.state==='failed') return {state:'refused',error:'conversationUnread',status:503};
+ if(read.state==='missing') return {state:'refused',error:'conversationNotFound',status:404};
+ const found=read.row;
+ if(!found.agent_id||!found.hermes_session_id) return {state:'refused',error:'conversationNotFound',status:404};
+ const target={id:conversation,agent_id:found.agent_id,agent_name:'',hermes_session_id:found.hermes_session_id,person_id:found.person_id};
  // The newest page first, then older ones until the message is found: whether a message of the person's comes after it
  // says whether it is still their last.
  let said=null; let later=false;

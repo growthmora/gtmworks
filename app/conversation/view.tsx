@@ -26,7 +26,7 @@ import { useSaidCommand } from '@/app/said-command';
 // over the composer says so, and that writing in it brings it back. `unnamed`: the page's read of the Engine held
 // nothing of the session yet, so `title` is its Agent's name (#1228). `own`: the reader owns the Conversation; another
 // person's (an Administrator's read, #3902) draws no composer and no acts.
-export default function ConversationView({slug,agent,details,tab,company,conversation,title,titled=false,unnamed=false,writer,own=true,person='',first,invites,archived=false,children}:{slug:string,agent:DetailsAgent|null,details:Promise<AgentDetailsView>|null,tab?:DetailsTab,company:string,conversation:ThreadConversation,title:string,titled?:boolean,unnamed?:boolean,writer:boolean,own?:boolean,person?:string,first?:'alone'|'team',invites?:number,archived?:boolean,children:ReactNode}) {
+export default function ConversationView({slug,agent,details,tab,company,conversation,title,titled=false,unnamed=false,writer,own=true,person='',personName='',first,invites,archived=false,children}:{slug:string,agent:DetailsAgent|null,details:Promise<AgentDetailsView>|null,tab?:DetailsTab,company:string,conversation:ThreadConversation,title:string,titled?:boolean,unnamed?:boolean,writer:boolean,own?:boolean,person?:string,personName?:string,first?:'alone'|'team',invites?:number,archived?:boolean,children:ReactNode}) {
  const panel=useDetailsPanel();
  const [isArchived,setArchived]=useState(archived);
  // This chat's own archive and restore show at once; the server's answer, read again after one from elsewhere (the
@@ -36,7 +36,7 @@ export default function ConversationView({slug,agent,details,tab,company,convers
  const composer=useRef<MessageBoxHandle>(null); const [live]=useState(newLive); const [store]=useState(()=>newConversationStore(company,conversation.id));
  // The same object for the page's life: a new context value reaching a transcript that still streams in would make React
  // draw it again in the browser and leave the streamed copy hidden in the page (#172, #253).
- const view=useMemo(()=>({slug,agent,company,conversation,writer,suggest:(text:string,later?:boolean)=>composer.current?.insert(text,later),live,store}),[slug,agent,company,conversation,writer,live,store]);
+ const view=useMemo(()=>({slug,agent,company,conversation,writer,person,personName,suggest:(text:string,later?:boolean)=>composer.current?.insert(text,later),live,store}),[slug,agent,company,conversation,writer,person,personName,live,store]);
  const fill=useCallback((text:string)=>composer.current?.fill(text),[]);
  // A chat opened from its Agent's Learning tab with /refine written in its box (#3707).
  useSaidCommand(fill,writer);
