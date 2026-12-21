@@ -10,7 +10,7 @@ export type SessionWrite='marked'|'missing'|'invalid'|'refused'|'unreachable';
 
 // A Conversation's title and archived mark are its session's own (#881, spec #864): they are written on the Engine,
 // through the Engine handle on the profile the reader sees its Agent on, and the lists' last read is told at once.
-// The rows are held to the person's own, as these acts stay the owner's (#3903 opens them to Administrators); one with no
+// The rows are the person's own or an Administrator's of their Company (#3902, #3903); one with no
 // session yet (its first Turn not started) has no mark to write, and is `missing`.
 type RowWithOwner=Found&{person_id?:string};
 async function allowedRows(db:Database,company:string,rows:RowWithOwner[],person:string):Promise<Found[]|null> {
