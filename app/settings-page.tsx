@@ -15,6 +15,7 @@ import Page from './page-frame';
 import { Head, Label, ReadOnlyNote } from './settings-page-parts';
 import { readOnlyNote } from '@/lib/settings-read-only.mjs';
 import { BackLink, FocusReturn, SettingsBack } from './settings-page-frame';
+import { ShellIcon } from '@/components/shell-icon';
 import { voicePreferencesRead } from '@/lib/voice-preferences.mjs';
 import { OwnVoice, InviteLink, PendingInviteLinks, AddMember, SettingsTeamTable } from './settings-page-client';
 import { CompanyName } from './settings-company-name';
@@ -209,11 +210,11 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
   :<SoonSection t={t} section={section} ro={ro} models={<ModelsParts company={company.id} companyName={company.name} owner={owner} names={names} order={order} asked={readAt}/>}/>;
  // Nothing is left to wait for: the page's first bytes leave next.
  markSettingsOpen('firstByte');
- // The page's head is the frame's (#3812): its title, and Read only where the reader may only look. On a phone the bare
+ // The page's head is the frame's (#3812): its gear and title, and Read only where the reader may only look. On a phone the bare
  // address is the list of sections, and any section or Agent has its own address (#3950).
  const list=!query.section&&!query.agent;
  const readOnly=!canManage?<span className="badge sov-ro"><SettingsIcon name="eye"/>{t('settingsReadOnly')}</span>:undefined;
- return <Page title={t('settings')} actions={readOnly} back={<SettingsBack slug={slug} section={section} list={list}/>}><SettingsChrome t={t} slug={slug} role={role} installOwner={installOwner} section={section} list={list} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':agent?agentTabFocus(tab):undefined}><PartsReader person={userId}/><DrawnParts kept={keptPage}>{refusedNote}{page}</DrawnParts></SettingsChrome></Page>;
+ return <Page title={t('settings')} heading={<><ShellIcon name="gear"/><div className="heading m-0 min-w-0"><h1 className="page-title">{t('settings')}</h1></div></>} actions={readOnly} back={<SettingsBack slug={slug} section={section} list={list}/>}><SettingsChrome t={t} slug={slug} role={role} installOwner={installOwner} section={section} list={list} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':agent?agentTabFocus(tab):undefined}><PartsReader person={userId}/><DrawnParts kept={keptPage}>{refusedNote}{page}</DrawnParts></SettingsChrome></Page>;
 }
 
 function CompanySection({t,company,solo,count,owner,ro,readAt,details}:{t:T,company:{id:string,name:string},solo:boolean,count:number,owner:boolean,ro:ReactNode,readAt:number,details:CompanyDetails|null}) {
