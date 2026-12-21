@@ -47,7 +47,9 @@ test('A person groups the Conversations panel by status, Done archives a row wit
  const made=await seedConversations(fake,nour,mark);
  const sidebar=()=>page.locator('.sidebar');
  const groups=()=>page.locator('#sb-recent .thread-group').evaluateAll(list=>list.map(one=>one.getAttribute('data-group')));
- const rowsIn=(group:string)=>page.locator(`#sb-recent [data-group="${group}"] .thread-row`);
+ // A group's rows of this attempt, in order, by their titles: a retry on the same lane still holds the earlier attempt's
+ // Conversations, whose titles carry another mark (#3977).
+ const mine=(group:string)=>page.locator(`#sb-recent [data-group="${group}"] .thread-row .thread-item__txt > .od-truncate:first-child`).filter({hasText:mark});
  const rowOf=(title:string)=>page.locator('#sb-recent .thread-row').filter({hasText:title});
  try {
   await laneRunAsync(`update public.people set language='en' where id='${owner}'`);
@@ -63,10 +65,9 @@ test('A person groups the Conversations panel by status, Done archives a row wit
   await expect.poll(async()=>(await laneRowsAsync<{view:{conversations?:{group?:string}}}>(`select view from public.sidebar_views where person_id='${owner}' and company_id='${company}'`))[0]?.view?.conversations?.group).toBe('status');
   await expect.poll(groups).toEqual(['pinned','unread','other']);
   await expect(page.locator('#sb-recent .thread-group .sb-label')).toHaveText(['Pinned','Unread','Everything else']);
-  await expect(rowsIn('pinned').filter({hasText:made.pin.title})).toHaveCount(1);
-  await expect(rowsIn('unread').filter({hasText:made.unread.title})).toHaveCount(1);
-  await expect(rowsIn('other').filter({hasText:made.live.title})).toHaveCount(1);
-  await expect(rowsIn('other').filter({hasText:made.quiet.title})).toHaveCount(1);
+  await expect(mine('pinned')).toHaveText([made.pin.title]);
+  await expect(mine('unread')).toHaveText([made.unread.title]);
+  await expect(mine('other')).toHaveText([made.live.title,made.quiet.title]);
 
   // Done is shown under the pointer and the keyboard's focus, named Done, reached by Tab from the row's link, and
   // offered as Done in the row's ⋯ and right-click menu. The pointer leaves the list first: the click on By status
@@ -117,11 +118,11 @@ test('A person groups the Conversations panel by status, Done archives a row wit
   const liveOf=()=>([...fake.settings.chat.live.values()] as LiveChat[]).find(chat=>chat.stored===made.live.session);
   await expect.poll(()=>liveOf()?.running??false,{timeout:20000}).toBe(true);
   await expect.poll(groups,{timeout:30000}).toEqual(['pinned','working','unread','other']);
-  await expect(rowsIn('working').filter({hasText:made.live.title})).toHaveCount(1);
+  await expect(mine('working')).toHaveText([made.live.title]);
   fake.settings.chat.release(liveOf()!.live);
   await expect.poll(()=>liveOf()?.pending.size??0,{timeout:20000}).toBe(1);
   await expect.poll(groups,{timeout:30000}).toEqual(['pinned','waiting','unread','other']);
-  await expect(rowsIn('waiting').filter({hasText:made.live.title})).toHaveCount(1);
+  await expect(mine('waiting')).toHaveText([made.live.title]);
 
   // Done on a row whose Turn would stop asks first naming what stops, then archives and stops it; Undo brings it back.
   const liveRow=rowOf(made.live.title);
