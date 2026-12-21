@@ -4,8 +4,7 @@ import { i18n } from './i18n.mjs';
 import { personConversations } from './conversation-list';
 import { sidebarChats, sidebarView, type SidebarView } from './sidebar.mjs';
 import { armableRetry, openTurn, tasksDone } from './engine/handle.mjs';
-import { companyPageReads } from './company-page-reads';
-import { standingIn } from './route-permissions.mjs';
+import { companyMembers, sidebarViewKept } from './company-page-reads';
 import { roleAtLeast } from './member-roles.mjs';
 import { photoHref } from './person-profile.mjs';
 
@@ -20,17 +19,13 @@ type Db=Awaited<ReturnType<typeof supabase>>;
 export type SidebarChat={id:string,at:string,created?:string,title:string,agent?:string,owner?:string,ownerName?:string,ownerPhoto?:string|null,pinned?:boolean,unread?:boolean,turn?:string,tasksDone?:boolean,limited?:number};
 
 // The reader's stored sidebar view, with whether they are an Administrator of the Company: only an Administrator's
-// People choice and Group by Person count, and a stored one read for anyone else is dropped (#3904).
+// People choice and Group by Person count, and a stored one read for anyone else is dropped (#3904). Both come with the
+// Company's page reads, or else from the request's one read of each, which the Company's layout and the Shell share
+// (lib/company-page-reads, #3945).
 async function readerView(db:Db,company:string,person:string):Promise<{admin:boolean,view:SidebarView}> {
- const reads=await companyPageReads(db,company);
- if(reads&&reads.person===person) {
-  const admin=roleAtLeast(reads.members.find(member=>member.person_id===person)?.role,'owner');
-  return {admin,view:sidebarView(reads.sidebar_view?.view??null,{admin})};
- }
- const [role,kept]=await Promise.all([standingIn(db,company,person),db.rpc('sidebar_view_kept',{c:company})]);
- const admin=roleAtLeast(role,'owner');
- const view=kept.error?null:((kept.data as {view?:unknown}|null)?.view??null);
- return {admin,view:sidebarView(view,{admin})};
+ const [members,kept]=await Promise.all([companyMembers(db,company),sidebarViewKept(db,company)]);
+ const admin=roleAtLeast(members.data?.find(member=>member.person_id===person)?.role,'owner');
+ return {admin,view:sidebarView(kept.error?null:kept.data?.view??null,{admin})};
 }
 
 // The sidebar's recent chats (#881): the twenty current Conversations of the reader with the newest activity, and every
@@ -44,10 +39,13 @@ async function readerView(db:Db,company:string,person:string):Promise<{admin:boo
 export async function recentChats(db:Db,company:string,person?:string):Promise<SidebarChat[]|null> {
  if(!person) return null;
  const {t}=i18n();
+ // The reader's own Conversations are read beside their view and Role, never after them (#3945): only an Administrator
+ // whose view filters by people reads the Company's instead, once both have said so.
+ const own=personConversations(db,company,t,{person}).catch(()=>null);
  const {admin,view}=await readerView(db,company,person);
  const {everyone,people}=view.conversations;
  const all=admin&&(everyone||people.length>0);
- const conversations=await personConversations(db,company,t,{person,all}).catch(()=>null);
+ const conversations=await (all?personConversations(db,company,t,{person,all}).catch(()=>null):own);
  if(!conversations) return null;
  const kept=conversations.filter(chat=>!admin?chat.owner===person:people.length?people.includes(chat.owner):everyone||chat.owner===person);
  const others=[...new Set(kept.filter(chat=>chat.owner!==person).map(chat=>chat.owner))];
