@@ -52,7 +52,8 @@ test('A person groups the Conversations panel by status, Done archives a row wit
  // Every row of a group, in order, by its title. A retry on the same lane still holds the earlier attempt's Conversations,
  // this test's own titles under another mark: only those are left out, so any other row still fails the group (#3977).
  const earlier=new RegExp(`^(${Object.values(titled).join('|')}) (?!${mark}$)[0-9a-f]{6}$`);
- const rowsOf=async(group:string)=>(await page.locator(`#sb-recent [data-group="${group}"] .thread-row .thread-item__txt > .od-truncate:first-child`).allTextContents()).filter(title=>!earlier.test(title));
+ // A row with no title reads as null, so it fails the group too.
+ const rowsOf=async(group:string)=>(await page.locator(`#sb-recent [data-group="${group}"] .thread-row`).evaluateAll(rows=>rows.map(row=>row.querySelector('.thread-item__txt > .od-truncate:first-child')?.textContent??null))).filter(title=>title===null||!earlier.test(title));
  const rowOf=(title:string)=>page.locator('#sb-recent .thread-row').filter({hasText:title});
  try {
   await laneRunAsync(`update public.people set language='en' where id='${owner}'`);
