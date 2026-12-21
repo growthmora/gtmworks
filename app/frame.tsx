@@ -71,9 +71,18 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
  // closes it and stays on the page. Closing for a new page leaves its Back entry to be skipped, not undone (app/overlay-back).
  const narrow=useSyncExternalStore(subscribe,()=>window.matchMedia(narrowQuery).matches,()=>false);
  const covered=overlay!=='none'&&narrow;
- const leave=useOverlayBack(covered,closeOverlay);
- const setOpen=useCallback((next:boolean,away=false)=>{ if(!next&&away) leave(); setOverlay(was=>next?'drawer':was==='drawer'?'none':was); },[leave]);
- const setDockOpen=useCallback((next:boolean,away=false)=>{ if(!next&&away) leave(); setOverlay(was=>next?'dock':was==='dock'?'none':was); },[leave]);
+ const leave=useOverlayBack(overlay!=='none',narrow,closeOverlay);
+ // One way in for each overlay: `layer` opens it (closing the other) or closes it if it is the one open; `away` closes it for
+ // a new page, and is kept only when that overlay is the one closing ("N" under the dock leaves the dock and its Back as
+ // they are).
+ const current=useRef<Overlay>('none');
+ useEffect(()=>{ current.current=overlay; },[overlay]);
+ const layer=useCallback((name:Exclude<Overlay,'none'>,next:boolean,away:boolean)=>{
+  if(!next&&away&&current.current===name) leave();
+  setOverlay(was=>next?name:was===name?'none':was);
+ },[leave]);
+ const setOpen=useCallback((next:boolean,away=false)=>layer('drawer',next,away),[layer]);
+ const setDockOpen=useCallback((next:boolean,away=false)=>layer('dock',next,away),[layer]);
  const menu=useRef<HTMLButtonElement>(null);
  const pathname=usePathname();
  // A new page closes the drawer, whatever opened it (a link, Back, a redirect).
@@ -151,10 +160,10 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
  // ⌘J (Ctrl J) opens and closes the dock from any page, by the key's place, as ⌘K's search does.
  useEffect(()=>{
   if(!dock) return;
-  const key=(event:KeyboardEvent)=>{ if(event.code!=='KeyJ'||!(event.ctrlKey||event.metaKey)||event.altKey||event.shiftKey||event.isComposing) return; if(document.querySelector('dialog:modal')) return; event.preventDefault(); setOverlay(was=>was==='dock'?'none':'dock'); };
+  const key=(event:KeyboardEvent)=>{ if(event.code!=='KeyJ'||!(event.ctrlKey||event.metaKey)||event.altKey||event.shiftKey||event.isComposing) return; if(document.querySelector('dialog:modal')) return; event.preventDefault(); setDockOpen(current.current!=='dock'); };
   document.addEventListener('keydown',key);
   return ()=>document.removeEventListener('keydown',key);
- },[dock]);
+ },[dock,setDockOpen]);
  return <ShellFrameContext value={frame}><div className={`gw app-layout bg-background${isChat?' is-chat':''}${rail?' has-rail':''}`} data-panel={panel?'1':'0'} data-dock={dock&&dockOpen?'1':'0'} data-overlay={covered?overlay:undefined}>
   {/* The page's title counts the unread Conversations (#1479, G67), whatever the list shows. */}
   <UnreadTitle/>

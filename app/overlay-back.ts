@@ -9,19 +9,22 @@ import { useCallback, useEffect, useRef } from 'react';
 const mark='gwOverlay';
 const marked=()=>!!(history.state as Record<string,unknown>|null)?.[mark];
 
-// `close` closes the overlay (stable across renders). The answer, `leave`, is called as it closes for a new page.
-export function useOverlayBack(open:boolean,close:()=>void) {
+// `open`: an overlay is open; `narrow`: the screen is a phone's, where an overlay covers the page and takes an entry.
+// A window widened past a phone's keeps the entry it took, and its Back still closes the overlay: only a close gives an
+// entry back, never a resize (a back() then would undo the person's next page). `close` closes the overlay (stable across
+// renders). The answer, `leave`, is called as it closes for a new page.
+export function useOverlayBack(open:boolean,narrow:boolean,close:()=>void) {
  const pushed=useRef(false); const leaving=useRef(false);
  useEffect(()=>{
   if(open) {
-   if(!pushed.current) { history.pushState({...(history.state as object|null),[mark]:true},''); pushed.current=true; }
+   if(narrow&&!pushed.current) { history.pushState({...(history.state as object|null),[mark]:true},''); pushed.current=true; }
    return;
   }
   if(!pushed.current) return;
   pushed.current=false;
   const away=leaving.current; leaving.current=false;
   if(!away&&marked()) history.back();
- },[open]);
+ },[open,narrow]);
  useEffect(()=>{
   const back=()=>{
    if(pushed.current&&!marked()) { pushed.current=false; close(); return; }

@@ -60,6 +60,13 @@ test('the drawer then the dock, and the dock then the drawer, leave exactly one 
  await page.locator('.mobile-menu').dispatchEvent('click');
  await expect.poll(()=>overlays(page)).toEqual({drawer:1,dock:0});
  await expect(page.locator('.lead-dock')).toHaveCount(0);
+ // With the drawer open, the page's tab bar is behind its scrim, never beside it, and the drawer's footer meets nothing.
+ await expect(page.locator('.scrim')).toBeVisible();
+ const tab=await page.locator('.shell-tabbar .tab-item').last().evaluate(node=>{ const box=node.getBoundingClientRect(); return document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)?.closest('.scrim,#sidebar')!==null; });
+ expect(tab,'the tab bar is under the scrim or the drawer').toBe(true);
+ const foot=(await shown(page,'.drawer-foot'))!;
+ expect(foot).not.toBeNull();
+ expect(foot.y+foot.height).toBeLessThanOrEqual(844.5);
 });
 
 test('the third suggestion scrolls above the composer, on a phone screen and a shorter one',async({page})=>{

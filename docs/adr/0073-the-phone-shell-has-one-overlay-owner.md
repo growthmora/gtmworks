@@ -51,4 +51,6 @@ into the drawer's footer.
   not a second overlay, and keeps its own Escape.
 - Forward after an overlay was closed by its own control lands on that overlay's spent entry and is passed back over.
   Phones offer Forward rarely; the cost is one press that does nothing.
+- Only a close gives a Back entry back, never a resize: a window widened past a phone's with an overlay open keeps its
+  entry, whose Back still closes the overlay, since a `history.back()` then would undo the person's next page.
 - The computer's layout is unchanged: the drawer is the side panel there, and the dock lies over the page's end.
