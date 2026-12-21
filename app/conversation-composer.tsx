@@ -698,7 +698,10 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   slashRead.current=false; setList(null);
  }
  function typeKeys(event:KeyboardEvent<HTMLTextAreaElement>) {
-  if(isUndo(event)||isRedo(event)) { event.preventDefault(); if(!dictation.recording) travel(isUndo(event)?'undo':'redo'); return; }
+  // While it records the field is out of sight but focused (#3985): its keys are the recording's (Escape cancels, Enter
+  // sends, on the document), never the field's own history, list or edits.
+  if(dictation.recording) return;
+  if(isUndo(event)||isRedo(event)) { event.preventDefault(); travel(isUndo(event)?'undo':'redo'); return; }
   if(list&&list.items.length) {
    if(event.key==='ArrowDown') { event.preventDefault(); setList(current=>current&&{...current,index:(current.index+1)%current.items.length}); return; }
    if(event.key==='ArrowUp') { event.preventDefault(); setList(current=>current&&{...current,index:(current.index-1+current.items.length)%current.items.length}); return; }
@@ -811,6 +814,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // attached as it is, and words longer than pasteAttachChars go in as one "Pasted content" file, so the box stays
  // readable. A shorter paste goes into the words as usual.
  function pasted(event:ClipboardEvent<HTMLTextAreaElement>) {
+  if(dictation.recording) { event.preventDefault(); return; }
   if(!attachAny||busy) return;
   const found=[...event.clipboardData.files];
   // The browser names a picture taken from the clipboard "image.png", or nothing: it is the person's "Pasted image".

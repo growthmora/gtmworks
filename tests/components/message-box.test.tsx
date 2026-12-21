@@ -1178,6 +1178,26 @@ test('Enter while recording in the box finishes it and sends, even with nothing 
  expect(send.mock.calls[0][0]).toBe('Draft the launch note');
 });
 
+// #3985: the field keeps the focus while it records, so its keys are the recording's: Enter there sends once with the words,
+// and the field's own keys (the history's ArrowUp) do nothing to the box meanwhile.
+test('Enter in the focused field while recording sends once with the words, and its own keys do nothing meanwhile (#3985)', async () => {
+ const send = vi.fn<Send>(async () => null);
+ const screen = await voiced({ send });
+ vi.useFakeTimers(); mic(); const engine = dictate({ text: 'Draft the launch note' });
+ await act(async () => { field(screen).focus(); });
+ await pointer(boxOf(screen), 'pointerdown'); await flush(); await pointer(boxOf(screen), 'pointerup'); await flush();
+ expect(document.activeElement).toBe(field(screen));
+ const key = (name: string) => act(async () => { field(screen).dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })); });
+ await key('ArrowUp'); await flush();
+ expect(field(screen).value).toBe('');
+ await key('Enter'); await flush();
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+ expect(send).toHaveBeenCalledTimes(1);
+ expect(engine.calls).toHaveLength(1);
+ expect(send.mock.calls[0][0]).toBe('Draft the launch note');
+});
+
 // #3611's review: a Send waits for its own recording's words only, the words stay in the box when the message is then
 // too long to send, and Enter on the box's cross cancels and never sends.
 test('a Send pressed for one recording is never taken by a later recording stopped with the microphone', async () => {
