@@ -1,6 +1,7 @@
 export function orderAgents<T extends { is_default: boolean }>(agents: T[]): T[];
 export function recentDay(value: string, now?: Date): 'today' | 'yesterday' | 'earlier';
-export function groupRecents<T extends { at: string, pinned?: boolean }>(conversations: T[], now?: Date): { day: 'pinned' | 'today' | 'yesterday' | 'earlier', items: T[] }[];
+export function dayGroup(value: string, now?: Date, locale?: string): 'today' | 'yesterday' | 'thisWeek' | 'thisMonth' | 'older';
+export function groupRecents<T extends { at: string, pinned?: boolean }>(conversations: T[], now?: Date): { day: 'pinned' | 'today' | 'yesterday' | 'thisWeek' | 'thisMonth' | 'older', items: T[] }[];
 export function conversationUnread(conversation: { at: string, readAt: string | null, archived: boolean }): boolean;
 export function conversationAt(input: { session: string | null, heardAt: number | null, last: string }): string;
 export function sidebarChats<T extends { archived: boolean, pinned: boolean, unread: boolean, status?: 'running' | 'waiting' | 'idle' }>(chats: T[], newest?: number): T[];

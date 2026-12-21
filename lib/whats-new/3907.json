@@ -1,0 +1,5 @@
+{
+ "issue": 3907,
+ "date": "2026-12-21",
+ "en": { "title": "The Conversations panel groups older chats by this week, this month and older", "body": "Group by day now puts Conversations under Today, Yesterday, This week, This month and Older, with the week starting on your locale’s first day." }
+}

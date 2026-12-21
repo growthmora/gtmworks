@@ -26,7 +26,7 @@ import { useConversationAddress } from './conversation-address';
 // Engine session list's preview, shown under the title in Two-line rows (#3906).
 export type Chat={id:string,title:string,line?:string,at:string,created?:string,agent?:string,owner?:string,ownerName?:string,ownerPhoto?:string|null,pinned?:boolean,unread?:boolean,status?:'running'|'waiting'|'idle',tasksDone?:boolean};
 const ownsChat=(chat:Chat,person?:string)=>!chat.owner||!person||chat.owner===person;
-const labels:Record<string,string>={pinned:'conversationsPinned',today:'today',yesterday:'yesterday',earlier:'earlier',
+const labels:Record<string,string>={pinned:'conversationsPinned',today:'today',yesterday:'yesterday',thisWeek:'sbViewDayThisWeek',thisMonth:'sbViewDayThisMonth',older:'sbViewDayOlder',
  waiting:'sbViewStatusWaiting',working:'sbViewStatusWorking',unread:'sbViewStatusUnread',other:'sbViewStatusOther'};
 // A pin or mark the reader just changed is drawn so at once, while the list it was made over is the one shown: the
 // sidebar's poll, asked again after each change, brings the next list, which holds it.

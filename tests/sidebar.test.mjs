@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arrangeConversations, arrangeProjects, projectsFiltered, moveTo, moveBy, sidebarSections, conversationsFiltered, defaultSidebarView, sidebarView, orderAgents, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, companyAgents, moreSections, isNewFor } from '../lib/sidebar.mjs';
+import { arrangeConversations, arrangeProjects, projectsFiltered, moveTo, moveBy, sidebarSections, conversationsFiltered, defaultSidebarView, sidebarView, orderAgents, dayGroup, groupRecents, conversationAt, conversationUnread, sidebarChats, waitingLabel, companyAgents, moreSections, isNewFor } from '../lib/sidebar.mjs';
 import { beforeMidnight, runnerZone, uuid } from './clock.mjs';
 import { messages as appMessages } from '../lib/i18n.mjs';
 import { settingsHref } from '../lib/settings-sections.mjs';
@@ -47,21 +47,51 @@ test('the main Agent, Lead, comes first and the rest keep their name order', () 
  assert.deepEqual(orderAgents([]), []);
 });
 
-test('recent chats fall into Today, Yesterday and Earlier by the local day, newest first in each', () => {
- const now = new Date(2026, 10, 12, 9, 0);
- const at = (day, hour) => new Date(2026, 10, day, hour, 0).toISOString();
+test('recent chats fall into Today, Yesterday, This week, This month and Older by the local day, newest first in each (#3907)', () => {
+ const now = new Date(2026, 11, 16, 9, 0);
+ const at = (month, day, hour) => new Date(2026, month, day, hour, 0).toISOString();
  const groups = groupRecents([
-  { id: 'old', at: at(3, 10) },
-  { id: 'today-early', at: at(12, 0) },
-  { id: 'yesterday', at: at(11, 23) },
-  { id: 'today-late', at: at(12, 8) },
-  { id: 'two-days', at: at(10, 12) },
+  { id: 'older', at: at(10, 30, 10) },
+  { id: 'today-early', at: at(11, 16, 0) },
+  { id: 'yesterday', at: at(11, 15, 23) },
+  { id: 'today-late', at: at(11, 16, 8) },
+  { id: 'week', at: at(11, 13, 12) },
+  { id: 'month', at: at(11, 8, 12) },
+  { id: 'month-newer', at: at(11, 12, 12) },
  ], now);
  assert.deepEqual(groups.map(group => [group.day, group.items.map(item => item.id)]), [
   ['today', ['today-late', 'today-early']],
   ['yesterday', ['yesterday']],
-  ['earlier', ['two-days', 'old']],
+  ['thisWeek', ['week']],
+  ['thisMonth', ['month-newer', 'month']],
+  ['older', ['older']],
  ]);
+});
+
+test('day groups respect the locale’s first day of the week, Monday when it has none, and a week or month turn (#3907)', () => {
+ const at = (year, month, day, hour = 12) => new Date(year, month, day, hour).toISOString();
+ const now = new Date(2026, 11, 16, 9, 0); // Wednesday, December 16, 2026
+ const on = (value, locale) => dayGroup(value, now, locale);
+ assert.equal(on(at(2026, 11, 16), 'en-US'), 'today');
+ assert.equal(on(at(2026, 11, 15), 'en-US'), 'yesterday');
+ assert.equal(on(at(2026, 11, 13), 'en-US'), 'thisWeek', 'en-US starts the week on Sunday');
+ assert.equal(on(at(2026, 11, 12), 'en-US'), 'thisMonth', 'Saturday is before the week, still this month');
+ assert.equal(on(at(2026, 11, 8), 'en-US'), 'thisMonth');
+ assert.equal(on(at(2026, 10, 30), 'en-US'), 'older');
+ assert.equal(on(at(2026, 11, 14), 'en-GB'), 'thisWeek', 'en-GB starts the week on Monday');
+ assert.equal(on(at(2026, 11, 13), 'en-GB'), 'thisMonth', 'Sunday is before a Monday week');
+ assert.equal(on(at(2026, 11, 14), ''), 'thisWeek', 'a locale with no week info starts on Monday');
+ assert.equal(on(at(2026, 11, 13), ''), 'thisMonth', 'Sunday is before the fallback Monday');
+ // The week turns into the month before: Saturday January 2, 2027's Sunday week began on December 27, 2026.
+ const january2 = new Date(2027, 0, 2, 9, 0);
+ assert.equal(dayGroup(at(2026, 11, 31), january2, 'en-US'), 'thisWeek');
+ assert.equal(dayGroup(at(2026, 11, 26), january2, 'en-US'), 'older');
+ assert.equal(dayGroup(at(2027, 0, 1), january2, 'en-US'), 'yesterday');
+ // The month turns before the week: Sunday January 10, 2027 splits this month from this week.
+ const january15 = new Date(2027, 0, 15, 9, 0);
+ assert.equal(dayGroup(at(2027, 0, 10), january15, 'en-US'), 'thisWeek');
+ assert.equal(dayGroup(at(2027, 0, 9), january15, 'en-US'), 'thisMonth');
+ assert.equal(dayGroup(at(2026, 11, 31), january15, 'en-US'), 'older');
 });
 
 // The day boundary in the runner's own zone, which the nightly time zones run repeats under Cairo and a west zone (#266).
@@ -79,7 +109,7 @@ test('just before local midnight, today starts at the last local midnight and a 
 test('a day with no chats has no group', () => {
  const now = new Date(2026, 10, 12, 9, 0);
  assert.deepEqual(groupRecents([], now), []);
- assert.deepEqual(groupRecents([{ id: 'x', at: new Date(2026, 10, 1).toISOString() }], now).map(group => group.day), ['earlier']);
+ assert.deepEqual(groupRecents([{ id: 'x', at: new Date(2026, 10, 1).toISOString() }], now).map(group => group.day), ['thisMonth']);
 });
 
 test('"More sections" reaches every existing section the rail has no place for, each named', () => {
@@ -98,7 +128,7 @@ test('a pinned Conversation sits in Pinned above the days, and unpinned it retur
  const at = (day, hour) => new Date(2026, 10, day, hour).toISOString();
  const chats = [{ id: 'today', at: at(12, 8) }, { id: 'old', at: at(3, 10), pinned: true }, { id: 'older-pin', at: at(2, 10), pinned: true }];
  assert.deepEqual(groupRecents(chats, now).map(group => [group.day, group.items.map(item => item.id)]), [['pinned', ['old', 'older-pin']], ['today', ['today']]]);
- assert.deepEqual(groupRecents(chats.map(chat => ({ ...chat, pinned: false })), now).map(group => [group.day, group.items.map(item => item.id)]), [['today', ['today']], ['earlier', ['old', 'older-pin']]]);
+ assert.deepEqual(groupRecents(chats.map(chat => ({ ...chat, pinned: false })), now).map(group => [group.day, group.items.map(item => item.id)]), [['today', ['today']], ['thisMonth', ['old', 'older-pin']]]);
 });
 
 test('a Conversation is unread while its last activity is newer than its person last read it, or once marked unread (#1479)', () => {
@@ -143,16 +173,38 @@ const arrangeAt = (conversations, extra = {}) => arrangeConversations(viewChats,
 
 test('the default view is last activity, grouped by day, nothing filtered: the list as before (#3426)', () => {
  const arranged = arrangeConversations(viewChats, defaultSidebarView, { now: new Date(2026, 10, 12, 9, 0) });
- assert.deepEqual(shape(arranged), [['pinned', ['pin-new', 'pin-old']], ['today', ['brief']], ['yesterday', ['audit']], ['earlier', ['copy']]]);
+ assert.deepEqual(shape(arranged), [['pinned', ['pin-new', 'pin-old']], ['today', ['brief']], ['yesterday', ['audit']], ['thisMonth', ['copy']]]);
  assert.equal(arranged.hidden, 0);
  assert.deepEqual(shape(arranged), groupRecents(viewChats, new Date(2026, 10, 12, 9, 0)).map(group => [group.day, group.items.map(item => item.id)]));
+});
+
+test('Group by day puts rows under Today, Yesterday, This week, This month and Older, Pinned above them (#3907)', () => {
+ const now = new Date(2026, 11, 16, 9, 0);
+ const at = (month, day, hour) => new Date(2026, month, day, hour).toISOString();
+ const chats = [
+  { id: 'older', at: at(10, 30, 10) },
+  { id: 'today', at: at(11, 16, 8) },
+  { id: 'yesterday', at: at(11, 15, 8) },
+  { id: 'week', at: at(11, 13, 8) },
+  { id: 'month', at: at(11, 8, 8) },
+  { id: 'pin', at: at(10, 2, 8), pinned: true },
+ ];
+ const arranged = arrangeConversations(chats, viewWith({ group: 'day' }), { now });
+ assert.deepEqual(shape(arranged), [
+  ['pinned', ['pin']],
+  ['today', ['today']],
+  ['yesterday', ['yesterday']],
+  ['thisWeek', ['week']],
+  ['thisMonth', ['month']],
+  ['older', ['older']],
+ ]);
 });
 
 test('Sort orders every group by last activity, by when it was started, or by name; Pinned stays first (#3426)', () => {
  assert.deepEqual(shape(arrangeAt({ group: 'none', sort: 'activity' })), [['pinned', ['pin-new', 'pin-old']], ['all', ['brief', 'audit', 'copy']]]);
  assert.deepEqual(shape(arrangeAt({ group: 'none', sort: 'created' })), [['pinned', ['pin-new', 'pin-old']], ['all', ['audit', 'copy', 'brief']]]);
  assert.deepEqual(shape(arrangeAt({ group: 'none', sort: 'name' })), [['pinned', ['pin-new', 'pin-old']], ['all', ['audit', 'brief', 'copy']]], 'by name, whatever the case');
- assert.deepEqual(shape(arrangeAt({ group: 'day', sort: 'name' })), [['pinned', ['pin-new', 'pin-old']], ['today', ['brief']], ['yesterday', ['audit']], ['earlier', ['copy']]]);
+ assert.deepEqual(shape(arrangeAt({ group: 'day', sort: 'name' })), [['pinned', ['pin-new', 'pin-old']], ['today', ['brief']], ['yesterday', ['audit']], ['thisMonth', ['copy']]]);
  assert.deepEqual(shape(arrangeAt({ group: 'day', sort: 'created' })).slice(0, 1), [['pinned', ['pin-new', 'pin-old']]]);
 });
 
