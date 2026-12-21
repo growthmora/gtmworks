@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agentSeers, seenBy, teamMembers } from '../lib/agent-seers.mjs';
+import { agentSeers, agentSeersPage, seenBy, teamMembers } from '../lib/agent-seers.mjs';
 
 // #1548: who sees a made Agent, as its card says it. A database that answers each table with one fixed result, as a
 // Supabase query resolves it, and records what each read asked.
@@ -89,4 +89,28 @@ test('every Member is read with a name, a Role and the Agents they may talk to: 
   { name: 'Mona', role: 'Contributor', agents: ['Lead', 'Ads'] },
  ], 'Administrators first and Agents main first, then by name; nothing but a name, a Role and Agent names');
  await assert.rejects(teamMembers(fake({ ...seats, member_agent_access: refused }), { company: 'co-1' }), { message: 'permission denied' }, 'a refused read throws, never answers a Company of no Members');
+});
+
+// #3994: an Agent's page names every active Member who sees it, Administrator included, to a reader who may manage
+// access; the main Agent is seen by every Member. An Agent hidden from them, or a refused read, is null.
+test('an Agent\'s page names every Member who sees it, Administrators included, and the main Agent names every Member', async () => {
+ const asked = [];
+ const admins = { data: [{ person_id: 'p-omar', role: 'owner', people: { name: 'Omar' } }, { person_id: 'p-sara', role: 'manager', people: { name: 'Sara' } }, { person_id: 'p-mona', role: 'contributor', people: { name: 'Mona' } }], error: null };
+ const access = { data: [{ person_id: 'p-mona' }], error: null };
+ assert.deepEqual(await agentSeersPage(fake({ hermes_agents: agent, members: admins, member_agent_access: access }, asked), { company: 'co-1', agent: 'ag-2' }), {
+  seen: 'some', count: 1,
+  members: [
+   { person: 'p-omar', name: 'Omar', role: 'owner', on: true },
+   { person: 'p-sara', name: 'Sara', role: 'manager', on: false },
+   { person: 'p-mona', name: 'Mona', role: 'contributor', on: true }],
+ });
+ assert.deepEqual(await agentSeersPage(fake({ hermes_agents: { data: [{ id: 'ag-2', is_default: true }], error: null }, members: admins }), { company: 'co-1', agent: 'ag-2' }), {
+  seen: 'everyone', count: null,
+  members: [
+   { person: 'p-omar', name: 'Omar', role: 'owner', on: true },
+   { person: 'p-sara', name: 'Sara', role: 'manager', on: true },
+   { person: 'p-mona', name: 'Mona', role: 'contributor', on: true }],
+ });
+ assert.equal(await agentSeersPage(fake({ hermes_agents: { data: [], error: null } }), { company: 'co-1', agent: 'ag-2' }), null);
+ await assert.rejects(agentSeersPage(fake({ hermes_agents: agent, members: admins, member_agent_access: refused }), { company: 'co-1', agent: 'ag-2' }), { message: 'permission denied' });
 });

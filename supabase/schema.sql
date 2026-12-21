@@ -429,6 +429,22 @@ $$;
 ALTER FUNCTION public.agent_fields_valid(agent_name text, job text, apps text[], template text, instructions text) OWNER TO postgres;
 
 --
+-- Name: agent_hidden_from(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.agent_hidden_from(c uuid, agent uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select auth.uid() is not null and public.is_member(c)
+  and exists(select 1 from public.hermes_agents h where h.id=agent and h.company_id=c)
+  and not public.agent_visible_to(c,auth.uid(),agent)
+  and exists(select 1 from public.member_audit a where a.company_id=c and a.person_id=auth.uid() and a.agent_id=agent and a.action='HIDE_AGENT');
+$$;
+
+ALTER FUNCTION public.agent_hidden_from(c uuid, agent uuid) OWNER TO postgres;
+
+--
 -- Name: agent_key_clean_work(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -3199,6 +3215,8 @@ begin
  if link.cancelled_at is not null then raise exception 'inviteLinkCancelled' using errcode='55000'; end if;
  if link.ends_at<=now() then raise exception 'inviteLinkEnded' using errcode='55000'; end if;
  if person is null then raise exception 'invalidPerson' using errcode='22023'; end if;
+ -- A link made for one former Member never joins another Person.
+ if link.person_id is not null and link.person_id<>person then raise exception 'inviteLinkOtherPerson' using errcode='55000'; end if;
  -- The person's lock (#3127), read under it: a Delete account of theirs waits for this seat or Guest standing, or this
  -- reads its ban.
  select u.banned_until into banned from auth.users u where u.id=person for share;
@@ -6184,6 +6202,29 @@ $$;
 ALTER FUNCTION public.invite_link_open(link_hash text) OWNER TO postgres;
 
 --
+-- Name: invite_link_recoverable_account(text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.invite_link_recoverable_account(link_hash text, account_email text) RETURNS uuid
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select u.id from public.company_links l
+ join auth.users u on lower(u.email)=lower(btrim(account_email))
+ join public.members removed on removed.company_id=l.company_id and removed.person_id=u.id and removed.removed_at is not null
+ where l.secret_hash=link_hash and l.kind='invite'
+  and l.used_at is null and l.cancelled_at is null and l.ends_at>now()
+  and l.person_id=u.id
+  and u.deleted_at is null and (u.banned_until is null or u.banned_until<=now())
+  and not exists(select 1 from public.members m where m.person_id=u.id and m.removed_at is null)
+  and not exists(select 1 from public.company_guests g where g.person_id=u.id and g.removed_at is null)
+  and not exists(select 1 from public.install_owner o where o.person_id=u.id)
+ limit 1;
+$$;
+
+ALTER FUNCTION public.invite_link_recoverable_account(link_hash text, account_email text) OWNER TO postgres;
+
+--
 -- Name: invite_link_release_account(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -7874,7 +7915,7 @@ CREATE FUNCTION public.make_invite_link(c uuid, label text, link_role text, agen
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
-declare made uuid; named text:=btrim(coalesce(label,''),E' \t\r\n'); chosen uuid; agent public.hermes_agents;
+declare made uuid; named text:=btrim(coalesce(label,''),E' \t\r\n'); chosen uuid; agent public.hermes_agents; former uuid;
 begin
  if c is null or not public.is_company_owner(c) then raise exception 'inviteLinkNotAllowed' using errcode='42501'; end if;
  if link_role is null or link_role not in ('manager','contributor','viewer') then raise exception 'inviteRoleNotAllowed' using errcode='22023'; end if;
@@ -7885,8 +7926,17 @@ begin
   if not found then raise exception 'agentNotFound' using errcode='P0002'; end if;
   if agent.is_default then raise exception 'mainAgentShownToAll' using errcode='42501'; end if;
  end loop;
- insert into public.company_links(company_id,kind,secret_hash,made_by,label,role,ends_at)
-  values(c,'invite',link_hash,auth.uid(),named,link_role,now()+interval '7 days') returning id into made;
+ -- A former Member of this Company with this name alone, active in no Company and no Guest standing, and not the
+ -- install owner: the link may recover that account, never another.
+ select (array_agg(p.id))[1] into former from public.people p
+  join public.members m on m.company_id=c and m.person_id=p.id and m.removed_at is not null
+  where lower(btrim(p.name))=lower(named)
+   and not exists(select 1 from public.members active where active.person_id=p.id and active.removed_at is null)
+   and not exists(select 1 from public.company_guests g where g.person_id=p.id and g.removed_at is null)
+   and not exists(select 1 from public.install_owner o where o.person_id=p.id)
+  having count(*)=1;
+ insert into public.company_links(company_id,kind,secret_hash,made_by,label,role,ends_at,person_id)
+  values(c,'invite',link_hash,auth.uid(),named,link_role,now()+interval '7 days',former) returning id into made;
  insert into public.company_link_agents(company_id,link_id,agent_id) select c,made,x from unnest(coalesce(agents,'{}'::uuid[])) x on conflict do nothing;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at)
   values(c,auth.uid(),public.log_actor_kind(c,auth.uid()),(select name from public.people where id=auth.uid()),'member','invite_link_made',
@@ -11089,6 +11139,23 @@ begin
 end $$;
 
 ALTER FUNCTION public.remove_member(target_company uuid, target_person uuid) OWNER TO postgres;
+
+--
+-- Name: removed_company(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.removed_company(target_slug text) RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select c.name from public.companies c
+ join public.members m on m.company_id=c.id
+ where (target_slug is null or c.slug=target_slug) and m.person_id=auth.uid() and m.removed_at is not null
+ order by m.removed_at desc
+ limit 1;
+$$;
+
+ALTER FUNCTION public.removed_company(target_slug text) OWNER TO postgres;
 
 --
 -- Name: rename_agent(uuid, uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -20891,6 +20958,13 @@ GRANT ALL ON FUNCTION public.agent_face_states(c uuid) TO authenticated;
 REVOKE ALL ON FUNCTION public.agent_fields_valid(agent_name text, job text, apps text[], template text, instructions text) FROM PUBLIC;
 
 --
+-- Name: FUNCTION agent_hidden_from(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.agent_hidden_from(c uuid, agent uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.agent_hidden_from(c uuid, agent uuid) TO authenticated;
+
+--
 -- Name: FUNCTION agent_key_clean_work(); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -22716,6 +22790,13 @@ REVOKE ALL ON FUNCTION public.invite_link_open(link_hash text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.invite_link_open(link_hash text) TO service_role;
 
 --
+-- Name: FUNCTION invite_link_recoverable_account(link_hash text, account_email text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.invite_link_recoverable_account(link_hash text, account_email text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.invite_link_recoverable_account(link_hash text, account_email text) TO service_role;
+
+--
 -- Name: FUNCTION invite_link_release_account(person uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -24230,6 +24311,13 @@ GRANT ALL ON FUNCTION public.remove_agent_rule(c uuid, rule uuid) TO authenticat
 REVOKE ALL ON FUNCTION public.remove_member(target_company uuid, target_person uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.remove_member(target_company uuid, target_person uuid) TO authenticated;
 GRANT ALL ON FUNCTION public.remove_member(target_company uuid, target_person uuid) TO service_role;
+
+--
+-- Name: FUNCTION removed_company(target_slug text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.removed_company(target_slug text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.removed_company(target_slug text) TO authenticated;
 
 --
 -- Name: FUNCTION rename_agent(c uuid, agent uuid, new_name text, actor uuid); Type: ACL; Schema: public; Owner: postgres

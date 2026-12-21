@@ -337,3 +337,17 @@ test('a Role\'s Save pressed with Enter keeps the focus while it saves, then giv
  await expect.element(screen.getByRole('combobox', { name: 'Member role · Nour' })).toHaveValue('viewer');
  await expect.element(screen.getByRole('combobox', { name: 'Member role · Nour' })).toHaveFocus();
 });
+
+// #3994: a Member's Role choice says what the chosen Role may do, Administrator included.
+test('each Role chosen on a Member\'s row says what it may do, Administrator included', async () => {
+ const screen = await render(tableWithChanges('p-0', true, vi.fn<ChangeMember>(async () => '')));
+ const select = screen.getByRole('combobox', { name: 'Member role · Nour' });
+ const hint = () => document.getElementById('role-hint-p-1')?.textContent;
+ expect(select.element().getAttribute('aria-describedby')).toBe('role-hint-p-1');
+ await expect.poll(hint).toBe(i18n().t(roleDescription.contributor));
+ for (const role of ['viewer', 'manager', 'owner'] as const) {
+  await select.selectOptions(role);
+  await expect.poll(hint).toBe(i18n().t(roleDescription[role]));
+ }
+ expect(hint()).toContain('approves a change to any agent’s model or tools');
+});

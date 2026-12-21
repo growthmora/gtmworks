@@ -1,7 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
-import { companyReader } from '@/lib/company-reader';
+import { companyReader, removedHref } from '@/lib/company-reader';
 import Page from '@/app/page-frame';
 import { teamChatPage } from '@/lib/team-chat';
 import TeamChat from './team-chat';
@@ -19,6 +19,7 @@ export default async function TeamChatPageView({params}:{params:Promise<{slug:st
  const [{t},db,reader]=await Promise.all([i18n(),supabase(),companyReader(slug)]);
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/team/${id}`)}`);
  const {company,person,user}=reader;
+ if(reader.removed) redirect(removedHref(reader.removed));
  if(!company||!isUuid(id)) notFound();
  const [chat,{data:row}]=await Promise.all([teamChatPage(db,{company:company.id,agent:id}),db.from('hermes_agents').select('is_default,requested_by,requester_opened_at').eq('id',id).eq('company_id',company.id).maybeSingle()]);
  if(chat.state==='missing') notFound();

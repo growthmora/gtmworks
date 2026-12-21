@@ -2,7 +2,7 @@
 import { withActionLog, logActionFailure } from '@/lib/diagnostics.mjs';
 import { supabase } from '@/lib/supabase';
 import { actionAllowed, actionPermission } from '@/lib/route-permissions.mjs';
-import { agentSeers, type AgentSeers } from '@/lib/agent-seers.mjs';
+import { agentSeers, agentSeersPage, type AgentSeers } from '@/lib/agent-seers.mjs';
 import { memberRefusal, type MemberRefusal } from '@/lib/member-refusal.mjs';
 
 // One switch of the Member × Agent table in Company settings (#15): shows one Agent to one Member, or hides it. The
@@ -26,4 +26,12 @@ export const readAgentSeers=withActionLog('readAgentSeers',async function readAg
  if(!await actionAllowed(db,'readAgentSeers',company)) return null;
  const choose=await actionAllowed(db,'setAgentVisible',company);
  return agentSeers(db,{company,agent,choose}).catch((error:{code?:string})=>{ logActionFailure('readAgentSeers',{code:error?.code,message:'who sees the Agent was not read'}); return null; });
+});
+
+// The Members who see an Agent, Administrators included, on the Agent's page (#3486): a Manager's and an
+// Administrator's alone, as setAgentVisible's own rule keeps who may choose who sees an Agent.
+export const readAgentSeersPage=withActionLog('readAgentSeersPage',async function readAgentSeersPage(company:string,agent:string):Promise<AgentSeers|null> {
+ const db=await supabase();
+ if(!await actionAllowed(db,'readAgentSeersPage',company)) return null;
+ return agentSeersPage(db,{company,agent}).catch((error:{code?:string})=>{ logActionFailure('readAgentSeersPage',{code:error?.code,message:'who sees the Agent was not read'}); return null; });
 });

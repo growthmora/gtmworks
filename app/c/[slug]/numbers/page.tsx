@@ -4,7 +4,7 @@ import { Suspense } from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
-import { companyReader } from '@/lib/company-reader';
+import { companyReader, removedHref } from '@/lib/company-reader';
 import Page from '@/app/page-frame';
 import { approvalQueue } from '@/lib/approval-queue';
 import { locale } from '@/lib/i18n.mjs';
@@ -40,6 +40,7 @@ export default async function NumbersPage({params,searchParams}:{params:Promise<
  const db=await supabase(); const reader=await companyReader(slug);
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/numbers${period==='30'?'?period=30':''}`)}`);
  const {user,company,role}=reader;
+ if(reader.removed) redirect(removedHref(reader.removed));
  if(!company) notFound();
  // Read beside the figures, which list it; the sidebar counts the same read (app/c/[slug]/layout.tsx).
  const queue=approvalQueue(db,company.id,user.id,role);

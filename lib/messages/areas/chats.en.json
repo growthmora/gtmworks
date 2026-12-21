@@ -21,6 +21,8 @@
   "conversationReplyPlaceholder": "Reply to {0}…",
   "conversationNotAllowed": "Your role cannot start or write in a conversation.",
   "conversationNotFound": "Conversation or agent not found.",
+  "agentNoAccess": "You no longer have access to {0}. An Administrator hid it from you.",
+  "agentNoAccessAsk": "Ask an Administrator if you still need it.",
   "conversationAgentMissing": "This agent’s profile is gone from the agent engine, so nothing was sent. Restore the engine’s backup, or remove the agent.",
   "conversationUnread": "This Conversation couldn’t be read.",
   "conversationHermesFailed": "The agent engine could not be reached. Your message was not sent; it is still in the box. Ask the install owner to start it.",

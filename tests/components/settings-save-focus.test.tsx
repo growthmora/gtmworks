@@ -85,6 +85,23 @@ test('Your account: Log out of all keeps the focus while it is sent, and after a
  expect(document.activeElement).toBe(button.element());
 });
 
+// #3994: Log out on this device sits beside Log out of all devices, sends {all:false}, and keeps the focus while sent.
+test('Your account: Log out on this device keeps the focus while it is sent, and after a failure', async () => {
+ const page = server(url => url.includes('/api/account/sign-out'));
+ const screen = await render(en(<LeaveAccount/>));
+ const button = screen.getByRole('button', { name: 'Log out' });
+ await expect.element(screen.getByText('Log out on this device')).toBeVisible();
+ await expect.element(screen.getByText('Log out of all devices')).toBeVisible();
+ await pressedWhileSaving(button, '{Enter}', () => page.saves.mock.calls.length);
+ const sent = (globalThis.fetch as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0];
+ expect(sent[0]).toBe('/api/account/sign-out');
+ expect(JSON.parse(String(sent[1].body))).toEqual({ all: false });
+ page.finish(json({}, 500));
+ await expect.element(screen.getByRole('alert')).toBeVisible();
+ await expect.element(button).not.toHaveAttribute('aria-disabled');
+ expect(document.activeElement).toBe(button.element());
+});
+
 test('Outside assistants: Revoke keeps the focus while it is sent, and after a refusal', async () => {
  const open = held<string>();
  actions.revokeOutsideAssistant.mockImplementation(() => open.saving);

@@ -79,7 +79,9 @@ test('an email taken by an account an ended invitation left unused is taken over
  assert.match(route,/exists\)[\s\S]{0,700}rpc\('invite_link_unused_account',\{account_email:input\.email\}\)/);
  assert.match(route,/updateUserById\(unused,\{password:input\.password,email_confirm:true\}\)/);
  // Any other account keeps its refusal.
- assert.match(route,/typeof unused!=='string'\) return NextResponse\.redirect\(again\('emailTaken'\),303\)/);
+ assert.match(route,/if\(typeof unused==='string'\)[\s\S]{0,200}updateUserById\(unused/);
+ // An account the link was made for recovers through the server's own check; any other keeps its refusal (#3994).
+ assert.match(route,/if\(recoverAsked \|\| typeof recover!=='string'\) return NextResponse\.redirect\(again\('emailTaken'\),303\)/);
  // A failed claim puts the taken-over account back without the password; only an account this request made is deleted.
  assert.match(route,/takenOver\s*\?\s*await admin\.rpc\('invite_link_release_account',\{person\}\)[^\n]*data!==true[^\n]*\n\s*:\s*await admin\.auth\.admin\.deleteUser\(person\)/);
  assert.equal(route.match(/deleteUser\(/g).length,1);
@@ -91,4 +93,15 @@ test('a refused join sends the typed name and email back after #, never the pass
  assert.match(route,/const again=\(problem:string\)=>appUrl\(`\/join\?invalid=\$\{problem\}#\$\{typed\}`\)/);
  assert.match(form,/defaultValue=\{typed\.name/);
  assert.match(form,/defaultValue=\{typed\.email\}/);
+});
+
+// #3994: a former Member the link was made for recovers their own account through it; the database names the Person
+// only for that Person's link, and the link is claimed before their password is set.
+test('a former Member recovers their own account through the link made for them, claimed before the password is set (#3994)', () => {
+ assert.match(route,/rpc\('invite_link_recoverable_account',\{link_hash:hash,account_email:input\.email\}\)/);
+ const recoverClaim=route.indexOf("rpc('claim_invite_link',{link_hash:hash,person:recover");
+ const recoverPassword=route.indexOf('updateUserById(recover,{password:input.password,email_confirm:true})');
+ assert.ok(recoverClaim>0&&recoverClaim<recoverPassword,'claim the link, then set the recovered account\'s password');
+ assert.doesNotMatch(route,/deleteUser\(recover/);
+ assert.match(route,/if\(claimFailure\?\.code==='55000'\) return refused\(\)/);
 });

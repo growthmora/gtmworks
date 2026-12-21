@@ -35,5 +35,7 @@
   "joinAndSignIn": "Join and sign in",
   "forgotPasswordDescription": "gtmworks sends no email: a password link brings you back in.",
   "forgotPasswordAsk": "Ask an Administrator or a Manager of your Company for a password link. They make one from the Team page; it works once, for 24 hours.",
-  "joinCompanyAsGuest": "You’re joining {0} as a Guest: you’ll see the Plan boards you’re invited to, and nothing else of {0}."
+  "joinCompanyAsGuest": "You’re joining {0} as a Guest: you’ll see the Plan boards you’re invited to, and nothing else of {0}.",
+  "removedFromCompany": "You were removed from {0}.",
+  "removedFromCompanyHint": "You no longer have access to its agents, chats and settings. An Administrator of {0} can add you back."
 }

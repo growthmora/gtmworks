@@ -48,7 +48,14 @@ export async function GET(request:NextRequest) {
   if(!faces.available) return reply({error:'sidebarUnavailable'},503);
   // Only the marks of the Agents this reader sees are told.
   const projects=writer?heldProjectMarks(company,Object.keys(faces.states)):undefined;
-  return reply({agents:faces.states,chats,approvals:waiting,team,projects} satisfies SidebarNow);
+  // Whether the Agent a chat has open was hidden from the reader after they had it (#3467): answered only for the
+  // Agent the client names and only when the Members' log holds a HIDE_AGENT line for them, so an Agent never had or
+  // one deleted learns nothing.
+  const watch=request.nextUrl.searchParams.get('watch');
+  const hidden=watch&&isUuid(watch)&&!(watch in faces.states)
+   ?await db.rpc('agent_hidden_from',{c:company,agent:watch}).then(({data,error})=>!error&&data===true,()=>false)
+   :false;
+  return reply({agents:faces.states,chats,approvals:waiting,team,projects,hidden} satisfies SidebarNow);
  } catch(error) {
   // A read that failed answers an error (#776): the sidebar keeps the Conversations it shows.
   if(error instanceof ReadFailed) return reply({error:'sidebarUnavailable'},503);

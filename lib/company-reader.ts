@@ -10,9 +10,13 @@ import { notesActivity, touchMemberActivity } from './member-activity.mjs';
 
 type ReaderCompany={id:string,slug:string,name:string,work_mode:string|null};
 
+/** Where the page tells a removed Member so, with the way to sign out (#3405). */
+export const removedHref=(company:string)=>`/no-company?removed=${encodeURIComponent(company)}`;
+
 // The signed-in person, the Companies they belong to and the one the address names, read together once per request;
-// signed out it is null, and a Company they do not belong to has no `company`. The Company's page reads go out with
-// them (lib/company-page-reads, #3672): the Shell and the page take theirs from it once the sign-in check names the person.
+// signed out it is null, and a Company they do not belong to has no `company`, but `removed` names it when they were
+// removed from it (#3405). The Company's page reads go out with them (lib/company-page-reads, #3672): the Shell and the
+// page take theirs from it once the sign-in check names the person.
 export const companyOf=cache(async(slug:string)=>{
  const db=await supabase();
  startCompanyPageReads(db,slug);
@@ -24,7 +28,9 @@ export const companyOf=cache(async(slug:string)=>{
  const [{data:{user}},companiesRead]=await Promise.all([signedInUser(),db.from('companies').select('id,slug,name,work_mode').order('name')]);
  if(!user) return null;
  const companies=(mustRead(companiesRead,'companies')||[]) as ReaderCompany[];
- return {user,companies,company:companies.find(c=>c.slug===slug)};
+ const company=companies.find(c=>c.slug===slug);
+ const removed=company?null:await db.rpc('removed_company',{target_slug:slug}).then(({data,error})=>!error&&typeof data==='string'&&data?data:null,()=>null);
+ return {user,companies,company,removed};
 });
 
 // Who reads a Company's page (#789): companyOf with their name, their Role there and what it lets them do (manage the
@@ -38,7 +44,7 @@ export const companyReader=cache(async(slug:string)=>{
  const of=await companyOf(slug);
  if(!of) return null;
  const {user,company}=of;
- if(!company) return {...of,person:null,role:'',manage:false,canWrite:false,installOwner:false,faces:[]};
+ if(!company) return {...of,removed:of.removed,person:null,role:'',manage:false,canWrite:false,installOwner:false,faces:[]};
  const db=await supabase();
  // The Members and whether the reader made the install come with the Company's page reads (#3672); each is read on its
  // own only when those failed.

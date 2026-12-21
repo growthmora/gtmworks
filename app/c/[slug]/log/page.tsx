@@ -3,7 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import Link from '@/lib/link';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
-import { companyReader } from '@/lib/company-reader';
+import { companyReader, removedHref } from '@/lib/company-reader';
 import Page from '@/app/page-frame';
 import { actionsOfKind, logEmptyNote, parseBefore, parseKind, parseLogPeriod, parseWho, whoValue } from '@/lib/activity-log.mjs';
 import { logPeople, readLogPage, type LiveRoutines } from '@/lib/activity-log-read';
@@ -24,6 +24,7 @@ export default async function ActivityLogPage({params,searchParams}:{params:Prom
  const filters=new URLSearchParams(Object.entries(query).filter((entry):entry is [string,string]=>typeof entry[1]==='string'));
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/log${filters.size?`?${filters}`:''}`)}`);
  const {user,company,role}=reader;
+ if(reader.removed) redirect(removedHref(reader.removed));
  if(!company) notFound();
  const who=parseWho(query.who); const before=parseBefore(query.before);
  const kind=parseKind(query.kind); const span=parseLogPeriod(query);
