@@ -110,14 +110,14 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
  const focusField=useRef(field); focusField.current=field;
  // Composer controls never take the focus from the text field (#3985, ADR 0073): the field keeps it, out of sight, while
  // it records, so a phone's keyboard never closes and opens again under the finger. The focus is given to the field only
- // when it was in this box as the recording started and has since left the field (a keyboard press on the mic or the
- // cross, or a control that went away): a press from outside the box never opens a phone's keyboard.
+ // when it was in this box as the recording started and has since left the field for one of the box's controls or for
+ // nothing (a keyboard press on the mic or the cross, or a control that went away); the words go in without asking for
+ // it. A press from outside the box never opens a phone's keyboard.
  const focusWasHere=useRef(false);
  const giveFocusBack=()=>{
   const active=document.activeElement;
   if(active instanceof HTMLTextAreaElement&&holdsNow.current?.(active)) return;
-  const inBox=!!holdsNow.current?.(active);
-  if(inBox||(focusWasHere.current&&(!active||active===document.body))) focusField.current();
+  if(focusWasHere.current&&(holdsNow.current?.(active)||!active||active===document.body)) focusField.current();
  };
  // A control's own press leaves the focus where it was (#3985).
  const keepFocus=(event:{preventDefault:()=>void})=>event.preventDefault();

@@ -519,7 +519,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   setReferences(current=>current.filter(each=>each!==reference));
  }
  function travel(way:'undo'|'redo') {
-  if(busy) return;
+  // A recording's out-of-sight field undoes nothing, from a key or the browser's own menu (#3985).
+  if(busy||dictation.recording) return;
   const current={text,caret:field.current?.selectionStart??text.length,references};
   const next=way==='undo'?undo.undo(current):undo.redo(current); if(!next) return;
   // The chips picked with "@" come back with the text they went with.
@@ -700,7 +701,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  function typeKeys(event:KeyboardEvent<HTMLTextAreaElement>) {
   // While it records the field is out of sight but focused (#3985): its keys are the recording's (Escape cancels, Enter
   // sends, on the document), never the field's own history, list or edits.
-  if(dictation.recording) return;
+  // Its caret stays where the words will go: the keys that move it do nothing while it is out of sight.
+  if(dictation.recording) { if(/^(Arrow|Home$|End$|PageUp$|PageDown$)/.test(event.key)) event.preventDefault(); return; }
   if(isUndo(event)||isRedo(event)) { event.preventDefault(); travel(isUndo(event)?'undo':'redo'); return; }
   if(list&&list.items.length) {
    if(event.key==='ArrowDown') { event.preventDefault(); setList(current=>current&&{...current,index:(current.index+1)%current.items.length}); return; }
@@ -733,7 +735,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // Recording takes the field's place, so the suggestion list and the "+" menu close as it starts (design-reference:
  // startMic calls closePlus and closePop).
  // Dictating stops a reply read aloud (#1482), so the microphone never hears the Agent's voice.
- const dictation=useComposerDictation({target:voice,insert:spoken=>insertAtCaret(spoken,false,!!box.current?.contains(document.activeElement)),field:()=>field.current?.focus(),holds:node=>!!node&&!!box.current?.contains(node),usable:()=>!!box.current&&!box.current.closest('[inert]'),onStart:()=>{ setList(null); setPlusOpen(false); stopReading({quiet:true}); },send:sendWords});
+ const dictation=useComposerDictation({target:voice,insert:spoken=>insertAtCaret(spoken,false,document.activeElement===field.current),field:()=>field.current?.focus(),holds:node=>!!node&&!!box.current?.contains(node),usable:()=>!!box.current&&!box.current.closest('[inert]'),onStart:()=>{ setList(null); setPlusOpen(false); stopReading({quiet:true}); },send:sendWords});
  // Send with the words still to come (#3558, #3587): pressed while recording it finishes the recording, and pressed while
  // the words are being written it waits for them (app/composer-mic.tsx); either way the box goes once they are in it,
  // words and files together. A dictation that fails leaves the box unsent with its line. Send keeps the look of a send in

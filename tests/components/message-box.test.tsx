@@ -1182,7 +1182,8 @@ test('Enter while recording in the box finishes it and sends, even with nothing 
 // and the field's own keys (the history's ArrowUp) do nothing to the box meanwhile.
 test('Enter in the focused field while recording sends once with the words, and its own keys do nothing meanwhile (#3985)', async () => {
  const send = vi.fn<Send>(async () => null);
- const screen = await voiced({ send });
+ // A history to recall, so an ArrowUp the field handled would fill it.
+ const screen = await render(<><MessageBox placeholder="Write" voice={voice} history={['earlier message']} send={send} /></>);
  vi.useFakeTimers(); mic(); const engine = dictate({ text: 'Draft the launch note' });
  await act(async () => { field(screen).focus(); });
  await pointer(boxOf(screen), 'pointerdown'); await flush(); await pointer(boxOf(screen), 'pointerup'); await flush();
@@ -1190,6 +1191,10 @@ test('Enter in the focused field while recording sends once with the words, and 
  const key = (name: string) => act(async () => { field(screen).dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })); });
  await key('ArrowUp'); await flush();
  expect(field(screen).value).toBe('');
+ // The keys that move the caret leave it where the words will go.
+ const left = new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true });
+ await act(async () => { field(screen).dispatchEvent(left); });
+ expect(left.defaultPrevented).toBe(true);
  await key('Enter'); await flush();
  await expect.poll(() => send.mock.calls.length).toBe(1);
  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
