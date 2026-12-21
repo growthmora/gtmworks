@@ -55,3 +55,33 @@ export async function companyPageReads(db:Database,company:string|undefined):Pro
  }
  return null;
 }
+
+type Answer<T>={data:T|null,error:{code?:string}|null};
+// A part of the Company's page reads read on its own (#3945), by the request's client and the part's name: when those
+// reads failed, or none were started (a route handler), every caller of the part in the request shares its one read, as
+// they would share the folded one. Nothing is kept past the request.
+const parts=new WeakMap<object,Map<string,Promise<Answer<unknown>>>>();
+async function partOf<T>(db:Database,company:string,part:keyof CompanyPageReads,read:()=>PromiseLike<Answer<T>>):Promise<Answer<T>> {
+ const reads=await companyPageReads(db,company);
+ if(reads) return {data:reads[part] as T,error:null};
+ let held=parts.get(db);
+ if(!held) parts.set(db,held=new Map());
+ const key=`${company} ${part}`;
+ let answer=held.get(key);
+ if(!answer) {
+  answer=Promise.resolve(read()).then(({data,error})=>({data,error}),()=>({data:null,error:{code:'unread'}}));
+  held.set(key,answer);
+ }
+ return answer as Promise<Answer<T>>;
+}
+
+/** The Company's Members, each with their Role and their face (#3418): from the Company's page reads, else one read of
+ * the request's own, which the Company's layout (lib/company-reader) and the sidebar's recent chats (lib/sidebar-chats)
+ * share (#3945). */
+export const companyMembers=(db:Database,company:string)=>partOf<CompanyPageReads['members']>(db,company,'members',
+ ()=>db.from('members').select('person_id,role,people(id,name,photo)').eq('company_id',company).is('removed_at',null) as unknown as PromiseLike<Answer<CompanyPageReads['members']>>);
+
+/** The reader's own kept sidebar view (#3426), with its revision: from the Company's page reads, else one read of the
+ * request's own, which the Shell and the sidebar's recent chats share (#3945). */
+export const sidebarViewKept=(db:Database,company:string)=>partOf<CompanyPageReads['sidebar_view']>(db,company,'sidebar_view',
+ ()=>db.rpc('sidebar_view_kept',{c:company}) as unknown as PromiseLike<Answer<CompanyPageReads['sidebar_view']>>);

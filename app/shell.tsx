@@ -7,7 +7,7 @@ import { SidebarPerson, SettingsGear } from './sidebar-foot';
 import Link from '@/lib/link';
 import { recentChats } from '@/lib/sidebar-chats';
 import { companyAgents, isNewFor, orderAgents, sidebarSections } from '@/lib/sidebar.mjs';
-import { companyPageReads } from '@/lib/company-page-reads';
+import { companyPageReads, sidebarViewKept } from '@/lib/company-page-reads';
 import { companyLooks } from '@/lib/agent-looks';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import { changeAgentLook, resetAgentLook } from './agent-look-actions';
@@ -83,7 +83,7 @@ export const sidebarReads=cache(async(id:string|undefined)=>{
   // revision (#3489), which each save names. A read that failed draws the default but is not known: before their first
   // change is kept, the view kept for them is read again, so a default drawn for a failed read never replaces the
   // choices they keep (app/sidebar-view).
-  id?Promise.resolve(reads?{data:reads.sidebar_view,error:null}:db.rpc('sidebar_view_kept',{c:id})).then(({data,error})=>{ const kept=data as {view:unknown,revision:number}|null; return error||!kept?unknownView:{known:true,view:kept.view,revision:kept.revision}; },()=>unknownView):unknownView,
+  id?sidebarViewKept(db,id).then(({data,error})=>{ const kept=data as {view:unknown,revision:number}|null; return error||!kept?unknownView:{known:true,view:kept.view,revision:kept.revision}; },()=>unknownView):unknownView,
  ]);
 });
 // The count of what waits on the reader (#841), read beside the sidebar's reads so it never holds the frame, and kept as
