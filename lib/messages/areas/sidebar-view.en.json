@@ -59,5 +59,12 @@
   "sbViewPeopleMe": "Me",
   "sbViewPeopleEveryone": "Everyone",
   "sbViewGroupLabel": "By label",
-  "sbViewNoLabel": "No label"
+  "sbViewNoLabel": "No label",
+  "sbViewThen": "Then by",
+  "sbViewThenDay": "Day",
+  "sbViewThenStatus": "Status",
+  "sbViewThenLabel": "Label",
+  "sbViewThenAgent": "Agent",
+  "sbViewThenPerson": "Person",
+  "sbViewThenProject": "Project"
 }

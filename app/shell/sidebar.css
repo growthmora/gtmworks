@@ -116,6 +116,11 @@
 .gw .ch-item .gw-icon { width: 16px; height: 16px; color: var(--gw-text-3); }
 .gw .sb-item[aria-disabled="true"]:hover, .gw .sb-add[aria-disabled="true"]:hover { background: none; }
 .gw .thread-group ul { margin: 0; padding: 0; list-style: none; }
+/* A second group under an outer group (#3910): its own fold chevron beside its name, set a little in from the outer
+   group so the two levels read apart. */
+.gw .thread-group--inner { margin-inline-start: 4px; padding-inline-start: 4px; border-inline-start: 1px solid var(--gw-border-3); }
+.gw .thread-group--inner + .thread-group--inner { margin-top: 8px; }
+.gw .thread-group--inner > .sb-label { display: flex; align-items: center; gap: 4px; padding-inline-start: 0; }
 .gw .thread-item .od-truncate { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* Two-line rows (#3906): the preview the Engine's session list gives sits under the title, muted and cut to one line.
    The row grows to hold both lines, and keeps the density's minimum height (44px on a phone). */
