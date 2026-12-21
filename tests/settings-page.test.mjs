@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { settingsSections, settingsGroups, sectionGroup, visibleSections, pickSection, refusedSection, settingsHref, agentsMainFirst, usageTotals, usageModels, usageDays, usageMoney, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, learningSkillHref, activityLogHref, agentTab, agentTabs, agentTabFocus, memoryAgent, findSections, findGroups } from '../lib/settings-sections.mjs';
 import { messages } from '../lib/i18n.mjs';
 
@@ -405,4 +405,21 @@ test('no height rule of Settings reaches a textarea through a bare .set-input (#
     }
   }
   assert.deepEqual(bare, []);
+});
+
+// #3960's review: the invitation's note was a `<textarea className="set-input">`, which takes the one-line input's
+// `height: 34px` (app/shell/details.css); only `.set-textarea` gives a multi-line box its height back (#1454).
+test('every textarea drawn as a .set-input also carries .set-textarea (#3959)', () => {
+  const lacking = [];
+  const walk = (/** @type {URL} */ dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const url = new URL(entry.name + (entry.isDirectory() ? '/' : ''), dir);
+      if (entry.isDirectory()) walk(url);
+      else if (entry.name.endsWith('.tsx'))
+        for (const [, names] of readFileSync(url, 'utf8').matchAll(/<textarea\s+className="([^"]*)"/g))
+          if (names.split(/\s+/).includes('set-input') && !names.split(/\s+/).includes('set-textarea')) lacking.push(`${url.pathname.split('/app/').pop()}: ${names}`);
+    }
+  };
+  walk(new URL('../app/', import.meta.url));
+  assert.deepEqual(lacking, []);
 });
