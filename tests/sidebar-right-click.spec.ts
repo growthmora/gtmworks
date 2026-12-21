@@ -219,8 +219,8 @@ test('the browser\'s own menu stays on selected text, in a text field, with Shif
  await expect.poll(answered).toBe(false);
  await expect(page.getByRole('menu')).toHaveCount(0);
  await page.evaluate(()=>getSelection()!.removeAllRanges());
- // A text field inside the row.
- await row.evaluate(element=>{ const field=document.createElement('input'); field.id='probe-field'; field.style.cssText='width:80px;height:20px'; element.append(field); });
+ // A text field inside the row: at its start, since the row's Done and ⋯ buttons sit over its end (#3905).
+ await row.evaluate(element=>{ const field=document.createElement('input'); field.id='probe-field'; field.style.cssText='width:80px;height:20px'; element.prepend(field); });
  await page.locator('#probe-field').click({button:'right'});
  await expect.poll(answered).toBe(false);
  await expect(page.getByRole('menu')).toHaveCount(0);
