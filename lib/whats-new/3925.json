@@ -1,0 +1,5 @@
+{
+ "issue": 3925,
+ "date": "2026-12-21",
+ "en": { "title": "A goal set in a new chat shows above the box again", "body": "A goal set with /goal as a chat's first message shows on the Agent's work shelf again, with its state, turns and criteria, and Pause, Resume and Clear." }
+}

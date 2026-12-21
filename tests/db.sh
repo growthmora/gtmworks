@@ -47,6 +47,7 @@ replay tests/unshared-profiles-migration.mjs
 replay tests/old-board-dropped-migration.mjs
 replay tests/app-lines-agent-migration.mjs
 replay tests/older-migration-update.mjs
+replay tests/conversation-admin-read-migration.mjs
 status=0
 npx --no-install supabase test db "$replays" 2>&1 | tee "$session" || status=$?
 # pg_prove's result line for each file, as "<file> <result>".

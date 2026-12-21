@@ -516,7 +516,7 @@ export async function conversationMessagesPage(db:Database,company:string,found:
    const [seen,engine,agents]=await Promise.all([seenAgents(db,company),made?companyEngine(company,{reader:db}):null,madeAgents(db,company,born,found.person_id??null)]);
    named=namedMessages(messages,seen??[],engine?.profiles??[],agents);
   }
-  named=await withLinkedChats(db,company,named);
+  named=await withLinkedChats(db,company,found.person_id,named);
   const hasMore=read.more&&read.messages.length>0;
   const opening=hasMore?null:await openingOf(db,company,found);
   return {state:'found',messages:opening?[opening,...named]:named,nextOffset:offset+read.messages.length,hasMore};
@@ -540,10 +540,10 @@ async function madeAgents(db:Database,company:string,profiles:string[],person:st
 
 // The Conversations a page's messages link (#1505), each turned from the session it names into the reader's own
 // Conversation, which its chip opens; the session itself is not handed to the page beyond the line Try again sends.
-async function withLinkedChats(db:Database,company:string,messages:ConversationMessage[]):Promise<ConversationMessage[]> {
+async function withLinkedChats(db:Database,company:string,person:string|undefined,messages:ConversationMessage[]):Promise<ConversationMessage[]> {
  const linked=messages.flatMap(message=>(message.files??[]).flatMap(file=>typeof file.linked==='string'?[file]:[]));
  if(!linked.length) return messages;
- const chats=await linkedChatsOf(db,company,linked.map(file=>file.linked as string)).catch(()=>new Map<string,string>());
+ const chats=await linkedChatsOf(db,company,linked.map(file=>file.linked as string),person).catch(()=>new Map<string,string>());
  // One no Conversation of theirs holds may be a Team chat they read (#3706): its chip opens it, named for its Agent.
  const others=linked.filter(file=>!chats.has(file.linked as string)&&file.ref).map(file=>file.ref as string);
  const teams=others.length?await linkedTeamChats(db,company,others).catch(()=>new Map<string,{chat:string,name:string}>()):new Map<string,{chat:string,name:string}>();

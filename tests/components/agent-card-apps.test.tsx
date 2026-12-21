@@ -70,13 +70,25 @@ test('an App the Agent no longer has reads as taken away when the card is drawn 
  await expect.element(card().getByRole('button', { name: 'Take Klaviyo away from Reels Ideas' })).toBeVisible();
 });
 
-test('an App switched off for the Agent reads taken away with no Undo, and opening the card asks no App\'s test', async () => {
+test('an App switched off for the Agent reads taken away with no Undo, and opening the card asks no App\'s test and says the tool\'s answer for an App no test answered', async () => {
  const { reads } = engine({ 'meta-ads': 'checking', klaviyo: 'turnedOff', canva: 'checking' });
  await render(<Page><MadeCard slug="agents-test" agent={made(both)}/></Page>);
  await expect.element(card().getByText('Taken away')).toBeVisible();
  expect(card().getByRole('button', { name: 'Take Klaviyo away from Reels Ideas' }).elements()).toEqual([]);
  await expect.element(card().getByRole('button', { name: 'Take Meta Ads away from Reels Ideas' })).toBeVisible();
- await expect.element(card().getByText('Checking…')).toBeVisible();
+ await expect.element(card().getByText('Waits for a sign-in')).toBeVisible();
+ expect(card().getByText('Checking…').elements()).toEqual([]);
+ expect(reads.filter(url => url.includes('test='))).toEqual([]);
+});
+
+test('an App the tool gave as working that no test answered reads Connected, never a Checking… that no test would end', async () => {
+ // Canva, switched off, reads taken away only once the read has landed, so the words below are the read's, not the first draw's.
+ const { reads } = engine({ 'meta-ads': 'checking', klaviyo: 'checking', canva: 'turnedOff' });
+ await render(<Page><MadeCard slug="agents-test" agent={made([...both, { app: 'canva', state: 'working' }])}/></Page>);
+ await expect.element(card().getByText('Taken away')).toBeVisible();
+ await expect.element(card().getByText('Waits for a sign-in')).toBeVisible();
+ await expect.element(card().getByText('Connected')).toBeVisible();
+ expect(card().getByText('Checking…').elements()).toEqual([]);
  expect(reads.filter(url => url.includes('test='))).toEqual([]);
 });
 

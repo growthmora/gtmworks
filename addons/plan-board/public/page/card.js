@@ -320,7 +320,7 @@ export function drawCard() {
   // at its end, as Trello draws the open card.
   const cover = coverOf(card);
   const head = el('header', { class: `card-window-cover${cover ? (cover.image ? ' image is-image' : ' is-colour') : ' is-none'}`, 'data-cover-colour': cover?.colour ?? undefined },
-    cover?.image ? el('img', { src: cover.image, alt: '' }) : null,
+    cover?.image ? el('img', { src: cover.image, alt: '', loading: 'lazy', decoding: 'async' }) : null,
     // A library photo is shown with whom it is by, as the library asks (#1775).
     cover?.photo ? photoCredit(cover.photo) : null,
     live

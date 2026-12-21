@@ -27,8 +27,10 @@ import { armableRetry, openTurn } from '@/lib/engine/handle.mjs';
 import { referenceWords } from '@/lib/reference-text.mjs';
 import { firstMessagesOf } from '@/lib/conversation-messages/first';
 import { FirstPreview } from '@/app/conversation/first-preview';
+import { conversationReadGate } from '@/lib/conversation-access';
 
-// Only the person who started a conversation can read it; everyone else, in this company or another, gets not found.
+// A Conversation's owner or an Administrator of its Company reads it (#3902); everyone else, in this company or another,
+// gets not found. On another person's Conversation the composer and the acts stay hidden until #3903.
 // ?tab=<key> opens the Agent's details on that tab.
 export default async function ConversationPage({params,searchParams}:{params:Promise<{slug:string,id:string}>,searchParams:Promise<{tab?:string,first?:string,invites?:string}>}) {
  const timing=startOpen(); const {slug,id}=await params; const {tab,first:firstRun,invites}=await searchParams;
@@ -42,6 +44,8 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  if(!company||!isUuid(id)) notFound();
  const conversation=found?.company_id===company.id?found:null;
  if(!conversation) notFound();
+ if(await conversationReadGate(db,{company:company.id,person:user.id,owner:conversation.person_id})!=='allowed') notFound();
+ const own=conversation.person_id===user.id;
  // Whether it was a person's open, a prefetch or the page drawn again (#762).
  const render=renderKind(await headers(),`/c/${slug}/conversations/${id}`);
  // A person's open reads its newest messages now, beside the frame's reads (#3028), and draws them with the page; the
@@ -75,7 +79,7 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  // first Conversation, once the Company has a model (lib/lead-opening.mjs). The opening is no message: the row is marked,
  // and the transcript draws it. Only a Conversation with no session yet asks, so every other
  // open costs nothing more.
- if(!conversation.hermes_session_id&&!conversation.lead_opening&&agent?.is_default&&roleAtLeast(role,'owner'))
+ if(own&&!conversation.hermes_session_id&&!conversation.lead_opening&&agent?.is_default&&roleAtLeast(role,'owner'))
   await openOnVisit(createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}}),
    {model:companyHasModel(db,{company:company.id}).catch(()=>null),company:company.id,person:user.id,conversation:id,owner:person?.name||'',lead:agent.name,companyName:company.name});
  // The Agent's details are handed over unread: the chat is drawn without waiting for them, and they take their place
@@ -85,9 +89,9 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  const title=held?.title||(held?.preview&&referenceWords(held.preview))||conversationTitle({agent:conversation.agent_name});
  const archived=held?.archived??false;
  return <Page title={t('chats')} agent={conversation.agent_id||undefined}>
-  {/* Opening the Conversation wakes its Agent and sees a failure there, for this reader (#699). */}
-  <OpenedHere company={company.id} agent={conversation.agent_id} place={{conversation:conversation.id}}/>
-  <main className="convo-page h-full"><ConversationView slug={slug} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={agent?details:null} tab={pickTab(tab)} company={company.id} conversation={{id:conversation.id,agent_id:conversation.agent_id,agent_name:conversation.agent_name,face:faceOf(conversation)}} title={title} titled={!!held?.title} unnamed={!held?.title&&!held?.preview} writer={!!writer} person={user.id} first={firstRun==='alone'||firstRun==='team'?firstRun:undefined} invites={Number.parseInt(invites||'0',10)||0} archived={archived}><Loaded frame={conversationFrame(conversation)} team={company.work_mode==='team'} open={!!openTurn(conversation.id)} limited={armableRetry(conversation.id)} owner={roleAtLeast(role,'owner')} first={firstMessages}/></ConversationView></main>
+  {/* Opening one's own Conversation wakes its Agent and sees a failure there, for this reader (#699). */}
+  {own&&<OpenedHere company={company.id} agent={conversation.agent_id} place={{conversation:conversation.id}}/>}
+  <main className="convo-page h-full"><ConversationView slug={slug} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={agent?details:null} tab={pickTab(tab)} company={company.id} conversation={{id:conversation.id,agent_id:conversation.agent_id,agent_name:conversation.agent_name,face:faceOf(conversation)}} title={title} titled={!!held?.title} unnamed={!held?.title&&!held?.preview} writer={!!writer&&own} own={own} person={user.id} first={firstRun==='alone'||firstRun==='team'?firstRun:undefined} invites={Number.parseInt(invites||'0',10)||0} archived={archived}><Loaded frame={conversationFrame(conversation)} team={company.work_mode==='team'} open={!!openTurn(conversation.id)} limited={armableRetry(conversation.id)} owner={roleAtLeast(role,'owner')} first={firstMessages}/></ConversationView></main>
  </Page>;
 }
 

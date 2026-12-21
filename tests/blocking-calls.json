@@ -11,7 +11,6 @@
  "tests/company-assistants.spec.ts",
  "tests/conversation-commands.spec.ts",
  "tests/conversation-cut-turn.spec.ts",
- "tests/conversation-delete.spec.ts",
  "tests/conversation-follow.spec.ts",
  "tests/conversation-private.spec.ts",
  "tests/conversation-read-aloud.spec.ts",

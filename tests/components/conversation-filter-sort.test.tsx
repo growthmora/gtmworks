@@ -18,8 +18,8 @@ vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.
 const company = '10000000-0000-0000-0000-000000000001';
 const now = Date.now();
 const at = (minutes: number) => new Date(now - minutes * 60000).toISOString();
-const chat = (id: string, title: string, agent: [string, string], minutes: number, created: number, tokens: number | null, status: 'running' | 'waiting' | 'idle') =>
- ({ id, title, line: '', at: at(minutes), created: at(created), tokens, status, archived: false, agent: agent[0], agentName: agent[1] });
+const chat = (id: string, title: string, agent: [string, string], minutes: number, created: number, tokens: number | null, status: 'running' | 'waiting' | 'idle', ownerId = 'p-nour', ownerName = 'Nour', ownerPhoto: string | null = null) =>
+ ({ id, title, line: '', at: at(minutes), created: at(created), tokens, status, archived: false, agent: agent[0], agentName: agent[1], ownerId, ownerName, ownerPhoto });
 const mira: [string, string] = ['a-mira', 'Mira'], juno: [string, string] = ['a-juno', 'Juno'];
 const list = [
  chat('cv-emails', 'Launch-week emails', mira, 2, 60 * 24 * 9, 48200, 'running'),
@@ -27,16 +27,17 @@ const list = [
  chat('cv-shelf', 'Shelf photos', juno, 60 * 3, 60 * 24 * 2, null, 'idle'),
  chat('cv-reel', 'The brewing reel', mira, 60 * 5, 60 * 24 * 3, 9000, 'idle'),
 ];
-const pageOf = (asked: object): ConversationPage => {
- const { items, ...view } = conversationViewPage(list, { ...asked }, null, 50);
- const counts = { current: list.filter(each => !each.archived).length, archived: list.filter(each => each.archived).length };
- return { ...view, counts, items: items.map(({ agent, agentName, ...item }) => ({ ...item, face: { id: agent, name: agentName } })) };
+const pageOfRows = (rows: typeof list, asked: object): ConversationPage => {
+ const { items, ...view } = conversationViewPage(rows, { ...asked }, null, 50);
+ const counts = { current: rows.filter(each => !each.archived).length, archived: rows.filter(each => each.archived).length };
+ return { ...view, counts, items: items.map(({ agent, agentName, ownerId, ownerName, ownerPhoto, ...item }) => ({ ...item, owner: { id: ownerId ?? 'p-nour', name: ownerName ?? 'Nour', photo: ownerPhoto ?? null }, face: { id: agent, name: agentName } })) };
 };
+const pageOf = (asked: object): ConversationPage => pageOfRows(list, { me: 'p-nour', ...asked });
 // The server action the page hands in, stood in for.
 const listPage = vi.fn<ListPageReader>();
 beforeEach(() => { listPage.mockReset(); listPage.mockImplementation(async (_company, tab, asked) => pageOf({ ...asked, show: tab })); });
 // Drawn as the page draws it (app/c/[slug]/conversations/page.tsx), its toolbar a row.
-const tree = (person = 'p-nour', key = 'first', tab: 'current' | 'archived' = 'current') => <><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations key={key} slug="saltmarsh" company={company} person={person} tab={tab} first={pageOf({ show: tab })} conversationListPage={listPage}/></main></div></>;
+const tree = (person = 'p-nour', key = 'first', tab: 'current' | 'archived' = 'current', people?: { id: string, name: string, photo: string | null }[]) => <><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations key={key} slug="saltmarsh" company={company} person={person} tab={tab} first={pageOf({ show: tab })} people={people} conversationListPage={listPage}/></main></div></>;
 const draw = (person?: string) => render(tree(person));
 const titles = () => [...document.querySelectorAll('.cv-list .cv-t')].map(title => title.textContent);
 
@@ -67,6 +68,31 @@ test('a running or waiting Conversation says so where its time is; Filter narrow
  await vi.waitFor(() => expect(titles()).toEqual(['Stockist outreach list', 'Shelf photos', 'The brewing reel']));
  await screen.getByRole('button', { name: 'Clear filters' }).click();
  await vi.waitFor(() => expect(titles()).toHaveLength(4));
+});
+
+test('an Administrator chooses People (Me, Everyone or chosen people) and sees whose another person\'s Conversation is, including an old one; nobody else has that choice', async () => {
+ const mixed = [...list, chat('cv-old', 'Old plan of Mona', juno, 60 * 24 * 365 * 3, 60 * 24 * 365 * 3, null, 'idle', 'p-mona', 'Mona', '/api/profile/photo/p-mona?v=one')];
+ listPage.mockImplementation(async (_company, tab, asked) => pageOfRows(mixed, { me: 'p-nour', ...asked, show: tab }));
+ const people = [{ id: 'p-nour', name: 'Nour', photo: null }, { id: 'p-mona', name: 'Mona', photo: '/api/profile/photo/p-mona?v=one' }];
+ const screen = await render(tree('p-nour', 'admin', 'current', people));
+ expect(titles()).not.toContain('Old plan of Mona');
+ await screen.getByRole('button', { name: 'Filter conversations' }).click();
+ const panel = screen.getByRole('dialog', { name: 'Filter conversations' });
+ expect(panel.getByRole('checkbox', { name: 'Me' }).element()).toHaveAttribute('aria-checked', 'true');
+ expect(panel.getByRole('checkbox', { name: /Everyone/ })).toBeInTheDocument();
+ await panel.getByRole('checkbox', { name: /Everyone/ }).click();
+ await vi.waitFor(() => expect(titles()).toContain('Old plan of Mona'));
+ const old = screen.container.querySelector('.cv-row:has(.cv-owner) .cv-owner');
+ expect(old?.querySelector('.cv-owner__n')?.textContent).toBe('Mona');
+ expect(old?.querySelector('img')?.getAttribute('src')).toBe('/api/profile/photo/p-mona?v=one');
+ await panel.getByRole('checkbox', { name: /Mona/ }).click();
+ await vi.waitFor(() => expect(titles()).toEqual(['Old plan of Mona']));
+ expect(listPage).toHaveBeenLastCalledWith(company, 'current', expect.objectContaining({ everyone: false, owners: ['p-mona'] }), null);
+ // Without the Administrator's People list there is no People choice.
+ await screen.rerender(tree('p-nour', 'member'));
+ await screen.getByRole('button', { name: 'Filter conversations' }).click();
+ const memberPanel = screen.getByRole('dialog', { name: 'Filter conversations' });
+ expect(memberPanel.getByRole('checkbox', { name: /Everyone/ }).query()).toBeNull();
 });
 
 test('a filter that shows nothing says so, and offers each way out that shows something', async () => {
@@ -167,7 +193,7 @@ const twoAPage = (rows: typeof list, change: (rows: typeof list) => void): ListP
   const { items, ...view } = conversationViewPage(rows, { ...asked, show: tab }, after, 2);
   if (after && pending) { pending(rows); pending = null; settling = true; }
   const counts = { current: rows.filter(each => !each.archived).length, archived: rows.filter(each => each.archived).length };
-  return { ...view, counts, settling, items: items.map(({ agent, agentName, ...item }) => ({ ...item, face: { id: agent, name: agentName } })) };
+  return { ...view, counts, settling, items: items.map(({ agent, agentName, ownerId, ownerName, ...item }) => ({ ...item, owner: { id: ownerId ?? 'p-nour', name: ownerName ?? 'Nour', photo: null }, face: { id: agent, name: agentName } })) };
  };
 };
 const extendedUnder = async (change: (rows: typeof list) => void) => {

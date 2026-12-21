@@ -19,6 +19,7 @@ import { voicePreferencesRead } from '@/lib/voice-preferences.mjs';
 import { OwnVoice, InviteLink, PendingInviteLinks, AddMember, SettingsTeamTable } from './settings-page-client';
 import { CompanyName } from './settings-company-name';
 import { CompanyProfile, type CompanyDetails } from './settings-company-profile';
+import { CompanyArchive } from './settings-company-archive';
 import { LeaveCompany } from './settings-leave-company';
 import { EndedInvitations, type TeamEndedInvitation } from './team-table';
 import { MembersList } from './settings-members-list';
@@ -231,7 +232,7 @@ function CompanySection({t,company,solo,count,owner,ro,readAt,details}:{t:T,comp
  </section>;
  // The Company's details and its AI switch (#3704): every Member reads them, only the Administrator changes them.
  const detailed=details?<CompanyProfile key={company.id} company={company.id} companyName={company.name} details={details} owner={owner}/>:<section className="dp-sec" aria-labelledby="co-h-details"><Label id="co-h-details">{t('companyDetails')}</Label><div className="panel-card"><p className="panel-empty" role="alert">{t('companyDetailsUnread')}</p></div></section>;
- return <><Head title={t('settingsCompany')} info={t('settingsCompanySub')}/>{ro}{name}{detailed}{mode}{tools}</>;
+ return <><Head title={t('settingsCompany')} info={t('settingsCompanySub')}/>{ro}{name}{detailed}<CompanyArchive company={company.id} owner={owner} asked={readAt}/>{mode}{tools}</>;
 }
 
 // The Company's Members on their own page (#612): who is in the team, which Agents each one sees, and each one's Role and

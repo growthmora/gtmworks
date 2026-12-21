@@ -27,7 +27,7 @@ const lanes=4;
 
 export async function readLibrary(db:Database,{company,person}:{company:string,person:string},t:Translate):Promise<LibraryRead> {
  const [conversations,engine,seen]=await Promise.all([
-  personConversations(db,company,t).catch(()=>null),
+  personConversations(db,company,t,{person}).catch(()=>null),
   companyEngine(company,{reader:db}).catch(()=>null),
   seenAgents(db,company).catch(()=>null),
  ]);

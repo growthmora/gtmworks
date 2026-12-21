@@ -3954,7 +3954,7 @@ CREATE FUNCTION public.company_page_reads(s text) RETURNS jsonb
   'faces',(select coalesce(jsonb_agg(to_jsonb(f)-'n' order by n),'[]'::jsonb) from public.agent_face_states(c.id) with ordinality f(agent,state,working,waiting,failed_at,failed_conversation,failed_channel,failed_card,last_work_at,created_at,woken_at,n)),
   'conversations',(select coalesce(jsonb_agg(jsonb_build_object('id',v.id,'agent_id',v.agent_id,'agent_name',v.agent_name,'hermes_session_id',v.hermes_session_id,
     'created_at',v.created_at,'last_message_at',v.last_message_at,'pinned_at',v.pinned_at,'read_at',v.read_at) order by v.created_at desc,v.id desc),'[]'::jsonb)
-   from public.conversations v where v.company_id=c.id and v.agent_id is not null),
+   from public.conversations v where v.company_id=c.id and v.agent_id is not null and v.person_id=auth.uid()),
   'seen',(select coalesce(jsonb_agg(to_jsonb(g)-'n' order by n),'[]'::jsonb) from public.company_app_agents(c.id) with ordinality g(agent,name,connection,profile,main,own,n)),
   'team_opened',(select coalesce(jsonb_agg(to_jsonb(t)-'n' order by n),'[]'::jsonb) from public.team_chat_opened(c.id) with ordinality t(agent,opened_at,n)),
   'addons_on',to_jsonb(public.addons_on(c.id)),
@@ -6824,11 +6824,11 @@ begin
  perform public.check_agent_setting(c,agent);
  -- A field this version has no words for is never written. About and Voice keep no text: a save's value is a digest of
  -- the value the Engine holds. Archiving keeps Off or the days after, the days before being any number the Engine held
- -- (it takes a fraction), and a completed row may name no value before it.
+ -- (it takes a fraction), and a completed row may name no value before it. #3912 allows the half day (12 hours).
  if field is null or field not in ('about','voice','archive') then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
  if field in ('about','voice') and (old_value is not null or (new_value is not null and new_value !~ '^[0-9a-f]{64}$'))
   then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
- if field='archive' and (new_value is null or new_value !~ '^(off|[1-9][0-9]{0,5})$'
+ if field='archive' and (new_value is null or (new_value !~ '^(off|[1-9][0-9]{0,5})$' and new_value <> '0.5')
   or (old_value is not null and old_value !~ '^(off|[0-9]{1,12}(\.[0-9]{1,6})?)$'))
   then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
@@ -19729,7 +19729,7 @@ ALTER TABLE public.conversation_attachments ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY conversation_attachments_read ON public.conversation_attachments FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.conversations c
-  WHERE ((c.id = conversation_attachments.conversation_id) AND (c.company_id = conversation_attachments.company_id) AND (c.person_id = auth.uid()) AND public.is_member(c.company_id) AND public.can_see_agent(c.company_id, c.agent_id)))));
+  WHERE ((c.id = conversation_attachments.conversation_id) AND (c.company_id = conversation_attachments.company_id) AND ((c.person_id = auth.uid()) OR public.is_company_owner(c.company_id)) AND public.is_member(c.company_id) AND public.can_see_agent(c.company_id, c.agent_id)))));
 
 --
 -- Name: conversation_messages; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -19743,7 +19743,7 @@ ALTER TABLE public.conversation_messages ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY conversation_messages_read ON public.conversation_messages FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.conversations c
-  WHERE ((c.id = conversation_messages.conversation_id) AND (c.company_id = conversation_messages.company_id) AND (c.person_id = auth.uid()) AND public.is_member(c.company_id)))));
+  WHERE ((c.id = conversation_messages.conversation_id) AND (c.company_id = conversation_messages.company_id) AND ((c.person_id = auth.uid()) OR public.is_company_owner(c.company_id)) AND public.is_member(c.company_id)))));
 
 --
 -- Name: conversation_notes; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -19757,7 +19757,7 @@ ALTER TABLE public.conversation_notes ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY conversation_notes_read ON public.conversation_notes FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.conversations c
-  WHERE ((c.id = conversation_notes.conversation_id) AND (c.company_id = conversation_notes.company_id) AND (c.person_id = auth.uid()) AND public.is_member(c.company_id)))));
+  WHERE ((c.id = conversation_notes.conversation_id) AND (c.company_id = conversation_notes.company_id) AND ((c.person_id = auth.uid()) OR public.is_company_owner(c.company_id)) AND public.is_member(c.company_id)))));
 
 --
 -- Name: conversation_queued_turns; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -19771,7 +19771,7 @@ ALTER TABLE public.conversation_queued_turns ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY conversation_queued_turns_read ON public.conversation_queued_turns FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.conversations c
-  WHERE ((c.id = conversation_queued_turns.conversation_id) AND (c.company_id = conversation_queued_turns.company_id) AND (c.person_id = auth.uid()) AND public.is_member(c.company_id)))));
+  WHERE ((c.id = conversation_queued_turns.conversation_id) AND (c.company_id = conversation_queued_turns.company_id) AND ((c.person_id = auth.uid()) OR public.is_company_owner(c.company_id)) AND public.is_member(c.company_id)))));
 
 --
 -- Name: conversation_run_ends; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -19785,7 +19785,7 @@ ALTER TABLE public.conversation_run_ends ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY conversation_run_ends_read ON public.conversation_run_ends FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.conversations c
-  WHERE ((c.id = conversation_run_ends.conversation_id) AND (c.company_id = conversation_run_ends.company_id) AND (c.person_id = auth.uid()) AND public.is_member(c.company_id)))));
+  WHERE ((c.id = conversation_run_ends.conversation_id) AND (c.company_id = conversation_run_ends.company_id) AND ((c.person_id = auth.uid()) OR public.is_company_owner(c.company_id)) AND public.is_member(c.company_id)))));
 
 --
 -- Name: conversation_run_notes; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -19805,7 +19805,7 @@ ALTER TABLE public.conversation_run_ran_out ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY conversation_run_ran_out_read ON public.conversation_run_ran_out FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.conversations c
-  WHERE ((c.id = conversation_run_ran_out.conversation_id) AND (c.company_id = conversation_run_ran_out.company_id) AND (c.person_id = auth.uid()) AND public.is_member(c.company_id)))));
+  WHERE ((c.id = conversation_run_ran_out.conversation_id) AND (c.company_id = conversation_run_ran_out.company_id) AND ((c.person_id = auth.uid()) OR public.is_company_owner(c.company_id)) AND public.is_member(c.company_id)))));
 
 --
 -- Name: conversation_run_reservations; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -19825,7 +19825,7 @@ ALTER TABLE public.conversation_run_resets ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY conversation_run_resets_read ON public.conversation_run_resets FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.conversations c
-  WHERE ((c.id = conversation_run_resets.conversation_id) AND (c.company_id = conversation_run_resets.company_id) AND (c.person_id = auth.uid()) AND public.is_member(c.company_id)))));
+  WHERE ((c.id = conversation_run_resets.conversation_id) AND (c.company_id = conversation_run_resets.company_id) AND ((c.person_id = auth.uid()) OR public.is_company_owner(c.company_id)) AND public.is_member(c.company_id)))));
 
 --
 -- Name: conversations; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -19837,7 +19837,7 @@ ALTER TABLE public.conversations ENABLE ROW LEVEL SECURITY;
 -- Name: conversations conversations_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY conversations_read ON public.conversations FOR SELECT TO authenticated USING (((person_id = auth.uid()) AND public.is_member(company_id) AND public.can_see_agent(company_id, agent_id)));
+CREATE POLICY conversations_read ON public.conversations FOR SELECT TO authenticated USING ((public.is_member(company_id) AND public.can_see_agent(company_id, agent_id) AND ((person_id = auth.uid()) OR public.is_company_owner(company_id))));
 
 --
 -- Name: good_morning_results; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -25298,7 +25298,7 @@ CASE
 END));
 CREATE POLICY conversation_file_read ON storage.objects AS PERMISSIVE FOR SELECT TO authenticated USING (((bucket_id = 'creatives'::text) AND ((storage.foldername(name))[2] = 'conversations'::text) AND (EXISTS ( SELECT 1
    FROM conversations c
-  WHERE (((c.id)::text = (storage.foldername(objects.name))[3]) AND ((c.company_id)::text = (storage.foldername(objects.name))[1]) AND (c.person_id = uid()) AND is_member(c.company_id) AND can_see_agent(c.company_id, c.agent_id))))));
+  WHERE (((c.id)::text = (storage.foldername(objects.name))[3]) AND ((c.company_id)::text = (storage.foldername(objects.name))[1]) AND ((c.person_id = uid()) OR is_company_owner(c.company_id)) AND is_member(c.company_id) AND can_see_agent(c.company_id, c.agent_id))))));
 CREATE POLICY creative_read ON storage.objects AS PERMISSIVE FOR SELECT TO authenticated USING (((bucket_id = 'creatives'::text) AND ((storage.foldername(name))[2] IS DISTINCT FROM 'conversations'::text) AND ((storage.foldername(name))[2] IS DISTINCT FROM 'channels'::text) AND is_member(
 CASE
     WHEN ((storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$'::text) THEN ((storage.foldername(name))[1])::uuid

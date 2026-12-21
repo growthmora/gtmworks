@@ -5,8 +5,8 @@ import { conversationView, conversationViewPage } from '../lib/conversation-filt
 // The Conversations list's filters and order (#1495, B82; design-reference-conversation/7-conversations-list.html): Status
 // (running, waiting on you, idle) and Agent narrow the chosen Show (current, archived or both) and the title search; choices
 // of one kind add up, kinds narrow each other. The order is the last activity, the start, or the tokens used, most first.
-const chat=(id,{agent='mira',agentName='Mira',title=id,line='',at='2026-12-01T10:00:00.000Z',created='2026-11-01T10:00:00.000Z',tokens=null,status='idle',archived=false}={})=>
- ({id,agent,agentName,title,line,at,created,tokens,status,archived});
+const chat=(id,{agent='mira',agentName='Mira',title=id,line='',at='2026-12-01T10:00:00.000Z',created='2026-11-01T10:00:00.000Z',tokens=null,status='idle',archived=false,ownerId='p-omar',ownerName='Omar'}={})=>
+ ({id,agent,agentName,title,line,at,created,tokens,status,archived,ownerId,ownerName});
 const list=[
  chat('a',{title:'Launch emails',at:'2026-12-05T09:00:00.000Z',created:'2026-11-02T09:00:00.000Z',tokens:48200,status:'running'}),
  chat('b',{agent:'juno',agentName:'Juno',title:'Stockist outreach',at:'2026-12-04T09:00:00.000Z',created:'2026-12-03T09:00:00.000Z',tokens:1200,status:'waiting'}),
@@ -33,7 +33,7 @@ test('choices of one kind add up, kinds narrow each other and the title search, 
  assert.deepEqual(ids(conversationView(list,{statuses:['waiting','idle'],agents:['juno'],q:'shelf'})),['c']);
  const empty=conversationView(list,{statuses:['running'],agents:['juno']});
  assert.deepEqual(ids(empty),[]); assert.equal(empty.shown,0); assert.equal(empty.total,3);
- assert.deepEqual(empty.without,{status:{running:2},agents:{juno:1}});
+ assert.deepEqual(empty.without,{status:{running:2},agents:{juno:1},people:{},everyone:0});
  // The archived ones join the Status filter as idle: an archived Conversation holds no work.
  assert.deepEqual(ids(conversationView(list,{show:'both',statuses:['idle']})),['c','d']);
  // An Agent chosen that the Show no longer holds stays a choice, at none, so it can be taken off.
@@ -72,4 +72,21 @@ test('by tokens used, a page taken before the counts were in continues to the la
  assert.deepEqual(following([50,100,75]),['y','z']);
  // A cursor whose row has not moved goes on after it.
  assert.deepEqual(ids(conversationViewPage(uncounted,{sort:'tokens'},first.next,5)),['y','z']);
+});
+
+// #3902: People narrows the list to the Administrator's choice: Me (the default), Everyone, or chosen people; the chosen
+// people's rows carry each owner's name for the row.
+test('People shows Me by default, Everyone, or chosen people, and each choice says what taking it off would show',()=>{
+ const people=[chat('a',{ownerId:'p-omar',ownerName:'Omar'}),chat('b',{ownerId:'p-mona',ownerName:'Mona',agent:'juno',agentName:'Juno'}),chat('c',{ownerId:'p-mona',ownerName:'Mona',agent:'juno',agentName:'Juno'})];
+ assert.deepEqual(ids(conversationView(people,{me:'p-omar'})),['a']);
+ assert.deepEqual(ids(conversationView(people,{me:'p-omar',everyone:true})),['c','b','a']);
+ assert.deepEqual(ids(conversationView(people,{me:'p-omar',owners:['p-mona']})),['c','b']);
+ const chosen=conversationView(people,{me:'p-omar',owners:['p-mona'],agents:['mira']});
+ assert.deepEqual(ids(chosen),[]);
+ assert.deepEqual(chosen.without.people,{'p-mona':1});
+ assert.equal(chosen.without.everyone,0);
+ const all=conversationView(people,{me:'p-omar',everyone:true,agents:['juno']});
+ assert.deepEqual(ids(all),['c','b']);
+ assert.equal(all.without.everyone,0);
+ assert.deepEqual(all.choices.people,[{id:'p-mona',name:'Mona',count:2},{id:'p-omar',name:'Omar',count:1}]);
 });

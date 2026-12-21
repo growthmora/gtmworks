@@ -20,8 +20,9 @@ export type SidebarChat={id:string,at:string,created?:string,title:string,agent?
 // none yet, its first words. All conversations holds the rest, and the archived. Null when the read failed (#776): the
 // sidebar keeps the list it shows. The Shell draws them (app/shell.tsx), and its poll reads them again (app/api/sidebar),
 // since the Shell is drawn once by the Company's layout and a page move draws it no more (#789).
-export async function recentChats(db:Db,company:string):Promise<SidebarChat[]|null> {
+export async function recentChats(db:Db,company:string,person?:string):Promise<SidebarChat[]|null> {
+ if(!person) return null;
  const {t}=i18n();
- const all=await personConversations(db,company,t).catch(()=>null);
+ const all=await personConversations(db,company,t,{person}).catch(()=>null);
  return all&&sidebarChats(all).map(chat=>{ const turn=openTurn(chat.id); const limited=turn?null:armableRetry(chat.id); return {id:chat.id,at:chat.at,created:chat.created,title:chat.title,agent:chat.agent,...(chat.pinned?{pinned:true}:{}),...(chat.unread?{unread:true}:{}),...(turn?{turn}:{}),...(chat.unread&&!turn&&tasksDone(chat.id)?{tasksDone:true}:{}),...(limited!==null?{limited}:{})}; });
 }

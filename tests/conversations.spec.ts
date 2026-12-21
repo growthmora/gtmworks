@@ -189,7 +189,7 @@ test('Connect apps opens its sheet from the rail\'s More, and its close button, 
  await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
 });
 
-test('isolation: another member and another company get not found, and a company Owner cannot read or write in another person\'s conversation',async({page,browser})=>{
+test('isolation: another company and a Member below Administrator get not found, while an Administrator reads another person\'s Conversation and still cannot write in it yet',async({page,browser})=>{
  test.setTimeout(120000);
  const fake=await laneHermes(); let agents={};
  try {
@@ -205,8 +205,8 @@ test('isolation: another member and another company get not found, and a company
   const context=await browser.newContext(); const owner=await context.newPage();
   try {
    await signIn(owner,'manager@example.com','/c/rs-learning/home');
-   expect((await owner.request.get(`/api/conversations?company=${company}&conversation=${conversation}&${messages}`)).status()).toBe(404);
-   expect((await owner.goto(`/c/rs-learning/conversations/${conversation}`))!.status()).toBe(404);
+   expect((await owner.request.get(`/api/conversations?company=${company}&conversation=${conversation}&${messages}`)).status(),'an Administrator reads another Member\'s Conversation (#3902)').toBe(200);
+   expect((await owner.goto(`/c/rs-learning/conversations/${conversation}`))!.status()).toBe(200);
    const refused=await send(owner,{conversation,message:'Hello',sendKey:randomUUID()});
    expect(refused.status()).toBe(404); expect((await refused.json()).error).toBe('conversationNotFound');
   } finally { await context.close(); await query(`update public.members set role='manager' where company_id='${company}' and person_id='${manager}'`); }
@@ -241,8 +241,8 @@ test('A Contributor starts a conversation and gets the reply; nobody else reads 
    // A Turn on Mona's profile, on the Conversation's own session (#1511).
    expect(fake.settings.chat.prompts).toEqual([text]);
    expect((await liveOf(fake,conversation))?.profile).toBe(Mona.profile);
-   // The company's Owner (Omar here) cannot read it.
-   expect((await page.goto(`/c/rs-learning/conversations/${conversation}`))!.status()).toBe(404);
+   // The company's Owner (Omar here), an Administrator, reads it (#3902).
+   expect((await page.goto(`/c/rs-learning/conversations/${conversation}`))!.status()).toBe(200);
   } finally { await context.close(); }
  } finally { await query(`update public.members set role='contributor' where company_id='${company}' and person_id='${contributor}'`); await detach(agents); await fake.close(); }
 });

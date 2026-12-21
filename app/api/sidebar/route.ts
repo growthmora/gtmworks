@@ -36,7 +36,7 @@ export async function GET(request:NextRequest) {
   // never waits on the Engine. With nobody polling, nothing calls this and the Engine is asked nothing.
   void refreshCompanyRoutines(company);
   const [faces,chats,waiting,team,writer]=await Promise.all([agentFaceStates(db,company),
-   recentChats(db,company),approvalQueue(db,company,user.id).then(({waiting})=>waiting,()=>undefined),teamChatMarks(db,company).catch(()=>null),
+   recentChats(db,company,user.id),approvalQueue(db,company,user.id).then(({waiting})=>waiting,()=>undefined),teamChatMarks(db,company).catch(()=>null),
    // Projects are shown to a reader who writes Conversations (lib/conversation-projects.mjs, the same check): only their
    // poll asks for the projects' marks or is told them (#1692).
    Promise.resolve(db.rpc('conversation_can_write',{c:company})).then(({data})=>data===true,()=>false)]);

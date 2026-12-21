@@ -1,9 +1,9 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(15);
--- A Conversation's files (#21) are as private as the Conversation: its own person reads them while they see its Agent;
--- another Member of the same Company, whatever their Role, and a Member of another Company read none, and nobody
--- writes them by hand.
+-- A Conversation's files (#21) are as private as the Conversation: its own person or an Administrator of its Company
+-- (#3902) reads them while they see its Agent; another Member of the same Company, whatever their Role, and a Member of
+-- another Company read none, and nobody writes them by hand.
 insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values('a2100000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'f2100000-0000-0000-0000-000000000001', 'Lead', true, 'co-10000000000000000000000000000001'),
  ('a2100000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','f2100000-0000-0000-0000-000000000002','Ads',false,'default'),
  ('a2100000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000003', 'f2100000-0000-0000-0000-000000000003', 'Lead', true, 'co-10000000000000000000000000000003');
@@ -28,11 +28,11 @@ set local role authenticated;
 select set_config('request.jwt.claims','{"aal":"aal1"}',true);
 
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
-select is((select jsonb_agg(name order by name) from public.conversation_attachments),jsonb_build_array('owner-brief.pdf'),'the Owner reads the files of their own Conversation only');
+select is((select jsonb_agg(name order by name) from public.conversation_attachments),jsonb_build_array('aleem-plan.csv','owner-brief.pdf','reviewer-notes.txt'),'an Administrator reads the files of every Conversation in their Companies');
 select throws_ok($$insert into public.conversation_attachments(company_id,conversation_id,name,content_type,size,path) values ('10000000-0000-0000-0000-000000000001','c2100000-0000-0000-0000-000000000001','added.pdf','application/pdf',1,'10000000-0000-0000-0000-000000000001/added.pdf')$$,
  '42501',null,'nobody adds a file by hand');
 select is((select jsonb_agg(name order by name) from storage.objects where bucket_id='creatives' and name like '%/conversation%'),
- jsonb_build_array('10000000-0000-0000-0000-000000000001/conversations/c2100000-0000-0000-0000-000000000001/owner-brief.pdf'),'the Owner reads the bytes of their own Conversation files, not another person''s, nor an old Card''s file, closed since the old board''s tables were dropped (#1296)');
+ jsonb_build_array('10000000-0000-0000-0000-000000000001/conversations/c2100000-0000-0000-0000-000000000001/owner-brief.pdf','10000000-0000-0000-0000-000000000001/conversations/c2100000-0000-0000-0000-000000000002/reviewer-notes.txt','10000000-0000-0000-0000-000000000003/conversations/c2100000-0000-0000-0000-000000000003/aleem-plan.csv'),'an Administrator reads the bytes of every Conversation file in their Companies, and no old Card''s file, closed since the old board''s tables were dropped (#1296)');
 select throws_ok($$insert into storage.objects(bucket_id,name) values ('creatives','10000000-0000-0000-0000-000000000001/conversations/c2100000-0000-0000-0000-000000000002/planted.pdf')$$,'42501',null,'nobody puts bytes in a Conversation''s folder by hand');
 select throws_ok($$update public.conversation_attachments set name='renamed.pdf'$$,'42501',null,'nobody renames a file');
 select throws_ok($$delete from public.conversation_attachments$$,'42501',null,'nobody deletes a file');
