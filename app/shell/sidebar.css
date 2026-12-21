@@ -117,6 +117,13 @@
 .gw .sb-item[aria-disabled="true"]:hover, .gw .sb-add[aria-disabled="true"]:hover { background: none; }
 .gw .thread-group ul { margin: 0; padding: 0; list-style: none; }
 .gw .thread-item .od-truncate { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Two-line rows (#3906): the preview the Engine's session list gives sits under the title, muted and cut to one line.
+   The row grows to hold both lines, and keeps the density's minimum height (44px on a phone). */
+.gw .thread-item__txt { display: flex; flex: 1 1 0; align-items: center; min-width: 0; }
+.gw .thread-item--two { height: auto; min-height: var(--gw-row-now, 36px); padding-block: 4px; }
+.gw .thread-item--two .thread-item__txt { flex-direction: column; align-items: stretch; }
+.gw .thread-item--two .thread-item__txt .od-truncate { flex: none; }
+.gw .thread-item__line { font-size: var(--gw-fs-xs); line-height: 1.3; color: var(--gw-text-2); font-weight: var(--gw-fw-regular); }
 .gw .thread-item__time { font-size: var(--gw-fs-xs); color: var(--gw-text-3); flex: none; }
 /* "Tasks completed" in the time's place (#1508, design-reference-conversation NOTES "List"); on a phone it stays in view. */
 .gw .thread-item__done { color: var(--gw-text-2); white-space: nowrap; }
@@ -190,6 +197,7 @@
 /* An unread private Conversation (#1479; design-reference: .thread-item.is-unread and .sb-unread, drawn as a dot: the mark
    says something arrived, not how many). */
 .gw .thread-item.is-unread .od-truncate { font-weight: var(--gw-fw-semibold); }
+.gw .thread-item.is-unread .thread-item__line { font-weight: var(--gw-fw-regular); }
 .gw .sb-unread--dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--gw-accent); }
 /* Pinned and unread private Conversations (#1479; design-reference-conversation/7-conversations-list.html: .lhead,
    .lcount, .thread-group--pin, .mtop__dot). The head counts the unread ones beside "Conversations", with "Mark all as

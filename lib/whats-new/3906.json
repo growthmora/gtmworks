@@ -1,0 +1,5 @@
+{
+ "issue": 3906,
+ "date": "2026-12-21",
+ "en": { "title": "Conversation rows can show their opening words", "body": "The Conversations panel's view menu gains Rows: One line or Two lines. With Two lines, a row shows the opening words of its first message muted under its title." }
+}
