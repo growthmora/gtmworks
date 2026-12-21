@@ -48,6 +48,10 @@ Adaptations bind gtmworks data, routing and both message catalogues, preserve au
 | `components/paperclip/SidebarNavItem.tsx` | Copied and adapted | `src/components/SidebarNavItem.tsx` |
 | `components/paperclip/SidebarSection.tsx` | Copied and adapted | `src/components/SidebarSection.tsx` |
 | `components/paperclip/TaskList.tsx` | Copied and adapted | `src/components/TaskListColumns.tsx; src/components/IssueRow.tsx (viewport and row recipes)` |
+| `components/paperclip/fonts/IBM-Plex-Sans-Arabic-400.woff2` | Copied unchanged | `design-reference-layout/system/fonts/IBM-Plex-Sans-Arabic-400.woff2` |
+| `components/paperclip/fonts/IBM-Plex-Sans-Arabic-500.woff2` | Copied unchanged | `design-reference-layout/system/fonts/IBM-Plex-Sans-Arabic-500.woff2` |
+| `components/paperclip/fonts/IBM-Plex-Sans-Arabic-700.woff2` | Copied unchanged | `design-reference-layout/system/fonts/IBM-Plex-Sans-Arabic-700.woff2` |
+| `components/paperclip/fonts/IBM-Plex-Sans-Arabic-OFL.txt` | Copied unchanged | `https://github.com/IBM/plex (see font notice)` |
 | `components/paperclip/fonts/Inter-OFL.txt` | Copied unchanged | `Inter v4.1 LICENSE.txt (see font notice)` |
 | `components/paperclip/fonts/InterVariable-Italic.woff2` | Copied unchanged | `public/fonts/InterVariable-Italic.woff2` |
 | `components/paperclip/fonts/InterVariable.woff2` | Copied unchanged | `public/fonts/InterVariable.woff2` |
@@ -71,7 +75,7 @@ Adaptations bind gtmworks data, routing and both message catalogues, preserve au
 
 ## Fonts bundled at build time
 
-None: since #3796 the shell, the board and the Conversation draw every word in Inter, as the approved layout does, so `app/layout.tsx` loads no face through `next/font/google` and no build downloads a font. Inter is bundled under `components/paperclip/fonts/`, with its licence (`Inter-OFL.txt`) and `NOTICE.md` beside it.
+None: `app/layout.tsx` loads no face through `next/font/google`, and no build downloads a font. Inter and IBM Plex Sans Arabic are bundled under `components/paperclip/fonts/`, with their licences (`Inter-OFL.txt`, `IBM-Plex-Sans-Arabic-OFL.txt`) and `NOTICE.md` beside them. IBM Plex Sans Arabic is limited to Arabic Unicode ranges and is used only when Arabic text cannot be drawn by Inter.
 
 ## Hermes Agent (hermes-agent)
 

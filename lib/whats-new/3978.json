@@ -1,0 +1,5 @@
+{
+ "issue": 3978,
+ "date": "2026-12-21",
+ "en": { "title": "A quieter Team chat, with Arabic in IBM Plex Sans Arabic", "body": "Empty Goal and Running strips are gone, the starter buttons show only before the first message, and Arabic text now renders in IBM Plex Sans Arabic everywhere." }
+}

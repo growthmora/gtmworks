@@ -36,9 +36,10 @@ test('a Viewer\'s Team chat has no pen', async () => {
  expect(document.querySelector('a[href="/c/rs-learning/chat/ag-1"][aria-label^="New private"]')).toBeNull();
 });
 
-test.each([true, false])('the Team chat names its work summary (writer = %s)', async writer => {
+test.each([true, false])('the Team chat draws no work summary when nothing is shared or running (writer = %s)', async writer => {
  const screen = await chat(writer);
- await expect.element(screen.getByRole('region', { name: 'Mona’s work' })).toBeVisible();
+ await expect.element(screen.getByText('Everyone who works with Mona reads this chat.')).toBeVisible();
+ expect(screen.container.querySelector('.team-work')).toBeNull();
 });
 
 test('a Member can attach a file without being offered Administrator commands', async () => {

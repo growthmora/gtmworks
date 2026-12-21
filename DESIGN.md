@@ -87,23 +87,23 @@ colors:
   gw-line-2: '#F5F5F51F'
 typography:
   body:
-    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: 'InterVariable, Inter, "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: 14px
     fontWeight: 400
     lineHeight: 1.5
   page-title:
-    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: 'InterVariable, Inter, "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: 24px
     fontWeight: 600
     lineHeight: 32px
     letterSpacing: -0.025em
   section-title:
-    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: 'InterVariable, Inter, "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: 16px
     fontWeight: 600
     lineHeight: 24px
   subsection-title:
-    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: 'InterVariable, Inter, "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: 14px
     fontWeight: 500
     lineHeight: 1.5
@@ -127,7 +127,7 @@ typography:
     fontSize: 13px
     fontWeight: 600
   caption:
-    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: 'InterVariable, Inter, "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: 12px
     fontWeight: 400
     lineHeight: 1.5
@@ -137,46 +137,46 @@ typography:
     fontWeight: 400
     lineHeight: 16px
   stat-figure:
-    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: 'InterVariable, Inter, "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: 30px
     fontWeight: 600
     lineHeight: 36px
     letterSpacing: -0.025em
   brand:
-    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: 'InterVariable, Inter, "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: 20px
     fontWeight: 600
     letterSpacing: -1px
   page-title-mobile:
-    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: 'InterVariable, Inter, "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: 20px
     fontWeight: 600
     lineHeight: 28px
     letterSpacing: -0.025em
   stat-figure-mobile:
-    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: 'InterVariable, Inter, "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: 24px
     fontWeight: 600
     lineHeight: 36px
     letterSpacing: -0.025em
   stat-figure-unavailable:
-    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: 'InterVariable, Inter, "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: 20px
     fontWeight: 600
     lineHeight: 36px
     letterSpacing: -0.025em
   stat-figure-unavailable-mobile:
-    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: 'InterVariable, Inter, "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: 18px
     fontWeight: 600
     lineHeight: 36px
     letterSpacing: -0.025em
   acceptance-figure:
-    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: 'InterVariable, Inter, "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: 36px
     fontWeight: 600
   micro:
-    fontFamily: '"InterVariable", "Inter", "Noto Sans Arabic", Tahoma, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontFamily: 'InterVariable, Inter, "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: 11px
     fontWeight: 400
   gw-font:
@@ -397,7 +397,7 @@ A neutral palette with no brand accent. The shell (the signed-in app layout) run
 
 ## Typography
 
-**Sans Font:** The shell and Conversation share the bundled Inter variable face from the approved layout. The system font stack handles authored text in other scripts.
+**Sans Font:** The shell and Conversation share the bundled Inter variable face from the approved layout, then the bundled IBM Plex Sans Arabic (400, 500 and 700, limited to Arabic ranges) for Arabic text; the system font stack handles other scripts.
 **Mono Font:** Paper Mono (variable, bundled) for identifiers and English navigation group labels.
 
 **Character:** a quiet, dense product voice: small sizes (12 to 14px), a single semibold weight for emphasis and tight tracking only on the big numbers and the page title. Both font licences ship beside the copied fonts.
