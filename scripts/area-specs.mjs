@@ -196,6 +196,7 @@ export const NO_BROWSER_SPECS = [
   'lib/conversation-steps.ts',
   'lib/conversation-title.mjs',
   'lib/conversation-turns-resume.mjs',
+  'lib/conversation-writers.mjs',
   'lib/cookie-session.mjs',
   'lib/default-model.mjs',
   'lib/design-css.mjs',
