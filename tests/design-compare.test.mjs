@@ -29,7 +29,7 @@ test('the comparison accepts every named layout screen against the seeded Compan
     chats: ['chats', 'chat'], inbox: ['inbox', 'approvals'], plan: ['plan', board],
     'boards-home': ['home', 'plan'], card: ['card', 'plan/c/61000000-0000-0000-0000-000000000013'],
     kanban: ['kanban', 'work/kanban'], dock: ['dock', board], search: ['search', board],
-    phone: ['phone', 'chat'], agents: ['agents', 'agents'], agent: ['agents/lead', 'agents'], settings: ['settings', 'settings'],
+    phone: ['phone', 'chat'], agents: ['agents', 'agents'], agent: ['agents/lead', 'agents'], settings: ['settings', 'settings?section=company'],
   };
   for (const [name, [hash, path]] of Object.entries(routes)) {
     const options = parseArgs(['--screen', name, '--width', '390']);

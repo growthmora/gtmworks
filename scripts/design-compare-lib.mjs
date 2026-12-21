@@ -29,7 +29,8 @@ export const screens = {
   phone: route('phone', 'chat'),
   agents: route('agents', 'agents'),
   agent: route('agents/lead', 'agents'),
-  settings: route('settings', 'settings'),
+  // The prototype opens at a section; on a phone the bare address is the list of sections (#3950).
+  settings: route('settings', 'settings?section=company'),
 };
 
 export const defaultBuiltUrl = 'http://127.0.0.1:3000';
