@@ -1,4 +1,5 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import type { ComponentProps } from 'react';
 import { i18n } from '@/lib/i18n.mjs';
@@ -20,6 +21,7 @@ const push = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings' }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'> & { replace?: boolean }) => <a {...Object.fromEntries(Object.entries(props).filter(([name]) => name !== 'replace'))}/> }));
 
+beforeEach(async () => { await page.viewport(1440, 900); });
 afterEach(() => { push.mockReset(); vi.restoreAllMocks(); });
 
 // The Agent page as the server draws it: the overlay's nav and frame, "All agents", About in its draft, the bar after the

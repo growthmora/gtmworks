@@ -57,5 +57,6 @@
   "settingsDefaultDifferOne": "A different model from {2} on the one agent.",
   "settingsDefaultDifferTwo": "A different model from {2} on {0} of the two agents.",
   "settingsDefaultDifferFew": "A different model from {2} on {0} of {1} agents.",
-  "settingsDefaultDifferMany": "A different model from {2} on {0} of {1} agents."
+  "settingsDefaultDifferMany": "A different model from {2} on {0} of {1} agents.",
+  "settingsAllSections": "All settings"
 }

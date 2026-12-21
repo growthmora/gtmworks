@@ -21,8 +21,8 @@ const nameOf=async()=>(await laneRowsAsync<{name:string}>(`select name from publ
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
 
-// Settings' address of a section: Company's is the bare address.
-const addressOf=(section:string)=>new RegExp(`/c/aleem/settings${section==='company'?'':`\\?section=${section}`}$`);
+// Settings' address of a section: the bare address is its list on a phone (#3950), so every section names itself.
+const addressOf=(section:string)=>new RegExp(`/c/aleem/settings\\?section=${section}$`);
 // Settings loaded at their own address, then moved inside to `section`.
 async function movedAtAddress(page:Page,from:string,section:string) {
  await page.goto(`/c/aleem/settings${from?`?section=${from}`:''}`);

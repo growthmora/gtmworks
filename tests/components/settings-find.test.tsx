@@ -17,13 +17,13 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'> & { replace?
 // A section link pressed here stays on the test's page; the address it would open is kept.
 const opened: string[] = [];
 const keep = (event: MouseEvent) => { const link = (event.target as Element).closest('a'); if(link) { event.preventDefault(); opened.push(link.getAttribute('href')!); } };
-beforeEach(() => document.addEventListener('click', keep));
-afterEach(() => { document.removeEventListener('click', keep); opened.length = 0; push.mockReset(); });
+beforeEach(async () => { await page.viewport(1440, 900); document.addEventListener('click', keep); });
+afterEach(async () => { await page.viewport(1440, 900); document.removeEventListener('click', keep); opened.length = 0; push.mockReset(); });
 
 // The overlay's chrome as the server draws it: the install owner is an Administrator here (its row in this test), and a
 // Viewer is not one.
-const settings = (role = 'owner', installOwner = role === 'owner') => render(<>
- <SettingsChrome t={i18n().t} slug="rs-learning" role={role} installOwner={installOwner} section="account">
+const settings = (role = 'owner', installOwner = role === 'owner', list = false) => render(<>
+ <SettingsChrome t={i18n().t} slug="rs-learning" role={role} installOwner={installOwner} section="account" list={list}>
   <label>{'Note'}<input/></label>
  </SettingsChrome>
 </>);
@@ -86,14 +86,14 @@ test('/ typed in a field of the page stays in that field', async () => {
  expect(names(screen)).toHaveLength(20);
 });
 
-test('on a phone the search sits above the row of sections, its field and Clear search each a 44px tap area', async () => {
+test('on a phone the search sits above the column of sections, its field and Clear search each a 44px tap area', async () => {
  await page.viewport(390, 900);
- const screen = await settings();
+ const screen = await settings('owner', true, true);
  const find = screen.getByRole('searchbox', { name: 'Find a setting' }).element().closest('label')!.getBoundingClientRect();
  const first = screen.getByRole('navigation').getByRole('link').first().element().getBoundingClientRect();
  expect(find.height).toBeGreaterThanOrEqual(44);
  expect(find.bottom).toBeLessThanOrEqual(first.top);
- expect(document.getElementById('sov-main')!.scrollWidth).toBe(document.getElementById('sov-main')!.clientWidth);
+ expect(document.getElementById('sov-nav')!.scrollWidth).toBe(document.getElementById('sov-nav')!.clientWidth);
  // Clear search, beside a section found and under a name nothing has, is a 44px tap area too.
  for(const text of ['account', 'zzz']) {
   await screen.getByRole('searchbox', { name: 'Find a setting' }).fill(text);

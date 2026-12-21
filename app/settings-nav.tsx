@@ -6,6 +6,8 @@ import { ShellIcon } from '@/components/shell-icon';
 import { SettingsIcon } from './settings-icons';
 import { GuardedSectionLink } from './settings-guard-link';
 import { holdLeave } from './settings-draft';
+import { FocusReturn } from './settings-page-frame';
+import { clearFromList } from './settings-phone';
 
 // A key typed here belongs to the field it is typed in: a slash in a name, a note or a search is never taken from it.
 const editable = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || !!target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"], [role="combobox"], [role="searchbox"]'));
@@ -15,10 +17,12 @@ const editable = (target: EventTarget | null) => target instanceof HTMLElement &
 // a section only to someone who may open it. `/` anywhere in Settings outside a field takes the person to the search;
 // Enter opens the first section found, Escape empties the search (it never leaves the page, #3812), and a section opened (from the search or any other way) starts with an empty search, whichever of the
 // layer's routes (#612) draws it.
-export function SettingsNav({slug,role,installOwner=false,section}:{slug:string,role:string,installOwner?:boolean,section:SettingsSection}) {
+export function SettingsNav({slug,role,installOwner=false,section,list=false}:{slug:string,role:string,installOwner?:boolean,section:SettingsSection,list?:boolean}) {
  const {t}=useI18n();
  const [query,setQuery]=useState('');
  const search=useRef<HTMLInputElement>(null);
+ // The phone's list is a page of its own (#3950): a marker of a section opened from it is cleared once back here.
+ useEffect(()=>{ if(list) clearFromList(); },[list]);
  // A section opened starts with an empty search: the state follows the open section while it draws (React's pattern for
  // state reset by a prop), so no effect runs a second render.
  const [searchedOn,setSearchedOn]=useState(section);
@@ -27,8 +31,8 @@ export function SettingsNav({slug,role,installOwner=false,section}:{slug:string,
   const keys=(event:KeyboardEvent)=>{
    if(event.key!=='/'||event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||editable(event.target)) return;
    // Only while Settings are in front: a modal opened over them (a file's preview, the first-run question, which makes
-   // the page inert) gives the key back to what is in front.
-   const field=search.current; if(!field||field.closest('[inert], [hidden]')) return;
+   // the page inert) gives the key back to what is in front. A phone section's list is hidden, so its search takes no key.
+   const field=search.current; if(!field||!field.getClientRects().length||field.closest('[inert], [hidden]')) return;
    const modal=document.querySelector('dialog:modal'); if(modal&&!modal.contains(field)) return;
    event.preventDefault(); field.focus(); field.select();
   };
@@ -44,8 +48,9 @@ export function SettingsNav({slug,role,installOwner=false,section}:{slug:string,
  // app's, so it loads in this tab as a whole page, held like every other way out while an Agent's draft differs.
  const item=([key,label,icon]:SettingsSectionEntry)=>leavingSections.has(key)
   ?<a key={key} className="sb-item sov-nav__i" id={`sov-nav-${key}`} href={settingsHref(slug,key)} onClick={event=>{ if(holdLeave(t('settingsSaveFirst'))) event.preventDefault(); }}><SettingsIcon name={icon}/><span className="od-fill">{t(label)}</span></a>
-  :<GuardedSectionLink key={key} className="sb-item sov-nav__i" id={`sov-nav-${key}`} href={settingsHref(slug,key)} current={key===section}><SettingsIcon name={icon}/><span className="od-fill">{t(label)}</span></GuardedSectionLink>;
+  :<GuardedSectionLink key={key} className="sb-item sov-nav__i" id={`sov-nav-${key}`} href={settingsHref(slug,key)} current={key===section} list={list}><SettingsIcon name={icon}/><span className="od-fill">{t(label)}</span></GuardedSectionLink>;
  return <div className="sov-side">
+  {list&&<FocusReturn prefix="sov-nav-"/>}
   <div className="sov-find" role="search">
    <label className="tpl-search"><ShellIcon name="search"/><span className="sr-only">{t('settingsFind')}</span>
     <input ref={search} id="sov-find" type="search" autoComplete="off" spellCheck={false} aria-keyshortcuts="/" aria-controls="sov-nav" placeholder={t('settingsFind')} value={query}

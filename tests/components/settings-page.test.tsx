@@ -33,19 +33,33 @@ const tapArea = (node: Element) => {
  return ring.content === 'none' ? [own.width, own.height] : [Math.max(own.width, own.width - left - right), Math.max(own.height, own.height - top - bottom)];
 };
 
-test('on a phone the sections become a row and every control has a 44px tap area', async () => {
+test('on a phone the list is a column of sections and the open section takes its place, with 44px tap areas', async () => {
  await page.viewport(390, 900);
- const screen = await account();
- const sections = screen.getByRole('navigation', { name: 'Settings sections' });
+ // The bare address is the list on a phone: its groups' names and Find a setting, a column of sections, not a strip.
+ const list = await render(<>
+  <SettingsChrome t={i18n().t} slug="rs-learning" role="owner" installOwner section="account" list>
+   <p>Your account</p>
+  </SettingsChrome>
+ </>);
+ const sections = list.getByRole('navigation', { name: 'Settings sections' });
  await expect.element(sections).toBeVisible();
- expect(getComputedStyle(sections.element()).flexDirection).toBe('row');
- // What could scroll sideways is the open section's own area.
- const open = document.getElementById('sov-main')!;
- expect(open.scrollWidth).toBe(open.clientWidth);
+ expect(getComputedStyle(sections.element()).flexDirection).toBe('column');
+ expect(getComputedStyle(document.querySelector('.sov-side')!).display).not.toBe('none');
+ expect(getComputedStyle(document.getElementById('sov-main')!).display).toBe('none');
+ expect(document.getElementById('sov-nav-l-company')!.textContent).toBe('Company');
+ expect(list.getByRole('searchbox', { name: 'Find a setting' }).element()).toBeVisible();
  const controls = sections.getByRole('link').elements();
  // Twenty rows (#612, Voice #863, the Hermes row of #869, Tools' keys #1132, Business lines #1157, Add-ons #1367, Your voice #1481, Your profile #3418, Everything the Engine can do #3707).
  expect(controls).toHaveLength(20);
  expect(controls.map(control => [control.textContent, ...tapArea(control)]).filter(([, width, height]) => Number(width) < 44 || Number(height) < 44)).toEqual([]);
+ await list.unmount();
+ // A section open hides the list and fills the page itself, with no sideways scroll.
+ const screen = await account();
+ expect(document.querySelector('.sov-side')!.checkVisibility()).toBe(false);
+ const open = document.getElementById('sov-main')!;
+ expect(getComputedStyle(open).display).not.toBe('none');
+ expect(open.scrollWidth).toBe(open.clientWidth);
+ await screen.unmount();
 });
 
 // #612: the sidebar's groups, each under its name.
@@ -158,6 +172,7 @@ const about = (version?: string) => render(<>
 </>);
 
 test('About shows the installed version, What\'s new from the release notes and the licenses', async () => {
+ await page.viewport(1440, 900);
  const screen = await about('0.4.2');
  await expect.element(screen.getByRole('heading', { name: 'About', exact: true, level: 3 })).toBeVisible();
  await expect.element(screen.getByRole('link', { name: 'About' })).toHaveAttribute('aria-current', 'page');

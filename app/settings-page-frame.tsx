@@ -1,12 +1,15 @@
 'use client';
 import { useEffect, useRef, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { opensHere } from '@/lib/opens-here';
-import { settingsHref } from '@/lib/settings-sections.mjs';
+import { settingsHref, type SettingsSection } from '@/lib/settings-sections.mjs';
 import { SettingsIcon } from './settings-icons';
 import { returnFocusTo, takeReturnFocus } from './settings-return-focus';
 import { holdLeave } from './settings-draft';
+import { useSettingsRedraw } from './settings-redraw';
+import { clearFromList, tookFromList } from './settings-phone';
 
 // Kept apart from the Settings page's controls (settings-page-client.tsx), which import server actions, so the frame
 // alone is a client module that a component test can render.
@@ -17,7 +20,7 @@ import { holdLeave } from './settings-draft';
 // field (settings-nav.tsx), and a dialog opened over it takes its own.
 // A link out of it (the rail, the top bar, the account menu) asks the Agent's draft first, as every way out of Settings
 // does: while a change is unsaved the page stays and Save takes the focus (app/settings-draft.ts).
-export function SettingsFrame({label,initialFocus,children}:{label:string,initialFocus?:string,children:ReactNode}) {
+export function SettingsFrame({label,initialFocus,view='page',children}:{label:string,initialFocus?:string,view?:'nav'|'page',children:ReactNode}) {
  const {t}=useI18n();
  const box=useRef<HTMLDivElement>(null);
  useEffect(()=>{
@@ -53,7 +56,25 @@ export function SettingsFrame({label,initialFocus,children}:{label:string,initia
   const stop=setTimeout(()=>watch.disconnect(),3000);
   return ()=>{ watch.disconnect(); clearTimeout(stop); };
  },[initialFocus]);
- return <main className="gw content sov-root" aria-label={label}><div ref={box} className="sov">{children}</div></main>;
+ return <main className="gw content sov-root" aria-label={label}><div ref={box} className="sov" data-view={view}>{children}</div></main>;
+}
+
+// On a phone Settings has one head row with Back, as the reference's page head (#3950): from a section it goes to the
+// list, with the focus on that section's link; from the list it leaves Settings. An unsaved draft holds it first.
+export function SettingsBack({slug,section,list}:{slug:string;section:SettingsSection;list:boolean}) {
+ const {t}=useI18n(); const router=useRouter(); const redraw=useSettingsRedraw();
+ const listHref=`/c/${slug}/settings`;
+ if(list) return <button type="button" id="sov-phone-back" className="circle-btn frame-back" aria-label={t('topBack')}
+  onClick={()=>{ if(holdLeave(t('settingsSaveFirst'))) return; clearFromList(); router.back(); }}><SettingsIcon name="back"/></button>;
+ return <Link id="sov-phone-back" className="circle-btn frame-back" href={listHref} aria-label={t('settingsAllSections')}
+  onClick={event=>{
+   if(holdLeave(t('settingsSaveFirst'))) { event.preventDefault(); return; }
+   if(!opensHere(event,event.currentTarget)) return;
+   event.preventDefault();
+   returnFocusTo(`sov-nav-${section}`);
+   if(tookFromList(`${location.pathname}${location.search}`)) router.back();
+   else redraw.to(listHref);
+  }}><SettingsIcon name="back"/></Link>;
 }
 
 // From an Agent's page back to the Agents list, where that Agent's row takes the focus (reference: sov-agent-back and
