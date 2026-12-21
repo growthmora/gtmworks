@@ -37,6 +37,8 @@ export const clickPath: Step[] = [
 export const faceAnimations = ['gw-face-breath', 'gw-face-bounce', 'gw-face-sway', 'gw-face-drift', 'gw-face-tick', 'gw-face-settle', 'gw-face-glow', 'gw-face-gaze', 'gw-face-swirl', 'gw-face-nudge', 'gw-dot-ping'];
 export const faceTransitions = '.face, .face .f-eyes, .face .f-specs';
 export const faceParts = '.face, .face *';
+// What a wait for motion to end leaves out (`motionEnded`, tests/settled.ts): an Agent face's own life.
+export const faceLeftOut = { animations: faceAnimations, transitions: faceTransitions, scripts: faceParts };
 export type Timing = { shown: number; settled: number; progress: boolean; longest: number };
 export const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
 
@@ -46,7 +48,7 @@ export async function idle(page: Page) {
   // Loaded here, not at the top: node's own tests read this file's `clickPath` (tests/navigation-path.test.mjs) and resolve
   // no extensionless import; the specs that call `idle` run under Playwright, which does.
   const { motionEnded } = await import('./settled');
-  await motionEnded(page.locator('html'), 'the page', { subtree: true, leaveOut: { animations: faceAnimations, transitions: faceTransitions, scripts: faceParts } });
+  await motionEnded(page.locator('html'), 'the page', { subtree: true, leaveOut: faceLeftOut });
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 }
 

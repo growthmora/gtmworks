@@ -102,8 +102,8 @@ function animationWaits(source) {
  * a `setTimeout` given a delay inside a `new Promise` (a timer sleep), an awaited `setTimeout` (`node:timers/promises`), and
  * a loop that waits a fixed count of steps (`countedLoops`). A `setTimeout` with no delay is a task's turn, not a time,
  * and one neither in a promise nor awaited waits for nothing. A component test moves a fake clock on and holds no timer
- * sleep, so `timers: false` leaves the timer sleeps out for it. A test's own wait for motion to end (`animationWaits`) is one
- * too: it waits a time it chose, where `motionEnded` waits for the element's own end.
+ * sleep, so `timers: false` leaves the timer sleeps out for it. A test's own wait for motion to end (`animationWaits`) is
+ * refused too: each copy chose its own limit and what counts, where `motionEnded` is the one wait.
  * @param {string} text @param {string} [file] @param {{ timers?: boolean }} [options] @returns {string[]}
  */
 export function fixedWaits(text, file = 'test.ts', { timers = true } = {}) {

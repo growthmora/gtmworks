@@ -2,7 +2,7 @@ import { test, expect, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { faceAnimations, faceParts, faceTransitions } from './navigation-measure';
+import { faceLeftOut } from './navigation-measure';
 import { motionEnded } from './settled';
 
 // A page fades in when it opens, as the reference's view does (#135, design-reference setView and .view-enter): the
@@ -60,7 +60,7 @@ const shared = ['background-color, box-shadow, color, border-color, transform', 
 const wellFade = ['background-color', '0.12s'];
 // Every motion on the page has ended, but an Agent face's own life, which never ends (#697): left out as the measured
 // navigation leaves it out (tests/navigation-measure.ts).
-const settle = (page: Page) => motionEnded(page.locator('html'), 'the page', { subtree: true, leaveOut: { animations: faceAnimations, transitions: faceTransitions, scripts: faceParts } });
+const settle = (page: Page) => motionEnded(page.locator('html'), 'the page', { subtree: true, leaveOut: faceLeftOut });
 
 test('each page opened from the sidebar fades in once, polling fades nothing, and the current row fades to its fill', async ({ page }) => {
  test.setTimeout(120000);

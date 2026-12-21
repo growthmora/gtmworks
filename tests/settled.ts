@@ -89,7 +89,8 @@ export async function settled(region: Region, name: string, { timeout = 15000, a
 // it only once its animations have ended, never mid-way, where a fraction of a pixel rounds a place a pixel off (#2381).
 // `motionEnded` waits for the element's finite animations (its subtree's too, with `subtree`) to finish, again for any that
 // began meanwhile, and leaves out what never ends: an endless loop (a breath, a spinner) and, with `leaveOut`, finite ones
-// a test names as not its subject (an Agent face's blinks, tests/navigation-measure.ts). It takes an element, a component
+// a test names as not its subject (an Agent face's blinks, `faceLeftOut` in tests/navigation-measure.ts). Without `subtree`
+// it reads the element's own animations only, as `element.getAnimations()` does. It takes an element, a component
 // test's locator or a Playwright locator, and fails naming the element and what still moves when the time is up.
 // `scripts/fixed-waits.mjs` refuses a test's own copy of this wait.
 type Motion = { timeout?: number, subtree?: boolean, leaveOut?: { animations?: string[], transitions?: string, scripts?: string } };
@@ -121,13 +122,14 @@ export async function motionEnded(element: Region, name: string, { timeout = 150
   const fail = (moving: string[], why = '') => new Error(`${name} never stopped moving: ${moving.length ? moving.map(one => `"${one}"`).join(', ') : 'its motion'} still ran after ${timeout} ms${why}`);
   const options = { within: timeout, subtree, leaveOut };
   const read = 'evaluate' in element
-    ? element.evaluate(untilStill, options, { timeout: timeout + 1000 }).catch((error: unknown) => {
+    ? element.evaluate(untilStill, options, { timeout: timeout + 2000 }).catch((error: unknown) => {
       throw fail([], ` (${error instanceof Error ? error.message.split('\n')[0] : String(error)})`);
     })
     : untilStill('element' in element ? element.element() : element, options);
   read.catch(() => {});
-  // The limit is the real clock's, even when the page's own timers are a test's fake ones.
-  const held = await Promise.race([read, deadline(timeout + 1000).then(() => null)]);
+  // The limit is the real clock's, even when the page's own timers are a test's fake ones. The page answers at `timeout`
+  // with what still moves; this later limit only catches a page that never answers at all.
+  const held = await Promise.race([read, deadline(timeout + 5000).then(() => null)]);
   if (!held) throw fail([], ' (the page never answered)');
   if (held.moving.length) throw fail(held.moving);
 }
