@@ -2,27 +2,64 @@ import 'server-only';
 import type { supabase } from './supabase';
 import { i18n } from './i18n.mjs';
 import { personConversations } from './conversation-list';
-import { sidebarChats } from './sidebar.mjs';
+import { sidebarChats, sidebarView, type SidebarView } from './sidebar.mjs';
 import { armableRetry, openTurn, tasksDone } from './engine/handle.mjs';
+import { companyPageReads } from './company-page-reads';
+import { standingIn } from './route-permissions.mjs';
+import { roleAtLeast } from './member-roles.mjs';
+import { photoHref } from './person-profile.mjs';
 
 type Db=Awaited<ReturnType<typeof supabase>>;
-// One of the sidebar's recent chats: its address, its newest activity, when it was started (#3426), its title and the Agent it is with; whether its
-// person pinned it and whether it is unread for them (#1479); and the Turn it has open on the Engine's socket (#1473),
-// which a page of it already open follows; and, for an unread one, that its Agent finished its whole to-do list there
-// (#1508, B12: "Tasks completed", as the socket holder heard the list, with no Engine call), which stays until it is read;
-// and, with no Turn open, the reset of a limit a day or more away its last Turn ended on, held for a press (#2520), so a
-// page of it left idle in another tab offers Retry with no reload (#2669).
-export type SidebarChat={id:string,at:string,created?:string,title:string,agent?:string,pinned?:boolean,unread?:boolean,turn?:string,tasksDone?:boolean,limited?:number};
+// One of the sidebar's recent chats: its address, its newest activity, when it was started (#3426), its title and the Agent it is with; whose it is
+// (`owner`, with the other person's name and photo for an Administrator's People choice, #3904); whether its person pinned
+// it and whether it is unread for them (#1479), the reader's own marks only; and the Turn it has open on the Engine's
+// socket (#1473), which a page of it already open follows; and, for an unread one, that its Agent finished its whole
+// to-do list there (#1508, B12: "Tasks completed", as the socket holder heard the list, with no Engine call), which stays
+// until it is read; and, with no Turn open, the reset of a limit a day or more away its last Turn ended on, held for a
+// press (#2520), so a page of it left idle in another tab offers Retry with no reload (#2669).
+export type SidebarChat={id:string,at:string,created?:string,title:string,agent?:string,owner?:string,ownerName?:string,ownerPhoto?:string|null,pinned?:boolean,unread?:boolean,turn?:string,tasksDone?:boolean,limited?:number};
+
+// The reader's stored sidebar view, with whether they are an Administrator of the Company: only an Administrator's
+// People choice and Group by Person count, and a stored one read for anyone else is dropped (#3904).
+async function readerView(db:Db,company:string,person:string):Promise<{admin:boolean,view:SidebarView}> {
+ const reads=await companyPageReads(db,company);
+ if(reads&&reads.person===person) {
+  const admin=roleAtLeast(reads.members.find(member=>member.person_id===person)?.role,'owner');
+  return {admin,view:sidebarView(reads.sidebar_view?.view??null,{admin})};
+ }
+ const [role,kept]=await Promise.all([standingIn(db,company,person),db.rpc('sidebar_view_kept',{c:company})]);
+ const admin=roleAtLeast(role,'owner');
+ const view=kept.error?null:((kept.data as {view?:unknown}|null)?.view??null);
+ return {admin,view:sidebarView(view,{admin})};
+}
 
 // The sidebar's recent chats (#881): the twenty current Conversations of the reader with the newest activity, and every
 // pinned or unread one besides (#1479, lib/sidebar.mjs sidebarChats), from their
 // rows joined with their Agents' sessions in the Engine (lib/conversation-list.ts), each by its session's title or, with
-// none yet, its first words. All conversations holds the rest, and the archived. Null when the read failed (#776): the
-// sidebar keeps the list it shows. The Shell draws them (app/shell.tsx), and its poll reads them again (app/api/sidebar),
-// since the Shell is drawn once by the Company's layout and a page move draws it no more (#789).
+// none yet, its first words. An Administrator whose stored view filters Conversations by Everyone or chosen people reads
+// those people's Conversations too (#3904), each with its owner's name and photo; the marks stay the reader's own. All
+// conversations holds the rest, and the archived. Null when the read failed (#776): the sidebar keeps the list it shows.
+// The Shell draws them (app/shell.tsx), and its poll reads them again (app/api/sidebar), since the Shell is drawn once by
+// the Company's layout and a page move draws it no more (#789).
 export async function recentChats(db:Db,company:string,person?:string):Promise<SidebarChat[]|null> {
  if(!person) return null;
  const {t}=i18n();
- const all=await personConversations(db,company,t,{person}).catch(()=>null);
- return all&&sidebarChats(all).map(chat=>{ const turn=openTurn(chat.id); const limited=turn?null:armableRetry(chat.id); return {id:chat.id,at:chat.at,created:chat.created,title:chat.title,agent:chat.agent,...(chat.pinned?{pinned:true}:{}),...(chat.unread?{unread:true}:{}),...(turn?{turn}:{}),...(chat.unread&&!turn&&tasksDone(chat.id)?{tasksDone:true}:{}),...(limited!==null?{limited}:{})}; });
+ const {admin,view}=await readerView(db,company,person);
+ const {everyone,people}=view.conversations;
+ const all=admin&&(everyone||people.length>0);
+ const conversations=await personConversations(db,company,t,{person,all}).catch(()=>null);
+ if(!conversations) return null;
+ const kept=conversations.filter(chat=>!admin?chat.owner===person:people.length?people.includes(chat.owner):everyone||chat.owner===person);
+ const others=[...new Set(kept.filter(chat=>chat.owner!==person).map(chat=>chat.owner))];
+ const faces=new Map<string,{name:string,photo:string|null}>();
+ if(others.length) {
+  const {data,error}=await db.from('people').select('id,name,photo').in('id',others);
+  if(error) return null;
+  for(const row of (data??[]) as {id:string,name:string,photo:string|null}[]) faces.set(row.id,{name:row.name,photo:photoHref(row.id,row.photo)});
+ }
+ // Another person's pin or unread mark is not the reader's: it never keeps an older row in the sidebar's list.
+ const unmarked=kept.map(chat=>chat.owner===person?chat:{...chat,pinned:false,unread:false});
+ return sidebarChats(unmarked).map(chat=>{ const own=chat.owner===person; const turn=openTurn(chat.id); const limited=turn?null:armableRetry(chat.id); const face=faces.get(chat.owner); return {id:chat.id,at:chat.at,created:chat.created,title:chat.title,agent:chat.agent,owner:chat.owner,
+  ...(!own?{ownerName:face?.name??'',ownerPhoto:face?.photo??null}:{}),
+  ...(own&&chat.pinned?{pinned:true}:{}),...(own&&chat.unread?{unread:true}:{}),...(turn?{turn}:{}),...(own&&chat.unread&&!turn&&tasksDone(chat.id)?{tasksDone:true}:{}),...(limited!==null?{limited}:{})}; });
 }

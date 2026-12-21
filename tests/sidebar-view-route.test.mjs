@@ -20,8 +20,9 @@ function load(file,imports) {
  return exports;
 }
 
-// The server: rows by person and Company; `members` the Companies each person is a Member of; `failing` an RPC that errs.
-function server({members={[omar]:[company]},failing=null}={}) {
+// The server: rows by person and Company; `members` the Companies each person is a Member of; `roles` each person's Role
+// there (a Viewer unless named); `failing` an RPC that errs.
+function server({members={[omar]:[company]},roles={},failing=null}={}) {
  const rows=new Map(); const calls=[];
  const client=person=>({auth:{getUser:async()=>({data:{user:person?{id:person}:null}})},
   rpc:async(name,args)=>{
@@ -46,10 +47,10 @@ function server({members={[omar]:[company]},failing=null}={}) {
   const {NextRequest}=require('next/server');
   const route=load('app/api/sidebar/view/route.ts',{
    '@/lib/supabase':{supabase:async()=>client(person)},
-   '@/lib/route-permissions.mjs':{routePermission:async(db,file,method,asked,who)=>{
-    assert.equal(file,'app/api/sidebar/view/route.ts');
-    return (members[who]??[]).includes(asked)?'allowed':'refused';
-   }},
+   '@/lib/route-permissions.mjs':{
+    routePermission:async(db,file,method,asked,who)=>{ assert.equal(file,'app/api/sidebar/view/route.ts'); return (members[who]??[]).includes(asked)?'allowed':'refused'; },
+    standingIn:async(db,asked,who)=>(members[who]??[]).includes(asked)?(roles[who]??'viewer'):null,
+   },
   });
   // The revision this browser last read or kept, sent with its next save, as app/sidebar-view.tsx does.
   let revision=0;
@@ -59,7 +60,7 @@ function server({members={[omar]:[company]},failing=null}={}) {
    keep:async(view,at=company,given={})=>answered(await route.PUT(new NextRequest('http://app.test/api/sidebar/view',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({company:at,person:drawnFor,view,revision:'sent' in given?given.sent:revision})}))),
   };
  };
- return {browser,rows,calls};
+ return {browser,rows,calls,roles};
 }
 
 test('the view one browser keeps is the view the same person reads on a second browser (#3426)', async () => {
@@ -146,6 +147,28 @@ test('two browsers of one person never put back each other\'s older choices: a s
  // The phone, which read before the reset, cannot bring its view back.
  assert.equal((await phone.keep(sidebarView({conversations:{sort:'created'}}))).status,409);
  assert.deepEqual(rows.get(`${omar} ${company}`).view,{});
+});
+
+test('an Administrator keeps the People filter and Group by Person; a non-Administrator is read and saved without them (#3904)', async () => {
+ const roles = {};
+ const { browser, rows } = server({ members: { [omar]: [company], [sara]: [company] }, roles });
+ roles[omar] = 'owner';
+ const chosen = { conversations: { group: 'person', everyone: true, people: ['mona'] } };
+ const kept = await browser(omar).keep(chosen);
+ assert.equal(kept.status, 200);
+ assert.deepEqual(kept.body.view.conversations, sidebarView(chosen, { admin: true }).conversations);
+ // Sara was an Administrator when she kept the choice, and is not one now: what she reads drops it.
+ const hers = browser(sara);
+ roles[sara] = 'owner';
+ assert.equal((await hers.keep(chosen)).status, 200);
+ assert.deepEqual(rows.get(`${sara} ${company}`).view.conversations, sidebarView(chosen, { admin: true }).conversations);
+ roles[sara] = 'manager';
+ assert.deepEqual((await hers.read()).body, { view: defaultSidebarView, revision: 1 });
+ // A save made while she is not an Administrator keeps no person choice either.
+ const saved = await hers.keep(chosen);
+ assert.equal(saved.status, 200);
+ assert.deepEqual(saved.body.view.conversations, defaultSidebarView.conversations);
+ assert.deepEqual(rows.get(`${sara} ${company}`).view.conversations, defaultSidebarView.conversations);
 });
 
 test('a save names the revision it was built on; a page of the previous release, which names none, is refused since the cutover (#3489, #3500)', async () => {
