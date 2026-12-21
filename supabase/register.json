@@ -465,6 +465,10 @@
     "session_missing_since": "No product code reads or writes it since #1098: it held since when the Conversation archive marks loop found no session, and the loop is gone."
    }
   },
+  "conversation_writers": {
+   "group": "people",
+   "why": "Who wrote each person's message in a Conversation (#3903), joined to the Engine's message by the send key (#2755) or its row number; the message's words are never kept."
+  },
   "good_morning_results": {
    "group": "off",
    "why": "The Routine results a morning's message was drawn from, switched off by #1030 (spec #1017): Good morning is a Routine of the main Agent, its result in the team chat.",

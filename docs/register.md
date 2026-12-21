@@ -6,9 +6,9 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 98 |
+| Tables | 99 |
 |---|---|
-| people | 35 |
+| people | 36 |
 | install | 9 |
 | exception | 9 |
 | off | 45 |
@@ -42,7 +42,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `routine_results` | `routine_results_agent_id_fkey` | cascade |
 | `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
 
-## Tables: people (35)
+## Tables: people (36)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
@@ -80,6 +80,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `team_chat_writers` | Who wrote each message a person sends in an Agent's team chat (#1027): the Engine's delivery id and the Member, and no text of any message. |  |
 | `waiting_items` | "Waiting on you": what is addressed to one Member, by kind, until they act where it came from. |  |
 | `conversations` | Each Conversation, which is about people: whose it is, with which Agent, and the Engine session it is; its archived mark is that session's own, and who archived or restored it is conversation_archives's (#1098). last_message_at lets the unread mark be drawn without waiting on the Engine (ADR 0030); its Turn is held by gtmworks's server, never on the row (#1511); agent_name and kept_agent_id are how history shows a Conversation's Agent. pinned_at and read_at are its person's own pin and the last time they read it (#1479): unread is the session's last activity newer than read_at. | `good_morning`, `good_morning_day`, `model`, `model_before`, `archived_at`, `archived_by`, `session_archived`, `session_mark_after`, `session_missing_since` |
+| `conversation_writers` | Who wrote each person's message in a Conversation (#3903), joined to the Engine's message by the send key (#2755) or its row number; the message's words are never kept. |  |
 | `hermes_agents` | Each Agent of a Company, which is about people: its name as people see it, who may talk to it, who asked for it and when, the mark of the main Agent, and the name of its profile, named nowhere else (#1097). Its About is the Engine profile's description, kept in the Engine only (#2104, #2317). Its instructions, apps and template are read by no product code. | `instructions`, `apps`, `template` |
 
 ## Tables: install (9)

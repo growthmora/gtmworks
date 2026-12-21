@@ -189,7 +189,7 @@ test('Connect apps opens its sheet from the rail\'s More, and its close button, 
  await expect(page).toHaveURL(/\/c\/rs-learning\/home$/);
 });
 
-test('isolation: another company and a Member below Administrator get not found, while an Administrator reads another person\'s Conversation and still cannot write in it yet',async({page,browser})=>{
+test('isolation: another company and a Member below Administrator get not found, while an Administrator reads and writes in another person\'s Conversation',async({page,browser})=>{
  test.setTimeout(120000);
  const fake=await laneHermes(); let agents={};
  try {
@@ -207,11 +207,12 @@ test('isolation: another company and a Member below Administrator get not found,
    await signIn(owner,'manager@example.com','/c/rs-learning/home');
    expect((await owner.request.get(`/api/conversations?company=${company}&conversation=${conversation}&${messages}`)).status(),'an Administrator reads another Member\'s Conversation (#3902)').toBe(200);
    expect((await owner.goto(`/c/rs-learning/conversations/${conversation}`))!.status()).toBe(200);
-   const refused=await send(owner,{conversation,message:'Hello',sendKey:randomUUID()});
-   expect(refused.status()).toBe(404); expect((await refused.json()).error).toBe('conversationNotFound');
+   const sent=await send(owner,{conversation,message:'Hello',sendKey:randomUUID()});
+   expect(sent.status()).toBe(200);
+   expect((await sent.json()).run).toBeTruthy();
   } finally { await context.close(); await query(`update public.members set role='manager' where company_id='${company}' and person_id='${manager}'`); }
-  // Only the Conversation's own person's message went to the Engine, as a Turn (#1511).
-  expect(fake.settings.chat.prompts).toEqual(['Private plan']);
+  // Both the Conversation's own person and its Administrator wrote Turns on the Engine (#1511, #3903).
+  expect(fake.settings.chat.prompts).toEqual(['Private plan','Hello']);
   expect(fake.settings.runs).toHaveLength(0);
  } finally { await detach(agents); await fake.close(); }
 });

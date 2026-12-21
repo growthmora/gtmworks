@@ -60,9 +60,11 @@ async function freeName(engine:ProfileEngine,base:string):Promise<string|null> {
  */
 export async function branchConversation(db:Database,service:Service,{company,person,conversation,reply,branch}:{company:string,person:string,conversation:string,reply:number,branch:string}):Promise<BranchAnswer> {
  const refused=(error:string,status:number):BranchAnswer=>({state:'refused',error,status});
- const {data:found,error}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<Row>();
- if(error) return refused('conversationFailed',503);
- if(!found?.agent_id||!found.hermes_session_id) return refused('conversationNotFound',404);
+ const guarded=await readableConversation<Row>(db,{company,person,conversation,columns:'id,agent_id,agent_name,hermes_session_id'});
+ if(guarded.state==='failed') return refused('conversationFailed',503);
+ if(guarded.state==='missing') return refused('conversationNotFound',404);
+ const found=guarded.row;
+ if(!found.agent_id||!found.hermes_session_id) return refused('conversationNotFound',404);
  const target=await agentEngine(db,{company,agent:found.agent_id});
  if(target.state==='profileMissing') return refused('conversationAgentMissing',409);
  if(target.state!=='found') return refused(target.state==='missing'?'conversationNotFound':'conversationHermesFailed',target.state==='missing'?404:502);
@@ -127,7 +129,8 @@ export async function conversationBranches(db:Database,{company,person,conversat
  if(read.state==='missing') return null;
  if(read.state==='failed') return undefined;
  const found=read.row; const owner=found.person_id;
- const may=!!found.agent_id&&owner===person;
+ // Its owner or an Administrator of its Company may branch it (#3903); the new Conversation is the brancher's.
+ const may=!!found.agent_id;
  if(!found.agent_id||!found.hermes_session_id) return {may,complete:true,from:null,branches:[]};
  // Every row of the owner's with this Agent, a page at a time past the database API's cap (as lib/conversation-list.ts).
  const rows:Row[]=[]; let rowsError=false;

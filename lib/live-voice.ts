@@ -3,6 +3,7 @@ import { keyTarget } from './provider-keys.mjs';
 import { conversationMessagesPage } from './conversation-messages';
 import { voicePreferencesFromRow } from './voice-preferences.mjs';
 import { openingLiveVoice } from './company-speech.mjs';
+import { conversationForAct } from './conversation-access';
 
 // A live voice conversation (#1496) in a person's own private Conversation, as Hermes Desktop holds one: the page holds
 // the microphone, and the Engine is reached through gtmworks's gate (app/api/live-voice, app/api/dictation,
@@ -16,9 +17,11 @@ export type LiveVoiceOpened={state:'opened',sdp:string}|{state:'off'|'missing'|'
 // The Conversation's Agent, read as its own person: another person's Conversation, or one whose Agent is gone, is missing.
 type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:string|null,lead_opening:boolean,person_id:string,created_at:string};
 async function agentOf(db:Database,{company,person,conversation}:{company:string,person:string,conversation:string}) {
- const {data:found,error}=await db.from('conversations').select('id,agent_id,agent_name,hermes_session_id,lead_opening,person_id,created_at').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<Row>();
- if(error) return {state:'notNow'} as const;
- if(!found?.agent_id) return {state:'missing'} as const;
+ const read=await conversationForAct<Row>(db,{company,person,conversation,columns:'id,agent_id,agent_name,hermes_session_id,lead_opening,person_id,created_at'});
+ if(read.state==='failed') return {state:'notNow'} as const;
+ if(read.state==='missing') return {state:'missing'} as const;
+ const found=read.row;
+ if(!found.agent_id) return {state:'missing'} as const;
  const target=await agentEngine(db,{company,agent:found.agent_id});
  if(target.state==='found') return {state:'found',engine:target.engine,row:found} as const;
  return {state:target.state==='failed'?'notNow':'missing'} as const;

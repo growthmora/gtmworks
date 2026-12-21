@@ -1,11 +1,11 @@
 file: `conversation-admin-read.spec.ts`
-promise: A Member writes in their Conversation while its live Turn is held, and an Administrator finds it under People in All conversations, opens it and reads it whole, live Turn included, with the composer and acts hidden (#3902)
-promise; the Member's unread mark, `read_at` and pins stay as they were and the Conversation never counts in the Administrator's unread count.
+promise: The Administrator finds a Member's Conversation under People in All conversations, opens it, writes in it and stops the Turn, and the Member reloads and sees the Administrator's message under the Administrator's name and photo (#3902, #3903)
+promise; the Member's unread mark and `read_at` stay as they were and the Conversation never counts in the Administrator's unread count.
 runtime: —
 also guarded by: conversation-admin-read-route.test.mjs (the server reads and refusals)
 also guarded by; conversation-admin-read-migration.mjs (the database's read policies)
-decision: new (#3902)
+decision: new (#3902), extended (#3903)
 
 ## Cases
 
-| `conversation-admin-read.spec.ts` "an Administrator finds, opens and reads a Member's Conversation, live Turn included, leaving the Member's unread mark unchanged" | stays | New (#3902): only the running app joins an Administrator's All conversations People choice, another Member's Conversation opened with no composer or acts, the live Turn on the Engine's socket, and the owner's marks and the Administrator's unread count unchanged. |
+| `conversation-admin-read.spec.ts` "an Administrator finds a Member's Conversation, writes in it and stops the Turn, and the Member reloads to see the writer's name and photo" | stays | #3903: the Administrator opens the Conversation with its composer and acts, writes there and stops the held Turn; the Member reloads and reads the Administrator's message under their name and photo, with the owner's marks and the Administrator's unread count unchanged. |

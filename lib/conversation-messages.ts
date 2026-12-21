@@ -22,6 +22,7 @@ import { linkedChatsOf, linkedSession, linkedTeamChats } from './conversation-li
 import { skillInvocationText } from './skill-invocation.mjs';
 import { changedFiles, compactedMessage, delegationRow, subagentCards } from './turn-cards.mjs';
 import { isKanbanNotice, kanbanNotice } from './kanban-notice.mjs';
+import { conversationWriterAt, conversationWriters } from './conversation-writers.mjs';
 
 export type Database=Awaited<ReturnType<typeof supabase>>;
 export type Found={id:string,agent_id:string|null,agent_name:string,hermes_session_id?:string|null,lead_opening?:boolean,person_id?:string,created_at?:string};
@@ -477,6 +478,9 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   const session=socket&&'session' in socket?socket.session:found.hermes_session_id;
   // A Turn this process just stopped is read once its boundary carries the stop's mark (#3194), so it reads stopped.
   if(offset===0) await stopMarked(found.id);
+  // Who wrote each person's message is read beside the session read (#3903): the Engine never waits on it, and a
+  // Conversation with one writer still draws its messages the same.
+  const written=found.person_id?conversationWriters(db,{company,conversation:found.id,owner:found.person_id}).catch(()=>({byRow:new Map(),owner:null})):null;
   const read=await target.engine.sessions.messages(session,{offset,limit});
   if(read.state==='missing'&&await profileLost()) return {state:'agentMissing'};
   // The opened Conversation's first send gave it a session id before its Run started: a start the Engine refused leaves
@@ -495,8 +499,11 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   // the page's own read, as the person comes back to the link, so the vendor's way back finds it (#1133). A sign-in already
   // kept is never opened again, and nothing here fails the page. It is kept before the page answers, so the link it draws
   // always finds its sign-in; a page that cannot hold one asks the Engine nothing more (newestTurnMaySignIn, #3078).
-  if(offset===0&&newestTurnMaySignIn(read.prefix,read.messages))
-   await noteToolSignIns(db,{company,conversation:found.id,profile:target.engine.profile,session,person:found.person_id,on:target.engine}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
+  if(offset===0&&newestTurnMaySignIn(read.prefix,read.messages)) {
+   const newestRow=read.messages.findLast(message=>message?.role==='user'&&message.id!==undefined&&Number.isSafeInteger(message.id)&&message.id>0)?.id;
+   const writer=await conversationWriterAt(db,{company,conversation:found.id,row:newestRow,fallback:found.person_id??''});
+   await noteToolSignIns(db,{company,conversation:found.id,profile:target.engine.profile,session,person:writer,on:target.engine}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
+  }
   const trust=await personImageTrust(target.engine,session,[...read.messages,...read.prefix,...read.suffix]);
   let messages=pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,{profile:target.engine.profile,images:trust===null?new Set<string>():trust},offset===0,row=>thoughtTime(found.id,row));
   // A file an Agent named is listed whether or not its work sandbox runs; while it is stopped a file of its work folder
@@ -517,6 +524,14 @@ export async function conversationMessagesPage(db:Database,company:string,found:
    named=namedMessages(messages,seen??[],engine?.profiles??[],agents);
   }
   named=await withLinkedChats(db,company,found.person_id,named);
+  if(written) {
+   const {byRow,owner}=await written;
+   named=named.map(message=>{
+    if(message.author!=='person') return message;
+    const who=(message.row!==undefined?byRow.get(message.row):undefined)??owner;
+    return who?{...message,author_id:who.id,author_name:who.name,author_photo:who.photo}:message;
+   });
+  }
   const hasMore=read.more&&read.messages.length>0;
   const opening=hasMore?null:await openingOf(db,company,found);
   return {state:'found',messages:opening?[opening,...named]:named,nextOffset:offset+read.messages.length,hasMore};

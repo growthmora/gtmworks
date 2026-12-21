@@ -51,8 +51,15 @@ export async function ownConversation(db:PersonDb,person:string,conversation:str
  if(!isUuid(conversation)) return null;
  const {data,error}=await db.from('conversations')
   .select('id,company_id,agent_id,agent_name,hermes_session_id,lead_opening,person_id,created_at')
-  .eq('id',conversation).eq('person_id',person).maybeSingle();
- return error||!data?null:data;
+  .eq('id',conversation).maybeSingle();
+ if(error||!data) return null;
+ // A Conversation is its owner's or a Company Administrator's (#3902, #3903); a row a stub reads without its owner
+ // field is taken as the reader's, as the owner-filtered read it replaces was.
+ if(typeof data.person_id==='string'&&data.person_id!==person) {
+  const {data:admin,error:gate}=await db.rpc('is_company_owner',{c:data.company_id});
+  if(gate||admin!==true) return null;
+ }
+ return data;
 }
 
 /** The service client the Conversation's Engine work needs, as the browser's route makes it. */

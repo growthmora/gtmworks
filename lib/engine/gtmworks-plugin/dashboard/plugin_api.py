@@ -113,7 +113,14 @@ def mark(body: Mark):
 
 
 @router.delete("/owner-sessions")
-def forget(person: str = Query(min_length=1, max_length=200)):
+def forget(person: Optional[str] = Query(default=None, min_length=1, max_length=200),
+           session_id: Optional[str] = Query(default=None, min_length=1, max_length=200)):
+    if person is not None and session_id is not None:
+        raise HTTPException(status_code=422, detail="person or session_id, not both")
+    if session_id is not None:
+        return {"ok": True, "session_id": session_id, "removed": marks.forget_session(session_id)}
+    if person is None:
+        raise HTTPException(status_code=422, detail="person or session_id")
     return {"ok": True, "person": person, "removed": marks.forget(person)}
 
 

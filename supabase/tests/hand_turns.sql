@@ -93,7 +93,7 @@ select throws_ok($$insert into public.conversation_queued_turns(conversation_id,
   values ('fc000000-0000-0000-0000-000000000002',gen_random_uuid(),'10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','fb000000-0000-0000-0000-000000000002','Elsewhere',(select id from public.reply_cards where conversation_id='fc000000-0000-0000-0000-000000000001'))$$,
  '23503',null,'a turn names only a card of its own Conversation');
 
--- Only its person, an Owner or a Manager stops that run.
+-- Only its person or an Owner (a Company Administrator) stops that run.
 create temporary table stops(n int, run text, refused text);
 grant insert on stops to authenticated;
 create function pg_temp.stop(n int) returns void language plpgsql as $$
@@ -109,8 +109,8 @@ set local role authenticated;
 select pg_temp.stop(n) from generate_series(1,5) n;
 reset role;
 select results_eq($$select n,run,refused from stops order by n$$,
- $$values (1,'turn-run-3c',null::text),(2,'turn-run-3c',null),(3,'turn-run-3c',null),(4,null,'42501'),(5,null,'42501')$$,
- 'its person, the Owner and the Manager may stop it; another Contributor and the Viewer are refused');
+ $$values (1,'turn-run-3c',null::text),(2,null,'42501'),(3,'turn-run-3c',null),(4,null,'42501'),(5,null,'42501')$$,
+ 'its person and the Owner may stop it; the Manager, another Contributor and the Viewer are refused');
 
 -- A Contributor made a Viewer no longer has their handed step waiting.
 update public.members set role='viewer' where company_id='10000000-0000-0000-0000-000000000001' and person_id='20000000-0000-0000-0000-000000000005';
