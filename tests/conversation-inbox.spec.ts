@@ -63,12 +63,15 @@ test('A person groups the Conversations panel by status, Done archives a row wit
   await expect.poll(async()=>(await laneRowsAsync<{view:{conversations?:{group?:string}}}>(`select view from public.sidebar_views where person_id='${owner}' and company_id='${company}'`))[0]?.view?.conversations?.group).toBe('status');
   await expect.poll(groups).toEqual(['pinned','unread','other']);
   await expect(page.locator('#sb-recent .thread-group .sb-label')).toHaveText(['Pinned','Unread','Everything else']);
-  await expect(rowsIn('pinned')).toContainText(made.pin.title);
-  await expect(rowsIn('unread')).toContainText(made.unread.title);
-  await expect(rowsIn('other')).toContainText([made.live.title,made.quiet.title]);
+  await expect(rowsIn('pinned').filter({hasText:made.pin.title})).toHaveCount(1);
+  await expect(rowsIn('unread').filter({hasText:made.unread.title})).toHaveCount(1);
+  await expect(rowsIn('other').filter({hasText:made.live.title})).toHaveCount(1);
+  await expect(rowsIn('other').filter({hasText:made.quiet.title})).toHaveCount(1);
 
   // Done is shown under the pointer and the keyboard's focus, named Done, reached by Tab from the row's link, and
-  // offered as Done in the row's ⋯ and right-click menu.
+  // offered as Done in the row's ⋯ and right-click menu. The pointer leaves the list first: the click on By status
+  // left it where the menu was, which is over Quiet note once the menu closes, and Done is rightly shown there (#3977).
+  await page.mouse.move(0,0);
   const quiet=rowOf(made.quiet.title);
   const quietDone=quiet.getByRole('button',{name:'Done',exact:true});
   await expect(quietDone).toHaveCount(1);
@@ -114,11 +117,11 @@ test('A person groups the Conversations panel by status, Done archives a row wit
   const liveOf=()=>([...fake.settings.chat.live.values()] as LiveChat[]).find(chat=>chat.stored===made.live.session);
   await expect.poll(()=>liveOf()?.running??false,{timeout:20000}).toBe(true);
   await expect.poll(groups,{timeout:30000}).toEqual(['pinned','working','unread','other']);
-  await expect(rowsIn('working')).toContainText(made.live.title);
+  await expect(rowsIn('working').filter({hasText:made.live.title})).toHaveCount(1);
   fake.settings.chat.release(liveOf()!.live);
   await expect.poll(()=>liveOf()?.pending.size??0,{timeout:20000}).toBe(1);
   await expect.poll(groups,{timeout:30000}).toEqual(['pinned','waiting','unread','other']);
-  await expect(rowsIn('waiting')).toContainText(made.live.title);
+  await expect(rowsIn('waiting').filter({hasText:made.live.title})).toHaveCount(1);
 
   // Done on a row whose Turn would stop asks first naming what stops, then archives and stops it; Undo brings it back.
   const liveRow=rowOf(made.live.title);
