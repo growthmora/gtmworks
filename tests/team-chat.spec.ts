@@ -635,7 +635,7 @@ test('a starter fills the box with its words for the Agent, and sends nothing un
  const profile=`ag-${fresh.replaceAll('-','')}`;
  await laneRunAsync(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${fresh}','${company}','${randomUUID()}','Nada',false,'${profile}')`);
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- await signIn(page,'omar@example.com',`/c/rs-learning/team/${fresh}`);
+ await page.goto(`/c/rs-learning/team/${fresh}`);
  const starters=page.getByRole('group',{name:'Start from'});
  await expect(starters.getByRole('button')).toHaveText(['Set priorities','Plan a campaign','Review a draft']);
  await starters.getByRole('button',{name:'Plan a campaign'}).click();
