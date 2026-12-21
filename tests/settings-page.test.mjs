@@ -408,7 +408,9 @@ test('no height rule of Settings reaches a textarea through a bare .set-input (#
 });
 
 // #3960's review: the invitation's note was a `<textarea className="set-input">`, which takes the one-line input's
-// `height: 34px` (app/shell/details.css); only `.set-textarea` gives a multi-line box its height back (#1454).
+// `height: 34px` (app/shell/details.css); only `.set-textarea` gives a multi-line box its height back (#1454). #3963's
+// review: the Company description took `set-input` through a spread of props, so the whole tag is read, in any order,
+// and a tag whose only class comes from spread props is refused.
 test('every textarea drawn as a .set-input also carries .set-textarea (#3959)', () => {
   const lacking = [];
   const walk = (/** @type {URL} */ dir) => {
@@ -416,8 +418,10 @@ test('every textarea drawn as a .set-input also carries .set-textarea (#3959)', 
       const url = new URL(entry.name + (entry.isDirectory() ? '/' : ''), dir);
       if (entry.isDirectory()) walk(url);
       else if (entry.name.endsWith('.tsx'))
-        for (const [, names] of readFileSync(url, 'utf8').matchAll(/<textarea\s+className="([^"]*)"/g))
-          if (names.split(/\s+/).includes('set-input') && !names.split(/\s+/).includes('set-textarea')) lacking.push(`${url.pathname.split('/app/').pop()}: ${names}`);
+        for (const [tag] of readFileSync(url, 'utf8').matchAll(/<textarea\b[\s\S]*?\/>/g)) {
+          const names = [...tag.matchAll(/className="([^"]*)"/g)].flatMap(([, value]) => value.split(/\s+/));
+          if ((names.includes('set-input') || (names.length === 0 && tag.includes('{...'))) && !names.includes('set-textarea')) lacking.push(`${url.pathname.split('/app/').pop()}: ${tag.replace(/\s+/g, ' ').slice(0, 80)}`);
+        }
     }
   };
   walk(new URL('../app/', import.meta.url));
