@@ -3,6 +3,7 @@ import { type ComponentProps, type ReactNode, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { CompanyProviders, accountState } from './settings-providers';
 import { MixtureOfAgents } from './settings-moa';
+import { SubagentRouting } from './settings-subagent-routing';
 import { AgentsStatus } from './settings-providers-status';
 import { SpeechToText, DefaultModel, FallbackModel, ImagesMadeWith, SideJobs, EachAgent, DefaultEffort, fallbackKey, type GroupOf } from './settings-models';
 import type { CompanyKeysOut, CompanySignIns } from '@/lib/company-sign-in.mjs';
@@ -143,6 +144,7 @@ export function ModelsParts({company,companyName,owner,names,order,defaultEffort
      <MixtureOfAgents company={company} owner={owner} options={choices.default.options} asked={asked}/>
      <ImagesMadeWith company={company} owner={owner} agents={agents} options={choices.images?.options??null} readAt={models.readAt}/>
      <EachAgent company={company} owner={owner} models={choices} readAt={models.readAt} asked={asked}/>
+     <SubagentRouting company={company}/>
     </>:null}
    </div>
    {again(models)}{again(speech)}

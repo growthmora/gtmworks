@@ -16,6 +16,7 @@ import { useConversationText } from '@/app/conversation/text';
 import { QueuePanel } from '@/app/conversation/queue';
 import { ShelfPanel } from '@/app/conversation/shelf';
 import { nextUp, oneHand, queueActs, readQueue, useQueue, type Queued } from '@/app/conversation/queue-store';
+import { ChatOptions } from '@/app/conversation/chat-options';
 
 // What goes under the messages (design-reference: composerHTML): the composer for a person who may write, whose stop
 // square stops the open run for the person who started it, or a Manager or Owner; the view-only line for a Viewer. The
@@ -331,5 +332,6 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
   }}/>:<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
   {usage&&(record?.usage?<p className="chat-usage" data-usage title={record.usage.cached?t('conversationUsageCached',count(record.usage.cached)):undefined}>{t(...counted('conversationUsage',record.usage.input+record.usage.output,count(record.usage.input+record.usage.output),count(record.usage.input),count(record.usage.output)))}</p>
    :<p className="chat-usage" aria-hidden="true">{'\u00a0'}</p>)}
+  {usage&&<ChatOptions company={company} conversation={conversation.id} writer={writer} onPlan={writer?()=>own.current?.fill('/plan '):undefined} refresh={record?`${record.messages.length}:${record.usage?1:0}:${record.pending?1:0}:${record.working?1:0}`:''}/>}
  </>;
 }

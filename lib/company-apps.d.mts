@@ -5,7 +5,9 @@ export function testCompanyApp(db:SupabaseClient,request:{company:string,app:str
 export function readAgentSession(db:SupabaseClient,request:{company:string,agent:string,session:string}):Promise<{turns:import('./engine.mjs').SessionTurn[],usage:import('./engine.mjs').SessionUsage|null}|'notSeen'|null>;
 export type UsageModel={model:string,input:number,output:number,sessions:number,cost:number|null};
 export type UsageDay={day:string,sessions:number,cost:number|null};
-export type AgentsUsage={agents:{id:string,name:string}[],input:number|null,output:number|null,sessions:number|null,cost:number|null,actual:number|null,daily:UsageDay[]|null,models:UsageModel[]|null};
+export type UsageTool={tool:string,count:number};
+export type UsageSkill={skill:string,views:number,manages:number};
+export type AgentsUsage={agents:{id:string,name:string}[],input:number|null,output:number|null,sessions:number|null,cost:number|null,actual:number|null,daily:UsageDay[]|null,models:UsageModel[]|null,tools?:UsageTool[]|null,skills?:UsageSkill[]|null};
 export function readCompanyUsage(db:SupabaseClient,request:{company:string,days:number}):Promise<AgentsUsage[]|null>;
 export function readCompaniesUsage(db:SupabaseClient,request:{companies:string[],days:number}):Promise<(AgentsUsage[]|null)[]>;
 export type AgentTool={key:string,name:string,mark:string,state:'connected'|'waiting'|'attention'|'unchecked'|'turnedOff'|'missing'|'checking'};

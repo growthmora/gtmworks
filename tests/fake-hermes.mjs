@@ -959,7 +959,19 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // What an Owner changed on the dashboard's other pages (#871): each messaging platform's switch and keys, the plugins
   // installed, whether webhooks are on and each webhook, and the main model.
   platforms:/** @type {Map<string,{enabled:boolean,env:Record<string,string>}>} */(new Map()),plugins:/** @type {Set<string>} */(new Set()),
-  webhooksOn:false,webhooks:/** @type {Map<string,{name:string,prompt:string,deliver:string}>} */(new Map()),
+  webhooksOn:false,webhooks:/** @type {Map<string,{name:string,description?:string,events?:string[],prompt:string,deliver:string,url?:string,secret_set?:boolean,enabled?:boolean}>} */(new Map()),
+  // #3707 closing slice: the Engine's logs, host stats, diagnostic actions, configured hooks and delegation routing.
+  logFiles:/** @type {Map<string,string[]>} */(new Map([
+   ['agent',['2026-12-22 10:00:00 INFO agent started','2026-12-22 10:01:00 ERROR a sample error']],
+   ['gateway',['2026-12-22 10:02:00 INFO gateway ready']],
+   ['errors',['2026-12-22 10:01:00 ERROR a sample error']],
+   ['mcp',['2026-12-22 10:03:00 INFO mcp server ready']]])),
+  systemStats:/** @type {any} */({hermes_version:'v0.23.0',system:'Linux',release:'6.8.0',arch:'x86_64',hostname:'engine.local',cpu_count:4,cpu_percent:12.5,memory:{total:8589934592,used:2147483648,percent:25},disk:{total:107374182400,used:21474836480,free:85899345920,percent:20},uptime_seconds:93784}),
+  opsActions:/** @type {Map<string,string[]>} */(new Map([['doctor',['doctor: all checks passed']],['security-audit',['security audit: no findings']],['prompt-size',['prompt size: 12000 tokens']]])),
+  hooks:/** @type {{event:string,command:string,matcher?:string|null,timeout?:number|null,allowed?:boolean,approved_at?:string|null,executable?:boolean}[]} */([]),
+  delegationRouting:/** @type {any} */({configured:'default',blocked_reason:null,backends:[{name:'default',label:'Default',description:'Runs each sub-agent on the delegation model or the parent model.',available:true,reason:''}],model_map:{options:[],default:null},profile_routes:{profiles:[],default:null},profiles:[]}),
+  // #3707 closing slice: usage insights the Engine's analytics report beside tokens and cost.
+  analyticsTools:/** @type {{tool:string,count:number}[]} */([]),analyticsSkills:/** @type {{skill:string,view_count:number,manage_count:number}[]} */([]),
   mainModel:/** @type {{provider:string,model:string}} */({provider:'auto',model:'default-model'}),
   screens:/** @type {Map<string,{running?:boolean,supported?:boolean,missing?:string[],holder?:'agent'|'human',viewer?:string|null}>} */(new Map()),
   // The wake word's listener (#1506; tui_gateway/methods_voice.py wake.*): one per Engine, owned by the connection that
@@ -2335,7 +2347,38 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const answers=await Promise.all([...new Set(paths)].map(async(/** @type {string} */ path)=>cost>0?pluginTurn(settings,async()=>{ const answer=await answerOne(path); await new Promise(done=>setTimeout(done,cost)); return answer; }):answerOne(path)));
     return send(response,200,{ok:true,answers});
    }
-   if(url.pathname==='/api/plugins/gtmworks/server-restarts') {
+   // #3707 closing slice: an Agent profile's alias quick commands, kept in its config.yaml quick_commands and mirrored
+  // into the socket catalogue as "User commands" (gtmworks-plugin/quick_commands.py). Only aliases are listed or written.
+  if(url.pathname==='/api/plugins/gtmworks/quick-commands') {
+   const named=url.searchParams.get('profile')||'default';
+   if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
+   const home=named==='default'?null:settings.profiles.get(named);
+   if(named!=='default'&&!home) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+   const readConfig=()=>named==='default'?settings.defaultConfig:(home.config||{});
+   const writeConfig=next=>{ if(named==='default') settings.defaultConfig=next; else home.config=next; syncQuick(); };
+   const quickMap=()=>{ const held=readConfig()?.quick_commands; return held&&typeof held==='object'&&!Array.isArray(held)?held:{}; };
+   const syncQuick=()=>{ if(!settings.chat) return; settings.chat.quick.clear(); for(const [name,entry] of Object.entries(quickMap())) if(entry?.type==='alias'&&typeof entry.target==='string') settings.chat.quick.set(name,`alias → ${entry.target}`); };
+   const listed=()=>Object.entries(quickMap()).flatMap(([name,entry])=>entry?.type==='alias'&&typeof entry.target==='string'?[{name,target:entry.target}]:[]);
+   if(request.method==='GET') return send(response,200,{commands:listed()});
+   if(request.method==='PUT'||request.method==='POST') {
+    const name=typeof body?.name==='string'?body.name.trim():'';
+    const target=typeof body?.target==='string'?body.target.trim():'';
+    if(!/^[a-z0-9][a-z0-9_-]{0,31}$/.test(name)||!/^\/[a-z][a-z0-9_-]{0,31}(?: [^\x00-\x1f\x7f]{1,200})?$/.test(target)||target.split(/\s+/)[0]===`/${name}`||Object.hasOwn(quickMap(),name)) return send(response,Object.hasOwn(quickMap(),name)?409:400,{detail:Object.hasOwn(quickMap(),name)?`Quick command '${name}' already exists.`:'Invalid quick command.'});
+    const next={...readConfig(),quick_commands:{...quickMap(),[name]:{type:'alias',target}}};
+    writeConfig(next);
+    return send(response,200,{ok:true,command:{name,target}});
+   }
+   if(request.method==='DELETE') {
+    const name=url.searchParams.get('name')||'';
+    const held=quickMap();
+    if(!held[name]||held[name].type!=='alias') return send(response,404,{detail:`Quick command '${name}' not found.`});
+    const qc={...held}; delete qc[name];
+    writeConfig({...readConfig(),quick_commands:qc});
+    return send(response,200,{ok:true,name});
+   }
+   return send(response,405,{detail:'Method Not Allowed'});
+  }
+  if(url.pathname==='/api/plugins/gtmworks/server-restarts') {
     const named=url.searchParams.get('profile')||'default';
     if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
     if(request.method!=='POST') return send(response,405,{detail:'Method Not Allowed'});
@@ -2970,6 +3013,36 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     });
     return send(response,200,{session_id:id,profile:found.profile,messages:page,pagination:{limit,offset,order:latest?'latest':'oldest',returned:page.length}});
    }
+   // The Engine's own logs, system stats, hooks, diagnostic actions and delegation routing (#3707 closing slice), as the
+   // pinned Engine's routes answer them: /api/logs filters lines by level; doctor, security audit and prompt size spawn
+   // an action tailed at /api/actions/<name>/status; delegation routing lists the backends the Engine registered.
+   if(url.pathname==='/api/logs'&&request.method==='GET') {
+    const named=url.searchParams.get('profile')||'default';
+    if(named!=='default'&&!settings.profiles.has(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+    const file=url.searchParams.get('file')||'agent';
+    if(!settings.logFiles.has(file)) return send(response,400,{detail:`Unknown log file: ${file}`});
+    const level=(url.searchParams.get('level')||'').toUpperCase();
+    const lines=settings.logFiles.get(file).filter(line=>!level||level==='ALL'||(level==='ERROR'?/\bERROR\b/.test(line):/\b(ERROR|WARNING|WARN)\b/.test(line)));
+    return send(response,200,{file,lines:lines.slice(-Math.min(Number(url.searchParams.get('lines')||100),500))});
+   }
+   if(url.pathname==='/api/system/stats'&&request.method==='GET') return send(response,200,structuredClone(settings.systemStats));
+   if(url.pathname==='/api/ops/hooks'&&request.method==='GET') {
+    const named=url.searchParams.get('profile')||'default';
+    if(named!=='default'&&!settings.profiles.has(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+    return send(response,200,{hooks:settings.hooks.map(hook=>({event:hook.event,command:hook.command,matcher:hook.matcher??null,timeout:hook.timeout??null,allowed:hook.allowed===true,approved_at:hook.approved_at??null,executable:hook.executable===true})),valid_events:['pre_tool_call','post_tool_call','pre_llm_call','post_llm_call']});
+   }
+   const opsAction=url.pathname.match(/^\/api\/ops\/(doctor|security-audit|prompt-size)$/);
+   if(opsAction&&request.method==='POST') {
+    const name=opsAction[1];
+    const action={pid:++hubPid,exit_code:0,lines:settings.opsActions.get(name)??[`${name}: ok`]};
+    settings.hubActions.set(name,action);
+    return send(response,200,{ok:true,pid:action.pid,name});
+   }
+   if(url.pathname==='/api/delegation/routing'&&request.method==='GET') {
+    const named=url.searchParams.get('profile')||'default';
+    if(named!=='default'&&!settings.profiles.has(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+    return send(response,200,structuredClone(settings.delegationRouting));
+   }
    // A profile's usage over the last `days` (#347): the sums of its sessions started since then, null with none, as
    // the pinned release's SQL sums are. #3369: the estimated and actual cost the pinned release answers, in total, per
    // local day and per model (by_model carries the estimate only); a session may name its own `estimated_cost` and
@@ -2997,7 +3070,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     },new Map()).values()].map(row=>({...row,estimated_cost:Math.round(row.estimated_cost*100)/100,actual_cost:Math.round(row.actual_cost*100)/100})).sort((a,b)=>a.day.localeCompare(b.day));
     const estimated=Math.round(counted.reduce((total,found)=>total+costOf(found),0)*100)/100;
     const actual=Math.round(counted.reduce((total,found)=>total+actualOf(found),0)*100)/100;
-    return send(response,200,{daily,by_model:byModel,by_task:[],totals:{total_input:sum('input_tokens'),total_output:sum('output_tokens'),total_estimated_cost:estimated,total_actual_cost:actual,total_sessions:counted.length},period_days:Number(url.searchParams.get('days')??30),skills:[],tools:[]});
+    const skillLoads=settings.analyticsSkills.reduce((total,row)=>total+row.view_count,0);
+    const skillEdits=settings.analyticsSkills.reduce((total,row)=>total+row.manage_count,0);
+    const skillRows=settings.analyticsSkills.map(row=>{ const total=row.view_count+row.manage_count; return {skill:row.skill,view_count:row.view_count,manage_count:row.manage_count,total_count:total,percentage:skillLoads+skillEdits?total/(skillLoads+skillEdits)*100:0,last_used_at:null}; });
+    return send(response,200,{daily,by_model:byModel,by_task:[],totals:{total_input:sum('input_tokens'),total_output:sum('output_tokens'),total_estimated_cost:estimated,total_actual_cost:actual,total_sessions:counted.length},period_days:Number(url.searchParams.get('days')??30),skills:{summary:{total_skill_loads:skillLoads,total_skill_edits:skillEdits,total_skill_actions:skillLoads+skillEdits,distinct_skills_used:settings.analyticsSkills.length},top_skills:skillRows},tools:settings.analyticsTools});
    }
    const sessionDetail=url.pathname.match(/^\/api\/sessions\/([^/]+)$/);
    if(sessionDetail&&request.method==='GET') {
@@ -3634,14 +3710,35 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     settings.plugins.add(body.identifier);
     return send(response,200,{ok:true,name:body.identifier});
    }
-   if(url.pathname==='/api/webhooks/enable'&&request.method==='POST') { settings.webhooksOn=true; return send(response,200,{ok:true}); }
-   if(url.pathname==='/api/webhooks'&&request.method==='GET') return send(response,200,{enabled:settings.webhooksOn,webhooks:[...settings.webhooks.values()]});
+   if(url.pathname==='/api/webhooks/enable'&&request.method==='POST') { settings.webhooksOn=true; return send(response,200,{ok:true,platform:'webhook',enabled:true,needs_restart:false}); }
+   if(url.pathname==='/api/webhooks'&&request.method==='GET') {
+    const base='https://engine.example';
+    const subscriptions=[...settings.webhooks.values()].map(hook=>({description:hook.description??'',events:hook.events??[],deliver:hook.deliver,deliver_only:false,prompt:hook.prompt,script:'',skills:[],created_at:null,url:hook.url??`${base}/webhooks/${hook.name}`,secret_set:hook.secret_set===true,enabled:hook.enabled!==false,...hook}));
+    return send(response,200,{enabled:settings.webhooksOn,base_url:base,subscriptions,webhooks:subscriptions});
+   }
    if(url.pathname==='/api/webhooks'&&request.method==='POST') {
     if(!settings.webhooksOn) return send(response,400,{detail:'Webhook platform is not enabled. Enable it from the Webhooks page first.'});
-    const name=String(body?.name??'').trim().toLowerCase();
+    const name=String(body?.name??'').trim().toLowerCase().replaceAll(' ','-');
     if(!/^[a-z0-9][a-z0-9_-]*$/.test(name)) return send(response,400,{detail:'Invalid name. Use lowercase alphanumeric with hyphens/underscores.'});
-    settings.webhooks.set(name,{name,prompt:body.prompt??'',deliver:body.deliver??'log'});
-    return send(response,200,{ok:true,name});
+    const secret=`whsec_${randomUUID().replaceAll('-','').slice(0,20)}`; const base='https://engine.example';
+    const route={name,description:body?.description??`Dashboard-created subscription: ${name}`,events:Array.isArray(body?.events)?body.events:[],prompt:body?.prompt??'',deliver:body?.deliver??'log',url:`${base}/webhooks/${name}`,secret_set:true,enabled:true};
+    settings.webhooks.set(name,route);
+    return send(response,200,{ok:true,name,secret,...route});
+   }
+   // One webhook's switch and its deletion (#3707 closing slice), as the Engine's own webhook routes answer.
+   const hookEnabled=url.pathname.match(/^\/api\/webhooks\/([^/]+)\/enabled$/);
+   if(hookEnabled&&request.method==='PUT') {
+    const found=settings.webhooks.get(decodeURIComponent(hookEnabled[1]));
+    if(!found) return send(response,404,{detail:`No subscription named '${hookEnabled[1]}'`});
+    found.enabled=body?.enabled!==false;
+    return send(response,200,{ok:true,name:found.name,enabled:found.enabled});
+   }
+   const hookDelete=url.pathname.match(/^\/api\/webhooks\/([^/]+)$/);
+   if(hookDelete&&request.method==='DELETE') {
+    const key=decodeURIComponent(hookDelete[1]);
+    if(!settings.webhooks.has(key)) return send(response,404,{detail:`No subscription named '${key}'`});
+    settings.webhooks.delete(key);
+    return send(response,200,{ok:true});
    }
    if(url.pathname==='/api/model/set'&&request.method==='POST') {
     if(body?.scope!=='main') return send(response,400,{detail:"scope must be 'main' or 'auxiliary'"});

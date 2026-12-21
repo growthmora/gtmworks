@@ -79,6 +79,7 @@ export function UsageSection({t,locale,company,rows}:{t:ReturnType<typeof useI18
   {models&&models.length>0&&<section className="dp-sec" aria-labelledby="use-h-model"><Label id="use-h-model">{t('settingsPerModel')}</Label>
    <div className="sov-ta"><UsageModels t={t} locale={locale} models={models}/></div>
    <p className="set-hint use-model-sum">{t('usageModelSum')}</p></section>}
+  <UsageInsights t={t} locale={locale} company={company} rows={rows}/>
  </>;
 }
 
@@ -134,4 +135,33 @@ export function KnowledgeText({company,part,title,canManage,person,edit,agents,a
  // what the editor shows. An editor already open stays open when a read again fails, so its words are never lost (#1359).
  // A read kept while the page is read again after a save is from before it: Edit waits for the new one (#1924).
  return canManage&&parts?<KnowledgeEditor key={part} company={company} part={part} title={title} body={body} person={person} fresh={read.state==='read'&&read.asked===asked} readAt={read.readAt} asked={asked}>{content}</KnowledgeEditor>:article(content);
+}
+
+
+// Insights (#3707 closing slice): how the Agents worked beside what they cost, from the Engine's analytics: the tools
+// they called and the Skills they viewed or changed, summed over the Company's profiles for the period.
+export function UsageInsights({t,locale,company,rows}:{t:ReturnType<typeof useI18n>['t'],locale:string,company:string,rows:UsageRow[]}) {
+ const tools=new Map<string,number>(); const skills=new Map<string,{views:number,manages:number}>();
+ for(const row of rows) {
+  if(row.company_id!==company) continue;
+  for(const tool of row.tools??[]) tools.set(tool.tool,(tools.get(tool.tool)??0)+tool.count);
+  for(const skill of row.skills??[]) { const seen=skills.get(skill.skill)??{views:0,manages:0}; seen.views+=skill.views; seen.manages+=skill.manages; skills.set(skill.skill,seen); }
+ }
+ const listed=[...tools.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+ const named=[...skills.entries()].sort((a,b)=>(b[1].views+b[1].manages+a[1].views+a[1].manages)-(a[1].views+a[1].manages+b[1].views+b[1].manages)||a[0].localeCompare(b[0]));
+ const count=(value:number)=>new Intl.NumberFormat(locale).format(value);
+ const max=listed[0]?.[1]??1;
+ return <section className="dp-sec" aria-labelledby="use-h-insights"><Label id="use-h-insights" info={t('usageInsightsHint')}>{t('usageInsights')}</Label>
+  {!listed.length&&!named.length?<div className="panel-card"><p className="panel-empty">{t('usageInsightsNone')}</p></div>
+   :<div className="panel-card use-insights">
+    {listed.length>0&&<div role="group" aria-label={t('usageToolUse')}><p className="set-label">{t('usageToolUse')}</p>
+     <ul className="ag-lines">{listed.slice(0,12).map(([name,calls])=><li key={name} className="panel-row">
+      <span className="panel-row__text"><span className="panel-row__t"><code dir="ltr">{name}</code></span></span>
+      <span className="panel-row__meta use-bar"><span className="st-bar-t" style={{width:`${Math.max(4,Math.round(calls/max*100))}%`}} aria-hidden="true"/><span>{t('usageInsightCalls',count(calls))}</span></span></li>)}</ul></div>}
+    {named.length>0&&<div role="group" aria-label={t('usageSkills')}><p className="set-label">{t('usageSkills')}</p>
+     <ul className="ag-lines">{named.slice(0,12).map(([name,use])=><li key={name} className="panel-row">
+      <span className="panel-row__text"><span className="panel-row__t"><code dir="ltr">{name}</code></span></span>
+      <span className="panel-row__meta">{t('usageInsightSkill',count(use.views),count(use.manages))}</span></li>)}</ul></div>}
+   </div>}
+ </section>;
 }

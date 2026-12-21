@@ -32,6 +32,7 @@ import { AgentSettingsGroups } from '@/app/agent-settings-groups';
 import { AdvancedSettingsPart } from '@/app/settings-agent-advanced';
 import { AgentToolsetsPart } from '@/app/settings-agent-tools';
 import { AgentSafety } from '@/app/agent-safety';
+import { AgentWebhooks } from '@/app/agent-webhooks';
 import { SkillsPart } from '@/app/settings-agent-parts';
 import { AgentSaveBar } from '@/app/settings-lazy';
 import { SettingsIcon } from '@/app/settings-icons';
@@ -152,6 +153,7 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
   <div className="dp-sections"><AgentToolsetsPart company={company} agent={agent.id} name={agent.name} asked={readAt}/></div>
   {parts.permissions}
   <AgentSafety company={company} agent={agent.id} name={agent.name} owner={owner}/>
+  <AgentWebhooks company={company} agent={agent.id} owner={owner}/>
   <section className="dp-sec" aria-labelledby="ag-held-h"><h3 className="dp-label" id="ag-held-h"><span>{t('agentsPlaceToolsHeld')}</span></h3>
    <div className="panel-card"><p className="panel-row__d ag-held-intro">{t('agentsPlaceToolsHeldIntro')}</p><ul className="ag-held">
     {heldRows.map(id=><li key={id} id={heldAnchor(id)} className="panel-row"><span className="panel-row__icon"><PageIcon name="lock"/></span><span className="panel-row__text"><span className="panel-row__t">{t(`agentsPlaceHeld.${id}`)}</span></span></li>)}

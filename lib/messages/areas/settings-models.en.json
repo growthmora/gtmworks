@@ -143,5 +143,12 @@
   "settingsEffortApplyFew": "Apply to {0} agents",
   "settingsEffortApplyMany": "Apply to {0} agents",
   "settingsEffortApplied": "Thinking level set for the chosen agents.",
-  "settingsEffortApplyMissed": "Couldn’t set the thinking level for {0}. Try again."
+  "settingsEffortApplyMissed": "Couldn’t set the thinking level for {0}. Try again.",
+  "settingsSubagentRouting": "Send sub-tasks to",
+  "settingsSubagentRoutingHint": "Where the agent engine sends the work it hands to sub-agents.",
+  "settingsSubagentRoutingList": "Sub-agent backends",
+  "settingsSubagentRoutingUnread": "Couldn’t read where sub-tasks go right now.",
+  "settingsSubagentBackendAvailable": "Available",
+  "settingsSubagentBackendUnavailable": "Unavailable",
+  "settingsSubagentRoutingHeld": "Sending sub-tasks to another model or Agent profile is held: the pinned Engine ships only its default backend (ADR 0074)."
 }

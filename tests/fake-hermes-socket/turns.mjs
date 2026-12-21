@@ -229,7 +229,7 @@ export function turnsOf(ctx) {
  async function play(chat,text,answer,images=undefined) {
   chat.running=true; chat.interrupted=false; chat.prompt=text;
   // A model switch asked while a Turn ran waits for this one (#2103, _apply_pending_model_switch).
-  if(chat.pendingModel) { chat.model=chat.pendingModel; chat.pendingModel=null; chat.served=null; }
+  if(chat.pendingModel) { chat.model=chat.pendingModel; chat.pendingModel=null; chat.served=null; const kept=store(chat); if(kept) kept.model=chat.model; }
   const prompt=answer!==undefined?text:expanded(text);
   if(answer===undefined) {
    state.prompts.push(prompt);

@@ -15,5 +15,12 @@
   "usagePerDay": "Per day",
   "usageDay": "Day",
   "usageModelSum": "This table’s estimate is above the total: the Engine counts its auxiliary work here too, like reading an image or compressing a conversation.",
-  "usageSessionsNote": "Runs and chats counts every run of a Task or a Routine, every Conversation and the Team chat."
+  "usageSessionsNote": "Runs and chats counts every run of a Task or a Routine, every Conversation and the Team chat.",
+  "usageInsights": "Insights",
+  "usageInsightsHint": "How the Agents work, beside what they cost.",
+  "usageToolUse": "Tool use",
+  "usageSkills": "Skills used",
+  "usageInsightCalls": "{0} calls",
+  "usageInsightSkill": "{0} views · {1} changes",
+  "usageInsightsNone": "No tool or skill use in this period."
 }

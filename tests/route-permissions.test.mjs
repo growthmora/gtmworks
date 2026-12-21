@@ -284,3 +284,32 @@ test('the board\'s delete route lets the Owner and a Manager delete and refuses 
  for (const role of ['owner', 'manager', 'contributor', 'viewer']) outcomes.push([role, await permitted(members([role]).db, level, company)]);
  assert.deepEqual(outcomes, [['owner', true], ['manager', true], ['contributor', false], ['viewer', false]]);
 });
+
+// #3707 closing slice: the Engine operations page is the install owner Administrator's alone; an Agent's webhooks and
+// quick commands are an Administrator's to change and every Member's to read; a Conversation's options are every Member's
+// to read and a writer's to change; and the sub-agent routing list is every Member's to read.
+test('the closing slice\'s surfaces ask their own Role: install owner, Administrator, writer and reader', async () => {
+ const company = '10000000-0000-0000-0000-000000000001';
+ const outcomes = async (file, method) => {
+  const level = requiredFor(routePermissions, file, method);
+  const found = [];
+  for (const role of ['owner', 'manager', 'contributor', 'viewer']) found.push([role, await permitted(members([role]).db, level, company)]);
+  return [level, found];
+ };
+ const flag = value => async name => { assert.equal(name, 'is_install_owner'); return { data: value, error: null }; };
+ const asked = (role, installOwner) => ({ ...members([role]).db, rpc: flag(installOwner) });
+ for (const method of ['GET', 'POST']) {
+  const level = requiredFor(routePermissions, 'app/api/engine-ops/route.ts', method);
+  assert.equal(level, 'installOwner', method);
+  const found = [];
+  for (const [role, installOwner] of [['owner', true], ['owner', false], ['manager', true], ['contributor', true], ['viewer', true]]) found.push(await permitted(asked(role, installOwner), level, company));
+  assert.deepEqual(found, [true, false, false, false, false], method);
+ }
+ for (const file of ['app/api/agent-webhooks/route.ts', 'app/api/agent-quick-commands/route.ts']) {
+  assert.deepEqual(await outcomes(file, 'GET'), ['viewer', [['owner', true], ['manager', true], ['contributor', true], ['viewer', true]]], file);
+  assert.deepEqual(await outcomes(file, 'POST'), ['owner', [['owner', true], ['manager', false], ['contributor', false], ['viewer', false]]], file);
+ }
+ assert.deepEqual(await outcomes('app/api/conversation-options/route.ts', 'GET'), ['viewer', [['owner', true], ['manager', true], ['contributor', true], ['viewer', true]]]);
+ assert.deepEqual(await outcomes('app/api/conversation-options/route.ts', 'POST'), ['contributor', [['owner', true], ['manager', true], ['contributor', true], ['viewer', false]]]);
+ assert.deepEqual(await outcomes('app/api/subagent-routing/route.ts', 'GET'), ['viewer', [['owner', true], ['manager', true], ['contributor', true], ['viewer', true]]]);
+});

@@ -459,6 +459,7 @@
   .gw .sov-find input { height: 36px; }
   .gw :is(.sov-page, .ag-panel) :is(.dp-sec, .set-group) { padding: 12px; }
   .gw .sov-page :is(input.set-input, select.set-input) { min-height: 44px; }
+  .gw .sov-page .info__btn { width: 44px; height: 44px; }
   .gw :is(.sov, .ag-page) .know-vs { grid-template-columns: minmax(0, 1fr); }
   .gw :is(.sov, .ag-page) .ln-rules { grid-template-columns: minmax(0, 1fr); }
   /* The part chips keep the reference's 34px, with a 44px tap area inside the rail's own padding. */
@@ -783,3 +784,21 @@
 .gw :is(.sov, .ag-page) .pv-usage__fill { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; background: var(--gw-accent); }
 .gw :is(.sov, .ag-page) .pv-usage__w.is-near .pv-usage__fill { background: var(--gw-wait); }
 .gw :is(.sov, .ag-page) .pv-usage__w.is-near .pv-usage__t { color: var(--gw-wait-text); }
+
+/* #3707 closing slice: Surfaces and operations (Engine logs and system, webhooks, quick commands, routing, insights). */
+.gw :is(.sov, .ag-page) :is(.od-row, .engine-actions) { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.gw :is(.sov, .ag-page) .seg { display: inline-flex; flex: none; padding: 2px; gap: 2px; border-radius: var(--gw-r-md); background: var(--gw-bg-tertiary); }
+.gw :is(.sov, .ag-page) .ag-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--gw-fs-sm); }
+.gw :is(.sov, .ag-page) .ag-pre { margin: 0; padding: 8px 12px; border-radius: var(--gw-r-sm); background: var(--gw-bg-tertiary); color: var(--gw-text-2); font: var(--gw-fs-xs)/1.5 var(--gw-font-mono, ui-monospace, Menlo, monospace); white-space: pre-wrap; overflow-wrap: anywhere; }
+.gw :is(.sov, .ag-page) .st-log { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 0.5px solid var(--gw-border-1); font-size: var(--gw-fs-xs); min-width: 0; }
+.gw :is(.sov, .ag-page) .st-log code { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gw :is(.sov, .ag-page) .use-insights { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+.gw :is(.sov, .ag-page) .use-insights [role="group"] { display: flex; flex-direction: column; gap: 6px; }
+.gw :is(.sov, .ag-page) .use-insights .panel-row__meta.use-bar { display: grid; grid-template-columns: 96px auto; align-items: center; gap: 6px; min-width: 0; }
+.gw :is(.sov, .ag-page) .use-insights .st-bar-t { display: block; height: 8px; border-radius: var(--gw-r-full); background: var(--gw-accent); opacity: .55; }
+.gw :is(.sov, .ag-page) .quick-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.gw :is(.sov, .ag-page) .quick-add > .set-input { flex: 1 1 160px; min-width: 0; }
+@media (max-width: 767px) {
+  .gw .sov-page .engine-ops .btn { height: 44px; }
+  .gw :is(.sov, .ag-page) .quick-add > :is(input.set-input, .btn) { min-height: 44px; }
+}

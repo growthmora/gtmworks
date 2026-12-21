@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { settingsSections, settingsGroups, sectionGroup, visibleSections, pickSection, refusedSection, settingsHref, agentsMainFirst, usageTotals, usageModels, usageDays, usageMoney, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, learningSkillHref, activityLogHref, agentTab, agentTabs, agentTabFocus, memoryAgent, findSections, findGroups } from '../lib/settings-sections.mjs';
+import { settingsSections, settingsGroups, sectionGroup, visibleSections, pickSection, refusedSection, settingsHref, leavingSections, agentsMainFirst, usageTotals, usageModels, usageDays, usageMoney, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, learningSkillHref, activityLogHref, agentTab, agentTabs, agentTabFocus, memoryAgent, findSections, findGroups } from '../lib/settings-sections.mjs';
 import { messages } from '../lib/i18n.mjs';
 
 // #612 (spec #610): the sidebar is grouped by what a person changes. Company holds Company, Members, Company
@@ -98,15 +98,19 @@ test('an Administrator alone sees the tools\' keys', () => {
   assert.equal(sectionGroup('tools')?.label, 'settingsGroupEngine');
 });
 
-// #869: the Company's Hermes dashboard is one row in the Engine group, the install owner's alone (#915), and leaves
-// Settings for the dashboard's own path instead of opening a section; a request for it opens no section.
-test('the Hermes row leaves Settings for the Company\'s dashboard', () => {
+// #869, #3707: the Engine logs and system page is a section of Settings in the Engine group, the install owner's
+// Administrator alone (#915), and its own page links to the Company's raw Engine dashboard. Every other Role sees no
+// section and no search hit.
+test('Engine logs and system is the install owner Administrator\'s Settings section, with the dashboard linked inside it', () => {
   for (const role of ['manager', 'contributor', 'viewer']) assert.ok(!visibleSections(role, true).some(([key]) => key === 'hermes'), role);
   assert.ok(visibleSections('owner', true).some(([key]) => key === 'hermes'));
-  assert.equal(settingsHref('rs-learning', 'hermes'), '/c/rs-learning/hermes');
+  assert.equal(settingsHref('rs-learning', 'hermes'), '/c/rs-learning/settings?section=hermes');
+  assert.equal(pickSection('hermes', 'owner', true), 'hermes');
   for (const role of ['owner', 'manager', 'viewer']) assert.notEqual(pickSection('hermes', role), 'hermes', role);
   assert.deepEqual(findSections('advanced', 'owner', key => messages[key], true).map(([key]) => key), ['hermes']);
   assert.deepEqual(findSections('advanced', 'manager', key => messages[key], true), []);
+  // The raw dashboard path is no longer a Settings address.
+  assert.ok(leavingSections.size === 0);
 });
 
 test('a request opens the section asked for only when the person may see it, else their first one', () => {

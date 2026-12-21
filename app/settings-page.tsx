@@ -30,7 +30,7 @@ import { SettingsIcon } from './settings-icons';
 import PasswordSettings from './password-settings';
 import { readProviderNames } from '@/lib/provider-names.mjs';
 import { readProviderOrder } from '@/lib/provider-order.mjs';
-import { MemberNote, AgentSaveBar, VoiceSettings, ToolKeys, ModelsParts, EngineCapabilities } from './settings-lazy';
+import { MemberNote, AgentSaveBar, VoiceSettings, ToolKeys, ModelsParts, EngineCapabilities, EngineOps } from './settings-lazy';
 import { SandboxNote, UsagePart, LearningPart, SkillPagePart, RoutinesPart } from './settings-section-parts';
 import { AgentMemoryPart } from './agent-details-parts';
 import { AgentMissingMeta, AgentMissingNote } from './agent-missing';
@@ -66,6 +66,7 @@ import { YourProfile } from './settings-profile';
 import { DensityChoice, PlanBoardChoices, LeaveAccount, BehaviourChoices, type OwnChoices } from './settings-account-parts';
 import { PersonFace } from './person-face';
 import { photoHref } from '@/lib/person-profile.mjs';
+import { engineOf } from '@/lib/company-engine.mjs';
 
 type Agent={id:string,connection_id:string,name:string,is_default:boolean,created_at:string|null,requested_by:string|null,requester_opened_at:string|null,requester:unknown};
 type Member={person_id:string,role:string,people:{name:string|null}|null,last_active_at?:string|null,boards?:number|null};
@@ -92,7 +93,7 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
  // here at once and the page waits for them together, so its first byte waits for its slowest read, never for the sum
  // of them (#1565: an Agent's page read seven in a row, and a busy server pushed it past half a second). The install
  // owner's flag is the reader's own read (lib/company-reader, #915, #917).
- const [agentRows,memberRows,memberCount,accessRows,ended,links,auditRead,names,order,voiceRead,memberNote,faces,candidates,storedLearning,knowledge,addons,assistantGrants,assistantUses,companyAssistants,keptPage,ownProfile,planBoardOn,lastActive,boardCounts,companyDetails,ownChoices,defaultEffort]=await Promise.all([
+ const [agentRows,memberRows,memberCount,accessRows,ended,links,auditRead,names,order,voiceRead,memberNote,faces,candidates,storedLearning,knowledge,addons,assistantGrants,assistantUses,companyAssistants,keptPage,ownProfile,planBoardOn,lastActive,boardCounts,companyDetails,ownChoices,defaultEffort,engineRead,engineProfile]=await Promise.all([
   needAgents?db.from('hermes_agents').select(`id,connection_id,name,is_default,${madeColumns}`).eq('company_id',company.id).order('name').then(({data})=>data||[]):[],
   section==='members'?db.from('members').select('person_id,role,people(name)').eq('company_id',company.id).is('removed_at',null).then(({data})=>data||[]):[],
   // The team's size, for the Company page's way of working line; the people themselves are on Members (#612).
@@ -160,6 +161,9 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
   section==='account'?db.from('people').select('reduce_motion,show_suggestions').eq('id',userId).maybeSingle().then(({data,error})=>error||!data?null:{reduceMotion:data.reduce_motion===true,showSuggestions:data.show_suggestions!==false}):null,
   // The Company's default thinking level for a new Agent (#3986), kept on its own row; a read that fails still shows the reference's Medium.
   section==='models'?readCompanyEffort(db,company.id).then(level=>level??effortDefault):effortDefault,
+  // The Engine's API address for Settings › Apps' Editors and the API, read only for that section (#3707).
+  section==='apps'?engineOf(company.id).catch(()=>null):null,
+  section==='apps'?db.from('company_profiles').select('profile').eq('company_id',company.id).maybeSingle().then(({data})=>typeof data?.profile==='string'?data.profile:null):null,
  ]);
  const agents:Agent[]=agentsMainFirst(agentRows);
  const members:Member[]=orderMembers(memberRows as unknown as Member[]).map(member=>({...member,last_active_at:lastActive.get(member.person_id)??null,boards:boardCounts?boardCounts.get(member.person_id)??0:null}));
@@ -188,10 +192,11 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
  const page=section==='company'?<CompanySection t={t} company={company} solo={workMode==='alone'} count={memberCount} owner={owner} ro={ro} readAt={readAt} details={companyDetails}/>
   :section==='members'?<MembersSection t={t} company={company} solo={workMode==='alone'} members={members} ended={ended} links={links} agents={agents} allowed={allowed} candidates={candidates} audit={audit} userId={userId} owner={owner} canManage={canManage} ro={ro} assistants={companyAssistants as CompanyAssistant[]|null}/>
   :section==='agents'?(agent?<AgentPage t={t} slug={slug} company={company.id} userId={userId} personName={personName} agent={agent} tab={tab} status={stateOf(agent.id).state} readAt={readAt} owner={owner} canManage={canManage} canWrite={canWrite} learning={canWrite}/>:<AgentsSection t={t} slug={slug} company={company.id} agents={agents} stateOf={agent=>stateOf(agent).state} readAt={readAt} canManage={canManage} canWrite={canWrite} owner={owner}/>)
-  :section==='apps'?<AppsSection slug={slug} company={company.id} owner={owner} app={query.app} failed={query.signin==='failed'}/>
+  :section==='apps'?<AppsSection slug={slug} company={company.id} owner={owner} app={query.app} failed={query.signin==='failed'} engineApi={engineRead&&engineProfile?`${engineRead.address.replace(/\/$/,'')}/p/${engineProfile}/v1`:null}/>
   // Voice is the Owner's and the Managers' (#863): pickSection opens it for no other Role, and only the Owner changes it.
   :section==='voice'&&canManage?<><Head title={t('settingsVoicePage')} info={t('settingsVoicePageSub')}/><VoiceSettings company={company.id} slug={slug} owner={owner}/></>
   :section==='capabilities'?<><Head title={t('settingsCapabilities')} info={t('settingsCapabilitiesSub')}/><EngineCapabilities slug={slug} role={role} installOwner={installOwner} main={mainOf(agents)}/></>
+  :section==='hermes'&&owner&&installOwner?<><Head title={t('settingsEngineDashboard')} info={t('settingsEngineDashboardSub')}/><EngineOps slug={slug} company={company.id}/></>
   :section==='usage'?<UsagePart slug={slug} company={company.id} period={query.period==='30'?30:7} asked={readAt}/>
   :section==='learning'?(skillAsked?<SkillPagePart slug={slug} company={company.id} agent={query.agent!} skill={query.skill!} canManage={canManage} stored={storedLearning} asked={readAt}/>:<LearningPart slug={slug} company={company.id} canManage={canManage} stored={storedLearning} asked={readAt} readOnly={roKey}/>)
   :section==='profile'?<><Head title={t('settingsProfile')} info={t('settingsProfileSub')}/>{ownProfile?<YourProfile profile={ownProfile}/>:<div className="panel-card"><p className="panel-empty" role="alert">{t('profileUnread')}</p></div>}</>

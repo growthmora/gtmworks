@@ -45,15 +45,15 @@ test('a profile\'s token use and cost over the last days are read from Hermes wi
    {day:day(now-3600),sessions:2,cost:0.82},
    {day:day(now-5*86400),sessions:1,cost:0.5}],models:[
    {model:'anthropic/claude-opus-4.6',input:2000,output:40,sessions:2,cost:1.27},
-   {model:'openai/gpt-5.5',input:70,output:3,sessions:1,cost:0.05}]});
+   {model:'openai/gpt-5.5',input:70,output:3,sessions:1,cost:0.05}],tools:[],skills:[]});
   assert.deepEqual(await readUsage(management,1),{state:'found',input:1270,output:37,sessions:2,cost:0.82,actual:0.7,daily:[
    {day:day(now-3600),sessions:2,cost:0.82}],models:[
    {model:'anthropic/claude-opus-4.6',input:1200,output:34,sessions:1,cost:0.77},
-   {model:'openai/gpt-5.5',input:70,output:3,sessions:1,cost:0.05}]});
-  assert.deepEqual(await readUsage({...management,profile:'co-none'},7),{state:'found',input:0,output:0,sessions:0,cost:0,actual:0,daily:[],models:[]});
+   {model:'openai/gpt-5.5',input:70,output:3,sessions:1,cost:0.05}],tools:[],skills:[]});
+  assert.deepEqual(await readUsage({...management,profile:'co-none'},7),{state:'found',input:0,output:0,sessions:0,cost:0,actual:0,daily:[],models:[],tools:[],skills:[]});
   assert.ok(fake.settings.managementRequests.some(request=>request.path==='/api/analytics/usage?profile=co-usage&days=7'));
-  assert.deepEqual(await readUsage({...management,key:'wrong'},7),{state:'refused',input:null,output:null,sessions:null,cost:null,actual:null,daily:null,models:null});
-  assert.deepEqual(await readUsage({...management,address:'http://8.8.8.8:1',managementAddress:'http://8.8.8.8:2'},7),{state:'unreachable',input:null,output:null,sessions:null,cost:null,actual:null,daily:null,models:null});
+  assert.deepEqual(await readUsage({...management,key:'wrong'},7),{state:'refused',input:null,output:null,sessions:null,cost:null,actual:null,daily:null,models:null,tools:null,skills:null});
+  assert.deepEqual(await readUsage({...management,address:'http://8.8.8.8:1',managementAddress:'http://8.8.8.8:2'},7),{state:'unreachable',input:null,output:null,sessions:null,cost:null,actual:null,daily:null,models:null,tools:null,skills:null});
  } finally { await fake.close(); }
 });
 
@@ -73,7 +73,7 @@ test('a period holding a session the Engine could not price has an unknown cost,
   assert.deepEqual(await readUsage(management,7),{state:'found',input:7000070,output:637505,sessions:2,cost:null,actual:null,
    daily:[{day:day(now-3600),sessions:2,cost:null}],models:[
    {model:'opencode-go/deepseek-v4.1-flash',input:7000000,output:637502,sessions:1,cost:null},
-   {model:'openai/gpt-5.5',input:70,output:3,sessions:1,cost:0.05}]});
+   {model:'openai/gpt-5.5',input:70,output:3,sessions:1,cost:0.05}],tools:[],skills:[]});
   fake.settings.sessions.delete('u');
   assert.equal((await readUsage(management,7)).cost,0.05,'the session older than the period is not counted');
   fake.settings.sessions.set('u',{profile:'co-unpriced',messages:[],input_tokens:9,output_tokens:1,started_at:now-3600,cost_status:'unknown'});
@@ -82,5 +82,20 @@ test('a period holding a session the Engine could not price has an unknown cost,
   fake.settings.sessionListStatus=503;
   const unlisted=await readUsage(management,7);
   assert.equal(unlisted.cost,null); assert.equal(unlisted.input,70);
+ } finally { await fake.close(); }
+});
+
+// #3707 closing slice: usage insights beside tokens and cost (docs/engine-probes/models.md; agent/insights.py
+// get_usage_breakdown): the Engine's own ranked tools and top skills for the period, read from its analytics payload.
+test('a profile\'s usage carries the Engine\'s ranked tool and skill use beside its tokens',async()=>{
+ const fake=await fakeHermes();
+ try {
+  const management={address:fake.address,managementAddress:fake.managementAddress,profile:'co-insight',key:fake.settings.key};
+  fake.settings.analyticsTools=[{tool:'web_search',count:12},{tool:'kanban',count:4}];
+  fake.settings.analyticsSkills=[{skill:'weekly-report',view_count:3,manage_count:1},{skill:'brand-voice',view_count:2,manage_count:0}];
+  const read=await readUsage(management,7);
+  assert.equal(read.state,'found');
+  assert.deepEqual(read.tools,[{tool:'web_search',count:12},{tool:'kanban',count:4}]);
+  assert.deepEqual(read.skills,[{skill:'weekly-report',views:3,manages:1},{skill:'brand-voice',views:2,manages:0}]);
  } finally { await fake.close(); }
 });

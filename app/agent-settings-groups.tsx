@@ -7,6 +7,7 @@ import { LookRow } from './agent-look-window';
 import { AgentAppsPart, AgentToolsetsPart } from './settings-agent-tools';
 import { NamePart, AboutPart, HowPart, ThinkingPart, VoicePart, VoiceSpeedPart, PermissionsPart, SkillsPart, ArchivePart } from './settings-agent-parts';
 import { DeleteAgent } from './settings-delete-agent';
+import { AgentQuickCommands } from './agent-quick-commands';
 import { AgentAboutValue } from './agent-about-text';
 import { AgentWorking } from './agent-working';
 import { agentToolsAnchor } from '@/lib/settings-sections.mjs';
@@ -88,6 +89,10 @@ export function AgentSettingsGroups({t,slug,company,personName,agent,readAt,owne
      <PermissionsPart company={company} agent={agent.id} canRevoke={canManage} asked={readAt}/>
      {/* The Agent's own Skills and their switches (#180); the Company's shared skills stay on the team's Skills page. */}
      <SkillsPart key={`skills-${agent.id}`} company={company} agent={agent.id} name={agent.name} slug={slug} learning={learning} canManage={canManage} asked={readAt}/>
+    </Group>
+    {/* An Agent's quick commands (#3707 closing slice): aliases on its own Engine profile, Adminstrators adding them. */}
+    <Group id="set-h-quick" title={t('quickCommandsTitle')} info={t('quickCommandsHint')}>
+     <AgentQuickCommands key={`quick-${agent.id}`} company={company} agent={agent.id} owner={owner}/>
     </Group>
     {/* More (#615, #1211): closed when the page opens, for every Role. The voice's speed joins the page's save bar; Pause and
         Delete are the Owner's, with Delete's typed-name confirmation as before. */}

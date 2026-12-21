@@ -11,6 +11,7 @@
   "settingsGroupEngine": "Engine",
   "settingsApps": "Apps",
   "settingsEngineDashboard": "Engine logs and system (advanced)",
+  "settingsEngineDashboardSub": "The Engine’s own logs, system stats and hooks, and the tools that check it, for the install owner.",
   "settingsProfile": "Your profile",
   "settingsAccount": "Your account",
   "settingsCompanySub": "The company name, working alone or with a team, and what every agent can use.",

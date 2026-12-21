@@ -8,8 +8,11 @@ decision, extended (#3707 slice 2): they also press every control of the Memory 
 decision, extended (#3707, the Routines slice): they also press every control of that Agent's Routines tab, are refused changing how a Routine runs and making one from a blueprint directly, and the fake Engine is asked to change none of its Routines
 decision, extended (#3707, the Tools and safety slice): they also press every control of that Agent's Tools tab, and are refused changing how it asks first, the sites it never opens and every Agent's web search directly, the fake Engine asked to change none of it (shown failing with the web search's gate opened)
 decision, extended (#3707, the Models slice): they also press every control of that Agent's Settings tab, and are refused changing its personality, every Agent's video backend and every Agent's Mixture of Agents directly, the fake Engine's write watch now covering `/api/model` (shown failing with the Mixture of Agents gate opened)
+decision, extended (#3707, the closing slice): a Manager, a Contributor and a Viewer are also refused the Engine operations read and action, an Agent's webhook and quick command writes and another person's conversation options directly, the fake Engine's write watch covering `/api/webhooks`, `/api/ops` and the quick-commands plugin route
 
 ## Cases
+
+| `role-check.spec.ts` "the oracle names a change to the Engine's webhooks, quick commands and operations a role made" | stays | New (#3707): the fake Engine's write watch is shown catching a webhook, a quick command and an Engine operation planted by hand, the closing slice's new part failing first. |
 
 | `role-check.spec.ts` "the oracle names another person's notification cleared" | stays | New (#3706): the bell and Inbox part of the role check is shown failing first: another person's Plan board notification marked read by hand is named by the oracle. |
 | `role-check.spec.ts` "the oracle names a shared row a Viewer changed and another person's row" | stays | New (#3701): the role check is shown failing first: a planted change to the Company's row and to another person's row are each named by the oracle. |

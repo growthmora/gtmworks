@@ -1,0 +1,184 @@
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
+import { hermesHostOf } from './lane.mjs';
+import { signIn } from './sign-in';
+
+// The closing slice's Settings surfaces (#3707): Settings › Providers' read-only sub-agent routing list (and the ADR 0074
+// note for what the pinned Engine does not offer), Settings › Apps' Editors and the API rows with one-press Copy buttons
+// and the held Plugins note, Settings › Usage's Insights from the Engine's analytics, and Your profile's note that the
+// Engine's terminal pets and skins do not show here. Screenshots for the delivery record are written to
+// design/compare/3707 when DELIVERY_SHOTS is set.
+const company = '10000000-0000-0000-0000-000000000001';
+const profile = `co-${company.replaceAll('-', '')}`;
+const roles = [['admin', 'omar@example.com'], ['manager', 'manager@example.com'], ['contributor', 'reviewer@example.com'], ['viewer', 'viewer@example.com']] as const;
+let fake: Awaited<ReturnType<typeof laneHermes>>;
+
+test.describe.configure({ mode: 'serial' });
+test.beforeAll(async ({}, testInfo) => {
+ freshSeed(testInfo);
+ fake = await laneHermes();
+ const base = { soul: '', provider: 'openai-codex', model: 'gpt-5.5', key: fake.settings.key, config: {}, credentials: {} };
+ fake.settings.profiles.set(profile, base);
+ await giveSharedSpace(fake, company, base);
+ fake.settings.delegationRouting = {
+  configured: 'default', blocked_reason: null,
+  backends: [
+   { name: 'default', label: 'Default', description: 'Runs each sub-agent on the delegation model or the parent model.', available: true, reason: '' },
+   { name: 'sandbox', label: 'Sandbox', description: 'Runs each sub-agent in the Company work sandbox.', available: false, reason: 'Not built in this Engine.' },
+  ],
+  model_map: { options: [], default: null }, profile_routes: { profiles: [], default: null }, profiles: [],
+ };
+ fake.settings.analyticsTools = [{ tool: 'web_search', count: 12 }, { tool: 'kanban', count: 4 }];
+ fake.settings.analyticsSkills = [{ skill: 'weekly-report', view_count: 3, manage_count: 1 }, { skill: 'brand-voice', view_count: 2, manage_count: 0 }];
+ fake.settings.sessions.set('insight-1', { profile, messages: [], input_tokens: 1200, output_tokens: 12, model: 'openai-codex/gpt-5.5', started_at: Date.now() / 1000 - 3600 });
+ await laneRunAsync(`do $$ begin
+  update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000004');
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${randomUUID()}','${company}','${randomUUID()}','Lead',true,'${profile}')
+   on conflict do nothing;
+  insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${profile}',true)
+   on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
+ end $$;`);
+});
+test.afterAll(async () => { await fake?.close(); });
+
+const main = (page: Page) => page.getByRole('main', { name: 'Settings' });
+
+test('Settings › Providers lists the Engine\'s sub-agent backends read-only and names the ADR holding other routing', async ({ page }) => {
+ for (const [role, email] of [['Administrator', 'omar@example.com'], ['Manager', 'manager@example.com']] as const) {
+  await page.context().clearCookies();
+  await signIn(page, email, '/c/rs-learning/settings?section=models');
+  const head = main(page).getByRole('button', { name: /^Send sub-tasks to/ });
+  await expect(head, role).toContainText('Default', { timeout: 30000 });
+  await head.click();
+  const row = main(page).getByRole('region', { name: /^Send sub-tasks to/ });
+  await expect(row.getByText('Where the agent engine sends the work it hands to sub-agents.'), role).toBeVisible();
+  const backends = row.getByRole('list', { name: 'Sub-agent backends' });
+  await expect(backends.getByRole('listitem'), role).toContainText([
+   /Default[\s\S]*Runs each sub-agent on the delegation model or the parent model\.[\s\S]*Available/,
+   /Sandbox[\s\S]*Runs each sub-agent in the Company work sandbox\.[\s\S]*Not built in this Engine\.[\s\S]*Unavailable/,
+  ]);
+  await expect(row.getByText('Sending sub-tasks to another model or Agent profile is held: the pinned Engine ships only its default backend (ADR 0074).'), role).toBeVisible();
+  for (const kind of ['button', 'combobox', 'switch', 'textbox'] as const) await expect(row.getByRole(kind), `${role} ${kind}`).toHaveCount(0);
+  const read = await page.request.get(`/api/subagent-routing?company=${company}`);
+  expect(read.ok(), role).toBe(true);
+  expect((await read.json()).backends).toHaveLength(2);
+ }
+});
+
+test('Settings › Apps has the editor, API and MCP rows with Copy buttons and the held Plugins note for every Role that reaches it', async ({ page, context }) => {
+ await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+ await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=apps');
+ const expectedApi = `http://${hermesHostOf()}:8642/p/${profile}/v1`;
+ let origin = '';
+ for (const [role, email] of [['Administrator', 'omar@example.com'], ['Manager', 'manager@example.com'], ['Contributor', 'reviewer@example.com']] as const) {
+  await page.context().clearCookies();
+  await signIn(page, email, '/c/rs-learning/settings?section=apps');
+  origin = new URL(page.url()).origin;
+  const editors = main(page).getByRole('region', { name: 'Editors and the API' });
+  await expect(editors.getByRole('heading', { name: 'Editors and the API' }), role).toBeVisible();
+  await expect(editors.getByText(expectedApi, { exact: true }), role).toBeVisible();
+  await expect(editors.getByRole('button', { name: 'Copy address' }), role).toHaveCount(2);
+  await expect(editors.getByRole('button', { name: 'Copy command' }), role).toHaveCount(1);
+  await expect(editors.getByText(`${origin}/mcp`, { exact: true }), role).toBeVisible();
+  await expect(editors.getByText(/Zed and other ACP editors: run the ACP command in the work sandbox/), role).toBeVisible();
+  await expect(main(page).getByRole('region', { name: 'Plugins' }).getByText(/Plugins are held to gtmworks’s own plugin for every Agent \(ADR 0040\)\./), role).toBeVisible();
+  if (role === 'Administrator') {
+   const copies = editors.getByRole('button', { name: 'Copy address' });
+   await copies.first().click();
+   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(expectedApi);
+   await expect(copies.first().getByText('Copied')).toBeVisible();
+   await copies.last().click();
+   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(`${origin}/mcp`);
+   const command = editors.getByRole('button', { name: 'Copy command' });
+   await command.click();
+   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('hermes acp');
+   await expect(command.getByText('Copied')).toBeVisible();
+  }
+ }
+});
+
+test('Settings › Usage shows Insights from the Engine\'s analytics for the Roles that open it, and says when there is none', async ({ page }) => {
+ for (const [role, email] of [['Administrator', 'omar@example.com'], ['Manager', 'manager@example.com']] as const) {
+  await page.context().clearCookies();
+  await signIn(page, email, '/c/rs-learning/settings?section=usage');
+  const insights = main(page).getByRole('region', { name: 'Insights' });
+  await expect(insights.getByRole('heading', { name: /Insights/ }), role).toBeVisible({ timeout: 30000 });
+  const tools = insights.getByRole('group', { name: 'Tool use' });
+  await expect(tools.getByRole('listitem'), role).toContainText([/web_search[\s\S]*12 calls/, /kanban[\s\S]*4 calls/]);
+  const skills = insights.getByRole('group', { name: 'Skills used' });
+  await expect(skills.getByRole('listitem'), role).toContainText([/weekly-report[\s\S]*3 views · 1 changes/, /brand-voice[\s\S]*2 views · 0 changes/]);
+ }
+ fake.settings.analyticsTools = [];
+ fake.settings.analyticsSkills = [];
+ try {
+  await page.reload();
+  await expect(main(page).getByRole('region', { name: 'Insights' }).getByText('No tool or skill use in this period.'), 'Administrator sees the empty insights').toBeVisible({ timeout: 30000 });
+ } finally {
+  fake.settings.analyticsTools = [{ tool: 'web_search', count: 12 }, { tool: 'kanban', count: 4 }];
+  fake.settings.analyticsSkills = [{ skill: 'weekly-report', view_count: 3, manage_count: 1 }, { skill: 'brand-voice', view_count: 2, manage_count: 0 }];
+ }
+});
+
+test('Your profile says the Engine\'s terminal pets, badges and skins do not show in gtmworks, for every Role', async ({ page }) => {
+ for (const [role, email] of roles) {
+  await page.context().clearCookies();
+  await signIn(page, email, '/c/rs-learning/settings?section=profile');
+  const pets = main(page).getByRole('region', { name: 'Pets, achievements and skins' });
+  await expect(pets.getByRole('heading', { name: 'Pets, achievements and skins' }), role).toBeVisible();
+  await expect(pets.getByText('The Engine has pets, badges and skins for its terminal. They don’t show in gtmworks, which keeps one calm look.'), role).toBeVisible();
+  for (const kind of ['button', 'switch', 'checkbox'] as const) await expect(pets.getByRole(kind), `${role} ${kind}`).toHaveCount(0);
+ }
+});
+
+// Defined only when asked for (DELIVERY_SHOTS=1), as no test is skipped from inside it.
+if (process.env.DELIVERY_SHOTS) test('the delivery screenshots', async ({ browser }) => {
+ mkdirSync('design/compare/3707', { recursive: true });
+ for (const [role, email] of [['admin', 'omar@example.com'], ['manager', 'manager@example.com'], ['contributor', 'reviewer@example.com']] as const) for (const width of [1440, 390]) {
+  const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, colorScheme: 'dark', hasTouch: width < 768 });
+  const page = await context.newPage();
+  await signIn(page, email, '/c/rs-learning/settings?section=models');
+  const head = main(page).getByRole('button', { name: /^Send sub-tasks to/ });
+  await expect(head).toContainText('Default', { timeout: 30000 });
+  await head.click();
+  const row = main(page).getByRole('region', { name: /^Send sub-tasks to/ });
+  await expect(row).toBeVisible();
+  await row.scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.screenshot({ path: `design/compare/3707/settings-providers-routing-${role}-${width}.png` });
+  await context.close();
+  const apps = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, colorScheme: 'dark', hasTouch: width < 768 });
+  const appsPage = await apps.newPage();
+  await signIn(appsPage, email, '/c/rs-learning/settings?section=apps');
+  const editors = main(appsPage).getByRole('region', { name: 'Editors and the API' });
+  await expect(editors).toBeVisible();
+  await editors.scrollIntoViewIfNeeded();
+  await appsPage.evaluate(() => document.fonts.ready.then(() => undefined));
+  await appsPage.screenshot({ path: `design/compare/3707/settings-apps-editors-${role}-${width}.png` });
+  await apps.close();
+ }
+ for (const [role, email] of [['admin', 'omar@example.com'], ['manager', 'manager@example.com']] as const) for (const width of [1440, 390]) {
+  const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, colorScheme: 'dark', hasTouch: width < 768 });
+  const page = await context.newPage();
+  await signIn(page, email, '/c/rs-learning/settings?section=usage');
+  const insights = main(page).getByRole('region', { name: 'Insights' });
+  await expect(insights.getByRole('heading', { name: /Insights/ })).toBeVisible({ timeout: 30000 });
+  await insights.scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.screenshot({ path: `design/compare/3707/settings-usage-insights-${role}-${width}.png` });
+  await context.close();
+ }
+ for (const [role, email] of roles) for (const width of [1440, 390]) {
+  const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, colorScheme: 'dark', hasTouch: width < 768 });
+  const page = await context.newPage();
+  await signIn(page, email, '/c/rs-learning/settings?section=profile');
+  const pets = main(page).getByRole('region', { name: 'Pets, achievements and skins' });
+  await expect(pets).toBeVisible();
+  await pets.scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.screenshot({ path: `design/compare/3707/settings-profile-pets-${role}-${width}.png` });
+  await context.close();
+ }
+});

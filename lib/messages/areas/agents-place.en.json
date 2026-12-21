@@ -35,5 +35,15 @@
   "agentsPlaceHeld.writeApproval": "Ask before saving memory or Skills: held off; every Agent learns by itself (ADR 0062).",
   "agentsPlaceHeld.plugins": "Installing plugins: held to gtmworks’s own plugin (ADR 0040).",
   "agentsPlaceHeld.gateways": "Messaging channels: people reach Agents in gtmworks, not WhatsApp or Telegram (ADR 0036).",
-  "agentsPlaceFilesConversations": "The files of a conversation are in that conversation and in Files."
+  "agentsPlaceFilesConversations": "The files of a conversation are in that conversation and in Files.",
+  "agentsPlaceHeld.emergencyStop": "Emergency stop of all work: waiting on the Engine for a route that stops one Agent while its open Runs finish (ADR 0074).",
+  "agentsPlaceHeld.egress": "Egress and network policy: waiting on the Engine for a policy that reaches the work sandbox over ssh (ADR 0074).",
+  "agentsPlaceHeld.checkpoints": "File checkpoints and rollback: waiting on the Engine for a route that checkpoints the work folder (ADR 0074).",
+  "agentsPlaceHeld.snapshots": "State snapshots: waiting on the Engine for a per-Company snapshot and restore route (ADR 0074).",
+  "agentsPlaceHeld.localModels": "Custom endpoints and local models: waiting on a guarded endpoint policy and a per-Company runtime (ADR 0074).",
+  "agentsPlaceHeld.subAgentRouting": "Sub-agent backends and routing: the pinned Engine ships only its default backend (ADR 0074).",
+  "agentsPlaceHeld.swarm": "Kanban swarm and PR acceptance: waiting on an Engine route for swarms and acceptance in the work sandbox (ADR 0074).",
+  "agentsPlaceHeld.pairing": "DM pairing and phone relay: Channels left the product, so there is no messaging channel to pair (ADR 0036).",
+  "agentsPlaceHeld.kanbanAlerts": "Kanban alerts to messaging platforms: messaging channels left the product (ADR 0036).",
+  "agentsPlaceHeld.meetings": "Meeting bots (Google Meet, Teams): plugins are held to gtmworks’s own plugin (ADR 0040)."
 }

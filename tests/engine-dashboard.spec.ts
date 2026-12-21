@@ -10,7 +10,6 @@ import { signIn } from './sign-in';
 // Contributor, a Viewer, an Owner of another Company only and a signed-out person each get the missing page there, on a
 // page, on a code file and on an API route, and no socket. The Engine's key never reaches the browser, and gtmworks's own
 // cookie never reaches the Engine.
-const company='10000000-0000-0000-0000-000000000001';
 const aleem='10000000-0000-0000-0000-000000000003';
 const multi='20000000-0000-0000-0000-000000000005';
 const owner='20000000-0000-0000-0000-000000000001';
@@ -57,7 +56,12 @@ test('an Owner opens Hermes from Settings, its inner page and its live socket lo
  await expect(page.locator('#sov-nav-l-engine').locator('..').getByRole('link',{name:row,exact:true})).toBeVisible();
  const pages=page.context().pages().length;
  await link.click();
- // The same tab.
+ // The same tab: Settings' own Engine logs and system page (#3707), with the raw dashboard linked from it.
+ await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=hermes$/);
+ await expect(page.getByRole('heading',{name:row})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Logs',exact:true})).toBeVisible();
+ await expect(page.getByRole('link',{name:'Open the Engine dashboard'})).toHaveAttribute('href','/c/rs-learning/hermes');
+ await page.getByRole('link',{name:'Open the Engine dashboard'}).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/hermes\/?$/);
  expect(page.context().pages().length).toBe(pages);
  await expect(page).toHaveTitle('Hermes Agent - Dashboard');

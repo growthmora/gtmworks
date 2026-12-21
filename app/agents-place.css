@@ -161,6 +161,7 @@
   .gw .ag-panel .ag-chips .chip { height: auto; min-height: 44px; }
   .gw .ag-panel .ag-chip-x { width: 44px; height: 44px; }
   .gw .ag-panel .ag-list__add > :is(.set-input, .btn) { min-height: 44px; }
+  .gw .ag-panel .ag-setup :is(input.set-input, select.set-input) { min-height: 44px; }
   .gw .ag-panel .ag-safety select.set-input { min-height: 44px; }
   /* Personality and context (#3707, the Models slice): its selects, and the Settings tab's group info buttons. */
   .gw .ag-panel .ag-working select.set-input { min-height: 44px; }

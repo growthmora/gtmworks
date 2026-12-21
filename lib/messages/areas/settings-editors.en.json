@@ -1,0 +1,17 @@
+{
+  "editorsTitle": "Editors and the API",
+  "editorsIntro": "The Engine speaks the OpenAI chat API and the editor protocol (ACP). gtmworks uses the API itself; outside assistants reach gtmworks’s own door instead.",
+  "editorsApi": "API address",
+  "editorsApiNone": "The Engine’s address is not known now.",
+  "editorsAcp": "Editor (ACP)",
+  "editorsAcpText": "Zed and other ACP editors: run the ACP command in the work sandbox",
+  "editorsMcp": "Outside assistants",
+  "editorsMcpText": "Settings › Members’ assistants",
+  "editorsCopy": "Copy",
+  "editorsCopied": "Copied",
+  "editorsCopyAddress": "Copy address",
+  "editorsCopyCommand": "Copy command",
+  "pluginsTitle": "Plugins",
+  "pluginsHeld": "Plugins are held to gtmworks’s own plugin for every Agent (ADR 0040).",
+  "pluginsHeldBody": "Installing plugins, the Google Meet bot and the Teams meeting pipeline stay off; gtmworks has its own surface for Agents and their work."
+}
