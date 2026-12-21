@@ -134,7 +134,8 @@ test('addons and components map to the area whose specs cover them (#3941)', () 
   assert.ok(board.every(spec => /^tests\/plan-board.*\.spec\.ts$/.test(spec)), board.join(' '));
   const kanban = selectSpecs(['components/paperclip/KanbanBoard.tsx']);
   assert.ok(kanban.run.length > 0, 'a shared component change selects its specs');
-  assert.ok(kanban.run.every(spec => /^tests\/kanban.*\.spec\.ts$/.test(spec)), kanban.run.join(' '));
+  // with the contrast spec, which measures the board's text (#3958)
+  assert.ok(kanban.run.every(spec => /^tests\/kanban.*\.spec\.ts$/.test(spec) || spec === 'tests/contrast.spec.ts'), kanban.run.join(' '));
 });
 
 // #3941: the shared shell files select the cross-screen set, within the stage's budget; past it the overflow is `left`.
@@ -203,16 +204,16 @@ test('each of the four pull requests of #3941 would have selected at least one b
   assert.ok(selected('#3919').includes('tests/layout-walk.spec.ts'), '#3919 runs the shared-shell walk');
 });
 
-// #3958: tests/contrast.spec.ts measures the text of Settings, Chat, Agents, Numbers and the shell's own screens (Home, the
-// board, Approvals); a change to one of them runs it on the pull request, so a colour that drops under 4.5:1 (#3951's
+// #3958: tests/contrast.spec.ts measures the text of Settings (with its Routines), Chat, Agents, Numbers, the board and
+// the shell's own screens (Home, Approvals); a change to one of them runs it on the pull request, so a colour that drops under 4.5:1 (#3951's
 // disabled Save on Members) is caught there and never reaches `main` as a `Full suite after merge` p0.
 test('a change to a screen the contrast spec measures runs tests/contrast.spec.ts on the pull request (#3958)', () => {
-  for (const path of ['app/settings.css', 'app/c/[slug]/settings/page.tsx', 'app/c/[slug]/chat/page.tsx', 'app/c/[slug]/agents/page.tsx', 'app/c/[slug]/numbers/page.tsx', 'app/tokens.css', 'app/c/[slug]/[[...section]]/home.tsx']) {
-    const { run, left } = selectSpecs([path]);
-    assert.ok([...run, ...left].includes('tests/contrast.spec.ts'), `${path}: ${run.join(' ')}`);
+  for (const path of ['app/settings.css', 'app/c/[slug]/settings/page.tsx', 'app/c/[slug]/chat/page.tsx', 'app/c/[slug]/agents/page.tsx', 'app/c/[slug]/numbers/page.tsx', 'app/tokens.css', 'app/c/[slug]/[[...section]]/home.tsx', 'app/board.css', 'components/paperclip/KanbanBoard.tsx', 'app/c/[slug]/routines/page.tsx']) {
+    const { run } = selectSpecs([path]);
+    assert.ok(run.includes('tests/contrast.spec.ts'), `${path}: ${run.join(' ')}`);
   }
   // Each area keeps its own specs beside it.
-  for (const [area, spec] of [['settings', 'settings-team.spec.ts'], ['chat', 'chat-motion.spec.ts'], ['agents', 'agents-place.spec.ts'], ['numbers', 'numbers-board.spec.ts']]) {
+  for (const [area, spec] of [['settings', 'settings-team.spec.ts'], ['chat', 'chat-motion.spec.ts'], ['agents', 'agents-place.spec.ts'], ['numbers', 'numbers-board.spec.ts'], ['board', 'board.spec.ts'], ['kanban', 'kanban-board.spec.ts']]) {
     assert.ok(specsOf(area, ['contrast.spec.ts', spec]).includes(spec), area);
   }
 });

@@ -13,7 +13,8 @@
 // the proxy suite's. An area is also the folder a changed path names when the folder is gone: a pull request that deletes
 // an area's last file while its specs stay runs them (#3557). An Add-on's folder `addons/<name>/` is an area of its own,
 // a shared component maps to the screen area whose specs drive it, and a shared-shell file selects the cross-screen set
-// (`shell` in AREA_SPECS), from this map (#3941). Every tracked source file under app/, components/, addons/<name>/ and
+// (`shell` in AREA_SPECS), from this map (#3941). The text contrast spec runs beside the specs of every area whose screen it
+// measures (`CONTRAST_SPEC`, #3958). Every tracked source file under app/, components/, addons/<name>/ and
 // lib/ maps to an area or is listed in NO_BROWSER_SPECS here, which tests/area-specs.test.mjs checks (#3941).
 //
 //   node scripts/area-specs.mjs plan [<repeated>]
@@ -32,9 +33,9 @@ import { smokeSpecs } from './smoke.mjs';
 const SMOKE_SPECS = smokeSpecs(readFileSync(new URL('../tests/smoke.json', import.meta.url), 'utf8'), () => true)
   .map(spec => spec.slice('tests/'.length));
 
-/** The text contrast spec measures Settings, Chat, Agents, Numbers and the shared shell's own screens (Home, the board,
- * Approvals), so a change to one of them runs it beside the area's own specs (#3958). */
-const CONTRAST = 'contrast.spec.ts';
+/** The text contrast spec measures Settings (with its Routines), Chat, Agents, Numbers, the board and the shared shell's own
+ * screens (Home, Approvals), so a change to one of them runs it beside the area's own specs (#3958). */
+const CONTRAST_SPEC = 'contrast.spec.ts';
 
 /** The specs of an area whose spec files are not named after it, as globs over tests/ (`*` is any run of characters).
  * An area not listed here has `<area>*.spec.ts`. */
@@ -42,7 +43,7 @@ export const AREA_SPECS = {
   // The Activity log's screen is `log`; its specs are named for the log.
   log: ['activity-log*.spec.ts'],
   // The Engine board's Kanban components under `components/paperclip/` are driven by the board's kanban specs.
-  kanban: ['kanban*.spec.ts'],
+  kanban: ['kanban*.spec.ts', CONTRAST_SPEC],
   // A shared-shell change runs the cross-screen set: the walk, the roles, the app, the design components, the Member
   // reads and the smoke set (#3941).
   shell: [
@@ -53,14 +54,16 @@ export const AREA_SPECS = {
     'member-load*.spec.ts',
     'member-page-reads*.spec.ts',
     ...SMOKE_SPECS,
-    CONTRAST,
+    CONTRAST_SPEC,
   ],
   // The Library's shared file name and the Settings screens have their own specs (#3941).
   library: ['library*.spec.ts', 'agent-library*.spec.ts'],
-  settings: ['settings*.spec.ts', CONTRAST],
-  chat: ['chat*.spec.ts', CONTRAST],
-  agents: ['agents*.spec.ts', CONTRAST],
-  numbers: ['numbers*.spec.ts', CONTRAST],
+  settings: ['settings*.spec.ts', CONTRAST_SPEC],
+  chat: ['chat*.spec.ts', CONTRAST_SPEC],
+  agents: ['agents*.spec.ts', CONTRAST_SPEC],
+  numbers: ['numbers*.spec.ts', CONTRAST_SPEC],
+  board: ['board*.spec.ts', CONTRAST_SPEC],
+  routines: ['routines*.spec.ts', CONTRAST_SPEC],
 };
 
 /** Paths outside the app areas that browser spec files cover: shared components and the shared shell, each mapped to the
