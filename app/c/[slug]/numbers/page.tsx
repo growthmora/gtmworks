@@ -60,7 +60,7 @@ type Db=Awaited<ReturnType<typeof supabase>>;
 type I18n=import('@/lib/i18n.mjs').I18n;
 async function Figures({db,company,slug,period,writer,role,queue,t}:{db:Db,company:string,slug:string,period:'7'|'30',writer:boolean,role:string,queue:ReturnType<typeof approvalQueue>,t:I18n['t']}) {
  const [{data:agentRows},{connected,tiles},{items}]=await Promise.all([
-  db.from('company_log').select(logColumns).eq('company_id',company).eq('actor_kind','agent').gte('created_at',feedSince()).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(6),
+  db.from('company_log').select(logColumns).eq('company_id',company).eq('actor_kind','agent').gte('created_at',feedSince()).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(500),
   readNumbers({company,period}),
   queue,
  ]);

@@ -42,6 +42,34 @@ test('the last result of a Routine that ran offers Open the run, naming that run
  expect(again.getByRole('link', { name: 'Open the run' }).query()).toBeNull();
 });
 
+// #3996: the earlier runs of a Routine read from the Engine when asked: each with when it started, how long it took, how
+// it ended and what it answered, newest first, and a run with a session opens its run page.
+test('the earlier runs of a Routine show their time, duration, outcome and result when asked', async () => {
+ const run=(session:string|null)=>({at:'2026-12-08T09:00:00Z',duration:125,outcome:'failed' as const,result:'The model did not answer.',session});
+ const opened=run('cron_aa000000a1_1765184400000');
+ const finished={...opened,outcome:'finished' as const,duration:40,result:'Spend 806 EGP, 22 leads.'};
+ const fetchMock=vi.fn(async (url:string)=>new Response(JSON.stringify(String(url).includes('runs=1')?{runs:[opened,finished]}:{result:result(opened.session)}),{status:200}));
+ vi.stubGlobal('fetch', fetchMock);
+ const screen = await render(<><div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={routine} canManage={false} now="2026-12-14T12:00:00Z"/></div></>);
+ await screen.getByRole('button', { name: 'Show the earlier runs of “Weekly report”' }).click();
+ await expect.element(screen.getByText('The model did not answer.')).toBeVisible();
+ await expect.element(screen.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
+ await expect.element(screen.getByText('Failed', { exact: true })).toBeVisible();
+ await expect.element(screen.getByText('Finished', { exact: true })).toBeVisible();
+ await expect.element(screen.getByText('2 min 5 s', { exact: true })).toBeVisible();
+ await expect.element(screen.getByText('40 s', { exact: true })).toBeVisible();
+ expect(fetchMock.mock.calls.some(([url])=>String(url).includes(`/api/agent-routines?company=co-1&agent=${agent}&routine=${routine.id}&runs=1`))).toBe(true);
+ const links=screen.getByRole('link', { name: 'Open the run' }).elements();
+ expect(links.length).toBe(2);
+ expect(links[0].getAttribute('href')).toBe(`/c/rs-learning/routines/${agent}/runs/${opened.session}?routine=${routine.id}`);
+ // A history the server could not read says so, never "no earlier runs".
+ await screen.unmount();
+ vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', {status:503})));
+ const again = await render(<><div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={routine} canManage={false} now="2026-12-14T12:00:00Z"/></div></>);
+ await again.getByRole('button', { name: 'Show the earlier runs of “Weekly report”' }).click();
+ await expect.element(again.getByText('The earlier runs could not be read. Try again in a moment.')).toBeVisible();
+});
+
 const running:RoutineRunData={agent,agentName:'Meta Ads',routine:routine.id,routineName:'Weekly report',outcome:'running',
  prompt:'Write the weekly report.',steps:{list:[{tool:'web_search',preview:'weekly leads',state:'started'}],seconds:null},text:null};
 const ended:RoutineRunData={...running,outcome:'text',text:'Spend 806 EGP, 22 leads.',steps:{list:[
@@ -49,6 +77,22 @@ const ended:RoutineRunData={...running,outcome:'text',text:'Spend 806 EGP, 22 le
  {tool:'terminal',preview:'fetch report',state:'failed',error:'exit 1'},
 ],seconds:null}};
 const drawn=(initial:RoutineRunData) => render(<><div className="gw"><RoutineRun initial={initial} company="co-1" agent={agent} routine={routine.id} session="cron_aa000000a1_1765184400000"/></div></>);
+
+// #3996: a Routine's run page lists the earlier runs apart from the one shown, with time, duration, outcome and result.
+test('a run page lists the earlier runs without repeating the run shown', async () => {
+ vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })));
+ const earlier = [{ at: '2026-12-07T09:00:00Z', duration: 40, outcome: 'failed' as const, result: 'The model did not answer.', session: 'cron_aa000000a1_1765098000000' },
+  { at: '2026-11-30T09:00:00Z', duration: null, outcome: 'finished' as const, result: null, session: 'cron_aa000000a1_1764493200000' }];
+ const screen = await render(<><div className="gw"><main className="plan-run"><RoutineRun initial={ended} earlier={earlier} now="2026-12-14T12:00:00Z" company="co-1" agent={agent} routine={routine.id} session="cron_aa000000a1_1765184400000"/></main></div></>);
+ await expect.element(screen.getByRole('heading', { name: 'Earlier runs', exact: true })).toBeVisible();
+ await expect.element(screen.getByText('The model did not answer.', { exact: true })).toBeVisible();
+ await expect.element(screen.getByText('Failed', { exact: true })).toBeVisible();
+ await expect.element(screen.getByText('Finished', { exact: true })).toBeVisible();
+ await expect.element(screen.getByText('40 s', { exact: true })).toBeVisible();
+ await expect.element(screen.getByText('No result', { exact: true })).toBeVisible();
+ const links = screen.getByRole('link', { name: 'Open the run' }).elements();
+ expect(links.map(link => link.getAttribute('href'))).toEqual(earlier.map(run => `/c/rs-learning/routines/${agent}/runs/${run.session}?routine=${routine.id}`));
+});
 
 test('a run still going says Running with its steps so far, reads again after five seconds and shows what it ended with', async () => {
  fakeClock();

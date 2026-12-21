@@ -49,6 +49,12 @@ export function LogEntry({row,people,me,t,faceSize,slug,role,routines}:{row:LogR
    <p className="lg-line"><b className="lg-name"><bdi>{who.name}</bdi></b>{who.id===me&&<> <span className="lg-you">{t('logYou')}</span></>} <span className="lg-act"><ActText line={line} href={line.link?.inAct?href:undefined}/></span>{line.obj&&<> <span className="lg-obj"><bdi>{objHref?<Link href={objHref}>{quote(line.obj)}</Link>:quote(line.obj)}</bdi></span></>}</p>
    {line.to!=null&&<p className="lg-change">{line.from!=null&&<><span className="sr-only">{t('logFrom')}</span><span className="lg-val lg-val--old" dir="auto">{line.from}</span><PageIcon name="arrow" className="lg-arrow"/><span className="sr-only">{t('logTo')}</span></>}<span className="lg-val" dir="auto">{line.to}</span></p>}
    {line.auto&&<p className="lg-auto">{t(line.auto)}</p>}
+   {row.action==='company_knowledge_changed'&&row.knowledge&&(row.knowledge==='older'
+    ?<p className="lg-knowledge lg-knowledge--older">{t('logKnowledgeOlder')}</p>
+    :<div className="lg-knowledge">
+      <div className="lg-knowledge__side"><span className="lg-knowledge__h">{t('logKnowledgeBefore')}</span><pre className="lg-knowledge__t" dir="auto">{row.knowledge.old||t('logKnowledgeEmpty')}</pre></div>
+      <div className="lg-knowledge__side"><span className="lg-knowledge__h">{t('logKnowledgeAfter')}</span><pre className="lg-knowledge__t" dir="auto">{row.knowledge.new||t('logKnowledgeEmpty')}</pre></div>
+     </div>)}
    {note!=null&&<p className="lg-note" dir="auto">{note}</p>}<p className="lg-meta"><ReaderTime at={row.created_at} className="lg-time num" hour="numeric"/>{row.via&&<span className="lg-via" data-via={row.via} dir="auto">{t('logVia',row.via)}</span>}</p>
   </div>
  </>;

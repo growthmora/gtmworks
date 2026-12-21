@@ -2849,11 +2849,13 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      const started=session.started_at??times[0]??0;
      const first=session.messages.find(message=>message.role==='user'&&message.display_kind!=='hidden');
      const words=typeof first?.content==='string'?first.content.replace(/\s+/g,' ').trim():'';
-     return {id,title:settings.sessionTitles.get(`${profile}:${id}`)??null,preview:words.length>63?`${words.slice(0,63)}...`:words,started_at:started,
+     return {id,title:settings.sessionTitles.get(`${profile}:${id}`)??(typeof session.title==='string'?session.title:null),preview:words.length>63?`${words.slice(0,63)}...`:words,started_at:started,
       last_active:Math.max(started,...times),message_count:session.messages.length,archived:settings.archivedSessions.has(`${profile}:${id}`),pinned:false,
       // The pinned release's list rows carry every column of the session (hermes_state_portability.py _compact_session_cols),
-      // its token counts among them (#1495).
-      input_tokens:session.input_tokens??0,output_tokens:session.output_tokens??0,parent_session_id:session.parent_session_id??null,
+      // its token counts, source and API calls among them (#1495, #3996).
+      input_tokens:session.input_tokens??0,output_tokens:session.output_tokens??0,api_call_count:session.api_call_count??0,
+      source:session.source??'tui',...(typeof session.created_source==='string'?{created_source:session.created_source}:{}),
+      parent_session_id:session.parent_session_id??null,
       // Its model and whether the Engine could price it (#3369): `unknown` when it held no price for the model.
       model:session.model??null,cost_status:session.cost_status??'estimated',
       // The Engine's own branch mark, lifted out of model_config for a list row (#1694): present only on a branch.
@@ -2980,24 +2982,50 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const since=Date.now()/1000-Number(url.searchParams.get('days')??30)*86400; const profile=url.searchParams.get('profile')||'default';
     const counted=[...settings.sessions.values()].filter(found=>found.profile===profile&&(found.started_at??Date.now()/1000)>since);
     const sum=(/** @type {'input_tokens'|'output_tokens'} */ key)=>counted.length?counted.reduce((total,found)=>total+Number(found[key]??0),0):null;
+    const callsOf=(/** @type {any} */ found)=>Number.isSafeInteger(found.api_call_count)&&found.api_call_count>=0?found.api_call_count:0;
     const costOf=(/** @type {any} */ found)=>found.cost_status==='unknown'?0:typeof found.estimated_cost==='number'?found.estimated_cost:Math.round((Number(found.input_tokens??0)+Number(found.output_tokens??0))/1000*0.62*100)/100;
     const actualOf=(/** @type {any} */ found)=>Number(found.actual_cost??0);
     const byModel=[...counted.reduce((grouped,found)=>{
      if(typeof found.model!=='string'||!found.model) return grouped;
      const row=grouped.get(found.model)||{model:found.model,input_tokens:0,output_tokens:0,estimated_cost:0,sessions:0,api_calls:0};
-     row.input_tokens+=Number(found.input_tokens??0); row.output_tokens+=Number(found.output_tokens??0); row.estimated_cost+=costOf(found); row.sessions+=1; row.api_calls+=1;
+     row.input_tokens+=Number(found.input_tokens??0); row.output_tokens+=Number(found.output_tokens??0); row.estimated_cost+=costOf(found); row.sessions+=1; row.api_calls+=callsOf(found);
      return grouped.set(found.model,row);
     },new Map()).values()].map(row=>({...row,estimated_cost:Math.round(row.estimated_cost*100)/100}))
      .sort((a,b)=>(b.input_tokens+b.output_tokens)-(a.input_tokens+a.output_tokens));
     const daily=[...counted.reduce((grouped,found)=>{
      const day=new Date((found.started_at??Date.now()/1000)*1000).toISOString().slice(0,10);
      const row=grouped.get(day)||{day,input_tokens:0,output_tokens:0,estimated_cost:0,actual_cost:0,sessions:0,api_calls:0};
-     row.input_tokens+=Number(found.input_tokens??0); row.output_tokens+=Number(found.output_tokens??0); row.estimated_cost+=costOf(found); row.actual_cost+=actualOf(found); row.sessions+=1; row.api_calls+=1;
+     row.input_tokens+=Number(found.input_tokens??0); row.output_tokens+=Number(found.output_tokens??0); row.estimated_cost+=costOf(found); row.actual_cost+=actualOf(found); row.sessions+=1; row.api_calls+=callsOf(found);
      return grouped.set(day,row);
     },new Map()).values()].map(row=>({...row,estimated_cost:Math.round(row.estimated_cost*100)/100,actual_cost:Math.round(row.actual_cost*100)/100})).sort((a,b)=>a.day.localeCompare(b.day));
     const estimated=Math.round(counted.reduce((total,found)=>total+costOf(found),0)*100)/100;
     const actual=Math.round(counted.reduce((total,found)=>total+actualOf(found),0)*100)/100;
-    return send(response,200,{daily,by_model:byModel,by_task:[],totals:{total_input:sum('input_tokens'),total_output:sum('output_tokens'),total_estimated_cost:estimated,total_actual_cost:actual,total_sessions:counted.length},period_days:Number(url.searchParams.get('days')??30),skills:[],tools:[]});
+    const totalCalls=counted.reduce((total,found)=>total+callsOf(found),0);
+    // The top Skills and tools (agent/insights.py _compute_tool_breakdown, _compute_skill_breakdown): tool calls from each
+    // assistant message's tool_calls, Skills from skill_view and skill_manage calls naming their Skill.
+    const tools=new Map(); const skills=new Map();
+    for(const found of counted) for(const message of found.messages??[]) {
+     if(message?.role!=='assistant'||!Array.isArray(message.tool_calls)) continue;
+     for(const call of message.tool_calls) {
+      const name=call?.function?.name; if(typeof name!=='string'||!name) continue;
+      tools.set(name,(tools.get(name)??0)+1);
+      if(name==='skill_view'||name==='skill_manage') {
+       let args={}; try { args=JSON.parse(call.function.arguments||'{}'); } catch { args={}; }
+       const skill=typeof args?.name==='string'?args.name.trim():''; if(!skill) continue;
+       const row=skills.get(skill)??{skill,view_count:0,manage_count:0,last_used_at:null}; row[name==='skill_view'?'view_count':'manage_count']+=1;
+       if(typeof message.timestamp==='number'&&Number.isFinite(message.timestamp)&&(row.last_used_at===null||message.timestamp>row.last_used_at)) row.last_used_at=message.timestamp;
+       skills.set(skill,row);
+      }
+     }
+    }
+    const toolTotal=[...tools.values()].reduce((sum,count)=>sum+count,0);
+    const toolRows=[...tools].map(([tool,count])=>({tool,count,percentage:toolTotal?count/toolTotal*100:0})).sort((a,b)=>b.count-a.count||a.tool.localeCompare(b.tool));
+    const skillRows=[...skills.values()].map(row=>{ const total_count=row.view_count+row.manage_count; return {...row,total_count,percentage:0}; })
+     .sort((a,b)=>b.total_count-a.total_count||a.skill.localeCompare(b.skill));
+    const skillActions=skillRows.reduce((sum,row)=>sum+row.total_count,0);
+    for(const row of skillRows) row.percentage=skillActions?row.total_count/skillActions*100:0;
+    return send(response,200,{daily,by_model:byModel,by_task:[],totals:{total_input:sum('input_tokens'),total_output:sum('output_tokens'),total_estimated_cost:estimated,total_actual_cost:actual,total_sessions:counted.length,total_api_calls:counted.length?totalCalls:null},period_days:Number(url.searchParams.get('days')??30),
+     skills:{summary:{total_skill_loads:skillRows.reduce((sum,row)=>sum+row.view_count,0),total_skill_edits:skillRows.reduce((sum,row)=>sum+row.manage_count,0),total_skill_actions:skillActions,distinct_skills_used:skillRows.length},top_skills:skillRows},tools:toolRows});
    }
    const sessionDetail=url.pathname.match(/^\/api\/sessions\/([^/]+)$/);
    if(sessionDetail&&request.method==='GET') {
@@ -3804,7 +3832,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      // A run history answered 200 in a shape it never has (`cronRunsMalformed`, #1356).
      if(settings.cronRunsMalformed) return send(response,200,{runs:'unreadable'});
      const limit=Math.max(1,Math.min(Number(url.searchParams.get('limit')??20),100));
-     const runs=[...settings.sessions].filter(([id,found])=>found.profile===owner&&id.startsWith(`cron_${job.id}_`)).map(([id,found])=>({id,source:'cron',started_at:found.started_at??0,ended_at:found.active?null:found.ended_at??found.started_at??0,is_active:found.active===true,title:job.name,profile:owner}))
+     const runs=[...settings.sessions].filter(([id,found])=>found.profile===owner&&id.startsWith(`cron_${job.id}_`)).map(([id,found])=>({id,source:'cron',started_at:found.started_at??0,ended_at:found.active?null:found.ended_at??found.started_at??0,is_active:found.active===true,title:found.runTitle??job.name,profile:owner}))
       .sort((a,b)=>b.started_at-a.started_at).slice(0,Math.min(limit,settings.cronRunsAtMost));
      return send(response,200,{runs,limit});
     }

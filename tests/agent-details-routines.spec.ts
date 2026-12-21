@@ -199,8 +199,8 @@ test('a Contributor and a Viewer read the rows On or Off, with nothing to change
   await expect(titles(page,'Ads')).toHaveText(['Ads summary','Spend check','Leads summary','Competitors’ new ads']);
   await expect(section.locator('.rt-row > .panel-row__meta')).toHaveText(['On','On','On','On']);
   await expect(section.getByRole('switch')).toHaveCount(0);
-  // Nothing to change: each row's one action is reading its last result (#1029).
-  await expect(section.getByRole('button')).toHaveText(['Last result','Last result','Last result','Last result']);
+  // Nothing to change: each row's actions are reading its last result (#1029) and its earlier runs (#3996).
+  await expect(section.getByRole('button')).toHaveText(['Last result','Earlier runs','Last result','Earlier runs','Last result','Earlier runs','Last result','Earlier runs']);
   const refused=await page.request.post('/api/agent-routines',{data:{company,agent:ads,action:'pause',routine:'bb00000000b1'}});
   expect(refused.status(),email).toBe(403);
   expect(jobs(ads)[0].state).toBe('scheduled');

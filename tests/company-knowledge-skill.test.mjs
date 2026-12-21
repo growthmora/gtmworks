@@ -37,7 +37,7 @@ function database({refuse,lost}={}) {
  const logged=[];
  const rpc=async(name,args)=>{
   if(name==='check_company_knowledge') return refuse?{data:null,error:{message:refuse}}:{data:args.body.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g,''),error:null};
-  if(name==='log_company_knowledge') { logged.push({part:args.part,cleared:args.cleared}); return {data:null,error:null}; }
+  if(name==='log_company_knowledge') { logged.push({part:args.part,cleared:args.cleared,old_text:args.old_text,new_text:args.new_text}); return {data:null,error:null}; }
   // The person's own session says which profile is the Company's (company_engine_target).
   if(name==='company_engine_target') return lost?{data:null,error:{message:'lost'}}:{data:[{profile:`co-${company.replaceAll('-','')}`,profiles:[]}],error:null};
   return {data:null,error:{message:`unexpected ${name}`}};
@@ -58,7 +58,7 @@ test('saving a part writes the shared Skill company-knowledge with that text, an
   assert.ok(skill.includes('## Audience\nAccounting graduates, 22 to 30.\n• Cairo')&&skill.includes('## Banned claims\nNo guaranteed jobs.'),skill);
   assert.ok(skill.indexOf('## Audience')<skill.indexOf('## Banned claims'),'in the parts\' order');
   assert.deepEqual(await readKnowledge(database(),company),{state:'found',parts:{audience:'Accounting graduates, 22 to 30.\n• Cairo',banned:'No guaranteed jobs.'}});
-  assert.deepEqual(db.logged,[{part:'audience',cleared:false},{part:'banned',cleared:false}]);
+  assert.deepEqual(db.logged,[{part:'audience',cleared:false,old_text:'',new_text:'Accounting graduates, 22 to 30.\n• Cairo'},{part:'banned',cleared:false,old_text:'',new_text:'No guaranteed jobs.'}]);
  } finally { await fake.close(); }
 });
 
@@ -73,7 +73,7 @@ test('the same text again changes nothing and logs nothing; an empty text clears
   assert.equal(await saveKnowledge(db,{company,part:'voice',opened:'Like a colleague.',body:' \n '}),'companyKnowledgeCleared');
   assert.deepEqual(await readKnowledge(database(),company),{state:'found',parts:{}});
   assert.equal(skillOf(fake),knowledgeSkill({}));
-  assert.deepEqual(db.logged,[{part:'voice',cleared:false},{part:'voice',cleared:true}]);
+  assert.deepEqual(db.logged,[{part:'voice',cleared:false,old_text:'',new_text:'Like a colleague.'},{part:'voice',cleared:true,old_text:'Like a colleague.',new_text:''}]);
  } finally { await fake.close(); }
 });
 
@@ -98,11 +98,11 @@ test('a save over a part changed since it was opened is refused, writes nothing 
   assert.equal(await saveKnowledge(db,{company,part:'decisions',opened:'',body:''}),'companyKnowledgeChanged','clearing it too');
   assert.equal(skillOf(fake),held);
   assert.deepEqual((await readKnowledge(database(),company)).parts,{decisions:'Decision 1'});
-  assert.deepEqual(db.logged,[{part:'decisions',cleared:false}]);
+  assert.deepEqual(db.logged,[{part:'decisions',cleared:false,old_text:'',new_text:'Decision 1'}]);
   // Saved again over the text it now holds, the save lands.
   assert.equal(await saveKnowledge(db,{company,part:'decisions',opened:'Decision 1',body:'Decision 1\nDecision 2'}),'companyKnowledgeSaved');
   assert.deepEqual((await readKnowledge(database(),company)).parts,{decisions:'Decision 1\nDecision 2'});
-  assert.deepEqual(db.logged,[{part:'decisions',cleared:false},{part:'decisions',cleared:false}]);
+  assert.deepEqual(db.logged,[{part:'decisions',cleared:false,old_text:'',new_text:'Decision 1'},{part:'decisions',cleared:false,old_text:'Decision 1',new_text:'Decision 1\nDecision 2'}]);
  } finally { await fake.close(); }
 });
 
@@ -169,7 +169,7 @@ test('a save the Engine refuses for the whole Skill\'s size says the pages toget
   assert.equal(await saveKnowledge(db,{company,part:'audience',opened:'',body}),'companyKnowledgeTooLongTogether');
   assert.equal(skillOf(fake),held,'the Skill keeps the previous text');
   assert.deepEqual((await readKnowledge(database(),company)).parts,{voice:'Like a colleague.'});
-  assert.deepEqual(db.logged,[{part:'voice',cleared:false}],'no company_knowledge_changed row for the refused save');
+  assert.deepEqual(db.logged,[{part:'voice',cleared:false,old_text:'',new_text:'Like a colleague.'}],'no company_knowledge_changed row for the refused save');
   assert.equal(await saveKnowledge(database({refuse:'companyKnowledgeTooLong'}),{company,part:'audience',opened:'',body}),'companyKnowledgeTooLong','one page over 20,000 characters still says so');
  } finally { await fake.close(); }
 });
@@ -208,10 +208,10 @@ test('a refresh the Engine cannot record leaves the save standing, logged, and s
   assert.equal(await saveKnowledge(db,{company,part:'audience',opened:'',body:'Four lines'}),'companyKnowledgeSavedOpenKept');
   assert.deepEqual((await readKnowledge(database(),company)).parts,{audience:'Four lines'});
   assert.ok(skillOf(fake).includes('## Audience\nFour lines'));
-  assert.deepEqual(db.logged,[{part:'audience',cleared:false}]);
+  assert.deepEqual(db.logged,[{part:'audience',cleared:false,old_text:'',new_text:'Four lines'}]);
   assert.equal(await saveKnowledge(db,{company,part:'audience',opened:'Four lines',body:''}),'companyKnowledgeClearedOpenKept');
   assert.deepEqual((await readKnowledge(database(),company)).parts,{});
-  assert.deepEqual(db.logged,[{part:'audience',cleared:false},{part:'audience',cleared:true}]);
+  assert.deepEqual(db.logged,[{part:'audience',cleared:false,old_text:'',new_text:'Four lines'},{part:'audience',cleared:true,old_text:'Four lines',new_text:''}]);
   // An Engine whose plugin does not answer the route (an older plugin) is told the same way.
   fake.settings.promptRefreshFail=false; fake.settings.bundledPlugin=false;
   assert.equal(await saveKnowledge(db,{company,part:'voice',opened:'',body:'Warm'}),'companyKnowledgeSavedOpenKept');

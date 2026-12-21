@@ -18,13 +18,19 @@ afterEach(async () => { document.documentElement.dir = ''; await page.viewport(1
 // #3369: the Usage section's total, its per-day and its per-model cost, each Agent's way to its chat, and the line that
 // says why the Per model table adds up to more than the totals. Two profiles of one company: the Lead's and the Writer's.
 const rows: UsageRow[] = [
-  { company_id: 'rs', company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-lead', name: 'Lead' }], input: 1200, output: 34, sessions: 2, cost: 0.77, actual: 0.6,
-    daily: [{ day: '2026-12-14', sessions: 2, cost: 0.77 }], models: [{ model: 'anthropic/claude-opus-4.6', input: 1200, output: 34, sessions: 2, cost: 0.77 }] },
-  { company_id: 'rs', company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-writer', name: 'Writer' }], input: 5000, output: 60, sessions: 1, cost: 3.14, actual: 0,
-    daily: [{ day: '2026-12-13', sessions: 1, cost: 3.14 }], models: [{ model: 'openai/gpt-5.5', input: 5000, output: 60, sessions: 1, cost: 3.14 }] },
+  { company_id: 'rs', company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-lead', name: 'Lead' }], input: 1200, output: 34, sessions: 2, cost: 0.77, actual: 0.6, apiCalls: 5,
+    daily: [{ day: '2026-12-14', sessions: 2, cost: 0.77, input: 1200, output: 34, apiCalls: 5 }], models: [{ model: 'anthropic/claude-opus-4.6', input: 1200, output: 34, sessions: 2, cost: 0.77 }],
+    skills: [{ skill: 'Brand voice', views: 3, edits: 1, total: 4, lastUsed: '2026-12-14T10:00:00.000Z' }],
+    tools: [{ tool: 'web_search', count: 8, percentage: 80 }, { tool: 'read_file', count: 2, percentage: 20 }],
+    byKind: { conversations: 800, teamChat: 0, tasks: 434, routines: 0, other: 0 } },
+  { company_id: 'rs', company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-writer', name: 'Writer' }], input: 5000, output: 60, sessions: 1, cost: 3.14, actual: 0, apiCalls: 2,
+    daily: [{ day: '2026-12-13', sessions: 1, cost: 3.14, input: 5000, output: 60, apiCalls: 2 }], models: [{ model: 'openai/gpt-5.5', input: 5000, output: 60, sessions: 1, cost: 3.14 }],
+    skills: [{ skill: 'Brand voice', views: 1, edits: 0, total: 1, lastUsed: '2026-12-13T10:00:00.000Z' }], tools: [],
+    byKind: { conversations: 1000, teamChat: 2000, tasks: 2000, routines: 60, other: 0 } },
   // A second Company the reader manages: its Agent's link carries its own Company, not the one Settings was opened in.
-  { company_id: 'aleem', company_name: 'Aleem', company_slug: 'aleem', agents: [{ id: 'a-aleem', name: 'Aleem Lead' }], input: 0, output: 0, sessions: 0, cost: 0, actual: 0,
-    daily: [{ day: '2026-12-13', sessions: 0, cost: 0 }], models: [{ model: 'openai/gpt-5.5', input: 0, output: 0, sessions: 0, cost: 0 }] },
+  { company_id: 'aleem', company_name: 'Aleem', company_slug: 'aleem', agents: [{ id: 'a-aleem', name: 'Aleem Lead' }], input: 0, output: 0, sessions: 0, cost: 0, actual: 0, apiCalls: 0,
+    daily: [{ day: '2026-12-13', sessions: 0, cost: 0, input: 0, output: 0, apiCalls: 0 }], models: [{ model: 'openai/gpt-5.5', input: 0, output: 0, sessions: 0, cost: 0 }],
+    skills: [], tools: [], byKind: { conversations: 0, teamChat: 0, tasks: 0, routines: 0, other: 0 } },
 ];
 const draw = () => {
   const { t } = i18n();
@@ -37,8 +43,8 @@ const values = () => [...document.querySelectorAll('.use-kpis .kpi__val')].map(n
 test('the Total, the day and the model each name the Engine\'s estimated cost, the actual one beside it, and each Agent opens its own chat', async () => {
   await page.viewport(1440, 900);
   const screen = await render(draw());
-  expect([...document.querySelectorAll('.use-kpis .kpi__label')].map(node => node.textContent)).toEqual(['Tokens', 'Estimated cost', 'Runs and chats', 'Heaviest agent']);
-  expect(values()).toEqual(['6,294', '$3.91', '3', 'Writer']);
+  expect([...document.querySelectorAll('.use-kpis .kpi__label')].map(node => node.textContent)).toEqual(['Tokens', 'API calls', 'Estimated cost', 'Runs and chats', 'Heaviest agent']);
+  expect(values()).toEqual(['6,294', '7', '$3.91', '3', 'Writer']);
   await expect.element(screen.getByText('The Engine also reports an actual cost of $0.60.', { exact: true })).toBeVisible();
   await expect.element(screen.getByText('The Engine’s estimate, from the model prices it knows.', { exact: true })).toBeVisible();
   // Each Per agent row opens that Agent's conversations: each name is its own way there, a shared profile included.
@@ -49,10 +55,28 @@ test('the Total, the day and the model each name the Engine\'s estimated cost, t
   const days = [...document.querySelectorAll('.usage-days tbody tr')].map(row => row.textContent);
   expect(days).toHaveLength(2);
   expect(days[0]).toContain('Dec 14');
+  expect(days[0]).toContain('1,234');
   expect(days[0]).toContain('2');
+  expect(days[0]).toContain('5');
   expect(days[0]).toContain('$0.77');
   expect(days[1]).toContain('Dec 13');
+  expect(days[1]).toContain('5,060');
   expect(days[1]).toContain('$3.14');
+  // Tokens by kind of work (#3996): each Agent's split from the Engine's session sources, one row each.
+  const kinds = [...document.querySelectorAll('.use-kinds__row')].map(row => row.textContent);
+  expect(kinds).toHaveLength(2);
+  expect(kinds[0]).toContain('Lead');
+  expect(kinds[0]).toContain('Private conversations800');
+  expect(kinds[0]).toContain('Tasks434');
+  expect(kinds[0]).not.toContain('Team chat');
+  expect(kinds[1]).toContain('Writer');
+  expect(kinds[1]).toContain('Team chat2,000');
+  expect(kinds[1]).toContain('Routines60');
+  // Top Skills and tools (#3996): each once across the Company's profiles.
+  const skills = [...document.querySelectorAll('.usage-skills tbody tr')].map(row => [...row.children].map(cell => cell.textContent));
+  expect(skills).toEqual([['Brand voice', '4', '1', 'Dec 14']]);
+  const tools = [...document.querySelectorAll('.usage-tools tbody tr')].map(row => [...row.children].map(cell => cell.textContent));
+  expect(tools).toEqual([['web_search', '8', '80%'], ['read_file', '2', '20%']]);
   await expect.element(screen.getByText('Per day', { exact: true })).toBeVisible();
   await expect.element(screen.getByRole('columnheader', { name: 'Day', exact: true })).toBeVisible();
   // Per model: each model once, with its own estimate, and the line that says why the table's sum passes the totals.
@@ -69,7 +93,7 @@ for (const width of [390, 1440] as const) test(`the cost is drawn at ${width} wi
   document.documentElement.dir = 'ltr';
   const { t } = i18n();
   const screen = await render(draw());
-  for (const key of ['usageCost', 'usageEngineEstimate', 'usagePerDay', 'usageDay', 'usageModelSum']) await expect.element(screen.getByText(t(key), { exact: true }).first()).toBeVisible();
+  for (const key of ['usageCost', 'usageApiCalls', 'usageByKind', 'usageTopSkills', 'usageTopTools', 'usageEngineEstimate', 'usagePerDay', 'usageModelSum']) await expect.element(screen.getByText(t(key), { exact: true }).first()).toBeVisible();
   await expect.element(screen.getByText(t('usageActualNote', usageMoney(0.6, locale)), { exact: true })).toBeVisible();
   await expect.element(screen.getByRole('link', { name: 'Lead' })).toBeVisible();
   // The compact table wraps its words rather than scrolling the panel sideways (#3284's rule, kept for the cost column).
@@ -81,8 +105,8 @@ for (const width of [390, 1440] as const) test(`the cost is drawn at ${width} wi
 // the figures says what it counts.
 test('a period of 47 Task runs and 16 Conversations is never labelled 63 Conversations', async () => {
   await page.viewport(1440, 900);
-  const lead: UsageRow = { company_id: 'rs', company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-lead', name: 'Lead' }], input: 900, output: 90, sessions: 63, cost: 1, actual: 0,
-    daily: [{ day: '2026-12-14', sessions: 63, cost: 1 }], models: [] };
+  const lead: UsageRow = { company_id: 'rs', company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-lead', name: 'Lead' }], input: 900, output: 90, sessions: 63, cost: 1, actual: 0, apiCalls: 40,
+    daily: [{ day: '2026-12-14', sessions: 63, cost: 1, input: 900, output: 90, apiCalls: 40 }], models: [], skills: [], tools: [], byKind: null };
   {
     const { t } = i18n();
     const screen = await render(<><div className="gw sov-root"><div className="sov"><div className="sov-page sov-page--usage"><UsageSection t={t} locale={locale} company="rs" rows={[lead]}/></div></div></div></>);
@@ -93,4 +117,13 @@ test('a period of 47 Task runs and 16 Conversations is never labelled 63 Convers
     await expect.element(screen.getByText(t('usageSessionsNote'), { exact: true })).toBeVisible();
     await screen.unmount();
   }
+});
+
+
+// #3996: a profile whose tokens the Engine did not separate says so, never guessing a kind.
+test('a profile whose tokens the Engine did not separate says so', async () => {
+  await page.viewport(1440, 900);
+  const { t } = i18n();
+  const screen = await render(<><div className="gw sov-root"><div className="sov"><div className="sov-page sov-page--usage"><UsageSection t={t} locale={locale} company="rs" rows={[{ ...rows[0], byKind: null }]}/></div></div></div></>);
+  await expect.element(screen.getByText(t('usageKindUnsupported'), { exact: true })).toBeVisible();
 });

@@ -1,0 +1,50 @@
+'use client';
+import Link from '@/lib/link';
+import { useI18n } from '@/lib/i18n-client';
+import { usageMoney } from '@/lib/settings-sections.mjs';
+import { agentPageHref } from '@/lib/agent-page.mjs';
+import type { Routine } from '@/lib/engine.mjs';
+import type { ProfileUsage } from '@/lib/engine/sessions.mjs';
+import { partUrl, useSettingsPart } from './settings-part-read';
+import { usePart } from './agent-details-parts';
+
+// One Agent's own usage on its page (#3996), read live from its Engine profile by the reader's session (agentUsage part):
+// an Agent hidden from the reader reads nothing (lib/company-apps.mjs readAgentUsage). The route is the same Settings
+// part read, so a hidden Agent has no row and a slow Engine never holds up the page.
+type UsageAnswer={state:string,usage:ProfileUsage|null};
+export function AgentUsagePart({company,agent,asked=0}:{company:string,agent:string,asked?:number}) {
+ const {t,locale}=useI18n();
+ const read=useSettingsPart<UsageAnswer>(partUrl(company,'agentUsage',{agent,period:'30'}),asked,data=>data?.state==='found');
+ const usage=read.data?.state==='found'&&read.data.usage?.state==='found'?read.data.usage:null;
+ const count=(value:number)=>new Intl.NumberFormat(locale).format(value);
+ const figure=(name:string,label:string,value:number|null,shown:string)=>{
+  return <div className="agent-use__figure" data-figure={name} key={name}><dt>{label}</dt>
+   <dd className={value===null?'num agent-use__none':'num'} aria-label={value===null?t('unavailable'):undefined}>{value===null?t('unavailable'):shown}</dd></div>;
+ };
+ return <section className="dp-sec agent-use" aria-labelledby="dp-use-h">
+  <h3 className="dp-label" id="dp-use-h"><span>{t('agentUsage')} <span className="muted">{t('agentUsagePeriod',30)}</span></span></h3>
+  {!usage
+   ? (read.state==='reading'?<div className="panel-card sk-hold" aria-busy="true"><div className="agent-use__sk sk sk-line" aria-hidden="true"/></div>
+    :<div className="panel-card"><p className="panel-empty">{t('agentUsageUnread')}</p></div>)
+   :<div className="panel-card"><dl className="agent-use__figures">
+    {figure('tokens',t('usageTokens'),usage.input===null||usage.output===null?null:usage.input+usage.output,count(usage.input+usage.output))}
+    {figure('apiCalls',t('usageApiCalls'),usage.apiCalls,usage.apiCalls===null?t('unavailable'):count(usage.apiCalls))}
+    {figure('cost',t('usageCost'),usage.cost,usage.cost===null?t('unavailable'):usageMoney(usage.cost,locale))}
+    {figure('sessions',t('usageSessions'),usage.sessions,count(usage.sessions))}
+   </dl></div>}
+ </section>;
+}
+
+const routinesOf=(body:unknown)=>{ const read=body as {routines?:unknown}; return Array.isArray(read?.routines)?read.routines as Routine[]:null; };
+// "Needs your attention" on an Agent's page (#3996): each of its Routines whose last run failed, read from the Engine
+// when the page is drawn, as Hermes Desktop's Agent overview says it. An Agent hidden from the reader has no Routines
+// from the route, so nothing shows.
+export function AgentNeeds({company,agent,slug}:{company:string,agent:string,slug:string}) {
+ const {t,locale}=useI18n();
+ const [read]=usePart(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,routinesOf);
+ if(read.state!=='found') return null;
+ const failed=read.value.filter(routine=>routine.lastStatus==='failed');
+ if(!failed.length) return null;
+ const names=new Intl.ListFormat(locale,{type:'unit'}).format(failed.map(routine=>routine.name||routine.prompt));
+ return <p className="ag-attn" role="status" data-routine-failed=""><span>{t('agentRoutineFailed',names)}</span> <Link className="link-btn" href={agentPageHref(slug,agent,'routines')}>{t('agentRoutineOpen')}</Link></p>;
+}

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { settingsSections, settingsGroups, sectionGroup, visibleSections, pickSection, refusedSection, settingsHref, agentsMainFirst, usageTotals, usageModels, usageDays, usageMoney, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, learningSkillHref, activityLogHref, agentTab, agentTabs, agentTabFocus, memoryAgent, findSections, findGroups } from '../lib/settings-sections.mjs';
+import { settingsSections, settingsGroups, sectionGroup, visibleSections, pickSection, refusedSection, settingsHref, agentsMainFirst, usageTotals, usageModels, usageDays, usageApiCalls, usageSkills, usageTools, usageMoney, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, learningSkillHref, activityLogHref, agentTab, agentTabs, agentTabFocus, memoryAgent, findSections, findGroups } from '../lib/settings-sections.mjs';
 import { messages } from '../lib/i18n.mjs';
 
 // #612 (spec #610): the sidebar is grouped by what a person changes. Company holds Company, Members, Company
@@ -223,21 +223,44 @@ test('the per-model table adds each model across the company’s profiles, apart
 // #3369: the Engine's per-day rows are each day's own, added across the company's profiles and read newest first.
 test('the per-day table adds each calendar day across the company’s profiles, newest first, and a day\'s cost it did not answer is unknown', () => {
   const rows = [
-    { company_id: 'rs', input: 10, output: 1, sessions: 1, daily: [{ day: '2026-12-13', sessions: 1, cost: 0.2 }, { day: '2026-12-12', sessions: 2, cost: 0.4 }] },
-    { company_id: 'rs', input: 5, output: 1, sessions: 1, daily: [{ day: '2026-12-13', sessions: 2, cost: 0.3 }] },
-    { company_id: 'rs', input: 1, output: 1, sessions: 1, daily: [{ day: '2026-12-11', sessions: 1, cost: null }] },
-    { company_id: 'other', input: 9, output: 9, sessions: 9, daily: [{ day: '2026-12-13', sessions: 9, cost: 9 }] },
+    { company_id: 'rs', input: 10, output: 1, sessions: 1, daily: [{ day: '2026-12-13', sessions: 1, cost: 0.2, input: 10, output: 1, apiCalls: 3 }, { day: '2026-12-12', sessions: 2, cost: 0.4, input: 20, output: 2, apiCalls: 4 }] },
+    { company_id: 'rs', input: 5, output: 1, sessions: 1, daily: [{ day: '2026-12-13', sessions: 2, cost: 0.3, input: 5, output: 1, apiCalls: 1 }] },
+    { company_id: 'rs', input: 1, output: 1, sessions: 1, daily: [{ day: '2026-12-11', sessions: 1, cost: null, input: 1, output: 1, apiCalls: 0 }] },
+    { company_id: 'other', input: 9, output: 9, sessions: 9, daily: [{ day: '2026-12-13', sessions: 9, cost: 9, input: 9, output: 9, apiCalls: 9 }] },
   ];
   assert.deepEqual(usageDays(rows, 'rs'), [
-    { day: '2026-12-13', sessions: 3, cost: 0.5 },
-    { day: '2026-12-12', sessions: 2, cost: 0.4 },
-    { day: '2026-12-11', sessions: 1, cost: null },
+    { day: '2026-12-13', sessions: 3, cost: 0.5, input: 15, output: 2, apiCalls: 4 },
+    { day: '2026-12-12', sessions: 2, cost: 0.4, input: 20, output: 2, apiCalls: 4 },
+    { day: '2026-12-11', sessions: 1, cost: null, input: 1, output: 1, apiCalls: 0 },
   ]);
   assert.deepEqual(usageDays([], 'rs'), []);
   // A profile whose days the Engine did not answer makes the table unknown, never a subtotal of the rest (#3369); a read
   // that answered an empty list is an empty table.
   assert.equal(usageDays([{ company_id: 'rs', input: 0, output: 0, sessions: 0, daily: null }], 'rs'), null);
   assert.deepEqual(usageDays([{ company_id: 'rs', input: 0, output: 0, sessions: 0, daily: [] }], 'rs'), []);
+});
+
+// #3996: the API calls total adds across the profiles that answered, and is unknown when one did not; the top Skills
+// and tools add each one across the profiles, never showing a subtotal when one profile did not answer.
+test('API calls, top Skills and tools add across the company’s profiles, and stay unknown when one profile did not answer', () => {
+  const rows = [
+    { company_id: 'rs', input: 10, output: 1, sessions: 1, apiCalls: 3, skills: [{ skill: 'Brand', views: 2, edits: 0, total: 2, lastUsed: '2026-12-13T10:00:00.000Z' }], tools: [{ tool: 'web_search', count: 2 }] },
+    { company_id: 'rs', input: 5, output: 1, sessions: 1, apiCalls: 4, skills: [{ skill: 'Brand', views: 1, edits: 1, total: 2, lastUsed: '2026-12-14T10:00:00.000Z' }, { skill: 'Ads', views: 1, edits: 0, total: 1, lastUsed: null }], tools: [{ tool: 'web_search', count: 1 }, { tool: 'read_file', count: 1 }] },
+    { company_id: 'other', input: 9, output: 9, sessions: 9, apiCalls: 99, skills: [{ skill: 'Other', views: 5, edits: 0, total: 5, lastUsed: null }], tools: [{ tool: 'other', count: 9 }] },
+  ];
+  assert.equal(usageApiCalls(rows, 'rs'), 7);
+  assert.equal(usageApiCalls([{ company_id: 'rs', input: null, output: null, sessions: null, apiCalls: null }], 'rs'), null);
+  assert.equal(usageApiCalls([], 'rs'), 0);
+  assert.deepEqual(usageSkills(rows, 'rs'), [
+    { skill: 'Brand', views: 3, edits: 1, total: 4, lastUsed: '2026-12-14T10:00:00.000Z' },
+    { skill: 'Ads', views: 1, edits: 0, total: 1, lastUsed: null },
+  ]);
+  assert.equal(usageSkills([{ company_id: 'rs', input: 0, output: 0, sessions: 0, skills: null }], 'rs'), null);
+  assert.deepEqual(usageTools(rows, 'rs'), [
+    { tool: 'web_search', count: 3, percentage: 75 },
+    { tool: 'read_file', count: 1, percentage: 25 },
+  ]);
+  assert.equal(usageTools([{ company_id: 'rs', input: 0, output: 0, sessions: 0, tools: null }], 'rs'), null);
 });
 
 // #3369: the Engine counts dollars, so the cost is written in the reader's language but never as another currency.

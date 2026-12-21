@@ -12,3 +12,5 @@
 .plan-run-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .plan-run-step.tool { background: none; padding-block: 0; color: var(--gw-text-2); font-size: var(--gw-fs-sm); }
 .plan-run-note { color: var(--gw-text-2); }
+.plan-run-earlier { display: grid; gap: var(--s2); }
+.plan-run-earlier .plan-run-who { margin: 0; }
