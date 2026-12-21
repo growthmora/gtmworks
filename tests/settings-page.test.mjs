@@ -388,3 +388,21 @@ test('an Activity log line opens its App, Routine, Agent setting or Member for a
  assert.equal(activityLogHref('rs', 'viewer', { kind: 'member', id: 'p-1' }), '/c/rs/settings?section=members#member-p-1');
  assert.equal(activityLogHref('rs', 'owner', null), undefined);
 });
+
+// #3959: #3951's density rule `.sov-page :is(.set-input, …) { min-height: 32px }` out-ranked `.set-textarea`'s 88 px and
+// `.set-textarea--tall`'s 136 px (app/shell/details.css, #1454), so the About box drew 80 px; the invitation's phone rule `.inv .set-input { height: 44px }` squashed its note's three
+// rows the same way. A Settings rule that sets the
+// height of `.set-input` names the element it means (input, select) or is a textarea's own rule; a bare `.set-input` would
+// reach the textareas too.
+test('no height rule of Settings reaches a textarea through a bare .set-input (#3959)', () => {
+  const css = readFileSync(new URL('../app/settings.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const bare = [];
+  for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!/(^|[;\s])(min-)?height\s*:/.test(body)) continue;
+    for (const { index } of selector.matchAll(/\.set-input(?![\w-])/g)) {
+      const before = selector.slice(0, index), after = selector.slice(index + '.set-input'.length);
+      if (!/(^|[\s>+~(,])(input|select)\)?$/.test(before) && !after.startsWith('.set-textarea')) bare.push(selector.trim());
+    }
+  }
+  assert.deepEqual(bare, []);
+});

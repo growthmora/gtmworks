@@ -469,11 +469,12 @@
   .gw :is(.sov, .ag-page) .inv-go::before { content: ""; position: absolute; inset: -4px 0; }
   /* The invitation form's fields keep the reference's size, with the log's 5px transparent band above and below (taken
      back by a negative margin) so each reaches 44px under a finger (#313); its "Invite a member" keeps its 36px inside a
-     ring of the same kind. */
+     ring of the same kind. The note's textarea keeps its three rows (#3959). */
   .gw :is(.sov, .ag-page) .inv .set-input {
-    height: 44px; margin-block: -5px; border-width: 5px 0; border-color: transparent; border-radius: 8px / 13px; background-clip: padding-box;
+    margin-block: -5px; border-width: 5px 0; border-color: transparent; border-radius: 8px / 13px; background-clip: padding-box;
     box-shadow: var(--gw-border-2) 0 0 0 0.5px inset;
   }
+  .gw :is(.sov, .ag-page) .inv :is(input, select).set-input { height: 44px; }
   .gw :is(.sov, .ag-page) .inv .set-input:focus { border-color: transparent; box-shadow: var(--gw-border-1) 0 0 0 1px inset; }
   .gw :is(.sov, .ag-page) .inv-open { position: relative; }
   .gw :is(.sov, .ag-page) .inv-open::before { content: ""; position: absolute; inset: -4px 0; }
@@ -607,7 +608,7 @@
 .gw :is(.sov, .ag-page) .md-job + .md-job { border-top: 0.5px solid var(--gw-border-2); }
 .gw :is(.sov, .ag-page) .md-job .set-actions { margin-top: var(--s2); }
 .gw :is(.sov, .ag-page) .md-agent__pick { display: grid; gap: 4px; flex: none; width: min(220px, 46%); }
-.gw :is(.sov, .ag-page) .md-agent__pick .set-input { height: 34px; }
+.gw :is(.sov, .ag-page) .md-agent__pick select.set-input { height: 34px; }
 .gw :is(.sov, .ag-page) .md-subagent { border-radius: var(--gw-r-sm); background: var(--gw-bg-secondary, var(--gw-bg-pane)); margin: 0 var(--s2) var(--s2); }
 .gw :is(.sov, .ag-page) .md-subagent .ro-text { padding: 0; }
 .gw :is(.sov, .ag-page) .md-agent-model .panel-card { margin: 0; }
