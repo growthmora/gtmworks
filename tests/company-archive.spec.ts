@@ -98,9 +98,9 @@ test('a Conversation idle past 12 hours reads as archived after the Engine\'s sw
 test('a Manager reads the Company control with no change and the server refuses their save', async({page})=>{
  await companyPage('manager@example.com',page);
  const settings=page.getByRole('main',{name:'Settings'});
- const select=settings.locator('#co-archive');
- await expect(select).toHaveValue('0.5');
- await expect(select).toBeDisabled();
+ const fact=settings.locator('#co-archive[data-fact="true"]');
+ await expect(fact).toContainText('After 12 hours');
+ await expect(settings.locator('select#co-archive')).toHaveCount(0);
  await expect(settings.locator('#co-archive-readonly')).toHaveText('Only an Administrator changes auto-archive for the Company.');
  const refused=await page.request.post('/api/agent-settings',{data:{company,setting:'archive',value:'7'}});
  expect(refused.status()).toBe(403);

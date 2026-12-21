@@ -625,18 +625,32 @@ test('a chat longer than one page opens on its newest and reads earlier messages
 
 test('a starter fills the box with its words for the Agent, and sends nothing until the Member does (#3706)',async({page})=>{
  test.setTimeout(120000);
- const runs=runsIn().length;
+ const runs=fake.settings.runs.length;
+ // The long chat already has messages: its starters are gone (#3978).
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await expect(page.locator('.turns > li').first()).toBeVisible();
+ await expect(page.getByRole('group',{name:'Start from'})).toHaveCount(0);
+ // A new Agent's chat has no message yet: its starters fill the box, and sending the first message hides them for good.
+ const fresh=randomUUID();
+ const profile=`ag-${fresh.replaceAll('-','')}`;
+ await laneRunAsync(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${fresh}','${company}','${randomUUID()}','Nada',false,'${profile}')`);
+ fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ await page.goto(`/c/rs-learning/team/${fresh}`);
  const starters=page.getByRole('group',{name:'Start from'});
  await expect(starters.getByRole('button')).toHaveText(['Set priorities','Plan a campaign','Review a draft']);
  await starters.getByRole('button',{name:'Plan a campaign'}).click();
  const box=page.getByLabel('Message',{exact:true});
- await expect(box).toHaveValue('Mona, plan a two-week campaign: channels, posts and budget.');
+ await expect(box).toHaveValue('Nada, plan a two-week campaign: channels, posts and budget.');
  await expect(box).toBeFocused();
  await starters.getByRole('button',{name:'Review a draft'}).click();
- await expect(box).toHaveValue('Mona, review the latest draft and list what to fix.');
- expect(runsIn().length,'a starter sends nothing').toBe(runs);
- await box.fill('');
+ await expect(box).toHaveValue('Nada, review the latest draft and list what to fix.');
+ expect(fake.settings.runs.length,'a starter sends nothing').toBe(runs);
+ await send(page,'First message');
+ await expect(starters).toHaveCount(0);
+ await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it, Omar',{timeout:20000});
+ await page.reload();
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'First message'})).toBeVisible();
+ await expect(page.getByRole('group',{name:'Start from'})).toHaveCount(0);
 });
 
 test('the pen opens the Member\'s private Conversation with the Agent, which still has live steps and Stop',async({page})=>{

@@ -5,7 +5,6 @@
   "teamChatLine": "Everyone who works with {0} reads this chat.",
   "teamChatWrite": "Write to {0}…",
   "teamChatWork": "{0}’s work",
-  "teamChatNoGoal": "Goal · None shared",
   "teamChatRunning": "Running now · {0}",
   "teamChatHint": "Enter sends · Shift+Enter adds a line · @ calls someone",
   "teamChatMember": "Member",

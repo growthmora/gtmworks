@@ -90,6 +90,8 @@ from . import acts, apps, auto_load, board, connections, generated, image_fallba
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
 NAME_LIMIT = 64
+# The Company's default thinking levels the mark carries for a new Agent (#3986; lib/engine-effort.mjs companyEfforts).
+EFFORTS = ("low", "medium", "high")
 SPECIALITY_LIMIT = 300
 INSTRUCTIONS_LIMIT = 20000
 # The one profile whose Runs are offered the tool (#884): the Company's own, co-<company id> (lib/agent-toolsets.mjs).
@@ -308,13 +310,14 @@ def _taken(profiles, name: str) -> bool:
     return False
 
 
-def _same_tools(path) -> None:
+def _same_tools(path, effort=None) -> None:
     """The new profile starts with the main Agent's own tools, which gtmworks keeps to the fixed set every Agent gets
     (lib/agent-toolsets.mjs toolConfig), never with the Engine's defaults: the main Agent's plugin toolset left out, and
     its commands starting in its own folder of the Company's work folder. It starts with the main Agent's default model,
     Fallback model, image and video backends and side jobs' models too (#937, #1131, #3707, #1262): the model, the fallback
     chain in both of the Engine's keys for it, the Engine's own `image_gen.provider` and `video_gen.provider`, and each
-    side job's provider and model the main Agent's profile holds. Its two write approvals are not given (#1483): the managed configuration holds both off for
+    side job's provider and model the main Agent's profile holds. Its Company's default thinking level is written into
+    its own `agent.reasoning_effort` (#3986). Its two write approvals are not given (#1483): the managed configuration holds both off for
     every profile, so it learns by itself whatever the main Agent's profile holds."""
     from pathlib import Path
     from hermes_cli.config import read_user_config_raw
@@ -372,8 +375,14 @@ def _same_tools(path) -> None:
     if isinstance(model, (str, dict)) and provider != "custom":
         config["model"] = json.loads(json.dumps(model))
     disabled = (main.get("agent") or {}).get("disabled_toolsets")
+    agent = dict(config["agent"]) if isinstance(config.get("agent"), dict) else {}
     if isinstance(disabled, list):
-        config["agent"] = {**(config.get("agent") or {}), "disabled_toolsets": list(disabled)}
+        agent["disabled_toolsets"] = list(disabled)
+    # The Company's default thinking level (#3986), written into the new profile's own setting by construction.
+    if isinstance(effort, str) and effort in EFFORTS:
+        agent["reasoning_effort"] = effort
+    if agent:
+        config["agent"] = agent
     config["terminal"] = {**(config.get("terminal") or {}), "cwd": f"/work/{Path(str(path)).name}"}
     atomic_yaml_write(target, config, sort_keys=False)
 
@@ -500,7 +509,7 @@ def make_agent(args: dict, **kwargs) -> str:
         path = profiles.create_profile(name=profile, soul=instructions or None, description=speciality)
         made = profile
         profiles.seed_profile_skills(path, quiet=True)
-        _same_tools(path)
+        _same_tools(path, mark.get("effort"))
         _shared_skills(path)
         profiles.set_profile_display_name(profile, name)
         # The new profile takes Runs on the Engine's own key, as gtmworks gives every profile (lib/engine/agents.mjs).

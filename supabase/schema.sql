@@ -12252,6 +12252,24 @@ end $$;
 ALTER FUNCTION public.set_company_ai(c uuid, enabled boolean) OWNER TO postgres;
 
 --
+-- Name: set_company_default_effort(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.set_company_default_effort(c uuid, effort text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if c is null or not public.is_company_owner(c) then raise exception 'companyEffortNotAllowed' using errcode='42501'; end if;
+ if effort is null or effort not in ('low','medium','high') then raise exception 'companyEffortInvalid' using errcode='22023'; end if;
+ update public.companies set default_effort=effort where id=c;
+ if not found then raise exception 'companyEffortInvalid' using errcode='22023'; end if;
+ return effort;
+end $$;
+
+ALTER FUNCTION public.set_company_default_effort(c uuid, effort text) OWNER TO postgres;
+
+--
 -- Name: set_company_fallback_model(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -13915,6 +13933,8 @@ CREATE TABLE public.companies (
     description text,
     logo text,
     ai_enabled boolean DEFAULT true NOT NULL,
+    default_effort text DEFAULT 'medium'::text NOT NULL,
+    CONSTRAINT companies_default_effort_check CHECK ((default_effort = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text]))),
     CONSTRAINT companies_description_check CHECK (((char_length(description) >= 1) AND (char_length(description) <= 280))),
     CONSTRAINT companies_logo_check CHECK (((logo ~ '^[0-9a-f-]{36}/[0-9a-f]{32}\.(png|jpg|webp)$'::text) AND (split_part(logo, '/'::text, 1) = (id)::text))),
     CONSTRAINT companies_short_name_check CHECK ((short_name ~ '^[a-z0-9-]{2,20}$'::text)),
@@ -24514,6 +24534,13 @@ GRANT ALL ON FUNCTION public.set_channel_person(ch uuid, person uuid, present bo
 
 REVOKE ALL ON FUNCTION public.set_company_ai(c uuid, enabled boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.set_company_ai(c uuid, enabled boolean) TO authenticated;
+
+--
+-- Name: FUNCTION set_company_default_effort(c uuid, effort text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.set_company_default_effort(c uuid, effort text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_company_default_effort(c uuid, effort text) TO authenticated;
 
 --
 -- Name: FUNCTION set_company_fallback_model(c uuid, fallback_provider text, fallback_model text); Type: ACL; Schema: public; Owner: postgres

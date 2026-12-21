@@ -69,7 +69,7 @@ module = importlib.util.module_from_spec(spec)
 sys.modules['gtmworks'] = module
 spec.loader.exec_module(module)
 module.servers.ask_in = lambda home, names: None
-module._same_tools = lambda path: None
+module._same_tools = lambda path, effort=None: None
 module._shared_skills = lambda path: None
 module.marks.read = lambda session: {'person': '20000000-0000-0000-0000-000000000001', 'until': 9e9, 'tools': ['make'], 'marked': 1.0}
 

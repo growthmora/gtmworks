@@ -469,20 +469,82 @@ test('each Agent in "Each agent" reads the model its profile holds and its own t
  expect(document.getElementById('mdl-agent-a-2-model')?.textContent).toBe(`claude-opus-4-6 · ${en.settingsEffortLow}`);
 });
 
-test('Thinking before answering is a closed row on Medium, listing Low, Medium and High with their lines, read-only for every Role', async () => {
- const screen = await render(<><DefaultEffort/></>);
- expect(document.querySelector('#md-effort-head')?.getAttribute('aria-expanded')).toBe('false');
- expect(document.querySelector<HTMLElement>('#md-effort-body')?.hidden).toBe(true);
- expect(document.querySelector('#md-effort-value')?.textContent).toBe(en.settingsEffortMedium);
- await openRows();
- expect([...document.querySelectorAll('#mdl-eff > li')].map(row => [row.id, row.getAttribute('aria-current')])).toEqual([['mdl-eff-low', null], ['mdl-eff-medium', 'true'], ['mdl-eff-high', null]]);
+test('Thinking before answering is a real choice for the Owner, saved as the Company default, and it offers once to apply the new level to the agents still on the old one', async () => {
+ const sent: { url: string, body: Record<string, unknown> }[] = [];
+ const readAt = Date.now();
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+  sent.push({ url, body });
+  if (url === '/api/company-effort') return Promise.resolve(new Response(JSON.stringify({ effort: body.effort, savedAt: Date.now() + 10 }), { status: 200 }));
+  if (url === '/api/agent-settings') return Promise.resolve(new Response(JSON.stringify({ state: 'written', value: body.value, savedAt: Date.now() + 20, agents: [{ agent: body.agent, written: true }] }), { status: 200 }));
+  return Promise.resolve(new Response('{}', { status: 404 }));
+ });
+ const crew = [agent({ id: 'a1', name: 'Lead', effort: 'medium' }), agent({ id: 'a2', name: 'Writer', effort: 'low' }), agent({ id: 'a3', name: 'Ads', effort: 'medium' })];
+ const screen = await renderNode(<><ToastHost/><DefaultEffort company="20000000-0000-0000-0000-000000000961" owner effort="medium" agents={crew} readAt={readAt}/></>);
+ expect(document.querySelector('#md-effort-head')?.getAttribute('aria-expanded')).toBe('true');
+ expect(document.querySelector('[role=radiogroup]')).not.toBeNull();
+ expect([...document.querySelectorAll('#md-effort [role=radio]')].map(control => control.id)).toEqual(['mdl-eff-low', 'mdl-eff-medium', 'mdl-eff-high']);
+ // Every row drawn as a choice is a working control, never a plain list row.
+ for (const control of document.querySelectorAll<HTMLButtonElement>('#md-effort [role=radio]')) {
+  expect(control.tagName).toBe('BUTTON');
+  expect(control.disabled).toBe(false);
+ }
+ await expect.element(screen.getByRole('radio', { name: new RegExp(`^${en.settingsEffortMedium}`) })).toHaveAttribute('aria-checked', 'true');
  await expect.element(screen.getByText(en.settingsEffortMediumHint)).toBeVisible();
  await expect.element(screen.getByText(en.settingsEffortEachAgent)).toBeVisible();
- expect(document.querySelectorAll('[role=radio]')).toHaveLength(0);
+ await screen.getByRole('radio', { name: new RegExp(`^${en.settingsEffortHigh}`) }).click();
+ await expect.poll(() => sent.length).toBe(1);
+ expect(sent[0]).toEqual({ url: '/api/company-effort', body: { company: '20000000-0000-0000-0000-000000000961', effort: 'high' } });
+ await expect.poll(() => document.querySelector('#md-effort-value')?.textContent).toBe(en.settingsEffortHigh);
+ await expect.element(screen.getByRole('radio', { name: new RegExp(`^${en.settingsEffortHigh}`) })).toHaveAttribute('aria-checked', 'true');
+ await expect.element(screen.getByText(en.settingsEffortHighHint)).toBeVisible();
+ // The old default was Medium: the offer lists Lead and Ads on Medium ticked, and Writer's own Low override unticked.
+ await expect.poll(() => document.querySelector('#md-effort-apply-title')?.textContent).toBe(en.settingsEffortApplyOffer.replace('{0}', en.settingsEffortMedium));
+ expect([...document.querySelectorAll<HTMLButtonElement>('#md-effort-apply [role=checkbox]')].map(control => [control.id, control.getAttribute('aria-checked')])).toEqual([
+  ['mdl-eff-apply-a1', 'true'], ['mdl-eff-apply-a2', 'false'], ['mdl-eff-apply-a3', 'true']]);
+ await screen.getByRole('button', { name: en.settingsEffortApplyTwo }).click();
+ await expect.poll(() => sent.filter(request => request.url === '/api/agent-settings').length).toBe(2);
+ expect(sent.filter(request => request.url === '/api/agent-settings').map(request => request.body)).toEqual([
+  { company: '20000000-0000-0000-0000-000000000961', agent: 'a1', setting: 'agent.reasoning_effort', value: 'high' },
+  { company: '20000000-0000-0000-0000-000000000961', agent: 'a3', setting: 'agent.reasoning_effort', value: 'high' }]);
+ expect(document.querySelector('#md-effort-apply')).toBeNull();
+ await expect.element(page.getByText(en.settingsEffortApplied)).toBeVisible();
  await screen.unmount();
- await renderNode(<DefaultEffort/>);
- expect(document.querySelector('#md-effort-value')?.textContent).toBe(en.settingsEffortMedium);
- await expect.element(page.getByText(en.settingsEffortMediumHint)).toBeVisible();
+});
+
+test('in the apply offer an Agent override stays untouched unless chosen', async () => {
+ const sent: { url: string, body: Record<string, unknown> }[] = [];
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+  sent.push({ url, body });
+  if (url === '/api/company-effort') return Promise.resolve(new Response(JSON.stringify({ effort: body.effort, savedAt: Date.now() + 10 }), { status: 200 }));
+  return Promise.resolve(new Response(JSON.stringify({ state: 'written', value: body.value, savedAt: Date.now() + 20 }), { status: 200 }));
+ });
+ const crew = [agent({ id: 'a1', name: 'Lead', effort: 'medium' }), agent({ id: 'a2', name: 'Writer', effort: 'low' })];
+ const screen = await renderNode(<DefaultEffort company="20000000-0000-0000-0000-000000000962" owner effort="medium" agents={crew} readAt={Date.now()}/>);
+ await screen.getByRole('radio', { name: new RegExp(`^${en.settingsEffortHigh}`) }).click();
+ await expect.poll(() => document.querySelector('#md-effort-apply')).not.toBeNull();
+ await screen.getByRole('checkbox', { name: new RegExp(`^Writer`) }).click();
+ await expect.element(screen.getByRole('checkbox', { name: new RegExp(`^Writer`) })).toHaveAttribute('aria-checked', 'true');
+ await screen.getByRole('button', { name: en.settingsEffortApplyTwo }).click();
+ await expect.poll(() => sent.filter(request => request.url === '/api/agent-settings').length).toBe(2);
+ expect(sent.filter(request => request.url === '/api/agent-settings').map(request => request.body.agent)).toEqual(['a1', 'a2']);
+ await screen.unmount();
+});
+
+test('a Member who is not an Owner reads the default thinking level as a fact, never as radios or a check list', async () => {
+ const screen = await renderNode(<DefaultEffort company="20000000-0000-0000-0000-000000000963" owner={false} effort="medium" agents={[]} readAt={Date.now()}/>);
+ expect(document.querySelectorAll('#md-effort [role=radio]')).toHaveLength(0);
+ expect(document.querySelectorAll('#md-effort [role=checkbox]')).toHaveLength(0);
+ expect(document.querySelectorAll('#md-effort-body button')).toHaveLength(0);
+ const fact = document.querySelector('#md-effort [data-fact=true]');
+ expect(fact?.textContent).toContain(en.settingsEffortFactLabel);
+ expect(fact?.textContent).toContain(en.settingsEffortMedium);
+ expect(fact?.textContent).toContain(en.settingsEffortMediumHint);
+ expect(document.querySelector('#md-effort-body')?.textContent).not.toContain('✓');
+ await expect.element(screen.getByText(en.settingsEffortEachAgent)).toBeVisible();
+ await expect.element(screen.getByText(en.settingsEffortOwnerOnly)).toBeVisible();
+ await screen.unmount();
 });
 
 test('a sub-agent model is one choice that saves the provider and the bare model id apart, as the Engine reads them', async () => {

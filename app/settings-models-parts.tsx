@@ -38,7 +38,7 @@ const Line=({children}:{children:ReactNode})=><div className="panel-card"><p cla
 // models and settings, each a closed row (app/settings-models.tsx). A part still on its first read says so; one whose
 // read fails keeps its last good read and says it is being read again, or with none shows its own line, and the other
 // parts stay as they are.
-export function ModelsParts({company,companyName,owner,names,order,asked}:{company:string,companyName:string,owner:boolean,names:Record<string,string>,order:ComponentProps<typeof CompanyProviders>['order'],asked:number}) {
+export function ModelsParts({company,companyName,owner,names,order,defaultEffort,asked}:{company:string,companyName:string,owner:boolean,names:Record<string,string>,order:ComponentProps<typeof CompanyProviders>['order'],defaultEffort:string,asked:number}) {
  const {t}=useI18n(); const redraw=useSettingsRedraw();
  // Asked in the order a person waits on them (#3216): the browser sends four reads at once, and each Provider's models only
  // fill in an account's details when its row is opened, so they are asked last and never hold a place the controls wait on.
@@ -136,7 +136,7 @@ export function ModelsParts({company,companyName,owner,names,order,asked}:{compa
      <DefaultModel company={company} owner={owner} agents={agents} options={choices.default.options} readAt={models.readAt} groupOf={groupOf}/>
      <FallbackModel company={company} owner={owner} agents={agents} options={choices.default.options} readAt={models.readAt} groupOf={groupOf}/>
     </>:<p className="panel-empty">{t(models.state==='reading'?'settingsPartReading':'settingsModelsUnread')}</p>}
-    <DefaultEffort/>
+    <DefaultEffort company={company} owner={owner} effort={defaultEffort} agents={agents} readAt={asked}/>
     {speech.data!==undefined||speech.state==='failed'?<SpeechToText company={company} owner={owner} data={speech.data??{provider:null,keys:null,missing:null}} readAt={speech.readAt}/>:<p className="panel-empty">{t('settingsPartReading')}</p>}
     {choices?<>
      <SideJobs company={company} owner={owner} agents={agents} jobs={choices.sideJobs?.jobs??null} options={choices.default.options} readAt={models.readAt}/>

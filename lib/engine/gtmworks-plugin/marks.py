@@ -25,6 +25,8 @@ NAME = "gtmworks"
 # recurring task on an Agent and removing an Agent, #885, #1134, #1352, #1136), `connections` Hermes's own sign-in tool
 # (#1133).
 TOOLS = ("make", "connections")
+# The Company's default thinking levels a mark may carry so the make tool writes it into a new Agent's profile (#3986).
+EFFORTS = ("low", "medium", "high")
 # How long a mark lasts when gtmworks names no life, and the longest it may name.
 DEFAULT_SECONDS = 900
 LONGEST_SECONDS = 3600
@@ -35,7 +37,7 @@ def _db():
     db = plugin_db(NAME)
     db.execute("CREATE TABLE IF NOT EXISTS owner_sessions (session_id TEXT PRIMARY KEY, person TEXT NOT NULL, "
                "marked REAL NOT NULL, until REAL NOT NULL, tools TEXT NOT NULL DEFAULT '', access TEXT, "
-               "unread INTEGER NOT NULL DEFAULT 0, members TEXT)")
+               "unread INTEGER NOT NULL DEFAULT 0, members TEXT, effort TEXT)")
     # A mark set before #1133 or #1134 has no tool list, access list or unread flag; a release adds them to the
     # profile's own store in place.
     columns = {row[1] for row in db.execute("PRAGMA table_info(owner_sessions)")}
@@ -48,6 +50,8 @@ def _db():
     # The Company's Members and the Agents each may talk to (#3371), as gtmworks read them for this turn's mark.
     if "members" not in columns:
         db.execute("ALTER TABLE owner_sessions ADD COLUMN members TEXT")
+    if "effort" not in columns:
+        db.execute("ALTER TABLE owner_sessions ADD COLUMN effort TEXT")
     return db
 
 
@@ -100,19 +104,21 @@ def _members(members):
     return rows
 
 
-def mark(session_id: str, person: str, seconds=None, tools=None, access=None, unread=False, members=None) -> float:
+def mark(session_id: str, person: str, seconds=None, tools=None, access=None, unread=False, members=None, effort=None) -> float:
     now = time.time()
     until = now + life(seconds)
     offered = _access(access)
     team = _members(members)
+    # The Company's default level for a new Agent (#3986); none when the mark names no level it knows.
+    level = effort if isinstance(effort, str) and effort in EFFORTS else None
     db = _db()
     try:
         with db:
             db.execute("INSERT OR REPLACE INTO owner_sessions (session_id, person, marked, until, tools, access, unread, "
-                       "members) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                       "members, effort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                        (session_id, person, now, until, _named(tools),
                         None if offered is None else json.dumps(offered, separators=(",", ":")), 1 if unread else 0,
-                        None if team is None else json.dumps(team, separators=(",", ":"), ensure_ascii=False)))
+                        None if team is None else json.dumps(team, separators=(",", ":"), ensure_ascii=False), level))
     finally:
         db.close()
     return until
@@ -124,7 +130,7 @@ def read(session_id: str) -> dict | None:
         return None
     db = _db()
     try:
-        row = db.execute("SELECT person, until, tools, access, unread, marked, members FROM owner_sessions "
+        row = db.execute("SELECT person, until, tools, access, unread, marked, members, effort FROM owner_sessions "
                          "WHERE session_id = ?", (session_id,)).fetchone()
     finally:
         db.close()
@@ -138,7 +144,7 @@ def read(session_id: str) -> dict | None:
             return None
 
     return {"person": row[0], "until": row[1], "tools": [tool for tool in (row[2] or "").split(",") if tool],
-            "access": kept(row[3]), "unread": bool(row[4]), "marked": row[5], "members": kept(row[6])}
+            "access": kept(row[3]), "unread": bool(row[4]), "marked": row[5], "members": kept(row[6]), "effort": row[7]}
 
 
 def allows(mark_: dict | None, tool: str) -> bool:
