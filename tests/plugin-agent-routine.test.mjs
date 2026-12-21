@@ -149,7 +149,7 @@ sys.modules['gtmworks'] = module
 spec.loader.exec_module(module)
 recorded = []
 module.acts.add = lambda tool, session, person, profile, name, setting, **values: recorded.append([tool, session, person, profile, name, setting, values.get('new')] + ([values['old']] if 'old' in values else []))
-module._same_tools = lambda path: None
+module._same_tools = lambda path, effort=None: None
 module._shared_skills = lambda path: None
 module.apps.held = lambda home: []
 module._given = lambda *a, **k: {}

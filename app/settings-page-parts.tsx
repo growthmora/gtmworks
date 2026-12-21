@@ -16,3 +16,7 @@ export const Group=({id,title,info,infoId,children}:{id:string,title:string,info
 // The note a reader who cannot change a section reads above it (#3404): who changes it, from the section's own permission
 // (lib/settings-read-only.mjs), and that they see it read only.
 export const ReadOnlyNote=({text}:{text:string})=><p className="ro-note"><SettingsIcon name="shield"/><span>{text}</span></p>;
+// A settings row that cannot be changed (#3986, ADR 0073): a fact with its own quiet look, never a choice, a check list or
+// a chevron. Every settings component draws a value its reader cannot change this way.
+export const FactRow=({id,label,value,hint}:{id?:string,label:ReactNode,value:ReactNode,hint?:ReactNode})=>
+ <div className="fact" data-fact="true" id={id}><span className="fact__l">{label}</span><span className="fact__v">{value}</span>{hint&&<span className="fact__h">{hint}</span>}</div>;

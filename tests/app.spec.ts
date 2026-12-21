@@ -60,6 +60,53 @@ test('Paperclip Inter loads locally and draws every page',async({page,context})=
  expect(externalFonts).toEqual([]);
 });
 
+// #3978: IBM Plex Sans Arabic ships from the app itself and draws Arabic text; document.fonts.check confirms all
+// three bundled weights (400, 500 and 700) are loaded for an Arabic paragraph, with no third-party font request.
+test('IBM Plex Sans Arabic is bundled locally and draws an Arabic paragraph',async({page,context})=>{
+ const fontRequests:string[]=[];
+ const externalFonts:string[]=[];
+ context.on('request',request=>{
+  const url=new URL(request.url());
+  if(request.resourceType()==='font'||/\.(?:otf|ttf|woff2?|eot)(?:$|\?)/i.test(url.pathname)) fontRequests.push(request.url());
+  if(['fonts.googleapis.com','fonts.gstatic.com'].includes(url.hostname)) externalFonts.push(request.url());
+ });
+ await signIn(page,'manager@example.com','/c/rs-learning/home');
+ await page.goto('/c/rs-learning/home');
+ await page.evaluate(()=>{
+  const paragraph=document.createElement('p');
+  paragraph.id='arabic-probe';
+  paragraph.lang='ar';
+  paragraph.dir='auto';
+  paragraph.textContent='مرحبا بالعالم';
+  document.body.append(paragraph);
+ });
+ const probe=page.locator('#arabic-probe');
+ const read=await probe.evaluate(async node=>{
+  const text=node.textContent!;
+  const loaded=await Promise.all(['400','500','700'].map(weight=>document.fonts.load(`${weight} 16px "IBM Plex Sans Arabic"`,text)));
+  await document.fonts.ready;
+  return {
+   stack:getComputedStyle(node).fontFamily,
+   check:['400','500','700'].map(weight=>[weight,document.fonts.check(`${weight} 16px "IBM Plex Sans Arabic"`,text)] as const),
+   loaded:loaded.map(faces=>faces.length),
+   faces:[...document.fonts].filter(face=>face.family.replaceAll(/["']/g,'')==='IBM Plex Sans Arabic').map(face=>({weight:face.weight,status:face.status,unicodeRange:face.unicodeRange})),
+  };
+ });
+ expect(read.stack.split(',').map(part=>part.trim().replaceAll(/["']/g,''))).toContain('IBM Plex Sans Arabic');
+ expect(read.check).toEqual([['400',true],['500',true],['700',true]]);
+ expect(read.loaded).toEqual([1,1,1]);
+ expect(read.faces).toHaveLength(3);
+ expect(read.faces.every(face=>face.status==='loaded')).toBe(true);
+ expect(read.faces.every(face=>/U\+0?600/i.test(face.unicodeRange)),'each Arabic face carries the Arabic unicode-range').toBe(true);
+ expect(fontRequests.length).toBeGreaterThan(0);
+ for(const request of fontRequests) {
+  const url=new URL(request);
+  expect(url.origin).toBe(appOrigin);
+  expect(url.pathname).toMatch(/^\/_next\/static\/media\/[^/]+$/);
+ }
+ expect(externalFonts).toEqual([]);
+});
+
 // Each page in English at 390 keeps Inter, has loaded every face it draws text
 // in, and does not scroll sideways.
 test('every page in English at 390 draws in faces that loaded, Inter for its own text',async({page})=>{

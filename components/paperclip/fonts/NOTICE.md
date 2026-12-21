@@ -16,6 +16,15 @@ the same sans-serif text stack without relying on host font packages.
 Redistribution note: Inter is redistributed under the SIL Open Font License 1.1.
 The bundled WOFF2 files are included unmodified from the upstream v4.1 release.
 
+## IBM Plex Sans Arabic
+
+- Upstream project: https://github.com/IBM/plex
+- Copyright © 2017 IBM Corp. with Reserved Font Name "Plex".
+- Source files: `IBM-Plex-Sans-Arabic-400.woff2`, `IBM-Plex-Sans-Arabic-500.woff2`, `IBM-Plex-Sans-Arabic-700.woff2`, copied unchanged from `design-reference-layout/system/fonts/`.
+- License: SIL Open Font License 1.1; included in `IBM-Plex-Sans-Arabic-OFL.txt`.
+
+Arabic text falls back to this face from the shared sans stack.
+
 ## Paper Mono
 
 - Upstream project: https://github.com/paper-design/paper-mono

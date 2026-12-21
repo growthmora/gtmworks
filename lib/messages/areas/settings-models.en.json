@@ -132,5 +132,16 @@
   "settingsModelsEachValueMany": "{0} agents",
   "settingsUndoneKept": "Change undone. Kept as changed since: {0}.",
   "settingsModelsSortServed": "As served",
-  "settingsModelsSortName": "Name"
+  "settingsModelsSortName": "Name",
+  "settingsEffortFactLabel": "Default for new agents",
+  "settingsEffortOwnerOnly": "Only an Administrator changes the default thinking level.",
+  "settingsEffortError": "Couldn’t save the default thinking level. Try again.",
+  "settingsEffortApplyOffer": "Apply to the agents that still use {0}?",
+  "settingsEffortApplyDismiss": "Not now",
+  "settingsEffortApplyOne": "Apply to one agent",
+  "settingsEffortApplyTwo": "Apply to two agents",
+  "settingsEffortApplyFew": "Apply to {0} agents",
+  "settingsEffortApplyMany": "Apply to {0} agents",
+  "settingsEffortApplied": "Thinking level set for the chosen agents.",
+  "settingsEffortApplyMissed": "Couldn’t set the thinking level for {0}. Try again."
 }

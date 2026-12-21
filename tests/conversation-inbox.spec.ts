@@ -17,14 +17,16 @@ async function attachNour() {
  end $$;`);
  return {id,profile};
 }
+// The words of each seeded Conversation's title, before the attempt's mark.
+const titled={pin:'Pinned brief',unread:'Unread note',quiet:'Quiet note',live:'Live plan'};
 // The Owner's Conversations with Nour: one pinned, one unread, one read and quiet, and one the test works in.
 async function seedConversations(fake:Awaited<ReturnType<typeof laneHermes>>,nour:{id:string,profile:string},mark:string) {
  const now=Math.floor(Date.now()/1000);
  const defs=[
-  { key: 'pin', title: `Pinned brief ${mark}`, hours: 4, read: true, pinned: true },
-  { key: 'unread', title: `Unread note ${mark}`, hours: 3, read: false, pinned: false },
-  { key: 'quiet', title: `Quiet note ${mark}`, hours: 2, read: true, pinned: false },
-  { key: 'live', title: `Live plan ${mark}`, hours: 1, read: true, pinned: false },
+  { key: 'pin', title: `${titled.pin} ${mark}`, hours: 4, read: true, pinned: true },
+  { key: 'unread', title: `${titled.unread} ${mark}`, hours: 3, read: false, pinned: false },
+  { key: 'quiet', title: `${titled.quiet} ${mark}`, hours: 2, read: true, pinned: false },
+  { key: 'live', title: `${titled.live} ${mark}`, hours: 1, read: true, pinned: false },
  ];
  const made:Record<string,{id:string,session:string,title:string}>={};
  for(const d of defs) {
@@ -47,9 +49,11 @@ test('A person groups the Conversations panel by status, Done archives a row wit
  const made=await seedConversations(fake,nour,mark);
  const sidebar=()=>page.locator('.sidebar');
  const groups=()=>page.locator('#sb-recent .thread-group').evaluateAll(list=>list.map(one=>one.getAttribute('data-group')));
- // A group's rows of this attempt, in order, by their titles: a retry on the same lane still holds the earlier attempt's
- // Conversations, whose titles carry another mark (#3977).
- const mine=(group:string)=>page.locator(`#sb-recent [data-group="${group}"] .thread-row .thread-item__txt > .od-truncate:first-child`).filter({hasText:mark});
+ // Every row of a group, in order, by its title. A retry on the same lane still holds the earlier attempt's Conversations,
+ // this test's own titles under another mark: only those are left out, so any other row still fails the group (#3977).
+ const earlier=new RegExp(`^(${Object.values(titled).join('|')}) (?!${mark}$)[0-9a-f]{6}$`);
+ // A row with no title reads as null, so it fails the group too.
+ const rowsOf=async(group:string)=>(await page.locator(`#sb-recent [data-group="${group}"] .thread-row`).evaluateAll(rows=>rows.map(row=>row.querySelector('.thread-item__txt > .od-truncate:first-child')?.textContent??null))).filter(title=>title===null||!earlier.test(title));
  const rowOf=(title:string)=>page.locator('#sb-recent .thread-row').filter({hasText:title});
  try {
   await laneRunAsync(`update public.people set language='en' where id='${owner}'`);
@@ -65,9 +69,9 @@ test('A person groups the Conversations panel by status, Done archives a row wit
   await expect.poll(async()=>(await laneRowsAsync<{view:{conversations?:{group?:string}}}>(`select view from public.sidebar_views where person_id='${owner}' and company_id='${company}'`))[0]?.view?.conversations?.group).toBe('status');
   await expect.poll(groups).toEqual(['pinned','unread','other']);
   await expect(page.locator('#sb-recent .thread-group .sb-label')).toHaveText(['Pinned','Unread','Everything else']);
-  await expect(mine('pinned')).toHaveText([made.pin.title]);
-  await expect(mine('unread')).toHaveText([made.unread.title]);
-  await expect(mine('other')).toHaveText([made.live.title,made.quiet.title]);
+  await expect.poll(()=>rowsOf('pinned')).toEqual([made.pin.title]);
+  await expect.poll(()=>rowsOf('unread')).toEqual([made.unread.title]);
+  await expect.poll(()=>rowsOf('other')).toEqual([made.live.title,made.quiet.title]);
 
   // Done is shown under the pointer and the keyboard's focus, named Done, reached by Tab from the row's link, and
   // offered as Done in the row's ⋯ and right-click menu. The pointer leaves the list first: the click on By status
@@ -118,11 +122,11 @@ test('A person groups the Conversations panel by status, Done archives a row wit
   const liveOf=()=>([...fake.settings.chat.live.values()] as LiveChat[]).find(chat=>chat.stored===made.live.session);
   await expect.poll(()=>liveOf()?.running??false,{timeout:20000}).toBe(true);
   await expect.poll(groups,{timeout:30000}).toEqual(['pinned','working','unread','other']);
-  await expect(mine('working')).toHaveText([made.live.title]);
+  await expect.poll(()=>rowsOf('working')).toEqual([made.live.title]);
   fake.settings.chat.release(liveOf()!.live);
   await expect.poll(()=>liveOf()?.pending.size??0,{timeout:20000}).toBe(1);
   await expect.poll(groups,{timeout:30000}).toEqual(['pinned','waiting','unread','other']);
-  await expect(mine('waiting')).toHaveText([made.live.title]);
+  await expect.poll(()=>rowsOf('waiting')).toEqual([made.live.title]);
 
   // Done on a row whose Turn would stop asks first naming what stops, then archives and stops it; Undo brings it back.
   const liveRow=rowOf(made.live.title);

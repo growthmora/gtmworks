@@ -77,7 +77,7 @@ test('the Owner picks a level, saves it with the bar, and the Engine and the log
  await expect(overlay.locator('#set-effort-hint')).toHaveText('The slowest, most expensive level. For big calls like a full quarter plan.');
 });
 
-test('"Subscription and models" reads each Agent\'s level beside its model, and the default is read-only Medium with its line',async({page})=>{
+test('"Subscription and models" reads each Agent\'s level beside its model, and the Owner picks and saves the Company default, offered once to the agents still on the old level',async({page})=>{
  await english('20000000-0000-0000-0000-000000000001');
  // The Owner saved Max for the Lead in the test before this one; it is set here too, so this test holds alone (its
  // flaky-repeat runs it without the one before, #3275).
@@ -85,15 +85,27 @@ test('"Subscription and models" reads each Agent\'s level beside its model, and 
  main.config={...main.config,agent:{...main.config.agent,reasoning_effort:'max'}};
  await modelsPage('omar@example.com',page);
  const overlay=page.getByRole('main',{name:'Settings'});
- // Thinking before answering is a closed row showing the level a new Agent starts with (#2705); opened, it lists the three
- // levels with their lines, Medium marked, and nothing to choose.
+ // Thinking before answering is a closed row showing the Company's default for a new Agent (#2705, #3986); opened, the
+ // Owner chooses Low, Medium or High as radios.
  const effort=overlay.locator('#md-effort');
  await expect(overlay.locator('#md-effort-value')).toHaveText('Medium');
  await overlay.locator('#md-effort-head').click();
  await expect(overlay.locator('#md-effort-head')).toHaveAttribute('aria-expanded','true');
- await expect(effort.locator('#mdl-eff-medium')).toHaveAttribute('aria-current','true');
+ await expect(effort.locator('#mdl-eff-medium')).toHaveAttribute('aria-checked','true');
  await expect(effort.getByText('A good balance for most daily work.')).toBeVisible();
- await expect(effort.locator('[role=radio]')).toHaveCount(0);
+ await expect(effort.locator('[role=radio]')).toHaveCount(3);
+ const saved=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/company-effort');
+ await effort.locator('#mdl-eff-high').click();
+ expect((await saved).status()).toBe(200);
+ await expect(effort.locator('#mdl-eff-high')).toHaveAttribute('aria-checked','true');
+ await expect(overlay.locator('#md-effort-value')).toHaveText('High');
+ expect((await laneRowsAsync<{effort:string}>(`select default_effort as effort from public.companies where id='${company}'`))[0].effort).toBe('high');
+ // Lead (Max) and Writer (Low) have their own levels, so both are listed unticked and stay untouched unless chosen.
+ await expect(effort.locator('#md-effort-apply')).toBeVisible();
+ await expect(effort.locator(`#mdl-eff-apply-${lead}`)).toHaveAttribute('aria-checked','false');
+ await expect(effort.locator(`#mdl-eff-apply-${writer}`)).toHaveAttribute('aria-checked','false');
+ await effort.getByRole('button',{name:'Not now'}).click();
+ await expect(effort.locator('#md-effort-apply')).toHaveCount(0);
  await overlay.locator('#md-each-head').click();
  await expect(overlay.locator('#md-each-head')).toHaveAttribute('aria-expanded','true');
  await expect(overlay.locator(`#mdl-agent-${lead}-model`)).toContainText('Max');
@@ -102,6 +114,7 @@ test('"Subscription and models" reads each Agent\'s level beside its model, and 
 
 test('a Manager reads the level as text, and the server refuses their save',async({page})=>{
  await english('20000000-0000-0000-0000-000000000002');
+ await laneRunAsync(`update public.companies set default_effort='high' where id='${company}'`);
  await agentPage('manager@example.com',page);
  const overlay=page.getByRole('main',{name:'Settings'});
  await expect(overlay.locator('[role=radio][id^="set-effort-"]')).toHaveCount(0);
@@ -112,8 +125,10 @@ test('a Manager reads the level as text, and the server refuses their save',asyn
  expect(refused.status()).toBe(403);
  expect(await refused.json()).toEqual({error:'agentPageNotAllowed'});
  expect(fake.settings.profiles.get(co)?.config?.agent?.reasoning_effort).toBe('max');
- // The default stays read-only for the Manager too. (The page is already signed in, so the section is opened, not signed in.)
+ // The default is a fact for the Manager too, with no control. (The page is already signed in, so the section is opened, not signed in.)
  await page.goto('/c/rs-learning/settings?section=models');
- await expect(overlay.locator('#md-effort-value')).toHaveText('Medium');
+ await expect(overlay.locator('#md-effort-value')).toHaveText('High');
+ await overlay.locator('#md-effort-head').click();
+ await expect(overlay.locator('#md-effort [data-fact="true"]')).toBeVisible();
  await expect(overlay.locator('[role=radio][id^="mdl-eff-"]')).toHaveCount(0);
 });
