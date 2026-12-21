@@ -34,11 +34,12 @@ export type Chat={id:string,title:string,line?:string,at:string,created?:string,
 // Projects section's height (app/sidebar-projects.tsx): the server knows none of it, so it is read once hydrated, when the
 // rows are first drawn. `now` is the read's, written down once it lands; null while it is on its way.
 type ShownProjects={agent:string,conversations:string[]}[];
-const shownKey=(company:string)=>`gw-projects-shown:${company}`;
-function useHeldShown(company:string,now:ShownProjects|null):ShownProjects {
- const kept=useSyncExternalStore(noChange,()=>{ if(!company) return null; try { return localStorage.getItem(shownKey(company)); } catch { return null; } },()=>null);
+// Kept under the reader and the Company, so another person in this browser never has a row held out by it.
+const shownKey=(person:string,company:string)=>`gw-projects-shown:${person}:${company}`;
+function useHeldShown(person:string,company:string,now:ShownProjects|null):ShownProjects {
+ const kept=useSyncExternalStore(noChange,()=>{ if(!company||!person) return null; try { return localStorage.getItem(shownKey(person,company)); } catch { return null; } },()=>null);
  const written=now?JSON.stringify(now):null;
- useEffect(()=>{ if(!company||written===null) return; try { if(localStorage.getItem(shownKey(company))!==written) localStorage.setItem(shownKey(company),written); } catch { /* Nothing kept. */ } },[company,written]);
+ useEffect(()=>{ if(!company||!person||written===null) return; try { if(localStorage.getItem(shownKey(person,company))!==written) localStorage.setItem(shownKey(person,company),written); } catch { /* Nothing kept. */ } },[person,company,written]);
  return useMemo(()=>{
   try {
    const list:unknown=JSON.parse(kept??'[]');
@@ -138,7 +139,7 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  // a row when the read lands. A read that fails lets them go, so none is lost.
  const missed=useProjectsMissed();
  const shownNow=projects?.read?placed.map(project=>({agent:project.agent,conversations:project.conversations})):null;
- const heldShown=useHeldShown(company,shownNow);
+ const heldShown=useHeldShown(person,company,shownNow);
  const shown=shownNow??(missed?[]:heldShown);
  const underProjects=projects&&!view.sections.hidden.includes('projects')?shown.filter(project=>!projectsFiltered(view)||view.projects.agents.includes(project.agent)):[];
  const grouped=new Set(underProjects.flatMap(project=>project.conversations));
