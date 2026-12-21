@@ -2,7 +2,7 @@
 import { useDeferredValue, useState } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
-import { overlaySections } from '@/lib/settings-overlay.mjs';
+import { settingsSections } from '@/lib/settings-sections.mjs';
 import { capabilities, capabilityHref, findCapabilities, type Capability, type CapabilityHome } from '@/lib/engine-capabilities.mjs';
 import { SettingsIcon } from './settings-icons';
 import { agentPageTabLabels } from '@/lib/agent-page.mjs';
@@ -27,7 +27,7 @@ export default function EngineCapabilities({slug,role,installOwner,main}:{slug:s
  const wanted=useDeferredValue(query);
  const groups=findCapabilities(wanted,t);
  const count=groups.reduce((sum,[,rows])=>sum+rows.length,0);
- const where=(home:CapabilityHome)=>home.settings?t(overlaySections.find(([key])=>key===home.settings)?.[1]??home.settings)
+ const where=(home:CapabilityHome)=>home.settings?t(settingsSections.find(([key])=>key===home.settings)?.[1]??home.settings)
   :home.path?t(pages[home.path])
   :home.advanced?(main?t('capHomeAdvanced',main.name):t('capHomeAdvancedMain'))
   :main?t('capHomeAgent',main.name,t(agentPageTabLabels[home.agent!])):t('capHomeAgentMain',t(agentPageTabLabels[home.agent!]));

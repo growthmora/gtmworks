@@ -1,8 +1,8 @@
-import { overlayHref, visibleSections } from './settings-overlay.mjs';
+import { settingsHref, visibleSections } from './settings-sections.mjs';
 import { moreSections } from './sidebar.mjs';
 import type { ShellIconName } from '@/components/shell-icon';
 // Settings › Recurring tasks' and Company knowledge's own addresses, which their sidebar entries open (#1826, #2062):
-// overlayHref(slug, key) without the Company's part, as every rail path is.
+// settingsHref(slug, key) without the Company's part, as every rail path is.
 export const routinesPath = 'settings?section=routines';
 export const knowledgePath = 'settings?section=knowledge';
 // Whether this Role sees the Settings section a rail entry opens, from the overlay's own rule (visibleSections).
@@ -27,9 +27,9 @@ export const railMore = (role: string) => railMoreAll.filter(([path]) => path !=
 // is the Kanban board at work/kanban (#2154), and Inbox is its own page at approvals (ADR 0050, #3706: Waiting on you is its first view).
 export const sections: Record<string,string> = {home:'home', approvals:'inbox', 'work/kanban':'kanbanBoard', 'work/new':'newCard', skills:'skills', library:'library', settings:'settings'};
 // The old sections with a newer place (#1335): an old bookmark is sent on to it, as /usage is to Settings › Usage.
-export const movedSections = (slug: string): Record<string,string> => ({history:`/c/${slug}/log`, connections:overlayHref(slug,'apps'), recurring:overlayHref(slug,'routines'),
+export const movedSections = (slug: string): Record<string,string> => ({history:`/c/${slug}/log`, connections:settingsHref(slug,'apps'), recurring:settingsHref(slug,'routines'),
  // The Members page is Settings › Members (#1351): every Member's Role, removal and change log are there.
- 'settings/members':overlayHref(slug,'members')});
+ 'settings/members':settingsHref(slug,'members')});
 // A sign-in may return to a Company page, or to the consent screen Supabase Auth sent an Outside assistant's person to
 // (#2134): that path and its one authorization id alone, never any other address. Auth makes that id from 32 letters and
 // digits, so a path, a query or a slash cannot hide in it.

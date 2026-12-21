@@ -2,7 +2,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, useTransition, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
-import { overlayHref } from '@/lib/settings-overlay.mjs';
+import { settingsHref } from '@/lib/settings-sections.mjs';
 import { AppTile } from '@/components/app-tile';
 import { ShellIcon } from '@/components/shell-icon';
 import { searchFold, startsWords } from '@/lib/arabic-search.mjs';
@@ -48,14 +48,14 @@ const face=(agent:AppAgent)=><span aria-hidden="true"><AgentFace agent={agent.id
 type Step={open:string}|{back:string};
 function To({place,step,stay=false,...props}:{place:AppsPlace,step:Step,stay?:boolean,className:string,id:string,'aria-label'?:string,children:ReactNode}) {
  if(place.kind==='address') return stay?<a {...props} role="link" tabIndex={0} aria-disabled="true"/>
-  :<Link {...props} href={overlayHref(place.slug,'apps','open' in step?{app:step.open}:{})} replace={'back' in step||undefined}/>;
+  :<Link {...props} href={settingsHref(place.slug,'apps','open' in step?{app:step.open}:{})} replace={'back' in step||undefined}/>;
  return <button type="button" {...props} aria-disabled={stay||undefined} onClick={()=>{ if(stay) return; if('open' in step) place.open(step.open); else place.back(step.back); }}/>;
 }
 function Close({place}:{place:AppsPlace}) {
  const {t}=useI18n();
  return place.kind==='sheet'?<button type="button" className="circle-btn" id="apps-close" aria-label={t('sheetClose')} onClick={place.close}><ShellIcon name="x"/></button>:null;
 }
-// The sheet's title names the dialog; Settings' is the overlay's page heading.
+// The sheet's title names the dialog; Settings' is the Settings page's page heading.
 const titled=(place:AppsPlace)=>place.kind==='sheet'?{className:'sheet__title',id:'apps-title'}:{className:'sheet__title sov-h',id:'sov-h'};
 
 function State({app,say}:{app:CompanyApp,say:Say}) {
@@ -161,8 +161,8 @@ function Reaching({place,company,owner,items,query,say}:{place:AppsPlace,company
  const leave=place.kind==='sheet'?place.close:undefined;
  // A Skill is listed on its Agent's page, in its Skills group.
  // The Company's shared Skills are on the Skills page, not on any one Agent's.
- const skillHref=(skill:{shared:boolean,agents:{id:string}[]})=>skill.shared?`/c/${slug}/skills`:`${overlayHref(slug!,'agents',{agent:skill.agents[0].id})}#set-h-skills`;
- const agentHref=(skill:{shared:boolean},agent:string)=>skill.shared?undefined:`${overlayHref(slug!,'agents',{agent})}#set-h-skills`;
+ const skillHref=(skill:{shared:boolean,agents:{id:string}[]})=>skill.shared?`/c/${slug}/skills`:`${settingsHref(slug!,'agents',{agent:skill.agents[0].id})}#set-h-skills`;
+ const agentHref=(skill:{shared:boolean},agent:string)=>skill.shared?undefined:`${settingsHref(slug!,'agents',{agent})}#set-h-skills`;
  return <div className="apps-reach" id="apps-reach">
   {firstReading(read)?<p className="apps-reach__line" role="status">{say('reachReading')}</p>
    :skills.length>0?<section aria-labelledby="apps-reach-h"><h5 className="apps-reach__h" id="apps-reach-h">{say('reachSkills')}</h5>
@@ -469,7 +469,7 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
   if(!answer.ok) { setError(`error.${String(answer.body.error||'appsFailed')}`); return; }
   // Already gone everywhere (#2614): it says so, never that this press removed it.
   toast(say(answer.body.status==='gone'?'alreadyGone':custom?'removed':'disconnected',item.name),{icon:'x'});
-  if(place.kind==='address') redraw.to(overlayHref(place.slug,'apps')); else place.back(item.key);
+  if(place.kind==='address') redraw.to(settingsHref(place.slug,'apps')); else place.back(item.key);
   void appsChanged(reader,{tests:true});
  });
  const busy=pending||waiting;
@@ -618,7 +618,7 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
  const refreshApps=async(open?:string)=>{ await appsChanged(reader,{tests:true}); if(open) openApp(open); else if(addressPage) redraw.inPlace(); };
  // An App's own page, once the list holds it (#2696): the server just added, or the one whose name was taken. At
  // Settings' address the move reads the page again (#3063).
- const openApp=(key:string)=>{ if(place.kind==='address') redraw.to(overlayHref(place.slug,'apps',{app:key})); else place.open(key); };
+ const openApp=(key:string)=>{ if(place.kind==='address') redraw.to(settingsHref(place.slug,'apps',{app:key})); else place.open(key); };
  // The name as the Engine keys it (#2613): shown as it is typed, and a name with no English letter or digit is refused here.
  const key=serverKeyOf(name); const keyOk=appKey.test(key)&&key!=='own';
  // What a press produced is moved into view and focused (#2696): a refused field, the error, the tools a Test lists, or

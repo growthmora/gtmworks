@@ -5,6 +5,7 @@
   "settingsArchiveIdleHint": "A conversation with no new message for this many days moves to Archived within a day, where anyone can restore it. One restored and still quiet moves back at the next daily check. Pinned conversations stay.",
   "settingsArchiveDays": "After",
   "settingsArchiveDaysUnit": "days without activity",
+  "settingsArchive12Hours": "12 hours",
   "settingsArchiveOff": "Off: conversations stay until someone archives them",
   "settingsArchiveUnread": "Archiving could not be read from the agent engine right now.",
   "settingsArchiveShared": "This agent still shares another agent’s profile, so archiving can be set once it has its own.",

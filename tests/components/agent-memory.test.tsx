@@ -4,7 +4,7 @@ import { userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import { AgentMemory, type AgentMemoryProps } from '@/app/agent-memory';
 import { ToastHost } from '@/app/toast';
-import { companyKnowledgeHref } from '@/lib/settings-overlay.mjs';
+import { companyKnowledgeHref } from '@/lib/settings-sections.mjs';
 import { twoFrames } from './two-frames';
 import '@/app/shell.css';
 
@@ -297,7 +297,7 @@ test('the memory drawn away removes a note whose toast never ended, and no clock
 // #192: the search narrows the notes as a person types, keeps the heading's whole count, and a search that finds
 // nothing offers "Clear search"; Escape in a filled field does the same. The two intro lines name the Agent and offer
 // the edit line only to someone who may edit or forget a note, and "Open company knowledge" reaches Settings for
-// everyone but a Viewer (visibleSections, lib/settings-overlay.mjs).
+// everyone but a Viewer (visibleSections, lib/settings-sections.mjs).
 test('typing in Search memory keeps only the notes that hold the text, and the heading keeps the whole count', async () => {
  const screen = await drawn({ notes: three });
  const field = screen.getByRole('searchbox', { name: 'Search memory' });

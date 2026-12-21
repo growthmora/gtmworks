@@ -1,9 +1,9 @@
 import type { i18n } from '@/lib/i18n.mjs';
 import type { CompanyLearning } from '@/lib/company-learning.mjs';
 import Link from '@/lib/link';
-import { overlayHref } from '@/lib/settings-overlay.mjs';
-import { Head, Label, ReadOnlyNote } from './settings-overlay-parts';
-import { FocusReturn } from './settings-overlay-frame';
+import { settingsHref } from '@/lib/settings-sections.mjs';
+import { Head, Label, ReadOnlyNote } from './settings-page-parts';
+import { FocusReturn } from './settings-page-frame';
 import { SettingsIcon } from './settings-icons';
 import { useSettingsList } from './settings-list-bar';
 import { byText } from '@/lib/settings-list.mjs';
@@ -63,7 +63,7 @@ function LearnedSkills({t,slug,learned}:{t:T,slug:string,learned:Learned[]}) {
         <span className="ln-who"><bdi>{agent.name}</bdi></span><span aria-hidden="true">·</span>
         <span className="sk-learned"><SettingsIcon name="spark"/><span>{t('settingsSkillLearned')}</span></span></p>
        {skill.description&&<p className="panel-row__d" dir="auto">{skill.description}</p>}
-       <div className="ln-acts"><Link className="link-btn" id={`ln-see-${agent.id}:${skill.name}`} href={overlayHref(slug,'learning',{agent:agent.id,skill:skill.name})}>{t('settingsSkillSeeSteps')}</Link></div>
+       <div className="ln-acts"><Link className="link-btn" id={`ln-see-${agent.id}:${skill.name}`} href={settingsHref(slug,'learning',{agent:agent.id,skill:skill.name})}>{t('settingsSkillSeeSteps')}</Link></div>
       </div></li>)}
     </ol>}</>;
 }

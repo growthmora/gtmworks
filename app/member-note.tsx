@@ -2,7 +2,7 @@
 import { useActionState, useState } from 'react';
 import { useHydrated } from '@/lib/hydrated';
 import { useI18n } from '@/lib/i18n-client';
-import { Label } from './settings-overlay-parts';
+import { Label } from './settings-page-parts';
 import { SetCount } from './settings-count';
 import { saveMemberNote } from './member-note-actions';
 import { noteLimit, secretLike } from '@/lib/secret-text.mjs';
@@ -11,7 +11,7 @@ import en from '@/lib/messages/member-note.en.json';
 // A Member's own note for the Agents in this Company, laid out as the reference lays out standing instructions (a quiet
 // label over a card holding the text, a hint with the count, and Save). It is checked here for length and anything
 // that looks like a secret before it is sent; the server action and the database check both again. It loads only when
-// the account section is open (settings-overlay.tsx), so no other page carries it, nor its strings: they live in
+// the account section is open (settings-page.tsx), so no other page carries it, nor its strings: they live in
 // member-note.en.json, in this component's own chunk, not in the catalogue every route loads.
 export default function MemberNote({company,note}:{company:string,note:string}) {
  const {locale}=useI18n(); const text:Record<string,string>=en;

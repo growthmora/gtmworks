@@ -6824,11 +6824,11 @@ begin
  perform public.check_agent_setting(c,agent);
  -- A field this version has no words for is never written. About and Voice keep no text: a save's value is a digest of
  -- the value the Engine holds. Archiving keeps Off or the days after, the days before being any number the Engine held
- -- (it takes a fraction), and a completed row may name no value before it.
+ -- (it takes a fraction), and a completed row may name no value before it. #3912 allows the half day (12 hours).
  if field is null or field not in ('about','voice','archive') then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
  if field in ('about','voice') and (old_value is not null or (new_value is not null and new_value !~ '^[0-9a-f]{64}$'))
   then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
- if field='archive' and (new_value is null or new_value !~ '^(off|[1-9][0-9]{0,5})$'
+ if field='archive' and (new_value is null or (new_value !~ '^(off|[1-9][0-9]{0,5})$' and new_value <> '0.5')
   or (old_value is not null and old_value !~ '^(off|[0-9]{1,12}(\.[0-9]{1,6})?)$'))
   then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)

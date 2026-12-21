@@ -26,7 +26,7 @@ const good=<P extends Part>(part:P)=>(data:Parts[P])=>goodInShape(part,data);
 // A good read that says the Engine is stopped or the choices are unread is asked again while the tab is open (#3109).
 const waiting=<P extends Part>(part:P)=>(data:Parts[P])=>waitingInShape(part,data);
 
-// One part, read by the browser after the section is drawn (app/settings-part-read.ts). `asked` is when the overlay was
+// One part, read by the browser after the section is drawn (app/settings-part-read.ts). `asked` is when the Settings page was
 // last drawn on the server: a save that draws it again (router.refresh) reads every part again.
 const usePart=<P extends Part>(company:string,part:P,asked:number):Read<Parts[P]>=>useSettingsPart(partUrl(company,part),asked,good(part),waiting(part));
 

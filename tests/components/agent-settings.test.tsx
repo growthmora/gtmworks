@@ -3,8 +3,8 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import { i18n } from '@/lib/i18n.mjs';
-import { OverlayChrome } from '@/app/settings-overlay-chrome';
-import { BackLink } from '@/app/settings-overlay-frame';
+import { SettingsChrome } from '@/app/settings-page-chrome';
+import { BackLink } from '@/app/settings-page-frame';
 import { AgentAbout, AgentSaveBar, AgentSkills, type AgentSkillRow } from '@/app/settings-agent-form';
 import { seedDraft, useDraftValue, changedValues } from '@/app/settings-draft';
 import { AgentTabs } from '@/app/settings-agent-tabs';
@@ -32,12 +32,12 @@ const agentPage = (description = 'Runs the Meta ads.', skills: AgentSkillRow[] =
  const agent = `ag-${++count}`;
  const view = render(<>
   <ToastHost />
-  <OverlayChrome t={i18n().t} slug="rs-learning" companyName="RS Learning" role="owner" readOnly={false} section="agents">
+  <SettingsChrome t={i18n().t} slug="rs-learning" companyName="RS Learning" role="owner" readOnly={false} section="agents">
    <BackLink className="link-btn sov-back" id="sov-back" slug="rs-learning" agent={agent}>All agents</BackLink>
    <AgentTabs slug="rs-learning" agent={agent} tab="settings" label="Lead"/>
    <div id="sov-agent-panel"><AgentAbout agent={agent} name="Lead" description={description}/><AgentSkills agent={agent} name="Lead" slug="rs-learning" learning skills={skills} editable={editable}/></div>
    <AgentSaveBar company="10000000-0000-0000-0000-000000000001" agent={agent} name="Lead"/>
-  </OverlayChrome>
+  </SettingsChrome>
  </>);
  return Object.assign(view, { agent });
 };

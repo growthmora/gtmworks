@@ -1,10 +1,10 @@
 'use client';
 import { type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
-import { overlayHref } from '@/lib/settings-overlay.mjs';
+import { settingsHref } from '@/lib/settings-sections.mjs';
 import { AppTile } from '@/components/app-tile';
 import { ShellIcon } from '@/components/shell-icon';
-import { SubLabel } from './settings-overlay-parts';
+import { SubLabel } from './settings-page-parts';
 import { GuardedSectionLink } from './settings-guard-link';
 import { useAgentToolsRead, settledState, toolStateWords, toolStatesWaiting } from './agent-tools-read';
 import type { Toolset } from '@/lib/engine/toolsets.mjs';
@@ -32,7 +32,7 @@ export function AgentAppsPart({company,agent,name,slug,canOpen}:{company:string,
    const state=settledState(tool,tested);
    return <li key={tool.key} className="panel-row set-app" id={`set-app-${tool.key}`}><AppTile app={tool}/><span className="panel-row__text">
     <span className="panel-row__t">{canOpen
-     ?<GuardedSectionLink className="link-btn" id={`set-app-open-${tool.key}`} href={overlayHref(slug,'apps',{app:tool.key})} current={false}><bdi>{tool.name}</bdi></GuardedSectionLink>
+     ?<GuardedSectionLink className="link-btn" id={`set-app-open-${tool.key}`} href={settingsHref(slug,'apps',{app:tool.key})} current={false}><bdi>{tool.name}</bdi></GuardedSectionLink>
      :<bdi>{tool.name}</bdi>}</span>
     <span className="panel-row__d">{tool.use}</span>
     <span className={toolStatesWaiting.has(state)?'panel-row__meta panel-row__meta--wait':'panel-row__meta'}>{state==='connected'&&<ShellIcon name="check"/>}{t(toolStateWords[state])}</span>

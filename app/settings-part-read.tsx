@@ -25,7 +25,7 @@ type Answer={data:unknown,readAt:number,partial?:boolean};
 const kept=new Map<string,{data:unknown,readAt:number,at:number}>();
 const keptFor=60000;
 // A read is the signed-in reader's own: what one person read is never shown to another who signs in in the same tab,
-// since the server shows each reader only the Agents they see. The overlay names its reader before any part draws.
+// since the server shows each reader only the Agents they see. The Settings page names its reader before any part draws.
 let readerOf='';
 export function PartsReader({person}:{person:string}) {
  if(readerOf!==person) { readerOf=person; kept.clear(); }
@@ -79,7 +79,7 @@ function share(url:string,round:string,behind:boolean,since:number) {
 const settingsPartsPath='/api/settings-parts?';
 export const partUrl=(company:string,part:string,with_:Record<string,string|undefined>={})=>`${settingsPartsPath}${new URLSearchParams({company,part,...Object.fromEntries(Object.entries(with_).filter((entry):entry is [string,string]=>typeof entry[1]==='string'))})}`;
 
-// `asked` is when the overlay was last drawn on the server: a save that draws it again (router.refresh) reads the part
+// `asked` is when the Settings page was last drawn on the server: a save that draws it again (router.refresh) reads the part
 // again. `good` says whether an answer is a good read: the shape a part comes back in when the Engine did not answer is
 // a failed read, never one to keep.
 const first=<T,>(url:string|null,drawn?:{data:unknown,readAt:number}):PartRead<T>=>{ const entry=(url?keptOf(url):undefined)??drawn; return {data:entry?.data as T|undefined,readAt:entry?.readAt??0,asked:0,state:'reading',kept:!!entry}; };

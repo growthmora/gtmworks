@@ -50,7 +50,7 @@ function loadRoute(address) {
   '@/lib/engine/handle.mjs':{inReadScope:work=>work(),readStats:()=>undefined,companyEngine:async()=>null,seenAgents:async()=>[]},
   '@/lib/company-engine.mjs':{engineOf:async()=>({address})},
   '@/lib/uuid.mjs':require('../lib/uuid.mjs'),
-  '@/lib/settings-overlay.mjs':require('../lib/settings-overlay.mjs'),
+  '@/lib/settings-sections.mjs':require('../lib/settings-sections.mjs'),
   '@/lib/settings-part-sections.mjs':require('../lib/settings-part-sections.mjs'),
   '@/lib/settings-part-kept.mjs':require('../lib/settings-part-kept.mjs'),
   '@/lib/settings-part-good.mjs':require('../lib/settings-part-good.mjs'),

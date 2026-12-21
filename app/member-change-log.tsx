@@ -1,6 +1,6 @@
 import type { I18n } from '@/lib/i18n.mjs';
 import { ReaderDateTime } from './agent-made';
-import { Label } from './settings-overlay-parts';
+import { Label } from './settings-page-parts';
 import { roleOrder } from '@/lib/member-roles.mjs';
 
 export type MemberAudit={id:number,action:string,created_at:string,actor_id:string|null,actor_name:string|null,person_id:string,person_name:string|null,before_data:Record<string,unknown>|null,after_data:Record<string,unknown>|null};

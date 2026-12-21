@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { supabaseConfig } from '@/lib/supabase-config';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
-import { visibleSections } from '@/lib/settings-overlay.mjs';
+import { visibleSections } from '@/lib/settings-sections.mjs';
 import { companyEngine, inReadScope, readStats, seenAgents } from '@/lib/engine/handle.mjs';
 import type { ScopeStats } from '@/lib/engine/read-scope.mjs';
 import { engineOf } from '@/lib/company-engine.mjs';
@@ -29,7 +29,7 @@ import { readAppSkills } from '@/lib/app-skills.mjs';
 import { readAgentToolsets } from '@/lib/agent-engine-tools.mjs';
 import { readAgentInstructions } from '@/lib/agent-instructions.mjs';
 import { readAgentVoice } from '@/lib/agent-voice.mjs';
-import { readAgentArchive } from '@/lib/agent-archive.mjs';
+import { readAgentArchive, readCompanyArchive } from '@/lib/agent-archive.mjs';
 import { readAgentPermissions } from '@/lib/standing-permissions.mjs';
 import { readAgentPresence } from '@/lib/agent-presence.mjs';
 import { roleAtLeast, type Role } from '@/lib/member-roles.mjs';
@@ -42,7 +42,7 @@ import { isUuid } from '@/lib/uuid.mjs';
 // About are read on any screen that shows the Shell. Each
 // part is its own request, so one the Engine is slow to answer holds up no other, and the browser sends at most four at
 // once (lib/settings-part-queue.mjs); a part that reads every Agent's profile holds a few Engine calls open at most
-// (lib/call-gate.mjs, #899). Each part is read by the Roles its section opens for (lib/settings-overlay.mjs),
+// (lib/call-gate.mjs, #899). Each part is read by the Roles its section opens for (lib/settings-sections.mjs),
 // with the reader's own session, so an Agent the reader is not shown reads as not found. `readAt` is when the read
 // started, so a save the page holds from after it stands (app/settings-saved.ts). A part the Engine did not answer comes
 // back as its unread shape, and the browser keeps its last good read. So does the web process (#2477,
@@ -79,6 +79,9 @@ const parts:Record<string,{role?:Role,agent?:boolean,skill?:boolean,read:(ask:As
  speech:{read:({db,company})=>readCompanySpeech(db,{company})},
  // Whether the Company's work sandbox answers (#398), from its own Engine's ssh backend.
  sandbox:{read:async({company})=>{ try { return await (await companyEngine(company))?.on('default')?.files.sandbox()??{state:'unreachable'}; } catch { return {state:'unreachable'}; } }},
+ // The Company's auto-archive choice (#3912), read from every Agent's profile: every Role that opens Company reads it,
+ // an Administrator alone changes it.
+ companyArchive:{read:({db,company})=>readCompanyArchive(db,{company})},
  // The Agents whose Engine profile the Engine no longer holds (#1058): one read for the page and the list that draw them.
  presence:{read:({db,company})=>readAgentPresence(db,{company})},
  // Every Agent's About, from the Engine's own profile list (#2104): one read for every screen that shows one, so a copy

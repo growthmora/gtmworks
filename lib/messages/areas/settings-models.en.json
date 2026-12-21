@@ -34,6 +34,7 @@
   "settingSpeechLanguage": "Language it listens for",
   "settingArchiveIdle": "Archives idle conversations",
   "settingArchiveDays": "Days before an idle conversation is archived",
+  "settingArchiveInterval": "How often idle conversations are checked",
   "settingUnknown": "A setting",
   "settingFallbackModel": "Fallback model",
   "settingImageProvider": "Images are made with",

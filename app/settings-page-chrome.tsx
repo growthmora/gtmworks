@@ -1,19 +1,19 @@
 import type { ReactNode } from 'react';
 import type { I18n } from '@/lib/i18n.mjs';
-import { overlaySections, sectionGroup, type OverlaySection } from '@/lib/settings-overlay.mjs';
-import { OverlayFrame, CloseButton } from './settings-overlay-frame';
+import { settingsSections, sectionGroup, type SettingsSection } from '@/lib/settings-sections.mjs';
+import { SettingsFrame, CloseButton } from './settings-page-frame';
 import { SettingsIcon } from './settings-icons';
 import { SettingsNav } from './settings-nav';
 
-// The overlay's bar, its section list with its search (settings-nav.tsx) and the place of the open section (reference:
-// dialog#sov), around the section the server drew. It imports no server code, so a component test renders the overlay
+// The Settings page's bar, its section list with its search (settings-nav.tsx) and the place of the open section (reference:
+// dialog#sov), around the section the server drew. It imports no server code, so a component test renders the Settings page
 // as the server does (#218).
-export function OverlayChrome({t,slug,companyName,role,installOwner=false,readOnly,section,initialFocus,children}:{t:I18n['t'],slug:string,companyName:string,role:string,installOwner?:boolean,readOnly:boolean,section:OverlaySection,initialFocus?:string,children:ReactNode}) {
+export function SettingsChrome({t,slug,companyName,role,installOwner=false,readOnly,section,initialFocus,children}:{t:I18n['t'],slug:string,companyName:string,role:string,installOwner?:boolean,readOnly:boolean,section:SettingsSection,initialFocus?:string,children:ReactNode}) {
  // The breadcrumb (#612): Settings › the open page's group › the page, the last crumb the page itself.
- const page=overlaySections.find(([key])=>key===section)?.[1];
+ const page=settingsSections.find(([key])=>key===section)?.[1];
  // A page named as its group (Company, Agents) is one crumb, not the same word twice.
  const group=sectionGroup(section)?.label===page?null:sectionGroup(section);
- return <OverlayFrame slug={slug} initialFocus={initialFocus}>
+ return <SettingsFrame slug={slug} initialFocus={initialFocus}>
   <header className="sov__bar">
    <nav className="sov-crumbs" aria-label={t('breadcrumb')}><ol>
     <li><h2 className="sov__title" id="sov-title">{t('settings')}</h2></li>
@@ -28,5 +28,5 @@ export function OverlayChrome({t,slug,companyName,role,installOwner=false,readOn
    <SettingsNav slug={slug} role={role} installOwner={installOwner} section={section}/>
    <div className="sov-main" id="sov-main"><div className={`sov-page sov-page--${section}`}>{children}</div></div>
   </div>
- </OverlayFrame>;
+ </SettingsFrame>;
 }

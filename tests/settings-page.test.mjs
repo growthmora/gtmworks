@@ -1,22 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { overlaySections, overlayGroups, sectionGroup, visibleSections, pickSection, refusedSection, overlayHref, closeTarget, agentsMainFirst, usageTotals, usageModels, usageDays, usageMoney, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, learningSkillHref, activityLogHref, agentTab, agentTabs, agentTabFocus, memoryAgent, findSections, findGroups } from '../lib/settings-overlay.mjs';
+import { settingsSections, settingsGroups, sectionGroup, visibleSections, pickSection, refusedSection, settingsHref, closeTarget, agentsMainFirst, usageTotals, usageModels, usageDays, usageMoney, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, learningSkillHref, activityLogHref, agentTab, agentTabs, agentTabFocus, memoryAgent, findSections, findGroups } from '../lib/settings-sections.mjs';
 import { messages } from '../lib/i18n.mjs';
 
 // #612 (spec #610): the sidebar is grouped by what a person changes. Company holds Company, Members, Company
 // knowledge and Business lines (#1157); Agents holds Agents, Learning, Routines and Apps; Engine holds Providers and Usage; Backups, Your
 // account and About stand on their own at the end.
 test('the overlay lists its sections in groups, Backups, Your account, Your voice and About on their own at the end', () => {
-  assert.deepEqual(overlaySections.map(([key]) => key), ['company', 'members', 'knowledge', 'lines', 'addons', 'agents', 'learning', 'routines', 'apps', 'models', 'voice', 'tools', 'usage', 'capabilities', 'hermes', 'backup', 'profile', 'account', 'your-voice', 'about']);
-  assert.deepEqual(overlayGroups('owner', true).map(({ group, sections }) => [group, sections.map(([key]) => key)]), [
+  assert.deepEqual(settingsSections.map(([key]) => key), ['company', 'members', 'knowledge', 'lines', 'addons', 'agents', 'learning', 'routines', 'apps', 'models', 'voice', 'tools', 'usage', 'capabilities', 'hermes', 'backup', 'profile', 'account', 'your-voice', 'about']);
+  assert.deepEqual(settingsGroups('owner', true).map(({ group, sections }) => [group, sections.map(([key]) => key)]), [
     ['company', ['company', 'members', 'knowledge', 'lines', 'addons']],
     ['agents', ['agents', 'learning', 'routines', 'apps']],
     ['engine', ['models', 'voice', 'tools', 'usage', 'capabilities', 'hermes']],
     [null, ['backup', 'profile', 'account', 'your-voice', 'about']],
   ]);
-  for (const [key, label] of overlaySections) assert.ok(messages[label], `${key}: label`);
-  for (const { group, label } of overlayGroups('owner')) assert.ok(group === null || messages[label], `${group}: label`);
+  for (const [key, label] of settingsSections) assert.ok(messages[label], `${key}: label`);
+  for (const { group, label } of settingsGroups('owner')) assert.ok(group === null || messages[label], `${group}: label`);
   assert.equal(messages.settingsModels, 'Providers');
 });
 
@@ -32,11 +32,11 @@ test('a Viewer sees only the Members, the Business lines, the Agents, their acco
   // Your voice is for everyone with a box (#1481): a Viewer has none.
   assert.ok(!visibleSections('viewer').some(([key]) => key === 'your-voice'));
   assert.notEqual(pickSection('your-voice', 'viewer'), 'your-voice');
-  assert.deepEqual(visibleSections('manager').map(([key]) => key), overlaySections.map(([key]) => key).filter(key => key !== 'backup' && key !== 'hermes' && key !== 'tools' && key !== 'addons'));
-  assert.deepEqual(visibleSections('owner', true).map(([key]) => key), overlaySections.map(([key]) => key));
+  assert.deepEqual(visibleSections('manager').map(([key]) => key), settingsSections.map(([key]) => key).filter(key => key !== 'backup' && key !== 'hermes' && key !== 'tools' && key !== 'addons'));
+  assert.deepEqual(visibleSections('owner', true).map(([key]) => key), settingsSections.map(([key]) => key));
   // A group none of whose pages the person may open is not drawn at all.
-  assert.deepEqual(overlayGroups('viewer').map(({ group, sections }) => [group, sections.map(([key]) => key)]), [['company', ['members', 'lines']], ['agents', ['agents']], [null, ['profile', 'account', 'about']]]);
-  assert.deepEqual(overlayGroups('contributor').find(({ group }) => group === 'engine').sections.map(([key]) => key), ['models', 'capabilities']);
+  assert.deepEqual(settingsGroups('viewer').map(({ group, sections }) => [group, sections.map(([key]) => key)]), [['company', ['members', 'lines']], ['agents', ['agents']], [null, ['profile', 'account', 'about']]]);
+  assert.deepEqual(settingsGroups('contributor').find(({ group }) => group === 'engine').sections.map(([key]) => key), ['models', 'capabilities']);
 });
 
 // #3402: a section the reader may not open is named, so Settings says so above the one it opens instead of opening
@@ -103,7 +103,7 @@ test('an Administrator alone sees the tools\' keys', () => {
 test('the Hermes row leaves Settings for the Company\'s dashboard', () => {
   for (const role of ['manager', 'contributor', 'viewer']) assert.ok(!visibleSections(role, true).some(([key]) => key === 'hermes'), role);
   assert.ok(visibleSections('owner', true).some(([key]) => key === 'hermes'));
-  assert.equal(overlayHref('rs-learning', 'hermes'), '/c/rs-learning/hermes');
+  assert.equal(settingsHref('rs-learning', 'hermes'), '/c/rs-learning/hermes');
   for (const role of ['owner', 'manager', 'viewer']) assert.notEqual(pickSection('hermes', role), 'hermes', role);
   assert.deepEqual(findSections('advanced', 'owner', key => messages[key], true).map(([key]) => key), ['hermes']);
   assert.deepEqual(findSections('advanced', 'manager', key => messages[key], true), []);
@@ -136,12 +136,12 @@ test('Company knowledge has an address for everyone but a Viewer', () => {
 });
 
 test('every overlay state has one address', () => {
-  assert.equal(overlayHref('rs', 'company'), '/c/rs/settings');
-  assert.equal(overlayHref('rs', 'agents'), '/c/rs/settings?section=agents');
-  assert.equal(overlayHref('rs', 'agents', { agent: 'a-1' }), '/c/rs/settings?agent=a-1');
-  assert.equal(overlayHref('rs', 'usage', { period: '30' }), '/c/rs/settings?section=usage&period=30');
-  assert.equal(overlayHref('rs', 'account'), '/c/rs/settings?section=account');
-  assert.equal(overlayHref('rs', 'members'), '/c/rs/settings?section=members');
+  assert.equal(settingsHref('rs', 'company'), '/c/rs/settings');
+  assert.equal(settingsHref('rs', 'agents'), '/c/rs/settings?section=agents');
+  assert.equal(settingsHref('rs', 'agents', { agent: 'a-1' }), '/c/rs/settings?agent=a-1');
+  assert.equal(settingsHref('rs', 'usage', { period: '30' }), '/c/rs/settings?section=usage&period=30');
+  assert.equal(settingsHref('rs', 'account'), '/c/rs/settings?section=account');
+  assert.equal(settingsHref('rs', 'members'), '/c/rs/settings?section=members');
 });
 
 test('closing returns to the page Settings was opened from, never outside the company or back into the overlay', () => {
@@ -160,8 +160,8 @@ test('the Agents list puts the main Agent first and keeps the others in order', 
 
 // #193: the Memory tab of an Agent's page is a real tab with its own address, and the address opens it with the focus.
 test('an Agent’s Memory tab has its own address and opens with the focus on it', () => {
-  assert.equal(overlayHref('rs', 'agents', { agent: 'a-1', tab: 'memory' }), '/c/rs/settings?agent=a-1&tab=memory');
-  assert.equal(overlayHref('rs', 'agents', { agent: 'a-1' }), '/c/rs/settings?agent=a-1');
+  assert.equal(settingsHref('rs', 'agents', { agent: 'a-1', tab: 'memory' }), '/c/rs/settings?agent=a-1&tab=memory');
+  assert.equal(settingsHref('rs', 'agents', { agent: 'a-1' }), '/c/rs/settings?agent=a-1');
   assert.equal(agentTab('memory'), 'memory');
   for (const other of [undefined, '', 'settings', 'anything']) assert.equal(agentTab(other), 'settings', String(other));
   assert.equal(agentTabFocus('memory'), 'sov-tab-memory');
@@ -282,7 +282,7 @@ test('a usage read is good only when every profile\'s usage is known', () => {
 });
 
 test('the overlay shows no invented figures: no prices, no sample usage or backups', () => {
-  const source = readFileSync('app/settings-overlay.tsx', 'utf8');
+  const source = readFileSync('app/settings-page.tsx', 'utf8');
   assert.doesNotMatch(source, /EGP|جنيه|MB|Opus|GPT|Gemini/);
   // The Models section keeps one slot for the Company's Providers, its subscription sign-ins and keys (#3, #617), drawn
   // by its parts as each read lands (#791).
@@ -294,7 +294,7 @@ test('the overlay shows no invented figures: no prices, no sample usage or backu
 // hidden segment after the shell, and a client that drew the part before the segment arrived held every id of the section
 // twice for a moment; without one the part is in the page's own HTML (tests/settings-models-once.spec.ts watches it).
 test('Settings → Models is one lazy unit with no boundary of its own, and its parts are drawn directly', () => {
-  assert.match(readFileSync('app/settings-overlay.tsx', 'utf8'), /import \{[^}]*\bModelsParts\b[^}]*\} from '\.\/settings-lazy'/);
+  assert.match(readFileSync('app/settings-page.tsx', 'utf8'), /import \{[^}]*\bModelsParts\b[^}]*\} from '\.\/settings-lazy'/);
   const lazySource = readFileSync('app/settings-lazy.tsx', 'utf8');
   assert.match(lazySource, /lazy\(\(\)=>import\('\.\/settings-models-parts'\)/);
   assert.match(lazySource, /export function ModelsParts\([^)]*\) \{ return <LazyModelsParts \{\.\.\.props\}\/>; \}/);
@@ -348,14 +348,14 @@ test('a search for what the work cost finds Usage (#3369)', () => {
 });
 
 test('every Settings section has its search words in the catalogue (#1552)', () => {
-  for (const [key] of overlaySections)
+  for (const [key] of settingsSections)
     assert.ok(messages[`settingsFind.${key}`]?.trim(), `${key}: search words`);
 });
 
 test('a search keeps the sidebar\'s groups (#612): a group named by the search keeps the pages the Role may open in it', () => {
   const en = key => messages[key];
   const shape = groups => groups.map(({ group, sections }) => [group, sections.map(([key]) => key)]);
-  assert.deepEqual(shape(findGroups('', 'owner', en)), shape(overlayGroups('owner')));
+  assert.deepEqual(shape(findGroups('', 'owner', en)), shape(settingsGroups('owner')));
   assert.deepEqual(shape(findGroups('engine', 'owner', en, true)), [['engine', ['models', 'voice', 'tools', 'usage', 'capabilities', 'hermes']]]);
   assert.deepEqual(shape(findGroups('engine', 'owner', en)), [['engine', ['models', 'voice', 'tools', 'usage', 'capabilities']]]);
   assert.deepEqual(shape(findGroups('engine', 'contributor', en)), [['engine', ['models', 'capabilities']]]);
@@ -363,7 +363,7 @@ test('a search keeps the sidebar\'s groups (#612): a group named by the search k
   assert.deepEqual(shape(findGroups('knowledge', 'owner', en)), [['company', ['knowledge']]]);
   assert.deepEqual(shape(findGroups('keys', 'owner', en)), [['engine', ['tools']]]);
   assert.deepEqual(shape(findGroups('keys', 'manager', en)), []);
-  assert.deepEqual(shape(findGroups('a', 'viewer', en)), shape(overlayGroups('viewer')).filter(([, keys]) => keys.length));
+  assert.deepEqual(shape(findGroups('a', 'viewer', en)), shape(settingsGroups('viewer')).filter(([, keys]) => keys.length));
 });
 
 // #915 (decision 0081): the row that opens the Engine's own dashboard is the install owner's alone, and only where they

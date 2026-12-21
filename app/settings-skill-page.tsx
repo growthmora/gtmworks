@@ -1,7 +1,7 @@
 import type { i18n } from '@/lib/i18n.mjs';
 import type { CompanySkillPage } from '@/lib/company-skill-page.mjs';
-import { Head } from './settings-overlay-parts';
-import { SkillBack } from './settings-overlay-frame';
+import { Head } from './settings-page-parts';
+import { SkillBack } from './settings-page-frame';
 import { skillContent } from '@/lib/skill-text.mjs';
 
 // One learned Skill's page in Settings › Learning (#181; design-reference: sovSkillHTML, 7271-7303). The pinned Engine

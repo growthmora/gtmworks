@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type PointerE
 import { noChange } from '@/lib/hydrated';
 import { ShellIcon } from '@/components/shell-icon';
 import { useI18n } from '@/lib/i18n-client';
-import { overlayHref } from '@/lib/settings-overlay.mjs';
+import { settingsHref } from '@/lib/settings-sections.mjs';
 import Link from '@/lib/link';
 
 // Voice dictation in the composer (#160). A hold of the microphone longer than 400 ms records until it is released; a
@@ -399,7 +399,7 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
  const tip=<div className="mtip" role="tooltip" id={tipId}><p className="mtip__t">{t('chatDictation')}</p><p className="mtip__d">{t('chatDictationTipStart')}</p>
   <p className="mtip__k"><span className="kbds">{keysFor(mac).map(name=><kbd key={name} className="kbd">{name}</kbd>)}</span><span>{t('chatDictationTipKeys')}</span></p></div>;
  const help=error==='chatDictationUnavailable'&&noProvider?(noProvider.owner&&noProvider.slug
-  ?<> <Link className="composer-error__link" href={`${overlayHref(noProvider.slug,'models')}#md-stt`}>{t('chatDictationSetProvider')}</Link></>
+  ?<> <Link className="composer-error__link" href={`${settingsHref(noProvider.slug,'models')}#md-stt`}>{t('chatDictationSetProvider')}</Link></>
   :!noProvider.owner?<> {t('chatDictationAskOwner')}</>:null):null;
  return {recording:!!session,writing,sending,error,help,unavailable,cancel:cancelButton,wave,clock:rec,button,tip:unavailable?null:tip,finish,finishAndSend,sendWhenWritten};
 }

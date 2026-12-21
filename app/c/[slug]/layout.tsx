@@ -13,7 +13,7 @@ import { ReduceMotionMark } from '@/app/reduce-motion-mark';
 // (app/page-frame), and a press paints the page's loading frame inside the Shell at once (app/frame.tsx, #771).
 // The `settings` slot holds the overlay: opened from a page of the Company it is drawn over that page, which stays as it
 // was (its scroll, its drafts) and is out of reach while the dialog is open (data-workspace, which the Shell draws,
-// app/settings-overlay-frame.tsx); opened at its own address it is drawn over the Company's frame. Closing returns to the
+// app/settings-page-frame.tsx); opened at its own address it is drawn over the Company's frame. Closing returns to the
 // page underneath. Signed out, or in a Company the person is not a Member of, there is no Shell: the page sends them to
 // sign in, or answers "not found".
 export default async function CompanyLayout({children,settings,params}:{children:ReactNode,settings:ReactNode,params:Promise<{slug:string}>}) {

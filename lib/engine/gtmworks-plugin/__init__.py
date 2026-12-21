@@ -353,6 +353,19 @@ def _same_tools(path) -> None:
                 own[job] = {**(own[job] if isinstance(own.get(job), dict) else {}), **route}
         if own:
             config["auxiliary"] = own
+    # The Company's auto-archive (#3912): the three `sessions` keys the Company control writes into every Agent, so a
+    # new Agent starts with the Company's choice, read from the main Agent's profile and never stored in gtmworks.
+    sessions = main.get("sessions")
+    if isinstance(sessions, dict):
+        own_sessions = dict(config["sessions"]) if isinstance(config.get("sessions"), dict) else {}
+        if isinstance(sessions.get("auto_archive"), bool):
+            own_sessions["auto_archive"] = sessions["auto_archive"]
+        for key in ("auto_archive_days", "min_interval_hours"):
+            value = sessions.get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                own_sessions[key] = value
+        if own_sessions:
+            config["sessions"] = own_sessions
     # A model on a custom endpoint is not given, as the worker's path does not give it (lib/engine/agents.mjs).
     model = main.get("model")
     provider = model.get("provider") if isinstance(model, dict) else None

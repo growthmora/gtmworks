@@ -83,6 +83,7 @@
   "logFieldArchive": "archiving idle conversations",
   "logFieldName": "the name",
   "logArchiveAfter": "after {0} days",
+  "logArchiveAfterHours": "after {0} hours",
   "logPermissionStanding": "Standing",
   "logPermissionAsksAgain": "Will ask again",
   "logRoutineChangedName": "its name",

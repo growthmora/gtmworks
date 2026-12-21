@@ -17,7 +17,7 @@ import { useSettingsRedraw } from './settings-redraw';
 // drawn for anyone: the Engine has no route that adds a note, so a person adds one by telling the Agent in its chat.
 // The search (#192) narrows the notes as a person types, in the browser, while the heading keeps the whole count; a
 // search that finds nothing offers "Clear search", and Escape in a filled field does the same. The intro's second line
-// and the way to Company knowledge (knowledgeHref, from lib/settings-overlay.mjs) follow what the person may do.
+// and the way to Company knowledge (knowledgeHref, from lib/settings-sections.mjs) follow what the person may do.
 // `reread`: the notes are read again after a change; without it the server's parts are drawn again (Settings).
 export type AgentMemoryProps={company:string,agent:{id:string,name:string},notes:MemoryNote[],main:boolean,canReset:boolean,canEdit:boolean,canForget:boolean,knowledgeHref?:string,reread?:()=>void};
 // The reference's toast with an action stays six seconds (design-reference/app.js: toast); the removal happens then, on

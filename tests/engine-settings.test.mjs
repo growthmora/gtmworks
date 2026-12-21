@@ -58,7 +58,7 @@ const driver=fake=>({
 const requestsOf=(fake,method)=>fake.settings.managementRequests.filter(request=>request.method===method);
 
 test('every listed setting is in the pinned Engine schema, or names the source line that has it', () => {
- assert.equal(engineSettings.length,30,'the ticket\'s list, #1470\'s two keys of the Engine\'s stale-session sweep, #3707\'s three of how its memory works, seven of an Agent\'s approval policy and safety and five of its context and cost, and not the two write approvals the managed configuration holds (#1483)');
+ assert.equal(engineSettings.length,31,'the ticket\'s list, #1470\'s two keys of the Engine\'s stale-session sweep and #3912\'s interval that gates it, #3707\'s three of how its memory works, seven of an Agent\'s approval policy and safety and five of its context and cost, and not the two write approvals the managed configuration holds (#1483)');
  assert.deepEqual(settingsSchemaProblems(engineSettings,{fields:fixture.schema},fixture.defaults),[],'the list and the pinned fixture agree');
  const keys=engineSettings.map(entry=>entry.key);
  assert.equal(new Set(keys).size,keys.length,'no setting is listed twice');

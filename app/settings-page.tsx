@@ -9,15 +9,16 @@ import { AgentFace } from '@/components/agent-face';
 import { agentFaceStates, faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
 import { renderOf } from '@/lib/open-turns-read.mjs';
 import { headers } from 'next/headers';
-import { pickSection, refusedSection, pageReadAt, overlayHref, agentsMainFirst, agentTab, agentTabFocus, type OverlaySection, type AgentTab } from '@/lib/settings-overlay.mjs';
-import { OverlayChrome } from './settings-overlay-chrome';
-import { Head, Label, ReadOnlyNote } from './settings-overlay-parts';
+import { pickSection, refusedSection, pageReadAt, settingsHref, agentsMainFirst, agentTab, agentTabFocus, type SettingsSection, type AgentTab } from '@/lib/settings-sections.mjs';
+import { SettingsChrome } from './settings-page-chrome';
+import { Head, Label, ReadOnlyNote } from './settings-page-parts';
 import { readOnlyNote } from '@/lib/settings-read-only.mjs';
-import { BackLink, FocusReturn } from './settings-overlay-frame';
+import { BackLink, FocusReturn } from './settings-page-frame';
 import { voicePreferencesRead } from '@/lib/voice-preferences.mjs';
-import { OwnVoice, InviteLink, PendingInviteLinks, AddMember, SettingsTeamTable } from './settings-overlay-client';
+import { OwnVoice, InviteLink, PendingInviteLinks, AddMember, SettingsTeamTable } from './settings-page-client';
 import { CompanyName } from './settings-company-name';
 import { CompanyProfile, type CompanyDetails } from './settings-company-profile';
+import { CompanyArchive } from './settings-company-archive';
 import { LeaveCompany } from './settings-leave-company';
 import { EndedInvitations, type TeamEndedInvitation } from './team-table';
 import { MembersList } from './settings-members-list';
@@ -69,12 +70,12 @@ type T=import('@/lib/i18n.mjs').I18n['t'];
 // The main Agent, whose page the capability list opens; every Member sees it.
 const mainOf=(agents:Agent[])=>{ const main=agents.find(agent=>agent.is_default); return main?{id:main.id,name:main.name}:null; };
 
-// The settings overlay (#26; reference: dialog#sov in design-reference/app.js, renderSov). It is route-backed:
+// The Settings page (#26; reference: dialog#sov in design-reference/app.js, renderSov). It is route-backed:
 // /c/<slug>/settings opens it on the person's first section and ?section=…&agent=… opens any other state, so the
 // account menu, links and tests all reach the same screen. It covers the whole window like the reference's dialog,
 // so no page is drawn behind it; closing returns to the page it was opened from. Data is read with the signed-in
 // person's session (RLS); every change goes through an existing server action or route that checks the role again.
-export default async function SettingsOverlay({slug,company,userId,role,installOwner,personName,workMode,query}:{slug:string,company:{id:string,name:string},userId:string,role:string,installOwner:boolean,personName:string,workMode?:string|null,query:{section?:string,agent?:string,period?:string,message?:string,part?:string,app?:string,signin?:string,skill?:string,tab?:string,focus?:string,routine?:string}}) {
+export default async function SettingsPage({slug,company,userId,role,installOwner,personName,workMode,query}:{slug:string,company:{id:string,name:string},userId:string,role:string,installOwner:boolean,personName:string,workMode?:string|null,query:{section?:string,agent?:string,period?:string,message?:string,part?:string,app?:string,signin?:string,skill?:string,tab?:string,focus?:string,routine?:string}}) {
  const {t,locale}=i18n();
  const readAt=pageReadAt();
  const db=await supabase();
@@ -208,7 +209,7 @@ export default async function SettingsOverlay({slug,company,userId,role,installO
   :<SoonSection t={t} section={section} ro={ro} models={<ModelsParts company={company.id} companyName={company.name} owner={owner} names={names} order={order} asked={readAt}/>}/>;
  // Nothing is left to wait for: the page's first bytes leave next.
  markSettingsOpen('firstByte');
- return <OverlayChrome t={t} slug={slug} companyName={company.name} role={role} installOwner={installOwner} readOnly={!canManage} section={section} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':agent?agentTabFocus(tab):undefined}><PartsReader person={userId}/><DrawnParts kept={keptPage}>{refusedNote}{page}</DrawnParts></OverlayChrome>;
+ return <SettingsChrome t={t} slug={slug} companyName={company.name} role={role} installOwner={installOwner} readOnly={!canManage} section={section} initialFocus={section==='learning'&&skillAsked?'sov-skill-back':agent?agentTabFocus(tab):undefined}><PartsReader person={userId}/><DrawnParts kept={keptPage}>{refusedNote}{page}</DrawnParts></SettingsChrome>;
 }
 
 function CompanySection({t,company,solo,count,owner,ro,readAt,details}:{t:T,company:{id:string,name:string},solo:boolean,count:number,owner:boolean,ro:ReactNode,readAt:number,details:CompanyDetails|null}) {
@@ -229,7 +230,7 @@ function CompanySection({t,company,solo,count,owner,ro,readAt,details}:{t:T,comp
  </section>;
  // The Company's details and its AI switch (#3704): every Member reads them, only the Administrator changes them.
  const detailed=details?<CompanyProfile key={company.id} company={company.id} companyName={company.name} details={details} owner={owner}/>:<section className="dp-sec" aria-labelledby="co-h-details"><Label id="co-h-details">{t('companyDetails')}</Label><div className="panel-card"><p className="panel-empty" role="alert">{t('companyDetailsUnread')}</p></div></section>;
- return <><Head title={t('settingsCompany')} info={t('settingsCompanySub')}/>{ro}{name}{detailed}{mode}{tools}</>;
+ return <><Head title={t('settingsCompany')} info={t('settingsCompanySub')}/>{ro}{name}{detailed}<CompanyArchive company={company.id} owner={owner} asked={readAt}/>{mode}{tools}</>;
 }
 
 // The Company's Members on their own page (#612): who is in the team, which Agents each one sees, and each one's Role and
@@ -266,7 +267,7 @@ function AgentsSection({t,slug,company,agents,stateOf,readAt,canManage,canWrite,
   <TalkTip t={t} talk={canWrite&&other?{href:`/c/${slug}/chat/${other.id}`,name:other.name}:undefined}/>
   {/* The search, sort and filter of Settings' long lists (#3427): each row drawn here, found and ordered in the browser. */}
   <AgentsList empty={<p className="panel-empty">{t('noAgentsYet')}</p>} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:agent.is_default,state:stateOf(agent.id),stateWords:t(faceStateWords[stateOf(agent.id)]),
-   row:<Link className="panel-row sov-ag" id={`sov-ag-${agent.id}`} href={overlayHref(slug,'agents',{agent:agent.id})}>
+   row:<Link className="panel-row sov-ag" id={`sov-ag-${agent.id}`} href={settingsHref(slug,'agents',{agent:agent.id})}>
    <AgentFace agent={agent.id} size={36} state={stateOf(agent.id)} dot/>
    <span className="panel-row__text"><span className="panel-row__t"><bdi>{agent.name}</bdi>{agent.is_default&&<> <span className="badge sov-badge">{t('mainAgent')}</span></>}</span>
     <AgentAboutLine agent={agent.id}/></span>
@@ -295,7 +296,7 @@ function AgentPage({t,slug,company,userId,personName,agent,tab,status,readAt,own
     // drawn (ADR 0030), an Administrator's alone: agentTab opens it for no other Role, and its route refuses them.
     ?<AdvancedSettingsPart company={company} agent={agent.id} asked={readAt}/>
     :tab==='memory'
-    ?<div className="dp-sections"><AgentMemoryPart key={agent.id} company={company} agent={{id:agent.id,name:agent.name}} canReset={owner} canEdit={canManage} canForget={owner} knowledgeHref={canWrite?overlayHref(slug,'knowledge'):undefined} introAsHelp/></div>
+    ?<div className="dp-sections"><AgentMemoryPart key={agent.id} company={company} agent={{id:agent.id,name:agent.name}} canReset={owner} canEdit={canManage} canForget={owner} knowledgeHref={canWrite?settingsHref(slug,'knowledge'):undefined} introAsHelp/></div>
     :<AgentSettingsGroups t={t} slug={slug} company={company} personName={personName} agent={agent} readAt={readAt} owner={owner} canManage={canManage} canWrite={canWrite} learning={learning}/>}
   </ReadRegion>
   {/* design-reference: sovAgentHTML's bar, after the tab panel: hidden until the draft differs from what was saved. Only
@@ -321,13 +322,13 @@ function AccountSection({t,slug,userId,choices,planBoard,personName,role,roleNam
   {/* The person's own Plan board choices (#3418), where this Company has the Plan board on. */}
   {planBoard&&<PlanBoardChoices slug={slug} person={userId}/>}
   <MemberNote company={company} note={memberNote}/>
-  <PasswordSettings variant="overlay"/>
+  <PasswordSettings variant="page"/>
   <LeaveAccount/></>;
 }
 
 // The company's sections whose features come later (#29–#33): each keeps the reference's heading, its explanation and
 // its parts in place, empty and marked "Soon", with no sample figures. Learning (#28) has its own section.
-function SoonSection({t,section,ro,models}:{t:T,section:OverlaySection,ro:ReactNode,models:ReactNode}) {
+function SoonSection({t,section,ro,models}:{t:T,section:SettingsSection,ro:ReactNode,models:ReactNode}) {
  // The Company's Providers, list and details (#617), then the defaults every Agent starts with and speech-to-text below
  // the list, as the approved Providers layout puts them (spec #610).
  if(section==='models') return <><Head title={t('settingsModels')} info={t('settingsModelsSub')}/>{ro}
