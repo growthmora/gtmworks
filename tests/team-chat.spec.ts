@@ -326,10 +326,13 @@ test('a Member attaches, pastes and drops a file with a Team chat message: the A
  // The picker, a paste and a drop attach through React's state, drawn on the next render: wait for the file's tile before
  // sending, so Enter never races the draw and sends the words with no file (#3883).
  const attached=(name:string)=>expect(page.locator('.composer .att').filter({hasText:name})).toHaveCount(1);
+ // The composer ignores a paste or a drop while the message before is still on its way: wait for its send to end too (#3883).
+ const free=()=>expect(box).toHaveAttribute('aria-busy','false');
  await page.locator('.composer input[type=file]').setInputFiles([{name:'brief.txt',mimeType:'text/plain',buffer:Buffer.from('Launch on Sunday 2084')}]);
  await attached('brief.txt');
  await box.fill('When do we launch?'); await box.press('Enter');
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Read: Launch on Sunday 2084',{timeout:30000});
+ await free();
  // The Run's words open with the line the Engine answered for the file, then the words under the sender's name, then where
  // the Agent's tools open its copy in the Agent's own folder of the work folder (#3255), which holds the same bytes.
  const words=String(runsIn().at(-1)!.input);
@@ -341,10 +344,12 @@ test('a Member attaches, pastes and drops a file with a Team chat message: the A
  await attached('pasted.txt');
  await box.fill('And this one?'); await box.press('Enter');
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Read: Pasted on Monday 2084',{timeout:30000});
+ await free();
  await fire(page,'drop',[{name:'dropped.csv',type:'text/csv',text:'Dropped on Tuesday 2084'}]);
  await attached('dropped.csv');
  await box.fill('And the sheet?'); await box.press('Enter');
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Read: Dropped on Tuesday 2084',{timeout:30000});
+ await free();
  // Every Member on the chat sees each file in its message, by its name, and never the Engine's line or what it read.
  for(const each of [page,second]) {
   const sent=each.locator('.msg[data-author=person]').filter({hasText:'When do we launch?'}).last();
