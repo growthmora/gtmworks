@@ -200,6 +200,10 @@
 @media (hover: hover) { .gw .lhead .link-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
 .gw .thread-group--pin .sb-label { display: flex; align-items: center; gap: 6px; }
 .gw .thread-group--pin .sb-label .gw-icon { width: 12px; height: 12px; }
+/* Another person's Conversation, under their name and photo (#3904): the group's face and the row's owner face. */
+.gw .thread-group--person .sb-label { display: flex; align-items: center; gap: 6px; }
+.gw .thread-group--person .sb-label .me__av, .gw .thread-owner .me__av { width: 18px; height: 18px; font-size: var(--gw-fs-2xs); }
+.gw .thread-owner { display: inline-flex; flex: none; }
 .gw .thread-item .sb-unread--dot { margin-inline-start: 8px; }
 .gw .thread-row:hover .sb-unread--dot, .gw .thread-row:focus-within .sb-unread--dot, .gw .thread-row:has(.thread-more[aria-expanded="true"]) .sb-unread--dot { visibility: hidden; }
 .gw .mobile-menu { position: relative; }

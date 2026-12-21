@@ -138,7 +138,7 @@ const viewChats = (() => {
  ];
 })();
 const shape = arranged => arranged.groups.map(group => [group.key, group.items.map(item => item.id)]);
-const viewWith = conversations => sidebarView({ conversations });
+const viewWith = conversations => sidebarView({ conversations }, { admin: true });
 const arrangeAt = (conversations, extra = {}) => arrangeConversations(viewChats, viewWith(conversations), { now: new Date(2026, 10, 12, 9, 0), ...extra });
 
 test('the default view is last activity, grouped by day, nothing filtered: the list as before (#3426)', () => {
@@ -181,12 +181,51 @@ test('Filter keeps the unread ones, or those of the chosen Agents, pinned ones t
  assert.equal(none.hidden, 5);
  assert.equal(conversationsFiltered(viewWith({ unread: true })), true);
  assert.equal(conversationsFiltered(viewWith({ agents: ['lead'] })), true);
+ assert.equal(conversationsFiltered(viewWith({ everyone: true })), true);
+ assert.equal(conversationsFiltered(viewWith({ people: ['mona'] })), true);
  assert.equal(conversationsFiltered(defaultSidebarView), false);
 });
 
+test('People keeps Me by default, Everyone or chosen people, and Group by Person puts the reader first with Pinned on top (#3904)', () => {
+ const at = (day, hour) => new Date(2026, 10, day, hour).toISOString();
+ const chats = [
+  { id: 'omar-brief', title: 'Brief', agent: 'lead', owner: 'omar', at: at(12, 8), unread: true },
+  { id: 'omar-pin', title: 'Pinned', agent: 'lead', owner: 'omar', at: at(2, 10), pinned: true },
+  { id: 'mona-copy', title: 'Copy', agent: 'ads', owner: 'mona', at: at(12, 7) },
+  { id: 'mona-other', title: 'Zeta', agent: 'ads', owner: 'mona', at: at(12, 6) },
+ ];
+ const people = [{ id: 'omar', name: 'Omar' }, { id: 'mona', name: 'Mona' }];
+ const arrange = (conversations, extra = {}) => arrangeConversations(chats, viewWith(conversations), { now: new Date(2026, 10, 12, 9, 0), people, person: 'omar', ...extra });
+ assert.deepEqual(shape(arrange({})), [['pinned', ['omar-pin']], ['today', ['omar-brief']]], 'Me keeps the reader\'s own');
+ assert.equal(arrange({}).hidden, 2);
+ assert.deepEqual(shape(arrange({ everyone: true })), [['pinned', ['omar-pin']], ['today', ['omar-brief', 'mona-copy', 'mona-other']]], 'Everyone keeps every person\'s, Pinned on top');
+ assert.deepEqual(shape(arrange({ people: ['mona'] })), [['today', ['mona-copy', 'mona-other']]], 'chosen people keep theirs');
+ assert.equal(arrange({ people: ['mona'] }).hidden, 2);
+ const grouped = arrange({ everyone: true, group: 'person' });
+ assert.deepEqual(shape(grouped), [['pinned', ['omar-pin']], ['person:omar', ['omar-brief']], ['person:mona', ['mona-copy', 'mona-other']]], 'under their person, the reader first');
+ assert.deepEqual(grouped.groups.slice(1).map(group => group.name), ['Omar', 'Mona']);
+ assert.equal(grouped.groups[0].key, 'pinned', 'Pinned stays first');
+});
+
+test('a stored People or Person choice is dropped when read by someone who is not an Administrator (#3904)', () => {
+ const at = (day, hour) => new Date(2026, 10, day, hour).toISOString();
+ const chats = [
+  { id: 'own', owner: 'omar', at: at(12, 8) },
+  { id: 'mona', owner: 'mona', at: at(12, 9), unread: true },
+ ];
+ const stored = { conversations: { sort: 'name', group: 'person', everyone: true, people: ['mona'], unread: false, agents: [] } };
+ assert.deepEqual(sidebarView(stored, { admin: true }).conversations, { sort: 'name', group: 'person', unread: false, agents: [], everyone: true, people: ['mona'] });
+ const read = sidebarView(stored, { admin: false });
+ assert.deepEqual(read.conversations, { sort: 'name', group: 'day', unread: false, agents: [], everyone: false, people: [] });
+ const arranged = arrangeConversations(chats, read, { now: new Date(2026, 10, 12, 9, 0), person: 'omar' });
+ assert.deepEqual(shape(arranged), [['today', ['own']]], 'the non-Administrator keeps their own list only');
+ assert.equal(arranged.hidden, 1);
+});
+
 test('Pinned is on top in every combination of sort, group and filter (#3426)', () => {
- for (const sort of ['activity', 'created', 'name']) for (const group of ['day', 'agent', 'project', 'none']) for (const unread of [false, true]) {
-  const arranged = arrangeAt({ sort, group, unread }, { agents: [{ id: 'lead', name: 'Lead' }, { id: 'ads', name: 'Ads' }] });
+ const extra = { agents: [{ id: 'lead', name: 'Lead' }, { id: 'ads', name: 'Ads' }], people: [{ id: 'me', name: 'Me' }], person: 'me' };
+ for (const sort of ['activity', 'created', 'name']) for (const group of ['day', 'agent', 'person', 'project', 'none']) for (const unread of [false, true]) {
+  const arranged = arrangeConversations(viewChats, viewWith({ sort, group, unread }), { now: new Date(2026, 10, 12, 9, 0), ...extra });
   const pins = arranged.groups.flatMap(one => one.items).map(item => !!item.pinned);
   assert.deepEqual(pins, [...pins].sort((a, b) => Number(b) - Number(a)), `${sort} ${group} ${unread}`);
   assert.equal(arranged.groups[0].key, 'pinned', `${sort} ${group} ${unread}`);
@@ -220,11 +259,11 @@ test('a project moved by hand lands where it was dropped or one place up or down
 test('a stored view is read whole: an unknown or wrong choice is the default\'s, and every section is in the order once (#3426)', () => {
  assert.deepEqual(sidebarView(null), defaultSidebarView);
  assert.deepEqual(sidebarView('nonsense'), defaultSidebarView);
- assert.deepEqual(sidebarView({ conversations: { sort: 'size', group: 'colour', unread: 'yes', agents: 'lead' } }).conversations, defaultSidebarView.conversations);
- const read = sidebarView({ conversations: { sort: 'name', group: 'agent', unread: true, agents: ['lead', 'lead', 3, ''] },
+ assert.deepEqual(sidebarView({ conversations: { sort: 'size', group: 'colour', unread: 'yes', agents: 'lead', everyone: 'yes', people: 'mona' } }).conversations, defaultSidebarView.conversations);
+ const read = sidebarView({ conversations: { sort: 'name', group: 'agent', unread: true, agents: ['lead', 'lead', 3, ''], everyone: true, people: ['mona', 'mona', 3, ''] },
   projects: { sort: 'manual', order: ['ads p1'], agents: ['ads'] },
-  sections: { order: ['more', 'conversations', 'bogus', 'more'], hidden: ['addons', 'bogus'], folded: ['agents', 'addons'] } });
- assert.deepEqual(read.conversations, { sort: 'name', group: 'agent', unread: true, agents: ['lead'] });
+  sections: { order: ['more', 'conversations', 'bogus', 'more'], hidden: ['addons', 'bogus'], folded: ['agents', 'addons'] } }, { admin: true });
+ assert.deepEqual(read.conversations, { sort: 'name', group: 'agent', unread: true, agents: ['lead'], everyone: true, people: ['mona'] });
  assert.deepEqual(read.projects, { sort: 'manual', agents: ['ads'], order: ['ads p1'] });
  assert.deepEqual(read.sections.order, ['addons', 'agents', 'projects', 'more', 'conversations'], 'a missing section where the default has it');
  assert.deepEqual(read.sections.hidden, ['addons']);
@@ -247,11 +286,11 @@ test('every view the sidebar keeps fits what public.sidebar_views stores, howeve
  const stored = view => Buffer.byteLength(JSON.stringify(view)) + separators(view);
  // The longest each list holds, of the longest names, each a character jsonb writes as six bytes.
  const longest = n => Array.from({ length: 900 }, (_, index) => `${String(index).padStart(4, '0')}${'\u0001'.repeat(195)}${n}`);
- const view = sidebarView({ conversations: { agents: longest('a') }, projects: { agents: longest('b'), order: longest('c') } });
+ const view = sidebarView({ conversations: { agents: longest('a'), people: longest('d') }, projects: { agents: longest('b'), order: longest('c') } }, { admin: true });
  assert.ok(stored(view) <= most, `${stored(view)} bytes, at most ${most}`);
- assert.ok(view.projects.order.length > 0 && view.conversations.agents.length > 0 && view.projects.agents.length > 0, 'each list keeps what fits');
+ assert.ok(view.projects.order.length > 0 && view.conversations.agents.length > 0 && view.conversations.people.length > 0 && view.projects.agents.length > 0, 'each list keeps what fits');
  // A view of the size people make is kept whole: 200 Agents in each filter and 200 projects in a hand-made order.
- const real = sidebarView({ conversations: { agents: Array.from({ length: 200 }, (_, n) => uuid(n)) }, projects: { agents: Array.from({ length: 200 }, (_, n) => uuid(n + 200)), order: Array.from({ length: 200 }, (_, n) => `${uuid(n)} ${uuid(n + 400)}`) } });
- assert.deepEqual([real.conversations.agents.length, real.projects.agents.length, real.projects.order.length], [200, 200, 200]);
+ const real = sidebarView({ conversations: { agents: Array.from({ length: 200 }, (_, n) => uuid(n)), people: Array.from({ length: 200 }, (_, n) => uuid(n + 600)) }, projects: { agents: Array.from({ length: 200 }, (_, n) => uuid(n + 200)), order: Array.from({ length: 200 }, (_, n) => `${uuid(n)} ${uuid(n + 400)}`) } }, { admin: true });
+ assert.deepEqual([real.conversations.agents.length, real.conversations.people.length, real.projects.agents.length, real.projects.order.length], [200, 200, 200, 200]);
  assert.ok(stored(real) <= most);
 });

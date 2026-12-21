@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
-import { routePermission } from '@/lib/route-permissions.mjs';
+import { routePermission, standingIn } from '@/lib/route-permissions.mjs';
+import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { sidebarView } from '@/lib/sidebar.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
@@ -21,10 +22,13 @@ async function allowed(method:'GET'|'PUT',company:unknown,person:unknown) {
  if(!user) return {refused:reply({error:'signedOut'},401)};
  if(!isUuid(company)||!isUuid(person)) return {refused:reply({error:'sidebarInvalid'},400)};
  if(person!==user.id) return {refused:reply({error:'readerChanged'},409)};
- const permission=await routePermission(db,'app/api/sidebar/view/route.ts',method,company,user.id);
+ const permission=await routePermission(db,'app/api/sidebar/view/route.ts',method,company as string,user.id);
  if(permission==='failed') return {refused:reply({error:'sidebarUnavailable'},503)};
  if(permission==='refused') return {refused:reply({error:'sidebarRefused'},404)};
- return {db,company:company as string};
+ const role=await standingIn(db,company as string,user.id);
+ if(role===undefined) return {refused:reply({error:'sidebarUnavailable'},503)};
+ const admin=roleAtLeast(role,'owner');
+ return {db,company:company as string,admin};
 }
 
 export async function GET(request:NextRequest) {
@@ -35,7 +39,7 @@ export async function GET(request:NextRequest) {
   if(error) return reply({error:'sidebarUnavailable'},503);
   const kept=data as {view:unknown,revision:number}|null;
   if(!kept) return reply({error:'sidebarRefused'},404);
-  return reply({view:sidebarView(kept.view),revision:kept.revision});
+  return reply({view:sidebarView(kept.view,{admin:checked.admin}),revision:kept.revision});
  } catch { return reply({error:'sidebarUnavailable'},503); }
 }
 
@@ -49,12 +53,12 @@ export async function PUT(request:NextRequest) {
   if(!Number.isSafeInteger(body.revision)||(body.revision as number)<0) return reply({error:'sidebarInvalid'},400);
   const checked=await allowed('PUT',body.company,body.person);
   if('refused' in checked) return checked.refused;
-  const view=body.view===null?null:sidebarView(body.view);
+  const view=body.view===null?null:sidebarView(body.view,{admin:checked.admin});
   const {data,error}=await checked.db.rpc('set_sidebar_view',{c:checked.company,chosen:view,revision:body.revision});
   if(error) return reply({error:'sidebarViewNotSaved'},503);
   const saved=data as {kept:true,revision:number}|{kept:false,view:unknown,revision:number}|null;
   if(!saved) return reply({error:'sidebarRefused'},404);
-  if(!saved.kept) return reply({error:'sidebarViewChanged',view:sidebarView(saved.view),revision:saved.revision},409);
+  if(!saved.kept) return reply({error:'sidebarViewChanged',view:sidebarView(saved.view,{admin:checked.admin}),revision:saved.revision},409);
   return reply({view:view??sidebarView(null),revision:saved.revision});
  } catch { return reply({error:'sidebarViewNotSaved'},503); }
 }

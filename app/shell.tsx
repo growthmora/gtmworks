@@ -116,7 +116,7 @@ type Company = {id:string,slug:string,name:string,work_mode?:string|null};
 // `canWrite` is what the reader's Role lets them do (lib/company-reader): who can write a chat gets "N" for a
 // new one (app/new-chat-key); only the Owner gets the "New agent" tile (#1012). `installOwner` is whether they are also
 // the install owner (#915, #917): Update ready, Update now and Backup are theirs alone.
-export default async function Shell({company,companies,personId,personName,role,memberRole='',owner=false,installOwner=false,canWrite=false,children}:{company?:Company,companies:Company[],personId:string,personName:string,role:string,owner?:boolean,installOwner?:boolean,canWrite?:boolean,children:ReactNode,memberRole?:string}) { const {t}=i18n();
+export default async function Shell({company,companies,personId,personName,role,memberRole='',owner=false,installOwner=false,canWrite=false,people=[],children}:{company?:Company,companies:Company[],personId:string,personName:string,role:string,owner?:boolean,installOwner?:boolean,canWrite?:boolean,people?:readonly {id:string,name:string,photo:string|null}[],children:ReactNode,memberRole?:string}) { const {t}=i18n();
  const slug=company?.slug;
  const id=company?.id;
  const [[[agents,states],chats,looks,team,{on:addonsOn,at:addonsReadAt},sidebarViewRead],approvalCount]=await Promise.all([sidebarReads(id),waitingCount(id,personId)]);
@@ -146,7 +146,7 @@ export default async function Shell({company,companies,personId,personName,role,
     // Conversations run on the Engine's socket.
     projects:writer?<SidebarProjects slug={slug} chats={chats}/>:null,
     conversations:<SidebarRegion className="sb-sec" id="sb-recent" aria-label={t('recentChats')}>
-     <RecentChats slug={slug} company={company?.id||''} person={personId} chats={chats} lead={agents[0]?.name||'Lead'}/>
+     <RecentChats slug={slug} company={company?.id||''} person={personId} chats={chats} lead={agents[0]?.name||'Lead'} admin={owner} people={people}/>
      {/* design-reference-card: "All conversations", under the recent chats (#673; design-reference-layout: the panel's last row). */}
      <SidebarEntry className="sb-item sb-all" href={`/c/${slug}/conversations`} entry="all-conversations"><ShellIcon name="archive"/><span className="od-fill">{t('allConversations')}</span><ShellIcon name="chevron"/></SidebarEntry>
     </SidebarRegion>,
@@ -184,7 +184,7 @@ export default async function Shell({company,companies,personId,personName,role,
  const framedPage=<><Frame agentStrip={strip} rail={rail} top={top} tabbar={tabbar} dock={dock} drawerTop={drawerTop} drawerFoot={drawerFoot} kept={kept} sidebar={sidebar}>{children}</Frame>{search}</>;
  const phoneTop={lead:leadAgent?.name,viewer,face:leadAgent?<AgentFace agent={leadAgent.id} size={22}/>:null};
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).
- const viewed=company?.id?<SidebarViewProvider company={company.id} person={personId} initial={sidebarViewRead} agents={agents.map(agent=>({id:agent.id,name:agent.name}))} drawn={writer?sidebarSections:sidebarSections.filter(section=>section!=='projects')}><PhoneTopContext value={phoneTop}>{framedPage}</PhoneTopContext></SidebarViewProvider>:framedPage;
+ const viewed=company?.id?<SidebarViewProvider company={company.id} person={personId} initial={sidebarViewRead} agents={agents.map(agent=>({id:agent.id,name:agent.name}))} drawn={writer?sidebarSections:sidebarSections.filter(section=>section!=='projects')} admin={owner}><PhoneTopContext value={phoneTop}>{framedPage}</PhoneTopContext></SidebarViewProvider>:framedPage;
  const frame=company?.id&&writer?<ProjectsProvider company={company.id} slug={company.slug}>{viewed}</ProjectsProvider>:viewed;
  // The apps sheet sits around the whole frame, so the sidebar and every composer's "+" open it (#202).
  const framed=company?.id?<AppsSheetProvider company={company.id} slug={company.slug} person={personId} owner={owner}>{frame}</AppsSheetProvider>:frame;
