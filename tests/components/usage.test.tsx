@@ -67,8 +67,9 @@ test('the Total, the day and the model each name the Engine\'s estimated cost, t
   expect(kinds).toHaveLength(2);
   expect(kinds[0]).toContain('Lead');
   expect(kinds[0]).toContain('Private conversations800');
+  expect(kinds[0]).toContain('Team chat0');
   expect(kinds[0]).toContain('Tasks434');
-  expect(kinds[0]).not.toContain('Team chat');
+  expect(kinds[0]).toContain('Routines0');
   expect(kinds[1]).toContain('Writer');
   expect(kinds[1]).toContain('Team chat2,000');
   expect(kinds[1]).toContain('Routines60');

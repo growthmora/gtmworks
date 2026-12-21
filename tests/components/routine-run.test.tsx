@@ -54,8 +54,7 @@ test('the earlier runs of a Routine show their time, duration, outcome and resul
  await screen.getByRole('button', { name: 'Show the earlier runs of “Weekly report”' }).click();
  await expect.element(screen.getByText('The model did not answer.')).toBeVisible();
  await expect.element(screen.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
- await expect.element(screen.getByText('Failed', { exact: true })).toBeVisible();
- await expect.element(screen.getByText('Finished', { exact: true })).toBeVisible();
+ expect([...document.querySelectorAll('.rt-runs__outcome')].map(node => node.textContent)).toEqual(['Failed', 'Finished']);
  await expect.element(screen.getByText('2 min 5 s', { exact: true })).toBeVisible();
  await expect.element(screen.getByText('40 s', { exact: true })).toBeVisible();
  expect(fetchMock.mock.calls.some(([url])=>String(url).includes(`/api/agent-routines?company=co-1&agent=${agent}&routine=${routine.id}&runs=1`))).toBe(true);
@@ -86,8 +85,7 @@ test('a run page lists the earlier runs without repeating the run shown', async 
  const screen = await render(<><div className="gw"><main className="plan-run"><RoutineRun initial={ended} earlier={earlier} now="2026-12-14T12:00:00Z" company="co-1" agent={agent} routine={routine.id} session="cron_aa000000a1_1765184400000"/></main></div></>);
  await expect.element(screen.getByRole('heading', { name: 'Earlier runs', exact: true })).toBeVisible();
  await expect.element(screen.getByText('The model did not answer.', { exact: true })).toBeVisible();
- await expect.element(screen.getByText('Failed', { exact: true })).toBeVisible();
- await expect.element(screen.getByText('Finished', { exact: true })).toBeVisible();
+ expect([...document.querySelectorAll('.rt-runs__outcome')].map(node => node.textContent)).toEqual(['Failed', 'Finished']);
  await expect.element(screen.getByText('40 s', { exact: true })).toBeVisible();
  await expect.element(screen.getByText('No result', { exact: true })).toBeVisible();
  const links = screen.getByRole('link', { name: 'Open the run' }).elements();
