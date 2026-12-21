@@ -31,13 +31,14 @@ export function UsageTable({t,locale,rows}:{t:T,locale:string,rows:UsageRow[]}) 
    {row.input===null||row.output===null||row.sessions===null?<td colSpan={3}>{t('usageUnknown')}</td>:<><td>{count(row.input)}</td><td>{count(row.output)}</td><td>{count(row.sessions)}</td></>}</tr>)}</tbody></table></div>;
 }
 
-// The Engine's cost per day (#3369): each calendar day's sessions and estimated cost, newest first, from the daily rows
-// Hermes answers beside its totals. A day's cost the Engine did not answer reads as unavailable, never as zero.
-export function UsageDays({t,locale,days}:{t:T,locale:string,days:{day:string,sessions:number,cost:number|null}[]}) {
+// The Engine's use per day (#3369, #3996): each calendar day's tokens, runs and chats, API calls and estimated cost,
+// newest first, from the daily rows Hermes answers beside its totals. A day's cost the Engine did not answer reads as
+// unavailable, never as zero.
+export function UsageDays({t,locale,days}:{t:T,locale:string,days:{day:string,sessions:number,cost:number|null,input:number,output:number,apiCalls:number}[]}) {
  const count=(value:number)=>new Intl.NumberFormat(locale).format(value);
  const dayName=new Intl.DateTimeFormat(locale,{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
- return <div className="panel table-wrap section-title"><table className="table usage-table usage-days"><thead><tr><th scope="col">{t('usageDay')}</th><th scope="col">{t('usageSessions')}</th><th scope="col">{t('usageCost')}</th></tr></thead>
-  <tbody>{days.map(day=><tr key={day.day}><th scope="row" dir="auto"><time dateTime={day.day}>{dayName.format(new Date(`${day.day}T12:00:00Z`))}</time></th><td>{count(day.sessions)}</td><td>{day.cost===null?t('unavailable'):usageMoney(day.cost,locale)}</td></tr>)}</tbody></table></div>;
+ return <div className="panel table-wrap section-title"><table className="table usage-table usage-days"><thead><tr><th scope="col">{t('usageDay')}</th><th scope="col">{t('usageTokens')}</th><th scope="col">{t('usageSessions')}</th><th scope="col">{t('usageApiCalls')}</th><th scope="col">{t('usageCost')}</th></tr></thead>
+  <tbody>{days.map(day=><tr key={day.day}><th scope="row" dir="auto"><time dateTime={day.day}>{dayName.format(new Date(`${day.day}T12:00:00Z`))}</time></th><td>{count(day.input+day.output)}</td><td>{count(day.sessions)}</td><td>{count(day.apiCalls)}</td><td>{day.cost===null?t('unavailable'):usageMoney(day.cost,locale)}</td></tr>)}</tbody></table></div>;
 }
 
 // The models one company's Agents ran on in the period (#32, #3369), each model's own count and the Engine's estimated
@@ -48,4 +49,41 @@ export function UsageModels({t,locale,models}:{t:T,locale:string,models:{model:s
  const count=(value:number)=>new Intl.NumberFormat(locale).format(value);
  return <div className="panel table-wrap section-title"><table className="table usage-table usage-models"><thead><tr><th scope="col">{t('usageModel')}</th><th scope="col">{t('usageInput')}</th><th scope="col">{t('usageOutput')}</th><th scope="col">{t('usageCost')}</th></tr></thead>
   <tbody>{models.map(model=><tr key={model.model}><th scope="row" dir="auto">{model.model}</th><td>{count(model.input)}</td><td>{count(model.output)}</td><td>{model.cost===null?t('unavailable'):usageMoney(model.cost,locale)}</td></tr>)}</tbody></table></div>;
+}
+
+
+// Tokens by kind of work (#3996): each Agent's profile splits its tokens into private Conversations, the team chat,
+// Tasks and Routines from the Engine's own session source, and anything else the Engine does not name as one of them
+// stays Other. A profile the Engine could not separate says so, never guessing a kind.
+const kindLabels={conversations:'usageKindConversations',teamChat:'usageKindTeamChat',tasks:'usageKindTasks',routines:'usageKindRoutines',other:'usageKindOther'} as const;
+export function UsageKinds({t,locale,rows,company}:{t:T,locale:string,rows:UsageRow[],company:string}) {
+ const count=(value:number)=>new Intl.NumberFormat(locale).format(value);
+ const names=new Intl.ListFormat(locale,{type:'unit'});
+ const mine=rows.filter(row=>row.company_id===company);
+ if(!mine.length) return null;
+ return <div className="use-kinds">{mine.map(row=>{
+  const name=names.format(row.agents.map(agent=>agent.name));
+  return <div className="use-kinds__row" key={`${row.company_id}:${row.agents[0]?.id??name}`}><bdi className="use-kinds__agent">{name}</bdi>
+   {row.byKind?<ul className="use-kinds__list">{(Object.keys(kindLabels) as (keyof typeof kindLabels)[]).filter(kind=>kind!=='other'||row.byKind![kind]>0).map(kind=>
+    <li key={kind} data-kind={kind}><span className="use-kinds__k">{t(kindLabels[kind])}</span><span className="num">{count(row.byKind![kind])}</span></li>)}</ul>
+    :<span className="use-kinds__none">{t('usageKindUnsupported')}</span>}
+  </div>;
+ })}</div>;
+}
+
+// The top Skills the Engine counted in the period (#3996), with their loads and edits.
+export function UsageSkills({t,locale,skills}:{t:T,locale:string,skills:{skill:string,views:number,edits:number,total:number,lastUsed:string|null}[]}) {
+ const count=(value:number)=>new Intl.NumberFormat(locale).format(value);
+ const dayName=new Intl.DateTimeFormat(locale,{month:'short',day:'numeric',timeZone:'UTC'});
+ if(!skills.length) return <div className="panel-card"><p className="panel-empty">{t('usageSkillNone')}</p></div>;
+ return <div className="panel table-wrap section-title"><table className="table usage-table usage-skills"><thead><tr><th scope="col">{t('usageSkill')}</th><th scope="col">{t('usageSkillLoads')}</th><th scope="col">{t('usageSkillEdits')}</th><th scope="col">{t('usageLastUsed')}</th></tr></thead>
+  <tbody>{skills.map(skill=><tr key={skill.skill}><th scope="row" dir="auto">{skill.skill}</th><td>{count(skill.views)}</td><td>{count(skill.edits)}</td><td>{skill.lastUsed?<time dateTime={skill.lastUsed}>{dayName.format(new Date(skill.lastUsed))}</time>:t('unavailable')}</td></tr>)}</tbody></table></div>;
+}
+
+// The tools the Engine counted in the period (#3996), with their calls and share of all calls.
+export function UsageTools({t,locale,tools}:{t:T,locale:string,tools:{tool:string,count:number,percentage:number|null}[]}) {
+ const count=(value:number)=>new Intl.NumberFormat(locale).format(value);
+ if(!tools.length) return <div className="panel-card"><p className="panel-empty">{t('usageToolNone')}</p></div>;
+ return <div className="panel table-wrap section-title"><table className="table usage-table usage-tools"><thead><tr><th scope="col">{t('usageTool')}</th><th scope="col">{t('usageToolCalls')}</th><th scope="col">{t('usageToolShare')}</th></tr></thead>
+  <tbody>{tools.map(tool=><tr key={tool.tool}><th scope="row" dir="auto">{tool.tool}</th><td>{count(tool.count)}</td><td>{tool.percentage===null?t('unavailable'):`${new Intl.NumberFormat(locale,{maximumFractionDigits:1}).format(tool.percentage)}%`}</td></tr>)}</tbody></table></div>;
 }

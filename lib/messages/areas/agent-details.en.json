@@ -7,5 +7,10 @@
   "chatTabTasks": "Tasks",
   "chatTabFiles": "Files",
   "chatTabMemory": "Memory",
-  "chatTabLog": "Log"
+  "chatTabLog": "Log",
+  "agentUsage": "Usage",
+  "agentUsagePeriod": "Last {0} days",
+  "agentUsageUnread": "The Agent’s usage can’t be read right now.",
+  "agentRoutineFailed": "Needs your attention: {0} failed on its last run.",
+  "agentRoutineOpen": "Open its routines"
 }

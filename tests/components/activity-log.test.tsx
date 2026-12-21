@@ -8,7 +8,7 @@ import { cdp, page } from 'vitest/browser';
 import type {} from '@vitest/browser-playwright';
 import { FeedWhen, LogDays, LogFilters } from '@/app/c/[slug]/log/log-client';
 import { FeedText, LogEntry } from '@/app/c/[slug]/log/entries';
-import { LogEmpty } from '@/app/c/[slug]/log/parts';
+import { LogEmpty, LogLoading } from '@/app/c/[slug]/log/parts';
 import { i18n } from '@/lib/i18n.mjs';
 import { logEmptyNote } from '@/lib/activity-log.mjs';
 import { twoFrames } from './two-frames';
@@ -280,4 +280,41 @@ test('an automatic line says in plain words whether the reader must act (#3370)'
   <LogEntry row={row('agent') as never} people={people} me="" t={i18n().t} slug="rs-learning" role="owner"/></div></>);
  expect(document.querySelector('.lg-auto')).toBeNull();
  await screen.unmount();
+});
+
+
+// #3996: a Company knowledge edit shows the text before and after to a reader who may read the knowledge; an older edit
+// says the earlier text was not kept, and a Viewer's row carries no text at all.
+test('a Company knowledge edit shows the text before and after, or says an older edit kept none', async () => {
+ const member = '20000000-0000-0000-0000-000000003996';
+ const people = { members: [{ person_id: member, removed_at: null, people: { name: 'Nour' } }], agents: [] };
+ const row = (id: number, knowledge?: { old: string, new: string } | 'older') => ({ id, created_at: '2026-12-14T09:00:00Z', actor_kind: 'person', actor_id: member,
+  actor_name: 'Nour', subject: 'company', action: 'company_knowledge_changed', details: { part: 'audience', cleared: false }, body: null,
+  source: 'company_audit', source_id: id, ...(knowledge ? { knowledge } : {}) });
+ const view = (rows: ReturnType<typeof row>[]) => <>{rows.map(each => <div className="lg-row" key={each.id}>
+  <LogEntry row={each as never} people={people} me="" t={i18n().t} slug="rs-learning" role="owner"/></div>)}</>;
+ const screen = await render(view([row(1, { old: 'Old words', new: 'New words' }), row(2, { old: 'New words', new: '' }), row(3, 'older'), row(4)]));
+ await expect.element(screen.getByText('Old words')).toBeVisible();
+ await expect.element(screen.getByText('New words').first()).toBeVisible();
+ await expect.element(screen.getByText('Before', { exact: true }).first()).toBeVisible();
+ await expect.element(screen.getByText('After', { exact: true }).first()).toBeVisible();
+ const blocks = [...document.querySelectorAll('.lg-row')].map(node => [...node.querySelectorAll('.lg-knowledge')].map(part => part.textContent));
+ expect(blocks[0]?.[0]).toBe('BeforeOld wordsAfterNew words');
+ expect(blocks[1]?.[0]).toBe('BeforeNew wordsAfterEmpty');
+ expect(blocks[2]?.[0], 'an older edit says the earlier text was not kept').toBe('The earlier text was not kept for this edit.');
+ expect(blocks[3], 'a row with no text handed to it draws none').toEqual([]);
+ await screen.unmount();
+});
+
+// #3996: while the Activity log's rows are read, its frame shows the loading placeholder: a busy region whose screen
+// reader line says what is loading, and skeleton blocks that stay out of the accessibility tree.
+test('the Activity log loading frame is busy, labelled and decorative', async () => {
+ const screen = await render(<><div className="gw"><div className="log-page"><div className="lgp"><LogLoading t={i18n().t}/></div></div></div></>);
+ const frame = document.querySelector('.log-loading')!;
+ expect(frame.getAttribute('aria-busy')).toBe('true');
+ expect(frame.querySelector('.sr-only')?.textContent).toBe('Loading the activity log');
+ expect(frame.querySelectorAll('.sk').length).toBeGreaterThan(3);
+ expect(frame.querySelectorAll('[aria-hidden="true"]').length).toBe(2);
+ expect(frame.textContent?.trim()).toBe('Loading the activity log');
+ await expect.element(screen.getByText('Loading the activity log')).toBeInTheDocument();
 });

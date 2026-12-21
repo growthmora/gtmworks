@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { act, type ComponentProps } from 'react';
@@ -8,9 +8,11 @@ import { detailsTabs } from '@/app/agent-details-tabs';
 import { AgentAboutsValue } from '@/app/agent-abouts';
 import { i18n } from '@/lib/i18n.mjs';
 import '@/app/shell.css';
+import { AgentNeeds, AgentUsagePart } from '@/app/agent-usage';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
+afterEach(() => { vi.unstubAllGlobals(); });
 
 const mona = { id: 'ag-1', connection_id: 'c-1', name: 'Mona', main: true };
 const tabs = { activity: <p>Nothing yet</p>, tasks: <p>No cards</p>, files: <p>No files</p>, memory: <p>No notes</p>, log: <p>No log</p> };
@@ -123,4 +125,44 @@ test('an Agent with nothing yet shows the reference\'s empty line on every tab',
  await expect.element(panel.getByRole('heading', { name: /^Log 0/ })).toBeVisible();
  await expect.element(panel.getByText('Nothing in this agent’s log yet.')).toBeVisible();
  await expect.element(panel.getByText('Nothing in the log is ever deleted, not even by an Administrator.')).toBeVisible();
+});
+
+
+// #3996: an Agent's page shows its own usage, read through the Agent part the reader is allowed to see, and says when
+// one of its Routines failed on its last run, opening its Routines; an Agent with no failed Routine says nothing.
+test('an Agent\'s page shows its own usage and says when a Routine failed on its last run', async () => {
+ const usage = { state: 'found', input: 1200, output: 34, sessions: 2, cost: 0.77, actual: 0.6, apiCalls: 5, daily: [], models: [], skills: [], tools: [], byKind: null };
+ const failed = { id: 'r1', name: 'Weekly report', prompt: 'Report', lastStatus: 'failed' };
+ const passed = { id: 'r2', name: 'Morning brief', prompt: 'Brief', lastStatus: 'ok' };
+ const fetchMock = vi.fn(async (url: string) => {
+  const address = String(url);
+  if (address.includes('part=agentUsage')) {
+   if (address.includes('kept=1')) return new Response(JSON.stringify({ kept: false }), { status: 200 });
+   return new Response(JSON.stringify({ data: { state: 'found', usage }, readAt: 1 }), { status: 200 });
+  }
+  if (address.includes('/api/agent-routines?')) return new Response(JSON.stringify({ routines: [failed, passed] }), { status: 200 });
+  return new Response('{}', { status: 404 });
+ });
+ vi.stubGlobal('fetch', fetchMock);
+ const screen = await render(<><div className="gw"><div className="sov">
+  <AgentUsagePart company="co-1" agent="ag-1" asked={1}/>
+  <AgentNeeds company="co-1" agent="ag-1" slug="rs-learning"/>
+ </div></div></>);
+ await expect.element(screen.getByRole('heading', { name: /Usage Last 30 days/ })).toBeVisible();
+ const figure = (name: string) => document.querySelector(`[data-figure="${name}"] dd`)?.textContent;
+ await expect.poll(() => figure('tokens')).toBe('1,234');
+ expect([figure('tokens'), figure('apiCalls'), figure('cost'), figure('sessions')]).toEqual(['1,234', '5', '$0.77', '2']);
+ await expect.element(screen.getByText('Needs your attention: Weekly report failed on its last run.')).toBeVisible();
+ const open = screen.getByRole('link', { name: 'Open its routines' });
+ await expect.element(open).toHaveAttribute('href', '/c/rs-learning/agents/ag-1/routines');
+ await screen.unmount();
+ vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+  const address = String(url);
+  if (address.includes('part=agentUsage')) return new Response(JSON.stringify(address.includes('kept=1') ? { kept: false } : { data: { state: 'found', usage }, readAt: 1 }), { status: 200 });
+  if (address.includes('/api/agent-routines?')) return new Response(JSON.stringify({ routines: [passed] }), { status: 200 });
+  return new Response('{}', { status: 404 });
+ }));
+ const quiet = await render(<><div className="gw"><div className="sov"><AgentNeeds company="co-1" agent="ag-1" slug="rs-learning"/></div></div></>);
+ await expect.poll(() => !document.querySelector('[data-routine-failed]')).toBe(true);
+ expect(quiet.getByRole('link', { name: 'Open its routines' }).elements()).toHaveLength(0);
 });

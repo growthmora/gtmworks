@@ -49,7 +49,7 @@ const drawnRead=(drawn:Drawn|null,url:string|null)=>{
  if(!drawn||!url?.startsWith(settingsPartsPath)) return undefined;
  const asked=new URLSearchParams(url.slice(settingsPartsPath.length));
  if(asked.get('company')!==drawn.company) return undefined;
- const read=drawn.reads[[asked.get('part'),asked.get('agent')??'',asked.get('skill')??'',asked.get('period')==='30'?30:7].join('|')];
+ const read=drawn.reads[[asked.get('part'),asked.get('agent')??'',asked.get('skill')??'',asked.get('period')==='90'?90:asked.get('period')==='30'?30:7].join('|')];
  return read??(drawn.section&&sectionOfPart(asked.get('part'))===drawn.section?null:undefined);
 };
 const keyOf=(url:string)=>`${readerOf}|${url}`;

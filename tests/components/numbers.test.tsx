@@ -66,6 +66,23 @@ test('a Routine that ran this week is a line naming its Agent, the Routine and i
  expect(screen.getByText(/No agent finished/).elements()).toHaveLength(0);
 });
 
+// #3996: the week list no longer stops silently at six lines: it says how many more there are and opens the rest in
+// place, and can fold back to the first six.
+test('the week says how many more lines there are and opens the rest', async () => {
+ const now = Math.floor(Date.now() / 1000), meta = { id: '3a000000-0000-0000-0000-000000000011', name: 'Meta ads manager' };
+ const routines = Array.from({ length: 9 }, (_, n) => ({ id: `r00${n}`, name: `Routine ${n + 1}`, runs: [{ at: now - 60 * (n + 1) }], failed: false }));
+ const screen = await week({}, { routines: [{ agent: meta, routines }] });
+ await expect.poll(() => document.querySelectorAll('.feed li').length).toBe(6);
+ expect(document.querySelector('.feed__more')?.textContent).toContain('3 more this week');
+ await screen.getByRole('button', { name: 'Show the rest' }).click();
+ await expect.poll(() => document.querySelectorAll('.feed li').length).toBe(9);
+ await expect.element(screen.getByText('Show fewer')).toBeVisible();
+ expect(document.querySelector('.feed__more')?.textContent).not.toContain('more this week');
+ await screen.getByRole('button', { name: 'Show fewer' }).click();
+ await expect.poll(() => document.querySelectorAll('.feed li').length).toBe(6);
+ await expect.element(screen.getByText('3 more this week')).toBeVisible();
+});
+
 // #3449 review: a Routine read that failed or answered in part says the week may show less, and never says that no
 // Agent ran a Routine; a Routine read to the Engine's limit says "at least".
 for (const [name, options] of [['failed', { routinesFail: true }], ['answered in part', { partial: true }]] as const) test(`a Routine read that ${name} says the week may show less, never that nothing ran`, async () => {
@@ -346,7 +363,7 @@ const figureCards = () => {
   ];
 };
 const figureRows = (company: string): UsageRow[] => [{ company_id: company, company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-lead', name: 'Lead' }],
-  input: 6200, output: 94, sessions: 3, cost: 3.91, actual: 0.6, daily: [], models: [] }];
+  input: 6200, output: 94, sessions: 3, cost: 3.91, actual: 0.6, apiCalls: 0, daily: [], models: [], skills: [], tools: [], byKind: null }];
 const stubFigures = (cards = figureCards(), archivedDone: unknown[] = [], rows?: (company: string) => UsageRow[]) => {
   const company = `30000000-0000-0000-0000-${String(++figureCompany).padStart(12, '0')}`;
   vi.stubGlobal('WebSocket', Socket);
@@ -413,7 +430,7 @@ test('a partial usage read shows the usage figures as unavailable, never a subto
   await page.viewport(1440, 900);
   const company = stubFigures(figureCards(), [], id => [
     ...figureRows(id),
-    { company_id: id, company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-other', name: 'Other' }], input: null, output: null, sessions: null, cost: null, actual: null, daily: null, models: null },
+    { company_id: id, company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-other', name: 'Other' }], input: null, output: null, sessions: null, cost: null, actual: null, apiCalls: null, daily: null, models: null, skills: null, tools: null, byKind: null },
   ]);
   const screen = await render(agentsScreen(company, '7'));
   await expect.poll(() => figureValues()).toEqual([

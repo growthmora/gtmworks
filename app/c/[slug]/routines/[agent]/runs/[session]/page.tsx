@@ -4,7 +4,7 @@ import Link from '@/lib/link';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
 import { companyReader } from '@/lib/company-reader';
-import { readRoutineRun } from '@/lib/agent-routines.mjs';
+import { readRoutineRun, readRoutineRuns } from '@/lib/agent-routines.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { AgentFace } from '@/components/agent-face';
 import Page from '@/app/page-frame';
@@ -32,6 +32,9 @@ export default async function RoutineRunPage({params,searchParams}:{params:Promi
   <p><Link className="btn btn--secondary" href={back}>{t('routineRunBack')}</Link></p>
  </main></Page>;
  const run=read.run;
+ const history=await readRoutineRuns(db,{company:reader.company.id,agent,routine:run.routine});
+ // The run shown above is not repeated among the earlier runs; a history that could not be read says so.
+ const earlier=history.state==='found'?history.runs.filter(one=>one.session!==session):history.state==='missing'||history.state==='invalid'?[]:null;
  return <Page title={t('routineRunTitle',run.routineName)}>
   <main className="plan-run">
    <header className="plan-run-head">
@@ -42,7 +45,7 @@ export default async function RoutineRunPage({params,searchParams}:{params:Promi
     </div>
     <Link className="btn btn--secondary" href={back}>{t('routineRunBack')}</Link>
    </header>
-   <RoutineRun initial={run} company={reader.company.id} agent={agent} routine={run.routine} session={session}/>
+   <RoutineRun initial={run} earlier={earlier} now={new Date().toISOString()} company={reader.company.id} agent={agent} routine={run.routine} session={session}/>
   </main>
  </Page>;
 }

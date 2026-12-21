@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -11,8 +10,8 @@ import { signIn } from './sign-in';
 // (Omar, 2026-11-18). With no Routine, "Try writing" puts the example in the chat's field. A Contributor and a Viewer
 // read the rows; the route refuses their changes. Under a reply in which Ads made a Routine, the Conversation shows it
 // with the way to it in the details.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
+const query=laneRunAsync;
+const rows=(sql:string)=>laneRowsAsync<Record<string,unknown>>(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const reviewer='20000000-0000-0000-0000-000000000003';
@@ -26,7 +25,7 @@ const job=(jobId:string,name:string,expr:string,extra:object={})=>({id:jobId,nam
  repeat:{times:null,completed:0},enabled:true,state:'scheduled',paused_at:null,paused_reason:null,created_at:'2026-11-20T08:00:00Z',
  next_run_at:tomorrowAt9(),last_run_at:null,last_status:null,last_error:null,deliver:'local',origin:null,timezone:'UTC',...extra});
 const jobs=(agent:string)=>fake.settings.cron.get(agent===lead?profile:own(agent))!;
-const logRows=(act:string)=>rows(`select actor_id,agent_id,details->>'routine' as routine,details->>'schedule' as schedule from public.company_log where company_id='${company}' and action='${act}' order by id`);
+const logRows=async(act:string)=>rows(`select actor_id,agent_id,details->>'routine' as routine,details->>'schedule' as schedule from public.company_log where company_id='${company}' and action='${act}' order by id`);
 
 test.describe.configure({mode:'serial'});
 test.use({actionTimeout:15000});
@@ -37,11 +36,11 @@ test.beforeAll(async({browser},testInfo)=>{
  fake.settings.cron.set(profile,[job('aa00000000a1','Morning brief','0 8 * * *')]);
  fake.settings.cron.set(own(ads),[job('bb00000000b1','Ads summary','0 9 * * *'),job('bb00000000b2','Spend check','0 * * * *',{enabled:false,state:'paused',next_run_at:null})]);
  fake.settings.cron.set(own(seo),[]);
- query(`update public.people set language='en' where id in ('${omar}','${reviewer}','${viewer}')`);
+ await query(`update public.people set language='en' where id in ('${omar}','${reviewer}','${viewer}')`);
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  query(`do $$ begin
+  await query(`do $$ begin
    set local session_replication_role=replica;
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
     ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}'),
@@ -84,8 +83,8 @@ test('the Owner sees this Agent\'s Routines alone with #31\'s row, and switches 
  await expect(row(page,'Ads','Ads summary').locator('.panel-row__d')).toHaveText(/^Every day · 9:00 AM · Last run (Today|Yesterday) /);
  expect(jobs(ads)[0].last_status).toBe('ok');
  expect(jobs(lead).map(each=>each.state),'Lead\'s Routine untouched').toEqual(['scheduled']);
- expect(logRows('routine_resumed')).toEqual([{actor_id:omar,agent_id:ads,routine:'Spend check',schedule:null}]);
- expect(logRows('routine_run')).toEqual([{actor_id:omar,agent_id:ads,routine:'Ads summary',schedule:null}]);
+ expect(await logRows('routine_resumed')).toEqual([{actor_id:omar,agent_id:ads,routine:'Spend check',schedule:null}]);
+ expect(await logRows('routine_run')).toEqual([{actor_id:omar,agent_id:ads,routine:'Ads summary',schedule:null}]);
  // Its text is edited here as in Settings (#1258): the Engine's job holds the new text, and the change is one log row.
  // Ads has no model of its own to offer and no Skill, so the form says it runs on the Agent's.
  const spend=row(page,'Ads','Spend check');
@@ -96,7 +95,7 @@ test('the Owner sees this Agent\'s Routines alone with #31\'s row, and switches 
  await spend.getByRole('button',{name:'Save'}).click();
  await expect(spend.getByLabel('What to do')).toHaveCount(0);
  expect(jobs(ads)[1]).toMatchObject({name:'Spend check',prompt:'Check the spend every hour and say if it is over budget',model:null,skills:[]});
- expect(logRows('routine_text_changed')).toEqual([{actor_id:omar,agent_id:ads,routine:'Spend check',schedule:null}]);
+ expect(await logRows('routine_text_changed')).toEqual([{actor_id:omar,agent_id:ads,routine:'Spend check',schedule:null}]);
  // Lead's details list Lead's alone.
  await page.goto(`/c/rs-learning/chat/${lead}`);
  await expect(titles(page,'Lead')).toHaveText(['Morning brief']);
@@ -142,7 +141,7 @@ test('Add opens the field; an empty one is refused, Escape and Cancel close it, 
  const made=jobs(ads).at(-1)!;
  expect([made.name,made.prompt,made.schedule.expr]).toEqual(['Leads summary','Send me the leads summary','0 8 * * *']);
  expect(jobs(seo),'another Agent\'s profile got nothing').toHaveLength(0);
- expect(logRows('routine_created')).toEqual([{actor_id:omar,agent_id:ads,routine:'Leads summary',schedule:'0 8 * * *'}]);
+ expect(await logRows('routine_created')).toEqual([{actor_id:omar,agent_id:ads,routine:'Leads summary',schedule:'0 8 * * *'}]);
 });
 
 test('a sentence that does not say when asks for a time, and no Routine is made until one is given',async({page})=>{
@@ -199,8 +198,8 @@ test('a Contributor and a Viewer read the rows On or Off, with nothing to change
   await expect(titles(page,'Ads')).toHaveText(['Ads summary','Spend check','Leads summary','Competitors’ new ads']);
   await expect(section.locator('.rt-row > .panel-row__meta')).toHaveText(['On','On','On','On']);
   await expect(section.getByRole('switch')).toHaveCount(0);
-  // Nothing to change: each row's one action is reading its last result (#1029).
-  await expect(section.getByRole('button')).toHaveText(['Last result','Last result','Last result','Last result']);
+  // Nothing to change: each row's actions are reading its last result (#1029) and its earlier runs (#3996).
+  await expect(section.getByRole('button')).toHaveText(['Last result','Earlier runs','Last result','Earlier runs','Last result','Earlier runs','Last result','Earlier runs']);
   const refused=await page.request.post('/api/agent-routines',{data:{company,agent:ads,action:'pause',routine:'bb00000000b1'}});
   expect(refused.status(),email).toBe(403);
   expect(jobs(ads)[0].state).toBe('scheduled');
@@ -214,7 +213,7 @@ test('a Contributor and a Viewer read the rows On or Off, with nothing to change
 test('under a reply in which the Agent made a Routine the Conversation says so, and See it in details opens it on Activity with the focus on its switch',async({page})=>{
  const conversation=randomUUID(); const session=`session-${conversation.slice(0,8)}`;
  const sent=Date.parse('2026-11-21T10:12:00Z')/1000;
- query(`do $$ begin
+ await query(`do $$ begin
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${ads}','Ads','${session}');
  end $$;`);
  const call={id:'call_1',type:'function',function:{name:'cronjob_manage',arguments:JSON.stringify({action:'create',name:'Cost per lead',schedule:'0 9 * * 0',prompt:'Send the cost per lead'})}};
@@ -245,7 +244,7 @@ test('under a reply in which the Agent made a Routine the Conversation says so, 
 test('under a reply in which Lead put a Routine on another Agent the line names that Agent, and its link opens Settings › Routines with it listed',async({page})=>{
  const conversation=randomUUID(); const session=`session-${conversation.slice(0,8)}`;
  const sent=Date.parse('2026-12-07T10:12:00Z')/1000;
- query(`do $$ begin
+ await query(`do $$ begin
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}');
  end $$;`);
  const asked={agent:'Ads',name:'Cost per click',prompt:'Send the cost per click',schedule:'0 9 * * 1'};

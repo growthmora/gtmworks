@@ -9,7 +9,7 @@ import { provideProfile } from '../lib/engine/agents.mjs';
 import { readApps, testApp, startAppSignIn, pollAppSignIn, cancelAppSignIn, finishAppSignIn, disconnectApp, prepareServer } from '../lib/engine/apps.mjs';
 import { readUsage } from '../lib/engine/sessions.mjs';
 import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
-import { changeCompanyApp, readCompanyApps, finishCompanyAppSignIn, noteToolSignIns, callbackOf, readAgentSession, readAgentTools, readCompanyUsage, testAgentTool, testCompanyApp } from '../lib/company-apps.mjs';
+import { changeCompanyApp, readCompanyApps, finishCompanyAppSignIn, noteToolSignIns, callbackOf, readAgentSession, readAgentTools, readCompanyUsage, readAgentUsage, testAgentTool, testCompanyApp } from '../lib/company-apps.mjs';
 import { changeCompanyServer } from '../lib/company-servers.mjs';
 import { mergedState } from '../lib/app-catalogue.mjs';
 import { sandboxSecretOf } from '../lib/sandbox-command.mjs';
@@ -246,6 +246,32 @@ test('an Agent\'s session is read from its own profile as the reader sees it, an
  } finally { await fake.close(); }
 });
 
+// #3996: an Agent's page reads its own usage through the handle as the reader sees it: the Agent must be one they see,
+// any Role that sees it may read it, a hidden Agent reads missing and the Engine is not asked, and only 7, 30 or 90 days
+// are a period.
+test('an Agent\'s own usage is read for a reader who sees it, and a hidden Agent reads missing with nothing asked', async () => {
+ const fake=await engineServing(company);
+ try {
+  const now=Date.now()/1000; const day=new Date((now-60)*1000).toISOString().slice(0,10);
+  fake.settings.sessions.set('u-writer',{profile:agentProfile(writer),messages:[],input_tokens:5000,output_tokens:60,model:'openai/gpt-5.5',started_at:now-60});
+  fake.settings.sessions.set('u-analyst',{profile:agentProfile(analyst),messages:[],input_tokens:1200,output_tokens:34,model:'anthropic/claude-opus-4.6',started_at:now-60});
+  const driver={usage:(target,days)=>readUsage({...target,managementAddress:target.profile===agentProfile(analyst)?'http://8.8.8.8:2':fake.managementAddress},days)};
+  const sees=sessions(fake,{person:member,isOwner:false,signIns:[],agents:[leadRow,writerRow]});
+  const read=await withDriver(DRIVER,driver,()=>readAgentUsage(sees.db,{company,agent:writer,days:30}));
+  assert.equal(read.state,'found');
+  assert.deepEqual({input:read.usage.input,output:read.usage.output,sessions:read.usage.sessions,apiCalls:read.usage.apiCalls,cost:read.usage.cost,actual:read.usage.actual,byKind:read.usage.byKind,skills:read.usage.skills,tools:read.usage.tools},
+   {input:5000,output:60,sessions:1,apiCalls:0,cost:3.14,actual:0,byKind:{conversations:5060,teamChat:0,tasks:0,routines:0,other:0},skills:[],tools:[]});
+  assert.deepEqual(read.usage.daily,[{day,sessions:1,cost:3.14,input:5000,output:60,apiCalls:0}]);
+  const asked=fake.settings.managementRequests.length;
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>readAgentUsage(sees.db,{company,agent:analyst,days:30})),{state:'missing',usage:null},'Analyst is hidden from this reader');
+  assert.equal(fake.settings.managementRequests.length,asked,'nothing is asked of the Engine for a hidden Agent');
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>readAgentUsage(sees.db,{company,agent:writer,days:10})),{state:'invalid',usage:null});
+  assert.equal(fake.settings.managementRequests.length,asked,'no Engine call for a period other than 7, 30 or 90 days');
+  const ownerSees=sessions(fake,{person:owner,isOwner:true,signIns:[],agents:[leadRow,writerRow,analystRow]});
+  assert.equal((await withDriver(DRIVER,driver,()=>readAgentUsage(ownerSees.db,{company,agent:analyst,days:90}))).state,'unreachable','a profile the Engine does not answer is unknown, never zero');
+ } finally { await fake.close(); }
+});
+
 // #204, #1058: an Agent's details list its own profile's apps (connected, waiting for a sign-in, needing attention, or
 // turned off for it). The Apps it was once asked for are not listed from a copy of the request: the Engine's profile
 // is the only record. Another Agent's profile, an app not on gtmworks's list, and an Engine that cannot be read give none of them.
@@ -365,9 +391,9 @@ test('an Owner or a Manager reads each Agent\'s token use and cost from its own 
   const owner_=sessions(fake,{person:owner,isOwner:true,signIns:[],agents});
   const day=new Date((now-60)*1000).toISOString().slice(0,10);
   const expected=[
-   {agents:[{id:lead,name:'Lead'},{id:helper,name:'Helper'}],input:1200,output:34,sessions:1,cost:0.77,actual:0,daily:[{day,sessions:1,cost:0.77}],models:[{model:'anthropic/claude-opus-4.6',input:1200,output:34,sessions:1,cost:0.77}]},
-   {agents:[{id:writer,name:'Writer'}],input:5000,output:60,sessions:1,cost:3.14,actual:0,daily:[{day,sessions:1,cost:3.14}],models:[{model:'openai/gpt-5.5',input:5000,output:60,sessions:1,cost:3.14}]},
-   {agents:[{id:analyst,name:'Analyst'}],input:null,output:null,sessions:null,cost:null,actual:null,daily:null,models:null}];
+   {agents:[{id:lead,name:'Lead'},{id:helper,name:'Helper'}],input:1200,output:34,sessions:1,cost:0.77,actual:0,apiCalls:0,daily:[{day,sessions:1,cost:0.77,input:1200,output:34,apiCalls:0}],models:[{model:'anthropic/claude-opus-4.6',input:1200,output:34,sessions:1,cost:0.77}],skills:[],tools:[],byKind:{conversations:1234,teamChat:0,tasks:0,routines:0,other:0}},
+   {agents:[{id:writer,name:'Writer'}],input:5000,output:60,sessions:1,cost:3.14,actual:0,apiCalls:0,daily:[{day,sessions:1,cost:3.14,input:5000,output:60,apiCalls:0}],models:[{model:'openai/gpt-5.5',input:5000,output:60,sessions:1,cost:3.14}],skills:[],tools:[],byKind:{conversations:5060,teamChat:0,tasks:0,routines:0,other:0}},
+   {agents:[{id:analyst,name:'Analyst'}],input:null,output:null,sessions:null,cost:null,actual:null,apiCalls:null,daily:null,models:null,skills:null,tools:null,byKind:null}];
   assert.deepEqual(await withDriver(DRIVER,driver,()=>readCompanyUsage(owner_.db,{company,days:30})),expected);
   // The database function is named by its own parameter: a call it cannot resolve answers no role at all (#32).
   assert.deepEqual(owner_.calls.find(([name])=>name==='can_manage_company')?.[1],{target:company});
