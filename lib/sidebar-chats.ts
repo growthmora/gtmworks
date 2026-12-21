@@ -6,6 +6,7 @@ import { sidebarChats, sidebarView, type SidebarView } from './sidebar.mjs';
 import { armableRetry, openTurn, tasksDone } from './engine/handle.mjs';
 import { companyMembers, sidebarViewKept } from './company-page-reads';
 import { roleAtLeast } from './member-roles.mjs';
+import { standingIn } from './route-permissions.mjs';
 import { photoHref } from './person-profile.mjs';
 
 type Db=Awaited<ReturnType<typeof supabase>>;
@@ -24,7 +25,10 @@ export type SidebarChat={id:string,at:string,created?:string,title:string,agent?
 // (lib/company-page-reads, #3945).
 async function readerView(db:Db,company:string,person:string):Promise<{admin:boolean,view:SidebarView}> {
  const [members,kept]=await Promise.all([companyMembers(db,company),sidebarViewKept(db,company)]);
- const admin=roleAtLeast(members.data?.find(member=>member.person_id===person)?.role,'owner');
+ // A Member always has their own row: one the shared read lacks (a Company past the API's 1,000 rows a read) is asked
+ // for on its own, so their Role is never taken from a list that left them out.
+ const own=members.data?.find(member=>member.person_id===person)?.role;
+ const admin=roleAtLeast(own??(members.error?undefined:await standingIn(db,company,person)),'owner');
  return {admin,view:sidebarView(kept.error?null:kept.data?.view??null,{admin})};
 }
 
