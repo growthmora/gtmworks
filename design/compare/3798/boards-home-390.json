@@ -165,10 +165,22 @@
     "agents": null,
     "searchButton": null,
     "askLead": null,
-    "boards": null,
+    "boards": {
+      "x": 12,
+      "y": 740,
+      "width": 366,
+      "height": 96,
+      "backgroundColor": "0,0,0,0",
+      "color": "245,245,245,255",
+      "fontFamily": "InterVariable, Inter, \"IBM Plex Sans Arabic\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "fontSize": "14px",
+      "fontWeight": "400",
+      "padding": "0px",
+      "gap": "8px"
+    },
     "templates": {
       "x": 12,
-      "y": 320,
+      "y": 216,
       "width": 366,
       "height": 260,
       "backgroundColor": "0,0,0,0",
@@ -181,7 +193,7 @@
     },
     "template": {
       "x": 12,
-      "y": 320,
+      "y": 216,
       "width": 366,
       "height": 59,
       "backgroundColor": "0,0,0,0",
@@ -196,19 +208,9 @@
   "changes": [
     {
       "name": "boards",
-      "visibility": "reference only"
-    },
-    {
-      "name": "templates",
       "property": "y",
-      "reference": 214,
-      "built": 320
-    },
-    {
-      "name": "template",
-      "property": "y",
-      "reference": 214,
-      "built": 320
+      "reference": 714,
+      "built": 740
     }
   ]
 }

@@ -261,7 +261,7 @@
     },
     "boards": {
       "x": 352,
-      "y": 453.5,
+      "y": 405.5,
       "width": 972,
       "height": 96,
       "backgroundColor": "0,0,0,0",
@@ -274,7 +274,7 @@
     },
     "templates": {
       "x": 352,
-      "y": 176,
+      "y": 140,
       "width": 972,
       "height": 57.5,
       "backgroundColor": "0,0,0,0",
@@ -287,7 +287,7 @@
     },
     "template": {
       "x": 352,
-      "y": 176,
+      "y": 140,
       "width": 188,
       "height": 57.5,
       "backgroundColor": "0,0,0,0",
@@ -304,19 +304,7 @@
       "name": "boards",
       "property": "y",
       "reference": 385.5,
-      "built": 453.5
-    },
-    {
-      "name": "templates",
-      "property": "y",
-      "reference": 140,
-      "built": 176
-    },
-    {
-      "name": "template",
-      "property": "y",
-      "reference": 140,
-      "built": 176
+      "built": 405.5
     }
   ]
 }
