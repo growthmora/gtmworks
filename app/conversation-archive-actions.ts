@@ -4,7 +4,6 @@ import { supabase } from '@/lib/supabase';
 import { actionAllowed } from '@/lib/route-permissions.mjs';
 import { archiveIntents, type ArchiveAnswer, type ArchiveIntent } from '@/lib/archive-stops';
 import { isUuid } from '@/lib/uuid.mjs';
-import { readableConversation } from '@/lib/conversation-access';
 
 // What archiving would stop in these Conversations (#674), or archiving or restoring them: each the signed-in person's
 // own. `stops` answers what the one confirmation names (each line `about` its Conversation, which the asking page
@@ -89,12 +88,13 @@ export const markConversations=withActionLog('markConversations',async function 
 
 // A Conversation's Engine session id (#1507, B93), for "Copy session ID": the stored id of its session
 // (`hermes_session_id`), the one Hermes's own session routes and Desktop's "Copy ID" give; the live id of the socket
-// never leaves the holder (ADR 0046). Read as the person, so only their own Conversation answers (conversations_read).
+// never leaves the holder (ADR 0046). Read by its owner or an Administrator of its Company (#3902, conversations_read).
 // `none`: no Turn has made its session yet. The page that drew the Conversation passes the id it read; this is asked
 // only when that read held none, as a Turn may have made one since.
 export const conversationSessionId=withActionLog('conversationSessionId',async function conversationSessionId(company:string,chat:string):Promise<{state:'done',session:string}|{state:'none'|'refused'}> {
  const db=await supabase(); const {data:{user}}=await db.auth.getUser();
  if(!user||!isUuid(chat)||!await actionAllowed(db,'conversationSessionId',company,undefined,user.id)) return {state:'refused'};
+ const {readableConversation}=await import('@/lib/conversation-access');
  const read=await readableConversation<{hermes_session_id:string|null}>(db,{company,person:user.id,conversation:chat,columns:'hermes_session_id'});
  if(read.state==='failed') { logActionFailure('conversationSessionId',new Error('Conversation session id not read')); return {state:'refused'}; }
  if(read.state==='missing') return {state:'refused'};

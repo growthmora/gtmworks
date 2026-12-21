@@ -1,20 +1,18 @@
-import { test, expect, type Page } from './fresh-seed';
+import { test, expect, laneRunAsync, laneRowsAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
+const rows=(sql:string)=>laneRowsAsync<Record<string,unknown>>(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const owner='20000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
 
 // Zein on an Engine profile of its own, as an Agent the Company made is, shown to the Manager too.
-function attachZein() {
+async function attachZein() {
  const id=randomUUID(); const [profile,connection]=[`ag-${id.replaceAll('-','')}`,randomUUID()];
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-'||replace('${company}','-',''),true)
    on conflict (company_id) do nothing;
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${id}','${company}',true);
@@ -24,17 +22,17 @@ function attachZein() {
  return {id,profile};
 }
 // One Conversation of `person` with Zein, its own Engine session holding the person's message, a tool call and a reply.
-function conversation(fake:Awaited<ReturnType<typeof laneHermes>>,zein:{id:string,profile:string},title:string,person=owner) {
+async function conversation(fake:Awaited<ReturnType<typeof laneHermes>>,zein:{id:string,profile:string},title:string,person=owner) {
  const id=randomUUID(); const session=`gtmworks-${id}`; const at=Math.floor(Date.now()/1000)-60;
  fake.settings.sessions.set(session,{profile:zein.profile,messages:[{role:'user',content:title,timestamp:at},
   {role:'assistant',content:'',tool_calls:[{id:'call-1',type:'function',function:{name:'skills_list',arguments:'{}'}}],timestamp:at+1},
   {role:'tool',tool_call_id:'call-1',tool_name:'skills_list',content:'{"skills":[]}',timestamp:at+1},
   {role:'assistant',content:`Done: ${title}`,timestamp:at+2}]});
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${id}','${company}','${person}','${zein.id}','Zein','${session}')`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${id}','${company}','${person}','${zein.id}','Zein','${session}')`);
  return {id,session,mark:`${zein.profile}:${session}`};
 }
 async function ownerSignIn(page:Page,path:string) {
- query(`update public.people set language='en' where id='${owner}'`);
+ await laneRunAsync(`update public.people set language='en' where id='${owner}'`);
  await signIn(page,'omar@example.com',path);
 }
 test.use({actionTimeout:15000});
@@ -42,11 +40,11 @@ test.use({actionTimeout:15000});
 test('A person exports their Conversation from its head and gets the Engine\'s own file, and deletes it after confirming: a Run still open or an Engine that does not answer deletes nothing and says so, and once deleted the Engine has no session, gtmworks no row, nothing waits on it and the Activity log names who and its title',async({page})=>{
  test.setTimeout(120000);
  const fake=await laneHermes();
- const zein=attachZein();
+ const zein=await attachZein();
  fake.settings.profiles.set(zein.profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  const title=`Plan the launch ${randomUUID().slice(0,6)}`;
- const chat=conversation(fake,zein,title);
- query(`insert into public.waiting_items(company_id,person_id,kind,title,conversation_id) values ('${company}','${owner}','question','Which offer?','${chat.id}')`);
+ const chat=await conversation(fake,zein,title);
+ await laneRunAsync(`insert into public.waiting_items(company_id,person_id,kind,title,conversation_id) values ('${company}','${owner}','question','Which offer?','${chat.id}')`);
  try {
   await ownerSignIn(page,`/c/rs-learning/conversations/${chat.id}`);
   await expect(page.locator('.msg[data-author=agent]').filter({hasText:`Done: ${title}`})).toBeVisible();
@@ -70,7 +68,7 @@ test('A person exports their Conversation from its head and gets the Engine\'s o
   // The Engine's own `session_meta` row is in its file, after the messages.
   expect(file.messages.map((message:{role:string})=>message.role)).toEqual(['user','assistant','tool','assistant','session_meta']);
   expect(file.messages[1].tool_calls[0].function.name).toBe('skills_list');
-  expect(rows(`select count(*)::int as n from public.company_log where source='conversation_deletes' and details->>'title'='${title}'`)[0].n,'an export leaves no row').toBe(0);
+  expect((await rows(`select count(*)::int as n from public.company_log where source='conversation_deletes' and details->>'title'='${title}'`))[0].n,'an export leaves no row').toBe(0);
 
   const deleting=()=>page.getByRole('dialog',{name:'Delete this conversation?'});
   // Cancel deletes nothing.
@@ -78,19 +76,19 @@ test('A person exports their Conversation from its head and gets the Engine\'s o
   await expect(deleting()).toContainText(`“${title}” and everything in it will be deleted, with the Agent’s side of it. This can’t be undone.`);
   await deleting().getByRole('button',{name:'Cancel'}).click();
   await expect(deleting()).toHaveCount(0);
-  const kept=()=>{
+  const kept=async()=>{
    expect(fake.settings.sessions.has(chat.session)).toBe(true);
-   expect(rows(`select count(*)::int as n from public.conversations where id='${chat.id}'`)[0].n).toBe(1);
-   expect(rows(`select count(*)::int as n from public.waiting_items where conversation_id='${chat.id}'`)[0].n).toBe(1);
+   expect((await rows(`select count(*)::int as n from public.conversations where id='${chat.id}'`))[0].n).toBe(1);
+   expect((await rows(`select count(*)::int as n from public.waiting_items where conversation_id='${chat.id}'`))[0].n).toBe(1);
   };
-  kept();
+  await kept();
 
   // A Run still open in it: the Engine refuses, nothing changes in gtmworks, and the person is told.
   fake.settings.sessionsBusy.add(chat.mark);
   await menu('Delete the conversation');
   await deleting().getByRole('button',{name:'Delete for good'}).click();
   await expect(page.locator('.toast').filter({hasText:'The Agent is still working in this conversation, so nothing was deleted. Stop it first, then delete.'})).toBeVisible();
-  kept();
+  await kept();
   fake.settings.sessionsBusy.clear();
 
   // An Engine that does not answer: nothing is deleted anywhere.
@@ -98,7 +96,7 @@ test('A person exports their Conversation from its head and gets the Engine\'s o
   await menu('Delete the conversation');
   await deleting().getByRole('button',{name:'Delete for good'}).click();
   await expect(page.locator('.toast').filter({hasText:'The Engine didn’t answer, so nothing was deleted. Try again.'})).toBeVisible();
-  kept();
+  await kept();
   fake.settings.sessionDeleteStatus=null;
 
   // Deleted: the Engine first, then the row with what waits on it, and one Activity log row.
@@ -108,11 +106,11 @@ test('A person exports their Conversation from its head and gets the Engine\'s o
   await expect(page).toHaveURL(/\/c\/rs-learning\/conversations$/);
   expect(fake.settings.sessions.has(chat.session)).toBe(false);
   expect(fake.settings.sessionDeletes.at(-1)).toEqual({profile:zein.profile,session:chat.session,authorization:`Bearer ${fake.settings.key}`});
-  expect(rows(`select count(*)::int as n from public.conversations where id='${chat.id}'`)[0].n).toBe(0);
-  expect(rows(`select count(*)::int as n from public.waiting_items where conversation_id='${chat.id}'`)[0].n).toBe(0);
+  expect((await rows(`select count(*)::int as n from public.conversations where id='${chat.id}'`))[0].n).toBe(0);
+  expect((await rows(`select count(*)::int as n from public.waiting_items where conversation_id='${chat.id}'`))[0].n).toBe(0);
   await expect(page.locator('.cv-list .cv-row').filter({hasText:title})).toHaveCount(0);
   await expect(page.locator('#sb-recent .thread-row').filter({hasText:title})).toHaveCount(0);
-  expect(rows(`select actor_id,action,details from public.company_log where source='conversation_deletes' and details->>'title'='${title}'`))
+  expect(await rows(`select actor_id,action,details from public.company_log where source='conversation_deletes' and details->>'title'='${title}'`))
    .toEqual([{actor_id:owner,action:'conversation_deleted',details:{title,private:true,teller:owner}}]);
  } finally { await fake.close(); }
 });
@@ -120,12 +118,12 @@ test('A person exports their Conversation from its head and gets the Engine\'s o
 test('A person exports and deletes a Conversation from its row in All conversations, and neither act reaches another person\'s Conversation',async({page})=>{
  test.setTimeout(90000);
  const fake=await laneHermes();
- const zein=attachZein();
+ const zein=await attachZein();
  fake.settings.profiles.set(zein.profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  const mark=randomUUID().slice(0,6);
  const title=`Ads for June ${mark}`;
- const chat=conversation(fake,zein,title);
- const theirs=conversation(fake,zein,`The Manager's ${mark}`,manager);
+ const chat=await conversation(fake,zein,title);
+ const theirs=await conversation(fake,zein,`The Manager's ${mark}`,manager);
  try {
   await ownerSignIn(page,'/c/rs-learning/conversations');
   const row=page.locator('.cv-list .cv-row').filter({hasText:title});
@@ -152,7 +150,7 @@ test('A person exports and deletes a Conversation from its row in All conversati
   await expect(row).toHaveCount(0);
   expect(fake.settings.sessions.has(chat.session)).toBe(false);
   expect(fake.settings.sessions.has(theirs.session)).toBe(true);
-  expect(rows(`select count(*)::int as n from public.conversations where id in ('${chat.id}','${theirs.id}')`)[0].n).toBe(1);
+  expect((await rows(`select count(*)::int as n from public.conversations where id in ('${chat.id}','${theirs.id}')`))[0].n).toBe(1);
   expect(fake.settings.sessionDeletes.map(asked=>asked.session)).toEqual([chat.session]);
  } finally { await fake.close(); }
 });
