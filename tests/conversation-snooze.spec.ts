@@ -70,8 +70,11 @@ test('a person snoozes a Conversation from the row menu, sees it under Snoozed a
   await dialog.getByRole('button', { name: /Later today/ }).click();
   await expect(dialog).toHaveCount(0);
   const laterToday = new Date(base.getTime() + 3 * 3600 * 1000).toISOString();
-  await expect.poll(async () => (await laneRowsAsync<{ until: string | null; at: string | null }>(`select snoozed_until as until, snoozed_at as at from public.conversations where id='${seeded['Launch plan'].id}'`))[0]?.until)
-   .toBe(laterToday);
+  const keptUntil = async (id: string) => {
+   const until = (await laneRowsAsync<{ until: string | null }>(`select snoozed_until as until from public.conversations where id='${id}'`))[0]?.until;
+   return until ? new Date(until).toISOString() : null;
+  };
+  await expect.poll(() => keptUntil(seeded['Launch plan'].id)).toBe(laterToday);
 
   // It leaves the panel's groups for the Snoozed fold at the end, where Unsnooze is.
   await expect(rowOf(page, 'Launch plan').locator('xpath=ancestor::details[contains(@class,"thread-group--snoozed")]')).toHaveCount(1);
@@ -83,7 +86,7 @@ test('a person snoozes a Conversation from the row menu, sees it under Snoozed a
   await expect(snoozedRow).toBeVisible();
   await snoozedRow.hover();
   await snoozedRow.getByRole('button', { name: 'Unsnooze', exact: true }).click();
-  await expect.poll(async () => (await laneRowsAsync<{ until: string | null; at: string | null }>(`select snoozed_until as until, snoozed_at as at from public.conversations where id='${seeded['Launch plan'].id}'`))[0]?.until).toBeNull();
+  await expect.poll(() => keptUntil(seeded['Launch plan'].id)).toBeNull();
   await expect(sidebar(page).locator('#sb-recent .thread-group--snoozed')).toHaveCount(0);
   await expect(rowOf(page, 'Launch plan')).toHaveCount(1);
 
@@ -93,8 +96,7 @@ test('a person snoozes a Conversation from the row menu, sees it under Snoozed a
   await pickedDialog.getByLabel('Date and time').fill(picked.toISOString().slice(0, 16));
   await pickedDialog.getByRole('button', { name: 'Snooze', exact: true }).click();
   await expect(pickedDialog).toHaveCount(0);
-  await expect.poll(async () => (await laneRowsAsync<{ until: string | null }>(`select snoozed_until as until from public.conversations where id='${seeded['Budget notes'].id}'`))[0]?.until)
-   .toBe(picked.toISOString());
+  await expect.poll(() => keptUntil(seeded['Budget notes'].id)).toBe(picked.toISOString());
   await expect(sidebar(page).locator('#sb-recent .thread-group--snoozed summary')).toHaveText('Snoozed · 1');
   await expect(rowOf(page, 'Budget notes').locator('xpath=ancestor::details[contains(@class,"thread-group--snoozed")]')).toHaveCount(1);
 
