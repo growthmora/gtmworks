@@ -1,7 +1,7 @@
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
-import { Frame, PageFrame } from '@/app/frame';
+import { Frame, PageFrame, useShellFrame } from '@/app/frame';
 import { continuePage } from '@/lib/page-fade';
 import { setPageBeingOpened } from '@/lib/page-opening';
 import '@/app/tokens.css';
@@ -235,4 +235,41 @@ test('on a narrow screen a press on any link in the drawer closes it, even to th
  await menu.click();
  await screen.getByRole('button', { name: 'More', exact: true }).click();
  await expect.element(screen.getByRole('dialog', { name: 'Main menu' }), { message: 'a button that is no link' }).toBeVisible();
+});
+
+// The phone shell's one overlay (#3984, ADR 0073): the drawer and Lead's dock are one state, so opening one closes the
+// other, and either makes the page behind inert.
+function DockClose() { const { setDock } = useShellFrame(); return <button type="button" onClick={() => setDock(false)}>Close dock</button>; }
+const withDock = () => <Frame sidebar={<nav aria-label="Navigation"><a href="#chats" onClick={stay}>Chats</a></nav>}
+ dock={<aside className="lead-dock" aria-label="Lead's dock"><DockClose/></aside>}><PageFrame title="Home"><main className="page">The page</main></PageFrame></Frame>;
+test('on a phone the drawer and the dock are one overlay: opening one closes the other, and the page behind is inert while one is open', async () => {
+ route.pathname = '/c/rs-learning/home'; await page.viewport(390, 844);
+ const screen = await render(withDock());
+ const menu = screen.getByRole('button', { name: 'Open menu' });
+ const dock = () => document.querySelector('.lead-dock');
+ const layout = () => document.querySelector<HTMLElement>('.app-layout')!;
+ await menu.click();
+ await expect.element(screen.getByRole('dialog', { name: 'Main menu' })).toBeVisible();
+ await userEvent.keyboard('{Control>}j{/Control}');
+ await expect.poll(dock).not.toBeNull();
+ await expect.element(sidebar()).not.toBeVisible();
+ expect(layout().dataset.overlay).toBe('dock');
+ expect(content().inert).toBe(true);
+ expect(document.querySelector<HTMLElement>('.m-top')!.inert).toBe(true);
+ expect(sidebar().getAttribute('aria-modal')).toBeNull();
+ // A press that opens the drawer while the dock is open (its button under the dock) closes the dock.
+ menu.element().dispatchEvent(new MouseEvent('click', { bubbles: true }));
+ await expect.element(screen.getByRole('dialog', { name: 'Main menu' })).toBeVisible();
+ expect(dock()).toBeNull();
+ expect(layout().dataset.overlay).toBe('drawer');
+ // Escape closes it, and the page behind is live again; the dock's own control closes the dock (Back: phone-overlay.spec.ts).
+ await userEvent.keyboard('{Escape}');
+ await expect.element(sidebar()).not.toBeVisible();
+ expect(layout().dataset.overlay).toBeUndefined();
+ expect(content().inert).toBe(false);
+ await userEvent.keyboard('{Control>}j{/Control}');
+ await expect.poll(dock).not.toBeNull();
+ await screen.getByRole('button', { name: 'Close dock' }).click();
+ await expect.poll(dock).toBeNull();
+ expect(content().inert).toBe(false);
 });

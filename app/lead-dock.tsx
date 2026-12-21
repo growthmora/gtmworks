@@ -13,13 +13,15 @@ import { useShellPlace } from './shell-place';
 // private chat with Lead, which becomes the person's own Conversation once they send, and Team is Lead's Team chat, which
 // everyone who works with Lead reads. Nothing of either is kept here: the chats are the Engine's, as on their pages.
 // A Company Viewer writes in neither (GLOSSARY: Viewer): the dock opens on Team, Private is not offered, and its foot
-// says why the chat is read-only. "Open as a full chat" opens the page the dock shows, in the window.
+// says why the chat is read-only. "Open as a full chat" opens the page the dock shows, in the window. On a phone the dock
+// is the shell's one overlay (app/frame Overlay, ADR 0073): it covers the screen as a modal dialog with its one head, and
+// its note sits under that head, above the chat and its composer (app/shell/frame.css).
 export type DockMode='private'|'team';
-// What Escape belongs to before the dock: an open dialog or menu.
-const escapeKeepers='[aria-modal="true"],dialog[open],[role="menu"]:not([hidden])';
+// What Escape belongs to before the dock: an open dialog or menu, the dock itself aside (a modal dialog on a phone).
+const escapeKeepers='[aria-modal="true"]:not(.lead-dock),dialog[open],[role="menu"]:not([hidden])';
 export function LeadDock({slug,lead,name,viewer,face}:{slug:string,lead:string,name:string,viewer:boolean,face:ReactNode}) {
  const {t}=useI18n(); const router=useRouter(); const place=useShellPlace();
- const {setDock}=useShellFrame();
+ const {setDock,covers}=useShellFrame();
  const [mode,setMode]=useState<DockMode>(viewer?'team':'private');
  const shown:DockMode=viewer?'team':mode;
  const frame=useRef<HTMLIFrameElement>(null); const box=useRef<HTMLElement>(null);
@@ -38,9 +40,9 @@ export function LeadDock({slug,lead,name,viewer,face}:{slug:string,lead:string,n
  const full=()=>{
   // The page the frame shows now: a new chat that became its Conversation opens as that Conversation.
   let at=src; try { const there=frame.current?.contentWindow?.location; if(there&&there.pathname.startsWith(`/c/${slug}/`)) at=`${there.pathname}${there.search}`; } catch { /* the frame left the app: its first page */ }
-  setDock(false); router.push(at);
+  setDock(false,true); router.push(at);
  };
- return <aside ref={box} className="lead-dock" tabIndex={-1} aria-label={t('dockLabel',name)} data-section={place.section}>
+ return <aside ref={box} className="lead-dock" tabIndex={-1} aria-label={t('dockLabel',name)} role={covers?'dialog':undefined} aria-modal={covers||undefined} data-section={place.section}>
   <div className="dock-head">
    {face}<span className="dock-who"><span className="dock-name">{name}</span></span>
    <div className="dock-seg" role="group" aria-label={t('dockWhoReads')}>

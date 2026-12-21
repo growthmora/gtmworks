@@ -1,5 +1,5 @@
 'use client';
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { usePathname } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
@@ -13,6 +13,7 @@ import { sections } from '@/lib/navigation';
 import { panelCookies } from '@/lib/panel-cookies';
 import { UnreadTitle, useUnreadCount } from './unread-count';
 import { openSearchBox } from './command-search';
+import { useOverlayBack } from './overlay-back';
 
 const narrowQuery='(max-width: 767px)';
 const subscribe=(notify:()=>void)=>{const media=window.matchMedia(narrowQuery);media.addEventListener('change',notify);return ()=>media.removeEventListener('change',notify);};
@@ -20,8 +21,12 @@ const subscribe=(notify:()=>void)=>{const media=window.matchMedia(narrowQuery);m
 // The reference's frame: the sidebar beside the page, and below 768px a drawer that slides in over a scrim.
 // One sidebar is rendered for both, so its links and menus exist once. The frame is drawn once by the Company's layout
 // (#789) and stays while its pages change under it; each page draws its own top bar and content (PageFrame) inside it.
-type Drawer={open:boolean,setOpen:(open:boolean)=>void,covered:boolean,menu:RefObject<HTMLButtonElement|null>,opening:string|null};
-const DrawerContext=createContext<Drawer>({open:false,setOpen:()=>{},covered:false,menu:{current:null},opening:null});
+// `covered`: on a phone an overlay (the drawer or Lead's dock) covers the page; `overlay` says which.
+type Drawer={open:boolean,setOpen:(open:boolean)=>void,covered:boolean,overlay:Overlay,menu:RefObject<HTMLButtonElement|null>,opening:string|null};
+const DrawerContext=createContext<Drawer>({open:false,setOpen:()=>{},covered:false,overlay:'none',menu:{current:null},opening:null});
+// The phone shell's one overlay layer (#3984, ADR 0073): the drawer and Lead's dock are one state, so opening one closes
+// the other and two never stack. A new overlay of the shell joins this type in the pull request that adds it.
+export type Overlay='none'|'drawer'|'dock';
 // A press whose page has not landed this long after it draws that page's loading frame (#771): a page that was prepared
 // (lib/link) lands sooner and is drawn with no frame before it; anything slower shows its frame within the time a
 // person reads as at once.
@@ -41,8 +46,10 @@ export function OnlyAt({narrow,children}:{narrow:boolean,children:ReactNode}) {
 // The side panel and Lead's dock (#3701, design-reference-layout): whether the context panel shows beside the page, and
 // the press that folds it, kept for the person on this device (a cookie, read by the Shell so the first paint is theirs); the Work
 // page folds it apart from the rest, closed until they open it, as the design does. The dock opens beside any page (⌘J).
-type ShellFrame={panel:boolean,foldable:boolean,togglePanel:()=>void,dock:boolean,setDock:(open:boolean)=>void};
-const ShellFrameContext=createContext<ShellFrame>({panel:true,foldable:true,togglePanel:()=>{},dock:false,setDock:()=>{}});
+// `covers`: the open dock covers the page (a phone), as a modal dialog. `setDock(false,true)` closes it for a page the
+// person is leaving to, so no Back step is spent on it (app/overlay-back).
+type ShellFrame={panel:boolean,foldable:boolean,togglePanel:()=>void,dock:boolean,covers:boolean,setDock:(open:boolean,leaving?:boolean)=>void};
+const ShellFrameContext=createContext<ShellFrame>({panel:true,foldable:true,togglePanel:()=>{},dock:false,covers:false,setDock:()=>{}});
 export const useShellFrame=()=>useContext(ShellFrameContext);
 export type PanelKept={rest:boolean,work:boolean};
 const keepPanel=(name:string,on:boolean)=>{ document.cookie=`${name}=${on?1:0}; path=/; max-age=31536000; samesite=lax`; };
@@ -57,12 +64,21 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
  const {t}=useI18n();
  // A chat page (a chat, a Conversation) lays the frame out for its thread; the place says which page is shown.
  const place=useShellPlace(); const isChat=chat??place.chat;
- const [open,setOpen]=useState(false);
+ const [overlay,setOverlay]=useState<Overlay>('none');
+ const open=overlay==='drawer', dockOpen=overlay==='dock';
+ const closeOverlay=useCallback(()=>setOverlay('none'),[]);
+ // On a phone either overlay covers the whole page: what is behind it is inert and does not scroll, and the phone's Back
+ // closes it and stays on the page. Closing for a new page leaves its Back entry to be skipped, not undone (app/overlay-back).
+ const narrow=useSyncExternalStore(subscribe,()=>window.matchMedia(narrowQuery).matches,()=>false);
+ const covered=overlay!=='none'&&narrow;
+ const leave=useOverlayBack(covered,closeOverlay);
+ const setOpen=useCallback((next:boolean,away=false)=>{ if(!next&&away) leave(); setOverlay(was=>next?'drawer':was==='drawer'?'none':was); },[leave]);
+ const setDockOpen=useCallback((next:boolean,away=false)=>{ if(!next&&away) leave(); setOverlay(was=>next?'dock':was==='dock'?'none':was); },[leave]);
  const menu=useRef<HTMLButtonElement>(null);
  const pathname=usePathname();
  // A new page closes the drawer, whatever opened it (a link, Back, a redirect).
  const [shown,setShown]=useState(pathname);
- if(shown!==pathname) { setShown(pathname); setOpen(false); }
+ if(shown!==pathname) { setShown(pathname); setOverlay(was=>was==='drawer'?'none':was); }
  const drawer=useRef<HTMLElement>(null); const shell=useRef<HTMLDivElement>(null);
  // A press on a link in the drawer closes it too, wherever the link leads (#1456): a link to the page shown, or one that
  // changes only the search ("New agent" from Chats, /chat?new=agent), keeps the pathname, and the drawer would stay over
@@ -72,15 +88,13 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
  const closeOnLinkPress=(event:MouseEvent<HTMLElement>)=>{
   const link=(event.target as Element).closest('a[href]');
   if(!(link instanceof HTMLAnchorElement)||!opensHere(event,link)) return;
-  setOpen(false);
+  setOpen(false,true);
  };
  // "N" (app/new-chat-key) closes the drawer, as a new page does.
- useEffect(()=>onComposerFocus(()=>setOpen(false)),[]);
- useEffect(()=>{ const close=()=>setOpen(false); drawerClosers.add(close); return ()=>{ drawerClosers.delete(close); }; },[]);
+ useEffect(()=>onComposerFocus(()=>setOpen(false,true)),[setOpen]);
+ useEffect(()=>{ const close=()=>setOpen(false); drawerClosers.add(close); return ()=>{ drawerClosers.delete(close); }; },[setOpen]);
  // On a narrow screen the open drawer covers the page: the page behind it (all but the menu button) is inert, so
  // neither the keyboard nor assistive technology reaches it.
- const narrow=useSyncExternalStore(subscribe,()=>window.matchMedia(narrowQuery).matches,()=>false);
- const covered=open&&narrow;
  const wasOpen=useRef(false);
  // While the drawer covers the page it holds the keyboard: focus moves into it, Tab and Shift+Tab wrap inside it,
  // Escape closes it, and closing it in any way gives focus back to the menu button. While it covers the page it is
@@ -111,7 +125,7 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
   };
   document.addEventListener('keydown',keys);
   return ()=>document.removeEventListener('keydown',keys);
- },[open]);
+ },[open,setOpen]);
  // The page a person pressed a link to, in this Company, while it is on its way (lib/page-opening): after frameAfter its
  // loading frame takes the page's place in the page's own frame (PageFrame), and the page left stays mounted, out of sight,
  // lands. A link to the page shown (a Card's sheet, a filter) draws none.
@@ -123,7 +137,7 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
  useEffect(()=>{ if(!target) return; const timer=setTimeout(()=>setLate(target),frameAfter); return ()=>{ clearTimeout(timer); setLate(null); }; },[target]);
  // The pressed page's address below the Company's, once its frame is due.
  const opening=target&&late===target?target.slice(company!.length):null;
- const value=useMemo(()=>({open,setOpen,covered,menu,opening}),[open,covered,opening]);
+ const value=useMemo(()=>({open,setOpen,covered,overlay,menu,opening}),[open,setOpen,covered,overlay,opening]);
  const [panels,setPanels]=useState(kept);
  const work=isWork(place.section);
  // The Agents place and Settings have no context panel (#3707, #3812; design-reference-layout: app/agents.js and
@@ -132,22 +146,21 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
  // design-reference-layout: app/home.js, noPanel).
  const bare=place.section==='agents'||place.section==='settings'||/^\/c\/[^/]+\/plan\/?$/.test(pathname);
  const panel=bare?false:work?panels.work:panels.rest;
- const [dockOpen,setDockOpen]=useState(false);
- const frame=useMemo<ShellFrame>(()=>({panel,foldable:!bare,dock:dockOpen,setDock:setDockOpen,
-  togglePanel:()=>setPanels(was=>{ const next=work?{...was,work:!was.work}:{...was,rest:!was.rest}; keepPanel(panelCookies[work?'work':'rest'],work?next.work:next.rest); return next; })}),[panel,bare,dockOpen,work]);
+ const frame=useMemo<ShellFrame>(()=>({panel,foldable:!bare,dock:dockOpen,covers:dockOpen&&narrow,setDock:setDockOpen,
+  togglePanel:()=>setPanels(was=>{ const next=work?{...was,work:!was.work}:{...was,rest:!was.rest}; keepPanel(panelCookies[work?'work':'rest'],work?next.work:next.rest); return next; })}),[panel,bare,dockOpen,narrow,setDockOpen,work]);
  // ⌘J (Ctrl J) opens and closes the dock from any page, by the key's place, as ⌘K's search does.
  useEffect(()=>{
   if(!dock) return;
-  const key=(event:KeyboardEvent)=>{ if(event.code!=='KeyJ'||!(event.ctrlKey||event.metaKey)||event.altKey||event.shiftKey||event.isComposing) return; if(document.querySelector('dialog:modal')) return; event.preventDefault(); setDockOpen(was=>!was); };
+  const key=(event:KeyboardEvent)=>{ if(event.code!=='KeyJ'||!(event.ctrlKey||event.metaKey)||event.altKey||event.shiftKey||event.isComposing) return; if(document.querySelector('dialog:modal')) return; event.preventDefault(); setOverlay(was=>was==='dock'?'none':'dock'); };
   document.addEventListener('keydown',key);
   return ()=>document.removeEventListener('keydown',key);
  },[dock]);
- return <ShellFrameContext value={frame}><div className={`gw app-layout bg-background${isChat?' is-chat':''}${rail?' has-rail':''}`} data-panel={panel?'1':'0'} data-dock={dock&&dockOpen?'1':'0'}>
+ return <ShellFrameContext value={frame}><div className={`gw app-layout bg-background${isChat?' is-chat':''}${rail?' has-rail':''}`} data-panel={panel?'1':'0'} data-dock={dock&&dockOpen?'1':'0'} data-overlay={covered?overlay:undefined}>
   {/* The page's title counts the unread Conversations (#1479, G67), whatever the list shows. */}
   <UnreadTitle/>
   {rail}
   {top}
-  <aside ref={drawer} id="sidebar" className={`sidebar${open?' is-open':''}`} aria-label={t('mainMenu')} role={covered?'dialog':undefined} aria-modal={covered||undefined} onClick={closeOnLinkPress}>{drawerTop}{sidebar}{drawerFoot}</aside>
+  <aside ref={drawer} id="sidebar" className={`sidebar${open?' is-open':''}`} aria-label={t('mainMenu')} role={open&&narrow?'dialog':undefined} aria-modal={open&&narrow||undefined} onClick={closeOnLinkPress}>{drawerTop}{sidebar}{drawerFoot}</aside>
   <div className="scrim" hidden={!open} onClick={()=>setOpen(false)}/>
   <div ref={shell} className="shell"><DrawerContext value={value}>{children}</DrawerContext></div>
   {agentStrip}
@@ -165,7 +178,7 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
 // row Back button (Settings, #3950), hidden on a computer.
 export function PageFrame({title,breadcrumb,actions,back,children}:{title:string,breadcrumb?:ReactNode,actions?:ReactNode,back?:ReactNode,children:ReactNode}) {
  const {t}=useI18n();
- const {open,setOpen,covered,menu,opening}=useContext(DrawerContext);
+ const {open,setOpen,covered,overlay,menu,opening}=useContext(DrawerContext);
  // Unread Conversations show on the closed drawer's button (#1479): a dot, and the count in its name.
  const unread=useUnreadCount();
  const pathname=usePathname();
@@ -190,7 +203,8 @@ export function PageFrame({title,breadcrumb,actions,back,children}:{title:string
  const plain=loading!==null||(!breadcrumb&&!actions&&!back);
  return <>
   {/* A phone's top bar (design-reference-layout: mtop()): the menu, the place, search and Lead, over the page's own head. */}
-  <header className="m-top">
+  {/* Under Lead's dock the whole bar is behind it; under the drawer its menu button stays the drawer's own control. */}
+  <header className="m-top" inert={covered&&overlay==='dock'}>
    <button ref={menu} type="button" className="mobile-menu circle-btn" aria-label={unread?t('openMenuUnread',unread):t('openMenu')} aria-controls="sidebar" aria-expanded={open} onClick={()=>setOpen(true)}><ShellIcon name="menu"/>{!!unread&&<span className="mobile-menu__dot" aria-hidden="true"/>}</button>
    <div className="contents" inert={covered}><span className="m-title" aria-hidden="true">{loading??title}</span><PhoneTop/></div>
   </header>
