@@ -1,6 +1,7 @@
 import { test, expect, freshSeed } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Locator, Page } from '@playwright/test';
 import { signIn } from './sign-in';
+import { motionEnded } from './settled';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
 // #3703 (spec #3698, design-reference-layout): the card in gtmworks's new look, inside the Work page's Plan tab. On a
@@ -47,7 +48,7 @@ async function opened(page:Page,card:string):Promise<Locator> {
  const window=inside(page).getByRole('dialog').filter({has:inside(page).getByRole('button',{name:en.closeCard})});
  await expect(window.getByRole('button',{name:en.closeCard})).toBeVisible({timeout:15000});
  // Measured once the side peek has slid in.
- await expect.poll(()=>window.evaluate(found=>found.getAnimations().length)).toBe(0);
+ await motionEnded(window,'the card window');
  return window;
 }
 /** How far the Add-on's page and the shell's are scrolled. */
@@ -87,7 +88,7 @@ test('on a computer the card opens as a side peek beside the board, opens full a
   expect((await window.boundingBox())!.width).toBeGreaterThan(1200);
   await window.getByRole('button',{name:en.sidePeek}).click();
   await expect(window.getByRole('button',{name:en.openFull})).toBeVisible();
-  await expect.poll(()=>window.evaluate(found=>found.getAnimations().length)).toBe(0);
+  await motionEnded(window,'the card window');
   expect(Math.round((await window.boundingBox())!.width)).toBe(600);
   // On a phone the card is the whole screen, with no size to choose.
   await page.setViewportSize(phone);

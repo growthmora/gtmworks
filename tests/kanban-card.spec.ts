@@ -2,6 +2,7 @@ import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { motionEnded } from './settled';
 
 // Spec #831 (#835): a Card on the board opens in the approved Card window (design-reference-card: openCard,
 // renderCardWin) over the board, two columns, and full screen in one column on a phone, with everything the Company's
@@ -92,7 +93,7 @@ test('the window opens as a side peek at the board\'s end, opens full with the d
  const sheet=windowOf(page);
  const details=sheet.getByRole('complementary',{name:'Task details'});
  await expect(details).toBeVisible();
- await sheet.evaluate(element=>Promise.all(element.getAnimations().map(animation=>animation.finished)));
+ await motionEnded(sheet,'the card\'s sheet');
  // The new layout's side peek (#3705, #3811; design-reference-layout's `.peek`): not modal, 600px at the page's end edge
  // from the columns' top to the bottom, the page head and the board beside it still usable, one column (the details under
  // the title).
@@ -135,7 +136,7 @@ test('the window opens as a side peek at the board\'s end, opens full with the d
  await sheet.getByRole('button',{name:'Side peek'}).click();
  await page.setViewportSize({width:390,height:844});
  await expect.poll(async()=>(await sheet.boundingBox())!.width).toBe(390);
- await sheet.evaluate(element=>Promise.all(element.getAnimations().map(animation=>animation.finished)));
+ await motionEnded(sheet,'the card\'s sheet');
  const [phone,phoneTop,phoneSide]=await Promise.all([sheet.boundingBox(),sheet.locator('.cw-top').boundingBox(),details.boundingBox()]);
  // The window rises into place as it opens: its box is read once it has settled, to the pixel. It is the whole screen above
  // the tab bar, which stays reachable; the page head it covers is not drawn (#3811).

@@ -2,6 +2,7 @@ import { test, expect, freshSeed, type Page, laneRowsAsync, laneRunAsync } from 
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { giveFile } from './composer-files';
 
 // #1027 (spec #1017, ADR 0037): a Member opens an Agent's team chat, reads it and writes in it, and every person's name is
 // over their message. The chat is the Agent's profile's Bot Chat in the Engine and gtmworks keeps no message of it: the
@@ -305,13 +306,6 @@ test('an Agent\'s question and Permission request are answered in the Team chat:
 
 // #2084 (ADR 0041 item 10): a Member's file goes with a Team chat message on the Engine, as docs/engine-probes/team-chat-file.md
 // measured; gtmworks keeps no copy.
-type Carried={name:string,type:string,text:string};
-const fire=(page:Page,type:'paste'|'drop',files:Carried[])=>page.evaluate(([type,files])=>{
- const data=new DataTransfer();
- for(const file of files) data.items.add(new File([file.text],file.name,{type:file.type}));
- const event=type==='paste'?new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}):new DragEvent(type,{dataTransfer:data,bubbles:true,cancelable:true});
- document.querySelector('.composer textarea')!.dispatchEvent(event);
-},[type,files] as const);
 const kept=async()=>(await laneRowsAsync('select (select count(*) from storage.objects)::int as objects,(select count(*) from public.conversation_attachments)::int as rows'))[0];
 
 test('a Member attaches, pastes and drops a file with a Team chat message: the Agent reads each, every Member sees it, a Viewer cannot, and gtmworks keeps no copy',async({page,browser})=>{
@@ -323,16 +317,12 @@ test('a Member attaches, pastes and drops a file with a Team chat message: the A
  const second=await browser.newPage();
  await signIn(second,'manager@example.com',`/c/rs-learning/team/${lead}`);
  const box=page.getByLabel('Message',{exact:true});
- // The picker, a paste and a drop attach through React's state, drawn on the next render: wait for the file's tile before
- // sending, so Enter never races the draw and sends the words with no file (#3883).
- const attached=(name:string)=>expect(page.locator('.composer .att').filter({hasText:name})).toHaveCount(1);
- // The composer ignores a paste or a drop while the message before is still on its way: wait for its send to end too (#3883).
- const free=()=>expect(box).toHaveAttribute('aria-busy','false');
- await page.locator('.composer input[type=file]').setInputFiles([{name:'brief.txt',mimeType:'text/plain',buffer:Buffer.from('Launch on Sunday 2084')}]);
- await attached('brief.txt');
+ // The picker, a paste and a drop each go through the shared step (tests/composer-files.ts, #3924): it gives the file only
+ // once the composer is free of the message before, and waits for the file's tile, so Enter never races the draw (#3883).
+ const composer=page.locator('.composer');
+ await giveFile(composer,'pick',{name:'brief.txt',type:'text/plain',text:'Launch on Sunday 2084'});
  await box.fill('When do we launch?'); await box.press('Enter');
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Read: Launch on Sunday 2084',{timeout:30000});
- await free();
  // The Run's words open with the line the Engine answered for the file, then the words under the sender's name, then where
  // the Agent's tools open its copy in the Agent's own folder of the work folder (#3255), which holds the same bytes.
  const words=String(runsIn().at(-1)!.input);
@@ -340,16 +330,12 @@ test('a Member attaches, pastes and drops a file with a Team chat message: the A
  const copy=words.split('\n').at(-1)!.slice('- /work/'.length);
  expect(String(fake.settings.fileBytes.get(`/opt/data/work/${copy}`)?.body)).toBe('Launch on Sunday 2084');
  const uploads=()=>fake.settings.libraryWrites.filter((write:{act:string})=>write.act==='upload').length;
- await fire(page,'paste',[{name:'pasted.txt',type:'text/plain',text:'Pasted on Monday 2084'}]);
- await attached('pasted.txt');
+ await giveFile(composer,'paste',{name:'pasted.txt',type:'text/plain',text:'Pasted on Monday 2084'});
  await box.fill('And this one?'); await box.press('Enter');
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Read: Pasted on Monday 2084',{timeout:30000});
- await free();
- await fire(page,'drop',[{name:'dropped.csv',type:'text/csv',text:'Dropped on Tuesday 2084'}]);
- await attached('dropped.csv');
+ await giveFile(composer,'drop',{name:'dropped.csv',type:'text/csv',text:'Dropped on Tuesday 2084'});
  await box.fill('And the sheet?'); await box.press('Enter');
  await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Read: Dropped on Tuesday 2084',{timeout:30000});
- await free();
  // Every Member on the chat sees each file in its message, by its name, and never the Engine's line or what it read.
  for(const each of [page,second]) {
   const sent=each.locator('.msg[data-author=person]').filter({hasText:'When do we launch?'}).last();

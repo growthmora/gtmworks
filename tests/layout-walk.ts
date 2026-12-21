@@ -1,4 +1,5 @@
-import { expect, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { motionEnded } from './settled';
 
 // The layout walk (#3701), the rules of the layout design's NOTES.md, Rounds 6, 8 and 10 (design-reference-layout): each
 // state of the shell is measured for
@@ -161,7 +162,7 @@ export function consoleErrors(page:Page) {
 
 // A state is measured once its motion has settled: every animation and transition that ends has ended (a busy mark loops).
 export async function settled(page:Page) {
- await expect.poll(()=>page.evaluate(()=>document.getAnimations().filter(animation=>animation.playState==='running'&&animation.effect?.getComputedTiming().iterations!==Infinity).length),{timeout:5000}).toBe(0);
+ await motionEnded(page.locator('html'),'the page',{subtree:true,timeout:5000});
 }
 
 // `parts`: what is measured; the shell's own by default, and a page's ticket adds its own parts to them (the Kanban

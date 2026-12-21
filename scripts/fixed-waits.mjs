@@ -69,11 +69,41 @@ function countedLoops(source) {
 }
 
 /**
+ * A test's own copy of the wait for motion to end (#3924, spec #2749), each as it is written: a `Promise.all` over the
+ * `finished` of what `getAnimations` found, or an `expect.poll` that reads `getAnimations`. Each copy chose for itself
+ * whether an endless animation counts and how long to wait, and one that read too early let a test measure a box mid-rise
+ * (#2381); the one wait is `motionEnded` (tests/settled.ts), which ignores endless motion, has a limit and names the element.
+ * @param {ts.SourceFile} source @returns {string[]}
+ */
+function animationWaits(source) {
+  /** @type {string[]} */
+  const found = [];
+  /** @param {ts.Node} node @param {(inner: ts.Node) => boolean} test */
+  const holds = (node, test) => { let seen = false; const look = (/** @type {ts.Node} */ inner) => { if (test(inner)) seen = true; else ts.forEachChild(inner, look); }; look(node); return seen; };
+  const readsAnimations = (/** @type {ts.Node} */ node) => holds(node, inner => calledName(inner) === 'getAnimations');
+  const awaitsEnd = (/** @type {ts.Node} */ node) => holds(node, inner => ts.isPropertyAccessExpression(inner) && inner.name.text === 'finished');
+  /** @param {ts.Node} node */
+  const visit = node => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && ts.isIdentifier(node.expression.expression) && node.arguments.length) {
+      const [host, call] = [node.expression.expression.text, node.expression.name.text];
+      const [first] = node.arguments;
+      if ((host === 'Promise' && call === 'all' && readsAnimations(first) && awaitsEnd(first)) || (host === 'expect' && call === 'poll' && readsAnimations(first))) {
+        found.push(node.getText(source).replace(/\s+/g, ' '));
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
+/**
  * The fixed waits one file's text holds, each as it is written: a `waitForTimeout` call (Playwright's fixed wait),
  * a `setTimeout` given a delay inside a `new Promise` (a timer sleep), an awaited `setTimeout` (`node:timers/promises`), and
  * a loop that waits a fixed count of steps (`countedLoops`). A `setTimeout` with no delay is a task's turn, not a time,
  * and one neither in a promise nor awaited waits for nothing. A component test moves a fake clock on and holds no timer
- * sleep, so `timers: false` leaves the timer sleeps out for it.
+ * sleep, so `timers: false` leaves the timer sleeps out for it. A test's own wait for motion to end (`animationWaits`) is
+ * refused too: each copy chose its own limit and what counts, where `motionEnded` is the one wait.
  * @param {string} text @param {string} [file] @param {{ timers?: boolean }} [options] @returns {string[]}
  */
 export function fixedWaits(text, file = 'test.ts', { timers = true } = {}) {
@@ -94,7 +124,7 @@ export function fixedWaits(text, file = 'test.ts', { timers = true } = {}) {
     ts.forEachChild(node, child => visit(child, inPromise));
   };
   visit(source, false);
-  return [...found, ...countedLoops(source)];
+  return [...found, ...countedLoops(source), ...animationWaits(source)];
 }
 
 /** Every browser test file and helper: each tracked .ts file under tests/ but the component tests, which fake timers. */
