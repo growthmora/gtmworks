@@ -724,7 +724,17 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const draftField='#sov-find';
  const oldDraft=token('draft');
  const draftOf=async(page)=>page.locator(draftField).first().inputValue({timeout:5000}).catch(()=>null);
- await oldTab.locator(draftField).first().fill(oldDraft,{timeout:10000}).catch(error=>note(`the old tab has no field for a draft: ${String(error.message).slice(0,80)}`));
+ /** Sets the Settings search draft and keeps trying until it stays after a short wait: the field is controlled by the
+  * hydrated page, and a fill made before hydration is reset to empty. */
+ const fillDraft=async(/** @type {any} */ page,/** @type {string} */ value)=>{
+  for(let tries=0;tries<20;tries++) {
+   await page.locator(draftField).first().fill(value,{timeout:1000}).catch(()=>null);
+   if(await draftOf(page)===value) { await sleep(300); if(await draftOf(page)===value) return true; }
+   await sleep(100);
+  }
+  return false;
+ };
+ if(!await fillDraft(oldTab,oldDraft)) note('the old tab could not keep a draft');
  const homeTab=await adminContext.newPage(); const homeSeen=watch(homeTab,'home tab');
  await homeTab.goto(`/c/${slug}/home`,{waitUntil:'networkidle'});
  const homeMarker=token('tab');
@@ -1096,7 +1106,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const bIdentity=generationOf(await bTab.content());
  const bMarker=token('tab'), bDraft=token('draft');
  await bTab.evaluate(marker=>{ /** @type {any} */ (window).pairMarker=marker; },bMarker);
- await bTab.locator(draftField).first().fill(bDraft,{timeout:10000}).catch(error=>note(`the candidate-era tab has no field for a draft: ${String(error.message).slice(0,80)}`));
+ if(!await fillDraft(bTab,bDraft)) note('the candidate-era tab could not keep a draft');
  note(`candidate-era tab opened on Settings at generation ${bIdentity}`);
  // A page drawn by B while the held Turn works (#3532): B holds no Turn, so it reads the Turns open now from the owner
  // (lib/open-turns-read.mjs) and draws the held Turn's Agent working. The owner is asked, through the gateway's `/api/`,
@@ -1902,7 +1912,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const strayMarker=token('tab');
  await strayTab.evaluate(marker=>{ /** @type {any} */ (window).pairMarker=marker; },strayMarker);
  const fixtureDraft=token('draft');
- await oldTab.locator(draftField).first().fill(fixtureDraft,{timeout:10000}).catch(()=>null);
+ await fillDraft(oldTab,fixtureDraft);
  const fixtureDraftBefore=await draftOf(oldTab);
  await route(routedConf({page:candidateName,builds:{[builds.A]:'web',[builds.B]:candidateName},byIdentity:false}),'broken: every page part to B, whatever build drew it');
  const onlyA=a.statics.filter(file=>!statics.B.has(file));
