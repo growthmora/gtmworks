@@ -1,0 +1,5 @@
+{
+ "issue": 3959,
+ "date": "2026-12-21",
+ "en": { "title": "Settings' text boxes keep their height", "body": "An Agent's About and standing instructions, and an invitation's note on a phone, open as tall as the words they hold again instead of one line." }
+}
