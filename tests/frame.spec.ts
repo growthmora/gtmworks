@@ -290,7 +290,7 @@ test('"N" opens a new chat with its composer focused from the board, Numbers, th
 // Chats, Inbox and Lead's dock against the approved layout (#3808; design-reference-layout, NOTES.md "Shell: … Agent strip
 // 48, dock 360"): beside the Agent strip (#3809) the page head is 1080px wide and the panel's title is 13px; Lead's dock lies
 // over the page under its head, beside the strip, and the head keeps its width; and on a phone the head's Lead opens the
-// dock between the head and the tab bar.
+// dock over the whole screen (#3984).
 test('the panel title and Lead\'s dock sit where the approved layout puts them, beside the Agent strip',async({page})=>{
  // RS Learning gets a main Agent, whose face the strip draws and whose dock opens.
  const rs='10000000-0000-0000-0000-000000000001', agent=randomUUID();
@@ -313,6 +313,7 @@ test('the panel title and Lead\'s dock sit where the approved layout puts them, 
   await expect(page.locator('.astrip')).toBeHidden();
   await page.locator('.m-lead').click();
   await expect(page.locator('.lead-dock')).toBeVisible();
-  await expect.poll(()=>box('.lead-dock')).toEqual({x:0,y:52,width:390,height:736});
+  // On a phone it is the shell's one overlay and covers the screen, over the head and the tab bar (#3984).
+  await expect.poll(()=>box('.lead-dock')).toEqual({x:0,y:0,width:390,height:844});
  } finally { await laneRunAsync(`delete from public.hermes_agents where id='${agent}'`); }
 });
