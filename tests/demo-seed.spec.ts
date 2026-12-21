@@ -1,5 +1,7 @@
 import { test, expect, freshSeed, laneRowsAsync } from './fresh-seed';
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { promisify } from 'node:util';
 import { laneHermes } from './lane-hermes';
 import { laneEngineRecords } from './spec-engine-records';
 import { signIn } from './sign-in';
@@ -14,7 +16,6 @@ const slug = 'copperleaf-coffee';
 const demoEmails = ['maya.chen@example.com', 'jonah.reed@example.com', 'layla.haddad@example.com', 'theo.park@example.com'];
 test.setTimeout(180000);
 let fake: Awaited<ReturnType<typeof laneHermes>>;
-let seedDemo: typeof import('../scripts/demo-seed.mjs').seedDemo;
 let first: Awaited<ReturnType<typeof import('../scripts/demo-seed.mjs').seedDemo>>;
 let second: Awaited<ReturnType<typeof import('../scripts/demo-seed.mjs').seedDemo>>;
 
@@ -26,13 +27,23 @@ type DemoSummary = {
   planBoard: { id: string, name: string, lists: number, cards: number },
 };
 
+// Run in a child Node process: Playwright compiles the spec's static imports to CommonJS, and the seed's native ESM
+// modules (lib/engine/handle.mjs among them) are reached by that graph, so they must load outside the test runner.
+const execFileAsync = promisify(execFile);
+const runSeed = async () => {
+  const target = pathToFileURL(resolve('scripts/demo-seed.mjs')).href;
+  const { stdout } = await execFileAsync(process.execPath, ['--input-type=module', '-e',
+    `const { seedDemo } = await import(${JSON.stringify(target)}); process.stdout.write(JSON.stringify(await seedDemo()));`],
+    { cwd: process.cwd(), encoding: 'utf8', timeout: 120000, env: process.env });
+  return JSON.parse(stdout) as Awaited<ReturnType<typeof import('../scripts/demo-seed.mjs').seedDemo>>;
+};
+
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(async ({}, testInfo) => {
   freshSeed(testInfo);
   laneEngineRecords();
   fake = await laneHermes();
-  ({ seedDemo } = await import(pathToFileURL(resolve('scripts/demo-seed.mjs')).href) as typeof import('../scripts/demo-seed.mjs'));
-  first = await seedDemo();
+  first = await runSeed();
 });
 test.afterAll(async () => { await fake?.close(); });
 
@@ -142,7 +153,7 @@ test('running it twice leaves one copy, and Lead\'s imported Bot Chat is found a
   const sessionsBefore = [...fake.settings.sessions].map(([id, session]) => [id, session.messages.length, session.messages.map(message => message.content)]);
   const routinesBefore = [...fake.settings.cron.values()].reduce((total, jobs) => total + jobs.length, 0);
 
-  second = await seedDemo();
+  second = await runSeed();
   const after = await counts();
   expect(after).toEqual(before);
   expect(again.planBoard).toEqual(demo.planBoard);
