@@ -56,6 +56,8 @@ import { shippedWhatsNew } from '@/lib/whats-new.mjs';
 import { addablePeople } from '@/lib/addable-people.mjs';
 import { markSettingsOpen } from '@/lib/settings-open-timing';
 import { readStoredLearning } from '@/lib/company-learning.mjs';
+import { readCompanyEffort } from '@/lib/company-effort.mjs';
+import { effortDefault } from '@/lib/engine-effort.mjs';
 import { counted } from '@/lib/i18n.mjs';
 import { outsideAssistantGrants, outsideAssistantUses, companyOutsideAssistants } from '@/lib/outside-assistant.mjs';
 import { AssistantsWithAccess, CompanyAssistants, type CompanyAssistant, type OutsideAssistant } from './settings-assistants';
@@ -90,7 +92,7 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
  // here at once and the page waits for them together, so its first byte waits for its slowest read, never for the sum
  // of them (#1565: an Agent's page read seven in a row, and a busy server pushed it past half a second). The install
  // owner's flag is the reader's own read (lib/company-reader, #915, #917).
- const [agentRows,memberRows,memberCount,accessRows,ended,links,auditRead,names,order,voiceRead,memberNote,faces,candidates,storedLearning,knowledge,addons,assistantGrants,assistantUses,companyAssistants,keptPage,ownProfile,planBoardOn,lastActive,boardCounts,companyDetails,ownChoices]=await Promise.all([
+ const [agentRows,memberRows,memberCount,accessRows,ended,links,auditRead,names,order,voiceRead,memberNote,faces,candidates,storedLearning,knowledge,addons,assistantGrants,assistantUses,companyAssistants,keptPage,ownProfile,planBoardOn,lastActive,boardCounts,companyDetails,ownChoices,defaultEffort]=await Promise.all([
   needAgents?db.from('hermes_agents').select(`id,connection_id,name,is_default,${madeColumns}`).eq('company_id',company.id).order('name').then(({data})=>data||[]):[],
   section==='members'?db.from('members').select('person_id,role,people(name)').eq('company_id',company.id).is('removed_at',null).then(({data})=>data||[]):[],
   // The team's size, for the Company page's way of working line; the people themselves are on Members (#612).
@@ -156,6 +158,8 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
   section==='company'?db.from('companies').select('short_name,website,description,logo,ai_enabled').eq('id',company.id).maybeSingle().then(({data,error})=>error||!data?null:{shortName:(data.short_name as string|null)??'',website:(data.website as string|null)??'',description:(data.description as string|null)??'',logo:data.logo?`/api/company-logo?company=${company.id}&v=${encodeURIComponent(String(data.logo).split('/').pop()??'')}`:null,ai:data.ai_enabled!==false}):null,
   // The person's own Reduce motion and Show suggested actions (#3704); a read that fails draws the part as unread.
   section==='account'?db.from('people').select('reduce_motion,show_suggestions').eq('id',userId).maybeSingle().then(({data,error})=>error||!data?null:{reduceMotion:data.reduce_motion===true,showSuggestions:data.show_suggestions!==false}):null,
+  // The Company's default thinking level for a new Agent (#3986), kept on its own row; a read that fails still shows the reference's Medium.
+  section==='models'?readCompanyEffort(db,company.id).then(level=>level??effortDefault):effortDefault,
  ]);
  const agents:Agent[]=agentsMainFirst(agentRows);
  const members:Member[]=orderMembers(memberRows as unknown as Member[]).map(member=>({...member,last_active_at:lastActive.get(member.person_id)??null,boards:boardCounts?boardCounts.get(member.person_id)??0:null}));
@@ -207,7 +211,7 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
   :section==='backup'&&installOwner?<BackupSection t={t}/>
   // About (#616) is every Role's: the version this image was built as, and the notes and licenses it ships.
   :section==='about'?<AboutSection t={t} locale={locale} version={process.env.GTMWORKS_VERSION} entries={shippedWhatsNew()}/>
-  :<SoonSection t={t} section={section} ro={ro} models={<ModelsParts company={company.id} companyName={company.name} owner={owner} names={names} order={order} asked={readAt}/>}/>;
+  :<SoonSection t={t} section={section} ro={ro} models={<ModelsParts company={company.id} companyName={company.name} owner={owner} names={names} order={order} defaultEffort={defaultEffort} asked={readAt}/>}/>;
  // Nothing is left to wait for: the page's first bytes leave next.
  markSettingsOpen('firstByte');
  // The page's head is the frame's (#3812): its gear and title, and Read only where the reader may only look. On a phone the bare

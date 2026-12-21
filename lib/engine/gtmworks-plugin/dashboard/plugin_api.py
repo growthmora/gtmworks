@@ -96,6 +96,8 @@ class Mark(BaseModel):
     # The Company's Members and the Agents each may talk to, as the read tool answers them (#3371); null says gtmworks
     # could not read them, which is not a Company of no Members.
     members: Optional[list[Member]] = Field(default=None, max_length=1000)
+    # The Company's default thinking level, which the make tool writes into a new Agent's own profile (#3986).
+    effort: Optional[str] = Field(default=None, max_length=16)
 
 
 @router.get("/owner-sessions")
@@ -108,7 +110,7 @@ def mark(body: Mark):
     access = None if body.access is None else [{"provider": one.provider, "models": one.models} for one in body.access]
     members = None if body.members is None else [
         {"name": one.name, "role": one.role, "agents": list(one.agents)} for one in body.members]
-    until = marks.mark(body.session_id, body.person, body.seconds, body.tools, access, body.unread, members)
+    until = marks.mark(body.session_id, body.person, body.seconds, body.tools, access, body.unread, members, body.effort)
     return {"ok": True, "session_id": body.session_id, "until": until}
 
 
