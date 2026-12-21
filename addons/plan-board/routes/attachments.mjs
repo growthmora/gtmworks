@@ -18,15 +18,17 @@ export function storedOf(request) {
 /**
  * How a file is answered (#1375): the gate sends it from storage in this answer's place, the file `id` names (none when
  * the Add-on answers with its bytes itself, #1719). An image (not drawn as a page: no SVG) or a PDF is shown in place;
- * any other file is saved, never opened as a page of gtmworks's address.
+ * any other file is saved, never opened as a page of gtmworks's address. An image shown in place is kept by the browser
+ * for the file's life (its id never changes, #3916); a download, a PDF and every other answer is never kept.
  * @param {{name:string,type:string}} file @param {string|null} id @param {boolean} save
  */
 export function fileAnswer(file,id,save) {
  const inPlace=!save&&viewable(file.type);
+ const kept=inPlace&&file.type!=='application/pdf';
  const named=encodeURIComponent(file.name).replace(/['()*]/g,mark=>`%${mark.charCodeAt(0).toString(16).toUpperCase()}`);
  return {...(id?{[fileHeaders.send]:id}:{}),'Content-Type':inPlace?file.type:'application/octet-stream',
   'Content-Disposition':`${inPlace?'inline':'attachment'}; filename*=UTF-8''${named}`,
-  'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
+  'Cache-Control':kept?'private, max-age=31536000, immutable':'private, no-store','X-Content-Type-Options':'nosniff',
   ...(file.type==='application/pdf'&&inPlace?{}:{'Content-Security-Policy':"sandbox; default-src 'none'; img-src 'self'"})};
 }
 
