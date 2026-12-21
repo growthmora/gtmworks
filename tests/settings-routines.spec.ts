@@ -322,7 +322,7 @@ test('a Routine\'s run opens with its steps and final text, and another Agent\'s
  await expect(page.getByText('Spend 806 EGP, 22 leads.')).toBeVisible();
  await page.getByRole('button',{name:/Used 1 tool/}).click();
  await expect(page.getByText('web_search · weekly leads')).toBeVisible();
- await expect(page.getByText('Done',{exact:true})).toBeVisible();
+ await expect(page.getByRole('main').getByText('Done',{exact:true})).toBeVisible();
  // An Owner opening a run that is not one of Ads' jobs, or one of another Agent's, is no page of theirs.
  expect((await page.goto(`/c/rs-learning/routines/${ads}/runs/cron_notarun_1?routine=${recap}`))!.status()).toBe(404);
  await expect(page.getByRole('heading',{name:'Page not found'})).toBeVisible();
