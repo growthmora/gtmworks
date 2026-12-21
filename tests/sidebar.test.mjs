@@ -232,6 +232,12 @@ test('Group by status puts Waiting on you, Working, Unread, then Everything else
  assert.equal(sidebarView({ conversations: { group: 'status' } }).conversations.group, 'status', 'a stored view keeps Group by status');
 });
 
+test('Rows is one line by default and two when stored, and an unknown choice is one line (#3906)', () => {
+ assert.equal(defaultSidebarView.conversations.rows, 'one');
+ assert.equal(sidebarView({ conversations: { rows: 'two' } }).conversations.rows, 'two', 'a stored view keeps Two lines');
+ assert.equal(sidebarView({ conversations: { rows: 'three' } }).conversations.rows, 'one', 'an unknown Rows choice is One line');
+});
+
 test('the sidebar keeps a waiting or working Conversation besides the twenty newest (#3905)', () => {
  const chats = Array.from({ length: 25 }, (_, n) => ({ id: `c${n}`, at: new Date(Date.UTC(2026, 11, 4, 0, 60 - n)).toISOString(), archived: false, pinned: false, unread: false }));
  chats.push(
@@ -251,9 +257,9 @@ test('a stored People or Person choice is dropped when read by someone who is no
   { id: 'mona', owner: 'mona', at: at(12, 9), unread: true },
  ];
  const stored = { conversations: { sort: 'name', group: 'person', everyone: true, people: ['mona'], unread: false, agents: [] } };
- assert.deepEqual(sidebarView(stored, { admin: true }).conversations, { sort: 'name', group: 'person', unread: false, agents: [], everyone: true, people: ['mona'] });
+ assert.deepEqual(sidebarView(stored, { admin: true }).conversations, { sort: 'name', group: 'person', rows: 'one', unread: false, agents: [], everyone: true, people: ['mona'] });
  const read = sidebarView(stored, { admin: false });
- assert.deepEqual(read.conversations, { sort: 'name', group: 'day', unread: false, agents: [], everyone: false, people: [] });
+ assert.deepEqual(read.conversations, { sort: 'name', group: 'day', rows: 'one', unread: false, agents: [], everyone: false, people: [] });
  const arranged = arrangeConversations(chats, read, { now: new Date(2026, 10, 12, 9, 0), person: 'omar' });
  assert.deepEqual(shape(arranged), [['today', ['own']]], 'the non-Administrator keeps their own list only');
  assert.equal(arranged.hidden, 1);
@@ -300,7 +306,7 @@ test('a stored view is read whole: an unknown or wrong choice is the default\'s,
  const read = sidebarView({ conversations: { sort: 'name', group: 'agent', unread: true, agents: ['lead', 'lead', 3, ''], everyone: true, people: ['mona', 'mona', 3, ''] },
   projects: { sort: 'manual', order: ['ads p1'], agents: ['ads'] },
   sections: { order: ['more', 'conversations', 'bogus', 'more'], hidden: ['addons', 'bogus'], folded: ['agents', 'addons'] } }, { admin: true });
- assert.deepEqual(read.conversations, { sort: 'name', group: 'agent', unread: true, agents: ['lead'], everyone: true, people: ['mona'] });
+ assert.deepEqual(read.conversations, { sort: 'name', group: 'agent', rows: 'one', unread: true, agents: ['lead'], everyone: true, people: ['mona'] });
  assert.deepEqual(read.projects, { sort: 'manual', agents: ['ads'], order: ['ads p1'] });
  assert.deepEqual(read.sections.order, ['addons', 'agents', 'projects', 'more', 'conversations'], 'a missing section where the default has it');
  assert.deepEqual(read.sections.hidden, ['addons']);

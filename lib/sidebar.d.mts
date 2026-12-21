@@ -14,7 +14,7 @@ export const moreSections: readonly (readonly [string, string, 'home' | 'folder'
 // The person's own view of the sidebar (#3426).
 export type SidebarSection = 'agents' | 'projects' | 'conversations' | 'addons' | 'more';
 export type SidebarView = {
- conversations: { sort: 'activity' | 'created' | 'name', group: 'day' | 'status' | 'agent' | 'person' | 'project' | 'none', unread: boolean, agents: string[], everyone: boolean, people: string[] },
+ conversations: { sort: 'activity' | 'created' | 'name', group: 'day' | 'status' | 'agent' | 'person' | 'project' | 'none', rows: 'one' | 'two', unread: boolean, agents: string[], everyone: boolean, people: string[] },
  projects: { sort: 'activity' | 'name' | 'manual', agents: string[], order: string[] },
  sections: { order: SidebarSection[], hidden: SidebarSection[], folded: SidebarSection[] },
 };
