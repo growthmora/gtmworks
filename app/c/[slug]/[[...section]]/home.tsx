@@ -7,10 +7,8 @@ import { AgentWork, HomeFigures, HomeNotMember, RecentCards } from './home-board
 // last, all from the Company's Engine board, read in the browser after the page has drawn (./home-board.tsx). The old
 // board's charts and log, which only its approvals and stages fed, are gone with it. An Agent's face and name are a link
 // to the person's Conversation with it that stretches over its whole card (#1550).
-// Its Agents are the Shell's own read (app/shell.tsx sidebarReads), asked with the same Company and reader so the Shell's
-// read is found under React's cache rather than asked again (#3672, #3919).
-export default async function Home({slug,companyId,personId,companyName,waitingRows}:{slug:string,companyId:string,personId:string,companyName:string,waitingRows:number|null}) { const {t}=i18n();
- const [[agents]]=await sidebarReads(companyId,personId);
+export default async function Home({slug,companyId,companyName,waitingRows}:{slug:string,companyId:string,companyName:string,waitingRows:number|null}) { const {t}=i18n();
+ const [[agents]]=await sidebarReads(companyId);
  return <div className="home-dashboard">
   <HomeNotMember company={companyId} name={companyName}/>
   <section className="home-agents" aria-label={t('agents')}>{agents.map(agent=><article className="panel role-agent" key={agent.id}><h2 aria-label={agent.name}><Link className="agent-card" href={`/c/${slug}/chat/${agent.id}`} aria-label={t('chatWithAgent',agent.name)}><AgentFace agent={agent.id} size={32}/><bdi>{agent.name}</bdi></Link></h2><AgentWork company={companyId} slug={slug} agent={agent.id}/></article>)}</section>
