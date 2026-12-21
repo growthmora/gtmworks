@@ -86,6 +86,9 @@ test('the sidebar lists the person\'s Conversations by title, newest first, an u
 test('moving between two pages of the Company makes no new Engine read for the sidebar while its last read is fresh',async({page})=>{
  test.setTimeout(120000);
  const {conversation}=await talk({words:'A fresh one',title:'Fresh one'});
+ // The worker's two drift checks read the profiles of Conversations an hour old or more (#881, #1694, #1244): keep this
+ // Company's rows under that hour so neither can land in the window this test counts, while still past youngFor.
+ await query(`update public.conversations set created_at=now()-interval '30 minutes' where company_id='${company}' and created_at<now()-interval '1 hour'`);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await expect(page.locator('#sb-recent')).toContainText('Fresh one',{timeout:20000});
  const before=listReads();
@@ -137,7 +140,7 @@ test('archiving moves a Conversation to All conversations\' Archived list, and w
  await expect(row).toBeVisible({timeout:20000});
  await row.hover();
  await row.getByRole('button',{name:'More: To shelve'}).click();
- await page.getByRole('menuitem',{name:'Archive the conversation'}).click();
+ await page.getByRole('menuitem',{name:'Done'}).click();
  await expect(page.getByText('Archived',{exact:true})).toBeVisible();
  expect(fake.settings.archivedSessions.has(`${profile}:${session}`)).toBe(true);
  await expect(page.locator('#sb-recent')).not.toContainText('To shelve');

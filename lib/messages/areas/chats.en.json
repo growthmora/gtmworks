@@ -54,6 +54,7 @@
   "conversationFilesUnread": "The files can’t be read right now. Try again in a minute.",
   "conversationFilesLoading": "Loading files",
   "conversationArchive": "Archive the conversation",
+  "conversationDone": "Done",
   "conversationRename": "Rename the conversation",
   "conversationRenameTitle": "Rename the conversation",
   "conversationRenameLabel": "Name",
