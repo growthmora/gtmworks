@@ -46,8 +46,8 @@ export function useProjects():Projects|null {
  },[held,read]);
 }
 const notMissed=()=>false;
-/** Whether a projects read failed before any landed (#3972): what a page held from an earlier read is then let go, since
- * no read may come to replace it. */
+/** Whether the newest projects read failed before any landed (#3972): what a page held from an earlier read is then let
+ * go, since no read may come to replace it. An older read that fails while a newer one is on its way lets nothing go. */
 export function useProjectsMissed():boolean {
  const held=useContext(ProjectsContext);
  return useSyncExternalStore(held?.missed.subscribe??noChange,held?.missed.get??notMissed,notMissed);
@@ -85,7 +85,7 @@ export function ProjectsProvider({company,slug,children}:{company:string,slug:st
  const issued=useRef(0); const drawnRead=useRef(0);
  const readInOrder=useCallback(async()=>{
   const mine=++issued.current; const got=await readProjects(company);
-  if(got) { pending.current=false; failures.current=0; } else if(!drawnRead.current) missed.set(true);
+  if(got) { pending.current=false; failures.current=0; } else if(!drawnRead.current&&mine===issued.current) missed.set(true);
   if(got&&mine>drawnRead.current) { drawnRead.current=mine; setRead(got); store.set(got); }
   return got;
  },[company,store,missed]);
