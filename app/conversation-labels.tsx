@@ -24,13 +24,13 @@ const failed = async (): Promise<ActAnswer> => ({ ok: false, error: 'conversatio
 // value that changes reaches every Suspense boundary under it; one whose content the server still holds in a segment
 // waiting for React's reveal (Settings → Your account's note) is then drawn again in the browser beside the server's copy,
 // every id of it twice, as projects.tsx and agent-abouts.tsx found before (#3535, #2564).
-type Held = { subscribe: (listener: () => void) => () => void; get: () => LabelsRead; act: Place['act'] };
-const LabelsContext = createContext<Held | null>(null);
-const none = () => empty;
+type LabelsStore = { subscribe: (listener: () => void) => () => void; get: () => LabelsRead; act: Place['act'] };
+const LabelsContext = createContext<LabelsStore | null>(null);
+const unread = () => empty;
 /** The person's labels and marks for the Company, read through the provider; outside a Shell there are none. */
 export function useConversationLabels(): Place {
  const held = useContext(LabelsContext);
- const read = useSyncExternalStore(held?.subscribe ?? noChange, held?.get ?? none, none);
+ const read = useSyncExternalStore(held?.subscribe ?? noChange, held?.get ?? unread, unread);
  const act = held?.act ?? failed;
  return useMemo(() => ({ labels: read.labels, marks: read.marks, act }), [read, act]);
 }
@@ -49,6 +49,8 @@ export function ConversationLabelsProvider({ company, person, children }: { comp
  const settle = useCallback((data: LabelsRead) => store.set({ labels: data.labels, marks: data.marks && typeof data.marks === 'object' ? data.marks : {} }), [store]);
  useEffect(() => {
   let stopped = false;
+  // Another Company's or person's labels are never shown while this one's are read.
+  store.set(empty);
   const query = new URLSearchParams({ company, person });
   void fetch(`/api/conversation-labels?${query}`, { cache: 'no-store' }).then(async answer => {
    const data = await answer.json().catch(() => null) as LabelsRead | null;
@@ -56,7 +58,7 @@ export function ConversationLabelsProvider({ company, person, children }: { comp
    settle(data);
   }).catch(() => {});
   return () => { stopped = true; };
- }, [company, person, settle]);
+ }, [company, person, store, settle]);
  const act = useCallback(async (body: Record<string, unknown>): Promise<ActAnswer> => {
   const answer = await fetch('/api/conversation-labels', {
    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ company, person, ...body }),
@@ -66,7 +68,7 @@ export function ConversationLabelsProvider({ company, person, children }: { comp
   settle(data);
   return { ok: true };
  }, [company, person, settle]);
- const value = useMemo<Held>(() => ({ subscribe: store.subscribe, get: store.get, act }), [store, act]);
+ const value = useMemo<LabelsStore>(() => ({ subscribe: store.subscribe, get: store.get, act }), [store, act]);
  return <LabelsContext.Provider value={value}>{children}</LabelsContext.Provider>;
 }
 
