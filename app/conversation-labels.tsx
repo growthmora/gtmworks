@@ -1,6 +1,7 @@
 'use client';
-import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import { noChange } from '@/lib/hydrated';
 import { lookChoices } from '@/lib/agent-look-words.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { markStyle } from './projects';
@@ -17,38 +18,57 @@ type ActAnswer = { ok: true } | { ok: false; error: string };
 type Place = { labels: ConversationLabel[]; marks: Record<string, string[]>; act: (body: Record<string, unknown>) => Promise<ActAnswer> };
 
 const empty: LabelsRead = { labels: [], marks: {} };
-const outside = { labels: empty.labels, marks: empty.marks, act: async () => ({ ok: false as const, error: 'conversationLabelsFailed' }) };
-const LabelsContext = createContext<Place | null>(null);
+const failed = async (): Promise<ActAnswer> => ({ ok: false, error: 'conversationLabelsFailed' });
+// What the provider hands down changes only with the Company and person: the read reaches each reader through a store it
+// subscribes to, never through a new context value (#3966). The provider sits above every page of a Company, and a context
+// value that changes reaches every Suspense boundary under it; one whose content the server still holds in a segment
+// waiting for React's reveal (Settings → Your account's note) is then drawn again in the browser beside the server's copy,
+// every id of it twice, as projects.tsx and agent-abouts.tsx found before (#3535, #2564).
+type LabelsStore = { subscribe: (listener: () => void) => () => void; get: () => LabelsRead; act: Place['act'] };
+const LabelsContext = createContext<LabelsStore | null>(null);
+const unread = () => empty;
 /** The person's labels and marks for the Company, read through the provider; outside a Shell there are none. */
 export function useConversationLabels(): Place {
- return useContext(LabelsContext) ?? outside;
+ const held = useContext(LabelsContext);
+ const read = useSyncExternalStore(held?.subscribe ?? noChange, held?.get ?? unread, unread);
+ const act = held?.act ?? failed;
+ return useMemo(() => ({ labels: read.labels, marks: read.marks, act }), [read, act]);
+}
+/** The labels read, held where a reader subscribes to it. */
+function readStore() {
+ let current = empty; const listeners = new Set<() => void>();
+ return { get: () => current, set: (next: LabelsRead) => { current = next; listeners.forEach(listener => listener()); },
+  subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; } };
 }
 
 const colourWord = (colour: string) => `lookColour${colour[0].toUpperCase()}${colour.slice(1)}`;
 
 /** Reads the signed-in person's labels and marks once the Shell shows, and offers the one act route for every change. */
 export function ConversationLabelsProvider({ company, person, children }: { company: string; person: string; children: ReactNode }) {
- const [read, setRead] = useState<LabelsRead>(empty);
+ const [store] = useState(readStore);
+ const settle = useCallback((data: LabelsRead) => store.set({ labels: data.labels, marks: data.marks && typeof data.marks === 'object' ? data.marks : {} }), [store]);
  useEffect(() => {
   let stopped = false;
+  // Another Company's or person's labels are never shown while this one's are read.
+  store.set(empty);
   const query = new URLSearchParams({ company, person });
   void fetch(`/api/conversation-labels?${query}`, { cache: 'no-store' }).then(async answer => {
    const data = await answer.json().catch(() => null) as LabelsRead | null;
    if (stopped || !answer.ok || !data || !Array.isArray(data.labels)) return;
-   setRead({ labels: data.labels, marks: data.marks && typeof data.marks === 'object' ? data.marks : {} });
+   settle(data);
   }).catch(() => {});
   return () => { stopped = true; };
- }, [company, person]);
+ }, [company, person, store, settle]);
  const act = useCallback(async (body: Record<string, unknown>): Promise<ActAnswer> => {
   const answer = await fetch('/api/conversation-labels', {
    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ company, person, ...body }),
   }).catch(() => null);
   const data = await answer?.json().catch(() => null) as (LabelsRead & { error?: string }) | null;
   if (!answer?.ok || !data || !Array.isArray(data.labels)) return { ok: false, error: typeof data?.error === 'string' ? data.error : 'conversationLabelsFailed' };
-  setRead({ labels: data.labels, marks: data.marks && typeof data.marks === 'object' ? data.marks : {} });
+  settle(data);
   return { ok: true };
- }, [company, person]);
- const value = useMemo<Place>(() => ({ labels: read.labels, marks: read.marks, act }), [read, act]);
+ }, [company, person, settle]);
+ const value = useMemo<LabelsStore>(() => ({ subscribe: store.subscribe, get: store.get, act }), [store, act]);
  return <LabelsContext.Provider value={value}>{children}</LabelsContext.Provider>;
 }
 
