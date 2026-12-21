@@ -38,6 +38,23 @@ export function startCompanyPageReads(db:Database,slug:string) {
  return read;
 }
 
+/** The Company's Members read on its own when the page reads failed, once per request's own client (#3672): the Shell's
+ * role read and the sidebar's share one `/rest/v1/members`. */
+type CompanyMemberRow=CompanyPageReads['members'][number];
+const memberReads=new WeakMap<object,Map<string,Promise<{data:CompanyMemberRow[]|null,error:{code?:string}|null}>>>();
+export function companyMembersRead(db:Database,company:string):Promise<{data:CompanyMemberRow[]|null,error:{code?:string}|null}> {
+ let byDb=memberReads.get(db); if(!byDb) memberReads.set(db,byDb=new Map());
+ let read=byDb.get(company);
+ if(!read) {
+  read=(async()=>{
+   const {data,error}=await db.from('members').select('person_id,role,people(id,name,photo)').eq('company_id',company).is('removed_at',null);
+   return {data:(data??null) as CompanyMemberRow[]|null,error:(error??null) as {code?:string}|null};
+  })();
+  byDb.set(company,read);
+ }
+ return read;
+}
+
 /** The Company's page reads this request started with this client, once its sign-in check has named a person (ADR 0069):
  * nothing of a Member's is handed on before. Null when none was started for that Company, or it failed: the caller reads
  * the part itself. */

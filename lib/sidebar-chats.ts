@@ -4,8 +4,7 @@ import { i18n } from './i18n.mjs';
 import { personConversations } from './conversation-list';
 import { sidebarChats, sidebarView, type SidebarView } from './sidebar.mjs';
 import { armableRetry, openTurn, tasksDone } from './engine/handle.mjs';
-import { companyPageReads } from './company-page-reads';
-import { standingIn } from './route-permissions.mjs';
+import { companyMembersRead, companyPageReads } from './company-page-reads';
 import { roleAtLeast } from './member-roles.mjs';
 import { photoHref } from './person-profile.mjs';
 
@@ -33,7 +32,8 @@ async function readView(db:Db,company:string,person:string):Promise<SidebarReade
   const kept=reads.sidebar_view;
   return {admin,view:sidebarView(kept?.view??null,{admin}),read:kept?{known:true,view:kept.view,revision:kept.revision}:unknownView};
  }
- const [role,kept]=await Promise.all([standingIn(db,company,person),db.rpc('sidebar_view_kept',{c:company})]);
+ const [membersRead,kept]=await Promise.all([companyMembersRead(db,company),db.rpc('sidebar_view_kept',{c:company})]);
+ const role=(membersRead.data??[]).find(member=>member.person_id===person)?.role;
  const admin=roleAtLeast(role,'owner');
  const data=kept.error?null:(kept.data as {view?:unknown,revision?:number}|null);
  return {admin,view:sidebarView(data?.view??null,{admin}),read:data?{known:true,view:data.view,revision:typeof data.revision==='number'?data.revision:0}:unknownView};
