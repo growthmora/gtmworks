@@ -282,10 +282,10 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
  return page(at,t('planBoards'),`<main class="home hm-wrap" id="hm-main" data-view="${view}" data-photos="${at.photos===true&&makes}">${nav}<div class="hm-content">`
   +(view==='templates'?templatesGallery(t,templates,{category,makes,visibilityChoice,icon,dismissed,workspace:at.companyName??''})
    :view==='export'?workspaceExport(t,exports,{icon})
-   // The boards page says in one line what the Plan board is for (#2940, #2789), where the approved prototype has its heading line.
+   // The boards page says in one line what the Plan board is for (#2940, #2789), at its foot: design-reference-layout has no line above Home (#3798).
    // Home (#3798, design-reference-layout: Home), the one page /plan opens: Popular templates, Up next, the starred and
    // the lately viewed boards, then the Company's own; Home's Up next is not drawn inside one collection.
-   :`<h1 class="visually-hidden">${escape(t('planBoards'))}</h1><p class="st-lede" id="boards-purpose">${escape(t('planBoardsPurpose'))}</p>${error}${gallery}${collection||at.role===guest?'':upNextSection(t,upNext,{icon})}${rows}${workspaceRow}${guestBlock}${closedBoards}${managed}`)
+   :`<h1 class="visually-hidden">${escape(t('planBoards'))}</h1>${error}${gallery}${collection||at.role===guest?'':upNextSection(t,upNext,{icon})}${rows}${workspaceRow}${guestBlock}${closedBoards}${managed}<p class="st-lede" id="boards-purpose">${escape(t('planBoardsPurpose'))}</p>`)
   +'</div></main>',writes(at.role),'home',shortcuts,pageName);
 }
 /**

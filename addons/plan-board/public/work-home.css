@@ -44,6 +44,8 @@ html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
 
 .hm-content { max-width: none; padding: 20px 24px 32px; }
 .hm-content > .st-lede { margin: 0 0 20px; color: var(--pb-text-3); font-size: var(--pb-fs-sm); }
+/* what the Plan board is for, at Home's foot: the layout has no line above Popular templates (#3798) */
+.hm-content > #boards-purpose { margin: 20px 0 0; color: var(--pb-text-3); }
 .hm-sec { margin: 0 0 24px; }
 .hm-sec-h { gap: 8px; min-height: var(--pb-row); margin: 0 0 8px; }
 .hm-sec-h h2, .hm-sec-h h3 { font: var(--pb-fw-semibold) var(--pb-fs-lg)/24px var(--pb-font); color: var(--pb-text-1); }
@@ -85,7 +87,7 @@ html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
 .create-pop[data-from="head"] { position: fixed; width: min(480px, calc(100% - 32px)); }
 
 /* ───────── Popular templates on Home: small tiles of a name and its category ───────── */
-.templates.hm-sec .tpl-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.templates.hm-sec .tpl-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; margin: 0 0 8px; }
 .tpl-tile { border: 1px solid var(--pb-line-1); border-radius: var(--pb-r-8); box-shadow: none; background: var(--pb-bg-raise); color: var(--pb-text-1); grid-template-rows: auto; }
 .tpl-tile .bg { display: none; }
 .tpl-tile .bd { padding: 10px 12px; gap: 2px; }
@@ -121,7 +123,7 @@ html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
 .hm-up .hm-feed-empty { padding: 4px 0 8px; font-size: var(--pb-fs-xs); color: var(--pb-text-3); }
 .hm-up .hm-feed-empty strong { font-weight: var(--pb-fw-medium); color: var(--pb-text-2); }
 .hm-up .hm-feed-empty p { color: var(--pb-text-3); }
-:is(.templates, .hm-up) .d-link { display: inline-flex; align-items: center; height: var(--pb-row); padding: 0 6px; border-radius: var(--pb-r-6); color: var(--pb-text-2); font-size: var(--pb-fs-xs); text-decoration: none; }
+:is(.templates, .hm-up) .d-link { display: inline-flex; align-items: center; height: 24px; padding: 0 6px; border-radius: var(--pb-r-6); color: var(--pb-text-2); font-size: var(--pb-fs-xs); text-decoration: none; }
 :is(.templates, .hm-up) .d-link:hover { background: var(--pb-hover); color: var(--pb-text-1); }
 
 /* ───────── a phone: the navigation a strip above the page, every target 44 px ───────── */
@@ -162,10 +164,10 @@ html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
 .templates-gallery .tpl-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
 /* a phone: Home's row one template a line, the gallery two a line */
 @media (max-width: 720px) { .templates.hm-sec .tpl-grid { grid-template-columns: minmax(0, 1fr); }
-  /* a phone: the category to choose takes its own line under Popular templates and its Close */
-  .templates .hm-sec-h { flex-wrap: wrap; row-gap: 4px; }
-  .templates .hm-sec-h > svg { flex: none; }
-  .templates .hm-sec-h .hm-tpl-row { order: 1; flex: 1 1 100%; }
-  .templates .hm-sec-h .hm-tpl-row select { width: 100%; height: var(--pb-row-touch); }
+  /* a phone: the category to choose shares the head row, between the title and Close, and gives way to both */
+  .templates .hm-sec-h > svg, .templates .hm-sec-h .ibtn { flex: none; }
+  .templates .hm-sec-h h2 { flex: 1 0 auto; }
+  .templates .hm-sec-h .hm-tpl-row { flex: 0 1 auto; min-width: 0; }
+  .templates .hm-sec-h .hm-tpl-row select { width: 100%; min-width: 0; height: var(--pb-row-touch); text-overflow: ellipsis; }
   .templates .hm-sec-h .ibtn { width: var(--pb-row-touch); height: var(--pb-row-touch); }
   .templates-gallery .tpl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
