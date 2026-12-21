@@ -365,9 +365,9 @@ test('an Owner or a Manager reads each Agent\'s token use and cost from its own 
   const owner_=sessions(fake,{person:owner,isOwner:true,signIns:[],agents});
   const day=new Date((now-60)*1000).toISOString().slice(0,10);
   const expected=[
-   {agents:[{id:lead,name:'Lead'},{id:helper,name:'Helper'}],input:1200,output:34,sessions:1,cost:0.77,actual:0,daily:[{day,sessions:1,cost:0.77}],models:[{model:'anthropic/claude-opus-4.6',input:1200,output:34,sessions:1,cost:0.77}]},
-   {agents:[{id:writer,name:'Writer'}],input:5000,output:60,sessions:1,cost:3.14,actual:0,daily:[{day,sessions:1,cost:3.14}],models:[{model:'openai/gpt-5.5',input:5000,output:60,sessions:1,cost:3.14}]},
-   {agents:[{id:analyst,name:'Analyst'}],input:null,output:null,sessions:null,cost:null,actual:null,daily:null,models:null}];
+   {agents:[{id:lead,name:'Lead'},{id:helper,name:'Helper'}],input:1200,output:34,sessions:1,cost:0.77,actual:0,daily:[{day,sessions:1,cost:0.77}],models:[{model:'anthropic/claude-opus-4.6',input:1200,output:34,sessions:1,cost:0.77}],tools:[],skills:[]},
+   {agents:[{id:writer,name:'Writer'}],input:5000,output:60,sessions:1,cost:3.14,actual:0,daily:[{day,sessions:1,cost:3.14}],models:[{model:'openai/gpt-5.5',input:5000,output:60,sessions:1,cost:3.14}],tools:[],skills:[]},
+   {agents:[{id:analyst,name:'Analyst'}],input:null,output:null,sessions:null,cost:null,actual:null,daily:null,models:null,tools:null,skills:null}];
   assert.deepEqual(await withDriver(DRIVER,driver,()=>readCompanyUsage(owner_.db,{company,days:30})),expected);
   // The database function is named by its own parameter: a call it cannot resolve answers no role at all (#32).
   assert.deepEqual(owner_.calls.find(([name])=>name==='can_manage_company')?.[1],{target:company});
