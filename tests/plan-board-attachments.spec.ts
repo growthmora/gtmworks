@@ -697,7 +697,12 @@ test('a board of 20 covered cards transfers only the lazy front copies in view, 
   await page.goto(`${frame}/b/${board}`);
   const inner=inside(page);
   const covers=inner.locator('#canvas .card-cover img');
+  const coversLoaded=()=>inner.locator('html').evaluate(()=>[...document.querySelectorAll('#canvas .card-cover img')]
+   .filter(image=>{ const box=image.getBoundingClientRect(); return box.width>0&&box.bottom>0&&box.top<innerHeight; })
+   .every(image=>(image as HTMLImageElement).complete&&(image as HTMLImageElement).naturalWidth===480));
+  const settle=async()=>{ await expect.poll(coversLoaded).toBe(true); await page.waitForLoadState('networkidle'); };
   await expect(covers.first()).toBeVisible();
+  await settle();
   await expect.poll(()=>covers.first().evaluate((image:HTMLImageElement)=>image.complete&&image.naturalWidth)).toBe(480);
   expect([await covers.first().getAttribute('loading'),await covers.first().getAttribute('decoding')]).toEqual(['lazy','async']);
   expect(await covers.first().getAttribute('src')).toMatch(/\?front$/);
@@ -712,8 +717,8 @@ test('a board of 20 covered cards transfers only the lazy front copies in view, 
   expect(first.reduce((sum,entry)=>sum+entry.transfer,0)).toBeLessThan(1_000_000);
   // A reload draws them from the browser's copy, with no bytes over the network.
   await page.reload();
-  await expect(inner.locator('#canvas .card-cover img').first()).toBeVisible();
-  await expect.poll(()=>inner.locator('#canvas .card-cover img').first().evaluate((image:HTMLImageElement)=>image.complete&&image.naturalWidth)).toBe(480);
+  await expect(covers.first()).toBeVisible();
+  await settle();
   await expect.poll(async()=>(await frontEntries()).length).toBeGreaterThan(0);
   const again=await frontEntries();
   expect(again.every(entry=>entry.transfer===0),JSON.stringify(again)).toBe(true);
