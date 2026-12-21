@@ -9,9 +9,9 @@ import { openNavigation, signIn } from './sign-in';
 const company='10000000-0000-0000-0000-000000000001';
 const owner='20000000-0000-0000-0000-000000000001';
 const main=`co-${company.replaceAll('-','')}`;
-const miraProfile=`ag-39100000-0000-0000-0000-000000000002`;
 const lead='a3910000-0000-0000-0000-000000000001';
 const mira='a3910000-0000-0000-0000-000000000002';
+const miraProfile=`ag-${mira.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
 test.describe.configure({mode:'serial'});
@@ -23,6 +23,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.chat.projects.clear();
  await laneRunAsync(`do $$ begin
   delete from public.conversations where company_id='${company}';
+  insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${mira}','${company}',true);
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${main}');
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${mira}','${company}','${randomUUID()}','Mira',false,'${miraProfile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${main}',true)
