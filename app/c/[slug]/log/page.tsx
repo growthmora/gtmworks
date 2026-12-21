@@ -34,7 +34,7 @@ export default async function ActivityLogPage({params,searchParams}:{params:Prom
   <main className="log-page">
    <div className="lgp">
     <header className="page-head"><div className="od-field"><h1 className="page-title">{t('activityLog')}</h1><p className="page-sub"><bdi>{t('logSub',company.name)}</bdi></p></div></header>
-    <Suspense key={`${slug}:${filters}`} fallback={<LogLoading t={t}/>}>
+    <Suspense fallback={<LogLoading t={t}/>}>
      <LogBody db={db} slug={slug} company={company.id} me={user.id} role={role} who={who} before={before} kind={kind} span={span} t={t}/>
     </Suspense>
    </div>

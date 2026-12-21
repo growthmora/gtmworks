@@ -126,7 +126,7 @@ test('the Owner reads each Agent\'s tokens and cost and each model\'s own count 
  await page.getByRole('link',{name:'Last 90 days'}).click();
  await expect(page).toHaveURL(/period=90$/);
  await expect(page.getByRole('link',{name:'Last 90 days'})).toHaveAttribute('aria-pressed','true');
- expect(fake.settings.managementRequests.some(request=>request.path===`/api/analytics/usage?profile=${writerProfile}&days=90`),'read from the Agent\'s own profile').toBe(true);
+ await expect.poll(()=>fake.settings.managementRequests.some(request=>request.path===`/api/analytics/usage?profile=${writerProfile}&days=90`),'read from the Agent\'s own profile').toBe(true);
 });
 
 test('the Manager opens Usage, the Contributor and the Viewer cannot, and the server reads usage for neither',async({browser})=>{
