@@ -47,17 +47,17 @@ const companyPage=(email:string,page:Page)=>signIn(page,email,'/c/rs-learning/se
 
 test('an Administrator sets After 12 hours: the control counts the two Agents set differently, every profile holds the three keys, and each Agent gets one archive row', async({page})=>{
  await companyPage('omar@example.com',page);
- const overlay=page.getByRole('dialog',{name:'Settings'});
- const select=overlay.locator('#co-archive');
- await expect(overlay.getByText('Auto-archive conversations')).toBeVisible();
+ const settings=page.getByRole('main',{name:'Settings'});
+ const select=settings.locator('#co-archive');
+ await expect(settings.getByText('Auto-archive conversations')).toBeVisible();
  await expect(select).toHaveValue('off');
- await expect(overlay.locator('#co-archive-differ')).toHaveText('2 Agents are set differently');
+ await expect(settings.locator('#co-archive-differ')).toHaveText('2 Agents are set differently');
  const answered=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/agent-settings');
  await select.selectOption('0.5');
  expect((await answered).status()).toBe(200);
  await expect(page.locator('.toast')).toContainText('Auto-archive saved for every Agent');
  await expect(select).toHaveValue('0.5');
- await expect(overlay.locator('#co-archive-differ')).toHaveCount(0);
+ await expect(settings.locator('#co-archive-differ')).toHaveCount(0);
  for(const profile of profiles) expect(sessionsOf(profile),profile).toEqual({auto_archive:true,auto_archive_days:0.5,min_interval_hours:1});
  const logged=await laneRowsAsync<{row:{agent:string,old:string,new:string,actor:string}}>(`select jsonb_build_object('agent',details->>'agent_name','old',details->>'old','new',details->>'new','actor',actor_id) as row
   from public.company_log where company_id='${company}' and action='agent_setting_changed' and details->>'field'='archive' order by id`);
@@ -97,11 +97,11 @@ test('a Conversation idle past 12 hours reads as archived after the Engine\'s sw
 
 test('a Manager reads the Company control with no change and the server refuses their save', async({page})=>{
  await companyPage('manager@example.com',page);
- const overlay=page.getByRole('dialog',{name:'Settings'});
- const select=overlay.locator('#co-archive');
+ const settings=page.getByRole('main',{name:'Settings'});
+ const select=settings.locator('#co-archive');
  await expect(select).toHaveValue('0.5');
  await expect(select).toBeDisabled();
- await expect(overlay.locator('#co-archive-readonly')).toHaveText('Only an Administrator changes auto-archive for the Company.');
+ await expect(settings.locator('#co-archive-readonly')).toHaveText('Only an Administrator changes auto-archive for the Company.');
  const refused=await page.request.post('/api/agent-settings',{data:{company,setting:'archive',value:'7'}});
  expect(refused.status()).toBe(403);
  expect(await refused.json()).toEqual({error:'settingNotAllowed'});
