@@ -52,7 +52,7 @@ const approvals=()=>[profile,writerProfile,space].map(name=>{ const config=fake.
 
 test('the Owner is offered no learning mode, and the server refuses a mode or a write approval sent anyway', async ({page}) => {
  await learning('omar@example.com',page);
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  await expect(overlay.getByRole('heading',{name:'Learning',exact:true})).toBeVisible();
  await expect(learnedRow(page,'weekly-recap')).toBeVisible();
  // No mode to choose, for the Company or for one Agent, and no "Learning suggestions".
@@ -72,7 +72,7 @@ test('the Owner is offered no learning mode, and the server refuses a mode or a 
 
 test('a Skill an Agent learned on its own is listed with its mark and no restore', async ({page}) => {
  await learning('omar@example.com',page);
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  // A Skill the Engine says the Agent wrote on its own is listed with its mark and no control at all.
  const skill=learnedRow(page,'weekly-recap');
  await expect(skill).toContainText('Learned on its own');
@@ -85,11 +85,11 @@ test('a Skill an Agent learned on its own is listed with its mark and no restore
 test('a Manager and a Contributor read what was learned with no control', async ({page}) => {
  await learning('manager@example.com',page);
  await expect(learnedRow(page,'weekly-recap')).toBeVisible();
- await expect(page.getByRole('dialog',{name:'Settings'}).getByRole('radiogroup')).toHaveCount(0);
+ await expect(page.getByRole('main',{name:'Settings'}).getByRole('radiogroup')).toHaveCount(0);
  await page.context().clearCookies();
  await learning('reviewer@example.com',page);
  await expect(page.getByText('Administrators and Managers change this. You see it read only.')).toBeVisible();
  await expect(learnedRow(page,'weekly-recap')).toBeVisible();
  await expect(page.getByRole('button',{name:/Restore|previous version/})).toHaveCount(0);
- await expect(page.getByRole('dialog',{name:'Settings'}).getByRole('radiogroup')).toHaveCount(0);
+ await expect(page.getByRole('main',{name:'Settings'}).getByRole('radiogroup')).toHaveCount(0);
 });

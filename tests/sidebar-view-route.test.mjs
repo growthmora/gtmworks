@@ -67,7 +67,7 @@ test('the view one browser keeps is the view the same person reads on a second b
  const {browser}=server();
  const laptop=browser(omar), phone=browser(omar);
  assert.deepEqual((await phone.read()).body,{view:defaultSidebarView,revision:0},'nothing kept yet: the default');
- const chosen={conversations:{sort:'name',group:'agent',unread:true,agents:['lead']},projects:{sort:'manual',order:['ads p1'],agents:[]},
+ const chosen={conversations:{sort:'name',group:'agent',rows:'two',unread:true,agents:['lead']},projects:{sort:'manual',order:['ads p1'],agents:[]},
   sections:{order:['conversations','agents','projects','addons','more'],hidden:['more'],folded:['agents']}};
  const kept=await laptop.keep(chosen);
  assert.equal(kept.status,200);
@@ -76,6 +76,7 @@ test('the view one browser keeps is the view the same person reads on a second b
  assert.equal(read.status,200);
  assert.deepEqual(read.body.view,sidebarView(chosen),'the phone shows the laptop\'s view');
  assert.equal(read.body.view.conversations.group,'agent');
+ assert.equal(read.body.view.conversations.rows,'two');
  assert.deepEqual(read.body.view.sections.order,['conversations','agents','projects','addons','more']);
 });
 

@@ -63,12 +63,12 @@ test('the Settings memory body draws the same rows as the details panel, and a V
 });
 
 test('an address for the Memory tab opens it with the focus on that tab', async () => {
- const screen = await render(<><SettingsFrame slug="rs-learning" initialFocus={agentTabFocus('memory')}>
+ const screen = await render(<><SettingsFrame label="Settings" initialFocus={agentTabFocus('memory')}>
   <AgentTabs slug="rs-learning" agent={agent.id} tab="memory" label={agent.name}/>
  </SettingsFrame></>);
  await expect.element(screen.getByRole('tab', { name: 'Memory', exact: true })).toHaveFocus();
  // The effect names the same tab the page draws, so nothing is focused before the address is drawn.
- await act(async () => { screen.rerender(<><SettingsFrame slug="rs-learning" initialFocus={agentTabFocus('settings')}>
+ await act(async () => { screen.rerender(<><SettingsFrame label="Settings" initialFocus={agentTabFocus('settings')}>
   <AgentTabs slug="rs-learning" agent={agent.id} tab="settings" label={agent.name}/>
  </SettingsFrame></>); });
  await expect.element(screen.getByRole('tab', { name: 'Settings', exact: true })).toHaveFocus();

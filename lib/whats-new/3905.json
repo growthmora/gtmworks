@@ -1,0 +1,5 @@
+{
+ "issue": 3905,
+ "date": "2026-12-21",
+ "en": { "title": "The Conversations panel works like an Inbox", "body": "Group by status puts what waits on you, what an Agent is working on and what is unread first under Pinned, and a Done button on each row archives a Conversation with its confirmation and Undo." }
+}

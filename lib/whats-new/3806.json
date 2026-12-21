@@ -1,0 +1,8 @@
+{
+ "issue": 3806,
+ "date": "2026-12-20",
+ "en": {
+  "title": "Settings look like the approved design",
+  "body": "Settings read at the interface's own size and follow your density choice. The section list is a column of short rows by name, under a smaller Find a setting field. Each part of a section is one box with its name inside, its fields shorter and its labels small and strong, as on an Agent's page. On a phone the boxes sit closer to the edge and every field is a finger's size."
+ }
+}

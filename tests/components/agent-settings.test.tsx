@@ -1,6 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import { i18n } from '@/lib/i18n.mjs';
 import { SettingsChrome } from '@/app/settings-page-chrome';
@@ -32,7 +31,8 @@ const agentPage = (description = 'Runs the Meta ads.', skills: AgentSkillRow[] =
  const agent = `ag-${++count}`;
  const view = render(<>
   <ToastHost />
-  <SettingsChrome t={i18n().t} slug="rs-learning" companyName="RS Learning" role="owner" readOnly={false} section="agents">
+  <a href="#out" id="rail-chats">Chats</a>
+  <SettingsChrome t={i18n().t} slug="rs-learning" role="owner" section="agents">
    <BackLink className="link-btn sov-back" id="sov-back" slug="rs-learning" agent={agent}>All agents</BackLink>
    <AgentTabs slug="rs-learning" agent={agent} tab="settings" label="Lead"/>
    <div id="sov-agent-panel"><AgentAbout agent={agent} name="Lead" description={description}/><AgentSkills agent={agent} name="Lead" slug="rs-learning" learning skills={skills} editable={editable}/></div>
@@ -156,29 +156,24 @@ test('an edit made while Save waits survives the read-back and keeps the bar', a
  await expect.poll(() => bar().hidden).toBe(true);
 });
 
-for (const way of ['a section', 'All agents', 'the close button', 'Escape', 'the Memory tab'] as const) test(`leaving by ${way} while the draft differs keeps the page, flashes the bar and puts the focus on Save`, async () => {
+for (const way of ['a section', 'All agents', 'a link out of Settings', 'the Memory tab'] as const) test(`leaving by ${way} while the draft differs keeps the page, flashes the bar and puts the focus on Save`, async () => {
  const screen = await agentPage();
  await screen.getByRole('textbox', { name: 'What Lead does' }).fill('Something else.');
  const clicks = watchClicks();
  try {
   if (way === 'a section') await screen.getByRole('link', { name: 'Usage' }).click();
   else if (way === 'All agents') await screen.getByRole('link', { name: 'All agents', exact: true }).click();
-  else if (way === 'the close button') await screen.getByRole('button', { name: 'Close settings and go back' }).click();
-  else if (way === 'Escape') await userEvent.keyboard('{Escape}');
+  // The rail's Chats, outside the page (#3812): held in the capture, before its own handler or the watch above sees it.
+  else if (way === 'a link out of Settings') await screen.getByRole('link', { name: 'Chats' }).click();
   else await screen.getByRole('tab', { name: 'Memory' }).click();
  } finally { clicks.stop(); }
  if (way === 'a section' || way === 'All agents' || way === 'the Memory tab') expect(clicks.prevented.at(-1), 'the page kept the click').toBe(true);
  expect(push).not.toHaveBeenCalled();
+ expect(location.hash, 'the page stayed').not.toBe('#out');
  await expect.element(screen.getByRole('button', { name: 'Save', exact: true })).toHaveFocus();
  await expect.poll(() => bar().className).toContain('is-flash');
  await expect.poll(() => document.querySelector('.toast')?.textContent).toContain('Save or discard your changes first');
  await expect.element(screen.getByRole('textbox', { name: 'What Lead does' })).toHaveValue('Something else.');
-});
-
-test('without a draft the close button leaves as it always did, once the overlay\'s exit has run (#130)', async () => {
- const screen = await agentPage();
- await screen.getByRole('button', { name: 'Close settings and go back' }).click();
- await expect.poll(() => push.mock.calls.length).toBe(1);
 });
 
 test('the Skills heading counts the switches that are on, a learned skill is marked, and one Save sends every changed field', async () => {

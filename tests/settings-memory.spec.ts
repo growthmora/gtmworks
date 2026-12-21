@@ -52,7 +52,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 
 test('the Owner opens an Agent\'s Memory tab by pointer, at its own address, and the arrow keys move between its tabs',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=agents');
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  await overlay.locator(`#sov-ag-${ads}`).click();
  await expect(page).toHaveURL(new RegExp(`\\?agent=${ads}$`));
  const memory=overlay.getByRole('tab',{name:'Memory',exact:true});
@@ -82,7 +82,7 @@ test('the Owner opens an Agent\'s Memory tab by pointer, at its own address, and
 
 test('a Viewer reads the notes with no buttons, and an Agent hidden from them opens the Agents list instead',async({page})=>{
  await signIn(page,'viewer@example.com',`/c/rs-learning/settings?agent=${ads}`);
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  await expect(overlay.getByRole('heading',{name:'Agents',exact:true})).toBeVisible();
  await expect(overlay.locator('#sov-tab-memory')).toHaveCount(0);
  await page.goto(`/c/rs-learning/settings?agent=${lead}&tab=memory`);
@@ -96,7 +96,7 @@ test('a Viewer reads the notes with no buttons, and an Agent hidden from them op
 
 test('Company knowledge opens the memory of the main Agent, else the first Agent the reader sees',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=knowledge');
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  // The Company holds Lead (main) and Ads: the card names and opens the main Agent, not the first other one (#2067).
  const link=overlay.getByRole('link',{name:'Open the memory of Lead'});
  await expect(link).toHaveAttribute('href',`/c/rs-learning/settings?agent=${lead}&tab=memory`);
@@ -113,6 +113,6 @@ test('Company knowledge opens the memory of the main Agent, else the first Agent
  await query(`update public.hermes_agents set is_default=true where id='${lead}'`);
  // A reader who sees no Agent at all is offered no link; the Company knowledge page still opens (Aleem has none).
  await page.goto('/c/aleem/settings?section=knowledge');
- await expect(page.getByRole('dialog',{name:'Settings'}).getByRole('heading',{name:'Company knowledge',exact:true})).toBeVisible();
+ await expect(page.getByRole('main',{name:'Settings'}).getByRole('heading',{name:'Company knowledge',exact:true})).toBeVisible();
  await expect(page.getByRole('link',{name:/Open the memory of/})).toHaveCount(0);
 });

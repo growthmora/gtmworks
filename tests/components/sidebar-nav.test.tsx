@@ -80,25 +80,6 @@ test('only a Role that may open the Settings pages is shown the entries, and the
  expect(railMore('owner').find(([entry]) => entry === knowledgePath)![2]).toBe('book');
 });
 
-test('the entries remember the page they were opened from, so closing Settings returns there', async () => {
- await page.viewport(1440, 900);
- route.pathname = '/c/rs-learning/home'; route.search = '';
- for (const name of ['Routines', 'Company knowledge']) {
-  sessionStorage.removeItem('gw-settings-from');
-  const screen = await render(sidebar('owner'));
-  await more(screen);
-  await screen.getByRole('menuitem', { name }).click();
-  expect(JSON.parse(sessionStorage.getItem('gw-settings-from')!)).toEqual({ from: `${location.pathname}${location.search}`, focus: null });
-  await screen.unmount();
- }
- // A modified press opens the overlay elsewhere, so it records no opener in this tab.
- sessionStorage.removeItem('gw-settings-from');
- const modified = await render(sidebar('owner'));
- await more(modified);
- modified.getByRole('menuitem', { name: 'Company knowledge' }).element().dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
- expect(sessionStorage.getItem('gw-settings-from')).toBeNull();
-});
-
 test('each entry is marked current while its Settings page is open, and on no other section', async () => {
  await page.viewport(1440, 900);
  const current = () => [...document.querySelectorAll('[role="menu"] [aria-current="page"]')].map(link => link.textContent);

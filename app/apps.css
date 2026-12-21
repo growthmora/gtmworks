@@ -32,6 +32,8 @@
   display: flex; flex-direction: column; gap: 10px; padding: var(--s4); border-radius: var(--gw-r-md); min-width: 0;
   background: var(--gw-bg-pane); box-shadow: var(--gw-border-3) 0 0 0 0.5px inset, var(--gw-border-3) 0 0 0 0.5px;
 }
+/* On the Settings page an app's card is the page's box (#3806). */
+.gw .sov-page .app-card { border-radius: var(--gw-r-sm); background: var(--gw-bg-raise); border: 1px solid var(--gw-line-1); box-shadow: none; }
 .gw :is(.sov-apps, .apps-sheet) .app__top { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
 .gw :is(.sov-apps, .apps-sheet) .app__titles { display: grid; min-width: 0; }
 .gw :is(.sov-apps, .apps-sheet) .app__name { margin: 0; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); line-height: 1.5; }

@@ -507,6 +507,10 @@ The product's one on/off switch (#3160), drawn once by `app/switch.css` and used
 - **Track:** 32 by 20px, `gw-r-full` radius, 2px padding, `gw-border-1` fill; 16px round thumb, white with the small shadow beside it. Checked fills `gw-primary`, the thumb follows `gw-on-primary`.
 - **Travel:** the thumb moves the way the language reads, `gw-switch-travel` (12px) to the inline end, on `gw-ease-spring` in `gw-switch-dur` (320ms); the track's colour fades on `gw-dur-fast`. A switch that cannot be used is at 55% and does not take the pointer; one that waits is at 60%. Under reduced motion neither moves.
 
+### Section boxes
+
+A part of a Settings section or of an Agent's page tab is one box (#3805, #3806, `design-reference-layout`: `.ag-sec`), drawn once in `app/settings.css` for both: `--gw-bg-raise` with a 1px `--gw-line-1` edge, `--gw-r-sm` corners, 12px by 16px inside (12px on a phone), 12px apart. Its name is on top, inside the box, 13px semibold; its rows, fields and tables sit on the box and never on a second card. A Settings section's boxes are at most 760px wide.
+
 ### Settings copy
 
 Settings shows names and controls, not a manual above each one (#614, spec #610). Only Settings follows this rule for now; another screen adopts it when its own issue says so.

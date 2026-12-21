@@ -244,37 +244,18 @@ for(const [who,email,reads] of [['the Owner','omar@example.com',false],['a Manag
  await expect(page.locator('#sov-agent-panel .ro-note')).toHaveText(reads?['Agent settings are changed by Administrators and Managers only.']:[]);
 });
 
-for(const [where,path] of [['a Conversation',`/c/rs-learning/conversations/${conversation}`],['the Agent\'s empty chat',`/c/rs-learning/chat/${ads}`]] as const) test(`closing the Agent's settings opened from ${where} returns there with the focus on the gear, by the button and by Escape`,async({page})=>{
+for(const [where,path] of [['a Conversation',`/c/rs-learning/conversations/${conversation}`],['the Agent\'s empty chat',`/c/rs-learning/chat/${ads}`]] as const) test(`the Agent's settings opened from ${where} stay on Escape, and Back returns there`,async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  await signIn(page,'omar@example.com',path);
  const gear=page.getByRole('complementary',{name:'Details: Meta Ads',exact:true}).getByRole('link',{name:'Settings for Meta Ads',exact:true});
- for(const close of ['button','Escape']) {
-  await gear.click();
-  await expect(page).toHaveURL(agentPage(ads));
-  await expect(page.locator('#sov-tab-settings')).toBeFocused();
-  if(close==='button') await page.getByRole('button',{name:'Close settings and go back',exact:true}).click();
-  else await page.keyboard.press('Escape');
-  await expect(page).toHaveURL(new RegExp(`${path}$`));
-  await expect(page.locator('#dp-settings')).toBeFocused();
- }
-});
-
-// #612: below 1024px the details panel covers the chat with its own Escape. Settings opened from its gear draw over it,
-// and their Escape closes only them: the panel is still open behind, its gear holding the focus.
-test('below 1024px Escape closes the Settings opened from the details panel and leaves the panel open',async({page})=>{
- await page.setViewportSize({width:900,height:900});
- await signIn(page,'omar@example.com',`/c/rs-learning/chat/${ads}`);
- await page.locator('#btn-details').click();
- const details=page.getByRole('complementary',{name:'Details: Meta Ads',exact:true});
- await expect(details).toBeVisible();
- await details.getByRole('link',{name:'Settings for Meta Ads',exact:true}).click();
+ // Settings are a page (#3812): Escape stays on it, and the browser's Back returns to where the gear was pressed.
+ await gear.click();
  await expect(page).toHaveURL(agentPage(ads));
  await expect(page.locator('#sov-tab-settings')).toBeFocused();
  await page.keyboard.press('Escape');
- await expect(page).toHaveURL(new RegExp(`/c/rs-learning/chat/${ads}$`));
- await expect(page.locator('.sov')).toHaveCount(0);
- await expect(details).toBeVisible();
- await expect(page.locator('#dp-settings')).toBeFocused();
+ await expect(page).toHaveURL(agentPage(ads));
+ await page.goBack();
+ await expect(page).toHaveURL(new RegExp(`${path}$`));
 });
 
 test('"All agents" returns to the Agents list with the focus on that Agent\'s row',async({page})=>{

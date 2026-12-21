@@ -1,12 +1,10 @@
-import { test, expect, freshSeed } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import { signIn, openNavigation } from './sign-in';
 
 // #13, what people see when Lead makes an Agent: the "new" mark until the Agent is opened, when and at whose request on
 // its page, and "New agent" opening Lead's chat ready to type. The made Agents are written as lead_create_agent left
 // them: Meta Ads and SEO, both asked for in one Conversation of Omar's. The card under Lead's reply was the old
 // Conversation record's (gone with #883).
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const id=(n:number)=>`66000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
@@ -14,9 +12,9 @@ const [leadConnection,lead,adsConnection,ads,seoConnection,seo,conversation]=[1,
 
 test.describe.configure({mode:'serial'});
 test.use({timezoneId:'UTC'});
-test.beforeAll(({},testInfo)=>{
+test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
     insert into public.hermes_agents(id,company_id,connection_id,name,is_default,created_at,requested_by,apps,profile) values
    ('${lead}','${company}','${leadConnection}','Lead',true,null,null,null,'co-${company.replaceAll('-','')}'),
    ('${ads}','${company}','${adsConnection}','Meta Ads',false,'2026-06-10T09:01:00Z','${omar}',array['Meta Ads Manager','Canva'],'made-ads'),
@@ -56,7 +54,7 @@ test('the list marks a made Agent new, and opening it takes the mark away',async
 
 test('the Agent\'s page and its details say when it was made and at whose request; only the requester sees it new',async({page,browser})=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/settings?agent=${seo}`);
- const made=page.getByRole('dialog',{name:'Settings'}).locator('.born--sov');
+ const made=page.getByRole('main',{name:'Settings'}).locator('.born--sov');
  // Made the old way, with a lead_made_agents row: the line is read from the Agent's own row and draws no link to the
  // Conversation it was asked in (#1033).
  await expect(made).toHaveText('Made on Jun 11 at your request');
@@ -68,7 +66,7 @@ test('the Agent\'s page and its details say when it was made and at whose reques
  const context=await browser.newContext({timezoneId:'UTC'}); const other=await context.newPage();
  try {
   await signIn(other,'manager@example.com',`/c/rs-learning/settings?agent=${ads}`);
-  await expect(other.getByRole('dialog',{name:'Settings'}).locator('.born--sov')).toHaveText('Made on Jun 10 at the request of عمر');
+  await expect(other.getByRole('main',{name:'Settings'}).locator('.born--sov')).toHaveText('Made on Jun 10 at the request of عمر');
   await other.goto(`/c/rs-learning/chat/${ads}`);
   await expect(other.locator('#details .born--panel')).toHaveText('Made on Jun 10 at the request of عمر');
   await openNavigation(other);
@@ -76,7 +74,7 @@ test('the Agent\'s page and its details say when it was made and at whose reques
   await expect(other.locator('.sidebar .agent-tile__new')).toHaveCount(0);
   // Lead, made before #13 and with nobody's request, has no line.
   await other.goto(`/c/rs-learning/settings?agent=${lead}`);
-  await expect(other.getByRole('dialog',{name:'Settings'}).locator('#sov-tab-settings')).toBeVisible();
+  await expect(other.getByRole('main',{name:'Settings'}).locator('#sov-tab-settings')).toBeVisible();
   await expect(other.locator('.born')).toHaveCount(0);
  } finally { await context.close(); }
 });
@@ -94,7 +92,7 @@ test('"New agent" opens Lead\'s chat with the composer focused and a hint line, 
  await expect(page.locator('main form')).toHaveCount(0);
  // The Owner's "Ask Lead for an agent" in Settings opens the same place.
  await page.goto('/c/rs-learning/settings?section=agents');
- await page.getByRole('dialog',{name:'Settings'}).getByRole('link',{name:'Ask Lead for an agent'}).click();
+ await page.getByRole('main',{name:'Settings'}).getByRole('link',{name:'Ask Lead for an agent'}).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/chat\?new=agent$/);
  await expect(page.getByRole('textbox',{name:'Message'})).toBeFocused();
  await expect(page.locator('.new-hint[role="note"]')).toBeVisible();

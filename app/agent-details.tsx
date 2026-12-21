@@ -14,7 +14,6 @@ import { faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
 import { useChatKnows } from '@/lib/live-runs';
 import { useAgentState } from '@/app/sidebar-live';
 import { settingsHref } from '@/lib/settings-sections.mjs';
-import { rememberOpener, takeReturnFocus } from '@/app/settings-return-focus';
 import type { AgentDetailsView } from '@/app/agent-details-server';
 import { DetailsChat, onShowRoutines } from '@/app/details-routines';
 import { DetailsFace } from '@/app/agent-look-window';
@@ -98,22 +97,12 @@ type Details=AgentDetailsView|Promise<AgentDetailsView>;
 export function AgentDetails({panel,agent,details,tab:first,slug,suggest}:{panel:DetailsPanel,agent:DetailsAgent,details:Details,tab?:DetailsTab,slug:string,suggest?:(sentence:string)=>void}) {
  const {t}=useI18n(); const about=useAgentAbout(agent.id);
  const [tab,setTab]=useState<Tab>(()=>pickTab(first??(details as AgentDetailsView).tab) as Tab);
- // Back from the Agent's settings the gear takes the focus again (reference: the overlay's close); over the chat the
- // panel starts closed, so it opens first. This runs after the panel's own focus on its close button. The first
- // hydrated render reads the window as wide (the server's answer), so it waits until the width is the real one.
- const back=useRef<boolean|null>(null);
  const {overlay,expanded,open:show,close:hide}=panel;
  // "See it in details" under a reply in which the Agent made a Routine (#205): the panel opens on Activity, where the
  // Routines section takes the ask.
  useEffect(()=>onShowRoutines(()=>{ show(); setTab('activity'); }),[show]);
  // "Try writing" leaves the panel where it sits beside the chat, and closes it where it covers the chat.
  const chat=useMemo(()=>({suggest:suggest&&((sentence:string)=>{ if(overlay) hide(); suggest(sentence); })}),[suggest,overlay,hide]);
- useEffect(()=>{
-  back.current??=takeReturnFocus(id=>id==='dp-settings')!==null;
-  if(!back.current||window.matchMedia(overlayQuery).matches!==overlay) return;
-  if(overlay&&!expanded) { show(); return; }
-  document.getElementById('dp-settings')?.focus(); back.current=false;
- },[overlay,expanded,show]);
  // The tab that has the focus decides where an arrow goes, not the tab the last draw holds: a press that lands as the
  // tabs change still moves on from the one it was pressed on (#219).
  const move=(event:KeyEvent<HTMLDivElement>)=>{
@@ -125,7 +114,7 @@ export function AgentDetails({panel,agent,details,tab:first,slug,suggest}:{panel
   const next=open[(from+step+open.length)%open.length].key;
   setTab(next); document.getElementById(`dp-tab-${next}`)?.focus();
  };
- return <DetailsShell panel={panel} label={t('chatDetailsOf',agent.name)} start={<Link className="circle-btn" id="dp-settings" href={settingsHref(slug,'agents',{agent:agent.id})} aria-haspopup="dialog" aria-label={t('chatAgentSettings',agent.name)} title={t('settings')} onClick={()=>rememberOpener('dp-settings')}><ShellIcon name="gear"/></Link>}>
+ return <DetailsShell panel={panel} label={t('chatDetailsOf',agent.name)} start={<Link className="circle-btn" id="dp-settings" href={settingsHref(slug,'agents',{agent:agent.id})} aria-label={t('chatAgentSettings',agent.name)} title={t('settings')}><ShellIcon name="gear"/></Link>}>
   <div className="dp-id">
    <DetailsFace agent={agent}><Later details={details} part="face" agent={agent.id}/></DetailsFace>
    <div>

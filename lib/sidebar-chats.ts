@@ -10,14 +10,16 @@ import { standingIn } from './route-permissions.mjs';
 import { photoHref } from './person-profile.mjs';
 
 type Db=Awaited<ReturnType<typeof supabase>>;
-// One of the sidebar's recent chats: its address, its newest activity, when it was started (#3426), its title and the Agent it is with; whose it is
+// One of the sidebar's recent chats: its address, its newest activity, when it was started (#3426), its title and the
+// preview under it (#3906, the Engine's session list preview the Conversations list already gives), the Agent it is with; whose it is
 // (`owner`, with the other person's name and photo for an Administrator's People choice, #3904); whether its person pinned
-// it and whether it is unread for them (#1479), the reader's own marks only; and the Turn it has open on the Engine's
+// it and whether it is unread for them (#1479), the reader's own marks only; whether its Agent works on it or waits on
+// the person (#1485, #3905); and the Turn it has open on the Engine's
 // socket (#1473), which a page of it already open follows; and, for an unread one, that its Agent finished its whole
 // to-do list there (#1508, B12: "Tasks completed", as the socket holder heard the list, with no Engine call), which stays
 // until it is read; and, with no Turn open, the reset of a limit a day or more away its last Turn ended on, held for a
 // press (#2520), so a page of it left idle in another tab offers Retry with no reload (#2669).
-export type SidebarChat={id:string,at:string,created?:string,title:string,agent?:string,owner?:string,ownerName?:string,ownerPhoto?:string|null,pinned?:boolean,unread?:boolean,turn?:string,tasksDone?:boolean,limited?:number};
+export type SidebarChat={id:string,at:string,created?:string,title:string,line?:string,agent?:string,owner?:string,ownerName?:string,ownerPhoto?:string|null,pinned?:boolean,unread?:boolean,status?:'running'|'waiting'|'idle',turn?:string,tasksDone?:boolean,limited?:number};
 
 // The reader's stored sidebar view, with whether they are an Administrator of the Company: only an Administrator's
 // People choice and Group by Person count, and a stored one read for anyone else is dropped (#3904). Both come with the
@@ -61,7 +63,7 @@ export async function recentChats(db:Db,company:string,person?:string):Promise<S
  }
  // Another person's pin or unread mark is not the reader's: it never keeps an older row in the sidebar's list.
  const unmarked=kept.map(chat=>chat.owner===person?chat:{...chat,pinned:false,unread:false});
- return sidebarChats(unmarked).map(chat=>{ const own=chat.owner===person; const turn=openTurn(chat.id); const limited=turn?null:armableRetry(chat.id); const face=faces.get(chat.owner); return {id:chat.id,at:chat.at,created:chat.created,title:chat.title,agent:chat.agent,owner:chat.owner,
+ return sidebarChats(unmarked).map(chat=>{ const own=chat.owner===person; const turn=openTurn(chat.id); const limited=turn?null:armableRetry(chat.id); const face=faces.get(chat.owner); return {id:chat.id,at:chat.at,created:chat.created,title:chat.title,line:chat.line,agent:chat.agent,owner:chat.owner,status:chat.status,
   ...(!own?{ownerName:face?.name??'',ownerPhoto:face?.photo??null}:{}),
   ...(own&&chat.pinned?{pinned:true}:{}),...(own&&chat.unread?{unread:true}:{}),...(turn?{turn}:{}),...(own&&chat.unread&&!turn&&tasksDone(chat.id)?{tasksDone:true}:{}),...(limited!==null?{limited}:{})}; });
 }

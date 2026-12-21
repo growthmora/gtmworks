@@ -6,15 +6,14 @@ import { drawnWithoutReload } from './drawn-without-reload';
 import { pageRequests } from './page-quiet';
 
 // #3035: a change made in Settings at their own address (/c/<slug>/settings?…) draws the part again without loading the
-// whole page (app/settings-redraw.ts). Settings reached at their address are drawn over the Company's frame, and a move
-// inside them is drawn over it; on Next 16 a router.refresh() there loads the whole page again, losing an open form and
-// cutting off a click made meanwhile. Each case loads Settings at their address, moves inside them, then makes one kind of
-// change: one only the page shows, one the sidebar shows too (the Company's new name), and one that moves to another
-// address (an Agent removed). Settings opened over a page read the sidebar at once.
+// whole page (app/settings-redraw.ts), which would lose an open form and cut off a click made meanwhile. Settings are a
+// page of the Company's frame (#3812), with the rail beside them. Each case loads Settings at their address, moves inside
+// them, then makes one kind of change: one only the page shows, one the rail shows too (the Company's new name), and one
+// that moves to another address (an Agent removed); the context panel, which Settings do not draw, follows once left.
 const company='10000000-0000-0000-0000-000000000003';
 // The Company's one Member other than Omar (supabase/seed.sql), a Contributor.
 const member='20000000-0000-0000-0000-000000000005';
-const overlayOf=(page:Page)=>page.getByRole('dialog',{name:'Settings'});
+const overlayOf=(page:Page)=>page.getByRole('main',{name:'Settings'});
 // The rail's Company button (#3701): its initial, and the Company's whole name as its title.
 const switcher=(page:Page)=>page.locator('.shell-rail').getByRole('button',{name:'Choose company'});
 const nameOf=async()=>(await laneRowsAsync<{name:string}>(`select name from public.companies where id='${company}'`))[0].name;
@@ -50,7 +49,7 @@ test('an Invite link made in Members at Settings\' address joins the pending lis
  await expect(page).toHaveURL(/\/c\/aleem\/settings\?section=members$/);
 });
 
-// #3160: the redraw at Settings' own address keeps the tree the person holds: the dialog, the section (the form open in
+// #3160: the redraw at Settings' own address keeps the tree the person holds: the page, the section (the form open in
 // it) and the focus are the same elements after a save, both while the address is Settings' own page and after a move
 // inside them, where a fresh read replaces the page. The marks name the elements this drawing made; a redraw that mounts
 // them anew loses them, with the state they hold (found in #3139, #3140, #3143, #3171, fixed by #3140, #3144, #3146,
@@ -58,34 +57,33 @@ test('an Invite link made in Members at Settings\' address joins the pending lis
 const kept=(page:Page,selector:string,mark:string)=>page.evaluate(([selector,mark])=>{ document.querySelector(selector)!.setAttribute('data-kept',mark); },[selector,mark] as const);
 const markOf=(page:Page,selector:string)=>page.evaluate(selector=>document.querySelector(selector)?.getAttribute('data-kept'),selector);
 
-test('a save at Settings\' address moves nothing of the person\'s: the dialog, the section\'s form and the focus stay, before a move inside and after',async({page})=>{
+test('a save at Settings\' address moves nothing of the person\'s: the page, the section\'s form and the focus stay, before a move inside and after',async({page})=>{
  const original=await nameOf(), renamed=`In place ${Date.now()}`, label=`In place ${Date.now()}`;
  try {
   // Settings' own page, no move inside: the Company's name is saved by Enter, the field keeping the focus.
   await signIn(page,'omar@example.com','/c/aleem/settings?section=company');
   const overlay=overlayOf(page);
   await expect(overlay.locator('#co-name')).toBeVisible();
-  await kept(page,'.sov','dialog');
+  await kept(page,'.sov','settings');
   await kept(page,'section[aria-labelledby="co-h-name"]','name');
   await overlay.locator('#co-name').fill(renamed);
   await overlay.locator('#co-name').focus();
   await drawnWithoutReload(page,async()=>{
    await overlay.locator('#co-name').press('Enter');
    await expect(page.locator('.toast')).toHaveText(`The company is now called ${renamed}`);
-  },{dialog:true});
-  await expect(overlay.locator('.sov__co')).toHaveText(renamed);
-  expect(await markOf(page,'.sov'),'the dialog is the one drawn before the save').toBe('dialog');
+  },{settings:true});
+  await expect(switcher(page)).toHaveAttribute('title',renamed);
+  expect(await markOf(page,'.sov'),'the page is the one drawn before the save').toBe('settings');
   expect(await markOf(page,'section[aria-labelledby="co-h-name"]'),'the section is the one drawn before the save').toBe('name');
   expect(await page.evaluate(()=>document.activeElement?.id),'the focus stayed in the field').toBe('co-name');
 
   // After a move inside Settings: the Invite form is open with a name in it as another save of the same section reads the
-  // page again; the dialog, the section and the field are the ones that held it, the field keeps what was typed, and the
+  // page again; the page, the section and the field are the ones that held it, the field keeps what was typed, and the
   // made link is shown until Done.
   await expect(async()=>{ await overlay.locator('#sov-nav-members').click(); await expect(page).toHaveURL(/\?section=members$/,{timeout:2000}); }).toPass({timeout:30000});
-  await expect(page.locator('[data-settings-moved]')).toHaveCount(1);
   await expect(async()=>{ await overlay.getByRole('button',{name:'Make an invite link'}).click(); await expect(page.locator('#lnk-label')).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
   await page.locator('#lnk-label').fill(label);
-  await kept(page,'.sov','moved-dialog');
+  await kept(page,'.sov','moved-settings');
   await kept(page,'section[aria-labelledby="lnk-h"]','invite');
   await kept(page,'#lnk-label','label');
   // The Member's Role, by its own value, saved from the row's controls whatever language the page speaks. The row is the
@@ -93,16 +91,16 @@ test('a save at Settings\' address moves nothing of the person\'s: the dialog, t
   // row, the last Administrator, refuses the change on the row with no redraw.
   const change=overlay.locator(`#member-${member} .ta-change`);
   await change.locator('select').selectOption('viewer');
-  await drawnWithoutReload(page,async()=>{ await change.locator('button').first().click(); },{dialog:true});
-  expect(await markOf(page,'.sov'),'the dialog is the one drawn before the role save').toBe('moved-dialog');
+  await drawnWithoutReload(page,async()=>{ await change.locator('button').first().click(); },{settings:true});
+  expect(await markOf(page,'.sov'),'the page is the one drawn before the role save').toBe('moved-settings');
   expect(await markOf(page,'section[aria-labelledby="lnk-h"]'),'the Invite section is the one whose form was open').toBe('invite');
   expect(await markOf(page,'#lnk-label'),'the open form\'s field is the one drawn before the role save').toBe('label');
   await expect(page.locator('#lnk-label')).toHaveValue(label);
   await drawnWithoutReload(page,async()=>{
    await overlay.getByRole('button',{name:'Make the link'}).click();
    await expect(overlay.getByLabel(`Invite link for ${label}`)).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
-  },{dialog:true});
-  expect(await markOf(page,'.sov'),'the dialog is the one drawn before the make').toBe('moved-dialog');
+  },{settings:true});
+  expect(await markOf(page,'.sov'),'the page is the one drawn before the make').toBe('moved-settings');
   expect(await markOf(page,'section[aria-labelledby="lnk-h"]'),'the Invite section is the one whose form was open').toBe('invite');
   await overlay.locator('section[aria-labelledby="lnk-h"]').getByRole('button',{name:'Done'}).click();
   await expect(overlay.getByLabel(`Invite link for ${label}`)).toHaveCount(0);
@@ -112,9 +110,8 @@ test('a save at Settings\' address moves nothing of the person\'s: the dialog, t
  }
 });
 
-// #3144: Settings loaded at their own address and changed before any move inside are drawn by their address's own page
-// (app/c/[slug]/@settings/settings); a fresh read there is drawn by the page over the frame instead ((.)settings), and Next
-// draws the whole overlay anew, so the link made, shown only once, would be lost with its form: a refresh keeps it.
+// #3144: Settings loaded at their own address and changed before any move inside: the link made is shown only once, so a
+// redraw that drew the page anew would lose it with its form; a refresh keeps it.
 test('an Invite link made in Members loaded at Settings\' address, before any move, stays shown and joins the pending list, with no reload',async({page})=>{
  await signIn(page,'omar@example.com','/c/aleem/settings?section=members');
  const overlay=overlayOf(page);
@@ -133,7 +130,7 @@ test('an Invite link made in Members loaded at Settings\' address, before any mo
  await expect(page).toHaveURL(/\/c\/aleem\/settings\?section=members$/);
 });
 
-test('the Company renamed at Settings\' address shows its new name in Settings at once and in the sidebar once they close, with no reload',async({page})=>{
+test('the Company renamed at Settings\' address shows its new name in Settings and on the rail at once, with no reload',async({page})=>{
  const original=await nameOf(), renamed=`Aleem ${Date.now()}`;
  try {
   await signIn(page,'omar@example.com','/c/aleem/home');
@@ -144,16 +141,11 @@ test('the Company renamed at Settings\' address shows its new name in Settings a
    await overlay.getByRole('button',{name:'Save',exact:true}).click();
    await expect(page.locator('.toast')).toHaveText(`The company is now called ${renamed}`);
   });
-  await expect(overlay.locator('.sov__co'),'Settings read the page again').toHaveText(renamed);
+  // The rail is the Company's layout, beside Settings (#3812), read again with the page.
+  await expect(switcher(page),'the rail read again').toHaveAttribute('title',renamed);
   await expect(field).toHaveValue(renamed);
   await expect(page).toHaveURL(addressOf('company'));
   expect(await nameOf()).toBe(renamed);
-  // The sidebar is the Company's layout, which Next reads only with a refresh: it is read as Settings close.
-  await drawnWithoutReload(page,async()=>{
-   await overlay.locator('#sov-close').click();
-   await expect(overlay).toHaveCount(0);
-  });
-  await expect(switcher(page)).toHaveAttribute('title',renamed);
  } finally {
   await laneRunAsync(`update public.companies set name='${original.replaceAll("'","''")}' where id='${company}'`);
  }
@@ -165,7 +157,7 @@ test('a section seen before a change at Settings\' address is read afresh when r
   await signIn(page,'omar@example.com','/c/aleem/home');
   // Company is seen, and kept by the router, before the change is made in Members.
   const overlay=await movedAtAddress(page,'members','company');
-  await expect(overlay.locator('.sov__co')).toHaveText(original);
+  await expect(overlay.locator('#co-name')).toHaveValue(original);
   await overlay.locator('#sov-nav-members').click();
   await expect(overlay.locator('#sov-nav-members')).toHaveAttribute('aria-current','page');
   const label=`Seen ${Date.now()}`;
@@ -178,7 +170,7 @@ test('a section seen before a change at Settings\' address is read afresh when r
   await drawnWithoutReload(page,async()=>{
    await overlay.locator('#sov-nav-company').click();
    await expect(page).toHaveURL(addressOf('company'));
-   await expect(overlay.locator('.sov__co'),'the section reached is read again').toHaveText(renamed);
+   await expect(overlay.locator('#co-name'),'the section reached is read again').toHaveValue(renamed);
   });
  } finally {
   await laneRunAsync(`update public.companies set name='${original.replaceAll("'","''")}' where id='${company}'`);
@@ -211,9 +203,11 @@ test('an Agent removed at Settings\' address leaves the Agents list it moves to,
   });
   await expect(rows.nth(0)).toContainText('Lead');
   expect(fake.settings.profiles.has(adsProfile)).toBe(false);
-  // The sidebar's Agents follow once Settings close.
+  // The context panel's Agents follow once Settings are left for Home by the rail's More (#3812: Settings draw no context
+  // panel).
   await drawnWithoutReload(page,async()=>{
-   await overlay.locator('#sov-close').click();
+   await openMore(page);
+   await page.getByRole('menu',{name:'More sections'}).getByRole('menuitem',{name:'Home'}).click();
    await expect(overlay).toHaveCount(0);
   });
   await expect(page.locator('.sidebar').getByText('Ads',{exact:true})).toHaveCount(0);
@@ -223,7 +217,7 @@ test('an Agent removed at Settings\' address leaves the Agents list it moves to,
  }
 });
 
-test('an Agent the Owner sees joining while Settings at their address are open after a move reloads nothing, and the sidebar lists it once they close',async({page})=>{
+test('an Agent the Owner sees joining while Settings at their address are open after a move reloads nothing, and the sidebar lists it once they are left',async({page})=>{
  const joined=randomUUID(), name=`Joined ${joined.slice(0,4)}`;
  try {
   await signIn(page,'omar@example.com','/c/aleem/home');
@@ -243,7 +237,8 @@ test('an Agent the Owner sees joining while Settings at their address are open a
   expect(reloads,'the page is never loaded again').toEqual([]);
   await expect(overlay.locator('#sov-nav-members')).toHaveAttribute('aria-current','page');
   await drawnWithoutReload(page,async()=>{
-   await overlay.locator('#sov-close').click();
+   await openMore(page);
+   await page.getByRole('menu',{name:'More sections'}).getByRole('menuitem',{name:'Home'}).click();
    await expect(overlay).toHaveCount(0);
   });
   await expect(page.locator('.sidebar').getByText(name,{exact:true})).toBeVisible();
@@ -252,11 +247,11 @@ test('an Agent the Owner sees joining while Settings at their address are open a
  }
 });
 
-test('the Company renamed in Settings opened over a page shows its new name in the sidebar at once, with no reload',async({page})=>{
+test('the Company renamed in Settings opened from a page shows its new name on the rail at once, with no reload',async({page})=>{
  const original=await nameOf(), renamed=`Aleem over ${Date.now()}`;
  try {
   await signIn(page,'omar@example.com','/c/aleem/home');
-  // Opened by the rail's More, its Company knowledge (#3701): drawn over the page, which stays under them.
+  // Opened by the rail's More, its Company knowledge (#3701): the Settings page (#3812).
   await expect(async()=>{ await openMore(page); await page.getByRole('menu',{name:'More sections'}).getByRole('menuitem',{name:'Company knowledge'}).click(); await expect(overlayOf(page)).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
   const overlay=overlayOf(page);
   await overlay.locator('#sov-nav-company').click();
@@ -264,7 +259,7 @@ test('the Company renamed in Settings opened over a page shows its new name in t
   await overlay.locator('#co-name').fill(renamed);
   await drawnWithoutReload(page,async()=>{
    await overlay.getByRole('button',{name:'Save',exact:true}).click();
-   await expect(overlay.locator('.sov__co')).toHaveText(renamed);
+   await expect(switcher(page)).toHaveAttribute('title',renamed);
   });
   await expect(switcher(page)).toHaveAttribute('title',renamed);
  } finally {

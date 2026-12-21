@@ -207,6 +207,49 @@ test('People keeps Me by default, Everyone or chosen people, and Group by Person
  assert.equal(grouped.groups[0].key, 'pinned', 'Pinned stays first');
 });
 
+test('Group by status puts Waiting on you, Working, Unread, then Everything else under Pinned, and keeps the sort and filters (#3905)', () => {
+ const at = (day, hour) => new Date(2026, 10, day, hour).toISOString();
+ const chats = [
+  { id: 'wait', title: 'Beta wait', agent: 'lead', owner: 'me', at: at(12, 8), status: 'waiting', unread: true },
+  { id: 'work', title: 'Work', agent: 'ads', owner: 'mona', at: at(12, 7), status: 'running', unread: true },
+  { id: 'unread', title: 'Unread', agent: 'ads', owner: 'me', at: at(12, 6), unread: true },
+  { id: 'idle-new', title: 'Zeta idle', agent: 'lead', owner: 'me', at: at(12, 5), status: 'idle' },
+  { id: 'idle-old', title: 'Alpha idle', agent: 'ads', owner: 'mona', at: at(11, 5), status: 'idle' },
+  { id: 'pin', title: 'Pinned', agent: 'lead', owner: 'me', at: at(1, 5), pinned: true, status: 'waiting' },
+ ];
+ const arrange = (conversations, extra = {}) => arrangeConversations(chats, viewWith({ group: 'status', ...conversations }), {
+  now: new Date(2026, 10, 12, 9, 0), agents: [{ id: 'lead', name: 'Lead' }, { id: 'ads', name: 'Ads' }], people: [{ id: 'me', name: 'Me' }, { id: 'mona', name: 'Mona' }], person: 'me', ...extra,
+ });
+ assert.deepEqual(shape(arrange({})), [['pinned', ['pin']], ['waiting', ['wait']], ['unread', ['unread']], ['other', ['idle-new']]], 'Me keeps the reader\'s own, Pinned on top');
+ assert.equal(arrange({}).hidden, 2);
+ assert.deepEqual(shape(arrange({ everyone: true })), [['pinned', ['pin']], ['waiting', ['wait']], ['working', ['work']], ['unread', ['unread']], ['other', ['idle-new', 'idle-old']]], 'Waiting, Working, Unread, then the rest');
+ assert.deepEqual(shape(arrange({ everyone: true, sort: 'name' })), [['pinned', ['pin']], ['waiting', ['wait']], ['working', ['work']], ['unread', ['unread']], ['other', ['idle-old', 'idle-new']]], 'each group keeps the Sort');
+ const unread = arrange({ everyone: true, unread: true });
+ assert.deepEqual(shape(unread), [['waiting', ['wait']], ['working', ['work']], ['unread', ['unread']]], 'Unread only keeps the unread ones, a waiting or working Turn before Unread');
+ assert.equal(unread.hidden, 3);
+ assert.deepEqual(shape(arrange({ everyone: true, agents: ['lead'] })), [['pinned', ['pin']], ['waiting', ['wait']], ['other', ['idle-new']]], 'an Agent filter narrows every status group');
+ assert.deepEqual(shape(arrange({ people: ['mona'] })), [['working', ['work']], ['other', ['idle-old']]], 'a People filter narrows every status group');
+ assert.equal(sidebarView({ conversations: { group: 'status' } }).conversations.group, 'status', 'a stored view keeps Group by status');
+});
+
+test('Rows is one line by default and two when stored, and an unknown choice is one line (#3906)', () => {
+ assert.equal(defaultSidebarView.conversations.rows, 'one');
+ assert.equal(sidebarView({ conversations: { rows: 'two' } }).conversations.rows, 'two', 'a stored view keeps Two lines');
+ assert.equal(sidebarView({ conversations: { rows: 'three' } }).conversations.rows, 'one', 'an unknown Rows choice is One line');
+});
+
+test('the sidebar keeps a waiting or working Conversation besides the twenty newest (#3905)', () => {
+ const chats = Array.from({ length: 25 }, (_, n) => ({ id: `c${n}`, at: new Date(Date.UTC(2026, 11, 4, 0, 60 - n)).toISOString(), archived: false, pinned: false, unread: false }));
+ chats.push(
+  { id: 'waiting', at: '2026-12-01T00:00:00Z', archived: false, pinned: false, unread: false, status: 'waiting' },
+  { id: 'working', at: '2026-12-01T00:00:00Z', archived: false, pinned: false, unread: false, status: 'running' },
+  { id: 'idle-old', at: '2026-12-01T00:00:00Z', archived: false, pinned: false, unread: false, status: 'idle' },
+ );
+ const kept = sidebarChats(chats).map(chat => chat.id);
+ assert.ok(kept.includes('waiting') && kept.includes('working'), 'a Turn waiting on the person or working stays in the panel');
+ assert.ok(!kept.includes('idle-old'), 'an idle old one stays out');
+});
+
 test('a stored People or Person choice is dropped when read by someone who is not an Administrator (#3904)', () => {
  const at = (day, hour) => new Date(2026, 10, day, hour).toISOString();
  const chats = [
@@ -214,9 +257,9 @@ test('a stored People or Person choice is dropped when read by someone who is no
   { id: 'mona', owner: 'mona', at: at(12, 9), unread: true },
  ];
  const stored = { conversations: { sort: 'name', group: 'person', everyone: true, people: ['mona'], unread: false, agents: [] } };
- assert.deepEqual(sidebarView(stored, { admin: true }).conversations, { sort: 'name', group: 'person', unread: false, agents: [], everyone: true, people: ['mona'] });
+ assert.deepEqual(sidebarView(stored, { admin: true }).conversations, { sort: 'name', group: 'person', rows: 'one', unread: false, agents: [], everyone: true, people: ['mona'] });
  const read = sidebarView(stored, { admin: false });
- assert.deepEqual(read.conversations, { sort: 'name', group: 'day', unread: false, agents: [], everyone: false, people: [] });
+ assert.deepEqual(read.conversations, { sort: 'name', group: 'day', rows: 'one', unread: false, agents: [], everyone: false, people: [] });
  const arranged = arrangeConversations(chats, read, { now: new Date(2026, 10, 12, 9, 0), person: 'omar' });
  assert.deepEqual(shape(arranged), [['today', ['own']]], 'the non-Administrator keeps their own list only');
  assert.equal(arranged.hidden, 1);
@@ -263,7 +306,7 @@ test('a stored view is read whole: an unknown or wrong choice is the default\'s,
  const read = sidebarView({ conversations: { sort: 'name', group: 'agent', unread: true, agents: ['lead', 'lead', 3, ''], everyone: true, people: ['mona', 'mona', 3, ''] },
   projects: { sort: 'manual', order: ['ads p1'], agents: ['ads'] },
   sections: { order: ['more', 'conversations', 'bogus', 'more'], hidden: ['addons', 'bogus'], folded: ['agents', 'addons'] } }, { admin: true });
- assert.deepEqual(read.conversations, { sort: 'name', group: 'agent', unread: true, agents: ['lead'], everyone: true, people: ['mona'] });
+ assert.deepEqual(read.conversations, { sort: 'name', group: 'agent', rows: 'one', unread: true, agents: ['lead'], everyone: true, people: ['mona'] });
  assert.deepEqual(read.projects, { sort: 'manual', agents: ['ads'], order: ['ads p1'] });
  assert.deepEqual(read.sections.order, ['addons', 'agents', 'projects', 'more', 'conversations'], 'a missing section where the default has it');
  assert.deepEqual(read.sections.hidden, ['addons']);

@@ -56,7 +56,7 @@ export const motionTable = [
   { built: '.gw.modal.is-closing', file: 'app/shell.css', html: '<div role="dialog" class="gw modal is-closing" data-state="open"></div>' },
   { built: '.gw .tpl-search input', file: 'app/shell.css', html: '<div class="gw"><label class="tpl-search"><input type="search"></label></div>' },
   // Fields: the reason an Owner gives for a no, the settings fields and the Activity log's filters.
-  { built: '.gw .sov .set-input', file: 'app/settings.css', html: '<div class="gw"><div class="sov" role="dialog"><input class="set-input" type="text"></div></div>' },
+  { built: '.gw .sov .set-input', file: 'app/settings.css', html: '<main class="gw content sov-root"><div class="sov"><input class="set-input" type="text"></div></main>' },
   { built: '.gw :is(.log-page, .numbers-page, .sheet) .set-input', file: 'app/log.css', html: '<div class="gw"><main class="log-page"><select class="set-input"></select></main></div>' },
   // The board: a column lights up under a carried card; an item waiting on the reader.
   { built: '.gw .board-view .col', file: 'app/board.css', html: '<div class="gw"><div class="board-view"><section class="col"></section></div></div>' },
@@ -117,19 +117,19 @@ export const motionTable = [
   { built: '.gw .circle-btn', file: 'app/board.css', html: '<div class="gw"><div class="board-view"><div class="board-nav"><button type="button" class="circle-btn" aria-label="Previous columns" disabled></button></div></div></div>', held: 1 },
   { built: '.gw .link-btn', file: 'app/board.css', html: '<div class="gw"><div class="card-detail"><div class="lg-meta"><button type="button" class="link-btn">Edit</button></div></div></div>', held: 0.985 },
   { built: '.gw .btn', file: 'app/board.css', html: '<div class="gw"><div class="card-detail"><div class="lg-edit"><button type="button" class="btn btn--primary">Save</button></div></div></div>', held: 0.96 },
-  // The settings overlay.
-  { built: '.gw .sb-item', file: 'app/settings.css', html: '<div class="gw sov-root"><div class="sov" role="dialog"><nav class="sov-nav"><a class="sb-item sov-nav__i" href="#">Members</a></nav></div></div>', held: 0.985 },
-  { built: '.gw .circle-btn', file: 'app/settings.css', html: '<div class="gw sov-root"><div class="sov" role="dialog"><header class="sov__bar"><button type="button" class="circle-btn" aria-label="Close"></button></header></div></div>', held: 0.96 },
-  { built: '.gw .btn', file: 'app/settings.css', html: '<div class="gw sov-root"><div class="sov" role="dialog"><button type="button" class="btn btn--secondary btn--sm">Change</button></div></div>', held: 0.96 },
-  { built: '.gw .btn', file: 'app/settings.css', html: '<div class="gw sov-root"><div class="sov" role="dialog"><button type="submit" class="btn btn--primary btn--sm" disabled>Save</button></div></div>', held: 1 },
-  { built: '.gw .chip', file: 'app/settings.css', html: '<div class="gw sov-root"><div class="sov" role="dialog"><div class="od-rail"><a class="chip" href="#">Voice</a></div></div></div>', held: 0.96 },
-  { built: '.gw .link-btn', file: 'app/settings.css', html: '<div class="gw sov-root"><div class="sov" role="dialog"><button type="button" class="link-btn rl-remove">Remove</button></div></div>', held: 0.985 },
-  { built: '.gw .panel-row', file: 'app/settings.css', html: '<div class="gw sov-root"><div class="sov" role="dialog"><ul class="panel-card"><a class="panel-row sov-ag" href="#">Lead</a></ul></div></div>', held: 0.985 },
-  { built: '.gw .panel-row', file: 'app/settings.css', html: '<div class="gw sov-root"><div class="sov" role="dialog"><ul class="panel-card"><button type="button" class="panel-row">Arabic</button></ul></div></div>', held: 0.985 },
-  { built: '.gw .panel-row', file: 'app/settings.css', html: '<div class="gw sov-root"><div class="sov" role="dialog"><ul class="panel-card"><li class="panel-row">Owner</li></ul></div></div>', held: 1 },
+  // The Settings page (#3812: a page of the frame).
+  { built: '.gw .sb-item', file: 'app/settings.css', html: '<main class="gw content sov-root"><div class="sov"><nav class="sov-nav"><a class="sb-item sov-nav__i" href="#">Members</a></nav></div></main>', held: 0.985 },
+  { built: '.gw .circle-btn', file: 'app/settings.css', html: '<main class="gw content sov-root"><div class="sov"><button type="button" class="circle-btn" aria-label="Remove"></button></div></main>', held: 0.96 },
+  { built: '.gw .btn', file: 'app/settings.css', html: '<main class="gw content sov-root"><div class="sov"><button type="button" class="btn btn--secondary btn--sm">Change</button></div></main>', held: 0.96 },
+  { built: '.gw .btn', file: 'app/settings.css', html: '<main class="gw content sov-root"><div class="sov"><button type="submit" class="btn btn--primary btn--sm" disabled>Save</button></div></main>', held: 1 },
+  { built: '.gw .chip', file: 'app/settings.css', html: '<main class="gw content sov-root"><div class="sov"><div class="od-rail"><a class="chip" href="#">Voice</a></div></div></main>', held: 0.96 },
+  { built: '.gw .link-btn', file: 'app/settings.css', html: '<main class="gw content sov-root"><div class="sov"><button type="button" class="link-btn rl-remove">Remove</button></div></main>', held: 0.985 },
+  { built: '.gw .panel-row', file: 'app/settings.css', html: '<main class="gw content sov-root"><div class="sov"><ul class="panel-card"><a class="panel-row sov-ag" href="#">Lead</a></ul></div></main>', held: 0.985 },
+  { built: '.gw .panel-row', file: 'app/settings.css', html: '<main class="gw content sov-root"><div class="sov"><ul class="panel-card"><button type="button" class="panel-row">Arabic</button></ul></div></main>', held: 0.985 },
+  { built: '.gw .panel-row', file: 'app/settings.css', html: '<main class="gw content sov-root"><div class="sov"><ul class="panel-card"><li class="panel-row">Owner</li></ul></div></main>', held: 1 },
   // An Agent page's save bar rises in when the draft starts to differ, and flashes when a way out is tried (#161).
-  { built: '.gw .sov .dp-savebar', file: 'app/settings.css', html: '<div class="gw sov-root"><div class="sov" role="dialog"><div class="dp-savebar sov-savebar" role="region"></div></div></div>' },
-  { built: '.gw .sov .dp-savebar.is-flash', file: 'app/settings.css', html: '<div class="gw sov-root"><div class="sov" role="dialog"><div class="dp-savebar sov-savebar is-flash" role="region"></div></div></div>' },
+  { built: '.gw .sov .dp-savebar', file: 'app/settings.css', html: '<main class="gw content sov-root"><div class="sov"><div class="dp-savebar sov-savebar" role="region"></div></div></main>' },
+  { built: '.gw .sov .dp-savebar.is-flash', file: 'app/settings.css', html: '<main class="gw content sov-root"><div class="sov"><div class="dp-savebar sov-savebar is-flash" role="region"></div></div></main>' },
   // The one search box (#1476): it rises in over its scrim, a full sheet on a phone, and a row is pressed.
   { built: '.gw.pal[open]', file: 'app/command-search.css', html: '<dialog class="gw pal" open aria-label="Search"></dialog>' },
   { built: '.gw.pal .pal__item', file: 'app/command-search.css', html: '<dialog class="gw pal" open aria-label="Search"><div role="listbox"><div role="option" aria-selected="false" class="pal__item">Home</div></div></dialog>', held: 0.985 },
@@ -147,9 +147,6 @@ export const motionTable = [
   // Update now's progress bar (#3098): a measured bar grows to its share, and one with no known total moves a band along it.
   { built: '.gw .update-bar__fill', file: 'app/update-progress.css', html: '<div class="gw"><div class="update-bar" role="progressbar"><span class="update-bar__fill"></span></div></div>' },
   { built: '.gw .update-bar.is-unknown .update-bar__fill', file: 'app/update-progress.css', html: '<div class="gw"><div class="update-bar is-unknown" role="progressbar"><span class="update-bar__fill"></span></div></div>' },
-  // The settings overlay fades in and leaves (#130).
-  { built: '.gw .sov', file: 'app/settings.css', html: '<div class="gw"><div class="sov" role="dialog"></div></div>' },
-  { built: '.gw .sov.is-closing', file: 'app/settings.css', html: '<div class="gw"><div class="sov is-closing" role="dialog"></div></div>' },
   // The product's one on/off switch (#3160, app/switch.css): its track fades and its thumb travels on the spring, in
   // Settings, the Team dialog, an Agent's details and card, the Apps sheet and the Skills page. The rows keep each
   // surface's own stylesheet, so a rule there cannot still the switch unseen. A row may name a part's ::before or ::after;

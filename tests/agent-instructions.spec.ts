@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -9,7 +8,6 @@ import { signIn } from './sign-in';
 // section. The Owner edits and saves it with the page's save bar, the counter counts the whole file against the size the
 // Engine loads, and the change is one row of the Company log with no text. A Manager reads the same words read-only, and
 // the server refuses their save (Omar, 2026-11-18: only the Owner edits it).
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 const lead=randomUUID();
@@ -24,7 +22,7 @@ test.beforeAll(async({browser},testInfo)=>{
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  query(`do $$ begin
+  await laneRunAsync(`do $$ begin
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
    insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
     on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -37,7 +35,7 @@ const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/rs-learning/sett
 
 test('the Owner edits the standing instructions, saves them, and each save is one row of the log without them',async({page})=>{
  await agentPage('omar@example.com',page);
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  const field=overlay.locator('#set-instr'), count=overlay.locator('#set-instr-count'), bar=overlay.locator('#dp-savebar');
  await expect(field).toHaveValue('You are Lead.\nWrite short posts.');
  await expect(count).toHaveText(/^[0-9,]+\s*\/\s*20,000$/);
@@ -57,17 +55,17 @@ test('the Owner edits the standing instructions, saves them, and each save is on
  expect(fake.settings.profiles.get(profile)?.soul).toBe(saved);
  // The Conversations already open are asked to rebuild their prompt, so the next message does use it (#2538).
  expect(fake.settings.promptRefreshes.at(-1)).toContain(profile);
- expect(JSON.parse(query(`select jsonb_build_object('field',details->>'field','agent',details->>'agent_name','actor',actor_id,
+ expect((await laneRowsAsync<{row:unknown}>(`select jsonb_build_object('field',details->>'field','agent',details->>'agent_name','actor',actor_id,
   'old',details ? 'old','new',details ? 'new') as row from public.company_log where action='agent_setting_changed' order by id desc limit 1`))[0].row)
   .toEqual({field:'instructions',agent:'Lead',actor:'20000000-0000-0000-0000-000000000001',old:false,new:false});
  // The page reads the Engine's file again, with the lines kept.
  await page.reload();
- await expect(page.getByRole('dialog',{name:'Settings'}).locator('#set-instr')).toHaveValue(saved);
+ await expect(page.getByRole('main',{name:'Settings'}).locator('#set-instr')).toHaveValue(saved);
 });
 
 test('a Manager reads the same words with no field, and the server refuses their save',async({page})=>{
  await agentPage('manager@example.com',page);
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  await expect(overlay.locator('#set-how')).toContainText('You are Lead.');
  await expect(overlay.locator('#set-how')).toContainText('Never promise a date.');
  await expect(overlay.locator('#set-instr')).toHaveCount(0);

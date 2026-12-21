@@ -295,7 +295,7 @@ async function journey(page) {
  const madeJob=await fakeEngine(`/api/cron/jobs?profile=${encodeURIComponent(ownership.profile)}`,{name:brief,prompt:'Write the weekly report for the team.',schedule:'0 9 * * 1',timezone:'UTC'});
  try {
   await page.goto(`${origin}/c/${seeded.company}/settings?section=routines`);
-  const settings=page.getByRole('dialog',{name:'Settings'});
+  const settings=page.getByRole('main',{name:'Settings'});
   const routine=settings.locator('.rt-row').filter({hasText:brief});
   await expect(routine).toBeVisible({timeout:30000});
   await routine.getByRole('button',{name:`Run “${brief}” now`}).click();

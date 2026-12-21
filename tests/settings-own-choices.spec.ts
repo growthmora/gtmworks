@@ -12,7 +12,7 @@ const query=(sql:string)=>laneRunAsync(sql);
 const rows=(sql:string)=>laneRowsAsync(sql);
 const omar='20000000-0000-0000-0000-000000000001';
 const {t}=i18n();
-const overlayOf=(page:Page)=>page.getByRole('dialog',{name:t('settings')});
+const overlayOf=(page:Page)=>page.getByRole('main',{name:t('settings')});
 // The person's own choices put back as the seed has them, whatever a case changed.
 const putBack=()=>query(`update public.people set voice_longest_recording=null,voice_turn_end=null,voice_thinking_sound=null where id='${omar}'`);
 

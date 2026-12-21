@@ -6,7 +6,6 @@ import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { railMore, railPlaces, switchedSection, tabMorePlaces, tabPlaces } from '@/lib/navigation';
 import { useMoreMenu } from './more-menu';
 import { SidebarEntry } from './sidebar-entry';
-import { rememberOpener } from './settings-return-focus';
 import { SidebarShown, useSidebarView } from './sidebar-view';
 import { AppsButton } from './apps-sheet';
 import { PersonFace } from './person-face';
@@ -77,8 +76,8 @@ export function RailMore({slug,role,tab=false}:{slug:string,role:string,tab?:boo
 function YouMenu({slug,person}:{slug:string,person:RailPerson}) {
  const {t}=useI18n();
  return <RailMenu id="btn-you" label={t('railYouLabel',person.name,person.role)} name={t('railYou')} face={<PersonFace person={person.id} name={person.name}/>} className="rail-item rail-you">{close=><>
-  <Link className="menu__item" role="menuitem" id="btn-me" href={`/c/${slug}/settings?section=profile`} onClick={()=>{ rememberOpener('btn-you'); close(); }}><ShellIcon name="user"/><span className="menu__t">{t('settingsProfile')}</span></Link>
-  <Link className="menu__item" role="menuitem" href={`/c/${slug}/settings?section=account`} onClick={()=>{ rememberOpener('btn-you'); close(); }}><ShellIcon name="shield"/><span className="menu__t">{t('settingsAccount')}</span></Link>
+  <Link className="menu__item" role="menuitem" id="btn-me" href={`/c/${slug}/settings?section=profile`} onClick={close}><ShellIcon name="user"/><span className="menu__t">{t('settingsProfile')}</span></Link>
+  <Link className="menu__item" role="menuitem" href={`/c/${slug}/settings?section=account`} onClick={close}><ShellIcon name="shield"/><span className="menu__t">{t('settingsAccount')}</span></Link>
  </>}</RailMenu>;
 }
 
@@ -94,7 +93,7 @@ export function ShellRail({slug,company,companies,lead,role,count,person,update,
   <div className="rail-foot">
    {update}
    <a className="rail-item" href="/support" target="_blank" rel="noreferrer" aria-label={t('railHelpLabel')}><span className="rail-well"><ShellIcon name="help"/></span><span className="rail-name">{t('railHelp')}</span></a>
-   <Link className="rail-item" id="btn-settings" href={`/c/${slug}/settings`} aria-label={t('settings')} onClick={()=>rememberOpener('btn-settings')}><span className="rail-well"><ShellIcon name="gear"/></span><span className="rail-name">{t('settings')}</span></Link>
+   <SidebarEntry className="rail-item" id="btn-settings" href={`/c/${slug}/settings`} entry="settings" aria-label={t('settings')}><span className="rail-well"><ShellIcon name="gear"/></span><span className="rail-name">{t('settings')}</span></SidebarEntry>
    <YouMenu slug={slug} person={person}/>
   </div>
  </nav>;

@@ -14,7 +14,7 @@ const manager='20000000-0000-0000-0000-000000000002';
 const slug='rs-learning';
 // A person who shares no Company with Omar: signed in, they are told there is no photo of his.
 const outsider={id:'34180000-0000-0000-0000-000000000001',email:'outsider-3418@example.test'};
-const settingsOf=(page:Page)=>page.getByRole('dialog',{name:'Settings'});
+const settingsOf=(page:Page)=>page.getByRole('main',{name:'Settings'});
 const person=(page:Page)=>page.locator('#btn-you');
 // Your profile, from the rail's You.
 const openProfile=async(page:Page)=>{ await person(page).click(); await page.getByRole('menuitem',{name:'Your profile'}).click(); };
@@ -55,9 +55,10 @@ test('the rail\'s You opens Your profile and Your account, and the gear opens Se
  await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=profile$`));
  await expect(settings.locator('#sov-nav-profile')).toHaveAttribute('aria-current','page');
  await expect(settings.getByLabel('Name',{exact:true})).toHaveValue('Omar');
- await settings.locator('#sov-close').click();
+ // Settings are a page of the frame (#3812): the rail stays in reach, and Back returns to the page before.
+ await page.goBack();
  await expect(settings).toHaveCount(0);
- await expect(row).toBeFocused();
+ await expect(page).toHaveURL(new RegExp(`/c/${slug}/home$`));
  // The keyboard alone opens Settings from the gear.
  await gear.focus();
  await page.keyboard.press('Enter');
@@ -83,12 +84,12 @@ test('More opens Home, Skills, Library and Usage',async({page})=>{
   // Opening a page closes the list.
   await expect(menu).toHaveCount(0);
   const settings=settingsOf(page);
-  // Usage is Settings' section, drawn at Settings' address; closed, the page it was opened from is back, with More in
+  // Usage is Settings' section, drawn at Settings' address; Back returns to the page it was opened from, with More in
   // reach again.
   if(path==='usage') {
    await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=usage`));
    await expect(settings.locator('#sov-nav-usage')).toHaveAttribute('aria-current','page');
-   await settings.locator('#sov-close').click();
+   await page.goBack();
    await expect(settings).toHaveCount(0);
    await expect(page).toHaveURL(new RegExp(`${from}$`));
   } else {
@@ -111,7 +112,7 @@ test('Your profile changes the person\'s own name, trimmed and never empty, and 
  await expect(page.getByText('Your profile is saved.')).toBeVisible();
  await expect(name).toHaveValue('Omar Said');
  expect(await nameOf(omar)).toBe('Omar Said');
- await settings.locator('#sov-close').click();
+ // The rail beside the page names the person as they are now.
  await expect(person(page)).toHaveAccessibleName(/^You: Omar Said, /);
  // Members name them as they are now, and the old name is nowhere on it.
  await page.goto(`/c/${slug}/settings?section=members`);
@@ -175,8 +176,7 @@ test('a photo is uploaded, cropped square and shown for the initial; one too lar
  await expect(page.getByText('Your photo is saved.')).toBeVisible();
  expect(String(await photoOf(omar))).toMatch(new RegExp(`^${omar}/[0-9a-f]{32}\\.jpg$`));
  await expect(settings.locator('.pf-av.me__av--photo')).toBeVisible();
- await settings.locator('#sov-close').click();
- // The sidebar shows the photo where the initial was, and the photo is served to the person who may read it.
+ // The rail beside the page shows the photo where the initial was, and the photo is served to the person who may read it.
  const face=person(page).locator('img.me__av--photo');
  await expect(face).toBeVisible();
  const src=(await face.getAttribute('src'))!;
@@ -211,7 +211,6 @@ test('a photo is uploaded, cropped square and shown for the initial; one too lar
  await settingsOf(page).getByRole('button',{name:'Remove photo'}).click();
  await expect(page.getByText('Your photo is removed.')).toBeVisible();
  expect(await photoOf(omar)).toBeNull();
- await settingsOf(page).locator('#sov-close').click();
  await expect(person(page).locator('.me__av')).toHaveText('O');
  await expect(person(page).locator('img')).toHaveCount(0);
 });

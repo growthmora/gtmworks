@@ -40,7 +40,7 @@ const chooseAgent=async(form:ReturnType<Page['locator']>,name:string)=>{ const p
 const logged=(agent:string,act:string)=>laneRowsAsync<{details:Record<string,unknown>}>(`select details from public.company_log where company_id='${company}' and agent_id='${agent}' and action='${act}' order by id`);
 const tabRow=(page:Page,name:string)=>page.getByRole('tabpanel',{name:'Routines'}).locator('.rt-row').filter({hasText:name});
 // The Agent's own section of Settings › Routines, among the other Agents the lane holds.
-const own=(page:Page,name:string)=>page.getByRole('dialog',{name:'Settings'}).locator('.dp-sec').filter({has:page.locator('.dp-label',{hasText:name})});
+const own=(page:Page,name:string)=>page.getByRole('main',{name:'Settings'}).locator('.dp-sec').filter({has:page.locator('.dp-label',{hasText:name})});
 const access=(person:string,agent:string)=>laneRunAsync(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${person}','${agent}') on conflict do nothing`);
 
 test('a Manager sets how a Routine runs on the Agent\'s Routines tab, the Engine keeps it, the row says it, and it is logged once',async({page})=>{
@@ -104,7 +104,7 @@ test('a Manager sets how a Routine runs on the Agent\'s Routines tab, the Engine
 test('a one-time Routine is added and says Once, and the Activity log names how a Routine\'s run options changed',async({page})=>{
  const {id,profile,name}=await scout();
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  const mine=own(page,name);
  await mine.getByRole('button',{name:'Add a routine'}).click();
  await overlay.getByLabel('What to do').fill('Post the launch note');
@@ -141,7 +141,7 @@ test('a one-time Routine is added and says Once, and the Activity log names how 
 test('an Owner makes a Routine from a blueprint at their own time, sent to the team chat, and asks for suggestions in a chat',async({page})=>{
  const {id,profile,name}=await scout();
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
- const overlay=page.getByRole('dialog',{name:'Settings'});
+ const overlay=page.getByRole('main',{name:'Settings'});
  await overlay.getByRole('button',{name:'Start from a blueprint'}).click();
  const form=overlay.getByRole('form',{name:'Start from a blueprint'});
  await chooseAgent(form,name);

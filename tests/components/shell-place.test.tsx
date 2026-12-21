@@ -25,7 +25,8 @@ test('a page\'s place is read from its segments, an optional catch-all whole or 
  // A Channel is no place since Channels left (#923): its old address is one more section, and no chat.
  expect(placeOf(['channels', 'h1'])).toEqual({ section: 'channels/h1' });
  expect(placeOf(['log', '__PAGE__?{"who":"s"}'])).toEqual({ section: 'log' });
- expect(placeOf(['__DEFAULT__'])).toEqual({ section: 'settings' });
+ // Settings are a page of the frame (#3812): their segment is their place.
+ expect(placeOf(['settings'])).toEqual({ section: 'settings' });
 });
 
 function Marked() {

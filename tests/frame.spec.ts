@@ -22,7 +22,7 @@ const milliseconds=(time:string)=>Math.round(parseFloat(time)*(time.trim().endsW
 // Every time the product's stylesheets write outside app/globals.css (the motion tokens in app/tokens.css included).
 const productTimes=new Set(readdirSync('app').filter(file=>file.endsWith('.css')&&file!=='globals.css')
  .flatMap(file=>[...readFileSync(`app/${file}`,'utf8').replace(/\/\*[\s\S]*?\*\//g,'').matchAll(/(?<![\w.#-])(\d*\.?\d+m?s)\b/g)].map(([,time])=>milliseconds(time))));
-test('every button on the Conversation, the board and the settings overlay is a listed moving part or swaps at once',async({page})=>{
+test('every button on the Conversation, the board and the Settings page is a listed moving part or swaps at once',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  const parts=[...new Set(motionTable.map(row=>row.built.replace(/::(?:before|after)$/,'')))];
  const sweep=async(where:string)=>{
@@ -61,7 +61,7 @@ test('every button on the Conversation, the board and the settings overlay is a 
   await sweep('the board');
   await page.goto('/c/rs-learning/settings');
   await expect(page.locator('.sov')).toBeVisible();
-  await sweep('the settings overlay');
+  await sweep('the Settings page');
  } finally {
   await laneRunAsync(`do $$ begin delete from public.hermes_agents where id=${quote(lead)}; end $$;`);
  }
@@ -118,15 +118,12 @@ test('Viewer has the same navigation, New chat included, without new card on eve
  // (#900): it opens Settings › Usage, and usage.spec.ts proves a Viewer's refusal.
  for(const path of Object.keys(sections)) {
   await page.goto(`/c/rs-learning/${path}`);
-  // Settings is the full-window overlay (#26) over the same frame, which stays behind it, inert.
-  if(path==='settings') await expect(page.locator('[inert] .shell-rail [data-place] .rail-name')).toHaveText(labels);
-  else {
-   expect(await navLabels(page),path).toEqual(labels);
-   // The Work page opens with its side panel folded (#3701); Inbox shows its own panel, with its views (#3706); every other
-   // page shows the Chats panel, with New chat.
-   if(path==='approvals') await expect(page.locator('.sidebar').getByRole('link',{name:/^Waiting on you/})).toBeVisible();
-   else if(!path.startsWith('work/')) await expect(page.locator('.sidebar').getByRole('link',{name:"New chat",exact:true})).toBeVisible();
-  }
+  expect(await navLabels(page),path).toEqual(labels);
+  // The Work page opens with its side panel folded (#3701); Inbox shows its own panel, with its views (#3706); Settings
+  // are a page of the frame with no context panel (#3812); every other page shows the Chats panel, with New chat.
+  if(path==='approvals') await expect(page.locator('.sidebar').getByRole('link',{name:/^Waiting on you/})).toBeVisible();
+  else if(path==='settings') await expect(page.locator('#sidebar')).toBeHidden();
+  else if(!path.startsWith('work/')) await expect(page.locator('.sidebar').getByRole('link',{name:"New chat",exact:true})).toBeVisible();
   await expect(page.locator('.sidebar').getByText("New task",{exact:true})).toHaveCount(0);
   await expect(page.getByRole('button',{name:"+ New task",exact:true})).toHaveCount(0);
   await expect(page.getByLabel('Message',{exact:true})).toHaveCount(0);
@@ -199,7 +196,7 @@ test('Settings › Members offers no agent role, the Task window follows a renam
    insert into public.kanban_cards(company_id,task_id,made_by) values (${quote(writer.company_id)},${quote(card)},${quote(person)});
    end $$;`);
   await page.goto('/c/rs-learning/settings?section=members');
-  const settings=page.getByRole('dialog',{name:'Settings'});
+  const settings=page.getByRole('main',{name:'Settings'});
   await expect(settings.getByRole('combobox',{name:`Member role · ${initialName}`,exact:true})).toHaveValue('contributor');
   await expect(settings.getByRole('combobox',{name:/Agent role/})).toHaveCount(0);
   await expect(settings.getByRole('region',{name:'Change log'}).getByRole('listitem').filter({hasText:initialName}).filter({hasText:'Agent role: — to writer'})).toHaveCount(1);

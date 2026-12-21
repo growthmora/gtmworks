@@ -1,5 +1,4 @@
-import { test, expect, freshSeed } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
 import { readFileSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -13,7 +12,6 @@ import { signIn } from './sign-in';
 // (no learning mode since #1483); the link always reads "See the steps" and no restore is drawn. Both the Agent's page
 // (#180) and the Learning list (#28) open it, Back returns to Learning with the row's link focused, a Contributor reads
 // it, and a Viewer has no Learning section, no link and no page.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const fixture=JSON.parse(readFileSync('tests/engine-schema.json','utf8'));
 const company='10000000-0000-0000-0000-000000000001';
 const lead=randomUUID();
@@ -36,7 +34,7 @@ test.beforeAll(async({browser},testInfo)=>{
  const page=await browser.newPage();
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
-  query(`do $$ begin
+  await laneRunAsync(`do $$ begin
    insert into public.agent_profiles(agent_id,company_id) values ('${writer}','${company}');
    insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
     ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}'),
@@ -52,10 +50,10 @@ test.beforeAll(async({browser},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const overlayOf=(page:import('@playwright/test').Page)=>page.getByRole('dialog',{name:'Settings'});
+const overlayOf=(page:import('@playwright/test').Page)=>page.getByRole('main',{name:'Settings'});
 const agentPage=(email:string,page:import('@playwright/test').Page)=>signIn(page,email,`/c/rs-learning/settings?agent=${lead}`);
 const learningPage=(email:string,page:import('@playwright/test').Page)=>signIn(page,email,'/c/rs-learning/settings?section=learning');
-const skillPage=(page:import('@playwright/test').Page)=>page.getByRole('dialog',{name:'Settings'});
+const skillPage=(page:import('@playwright/test').Page)=>page.getByRole('main',{name:'Settings'});
 
 test('the Agent page\'s learned Skill opens its page, and Back returns to Learning with that row focused', async ({page}) => {
  await agentPage('omar@example.com',page);

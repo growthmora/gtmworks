@@ -165,7 +165,7 @@ test('a second right-click moves the menu, a press outside closes it, and an act
  await expect(projectRow(page,'launch').locator('a,button').first()).toBeFocused();
  // Archive from right-click asks as it does from ⋯, and Undo brings it back.
  await chatRow(page,3).click({button:'right'});
- await page.getByRole('menuitem',{name:'Archive the conversation'}).click();
+ await page.getByRole('menuitem',{name:'Done'}).click();
  const confirm=page.getByRole('alertdialog');
  if(await confirm.count()) await confirm.getByRole('button',{name:/Archive/}).click();
  await expect(chatRow(page,3)).toHaveCount(0);
@@ -219,8 +219,8 @@ test('the browser\'s own menu stays on selected text, in a text field, with Shif
  await expect.poll(answered).toBe(false);
  await expect(page.getByRole('menu')).toHaveCount(0);
  await page.evaluate(()=>getSelection()!.removeAllRanges());
- // A text field inside the row.
- await row.evaluate(element=>{ const field=document.createElement('input'); field.id='probe-field'; field.style.cssText='width:80px;height:20px'; element.append(field); });
+ // A text field inside the row: at its start, since the row's Done and ⋯ buttons sit over its end (#3905).
+ await row.evaluate(element=>{ const field=document.createElement('input'); field.id='probe-field'; field.style.cssText='width:80px;height:20px'; element.prepend(field); });
  await page.locator('#probe-field').click({button:'right'});
  await expect.poll(answered).toBe(false);
  await expect(page.getByRole('menu')).toHaveCount(0);

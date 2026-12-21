@@ -381,3 +381,24 @@ test('the Enter rule reads an Arabic bullet line the same, with the "•" at the
  await userEvent.type(field, 'وإعلانات الرياض');
  await expect.element(field).toHaveValue('• بنكلّم خريج تجارة\n• وإعلانات الرياض');
 });
+
+// #3812: Settings are a page of the frame, with the rail and the top bar beside them. Changed words keep the person here
+// whichever link would leave: a section's in the page, and the rail's beside it, alike; a modified press opens elsewhere.
+test('changed words hold a link out of the page, a section\'s or the rail\'s, and a press opening elsewhere goes', async () => {
+ const screen = await render(editor('Line 1', 1));
+ await screen.getByRole('button', { name: 'Edit' }).click();
+ await screen.getByRole('textbox', { name: 'Edit “Decisions”' }).fill('Line 1\nLine 2');
+ const rail = document.body.appendChild(Object.assign(document.createElement('nav'), { className: 'shell-rail', innerHTML: '<a href="#chats">Chats</a>' }));
+ const section = document.querySelector('.sov')!.appendChild(Object.assign(document.createElement('a'), { href: '#apps', textContent: 'Apps' }));
+ try {
+  for (const link of [section, rail.querySelector('a')!]) {
+   const press = new MouseEvent('click', { bubbles: true, cancelable: true });
+   link.dispatchEvent(press);
+   expect(press.defaultPrevented).toBe(true);
+   await expect.element(screen.getByRole('button', { name: 'Save' })).toHaveFocus();
+  }
+  const elsewhere = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
+  rail.querySelector('a')!.dispatchEvent(elsewhere);
+  expect(elsewhere.defaultPrevented).toBe(false);
+ } finally { rail.remove(); section.remove(); }
+});

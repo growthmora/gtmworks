@@ -30,7 +30,7 @@ const backup = () => render(<>
 const overlay = (role: string, installOwner = false) => {
   const section = pickSection('backup', role, installOwner);
   return render(<>
-    <SettingsChrome t={i18n().t} slug="rs-learning" companyName="RS Learning" role={role} installOwner={installOwner} readOnly={role !== 'owner'} section={section}>
+    <SettingsChrome t={i18n().t} slug="rs-learning" role={role} installOwner={installOwner} section={section}>
       {section === 'backup' ? <BackupSection t={i18n().t}/> : <p>{section}</p>}
     </SettingsChrome>
   </>);
