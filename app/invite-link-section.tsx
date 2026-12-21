@@ -116,7 +116,7 @@ export function InviteLinkSection({company,agents,make}:{company:string,agents:L
      <span className="set-hint" id="lnk-email-d">{t('inviteLinkEmailHint')}</span></div>
    </div>
    <div className="set-field"><label className="set-label" htmlFor="lnk-note">{t('inviteLinkNote')}</label>
-    <textarea className="set-input" id="lnk-note" dir="auto" rows={3} maxLength={longestNote} value={state.note} aria-describedby="lnk-note-d" disabled={!state.email.trim()}
+    <textarea className="set-input set-textarea" id="lnk-note" dir="auto" rows={3} maxLength={longestNote} value={state.note} aria-describedby="lnk-note-d" disabled={!state.email.trim()}
      onChange={event=>setState({...state,note:event.target.value})}/>
     <span className="set-hint" id="lnk-note-d">{t('inviteLinkNoteHint',String(longestNote-state.note.length))}</span></div>
    {agents.length>0&&<fieldset className="inv-agents"><legend className="set-label">{t('inviteLinkAgents')}</legend>
