@@ -128,19 +128,23 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
   return {...was,conversations:{...was.conversations,labels:next}}; });
  const sortWords={activity:'sbViewSortActivity',created:'sbViewSortCreated',name:'sbViewSortName'} as const;
  const groupWords={day:'sbViewGroupDay',status:'sbViewGroupStatus',label:'sbViewGroupLabel',agent:'sbViewGroupAgent',person:'sbViewGroupPerson',project:'sbViewGroupProject',none:'sbViewGroupNone'} as const;
+ const thenWords={day:'sbViewThenDay',status:'sbViewThenStatus',label:'sbViewThenLabel',agent:'sbViewThenAgent',person:'sbViewThenPerson',project:'sbViewThenProject',none:'sbViewGroupNone'} as const;
  const rowsWords={one:'sbViewRowsOne',two:'sbViewRowsTwo'} as const;
  const groupChoices:readonly ('day'|'status'|'label'|'agent'|'person'|'project'|'none')[]=['day','status','label','agent',...(admin?['person'] as const:[]),...(projects?['project'] as const:[]),'none'];
+ const thenChoices=groupChoices.filter(one=>one==='none'||one!==conversations.group);
  const peopleChoices:ViewChoice[]=!admin?[]:[
   {key:'me',heading:t('sbViewPeople'),label:t('sbViewPeopleMe'),checked:!conversations.everyone&&!conversations.people.length,run:()=>setConversations({everyone:false,people:[]})},
   {key:'everyone',label:t('sbViewPeopleEveryone'),checked:conversations.everyone,run:()=>setConversations({everyone:true,people:[]})},
   ...people.map(one=>{ const on=!conversations.everyone&&conversations.people.includes(one.id);
    return {key:one.id,label:one.name,checked:on,run:()=>togglePerson(one.id,!on)}; })];
  const labelChoices:ViewChoice[]=allLabels.map((one,index)=>({key:`label:${one.id}`,heading:index===0?t('labels'):undefined,label:one.name,checked:conversations.labels.includes(one.id),run:()=>toggleLabel(one.id,!conversations.labels.includes(one.id))}));
- const menu=<ViewMenu label={t('sbViewConversations')} on={filtered||conversations.sort!=='activity'||conversations.group!=='day'||conversations.rows!=='one'} acts={acts} top={savedTop} groups={[
+ const menu=<ViewMenu label={t('sbViewConversations')} on={filtered||conversations.sort!=='activity'||conversations.group!=='day'||conversations.then!=='none'||conversations.rows!=='one'} acts={acts} top={savedTop} groups={[
   {key:'sort',label:t('sbViewSort'),kind:'radio',choices:(['activity','created','name'] as const).map(sort=>({key:sort,label:t(sortWords[sort]),checked:conversations.sort===sort,run:()=>setConversations({sort})}))},
   // By project only where the reader has projects (app/projects.tsx): a Viewer's list has none to group under. By person
   // only for an Administrator (#3904).
   {key:'group',label:t('sbViewGroup'),kind:'radio',choices:groupChoices.map(group=>({key:group,label:t(groupWords[group]),checked:conversations.group===group,run:()=>setConversations({group})}))},
+  // Then by is the second group under each outer group, different from the first (#3910).
+  {key:'then',label:t('sbViewThen'),kind:'radio',choices:thenChoices.map(then=>({key:`then:${then}`,label:t(thenWords[then]),checked:conversations.then===then,run:()=>setConversations({then})}))},
   {key:'rows',label:t('sbViewRows'),kind:'radio',choices:(['one','two'] as const).map(rows=>({key:rows,label:t(rowsWords[rows]),checked:conversations.rows===rows,run:()=>setConversations({rows})}))},
   {key:'filter',label:t('sbViewFilter'),kind:'check',choices:[{key:'unread',label:t('sbViewUnread'),checked:conversations.unread,run:()=>setConversations({unread:!conversations.unread})},
    ...agentChoices(agents,conversations.agents,toggle=>changeView(was=>({...was,conversations:{...was.conversations,agents:toggle(was.conversations.agents)}}))),...peopleChoices,...labelChoices]},
@@ -167,11 +171,28 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  // is timed by its own day.
  const time=(value:string,key:string)=>{ const shownDay=key==='today'||key==='yesterday'||key==='earlier'?key:recentDay(value,now); return new Date(value).toLocaleString(locale,shownDay==='earlier'?{day:'numeric',month:'short'}:{hour:'numeric',minute:'2-digit'}); };
  const named=(group:{key:string,name?:string})=>labels[group.key]?t(labels[group.key]):group.key==='project:'?t('sbViewNoProject'):group.key==='label:'?t('sbViewNoLabel'):group.name||'';
+ const toggleFold=(key:string)=>changeView(was=>{ const folded=was.conversations.folded; return {...was,conversations:{...was.conversations,folded:folded.includes(key)?folded.filter(one=>one!==key):[...folded,key]}}; });
+ const groupHead=(one:{key:string,name?:string,color?:string},id:string,fold?:{key:string,folded:boolean,body:string})=>{
+  const ownerId=one.key.startsWith('person:')?one.key.slice('person:'.length):null;
+  const owner=ownerId?people.find(person=>person.id===ownerId):undefined;
+  const labelled=one.key.startsWith('label:');
+  const label=named(one);
+  const foldWords=fold?t(fold.folded?'sbViewUnfold':'sbViewFold',label):undefined;
+  return <h2 className="sb-label" id={id}>
+   {fold&&<button type="button" className="ibtn sb-fold" aria-expanded={!fold.folded} aria-controls={fold.folded?undefined:fold.body} aria-label={foldWords} title={foldWords} onClick={()=>toggleFold(fold.key)}><ShellIcon name="chevronDown"/></button>}
+   {one.key==='pinned'&&<ShellIcon name="pin"/>}{ownerId&&<PersonFace person={ownerId} name={one.name||owner?.name||''} photo={owner?.photo} size={18}/>}{labelled&&one.color&&<span className="sb-label-mark" style={markStyle(one.color)} aria-hidden="true"/>}<bdi>{label}</bdi>
+  </h2>;
+ };
+ const rows=(items:Chat[],labelledBy:string,by:string)=><ul aria-labelledby={labelledBy}>{items.map(chat=><li key={chat.id} className="thread-row">
+  {row(chat,<time className="thread-item__time" dateTime={chat.at}>{time(chat.at,by)}</time>)}</li>)}</ul>;
  const snoozedTime=(value:string)=>{ const day=dayGroup(value,now); return time(value,day==='today'?'today':day==='yesterday'?'yesterday':'earlier'); };
- return <>{head}{notice}<div id="sb-conversations">{arranged.groups.map((group,index)=>{ const id=group.key in labels?`lbl-day-${group.key}`:`lbl-group-${index}`; const all=group.key==='all'; const ownerId=group.key.startsWith('person:')?group.key.slice('person:'.length):null; const owner=ownerId?people.find(one=>one.id===ownerId):undefined; const labelled=group.key.startsWith('label:'); return <div key={group.key} className={`thread-group${group.key==='pinned'?' thread-group--pin':''}${ownerId?' thread-group--person':''}${labelled?' thread-group--label':''}`} data-group={group.key}>
-  {!all&&<h2 className="sb-label" id={id}>{group.key==='pinned'&&<ShellIcon name="pin"/>}{ownerId&&<PersonFace person={ownerId} name={group.name||owner?.name||''} photo={owner?.photo} size={18}/>}{labelled&&group.color&&<span className="sb-label-mark" style={markStyle(group.color)} aria-hidden="true"/>}<bdi>{named(group)}</bdi></h2>}
-  <ul aria-labelledby={all?'lbl-conversations':id}>{group.items.map(chat=><li key={chat.id} className="thread-row">
-   {row(chat,<time className="thread-item__time" dateTime={chat.at}>{time(chat.at,group.key)}</time>)}</li>)}</ul>
+ return <>{head}{notice}<div id="sb-conversations">{arranged.groups.map((group,index)=>{ const id=group.key in labels?`lbl-day-${group.key}`:`lbl-group-${index}`; const all=group.key==='all'; const ownerId=group.key.startsWith('person:')?group.key.slice('person:'.length):null; const labelled=group.key.startsWith('label:'); return <div key={group.key} className={`thread-group${group.key==='pinned'?' thread-group--pin':''}${ownerId?' thread-group--person':''}${labelled?' thread-group--label':''}`} data-group={group.key}>
+  {!all&&groupHead(group,id)}
+  {group.groups?group.groups.map((inner,innerIndex)=>{ const foldKey=`${group.key}>${inner.key}`; const folded=conversations.folded.includes(foldKey); const innerId=`sb-group-${index}-${innerIndex}`; const bodyId=`sb-sub-${index}-${innerIndex}`; return <div key={inner.key} className={`thread-group thread-group--inner${inner.key.startsWith('person:')?' thread-group--person':''}${inner.key.startsWith('label:')?' thread-group--label':''}`} data-group={inner.key} data-under={group.key}>
+   {groupHead(inner,innerId,{key:foldKey,folded,body:bodyId})}
+   {!folded&&rows(inner.items,innerId,inner.key)}
+  </div>; })
+  :rows(group.items,all?'lbl-conversations':id,group.key)}
  </div>; })}
  {!!arranged.snoozed.length&&<details className="thread-group thread-group--snoozed" data-group="snoozed">
   <summary className="sb-label"><ShellIcon name="chevronDown"/><span>{t('conversationSnoozed',arranged.snoozed.length)}</span></summary>

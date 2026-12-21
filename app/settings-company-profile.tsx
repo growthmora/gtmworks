@@ -61,7 +61,7 @@ export function CompanyProfile({company,companyName,details,owner}:{company:stri
  const field=(key:string,label:string,value:string,set:(v:string)=>void,extra:{hint?:string,type?:string,max:number,area?:boolean,dir?:'auto'|'ltr'})=>{
   const common={className:'set-input',id:`${id}-${key}`,value,maxLength:extra.max,readOnly:!owner,dir:extra.dir??'auto',onChange:(event:{target:{value:string}})=>{ set(event.target.value); setError(''); },'aria-describedby':extra.hint?`${id}-${key}-d`:undefined};
   return <div className="set-field"><label className="set-label" htmlFor={`${id}-${key}`}>{t(label)}</label>
-   {extra.area?<textarea rows={3} {...common}/>:<input type={extra.type??'text'} {...common}/>}
+   {extra.area?<textarea rows={3} {...common} className="set-input set-textarea"/>:<input type={extra.type??'text'} {...common}/>}
    {extra.hint&&<span className="set-hint" id={`${id}-${key}-d`}>{t(extra.hint)}</span>}</div>;
  };
  return <>

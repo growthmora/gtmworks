@@ -199,7 +199,7 @@ test('a stored view keeps saved views, and a non-Administrator reads and saves t
  const { browser, rows } = server({ members: { [omar]: [company], [sara]: [company] }, roles });
  roles[omar] = 'owner';
  const chosen = { conversations: { sort: 'activity', group: 'day', rows: 'one' }, saved: [
-  { id: 'v1', name: 'Clients', conversations: { sort: 'name', group: 'label', rows: 'two', unread: true, agents: ['lead'], everyone: true, people: ['mona'], labels: ['client'] } },
+  { id: 'v1', name: 'Clients', conversations: { sort: 'name', group: 'label', then: 'status', rows: 'two', unread: true, agents: ['lead'], everyone: true, people: ['mona'], labels: ['client'] } },
  ] };
  const kept = await browser(omar).keep(chosen);
  assert.equal(kept.status, 200);
@@ -213,4 +213,18 @@ test('a stored view keeps saved views, and a non-Administrator reads and saves t
  const saved = await saraBrowser.keep(chosen);
  assert.equal(saved.status, 200);
  assert.deepEqual(saved.body.view.saved[0].conversations, sidebarView(chosen, { admin: false }).saved[0].conversations);
+});
+
+test('a stored view keeps Then by and the folded inner groups; a non-Administrator reads Then by Person or a match dropped (#3910)', async () => {
+ const {browser,rows}=server();
+ const chosen={conversations:{group:'agent',then:'day',folded:['agent:lead>today','agent:ads>today']}};
+ const kept=await browser(omar).keep(chosen);
+ assert.equal(kept.status,200);
+ assert.deepEqual(kept.body.view.conversations,sidebarView(chosen).conversations);
+ assert.deepEqual(rows.get(`${omar} ${company}`).view.conversations,sidebarView(chosen).conversations);
+ assert.deepEqual((await browser(omar).read()).body.view.conversations,sidebarView(chosen).conversations,'the phone reads Then by and its folds');
+ const readPerson=sidebarView({conversations:{group:'status',then:'person'}});
+ assert.equal(readPerson.conversations.then,'none','a non-Administrator reads Then by Person dropped');
+ const readDemoted=sidebarView({conversations:{group:'person',then:'day'}});
+ assert.deepEqual([readDemoted.conversations.group,readDemoted.conversations.then],['day','none'],'a demoted Group by Person drops Then by day with it');
 });

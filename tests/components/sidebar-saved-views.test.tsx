@@ -61,7 +61,7 @@ test('a person saves, switches, renames, updates and deletes saved views of the 
  // Change every arrangement choice and save that as Unread.
  opened = await menu();
  await userEvent.click(opened.getByRole('menuitemradio', { name: 'Name' }));
- await userEvent.click(opened.getByRole('menuitemradio', { name: 'None' }));
+ await userEvent.click(opened.getByRole('group', { name: 'Group' }).getByRole('menuitemradio', { name: 'None' }));
  await userEvent.click(opened.getByRole('menuitemradio', { name: 'Two lines' }));
  await userEvent.click(opened.getByRole('menuitemcheckbox', { name: 'Unread only' }));
  await saveView('Unread');

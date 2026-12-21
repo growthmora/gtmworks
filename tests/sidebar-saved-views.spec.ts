@@ -66,7 +66,7 @@ test('a person saves two views, switches between them, reloads and sees them kep
   let menu = await openMenu(page);
   await expect(menu.getByRole('menuitem', { name: 'Save view…' })).toBeVisible();
   await menu.getByRole('menuitemradio', { name: 'Name' }).click();
-  await menu.getByRole('menuitemradio', { name: 'None' }).click();
+  await menu.getByRole('group', { name: 'Group' }).getByRole('menuitemradio', { name: 'None' }).click();
   await menu.getByRole('menuitemcheckbox', { name: 'Unread only' }).click();
   await saveView(page, menu, 'Waiting');
   await expect.poll(() => rowsShown(page)).toEqual(['Bravo draft']);
@@ -94,7 +94,7 @@ test('a person saves two views, switches between them, reloads and sees them kep
   // Choosing Recent switches back to all three.
   menu = await openMenu(page);
   await expect(menu.getByRole('menuitemradio', { name: 'Name' })).toHaveAttribute('aria-checked', 'true');
-  await expect(menu.getByRole('menuitemradio', { name: 'None' })).toHaveAttribute('aria-checked', 'true');
+  await expect(menu.getByRole('group', { name: 'Group' }).getByRole('menuitemradio', { name: 'None' })).toHaveAttribute('aria-checked', 'true');
   await expect(menu.getByRole('menuitemcheckbox', { name: 'Unread only' })).toHaveAttribute('aria-checked', 'true');
   await menu.getByRole('menuitem', { name: 'Recent', exact: true }).click();
   await expect.poll(() => rowsShown(page)).toEqual(['Charlie notes', 'Bravo draft', 'Alpha plan']);
@@ -112,7 +112,7 @@ test('a person saves two views, switches between them, reloads and sees them kep
   await expect(sidebar(page).locator('#sb-recent .sb-filterline')).toContainText('Filtered · 2 hidden');
   menu = await openMenu(page);
   await expect(menu.getByRole('menuitemradio', { name: 'Name' })).toHaveAttribute('aria-checked', 'true');
-  await expect(menu.getByRole('menuitemradio', { name: 'None' })).toHaveAttribute('aria-checked', 'true');
+  await expect(menu.getByRole('group', { name: 'Group' }).getByRole('menuitemradio', { name: 'None' })).toHaveAttribute('aria-checked', 'true');
   await expect(menu.getByRole('menuitemcheckbox', { name: 'Unread only' })).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Escape');
  } finally { await fake.close(); }

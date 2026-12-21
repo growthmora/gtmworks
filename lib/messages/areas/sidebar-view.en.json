@@ -74,5 +74,12 @@
   "sbViewSavedDeleteNamed": "Delete view {0}",
   "sbViewSavedDeleted": "View “{0}” deleted",
   "sbViewSavedUpdated": "View “{0}” updated to your current choices",
-  "sbViewSavedMost": "At most 20 saved views"
+  "sbViewSavedMost": "At most 20 saved views",
+  "sbViewThen": "Then by",
+  "sbViewThenDay": "Day",
+  "sbViewThenStatus": "Status",
+  "sbViewThenLabel": "Label",
+  "sbViewThenAgent": "Agent",
+  "sbViewThenPerson": "Person",
+  "sbViewThenProject": "Project"
 }

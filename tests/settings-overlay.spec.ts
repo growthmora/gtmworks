@@ -628,3 +628,16 @@ test('a Viewer finds their sections by name and never one the Role may not open'
  await overlay.getByRole('button',{name:'Clear search'}).click();
  await expect(shown).toHaveText(['Members','Business lines','Agents','Your profile','Your account','About']);
 });
+
+// #3963's review: the Company description is a multi-line box (app/shell/details.css .set-textarea), not the one-line
+// input's 34px it took through a spread of props whose only class was `set-input`, at a desk and on a phone.
+test('the Company description is a multi-line box at 1440 and at 390',async({page})=>{
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ for(const width of [1440,390]) {
+  await page.setViewportSize({width,height:width===390?844:900});
+  await page.goto('/c/rs-learning/settings?section=company');
+  const box=page.getByRole('main',{name:'Settings'}).getByLabel('Description',{exact:true});
+  await expect(box).toBeVisible();
+  expect((await box.boundingBox())?.height??0,`at ${width}`).toBeGreaterThanOrEqual(88);
+ }
+});
