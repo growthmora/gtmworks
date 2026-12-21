@@ -478,6 +478,9 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   const session=socket&&'session' in socket?socket.session:found.hermes_session_id;
   // A Turn this process just stopped is read once its boundary carries the stop's mark (#3194), so it reads stopped.
   if(offset===0) await stopMarked(found.id);
+  // Who wrote each person's message is read beside the session read (#3903): the Engine never waits on it, and a
+  // Conversation with one writer still draws its messages the same.
+  const written=found.person_id?conversationWriters(db,{company,conversation:found.id,owner:found.person_id}).catch(()=>({byRow:new Map(),owner:null})):null;
   const read=await target.engine.sessions.messages(session,{offset,limit});
   if(read.state==='missing'&&await profileLost()) return {state:'agentMissing'};
   // The opened Conversation's first send gave it a session id before its Run started: a start the Engine refused leaves
@@ -521,8 +524,8 @@ export async function conversationMessagesPage(db:Database,company:string,found:
    named=namedMessages(messages,seen??[],engine?.profiles??[],agents);
   }
   named=await withLinkedChats(db,company,found.person_id,named);
-  if(found.person_id) {
-   const {byRow,owner}=await conversationWriters(db,{company,conversation:found.id,owner:found.person_id}).catch(()=>({byRow:new Map(),owner:null}));
+  if(written) {
+   const {byRow,owner}=await written;
    named=named.map(message=>{
     if(message.author!=='person') return message;
     const who=(message.row!==undefined?byRow.get(message.row):undefined)??owner;
