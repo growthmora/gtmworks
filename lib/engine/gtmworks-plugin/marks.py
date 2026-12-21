@@ -156,6 +156,19 @@ def forget(person: str) -> int:
         db.close()
 
 
+def forget_session(session_id: str) -> int:
+    """One session's mark taken off before a Turn by a non-Administrator, so the main Agent's team tools refuse that
+    Turn while another Administrator's mark in another Conversation stays; answers how many."""
+    if not session_id:
+        return 0
+    db = _db()
+    try:
+        with db:
+            return db.execute("DELETE FROM owner_sessions WHERE session_id = ?", (session_id,)).rowcount
+    finally:
+        db.close()
+
+
 def listed() -> list[dict]:
     """Every live mark; one past its life is dropped here."""
     now = time.time()

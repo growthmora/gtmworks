@@ -8,7 +8,7 @@ select json_build_object(
   from unnest(array['public.queued_conversations(uuid)','public.claim_conversation_turn(uuid)','public.record_conversation_turn(uuid,uuid,text,uuid)','public.fail_conversation_turn(uuid,uuid)']) f),
  'internal_helpers_closed',(select bool_and(not has_function_privilege('authenticated',f,'execute') and not has_function_privilege('anon',f,'execute'))
   from unnest(array['public.conversation_addressee(uuid,text)','public.conversation_open_run(uuid)','public.conversation_busy(uuid,uuid)']) f),
- 'stop_checked_by_role',position('can_manage_company' in pg_get_functiondef('public.conversation_stop_target(uuid,uuid)'::regprocedure))>0
+ 'stop_checked_by_role',position('is_company_owner(c)' in pg_get_functiondef('public.conversation_stop_target(uuid,uuid)'::regprocedure))>0
   and has_function_privilege('authenticated','public.conversation_stop_target(uuid,uuid)','execute'),
  'turn_takes_the_conversation_lock',(select bool_and(position('conversation_turn:' in pg_get_functiondef(f::regprocedure))>0)
   from unnest(array['public.reserve_conversation_turn(uuid,uuid,uuid,uuid,text)','public.claim_conversation_turn(uuid)']) f),

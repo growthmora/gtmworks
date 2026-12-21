@@ -1,0 +1,75 @@
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { engineServing } from './engine-records.mjs';
+import { companyProfile, profileConfig } from '../lib/agent-toolsets.mjs';
+import { provideProfile } from '../lib/engine/agents.mjs';
+import { adoptAgentActs, madeAgentTool } from '../lib/agent-acts.mjs';
+import { companyEngine } from '../lib/engine/handle.mjs';
+import { startConversationTurn } from '../lib/conversation-start.mjs';
+import { forgetTurns, turnEvents } from '../lib/engine/turns.mjs';
+
+// #3903: the main Agent's Administrator mark follows each Turn's writer. After an Administrator writes in a Contributor's
+// Conversation, the Contributor's next Turn has the mark cleared, so the main Agent's team tools refuse it.
+const company='10000000-0000-0000-0000-000000003903';
+const owner='20000000-0000-0000-0000-000000003901';
+const contributor='20000000-0000-0000-0000-000000003902';
+const lead='a3903000-0000-0000-0000-00000000000a';
+const asked={name:'Ads',speciality:'Runs the ads.',instructions:'You run the ads.'};
+after(()=>forgetTurns());
+const install=fake=>({address:fake.address,managementAddress:fake.managementAddress,profile:'default',key:'test-only-key'});
+const reader=(fake,session,admin)=>({
+ from:()=>{ const chain={select:()=>chain,eq:()=>chain,is:()=>chain,maybeSingle:async()=>({data:{id:lead},error:null}),then:(/** @type {any} */ done)=>done({data:[{id:lead,name:'Lead',is_default:true}],error:null})}; return chain; },
+ rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{
+  if(name==='start_engine_conversation') return {data:{state:'engine',agent:args?.agent??lead,session,note:null,owner:admin,made:false},error:null};
+  if(name==='is_company_owner') return {data:admin,error:null};
+  if(name==='company_app_agents') return {data:[{agent:lead,name:'Lead',profile:companyProfile(company),main:true,own:true}],error:null};
+  if(name==='company_engine_profile') return {data:companyProfile(company),error:null};
+  return {data:null,error:null};
+ },
+});
+const service={rpc:async()=>({error:null})};
+async function send(fake,who,session,message,key) {
+ const conversation=`c-${session}`;
+ const started=await startConversationTurn(reader(fake,session,who===owner),service,{company,person:who,conversation,agent:lead,message,sendKey:key});
+ assert.equal(started.state,'started',JSON.stringify(started));
+ const turn=started.state==='started'?started.run:'';
+ const of=()=>turnEvents(conversation,0).filter(event=>event.turn===turn);
+ for(const ends=Date.now()+5000;!of().some(event=>event.kind==='end');) { if(Date.now()>ends) assert.fail('the Turn did not end'); await new Promise(resolve=>setTimeout(resolve,5)); }
+ return {conversation,session};
+}
+
+test('an Administrator\'s mark is cleared before the Contributor\'s next Turn, so the main Agent\'s team tools refuse it', async () => {
+ const fake=await engineServing(company);
+ try {
+  const main=companyProfile(company);
+  assert.equal((await provideProfile(install(fake),{name:main,soul:'',config:profileConfig(main)})).state,'configured');
+  const session=`gtmworks-${crypto.randomUUID()}`;
+  fake.settings.sessions.set(session,{profile:main,messages:[]});
+  const madeAsk={name:'Admin Made',speciality:'Runs the Administrator\'s work.'};
+  const first=await send(fake,owner,session,`CALL ${madeAgentTool} ${JSON.stringify(madeAsk)}\nREPLY Made.`,'k1');
+  const marks=fake.settings.ownerSessions.get(main);
+  assert.equal(marks?.get(session)?.person,owner,'the Administrator\'s Turn is marked as theirs');
+  assert.equal(fake.settings.agentsMade.length,1,'the Administrator\'s Turn made an Agent');
+  assert.deepEqual(fake.settings.settingActs.map(act=>[act.tool,act.person,act.session,act.setting]),
+   [[madeAgentTool,owner,session,'made']],'the main Agent\'s act is kept naming the Administrator');
+  // The Activity log read of that session names the Administrator who wrote the act.
+  const logged=[];
+  const logService={rpc:async(name,args)=>{ logged.push({name,args});
+   if(name==='adopt_engine_agents') return {data:['a3903000-0000-0000-0000-00000000000b'],error:null};
+   return {data:null,error:null};
+  }};
+  const on=(await companyEngine(company))?.on(main);
+  assert.ok(on,'the Engine serves the main Agent\'s plugin');
+  const acts=await adoptAgentActs(logService,{company,from:{on,session}});
+  assert.deepEqual(acts.added,['a3903000-0000-0000-0000-00000000000b']);
+  assert.deepEqual(logged.map(call=>[call.name,call.args.owner]),[['adopt_engine_agents',owner]],'the Activity log names the Administrator');
+  await send(fake,contributor,session,`CALL ${madeAgentTool} ${JSON.stringify(asked)}\nREPLY done`,'k2');
+  assert.equal(marks?.get(session),undefined,'the Contributor\'s next Turn is not marked an Administrator\'s');
+  const told=fake.settings.sessions.get(session)?.messages.filter(message=>message.role==='tool'&&message.tool_name===madeAgentTool).at(-1);
+  assert.ok(told,'the main Agent called the make tool');
+  assert.match(String(told.content),/Only an Administrator of this Company can make an Agent/,'and the plugin refused it');
+  assert.equal(fake.settings.agentsMade.length,1,'no Agent was made for a Contributor');
+  assert.equal(fake.settings.settingActs.length,1,'and the Contributor\'s refused call kept no act');
+  assert.ok(first.conversation,'the Conversation is shared by both Turns');
+ } finally { await fake.close(); }
+});

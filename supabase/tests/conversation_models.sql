@@ -17,23 +17,23 @@ select set_config('test.pick','{"provider":"openrouter","model":"openai/gpt-5.5"
 insert into public.conversation_queued_turns(conversation_id,send_key,company_id,person_id,agent_id,message)
  select 'e9000000-0000-0000-0000-000000000001',('ea000000-0000-0000-0000-00000000000'||k)::uuid,'10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','e8000000-0000-0000-0000-000000000002','Draft the offer email' from unnest(array[1,2]) k;
 
--- Only the Owner picks, and only in their own Conversation.
+-- The Conversation's owner picks for it, or a Company Administrator; a Viewer does not.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 select is(public.set_conversation_model('10000000-0000-0000-0000-000000000001','e9000000-0000-0000-0000-000000000001',current_setting('test.pick')::jsonb),current_setting('test.pick')::jsonb,'the Owner picks a model for their Conversation');
 select is((select model from public.conversations where id='e9000000-0000-0000-0000-000000000001'),current_setting('test.pick')::jsonb,'and reads it on the Conversation');
 select is((select model from public.conversations where id='e9000000-0000-0000-0000-000000000009'),null,'their other Conversation with the same Agent is unchanged');
-select throws_ok($$select public.set_conversation_model('10000000-0000-0000-0000-000000000001','e9000000-0000-0000-0000-000000000002','{"provider":"anthropic","model":"claude-opus-4-6"}')$$,'P0002',null,'not in someone else''s Conversation');
+select is(public.set_conversation_model('10000000-0000-0000-0000-000000000001','e9000000-0000-0000-0000-000000000002','{"provider":"anthropic","model":"claude-opus-4-6"}'),'{"provider":"anthropic","model":"claude-opus-4-6"}'::jsonb,'an Administrator picks a model in someone else''s Conversation');
 select throws_ok($$select public.set_conversation_model('10000000-0000-0000-0000-000000000001','e9000000-0000-0000-0000-000000000001','{"provider":"anthropic"}')$$,'22023',null,'a choice names a provider and a model');
 select throws_ok($$select public.set_conversation_model('10000000-0000-0000-0000-000000000001','e9000000-0000-0000-0000-000000000001','{"provider":"anthropic","model":"claude","price":1}')$$,'22023',null,'and nothing else');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
-select throws_ok($$select public.set_conversation_model('10000000-0000-0000-0000-000000000001','e9000000-0000-0000-0000-000000000002','{"provider":"anthropic","model":"claude-opus-4-6"}')$$,'42501',null,'a Manager''s choice is refused');
+select is(public.set_conversation_model('10000000-0000-0000-0000-000000000001','e9000000-0000-0000-0000-000000000002','{"provider":"anthropic","model":"claude-opus-4-6"}'),'{"provider":"anthropic","model":"claude-opus-4-6"}'::jsonb,'a Manager picks a model for their own Conversation');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
-select throws_ok($$select public.set_conversation_model('10000000-0000-0000-0000-000000000001','e9000000-0000-0000-0000-000000000003','{"provider":"anthropic","model":"claude-opus-4-6"}')$$,'42501',null,'a Contributor''s too');
+select is(public.set_conversation_model('10000000-0000-0000-0000-000000000001','e9000000-0000-0000-0000-000000000003','{"provider":"anthropic","model":"claude-opus-4-6"}'),'{"provider":"anthropic","model":"claude-opus-4-6"}'::jsonb,'a Contributor picks one for theirs too');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
-select throws_ok($$select public.set_conversation_model('10000000-0000-0000-0000-000000000001','e9000000-0000-0000-0000-000000000004','{"provider":"anthropic","model":"claude-opus-4-6"}')$$,'42501',null,'and a Viewer''s');
+select throws_ok($$select public.set_conversation_model('10000000-0000-0000-0000-000000000001','e9000000-0000-0000-0000-000000000004','{"provider":"anthropic","model":"claude-opus-4-6"}')$$,'42501',null,'and a Viewer''s is refused');
 reset role;
-select is((select count(*)::int from public.conversations where model is not null),1,'nothing but the Owner''s choice was kept');
+select is((select count(*)::int from public.conversations where model is not null),3,'the Owner''s, Manager''s and Contributor''s choices were kept');
 
 -- Each Run is pinned with the Conversation's model at its first start; a Run the Engine refused it for puts the
 -- Conversation back on its earlier model.

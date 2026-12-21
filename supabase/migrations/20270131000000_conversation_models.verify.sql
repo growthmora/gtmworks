@@ -6,7 +6,7 @@ select json_build_object(
  'owner_sets',has_function_privilege('authenticated','public.set_conversation_model(uuid,uuid,jsonb)','execute')
   and not has_function_privilege('anon','public.set_conversation_model(uuid,uuid,jsonb)','execute')
   and not has_function_privilege('service_role','public.set_conversation_model(uuid,uuid,jsonb)','execute')
-  and position('is_company_owner(c)' in pg_get_functiondef('public.set_conversation_model(uuid,uuid,jsonb)'::regprocedure))>0,
+  and position('conversation_can_act(c,conversation)' in pg_get_functiondef('public.set_conversation_model(uuid,uuid,jsonb)'::regprocedure))>0,
  'worker_pins',(select bool_and(has_function_privilege('service_role',f,'execute') and not has_function_privilege('authenticated',f,'execute') and not has_function_privilege('anon',f,'execute'))
   from unnest(array['public.pin_run_model(uuid,uuid)','public.refuse_run_model(uuid,uuid)']) f),
  'pin_private',not has_column_privilege('authenticated','public.conversation_run_notes','model','select')

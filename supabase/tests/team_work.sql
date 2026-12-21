@@ -38,14 +38,14 @@ select is((select addressed_to::text||' '||person_id::text from public.conversat
 select is((select count(*)::int from public.conversation_queued_turns),2,'and it did not join the queue');
 select is(public.reserve_conversation_turn('e2000000-0000-0000-0000-000000000209','10000000-0000-0000-0000-000000000001','e1000000-0000-0000-0000-000000000211','e3000000-0000-0000-0000-000000000209','@Lead plan the week')->>'state','reserved','"@Lead", the name of no Member, reaches the Agent');
 
--- Stop: the run's own person or a Manager or Owner; another Contributor or a Viewer is refused.
+-- Stop: the run's own person or an Owner (a Company Administrator); another Member, Manager included, is refused.
 select is((select run from public.conversation_stop_target('e2000000-0000-0000-0000-000000000201','10000000-0000-0000-0000-000000000001')),'team_run_1','the run''s person may stop it');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
 select throws_ok($$select * from public.conversation_stop_target('e2000000-0000-0000-0000-000000000201','10000000-0000-0000-0000-000000000001')$$,'42501','conversationStopNotAllowed','another Contributor cannot stop it');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000004',true);
 select throws_ok($$select * from public.conversation_stop_target('e2000000-0000-0000-0000-000000000201','10000000-0000-0000-0000-000000000001')$$,'42501','conversationStopNotAllowed','a Viewer cannot stop it');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
-select is((select run from public.conversation_stop_target('e2000000-0000-0000-0000-000000000201','10000000-0000-0000-0000-000000000001')),'team_run_1','a Manager may stop it');
+select throws_ok($$select * from public.conversation_stop_target('e2000000-0000-0000-0000-000000000201','10000000-0000-0000-0000-000000000001')$$,'42501','conversationStopNotAllowed','a Manager cannot stop it');
 select is((select count(*)::int from public.conversation_queued_turns),0,'a Manager still reads nothing of the person''s conversation');
 select is((select count(*)::int from public.conversation_notes),0,'nor its notes');
 

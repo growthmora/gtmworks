@@ -30,7 +30,7 @@ import { FirstPreview } from '@/app/conversation/first-preview';
 import { conversationReadGate } from '@/lib/conversation-access';
 
 // A Conversation's owner or an Administrator of its Company reads it (#3902); everyone else, in this company or another,
-// gets not found. On another person's Conversation the composer and the acts stay hidden until #3903.
+// gets not found. Its owner or a Company Administrator writes and acts in it (#3903).
 // ?tab=<key> opens the Agent's details on that tab.
 export default async function ConversationPage({params,searchParams}:{params:Promise<{slug:string,id:string}>,searchParams:Promise<{tab?:string,first?:string,invites?:string}>}) {
  const timing=startOpen(); const {slug,id}=await params; const {tab,first:firstRun,invites}=await searchParams;
@@ -73,7 +73,7 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
   readerRead,
   sessionFor(db,company.id,conversation.agent_id,conversation.hermes_session_id??null).catch(()=>null),
  ]);
- const person=roleRead?.person, role=roleRead?.role||'', writer=!!roleRead?.canWrite;
+ const person=roleRead?.person, role=roleRead?.role||'', writer=!!roleRead?.canWrite, canAct=own||roleAtLeast(role,'owner');
  markOpen('reads',timing);
  // #434, #882: the Owner's empty Conversation with the main Agent (first run makes one) is where it opens the Company's
  // first Conversation, once the Company has a model (lib/lead-opening.mjs). The opening is no message: the row is marked,
@@ -91,7 +91,7 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  return <Page title={t('chats')} agent={conversation.agent_id||undefined}>
   {/* Opening one's own Conversation wakes its Agent and sees a failure there, for this reader (#699). */}
   {own&&<OpenedHere company={company.id} agent={conversation.agent_id} place={{conversation:conversation.id}}/>}
-  <main className="convo-page h-full"><ConversationView slug={slug} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={agent?details:null} tab={pickTab(tab)} company={company.id} conversation={{id:conversation.id,agent_id:conversation.agent_id,agent_name:conversation.agent_name,face:faceOf(conversation)}} title={title} titled={!!held?.title} unnamed={!held?.title&&!held?.preview} writer={!!writer&&own} own={own} person={user.id} first={firstRun==='alone'||firstRun==='team'?firstRun:undefined} invites={Number.parseInt(invites||'0',10)||0} archived={archived}><Loaded frame={conversationFrame(conversation)} team={company.work_mode==='team'} open={!!openTurn(conversation.id)} limited={armableRetry(conversation.id)} owner={roleAtLeast(role,'owner')} first={firstMessages}/></ConversationView></main>
+  <main className="convo-page h-full"><ConversationView slug={slug} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={agent?details:null} tab={pickTab(tab)} company={company.id} conversation={{id:conversation.id,agent_id:conversation.agent_id,agent_name:conversation.agent_name,face:faceOf(conversation)}} title={title} titled={!!held?.title} unnamed={!held?.title&&!held?.preview} writer={!!writer&&canAct} own={canAct} person={user.id} personName={person?.name||''} first={firstRun==='alone'||firstRun==='team'?firstRun:undefined} invites={Number.parseInt(invites||'0',10)||0} archived={archived}><Loaded frame={conversationFrame(conversation)} team={company.work_mode==='team'} open={!!openTurn(conversation.id)} limited={armableRetry(conversation.id)} owner={roleAtLeast(role,'owner')} first={firstMessages}/></ConversationView></main>
  </Page>;
 }
 

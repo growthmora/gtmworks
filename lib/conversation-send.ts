@@ -5,6 +5,7 @@ import { imageMarkerWords } from './attachments.mjs';
 import { isAside, unanswered } from './conversations';
 import { linkedAgain, linkedChatLines } from './conversation-links.mjs';
 import { startConversationTurn, type ConversationStart } from './conversation-start.mjs';
+import { readableConversation } from './conversation-access';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 // What a send answers: the Turn started (the reply follows on the Conversation's live read), `nothing` for a rerun the
@@ -29,9 +30,12 @@ export async function sendToEngine(db:Database,service:{rpc:(name:string,args:ob
  // new attribution, and no new Activity row (#2135).
  let provenance:string|undefined;
  if(rerun) {
-  const {data:found}=await db.from('conversations').select('id,agent_id,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{id:string,agent_id:string|null,hermes_session_id:string|null}>();
-  if(!found?.agent_id||!found.hermes_session_id) return {state:'refused',error:'conversationNotFound',status:404};
-  const target={id:conversation,agent_id:found.agent_id,agent_name:'',hermes_session_id:found.hermes_session_id};
+  const read=await readableConversation<{id:string,agent_id:string|null,hermes_session_id:string|null}>(db,{company,person,conversation,columns:'id,agent_id,hermes_session_id'});
+  if(read.state==='failed') return {state:'refused',error:'conversationUnread',status:503};
+  if(read.state==='missing') return {state:'refused',error:'conversationNotFound',status:404};
+  const found=read.row;
+  if(!found.agent_id||!found.hermes_session_id) return {state:'refused',error:'conversationNotFound',status:404};
+  const target={id:conversation,agent_id:found.agent_id,agent_name:'',hermes_session_id:found.hermes_session_id,person_id:found.person_id};
   // A turn its person stopped (#1330), or one cut off before it replied (#1408), is drawn after the message it answered
   // and is no answer: Try again on it sends that message, the one before it.
   let said=null; let stoppedSeen=false;
