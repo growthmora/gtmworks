@@ -86,7 +86,8 @@ leaves the level inconclusive, never passed and never proven lost (#3104). So is
 was read neither to every message and its reply nor back to its first message within 60 s; a row such a partial view drew
 twice, to the wrong reader or out of order still fails the level. The peek at the next Member's Conversation counts as a
 refusal only when the app answers not found; any other answer, or a page that never settled, is missing, and any row it
-drew fails the level.
+drew fails the level. An Administrator reads every Conversation in the Company (#3902), so the Owner's open of the next
+Member's Conversation is no peek: it is a view of one of its readers, read whole as the Member's own is (#3935).
 
 **Hard stop.** After each round, the run stops at more errors than allowed, a load average past twice the cores (or
 `--max-load`), under 10% memory free, or a level past its time. Pressure read after a level's last round does not start

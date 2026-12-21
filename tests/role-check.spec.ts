@@ -37,7 +37,10 @@ const sizes=[{width:1440,height:900},{width:390,height:844}];
 const planBoard='70000000-0000-4000-8000-000000003712', checkedCard='72000000-0000-4000-8000-000000003712';
 
 let fake:Awaited<ReturnType<typeof laneHermes>>;
-test.describe.configure({mode:'serial'});
+// Each test is independent: an oracle test plants its own row and puts it back, and a role check compares only the rows
+// before and after its own person works. So the tests spread over a shard's lanes instead of holding one worker for the
+// whole serial group (#3929); each lane's beforeAll seeds its own stack and starts its fake Engine.
+test.describe.configure({mode:'parallel'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
@@ -319,6 +322,7 @@ async function work(page:Page,narrow:boolean,viewer:boolean) {
 }
 
 test('the oracle names another person\'s notification cleared',async()=>{
+ await query(`update plan_board.notifications set read_at=null where card_id='${card}' and person_id='${people.omar}'`);
  const before=await notes();
  expect(before.length,'the seeded notifications').toBeGreaterThanOrEqual(4);
  await query(`update plan_board.notifications set read_at=now() where card_id='${card}' and person_id='${people.omar}'`);
@@ -329,6 +333,7 @@ test('the oracle names another person\'s notification cleared',async()=>{
 });
 
 test('the oracle names a shared row a Viewer changed and another person\'s row',async()=>{
+ await query(`update public.companies set name=replace(name,' planted','') where id='${company}'; update public.people set bio=null where id='${people.omar}'`);
  const before=await snapshot();
  // The two leaks a press could make, put in by hand: a shared row (the Company's name) and Omar's own row.
  await query(`update public.companies set name=name||' planted' where id='${company}'; update public.people set bio='Planted' where id='${people.omar}'`);
@@ -410,6 +415,8 @@ async function boardWork(page:Page,narrow:boolean) {
  return pressed;
 }
 test('the oracle names a Plan board row a Viewer changed and another person\'s star',async()=>{
+ await query(`update plan_board.cards set name=replace(name,' planted','') where id='72000000-0000-4000-8000-000000003714';
+  delete from plan_board.board_stars where board_id='${planBoard}' and person_id='${people.omar}'`);
  const before=await snapshot('plan_board');
  await query(`update plan_board.cards set name=name||' planted' where id='72000000-0000-4000-8000-000000003714';
   insert into plan_board.board_stars(company_id,board_id,person_id) values('${company}','${planBoard}','${people.omar}') on conflict do nothing`);
@@ -495,6 +502,7 @@ for(const [role,who] of roles) for(const size of sizes){
 // the head row's Create board, whose popover makes a board when it is sent. A Viewer's presses change no shared row, and
 // nobody's another's. The first test plants another person's report email and proves the oracle names it.
 test('the oracle names another person\'s report email written',async()=>{
+ await query(`delete from plan_board.report_emails where board_id='${planBoard}' and person_id='${people.omar}'`);
  const before=await snapshot('plan_board');
  await query(`insert into plan_board.report_emails(company_id,board_id,person_id,what,every,send_to,zone) values('${company}','${planBoard}','${people.omar}','overdue','day','me','UTC') on conflict do nothing`);
  const found=leaks(before,await snapshot('plan_board'),{person:people.viewer,viewer:true,schema:'plan_board'});
