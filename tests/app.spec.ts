@@ -97,7 +97,7 @@ test('IBM Plex Sans Arabic is bundled locally and draws an Arabic paragraph',asy
  expect(read.loaded).toEqual([1,1,1]);
  expect(read.faces).toHaveLength(3);
  expect(read.faces.every(face=>face.status==='loaded')).toBe(true);
- expect(read.faces.every(face=>face.unicodeRange.includes('U+0600')),'each Arabic face carries the Arabic unicode-range').toBe(true);
+ expect(read.faces.every(face=>/U\+0?600/i.test(face.unicodeRange)),'each Arabic face carries the Arabic unicode-range').toBe(true);
  expect(fontRequests.length).toBeGreaterThan(0);
  for(const request of fontRequests) {
   const url=new URL(request);

@@ -628,7 +628,7 @@ test('a starter fills the box with its words for the Agent, and sends nothing un
  const runs=fake.settings.runs.length;
  // The long chat already has messages: its starters are gone (#3978).
  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
- await expect(page.locator('.msg[data-author=person]').first()).toBeVisible();
+ await expect(page.locator('.turns .turn').first()).toBeVisible();
  await expect(page.getByRole('group',{name:'Start from'})).toHaveCount(0);
  // A new Agent's chat has no message yet: its starters fill the box, and sending the first message hides them for good.
  const fresh=randomUUID();
