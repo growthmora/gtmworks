@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { inbox, mail } from './lane.mjs';
+import { motionEnded } from './settled';
 // The password every seeded person has on the local database (supabase/seed.sql).
 export const seededPassword='local-seed-password';
 export async function signIn(page:Page,email:string,path:string,password=seededPassword) {
@@ -59,7 +60,7 @@ export async function openNavigation(page:Page) {
  const menu=page.locator('.mobile-menu');
  await menu.click(); await expect(page.locator('.sidebar.is-open')).toBeVisible();
  // It slides in (200ms): measure it only once the slide has ended.
- await expect.poll(()=>page.locator('.sidebar').evaluate(node=>node.getAnimations().length)).toBe(0);
+ await motionEnded(page.locator('.sidebar'),'the sidebar');
 }
 export async function closeNavigation(page:Page) {
  if(await page.locator('.sidebar.is-open').count()) { await page.keyboard.press('Escape'); await expect(page.locator('.sidebar.is-open')).toHaveCount(0); }

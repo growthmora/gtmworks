@@ -2,6 +2,7 @@ import { test, expect, freshSeed, laneRunAsync as query, type Page } from './fre
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { motionEnded } from './settled';
 
 // #1507 (spec #1460, A20 and B93; the design Omar approved in #1472, design-reference-conversation/
 // 9-projects-floating-box.html): the box of a private Conversation floats over the thread from the grip at its top, is
@@ -47,8 +48,8 @@ const dragBy=async(page:Page,name:string,dx:number,dy:number)=>{
  await page.mouse.move(at.x+at.width/2+dx,at.y+at.height/2+dy,{steps:10});
 };
 // The box rises when it starts to float and when a drag lets it go (#2381): read its place only once that animation has
-// ended, or its fraction of a pixel rounds the drawn place a pixel off the kept place the keys move from.
-const settled=async(page:Page)=>{ await composer(page).evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished))); };
+// ended (the shared wait, #3924), or its fraction of a pixel rounds the drawn place a pixel off the kept place the keys move from.
+const settled=(page:Page)=>motionEnded(composer(page),'the box');
 
 test('pressed, the box floats over the thread; its grip moves it by hand and by the keys; it floats there again after a reload; Esc docks it',async({page})=>{
  test.setTimeout(120000);

@@ -4,7 +4,7 @@ import type { Browser } from '@playwright/test';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
-import { settled } from './settled';
+import { motionEnded, settled } from './settled';
 import { createServer, type Server } from 'node:http';
 import { photosHostOf } from './lane.mjs';
 import { consoleErrors, measure, measureLayout, measureScrolled, plantFaults, shellParts, type Layout } from './layout-walk';
@@ -295,7 +295,7 @@ for(const [role,email] of roles) for(const size of sizes){
   // The frame's document is the one the iframe holds now: its address changes as the board is drawn.
   const frame=async()=>(await (await page.locator('iframe[name="gw-plan"]').elementHandle())!.contentFrame())!;
   const walk=async(state:string)=>{
-   await expect.poll(async()=>(await frame()).evaluate(()=>document.getAnimations().filter(one=>one.playState==='running'&&one.effect?.getComputedTiming().iterations!==Infinity).length),{timeout:5000}).toBe(0);
+   await motionEnded(inner.locator('html'),'the Plan board',{subtree:true,timeout:5000});
    const layout=await (await frame()).evaluate(measureLayout,{phone,parts:boardParts,beyond:':not(*)'});
    for(const line of say(layout)) found.push(`${state}: ${line}`);
   };
@@ -343,7 +343,7 @@ for(const [role,email] of roles) for(const size of sizes){
   const frame=async()=>(await (await page.locator('iframe[name="gw-plan"]').elementHandle())!.contentFrame())!;
   const scrolled=async()=>[...await (await frame()).evaluate(()=>[scrollX,scrollY]),...await page.evaluate(()=>[scrollX,scrollY])];
   const walk=async(state:string)=>{
-   await expect.poll(async()=>(await frame()).evaluate(()=>document.getAnimations().filter(one=>one.playState==='running'&&one.effect?.getComputedTiming().iterations!==Infinity).length),{timeout:5000}).toBe(0);
+   await motionEnded(inner.locator('html'),'the Plan board',{subtree:true,timeout:5000});
    const layout=await (await frame()).evaluate(measureLayout,{phone,parts:cardParts,beyond:':not(*)'});
    for(const line of say(layout)) found.push(`${state}: ${line}`);
    const moved=await scrolled();
@@ -427,7 +427,7 @@ for(const [role,email] of roles) for(const size of sizes){
   const found:string[]=[];
   const frame=async()=>(await (await page.locator('iframe[name="gw-plan"]').elementHandle())!.contentFrame())!;
   const walk=async(state:string)=>{
-   await expect.poll(async()=>(await frame()).evaluate(()=>document.getAnimations().filter(one=>one.playState==='running'&&one.effect?.getComputedTiming().iterations!==Infinity).length),{timeout:5000}).toBe(0);
+   await motionEnded(page.frameLocator('iframe[name="gw-plan"]').locator('html'),'the Plan board',{subtree:true,timeout:5000});
    for(let step=0;step<50;step++){
     const layout=await (await frame()).evaluate(measureLayout,{phone,parts:aroundParts,beyond:':not(*)'});
     for(const line of say(layout)) found.push(`${state}${step?`, scrolled ${step}`:''}: ${line}`);

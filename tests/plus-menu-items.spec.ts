@@ -4,6 +4,7 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { openApps, openMore, signIn } from './sign-in';
+import { motionEnded } from './settled';
 import { appOrigin } from './lane.mjs';
 import { appByKey, appConfig } from '../lib/app-catalogue.mjs';
 
@@ -149,7 +150,7 @@ test('Connect apps opens the sheet over a Conversation, keeps the message, and c
   await expect(sheet).toBeVisible();
   // Docked at the inline end, as drawn from the sidebar: the sheet's own styles reach it beside the frame. Measured once
   // it has slid in, since a box read while it moves can be a fraction of a pixel off.
-  await sheet.evaluate(dialog=>Promise.all(dialog.getAnimations().map(animation=>animation.finished)));
+  await motionEnded(sheet,'the sheet');
   expect((await sheet.boundingBox())?.width).toBe(580);
   await expect(page.locator('#apps-q')).toBeFocused();
   await page.keyboard.press('Escape');

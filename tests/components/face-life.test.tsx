@@ -9,6 +9,7 @@ import type { CompanyLooks } from '@/lib/agent-looks';
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
+import { motionEnded } from '../settled';
 
 const reducedMotion = (on: boolean) => cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: on ? 'reduce' : 'no-preference' }] });
 // A link the press follows, as next/link does: the app draws the page it opens, however long that takes.
@@ -133,7 +134,7 @@ test('turning reduced motion on stops a moment that plays', async () => {
  document.querySelector('button')!.click();
  expect(hopping(faceIn('button'))).toBe(true);
  await reducedMotion(true);
- await expect.poll(() => faceIn('button').querySelector('.f-act')!.getAnimations()).toHaveLength(0);
+ await motionEnded(faceIn('button').querySelector('.f-act')!, 'the face\'s moment');
  expect(hopping(faceIn('button'))).toBe(false);
 });
 

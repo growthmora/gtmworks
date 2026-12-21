@@ -6,6 +6,7 @@ import { continuePage } from '@/lib/page-fade';
 import { setPageBeingOpened } from '@/lib/page-opening';
 import '@/app/tokens.css';
 import '@/app/shell.css';
+import { motionEnded } from '../settled';
 
 const route = vi.hoisted(() => ({ pathname: '/c/rs-learning/home' }));
 vi.mock('next/navigation', () => ({ usePathname: () => route.pathname }));
@@ -99,7 +100,7 @@ const watchStarts = (name: (event: AnimationEvent) => string) => {
 // replays the fadeIn of the page drawn in the page region, whether its route keeps the frame or draws a new one (`segment`); a redraw of the same
 // page (a poll, a save, the details panel) and a frame mounting again on the same page do not, and the sidebar and the
 // menu button never fade. Each test starts on a page of its own, since the frame remembers the page it last showed.
-const settle = async () => { await Promise.all(document.getAnimations().map(animation => animation.finished)); };
+const settle = () => motionEnded(document.documentElement, 'the page', { subtree: true });
 test('a new page fades in once; a redraw, a frame drawn again on the same page and the sidebar do not', async () => {
  const screen = await show(1440);
  const starts = watchStarts(event => `${(event.target as Element).className.split(' ')[0]} ${event.animationName}`);

@@ -14,6 +14,7 @@ import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/settings.css';
+import { motionEnded } from '../settled';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
@@ -183,8 +184,8 @@ test('chosen is never shown by colour alone, and on a phone it is a sheet from t
  expect(getComputedStyle(sheet.element()).overflow).toBe('visible');
  await expect.element(sheet.getByRole('button', { name: 'Close' })).toBeVisible();
  // The rise's ease (#3701's motion tokens) nears its end slowly: the Close button is measured once every animation that
- // ends has ended (the face's glow loops). One the page cancels, as a face does with a moment a newer one replaces,
- // rejects its `finished` with an AbortError and no longer moves anything, so it counts as ended (#3933).
- await Promise.all(sheet.element().getAnimations({ subtree: true }).filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity).map(animation => animation.finished.catch((error: unknown) => { if (!(error instanceof DOMException && error.name === 'AbortError')) throw error; })));
+ // ends has ended (the face's glow loops), by the shared wait (`motionEnded`, #3924). One the page cancels, as a face does
+ // with a moment a newer one replaces, no longer moves anything, so it counts as ended (#3933).
+ await motionEnded(sheet, 'the look sheet', { subtree: true });
  expect(sheet.getByRole('button', { name: 'Close' }).element().getBoundingClientRect().height).toBe(44);
 });
