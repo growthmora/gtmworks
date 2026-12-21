@@ -9,6 +9,7 @@
     "cloud:up": "bash scripts/cloud-up.sh",
     "cloud:down": "bash scripts/cloud-up.sh --down",
     "cloud:verify": "node scripts/cloud-verify.mjs",
+    "demo:seed": "node scripts/demo-seed.mjs",
     "build": "bash scripts/build.sh",
     "start": "node scripts/web-server.mjs",
     "lint": "eslint components app lib scripts tests proxy.ts",

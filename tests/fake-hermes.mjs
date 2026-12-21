@@ -2849,6 +2849,34 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     else rows.sort((a,b)=>b.started_at-a.started_at||(a.id<b.id?1:-1));
     return send(response,200,{sessions:rows.slice(offset,offset+limit),total:rows.length,limit,offset,storage:{}});
    }
+   // Whole sessions imported from another export (#3921; hermes_cli/web_routers/sessions.py import_sessions_endpoint,
+   // web_models.py SessionImport): the management listener's POST /api/sessions/import, body
+   // {request_id, expected_revision, sessions, profile}. Existing ids are skipped, a session's title and messages are
+   // restored, and an imported session titled Bot Chat is the profile's canonical Bot Chat (the Engine finds it by title).
+   // Without request_id and expected_revision it answers 409, as _mutate_session_request does.
+   if(url.pathname==='/api/sessions/import'&&request.method==='POST') {
+    const sent=body??{};
+    if(typeof sent.request_id!=='string'||!sent.request_id||!Number.isInteger(sent.expected_revision)||sent.expected_revision<0) return send(response,409,{detail:'mutation_identity_required'});
+    const owner=typeof sent.profile==='string'&&sent.profile?sent.profile:'default';
+    if(owner!=='default'&&!settings.profiles.has(owner)&&![...settings.sessions.values()].some(session=>session.profile===owner)) return send(response,404,{detail:`Profile '${owner}' not found`});
+    if(!Array.isArray(sent.sessions)) return send(response,400,{detail:'Invalid session import payload'});
+    const imported=[],skipped=[];
+    for(const raw of sent.sessions) {
+     if(!raw||typeof raw!=='object'||typeof raw.id!=='string'||!raw.id||!Array.isArray(raw.messages??[])) return send(response,400,{detail:{errors:[{error:'session id and messages are required'}]}});
+     if(settings.sessions.has(raw.id)) { skipped.push(raw.id); continue; }
+     const now=Math.floor(Date.now()/1000);
+     const messages=(raw.messages??[]).map((message,index)=>{
+      if(!message||typeof message!=='object'||typeof message.role!=='string'||!message.role) throw new Error('message role is required');
+      return {...message,...(typeof message.timestamp==='number'?{}:{timestamp:now+index/1000})};
+     });
+     settings.sessions.set(raw.id,{profile:owner,messages,started_at:typeof raw.started_at==='number'?raw.started_at:now,
+      source:typeof raw.source==='string'&&raw.source?raw.source:'import',...(typeof raw.model==='string'?{model:raw.model}:{})});
+     if(typeof raw.title==='string'&&raw.title) settings.sessionTitles.set(`${owner}:${raw.id}`,raw.title);
+     if(raw.title==='Bot Chat'&&!settings.botChats.has(owner)) settings.botChats.set(owner,{id:raw.id,title:'Bot Chat'});
+     imported.push(raw.id);
+    }
+    return send(response,200,{ok:true,session_id:typeof sent.sessions[0]?.id==='string'?sent.sessions[0].id:'',revision:1,execution_generation:null,operation:'import',imported:imported.length,skipped:skipped.length,imported_ids:imported,skipped_ids:skipped,detached:0,errors:[]});
+   }
    // A session as the Engine exports it (#1261; hermes_cli/web_routers/sessions.py export_session_endpoint): its fields
    // and every message, as one JSON document; a session the profile does not keep is 404.
    const sessionExport=url.pathname.match(/^\/api\/sessions\/([^/]+)\/export$/);
