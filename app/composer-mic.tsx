@@ -106,9 +106,23 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
  // The recording whose words are on their way: a superseded one that ends late lets go of nothing a newer one holds.
  const writingFor=useRef(0);
  const doneWriting=(id:number)=>{ if(writingFor.current!==id) return; letSendGo(); if(mounted.current) setWriting(false); };
+ const holdsNow=useRef(holds); holdsNow.current=holds;
  const focusField=useRef(field); focusField.current=field;
- // The field was hidden while it recorded: the focus goes back once React has drawn it again.
- const focusAfterDraw=()=>setTimeout(()=>focusField.current(),0);
+ // Composer controls never take the focus from the text field (#3985, ADR 0073): the field keeps it, out of sight, while
+ // it records, so a phone's keyboard never closes and opens again under the finger. The focus is given to the field only
+ // when it was in this box as the recording started and has since left the field (a keyboard press on the mic or the
+ // cross, or a control that went away): a press from outside the box never opens a phone's keyboard.
+ const focusWasHere=useRef(false);
+ const giveFocusBack=()=>{
+  const active=document.activeElement;
+  if(active instanceof HTMLTextAreaElement&&holdsNow.current?.(active)) return;
+  const inBox=!!holdsNow.current?.(active);
+  if(inBox||(focusWasHere.current&&(!active||active===document.body))) focusField.current();
+ };
+ // A control's own press leaves the focus where it was (#3985).
+ const keepFocus=(event:{preventDefault:()=>void})=>event.preventDefault();
+ // The field may change while React draws the recording's end: the focus is looked at once that draw is done.
+ const focusAfterDraw=()=>setTimeout(giveFocusBack,0);
  const targetNow=useRef(target); targetNow.current=target;
  const placeKeyNow=useRef(placeKey); placeKeyNow.current=placeKey;
  // What the last draw was for: every change of it invalidates an answer already on its way, even one that comes back to
@@ -167,6 +181,7 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
  }
  async function start(mode:Mode) {
   if(live.current||!targetNow.current||unavailable) return;
+  focusWasHere.current=!!holdsNow.current?.(document.activeElement);
   const id=++sessionNo.current;
   const assets=assetsOf(id);
   const place=targetNow.current;
@@ -240,7 +255,7 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
    if(response.ok&&body?.state==='unavailable') { setUnavailable(true); setNoProvider({owner:body.owner===true,slug:typeof body.slug==='string'?body.slug:''}); setError('chatDictationUnavailable'); return; }
    setError('chatDictationFailed');
   } catch { if(mounted.current&&id===sessionNo.current&&place.key===placeKeyNow.current) setError('chatDictationFailed'); }
-  finally { doneWriting(id); focusField.current(); }
+  finally { doneWriting(id); giveFocusBack(); }
  }
  function finish(keep:boolean) {
   if(!live.current||finishing.current) return;
@@ -273,6 +288,7 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
  // The reference's press-and-hold: a press starts at once, 400 ms makes it a hold, and a release after that finishes it
  // while an earlier one leaves it recording for the next click.
  function onPointerDown(event:PointerEvent<HTMLButtonElement>) {
+  keepFocus(event);
   if(event.button>0||unavailable) return;
   if(live.current) { press.current=null; skipClick.current=false; return; }
   press.current={mode:'press',started:Date.now()}; skipClick.current=true;
@@ -321,7 +337,6 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
  // Escape cancels a recording wherever the focus is, as the reference does, and a release outside the button still ends a
  // hold (the reference listens on the document).
  const finishNow=useRef(finish); finishNow.current=finish;
- const holdsNow=useRef(holds); holdsNow.current=holds;
  const finishAndSendNow=useRef(finishAndSend); finishAndSendNow.current=finishAndSend;
  const upNow=useRef(onPointerUp); upNow.current=onPointerUp;
  const cancelNow=useRef(onPointerCancel); cancelNow.current=onPointerCancel;
@@ -389,12 +404,12 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
  const hint=session&&opening?t('chatDictationOpening'):session?`${listeningLine}${listening?` · ${languageName(listening)}`:''}${ending}`:'';
  const disabled=unavailable?'true':undefined;
  const label=session?t('chatDictationFinish'):unavailable?t('chatDictationUnavailable'):t('chatDictationStart');
- const cancelButton=<button type="button" className="composer__btn" aria-label={t('chatDictationCancel')} title={t('chatDictationCancel')} onClick={cancel}><ShellIcon name="x"/></button>;
+ const cancelButton=<button type="button" className="composer__btn" aria-label={t('chatDictationCancel')} title={t('chatDictationCancel')} onPointerDown={keepFocus} onMouseDown={keepFocus} onClick={cancel}><ShellIcon name="x"/></button>;
  const wave=<div className="wave"><span className="wave__bars" aria-hidden="true">{bars.map((value,index)=><span key={index} className="wave__bar" style={{transform:`scaleY(${value.toFixed(2)})`}}/>)}</span><span className="wave__hint">{hint}</span>{near&&<span className="sr-only" role="status">{t('chatDictationTenLeft')}</span>}</div>;
  const rec=<span className={`composer__rec${near?' is-near':''}`}><span className="rec-dot" aria-hidden="true"/><span className="num">{clock(seconds)}</span></span>;
  const button=<button type="button" className="composer__btn composer__mic" aria-pressed={!!session} aria-disabled={disabled} aria-label={label}
   title={session?`${t('chatDictationFinish')} · ${keyNames}`:unavailable?t('chatDictationUnavailable'):t('chatDictationTitle',keyNames)} aria-describedby={session||unavailable?undefined:tipId}
-  onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onClick={onClick}><ShellIcon name={session?'stop':'mic'}/></button>;
+  onPointerDown={onPointerDown} onMouseDown={keepFocus} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onClick={onClick}><ShellIcon name={session?'stop':'mic'}/></button>;
  // The mic's tip (#1481): what the mic does and the shortcut, shown while the mic is pointed at or has the keyboard's focus.
  const tip=<div className="mtip" role="tooltip" id={tipId}><p className="mtip__t">{t('chatDictation')}</p><p className="mtip__d">{t('chatDictationTipStart')}</p>
   <p className="mtip__k"><span className="kbds">{keysFor(mac).map(name=><kbd key={name} className="kbd">{name}</kbd>)}</span><span>{t('chatDictationTipKeys')}</span></p></div>;

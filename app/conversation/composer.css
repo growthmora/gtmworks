@@ -14,17 +14,23 @@
 }
 .gw .composer__btn .gw-icon { width: 16px; height: 16px; }
 .gw .composer__mic { background: transparent; color: var(--gw-text-2); }
+/* A hold and a drag on the mic is the mic's own, never a scroll, a callout or a selection that cancels it (#3985). */
+.gw .composer__mic { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 /* A recording microphone is pressed, and a microphone the Engine cannot use is quiet (design-reference: .composer__mic). */
 .gw .composer__mic[aria-pressed="true"] { background: var(--gw-bg-secondary-hover); color: var(--gw-text-1); }
 .gw .composer__mic[aria-disabled="true"] { color: var(--gw-text-4); }
 @media (hover: hover) { .gw .composer__btn:hover:not([aria-disabled="true"]) { background: var(--gw-bg-secondary-hover); } }
 /* While it records, a waveform takes the place of the field, with the dot and the clock beside it (design-reference:
    .composer.is-rec, .wave, .composer__rec, .rec-dot; #160). */
-.gw .composer.is-rec .composer__input { display: none; }
-.gw .wave { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 44px; }
+/* The field stays focused under the waveform, never `display: none`, so a phone's keyboard does not close and open again
+   as the recording starts and ends (#3985, ADR 0073). */
+.gw .composer.is-rec .composer__row > .composer__input { position: absolute; inset-inline-start: 0; bottom: 0; width: 1px; min-width: 0; height: 1px; min-height: 0; padding: 0; margin: 0; border: 0; opacity: 0; overflow: hidden; pointer-events: none; caret-color: transparent; }
+/* The waveform and its hint take the room the row has and never widen it (a definite width of 0 that grows), so a long
+   hint never pushes the page wider than a phone and the mic off it (#3985). */
+.gw .wave { flex: 1 1 0; min-width: 0; width: 0; display: flex; align-items: center; gap: 12px; min-height: 44px; }
 .gw .wave__bars { display: flex; align-items: center; gap: 2px; height: 24px; flex: none; direction: ltr; }
 .gw .wave__bar { display: block; width: 2px; height: 22px; border-radius: var(--gw-r-full); background: var(--gw-text-2); transform: scaleY(.2); transition: transform 140ms var(--gw-ease-out); }
-.gw .wave__hint { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .wave__hint { flex: 1 1 0; min-width: 0; width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .composer__rec { display: inline-flex; align-items: center; gap: 6px; height: 28px; margin: 8px 0; flex: none; font-size: var(--gw-fs-xs); color: var(--gw-text-2); white-space: nowrap; }
 .gw .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gw-text-1); animation: gw-breathe 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .gw .rec-dot { animation: none; } .gw .wave__bar { transition: none; } }
