@@ -1,0 +1,5 @@
+{
+ "issue": 3912,
+ "date": "2026-12-21",
+ "en": { "title": "Auto-archive is set once for the whole Company, in hours or days", "body": "In Settings › Company an Administrator chooses Off, 12 hours, 1 day, 3 days, 1 week or 1 month for every Agent at once, and the Engine sweeps idle conversations within the hour; an Agent's own control still offers 12 hours, the Company control says how many Agents differ, and a new Agent starts with the Company's choice." }
+}

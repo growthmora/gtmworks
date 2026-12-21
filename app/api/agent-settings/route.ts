@@ -5,6 +5,7 @@ import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { settingSaveLine } from '@/lib/diagnostics.mjs';
 import { changeCompanySetting, changeCompanySettings, engineSettings, readAgentSettings } from '@/lib/engine-settings.mjs';
 import { applyBodyLimit, applyCompanySetting } from '@/lib/company-apply.mjs';
+import { applyCompanyArchive } from '@/lib/agent-archive.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
 // The Engine settings gtmworks shows and changes (#125). Any active Member reads the listed settings of one Agent (or of
@@ -25,7 +26,7 @@ import { isUuid } from '@/lib/uuid.mjs';
 // The model of one of Hermes's side jobs (#1262, lib/side-jobs.mjs) is applied the same way, with `sideJob` and its
 // value (provider/model, or null for the Engine's own choice): only its provider and model are written, never its
 // address or key, which the write path refuses whoever asks.
-const loggedSettings=new Set<unknown>(engineSettings.map(entry=>entry.key));
+const loggedSettings=new Set<unknown>([...engineSettings.map(entry=>entry.key),'archive']);
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 // A value a setting takes: text, a number, yes or no, or a list of text (an Agent's commands it never runs and the sites
 // it never opens, #3707), which lib/engine-settings.mjs checks against the setting's own rule before any write.
@@ -122,8 +123,13 @@ async function save(request:NextRequest,timing:ReturnType<typeof saveClock>,seen
    if(applied.state!=='applied') return outcomeReply(applied);
    return outcomeReply({state:'written',setting:body.setting,value:applied.value,agents:applied.agents});
   }
-  const companyWide=body.agent===undefined&&body.settings===undefined&&body.setting==='model';
+  const companyWide=body.agent===undefined&&body.settings===undefined&&(body.setting==='model'||body.setting==='archive');
   if(companyWide) {
+   if(body.setting==='archive') {
+    const applied=await applyCompanyArchive(db,{company:body.company,value:body.value});
+    if(applied.state!=='applied') return outcomeReply({state:applied.state});
+    return outcomeReply({state:'written',value:applied.value,agents:applied.agents});
+   }
    const applied=await applyCompanySetting(db,{company:body.company,setting:'defaultModel',value:body.value,undo:body.undo});
    if(applied.state!=='applied') return outcomeReply({state:applied.state==='unknown'?'invalid':applied.state});
    return outcomeReply({state:'written',value:applied.value,agents:applied.agents});
