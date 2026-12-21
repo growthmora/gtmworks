@@ -1,0 +1,5 @@
+{
+ "issue": 3927,
+ "date": "2026-12-21",
+ "en": { "title": "A new Agent's card says where each app stands", "body": "The card of an Agent your main Agent just made says again whether each app it starts with is connected or waits for a sign-in, instead of a Checking… that never ended." }
+}
