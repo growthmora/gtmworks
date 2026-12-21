@@ -32,6 +32,10 @@ import { smokeSpecs } from './smoke.mjs';
 const SMOKE_SPECS = smokeSpecs(readFileSync(new URL('../tests/smoke.json', import.meta.url), 'utf8'), () => true)
   .map(spec => spec.slice('tests/'.length));
 
+/** The text contrast spec measures Settings, Chat, Agents, Numbers and the shared shell's own screens (Home, the board,
+ * Approvals), so a change to one of them runs it beside the area's own specs (#3958). */
+const CONTRAST = 'contrast.spec.ts';
+
 /** The specs of an area whose spec files are not named after it, as globs over tests/ (`*` is any run of characters).
  * An area not listed here has `<area>*.spec.ts`. */
 export const AREA_SPECS = {
@@ -49,10 +53,14 @@ export const AREA_SPECS = {
     'member-load*.spec.ts',
     'member-page-reads*.spec.ts',
     ...SMOKE_SPECS,
+    CONTRAST,
   ],
   // The Library's shared file name and the Settings screens have their own specs (#3941).
   library: ['library*.spec.ts', 'agent-library*.spec.ts'],
-  settings: ['settings*.spec.ts'],
+  settings: ['settings*.spec.ts', CONTRAST],
+  chat: ['chat*.spec.ts', CONTRAST],
+  agents: ['agents*.spec.ts', CONTRAST],
+  numbers: ['numbers*.spec.ts', CONTRAST],
 };
 
 /** Paths outside the app areas that browser spec files cover: shared components and the shared shell, each mapped to the
