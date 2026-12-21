@@ -147,13 +147,13 @@ test('one command fills one believable marketing team, and every Agent-side reco
 test('running it twice leaves one copy, and Lead\'s imported Bot Chat is found and accepts a team-chat send', async ({ page }) => {
   test.setTimeout(120000);
   const demo = first as unknown as DemoSummary;
-  const again = second as unknown as DemoSummary;
   const before = await counts();
   const tasksBefore = fake.settings.kanban.board().columns.map(column => [column.name, column.tasks.map(task => task.id).sort()]);
   const sessionsBefore = [...fake.settings.sessions].map(([id, session]) => [id, session.messages.length, session.messages.map(message => message.content)]);
   const routinesBefore = [...fake.settings.cron.values()].reduce((total, jobs) => total + jobs.length, 0);
 
   second = await runSeed();
+  const again = second as unknown as DemoSummary;
   const after = await counts();
   expect(after).toEqual(before);
   expect(again.planBoard).toEqual(demo.planBoard);
