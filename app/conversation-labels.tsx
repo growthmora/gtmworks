@@ -1,7 +1,7 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
-import { noChange } from '@/lib/hydrated';
+import { noChange, readStore } from '@/lib/hydrated';
 import { lookChoices } from '@/lib/agent-look-words.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { markStyle } from './projects';
@@ -34,18 +34,11 @@ export function useConversationLabels(): Place {
  const act = held?.act ?? failed;
  return useMemo(() => ({ labels: read.labels, marks: read.marks, act }), [read, act]);
 }
-/** The labels read, held where a reader subscribes to it. */
-function readStore() {
- let current = empty; const listeners = new Set<() => void>();
- return { get: () => current, set: (next: LabelsRead) => { current = next; listeners.forEach(listener => listener()); },
-  subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; } };
-}
-
 const colourWord = (colour: string) => `lookColour${colour[0].toUpperCase()}${colour.slice(1)}`;
 
 /** Reads the signed-in person's labels and marks once the Shell shows, and offers the one act route for every change. */
 export function ConversationLabelsProvider({ company, person, children }: { company: string; person: string; children: ReactNode }) {
- const [store] = useState(readStore);
+ const [store] = useState(() => readStore<LabelsRead>(empty));
  const settle = useCallback((data: LabelsRead) => store.set({ labels: data.labels, marks: data.marks && typeof data.marks === 'object' ? data.marks : {} }), [store]);
  useEffect(() => {
   let stopped = false;

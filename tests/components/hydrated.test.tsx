@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { act } from 'react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
-import { useHydrated } from '@/lib/hydrated';
+import { readStore, useHydrated } from '@/lib/hydrated';
 
 // One hook says whether the page has hydrated (#2992, was #2935): false on the server and while React hydrates the
 // server's HTML, so both draw the same; true once hydrated, and at once for a part first drawn in the browser.
@@ -32,4 +32,21 @@ test('a part first drawn in the browser is hydrated from its first draw', async 
   expect(seen).toEqual([true]);
   expect(host.textContent).toBe('browser');
  } finally { act(()=>root.unmount()); host.remove(); }
+});
+
+test('readStore notifies each subscriber once and none after it leaves', () => {
+ const store=readStore(1);
+ const first:number[]=[]; const second:number[]=[];
+ const stopFirst=store.subscribe(()=>first.push(store.get()));
+ const stopSecond=store.subscribe(()=>second.push(store.get()));
+ store.set(2);
+ expect(first).toEqual([2]);
+ expect(second).toEqual([2]);
+ stopFirst();
+ store.set(3);
+ expect(first).toEqual([2]);
+ expect(second).toEqual([2,3]);
+ stopSecond();
+ store.set(4);
+ expect(second).toEqual([2,3]);
 });

@@ -11,3 +11,14 @@ import { useSyncExternalStore } from 'react';
 export const noChange=()=>()=>{};
 const inBrowser=()=>true, onServer=()=>false;
 export const useHydrated=()=>useSyncExternalStore(noChange,inBrowser,onServer);
+
+// A store for a read that lands after the page is drawn (#3966, #2564, #3535): a provider above a page hands down the
+// store, whose get/set/subscribe never change, and each reader subscribes to it with `useSyncExternalStore`. A context
+// value that changed with the read would reach every Suspense boundary under the provider whose content is still
+// streaming in or waiting for React's reveal, and draw it again in the browser beside the server's copy.
+export function readStore<T>(initial:T) {
+ let current=initial; const listeners=new Set<()=>void>();
+ return {get:()=>current,
+  set:(next:T)=>{ if(Object.is(next,current)) return; current=next; listeners.forEach(listener=>listener()); },
+  subscribe:(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; }};
+}
