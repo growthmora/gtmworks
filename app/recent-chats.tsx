@@ -22,8 +22,9 @@ import { useConversationAddress } from './conversation-address';
 // `tasksDone` (#1508, B12): its Agent finished its whole to-do list while it was unread; the row says so in its time's place.
 // `agent` and `created` (#3426): whose it is and when it was started, for the person's own view of the list. `owner` with
 // the other person's name and photo is another person's Conversation an Administrator lists (#3904). `status` is
-// whether its Agent works on it or waits on the person (#1485), which Group by status orders by (#3905).
-export type Chat={id:string,title:string,at:string,created?:string,agent?:string,owner?:string,ownerName?:string,ownerPhoto?:string|null,pinned?:boolean,unread?:boolean,status?:'running'|'waiting'|'idle',tasksDone?:boolean};
+// whether its Agent works on it or waits on the person (#1485), which Group by status orders by (#3905). `line` is the
+// Engine session list's preview, shown under the title in Two-line rows (#3906).
+export type Chat={id:string,title:string,line?:string,at:string,created?:string,agent?:string,owner?:string,ownerName?:string,ownerPhoto?:string|null,pinned?:boolean,unread?:boolean,status?:'running'|'waiting'|'idle',tasksDone?:boolean};
 const ownsChat=(chat:Chat,person?:string)=>!chat.owner||!person||chat.owner===person;
 const labels:Record<string,string>={pinned:'conversationsPinned',today:'today',yesterday:'yesterday',earlier:'earlier',
  waiting:'sbViewStatusWaiting',working:'sbViewStatusWorking',unread:'sbViewStatusUnread',other:'sbViewStatusOther'};
@@ -111,17 +112,19 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
   return {...was,conversations:{...was.conversations,everyone:false,people:next}}; });
  const sortWords={activity:'sbViewSortActivity',created:'sbViewSortCreated',name:'sbViewSortName'} as const;
  const groupWords={day:'sbViewGroupDay',status:'sbViewGroupStatus',agent:'sbViewGroupAgent',person:'sbViewGroupPerson',project:'sbViewGroupProject',none:'sbViewGroupNone'} as const;
+ const rowsWords={one:'sbViewRowsOne',two:'sbViewRowsTwo'} as const;
  const groupChoices:readonly ('day'|'status'|'agent'|'person'|'project'|'none')[]=['day','status','agent',...(admin?['person'] as const:[]),...(projects?['project'] as const:[]),'none'];
  const peopleChoices:ViewChoice[]=!admin?[]:[
   {key:'me',heading:t('sbViewPeople'),label:t('sbViewPeopleMe'),checked:!conversations.everyone&&!conversations.people.length,run:()=>setConversations({everyone:false,people:[]})},
   {key:'everyone',label:t('sbViewPeopleEveryone'),checked:conversations.everyone,run:()=>setConversations({everyone:true,people:[]})},
   ...people.map(one=>{ const on=!conversations.everyone&&conversations.people.includes(one.id);
    return {key:one.id,label:one.name,checked:on,run:()=>togglePerson(one.id,!on)}; })];
- const menu=<ViewMenu label={t('sbViewConversations')} on={filtered||conversations.sort!=='activity'||conversations.group!=='day'} acts={acts} groups={[
+ const menu=<ViewMenu label={t('sbViewConversations')} on={filtered||conversations.sort!=='activity'||conversations.group!=='day'||conversations.rows!=='one'} acts={acts} groups={[
   {key:'sort',label:t('sbViewSort'),kind:'radio',choices:(['activity','created','name'] as const).map(sort=>({key:sort,label:t(sortWords[sort]),checked:conversations.sort===sort,run:()=>setConversations({sort})}))},
   // By project only where the reader has projects (app/projects.tsx): a Viewer's list has none to group under. By person
   // only for an Administrator (#3904).
   {key:'group',label:t('sbViewGroup'),kind:'radio',choices:groupChoices.map(group=>({key:group,label:t(groupWords[group]),checked:conversations.group===group,run:()=>setConversations({group})}))},
+  {key:'rows',label:t('sbViewRows'),kind:'radio',choices:(['one','two'] as const).map(rows=>({key:rows,label:t(rowsWords[rows]),checked:conversations.rows===rows,run:()=>setConversations({rows})}))},
   {key:'filter',label:t('sbViewFilter'),kind:'check',choices:[{key:'unread',label:t('sbViewUnread'),checked:conversations.unread,run:()=>setConversations({unread:!conversations.unread})},
    ...agentChoices(agents,conversations.agents,toggle=>changeView(was=>({...was,conversations:{...was.conversations,agents:toggle(was.conversations.agents)}}))),...peopleChoices]},
  ]}/>;
@@ -158,7 +161,7 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  * (app/sidebar-projects.tsx, #1497) draw the same row. The open Conversation is never unread.
  */
 export function useChatRows({slug,company,listed,read,current,person}:{slug:string,company:string,listed:Chat[]|null,read:Chat[]|null,current?:string,person?:string}) {
- const {t}=useI18n(); const refresh=useSidebarRefresh();
+ const {t}=useI18n(); const refresh=useSidebarRefresh(); const {view}=useSidebarView(); const two=view.conversations.rows==='two';
  const [marked,setMarked]=useState<Record<string,Marked>>({});
  const over=read;
  // The list shown when a change lands: a mark is made over it, and drawn while it is the one shown.
@@ -200,9 +203,10 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
    :{key:'unread',icon:'unread',label:t('conversationMarkUnread'),note:t(here?'conversationMarkUnreadHere':'conversationMarkUnreadNote'),off:here,run:()=>void readOne(chat,false)}];
   const done=()=>void archive([{id:chat.id,title:chat.title}]);
   return <>
-  <ChatRowLink chat={chat} here={here} href={`/c/${slug}/conversations/${chat.id}`}>
+  <ChatRowLink chat={chat} here={here} href={`/c/${slug}/conversations/${chat.id}`} two={two}>
    {!mine&&chat.owner&&<span className="thread-owner" title={chat.ownerName}><PersonFace person={chat.owner} name={chat.ownerName||''} photo={chat.ownerPhoto} size={18}/></span>}
-   <span className="od-truncate" dir="auto">{chat.title}</span>
+   <span className="thread-item__txt"><span className="od-truncate" dir="auto">{chat.title}</span>
+    {two&&chat.line&&<span className="thread-item__line od-truncate" dir="auto">{chat.line}</span>}</span>
    {chat.unread&&chat.tasksDone?<span className="thread-item__time thread-item__done" data-tasks-done><span className="sr-only">, </span>{t('conversationTasksDone')}</span>:time}
    {chat.unread&&<span className="sb-unread sb-unread--dot" data-new><span className="sr-only">{t('teamChatNew')}</span></span>}
   </ChatRowLink>

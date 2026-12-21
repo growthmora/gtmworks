@@ -171,6 +171,7 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 .gw .ctx-head .circle-btn .gw-icon { width: 16px; height: 16px; }
 .gw.has-rail .sidebar .sb-item { height: var(--gw-row-now); padding: 0 8px; gap: 8px; font-size: var(--gw-fs-row-now); }
 .gw.has-rail .sidebar .thread-item { height: var(--gw-row-now); font-size: var(--gw-fs-row-now); }
+.gw.has-rail .sidebar .thread-item--two { height: auto; min-height: var(--gw-row-now); padding-block: 4px; }
 .gw.has-rail .sidebar .sb-sec { margin-top: 12px; }
 .gw.has-rail .sidebar .sb-label, .gw.has-rail .sidebar .lhead__t { font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-3); }
 .gw.has-rail .sidebar .sb-all { margin: 4px 0 0; }
