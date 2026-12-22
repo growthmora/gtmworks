@@ -463,6 +463,7 @@
 .gw :is(.sov-page, .ag-panel) :is(.dp-sec, .set-group) .panel-card .panel-card { margin-inline: 0; }
 .gw :is(.sov-page, .ag-panel) :is(.dp-sec, .set-group) > .panel-empty { padding-inline: 0; }
 .gw :is(.sov-page, .ag-panel) .dp-sec .panel-card:is(.rt-chats, .ag-teach, .mem-confirm, .lib-confirm) { margin-inline: 0; }
+.gw :is(.sov-page, .ag-panel) .dp-sec .lib-confirm, .gw :is(.sov-page, .ag-panel) .dp-sec .lib-confirm > :is(.panel-empty, .set-err, .lib-confirm__field) { padding-inline: 0; }
 .gw :is(.sov-page, .ag-panel) .dp-sec :is(.mem-intro, .mem-know, .mem-main, .mem-search, .lib-hint, .lg-forever, .lg-day__h), .gw :is(.sov-page, .ag-panel) .dp-sec > .set-hint, .gw .ag-panel .agent-convos > .set-hint { padding-inline: 0; }
 .gw :is(.sov-page, .ag-panel) .dp-sec .agent-use__figures { padding-inline: var(--s2); }
 /* A text button's own padding stands outside the line its words start on. */
