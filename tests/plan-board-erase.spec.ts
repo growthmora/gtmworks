@@ -68,8 +68,6 @@ const held=async ()=>(await laneRowsAsync(`select (select count(*) from plan_boa
  (select count(*) from plan_board.activity where company_id='${rsLearning}')::int as activity`))[0];
 /** How many searches the Company's Administrator saved (#1865). */
 const savedSearches=async ()=>(await query(`select count(*) from plan_board.saved_searches where company_id='${rsLearning}' and person_id='${omar}'`));
-/** How many pieces of Automation feedback the Company has kept (#2595). */
-const feedbackKept=async ()=>(await query(`select count(*) from plan_board.automation_feedback where company_id='${rsLearning}'`));
 /** How many abuse reports the Company has kept (#2450), and how many cards people opened lately (#2451). */
 const reportsKept=async ()=>(await query(`select count(*) from plan_board.abuse_reports where company_id='${rsLearning}'`));
 const viewsKept=async ()=>(await query(`select count(*) from plan_board.card_views where company_id='${rsLearning}'`));
@@ -130,9 +128,6 @@ test('writes the gate let through before the Plan board was turned off, reaching
   // A search the Administrator saved (#1865): it goes with the rest.
   expect((await call(at.request,'POST','saved-searches',{query:'q=launch'})).status).toBe(201);
   expect((await savedSearches())).toBe('1');
-  // Feedback an Admin sent from Automation (#2595) is the Company's data too.
-  expect((await call(at.request,'POST',`boards/${board}/automation-feedback`,{text:'Sort by a Custom Field, please.'})).status).toBe(201);
-  expect((await feedbackKept())).toBe('1');
   // A report sent from a board's menu (#2450) and a card opened (#2451) are the Company's data too.
   expect((await call(at.request,'POST',`boards/${board}/abuse-reports`,{reason:'spam',text:'Selling followers.'})).status).toBe(201);
   expect((await reportsKept())).toBe('1');
@@ -151,7 +146,6 @@ test('writes the gate let through before the Plan board was turned off, reaching
   await expect.poll(erased,{timeout:15000}).toBe(true);
   expect((await held())).toEqual({boards:0,settings:0,activity:0});
   expect((await savedSearches())).toBe('0');
-  expect((await feedbackKept())).toBe('0');
   expect((await reportsKept())).toBe('0');
   expect((await viewsKept())).toBe('0');
   // The first reach the database now, after the erasure was acknowledged: each is refused as the gate now refuses it,

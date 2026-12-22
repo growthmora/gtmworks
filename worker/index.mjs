@@ -17,6 +17,7 @@ import { keepProviderAccounts } from '../lib/provider-switches.mjs';
 import { keepPlanBoardFiles } from '../lib/plan-board-files.mjs';
 import { keepPlanBoardMentions } from '../lib/plan-board-mentions.mjs';
 import { keepPlanBoardActs } from '../lib/plan-board-acts.mjs';
+import { keepScreenNotePictures } from '../lib/screen-note-pictures.mjs';
 import { startErrorReporting, reportWorkerError, clearWorkerError } from '../lib/error-reporting.mjs';
 import { workerPassLine } from '../lib/test-hooks.mjs';
 // Opt-in (ADR 0052): without SENTRY_DSN nothing of the reporter is imported or called.
@@ -120,4 +121,7 @@ await Promise.all([
  loop('Plan board mentions',()=>keepPlanBoardMentions(db),2000),
  // An AI act a Member asked on a Plan card: the main Agent's Run started with its tools' grant, and closed once the
  // Engine says it ended, taking the grant back (#1385, lib/plan-board-acts.mjs).
- loop('Plan board acts',()=>keepPlanBoardActs(db),2000)]);
+ loop('Plan board acts',()=>keepPlanBoardActs(db),2000),
+ // Screen notes' pictures: those thirty days after a note went live or closed are dropped, their words kept, and those
+ // a deleted note, account or Company let go of leave the private bucket (#4104, ADR 0077, lib/screen-note-pictures.mjs).
+ loop('Screen note pictures',()=>keepScreenNotePictures(db),5000)]);

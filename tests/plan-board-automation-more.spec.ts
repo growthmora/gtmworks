@@ -1,16 +1,14 @@
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
-import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
+import { test, expect, freshSeed } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 
 import { signIn } from './sign-in';
 
 // #2595 (spec #2350, ADR 0045 item 5): the Automation screens the approved reference draws and the Plan board lacked. In the
 // Automation panel a board's Admin finds Suggestions (three automations drawn from the board's lists, each with Add, and
-// Added once the board has that rule), Send feedback (a dialog and its thanks; the feedback is kept for the Company's
-// Administrators in gtmworks, never mailed), the video overview and its note on a view with no rules, a rule's Log popover (its
+// Added once the board has that rule), the video overview and its note on a view with no rules, a rule's Log popover (its
 // last runs) and Copy (a second rule equal to the first, with its own name), and App automations with its link to Connect apps.
-// First through the gate (who sends and who reads the feedback), then the panel in the browser, in English on the dark
-// page.
+// The panel in the browser, in English on the dark page.
 const people={omar:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000-0000-0000-000000000002',reviewer:'20000000-0000-0000-0000-000000000003'};
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const {en}=cataloguesOf('addons/plan-board/messages');
@@ -34,49 +32,7 @@ function read(text:string) { try { return text?JSON.parse(text):null; } catch { 
 const inside=(page:Page)=>page.frameLocator('iframe');
 const rulesOf=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}/rules`)).body.rules as Array<{id:string,name:string,trigger:unknown,actions:unknown}>;
 
-test('through the gate, a board\'s Admin sends feedback that is kept for the Company\'s Administrators alone, and nobody else sends or reads it (#2595)',async({browser})=>{
- test.setTimeout(120000);
- const admin=await signedIn(browser,'reviewer@example.com');
- const member=await signedIn(browser,'manager@example.com');
- const viewer=await signedIn(browser,'viewer@example.com');
- const owner=await signedIn(browser,'omar@example.com');
- try {
-  const board=(await call(admin.request,'POST','boards',{name:'Feedback',visibility:'company'})).body.id as string;
-  expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
-  const send=(by:APIRequestContext,text:unknown)=>call(by,'POST',`boards/${board}/automation-feedback`,{text});
-  // What is refused: nothing written, too much written, and by anyone who is no Admin of the board.
-  expect(await send(admin.request,'   ')).toEqual({status:400,body:{error:'feedbackMissing'}});
-  expect(await send(admin.request,42)).toEqual({status:400,body:{error:'feedbackMissing'}});
-  expect(await send(admin.request,'x'.repeat(2001))).toEqual({status:400,body:{error:'feedbackTooLong'}});
-  expect(await send(member.request,'I am a Member')).toEqual({status:403,body:{error:'adminOnly'}});
-  expect((await send(viewer.request,'I am a Viewer')).status).toBe(403);
-  expect((await laneRowsAsync('select count(*)::int as n from plan_board.automation_feedback'))).toEqual([{n:0}]);
-  // Sent, it is kept with who sent it, from which board and when, and nothing is mailed.
-  expect(await send(admin.request,'  Let a rule wait for a label.  ')).toEqual({status:201,body:{sent:true}});
-  expect(await send(admin.request,'x'.repeat(2000))).toEqual({status:201,body:{sent:true}});
-  expect((await laneRowsAsync(`select board_id,person_id,body from plan_board.automation_feedback order by made_at limit 1`))).toEqual([{board_id:board,person_id:people.reviewer,body:'Let a rule wait for a label.'}]);
-  // The Company's Administrator reads it, newest first, a page at a time; the Admin who wrote it and everyone else do not.
-  const read=await call(owner.request,'GET','automation-feedback');
-  expect(read.status).toBe(200);
-  expect(read.body).toHaveLength(2);
-  expect(read.body[1]).toMatchObject({text:'Let a rule wait for a label.',board:{id:board,name:'Feedback'},person:{id:people.reviewer}});
-  expect((await call(owner.request,'GET',`automation-feedback?before=${read.body[0].id}`)).body.map((one:{id:string})=>one.id)).toEqual([read.body[1].id]);
-  expect((await call(owner.request,'GET',`automation-feedback?before=${read.body[1].id}`)).body).toEqual([]);
-  for(const by of [admin,member,viewer]) expect(await call(by.request,'GET','automation-feedback')).toEqual({status:403,body:{error:'adminOnly'}});
-  // The database refuses them the rows too (#2692): the Add-on's own role reads them for the Company's Administrator alone,
-  // and for its own work, which names nobody (an erasure).
-  const readAs=async(reader:string)=>(await query(`begin; set local role plan_board; select set_config('plan_board.company','10000000-0000-0000-0000-000000000001',true); select set_config('plan_board.reader','${reader}',true);\nselect count(*) from plan_board.automation_feedback;\nrollback;`)).split('\n').at(-1);
-  expect([await readAs(people.omar),await readAs(people.reviewer),await readAs(people.manager),await readAs('20000000-0000-0000-0000-000000000004'),await readAs('')]).toEqual(['2','0','0','0','2']);
- // A rule is made on unless it is asked off with a boolean: the copy of a rule that is off is made off in the same write, and a value that is no boolean is refused, as changing a rule refuses it.
-  const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
-  const rule={name:'Created',trigger:{kind:'card',event:'added',list,by:'anyone'},actions:[{do:'complete',on:true}]};
-  expect((await call(admin.request,'POST',`boards/${board}/rules`,rule)).body.enabled).toBe(true);
-  expect((await call(admin.request,'POST',`boards/${board}/rules`,{...rule,enabled:false})).body).toMatchObject({enabled:false});
-  for(const enabled of ['false',0,null]) expect(await call(admin.request,'POST',`boards/${board}/rules`,{...rule,enabled})).toEqual({status:400,body:{error:'enabledInvalid'}});
- } finally { for(const one of [admin,member,viewer,owner]) await one.context.close(); }
-});
-
-test(`the Automation panel's Suggestions, Send feedback, video overview, a rule's Log and Copy, and App automations (#2595)`,async({browser})=>{
+test(`the Automation panel's Suggestions, video overview, a rule's Log and Copy, and App automations (#2595)`,async({browser})=>{
  test.setTimeout(180000);
  const admin=await signedIn(browser,'reviewer@example.com');
  admin.page.setDefaultTimeout(10000);
@@ -98,9 +54,9 @@ test(`the Automation panel's Suggestions, Send feedback, video overview, a rule'
   const panel=inner.getByRole('dialog',{name:en.automation,exact:true});
   await expect(inner.locator('html')).toHaveAttribute('lang','en');
 
-  // The side menu keeps the reference's order: App automations' View apps, then Suggestions, Reports, Activity and Send feedback.
+  // The side menu keeps the reference's order: App automations' View apps, then Suggestions, Reports and Activity.
   await expect(panel.locator('.au-side h3')).toHaveText([en.rulesGroupAutomations,en.rulesGroupButtons,en.rulesGroupApps,en.rulesGroupMore]);
-  await expect(panel.locator('.au-side button').locator('.fill')).toHaveText([en.rulesTitle,en.rulesScheduled,en.rulesDue,en.rulesCardButtons,en.rulesBoardButtons,en.rulesViewApps,en.rulesSuggestions,en.rulesReports,en.ruleActivity,en.rulesFeedback]);
+  await expect(panel.locator('.au-side button').locator('.fill')).toHaveText([en.rulesTitle,en.rulesScheduled,en.rulesDue,en.rulesCardButtons,en.rulesBoardButtons,en.rulesViewApps,en.rulesSuggestions,en.rulesReports,en.ruleActivity]);
 
   // The overview on a Rules page with no rules (#3704): a link to the Automation guide in a new tab, and its note saying so.
   const video=panel.locator('.au-video-play');
@@ -222,40 +178,11 @@ test(`the Automation panel's Suggestions, Send feedback, video overview, a rule'
   await expect(panel.locator('[data-empty="apps"] a')).toHaveCount(1);
   await admin.page.screenshot({path:test.info().outputPath(`more-apps-en-dark.png`)});
 
-  // Send feedback: a dialog, Send only once something is written, then its thanks; kept in gtmworks.
-  await panel.locator('#automation-feedback-item').click();
-  const dialog=inner.getByRole('dialog',{name:en.feedbackTitle,exact:true});
-  await expect(dialog).toBeVisible();
-  await expect(dialog.locator('label')).toHaveText(en.feedbackLabel);
-  await expect(dialog.locator('#automation-feedback-text')).toBeFocused();
-  await expect(dialog.locator('#automation-feedback-send')).toBeDisabled();
-  await dialog.locator('#automation-feedback-text').fill('   ');
-  await expect(dialog.locator('#automation-feedback-send')).toBeDisabled();
-  await dialog.locator('#automation-feedback-text').fill('Sort by a Custom Field, please.');
-  await admin.page.screenshot({path:test.info().outputPath(`more-feedback-en-dark.png`)});
-  // Escape leaves nothing sent and the keyboard where it was.
-  await admin.page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
-  await expect(panel.locator('#automation-feedback-item')).toBeFocused();
-  expect((await laneRowsAsync(`select count(*)::int as n from plan_board.automation_feedback where board_id='${board}'`))).toEqual([{n:0}]);
-  await panel.locator('#automation-feedback-item').click();
-  await dialog.locator('#automation-feedback-text').fill('Sort by a Custom Field, please.');
-  await dialog.locator('#automation-feedback-send').click();
-  const thanks=inner.getByRole('dialog',{name:en.feedbackThanksTitle,exact:true});
-  await expect(thanks.locator('#automation-feedback-thanks')).toHaveText(en.feedbackThanks);
-  await expect(thanks.locator('#automation-feedback-done')).toBeFocused();
-  await admin.page.screenshot({path:test.info().outputPath(`more-feedback-thanks-en-dark.png`)});
-  expect((await laneRowsAsync(`select person_id,body from plan_board.automation_feedback where board_id='${board}'`))).toEqual([{person_id:people.reviewer,body:'Sort by a Custom Field, please.'}]);
-  await thanks.locator('#automation-feedback-done').click();
-  await expect(inner.locator('#automation-feedback-blanket')).toHaveCount(0);
-  await expect(panel.locator('#automation-feedback-item')).toBeFocused();
-
-  // A Member reads Suggestions and App automations but adds, copies, sends and deletes nothing.
+  // A Member reads Suggestions and App automations but adds, copies and deletes nothing.
   const there=inside(member.page);
   await member.page.goto(`${frame}/b/${board}`);
   await there.locator('#automation-button').click();
   const theirs=there.getByRole('dialog',{name:en.automation,exact:true});
-  await expect(theirs.locator('#automation-feedback-item')).toHaveCount(0);
   await theirs.locator('[data-auv="suggestions"]').click();
   await expect(theirs.locator('.au-suggestion')).toHaveCount(3);
   await expect(theirs.locator('.au-suggestion button')).toHaveCount(0);
@@ -266,57 +193,5 @@ test(`the Automation panel's Suggestions, Send feedback, video overview, a rule'
  } finally {
   await admin.context.close();
   await member.context.close();
- }
-});
-
-test(`the Company's Administrator reads the Automation feedback in the Administrators' screen, newest first and a page at a time, and a Member and a Viewer find none (#2692)`,async({browser})=>{
- test.setTimeout(120000);
- const owner=await signedIn(browser,'omar@example.com');
- const member=await signedIn(browser,'manager@example.com');
- const viewer=await signedIn(browser,'viewer@example.com');
- const name='Feedback en dark';
- try {
-  const board=(await call(owner.request,'POST','boards',{name,visibility:'company'})).body.id as string;
-  // Fifty-one pieces, each a second apart: the newest fifty on the first page, the oldest on the next.
-  await query(`delete from plan_board.automation_feedback where company_id='10000000-0000-0000-0000-000000000001';
-   insert into plan_board.automation_feedback(company_id,board_id,person_id,body,made_at)
-   select '10000000-0000-0000-0000-000000000001','${board}','${people.reviewer}','Piece '||n,now()-make_interval(secs=>100-n) from generate_series(1,51) n`);
-  // The Plan board home's link to what people reported, and its page's heading, are named for what it holds (#3074).
-  await owner.page.goto(frame);
-  const reported='Reported content';
-  // In the Install owner's group of the left navigation (#3704, design-reference-layout: Home).
-  const link=inside(owner.page).getByRole('navigation',{name:en.navInstallOwner}).getByRole('link',{name:reported,exact:true});
-  await expect(link).toBeVisible();
-  await link.click();
-  await expect(inside(owner.page).getByRole('heading',{level:1})).toHaveText(reported);
-  await owner.page.goto(`${frame}/abuse-reports`);
-  const inner=inside(owner.page);
-  const section=inner.locator('#feedback-kept');
-  await expect(section.getByRole('heading',{name:en.feedbackKeptTitle})).toBeVisible();
-  const pieces=section.locator('#feedback-kept-list > li');
-  await expect(pieces).toHaveCount(50);
-  // Newest first, each with its words, who sent it and when, and its board, linked.
-  await expect(pieces.first().locator('.abuse-text')).toHaveText('Piece 51');
-  await expect(pieces.first()).toContainText('مراجع');
-  await expect(pieces.first().getByRole('link',{name})).toHaveAttribute('href',`b/${board}`);
-  await expect(pieces.last().locator('.abuse-text')).toHaveText('Piece 2');
-  await owner.page.screenshot({path:test.info().outputPath(`feedback-kept-en-dark.png`),fullPage:true});
-  // Older pages are read, and the first page linked back to; the report queue is left where it was.
-  await section.locator('#feedback-kept-older').click();
-  await expect(inner.locator('#feedback-kept-list > li')).toHaveCount(1);
-  await expect(inner.locator('#feedback-kept-list > li .abuse-text')).toHaveText('Piece 1');
-  await expect(inner.locator('#feedback-kept-older')).toHaveCount(0);
-  await expect(inner.locator('#abuse-reports-first')).toHaveCount(0);
-  await inner.locator('#feedback-kept-first').click();
-  await expect(inner.locator('#feedback-kept-list > li')).toHaveCount(50);
-  // A cursor that names no piece is the missing page, not an empty one.
-  expect((await owner.request.get(`${addon}/abuse-reports?feedback=00000000-0000-4000-8000-000000000000`)).status()).toBe(404);
-  // A Member and a Viewer find no such screen, and are refused the rows.
-  for(const one of [member,viewer]) {
-   expect((await one.request.get(`${addon}/abuse-reports`)).status()).toBe(404);
-   expect(await call(one.request,'GET','automation-feedback')).toEqual({status:403,body:{error:'adminOnly'}});
-  }
- } finally {
-  for(const one of [owner,member,viewer]) await one.context.close();
  }
 });

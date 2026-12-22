@@ -1351,6 +1351,27 @@ end $$;
 ALTER FUNCTION public.answer_question(c uuid, conversation uuid, card bigint, choice integer, answer text, answer_key uuid, picks integer[]) OWNER TO postgres;
 
 --
+-- Name: answer_screen_note(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.answer_screen_note(n uuid, given_answer text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); note public.screen_notes; said text := btrim(coalesce(given_answer,''));
+begin
+ if me is null then raise exception 'not signed in' using errcode = '28000'; end if;
+ select * into note from public.screen_notes where id = n for update;
+ if not found or note.person_id <> me then raise exception 'screenNoteNotFound' using errcode = 'P0002'; end if;
+ if note.state <> 'needs_answer' then raise exception 'screenNoteNotWaiting' using errcode = '42501'; end if;
+ if said = '' then raise exception 'screenNoteWordsRequired' using errcode = '22023'; end if;
+ if char_length(said) > 5000 then raise exception 'screenNoteTooLong' using errcode = '22023'; end if;
+ update public.screen_notes set answer = said, state = 'sent', sent_at = now(), updated_at = now() where id = n;
+end $$;
+
+ALTER FUNCTION public.answer_screen_note(n uuid, given_answer text) OWNER TO postgres;
+
+--
 -- Name: app_env_names_ok(text[]); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -4795,6 +4816,33 @@ end $$;
 ALTER FUNCTION public.decide_permission(c uuid, conversation uuid, card bigint, choice text) OWNER TO postgres;
 
 --
+-- Name: decide_screen_note(uuid, boolean, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.decide_screen_note(n uuid, approve boolean, why text DEFAULT NULL::text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); note public.screen_notes; said text := nullif(btrim(coalesce(why,'')),'');
+begin
+ if me is null then raise exception 'not signed in' using errcode = '28000'; end if;
+ select * into note from public.screen_notes where id = n for update;
+ if not found then raise exception 'screenNoteNotFound' using errcode = 'P0002'; end if;
+ if not public.is_company_owner(note.company_id) then raise exception 'screenNoteNotAllowed' using errcode = '42501'; end if;
+ if note.state <> 'waiting' then raise exception 'screenNoteNotWaiting' using errcode = '42501'; end if;
+ if approve is null then raise exception 'screenNoteInvalid' using errcode = '22023'; end if;
+ if approve then
+  update public.screen_notes set state = 'sent', approved_by = me, approved_at = now(), sent_at = now(), updated_at = now() where id = n;
+ else
+  if said is not null and char_length(said) > 2000 then raise exception 'screenNoteInvalid' using errcode = '22023'; end if;
+  update public.screen_notes set state = 'closed', approved_by = me, approved_at = now(), closed_at = now(),
+   reason = coalesce(said,'Dropped by an Administrator'), updated_at = now() where id = n;
+ end if;
+end $$;
+
+ALTER FUNCTION public.decide_screen_note(n uuid, approve boolean, why text) OWNER TO postgres;
+
+--
 -- Name: delete_addon_data(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -4884,18 +4932,13 @@ CREATE FUNCTION public.delete_my_account() RETURNS void
 declare me uuid := auth.uid();
 begin
  if me is null then raise exception 'not signed in' using errcode = '28000'; end if;
- -- The person's lock (#3127): a membership given to them by a write that has not committed yet is committed, and seen
- -- by the removal below, before this goes on; one given after this commits is refused for the closed account.
  perform 1 from auth.users where id = me for no key update;
  update public.members set removed_at = now() where person_id = me and removed_at is null;
- -- Their Guest standing ends too (#2086): erased, they are nobody's to notify or email; the rows stay, naming the Companies.
  update public.company_guests set removed_at = now() where person_id = me and removed_at is null;
- -- After the removal, so a last Administrator is told so first; either refusal rolls the whole transaction back.
  if exists(select 1 from public.install_owner where person_id = me) then raise exception 'install owner cannot be removed' using errcode = 'P0001'; end if;
+ delete from public.screen_notes where person_id = me;
  update public.people set username = null, bio = null where id = me;
- -- The auth server reads banned_until into a time of its own, so the ban is a date far ahead, not 'infinity'.
  update auth.users set banned_until = '2999-12-31 00:00:00+00' where id = me;
- -- Each Add-on the install has had erases the person's own rows (#2086).
  insert into public.addon_person_erasures(person_id, addon, companies)
   select me, a.addon, array(select company_id from public.members where person_id = me
    union select company_id from public.company_guests where person_id = me order by 1)
@@ -4904,6 +4947,26 @@ begin
 end $$;
 
 ALTER FUNCTION public.delete_my_account() OWNER TO postgres;
+
+--
+-- Name: delete_screen_note(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.delete_screen_note(n uuid) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); note public.screen_notes;
+begin
+ if me is null then raise exception 'not signed in' using errcode = '28000'; end if;
+ select * into note from public.screen_notes where id = n for update;
+ if not found or note.person_id <> me then raise exception 'screenNoteNotFound' using errcode = 'P0002'; end if;
+ if note.state <> 'saved' then raise exception 'screenNoteNotEditable' using errcode = '42501'; end if;
+ delete from public.screen_notes where id = n;
+ return note.picture;
+end $$;
+
+ALTER FUNCTION public.delete_screen_note(n uuid) OWNER TO postgres;
 
 --
 -- Name: discard_channel_files(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -5074,6 +5137,29 @@ ALTER FUNCTION public.drop_unsent_conversation(conversation uuid, person uuid) O
 --
 
 COMMENT ON FUNCTION public.drop_unsent_conversation(conversation uuid, person uuid) IS 'Lets go the row a first send wrote when the send was refused before the Engine took it (#3028, was #2925).';
+
+--
+-- Name: edit_screen_note(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.edit_screen_note(n uuid, w text, voice_error_text text DEFAULT NULL::text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); note public.screen_notes; cleaned text := btrim(coalesce(w,''));
+begin
+ if me is null then raise exception 'not signed in' using errcode = '28000'; end if;
+ select * into note from public.screen_notes where id = n for update;
+ if not found or note.person_id <> me then raise exception 'screenNoteNotFound' using errcode = 'P0002'; end if;
+ if note.state <> 'saved' then raise exception 'screenNoteNotEditable' using errcode = '42501'; end if;
+ if char_length(cleaned) > 5000 then raise exception 'screenNoteTooLong' using errcode = '22023'; end if;
+ if cleaned = '' and voice_error_text is null then raise exception 'screenNoteWordsRequired' using errcode = '22023'; end if;
+ if voice_error_text is not null and voice_error_text not in ('no_words','failed') then raise exception 'screenNoteInvalid' using errcode = '22023'; end if;
+ update public.screen_notes set words = cleaned,
+  voice_error = case when cleaned = '' then voice_error_text else null end, updated_at = now() where id = n;
+end $$;
+
+ALTER FUNCTION public.edit_screen_note(n uuid, w text, voice_error_text text) OWNER TO postgres;
 
 --
 -- Name: end_handovers_stopped(bigint[]); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12110,6 +12196,43 @@ end $$;
 ALTER FUNCTION public.save_member_note(c uuid, note text) OWNER TO postgres;
 
 --
+-- Name: save_screen_note(uuid, uuid, text, text, text, text, text, jsonb, text, jsonb, text, jsonb, text, boolean, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.save_screen_note(c uuid, s uuid, w text, kind text, name text, role text, markup text, box jsonb, path text, viewport jsonb, running_version text, page_errors jsonb, picture_path text, picture_failed_flag boolean, voice_error_text text) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare me uuid := auth.uid(); made uuid; cleaned text := btrim(coalesce(w,''));
+begin
+ if me is null then raise exception 'not signed in' using errcode = '28000'; end if;
+ if c is null or not public.is_member(c) then raise exception 'screenNoteNotAllowed' using errcode = '42501'; end if;
+ if s is null then raise exception 'screenNoteInvalid' using errcode = '22023'; end if;
+ if kind not in ('element','area','page') then raise exception 'screenNoteInvalid' using errcode = '22023'; end if;
+ if name is null or char_length(btrim(name)) not between 1 and 500 then raise exception 'screenNoteInvalid' using errcode = '22023'; end if;
+ if path is null or char_length(path) not between 1 and 500 then raise exception 'screenNoteInvalid' using errcode = '22023'; end if;
+ if viewport is null or jsonb_typeof(viewport) <> 'object' then raise exception 'screenNoteInvalid' using errcode = '22023'; end if;
+ if running_version is null or char_length(running_version) not between 1 and 100 then raise exception 'screenNoteInvalid' using errcode = '22023'; end if;
+ if page_errors is null or jsonb_typeof(page_errors) <> 'array' or jsonb_array_length(page_errors) > 10 then raise exception 'screenNoteInvalid' using errcode = '22023'; end if;
+ if char_length(cleaned) > 5000 then raise exception 'screenNoteTooLong' using errcode = '22023'; end if;
+ if cleaned = '' and voice_error_text is null then raise exception 'screenNoteWordsRequired' using errcode = '22023'; end if;
+ if voice_error_text is not null and voice_error_text not in ('no_words','failed') then raise exception 'screenNoteInvalid' using errcode = '22023'; end if;
+ if picture_path is not null then
+  if picture_path !~ ('^' || c::text || '/' || me::text || '/[0-9a-f]{32}\.(png|jpg|jpeg|webp)$') then
+   raise exception 'screenNoteInvalid' using errcode = '22023';
+  end if;
+ end if;
+ insert into public.screen_notes(company_id,person_id,session_id,words,picked_kind,picked_name,picked_role,picked_markup,picked_box,
+  page_path,viewport,version,errors,picture,picture_failed,voice_error)
+ values (c,me,s,cleaned,kind,btrim(name),nullif(btrim(coalesce(role,'')),''),nullif(coalesce(markup,''),''),box,
+  path,viewport,running_version,page_errors,picture_path,coalesce(picture_failed_flag,false),voice_error_text)
+ returning id into made;
+ return made;
+end $_$;
+
+ALTER FUNCTION public.save_screen_note(c uuid, s uuid, w text, kind text, name text, role text, markup text, box jsonb, path text, viewport jsonb, running_version text, page_errors jsonb, picture_path text, picture_failed_flag boolean, voice_error_text text) OWNER TO postgres;
+
+--
 -- Name: screen_control_logged(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12137,6 +12260,61 @@ CREATE FUNCTION public.screen_hands(c uuid) RETURNS TABLE(card bigint, conversat
 $$;
 
 ALTER FUNCTION public.screen_hands(c uuid) OWNER TO postgres;
+
+--
+-- Name: screen_note_picture_drop(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.screen_note_picture_drop() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if old.picture is not null then
+  insert into public.screen_note_picture_drops(path) values (old.picture) on conflict (path) do nothing;
+ end if;
+ return old;
+end $$;
+
+ALTER FUNCTION public.screen_note_picture_drop() OWNER TO postgres;
+
+--
+-- Name: screen_notes_send_idle(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.screen_notes_send_idle(c uuid) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); admin boolean; changed integer;
+begin
+ if me is null then raise exception 'not signed in' using errcode = '28000'; end if;
+ if c is null or not public.is_member(c) then raise exception 'screenNoteNotAllowed' using errcode = '42501'; end if;
+ admin := public.is_company_owner(c);
+ with due as (
+  select n.person_id, n.session_id from public.screen_notes n
+  where n.company_id = c and n.state = 'saved'
+   and (admin or n.person_id = me)
+  group by n.person_id, n.session_id
+  having max(n.made_at) <= now() - interval '10 minutes'
+ ), admins as (
+  select m.person_id from public.members m where m.company_id = c and m.role = 'owner' and m.removed_at is null
+ ), going as (
+  select d.person_id, d.session_id, exists(select 1 from admins a where a.person_id = d.person_id) as is_admin from due d
+ )
+ update public.screen_notes n set
+  state = case when g.is_admin then 'sent' else 'waiting' end,
+  sent_at = case when g.is_admin then coalesce(n.sent_at,now()) else n.sent_at end,
+  approved_at = case when g.is_admin then coalesce(n.approved_at,now()) else n.approved_at end,
+  approved_by = case when g.is_admin then coalesce(n.approved_by,n.person_id) else n.approved_by end,
+  updated_at = now()
+ from going g
+ where n.company_id = c and n.person_id = g.person_id and n.session_id = g.session_id and n.state = 'saved';
+ get diagnostics changed = row_count;
+ return changed;
+end $$;
+
+ALTER FUNCTION public.screen_notes_send_idle(c uuid) OWNER TO postgres;
 
 --
 -- Name: search_fold(text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12203,6 +12381,32 @@ end $$;
 ALTER FUNCTION public.see_agent_failure(c uuid, conversation uuid, channel uuid, card bigint) OWNER TO postgres;
 
 --
+-- Name: send_back_screen_note(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.send_back_screen_note(n uuid, new_words text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); note public.screen_notes; said text := btrim(coalesce(new_words,''));
+begin
+ if me is null then raise exception 'not signed in' using errcode = '28000'; end if;
+ select * into note from public.screen_notes where id = n for update;
+ if not found or note.person_id <> me then raise exception 'screenNoteNotFound' using errcode = 'P0002'; end if;
+ if note.state not in ('ready','live') then raise exception 'screenNoteNotLive' using errcode = '42501'; end if;
+ if said = '' then raise exception 'screenNoteWordsRequired' using errcode = '22023'; end if;
+ if char_length(said) > 5000 then raise exception 'screenNoteTooLong' using errcode = '22023'; end if;
+ update public.screen_notes set
+  words = case when char_length(btrim(note.words)) = 0 then said else btrim(note.words) || E'\n' || said end,
+  state = 'sent', sent_at = now(), sent_back_at = now(), sent_back_count = sent_back_count + 1,
+  ready_at = null, live_at = null, state_link = null, question = null, answer = null, reason = null, closed_at = null,
+  updated_at = now()
+ where id = n;
+end $$;
+
+ALTER FUNCTION public.send_back_screen_note(n uuid, new_words text) OWNER TO postgres;
+
+--
 -- Name: send_conversation_message(uuid, uuid, uuid, text, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12249,6 +12453,33 @@ end;
 $$;
 
 ALTER FUNCTION public.send_conversation_message(conversation uuid, c uuid, agent uuid, message text, message_key uuid, run text, started_on uuid) OWNER TO postgres;
+
+--
+-- Name: send_screen_notes(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.send_screen_notes(c uuid, s uuid) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); admin boolean; sent integer;
+begin
+ if me is null then raise exception 'not signed in' using errcode = '28000'; end if;
+ if c is null or not public.is_member(c) then raise exception 'screenNoteNotAllowed' using errcode = '42501'; end if;
+ if s is null then raise exception 'screenNoteInvalid' using errcode = '22023'; end if;
+ admin := public.is_company_owner(c);
+ update public.screen_notes n set
+  state = case when admin then 'sent' else 'waiting' end,
+  sent_at = case when admin then now() else n.sent_at end,
+  approved_at = case when admin then now() else n.approved_at end,
+  approved_by = case when admin then me else n.approved_by end,
+  updated_at = now()
+ where n.company_id = c and n.person_id = me and n.session_id = s and n.state = 'saved';
+ get diagnostics sent = row_count;
+ return sent;
+end $$;
+
+ALTER FUNCTION public.send_screen_notes(c uuid, s uuid) OWNER TO postgres;
 
 --
 -- Name: session_person(); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12702,6 +12933,45 @@ begin
 end $_$;
 
 ALTER FUNCTION public.set_provider_model(c uuid, provider_entry text, provider_model text, turned_on boolean) OWNER TO postgres;
+
+--
+-- Name: set_screen_note_state(uuid, text, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.set_screen_note_state(n uuid, new_state text, state_link_given text DEFAULT NULL::text, question_given text DEFAULT NULL::text, reason_given text DEFAULT NULL::text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare me uuid := auth.uid(); note public.screen_notes; link text := nullif(btrim(coalesce(state_link_given,'')),'');
+ question_text text := nullif(btrim(coalesce(question_given,'')),''); why text := nullif(btrim(coalesce(reason_given,'')),'');
+begin
+ if me is null then raise exception 'not signed in' using errcode = '28000'; end if;
+ select * into note from public.screen_notes where id = n for update;
+ if not found then raise exception 'screenNoteNotFound' using errcode = 'P0002'; end if;
+ if not public.is_company_owner(note.company_id) then raise exception 'screenNoteNotAllowed' using errcode = '42501'; end if;
+ if new_state not in ('building','ready','live','needs_answer','idea','closed') then raise exception 'screenNoteInvalid' using errcode = '22023'; end if;
+ if not (
+  (note.state = 'sent' and new_state in ('building','needs_answer','idea','closed'))
+  or (note.state = 'building' and new_state in ('ready','needs_answer'))
+  or (note.state = 'ready' and new_state = 'live')
+ ) then raise exception 'screenNoteBadState' using errcode = '42501'; end if;
+ if new_state = 'needs_answer' and (question_text is null or char_length(question_text) > 2000) then raise exception 'screenNoteQuestionRequired' using errcode = '22023'; end if;
+ if new_state = 'closed' and (why is null or char_length(why) > 2000) then raise exception 'screenNoteReasonRequired' using errcode = '22023'; end if;
+ if link is not null and char_length(link) > 2000 then raise exception 'screenNoteInvalid' using errcode = '22023'; end if;
+ update public.screen_notes set
+  state = new_state,
+  state_link = case when new_state = 'closed' then coalesce(link,note.state_link) else coalesce(link,note.state_link) end,
+  question = case when new_state = 'needs_answer' then question_text else null end,
+  answer = case when new_state = 'needs_answer' then null else answer end,
+  reason = case when new_state = 'closed' then why else null end,
+  ready_at = case when new_state = 'ready' then now() else ready_at end,
+  live_at = case when new_state = 'live' then now() else live_at end,
+  closed_at = case when new_state = 'closed' then now() else closed_at end,
+  updated_at = now()
+ where id = n;
+end $$;
+
+ALTER FUNCTION public.set_screen_note_state(n uuid, new_state text, state_link_given text, question_given text, reason_given text) OWNER TO postgres;
 
 --
 -- Name: set_sidebar_view(uuid, jsonb, bigint); Type: FUNCTION; Schema: public; Owner: postgres
@@ -16318,6 +16588,90 @@ CREATE TABLE public.routine_runs_open (
 ALTER TABLE public.routine_runs_open OWNER TO postgres;
 
 --
+-- Name: screen_note_picture_drops; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.screen_note_picture_drops (
+    path text NOT NULL,
+    dropped_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+ALTER TABLE public.screen_note_picture_drops OWNER TO postgres;
+
+--
+-- Name: TABLE screen_note_picture_drops; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.screen_note_picture_drops IS 'Screen note pictures a deleted, erased or expired note let go of, waiting for the worker to remove them from the private `screen-notes` bucket (#4104).';
+
+--
+-- Name: screen_notes; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.screen_notes (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    company_id uuid NOT NULL,
+    person_id uuid NOT NULL,
+    session_id uuid NOT NULL,
+    words text DEFAULT ''::text NOT NULL,
+    picked_kind text NOT NULL,
+    picked_name text NOT NULL,
+    picked_role text,
+    picked_markup text,
+    picked_box jsonb,
+    page_path text NOT NULL,
+    viewport jsonb NOT NULL,
+    version text NOT NULL,
+    errors jsonb DEFAULT '[]'::jsonb NOT NULL,
+    picture text,
+    picture_failed boolean DEFAULT false NOT NULL,
+    picture_deleted_at timestamp with time zone,
+    voice_error text,
+    state text DEFAULT 'saved'::text NOT NULL,
+    state_link text,
+    question text,
+    answer text,
+    reason text,
+    approved_by uuid,
+    made_at timestamp with time zone DEFAULT now() NOT NULL,
+    sent_at timestamp with time zone,
+    approved_at timestamp with time zone,
+    ready_at timestamp with time zone,
+    live_at timestamp with time zone,
+    sent_back_at timestamp with time zone,
+    sent_back_count integer DEFAULT 0 NOT NULL,
+    closed_at timestamp with time zone,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT screen_notes_answer_check CHECK (((answer IS NULL) OR ((char_length(answer) >= 1) AND (char_length(answer) <= 5000)))),
+    CONSTRAINT screen_notes_check CHECK (((picture IS NULL) OR ((split_part(picture, '/'::text, 1) = (company_id)::text) AND (split_part(picture, '/'::text, 2) = (person_id)::text) AND (picture ~ (((('^'::text || (company_id)::text) || '/'::text) || (person_id)::text) || '/[0-9a-f]{32}\.(png|jpg|jpeg|webp)$'::text))))),
+    CONSTRAINT screen_notes_check1 CHECK (((state = 'saved'::text) OR ((char_length(btrim(words)) >= 1) AND (char_length(btrim(words)) <= 5000)) OR (voice_error IS NOT NULL))),
+    CONSTRAINT screen_notes_check2 CHECK (((state <> 'needs_answer'::text) OR ((question IS NOT NULL) AND (char_length(btrim(question)) > 0)))),
+    CONSTRAINT screen_notes_check3 CHECK (((state <> 'closed'::text) OR ((reason IS NOT NULL) AND (char_length(btrim(reason)) > 0)))),
+    CONSTRAINT screen_notes_errors_check CHECK (((jsonb_typeof(errors) = 'array'::text) AND (jsonb_array_length(errors) <= 10))),
+    CONSTRAINT screen_notes_page_path_check CHECK (((char_length(page_path) >= 1) AND (char_length(page_path) <= 500))),
+    CONSTRAINT screen_notes_picked_kind_check CHECK ((picked_kind = ANY (ARRAY['element'::text, 'area'::text, 'page'::text]))),
+    CONSTRAINT screen_notes_picked_markup_check CHECK (((picked_markup IS NULL) OR (char_length(picked_markup) <= 2000))),
+    CONSTRAINT screen_notes_picked_name_check CHECK (((char_length(picked_name) >= 1) AND (char_length(picked_name) <= 500))),
+    CONSTRAINT screen_notes_picked_role_check CHECK (((picked_role IS NULL) OR (char_length(picked_role) <= 100))),
+    CONSTRAINT screen_notes_question_check CHECK (((question IS NULL) OR ((char_length(question) >= 1) AND (char_length(question) <= 2000)))),
+    CONSTRAINT screen_notes_reason_check CHECK (((reason IS NULL) OR ((char_length(reason) >= 1) AND (char_length(reason) <= 2000)))),
+    CONSTRAINT screen_notes_sent_back_count_check CHECK ((sent_back_count >= 0)),
+    CONSTRAINT screen_notes_state_check CHECK ((state = ANY (ARRAY['saved'::text, 'waiting'::text, 'sent'::text, 'building'::text, 'ready'::text, 'live'::text, 'needs_answer'::text, 'idea'::text, 'closed'::text]))),
+    CONSTRAINT screen_notes_state_link_check CHECK (((state_link IS NULL) OR ((char_length(state_link) >= 1) AND (char_length(state_link) <= 2000)))),
+    CONSTRAINT screen_notes_version_check CHECK (((char_length(version) >= 1) AND (char_length(version) <= 100))),
+    CONSTRAINT screen_notes_voice_error_check CHECK (((voice_error IS NULL) OR (voice_error = ANY (ARRAY['no_words'::text, 'failed'::text])))),
+    CONSTRAINT screen_notes_words_check CHECK ((char_length(words) <= 5000))
+);
+
+ALTER TABLE public.screen_notes OWNER TO postgres;
+
+--
+-- Name: TABLE screen_notes; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.screen_notes IS 'Screen notes a Member left about gtmworks itself: words, what they pointed at, page, viewport, version, errors, picture, who said it, who approved it and what became of it (#4104).';
+
+--
 -- Name: setup_claim; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -17472,6 +17826,20 @@ ALTER TABLE ONLY public.routine_runs_open
     ADD CONSTRAINT routine_runs_open_pkey PRIMARY KEY (company_id, profile, routine_id);
 
 --
+-- Name: screen_note_picture_drops screen_note_picture_drops_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.screen_note_picture_drops
+    ADD CONSTRAINT screen_note_picture_drops_pkey PRIMARY KEY (path);
+
+--
+-- Name: screen_notes screen_notes_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.screen_notes
+    ADD CONSTRAINT screen_notes_pkey PRIMARY KEY (id);
+
+--
 -- Name: setup_claim setup_claim_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -18036,6 +18404,30 @@ CREATE INDEX routine_results_night ON public.routine_results USING btree (compan
 CREATE INDEX routine_runs_open_agent ON public.routine_runs_open USING btree (company_id, agent_id, seen_at DESC);
 
 --
+-- Name: screen_notes_company; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX screen_notes_company ON public.screen_notes USING btree (company_id, made_at DESC, id DESC);
+
+--
+-- Name: screen_notes_person; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX screen_notes_person ON public.screen_notes USING btree (person_id, made_at DESC, id DESC);
+
+--
+-- Name: screen_notes_pictures; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX screen_notes_pictures ON public.screen_notes USING btree (closed_at, live_at) WHERE (picture IS NOT NULL);
+
+--
+-- Name: screen_notes_session; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX screen_notes_session ON public.screen_notes USING btree (person_id, session_id, made_at);
+
+--
 -- Name: sidebar_views_company; Type: INDEX; Schema: public; Owner: postgres
 --
 
@@ -18352,6 +18744,12 @@ CREATE TRIGGER member_turns_team AFTER INSERT OR UPDATE OF removed_at ON public.
 --
 
 CREATE TRIGGER resolve_waiting_on_reply AFTER INSERT ON public.conversation_messages FOR EACH ROW WHEN ((new.author = 'person'::text)) EXECUTE FUNCTION public.resolve_waiting_on_reply();
+
+--
+-- Name: screen_notes screen_note_picture_drop; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER screen_note_picture_drop AFTER DELETE ON public.screen_notes FOR EACH ROW EXECUTE FUNCTION public.screen_note_picture_drop();
 
 --
 -- Name: hermes_agents shared_space_agent; Type: TRIGGER; Schema: public; Owner: postgres
@@ -19774,6 +20172,27 @@ ALTER TABLE ONLY public.routine_runs_open
     ADD CONSTRAINT routine_runs_open_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
 
 --
+-- Name: screen_notes screen_notes_approved_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.screen_notes
+    ADD CONSTRAINT screen_notes_approved_by_fkey FOREIGN KEY (approved_by) REFERENCES public.people(id);
+
+--
+-- Name: screen_notes screen_notes_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.screen_notes
+    ADD CONSTRAINT screen_notes_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: screen_notes screen_notes_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.screen_notes
+    ADD CONSTRAINT screen_notes_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+
+--
 -- Name: sidebar_views sidebar_views_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -20939,6 +21358,24 @@ ALTER TABLE public.routine_results ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.routine_runs_open ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: screen_note_picture_drops; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.screen_note_picture_drops ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: screen_notes; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.screen_notes ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: screen_notes screen_notes_read; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY screen_notes_read ON public.screen_notes FOR SELECT TO authenticated USING ((public.is_member(company_id) AND ((person_id = auth.uid()) OR public.is_company_owner(company_id))));
+
+--
 -- Name: setup_claim; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
@@ -21432,6 +21869,13 @@ GRANT ALL ON FUNCTION public.answer_handover(h bigint, attempt integer, run text
 
 REVOKE ALL ON FUNCTION public.answer_question(c uuid, conversation uuid, card bigint, choice integer, answer text, answer_key uuid, picks integer[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.answer_question(c uuid, conversation uuid, card bigint, choice integer, answer text, answer_key uuid, picks integer[]) TO authenticated;
+
+--
+-- Name: FUNCTION answer_screen_note(n uuid, given_answer text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.answer_screen_note(n uuid, given_answer text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.answer_screen_note(n uuid, given_answer text) TO authenticated;
 
 --
 -- Name: FUNCTION app_env_names_ok(env_names text[]); Type: ACL; Schema: public; Owner: postgres
@@ -22450,6 +22894,13 @@ REVOKE ALL ON FUNCTION public.decide_permission(c uuid, conversation uuid, card 
 GRANT ALL ON FUNCTION public.decide_permission(c uuid, conversation uuid, card bigint, choice text) TO authenticated;
 
 --
+-- Name: FUNCTION decide_screen_note(n uuid, approve boolean, why text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.decide_screen_note(n uuid, approve boolean, why text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.decide_screen_note(n uuid, approve boolean, why text) TO authenticated;
+
+--
 -- Name: FUNCTION delete_addon_data(c uuid, a text, typed text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -22476,6 +22927,13 @@ GRANT ALL ON FUNCTION public.delete_conversation_label(c uuid, label uuid) TO au
 
 REVOKE ALL ON FUNCTION public.delete_my_account() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.delete_my_account() TO authenticated;
+
+--
+-- Name: FUNCTION delete_screen_note(n uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.delete_screen_note(n uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.delete_screen_note(n uuid) TO authenticated;
 
 --
 -- Name: FUNCTION discard_channel_files(ch uuid, c uuid, message_key uuid); Type: ACL; Schema: public; Owner: postgres
@@ -22525,6 +22983,13 @@ GRANT ALL ON FUNCTION public.drop_morning_lease(c uuid, holder uuid) TO authenti
 
 REVOKE ALL ON FUNCTION public.drop_unsent_conversation(conversation uuid, person uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.drop_unsent_conversation(conversation uuid, person uuid) TO service_role;
+
+--
+-- Name: FUNCTION edit_screen_note(n uuid, w text, voice_error_text text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.edit_screen_note(n uuid, w text, voice_error_text text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.edit_screen_note(n uuid, w text, voice_error_text text) TO authenticated;
 
 --
 -- Name: FUNCTION end_handovers_stopped(ids bigint[]); Type: ACL; Schema: public; Owner: postgres
@@ -24779,6 +25244,13 @@ REVOKE ALL ON FUNCTION public.save_member_note(c uuid, note text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.save_member_note(c uuid, note text) TO authenticated;
 
 --
+-- Name: FUNCTION save_screen_note(c uuid, s uuid, w text, kind text, name text, role text, markup text, box jsonb, path text, viewport jsonb, running_version text, page_errors jsonb, picture_path text, picture_failed_flag boolean, voice_error_text text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.save_screen_note(c uuid, s uuid, w text, kind text, name text, role text, markup text, box jsonb, path text, viewport jsonb, running_version text, page_errors jsonb, picture_path text, picture_failed_flag boolean, voice_error_text text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.save_screen_note(c uuid, s uuid, w text, kind text, name text, role text, markup text, box jsonb, path text, viewport jsonb, running_version text, page_errors jsonb, picture_path text, picture_failed_flag boolean, voice_error_text text) TO authenticated;
+
+--
 -- Name: FUNCTION screen_control_logged(c uuid, agent uuid, act text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -24790,6 +25262,19 @@ REVOKE ALL ON FUNCTION public.screen_control_logged(c uuid, agent uuid, act text
 
 REVOKE ALL ON FUNCTION public.screen_hands(c uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.screen_hands(c uuid) TO authenticated;
+
+--
+-- Name: FUNCTION screen_note_picture_drop(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.screen_note_picture_drop() FROM PUBLIC;
+
+--
+-- Name: FUNCTION screen_notes_send_idle(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.screen_notes_send_idle(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.screen_notes_send_idle(c uuid) TO authenticated;
 
 --
 -- Name: FUNCTION search_fold(text text); Type: ACL; Schema: public; Owner: postgres
@@ -24813,6 +25298,13 @@ REVOKE ALL ON FUNCTION public.see_agent_failure(c uuid, conversation uuid, chann
 GRANT ALL ON FUNCTION public.see_agent_failure(c uuid, conversation uuid, channel uuid, card bigint) TO authenticated;
 
 --
+-- Name: FUNCTION send_back_screen_note(n uuid, new_words text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.send_back_screen_note(n uuid, new_words text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.send_back_screen_note(n uuid, new_words text) TO authenticated;
+
+--
 -- Name: FUNCTION send_conversation_message(conversation uuid, c uuid, agent uuid, message text, message_key uuid, run text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -24825,6 +25317,13 @@ GRANT ALL ON FUNCTION public.send_conversation_message(conversation uuid, c uuid
 
 REVOKE ALL ON FUNCTION public.send_conversation_message(conversation uuid, c uuid, agent uuid, message text, message_key uuid, run text, started_on uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.send_conversation_message(conversation uuid, c uuid, agent uuid, message text, message_key uuid, run text, started_on uuid) TO authenticated;
+
+--
+-- Name: FUNCTION send_screen_notes(c uuid, s uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.send_screen_notes(c uuid, s uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.send_screen_notes(c uuid, s uuid) TO authenticated;
 
 --
 -- Name: FUNCTION session_person(); Type: ACL; Schema: public; Owner: postgres
@@ -24965,6 +25464,13 @@ GRANT ALL ON FUNCTION public.set_photo(chosen_photo text) TO authenticated;
 
 REVOKE ALL ON FUNCTION public.set_provider_model(c uuid, provider_entry text, provider_model text, turned_on boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.set_provider_model(c uuid, provider_entry text, provider_model text, turned_on boolean) TO authenticated;
+
+--
+-- Name: FUNCTION set_screen_note_state(n uuid, new_state text, state_link_given text, question_given text, reason_given text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.set_screen_note_state(n uuid, new_state text, state_link_given text, question_given text, reason_given text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_screen_note_state(n uuid, new_state text, state_link_given text, question_given text, reason_given text) TO authenticated;
 
 --
 -- Name: FUNCTION set_sidebar_view(c uuid, chosen jsonb, revision bigint); Type: ACL; Schema: public; Owner: postgres
@@ -26032,6 +26538,18 @@ GRANT ALL ON TABLE public.role_permissions TO authenticated;
 GRANT ALL ON TABLE public.role_permissions TO service_role;
 
 --
+-- Name: TABLE screen_note_picture_drops; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT,DELETE ON TABLE public.screen_note_picture_drops TO service_role;
+
+--
+-- Name: TABLE screen_notes; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT ON TABLE public.screen_notes TO authenticated;
+
+--
 -- Name: TABLE team_chat_answers; Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -26168,8 +26686,12 @@ CREATE POLICY profile_photo_read ON storage.objects AS PERMISSIVE FOR SELECT TO 
   WHERE (p.photo = objects.name))))));
 CREATE POLICY profile_photo_remove ON storage.objects AS PERMISSIVE FOR DELETE TO authenticated USING (((bucket_id = 'profile-photos'::text) AND ((storage.foldername(name))[1] = (( SELECT uid() AS uid))::text)));
 CREATE POLICY profile_photo_write ON storage.objects AS PERMISSIVE FOR INSERT TO authenticated WITH CHECK (((bucket_id = 'profile-photos'::text) AND ((storage.foldername(name))[1] = (( SELECT uid() AS uid))::text)));
+CREATE POLICY screen_note_picture_read ON storage.objects AS PERMISSIVE FOR SELECT TO authenticated USING (((bucket_id = 'screen-notes'::text) AND ((storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$'::text) AND ((storage.foldername(name))[2] ~ '^[0-9a-f-]{36}$'::text) AND is_member(((storage.foldername(name))[1])::uuid) AND ((((storage.foldername(name))[2])::uuid = uid()) OR is_company_owner(((storage.foldername(name))[1])::uuid))));
+CREATE POLICY screen_note_picture_remove ON storage.objects AS PERMISSIVE FOR DELETE TO authenticated USING (((bucket_id = 'screen-notes'::text) AND ((storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$'::text) AND ((storage.foldername(name))[2] ~ '^[0-9a-f-]{36}$'::text) AND is_member(((storage.foldername(name))[1])::uuid) AND ((((storage.foldername(name))[2])::uuid = uid()) OR is_company_owner(((storage.foldername(name))[1])::uuid))));
+CREATE POLICY screen_note_picture_write ON storage.objects AS PERMISSIVE FOR INSERT TO authenticated WITH CHECK (((bucket_id = 'screen-notes'::text) AND ((storage.foldername(name))[1] ~ '^[0-9a-f-]{36}$'::text) AND ((storage.foldername(name))[2] ~ '^[0-9a-f-]{36}$'::text) AND (((storage.foldername(name))[2])::uuid = uid()) AND is_member(((storage.foldername(name))[1])::uuid)));
 -- Storage buckets
 -- bucket company-logos: public f, file size limit 2097152, types image/png, image/jpeg, image/webp
 -- bucket creatives: public f, file size limit none, types any
 -- bucket plan-board: public f, file size limit 10485760, types any
 -- bucket profile-photos: public f, file size limit 2097152, types image/png, image/jpeg, image/webp
+-- bucket screen-notes: public f, file size limit 2097152, types image/png, image/jpeg, image/webp

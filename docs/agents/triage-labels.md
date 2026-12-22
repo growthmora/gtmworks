@@ -64,5 +64,6 @@ An area is one of these labels (Omar, decision 0178, 2026-12-12). A new area is 
 | `area:plan-board` | The Plan board Add-on |
 | `area:providers` | Settings › Providers: keys and models |
 | `area:settings` | Every other Settings section |
+| `area:screen-notes` | Screen notes |
 | `area:team-chat` | The Team chat |
 | `area:tests` | Test helpers and specs |

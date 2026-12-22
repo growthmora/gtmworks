@@ -52,6 +52,7 @@ import { SidebarAddon } from './sidebar-addons';
 import { InboxPanel, PlacePanel } from './inbox';
 import { SidebarSections, SidebarViewProvider } from './sidebar-view';
 import { ConversationLabelsProvider } from './conversation-labels';
+import { ScreenNotesMenuButton, ScreenNotesMount } from './screen-notes';
 
 // The view the Shell draws when its read failed: the default, not known, so the kept one is read before a change is kept.
 const unknownView={known:false,view:null,revision:0};
@@ -173,6 +174,7 @@ export default async function Shell({company,companies,personId,personName,role,
  // On a phone the drawer opens with the Company and the rail's places, and ends with the person and Settings (#3418).
  const drawerTop=company&&slug?<div className="drawer-top"><div className="ws"><Switcher companies={companies} slug={company.slug}/></div></div>:null;
  const drawerFoot=slug?<>{company&&<OnlyAt narrow><div className="drawer-update"><UpdateReady person={personId} installOwner={installOwner}/></div></OnlyAt>}
+  <ScreenNotesMenuButton/>
   <div className="sb-foot sidebar-bottom drawer-foot"><SidebarPerson slug={slug} person={personId} name={personName} role={role}/><SettingsGear slug={slug}/></div></>:null;
  const kept=await cookies().then(jar=>({rest:jar.get(panelCookies.rest)?.value!=='0',work:jar.get(panelCookies.work)?.value==='1'}),()=>({rest:true,work:false}));
  // First run's one question (#9): while the Company has no answer, its Owner is asked before anything else, over an
@@ -186,7 +188,8 @@ export default async function Shell({company,companies,personId,personName,role,
  const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} installOwner={installOwner} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} roles={owner?readyRoleNames():undefined} plan={addonsOn.includes('plan-board')} conversations={searchBoxConversations} messages={searchBoxMessages} people={searchBoxPeople}/>:null;
  // An update's progress is in the updates window the sidebar item opens (#3409): nothing of it sits on the page.
  const strip=slug&&agents.length?<AgentStrip slug={slug} owner={owner} writer={writer} team={team??{}} agents={agents.map(({id,name,is_default})=>({id,name,is_default}))}/>:null;
- const framedPage=<><Frame agentStrip={strip} rail={rail} top={top} tabbar={tabbar} dock={dock} drawerTop={drawerTop} drawerFoot={drawerFoot} kept={kept} sidebar={sidebar}>{children}</Frame>{search}</>;
+ const notes=company&&slug?<ScreenNotesMount slug={slug} company={company.id} person={personId} admin={owner} agent={leadAgent?.id??null} version={process.env.GTMWORKS_VERSION||'source'}/>:null;
+ const framedPage=<><Frame agentStrip={strip} rail={rail} top={top} tabbar={tabbar} dock={dock} drawerTop={drawerTop} drawerFoot={drawerFoot} kept={kept} sidebar={sidebar}>{notes}{children}</Frame>{search}</>;
  const phoneTop={lead:leadAgent?.name,viewer,face:leadAgent?<AgentFace agent={leadAgent.id} size={22}/>:null};
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).
  const viewed=company?.id?<SidebarViewProvider company={company.id} person={personId} initial={sidebarViewRead} agents={agents.map(agent=>({id:agent.id,name:agent.name}))} drawn={writer?sidebarSections:sidebarSections.filter(section=>section!=='projects')} admin={owner}><PhoneTopContext value={phoneTop}>{framedPage}</PhoneTopContext></SidebarViewProvider>:framedPage;

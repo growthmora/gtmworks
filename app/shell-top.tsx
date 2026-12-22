@@ -6,6 +6,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { SearchBoxButton } from './command-search';
 import { useShellFrame } from './frame';
 import { ShellBell } from './shell-bell';
+import { ScreenNotesButton } from './screen-notes';
 
 // The top bar (#3701; design-reference-layout/system/shell.js topbar()): the wordmark, the press that folds the side
 // panel, Back and Forward, the one search box (⌘K, app/command-search), and Lead's dock (⌘J). It is the desktop's: a
@@ -23,6 +24,7 @@ export function ShellTop({slug,lead,viewer,face,bell}:{slug:string,lead?:string,
   <div className="top-mid"><SearchBoxButton/></div>
   <div className="top-end">
    {lead&&<button type="button" className="top-lead" aria-pressed={dock} aria-keyshortcuts="Control+J Meta+J" aria-label={t(viewer?'dockOpenRead':'dockOpen',lead)} onClick={()=>setDock(!dock)}>{face}<span>{viewer?lead:t('askLead',lead)}</span><kbd className="kbd" aria-hidden="true">{t('askLeadKey')}</kbd></button>}
+   <div className="top-notes"><ScreenNotesButton/></div>
    {bell&&<div className="top-bell"><ShellBell slug={slug} plan={bell}/></div>}
   </div>
  </header>;

@@ -119,6 +119,12 @@ const planBoardAccount = '/c/rs-learning/plan/addon/cards';
 // the board the components above are measured on.
 const planBoardViews = '/c/rs-learning/plan/addon/b/70000000-0000-4000-8000-000000002358';
 export const placements: Record<string, Placement> = {
+  // Screen notes (#4104): the bar over any page while the mode is on.
+  'screen-notes-bar': { path: '/c/rs-learning/home', selector: '.sn-bar', open: async page => {
+    await page.locator('.sn-layer').waitFor({ state: 'attached' });
+    await page.keyboard.press('Control+Period');
+    await page.locator('.sn-bar').waitFor({ state: 'visible' });
+  } },
   // The old Members page left for Settings › Members (#1351): the skills hub's Search is the same plain button, behind
   // Add a skill since #2039.
   button: { path: '/c/rs-learning/skills?add=1', selector: 'main #skill-hub form[role="search"] button.button' },

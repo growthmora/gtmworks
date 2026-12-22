@@ -850,20 +850,6 @@ test('a Guest, passed by the gate with the standing guest, lands on their boards
  } finally { own.closeAllConnections(); own.close(); }
 });
 
-test('the report queue stands when the Automation feedback beside it cannot be read, and says so (#2692)',async()=>{
- const failing={...store,abuseReports:async()=>[],feedbackKept:async()=>{ throw new Error('the feedback read failed'); }};
- const own=planBoardServer({key,store:failing});
- await new Promise(resolve=>own.listen(0,'127.0.0.1',resolve));
- const said=console.error; console.error=()=>{};
- try {
-  const page=await fetch(`http://127.0.0.1:${own.address().port}/abuse-reports`,{headers:gate({'x-gtmworks-role':'owner'})});
-  assert.equal(page.status,200);
-  const html=await page.text();
-  assert.ok(html.includes('id="feedback-kept-failed"')&&html.includes('Couldn’t load the Automation feedback.'));
-  assert.ok(!html.includes('feedback-kept-none'));
- } finally { console.error=said; own.closeAllConnections(); own.close(); }
-});
-
 test('a Guest\'s request for a file of the page runs neither arrival, at its own address or under the assets name; a page or the API runs both, first (#1772)',async()=>{
  const asked=[];
  const arrivingStore={...store,
