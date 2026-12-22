@@ -519,7 +519,7 @@ test('the composer says the provider limit until its reset before a press, and i
  await expect.element(screen.getByText(/^The Agents are at the provider’s limit until /)).toBeVisible();
  await expect.element(screen.getByRole('link', { name: 'Open Providers' })).toBeVisible();
  const zone = screen.container.querySelector('[data-provider-limit]')?.textContent ?? '';
- expect(zone).toMatch(/\d{2}:\d{2}\W+[AP]M/);
+ expect(zone).toMatch(/\d{1,2}:\d{2}\W+[AP]M/);
  await screen.rerender(tree({ limits: { 'openai-codex': null }, owner: false }));
  await expect.element(screen.getByText('The Agents are at the provider’s limit. Ask an Administrator to check Providers.')).toBeVisible();
  expect(screen.container.querySelector('[data-provider-limit]')?.textContent).not.toContain('until');

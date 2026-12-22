@@ -1,0 +1,5 @@
+{
+ "issue": 4081,
+ "date": "2026-12-22",
+ "en": { "title": "Chat messages say which day they were sent", "body": "A message from another day shows its day beside its time, times are written the same way on every screen, and the search box tells you everything it can find." }
+}

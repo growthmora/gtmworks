@@ -259,7 +259,7 @@ for (const [ran, resets, fix] of [
  expect(time?.getAttribute('dateTime')).toBe(resetsAt);
  const reader = new Date(resetsAt);
  expect(time?.textContent).toContain(resets);
- expect(time?.textContent).toContain(reader.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }));
+ expect(time?.textContent).toContain(reader.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }));
  await expect.element(line.getByRole('link', { name: fix })).toBeVisible();
  expect(line.element().textContent).not.toContain('Send the message again');
  await screen.unmount();
@@ -379,13 +379,16 @@ test('a message\'s time the server drew in UTC shows in the reader\'s own zone o
  const host = document.body.appendChild(document.createElement('div'));
  host.innerHTML = renderToString(transcript(chat));
  const times = () => [...host.querySelectorAll('.turns time')];
- expect(times().map(time => time.textContent)).toEqual(['10:30 PM', '10:30 PM', '10:30 PM']);
+ // A message of another day says its day too, in the reader's own zone as the time is: past midnight in Cairo it is the
+ // next one (#4081). The year is said once the day is not of this year.
+ const said = (day: string, clock: string) => Array(3).fill(expect.stringMatching(new RegExp(`^${day}(, \\d{4})?, ${clock}$`)));
+ expect(times().map(time => time.textContent)).toEqual(said('Nov 12', '10:30 PM'));
  expect(times().map(time => getComputedStyle(time).visibility), 'hidden until the reader\'s zone is known').toEqual(['hidden', 'hidden', 'hidden']);
  await zone('Africa/Cairo');
  const recoverable = vi.fn();
  const root = await act(async () => hydrateRoot(host, transcript(chat), { onRecoverableError: recoverable }));
  try {
-  await expect.poll(() => times().map(time => time.textContent)).toEqual(['12:30 AM', '12:30 AM', '12:30 AM']);
+  await expect.poll(() => times().map(time => time.textContent)).toEqual(said('Nov 13', '12:30 AM'));
   expect(times().map(time => getComputedStyle(time).visibility)).toEqual(['visible', 'visible', 'visible']);
   expect(recoverable).not.toHaveBeenCalled();
  } finally { act(() => root.unmount()); host.remove(); }

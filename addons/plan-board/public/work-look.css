@@ -41,7 +41,7 @@ html:not([data-in-work]) .work-tabs { display: none; }
 .board-head #share-button { padding: 0 8px; border-radius: var(--pb-r-6); }
 .board-head .visibility-text { padding: 0 8px; color: var(--pb-text-3); font-size: var(--pb-fs-sm); white-space: nowrap; }
 .board-head .filter-chip { height: var(--pb-row); }
-.facepile .face { width: 22px; height: 22px; font-size: 10px; box-shadow: 0 0 0 2px var(--pb-pane); }
+.facepile .face { width: 22px; height: 22px; color: var(--pb-text-1); font-size: 10px; box-shadow: 0 0 0 2px var(--pb-pane); }
 .face-more { height: 22px; min-width: 22px; padding: 0 4px; border-radius: var(--pb-r-full); background: var(--pb-btn2); font-size: 10px; }
 .board-head .live { display: inline-flex; align-items: center; gap: 6px; height: var(--pb-row); padding: 0 6px; border: 0; color: var(--pb-text-3); font-size: var(--pb-fs-xs); white-space: nowrap; flex: none; }
 .board-head .live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--pb-ok); }
@@ -87,9 +87,10 @@ body:has(#board):is(:not([data-ground]), [data-ground="none"]) .board .canvas { 
 .board .card .label-bar { width: 32px; min-width: 32px; height: 6px; border-radius: 3px; }
 .board .card .badges .badge, .board .card .badge { height: 20px; color: var(--pb-list-fg-subtle); line-height: 20px; }
 /* A due date and a checklist are tinted, not filled, as the layout's chips are. */
-.board .card .dates-badge.soon { background: color-mix(in oklab, var(--pb-wait) 20%, transparent); color: var(--pb-wait); }
-.board .card .dates-badge.overdue { background: color-mix(in oklab, var(--pb-danger) 20%, transparent); color: var(--pb-danger); }
-.board .card .dates-badge.done, .board .card .checklist-badge.all-done { background: color-mix(in oklab, var(--pb-ok) 20%, transparent); color: var(--pb-ok); }
+/* The description's and the comments' marks stand in the badges' own line. */
+.board .card .badge-description { align-self: flex-start; margin-block: 4px 8px; }
+.board .card .badge-comments { height: 20px; margin-block-end: 4px; }
+.board .card .checklist-badge.all-done { background: color-mix(in oklab, var(--pb-ok) 20%, transparent); color: var(--pb-ok); }
 .board .card .badge-unread { padding-inline: 4px; border-radius: var(--pb-r-4); background: var(--pb-btn2); color: var(--pb-text-1); }
 .board .card .front-edit, .board .card .front-edit.front-act { position: absolute; top: 4px; inset-inline-end: 4px; width: 24px; height: 24px; border-radius: var(--pb-r-6); background: var(--pb-bg-raise); }
 .board .card .front-faces .face { width: 20px; height: 20px; font-size: 10px; }
@@ -150,8 +151,16 @@ body:has(#board):is(:not([data-ground]), [data-ground="none"]) .board .canvas { 
      44 x 44 px, the head growing past its hairline to hold them (#3849). */
   .work-tab { min-width: var(--pb-row-touch); min-height: var(--pb-row-touch); justify-content: center; }
   .board-head { flex-wrap: wrap; padding: 0 8px; gap: 4px; }
-  /* One row, as the reference's phone head: the board's name takes what the tabs and tools leave, cut short with an ellipsis. */
+  /* One row, as the reference's phone head: the board's name takes what the tabs and tools leave, cut short with an
+     ellipsis; the row gives it every gap it can. */
+  .board-head { gap: 0; }
+  .board-head .work-tabs { gap: 0; margin-inline-end: 2px; padding-inline-end: 2px; }
+  .board-head .work-tab { padding-inline: 4px; }
+  .board-head .work-tab[aria-current="page"]::after { inset-inline: 4px; }
   .board-head #board-name { flex: 1 1 0; min-width: 0; max-width: none; }
+  .board-head .board-name-button { padding-inline: 6px 0; }
+  .board-head .views-button { width: 44px; padding: 0; justify-content: center; }
+  .board-head .views-button > :not(:first-child) { display: none; }
   .board-head #star-button, .board-head .watch-eye, .board-head .live, .board-head .views-word { display: none; }
   .board-head #board-tools { overflow: visible; }
   .board-head #board-tools > :is(#visibility-button, #visibility-text, #share-button, #power-ups-button, #automation-button) { display: none; }
@@ -160,7 +169,7 @@ body:has(#board):is(:not([data-ground]), [data-ground="none"]) .board .canvas { 
   .next-step { order: 99; flex: 1 0 100%; max-width: none; padding: 0 4px 6px; line-height: 16px; white-space: normal; }
   .filter-banner { display: none; }
   /* Every control a finger reaches on the board's head, its pager and its lists' heads and feet is 44 × 44 px. */
-  .board-head :is(.board-name-button, #switcher-button, .views-button, .face, .face-more, .filter-button, .filter-clear, #join-button, #ask-button, .board-menu-button),
+  .board-head :is(.board-name-button, #switcher-button, .views-button, .facepile .face, .face-more, .filter-button, .filter-clear, #join-button, #ask-button, .board-menu-button),
   .board .list-name, .board .list-menu-button, .board .list-foot .add-card, .board .add-template, .board .template-pick, .list-chip, .board .add-list-button {
     min-width: 44px; min-height: 44px; }
   .board-head #board-tools > .board-menu-button { width: 44px; height: 44px; }
@@ -175,6 +184,7 @@ body:has(#board):is(:not([data-ground]), [data-ground="none"]) .board .canvas { 
   /* The filter's fields and choices, a finger's height. */
   .filter-panel :is(input:not([type="checkbox"], [type="radio"]), select, button) { min-height: 44px; }
   .filter-panel .filter-close { min-width: 44px; }
+  .filter-panel .filter-option { min-height: 44px; }
   .board .list-foot { padding-block: 0 4px; }
   .board .canvas { scroll-snap-type: x proximity; scroll-padding-inline: 12px; }
   .board .list { width: calc(100vw - 40px); flex-basis: calc(100vw - 40px); max-width: none; scroll-snap-align: start; }

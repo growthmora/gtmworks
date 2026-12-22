@@ -33,7 +33,7 @@ select:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 2px; 
 .share .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .share .row label { font-size: var(--pb-fs-12); color: var(--pb-list-fg-subtle); }
 .share .row input { flex: 1 1 160px; width: auto; height: 32px; padding: 6px 8px; border: 1px solid var(--pb-input-border); border-radius: var(--pb-r-3); background: var(--pb-input-bg); color: var(--pb-list-fg); font: inherit; }
-.share .row select { flex: none; width: 98px; height: 32px; padding: 4px 12px; border: 1px solid var(--pb-input-border); border-radius: var(--pb-r-6); background: var(--pb-input-bg); color: var(--pb-list-fg-subtle); font: 500 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
+.share .row select { flex: none; width: auto; min-width: 98px; height: 32px; padding: 4px 8px 4px 12px; border: 1px solid var(--pb-input-border); border-radius: var(--pb-r-6); background: var(--pb-input-bg); color: var(--pb-list-fg-subtle); font: 500 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
 .share .row > button:not(.link-action) { height: 32px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-6); background: var(--pb-primary-bg); color: var(--pb-primary-fg); font: 500 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); cursor: pointer; }
 .share .invite > .row { gap: 8px; }
 .share .invite > .row input { height: 40px; flex: 1 1 220px; }

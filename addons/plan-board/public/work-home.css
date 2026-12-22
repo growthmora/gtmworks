@@ -16,7 +16,7 @@ html:not([data-in-work]) .work-head { display: none; }
 .wh-btn:hover { background: var(--pb-hover); }
 .wh-btn .menu-icon { display: inline-grid; color: var(--pb-text-2); }
 .wh-btn.wh-primary { background: var(--pb-primary); color: var(--pb-on-primary); }
-.wh-btn.wh-primary:hover { background: var(--pb-primary-hover); }
+.wh-btn.wh-primary:hover { background-color: var(--pb-primary-hover); }
 .wh-plus { font-size: 16px; line-height: 1; }
 .wh-btn:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 2px; }
 .wh-acts .tb-create { height: var(--pb-row); padding: 0 10px; border-radius: var(--pb-r-6); font-size: var(--pb-fs-sm); }
@@ -134,6 +134,8 @@ html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
   .hm-wrap { font-size: var(--pb-fs-base); }
   .wh-btn span:not(.wh-plus):not(.menu-icon) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .wh-btn, .wh-acts .tb-icon, .wh-acts .bell, .wh-acts .tb-create { min-width: var(--pb-row-touch); height: var(--pb-row-touch); justify-content: center; }
+  /* Create is drawn smaller than the finger's place it keeps, so it does not fill the bar from edge to edge. */
+  .wh-acts .tb-create, .wh-btn.wh-primary { border: 6px solid transparent; border-radius: calc(var(--pb-r-6) + 6px); background-clip: padding-box; }
   /* the bell fills the head row (44 px at least) on a phone: its count sits inside the bell's corner, not over the frame's top edge (#3764) */
   .wh-acts .bell .bell-count { inset-block-start: 4px; inset-inline-end: 4px; }
   .hm-wrap { display: block; }

@@ -35,7 +35,7 @@ export function TranscriptMoves({box,messages,hasOlder,older,follow,children}:{b
  const [hint,setHint]=useState<{id:number,at:number}|null>(null);
  const list=useRef<HTMLOListElement>(null); const sighted=useRef<number|null>(null);
  const rail=prompts.length>=railFrom;
- const time=(prompt:Prompt)=>clockOf(prompt.at,zone,'2-digit');
+ const time=(prompt:Prompt)=>clockOf(prompt.at,zone);
  const promptAt=(id:number)=>box.current?.querySelector<HTMLElement>(`[data-prompt="${id}"]`)??null;
 
  // Where the reader is, measured once a frame at most, on a scroll and whenever the transcript's content changes size.

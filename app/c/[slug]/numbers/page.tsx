@@ -15,8 +15,8 @@ import { FeedText, WhoFace } from '../log/entries';
 import { logColumns, logPeople, whoOf } from '@/lib/activity-log-read';
 import { SystemMark } from '../log/icons';
 import { AgentFace } from '@/components/agent-face';
-import { NoApp, NumbersFigures, NumbersHead, WaitingRow } from './parts';
-import { DashPlace, NumbersPlaceholder } from './numbers-client';
+import { NoApp, NumbersFigures, WaitingRow } from './parts';
+import { DashPlace, NumbersPlaceholder, PeriodSwitch } from './numbers-client';
 import { AgentsFigures, AgentsWeek, WaitingPanel } from './numbers-board';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { PersonFace } from '@/app/person-face';
@@ -44,11 +44,11 @@ export default async function NumbersPage({params,searchParams}:{params:Promise<
  if(!company) notFound();
  // Read beside the figures, which list it; the sidebar counts the same read (app/c/[slug]/layout.tsx).
  const queue=approvalQueue(db,company.id,user.id,role);
- return <Page title={t('numbers')}>
+ return <Page title={t('numbers')} actions={<PeriodSwitch slug={slug} period={period}/>}>
   <main className="numbers-page">
    <div className="dash">
     <DashPlace/>
-    <NumbersHead t={t} slug={slug} period={period}/>
+    <p className="page-sub">{t('numbersSub')}</p>
     <Suspense key={period} fallback={<NumbersPlaceholder/>}>
      <Figures db={db} company={company.id} slug={slug} period={period} writer={roleAtLeast(role,'contributor')} role={role} queue={queue} t={t}/>
     </Suspense>

@@ -16,3 +16,5 @@
 .import-counts td { font-variant-numeric: tabular-nums; }
 .import-notes, .import-guests { margin: 0; padding-inline-start: var(--pb-space-lg); display: grid; gap: var(--pb-space-xs); }
 .import-guest-link { width: 100%; }
+/* The file's own button looks like the page's other buttons, not the browser's. */
+.import-page input[type="file"]::file-selector-button { height: var(--pb-row); margin-inline-end: var(--pb-space-sm); padding: 0 12px; border: 0; border-radius: var(--pb-r-6); background: var(--pb-btn2); color: var(--pb-text-1); font: var(--pb-fw-medium) var(--pb-fs-sm)/1 var(--pb-font); cursor: pointer; }

@@ -113,7 +113,7 @@ async function logOut() {
   }
 }
 const createPanel = () => ({
-  kind: 'create', title: null, label: t('createBtn'),
+  kind: 'create', title: t('createBtn'), label: t('createBtn'),
   render: () => el('div', {},
     mayAskBoard() ? el('button', { type: 'button', class: 'menu-item', id: 'menu-create-ai', onclick: () => push(aiPanel()) }, icon('sparkle'), stackOf(t('createBoardAI'), t('createBoardAISub'))) : null,
     link('./#board-name', 'board', t('createBoard'), t('createBoardSub')), link('./templates', 'template', t('startTemplate'), t('startTemplateSub'))),

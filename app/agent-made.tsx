@@ -42,17 +42,18 @@ export function AgentMadeToast({company,slug,agent}:{company:string,slug:string,
 export const useZone=()=>useSyncExternalStore(noChange,()=>undefined,()=>'UTC' as string|undefined);
 // A time in the reader's own zone, the one way every screen draws it (#719): in UTC and hidden on the server and the first
 // browser render (globals.css), then in the reader's zone once the page hydrates, so it hydrates without a text mismatch
-// outside UTC (#520, #586). `orDay` gives the time today and the day another day, as a card says when it was answered;
-// `hour` is 2-digit as in a chat, numeric where the reference draws it so (the morning card's "2:40 AM").
-export function ReaderTime({at,className,orDay=false,hour='2-digit'}:{at:string,className?:string,orDay?:boolean,hour?:'2-digit'|'numeric'}) {
+// outside UTC (#520, #586). On another day than today's, `orDay` gives the day in the time's place, as a card says when it was
+// answered, and `withDay` the day before it, as a message in a chat that goes on for days says when it was sent (#4081).
+export function ReaderTime({at,className,orDay=false,withDay=false}:{at:string,className?:string,orDay?:boolean,withDay?:boolean}) {
  const zone=useZone();
- const text=orDay&&dayOf(new Date().toISOString(),zone)!==dayOf(at,zone)?madeDay(at,zone):clockOf(at,zone,hour);
+ const past=(orDay||withDay)&&dayOf(new Date().toISOString(),zone)!==dayOf(at,zone);
+ const text=past?withDay?`${madeDay(at,zone)}, ${clockOf(at,zone)}`:madeDay(at,zone):clockOf(at,zone);
  return <time className={className} dateTime={at} data-utc={zone}>{text}</time>;
 }
-// The time of day in the reader's zone, from a formatter built once (lib/activity-log dateFormatter), for a
+// The time of day in the reader's zone, one way on every screen ("2:40 PM", never "02:40 PM"), from a formatter built once (lib/activity-log dateFormatter), for a
 // time drawn inside a longer line: the log's "Today · 2:40 PM", the made line's sentence, the usage reset's.
-export function clockOf(at:string|Date,zone:string|undefined,hour:'2-digit'|'numeric') {
- return dateFormatter(locale,{hour,minute:'2-digit',timeZone:zone}).format(new Date(at));
+export function clockOf(at:string|Date,zone:string|undefined) {
+ return dateFormatter(locale,{hour:'numeric',minute:'2-digit',timeZone:zone}).format(new Date(at));
 }
 export function madeDay(at:string,zone:string|undefined) {
  const thisYear=dayOf(new Date().toISOString(),zone).slice(0,4)===dayOf(at,zone).slice(0,4);
@@ -67,13 +68,13 @@ export function useSaidWhen(at:string) {
  const {t}=useI18n(); const zone=useZone();
  const day=dayOf(at,zone); const today=dayOf(new Date().toISOString(),zone);
  const yesterday=new Date(new Date(`${today}T00:00:00Z`).getTime()-86400000).toISOString().slice(0,10);
- const time=clockOf(at,zone,'numeric');
+ const time=clockOf(at,zone);
  return {zone,when:day===today?`${t('logToday')} · ${time}`:day===yesterday?`${t('logYesterday')} · ${time}`:madeDay(at,zone)};
 }
 export function MadeLine({made,where}:{made:Made,where:'panel'|'sov'|'empty'}) {
  const {t}=useI18n(); const zone=useZone();
  const today=dayOf(new Date().toISOString(),zone)===dayOf(made.at,zone);
- const when=today?clockOf(made.at,zone,'numeric'):madeDay(made.at,zone);
+ const when=today?clockOf(made.at,zone):madeDay(made.at,zone);
  const text=made.mine?t(today?'agentMadeTodayMine':'agentMadeOnMine',when):t(today?'agentMadeToday':'agentMadeOn',when,made.by||t('member'));
  return <p className={`born born--${where}`} data-utc={zone}><ShellIcon name="spark"/><span>{text}</span></p>;
 }

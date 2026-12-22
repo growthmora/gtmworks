@@ -1,13 +1,14 @@
 /* The Numbers page (#35), ported from the approved reference (design-reference/index.html: dashboard, segmented,
-   panel-row, wait-empty). Page heads, buttons and the shared tokens come from app/log.css. */
+   panel-row, wait-empty). The line under the page's bar, the buttons and the shared tokens come from
+   app/log.css; the period's choice stands in the bar. */
 .gw .numbers-page .dash { position: relative; height: 100%; overflow-y: auto; }
 .gw .numbers-page .dash__inner { padding: 0 var(--s8) var(--s12); display: grid; gap: var(--s4); max-width: 1240px; }
-.gw .numbers-page .segmented { display: flex; justify-content: center; gap: 2px; margin-inline-start: auto; padding: 0; }
-.gw .numbers-page .segmented a {
+.gw .frame-head .segmented { display: flex; justify-content: center; gap: 2px; margin-inline-start: auto; padding: 0; }
+.gw .frame-head .segmented a {
   padding: 4px 10px; border-radius: var(--gw-r-full); font-size: var(--gw-fs-sm); line-height: 18px; color: var(--gw-text-2); text-decoration: none;
 }
-@media (hover: hover) { .gw .numbers-page .segmented a:hover { color: var(--gw-text-1); } }
-.gw .numbers-page .segmented a[aria-current="true"] { background: var(--gw-bg-tertiary); color: var(--gw-text-1); }
+@media (hover: hover) { .gw .frame-head .segmented a:hover { color: var(--gw-text-1); } }
+.gw .frame-head .segmented a[aria-current="true"] { background: var(--gw-bg-tertiary); color: var(--gw-text-1); }
 
 .gw .numbers-page .kpis { display: grid; gap: var(--s3); grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .gw .numbers-page .kpi { display: grid; gap: 6px; padding: var(--s5); border-radius: var(--gw-r-lg); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3); min-width: 0; }
@@ -84,10 +85,10 @@
   .gw .numbers-page .kpis { grid-template-columns: minmax(0, 1fr); }
   .gw .numbers-page .agent-work__figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .gw .numbers-page .dash__inner { padding: 0 var(--s4) var(--s8); }
-  /* 44px touch targets on a phone (PRODUCT.md): the period buttons keep the reference's 26px pill at the head's end,
-     and an invisible ring around each makes its tap area 44px without moving the cards below. */
-  .gw .numbers-page .segmented a { position: relative; }
-  .gw .numbers-page .segmented a::before { content: ""; position: absolute; inset: -9px 0; }
+  /* 44px touch targets on a phone (PRODUCT.md): the period buttons keep the reference's 26px pill at the bar's end,
+     and an invisible ring around each makes its tap area 44px without making the bar taller. */
+  .gw .frame-head .topbar__actions .segmented a { position: relative; min-height: 0; }
+  .gw .frame-head .segmented a::before { content: ""; position: absolute; inset: -9px 0; }
   .gw .numbers-page .panel__h .agents-link { position: relative; }
   .gw .numbers-page .panel__h .agents-link::before { content: ""; position: absolute; inset: -11px 0; }
   .gw .numbers-page .dash-empty .btn { position: relative; }

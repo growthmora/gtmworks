@@ -35,7 +35,7 @@ document.getElementById('templates-show')?.addEventListener('click', async () =>
 });
 
 // A date the server wrote is written again in the person's own time.
-const language = 'en-GB';
+const language = 'en-US';
 /** @param {Element} time */
 function localTime(time) {
   const at = new Date(time.getAttribute('datetime') ?? '');

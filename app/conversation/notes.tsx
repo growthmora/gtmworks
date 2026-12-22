@@ -35,7 +35,7 @@ function useMoment(when:Date,at?:number) {
  const zone=useZone();
  const [mounted]=useState(()=>Date.now());
  const day=dateFormatter(locale,{weekday:'long',day:'numeric',month:'short',timeZone:zone}).format(when);
- return {near:Math.abs(when.getTime()-(at??mounted))<aDay,day,time:clockOf(when,zone,'2-digit'),zone};
+ return {near:Math.abs(when.getTime()-(at??mounted))<aDay,day,time:clockOf(when,zone),zone};
 }
 
 // The time now, drawn again every `every` ms while the line is shown (the retry's count each second, the limit's day each

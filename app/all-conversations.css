@@ -153,6 +153,8 @@
 .gw .all-convos .cv-seg button[aria-pressed="true"] { background: var(--gw-bg-active); color: var(--gw-text-1); }
 .gw .all-convos .cv-seg .chip__n { color: inherit; background: none; padding: 0; min-width: 0; }
 .gw .all-convos .cv-search { flex: 1 1 200px; min-width: 160px; }
+/* The tools end where the list under them does. */
+.gw .all-convos .board-tools.cv-tools { max-width: calc(880px + var(--s8) * 2); }
 .gw .all-convos .cv-search input { width: 100%; }
 .gw .all-convos .cv-select { flex: none; font-size: var(--gw-fs-sm); color: var(--gw-text-2); white-space: nowrap; }
 .gw .all-convos .cv-list { padding: 0; border: 0; border-radius: 0; background: none; }
@@ -164,5 +166,11 @@
   .gw .all-convos .board-tools.cv-tools { flex-wrap: wrap; }
   .gw .all-convos .cv-seg button, .gw .all-convos .cv-act--words, .gw .all-convos .cv-select { min-height: 44px; }
   .gw .all-convos .cv-search { flex-basis: 100%; }
+  /* A row's title has the line beside the face; when it was, and whose it is, stand under it (Archive and ⋯ keep the end). */
+  .gw .all-convos .cv-open { flex-wrap: wrap; gap: 2px var(--s3); }
+  .gw .all-convos .cv-open > .od-field { flex: 1 1 calc(100% - 40px); }
+  .gw .all-convos .cv-open > :is(.cv-owner, .cv-time) { order: 1; }
+  .gw .all-convos .cv-open > :is(.cv-owner, .od-field + .cv-time) { margin-inline-start: 40px; }
+  .gw .all-convos .cv-open > .cv-owner ~ .cv-time { margin-inline-start: 0; }
   .gw .all-convos .cv-search input { height: 44px; }
 }

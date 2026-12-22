@@ -98,7 +98,7 @@ type ReadOptions={reply:number,at:string,zone:string|undefined,announce:(time:st
 async function readAloud(where:ReadAloudWhere,{reply,at,zone,announce,live}:ReadOptions):Promise<'ended'|'stopped'|'failed'> {
  silence();
  const mine=turn; fetching=new AbortController(); const {signal}=fetching; const say=textOf();
- const time=clockOf(at,zone,'numeric');
+ const time=clockOf(at,zone);
  set({reading:{conversation:where.conversation,reply,agent:where.agent.name,time,...(live?{live}:{})},notSetUp:null,said:announce(time)});
  // An end stops the next part being made too: it would never play.
  const end=(said='')=>{ if(turn!==mine) return; fetching?.abort(); fetching=null; set({reading:null,said}); giveFocusBack(reply); };

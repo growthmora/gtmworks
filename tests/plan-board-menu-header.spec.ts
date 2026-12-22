@@ -334,7 +334,7 @@ test(`a person uses the board menu's Stickers, Report abuse and Power-Ups and th
   await expect(bar.locator('#menu-pop a[target="_top"]').filter({hasText:t.yourProfile})).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=profile$/);
   await expect(bar.locator('#menu-pop a[target="_top"]').filter({hasText:t.yourAccount})).toHaveAttribute('href',/\/c\/rs-learning\/settings\?section=account$/);
   await expect(bar.locator('#menu-pop a[href="switch"], #menu-pop a[href="profile"], #menu-pop a[href="help"], #menu-pop a[href="settings"]')).toHaveCount(0);
-  await expect(bar.locator('#menu-pop').getByText(/Create Workspace|اعمل مساحة عمل/)).toHaveCount(0);
+  await expect(bar.locator('#menu-pop').getByText(/Create (a Company|Workspace)/)).toHaveCount(0);
   await bar.locator('#menu-pop a[target="_top"]').filter({hasText:t.yourAccount}).click();
   await expect(member.page).toHaveURL(/\/c\/rs-learning\/settings\?section=account$/);
   await member.page.goto(`${frame}/b/${board}`);
@@ -369,6 +369,8 @@ test(`a person uses the board menu's Stickers, Report abuse and Power-Ups and th
   // the button (tests/wired.ts), and the menu is seen open before the missing item is read, so its absence proves it.
   await seen.locator('#tb-create').click();
   await expect(seen.locator('#menu-pop')).toBeVisible();
+  // The menu says its own name at its head, as every menu of the header does.
+  await expect(seen.locator('#menu-pop').getByRole('heading',{name:t.createBtn,exact:true})).toBeVisible();
   await expect(seen.locator('#menu-create-ai')).toHaveCount(0);
 
   // Log out: gtmworks's sign-in, in the whole window; from the Add-on's top bar.

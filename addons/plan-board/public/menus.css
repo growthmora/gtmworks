@@ -17,6 +17,8 @@
   font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); text-align: start; text-decoration: none; cursor: pointer; }
 .menu-item:hover { background: var(--pb-hover); }
 .menu-icon { flex: none; display: inline-grid; place-items: center; color: var(--pb-list-fg-subtle); }
+/* A mark drawn as plain shapes takes the row's colour; one drawn in lines says so itself. */
+.menu-icon svg { fill: currentColor; }
 .menu-stack { display: grid; gap: 0; min-width: 0; }
 .menu-sub { font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-list-fg-subtle); }
 .menu-item .menu-end { margin-inline-start: auto; display: inline-flex; align-items: center; color: var(--pb-list-fg-subtle); }

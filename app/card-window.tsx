@@ -223,6 +223,8 @@ function AssigneeMenu({company,board=boardChoice(company),card,agent,c,onAssigne
  </>;
 }
 
+// Hermes's kinds of workspace, in the words New task offers them with; one it adds later is shown as it names it.
+const workspaceWords:Record<string,string>={scratch:'cwWorkspaceScratch',worktree:'cwWorkspaceWorktree',dir:'cwWorkspaceDir'};
 // `archive` and `restore` are the board's (#842, app/board-archive.tsx), for a Member who may write: the window stays on
 // the Card, archived and read only, and reads it again once the archive or the restore is done. `remove` is the board's
 // delete for good (#2161, app/board-delete.tsx), given to an Administrator or a Manager alone: it asks once, and the board
@@ -302,7 +304,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
   {card?.fieldsRead&&<ModelEdit key={`model:${card.id}`} company={company} board={cardOn} card={card.id} model={card.modelOverride} provider={card.providerOverride} editable={editable} c={c} onSaved={saved}/>}
   {editable&&card?.line&&lines.length>0?<LineMenu company={company} board={cardOn} card={card.id} line={card.line} lines={lines} c={c} label={t('businessLine')} onSaved={saved}/>
    :card?.line&&row(<ShellIcon name="folder"/>,t('businessLine'),<CardLineName line={card.line} icon={false}/>)}
-  {card?.fieldsRead&&card.workspaceKind&&row(<ShellIcon name="branch"/>,c('cwWorkspace'),<span className="od-truncate" dir="auto">{card.workspaceKind}{card.workspacePath?`: ${card.workspacePath}`:''}</span>)}
+  {card?.fieldsRead&&card.workspaceKind&&row(<ShellIcon name="branch"/>,c('cwWorkspace'),<span className="od-truncate" dir="auto">{workspaceWords[card.workspaceKind]?c(workspaceWords[card.workspaceKind]):card.workspaceKind}{card.workspacePath?`: ${card.workspacePath}`:''}</span>)}
   {card?.fieldsRead&&card.skills.length>0&&row(<ShellIcon name="book"/>,c('cwSkills'),<span dir="auto">{card.skills.join(', ')}</span>)}
   {card?.fieldsRead&&card.goalMode&&row(<ShellIcon name="clock"/>,c('cwGoalMode'),<span>{card.goalMaxTurns?c('cwGoalTurns',card.goalMaxTurns):c('cwGoalOn')}</span>)}
   {editable&&card&&<WaitsFor key={`waits:${card.id}`} company={company} board={cardOn} card={card.id} chips={card.waitsFor.map(other=>({id:other.id,title:other.title,node:chipOpen(other)}))} choices={waitChoices} c={c} onSaved={saved}/>}
@@ -311,8 +313,8 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
    :card&&card.waitedBy.length>0&&<div className="cwp cwp--chips" data-label={c('cwChildren')}>{icon('link',c('cwChildren'))}<span className="sr-only">{c('cwChildren')}:</span><ul className="cw-chips">{card.waitedBy.map(chip)}</ul></div>}
   {card&&<CardFilesRow company={company} board={cardOn} card={card.id} files={card.files} href={file=>fileHref(card.id,file.key)} writer={writer&&!card.archived} c={c}
    whoOf={file=>[file.by?'person' in file.by?file.by.person:file.by.agent?.name??c('cwAnAgent'):'',file.at!=null?at(file.at):''].filter(Boolean).join(' · ')} onAdded={read.reread} onRemoved={read.reread}/>}
-  {card&&<div className="cwp cwp--made" data-label={c('cwMadeBy')}><span className="cwp__s"><span className="cwp__ic" title={c('cwMadeBy')} aria-hidden="true">{card.madeBy?'agent' in card.madeBy?<AgentFace agent={card.madeBy.agent.id} size={20}/>:<Letter name={card.madeBy.person.name} size={20}/>:null}</span>
-   <span className="od-truncate"><span className="sr-only">{c('cwMadeBy')}: </span>{card.madeBy?<bdi>{'agent' in card.madeBy?card.madeBy.agent.name:card.madeBy.person.name}</bdi>:'—'}{card.createdAt!=null&&<> · <span className="num">{at(card.createdAt,{})}</span></>}</span></span>
+  {card&&<div className="cwp cwp--made" data-label={c('cwMadeBy')}><span className="cwp__s">{card.madeBy&&<span className="cwp__ic" title={c('cwMadeBy')} aria-hidden="true">{'agent' in card.madeBy?<AgentFace agent={card.madeBy.agent.id} size={20}/>:<Letter name={card.madeBy.person.name} size={20}/>}</span>}
+   <span className="od-truncate"><span className="sr-only">{c('cwMadeBy')}: </span>{card.madeBy?<><bdi>{'agent' in card.madeBy?card.madeBy.agent.name:card.madeBy.person.name}</bdi>{card.createdAt!=null&&' · '}</>:card.createdAt==null&&'—'}{card.createdAt!=null&&<span className="num">{at(card.createdAt,{})}</span>}</span></span>
    <span className="cwp__ic cwp__src" role="img" aria-label={c('cwFromBoard')} title={c('cwFromBoard')}><ShellIcon name="board"/></span></div>}
  </div></aside>;
  // ---- Comments, Activity, Runs ----
