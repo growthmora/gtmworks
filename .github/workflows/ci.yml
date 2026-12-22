@@ -64,6 +64,10 @@ on:
         description: How many times each `repeat` entry runs, over all its shards
         type: number
         default: 20
+      delivery_shots:
+        description: "Take the delivery captures (#4036): with `repeat`, run its specs with DELIVERY_SHOTS=1 and upload design/compare/"
+        type: boolean
+        default: false
 
 concurrency:
   # A title or body edited alone (#2407) gets a group of its own: its quick `check` re-run must not cancel a suite run,
@@ -984,6 +988,8 @@ jobs:
           # A manual run's `repeat` (#2566): this shard runs its entry alone, its share of `repeat_each` with no retry (ci.sh).
           CI_REPEAT: ${{ needs.changes.outputs.repeat == 'true' && inputs.repeat || '' }}
           CI_REPEAT_EACH: ${{ inputs.repeat_each }}
+          # #4036: a manual run with `delivery_shots` on runs the specs' capture tests and keeps their pictures.
+          DELIVERY_SHOTS: ${{ inputs.delivery_shots && '1' || '' }}
           # One browser test lane per worker, each on a whole stack of its own (tests/lane.mjs, #69).
           GTMWORKS_TEST_LANES: "4"
           SUPABASE_IMAGES_ARCHIVE: ${{ runner.temp }}/supabase-images/images.tar
@@ -993,6 +999,15 @@ jobs:
           # request run every test.
           GTMWORKS_QUARANTINE: ${{ github.event_name == 'merge_group' && 'true' || 'false' }}
         run: ./ci.sh integration --shard=${{ matrix.shard }}/10
+      # #4036: the delivery captures a manual run's `DELIVERY_SHOTS` specs write, under design/compare/.
+      - name: upload delivery captures
+        if: ${{ always() && inputs.delivery_shots }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: delivery-captures-${{ matrix.shard }}
+          path: design/compare/
+          if-no-files-found: ignore
+          retention-days: 14
       # The screenshots the journeys write (card and phone checks) are uploaded so a review can see them.
       - name: upload journey screenshots
         if: always()

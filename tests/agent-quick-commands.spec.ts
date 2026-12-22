@@ -128,6 +128,7 @@ if (process.env.DELIVERY_SHOTS) test('the delivery screenshots', async ({ browse
   await signIn(page, email, `/c/rs-learning/agents/${lead}/settings`);
   const quick = quickOf(page);
   await expect(quick.getByRole('list', { name: 'Quick commands' })).toContainText('/weekly');
+  await expect(panelOf(page).getByText('Reading…', { exact: true })).toHaveCount(0, { timeout: 30000 });
   await quick.scrollIntoViewIfNeeded();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await page.screenshot({ path: `design/compare/3707/agent-settings-quick-commands-${role}-${width}.png` });
