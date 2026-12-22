@@ -87,11 +87,14 @@ test('a search no App answers lists the Skills that reach it with their Agents',
  await expect(skills).toHaveText([/google-workspace/]);
  await expect(reach).toBeVisible();
  await testInfo.attach('reach',{body:await page.screenshot(),contentType:'image/png'});
+ expect(made,'a search and its Skills are only read').toEqual([]);
  // A Skill's link leaves the sheet for the page of an Agent that has it, at its Skills.
  await skills.nth(0).locator('a').first().click();
  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?agent=${lead}`));
  await expect(sheetOf(page)).toHaveCount(0);
- expect(made,'a search and its Skills are only read').toEqual([]);
+ // That page is another screen and reads who sees the Agent by a Server Action, which posts to the page it is on
+ // (app/agent-seers-section.tsx, #3486); nothing else is sent on the way there.
+ expect(made.filter(write=>write!=='POST /c/rs-learning/settings'),'a Skill\'s link sends no write but the Agent\'s page\'s own read').toEqual([]);
 });
 
 test('a search no App and no Skill answers says nothing reaches it today, and Your own tool (MCP) opens from every empty search',async({page})=>{
