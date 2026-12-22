@@ -1,0 +1,5 @@
+{
+ "issue": 4087,
+ "date": "2026-12-22",
+ "en": { "title": "Settings show facts as facts", "body": "If you can't change your Company's details, Settings › Company now shows them as plain text instead of fields that refuse you, and an empty board no longer asks a Viewer to give work." }
+}

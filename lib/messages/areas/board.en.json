@@ -32,6 +32,7 @@
   "boardEmptyProgress": "No agent is working right now",
   "boardEmptyProgressHint": "Open any idea and ask an agent to start",
   "boardEmptyDone": "Nothing done yet",
+  "boardEmptyReader": "No tasks here yet. The tasks of the agents you see show up here.",
   "boardEmpty": "The board is empty for now. Once you ask {0} for an agent and give it a job, its tasks show up here on their own.",
   "boardTalkTo": "Talk to {0}",
   "boardWaitingOn": "Waiting on {0}",
