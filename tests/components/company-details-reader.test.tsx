@@ -22,3 +22,15 @@ test('an Administrator changes them in the same place', async () => {
  await expect.element(screen.getByRole('switch', { name: 'Company-wide AI' })).toHaveAttribute('aria-checked', 'false');
  await expect.element(screen.getByRole('button', { name: 'Upload a logo' })).toBeVisible();
 });
+
+// The browser's own words for a lost connection are no message of ours: read as one, they took the page to the error screen.
+test('Company-wide AI pressed with no connection goes back and says so, and the page stays', async () => {
+ vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+ try {
+  const screen = await render(page(true));
+  const ai = screen.getByRole('switch', { name: 'Company-wide AI' });
+  await ai.click();
+  await expect.element(screen.getByRole('alert')).toBeVisible();
+  await expect.element(ai).toHaveAttribute('aria-checked', 'false');
+ } finally { vi.unstubAllGlobals(); }
+});

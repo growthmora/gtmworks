@@ -36,3 +36,15 @@ test('Save note waits for a change, rests once it is saved, and can be pressed a
  await expect.element(screen.getByRole('alert')).toBeVisible();
  await expect.element(save).toBeEnabled();
 });
+
+test('a note whose save cannot be sent keeps its words and says so, and the page stays', async () => {
+ vi.mocked(saveMemberNote).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+ const screen = await render(<><div className="gw"><div className="sov">
+  <MemberNote company="10000000-0000-0000-0000-000000000001" note=""/>
+ </div></div></>);
+ const note = screen.getByRole('textbox', { name: 'Your note for the agents' });
+ await note.fill('Answer in Arabic.');
+ await screen.getByRole('button', { name: 'Save note' }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('Couldn’t save the note. Try again.');
+ await expect.element(note).toHaveValue('Answer in Arabic.');
+});

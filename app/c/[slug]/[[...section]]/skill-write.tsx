@@ -16,7 +16,7 @@ const starter='---\nname: \ndescription: \n---\n\n';
 export default function SkillWrite({company,slug,agents,file,words}:{company:string,slug:string,agents:{id:string,name:string}[],file:boolean,words:Record<string,string>}) {
  const s=(key:string,...values:unknown[])=>words[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)] ?? ''));
  const [agent,setAgent]=useState(agents[0]?.id||''); const [text,setText]=useState(starter);
- const [answer,write,pending]=useActionState(async(_previous:Shown,form:FormData):Promise<Shown>=>{ const done=await writeSkill(form); if(done?.state!=='written') return done; if(!file) setText(starter); return {...done,agent:agents.find(one=>one.id===form.get('agent'))?.name||''}; },null);
+ const [answer,write,pending]=useActionState(async(_previous:Shown,form:FormData):Promise<Shown>=>{ const done:SkillAnswer=await writeSkill(form).catch(()=>({state:'failed'} as const)); if(done?.state!=='written') return done; if(!file) setText(starter); return {...done,agent:agents.find(one=>one.id===form.get('agent'))?.name||''}; },null);
  // Read-only until hydrated, and while a save is on its way: text typed into the server-drawn form before this chunk
  // arrives would be lost, and so would text typed during a save that then succeeds and starts the box again.
  const hydrated=useHydrated();

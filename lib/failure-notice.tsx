@@ -26,5 +26,7 @@ export function FailureNotice() { const {t}=useI18n();
   window.addEventListener('pagehide',leave); window.addEventListener('pageshow',back);
   return ()=>{ window.fetch=original; window.removeEventListener('unhandledrejection',show); window.removeEventListener('pagehide',leave); window.removeEventListener('pageshow',back); };
  },[]);
+ // Read out as it comes and gone by itself: it covers the page's top, and what failed is usually said beside its button too.
+ useEffect(()=>{ if(!failed) return; const gone=setTimeout(()=>setFailed(false),8000); return ()=>clearTimeout(gone); },[failed]);
  return failed ? <div role="alert" className="rejection-notice failure-notice"><span>{t('somethingWentWrongCheckYourConnectionAndTryAgain')}</span>{' '}<button type="button" onClick={()=>setFailed(false)}>{t('close')}</button></div> : null;
 }

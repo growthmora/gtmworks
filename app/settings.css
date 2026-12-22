@@ -191,6 +191,9 @@
 .gw :is(.sov, .ag-page) .ta-link .ta-who { min-width: 0; }
 .gw :is(.sov, .ag-page) .ta-link-act { display: inline-flex; align-items: center; gap: var(--s2); }
 .gw :is(.sov, .ag-page) .ta-link-act .link-btn { flex: none; }
+/* What went wrong with a Member's link takes a line of its own, so it never squeezes their name. */
+.gw :is(.sov, .ag-page) .ta-link:has(.ta-link-act .set-err) { flex-wrap: wrap; }
+.gw :is(.sov, .ag-page) .ta-link .ta-link-act:has(.set-err) { flex: 1 0 100%; justify-content: flex-end; }
 /* A Member is a block (design-reference-layout: Settings, Members): who they are with their controls on one line, and
    under it their Agents in columns, each beside its switch. However many Agents a Company has, the rows grow down and
    nothing leaves the panel's side. */

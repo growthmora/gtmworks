@@ -52,7 +52,7 @@ export default function YourVoice({preferences,save,asked}:{preferences:VoicePre
    form.set('longestRecording',chosen.longestRecording===null?'':String(chosen.longestRecording));
    form.set('turnEnd',chosen.turnEnd===null?'':String(chosen.turnEnd));
    form.set('thinkingSound',chosen.thinkingSound??'');
-   const failed=await save('',form);
+   const failed=await save('',form).catch(()=>t('memberNotSent'));
    if(failed) { setCurrent(was); setError(failed); return; }
    setUnread({was,since:asked});
    toast(said);
