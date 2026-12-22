@@ -36,7 +36,7 @@ The app was used as an Administrator, a Manager, a Contributor and a Viewer at 1
 | 23 | Settings › Apps | The whole page drops 50 px when the apps arrive (0.41) | Fixed: #4115 |
 | 24 | Settings › Tools' keys | The groups move twice while they load (0.12) | Fixed: #4115 |
 | 25 | Conversation | The message box sits 27 px higher in a conversation than in a new chat; in a phone's Team chat it touches the tab bar | Fixed: #4114 |
-| 26 | Plan board views | Table, Calendar, Timeline and Dashboard stop 75 px above the window's bottom | Fixed: waiting (issue #4102) |
+| 26 | Plan board views | Table, Calendar, Timeline and Dashboard stop 75 px above the window's bottom | Fixed: #4126 |
 
 ## 3. Disorganised or duplicated
 
@@ -100,18 +100,18 @@ The app was used as an Administrator, a Manager, a Contributor and a Viewer at 1
 | 72 | Settings › Apps and Company knowledge | What stands under the list was drawn first and thrown down the page as the list arrived | Fixed: #4120 |
 | 73 | Every page, Arabic | A long Arabic title or name lost its first words, not its last | Fixed: #4119 |
 | 74 | All conversations, phone | Titles cut at about twelve letters; choosing several broke Cancel and Archive onto two lines | Fixed: #4119 |
-| 75 | Settings › Backups, install owner | Nine things run together as two walls of text | Fixed: waiting (issue #4100) |
-| 76 | Settings › Engine logs, install owner | White rules between rows, actions that looked like loose words, and a switch nobody can turn on | Fixed: waiting (issue #4100) |
-| 77 | Plan board, Timeline | Bars of three to six days showed no card name | Fixed: waiting (issue #4102) |
-| 78 | Plan board, Calendar, phone | No card's name was shown, and a second label ran into the next day | Fixed: waiting (issue #4102) |
-| 79 | Plan board, Dashboard, phone | Chart words about 5 px high over an empty half tile | Fixed: waiting (issue #4102) |
-| 80 | Plan board, every view and the board | A 74 px strip kept empty at the foot | Fixed: waiting (issue #4102) |
-| 81 | Plan board home, phone | Two "+" buttons side by side: one was a sparkle drawn too thin | Fixed: waiting (issue #4102) |
+| 75 | Settings › Backups, install owner | Nine things run together as two walls of text | Fixed: #4125 |
+| 76 | Settings › Engine logs, install owner | White rules between rows, actions that looked like loose words, and a switch nobody can turn on | Fixed: #4125 |
+| 77 | Plan board, Timeline | Bars of three to six days showed no card name | Fixed: #4126 |
+| 78 | Plan board, Calendar, phone | No card's name was shown, and a second label ran into the next day | Fixed: #4126 |
+| 79 | Plan board, Dashboard, phone | Chart words about 5 px high over an empty half tile | Fixed: #4126 |
+| 80 | Plan board, every view and the board | A 74 px strip kept empty at the foot | Fixed: #4126 |
+| 81 | Plan board home, phone | Two "+" buttons side by side: one was a sparkle drawn too thin | Fixed: #4126 |
 | 82 | Plan board, everywhere | Every refusal and failure (a file too large, a change not saved, a link that is none) was written in a line one pixel wide: nothing was seen | Fixed: #4121 |
 | 83 | Your note, Your voice, Company-wide AI | With no connection the whole page was replaced by "Could not load this page", and what was typed was gone | Fixed: waiting (issue #4112) |
 | 84 | Every page, no connection | A red bar pushed the whole app down and stayed | Fixed: waiting (issue #4112) |
-| 85 | Every notice, phone | A long notice got half the width and its words left the pill | Fixed: waiting (issue #4107) |
-| 86 | Kanban, a Task's files | Each file's × stood on a line of its own | Fixed: waiting (issue #4107) |
+| 85 | Every notice, phone | A long notice got half the width and its words left the pill | Fixed: #4127 |
+| 86 | Kanban, a Task's files | Each file's × stood on a line of its own | Fixed: #4127 |
 | 87 | Viewer, Chats | The pen opens a new chat a Viewer cannot write in | Left: a test holds that a Viewer has the same navigation, New chat included |
 | 88 | Team chat | Send is bright while the box is empty | Left: the approved layout draws it so |
 
@@ -124,7 +124,7 @@ Before is on the left, after on the right, at 1440x900 and 390x844.
 3. **An Agent's page** holds still, its Log can be read, and each part is there once (#4075). ![](pictures/agent-page.webp)
 4. **Settings › Members** is one short block a person, on a phone too (#4091). ![](pictures/members.webp)
 5. **The Plan board** has one look for a due date, readable faces and menus, and room for a board's name on a phone (#4084). ![](pictures/plan-board.webp)
-6. **The Plan board's views** name every card, and a phone's Calendar and Dashboard can be read (waiting (issue #4102)). ![](pictures/plan-views.webp)
+6. **The Plan board's views** name every card, and a phone's Calendar and Dashboard can be read (#4126). ![](pictures/plan-views.webp)
 7. **Every page has one bar**, with its name once and its main button in one shape (#4095). ![](pictures/page-bars.webp)
 8. **Settings** pages hold still while they load, and their fields line up (#4115). ![](pictures/settings-sections.webp)
 9. **The Plan board says why** something did not work, where it said nothing (#4121). ![](pictures/plan-notices.webp)
