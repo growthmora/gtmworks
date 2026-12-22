@@ -2054,6 +2054,19 @@ $$;
 ALTER FUNCTION public.can_open_agent_for(c uuid, agent uuid, asker uuid) OWNER TO postgres;
 
 --
+-- Name: can_publish_posts(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.can_publish_posts(c uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select exists(select 1 from public.members m where m.company_id=c and m.person_id=auth.uid() and m.removed_at is null and (m.role in ('owner','manager') or (m.role='contributor' and m.grant_publishing)));
+$$;
+
+ALTER FUNCTION public.can_publish_posts(c uuid) OWNER TO postgres;
+
+--
 -- Name: can_read_knowledge(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -9515,6 +9528,23 @@ $$;
 ALTER FUNCTION public.plan_board_visited(s text) OWNER TO postgres;
 
 --
+-- Name: post_act(uuid, uuid, text, text, text, integer); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.post_act(c uuid, post uuid, act text, note text DEFAULT NULL::text, url text DEFAULT NULL::text, expected integer DEFAULT NULL::integer) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if auth.uid() is null or not public.conversation_can_write(c) then raise exception 'postNotAllowed' using errcode='42501'; end if;
+ if act in ('approve','changes') and not public.can_manage_company(c) then raise exception 'postNotAllowed' using errcode='42501'; end if;
+ if act in ('publish','unpublish') and not public.can_publish_posts(c) then raise exception 'postNotAllowed' using errcode='42501'; end if;
+ return public.post_json(public.post_do(c,auth.uid(),null,post,act,note,url,expected));
+end $$;
+
+ALTER FUNCTION public.post_act(c uuid, post uuid, act text, note text, url text, expected integer) OWNER TO postgres;
+
+--
 -- Name: post_channel_message(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -9554,6 +9584,223 @@ end $$;
 ALTER FUNCTION public.post_channel_message(ch uuid, message_key uuid, message text) OWNER TO postgres;
 
 --
+-- Name: post_count(uuid, uuid, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.post_count(c uuid, post uuid, new_numbers jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare held public.posts;
+begin
+ if auth.uid() is null or not public.conversation_can_write(c) then raise exception 'postNotAllowed' using errcode='42501'; end if;
+ if new_numbers is null or jsonb_typeof(new_numbers)<>'object' or exists(select 1 from jsonb_each(new_numbers) e
+  where e.key not in ('reach','likes','comments','saves','shares','clicks') or jsonb_typeof(e.value)<>'number' or (e.value#>>'{}')::numeric not between 0 and 1000000000) then
+  raise exception 'postInvalid' using errcode='22023'; end if;
+ update public.posts p set numbers=new_numbers,updated_at=now(),revision=p.revision+1 where p.id=post and p.company_id=c and p.status='published' returning * into held;
+ if held.id is null then raise exception 'postMoved' using errcode='22023'; end if;
+ perform public.post_note(held,'numbers',auth.uid(),null,null);
+ return public.post_json(held);
+end $$;
+
+ALTER FUNCTION public.post_count(c uuid, post uuid, new_numbers jsonb) OWNER TO postgres;
+
+--
+-- Name: posts; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.posts (
+    id uuid NOT NULL,
+    company_id uuid NOT NULL,
+    content jsonb NOT NULL,
+    status text DEFAULT 'draft'::text NOT NULL,
+    at timestamp with time zone,
+    revision integer DEFAULT 1 NOT NULL,
+    maker_person uuid,
+    maker_agent uuid,
+    decided_by uuid,
+    decided_at timestamp with time zone,
+    decided_note text,
+    published_at timestamp with time zone,
+    published_url text,
+    numbers jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    archived_at timestamp with time zone,
+    CONSTRAINT posts_content_check CHECK (((jsonb_typeof(content) = 'object'::text) AND (octet_length((content)::text) <= 80000))),
+    CONSTRAINT posts_numbers_check CHECK (((jsonb_typeof(numbers) = 'object'::text) AND (octet_length((numbers)::text) <= 2000))),
+    CONSTRAINT posts_published_check CHECK (((status = 'published'::text) = (published_at IS NOT NULL))),
+    CONSTRAINT posts_status_check CHECK ((status = ANY (ARRAY['idea'::text, 'draft'::text, 'review'::text, 'changes'::text, 'approved'::text, 'published'::text]))),
+    CONSTRAINT posts_url_check CHECK (((published_url IS NULL) OR ((char_length(published_url) <= 2000) AND (published_url ~ '^https?://'::text))))
+);
+
+ALTER TABLE public.posts OWNER TO postgres;
+
+--
+-- Name: TABLE posts; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.posts IS 'A Company''s posts (lab): words, slides, channels, day, standing, maker, who approved it, where it went out and what it brought back.';
+
+--
+-- Name: post_do(uuid, uuid, uuid, uuid, text, text, text, integer); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.post_do(c uuid, person uuid, agent uuid, post uuid, act text, note text, url text, expected integer) RETURNS public.posts
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare held public.posts; said text; kind text;
+begin
+ said:=nullif(btrim(coalesce(note,'')),'');
+ if char_length(coalesce(said,''))>4000 then raise exception 'postNoteLong' using errcode='22023'; end if;
+ select * into held from public.posts p where p.id=post and p.company_id=c for update;
+ if held.id is null then raise exception 'postNotAllowed' using errcode='42501'; end if;
+ -- An approval is of the words the approver read, and no others.
+ if expected is not null and expected<>held.revision and act in ('approve','changes','publish') then raise exception 'postChanged' using errcode='40001'; end if;
+ if act='note' then
+  if said is null then raise exception 'postNoteEmpty' using errcode='22023'; end if;
+  update public.posts p set updated_at=now() where p.id=post returning * into held;
+  perform public.post_note(held,'note',person,agent,said);
+  return held;
+ end if;
+ if act='restore' then
+  update public.posts p set archived_at=null,updated_at=now(),revision=p.revision+1 where p.id=post and p.archived_at is not null returning * into held;
+  if held.id is null then raise exception 'postMoved' using errcode='22023'; end if;
+  perform public.post_note(held,'restored',person,agent,said);
+  return held;
+ end if;
+ if held.archived_at is not null then raise exception 'postArchived' using errcode='22023'; end if;
+ if act='archive' then
+  update public.posts p set archived_at=now(),updated_at=now(),revision=p.revision+1 where p.id=post returning * into held; kind:='archived';
+ elsif act='send' and held.status in ('draft','changes') then
+  update public.posts p set status='review',decided_by=null,decided_at=null,decided_note=null,updated_at=now(),revision=p.revision+1 where p.id=post returning * into held; kind:='sent';
+ elsif act='approve' and held.status in ('draft','review','changes') then
+  update public.posts p set status='approved',decided_by=person,decided_at=now(),decided_note=null,updated_at=now(),revision=p.revision+1 where p.id=post returning * into held; kind:='approved';
+ elsif act='changes' and held.status in ('review','approved') then
+  if said is null then raise exception 'postNoteEmpty' using errcode='22023'; end if;
+  update public.posts p set status='changes',decided_by=person,decided_at=now(),decided_note=said,updated_at=now(),revision=p.revision+1 where p.id=post returning * into held; kind:='changes';
+ elsif act='back' and held.status in ('review','approved','changes') then
+  update public.posts p set status='draft',decided_by=null,decided_at=null,decided_note=null,updated_at=now(),revision=p.revision+1 where p.id=post returning * into held; kind:='back';
+ elsif act='publish' and held.status='approved' then
+  update public.posts p set status='published',published_at=now(),published_url=nullif(btrim(coalesce(url,'')),''),at=coalesce(p.at,now()),updated_at=now(),revision=p.revision+1 where p.id=post returning * into held; kind:='published';
+ elsif act='unpublish' and held.status='published' then
+  update public.posts p set status='approved',published_at=null,published_url=null,updated_at=now(),revision=p.revision+1 where p.id=post returning * into held; kind:='unpublished';
+ else raise exception 'postMoved' using errcode='22023';
+ end if;
+ perform public.post_note(held,kind,person,agent,said);
+ return held;
+end $$;
+
+ALTER FUNCTION public.post_do(c uuid, person uuid, agent uuid, post uuid, act text, note text, url text, expected integer) OWNER TO postgres;
+
+--
+-- Name: post_history(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.post_history(c uuid, post uuid) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select case when auth.uid() is null or not public.is_member(c) then null else coalesce(
+  (select jsonb_agg(jsonb_build_object('id',e.id,'kind',e.kind,'person',e.person_id,'agent',e.agent_id,'note',e.note,'content',e.content,'postAt',e.at,'at',e.created_at) order by e.id desc)
+   from (select * from public.post_events x where x.post_id=post and x.company_id=c order by x.id desc limit 200) e),'[]'::jsonb) end;
+$$;
+
+ALTER FUNCTION public.post_history(c uuid, post uuid) OWNER TO postgres;
+
+--
+-- Name: post_json(public.posts); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.post_json(p public.posts) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select jsonb_build_object('id',p.id,'content',p.content,'status',p.status,'at',p.at,'revision',p.revision,
+  'person',p.maker_person,'agent',p.maker_agent,'decidedBy',p.decided_by,'decidedAt',p.decided_at,'note',p.decided_note,
+  'publishedAt',p.published_at,'url',p.published_url,'numbers',p.numbers,'created',p.created_at,'updated',p.updated_at,'archived',p.archived_at);
+$$;
+
+ALTER FUNCTION public.post_json(p public.posts) OWNER TO postgres;
+
+--
+-- Name: post_note(public.posts, text, uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.post_note(p public.posts, kind text, person uuid, agent uuid, note text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare last public.post_events; words jsonb;
+begin
+ words:=case when $2 in ('made','edited','sent','approved') then p.content end;
+ if $2 in ('edited','moved') then
+  select * into last from public.post_events e where e.post_id=p.id order by e.id desc limit 1;
+  if last.id is not null and last.person_id is not distinct from person and last.agent_id is not distinct from agent
+   and last.created_at>now()-interval '15 minutes' and (last.kind=$2 or ($2='edited' and last.kind='made')) then
+   update public.post_events e set content=coalesce(words,e.content),at=p.at,created_at=case when e.kind='made' then e.created_at else now() end where e.id=last.id;
+   return;
+  end if;
+ end if;
+ insert into public.post_events(post_id,company_id,kind,person_id,agent_id,note,content,at) values (p.id,p.company_id,$2,person,agent,note,words,p.at);
+end $_$;
+
+ALTER FUNCTION public.post_note(p public.posts, kind text, person uuid, agent uuid, note text) OWNER TO postgres;
+
+--
+-- Name: post_put(uuid, uuid, uuid, boolean, uuid, jsonb, timestamp with time zone, integer); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.post_put(c uuid, person uuid, agent uuid, approver boolean, post uuid, new_content jsonb, new_at timestamp with time zone, expected integer) RETURNS public.posts
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare held public.posts; said boolean; edited boolean; moved boolean;
+begin
+ if post is null or new_content is null or jsonb_typeof(new_content)<>'object' then raise exception 'postInvalid' using errcode='22023'; end if;
+ said:=coalesce(btrim(new_content->>'caption'),'')<>'' or coalesce(jsonb_array_length(case when jsonb_typeof(new_content->'slides')='array' then new_content->'slides' end),0)>0;
+ select * into held from public.posts p where p.id=post for update;
+ if held.id is null then
+  insert into public.posts(id,company_id,content,status,at,maker_person,maker_agent)
+   values (post,c,new_content,case when said then 'draft' else 'idea' end,new_at,person,agent) returning * into held;
+  perform public.post_note(held,'made',person,agent,null);
+  return held;
+ end if;
+ if held.company_id<>c then raise exception 'postNotAllowed' using errcode='42501'; end if;
+ if expected is distinct from held.revision then raise exception 'postChanged' using errcode='40001'; end if;
+ if held.archived_at is not null then raise exception 'postArchived' using errcode='22023'; end if;
+ edited:=new_content<>held.content; moved:=new_at is distinct from held.at;
+ if not edited and not moved then return held; end if;
+ if held.status='published' then raise exception 'postPublished' using errcode='22023'; end if;
+ update public.posts p set content=new_content,at=new_at,revision=p.revision+1,updated_at=now(),
+  status=case when p.status='idea' and said then 'draft' when p.status='draft' and not said then 'idea'
+   when p.status='approved' and edited and not approver then 'review' else p.status end,
+  decided_by=case when p.status='approved' and edited and not approver then null else p.decided_by end,
+  decided_at=case when p.status='approved' and edited and not approver then null else p.decided_at end
+  where p.id=post returning * into held;
+ perform public.post_note(held,case when edited then 'edited' else 'moved' end,person,agent,null);
+ return held;
+end $$;
+
+ALTER FUNCTION public.post_put(c uuid, person uuid, agent uuid, approver boolean, post uuid, new_content jsonb, new_at timestamp with time zone, expected integer) OWNER TO postgres;
+
+--
+-- Name: post_save(uuid, uuid, jsonb, timestamp with time zone, integer); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.post_save(c uuid, post uuid, new_content jsonb, new_at timestamp with time zone, expected integer) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if auth.uid() is null or not public.conversation_can_write(c) then raise exception 'postNotAllowed' using errcode='42501'; end if;
+ return public.post_json(public.post_put(c,auth.uid(),null,public.can_manage_company(c),post,new_content,new_at,expected));
+end $$;
+
+ALTER FUNCTION public.post_save(c uuid, post uuid, new_content jsonb, new_at timestamp with time zone, expected integer) OWNER TO postgres;
+
+--
 -- Name: postpone_app_card(uuid, uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -9574,6 +9821,26 @@ begin
 end $$;
 
 ALTER FUNCTION public.postpone_app_card(c uuid, conversation uuid, card bigint) OWNER TO postgres;
+
+--
+-- Name: posts_read(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.posts_read(c uuid, since text DEFAULT NULL::text) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare mark text;
+begin
+ if auth.uid() is null or not public.is_member(c) then return null; end if;
+ select coalesce(extract(epoch from max(p.updated_at))::text,'0')||':'||count(*) into mark from public.posts p where p.company_id=c;
+ if since is not distinct from mark then return jsonb_build_object('stamp',mark,'posts',null); end if;
+ return jsonb_build_object('stamp',mark,'posts',coalesce((select jsonb_agg(public.post_json(p) order by p.at nulls last,p.created_at)
+  from (select q.* from public.posts q where q.company_id=c and (q.archived_at is null or q.archived_at>now()-interval '30 days')
+   and (q.at is null or q.at>now()-interval '400 days') order by q.updated_at desc limit 2000) p),'[]'::jsonb));
+end $$;
+
+ALTER FUNCTION public.posts_read(c uuid, since text) OWNER TO postgres;
 
 --
 -- Name: press_agent_access(uuid, uuid, bigint, boolean); Type: FUNCTION; Schema: public; Owner: postgres
@@ -16184,6 +16451,46 @@ ALTER TABLE ONLY public.plan_board_mentions FORCE ROW LEVEL SECURITY;
 ALTER TABLE public.plan_board_mentions OWNER TO postgres;
 
 --
+-- Name: post_events; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.post_events (
+    id bigint NOT NULL,
+    post_id uuid NOT NULL,
+    company_id uuid NOT NULL,
+    kind text NOT NULL,
+    person_id uuid,
+    agent_id uuid,
+    note text,
+    content jsonb,
+    at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT post_events_kind_check CHECK ((kind = ANY (ARRAY['made'::text, 'edited'::text, 'moved'::text, 'sent'::text, 'approved'::text, 'changes'::text, 'back'::text, 'published'::text, 'unpublished'::text, 'note'::text, 'archived'::text, 'restored'::text, 'numbers'::text]))),
+    CONSTRAINT post_events_note_check CHECK (((note IS NULL) OR (char_length(note) <= 4000)))
+);
+
+ALTER TABLE public.post_events OWNER TO postgres;
+
+--
+-- Name: TABLE post_events; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.post_events IS 'What happened to each post (lab), in order, with who did it: its words as they stood after each edit and at each approval, so any of them can be read again and put back.';
+
+--
+-- Name: post_events_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.post_events ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.post_events_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+--
 -- Name: provider_names; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -17454,6 +17761,27 @@ ALTER TABLE ONLY public.plan_board_mentions
     ADD CONSTRAINT plan_board_mentions_pkey PRIMARY KEY (id);
 
 --
+-- Name: post_events post_events_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.post_events
+    ADD CONSTRAINT post_events_pkey PRIMARY KEY (id);
+
+--
+-- Name: posts posts_id_company_key; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.posts
+    ADD CONSTRAINT posts_id_company_key UNIQUE (id, company_id);
+
+--
+-- Name: posts posts_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.posts
+    ADD CONSTRAINT posts_pkey PRIMARY KEY (id);
+
+--
 -- Name: provider_names provider_names_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -18036,6 +18364,24 @@ CREATE INDEX plan_board_mentions_card ON public.plan_board_mentions USING btree 
 --
 
 CREATE INDEX plan_board_mentions_open ON public.plan_board_mentions USING btree (asked_at) WHERE (ended_at IS NULL);
+
+--
+-- Name: post_events_post; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX post_events_post ON public.post_events USING btree (post_id, id);
+
+--
+-- Name: posts_company_at; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX posts_company_at ON public.posts USING btree (company_id, at);
+
+--
+-- Name: posts_company_updated; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX posts_company_updated ON public.posts USING btree (company_id, updated_at);
 
 --
 -- Name: reply_cards_channel_call; Type: INDEX; Schema: public; Owner: postgres
@@ -19707,6 +20053,55 @@ ALTER TABLE ONLY public.plan_board_mentions
     ADD CONSTRAINT plan_board_mentions_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
 
 --
+-- Name: post_events post_events_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.post_events
+    ADD CONSTRAINT post_events_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES public.hermes_agents(id) ON DELETE SET NULL;
+
+--
+-- Name: post_events post_events_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.post_events
+    ADD CONSTRAINT post_events_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE SET NULL;
+
+--
+-- Name: post_events post_events_post_id_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.post_events
+    ADD CONSTRAINT post_events_post_id_company_id_fkey FOREIGN KEY (post_id, company_id) REFERENCES public.posts(id, company_id) ON DELETE CASCADE;
+
+--
+-- Name: posts posts_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.posts
+    ADD CONSTRAINT posts_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: posts posts_decided_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.posts
+    ADD CONSTRAINT posts_decided_by_fkey FOREIGN KEY (decided_by) REFERENCES public.people(id) ON DELETE SET NULL;
+
+--
+-- Name: posts posts_maker_agent_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.posts
+    ADD CONSTRAINT posts_maker_agent_fkey FOREIGN KEY (maker_agent) REFERENCES public.hermes_agents(id) ON DELETE SET NULL;
+
+--
+-- Name: posts posts_maker_person_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.posts
+    ADD CONSTRAINT posts_maker_person_fkey FOREIGN KEY (maker_person) REFERENCES public.people(id) ON DELETE SET NULL;
+
+--
 -- Name: provider_names provider_names_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -20933,6 +21328,18 @@ ALTER TABLE public.plan_board_mentions ENABLE ROW LEVEL SECURITY;
 CREATE POLICY plan_board_mentions_plan_board ON public.plan_board_mentions TO plan_board USING ((company_id = (NULLIF(current_setting('plan_board.company'::text, true), ''::text))::uuid)) WITH CHECK ((company_id = (NULLIF(current_setting('plan_board.company'::text, true), ''::text))::uuid));
 
 --
+-- Name: post_events; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.post_events ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: posts; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.posts ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: provider_names; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
@@ -21681,6 +22088,13 @@ GRANT ALL ON FUNCTION public.can_manage_company(target uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.can_open_agent_for(c uuid, agent uuid, asker uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.can_open_agent_for(c uuid, agent uuid, asker uuid) TO authenticated;
+
+--
+-- Name: FUNCTION can_publish_posts(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.can_publish_posts(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.can_publish_posts(c uuid) TO authenticated;
 
 --
 -- Name: FUNCTION can_read_knowledge(c uuid); Type: ACL; Schema: public; Owner: postgres
@@ -24094,6 +24508,13 @@ REVOKE ALL ON FUNCTION public.plan_board_visited(s text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.plan_board_visited(s text) TO service_role;
 
 --
+-- Name: FUNCTION post_act(c uuid, post uuid, act text, note text, url text, expected integer); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.post_act(c uuid, post uuid, act text, note text, url text, expected integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_act(c uuid, post uuid, act text, note text, url text, expected integer) TO authenticated;
+
+--
 -- Name: FUNCTION post_channel_message(ch uuid, message_key uuid, message text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -24101,11 +24522,63 @@ REVOKE ALL ON FUNCTION public.post_channel_message(ch uuid, message_key uuid, me
 GRANT ALL ON FUNCTION public.post_channel_message(ch uuid, message_key uuid, message text) TO authenticated;
 
 --
+-- Name: FUNCTION post_count(c uuid, post uuid, new_numbers jsonb); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.post_count(c uuid, post uuid, new_numbers jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_count(c uuid, post uuid, new_numbers jsonb) TO authenticated;
+
+--
+-- Name: FUNCTION post_do(c uuid, person uuid, agent uuid, post uuid, act text, note text, url text, expected integer); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.post_do(c uuid, person uuid, agent uuid, post uuid, act text, note text, url text, expected integer) FROM PUBLIC;
+
+--
+-- Name: FUNCTION post_history(c uuid, post uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.post_history(c uuid, post uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_history(c uuid, post uuid) TO authenticated;
+
+--
+-- Name: FUNCTION post_json(p public.posts); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.post_json(p public.posts) FROM PUBLIC;
+
+--
+-- Name: FUNCTION post_note(p public.posts, kind text, person uuid, agent uuid, note text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.post_note(p public.posts, kind text, person uuid, agent uuid, note text) FROM PUBLIC;
+
+--
+-- Name: FUNCTION post_put(c uuid, person uuid, agent uuid, approver boolean, post uuid, new_content jsonb, new_at timestamp with time zone, expected integer); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.post_put(c uuid, person uuid, agent uuid, approver boolean, post uuid, new_content jsonb, new_at timestamp with time zone, expected integer) FROM PUBLIC;
+
+--
+-- Name: FUNCTION post_save(c uuid, post uuid, new_content jsonb, new_at timestamp with time zone, expected integer); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.post_save(c uuid, post uuid, new_content jsonb, new_at timestamp with time zone, expected integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_save(c uuid, post uuid, new_content jsonb, new_at timestamp with time zone, expected integer) TO authenticated;
+
+--
 -- Name: FUNCTION postpone_app_card(c uuid, conversation uuid, card bigint); Type: ACL; Schema: public; Owner: postgres
 --
 
 REVOKE ALL ON FUNCTION public.postpone_app_card(c uuid, conversation uuid, card bigint) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.postpone_app_card(c uuid, conversation uuid, card bigint) TO authenticated;
+
+--
+-- Name: FUNCTION posts_read(c uuid, since text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.posts_read(c uuid, since text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.posts_read(c uuid, since text) TO authenticated;
 
 --
 -- Name: FUNCTION press_agent_access(c uuid, conversation uuid, request bigint, ask boolean); Type: ACL; Schema: public; Owner: postgres
@@ -26245,3 +26718,4 @@ CREATE POLICY profile_photo_write ON storage.objects AS PERMISSIVE FOR INSERT TO
 -- bucket creatives: public f, file size limit none, types any
 -- bucket plan-board: public f, file size limit 10485760, types any
 -- bucket profile-photos: public f, file size limit 2097152, types image/png, image/jpeg, image/webp
+-- bucket studio: public f, file size limit 52428800, types any

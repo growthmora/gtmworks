@@ -25,6 +25,8 @@ export function placeOf(segments:readonly string[]):Omit<Place,'chat'|'card'> {
  if(first==='plan') return {section:'plan'};
  // The Agents place (#3707): its list and every Agent's page and tab are the rail's one Agents.
  if(first==='agents') return {section:'agents'};
+ // The Studio (lab): its calendar and its Brand are the rail's one Studio.
+ if(first==='studio') return {section:'studio'};
  return {section:parts.join('/')};
 }
 export const chatSections=new Set(['chat','conversations']);

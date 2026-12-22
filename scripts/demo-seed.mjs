@@ -14,6 +14,7 @@ import { leadSoul } from '../lib/company-profiles.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { makeSharedSpace, sharedSkillNames } from '../lib/shared-skills.mjs';
 import { boardStore } from '../addons/plan-board/db.mjs';
+import { seedStudio } from './demo-studio.mjs';
 
 const { Client } = pg;
 const execFileP = promisify(execFile);
@@ -585,6 +586,7 @@ export async function seedDemo(options = {}) {
       }
       contents = await store.contents(byOwner, campaign.id);
     }
+    const studio = await seedStudio(sql, { company: companyId, people: peopleByKey, agents: agentsByKey });
     const cardCount = contents.lists.reduce((total, list) => total + list.cards.length, 0);
 
     return {
@@ -596,6 +598,7 @@ export async function seedDemo(options = {}) {
       planBoard: { id: campaign.id, name: campaign.name, lists: contents.lists.length, cards: cardCount },
       kanban: { tasks: Object.keys(taskIds).length, columns: Object.fromEntries(columnKeys.map(column => [column, boardRead.cards.filter(card => card.status === column).length])) },
       routines: routineCount,
+      studio,
       conversations: privateConversations.map(chat => ({ key: chat.key, id: conversationIds[chat.key], session: chat.session, agent: chat.agent })),
       teamChat: { session: teamChatSession, state: teamChatState, messages: teamChat.messages.length },
     };
@@ -612,7 +615,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve('scripts/demo-seed.m
       `${summary.company.name} is seeded at /c/${summary.company.slug}`,
       `Sign in as ${summary.people.owner.email} / ${summary.password} (also ${summary.people.manager.email}, ${summary.people.contributor.email} and ${summary.people.viewer.email})`,
       `Agents: ${Object.values(summary.agents).map(agent => agent.name).join(', ')}`,
-      `Plan board: ${summary.planBoard.lists} lists, ${summary.planBoard.cards} cards; Kanban: ${summary.kanban.tasks} Tasks in ${Object.keys(summary.kanban.columns).length} columns; Routines: ${summary.routines}; Conversations: ${summary.conversations.length}; Team chat: ${summary.teamChat.messages} messages`,
+      `Plan board: ${summary.planBoard.lists} lists, ${summary.planBoard.cards} cards; Kanban: ${summary.kanban.tasks} Tasks in ${Object.keys(summary.kanban.columns).length} columns; Studio: ${summary.studio.posts} posts; Routines: ${summary.routines}; Conversations: ${summary.conversations.length}; Team chat: ${summary.teamChat.messages} messages`,
     ];
     process.stdout.write(`${lines.join('\n')}\n`);
   }).catch(error => { console.error(`demo:seed failed: ${error?.stack || error}`); process.exitCode = 1; });

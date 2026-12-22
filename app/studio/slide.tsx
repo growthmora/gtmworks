@@ -124,9 +124,9 @@ export function Slide({slide,format,kit,name,at=0,of=1,src,px=false,still=false}
    <p style={title(inner,room*.42,wide?6.4:7.4,3.4,slide.body)}>{slide.body}</p></>);
   if(art!=='none') artwork=<ArtOf name={art} {...artBox} w={W*.5} h={W*.5} style={{position:'absolute',insetInlineEnd:0,top:0,width:'50%'}}/>;
  } else if(slide.t==='list') {
-  const rows=Math.max(1,slide.items.length), size=Math.min(4.6,room*.52/(rows*2.6)+1.2);
-  content=column({justifyContent:'space-between'},<><div style={{display:'grid',gap:u(2.6)}}>{kicker}<p style={title(inner,room*.34,wide?8:9.4)}>{slide.title}</p></div>
-   <ol style={{listStyle:'none',margin:0,padding:0,display:'grid'}}>{slide.items.map((item,index)=><li key={index} style={{display:'flex',alignItems:'baseline',gap:u(3),padding:`${u(1.9)} 0`,borderTop:`max(1px, ${u(.22)}) solid ${words}33`}}>
+  const items=slide.items.filter(item=>item.trim()), rows=Math.max(1,items.length), size=Math.min(6.4,room*.5/(rows*2.3)*.62,rows*Math.max(...items.map(item=>item.length),1)>110?4.4:6.4);
+  content=column({justifyContent:'space-between'},<><div style={{display:'grid',gap:u(2.6)}}>{kicker}<p style={title(inner,room*.36,wide?8:13)}>{slide.title}</p></div>
+   <ol style={{listStyle:'none',margin:0,padding:0,display:'grid'}}>{items.map((item,index)=><li key={index} style={{display:'flex',alignItems:'baseline',gap:u(3),padding:`${u(1.9)} 0`,borderTop:`max(1px, ${u(.22)}) solid ${words}33`}}>
     <span style={{...text(size*.72,true),color:mark,minWidth:u(4),fontVariantNumeric:'tabular-nums'}}>{isArabic?(index+1).toLocaleString('ar-EG'):index+1}</span><span style={text(size)}>{item}</span></li>)}</ol></>);
  } else if(slide.t==='event') {
   const top=wide?0:.42;

@@ -28,20 +28,22 @@ export function CheckedText({value,onChange,findings,label,placeholder,readOnly,
  </div>;
 }
 
-/** The findings under a text, each with its one-press change where there is one. `onChange` takes the changed text. */
-export function Findings({findings,value,onChange,onPoint,good}:{findings:Finding[],value:string,onChange?:(value:string)=>void,onPoint?:(at:number|null)=>void,good?:string}) {
+/** The findings under a text, each with its one-press change where there is one. `onChange` takes the changed text;
+ * `onElsewhere` puts the right word in where it was found in the post's title or on its picture. */
+export function Findings({findings,value,onChange,onElsewhere,onPoint,good}:{findings:Finding[],value:string,onChange?:(value:string)=>void,onElsewhere?:(find:Finding)=>void,onPoint?:(at:number|null)=>void,good?:string}) {
  const [all,setAll]=useState(false);
  if(!findings.length) return good?<p className="st-good"><ShellIcon name="passed"/>{good}</p>:null;
  const shown=all?findings:findings.slice(0,6);
  const fix=(find:Finding)=>{
   if(find.swap===undefined||!onChange) return null;
   if(find.rule==='call') return <button type="button" className="st-btn" onClick={()=>onChange(`${value.replace(/\s+$/,'')}\n\n${find.swap}`)}>{w('findAdd')}</button>;
+  if(find.field!=='caption') return onElsewhere?<button type="button" className="st-btn" onClick={()=>onElsewhere(find)}>{w('findSwap')}</button>:null;
   if(find.start===undefined||find.end===undefined) return null;
   return <button type="button" className="st-btn" onClick={()=>onChange(value.slice(0,find.start)+cased(value.slice(find.start,find.end),find.swap!)+value.slice(find.end))}>{w('findSwap')}</button>;
  };
  return <><ul className="st-finds">{shown.map((find,at)=><li key={`${find.rule}-${find.channel??''}-${find.start??at}-${at}`} className="st-find" data-level={find.level} onMouseEnter={()=>onPoint?.(at)} onMouseLeave={()=>onPoint?.(null)}>
-  <ShellIcon name={find.level==='fix'?'alert':'bulb'}/><span>{findingText(find)}</span>{fix(find)}</li>)}</ul>
+  <ShellIcon name={find.level==='fix'?'alert':'bulb'}/><span>{find.field==='slides'&&find.values.length>0&&find.rule!=='slides'?<>{w('findOnPicture')} </>:find.field==='title'?<>{w('findInTitle')} </>:null}{findingText(find)}</span>{fix(find)}</li>)}</ul>
   {findings.length>6&&!all&&<button type="button" className="st-btn st-btn--quiet" onClick={()=>setAll(true)}>{w('findMore',findings.length-6)}</button>}</>;
 }
 // A word put in place of another starts the way it did: capital for capital.
-const cased=(old:string,next:string)=>/^\p{Lu}/u.test(old)&&/^\p{Ll}/u.test(next)?next[0].toUpperCase()+next.slice(1):next;
+export const cased=(old:string,next:string)=>/^\p{Lu}/u.test(old)&&/^\p{Ll}/u.test(next)?next[0].toUpperCase()+next.slice(1):next;
