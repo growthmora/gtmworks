@@ -480,7 +480,6 @@ function rawValueExceptions() {
     ['app/log.css', '@media (max-width: 767px) .gw .log-page .lgp-field .set-input', 'border-radius', '8px / 13px'],
     ['app/log.css', '@media (max-width: 767px) .gw .log-page .lgp-field .set-input', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px inset'],
     ['app/log.css', '@media (max-width: 767px) .gw .log-page .lgp-field .set-input:focus', 'box-shadow', 'var(--gw-border-1) 0 0 0 1px inset'],
-    ['app/numbers.css', '.gw .numbers-page .kpi__val', 'font-size', 'clamp(24px, 2.1vw, var(--p-fs-2xl))'],
     ['app/settings.css', '.gw :is(.sov, .ag-page) .circle-btn', 'box-shadow', 'var(--gw-border-3) 0 0 0 0.5px inset, var(--gw-border-3) 0 0 0 0.5px'],
     ['app/settings.css', '.gw :is(.sov, .apps-sheet, .ag-page) .btn--secondary', 'box-shadow', 'var(--sov-btn2-ring) 0 0 0 1px inset'],
     ['app/settings.css', '.gw :is(.sov, .ag-page) .segmented--field', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px inset'],

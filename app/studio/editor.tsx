@@ -127,7 +127,7 @@ function More({post,studio,act,onOpen,close}:{post:Held,studio:Studio,act:(kind:
    {item('duplicate','copy',()=>onOpen(newPost(studio.company,{...post.content,title:post.content.title?w('copyOf',post.content.title):''},null)))}
    {studio.manage&&post.status==='approved'&&item('actBack','unsent',()=>void act('back',{},'toastBack'))}
    {studio.canPublish&&post.status==='published'&&item('unpublish','unsent',()=>void act('unpublish',{},'toastUnpublished'))}
-   {!post.archived&&!post.fresh&&item('archive','archive',()=>void act('archive').then(done=>{ if(!done) return; close(); toast(w('toastArchived'),{action:{label:w('undo'),run:()=>void actOnPost(studio.company,post.id,'restore')}}); }))}
+   {!post.archived&&!post.fresh&&item('archive','archive',()=>void act('archive').then(done=>{ if(!done) return; close(); toast(w('toastArchived'),{action:{label:w('undo'),run:()=>void actOnPost(studio.company,post.id,'restore').then(refused=>toast(w(refused?'saveFailed':'toastRestored'),{icon:refused?'alert':'check'}))}}); }))}
   </div>}</span>;
 }
 

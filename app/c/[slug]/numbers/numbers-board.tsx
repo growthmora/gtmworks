@@ -53,7 +53,7 @@ function WaitingCard({card,slug,writer}:{card:BoardCard,slug:string,writer:boole
 // Task's or a Routine's Run as well as a Conversation, so it is never called Conversations, and the note says so) (app/settings-part-read.tsx, the `usage` part). A reader who may not open
 // Usage is shown none of it, as #32 keeps that screen to the Owner and the Managers; every figure unknown to its read is
 // drawn as unavailable, never as a zero. The link opens Usage for the same period.
-export function AgentsFigures({company,slug,period,canUsage}:{company:string,slug:string,period:'7'|'30',canUsage:boolean}) {
+export function AgentsFigures({company,slug,period,canUsage}:{company:string,slug:string,period:'7'|'30'|'90',canUsage:boolean}) {
  const {t,locale}=useI18n();
  const read=useSettingsPart<UsageRow[]>(canUsage?partUrl(company,'usage',{period:String(period)}):null,0,usageRead);
  const every=useEveryBoardCards(company,true);
@@ -73,7 +73,7 @@ export function AgentsFigures({company,slug,period,canUsage}:{company:string,slu
  if(!canUsage) return null;
  return <section className="panel agent-work" aria-labelledby="h-agents-work">
   <div className="panel__h"><h2 id="h-agents-work">{t('numbersAgentsWork')}</h2>
-   <Link className="agents-link" href={settingsHref(slug,'usage',period==='30'?{period:'30'}:{})}>{t('numbersUsageLink')}</Link></div>
+   <Link className="agents-link" href={settingsHref(slug,'usage',period==='7'?{}:{period})}>{t('numbersUsageLink')}</Link></div>
   <p className="agent-work__sub">{t('numbersAgentsWorkSub')}</p>
   <dl className="agent-work__figures">
    {figure('finished',t('numbersTasksFinished'),counts?counts.finished:boardFailed?null:undefined)}

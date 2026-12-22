@@ -34,4 +34,6 @@ provides_tools:
   - studio_send_for_review
   - studio_add_note
   - studio_record_results
+  - studio_read_numbers
+  - studio_save_numbers
   - gtmworks_read_zip

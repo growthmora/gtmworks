@@ -13,7 +13,9 @@ marked FIX has to go before the post can be sent for review. No tool approves or
 - ``studio_save_post``: a post made or changed; its slides are designed from its words unless given;
 - ``studio_add_picture``: an image or video of the work folder put on a post;
 - ``studio_send_for_review``, ``studio_add_note``: handed to a person, or a note left on it;
-- ``studio_record_results``: what a published post brought back.
+- ``studio_record_results``: what a published post brought back;
+- ``studio_read_numbers``, ``studio_save_numbers``: what the marketing brought in by day and channel (spend, leads, sales,
+  revenue), as an ads account or a sheet tells it, for the Company's Numbers page.
 """
 from __future__ import annotations
 
@@ -136,6 +138,17 @@ def record_results(args: dict, **kwargs) -> str:
     return _said(_ask("PUT", f"posts/{post}/numbers", board._session(kwargs), {key: args[key] for key in COUNTS if key in args})) if post else NO_POST
 
 
+def read_numbers(args: dict, **kwargs) -> str:
+    since = str(args.get("since") or "")
+    return _said(_ask("GET", "results" + (f"?{urllib.parse.urlencode({'since': since})}" if since else ""), board._session(kwargs)))
+
+
+def save_numbers(args: dict, **kwargs) -> str:
+    session, days = board._session(kwargs), args.get("days")
+    key = uuid.uuid5(uuid.NAMESPACE_URL, json.dumps([session, board._profile(), days], sort_keys=True)) if session else uuid.uuid4()
+    return _said(_ask("POST", "results", session, {"days": days, "key": str(key)}))
+
+
 POST = {"type": "string", "description": "The post's id, as studio_list_posts gives it."}
 DAY = {"type": "string", "description": "YYYY-MM-DD in the Company's time zone."}
 SLIDE = {"type": "object", "properties": {
@@ -172,10 +185,20 @@ SCHEMAS = {
     "studio_add_note": ("Leave a note on a post, for the people and Agents who work on it.", {"post": POST, "text": {"type": "string"}}, ["post", "text"]),
     "studio_record_results": ("Keep what a published post brought back, as the channel counts it.",
                               {"post": POST, **{name: {"type": "integer"} for name in COUNTS}}, ["post"]),
+    "studio_read_numbers": ("Read what the Company's marketing brought in, one row a channel a day: spend, leads, sales, revenue, reach and clicks, with the month's goals. "
+                            "A figure left out was never given; it is not zero.", {"since": {**DAY, "description": "YYYY-MM-DD; 200 days back when left out."}}, []),
+    "studio_save_numbers": ("Keep what the marketing brought in, as the ads account, the analytics or the sheet you read tells it: one row a channel a day, its campaigns "
+                            "added together. Only figures you read; leave out what you do not know, and never estimate one. A row kept again replaces the figures it gives. "
+                            "A person sees your name beside them and can take them back.",
+                            {"days": {"type": "array", "items": {"type": "object", "properties": {
+                                "day": DAY, "channel": {"type": "string", "description": "instagram, facebook, tiktok, google, youtube, snapchat, linkedin, x, whatsapp, email, website, referral, or a name of your own."},
+                                "spend": {"type": "number", "description": "In the Company's currency."}, "leads": {"type": "integer"}, "sales": {"type": "integer"},
+                                "revenue": {"type": "number"}, "reach": {"type": "integer"}, "clicks": {"type": "integer"}}, "required": ["day", "channel"]}}}, ["days"]),
 }
 HANDLERS = {
     "studio_read_brand": read_brand, "studio_list_posts": list_posts, "studio_get_post": get_post, "studio_save_post": save_post,
     "studio_add_picture": add_picture, "studio_send_for_review": send_for_review, "studio_add_note": add_note, "studio_record_results": record_results,
+    "studio_read_numbers": read_numbers, "studio_save_numbers": save_numbers,
 }
 TOOLS = tuple(SCHEMAS)
 

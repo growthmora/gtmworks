@@ -8,7 +8,7 @@ import { cdp, page } from 'vitest/browser';
 import type {} from '@vitest/browser-playwright';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
 import { ChatPlaceholder } from '@/app/conversation-thread';
-import { NumbersPlaceholder, PeriodSwitch } from '@/app/c/[slug]/numbers/numbers-client';
+import { NumbersPlaceholder } from '@/app/c/[slug]/numbers/numbers-client';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/conversations/cv-2', useSearchParams: () => new URLSearchParams() }));
@@ -20,7 +20,7 @@ const reducedMotion = (on: boolean) => cdp().send('Emulation.setEmulatedMedia', 
 afterEach(async () => { vi.unstubAllGlobals(); await reducedMotion(false); });
 // The app's stylesheets in the order it loads them, app/globals.css with its reduced-motion rule among them.
 beforeAll(async () => {
- const files = ['app/globals.css', 'app/tokens.css', 'app/shell.css', 'app/log.css', 'app/numbers.css'];
+ const files = ['app/globals.css', 'app/tokens.css', 'app/shell.css', 'app/log.css', 'app/numbers.css', 'app/results/results.css'];
  const sheets: string[] = await Promise.all(files.map(async file => (await import(/* @vite-ignore */ `/${file}?inline`)).default));
  document.head.append(...sheets.map(css => Object.assign(document.createElement('style'), { textContent: css })));
 });
@@ -209,34 +209,12 @@ const numbers = () => render(<><div className="gw">
  <main className="numbers-page"><div className="dash"><NumbersPlaceholder/></div></main>
 </div></>);
 
-for (const [label] of [['Loading the numbers']] as const) test(`the Numbers placeholder is a busy region that reads "${label}" and skips its grey blocks, with four 118px tiles in a row, then the Agents’ work of 150, then panels of 340 and 220, and 280 and 280`, async () => {
+test('the Numbers placeholder is a busy region that reads "Loading the numbers" and skips its grey blocks, in the shape of the page: the period, the chart beside two panels, the channels', async () => {
  await page.viewport(1440, 900);
  await numbers();
- const { region: inner, blocks: [tiles, ...rows] } = busyRegion(label);
- expect(inner.classList.contains('dash__inner')).toBe(true);
- expect([...tiles.children].map(tile => [Math.round(box(tile).height), Math.round(box(tile).top), getComputedStyle(tile).borderRadius])).toEqual(Array(4).fill([118, Math.round(box(tiles).top), '16px']));
- expect(rows.map(row => [...row.children].map(panel => Math.round(box(panel).height)))).toEqual([[150], [340, 220], [280, 280]]);
-});
-
-test('after a period change the focus stays on the period chosen; a switch drawn without one leaves the focus where it is', async () => {
- const screen = await render(<><PeriodSwitch key="7" slug="rs-learning" period="7"/></>);
- await screen.getByRole('link', { name: 'Last 30 days' }).click();
- await screen.rerender(<><PeriodSwitch key="30" slug="rs-learning" period="30"/></>);
- const chosen = screen.getByRole('link', { name: 'Last 30 days' });
- await expect.element(chosen).toHaveAttribute('aria-current', 'true');
- expect(document.activeElement).toBe(chosen.element());
- (document.activeElement as HTMLElement).blur();
- await screen.rerender(<><PeriodSwitch key="30 again" slug="rs-learning" period="30"/></>);
- expect(document.activeElement).toBe(document.body);
-});
-
-test('a period chosen while the person moves the focus elsewhere leaves the focus where they moved it', async () => {
- const drawn = (period: '7' | '30') => <><button type="button">Elsewhere</button><PeriodSwitch key={period} slug="rs-learning" period={period}/></>;
- const screen = await render(drawn('7'));
- await screen.getByRole('link', { name: 'Last 30 days' }).click();
- const elsewhere = screen.getByRole('button', { name: 'Elsewhere' }).element() as HTMLElement;
- elsewhere.focus();
- await screen.rerender(drawn('30'));
- await expect.element(screen.getByRole('link', { name: 'Last 30 days' })).toHaveAttribute('aria-current', 'true');
- expect(document.activeElement).toBe(elsewhere);
+ const { region: inner, blocks: [head, top, channels] } = busyRegion('Loading the numbers');
+ expect(inner.classList.contains('rs')).toBe(true);
+ const [chart, side] = [...top.children];
+ expect([...head.children, chart, ...side.children, ...channels.children].map(block => Math.round(box(block).height))).toEqual([36, 600, 290, 290, 280]);
+ expect(Math.round(box(chart).top)).toBe(Math.round(box(side.children[0]).top));
 });

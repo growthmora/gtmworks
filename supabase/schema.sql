@@ -854,6 +854,33 @@ end $_$;
 ALTER FUNCTION public.agent_propose_change(conversation uuid, run text, call text, agent_name text, change text, setting text, value jsonb, reason text) OWNER TO postgres;
 
 --
+-- Name: agent_results_read(uuid, date); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.agent_results_read(c uuid, since date) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$ select public.results_json(c,since); $$;
+
+ALTER FUNCTION public.agent_results_read(c uuid, since date) OWNER TO postgres;
+
+--
+-- Name: agent_results_save(uuid, uuid, uuid, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.agent_results_save(c uuid, agent uuid, keep uuid, new_rows jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if not exists(select 1 from public.hermes_agents a where a.id=agent and a.company_id=c) then raise exception 'resultsNotAllowed' using errcode='42501'; end if;
+ perform public.results_put(c,null,agent,'agent',keep,new_rows);
+ return jsonb_build_object('kept',jsonb_array_length(new_rows));
+end $$;
+
+ALTER FUNCTION public.agent_results_save(c uuid, agent uuid, keep uuid, new_rows jsonb) OWNER TO postgres;
+
+--
 -- Name: agent_role_look(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12288,6 +12315,135 @@ end $$;
 ALTER FUNCTION public.restore_written_conversation() OWNER TO postgres;
 
 --
+-- Name: result_goals_save(uuid, jsonb, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.result_goals_save(c uuid, new_goals jsonb, new_currency text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+begin
+ if auth.uid() is null or not public.can_manage_company(c) then raise exception 'resultsNotAllowed' using errcode='42501'; end if;
+ if new_goals is null or jsonb_typeof(new_goals)<>'object' or coalesce(new_currency,'') !~ '^([A-Z]{3})?$' or exists(select 1 from jsonb_each(new_goals) e
+  where e.key not in ('spend','leads','sales','revenue') or jsonb_typeof(e.value)<>'number' or (e.value#>>'{}')::numeric not between 0 and 1000000000) then raise exception 'resultsInvalid' using errcode='22023'; end if;
+ insert into public.result_goals(company_id,goals,currency) values (c,new_goals,coalesce(new_currency,''))
+  on conflict (company_id) do update set goals=excluded.goals,currency=excluded.currency,updated_at=now();
+ return public.results_json(c,null);
+end $_$;
+
+ALTER FUNCTION public.result_goals_save(c uuid, new_goals jsonb, new_currency text) OWNER TO postgres;
+
+--
+-- Name: results_json(uuid, date); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.results_json(c uuid, since date) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select jsonb_build_object(
+  'rows',coalesce((select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('day',r.day,'channel',r.channel,'spend',r.spend,'leads',r.leads,'sales',r.sales,'revenue',r.revenue,'reach',r.reach,'clicks',r.clicks)) order by r.day,r.channel)
+   from public.results r where r.company_id=c and r.day>=coalesce(since,current_date-200)),'[]'::jsonb),
+  'goals',coalesce((select g.goals from public.result_goals g where g.company_id=c),'{}'::jsonb),
+  'currency',coalesce((select g.currency from public.result_goals g where g.company_id=c),''),
+  'keeps',coalesce((select jsonb_agg(jsonb_build_object('id',k.id,'person',k.person_id,'agent',k.agent_id,'source',k.source,'rows',k.rows,'first',k.first_day,'last',k.last_day,'at',k.created_at,'undone',k.undone_at is not null) order by k.created_at desc)
+   from (select * from public.result_keeps x where x.company_id=c order by x.created_at desc limit 12) k),'[]'::jsonb));
+$$;
+
+ALTER FUNCTION public.results_json(c uuid, since date) OWNER TO postgres;
+
+--
+-- Name: results_put(uuid, uuid, uuid, text, uuid, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.results_put(c uuid, person uuid, agent uuid, source text, keep uuid, new_rows jsonb) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare replaced jsonb; bad boolean; first_one date; last_one date; many integer;
+begin
+ if keep is null or new_rows is null or jsonb_typeof(new_rows)<>'array' or jsonb_array_length(new_rows) not between 1 and 5000 then raise exception 'resultsInvalid' using errcode='22023'; end if;
+ perform pg_advisory_xact_lock(hashtextextended('results:'||c::text,0));
+ if exists(select 1 from public.result_keeps k where k.id=keep) then return; end if;
+ create temporary table if not exists new_results (day date, channel text, spend numeric, leads integer, sales integer, revenue numeric, reach bigint, clicks bigint) on commit drop;
+ truncate pg_temp.new_results;
+ begin
+  insert into pg_temp.new_results select r.day,btrim(r.channel),r.spend,r.leads,r.sales,r.revenue,r.reach,r.clicks
+   from jsonb_to_recordset(new_rows) as r(day date,channel text,spend numeric,leads integer,sales integer,revenue numeric,reach bigint,clicks bigint);
+ exception when data_exception then raise exception 'resultsInvalid' using errcode='22023'; end;
+ select bool_or(n.day is null or n.channel is null or n.day>current_date+1 or n.day<current_date-1500 or coalesce(n.spend,n.leads,n.sales,n.revenue,n.reach,n.clicks) is null),min(n.day),max(n.day),count(*)
+  into bad,first_one,last_one,many from pg_temp.new_results n;
+ if bad or many<>(select count(*) from (select distinct n.day,n.channel from pg_temp.new_results n) d) then raise exception 'resultsInvalid' using errcode='22023'; end if;
+ select coalesce(jsonb_agg(jsonb_build_object('day',n.day,'channel',n.channel,'was',case when r.day is null then null else to_jsonb(r)-'company_id' end)),'[]'::jsonb) into replaced
+  from pg_temp.new_results n left join public.results r on r.company_id=c and r.day=n.day and r.channel=n.channel;
+ insert into public.result_keeps(id,company_id,person_id,agent_id,source,rows,first_day,last_day,before) values (keep,c,person,agent,source,many,first_one,last_one,replaced);
+ insert into public.results as r(company_id,day,channel,spend,leads,sales,revenue,reach,clicks,keep_id)
+  select c,n.day,n.channel,n.spend,n.leads,n.sales,n.revenue,n.reach,n.clicks,keep from pg_temp.new_results n
+  on conflict (company_id,day,channel) do update set spend=coalesce(excluded.spend,r.spend),leads=coalesce(excluded.leads,r.leads),sales=coalesce(excluded.sales,r.sales),
+   revenue=coalesce(excluded.revenue,r.revenue),reach=coalesce(excluded.reach,r.reach),clicks=coalesce(excluded.clicks,r.clicks),keep_id=excluded.keep_id;
+exception when check_violation or numeric_value_out_of_range then raise exception 'resultsInvalid' using errcode='22023';
+end $$;
+
+ALTER FUNCTION public.results_put(c uuid, person uuid, agent uuid, source text, keep uuid, new_rows jsonb) OWNER TO postgres;
+
+--
+-- Name: results_read(uuid, date); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.results_read(c uuid, since date) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select case when auth.uid() is null or not public.is_member(c) then null else public.results_json(c,since) end;
+$$;
+
+ALTER FUNCTION public.results_read(c uuid, since date) OWNER TO postgres;
+
+--
+-- Name: results_save(uuid, text, uuid, jsonb, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.results_save(c uuid, source text, keep uuid, new_rows jsonb, new_currency text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+begin
+ if auth.uid() is null or not public.conversation_can_write(c) then raise exception 'resultsNotAllowed' using errcode='42501'; end if;
+ if source is null or source not in ('pasted','typed') or coalesce(new_currency,'') !~ '^([A-Z]{3})?$' then raise exception 'resultsInvalid' using errcode='22023'; end if;
+ perform public.results_put(c,auth.uid(),null,source,keep,new_rows);
+ if coalesce(new_currency,'')<>'' then
+  insert into public.result_goals(company_id,currency) values (c,new_currency) on conflict (company_id) do update set currency=excluded.currency,updated_at=now(); end if;
+ return public.results_json(c,null);
+end $_$;
+
+ALTER FUNCTION public.results_save(c uuid, source text, keep uuid, new_rows jsonb, new_currency text) OWNER TO postgres;
+
+--
+-- Name: results_undo(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.results_undo(c uuid, keep uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare held public.result_keeps;
+begin
+ if auth.uid() is null or not public.conversation_can_write(c) then raise exception 'resultsNotAllowed' using errcode='42501'; end if;
+ perform pg_advisory_xact_lock(hashtextextended('results:'||c::text,0));
+ select * into held from public.result_keeps k where k.id=keep and k.company_id=c and k.undone_at is null for update;
+ if held.id is null or exists(select 1 from public.result_keeps k where k.company_id=c and k.undone_at is null and k.created_at>held.created_at) then raise exception 'resultsGone' using errcode='22023'; end if;
+ delete from public.results r using jsonb_array_elements(held.before) b
+  where r.company_id=c and r.keep_id=keep and r.day=(b->>'day')::date and r.channel=b->>'channel' and jsonb_typeof(b->'was')='null';
+ update public.results r set spend=w.spend,leads=w.leads,sales=w.sales,revenue=w.revenue,reach=w.reach,clicks=w.clicks,keep_id=w.keep_id
+  from jsonb_array_elements(held.before) b, jsonb_populate_record(null::public.results,nullif(b->'was','null'::jsonb)) w
+  where r.company_id=c and r.keep_id=keep and r.day=(b->>'day')::date and r.channel=b->>'channel' and jsonb_typeof(b->'was')='object';
+ update public.result_keeps set undone_at=now(),before='[]'::jsonb where id=keep;
+ return public.results_json(c,null);
+end $$;
+
+ALTER FUNCTION public.results_undo(c uuid, keep uuid) OWNER TO postgres;
+
+--
 -- Name: retry_channel_run(uuid, bigint, smallint); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -16683,6 +16839,85 @@ ALTER TABLE public.reply_cards ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY 
 );
 
 --
+-- Name: result_goals; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.result_goals (
+    company_id uuid NOT NULL,
+    goals jsonb DEFAULT '{}'::jsonb NOT NULL,
+    currency text DEFAULT ''::text NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT result_goals_currency_check CHECK ((currency ~ '^([A-Z]{3})?$'::text))
+);
+
+ALTER TABLE public.result_goals OWNER TO postgres;
+
+--
+-- Name: TABLE result_goals; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.result_goals IS 'A Company''s goals for a month and the currency its figures are in.';
+
+--
+-- Name: result_keeps; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.result_keeps (
+    id uuid NOT NULL,
+    company_id uuid NOT NULL,
+    person_id uuid,
+    agent_id uuid,
+    source text NOT NULL,
+    rows integer NOT NULL,
+    first_day date NOT NULL,
+    last_day date NOT NULL,
+    before jsonb NOT NULL,
+    undone_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT result_keeps_source_check CHECK ((source = ANY (ARRAY['pasted'::text, 'typed'::text, 'agent'::text])))
+);
+
+ALTER TABLE public.result_keeps OWNER TO postgres;
+
+--
+-- Name: TABLE result_keeps; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.result_keeps IS 'Each time figures were kept, by whom, and what they replaced, so it can be undone.';
+
+--
+-- Name: results; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.results (
+    company_id uuid NOT NULL,
+    day date NOT NULL,
+    channel text NOT NULL,
+    spend numeric(14,2),
+    leads integer,
+    sales integer,
+    revenue numeric(14,2),
+    reach bigint,
+    clicks bigint,
+    keep_id uuid NOT NULL,
+    CONSTRAINT results_channel_check CHECK (((channel = btrim(channel)) AND ((char_length(channel) >= 1) AND (char_length(channel) <= 60)))),
+    CONSTRAINT results_clicks_check CHECK ((clicks >= 0)),
+    CONSTRAINT results_leads_check CHECK ((leads >= 0)),
+    CONSTRAINT results_reach_check CHECK ((reach >= 0)),
+    CONSTRAINT results_revenue_check CHECK ((revenue >= (0)::numeric)),
+    CONSTRAINT results_sales_check CHECK ((sales >= 0)),
+    CONSTRAINT results_spend_check CHECK ((spend >= (0)::numeric))
+);
+
+ALTER TABLE public.results OWNER TO postgres;
+
+--
+-- Name: TABLE results; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.results IS 'What the marketing brought in: one row a channel a day.';
+
+--
 -- Name: role_permissions; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -17905,6 +18140,27 @@ ALTER TABLE ONLY public.reply_cards
     ADD CONSTRAINT reply_cards_pkey PRIMARY KEY (id);
 
 --
+-- Name: result_goals result_goals_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.result_goals
+    ADD CONSTRAINT result_goals_pkey PRIMARY KEY (company_id);
+
+--
+-- Name: result_keeps result_keeps_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.result_keeps
+    ADD CONSTRAINT result_keeps_pkey PRIMARY KEY (id);
+
+--
+-- Name: results results_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.results
+    ADD CONSTRAINT results_pkey PRIMARY KEY (company_id, day, channel);
+
+--
 -- Name: role_permissions role_permissions_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -18495,6 +18751,12 @@ CREATE UNIQUE INDEX reply_cards_conversation_key ON public.reply_cards USING btr
 --
 
 CREATE UNIQUE INDEX reply_cards_one_question ON public.reply_cards USING btree (conversation_id) WHERE ((kind = 'question'::text) AND (state = ANY (ARRAY['open'::text, 'sending'::text])));
+
+--
+-- Name: result_keeps_company; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX result_keeps_company ON public.result_keeps USING btree (company_id, created_at DESC);
 
 --
 -- Name: routine_results_agent; Type: INDEX; Schema: public; Owner: postgres
@@ -20281,6 +20543,41 @@ ALTER TABLE ONLY public.reply_cards
     ADD CONSTRAINT reply_cards_done_by_fkey FOREIGN KEY (done_by) REFERENCES public.people(id);
 
 --
+-- Name: result_goals result_goals_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.result_goals
+    ADD CONSTRAINT result_goals_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: result_keeps result_keeps_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.result_keeps
+    ADD CONSTRAINT result_keeps_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES public.hermes_agents(id) ON DELETE SET NULL;
+
+--
+-- Name: result_keeps result_keeps_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.result_keeps
+    ADD CONSTRAINT result_keeps_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: result_keeps result_keeps_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.result_keeps
+    ADD CONSTRAINT result_keeps_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE SET NULL;
+
+--
+-- Name: results results_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.results
+    ADD CONSTRAINT results_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
 -- Name: role_permissions role_permissions_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -21481,6 +21778,24 @@ CREATE POLICY reply_cards_read ON public.reply_cards FOR SELECT TO authenticated
   WHERE ((c.id = reply_cards.conversation_id) AND (c.company_id = reply_cards.company_id) AND (c.person_id = auth.uid()) AND public.is_member(c.company_id) AND public.can_see_agent(c.company_id, c.agent_id)))));
 
 --
+-- Name: result_goals; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.result_goals ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: result_keeps; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.result_keeps ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: results; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.results ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: role_permissions; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
@@ -21864,6 +22179,20 @@ GRANT ALL ON FUNCTION public.agent_profile_work() TO service_role;
 
 REVOKE ALL ON FUNCTION public.agent_propose_change(conversation uuid, run text, call text, agent_name text, change text, setting text, value jsonb, reason text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.agent_propose_change(conversation uuid, run text, call text, agent_name text, change text, setting text, value jsonb, reason text) TO service_role;
+
+--
+-- Name: FUNCTION agent_results_read(c uuid, since date); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.agent_results_read(c uuid, since date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.agent_results_read(c uuid, since date) TO service_role;
+
+--
+-- Name: FUNCTION agent_results_save(c uuid, agent uuid, keep uuid, new_rows jsonb); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.agent_results_save(c uuid, agent uuid, keep uuid, new_rows jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.agent_results_save(c uuid, agent uuid, keep uuid, new_rows jsonb) TO service_role;
 
 --
 -- Name: FUNCTION agent_role_look(c uuid, role text); Type: ACL; Schema: public; Owner: postgres
@@ -25391,6 +25720,46 @@ GRANT ALL ON FUNCTION public.restore_conversations(c uuid, chats uuid[]) TO auth
 --
 
 REVOKE ALL ON FUNCTION public.restore_written_conversation() FROM PUBLIC;
+
+--
+-- Name: FUNCTION result_goals_save(c uuid, new_goals jsonb, new_currency text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.result_goals_save(c uuid, new_goals jsonb, new_currency text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.result_goals_save(c uuid, new_goals jsonb, new_currency text) TO authenticated;
+
+--
+-- Name: FUNCTION results_json(c uuid, since date); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.results_json(c uuid, since date) FROM PUBLIC;
+
+--
+-- Name: FUNCTION results_put(c uuid, person uuid, agent uuid, source text, keep uuid, new_rows jsonb); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.results_put(c uuid, person uuid, agent uuid, source text, keep uuid, new_rows jsonb) FROM PUBLIC;
+
+--
+-- Name: FUNCTION results_read(c uuid, since date); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.results_read(c uuid, since date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.results_read(c uuid, since date) TO authenticated;
+
+--
+-- Name: FUNCTION results_save(c uuid, source text, keep uuid, new_rows jsonb, new_currency text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.results_save(c uuid, source text, keep uuid, new_rows jsonb, new_currency text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.results_save(c uuid, source text, keep uuid, new_rows jsonb, new_currency text) TO authenticated;
+
+--
+-- Name: FUNCTION results_undo(c uuid, keep uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.results_undo(c uuid, keep uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.results_undo(c uuid, keep uuid) TO authenticated;
 
 --
 -- Name: FUNCTION retry_channel_run(ch uuid, message bigint, ordinal smallint); Type: ACL; Schema: public; Owner: postgres

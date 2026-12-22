@@ -85,3 +85,29 @@ export async function seedStudio(sql, { company, people, agents, now = Date.now(
   }
   return { posts: posts.length, brand: brandText(kit).length > 0 };
 }
+
+/** A demo day's figures: weekday rhythm, a slow rise, and one channel that costs more than it brings. */
+const media = [['instagram', 410, 9, 0.02], ['google', 260, 5, 0], ['tiktok', 330, 3, -0.012], ['email', 0, 2, 0.03]];
+/**
+ * The demo Company's figures: 75 days of four channels up to yesterday, kept in two goes, and this month's goals.
+ * @param {import('pg').Client} sql @param {{company:string,people:Record<string,{id:string}>,agents:Record<string,{id:string}>,now?:number}} given
+ */
+export async function seedResults(sql, { company, people, agents, now = Date.now() }) {
+  const today = placeIn(now, zone).day, rows = [];
+  for (let back = 75; back >= 1; back--) {
+    const day = dayAfter(today, -back), week = new Date(`${day}T00:00:00Z`).getUTCDay(), busy = [1.15, 1.1, 1, 1, .9, .62, .8][week];
+    media.forEach(([channel, spend, leads, growth], at) => {
+      const wobble = 1 + Math.sin(back * (1.7 + at * .9) + at * 2) * .22 + Math.cos(back * .61 + at) * .1, grown = 1 + growth * (75 - back) / 2;
+      const got = Math.max(0, Math.round(leads * busy * wobble * grown)), sales = Math.round(got * (.24 + at * .03));
+      rows.push({ day, channel, ...(spend ? { spend: Math.round(spend * busy * (1 + (wobble - 1) / 3)) } : {}), leads: got, sales, revenue: sales * (480 + at * 35), reach: Math.round((spend || 90) * 16 * wobble), clicks: Math.round((spend || 60) * .5 * wobble) });
+    });
+  }
+  await sql.query('delete from public.results where company_id=$1', [company]);
+  await sql.query('delete from public.result_keeps where company_id=$1', [company]);
+  const recent = dayAfter(today, -2);
+  await sql.query('select public.results_put($1,$2,null,$3,gen_random_uuid(),$4)', [company, people.contributor.id, 'pasted', JSON.stringify(rows.filter(row => row.day <= recent))]);
+  await sql.query("update public.result_keeps set created_at=now()-interval '26 hours' where company_id=$1", [company]);
+  await sql.query('select public.results_put($1,null,$2,$3,gen_random_uuid(),$4)', [company, agents.ads.id, 'agent', JSON.stringify(rows.filter(row => row.day > recent))]);
+  await sql.query("insert into public.result_goals(company_id,goals,currency) values($1,$2,'EGP') on conflict (company_id) do update set goals=excluded.goals,currency=excluded.currency", [company, { leads: 900, revenue: 120000, spend: 30000 }]);
+  return rows.length;
+}

@@ -1,30 +1,7 @@
-/* The Numbers page (#35), ported from the approved reference (design-reference/index.html: dashboard, segmented,
-   panel-row, wait-empty). Page heads, buttons and the shared tokens come from app/log.css. */
+/* The Numbers page's older panels (#35): the Agents' work, what waits on the reader and the Agents' week. The figures, the
+   chart and the channels above them are app/results/results.css. */
 .gw .numbers-page .dash { position: relative; height: 100%; overflow-y: auto; }
 .gw .numbers-page .dash__inner { padding: 0 var(--s8) var(--s12); display: grid; gap: var(--s4); max-width: 1240px; }
-.gw .numbers-page .segmented { display: flex; justify-content: center; gap: 2px; margin-inline-start: auto; padding: 0; }
-.gw .numbers-page .segmented a {
-  padding: 4px 10px; border-radius: var(--gw-r-full); font-size: var(--gw-fs-sm); line-height: 18px; color: var(--gw-text-2); text-decoration: none;
-}
-@media (hover: hover) { .gw .numbers-page .segmented a:hover { color: var(--gw-text-1); } }
-.gw .numbers-page .segmented a[aria-current="true"] { background: var(--gw-bg-tertiary); color: var(--gw-text-1); }
-
-.gw .numbers-page .kpis { display: grid; gap: var(--s3); grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.gw .numbers-page .kpi { display: grid; gap: 6px; padding: var(--s5); border-radius: var(--gw-r-lg); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3); min-width: 0; }
-.gw .numbers-page .kpi > * { display: block; min-width: 0; }
-.gw .numbers-page .kpi__label { font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
-.gw .numbers-page .kpi__val { font-size: clamp(24px, 2.1vw, var(--p-fs-2xl)); font-weight: var(--gw-fw-semibold); line-height: 1.25; white-space: nowrap; color: var(--gw-text-1); }
-.gw .numbers-page .kpi__val--none { color: var(--gw-text-3); }
-/* A figure's count (#134): the number as it counts is drawn for the eye, the value itself is read to a screen reader.
-   With reduced motion the value is what is drawn, even before the page's script runs. */
-.gw .numbers-page .kpi__final { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-@media (prefers-reduced-motion: reduce) {
-  .gw .numbers-page .kpi__count { display: none; }
-  .gw .numbers-page .kpi__final { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; }
-}
-.gw .numbers-page .kpi__unit { font-size: var(--gw-fs-base); font-weight: var(--gw-fw-regular); color: var(--gw-text-2); margin-inline-start: 4px; }
-.gw .numbers-page .kpi__unit--pre { margin-inline-start: 0; margin-inline-end: 4px; }
-.gw .numbers-page .kpi__delta { display: inline-flex; align-items: center; gap: 4px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 
 .gw .numbers-page .panel { padding: var(--s5); border-radius: var(--gw-r-lg); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3); min-width: 0; color: var(--gw-text-1); }
 .gw .numbers-page .panel__h { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s4); }
@@ -43,11 +20,6 @@
 .gw .numbers-page .agent-work__figure dd { margin: 0; font-size: var(--gw-fs-xl); font-weight: var(--gw-fw-semibold); line-height: 1.3; white-space: nowrap; color: var(--gw-text-1); }
 .gw .numbers-page .agent-work__none { color: var(--gw-text-3); }
 .gw .numbers-page .agent-work__note { margin: var(--s4) 0 0; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
-
-/* The chart keeps the reference's 720 × 250 area while no app feeds it, so the page keeps its shape. */
-.gw .numbers-page .chart-empty { aspect-ratio: 720 / 250; display: grid; align-items: center; }
-.gw .numbers-page .dash-empty { justify-items: center; gap: 6px; }
-.gw .numbers-page .dash-empty .btn { margin-top: var(--s2); }
 
 .gw .numbers-page .panel-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 4px; margin-inline: -4px; width: calc(100% + 8px); border-radius: var(--gw-r-sm); text-align: start; position: relative; text-decoration: none; color: inherit; }
 .gw .numbers-page .panel-row + .panel-row::before { content: ""; position: absolute; top: 0; inset-inline: 4px; height: 0.5px; background: var(--gw-border-2); }
@@ -75,21 +47,15 @@
 .gw .numbers-page .feed__more { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s2); margin: var(--s4) 0 0; padding-inline-start: 0; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .numbers-page .feed__more .link-btn { font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
 
-@media (max-width: 1279px) { .gw .numbers-page .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gw .numbers-page .agent-work__figures { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1279px) { .gw .numbers-page .agent-work__figures { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 1023px) {
   .gw .numbers-page .dash-row { grid-template-columns: minmax(0, 1fr); }
   .gw .numbers-page .dash__inner { padding-inline: var(--s5); }
 }
 @media (max-width: 767px) {
-  .gw .numbers-page .kpis { grid-template-columns: minmax(0, 1fr); }
   .gw .numbers-page .agent-work__figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .gw .numbers-page .dash__inner { padding: 0 var(--s4) var(--s8); }
-  /* 44px touch targets on a phone (PRODUCT.md): the period buttons keep the reference's 26px pill at the head's end,
-     and an invisible ring around each makes its tap area 44px without moving the cards below. */
-  .gw .numbers-page .segmented a { position: relative; }
-  .gw .numbers-page .segmented a::before { content: ""; position: absolute; inset: -9px 0; }
+  /* A 44px touch target on a phone (PRODUCT.md): an invisible ring grows the link's tap area without moving the panel. */
   .gw .numbers-page .panel__h .agents-link { position: relative; }
   .gw .numbers-page .panel__h .agents-link::before { content: ""; position: absolute; inset: -11px 0; }
-  .gw .numbers-page .dash-empty .btn { position: relative; }
-  .gw .numbers-page .dash-empty .btn::before { content: ""; position: absolute; inset: -7px 0; }
 }

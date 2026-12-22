@@ -14,7 +14,7 @@ import { leadSoul } from '../lib/company-profiles.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { makeSharedSpace, sharedSkillNames } from '../lib/shared-skills.mjs';
 import { boardStore } from '../addons/plan-board/db.mjs';
-import { seedStudio } from './demo-studio.mjs';
+import { seedResults, seedStudio } from './demo-studio.mjs';
 
 const { Client } = pg;
 const execFileP = promisify(execFile);
@@ -587,6 +587,7 @@ export async function seedDemo(options = {}) {
       contents = await store.contents(byOwner, campaign.id);
     }
     const studio = await seedStudio(sql, { company: companyId, people: peopleByKey, agents: agentsByKey });
+    await seedResults(sql, { company: companyId, people: peopleByKey, agents: agentsByKey });
     const cardCount = contents.lists.reduce((total, list) => total + list.cards.length, 0);
 
     return {

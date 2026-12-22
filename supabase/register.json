@@ -9,6 +9,18 @@
    "group": "people",
    "why": "What each person and Agent did to a post, in order, with its words as they stood (lab, 99202): what its Activity shows and what a version is put back from."
   },
+  "results": {
+   "group": "people",
+   "why": "What the Company's marketing brought in, a day and a channel at a time, as its people or an Agent kept it (lab, 99204); the Engine keeps no figures of a business."
+  },
+  "result_keeps": {
+   "group": "people",
+   "why": "Each time figures were kept: who, from what, and what they replaced (lab, 99204), so a person can read where a figure came from and take it back."
+  },
+  "result_goals": {
+   "group": "people",
+   "why": "The month's goals and the currency a Manager set for the Company (lab, 99204); a person's own target, which the Engine has no place for."
+  },
   "brand_versions": {
    "group": "people",
    "why": "Each saved version of a Company's Brand kit, its people's own marketing record with who saved it (lab, 99201); the Engine keeps no place for it and is given it as a shared Skill."

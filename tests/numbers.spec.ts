@@ -3,7 +3,7 @@ import { signIn } from './sign-in';
 import { asAdmin, holdReads, unprefetched, watchPlaceholders, wholePages } from './slow-reads';
 import { i18n } from '../lib/i18n.mjs';
 
-// The Numbers page (#35). No app is connected in the seed, so the page shows the empty state and no numbers; the
+// The Numbers page (#35; lab). The seed's Company has kept no figures, so the page offers the three ways to bring them; the
 // waiting list's rows and the agents' week's log lines are gtmworks's own records, and their Cards are the Engine board's,
 // which no Engine in this lane answers (#3284).
 const {t}=i18n();
@@ -29,23 +29,21 @@ test('the Numbers page lists what waits on its reader from their own list',async
  await expect(panel.getByText(t('numbersNothingWaiting'))).toHaveCount(0);
 
  // A page that arrives whole shows no placeholder (#172): opened, reached from the sidebar, or for another period.
- const tiles=page.locator('.kpis .kpi');
- await expect(tiles).toHaveCount(4);
+ const board=page.locator('.rs-empty');
+ await expect(board.getByRole('button',{name:/Paste a sheet/})).toBeVisible();
  await page.locator('.shell-rail [data-place="work"]').click();
  // On a computer the Plan board's page draws the Work page's head row, its tabs first, inside its frame (#3704).
  await page.frameLocator('iframe[name="gw-plan"]').getByRole('navigation',{name:'Work'}).getByRole('link',{name:'Kanban'}).click();
  await expect(page.locator('.board')).toBeVisible();
  await page.locator(`.shell-rail a[href="${numbersPath}"]`).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/numbers$/);
- await expect(tiles).toHaveCount(4);
- const last30=page.getByRole('link',{name:t('numbersLast30')});
- await last30.click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/numbers\?period=30$/);
- await expect(last30).toHaveAttribute('aria-current','true');
- await expect(tiles).toHaveCount(4);
- // No app reports a figure, so none counts (#134): each stays unavailable through the change of period.
- await expect(page.locator('.kpis .kpi__val--none')).toHaveText(['—','—','—','—']);
- await expect(page.locator('.kpis .kpi__count')).toHaveCount(0);
+ await expect(board).toBeVisible();
+ // The period is the page's own and stays in its address, so the page opened again shows it, and no figure is read twice.
+ const week=page.getByRole('group',{name:'Period'}).getByRole('button',{name:'7 days'});
+ await week.click();
+ await expect(page).toHaveURL(/\/c\/rs-learning\/numbers\?period=7$/);
+ await page.reload();
+ await expect(week).toHaveAttribute('aria-pressed','true');
  await expect.poll(placeholders.waiting).toBe(0);
  expect(placeholders.seen()).toEqual([]);
 });
@@ -66,7 +64,7 @@ const where=async(locator:Locator)=>{ const box=(await locator.boundingBox())!; 
 // placeholder, so the placeholder is there for as long as the test needs it and no clock decides when the figures come.
 // The page opens through the router on the test's own activation (unprefetched), because a prefetched page that is still
 // on its way makes the router wait for it whole, and the page that then draws is the figures' with no placeholder.
-test('while its figures are slow Numbers keeps its title and period switch over the placeholder, also after a period change, with the focus on the chosen period',async({page})=>{
+test('while its figures are slow Numbers holds their place with a busy placeholder, and they take it',async({page})=>{
  const placeholders=await watchPlaceholders(page);
  // Only the figures read the log (Figures in app/c/[slug]/numbers/page.tsx); the page's frame and the sidebar do not.
  await unprefetched(page);
@@ -75,8 +73,6 @@ test('while its figures are slow Numbers keeps its title and period switch over 
  try {
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   const placeholder=page.locator('.numbers-page [aria-busy="true"]');
-  const tiles=page.locator('.kpis .kpi');
-  const switcher=page.getByRole('group',{name:t('numbersPeriod')});
   figures=await holdReads('company_log');
   // The activation opens the page through the router, so the frame this case guards is the one the router streams, not
   // a document the browser loaded.
@@ -85,29 +81,12 @@ test('while its figures are slow Numbers keeps its title and period switch over 
   await expect(placeholder).toBeVisible();
   expect(await page.evaluate(()=>(window as unknown as {routerOpened?:number}).routerOpened),'the page came through the router').toBe(1);
   await expect(placeholder).toHaveText(t('numbersLoading'));
-  await expect(placeholder.locator('.kpis > .sk')).toHaveCount(4);
   await expect(page).toHaveURL(/\/c\/rs-learning\/numbers$/);
-  await expect(page.locator('.sidebar')).toBeVisible();
-  await expect(page.getByRole('heading',{level:1,name:t('numbers')})).toBeVisible();
-  await expect(switcher).toBeVisible();
-  const tile=await where(placeholder.locator('.kpis > .sk').first());
+  const head=await where(placeholder.locator('.sk').first());
   figures.letGo();
-  await expect(tiles).toHaveCount(4);
+  await expect(page.locator('.rs-empty')).toBeVisible();
   await expect(placeholder).toHaveCount(0);
-  expect(await where(tiles.first()),'the first tile keeps its place').toEqual(tile);
-  // A period change reads the figures again: the log waits on the test once more, until the placeholder is seen.
-  await figures.hold();
-  const last30=switcher.getByRole('link',{name:t('numbersLast30')});
-  await last30.focus(); await page.keyboard.press('Enter');
-  await expect(placeholder).toBeVisible();
-  await expect(page).toHaveURL(/\/c\/rs-learning\/numbers\?period=30$/);
-  await expect(page.getByRole('heading',{level:1,name:t('numbers')})).toBeVisible();
-  await expect(last30).toHaveAttribute('aria-current','true');
-  await expect(last30).toBeFocused();
-  figures.letGo();
-  await expect(tiles).toHaveCount(4);
-  await expect(placeholder).toHaveCount(0);
-  await expect(last30).toBeFocused();
-  expect(placeholders.seen()).toEqual([t('numbersLoading'),t('numbersLoading')]);
+  expect((await where(page.locator('.rs-head'))).y,'the page keeps its place').toBe(head.y);
+  expect(placeholders.seen()).toEqual([t('numbersLoading')]);
  } finally { await figures?.stop(); await asAdmin(agentWeek.unset); }
 });

@@ -6,9 +6,9 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 105 |
+| Tables | 108 |
 |---|---|
-| people | 42 |
+| people | 45 |
 | install | 9 |
 | exception | 9 |
 | off | 45 |
@@ -42,12 +42,15 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `routine_results` | `routine_results_agent_id_fkey` | cascade |
 | `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
 
-## Tables: people (42)
+## Tables: people (45)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
 | `posts` | The posts a Company's people plan, read and publish, with who made and approved each and the counts they typed (lab, 99202); the Engine has no post, calendar or approval of one. |  |
 | `post_events` | What each person and Agent did to a post, in order, with its words as they stood (lab, 99202): what its Activity shows and what a version is put back from. |  |
+| `results` | What the Company's marketing brought in, a day and a channel at a time, as its people or an Agent kept it (lab, 99204); the Engine keeps no figures of a business. |  |
+| `result_keeps` | Each time figures were kept: who, from what, and what they replaced (lab, 99204), so a person can read where a figure came from and take it back. |  |
+| `result_goals` | The month's goals and the currency a Manager set for the Company (lab, 99204); a person's own target, which the Engine has no place for. |  |
 | `brand_versions` | Each saved version of a Company's Brand kit, its people's own marketing record with who saved it (lab, 99201); the Engine keeps no place for it and is given it as a shared Skill. |  |
 | `addon_erasures` | Which Administrator asked to delete a Company's data of an Add-on; the Add-on erases it as its own role and marks it (#1367, ADR 0045). |  |
 | `addon_person_erasures` | Who deleted their account, so each Add-on erases the rows that are theirs alone as its own role and marks it (#2086, ADR 0045). |  |

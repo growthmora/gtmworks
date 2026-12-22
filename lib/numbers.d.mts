@@ -1,15 +1,5 @@
-export type Period = '7' | '30';
+export type Period = '7' | '30' | '90';
 export function parsePeriod(value: unknown): Period;
-export type AppReading = { app: string, period: Period, spend?: number, leads?: number, revenue?: number, currency?: string };
-export type NumbersTile = { name: 'spend' | 'leads' | 'costPerLead' | 'revenue', label: string, value: number | null, sources: string[], period: Period, money: boolean, currency: string | null };
-export function numbersTiles(readings: AppReading[] | null | undefined, period: Period): { connected: boolean, tiles: NumbersTile[] };
-export type AppSource = (request: { company: string, period: Period }) => Promise<AppReading[]>;
-export const connectedApps: AppSource;
-export function readNumbers(request: { company: string, period: Period, source?: AppSource }): Promise<{ connected: boolean, tiles: NumbersTile[] }>;
-export function figureDigits(name: NumbersTile['name']): 0 | 1;
-export function formatNumber(value: number, digits: number, locale: string): string;
-export function formatFigure(tile: NumbersTile, locale: string): string | null;
-export function countAt(from: number, to: number, elapsed: number): number;
 export function feedSince(now?: number): string;
 export function agentCounts(cards: { id: string, column: string, symbol: { kind: string } | null, agent: { id: string, name: string } | null, completedAt?: number | null, stoppedAt?: number | null, board?: { slug: string, name: string } }[], archivedDone: { id: string, column: string, symbol: { kind: string } | null, agent: { id: string, name: string } | null, completedAt?: number | null, stoppedAt?: number | null, board?: { slug: string, name: string } }[] | undefined, days: number, now?: number): { finished: number, stopped: number | null };
 export function agentsWeek(cards: { id: string, title: string, column: string, symbol: { kind: string } | null, agent: { id: string, name: string } | null, createdAt?: number | null, completedAt?: number | null, stoppedAt?: number | null, board?: { slug: string, name: string } }[], now?: number, routines?: RoutineWeek[]): WeekLine[];

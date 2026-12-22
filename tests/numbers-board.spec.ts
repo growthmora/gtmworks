@@ -61,7 +61,7 @@ test('a Task an Agent finished two days ago and one it stopped on are its week, 
  put('stuck',{title:'Weekly report',status:'ready',assignee:adsProfile,created_at:now-day});
  fake.settings.kanban.block(cards.stuck,{reason:'Which numbers should the report show?',kind:'needs_input'});
  const main=await open(page);
- // #3369: the Agents' own figures for the page's period, beside the four ad figures still unavailable with no app.
+ // #3369: the Agents' own figures for the page's period.
  const work=main.locator('.agent-work');
  await expect(work.getByRole('heading',{name:'The Agents’ work'})).toBeVisible();
  const figure=(name:string)=>work.locator(`.agent-work__figure[data-figure="${name}"] dd`);
@@ -72,7 +72,6 @@ test('a Task an Agent finished two days ago and one it stopped on are its week, 
  await expect(figure('cost')).toHaveText('$3.78');
  await expect(work.getByText('Runs and chats counts every run of a Task or a Routine and every chat with an Agent. The cost is the Engine’s estimate, in US dollars.',{exact:true})).toBeVisible();
  await expect(work.getByRole('link',{name:'See usage'})).toHaveAttribute('href','/c/rs-learning/settings?section=usage');
- await expect(main.locator('.kpis .kpi__val--none'),'the four ad figures stay unavailable').toHaveText(['—','—','—','—']);
  const week=main.locator('section[aria-labelledby="h-feed"]');
  await expect(week.locator('.feed li')).toHaveCount(2);
  await expect(week.locator('.feed li .feed__t')).toHaveText(['Ads is blocked on “Weekly report”','Ads’s task is done: “Write the reel script”']);
