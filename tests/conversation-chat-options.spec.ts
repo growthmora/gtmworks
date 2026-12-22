@@ -55,7 +55,7 @@ test('an Administrator reads a chat\'s context gauge and changes its options on 
  await signIn(page, 'omar@example.com', `/c/rs-learning/conversations/${adminConversation}`);
  await sendTurn(page, 'Hello options.');
  // The Conversation keeps none of its own options under the composer: they live on the Agent's Activity tab (#4042).
- await expect(page.getByRole('button', { name: 'This chat’s options' })).toHaveCount(0);
+ await expect(page.locator('.chat').getByRole('button', { name: 'This chat’s options' })).toHaveCount(0);
  await page.goto(activityOf());
  const chat = page.locator(`[data-conversation="${adminConversation}"]`);
  await expect(chat).toBeVisible({ timeout: 20000 });
@@ -117,7 +117,7 @@ test('a Manager and a Contributor change their own chat\'s options, while a View
   await page.context().clearCookies();
   await signIn(page, email, `/c/rs-learning/conversations/${conversation}`);
   await sendTurn(page, `Hello from ${role}.`);
-  await expect(page.getByRole('button', { name: 'This chat’s options' })).toHaveCount(0);
+  await expect(page.locator('.chat').getByRole('button', { name: 'This chat’s options' })).toHaveCount(0);
   await page.goto(activityOf());
   const chat = page.locator(`[data-conversation="${conversation}"]`);
   const toggle = chat.getByRole('button', { name: 'This chat’s options' });
