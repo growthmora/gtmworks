@@ -819,6 +819,7 @@
 .gw :is(.sov, .ag-page) .quick-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .gw :is(.sov, .ag-page) .quick-add > .set-input { flex: 1 1 160px; min-width: 0; }
 @media (max-width: 767px) {
+  .gw :is(.sov, .ag-page) .set-advanced__s { min-height: 44px; }
   .gw .sov-page .engine-ops .btn { height: 44px; }
   .gw .sov-page .info__btn { width: 44px; height: 44px; }
   .gw :is(.sov, .ag-page) .quick-add > :is(input.set-input, .btn) { min-height: 44px; }
