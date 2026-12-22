@@ -1845,7 +1845,7 @@ status=$(docker run --rm --network host "$curl_image" -sS -o /dev/null -w '%{htt
 
 # A healthy Engine is one gtmworks can read and write (#773). With only its management listener stopped, by the image's
 # own supervisor (its `dashboard` service), the Run listener still answers and Docker reports the Engine unhealthy, after
-# its health check's sixty retries five seconds apart; started again, the Engine is healthy again.
+# its health check's ten retries thirty seconds apart; started again, the Engine is healthy again.
 health_of() { docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$1"; }
 management_listener_stopped() {
   local engine=$1 management=/run/service/dashboard attempt

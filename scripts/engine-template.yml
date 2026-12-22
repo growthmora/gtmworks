@@ -94,10 +94,12 @@ services:
       work:
     healthcheck:
       test: [CMD, /opt/hermes/.venv/bin/python, /etc/hermes/listener-address.py, --health]
-      interval: 5s
+      # Fast while starting, then every 30 s once healthy (#4067); retries keep the 5 min to unhealthy.
+      interval: 30s
+      start_interval: 5s
       timeout: 10s
       start_period: 120s
-      retries: 60
+      retries: 10
 
   screen-driver:
     # The Screen's driver for the Engine (#711): a one-off run of the work sandbox image, at every start of the Engine,
@@ -212,10 +214,12 @@ services:
           - sandbox
     healthcheck:
       test: [CMD, python3, -c, "import socket; socket.create_connection(('127.0.0.1',2222),3).close()"]
-      interval: 5s
+      # Fast while starting, then every 30 s once healthy (#4067); retries keep the 2.5 min to unhealthy.
+      interval: 30s
+      start_interval: 5s
       timeout: 10s
       start_period: 30s
-      retries: 30
+      retries: 5
 
   exit:
     # The sandbox's one way out (#394): an HTTP proxy that lets HTTP and HTTPS reach public addresses and refuses the
@@ -245,10 +249,12 @@ services:
       outbound:
     healthcheck:
       test: [CMD, python3, /usr/local/lib/gtmworks/exit.py, --health]
-      interval: 5s
+      # Fast while starting, then every 30 s once healthy (#4067); retries keep the 2.5 min to unhealthy.
+      interval: 30s
+      start_interval: 5s
       timeout: 10s
       start_period: 30s
-      retries: 30
+      retries: 5
 
 volumes:
   data:
