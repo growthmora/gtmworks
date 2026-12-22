@@ -25,7 +25,7 @@ export function agentRenamed(agent:string,name:string) {
 export function agentsRead(agents:readonly string[]) {
  const kept=Object.fromEntries(Object.entries(renames).filter(([agent])=>!agents.includes(agent)));
  if(Object.keys(kept).length===Object.keys(renames).length) return;
- renames=kept;
+ renames=Object.keys(kept).length?kept:none;
  emit();
 }
 
