@@ -51,6 +51,10 @@ async function another(browser:Browser,email:string,path:string) {
  await signIn(page,email,path);
  return {page,close:()=>context.close()};
 }
+// The tab left behind while another is used: hidden, so nothing in it reads again by itself. The open Members table
+// follows a change within 5 seconds while its tab is visible (#3993, app/members-live.ts), which would draw the row or
+// the controls away before the press these tests make on them (#4013).
+const leaveBehind=(page:Page)=>page.evaluate(()=>{ Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'}); document.dispatchEvent(new Event('visibilitychange')); });
 
 test('Members are searched, sorted by Role and filtered by Role, with the count heard and one line when nothing matches',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
@@ -124,6 +128,7 @@ test('a Manager lowered in another tab is told their Role changed and loses the 
  await settingsOf(page).getByRole('button',{name:'Save · مشاهد'}).click();
  await expect(rowOf(page,'مشاهد').getByRole('alert')).toHaveText('Not saved: no connection. Try again.');
  await page.context().setOffline(false);
+ await leaveBehind(page);
  const omar=await another(browser,'omar@example.com','/c/rs-learning/settings?section=members');
  try {
   await settingsOf(omar.page).getByRole('combobox',{name:'Member role · مدير'}).selectOption('contributor');
@@ -139,6 +144,7 @@ test('a Manager lowered in another tab is told their Role changed and loses the 
 test('a Member removed in another tab is said to be gone on a Save, a switch and a password link, and their row leaves',async({page,browser})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
  await expect(memberNames(page)).toHaveCount(10);
+ await leaveBehind(page);
  const remove=async(name:string)=>{
   const other=await another(browser,'omar@example.com','/c/rs-learning/settings?section=members');
   try {
