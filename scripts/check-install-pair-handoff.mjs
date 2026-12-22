@@ -1474,8 +1474,13 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  assert.ok(newListId,'the second Member\'s list has an id');
  const agentCommented=await agentCall('POST',`cards/${card}/comments`,{body:agentComment});
  assert.equal(agentCommented.status,201,`the board Agent comments: HTTP ${agentCommented.status} ${agentCommented.text.slice(0,160)}`);
+ const agentMoveBefore=await movesRead();
  const agentMoved=await agentCall('POST',`cards/${card}/move`,{list:newListId,at:'end'});
  assert.equal(agentMoved.status,200,`the board Agent moves the card: HTTP ${agentMoved.status} ${agentMoved.text.slice(0,160)}`);
+ const agentMoveAfter=await movesRead();
+ const agentMoveRows=agentMoveBefore&&agentMoveAfter?agentMoveAfter.filter(row=>!agentMoveBefore.some(old=>old.id===row.id)):null;
+ // The board stream carries this move too; keep it among the moves the run meant so the live-event check expects it.
+ intendedMoves.push({label:'the board Agent move during the overlap',actor:profile.id,card,list:newListId,position:agentMoveRows?.[0]?.position??null,status:agentMoved.status,recorded:agentMoveRows});
  const continuityRows=(await sql(`select id||'|'||kind||'|'||coalesce(person_id::text,'')||'|'||coalesce(agent_id::text,'') from plan_board.activity where board_id='${board}' and id>${streamStart} order by id`)).split('\n').filter(Boolean).map(line=>{ const [id,kind,person,agent]=line.split('|'); return {id,kind,person:person||null,agent:agent||null}; });
  const continuityExpected=continuityRows.map(row=>row.id);
  await waitUntil(()=>{ const one=changeFrames(continuityLiveOne.text??''), two=changeFrames(continuityLiveTwo.text??''); return one.length>=continuityExpected.length&&two.length>=continuityExpected.length; },10000);
