@@ -18,6 +18,7 @@
   "mobileNavigation": "Mobile navigation",
   "openMenu": "Open menu",
   "noChatsYet": "No chats yet. As soon as you write to {0}, you’ll find it here.",
+  "noChatsYetViewer": "No chats here. Your account is view-only.",
   "writeTo": "Write to {0}…",
   "shellConnectApps": "Connect apps",
   "shellMoreSections": "More sections",

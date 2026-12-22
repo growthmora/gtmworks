@@ -1,0 +1,5 @@
+{
+ "issue": 4072,
+ "date": "2026-12-22",
+ "en": { "title": "The Chats panel keeps its heading and menus whole", "body": "Mark all as read is a check beside the Conversations heading, a chat's menu and the sort menu open whole inside the window, and a long title ends before its Done button." }
+}

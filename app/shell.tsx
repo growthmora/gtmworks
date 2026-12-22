@@ -151,7 +151,7 @@ export default async function Shell({company,companies,personId,personName,role,
     // Conversations run on the Engine's socket.
     projects:writer?<SidebarProjects slug={slug} chats={chats} person={personId}/>:null,
     conversations:<SidebarRegion className="sb-sec" id="sb-recent" aria-label={t('recentChats')}>
-     <RecentChats slug={slug} company={company?.id||''} person={personId} chats={chats} lead={agents[0]?.name||'Lead'} leadId={agents[0]?.id} admin={owner} people={people}/>
+     <RecentChats slug={slug} company={company?.id||''} person={personId} chats={chats} lead={agents[0]?.name||'Lead'} leadId={agents[0]?.id} admin={owner} writer={writer} people={people}/>
      {/* design-reference-card: "All conversations", under the recent chats (#673; design-reference-layout: the panel's last row). */}
      <SidebarEntry className="sb-item sb-all" href={`/c/${slug}/conversations`} entry="all-conversations"><ShellIcon name="archive"/><span className="od-fill">{t('allConversations')}</span><ShellIcon name="chevron"/></SidebarEntry>
     </SidebarRegion>,

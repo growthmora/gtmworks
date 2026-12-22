@@ -81,7 +81,7 @@ const markAtMost=500;
 // whichever clock timed that activity.
 const shownAt=(list:Chat[]|null|undefined,ids:string[])=>Object.fromEntries((list??[]).filter(chat=>ids.includes(chat.id)).map(chat=>[chat.id,chat.at]));
 const inBrowser=typeof window!=='undefined';
-export default function RecentChats({slug,company,person,chats:drawnChats,current:drawn,lead,leadId,admin=false,people=[]}:{slug:string,company:string,person:string,chats:Chat[]|null,current?:string,lead:string,leadId?:string,admin?:boolean,people?:readonly PersonPhoto[]}) {
+export default function RecentChats({slug,company,person,chats:drawnChats,current:drawn,lead,leadId,admin=false,writer=true,people=[]}:{slug:string,company:string,person:string,chats:Chat[]|null,current?:string,lead:string,leadId?:string,admin?:boolean,writer?:boolean,people?:readonly PersonPhoto[]}) {
  const place=useShellPlace(); const current=drawn??place.conversation;
  // A name saved for the main Agent at Settings' own address shows in the empty list at once (#3173).
  const renamed=useAgentRenames();
@@ -184,17 +184,16 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  </>;
  const head=<div className="lhead">
   <h2 className="lhead__t" id="lbl-conversations">{t('conversations')}</h2>
+  {!!unread.length&&<span className="lcount" title={t('conversationsUnread',unread.length)}><span aria-hidden="true">{unread.length}</span><span className="sr-only">{t('conversationsUnread',unread.length)}</span></span>}
   <FoldButton section="conversations" name={t('conversations')} controls="sb-conversations"/>
-  {!!unread.length&&<span className="lcount" title={t('conversationsUnread',unread.length)}><span className="sb-unread--dot" aria-hidden="true"/><span aria-hidden="true">{unread.length}</span><span className="sr-only">{t('conversationsUnread',unread.length)}</span></span>}
-  <span className="od-fill"/>
-  {!!unread.length&&<button type="button" className="link-btn" aria-label={t('conversationsMarkAllReadNamed',unread.length)} onClick={()=>void readAll()}>{t('conversationsMarkAllRead')}</button>}
+  {!!unread.length&&<button type="button" className="ibtn sb-viewbtn" aria-label={t('conversationsMarkAllReadNamed',unread.length)} title={t('conversationsMarkAllRead')} onClick={()=>void readAll()}><ShellIcon name="check"/></button>}
   {menu}
  </div>;
  // A filter that hides rows says so under the head, with one press to clear it (folded, the head alone shows).
  const notice=filtered&&!folded?<div className="sb-filterline"><FilterOn hidden={arranged.hidden} clear={()=>setConversations({unread:false,agents:[],everyone:false,people:[],labels:[]})}/></div>:null;
  // The head is drawn whatever the list holds: its view options open Customize, which may be the one way back to a section.
  if(!chats) return <>{head}{savedDialogs}<p className="sb-empty">{t('sidebarNotRead')}</p></>;
- if(!chats.length) return <>{head}{savedDialogs}<p className="sb-empty">{t('noChatsYet',leadName)}</p></>;
+ if(!chats.length) return <>{head}{savedDialogs}<p className="sb-empty">{writer?t('noChatsYet',leadName):t('noChatsYetViewer')}</p></>;
  if(!browser||folded) return <>{head}{notice}{dialogs}{savedDialogs}</>;
  // As the reference writes it: "9:00 ص" today and yesterday, the day and month before that. A row outside a day's group
  // is timed by its own day.
