@@ -85,7 +85,9 @@ The app was used as an Administrator, a Manager, a Contributor and a Viewer at 1
 | 62 | Sign in | "Wrong email or password." looks like any other line | Fixed: #4116 |
 | 63 | Settings › Company | A logo can be uploaded, but it is drawn nowhere except in Settings | Fixed: #4116 |
 
-## 5. Found on the second walk, after the first fixes
+## 5. Found on the later walks, after the first fixes
+
+The last seventeen came from opening every popover, menu, window and confirmation one after another, and from dragging and deleting for real.
 
 | # | Where | What was wrong | Outcome |
 | --- | --- | --- | --- |
@@ -114,23 +116,40 @@ The app was used as an Administrator, a Manager, a Contributor and a Viewer at 1
 | 86 | Kanban, a Task's files | Each file's × stood on a line of its own | Fixed: #4127 |
 | 87 | Viewer, Chats | The pen opens a new chat a Viewer cannot write in | Left: a test holds that a Viewer has the same navigation, New chat included |
 | 88 | Team chat | Send is bright while the box is empty | Left: the approved layout draws it so |
+| 89 | Settings, and a long conversation on a phone | Scrolling past the end pushed the whole app up over an empty screen: the document was up to 4,875 px tall in an 844 px window | Fixed: #4142 |
+| 90 | Chats, a long link in the message box | A line with no break widened the whole chat under the side panel, Send with it | Fixed: #4142 |
+| 91 | Settings › Apps | An app pressed far down the list opened at its end, its name off the screen | Fixed: #4142 |
+| 92 | Plan board, dragging | A card being dragged was not drawn at all, a list fell apart, and a checklist row was see-through | Fixed: #4144 |
+| 93 | Plan board, a deleted board or card | An old link opened a bare white page saying "Not found" | Fixed: #4144 |
+| 94 | Plan board, Delete comment and Remove from board | Red words on the same red: a button with nothing on it | Fixed: #4144 |
+| 95 | Plan board, the board's menu | Change background drew its tiles over each other; ticks and radio buttons were ovals; an Admin's face was a bar; back arrows stood too high | Fixed: #4144 |
+| 96 | Plan board card | A new item's field was half the card's width; on a phone renaming a checklist left 85 px, and rows did not line up | Fixed: #4144 |
+| 97 | Plan board, Calendar, phone | Adding a card squeezed its form into a day 52 px wide | Fixed: #4144 |
+| 98 | Plan board, a phone's strips of pages | The page the person is on was not shown in the strip | Fixed: #4144 |
+| 99 | Plan board, smaller | Green switches among white ones, "by By anyone", a play button over its words, reports out of line, a pop-up far from its button | Fixed: #4144 |
+| 100 | Settings › Tools' keys, phone | Give a key wrote the key's name one letter a line | Fixed: #4143 |
+| 101 | Kanban, a Task's Waits for and Children | The list of Tasks opened past the window's left edge and lost their names | Fixed: #4143 |
+| 102 | Open a folder as a project | The Agents and the folders ran out of the window's side | Fixed: #4143 |
+| 103 | A new chat and Lead's dock, "/" | A command ran into its words ("Make a new agent/agent") | Fixed: #4143 |
+| 104 | Conversation menu, Rename, Labels, Import, Search | Rows broken in two, a field half as wide as its window, labels of two sizes, the browser's bare file button | Fixed: #4143 |
+| 105 | The chat's side panel, Routines | Three buttons were bare boxes | Fixed: #4143 |
 
 ## 6. The ten changes a daily user will feel most
 
 Before is on the left, after on the right, at 1440x900 and 390x844.
 
-1. **Switches, choices, sort and filter, and small windows** draw right on every screen (#4070). ![](pictures/controls-lists.webp) ![](pictures/controls-windows.webp)
-2. **The Chats panel** keeps its heading, menus and titles whole (#4073). ![](pictures/chats-panel.webp)
-3. **An Agent's page** holds still, its Log can be read, and each part is there once (#4075). ![](pictures/agent-page.webp)
-4. **Settings › Members** is one short block a person, on a phone too (#4091). ![](pictures/members.webp)
-5. **The Plan board** has one look for a due date, readable faces and menus, and room for a board's name on a phone (#4084). ![](pictures/plan-board.webp)
-6. **The Plan board's views** name every card, and a phone's Calendar and Dashboard can be read (#4126). ![](pictures/plan-views.webp)
-7. **Every page has one bar**, with its name once and its main button in one shape (#4095). ![](pictures/page-bars.webp)
-8. **Settings** pages hold still while they load, and their fields line up (#4115). ![](pictures/settings-sections.webp)
+1. **The app stays in its frame.** In Settings and in a long conversation, scrolling past the end pushed everything up over an empty screen (#4142). ![](pictures/frame-still.webp)
+2. **You see what you drag** on the Plan board: the card itself was not drawn (#4144). ![](pictures/plan-dragging.webp)
+3. **The Plan board's small windows** read right: buttons with words, whole panels, a real page for a deleted card (#4144). ![](pictures/plan-windows.webp)
+4. **Switches, choices, sort and filter, and small windows** draw right on every screen (#4070). ![](pictures/controls-lists.webp) ![](pictures/controls-windows.webp)
+5. **The Chats panel** keeps its heading, menus and titles whole (#4073). ![](pictures/chats-panel.webp)
+6. **An Agent's page** holds still, its Log can be read, and each part is there once (#4075). ![](pictures/agent-page.webp)
+7. **Settings › Members** is one short block a person, on a phone too (#4091). ![](pictures/members.webp)
+8. **The Plan board's views** name every card, and a phone's Calendar and Dashboard can be read (#4126). ![](pictures/plan-views.webp)
 9. **The Plan board says why** something did not work, where it said nothing (#4121). ![](pictures/plan-notices.webp)
-10. **Long Arabic titles** keep their first words (#4119). ![](pictures/arabic-lines.webp)
+10. **Every page has one bar**, with its name once and its main button in one shape (#4095). ![](pictures/page-bars.webp)
 
-The other pictures are in `lab/pictures/`: the message box, a lost connection, notices and files, the Kanban, messages' days and words, the edges of the app (sign in, used links, the logo), readers' views, the Plan board's card, Settings on a phone, and the install owner's two sections.
+The other pictures are in `lab/pictures/`: Tools' keys, a Task's lists and small windows, the Plan board's look, Settings' pages, long Arabic titles, the message box, a lost connection, notices and files, the Kanban, messages' days and words, the edges of the app (sign in, used links, the logo), readers' views, the Plan board's card, Settings on a phone, and the install owner's two sections.
 
 ## 7. Questions for Omar
 
@@ -144,14 +163,16 @@ Each of these needs a decision or goes against one, so nothing was built.
 6. **Guests, Reported content and Import** on the Plan board open without the side menu that led there. They have a way back. Should they keep the menu?
 7. **A Viewer's New chat pen** opens a chat the Viewer cannot write in. A test holds that a Viewer has the same navigation as everyone. Should the pen be hidden, as it is on the Agents' faces?
 8. **The settings' words** were left to #4089, which covers every section.
+9. **Help** opens GitHub, which asks for a GitHub account a team member may not have. Should it lead somewhere in the app?
+10. **Remove in Settings › Add-ons** takes the Plan board away from the whole Company at one press, with no question. Its data is kept and Install brings it back. Should it ask first?
 
 ## 8. What was checked, and what was not
 
-**Screens**, each at 1440x900 and 390x844: Chats (a new chat, a conversation, a Team chat, the dock), All conversations, Agents and an Agent's six tabs, Kanban, a Task and New task, Inbox, Home, Library, Skills, Numbers, Activity log, search, Help, every Settings section, the Plan board (its home, templates, boards, members, Your cards, Your activity, Your account, a board, a card, all five views, filters, menus, automations, power-ups, share, export, import), and the pages outside the app: sign in, first run, forgotten and changed password, invitation links, page not found.
+**Screens**, each at 1440x900 and 390x844: Chats (a new chat, a conversation, a Team chat, the dock), All conversations, Agents and an Agent's nine tabs, Kanban, a Task and New task, Inbox, Home, Library, Skills, Numbers, Activity log, search, Help, every Settings section, the Plan board (its home, templates, boards, members, Your cards, Your activity, Your account, a board, a card, all five views, filters, menus, automations, power-ups, share, export, import), and the pages outside the app: sign in, first run, forgotten and changed password, invitation links, page not found.
 
 **Roles**: Administrator on every screen; the install owner on Backups, Engine logs, Usage and Providers; Manager, Contributor and Viewer on the main screens and the Settings sections each can open.
 
-**Actions**: create, edit, rename, move, complete, archive, restore, undo and delete, on Tasks, Plan cards and conversations; long and Arabic messages, titles and names; several uploads at once, a large file, a wrong type and an Arabic file name, in chats, Team chats, a Task, an Agent's Library, a Plan card, the logo and the photo, and a wrong file in Import; settings saved, reloaded and read again; twenty-one controls pressed with the connection cut; cancelling halfway, pressing twice and going back; searches that find nothing; empty lists, 44 conversations, 47 Tasks in one column and 63 cards in one list.
+**Actions**: create, edit, rename, move, complete, archive, restore, undo and delete, on Tasks, Plan cards and conversations, and on a Plan card's checklists and comments; dragging a card, a list, a Task, a checklist's item and a calendar's card, by mouse and by finger; every popover, menu, window and confirmation of the Plan board, a Task, a conversation and Settings opened one by one; long and Arabic messages, titles and names; several uploads at once, a large file, a wrong type and an Arabic file name, in chats, Team chats, a Task, an Agent's Library, a Plan card, the logo and the photo, and a wrong file in Import; settings saved, reloaded and read again; twenty-one controls pressed with the connection cut; cancelling halfway, pressing twice and going back; searches that find nothing; empty lists, 44 conversations, 47 Tasks in one column and 63 cards in one list.
 
 **Not checked, because the Engine here is a fake one**: real replies and how they stream, tools at work, an Agent's live screen, provider sign-ins and their models, connected apps and their figures in Numbers, voice and dictation with a real microphone, and real speeds. What the app shows around them was looked at; whether they work was not.
 
