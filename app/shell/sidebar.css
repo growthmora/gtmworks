@@ -136,7 +136,7 @@
    take the time's place while the row is hovered or holds the keyboard, and stay on a touch screen. */
 .gw .thread-row { position: relative; display: flex; align-items: center; }
 .gw .thread-row > .thread-item { flex: 1 1 0; min-width: 0; }
-.gw .thread-acts { position: absolute; top: 4px; inset-inline-end: 4px; display: flex; align-items: center; gap: 4px; }
+.gw .thread-acts { position: absolute; inset-block: 0; inset-inline-end: 4px; display: flex; align-items: center; gap: 4px; }
 .gw .thread-menu { position: relative; }
 .gw .thread-done {
   height: 28px; padding: 0 8px; border-radius: var(--gw-r-xs); display: inline-flex; align-items: center;
@@ -151,8 +151,16 @@
 .gw .thread-row:hover .thread-more, .gw .thread-row:focus-within .thread-more, .gw .thread-more[aria-expanded="true"] { opacity: 1; }
 .gw .thread-row:hover .thread-item__time, .gw .thread-row:focus-within .thread-item__time, .gw .thread-row:has(.thread-more[aria-expanded="true"]) .thread-item__time { visibility: hidden; }
 @media (hover: hover) { .gw .thread-done:hover, .gw .thread-more:hover { background: var(--gw-bg-active); color: var(--gw-text-1); } }
-@media (hover: none) { .gw .thread-done, .gw .thread-more { opacity: 1; } .gw .thread-row .thread-item__time { visibility: hidden; } }
-.gw .thread-menu .more-menu__pop { inset-inline: auto 0; top: calc(100% + 4px); min-width: 200px; }
+/* The row's words end before the two, wherever they show: under the pointer, with the keyboard, and always on a touch
+   screen, where the time gives them its place. */
+.gw .sidebar .thread-row:is(:hover, :focus-within, :has(.thread-more[aria-expanded="true"])):has(> .thread-acts) > .thread-item { padding-inline-end: 88px; }
+.gw .sidebar .thread-row:is(:hover, :focus-within, :has(.thread-more[aria-expanded="true"])):has(> .thread-acts) :is(.thread-item__time, .sb-unread--dot) { display: none; }
+@media (hover: none) {
+  .gw .thread-done, .gw .thread-more { opacity: 1; }
+  .gw .thread-row .thread-item__time { display: none; }
+  .gw .sidebar .thread-row:has(> .thread-acts) > .thread-item { padding-inline-end: 108px; }
+}
+.gw .thread-menu .more-menu__pop { inset-inline: auto 0; top: calc(100% + 4px); min-width: 200px; max-width: 280px; }
 .gw .sb-empty { margin: 0; padding: 8px 12px; font-size: var(--gw-fs-sm); color: var(--gw-text-3); }
 .gw .sb-foot { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; row-gap: 4px; padding: 8px 16px 16px; }
 /* Connect apps (#1362): the count, which tells the apps waiting for a sign-in after the connected ones, gives way first. */
@@ -205,18 +213,17 @@
 .gw .thread-item.is-unread .thread-item__line { font-weight: var(--gw-fw-regular); }
 .gw .sb-unread--dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--gw-accent); }
 /* Pinned and unread private Conversations (#1479; design-reference-conversation/7-conversations-list.html: .lhead,
-   .lcount, .thread-group--pin, .mtop__dot). The head counts the unread ones beside "Conversations", with "Mark all as
-   read"; a row's dot hides under its ⋯ as its time does. */
+   .lcount, .thread-group--pin, .mtop__dot). The head counts the unread ones beside "Conversations"; its tools (fold, "Mark
+   all as read", view options) stand at its end, in the Projects head's places; a row's dot hides under its ⋯ as its time
+   does. */
 .gw #sb-recent .sb-all { margin-bottom: 8px; }
-.gw .lhead { display: flex; align-items: center; gap: 8px; min-height: 28px; padding-inline-start: 12px; padding-bottom: 14px; }
+.gw .lhead { display: flex; align-items: center; min-height: 28px; padding-inline: 12px 6px; padding-bottom: 14px; }
+.gw .lhead > .sb-fold { margin-inline-start: auto; }
 .gw .lhead__t { margin: 0; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-regular); line-height: 1.6; color: var(--gw-text-3); }
 .gw .lcount {
-  display: inline-flex; align-items: center; gap: 5px; height: 20px; padding-inline: 7px 8px; flex: none; border-radius: var(--gw-r-full);
+  display: inline-flex; align-items: center; height: 20px; margin-inline-start: 6px; padding-inline: 7px; flex: none; border-radius: var(--gw-r-full);
   background: var(--gw-bg-tertiary); color: var(--gw-text-1); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); line-height: 1; white-space: nowrap;
 }
-.gw .lcount .sb-unread--dot { width: 6px; height: 6px; }
-.gw .lhead .link-btn { display: inline-flex; align-items: center; padding: 2px 6px; border: 0; border-radius: var(--gw-r-xs); background: none; font: inherit; font-size: var(--gw-fs-xs); color: var(--gw-text-2); cursor: pointer; }
-@media (hover: hover) { .gw .lhead .link-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
 .gw .thread-group--pin .sb-label { display: flex; align-items: center; gap: 6px; }
 .gw .thread-group--pin .sb-label .gw-icon { width: 12px; height: 12px; }
 /* Another person's Conversation, under their name and photo (#3904): the group's face and the row's owner face. */
@@ -227,7 +234,7 @@
 .gw .thread-row:hover .sb-unread--dot, .gw .thread-row:focus-within .sb-unread--dot, .gw .thread-row:has(.thread-more[aria-expanded="true"]) .sb-unread--dot { visibility: hidden; }
 .gw .mobile-menu { position: relative; }
 .gw .mobile-menu__dot { position: absolute; top: 6px; inset-inline-end: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--gw-accent); outline: 2px solid var(--gw-bg-chrome); pointer-events: none; }
-@media (max-width: 767px) { .gw .lhead { min-height: 44px; } .gw .lhead .link-btn { min-height: 44px; } }
+@media (max-width: 767px) { .gw .lhead { min-height: 44px; } }
 /* A row dragged to link it in the open Conversation's message (#1505; design-reference-conversation: the row being
    dragged, faded to .5 with a dashed outline). */
 .gw .thread-item.is-dragged { opacity: .5; outline: 1.5px dashed var(--gw-text-3); outline-offset: -1.5px; }

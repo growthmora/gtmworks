@@ -50,3 +50,14 @@ test('a name saved for the main Agent shows in the empty list at once', async ()
  agentsRead(['lead-1']);
  await screen.unmount();
 });
+
+// #4072: a Viewer cannot write, so their empty list does not tell them to.
+test('an empty list tells a writer where a chat will show, and a Viewer only that there is none', async () => {
+ const writer = await render(<RecentChats person="p-1" slug="rs" company="co-w" chats={[]} lead="Lead"/>);
+ await expect.element(writer.getByText('No chats yet. As soon as you write to Lead, you’ll find it here.')).toBeVisible();
+ await writer.unmount();
+ const viewer = await render(<RecentChats person="p-1" slug="rs" company="co-v" chats={[]} lead="Lead" writer={false}/>);
+ await expect.element(viewer.getByText('No chats here. Your account is view-only.')).toBeVisible();
+ expect(viewer.container.textContent).not.toContain('As soon as you write');
+ await viewer.unmount();
+});

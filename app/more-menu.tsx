@@ -26,6 +26,19 @@ const inField=(target:EventTarget|null)=>target instanceof Element&&!!target.clo
 // at it, as menuPlace's gap puts a menu under its button.
 const pointBox=(x:number,y:number):Box=>({top:y+4,bottom:y-4,left:x,right:x});
 const inWindow=(value:number,most:number)=>Math.max(0,Math.min(value,most));
+// Whether any of a menu is out of sight where the stylesheet put it: past the window, or cut by a part around it that
+// clips what it holds (the side panel's scrolling list), #4072.
+function isCut(element:Element) {
+ let top=0, left=0, right=window.innerWidth, bottom=window.innerHeight;
+ // A menu fixed to the window (the rail's More) is clipped by nothing around it.
+ for(let up=getComputedStyle(element).position==='fixed'?null:element.parentElement;up;up=up.parentElement) {
+  if(getComputedStyle(up).overflow==='visible') continue;
+  const box=up.getBoundingClientRect();
+  top=Math.max(top,box.top); left=Math.max(left,box.left); right=Math.min(right,box.right); bottom=Math.min(bottom,box.bottom);
+ }
+ const own=element.getBoundingClientRect();
+ return own.top<top-1||own.left<left-1||own.right>right+1||own.bottom>bottom+1;
+}
 // The row's box for a key, the part of it the window shows: a message taller than the window opens its menu inside it.
 const boxOf=(element:Element):Box=>{
  const {top,bottom,left,right}=element.getBoundingClientRect();
@@ -162,11 +175,22 @@ export function useMoreMenu({area,across=false,row:rowSelector,longPress=true,ke
  },[open,opens]);
  // Opened at a point or at the row: held inside the window, as every popover (lib/menu-place.mjs), whatever it sits in.
  // Opened there it is also in the page's top layer (the Popover API), so no ancestor's mask, clip or stacking hides or covers
- // it (the transcript's fading edge and the box under it, #2534); opened under its ⋯ button it is the stylesheet's own.
+ // it (the transcript's fading edge and the box under it, #2534); opened under its ⋯ button it is the stylesheet's own, unless
+ // that leaves part of it out of sight: then it is placed beside its button the same way, from the side the stylesheet chose.
  useLayoutEffect(()=>{
   const element=pop.current; if(!open||!element) return;
-  // Moved from the pointer to the ⋯ button: the menu is the stylesheet's again, under its button.
-  if(!at) { for(const name of ['position','inset','top','left','margin','maxHeight','animation']) element.style.removeProperty(name.replace(/[A-Z]/g,letter=>`-${letter.toLowerCase()}`)); return; }
+  let from=at, atEnd=false;
+  if(!from) {
+   // Moved from the pointer to the ⋯ button: the menu is the stylesheet's again, under its button.
+   for(const name of ['position','inset','top','left','margin','maxHeight','animation']) element.style.removeProperty(name.replace(/[A-Z]/g,letter=>`-${letter.toLowerCase()}`));
+   const opener=button.current; if(!opener) return;
+   element.style.animation='none';
+   const cut=isCut(element), own=element.getBoundingClientRect();
+   element.style.animation='';
+   if(!cut) return;
+   from=boxOf(opener); atEnd=Math.abs(own.right-from.right)<Math.abs(own.left-from.left);
+  }
+  const beside=from;
   const layered=typeof element.showPopover==='function';
   if(layered) { element.setAttribute('popover','manual'); element.style.margin='0'; try { element.showPopover(); } catch { /* not shown in a layer: it stays in the page */ } }
   const place=()=>{
@@ -176,8 +200,8 @@ export function useMoreMenu({area,across=false,row:rowSelector,longPress=true,ke
    // The anchor is where the pointer was: a window made smaller since keeps it inside the window.
    const edge=8; const view={width:window.innerWidth,height:window.innerHeight};
    const within=(value:number,most:number)=>Math.max(edge,Math.min(value,most-edge));
-   const anchor={top:within(at.top,view.height),bottom:within(at.bottom,view.height),left:within(at.left,view.width),right:within(at.right,view.width)};
-   const placed=menuPlace(anchor,size,view,{rtl});
+   const anchor={top:within(beside.top,view.height),bottom:within(beside.bottom,view.height),left:within(beside.left,view.width),right:within(beside.right,view.width)};
+   const placed=menuPlace(anchor,size,view,{atEnd,rtl});
    Object.assign(element.style,{top:`${placed.top}px`,left:`${placed.left}px`,maxHeight:`${placed.height}px`});
    // Inside a transformed ancestor (a phone's sliding sidebar) fixed is not the window's: move by what it missed.
    const seen=element.getBoundingClientRect();
