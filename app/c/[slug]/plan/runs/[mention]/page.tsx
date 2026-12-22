@@ -4,7 +4,7 @@ import { notFound, redirect } from 'next/navigation';
 import Link from '@/lib/link';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
-import { companyReader } from '@/lib/company-reader';
+import { companyReader, removedHref } from '@/lib/company-reader';
 import { companyEngine } from '@/lib/engine/handle.mjs';
 import { planBoardAnswer, planBoardPrefix } from '@/lib/plan-board-gate.mjs';
 import { planRunRead } from '@/lib/plan-board-agent.mjs';
@@ -23,6 +23,7 @@ export default async function PlanRunPage({params}:{params:Promise<{slug:string,
  const {slug,mention}=await params;
  const reader=await companyReader(slug);
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/plan/runs/${mention}`)}`);
+ if(reader.removed) redirect(removedHref(reader.removed));
  if(!reader.company||!isUuid(mention)) notFound();
  const company=reader.company;
  const db=await supabase();

@@ -4,7 +4,7 @@ import { headers } from 'next/headers';
 import { settingsRenderKind } from '@/lib/diagnostics.mjs';
 import { logSettingsOpen, markSettingsOpen, startSettingsOpen } from '@/lib/settings-open-timing';
 import { supabase } from '@/lib/supabase';
-import { companyOf, companyReader } from '@/lib/company-reader';
+import { companyOf, companyReader, removedHref } from '@/lib/company-reader';
 import SettingsPage from './settings-page';
 import { companyLooks } from '@/lib/agent-looks';
 import { LooksProvider } from '@/lib/agent-looks-client';
@@ -26,6 +26,7 @@ export default async function SettingsLayer({slug,query}:{slug:string,query:Sett
  if(!of) { const kept=new URLSearchParams(Object.entries({section:query.section,agent:query.agent,period:query.period,routine:query.routine,app:query.app,tab:query.tab}).filter((entry):entry is [string,string]=>typeof entry[1]==='string')).toString();
   redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/settings${kept?`?${kept}`:''}`)}`); }
  const {user,company}=of;
+ if(of.removed) redirect(removedHref(of.removed));
  if(!company) notFound();
  const [reader,looks]=await Promise.all([companyReader(slug),companyLooks(await supabase(),company.id)]);
  const role=reader?.role||'', person=reader?.person;

@@ -5,7 +5,7 @@ import { headers } from 'next/headers';
 import { renderKind } from '@/lib/diagnostics.mjs';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
-import { companyOf, companyReader } from '@/lib/company-reader';
+import { companyOf, companyReader, removedHref } from '@/lib/company-reader';
 import Page from '@/app/page-frame';
 import ConversationView, { EngineLoaded } from './conversation';
 import { OpenedHere } from '@/app/sidebar-live';
@@ -41,6 +41,7 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
   isUuid(id)?db.from('conversations').select(`${conversationColumns},company_id,lead_opening,person_id,created_at`).eq('id',id).maybeSingle():{data:null}]);
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/conversations/${id}`)}`);
  const {user,company}=reader;
+ if(reader.removed) redirect(removedHref(reader.removed));
  if(!company||!isUuid(id)) notFound();
  const conversation=found?.company_id===company.id?found:null;
  if(!conversation) notFound();

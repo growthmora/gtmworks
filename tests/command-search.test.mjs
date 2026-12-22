@@ -217,3 +217,13 @@ test('the box finds the work and the people, each opening where it lives (#3701,
  assert.ok(!boxEntries({ slug: 'acme', role: 'viewer', writer: false, agents: [], t }).some(entry => entry.id === 'view:plan'));
  assert.ok(boxEntries({ slug: 'acme', role: 'viewer', writer: false, plan: true, agents: [], t }).some(entry => entry.id === 'view:plan'));
 });
+
+// #3994: Members answers to "people", "team" and "members", for every Role that may open it.
+test('Members, the people page, is found by "people", "team" and "members"', () => {
+ const { t } = i18n('en');
+ for (const role of ['owner', 'manager', 'contributor', 'viewer']) {
+  const entries = boxEntries({ slug: 'acme', role, writer: role !== 'viewer', agents, t });
+  for (const word of ['people', 'team', 'members'])
+   assert.deepEqual(findInBox(entries, word).items.filter(item => item.id === 'setting:members').map(item => item.name), ['Members'], `${role}: ${word}`);
+ }
+});

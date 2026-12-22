@@ -14,6 +14,8 @@ import { ChatHead, ChatMore } from '@/app/conversation/head';
 import { newLive } from '@/app/conversation/live-store';
 import { newConversationStore } from '@/app/conversation/engine-page';
 import { useSaidCommand } from '@/app/said-command';
+import { useAgentLost } from '@/app/sidebar-live';
+import { AgentNoAccess } from '@/app/agent-no-access';
 
 // Drawn as the reference's chat (design-reference: renderChat): a floating title pill, the Conversation's messages and
 // composer (app/conversation-thread.tsx), its usage, and the Agent's details beside it while the Agent is still
@@ -43,7 +45,9 @@ export default function ConversationView({slug,agent,details,tab,company,convers
  // Read aloud (#1482) works in the person's own Conversation with an Agent, for a person who may write here; the same object for the
  // page's life, as `view` is.
  const agentId=conversation.agent_id; const agentName=conversation.agent_name; const agentFace=conversation.face;
+ const lost=useAgentLost(agentId);
  const reading=useMemo(()=>writer&&agentId&&person?{company,conversation:conversation.id,person,slug,agent:{id:agentId,name:agentName,face:agentFace}}:null,[writer,agentId,agentName,agentFace,company,conversation.id,person,slug]);
+ if(lost) return <div className="convo"><AgentNoAccess name={agentName}/></div>;
  return <ReadAloudPlace where={reading}><ChatView value={view}>{first&&<FirstRunToast mode={first} agent={conversation.agent_name} invites={invites}/>}<div className="convo"><div className="chat">
   <ChatHead panel={panel} agent={agent} conversation={conversation} title={title} titled={titled} unnamed={unnamed} more={own?<ChatMore slug={slug} company={company} conversation={conversation} title={title} unnamed={unnamed} archived={isArchived} changed={setArchived}/>:undefined}/>
   <Transcript>{children}</Transcript>

@@ -12,7 +12,7 @@ import { toast } from './toast';
 import type { CancelAnswer } from '@/lib/invite-link-cancel';
 import { AgentSwitch, type SaveSwitch } from './agent-switch';
 export type { SaveSwitch } from './agent-switch';
-import { roleOrder, type Role } from '@/lib/member-roles.mjs';
+import { roleDescription, roleOrder, type Role } from '@/lib/member-roles.mjs';
 import type { MemberRefusal } from '@/lib/member-refusal.mjs';
 import { useStaleRow } from './member-row-answer';
 import { useMembersList } from './settings-members-list';
@@ -76,19 +76,19 @@ function MemberControls({member,name,owner,change}:{member:TeamMember,name:strin
   if(asked.op==='update') { focusNext.current='select'; focusRoleAfterRedraw(member.person_id); }
   toast(done,{icon:asked.op==='remove'?'x':'check'});
  });
- const label=`${t('role')} · ${name}`;
+ const label=`${t('role')} · ${name}`; const roleHint=`role-hint-${member.person_id}`;
  return <span className="ta-change">
   {confirming?<span className="ta-confirm" role="group" aria-label={t('memberRemoveTitle',name)}>
    <span className="ta-confirm__p">{t('memberRemoveConfirm',name)}</span>
    <span className="ta-change__row"><button type="button" className="btn btn--secondary btn--sm" ref={cancelButton} {...whileSaving(pending)} onClick={()=>{ if(pending) return; focusNext.current='remove'; setConfirming(false); setError(''); }}>{t('cancel')}</button>
     <button type="button" className="btn btn--primary btn--sm" {...whileSaving(pending)} onClick={()=>{ if(!pending) run({op:'remove'},t('memberRemoved',name)); }}>{t('memberRemoveGo',name)}</button></span>
   </span>
-  :<span className="ta-change__row">
-   <select className="set-input" ref={roleSelect} aria-label={label} value={role} {...whileSaving(pending)} onChange={event=>{ if(pending) return; setRole(event.target.value as Role); setError(''); }}>{roles.map(key=><option key={key} value={key}>{t(key)}</option>)}</select>
+  :<><span className="ta-change__row">
+   <select className="set-input" ref={roleSelect} aria-label={label} aria-describedby={roleHint} value={role} {...whileSaving(pending)} onChange={event=>{ if(pending) return; setRole(event.target.value as Role); setError(''); }}>{roles.map(key=><option key={key} value={key}>{t(key)}</option>)}</select>
    {/* Disabled only while there is no change to save: Save is the control pressed, and keeps the focus while it saves. */}
    <button type="button" className="btn btn--secondary btn--sm" aria-label={`${t('save')} · ${name}`} disabled={!pending&&role===member.role} {...whileSaving(pending)} onClick={()=>{ if(!pending) run({op:'update',role,from:member.role as Role},t('memberRoleChanged',name,t(role))); }}>{t('save')}</button>
    <button type="button" className="link-btn" ref={removeButton} aria-label={`${t('remove')} · ${name}`} {...whileSaving(pending)} onClick={()=>{ if(pending) return; focusNext.current='cancel'; setConfirming(true); setError(''); }}>{t('remove')}</button>
-  </span>}
+  </span><span className="set-hint ta-role-d" id={roleHint}>{t(roleDescription[role])}</span></>}
   {error&&<span className="set-err" role="alert">{t(error,name)}</span>}
  </span>;
 }

@@ -1,0 +1,5 @@
+{
+ "issue": 4008,
+ "date": "2026-12-22",
+ "en": { "title": "A Guest types their own name", "body": "The page behind a Guest link no longer fills Your name with the email address the link was made for." }
+}

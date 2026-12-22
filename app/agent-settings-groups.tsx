@@ -11,6 +11,7 @@ import { AgentQuickCommands } from './agent-quick-commands';
 import { AgentAboutValue } from './agent-about-text';
 import { AgentWorking } from './agent-working';
 import { agentToolsAnchor } from '@/lib/settings-sections.mjs';
+import { AgentSeersSection } from './agent-seers-section';
 
 type T=I18n['t'];
 type Agent={id:string,connection_id:string,name:string,is_default:boolean};
@@ -51,6 +52,8 @@ export function AgentSettingsGroups({t,slug,company,personName,agent,readAt,owne
       <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('settingsRole')}</span><span className="panel-row__d ro-val" id="set-role-val"><AgentAboutValue agent={agent.id}/></span></span></li>
       {mainRow}
      </ul>
+     {/* Who sees it, by name, to those who may choose (#3486). */}
+     {canManage&&<AgentSeersSection slug={slug} company={company} agent={agent}/>}
      {/* About is the Agent's profile description (#161). */}
      <section className="dp-sec" aria-labelledby="set-h-about"><SubLabel id="set-h-about" info={t('settingsAboutHint')} infoId="set-desc-hint">{t('settingsAbout')}</SubLabel>
       <AboutPart company={company} agent={agent.id} name={agent.name} canManage={canManage} asked={readAt}/></section>

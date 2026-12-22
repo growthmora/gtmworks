@@ -159,23 +159,25 @@ export function PlanBoardChoices({slug,person}:{slug:string,person:string}) {
  </section>;
 }
 
-// Leaving the account (#3418): every session of the person ends on every device (app/api/account/sign-out), or the account
-// is deleted after a confirmation (app/api/account, public.delete_my_account, GLOSSARY: Account removal). Either way this
-// browser is signed out and goes to the sign-in page. A deletion the database refuses says why, naming the Companies the
-// person alone administers.
+// Leaving the account (#3418, #3486): this browser's session ends alone or every session of the person ends on every
+// device (app/api/account/sign-out), or the account is deleted after a confirmation (app/api/account,
+// public.delete_my_account, GLOSSARY: Account removal). Either way this browser is signed out and goes to the sign-in
+// page. A deletion the database refuses says why, naming the Companies the person alone administers.
 export function LeaveAccount() {
  const {t}=useI18n(); const id=useId();
  const [asking,setAsking]=useState(false);
  const [error,setError]=useState('');
  const [pending,startTransition]=useTransition();
- const signOutAll=()=>{ if(!pending) startTransition(async()=>{
+ const signOut=(all:boolean)=>startTransition(async()=>{
   setError('');
   try {
-   const answer=await fetch('/api/account/sign-out',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({all:true})});
+   const answer=await fetch('/api/account/sign-out',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({all})});
    if(!answer.ok) { setError(t('accountSignOutFailed')); return; }
    window.location.assign('/sign-in');
   } catch { setError(t('accountSignOutFailed')); }
- }); };
+ });
+ const signOutHere=()=>{ if(!pending) void signOut(false); };
+ const signOutAll=()=>{ if(!pending) void signOut(true); };
  const remove=()=>{ if(!pending) startTransition(async()=>{
   setError('');
   try {
@@ -188,6 +190,8 @@ export function LeaveAccount() {
  return <section className="dp-sec" aria-labelledby={`${id}-h`}>
   <h4 className="dp-label" id={`${id}-h`}>{t('accountLeave')}</h4>
   <ul className="panel-card">
+   <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('accountSignOutHere')}</span><span className="panel-row__d">{t('accountSignOutHereHint')}</span></span>
+    <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} onClick={signOutHere}>{t('accountSignOutHereButton')}</button></li>
    <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('accountSignOutAll')}</span><span className="panel-row__d">{t('accountSignOutAllHint')}</span></span>
     <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} onClick={signOutAll}>{t('accountSignOutAllButton')}</button></li>
    <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('accountDelete')}</span><span className="panel-row__d">{t('accountDeleteHint')}</span></span>

@@ -141,9 +141,12 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   expect((await call(admin.request,'GET',`boards/${board}/activity`)).body.map((entry:{kind:string})=>entry.kind)).toContain('guest.invited');
   expect((await call(member.request,'GET',`boards/${board}/activity`)).body.map((entry:{kind:string})=>entry.kind)).not.toContain('guest.invited');
 
-  // The link's page says it makes a Guest; claiming it makes the account and sends them to the Plan board.
+  // The link's page says it makes a Guest and names who invited them (#3993), with no Agents, which a Guest never has, and
+  // no name: a Guest link's label is the email it was made for (#4008). Claiming it makes the account and sends them to the
+  // Plan board.
+  const inviter=(await laneRowsAsync(`select name from public.people where id='${people.reviewer}'`))[0].name as string;
   const check=await admin.request.post('/join/submit',{form:{code:secret,check:'1'}});
-  expect(await check.json()).toEqual({company:'RS Learning',role:'guest',member:true});
+  expect(await check.json()).toEqual({company:'RS Learning',role:'guest',inviter,agents:[],label:null,member:true});
   const {context:guestContext,answer}=await claimed(browser,secret,'Sara Guest',email);
   contexts.push(guestContext);
   expect(answer.status()).toBe(303);
@@ -155,7 +158,7 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   expect((await (await browser.newContext()).request.post('/join/submit',{form:{code:secret,name:'Again',email:'again@example.com',password,confirm:password,language:'en'},maxRedirects:0})).status()).toBe(410);
   // An active Member of the Company is told so and spends nothing (a second link, for an email typed before they joined).
   const second=secretOf((await call(admin.request,'POST',`boards/${companyBoard}/guests`,{email:'later@example.com',role:'observer'})).body.link);
-  expect(await (await member.request.post('/join/submit',{form:{code:second,check:'1'}})).json()).toEqual({company:'RS Learning',role:'guest',member:true});
+  expect(await (await member.request.post('/join/submit',{form:{code:second,check:'1'}})).json()).toEqual({company:'RS Learning',role:'guest',inviter,agents:[],label:null,member:true});
 
   // Signed in, a Guest lands on the Plan board: the root of gtmworks sends them there.
   const landing=await guest.get('/',{maxRedirects:0});
@@ -390,6 +393,8 @@ async function journey(browser:Browser) {
   const page=await guestContext.newPage();
   await page.goto(address);
   await expect(page.getByText(fill(own.joinCompanyAsGuest,'RS Learning'))).toBeVisible();
+  // The email the link was made for is not offered as their name (#4008).
+  await expect(page.getByLabel(own.yourName,{exact:true})).toHaveValue('');
   await page.getByLabel(own.yourName,{exact:true}).fill(name);
   await page.getByLabel(own.email,{exact:true}).fill(email);
   await page.getByLabel(own.password,{exact:true}).fill(password);

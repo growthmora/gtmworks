@@ -3,7 +3,7 @@ import '@/app/all-conversations.css';
 import { notFound, redirect } from 'next/navigation';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
-import { companyReader } from '@/lib/company-reader';
+import { companyReader, removedHref } from '@/lib/company-reader';
 import Page from '@/app/page-frame';
 import { conversationPage, type ConversationTab } from '@/lib/all-conversations';
 import AllConversations from './all-conversations';
@@ -22,6 +22,7 @@ export default async function AllConversationsPage({params,searchParams}:{params
  const [{t},reader]=await Promise.all([i18n(),companyReader(slug)]);
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/conversations${tab==='current'?'':`?tab=${tab}`}`)}`);
  const {company,role,user}=reader;
+ if(reader.removed) redirect(removedHref(reader.removed));
  if(!company||!role) notFound();
  // The list and its counts are one read: a second read could land after the Engine's archived mark and disagree with it
  // (#1636).

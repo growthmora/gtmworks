@@ -44,6 +44,7 @@ export async function POST(request:NextRequest) {
  }
  // The page asks which Company, Role, inviter, Agents and name wait behind its link before it shows the form, and
  // whether the signed-in person is already a Member (an answer that spends nothing). Opening the link never uses it up.
+ // A Guest link's label is the email it was made for, not a name, so it is not answered as one (#4008).
  if(form.get('check')==='1') {
   const db=await supabase();
   const {data:{user}}=await db.auth.getUser();
@@ -53,7 +54,7 @@ export async function POST(request:NextRequest) {
    if(membership) logActionFailure('invite_link_member',membership);
    else member=data===true;
   }
-  return NextResponse.json({company:link.company,role:link.role,inviter:link.inviter??null,agents:Array.isArray(link.agents)?link.agents:[],label:link.label??null,member});
+  return NextResponse.json({company:link.company,role:link.role,inviter:link.inviter??null,agents:Array.isArray(link.agents)?link.agents:[],label:link.role==='guest'?null:link.label??null,member});
  }
  const landing=(slug:string)=>link.role==='guest'?`/c/${slug}/plan`:`/c/${slug}/chats`;
  // Back to the form with the secret in the fragment, as the link carries it, so the next request does not. The name and
@@ -96,15 +97,41 @@ export async function POST(request:NextRequest) {
   // email's account is such an unused shell; when it is, the account is taken over with the typed password and its
   // email confirmed, as the create above would have made it. Any other account keeps its refusal and its sign-in path.
   const {data:unused,error:asked}=await admin.rpc('invite_link_unused_account',{account_email:input.email});
-  if(asked) logActionFailure('invite_link_unused_account',asked);
-  if(asked || typeof unused!=='string') return NextResponse.redirect(again('emailTaken'),303);
-  const {error:takeover}=await admin.auth.admin.updateUserById(unused,{password:input.password,email_confirm:true});
-  if(takeover) {
-   logActionFailure('invite_link_takeover',redacted(takeover));
-   return NextResponse.redirect(again('1'),303);
+  if(asked) { logActionFailure('invite_link_unused_account',asked); return NextResponse.redirect(again('emailTaken'),303); }
+  if(typeof unused==='string') {
+   const {error:takeover}=await admin.auth.admin.updateUserById(unused,{password:input.password,email_confirm:true});
+   if(takeover) {
+    logActionFailure('invite_link_takeover',redacted(takeover));
+    return NextResponse.redirect(again('1'),303);
+   }
+   person=unused;
+   takenOver=true;
+  } else {
+   // A former Member the link was made for recovers their own account and keeps one identity (#3994): the database
+   // answers whether this email may recover through this link, never a Person active in another Company or another
+   // Person than the link names. The link is claimed before the password is set, so a refused claim changes nothing.
+   const {data:recover,error:recoverAsked}=await admin.rpc('invite_link_recoverable_account',{link_hash:hash,account_email:input.email});
+   if(recoverAsked) logActionFailure('invite_link_recoverable_account',recoverAsked);
+   if(recoverAsked || typeof recover!=='string') return NextResponse.redirect(again('emailTaken'),303);
+   const {data:recoverSlug,error:claimFailure}=await admin.rpc('claim_invite_link',{link_hash:hash,person:recover,person_name:null,language:'en'});
+   if(claimFailure || !recoverSlug) {
+    logActionFailure(claimFailure?'claim_invite_link':'invite_link_empty_slug',claimFailure ?? new Error('The claim returned no company slug'));
+    if(claimFailure?.code==='55000') return refused();
+    return NextResponse.redirect(again('1'),303);
+   }
+   const {error:resetError}=await admin.auth.admin.updateUserById(recover,{password:input.password,email_confirm:true});
+   if(resetError) {
+    logActionFailure('invite_link_recover_password',redacted(resetError));
+    return new NextResponse(i18n().t('inviteLinkFailed'),{status:500,headers:{'content-type':'text/plain; charset=utf-8'}});
+   }
+   const recoveredNext=landing(recoverSlug), recoveredDb=await supabase();
+   const {error:recoverSignIn}=await recoveredDb.auth.signInWithPassword({email:input.email,password:input.password});
+   if(recoverSignIn) {
+    logActionFailure('invite_link_recoverSignIn',redacted(recoverSignIn));
+    return NextResponse.redirect(appUrl(`/sign-in?next=${encodeURIComponent(recoveredNext)}`),303);
+   }
+   return NextResponse.redirect(appUrl(recoveredNext),303);
   }
-  person=unused;
-  takenOver=true;
  }
  const {data:slug,error:failure}=await admin.rpc('claim_invite_link',{link_hash:hash,person,person_name:input.name,language:'en'});
  if(failure || !slug) {

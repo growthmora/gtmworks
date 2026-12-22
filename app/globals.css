@@ -108,6 +108,7 @@ button.add-card { justify-content:flex-start; border:0; background:transparent; 
 .authored-title { display:block; text-align:start; overflow-wrap:anywhere; }
 .link:hover { text-decoration:underline; }
 .home-dashboard { display:grid; gap:24px; }
+.home-role { margin:0; font-size:var(--gw-fs-sm); line-height:1.5; color:var(--gw-text-2); }
 .home-agents,.stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
 .home-agents .panel { padding:16px; position:relative; }
 .home-agents h2 { font-size:var(--gw-fs-base); }

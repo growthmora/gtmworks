@@ -3,7 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import Link from '@/lib/link';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
-import { companyReader } from '@/lib/company-reader';
+import { companyReader, removedHref } from '@/lib/company-reader';
 import { readRoutineRun, readRoutineRuns } from '@/lib/agent-routines.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { AgentFace } from '@/components/agent-face';
@@ -20,6 +20,7 @@ export default async function RoutineRunPage({params,searchParams}:{params:Promi
  const {slug,agent,session}=await params; const {routine}=await searchParams;
  const reader=await companyReader(slug);
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/routines/${agent}/runs/${session}${routine?`?routine=${routine}`:''}`)}`);
+ if(reader.removed) redirect(removedHref(reader.removed));
  if(!reader.company||!isUuid(agent)) notFound();
  const db=await supabase();
  const read=await readRoutineRun(db,{company:reader.company.id,agent,session,routine});
