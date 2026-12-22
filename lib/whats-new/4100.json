@@ -1,0 +1,5 @@
+{
+ "issue": 4100,
+ "date": "2026-12-22",
+ "en": { "title": "Backups and Engine logs are easier to read", "body": "Settings › Backups lists each thing a backup holds on its own, and Engine logs and system has buttons that look like buttons. Both are for the install owner." }
+}

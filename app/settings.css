@@ -684,6 +684,11 @@
 /* Backup (#33): the reference's two columns of what a backup holds and leaves out (sovBackupHTML), and the host
    commands with their copy button. A command is an identifier: Paper Mono, kept left to right in both languages. The two
    columns are Learning's .ln-rules and .ln-rule, above. */
+/* What a backup holds and leaves out: each thing by its name, with what it is under it. */
+.gw .sov-page .dp-sec .ln-rules { gap: var(--s5); }
+.gw .sov-page .dp-sec .ln-rules > .panel-card { margin-inline: 0; }
+.gw .sov-page .ln-rule .bk-list { display: grid; gap: 10px; padding: 0; list-style: none; }
+.gw .sov-page .bk-list > li { display: grid; gap: 2px; }
 .gw :is(.sov, .ag-page) .bk-cmd .panel-row__text { gap: 2px; }
 .gw :is(.sov, .ag-page) .bk-cmd .sub-code { margin-top: 2px; max-width: 100%; }
 .gw :is(.sov, .ag-page) .bk-copy { flex: none; }
@@ -847,9 +852,18 @@
 /* #3707 closing slice: Surfaces and operations (Engine logs and system, webhooks, quick commands, routing, insights). */
 .gw :is(.sov, .ag-page) :is(.od-row, .engine-actions) { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .gw :is(.sov, .ag-page) .seg { display: inline-flex; flex: none; padding: 2px; gap: 2px; border-radius: var(--gw-r-md); background: var(--gw-bg-tertiary); }
+/* The Engine's parts keep the 8px a row has at each side, so every line starts where its box's name does. */
+.gw .sov-page .engine-ops .panel-card { gap: 8px; }
+.gw .sov-page .engine-ops .panel-card > :is(.md-row__sec, .engine-actions, .st-logs, .ag-pre, .engine-sub) { margin-inline: var(--s2); }
+.gw .sov-page .engine-ops .panel-card > .engine-sub { margin-block: 8px -8px; padding-inline: 0; }
+.gw .sov-page .engine-ops .panel-card > .engine-system { margin-inline: 0; gap: 0; }
+.gw .sov-page .engine-ops .engine-open { align-self: start; margin-inline: var(--s2); }
+.gw .sov-page .engine-ops .od-row { align-items: flex-end; }
+@media (max-width: 767px) { .gw .sov-page .engine-ops .segmented button::before { inset: -9px 0; } }
 .gw :is(.sov, .ag-page) .ag-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--gw-fs-sm); }
 .gw :is(.sov, .ag-page) .ag-pre { margin: 0; padding: 8px 12px; border-radius: var(--gw-r-sm); background: var(--gw-bg-tertiary); color: var(--gw-text-2); font-family: var(--gw-font-mono); font-size: var(--gw-fs-xs); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-.gw :is(.sov, .ag-page) .st-log { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 0.5px solid var(--gw-border-1); font-size: var(--gw-fs-xs); min-width: 0; flex-wrap: wrap; }
+.gw :is(.sov, .ag-page) .st-log { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: var(--gw-fs-xs); min-width: 0; flex-wrap: wrap; }
+.gw :is(.sov, .ag-page) .st-log + .st-log { border-top: 1px solid var(--gw-line-1); }
 .gw :is(.sov, .ag-page) .st-log code { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .gw :is(.sov, .ag-page) .st-log__level { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--gw-r-xs); background: var(--gw-bg-tertiary); color: var(--gw-text-2); font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-medium); white-space: nowrap; }
 .gw :is(.sov, .ag-page) .st-log__level--warning { background: var(--gw-wait-bg); color: var(--gw-wait-text); }
@@ -873,7 +887,6 @@
 .gw :is(.sov, .ag-page) .ag-panel .ag-list__add.quick-add > .set-input { flex: 1 1 0; width: auto; }
 @media (max-width: 767px) {
   .gw :is(.sov, .ag-page) .set-advanced__s { min-height: 44px; }
-  .gw .sov-page .engine-ops .btn { height: 44px; }
   .gw .sov-page .info__btn { width: 44px; height: 44px; }
   /* A page's name stands at one height, with a help button beside it or none. */
   .gw :is(.sov-head__row, .sov-apps .sheet__top) .info__btn { margin-block: -10px; }

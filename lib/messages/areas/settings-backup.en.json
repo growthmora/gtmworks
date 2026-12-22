@@ -1,6 +1,6 @@
 {
   "settingsBackup": "Backups",
-  "settingsBackupSub": "A copy of everything in the workspace, so you can go back if something gets deleted or mixed up.",
+  "settingsBackupSub": "A copy of everything in the install, so you can go back if something gets deleted or mixed up.",
   "settingsBackupHolds": "What a backup holds",
   "settingsBackupIncluded": "Included",
   "settingsBackupNotIncluded": "Not included",
