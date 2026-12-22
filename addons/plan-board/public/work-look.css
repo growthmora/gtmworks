@@ -70,7 +70,9 @@ html:not([data-in-work]) .work-tabs { display: none; }
 /* A board with no ground chosen sits on the sunken floor (design-reference-layout .board-wrap), its lists inset inside it. */
 body:has(#board):is(:not([data-ground]), [data-ground="none"]) .board .canvas { background: var(--pb-bg-sunken); }
 .board .canvas { padding: 0; }
-.board .lists { padding: 12px 6px 72px; }
+.board .lists { padding: 12px 6px; }
+/* The bar of several chosen cards floats at the board's foot, so a full list ends above it while it is open. */
+body:has(.bulk-bar:not([hidden])) .board .lists { padding-block-end: 72px; }
 /* The board reads at the shell's size: 13px on a computer, the body's 14px on a phone. */
 @media (min-width: 721px) { .board { font-size: var(--pb-fs-sm); } }
 .board .list { border: 1px solid var(--pb-line-1); border-radius: var(--pb-r-8); background: var(--pb-list-bg); color: var(--pb-list-fg-subtle); box-shadow: none; }

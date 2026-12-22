@@ -161,12 +161,12 @@ test(`a Member switches a board to the Table and Calendar views, sorts, moves an
   await showView(inner,en,'table');
   await currentView(inner,en,'table');
   await expect(inner.locator('#status')).toHaveText(fill(en.viewShown,en.viewTable));
-  // Trello's panel: the white sheet inset 12 px over the board and 74 px clear of the bottom bar, its close, and no
-  // lock or paid mark on the view.
+  // Trello's panel: the sheet inset 12 px over the board on every side, there being no bottom bar here to stay clear of
+  // (#4102), its close, and no lock or paid mark on the view.
   await expect(inner.locator('.view-panel .table-view .view-close')).toBeVisible();
   await expect(inner.locator('.view-panel')).not.toContainText(/Premium|Upgrade|بريميوم|ترقية/i);
   const panel=(await inner.locator('.view-panel').boundingBox())!, canvasBox=(await inner.locator('#canvas').boundingBox())!;
-  expect([Math.round(panel.x-canvasBox.x),Math.round(canvasBox.x+canvasBox.width-panel.x-panel.width),Math.round(canvasBox.y+canvasBox.height-panel.y-panel.height)]).toEqual([12,12,74]);
+  expect([Math.round(panel.x-canvasBox.x),Math.round(canvasBox.x+canvasBox.width-panel.x-panel.width),Math.round(canvasBox.y+canvasBox.height-panel.y-panel.height)]).toEqual([12,12,12]);
   const table=inner.getByRole('table',{name:en.tableCaption});
   await expect(table.locator('thead th')).toHaveText([en.columnCard,en.list,en.labels,en.members,en.dueDate,'Platform']);
   const names=table.locator('tbody .row-name');

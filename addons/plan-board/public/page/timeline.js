@@ -16,8 +16,11 @@ import { dayOf, groupings, groupsOf, movedDates, scales, stepped, windowOf } fro
 // them, so each date changed is an entry of the card's activity); and adds a card to a list with its dates. The reckoning
 // is ../timeline.mjs's; this file draws it, in Trello's panel: a 200 px group column that stays in view, day columns behind
 // it, 32 px bars, and the Add at the panel's foot.
-/** How wide a bar must be to hold its name, and the room a shorter one keeps after it for its name, in pixels. */
-const nameRoom = 96, nameAfter = 200;
+/** What a bar needs beside its name (its ends, its complete box and each face), the least of a name worth reading, and the
+    room a bar that cannot hold it keeps after it for the whole name, in pixels. */
+const barRoom = 60, faceRoom = 22, nameRoom = 96, nameAfter = 200;
+const besideName = card => barRoom + Math.min(card.members.length, 3) * faceRoom;
+const nameIsAfter = (bar, width) => (bar.to - bar.from) * width < besideName(bar.card) + nameRoom;
 const dayWidths = { day: 64, week: 24, month: 6, quarter: 3, year: 1.2 };
 /** The first day of a week, from the page's locale's. */
 const weekStart = (() => { try { const first = /** @type {any} */ (new Intl.Locale(locale)).getWeekInfo?.()?.firstDay ?? new Intl.Locale(locale).weekInfo?.firstDay; return first ? first % 7 : 1; } catch { return 1; } })();
@@ -54,7 +57,7 @@ export function drawTimeline() {
   const days = window.to - window.from;
   const at = day => `${(day - window.from) * width}px`;
   const today = dayOf(Date.now());
-  const groups = groupsOf(filteredBoard(), state.grouping, window, Math.ceil((nameRoom + nameAfter) / width)).map(group => {
+  const groups = groupsOf(filteredBoard(), state.grouping, window, bar => bar.to + (nameIsAfter(bar, width) ? Math.ceil(nameAfter / width) : 0)).map(group => {
     const name = groupName(state.grouping, group);
     const key = String(group.key);
     const open = state.open.has(key);
@@ -109,8 +112,8 @@ function drawBar(bar, window, width, top) {
   const said = spanText(card);
   const wide = Math.max((to - from) * width, 6);
   const labels = held.board.labels.filter(label => card.labels.includes(label.id));
-  // A bar too short to hold its name writes it after its end.
-  const look = el('div', { class: `timeline-bar${card.complete ? ' complete' : ''}${bar.before ? ' before' : ''}${bar.after ? ' after' : ''}${wide < nameRoom ? ' narrow' : ''}`, 'data-card': card.id,
+  // A bar too short to hold its name writes it after its end, and one too short for its box and faces leaves them out.
+  const look = el('div', { class: `timeline-bar${card.complete ? ' complete' : ''}${bar.before ? ' before' : ''}${bar.after ? ' after' : ''}${wide < besideName(card) + nameRoom ? ' name-after' : ''}${wide < besideName(card) ? ' narrow' : ''}`, 'data-card': card.id,
     style: `inset-inline-start: ${(from - window.from) * width}px; width: ${wide}px; top: ${top}px` },
   labels[0] ? el('span', { class: 'tl-stripe', style: `--stripe: ${colourOf(labels[0].colour).value}`, 'aria-hidden': 'true' }) : null,
   canChange ? el('span', { class: 'timeline-end start', 'data-part': 'start', 'aria-hidden': 'true' }) : null,

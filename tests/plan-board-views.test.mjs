@@ -148,9 +148,11 @@ test('a tile is made or changed with what it counts and its chart alone, and any
  }
 });
 
-test('a short bar keeps room after it for its name: no bar starts in a lane until that room is passed (#1388)',()=>{
+test('a bar whose name is written after it keeps room for it: no bar starts in its lane until that room is passed (#1388)',()=>{
  const window=windowOf('week',day(2027,3,10),1);
  const short={lists:[{id:'a',name:'A',cards:[card('x',{due:'2027-03-02T12:00:00'}),card('y',{due:'2027-03-04T12:00:00'}),card('z',{start:'2027-03-10T12:00:00',due:'2027-03-20T12:00:00'})]}]};
  assert.deepEqual(groupsOf(short,'list',window).map(group=>group.lanes.map(lane=>lane.map(bar=>bar.card.id))),[[['x','y','z']]]);
- assert.deepEqual(groupsOf(short,'list',window,5)[0].lanes.map(lane=>lane.map(bar=>bar.card.id)),[['x','z'],['y']]);
+ assert.deepEqual(groupsOf(short,'list',window,bar=>bar.to+4)[0].lanes.map(lane=>lane.map(bar=>bar.card.id)),[['x','z'],['y']]);
+ // A bar that holds its own name keeps none, so the next one stands beside it.
+ assert.deepEqual(groupsOf(short,'list',window,bar=>bar.to+(bar.card.id==='y'?4:0))[0].lanes.map(lane=>lane.map(bar=>bar.card.id)),[['x','y','z']]);
 });
