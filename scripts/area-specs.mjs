@@ -356,7 +356,6 @@ export const NO_BROWSER_SPECS = [
   'lib/install-kanban.mjs',
   'lib/install-proof.mjs',
   'lib/invite-link-cancel.ts',
-  'lib/invite-mail.mjs',
   'lib/invitee-name.mjs',
   'lib/joined-socket.mjs',
   'lib/last-chat.ts',

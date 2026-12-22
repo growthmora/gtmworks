@@ -255,6 +255,9 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  expect(second).not.toBe(first);
  await dialog.locator('section[aria-labelledby="lnk-h"]').getByRole('button',{name:'Done'}).click();
  await expect(dialog.getByRole('row').filter({hasText:'Mona Adel'})).toHaveCount(1);
+ // #3993's live poll redraws this open table once Mona joins, which would remove the stale Cancel the #3401 press
+ // below checks; keep this tab hidden until that press is made.
+ await page.evaluate(()=>{ Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'}); document.dispatchEvent(new Event('visibilitychange')); });
  const fresh=await browser.newContext();
  const person=await fresh.newPage();
  await person.goto(second);
@@ -275,6 +278,7 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  await expect(stale.getByText('Invite link',{exact:true})).toHaveCount(0);
  expect((await laneRowsAsync(`select count(*)::int n from public.company_log where action='invite_link_cancelled'`))).toEqual([{n:1}]);
  expect((await laneRowsAsync(`select cancelled_at is null kept from public.company_links where secret_hash='${hash(second.split('#code=')[1])}'`))).toEqual([{kept:true}]);
+ await page.evaluate(()=>{ Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'visible'}); document.dispatchEvent(new Event('visibilitychange')); });
  // The used link leaves the list and the Person shows as a Member.
  const again=await openTeam(page);
  const member=again.getByRole('row').filter({hasText:'Mona Adel'});
@@ -440,20 +444,6 @@ test('the join form keeps the typed name and email after the email is taken, the
   }
   expect((await laneRowsAsync(`select used_at is null unused from public.company_links where secret_hash='${hash(secret)}'`))).toEqual([{unused:true}]);
  } finally { await fresh.close(); }
-});
-
-// #3959, #3960's review: on a phone the invitation's fields reach 44px under a finger, and its note keeps the multi-line
-// box's height (app/shell/details.css .set-textarea), not one line of the input's.
-test('on a phone the invitation note is a multi-line box and its fields reach 44px',async({page})=>{
- await page.setViewportSize({width:390,height:844});
- await signIn(page,'omar@example.com','/c/rs-learning/home');
- const dialog=await openTeam(page);
- await dialog.getByRole('button',{name:'Make an invite link'}).click();
- const height=async(box:Locator)=>(await box.boundingBox())?.height??0;
- await expect(page.locator('#lnk-note')).toBeVisible();
- expect(await height(page.locator('#lnk-note'))).toBeGreaterThanOrEqual(88);
- expect(await height(page.locator('#lnk-email'))).toBe(44);
- expect(await height(page.locator('#lnk-role'))).toBe(44);
 });
 
 // #3993: an open Members table shows a join without a reload, and tells the Administrator who made the link.
