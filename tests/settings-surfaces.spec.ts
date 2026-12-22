@@ -32,13 +32,14 @@ test.beforeAll(async ({}, testInfo) => {
   model_map: { options: [], default: null }, profile_routes: { profiles: [], default: null }, profiles: [],
  };
   const call=(name:string,args:string='{}')=>({function:{name,arguments:args}});
-  const insightMessages=[{role:'assistant',tool_calls:[
+  const insightMessages: { role:string, content?:string, tool_calls?:unknown, display_kind?:string, display_metadata?:unknown, timestamp?:number }[]=[{role:'assistant',tool_calls:[
    ...Array.from({length:12},()=>call('web_search',JSON.stringify({query:'x'}))),
    ...Array.from({length:4},()=>call('kanban',JSON.stringify({action:'list'}))),
    ...Array.from({length:3},()=>call('skill_view',JSON.stringify({name:'weekly-report'}))),
    call('skill_manage',JSON.stringify({name:'weekly-report'})),
    ...Array.from({length:2},()=>call('skill_view',JSON.stringify({name:'brand-voice'}))),
   ]}];
+  insightMessages.push({ role: 'assistant', content: 'Your request was not processed. Send it again if you still want me to carry it out.', display_kind: 'failed_turn', display_metadata: { error: '429' }, timestamp: Date.now() / 1000 - 10 * 86400 });
   fake.settings.sessions.set('insight-1', { profile, messages: insightMessages, input_tokens: 1200, output_tokens: 12, model: 'openai-codex/gpt-5.5', started_at: Date.now() / 1000 - 3600 });
  await laneRunAsync(`do $$ begin
   update public.people set language='en' where id in ('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000004');
@@ -116,6 +117,14 @@ test('Settings › Usage shows Insights from the Engine\'s analytics for the Rol
   await expect(tools.getByRole('listitem'), role).toContainText([/web_search[\s\S]*12 calls/, /skill_view[\s\S]*5 calls/, /kanban[\s\S]*4 calls/, /skill_manage[\s\S]*1 calls/]);
   const skills = insights.getByRole('group', { name: 'Skills used' });
   await expect(skills.getByRole('listitem'), role).toContainText([/weekly-report[\s\S]*3 views · 1 changes/, /brand-voice[\s\S]*2 views · 0 changes/]);
+  await expect(insights.getByRole('group', { name: 'Runs by hour of the day' }).locator('.st-hour'), role).toHaveCount(24);
+  await expect(insights.getByText('Busiest hours'), role).toBeVisible();
+  await expect(insights.getByText(/busiest \d{2}:00–\d{2}:00/), role).toBeVisible();
+  const hourTitles = await insights.locator('.st-hours .st-hour').evaluateAll(elements => elements.map(element => element.getAttribute('title')));
+  expect(hourTitles.some(title => title?.endsWith('· 1 runs')), role).toBe(true);
+  await expect(insights.getByText('10 days without a failed run'), role).toBeVisible();
+  await expect(insights.locator('.st-bar-t').first(), role).toHaveCSS('background-color', 'rgb(90, 88, 222)');
+  await expect(insights.locator('.st-hour').first(), role).toHaveCSS('background-color', 'rgb(90, 88, 222)');
  }
  const session = fake.settings.sessions.get('insight-1')!;
  const originalMessages = session.messages;

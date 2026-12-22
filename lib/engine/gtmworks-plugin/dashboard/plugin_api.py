@@ -24,7 +24,8 @@ chat watched as the Engine's own viewer, its turn's Steps carried to gtmworks li
 person stopped marked as theirs on the bare boundary the Engine closed it with (#3194, stops.py); and a page of a
 Conversation's own messages, read where its next Turn would be written and never in a sub-agent's session (#3534,
 session_reads.py), which the Engine's own read takes for the session when the sub-agent's row lost its mark, and that row's
-mark given back before a resume, so the Engine's resume lands on the Conversation's own session (#3558). Only the hub check
+mark given back before a resume, so the Engine's resume lands on the Conversation's own session (#3558); and, for one
+profile, its latest failed turn for Settings › Usage's no-failed-run streak (#4041, usage_outcomes.py). Only the hub check
 reaches out of the Engine, to the hub's own sources, as the Engine's own hub routes do."""
 from __future__ import annotations
 
@@ -67,6 +68,7 @@ teamchat = _beside("teamchat")
 team_watch = _beside("team_watch")
 stops = _beside("stops")
 session_reads = _beside("session_reads")
+usage_outcomes = _beside("usage_outcomes")
 quick_commands = _beside("quick_commands")
 
 router = APIRouter()
@@ -520,6 +522,16 @@ async def session_marks(asked: SessionMarks):
         raise HTTPException(status_code=404, detail="Session not found")
     landed, marked = done
     return {"ok": True, "session_id": landed, "marked": marked}
+
+
+# The profile's latest failed turn (#4041), read from its own store, for Settings › Usage's no-failed-run streak:
+# `{lastFailedAt}` is the epoch second of the Engine's newest failed-turn boundary not marked by a person's stop, or null.
+@router.get("/usage-outcomes")
+async def get_usage_outcomes(profile: str = Query(min_length=1, max_length=64)):
+    if not usage_outcomes.PROFILE.match(profile):
+        raise HTTPException(status_code=422, detail="a profile is named")
+    from hermes_cli.web_routers import sessions as engine_sessions
+    return await asyncio.to_thread(engine_sessions._with_db, profile, usage_outcomes.read, read_only=True)
 
 
 class Reads(BaseModel):

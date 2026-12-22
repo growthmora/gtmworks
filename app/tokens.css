@@ -19,7 +19,7 @@
   --gw-primary: #F5F5F5; --gw-primary-hover: #DBDBDB; --gw-on-primary: #121212; --gw-primary-disabled: #F5F5F521;
   --gw-btn2-bg: #F5F5F524; --gw-btn2-ring: #F5F5F55C; --gw-btn2-hover: #F5F5F533; --gw-btn2-shadow: #F5F5F55C 0 0 0 1px inset;
   --gw-bubble-agent: #F5F5F50F; --gw-bubble-user: #F5F5F52E; --gw-on-bubble-user: #FFFFFF;
-  --gw-accent: #2CC3AE; --gw-focus: #5EE0CC; --gw-wait-text: #F0A443; --gw-wait-bg: #F694121F; --gw-danger-text: #FF6463;
+  --gw-accent: #2CC3AE; --gw-chart: #5A58DE; --gw-focus: #5EE0CC; --gw-wait-text: #F0A443; --gw-wait-bg: #F694121F; --gw-danger-text: #FF6463;
   --gw-shadow-pill: #F5F5F51A 0 0 0 0.5px;
   --gw-shadow-composer: #F5F5F51A 0 0 0 0.5px;
   --gw-shadow-popover: #000000 0 10px 20px -3px, #F5F5F51A 0 0 0 0.5px;

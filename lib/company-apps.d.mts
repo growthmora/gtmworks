@@ -8,7 +8,7 @@ export type UsageDay={day:string,sessions:number,cost:number|null,input:number,o
 export type UsageSkill=import('./engine/sessions.d.mts').UsageSkill;
 export type UsageTool=import('./engine/sessions.d.mts').UsageTool;
 export type UsageByKind=import('./engine/sessions.d.mts').UsageByKind;
-export type AgentsUsage={agents:{id:string,name:string}[],input:number|null,output:number|null,sessions:number|null,cost:number|null,actual:number|null,apiCalls:number|null,daily:UsageDay[]|null,models:UsageModel[]|null,skills:UsageSkill[]|null,tools:UsageTool[]|null,byKind:UsageByKind|null};
+export type AgentsUsage={agents:{id:string,name:string}[],input:number|null,output:number|null,sessions:number|null,cost:number|null,actual:number|null,apiCalls:number|null,daily:UsageDay[]|null,models:UsageModel[]|null,skills:UsageSkill[]|null,tools:UsageTool[]|null,byKind:UsageByKind|null,hours:number[]|null,streak:number|null,failedRun:boolean|null};
 export function readCompanyUsage(db:SupabaseClient,request:{company:string,days:number}):Promise<AgentsUsage[]|null>;
 export function readCompaniesUsage(db:SupabaseClient,request:{companies:string[],days:number}):Promise<(AgentsUsage[]|null)[]>;
 export function readAgentUsage(db:SupabaseClient,request:{company:string,agent:string,days:number}):Promise<{state:'found',usage:import('./engine/sessions.d.mts').ProfileUsage}|{state:'invalid'|'missing'|'failed'|'noEngine'|'refused'|'unreachable',usage:null}>;

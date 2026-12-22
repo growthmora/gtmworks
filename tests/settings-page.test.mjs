@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { settingsSections, settingsGroups, sectionGroup, visibleSections, pickSection, refusedSection, settingsHref, leavingSections, agentsMainFirst, usageTotals, usageModels, usageDays, usageApiCalls, usageSkills, usageTools, usageMoney, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, learningSkillHref, activityLogHref, agentTab, agentTabs, agentTabFocus, memoryAgent, findSections, findGroups } from '../lib/settings-sections.mjs';
+import { settingsSections, settingsGroups, sectionGroup, visibleSections, pickSection, refusedSection, settingsHref, leavingSections, agentsMainFirst, usageTotals, usageModels, usageDays, usageApiCalls, usageSkills, usageTools, usageHours, usageBusiestHour, usageStreak, usageMoney, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, learningSkillHref, activityLogHref, agentTab, agentTabs, agentTabFocus, memoryAgent, findSections, findGroups } from '../lib/settings-sections.mjs';
 import { messages } from '../lib/i18n.mjs';
 
 // #612 (spec #610): the sidebar is grouped by what a person changes. Company holds Company, Members, Company
@@ -266,6 +266,30 @@ test('API calls, top Skills and tools add across the company’s profiles, and s
     { tool: 'read_file', count: 1, percentage: 25 },
   ]);
   assert.equal(usageTools([{ company_id: 'rs', input: 0, output: 0, sessions: 0, tools: null }], 'rs'), null);
+});
+
+// #4041: the Busiest hours histogram adds each company's profiles' hour counts and names its busiest hour, and the
+// no-failed-run streak takes the shortest of the profiles that had a failed run; missing data stays unknown.
+test('the Busiest hours histogram and the no-failed-run streak add across the company\'s profiles and stay unknown when one did not answer', () => {
+  const zero = Array(24).fill(0);
+  const a = [...zero]; a[9] = 2; a[14] = 1;
+  const b = [...zero]; b[14] = 3; b[23] = 1;
+  const rows = [
+    { company_id: 'rs', hours: a, streak: 4, failedRun: true },
+    { company_id: 'rs', hours: b, streak: 7, failedRun: true },
+    { company_id: 'other', hours: [24, ...Array(23).fill(0)], streak: 1, failedRun: true },
+  ];
+  const hours = usageHours(rows, 'rs');
+  assert.equal(hours[9], 2); assert.equal(hours[14], 4); assert.equal(hours[23], 1);
+  assert.equal(usageBusiestHour(hours), 14);
+  assert.equal(usageBusiestHour([...zero]), null);
+  assert.equal(usageHours([...rows, { company_id: 'rs', hours: null }], 'rs'), null, 'one profile without hours leaves the histogram unknown');
+  assert.deepEqual(usageHours([], 'rs'), zero);
+  assert.deepEqual(usageStreak(rows, 'rs'), { days: 4, failedRun: true }, 'the most recent failure governs the company');
+  assert.deepEqual(usageStreak([{ company_id: 'rs', failedRun: false }], 'rs'), { days: null, failedRun: false });
+  assert.deepEqual(usageStreak([{ company_id: 'rs', failedRun: true, streak: 2 }, { company_id: 'rs', failedRun: false }], 'rs'), { days: 2, failedRun: true });
+  assert.equal(usageStreak([...rows, { company_id: 'rs', failedRun: null, streak: null }], 'rs'), null, 'one profile without an outcome read leaves the streak unknown');
+  assert.equal(usageStreak([{ company_id: 'rs', failedRun: true, streak: null }], 'rs'), null);
 });
 
 // #3369: the Engine counts dollars, so the cost is written in the reader's language but never as another currency.
