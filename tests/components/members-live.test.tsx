@@ -47,7 +47,7 @@ test('a pending link that disappears draws the Members page again without tellin
  expect(mocks.toast).not.toHaveBeenCalled();
 });
 
-test('a Member removed in another tab leaves the open page within 5 seconds of it being visible, and a hidden page is not read', async () => {
+test('a Member removed in another tab has the open page drawn again within 5 seconds of its tab being visible, and a hidden tab asks nothing', async () => {
  vi.useFakeTimers({toFake:['setTimeout','clearTimeout']});
  const members:LiveMember[]=[{person_id:'p-1',role:'owner',people:{name:'Nour'}},{person_id:'p-2',role:'viewer',people:{name:'Gone Person'}}];
  mocks.read.mockResolvedValue({members:[members[0]],links:[],joins:[]});
