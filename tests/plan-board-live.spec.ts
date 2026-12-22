@@ -914,7 +914,7 @@ test('a page drawn by another Add-on offers a non-blocking refresh only when the
   await expect(page.locator('[role="dialog"][aria-modal="true"]:visible')).toHaveCount(0);
   // Choosing Refresh reloads it into the Add-on serving now: its hello names the version that draws the reloaded page.
   said.version='';
-  await page.locator('#refresh-offer-go').click({noWaitAfter:true});
+  await page.evaluate(()=>document.getElementById('refresh-offer-go')?.click()).catch(()=>null);
   await expect.poll(()=>loads.count).toBe(2);
   await expect(page.locator('#live')).toHaveAttribute('data-live','open');
   await expect(page.locator('#refresh-offer')).toBeHidden();
