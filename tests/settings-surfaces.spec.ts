@@ -160,8 +160,10 @@ if (process.env.DELIVERY_SHOTS) test('the delivery screenshots', async ({ browse
   await signIn(appsPage, email, '/c/rs-learning/settings?section=apps');
   const editors = main(appsPage).getByRole('region', { name: 'Editors and the API' });
   await expect(editors).toBeVisible();
-  await editors.scrollIntoViewIfNeeded();
+  await expect(editors.getByRole('button', { name: 'Copy address' })).toHaveCount(2);
   await appsPage.evaluate(() => document.fonts.ready.then(() => undefined));
+  await editors.evaluate(element => element.scrollIntoView({ block: 'center' }));
+  await expect(editors).toBeInViewport();
   await appsPage.screenshot({ path: `design/compare/3707/settings-apps-editors-${role}-${width}.png` });
   await apps.close();
  }

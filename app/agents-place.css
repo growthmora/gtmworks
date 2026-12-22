@@ -169,6 +169,7 @@
 }
 /* A webhook's row wraps on a phone so its buttons go under the text instead of starving it (#3707); the delete question
    takes its own line under both. */
+.gw .ag-panel #ag-webhooks > #ag-wh-add { align-self: flex-start; }
 .gw .ag-panel #ag-webhooks li.panel-row { flex-wrap: wrap; }
 .gw .ag-panel #ag-webhooks li.panel-row > .panel-row__text { flex: 1 1 220px; }
 .gw .ag-panel #ag-webhooks li.panel-row > .danger-confirm { flex: 1 1 100%; }

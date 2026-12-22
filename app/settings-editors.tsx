@@ -12,7 +12,7 @@ function CopyButton({label,value}:{label:string;value:string}) {
  useEffect(()=>()=>clearTimeout(timer.current),[]);
  return <button type="button" className="btn btn--secondary btn--sm" aria-label={label}
   onClick={async()=>{ if(!await writeClipboard(value)) return; setCopied(true); clearTimeout(timer.current); timer.current=setTimeout(()=>setCopied(false),2000); }}>
-  <SettingsIcon name="copy"/><span aria-live="polite">{copied?t('editorsCopied'):t('editorsCopy')}</span>
+  <SettingsIcon name="copy"/><span aria-live="polite">{copied?t('editorsCopied'):label}</span>
  </button>;
 }
 export function EditorsAndApi({engineApi}:{engineApi:string|null}) {

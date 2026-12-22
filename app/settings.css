@@ -18,7 +18,7 @@
 .gw :is(.sov, .ag-page) [aria-disabled="true"] { cursor: default; }
 /* A segmented or row choice that waits for a save keeps its focus (aria-disabled, #588, #720) and a disabled button's dimmed look. */
 .gw :is(.sov, .ag-page) :is(.segmented, .panel-card) > [role="radio"][aria-disabled="true"] { opacity: .5; }
-.gw :is(.sov, .apps-sheet) .sov-icon { width: var(--od-icon-size, 18px); height: var(--od-icon-size, 18px); flex: none; display: inline-block; }
+.gw :is(.sov, .apps-sheet, .ag-page) .sov-icon { width: var(--od-icon-size, 18px); height: var(--od-icon-size, 18px); flex: none; display: inline-block; }
 .gw :is(.sov, .ag-page) .num { font-variant-numeric: tabular-nums; }
 .gw :is(.sov, .apps-sheet) .muted { color: var(--gw-text-3); }
 .gw :is(.sov, .ag-page) .od-fill { flex: 1 1 0; min-width: 0; }
@@ -818,6 +818,8 @@
 .gw :is(.sov, .ag-page) .use-insights .st-bar-t { display: block; height: 8px; border-radius: var(--gw-r-full); background: var(--gw-accent); opacity: .55; }
 .gw :is(.sov, .ag-page) .quick-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .gw :is(.sov, .ag-page) .quick-add > .set-input { flex: 1 1 160px; min-width: 0; }
+/* The Agent page's add form shares .ag-list__add (app/agents-place.css): keep its two fields in one row, as the prototype. */
+.gw :is(.sov, .ag-page) .ag-panel .ag-list__add.quick-add > .set-input { flex: 1 1 0; width: auto; }
 @media (max-width: 767px) {
   .gw .sov-page .engine-ops .btn { height: 44px; }
   .gw .sov-page .info__btn { width: 44px; height: 44px; }
