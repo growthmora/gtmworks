@@ -42,7 +42,7 @@ const fresh = () => {
 // Thirty lines of about one line each, and no line the fake Engine reads as its own (CALL, DELAY, REPLY, ERROR…).
 const long = (part: number) => Array.from({ length: 30 }, (_, line) => `Week ${line + 1} of part ${part}: two posts, one reel, and a check of the numbers.`).join('\n');
 const box = (page: Page) => page.getByLabel('Message', { exact: true });
-const transcript = (page: Page) => page.locator('.transcript:not(.sk-hold)');
+const transcript = (page: Page) => page.locator('.transcript:not(.sk-hold):not(.transcript--first)');
 const fromEnd = (page: Page) => transcript(page).evaluate((view) => view.scrollHeight - view.scrollTop - view.clientHeight);
 const top = (page: Page) => transcript(page).evaluate((view) => view.scrollTop);
 const replies = (page: Page) => page.locator('.msg[data-author=agent]');

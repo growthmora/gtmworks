@@ -99,7 +99,7 @@ test('a double press sends one message',async({page})=>{
  await page.getByRole('button',{name:'Send',exact:true}).dblclick();
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Reply to: Only once/,{timeout:30000});
  // Both presses of the double press were sent at once: the transcript has settled when no read of the session is left.
- await settled(page.locator('.transcript:not(.sk-hold)'),'the Conversation');
+ await settled(page.locator('.transcript:not(.sk-hold):not(.transcript--first)'),'the Conversation');
  await expect(person(page)).toHaveCount(1);
  expect(turnsOf('Only once')).toBe(1);
 });

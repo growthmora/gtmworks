@@ -154,9 +154,9 @@ test('a turn whose end is on a newer page that could not be read is not drawn as
  // read again as its context.
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Plan the long quarter'}),'the older page is not read yet').toHaveCount(0);
  // The newest page came in the page's HTML (#3028): the transcript's own read of it lands before the newer page fails.
- await expect(page.locator('.transcript:not(.sk-hold)')).toHaveAttribute('aria-busy','false',{timeout:20000});
+ await expect(page.locator('.transcript:not(.sk-hold):not(.transcript--first)')).toHaveAttribute('aria-busy','false',{timeout:20000});
  fake.settings.messagesFail=offset=>offset===0;
- await page.locator('.transcript:not(.sk-hold)').evaluate(view=>{ view.scrollTop=0; view.dispatchEvent(new Event('scroll')); });
+ await page.locator('.transcript:not(.sk-hold):not(.transcript--first)').evaluate(view=>{ view.scrollTop=0; view.dispatchEvent(new Event('scroll')); });
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Plan the long quarter'})).toHaveCount(1,{timeout:20000});
  await expect(page.locator('[data-outcome=cut],[data-outcome=no-reply]')).toHaveCount(0);
 });
@@ -187,7 +187,7 @@ test('a cut turn longer than two pages in the middle of a Conversation is drawn 
  // Scrolled up until the turn's start is read: each scroll reads one older page, so the person's message, the oldest row
  // of the turn, is the page that ends the climb (the cut turn can be drawn from the page before it, a page short).
  const asked=page.locator('.msg[data-author=person]').filter({hasText:'Make sixty weekly reports'});
- await expect.poll(async()=>{ await page.locator('.transcript:not(.sk-hold)').evaluate(view=>{ view.scrollTop=0; view.dispatchEvent(new Event('scroll')); }); return asked.count(); },{timeout:30000,intervals:[500]}).toBe(1);
+ await expect.poll(async()=>{ await page.locator('.transcript:not(.sk-hold):not(.transcript--first)').evaluate(view=>{ view.scrollTop=0; view.dispatchEvent(new Event('scroll')); }); return asked.count(); },{timeout:30000,intervals:[500]}).toBe(1);
  await expect(cutOf(page)).toHaveCount(1);
  await expect(cutOf(page).locator('.steps__toggle')).toHaveText(/^Used 60 tools/);
  await expect(cutOf(page).getByRole('button',{name:'Try again'})).toHaveCount(0);
