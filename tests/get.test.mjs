@@ -485,7 +485,9 @@ test('options: each wrong one stops with usage before Docker, curl or any folder
  }
  // The gtmworks command told nothing does nothing; help is not an error.
  assert.equal(m.line(['--command']).status,2);
- assert.equal(m.line(['--help']).status,0);
+ const help=m.line(['--help']);
+ assert.equal(help.status,0);
+ assert.match(help.stderr,/--channel stable/);
  assert.equal(m.docker(),'');
 });
 
