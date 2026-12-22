@@ -91,7 +91,9 @@ test('a search no App answers lists the Skills that reach it with their Agents',
  await skills.nth(0).locator('a').first().click();
  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/settings\\?agent=${lead}`));
  await expect(sheetOf(page)).toHaveCount(0);
- expect(made,'a search and its Skills are only read').toEqual([]);
+ // The Agent's page the link opens is another screen, and reads who sees the Agent by a Server Action, which posts to the
+ // page it is on (app/agent-seers-section.tsx, #3486). The sheet is over Home, so an action of its own would post there.
+ expect(made.filter(write=>write!=='POST /c/rs-learning/settings'),'a search and its Skills are only read').toEqual([]);
 });
 
 test('a search no App and no Skill answers says nothing reaches it today, and Your own tool (MCP) opens from every empty search',async({page})=>{
