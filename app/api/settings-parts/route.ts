@@ -33,6 +33,8 @@ import { readAgentVoice } from '@/lib/agent-voice.mjs';
 import { readAgentArchive, readCompanyArchive } from '@/lib/agent-archive.mjs';
 import { readAgentPermissions } from '@/lib/standing-permissions.mjs';
 import { readAgentPresence } from '@/lib/agent-presence.mjs';
+import { personConversations } from '@/lib/conversation-list';
+import { i18n } from '@/lib/i18n.mjs';
 import { roleAtLeast, type Role } from '@/lib/member-roles.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
@@ -92,6 +94,13 @@ const parts:Record<string,{role?:Role,agent?:boolean,skill?:boolean,read:(ask:As
  usage:{read:({person,days})=>managedUsage(person,days)},
  // One Agent's own usage for its page (#3996): the Agent must be one the reader sees (agentEngine), any Role that sees it.
  agentUsage:{agent:true,read:({db,company,agent,days})=>readAgentUsage(db,{company,agent,days})},
+ // The reader's own Conversations with this Agent, for its Activity tab's Conversations section (#4042): each with a
+ // session, newest first, from the same personConversations read the lists use.
+ agentConversations:{agent:true,read:async({db,company,agent,person})=>{
+  const {t}=i18n();
+  const found=await personConversations(db,company,t,{person}).catch(()=>null);
+  return found===null?{state:'unread',conversations:[]}:{state:'found',conversations:found.filter(chat=>chat.agent===agent&&chat.session).map(chat=>({id:chat.id,title:chat.title}))};
+ }},
  learning:{read:({db,company})=>readCompanyLearning(db,{company}).catch(()=>({state:'failed',agents:null}))},
  skillPage:{agent:true,skill:true,read:({db,company,agent,skill,person})=>readCompanySkillPage(db,{company,agent,name:skill,person}).catch(()=>null)},
  routines:{read:({db,company})=>readCompanyRoutines(db,{company}).catch(()=>({state:'failed',agents:null}))},

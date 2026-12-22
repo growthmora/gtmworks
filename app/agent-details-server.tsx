@@ -19,6 +19,7 @@ import { companyKnowledgeHref } from '@/lib/settings-sections.mjs';
 import { AgentBoardTasks } from '@/app/agent-board-tasks';
 import { AgentActivity } from '@/app/agent-activity';
 import { AgentNeeds, AgentUsagePart } from '@/app/agent-usage';
+import { AgentConversations } from '@/app/agent-conversations';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { openTurnsRead, renderOf } from '@/lib/open-turns-read.mjs';
 import { headers } from 'next/headers';
@@ -76,7 +77,7 @@ export async function agentDetailsParts(db:Db,{company,companyName,agent,name:na
  const library=roleAtLeast(role,'manager')?<AgentLibrary company={company} slug={slug} agent={agent} name={name}/>:undefined;
 
  // The Agent's Screen (#712): read in the browser after the panel is drawn; Wake it is for a Member who is not a Viewer.
- const parts:DetailsParts={t,slug,agent,agentName:name,screen:<AgentScreen key={`screen-${agent}`} company={company} agent={agent} name={name} canWake={writer}/>,needs:<AgentNeeds key={`needs-${agent}`} company={company} agent={agent} slug={slug}/>,usage:<AgentUsagePart key={`usage-${agent}`} company={company} agent={agent} asked={asked}/>,activity,tools:<ConnectedTools company={company} agent={agent} name={name} owner={roleAtLeast(role,'owner')} tests={tests===true}/>,
+ const parts:DetailsParts={t,slug,agent,agentName:name,screen:<AgentScreen key={`screen-${agent}`} company={company} agent={agent} name={name} canWake={writer}/>,needs:<AgentNeeds key={`needs-${agent}`} company={company} agent={agent} slug={slug}/>,usage:<AgentUsagePart key={`usage-${agent}`} company={company} agent={agent} asked={asked}/>,conversations:<AgentConversations key={`conversations-${agent}-${conversation??''}`} company={company} agent={agent} agentName={name} slug={slug} writer={writer} asked={asked}/>,activity,tools:<ConnectedTools company={company} agent={agent} name={name} owner={roleAtLeast(role,'owner')} tests={tests===true}/>,
    // The Agent's Routines (#205): read in the browser too; the Owner and Managers change them, as in Settings (#31).
    routines:<AgentRoutines key={agent} company={company} agent={agent} name={name} canManage={roleAtLeast(role,'manager')} canWrite={writer}/>,
    // Its standing permissions (#166) and its memory (#350) are its own Engine profile's: each is read from the browser

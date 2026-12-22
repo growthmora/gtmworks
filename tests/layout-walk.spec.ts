@@ -252,7 +252,7 @@ for(const [role,email] of roles) for(const size of sizes){
    await page.getByRole('button',{name:'Add an adviser'}).click();
    await expect(page.getByRole('combobox',{name:'Adviser 3'})).toBeVisible();
    await walk('the Mixture of Agents preset');
-   await page.getByRole('button',{name:/^ChatGPT Working, 94%/}).click();
+   // Connected accounts are drawn inline since #4044: the account's usage meters are already on the page.
    await expect(page.getByRole('meter',{name:/^Session 94% spent/})).toBeVisible();
    await walk('an account\'s usage meters');
    // The closing slice's Agent webhook form and delete question (#3707).
@@ -312,14 +312,19 @@ for(const [role,email] of roles) for(const size of sizes){
    await expect(page.getByText(`Walk the private conversation as ${role}.`).filter({visible:true}).first()).toBeVisible({timeout:30000});
    await walk('a private conversation');
    const conversation=page.url();
-   // This chat's own options and context gauge, opened, measured with the shell (#3707 closing slice).
-   const options=page.getByRole('button',{name:'This chat’s options'});
+   // This chat's own options and context gauge, opened in the Agent's Activity tab (#3707 closing slice, #4042): on a
+   // phone the details panel covers the chat until the title pill opens it.
+   const details=page.getByRole('complementary',{name:'Details: Lead',exact:true});
+   if(await page.locator('#btn-details').getAttribute('aria-expanded')==='false') await page.locator('#btn-details').click();
+   await expect(details).toBeVisible();
+   const options=details.getByRole('button',{name:'This chat’s options'}).first();
    await expect(options).toBeVisible({timeout:20000});
    await options.click();
-   await expect(page.getByRole('region',{name:'This chat’s options'})).toBeVisible();
+   await expect(details.getByRole('region',{name:'This chat’s options'}).first()).toBeVisible();
    await walk('the chat options',`${shellParts}, .chat-options`);
    await options.click();
-   await expect(page.getByRole('region',{name:'This chat’s options'})).toHaveCount(0);
+   await expect(details.getByRole('region',{name:'This chat’s options'})).toHaveCount(0);
+   if(narrow) await details.getByRole('button',{name:'Close details'}).click();
    await page.getByRole('button',{name:/^More: attach/}).click();
    await walk('the + menu');
    const link=page.getByRole('menuitem',{name:'Link a conversation…'});

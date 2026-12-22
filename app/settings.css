@@ -834,6 +834,7 @@
 /* The Agent page's add form shares .ag-list__add (app/agents-place.css): keep its two fields in one row, as the prototype. */
 .gw :is(.sov, .ag-page) .ag-panel .ag-list__add.quick-add > .set-input { flex: 1 1 0; width: auto; }
 @media (max-width: 767px) {
+  .gw :is(.sov, .ag-page) .set-advanced__s { min-height: 44px; }
   .gw .sov-page .engine-ops .btn { height: 44px; }
   .gw .sov-page .info__btn { width: 44px; height: 44px; }
   .gw :is(.sov, .ag-page) .quick-add > :is(input.set-input, .btn) { min-height: 44px; }

@@ -13,5 +13,10 @@
   "agentUsageLoading": "Loading usage",
   "agentUsageUnread": "The Agent’s usage can’t be read right now.",
   "agentRoutineFailed": "Needs your attention: {0} failed on its last run.",
-  "agentRoutineOpen": "Open its routines"
+  "agentRoutineOpen": "Open its routines",
+  "agentConversations": "Conversations",
+  "agentConversationsSub": "How full each conversation’s memory of the chat is, what it has used, and what it cost.",
+  "agentConversationsLoading": "Loading conversations",
+  "agentConversationsUnread": "The Agent’s conversations can’t be read right now.",
+  "agentConversationsEmpty": "{0} has no conversation yet."
 }

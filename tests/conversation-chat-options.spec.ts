@@ -4,11 +4,11 @@ import { mkdirSync } from 'node:fs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
-// A Conversation's own options and context gauge (#3707 closing slice): its session's usage and context count, its model
-// (only one the Company's Providers offer), fast mode and whether its reasoning shows, and Plan first, all kept on the
-// Engine's session (`config.set` with the session id) and never on the Agent's profile. A writer changes them; a Viewer
-// is refused and never opens a private Conversation. Screenshots for the delivery record are written to
-// design/compare/3707 when DELIVERY_SHOTS is set.
+// A Conversation's own options and context gauge (#3707 closing slice, in the Agent's Activity › Conversations section
+// since #4042): its session's usage and context count, its model (only one the Company's Providers offer), fast mode and
+// whether its reasoning shows, and Plan first, all kept on the Engine's session (`config.set` with the session id) and
+// never on the Agent's profile. A writer changes them; a Viewer is refused and never opens a private Conversation.
+// Screenshots for the delivery record are written to design/compare/3707 when DELIVERY_SHOTS is set.
 const company = '10000000-0000-0000-0000-000000000001';
 const profile = `co-${company.replaceAll('-', '')}`;
 const omar = '20000000-0000-0000-0000-000000000001';
@@ -35,6 +35,7 @@ test.beforeAll(async ({}, testInfo) => {
 test.afterAll(async () => { await fake?.close(); });
 
 const boxOf = (page: Page) => page.getByLabel('Message', { exact: true });
+const activityOf = () => `/c/rs-learning/agents/${lead}`;
 const fresh = async (person: string) => {
  const conversation = randomUUID();
  await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${lead}','Lead',null)`);
@@ -48,20 +49,25 @@ const sendTurn = async (page: Page, name: string) => {
  await expect(page.locator('.msg[data-author=agent]:not([data-live])').last()).toContainText(name, { timeout: 20000 });
 };
 
-test('an Administrator reads the context gauge, changes the chat\'s model, fast mode and reasoning on its session alone, and Plan first fills the box', async ({ page }) => {
+test('an Administrator reads a chat\'s context gauge and changes its options on its Agent\'s Activity tab, and Plan first opens the chat with /plan in its box', async ({ page }) => {
  test.setTimeout(180000);
  adminConversation = await fresh(omar);
  await signIn(page, 'omar@example.com', `/c/rs-learning/conversations/${adminConversation}`);
  await sendTurn(page, 'Hello options.');
- const gauge = page.getByRole('group', { name: 'Context used in this chat' });
+ // The Conversation keeps none of its own options under the composer: they live on the Agent's Activity tab (#4042).
+ await expect(page.locator('.chat').getByRole('button', { name: 'This chat’s options' })).toHaveCount(0);
+ await page.goto(activityOf());
+ const chat = page.locator(`[data-conversation="${adminConversation}"]`);
+ await expect(chat).toBeVisible({ timeout: 20000 });
+ const gauge = chat.getByRole('group', { name: 'Context used in this chat' });
  await expect(gauge).toBeVisible({ timeout: 20000 });
  await expect(gauge.getByText('1% of its memory of the chat used · 1.2k of 200k tokens in context')).toBeVisible();
- await expect(page.getByRole('progressbar', { name: 'Context used in this chat' })).toHaveAttribute('aria-valuenow', '1');
+ await expect(chat.getByRole('progressbar', { name: 'Context used in this chat' })).toHaveAttribute('aria-valuenow', '1');
  await expect(gauge.getByText('Nearly full: it will compress by itself soon')).toHaveCount(0);
- const toggle = page.getByRole('button', { name: 'This chat’s options' });
+ const toggle = chat.getByRole('button', { name: 'This chat’s options' });
  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
  await toggle.click();
- const options = page.getByRole('region', { name: 'This chat’s options' });
+ const options = chat.getByRole('region', { name: 'This chat’s options' });
  await expect(options).toBeVisible();
  const model = options.getByRole('combobox', { name: 'Model for this chat only' });
  await expect(model.getByRole('option')).toHaveText(['gpt-5.5 · openai-codex', 'gpt-5.5-codex-max · openai-codex']);
@@ -78,15 +84,17 @@ test('an Administrator reads the context gauge, changes the chat\'s model, fast 
  await reasoning.click();
  await expect(reasoning).toHaveAttribute('aria-checked', 'true');
  await options.getByRole('button', { name: 'Plan first' }).click();
+ await expect(page).toHaveURL(new RegExp(`/c/rs-learning/conversations/${adminConversation}$`));
  await expect(boxOf(page)).toHaveValue('/plan ');
  // Session-only: the Agent's profile is as it was.
  expect(fake.settings.profiles.get(profile)).toEqual(profileBefore);
 
- // A reload reads the same session back: its model, fast mode and reasoning display stay.
- await page.reload();
- await expect(page.getByRole('button', { name: 'This chat’s options' })).toBeVisible({ timeout: 20000 });
- await page.getByRole('button', { name: 'This chat’s options' }).click();
- const again = page.getByRole('region', { name: 'This chat’s options' });
+ // A reload of the Agent's Activity reads the same session back: its model, fast mode and reasoning display stay.
+ await page.goto(activityOf());
+ const againChat = page.locator(`[data-conversation="${adminConversation}"]`);
+ await expect(againChat.getByRole('button', { name: 'This chat’s options' })).toBeVisible({ timeout: 20000 });
+ await againChat.getByRole('button', { name: 'This chat’s options' }).click();
+ const again = againChat.getByRole('region', { name: 'This chat’s options' });
  await expect(again.getByRole('combobox', { name: 'Model for this chat only' })).toHaveValue('openai-codex/gpt-5.5-codex-max');
  await expect(again.getByRole('switch', { name: 'Fast mode' })).toHaveAttribute('aria-checked', 'true');
  await expect(again.getByRole('switch', { name: 'Show its reasoning' })).toHaveAttribute('aria-checked', 'true');
@@ -109,10 +117,13 @@ test('a Manager and a Contributor change their own chat\'s options, while a View
   await page.context().clearCookies();
   await signIn(page, email, `/c/rs-learning/conversations/${conversation}`);
   await sendTurn(page, `Hello from ${role}.`);
-  const toggle = page.getByRole('button', { name: 'This chat’s options' });
+  await expect(page.locator('.chat').getByRole('button', { name: 'This chat’s options' })).toHaveCount(0);
+  await page.goto(activityOf());
+  const chat = page.locator(`[data-conversation="${conversation}"]`);
+  const toggle = chat.getByRole('button', { name: 'This chat’s options' });
   await expect(toggle, role).toBeVisible({ timeout: 20000 });
   await toggle.click();
-  const options = page.getByRole('region', { name: 'This chat’s options' });
+  const options = chat.getByRole('region', { name: 'This chat’s options' });
   const fast = options.getByRole('switch', { name: 'Fast mode' });
   await fast.click();
   await expect(fast, role).toHaveAttribute('aria-checked', 'true');
@@ -122,6 +133,9 @@ test('a Manager and a Contributor change their own chat\'s options, while a View
  await signIn(page, 'viewer@example.com', '/c/rs-learning/home');
  const opened = await page.goto(`/c/rs-learning/conversations/${adminConversation}`);
  expect(opened!.status(), 'a Viewer opens no private Conversation').toBe(404);
+ await page.goto(activityOf());
+ await expect(page.getByRole('heading', { name: 'Conversations' })).toBeVisible({ timeout: 20000 });
+ await expect(page.locator(`[data-conversation="${adminConversation}"]`), 'a Viewer sees none of another person\'s chat options').toHaveCount(0);
  const read = await page.request.get(`/api/conversation-options?company=${company}&conversation=${adminConversation}`);
  expect(read.status(), 'a Viewer reads no other person\'s chat options').toBe(404);
  const write = await page.request.post('/api/conversation-options', { data: { company, conversation: adminConversation, key: 'fast', value: true } });
@@ -140,10 +154,12 @@ if (process.env.DELIVERY_SHOTS) test('the delivery screenshots', async ({ browse
    const page = await context.newPage();
    await signIn(page, email, `/c/rs-learning/conversations/${conversation}`);
    await sendTurn(page, 'Ready.');
-   const toggle = page.getByRole('button', { name: 'This chat’s options' });
+   await page.goto(activityOf());
+   const chat = page.locator(`[data-conversation="${conversation}"]`);
+   const toggle = chat.getByRole('button', { name: 'This chat’s options' });
    await expect(toggle).toBeVisible({ timeout: 20000 });
    await toggle.click();
-   await expect(page.getByRole('region', { name: 'This chat’s options' })).toBeVisible();
+   await expect(chat.getByRole('region', { name: 'This chat’s options' })).toBeVisible();
    await page.evaluate(() => document.fonts.ready.then(() => undefined));
    await page.screenshot({ path: `design/compare/3707/conversation-options-${role}-${width}.png` });
    await context.close();
