@@ -61,9 +61,9 @@ const read=async(company:string,conversation:string,offset:number):Promise<Engin
  } catch { return {state:'unread'}; }
 };
 
-// What the server's read draws at once: a page of messages, or an empty Conversation. Any other answer (not read, refused,
-// gone) draws nothing of its own: the browser's read answers it as it did before.
-const servedPage=(read:EngineRead|null):Page|null=>read?.state==='found'&&read.messages.length?{messages:read.messages,nextOffset:read.nextOffset,hasMore:read.hasMore}
+// What the server's read draws at once: a page of messages (an empty one included), or an empty Conversation. Any other
+// answer (not read, refused, gone) draws nothing of its own: the browser's read answers it as it did before.
+const servedPage=(read:EngineRead|null):Page|null=>read?.state==='found'?{messages:read.messages,nextOffset:read.nextOffset,hasMore:read.hasMore}
  :read?.state==='none'?{messages:[],nextOffset:0,hasMore:false}:null;
 
 // The messages' own read, kept beside the frame: `page` is what is drawn, `mode` whether it was read (`unread`: a first
@@ -89,9 +89,10 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  const [opened]=useState(()=>drawnFirst?undefined:served);
  const servedFirst=servedPage(opened?use(opened):null);
  const [store]=useState(()=>{
-  const held=shared??createConversationStore(null,pageKeep(storage));
+  const keep=pageKeep(storage);
+  const held=shared??createConversationStore(null,keep);
   if(drawnFirst) held.seed(drawnFirst);
-  else if(servedFirst) held.seed(servedFirst);
+  else if(servedFirst) { held.seed(servedFirst); keep.remember(servedFirst); }
   return held;
  });
  const view=useSyncExternalStore(store.subscribe,store.view,store.view);

@@ -12,7 +12,7 @@ import { ChatComposer } from '@/app/conversation/chat-composer';
 import { ChatView } from '@/app/conversation/chat-view';
 import { ChatHead, ChatMore } from '@/app/conversation/head';
 import { newLive } from '@/app/conversation/live-store';
-import { newConversationStore } from '@/app/conversation/engine-page';
+import { engineKey, heldAsk, newConversationStore } from '@/app/conversation/engine-page';
 import { useSaidCommand } from '@/app/said-command';
 import { useAgentLost } from '@/app/sidebar-live';
 import { AgentNoAccess } from '@/app/agent-no-access';
@@ -50,7 +50,7 @@ export default function ConversationView({slug,agent,details,tab,company,convers
  if(lost) return <div className="convo"><AgentNoAccess name={agentName}/></div>;
  return <ReadAloudPlace where={reading}><ChatView value={view}>{first&&<FirstRunToast mode={first} agent={conversation.agent_name} invites={invites}/>}<div className="convo"><div className="chat">
   <ChatHead panel={panel} agent={agent} conversation={conversation} title={title} titled={titled} unnamed={unnamed} more={own?<ChatMore slug={slug} company={company} conversation={conversation} title={title} unnamed={unnamed} archived={isArchived} changed={setArchived}/>:undefined}/>
-  <Transcript>{children}</Transcript>
+  <Transcript ask={heldAsk(engineKey(company,conversation.id))}>{children}</Transcript>
   {own&&<ChatComposer company={company} conversation={conversation} writer={writer} person={person} box={composer} archived={isArchived} restored={()=>setArchived(false)}/>}
  </div>{agent&&details&&<AgentDetails panel={panel} agent={agent} details={details} tab={tab} slug={slug} suggest={writer?fill:undefined}/>}</div></ChatView></ReadAloudPlace>;
 }
@@ -59,7 +59,6 @@ export default function ConversationView({slug,agent,details,tab,company,convers
 // hydrates on a phone, where the details panel's media query answers differently; reaching the boundary while its
 // content still streams in, that render would make React draw the transcript in the browser beside its hidden streamed
 // copy (#172), as a new context value would.
-const loadingTranscript=<ChatPlaceholder/>;
-const Transcript=memo(function Transcript({children}:{children:ReactNode}) {
- return <Suspense fallback={loadingTranscript}>{children}</Suspense>;
+const Transcript=memo(function Transcript({children,ask}:{children:ReactNode,ask:string}) {
+ return <Suspense fallback={<ChatPlaceholder ask={ask}/>}>{children}</Suspense>;
 });
