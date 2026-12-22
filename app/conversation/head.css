@@ -69,4 +69,6 @@
   .gw .team-chat .chat__top { height: auto; padding: 0 8px; gap: 4px; }
   .gw .team-chat .head-pen span { display: none; }
   .gw .team-chat .head-pen { width: 44px; }
+  /* The chat's name is not pressed, so it does not take a finger's height in the head. */
+  .gw .team-chat .head-pill:not(button) { height: var(--gw-row-lg); }
 }

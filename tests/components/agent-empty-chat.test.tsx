@@ -545,3 +545,20 @@ test('a role opened over the chat after another Agent was picked is still asked 
  await expect.poll(() => asks().length).toBe(1);
  expect(JSON.parse(String(asks()[0][1]?.body))).toMatchObject({ agent: 'ag-1', role: 'writer' });
 });
+
+// The main Agent's About comes from the Engine after the page is drawn (ADR 0030). Its place is kept meanwhile, so nothing
+// under it moves when the words come; when the Engine has none, the place goes.
+test('the suggestions stand where they are when the main Agent\'s About arrives', async () => {
+ const empty: EmptyChat = { state: 'main', reader: 'owner', owners: [] };
+ await page.viewport(1440, 900);
+ const top = async (about?: string) => {
+  const drawn = <AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={empty}/>;
+  const screen = await render(<div className="gw">{about === undefined ? drawn : <AgentAboutsValue abouts={about ? { 'ag-1': about } : {}}>{drawn}</AgentAboutsValue>}</div>);
+  await expect.element(screen.getByRole('button', { name: /^A new SEO article/ })).toBeVisible();
+  const at = box(suggestions(screen)[0]).top; await screen.unmount(); return at;
+ };
+ const reading = await top();
+ expect(await top('Leads the marketing team.')).toBe(reading);
+ expect(await top('Leads the marketing team: plans the week, runs the Team chat and turns briefs into clear next steps.')).toBe(reading);
+ expect(await top('')).toBeLessThan(reading);
+});

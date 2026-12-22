@@ -58,6 +58,8 @@ export function useAgentAbouts() {
  const store=useContext(Abouts);
  return useSyncExternalStore(store.subscribe,store.get,store.server);
 }
+/** Whether the screen's read has answered, so a part that keeps an About's room can let it go when there is none. */
+export function useAboutsRead() { return useAgentAbouts()!==none; }
 /** One Agent's About, or nothing while the screen's read is on its way or after it failed. */
 export function useAgentAbout(agent:string|undefined):string|undefined {
  const abouts=useAgentAbouts();

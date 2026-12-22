@@ -239,7 +239,7 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   height: 24px; min-height: 0; padding: 0 8px; border: 0; border-radius: var(--gw-r-xs); background: none; color: var(--gw-text-3);
   font-size: var(--gw-fs-xs); cursor: pointer; transition: background-color var(--gw-dur-fast) var(--gw-ease-out), color var(--gw-dur-fast) var(--gw-ease-out);
 }
-.gw .dock-seg button[aria-pressed="true"] { background: var(--gw-bg-active-solid); color: var(--gw-text-1); }
+.gw .dock-seg button[aria-pressed="true"] { background-color: var(--gw-bg-active-solid); color: var(--gw-text-1); }
 .gw .dock-frame { flex: 1 1 0; min-height: 0; width: 100%; border: 0; background: var(--gw-bg-chrome); }
 .gw .dock-foot { margin: 0; padding: 8px 12px; flex: none; border-top: 1px solid var(--gw-line-1); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 
@@ -302,6 +302,9 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   .gw .lead-dock .dock-frame { order: 2; }
   .gw.app-layout[data-overlay] .app-content { overflow: hidden; }
   .gw .dock-head .top-btn, .gw .dock-seg button { min-width: 44px; min-height: 44px; }
+  /* The choice is drawn as tall as the head's other words, inside the finger's place it keeps. */
+  .gw .dock-seg { padding: 0; background: none; }
+  .gw .dock-seg button { border: 6px solid transparent; border-inline-width: 2px; border-radius: var(--gw-r-md); background-clip: padding-box; }
 }
 /* Under reduced motion nothing travels: the dock fades in, at its own pace, over the global cut (app/globals.css). */
 @media (prefers-reduced-motion: reduce) { .gw .lead-dock { animation: gw-fade-in var(--gw-dur) linear !important; } }

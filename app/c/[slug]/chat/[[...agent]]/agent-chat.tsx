@@ -173,7 +173,9 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
     continuePage(`/c/${slug}/conversations/${conversation}`);
     router.push(`/c/${slug}/conversations/${conversation}`);
     return new Promise<never>(()=>{});
-   }}/>:<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{current.main?t('viewOnlyLead'):t('viewOnly')}</span></p>)}</div>
+   }}/>:<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{current.main?t('viewOnlyLead'):t('viewOnly')}</span></p>)}
+    {/* The place of the usage line the Conversation draws under its box (app/conversation/composer.tsx), so the box stays where it is as a first message turns this page into one. */}
+    {current&&<p className="chat-usage" aria-hidden="true">{'\u00a0'}</p>}</div>
   </div>
   {current&&shownDetails&&<AgentDetails key={current.id} panel={panel} agent={current} details={shownDetails} slug={slug} suggest={writer?text=>box.current?.fill(text):undefined}/>}
   {agent&&isNew&&<OpenedMark company={company} agent={agent.id}/>}

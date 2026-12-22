@@ -134,7 +134,7 @@ test('files dropped on the Conversation are attached; one over the limit is refu
  await expect(page.locator('.composer-error')).toHaveText('brand-film.mov is 21 MB. Each file can be up to 20 MB. Add a link to it instead');
  // A file that cannot be shown says so on its tile, and its preview says why; it still goes.
  await page.locator('.composer input[type=file]').setInputFiles({name:'cut.mov',mimeType:'video/quicktime',buffer:Buffer.from('not a film')});
- await expect(tiles(page).nth(1)).toHaveText('cut.movCould not preview');
+ await expect(tiles(page).nth(1)).toHaveText('cut.movNo preview');
  await page.getByRole('button',{name:/^Preview cut\.mov/}).click();
  await expect(page.getByRole('region',{name:'Preview of cut.mov'})).toContainText('This file can’t be shown here. It still goes with your message, and Mira reads it when you send.');
 });

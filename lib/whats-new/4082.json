@@ -1,0 +1,5 @@
+{
+ "issue": 4082,
+ "date": "2026-12-22",
+ "en": { "title": "Chats hold still", "body": "The message box no longer jumps when you send a first message, Lead's introduction no longer pushes the suggestions down, and on a phone the Team chat's box stands clear of the tabs." }
+}
