@@ -1,6 +1,6 @@
 # Contributing to gtmworks
 
-Thanks for helping. You do not need to be a programmer: translations, docs and bug reports are all welcome.
+Thanks for helping. You do not need to be a programmer: docs and bug reports are all welcome.
 
 ## Ways to help
 
