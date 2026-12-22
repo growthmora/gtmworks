@@ -170,6 +170,12 @@ test('coherent pairs: one allowed generation with its own assets passes; a mixed
   assert.equal(coherentPairs([...visits,{at:7000,identity:'A'}],allowed).verdict,'fail','old generation after the commit');
   assert.equal(coherentPairs([...visits,{at:7000,identity:null}],allowed).verdict,'fail','unknown generation');
   assert.equal(coherentPairs([],allowed).verdict,'inconclusive');
+  // A browser visit with no document status is never a pass: its status must come from the document's own response.
+  const browser={at:6000,identity:'B',browser:true,status:200,executed:true,failed:[],assets:[{path:'/_next/static/b.js',dplIdentity:'B',status:200,identity:'B',digest:'db',expected:'db'}]};
+  assert.equal(coherentPairs([browser],allowed,{browserVisits:1}).verdict,'pass');
+  const noStatus={...browser}; delete noStatus.status;
+  assert.equal(coherentPairs([noStatus],allowed,{browserVisits:1}).verdict,'inconclusive','a visit with no document status is unread');
+  assert.equal(coherentPairs([{...browser,status:null}],allowed,{browserVisits:1}).verdict,'inconclusive','null is no document status');
 });
 
 test('exactly once: each effect read back once passes; a lost write or a duplicated one fails', () => {

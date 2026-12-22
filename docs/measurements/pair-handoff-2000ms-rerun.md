@@ -50,14 +50,19 @@ node --test tests/pair-probes.test.mjs tests/pair-handoff-verdict.test.mjs tests
 
 ## What failed (observed)
 
-- **Continuity:** member page, slow candidate, after an acknowledged write: one request waited **2645 ms** for its
-  answer, over 2000 ms (answered by A). All other continuity windows passed; no request failed, no connection closed, and
-  no write was lost, duplicated or answered by a mixed pair.
+- **Continuity — 13 requests over 2000 ms, not one:** all are in `member page, slow candidate, after an acknowledged
+  write`; the grader prints only the longest per window. Four were answered by B at **2007–2077 ms**, about 4 s before the
+  fault; nine were answered by A at **2049–2645 ms**. The 2645 ms request spent 1975 ms on the candidate and then 662 ms
+  on A. The same window failed at 2812 ms in run 50920367731 and 2642 ms in run 50941246381, so it repeats. All other
+  continuity windows passed; no request failed, no connection closed, and no write was lost, duplicated or answered by a
+  mixed pair. The verdict stays **NO-GO**.
 
 ## What could not be established (inconclusive), and why
 
-- **Coherent pairs:** one browser visit during the probes, a new tab and a voluntary refresh, was not observed whole
-  (document status, files and their bytes, failures, execution).
+- **Coherent pairs — a harness fault:** `homeTab.reload({waitUntil:'networkidle'})` timed out after 30 s, so the
+  document status was recorded as null and the visit was inconclusive. The refresh itself looked sound: generation B,
+  46 files, all with the right bytes, none failed. The follow-up takes the document's status from its own response and
+  waits for `load` instead of `networkidle`; the verdict of this run stays **NO-GO**.
 - **Placement:** same host, judged apart and not part of the run's verdict.
 
 ## Earlier attempts on this ticket, kept separate
