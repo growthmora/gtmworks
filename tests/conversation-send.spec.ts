@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { creditExhaustedError, fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -11,9 +10,7 @@ import { settled } from './settled';
 // and relays its events to the person's browser: the reply as it is written and each Step as it starts and ends. Nothing
 // of the message, the reply or a Step is stored in gtmworks's database. The fake Engine plays a Turn as the pinned
 // release does (tests/fake-hermes-socket.mjs): a message's `DELAY` line holds it until the test lets it go.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]};
-const list=(sql:string)=>{ const read=rows(sql); return Array.isArray(read)?read:read.rows; };
+const list=async(sql:string)=>await laneRowsAsync<Record<string,unknown>>(sql);
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
@@ -25,15 +22,15 @@ let stopped=false;
 const stopFake=async()=>{ if(!stopped&&fake) { stopped=true; await fake.close(); } };
 // Every table of the old Conversation record a message, a reply or a Step was ever written to.
 const oldRecord=['conversation_messages','conversation_attachments','conversation_notes','conversation_queued_turns','conversation_run_reservations','conversation_run_ends','conversation_run_notes','conversation_run_ran_out','conversation_run_resets','reply_cards'];
-const counted=()=>list(`select ${oldRecord.map(table=>`(select count(*) from public.${table}) as ${table}`).join(',')}`)[0];
+const counted=async()=>(await list(`select ${oldRecord.map(table=>`(select count(*) from public.${table}) as ${table}`).join(',')}`))[0];
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id in ('${omar}','${manager}')`);
- query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id in ('${omar}','${manager}')`);
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -52,9 +49,9 @@ const turnsOf=(text:string)=>fake.settings.chat.prompts.filter((prompt:string)=>
 test('in an open Conversation a message is drawn the moment it is sent, its reply arrives live, and one sent meanwhile follows it',async({page})=>{
  test.setTimeout(180000);
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2}]});
- const before=counted();
+ const before=await counted();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Hi Omar\./,{timeout:20000});
  await send(page,'And the budget?\nDELAY 60');
@@ -72,14 +69,14 @@ test('in an open Conversation a message is drawn the moment it is sent, its repl
  await expect(page.locator('.msg[data-author=person]')).toHaveCount(3);
  await expect(page.locator('.msg[data-author=person]').last()).toHaveText(/And the dates\?/);
  expect(turnsOf('And the dates?')).toBe(1);
- expect(counted()).toEqual(before);
+ expect(await counted()).toEqual(before);
 });
 
 // #877: a message the Engine cannot take is never lost: it stays in the box with why it was not sent and Try again. One
 // sent while the Agent works waits in the queue above the box since #1500 (conversation-queue.spec.ts).
 const openConversation=async(page:Page,messages:Record<string,unknown>[]=[])=>{
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
  // The session's tokens counted, so its usage line is drawn: none is drawn before the Engine counted any (#1549).
  fake.settings.sessions.set(session,{profile,messages,input_tokens:1200,output_tokens:12});
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
@@ -99,7 +96,7 @@ test('a double press sends one message',async({page})=>{
  await page.getByRole('button',{name:'Send',exact:true}).dblclick();
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Reply to: Only once/,{timeout:30000});
  // Both presses of the double press were sent at once: the transcript has settled when no read of the session is left.
- await settled(page.locator('.transcript:not(.sk-hold)'),'the Conversation');
+ await settled(page.locator('.transcript:not(.sk-hold):not(.transcript--first)'),'the Conversation');
  await expect(person(page)).toHaveCount(1);
  expect(turnsOf('Only once')).toBe(1);
 });
@@ -204,7 +201,7 @@ test('a Try again whose Turn fails at once for want of credit says so again, by 
 test('a Viewer, another Member\'s Conversation and an Agent the sender may not talk to are refused on the server, and no Turn starts',async({browser})=>{
  test.setTimeout(180000);
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
  const sentBefore=fake.settings.chat.prompts.length;
  const post=(page:Page,body:object)=>page.request.post('/api/conversations',{headers:{'Content-Type':'application/json',Origin:new URL(page.url()).origin},data:{company,sendKey:randomUUID(),message:'Hello',...body}});
  const as=async(email:string)=>{ const context=await browser.newContext(); const page=await context.newPage(); await signIn(page,email,'/c/rs-learning/home'); return {page,context}; };
@@ -215,7 +212,7 @@ test('a Viewer, another Member\'s Conversation and an Agent the sender may not t
  expect((await post(member.page,{conversation})).status(),'another Member\'s Conversation').toBe(404);
  const fresh=randomUUID();
  expect((await post(member.page,{conversation:fresh,agent:hidden})).status(),'an Agent they may not talk to').toBe(404);
- expect(list(`select count(*)::int as n from public.conversations where id='${fresh}'`)[0].n).toBe(0);
+ expect((await list(`select count(*)::int as n from public.conversations where id='${fresh}'`))[0].n).toBe(0);
  await member.context.close();
  expect(fake.settings.chat.prompts.length,'no Turn started').toBe(sentBefore);
 });

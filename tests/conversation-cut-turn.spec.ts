@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -10,7 +9,6 @@ import { signIn } from './sign-in';
 // every read: its steps, the Routine line for the Routine it made and the "cut off" note, with Try again under them, so
 // its person sees what was done before asking again. The Turn still working is drawn as working, never as cut off
 // (#1511: every private Conversation's message is a Turn on the Engine's socket).
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -22,8 +20,8 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- query(`update public.people set language='en' where id='${omar}'`);
- query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Ads',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -52,7 +50,7 @@ const cutTurn=(words:string,at:number)=>{
 // A Conversation of Omar's on a session that holds `messages`, opened.
 const opened=async(page:Page,messages:object[])=>{
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Ads','${session}')`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Ads','${session}')`);
  fake.settings.sessions.set(session,{profile,messages});
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
@@ -154,9 +152,9 @@ test('a turn whose end is on a newer page that could not be read is not drawn as
  // read again as its context.
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Plan the long quarter'}),'the older page is not read yet').toHaveCount(0);
  // The newest page came in the page's HTML (#3028): the transcript's own read of it lands before the newer page fails.
- await expect(page.locator('.transcript:not(.sk-hold)')).toHaveAttribute('aria-busy','false',{timeout:20000});
+ await expect(page.locator('.transcript:not(.sk-hold):not(.transcript--first)')).toHaveAttribute('aria-busy','false',{timeout:20000});
  fake.settings.messagesFail=offset=>offset===0;
- await page.locator('.transcript:not(.sk-hold)').evaluate(view=>{ view.scrollTop=0; view.dispatchEvent(new Event('scroll')); });
+ await page.locator('.transcript:not(.sk-hold):not(.transcript--first)').evaluate(view=>{ view.scrollTop=0; view.dispatchEvent(new Event('scroll')); });
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Plan the long quarter'})).toHaveCount(1,{timeout:20000});
  await expect(page.locator('[data-outcome=cut],[data-outcome=no-reply]')).toHaveCount(0);
 });
@@ -187,7 +185,7 @@ test('a cut turn longer than two pages in the middle of a Conversation is drawn 
  // Scrolled up until the turn's start is read: each scroll reads one older page, so the person's message, the oldest row
  // of the turn, is the page that ends the climb (the cut turn can be drawn from the page before it, a page short).
  const asked=page.locator('.msg[data-author=person]').filter({hasText:'Make sixty weekly reports'});
- await expect.poll(async()=>{ await page.locator('.transcript:not(.sk-hold)').evaluate(view=>{ view.scrollTop=0; view.dispatchEvent(new Event('scroll')); }); return asked.count(); },{timeout:30000,intervals:[500]}).toBe(1);
+ await expect.poll(async()=>{ await page.locator('.transcript:not(.sk-hold):not(.transcript--first)').evaluate(view=>{ view.scrollTop=0; view.dispatchEvent(new Event('scroll')); }); return asked.count(); },{timeout:30000,intervals:[500]}).toBe(1);
  await expect(cutOf(page)).toHaveCount(1);
  await expect(cutOf(page).locator('.steps__toggle')).toHaveText(/^Used 60 tools/);
  await expect(cutOf(page).getByRole('button',{name:'Try again'})).toHaveCount(0);

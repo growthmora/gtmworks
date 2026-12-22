@@ -540,6 +540,7 @@ test('a first read that never will answer while a Turn is followed is not read a
  let reads = 0;
  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
   if (String(url).includes('&intent=usage') || String(url).includes('&intent=branches')) return Promise.resolve(Response.json({}));
+  if (String(url).startsWith('/api/conversation-options?')) return Promise.resolve(Response.json({ state: 'notOpen' }));
   if (init?.method === 'POST') return Promise.resolve(Response.json({ conversation: 'cv-2', run: 't-1', engine: true }));
   if (String(url).startsWith('/api/conversation-live?')) return never();
   reads++; return Promise.resolve(Response.json({ state: 'missing' }));

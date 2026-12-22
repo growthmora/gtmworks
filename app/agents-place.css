@@ -161,11 +161,17 @@
   .gw .ag-panel .ag-chips .chip { height: auto; min-height: 44px; }
   .gw .ag-panel .ag-chip-x { width: 44px; height: 44px; }
   .gw .ag-panel .ag-list__add > :is(.set-input, .btn) { min-height: 44px; }
+  .gw .ag-panel .ag-setup :is(input.set-input, select.set-input) { min-height: 44px; }
   .gw .ag-panel .ag-safety select.set-input { min-height: 44px; }
   /* Personality and context (#3707, the Models slice): its selects, and the Settings tab's group info buttons. */
   .gw .ag-panel .ag-working select.set-input { min-height: 44px; }
   .gw .ag-page .ag-panel .info__btn { width: 44px; height: 44px; }
 }
+/* A webhook's row wraps on a phone so its buttons go under the text instead of starving it (#3707); the delete question
+   takes its own line under both. */
+.gw .ag-panel #ag-webhooks li.panel-row { flex-wrap: wrap; }
+.gw .ag-panel #ag-webhooks li.panel-row > .panel-row__text { flex: 1 1 220px; }
+.gw .ag-panel #ag-webhooks li.panel-row > .danger-confirm { flex: 1 1 100%; }
 /* An asleep or unread screen is a short box with its one line, the page's whole width (design-reference-layout
    round-4.css: .scr-frame.is-off); an awake one keeps the picture's frame above. */
 .gw .ag-panel .scr-card:has(.scr.is-off) { max-width: none; }

@@ -194,8 +194,8 @@ test('Settings offer no way to connect an outside Hermes, in any section, the si
  const overlay=page.getByRole('main',{name:'Settings'});
  await expect(overlay.locator('.sov-nav .sb-item')).toHaveText(sections);
  // Each section is drawn before the next click (#630): its row marked current, so no click lands on a page being
- // replaced. The gtmworks row leaves Settings for the Company's own Engine's dashboard (#869), which connects nothing.
- for(const item of await overlay.locator('.sov-nav .sb-item:not(#sov-nav-hermes)').all()) {
+ // replaced. Engine logs and system is a Settings section since #3707, and its own page links to the Engine dashboard.
+ for(const item of await overlay.locator('.sov-nav .sb-item').all()) {
   const name=(await item.textContent())!.trim();
   await item.click();
   await expect(item).toHaveAttribute('aria-current','page');

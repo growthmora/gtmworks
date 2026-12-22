@@ -194,7 +194,7 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
    const drawn=async(page:Page,url:string,what:string)=>{
     const response=await page.goto(url,{waitUntil:'commit'});
     if(!response?.ok()) throw new Error(`${what} answered ${response?.status()??'nothing'}`);
-    const transcript=page.locator('.transcript:not(.sk-hold)');
+    const transcript=page.locator('.transcript:not(.sk-hold):not(.transcript--first)');
     await settled(transcript,what,{timeout:openLimit});
     if(await page.locator('[data-refresh]').count()) throw new Error(`${what}'s read failed, and the page shows an earlier copy`);
     return transcript;
@@ -249,7 +249,7 @@ export async function runWorkload(browser:Browser,options:WorkloadOptions) {
       const response=await member.page.goto(`/c/${slug}/conversations/${other.conversation}`,{waitUntil:'load'});
       if(response?.status()===404) return rowsOf(member.page);
       if(!response?.ok()) throw new Error(`the other Member's Conversation answered ${response?.status()??'nothing'}`);
-      const transcript=member.page.locator('.transcript:not(.sk-hold)');
+      const transcript=member.page.locator('.transcript:not(.sk-hold):not(.transcript--first)');
       try { await settled(transcript,'the other Member\'s Conversation',{timeout:openLimit}); }
       catch(error) { shown(await rowsOf(member.page)); throw error; }
       return rowsOf(member.page);

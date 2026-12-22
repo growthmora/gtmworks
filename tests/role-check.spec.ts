@@ -35,6 +35,8 @@ const roles=[['Administrator','omar'],['Manager','manager'],['Contributor','revi
 const scout='a3707000-0000-4000-8000-000000000003', scoutProfile=`ag-${scout.replaceAll('-','')}`;
 const sizes=[{width:1440,height:900},{width:390,height:844}];
 const planBoard='70000000-0000-4000-8000-000000003712', checkedCard='72000000-0000-4000-8000-000000003712';
+// Another person's Conversation, which a writer may not act on (#3707 closing slice): the chat options live on its session alone.
+const guardChat='37070000-0000-4000-8000-000000000001';
 
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 // Each test is independent: an oracle test plants its own row and puts it back, and a role check compares only the rows
@@ -78,7 +80,8 @@ test.beforeAll(async({},testInfo)=>{
  await query(`insert into public.agent_profiles(agent_id,company_id) values ('${scout}','${company}') on conflict do nothing;
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${scout}','${company}',gen_random_uuid(),'Scout',false,'${scoutProfile}') on conflict do nothing;
   insert into public.member_agent_access(company_id,person_id,agent_id) select '${company}',person,'${scout}'
-   from unnest(array['${people.manager}','${people.reviewer}','${people.viewer}']::uuid[]) person on conflict do nothing`);
+   from unnest(array['${people.manager}','${people.reviewer}','${people.viewer}']::uuid[]) person on conflict do nothing;
+  insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${guardChat}','${company}','${people.omar}','${lead}','Lead',null) on conflict do nothing`);
  // #3706: a Plan board card with one unread notification for each of the four people, which the top bar's bell and
  // Inbox show and clear; each role may clear only its own.
  await query(`insert into plan_board.boards(id,company_id,name,made_by) values ('${board}','${company}','Role check board','${people.omar}') on conflict do nothing;
@@ -195,7 +198,7 @@ async function clearNotes(page:Page,narrow:boolean,person:string) {
 const agentTabs=['','/tasks','/files','/memory','/routines','/tools','/learning','/log','/settings'];
 // The Engine's own record of an Agent's memory, learning and settings is not in the database, so the fake Engine is the
 // oracle there (#3707 slice 2): a role that may not change the Agent asks it to change none of them.
-const engineWrites=()=>fake.settings.managementRequests.filter(request=>request.method!=='GET'&&/^\/api\/(curator|memory|config|skills|learning|cron|tools|model)/.test(request.path??'')).map(request=>`${request.method} ${request.path}`);
+const engineWrites=()=>fake.settings.managementRequests.filter(request=>request.method!=='GET'&&/^\/api\/(curator|memory|config|skills|learning|cron|tools|model|webhooks|ops|actions|plugins\/gtmworks\/quick-commands)/.test(request.path??'')).map(request=>`${request.method} ${request.path}`);
 async function agentPage(page:Page,narrow:boolean) {
  let pressed=0;
  const engineBefore=engineWrites().length;
@@ -228,6 +231,26 @@ async function agentPage(page:Page,narrow:boolean) {
  }
  expect(engineWrites().slice(engineBefore),'the Engine was asked to change nothing of the Agent').toEqual([]);
  return pressed+13;
+}
+
+// The closing slice's guarded surfaces (#3707): a Manager, a Contributor and a Viewer are refused the Engine's operations,
+// an Agent's webhooks and quick commands, and another person's chat options directly, and the fake Engine is asked to change nothing.
+async function surfaceRefusals(page:Page) {
+ const origin=new URL(page.url()).origin;
+ const before=engineWrites().length;
+ const read=await page.request.get(`/api/engine-ops?company=${company}&what=logs`,{headers:{origin}});
+ expect(read.status(),'the Engine operations read is refused').toBe(403);
+ for(const [path,data] of [
+  ['/api/engine-ops',{company,action:'doctor'}],
+  ['/api/agent-webhooks',{company,agent:lead,action:'create',name:'role-check',events:[],prompt:'x'}],
+  ['/api/agent-quick-commands',{company,agent:lead,action:'create',name:'rc',target:'/goal x'}],
+  ['/api/conversation-options',{company,conversation:guardChat,key:'fast',value:true}],
+ ] as const) {
+  const answer=await page.request.post(path,{headers:{origin},data});
+  expect(answer.ok(),`${path} is refused to a role that may not change it`).toBe(false);
+ }
+ expect(engineWrites().slice(before),'the Engine was asked to change nothing of the closing slice').toEqual([]);
+ return 5;
 }
 
 // Everything a person does to the shell, as one role at one size; the number of presses made.
@@ -332,6 +355,18 @@ test('the oracle names another person\'s notification cleared',async()=>{
  expect(noteLeaks(before,before,people.omar)).toEqual([]);
 });
 
+test('the oracle names a change to the Engine\'s webhooks, quick commands and operations a role made',async()=>{
+ const before=engineWrites().length;
+ fake.settings.managementRequests.push(
+  {method:'POST',path:'/api/webhooks',body:{}},
+  {method:'PUT',path:'/api/plugins/gtmworks/quick-commands',body:{}},
+  {method:'POST',path:'/api/ops/doctor',body:{}},
+ );
+ try {
+  expect(engineWrites().slice(before)).toEqual(['POST /api/webhooks','PUT /api/plugins/gtmworks/quick-commands','POST /api/ops/doctor']);
+ } finally { fake.settings.managementRequests.splice(before); }
+});
+
 test('the oracle names a shared row a Viewer changed and another person\'s row',async()=>{
  await query(`update public.companies set name=replace(name,' planted','') where id='${company}'; update public.people set bio=null where id='${people.omar}'`);
  const before=await snapshot();
@@ -351,7 +386,7 @@ for(const [role,who] of roles) for(const size of sizes){
   test.setTimeout(600000);
   const {page,close}=await opened(browser,who,size);
   const before=await snapshot(), notesBefore=await notes();
-  const pressed=await work(page,size.width<768,who==='viewer')+await clearNotes(page,size.width<768,people[who])+(who==='viewer'||who==='reviewer'?await agentPage(page,size.width<768):0);
+  const pressed=await work(page,size.width<768,who==='viewer')+await clearNotes(page,size.width<768,people[who])+(who==='viewer'||who==='reviewer'?await agentPage(page,size.width<768):0)+(who==='omar'?0:await surfaceRefusals(page));
   const after=await snapshot();
   expect(pressed,'the presses made').toBeGreaterThan(20);
   expect(leaks(before,after,{person:people[who],viewer:who==='viewer'}),`${role} at ${size.width}, ${pressed} presses`).toEqual([]);

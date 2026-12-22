@@ -35,10 +35,14 @@ test('a Manager finds a capability, reads where it lives, and opens its home',as
  await expect(browser).toContainText('Held off');
  await expect(browser).toContainText('ADR 0042: Not offered: gtmworks has its own surface for it.');
  await expect(browser.getByRole('link',{name:'See why Browser toolset is held'})).toHaveAttribute('href',`/c/rs-learning/agents/${lead}/tools#held-browser`);
- // A row shown in part says what finishes it.
+ // A row the closing slice held names its decision, and the newly shown rows open where they live.
  const routing=overlay.getByRole('listitem').filter({has:page.getByText('Sub-agent backends and routing',{exact:true})});
- await expect(routing).toContainText('Partly');
- await expect(routing).toContainText('The rest comes with the Surfaces and operations pages.');
+ await expect(routing).toContainText('Held off');
+ await expect(routing).toContainText('ADR 0076: Waiting on the Engine: no working management route in the pinned release yet.');
+ await expect(routing.getByRole('link',{name:'See why Sub-agent backends and routing is held'})).toHaveAttribute('href',`/c/rs-learning/agents/${lead}/tools#held-subAgentRouting`);
+ const quick=overlay.getByRole('listitem').filter({has:page.getByText('Quick commands',{exact:true})});
+ await expect(quick).toContainText('Shown');
+ await expect(quick.getByRole('link',{name:'Open Quick commands'})).toHaveAttribute('href',`/c/rs-learning/agents/${lead}/settings#set-h-quick`);
  // The tools' keys are an Administrator's alone: a Manager reads where Web search lives, with no way in.
  const web=overlay.getByRole('listitem').filter({has:page.getByText('Web search and extract',{exact:true})});
  await expect(web).toContainText("Where: Tools' keys");

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { capabilities, capabilityGroups, capabilitySlices, capabilityAdrs, findCapabilities, capabilityHref } from '../lib/engine-capabilities.mjs';
 
-// Settings › Everything the Engine can do (#3707): every row of the inventory's part 2, each at its home, held by its
-// decision, or partly shown with the slice that finishes it.
+// Settings › Everything the Engine can do (#3707): every row of the inventory's part 2, each at its home or held by its
+// decision, with no row left partly shown after the closing Surfaces and operations slice.
 const words = JSON.parse(readFileSync(new URL('../lib/messages/engine-capabilities.en.json', import.meta.url), 'utf8'));
 const t = key => words[key] ?? key;
 const inventory = readFileSync(new URL('../design-reference-layout/inventory/AGENTS-HERMES.md', import.meta.url), 'utf8');
@@ -30,30 +30,50 @@ test('a held row names its decision, a partly shown row the slice that finishes 
   for (const adr of capabilityAdrs) assert.ok(words[`capAdr.${adr}`], adr);
   for (const slice of capabilitySlices) assert.ok(words[`capSlice.${slice}`], slice);
   assert.deepEqual(capabilities.filter(row => row.state === 'held').map(row => row.id).sort(),
-    ['botRoom', 'browser', 'codeWork', 'commandsRun', 'desktop', 'gateways', 'liveChrome', 'mcpFilters', 'plugins', 'ttsFiles', 'vault', 'writeApproval']);
+    ['botRoom', 'browser', 'checkpoints', 'codeWork', 'commandsRun', 'desktop', 'egress', 'emergencyStop', 'gateways', 'kanbanAlerts', 'liveChrome', 'localModels', 'mcpFilters', 'meetings', 'pairing', 'plugins', 'snapshots', 'subAgentRouting', 'swarm', 'ttsFiles', 'vault', 'writeApproval']);
 });
 
-// #3707, the Tools and safety slice: its rows open where they live, the three that work only through the Engine's disk or
-// its browser toolset are held by their decision, and the three the pinned Engine offers in no form that works here wait on
-// the closing slice (Omar's call, asked on #3707).
-test('the Tools and safety slice leaves no row partly shown on it: each opens where it lives or names its decision', () => {
-  assert.ok(!capabilitySlices.includes('tools'));
+// #3707, the closing Surfaces and operations slice: every row is shown at a home or held with its decision. No row is
+// partly shown and no slice is left to come.
+test('the closing slice leaves no row partly shown: every capability is shown at its home or held with its decision', () => {
+  assert.deepEqual(capabilitySlices, []);
+  assert.ok(!capabilities.some(row => row.state === 'partly'));
   const at = id => capabilities.find(item => item.id === id);
-  for (const id of ['webBackend', 'connections', 'approvalPolicy', 'urlSafety']) assert.equal(at(id).state, 'shown', id);
-  assert.deepEqual(['liveChrome', 'vault', 'codeWork'].map(id => at(id).adr), ['0042', '0042', '0018']);
-  for (const id of ['emergencyStop', 'egress', 'checkpoints']) assert.equal(at(id).slice, 'surfaces', id);
+  // The rows this slice shows open where they live.
+  for (const [id, href] of [
+    ['planMode', '/c/acme/chat'], ['contextGauge', '/c/acme/chat'], ['chatModel', '/c/acme/chat'],
+    ['export', '/c/acme/conversations'], ['webhooks', '/c/acme/agents/m1/tools'],
+    ['editors', '/c/acme/settings?section=apps'], ['hooks', '/c/acme/settings?section=hermes'],
+    ['quickCommands', '/c/acme/agents/m1/settings#set-h-quick'], ['profiles', '/c/acme/agents'],
+    ['insights', '/c/acme/settings?section=usage'], ['logs', '/c/acme/settings?section=hermes'],
+    ['doctor', '/c/acme/settings?section=hermes'], ['configEditor', '/c/acme/agents/m1/settings?view=advanced'],
+    ['monitoring', '/c/acme/agents/m1/settings?view=advanced'], ['pets', '/c/acme/settings?section=profile'],
+    ['training', '/c/acme/settings?section=hermes'],
+  ]) {
+    assert.equal(at(id).state, 'shown', id);
+    assert.equal(capabilityHref(at(id).home, { slug: 'acme', role: 'owner', installOwner: true, main: 'm1' }), href, id);
+  }
+  // Held rows name their decision; the ones whose Engine route is missing are held by the closing slice's ADR 0076.
+  for (const [id, adr] of [
+    ['emergencyStop', '0076'], ['egress', '0076'], ['checkpoints', '0076'], ['snapshots', '0076'],
+    ['localModels', '0076'], ['subAgentRouting', '0076'], ['swarm', '0076'],
+    ['pairing', '0036'], ['kanbanAlerts', '0036'], ['meetings', '0040'],
+  ]) {
+    assert.equal(at(id).state, 'held', id);
+    assert.equal(at(id).adr, adr, id);
+    assert.equal(capabilityHref(at(id).home, { slug: 'acme', role: 'viewer', main: 'm1' }), '/c/acme/agents/m1/tools#held-' + id, id);
+  }
+  assert.ok(words['capAdr.0076'], 'the closing slice ADR is named in the catalogue');
+});
+
+test('the Tools and safety and Models rows that waited on the closing slice now open or name their decision', () => {
+  const at = id => capabilities.find(item => item.id === id);
+  for (const id of ['webBackend', 'connections', 'approvalPolicy', 'urlSafety', 'moa', 'compression', 'personality', 'timeZone', 'promptCaching', 'video', 'limits']) assert.equal(at(id).state, 'shown', id);
+  for (const id of ['liveChrome', 'vault', 'codeWork']) assert.equal(at(id).state, 'held', id);
+  for (const id of ['emergencyStop', 'egress', 'checkpoints', 'localModels', 'subAgentRouting', 'swarm']) assert.equal(at(id).adr, '0076', id);
   assert.equal(capabilityHref(at('approvalPolicy').home, { slug: 'acme', role: 'viewer', main: 'm1' }), '/c/acme/agents/m1/tools#sa-h');
   assert.equal(capabilityHref(at('urlSafety').home, { slug: 'acme', role: 'manager', main: 'm1' }), '/c/acme/agents/m1/tools#sn-h');
   assert.equal(capabilityHref(at('webBackend').home, { slug: 'acme', role: 'owner', main: 'm1' }), '/c/acme/settings?section=tools');
-});
-
-// #3707, the Models slice: its rows open where they live, and the three that need the Conversation or a decision of Omar's
-// (custom endpoints beside local models, which ADR 0018 holds; sub-agent routing) wait on the closing slice.
-test('the Models slice leaves no row partly shown on it: each opens where it lives or names its decision', () => {
-  assert.ok(!capabilitySlices.includes('models'));
-  const at = id => capabilities.find(item => item.id === id);
-  for (const id of ['moa', 'compression', 'personality', 'timeZone', 'promptCaching', 'video', 'limits']) assert.equal(at(id).state, 'shown', id);
-  for (const id of ['chatModel', 'subAgentRouting', 'localModels']) assert.equal(at(id).slice, 'surfaces', id);
   assert.equal(capabilityHref(at('personality').home, { slug: 'acme', role: 'viewer', main: 'm1' }), '/c/acme/agents/m1/settings#aw-pers-h');
   assert.equal(capabilityHref(at('promptCaching').home, { slug: 'acme', role: 'manager', main: 'm1' }), '/c/acme/agents/m1/settings#aw-ctx-h');
   assert.equal(capabilityHref(at('video').home, { slug: 'acme', role: 'owner', main: 'm1' }), '/c/acme/settings?section=tools');
@@ -81,6 +101,9 @@ test('a home opens only for a reader whose Role opens it', () => {
   // The tools' keys are an Administrator's alone, so a Manager reads where the row lives with no way in.
   assert.equal(capabilityHref(at('webSearch'), { slug: 'acme', role: 'manager', main: 'm1' }), undefined);
   assert.equal(capabilityHref(at('webSearch'), { slug: 'acme', role: 'owner', main: 'm1' }), '/c/acme/settings?section=tools');
+  // The Engine logs and system page is the install owner's, Administrator alone.
+  assert.equal(capabilityHref(at('logs'), { slug: 'acme', role: 'owner', main: 'm1' }), undefined);
+  assert.equal(capabilityHref(at('logs'), { slug: 'acme', role: 'owner', installOwner: true, main: 'm1' }), '/c/acme/settings?section=hermes');
   // Every Engine setting is an Administrator's; anyone else reaches the Agent's Settings tab.
   assert.equal(capabilityHref(at('configEditor'), { slug: 'acme', role: 'owner', main: 'm1' }), '/c/acme/agents/m1/settings?view=advanced');
   assert.equal(capabilityHref(at('configEditor'), { slug: 'acme', role: 'manager', main: 'm1' }), '/c/acme/agents/m1/settings');

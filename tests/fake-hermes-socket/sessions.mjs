@@ -212,7 +212,9 @@ export function sessionsOf(ctx) {
    avg_latency_s:0,avg_tps:0,active_subagents:0};
   return Object.fromEntries(usageFields.map(field=>[field,counted[field]]));
  };
- const infoOf=chat=>({model:chat.served?.model??chat.model,provider:chat.served?.provider??'custom',tools:{},skills:{},lazy:true,desktop_contract:8,profile_name:chat.profile,running:chat.running});
+ // A saved session's model and provider follow its Engine profile unless the session was moved to another one.
+ const profileProvider=name=>{ const held=settings.profiles.get(name); return held&&typeof held.provider==='string'&&held.provider&&held.provider!=='auto'?held.provider:'custom'; };
+ const infoOf=chat=>({model:chat.served?.model??chat.model,provider:chat.served?.provider??profileProvider(chat.profile),tools:{},skills:{},lazy:true,desktop_contract:8,profile_name:chat.profile,running:chat.running,fast:chat.fast===true,reasoning_effort:chat.reasoning??'',show_reasoning:chat.showReasoning===true});
  // An event of a live session: numbered, kept for session.events.since, and written to the socket it is bound to, if any.
  const emit=(chat,type,payload)=>{
   if(chat.gone) return;
@@ -232,7 +234,7 @@ export function sessionsOf(ctx) {
  const push=(chat,row)=>{ if(chat.gone) return 0; const rowId=++state.rows; store(chat)?.messages.push({...row,id:rowId,row_id:rowId,timestamp:at()}); return rowId; };
   const liveChat=(stored,profile)=>{
   const chat={live:hex(8),stored,profile,model:store({stored})?.model??engine.modelOf(profile),seq:0,ring:[],running:false,socket:null,
-   steers:[],queue:[],after:[],calls:0,titled:false,pending:new Map(),allowed:new Set(),interrupted:false,gone:false,prompt:'',images:[]};
+   steers:[],queue:[],after:[],calls:0,titled:false,pending:new Map(),allowed:new Set(),interrupted:false,gone:false,prompt:'',images:[],fast:false,reasoning:'',showReasoning:false};
   state.live.set(chat.live,chat);
   return chat;
  };
@@ -282,7 +284,7 @@ export function sessionsOf(ctx) {
  * @returns {[string[],(call:any)=>any][]} each method this part answers, by its names
  */
 export function sessionCalls(ctx) {
- const {settings,engine,state,at,usageOf,infoOf,emit,broadcast,history,push,liveChat,play}=ctx;
+ const {settings,engine,state,at,store,usageOf,infoOf,emit,broadcast,history,push,liveChat,play}=ctx;
  return [
   [['client.capabilities'],({ws,params,ok})=>{
    if(params.server_requests===true) state.answering.add(ws); else state.answering.delete(ws);
@@ -379,15 +381,32 @@ export function sessionCalls(ctx) {
   // next Turn (methods_config_set.py _stash_pending_model_switch).
   [['config.set'],({params,ok,fail,chatOf})=>{
    const chat=chatOf(); if(!chat) return true;
-   if(params.key!=='model') return fail(4002,`unknown config key: ${params.key}`),true;
    const value=typeof params.value==='string'?params.value.trim():'';
-   const model=value.split(/\s+/)[0];
-   if(!model) return fail(4002,'model value required'),true;
-   const deferred=chat.running===true;
-   state.modelSets.push({live:chat.live,value,model,confirmed:params.confirm_expensive_model===true,deferred});
-   if(deferred) chat.pendingModel=model;
-   else { chat.model=model; chat.served=null; emit(chat,'session.info',infoOf(chat)); }
-   return ok({key:'model',value:model,scope:'session',warning:'',confirm_required:false}),true;
+   const word=value.toLowerCase();
+   if(params.key==='model') {
+    const model=value.split(/\s+/)[0];
+    if(!model) return fail(4002,'model value required'),true;
+    const deferred=chat.running===true;
+    state.modelSets.push({live:chat.live,value,model,confirmed:params.confirm_expensive_model===true,deferred});
+    if(deferred) chat.pendingModel=model;
+    else { chat.model=model; chat.served=null; const kept=store(chat); if(kept) kept.model=model; emit(chat,'session.info',infoOf(chat)); }
+    return ok({key:'model',value:model,scope:'session',warning:'',confirm_required:false}),true;
+   }
+   if(params.key==='fast') {
+    if(['on','fast','true'].includes(word)) chat.fast=true;
+    else if(['off','normal','false'].includes(word)) chat.fast=false;
+    else if(['','toggle'].includes(word)) chat.fast=!chat.fast;
+    else return fail(4002,`unknown fast mode: ${params.value}`),true;
+    emit(chat,'session.info',infoOf(chat));
+    return ok({key:'fast',value:chat.fast?'fast':'normal'}),true;
+   }
+   if(params.key==='reasoning') {
+    if(['show','on'].includes(word)) chat.showReasoning=true;
+    else if(['hide','off'].includes(word)) chat.showReasoning=false;
+    else return fail(4002,`unknown reasoning display: ${params.value}`),true;
+    return ok({key:'reasoning',value:chat.showReasoning?'show':'hide'}),true;
+   }
+   return fail(4002,`unknown config key: ${params.key}`),true;
   }],
   // The pinned Engine lacks these (line 9.1).
   [['session.model','session.rewind'],({method,fail})=>{

@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
@@ -12,7 +11,6 @@ import { signIn } from './sign-in';
 // so each message of thirty lines has a reply about as long.
 // A person who scrolled up more than 80 px keeps their place as a reply lands, with Scroll to bottom shown; pressing it
 // follows the next reply again.
-const query = (sql: string) => execFileSync('npx', ['--no-install', 'supabase', 'db', 'query', sql, '-o', 'json', '--agent', 'no'], { encoding: 'utf8' });
 const company = '10000000-0000-0000-0000-000000000001';
 const omar = '20000000-0000-0000-0000-000000000001';
 const profile = `co-${company.replaceAll('-', '')}`;
@@ -24,7 +22,7 @@ test.beforeAll(async ({}, testInfo) => {
  freshSeed(testInfo);
  fake = await laneHermes();
  fake.settings.profiles.set(profile, { soul: '', provider: 'auto', model: '', key: fake.settings.key, config: {}, credentials: {} });
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   update public.people set language='en' where id='${omar}';
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Lead',true,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
@@ -34,15 +32,15 @@ test.beforeAll(async ({}, testInfo) => {
 test.afterAll(async () => { await fake.close(); });
 
 // A Conversation with the Agent with no session yet, opened on its empty box: its first message makes one.
-const fresh = () => {
+const fresh = async () => {
  const conversation = randomUUID();
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Lead',null)`);
+ await laneRunAsync(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Lead',null)`);
  return conversation;
 };
 // Thirty lines of about one line each, and no line the fake Engine reads as its own (CALL, DELAY, REPLY, ERROR…).
 const long = (part: number) => Array.from({ length: 30 }, (_, line) => `Week ${line + 1} of part ${part}: two posts, one reel, and a check of the numbers.`).join('\n');
 const box = (page: Page) => page.getByLabel('Message', { exact: true });
-const transcript = (page: Page) => page.locator('.transcript:not(.sk-hold)');
+const transcript = (page: Page) => page.locator('.transcript:not(.sk-hold):not(.transcript--first)');
 const fromEnd = (page: Page) => transcript(page).evaluate((view) => view.scrollHeight - view.scrollTop - view.clientHeight);
 const top = (page: Page) => transcript(page).evaluate((view) => view.scrollTop);
 const replies = (page: Page) => page.locator('.msg[data-author=agent]');
@@ -69,7 +67,7 @@ const open = async (page: Page, conversation: string) => {
 
 test('four messages of thirty lines each, and their replies, leave the transcript at its end every time, though its person never scrolled', async ({ page }) => {
  test.setTimeout(180000);
- await open(page, fresh());
+ await open(page, await fresh());
  for (let part = 1; part <= 4; part++) {
   // The box takes the view's height as the words are typed, so the transcript is shorter and its end moves up; the
   // person has not scrolled, so the end is still theirs.
@@ -83,7 +81,7 @@ test('four messages of thirty lines each, and their replies, leave the transcrip
 
 test('scrolled up after a reply, the next reply leaves the person where they are with Scroll to bottom shown, and pressing it follows the reply after that', async ({ page }) => {
  test.setTimeout(180000);
- await open(page, fresh());
+ await open(page, await fresh());
  // Three exchanges, so the thread scrolls far more than the 400 px the person goes back up.
  for (const part of [1, 2, 3]) {
   await send(page, long(part));

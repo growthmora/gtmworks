@@ -58,8 +58,9 @@ test('an Administrator is offered every view, the Agents, the writing actions an
  assert.deepEqual(named(entries, 'actions'), ['newChat', 'newCard', 'plusCommandAgent', 'searchInviteMember']);
  assert.ok(named(entries, 'settings').includes('settingsToolKeys'));
  assert.ok(named(entries, 'settings').includes('settingsBackup'));
- // The install owner's Engine dashboard leaves gtmworks and is never offered here.
- assert.ok(!named(entries, 'settings').includes('settingsEngineDashboard'));
+ // The install owner's Engine logs and system is a Settings section now (#3707), so the box finds it.
+ assert.ok(named(entries, 'settings').includes('settingsEngineDashboard'));
+ assert.equal(entries.find(entry=>entry.id==='setting:hermes')?.href, '/c/acme/settings?section=hermes');
  const where = Object.fromEntries(entries.map(entry => [entry.name, entry.href]));
  assert.equal(where.kanbanBoard, '/c/acme/work/kanban');
  assert.equal(where.Mira, '/c/acme/chat/mira');

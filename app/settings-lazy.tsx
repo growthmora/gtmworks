@@ -21,6 +21,7 @@ import type { AgentModel as Model, AgentFallbackModel as AgentFallback } from '.
 const LazyModelsParts=lazy(()=>import('./settings-models-parts').then(module=>({default:module.ModelsParts})));
 const LazyNote=lazy(()=>import('./member-note'));
 const LazyCapabilities=lazy(()=>import('./settings-capabilities'));
+const LazyEngine=lazy(()=>import('./settings-engine'));
 const LazyVoiceSettings=lazy(()=>import('./settings-voice').then(module=>({default:module.VoiceSettings})));
 const LazyToolKeys=lazy(()=>import('./settings-tool-keys').then(module=>({default:module.ToolKeys})));
 const LazyKnowledge=lazy(()=>import('./company-knowledge-client'));
@@ -70,6 +71,8 @@ export function ModelsParts(props:ComponentProps<typeof Parts>) { return <LazyMo
 export function MemberNote(props:{company:string,note:string}) { return <Held part={LazyNote} props={props}/>; }
 // Settings › Everything the Engine can do (#3707), with its hundred-odd rows and their words.
 export function EngineCapabilities(props:{slug:string,role:string,installOwner:boolean,main:{id:string,name:string}|null}) { return <Held part={LazyCapabilities} props={props}/>; }
+// Settings › Engine logs and system (#3707): the install owner's Engine logs, health actions, stats and hooks.
+export function EngineOps(props:{slug:string,company:string}) { return <Held part={LazyEngine} props={props}/>; }
 export function KnowledgeEditor(props:ComponentProps<typeof Knowledge>) { return <Held part={LazyKnowledge} props={props}/>; }
 export function KnowledgeEditedAt(props:{at:string}) { return <Held part={LazyEditedAt} props={props}/>; }
 /** @param {{agent:string,name:string,description:string}} props */

@@ -67,6 +67,7 @@ teamchat = _beside("teamchat")
 team_watch = _beside("team_watch")
 stops = _beside("stops")
 session_reads = _beside("session_reads")
+quick_commands = _beside("quick_commands")
 
 router = APIRouter()
 
@@ -245,6 +246,49 @@ def line_skill(space: str = Query(min_length=1, max_length=64), slug: str = Quer
         raise HTTPException(status_code=422, detail=str(error))
     except RuntimeError as error:
         raise HTTPException(status_code=500, detail=str(error))
+
+
+class QuickCommand(BaseModel):
+    name: str = Field(min_length=1, max_length=32)
+    target: str = Field(min_length=2, max_length=232)
+
+
+# An Agent profile's alias quick commands (#3707 closing slice), kept in its config.yaml quick_commands: listed, added
+# and removed; a shell entry is never written or shown (gtmworks-plugin/quick_commands.py).
+@router.get("/quick-commands")
+def quick_commands_list(profile: str = Query(default="default", max_length=64)):
+    try:
+        return {"commands": quick_commands.listed(profile)}
+    except quick_commands.Invalid as error:
+        raise HTTPException(status_code=400, detail=str(error)) from None
+    except quick_commands.Missing:
+        raise HTTPException(status_code=404, detail="Profile not found") from None
+
+
+@router.put("/quick-commands")
+def quick_command_add(body: QuickCommand, profile: str = Query(default="default", max_length=64)):
+    try:
+        return {"ok": True, "command": quick_commands.add(profile, body.name, body.target)}
+    except quick_commands.Invalid as error:
+        raise HTTPException(status_code=400, detail=str(error)) from None
+    except quick_commands.Exists as error:
+        raise HTTPException(status_code=409, detail=f"Quick command '{error}' already exists.") from None
+    except quick_commands.Missing:
+        raise HTTPException(status_code=404, detail="Profile not found") from None
+    except RuntimeError as error:
+        raise HTTPException(status_code=500, detail=str(error)) from None
+
+
+@router.delete("/quick-commands")
+def quick_command_remove(profile: str = Query(default="default", max_length=64), name: str = Query(min_length=1, max_length=32)):
+    try:
+        return {"ok": True, "name": quick_commands.remove(profile, name)}
+    except quick_commands.Invalid as error:
+        raise HTTPException(status_code=400, detail=str(error)) from None
+    except quick_commands.Missing:
+        raise HTTPException(status_code=404, detail=f"Quick command '{name}' not found.") from None
+    except RuntimeError as error:
+        raise HTTPException(status_code=500, detail=str(error)) from None
 
 
 # A profile's hub Skills, each with whether the hub has an update and whether it was changed where it is installed

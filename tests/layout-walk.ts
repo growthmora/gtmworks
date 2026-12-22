@@ -23,7 +23,7 @@ export const shellParts='.shell-rail, .shell-top, #sidebar, .shell-tabbar, .fram
 export const notShell='.sov';
 
 // It uses nothing outside its own body: Playwright sends its source to the page.
-export function measureLayout({phone,parts,beyond}:{phone:boolean,parts:string,beyond:string}):Layout {
+export function measureLayout({phone,parts,beyond,only}:{phone:boolean,parts:string,beyond:string,only?:string}):Layout {
  const name=(node:Element)=>{
   const own=(node.getAttribute('aria-label')||node.textContent||'').replace(/\s+/g,' ').trim().slice(0,40);
   const id=node.id?`#${node.id}`:typeof node.className==='string'&&node.className.trim()?`.${node.className.trim().split(/\s+/)[0]}`:'';
@@ -59,7 +59,7 @@ export function measureLayout({phone,parts,beyond}:{phone:boolean,parts:string,b
   out.left=Math.max(out.left,0); out.top=Math.max(out.top,0); out.right=Math.min(out.right,innerWidth); out.bottom=Math.min(out.bottom,innerHeight);
   return out;
  };
- const inShell=(node:Element)=>!!node.closest(parts)&&!node.closest(beyond);
+ const inShell=(node:Element)=>!!node.closest(parts)&&!node.closest(beyond)&&(!only||!!node.closest(only));
  const opaque=(node:Element)=>{ const style=getComputedStyle(node); const alpha=style.backgroundColor.match(/rgba?\(([^)]+)\)/)?.[1].split(',')[3];
   return style.backgroundImage!=='none'||(style.backgroundColor!=='transparent'&&(alpha===undefined||Number(alpha)>=0.99)); };
  // Whether a run of text shows at a point: no opaque box that is not its own ancestor is drawn over it there.
@@ -165,18 +165,18 @@ export async function settled(page:Page) {
  await motionEnded(page.locator('html'),'the page',{subtree:true,timeout:5000});
 }
 
-// `parts`: what is measured; the shell's own by default, and a page's ticket adds its own parts to them (the Kanban
-// board's, #3705).
-export async function measure(page:Page,parts=shellParts) {
+// `parts`: the scroll frames to walk; the shell's own by default, and a page's ticket adds its own parts to them (the
+// Kanban board's, #3705). `only` (optional) limits what is measured while every scroll frame in `parts` still moves.
+export async function measure(page:Page,parts=shellParts,beyond=notShell,only?:string) {
  await settled(page);
  const phone=(page.viewportSize()?.width??1440)<768;
- return page.evaluate(measureLayout,{phone,parts,beyond:notShell});
+ return page.evaluate(measureLayout,{phone,parts,beyond,only});
 }
 
 // Each scrolling part measured at every screenful, as a person scrolls it; then put back. Down by default; `sideways`
 // also walks each part that scrolls sideways (a board's columns), a screenful at a time.
-export async function measureScrolled(page:Page,{parts=shellParts,sideways=false}:{parts?:string,sideways?:boolean}={}) {
- const counts=[await measure(page,parts)];
+export async function measureScrolled(page:Page,{parts=shellParts,sideways=false,beyond=notShell,only}:{parts?:string,sideways?:boolean,beyond?:string,only?:string}={}) {
+ const counts=[await measure(page,parts,beyond,only)];
  // Every scrolling part moves a screenful at a time, all together, and the walk measures at each stop until every one is
  // at its end: every scroll position a person can see, not only the first and the last.
  for(const axis of sideways?['y','x'] as const:['y'] as const) for(let step=1;step<50;step++) {
@@ -191,7 +191,7 @@ export async function measureScrolled(page:Page,{parts=shellParts,sideways=false
    return moved;
   },{parts,step,axis});
   if(!moved) break;
-  counts.push(await measure(page,parts));
+  counts.push(await measure(page,parts,beyond,only));
  }
  if(counts.length>1) await page.evaluate(parts=>{ for(const node of document.querySelectorAll(parts)) for(const inner of [node,...node.querySelectorAll('*')]) { inner.scrollTop=0; inner.scrollLeft=0; } },parts);
  return {overlaps:counts.flatMap(one=>one.overlaps),out:counts.flatMap(one=>one.out),ellipsis:counts.flatMap(one=>one.ellipsis),small:counts.flatMap(one=>one.small),sideways:counts.flatMap(one=>one.sideways)};

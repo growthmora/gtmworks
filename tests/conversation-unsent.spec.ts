@@ -41,7 +41,7 @@ const open=async(page:Page,conversation:string)=>{
  // before it is drawn waits for it, and its Turn is only followed from there. A loaded shard lands the transcript after
  // the press (16s, seen on #2185), so the page is waited for before anything is sent. The two frames let the transcript
  // hand its live value to the composer.
- await settled(page.locator('.transcript:not(.sk-hold)'),'the Conversation',{timeout:30000});
+ await settled(page.locator('.transcript:not(.sk-hold):not(.transcript--first)'),'the Conversation',{timeout:30000});
  await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
 };
 

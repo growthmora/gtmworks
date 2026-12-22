@@ -42,7 +42,16 @@ test.beforeAll(async({},testInfo)=>{
  await new Promise<void>(resolve=>library.listen(8645,photosHostOf(),()=>resolve()));
  // The Company's main Agent, whose Team chat the app opens on and Lead's dock shows.
  fake=await laneHermes();
- fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ // Its quick commands alias (#3707 closing slice), and one incoming webhook, on the profiles the Tool and Settings tabs
+ // read: the walk measures the rows and, for an Administrator, the forms.
+ fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{quick_commands:{weekly:{type:'alias',target:'/goal Write the weekly report'}}},credentials:{}});
+ fake.settings.webhooksOn=true;
+ fake.settings.webhooks.set('weekly-lead-from-the-website-form',{name:'weekly-lead-from-the-website-form',events:['form.submitted','lead.created'],prompt:'A new lead arrived: add it to Triage and tell the account manager in the team chat.',deliver:'log',url:'https://engine.example/webhooks/weekly-lead-from-the-website-form',secret_set:true,enabled:true});
+ // Usage's Insights (#3707 closing slice): one session with tokens and the Engine's ranked tools and Skills.
+ fake.settings.sessions.set('walk-usage',{profile,messages:[{role:'assistant',tool_calls:[
+  {function:{name:'web_search',arguments:'{"query":"weekly report"}'}},
+  {function:{name:'skill_view',arguments:'{"name":"weekly-report"}'}},
+ ]}],input_tokens:1200,output_tokens:12,model:'openai-codex/gpt-5.5',started_at:Date.now()/1000-3600});
  // Its shared space, as the worker gives every Company one (tests/shared-space.ts): without it the Engine's keys are unread,
  // and Settings › Tools draws no key group and no web search picker (#3707, the Tools and safety slice).
  await giveSharedSpace(fake,company);
@@ -91,7 +100,8 @@ test.beforeAll(async({},testInfo)=>{
   approvals:{mode:'manual',cron_mode:'approve',denial_breaker_threshold:5,deny:['rm -rf *','git push --force*',`curl ${'https://a-very-long-address-the-agent-must-never-fetch.example.com/'.repeat(3)}*`]},
   security:{redact_secrets:true,website_blocklist:{enabled:true,domains:['*.onion','an-unusually-long-subdomain-name-for-a-site-the-agents-must-not-open.example.com','pastebin.com']}},
   // A personality given in a chat that the tab does not offer, and a time zone with a long name (#3707, the Models slice).
-  display:{personality:'shakespeare'},timezone:'America/Argentina/ComodRivadavia'}});
+  display:{personality:'shakespeare'},timezone:'America/Argentina/ComodRivadavia',
+  quick_commands:{weekly:{type:'alias',target:'/goal Write the weekly report'}}}});
  // A subscription with a long model name and its usage nearly out (#3707, the Models slice), so the Mixture of Agents
  // editor and the account's meters are walked at both sizes.
  fake.settings.defaultCredentials['openai-codex']='codex-token-layout-walk-0123';
@@ -185,11 +195,15 @@ for(const [role,email] of roles) for(const size of sizes){
   const {page,errors,close}=await opened(browser,email,size);
   const narrow=size.width<768;
   const found:string[]=[];
-  const walk=async(state:string,parts?:string)=>{ for(const line of say(await measureScrolled(page,parts?{parts}:{}))) found.push(`${state}: ${line}`); };
+  const walk=async(state:string,parts?:string,beyond?:string)=>{ for(const line of say(await measureScrolled(page,{...(parts?{parts}:{}),...(beyond?{beyond}:{})}))) found.push(`${state}: ${line}`); };
   // The Routines and Tools tabs' own parts (#3707, the Routines and the Tools and safety slices) are measured with the shell:
   // a Routine's facts, its "How it runs" form, the In a chat card, "When it asks first" and "Safety and network" are drawn in
   // the page, which the shell's parts do not hold.
   const routinesTab=`/c/${slug}/agents/${scout}/routines`, toolsTab=`/c/${slug}/agents/${scout}/tools`, settingsTab=`/c/${slug}/agents/${scout}/settings`, withPage=`${shellParts}, .ag-page`;
+  // Settings' own content, its panels and controls, with no part left out: the closing slice's changed parts are measured
+  // whole while every scroll frame of Settings walks through each screenful.
+  const settingsScroll=`${shellParts}, .sov`, allParts=':not(*)';
+  const walkPart=async(state:string,only:string)=>{ for(const line of say(await measureScrolled(page,{parts:settingsScroll,beyond:allParts,only:`${shellParts}, ${only}`}))) found.push(`${state}: ${line}`); };
   await chats(page);
   // Every place the rail (the tab bar) and its More menu open, read from the shell itself, so a place added later is walked.
   const places=narrow?'.shell-tabbar':'.shell-rail';
@@ -241,7 +255,48 @@ for(const [role,email] of roles) for(const size of sizes){
    await page.getByRole('button',{name:/^ChatGPT Working, 94%/}).click();
    await expect(page.getByRole('meter',{name:/^Session 94% spent/})).toBeVisible();
    await walk('an account\'s usage meters');
+   // The closing slice's Agent webhook form and delete question (#3707).
+   await page.goto(toolsTab);
+   const webhook=page.getByRole('region',{name:'Webhooks that wake it'});
+   await expect(webhook.getByRole('list',{name:'Webhooks that wake it'})).toContainText('weekly-lead-from-the-website-form');
+   await webhook.getByRole('button',{name:'Add a webhook'}).click();
+   await expect(webhook.getByLabel('Name',{exact:true})).toBeVisible();
+   await walk('the webhook form',withPage);
+   await webhook.getByRole('button',{name:'Cancel'}).click();
+   await webhook.getByRole('button',{name:'Delete',exact:true}).click();
+   await expect(webhook.getByRole('group',{name:/^Delete /})).toBeVisible();
+   await walk('the webhook delete question',withPage);
+   // Settings › Engine logs and system, with a diagnostic action's output (#3707).
+   await page.goto(`/c/${slug}/settings?section=hermes`);
+   await expect(page.getByRole('heading',{name:'Engine logs and system (advanced)'})).toBeVisible({timeout:20000});
+   await expect(page.getByRole('list',{name:'Logs'}).getByRole('listitem')).toHaveCount(2,{timeout:20000});
+   await expect(page.getByText('v0.23.0')).toBeVisible();
+   await page.getByRole('button',{name:'Run the doctor'}).click();
+   await expect(page.getByRole('status').filter({hasText:'doctor: all checks passed'})).toBeVisible();
+   await walkPart('the Engine logs and system','.sov-page');
   }
+  // The closing slice's Settings sections (#3707), measured with their own panels and controls at every stop: Apps'
+  // Editors and the API, Providers' sub-agent routing list, Usage's Insights, and Your profile's pets note.
+  if(role!=='Viewer'){
+   await page.goto(`/c/${slug}/settings?section=apps`);
+   await expect(page.getByRole('region',{name:'Editors and the API'}).getByRole('button',{name:'Copy address'})).toHaveCount(2,{timeout:20000});
+   await walkPart('Settings Apps editors and the API','section[aria-labelledby="ap-h-editors"], section[aria-labelledby="ap-h-plugins"]');
+   await page.goto(`/c/${slug}/settings?section=models`);
+   const routing=page.getByRole('button',{name:/^Send sub-tasks to/});
+   await expect(routing).toContainText('Default',{timeout:30000});
+   await routing.click();
+   await expect(page.getByRole('region',{name:/^Send sub-tasks to/})).toBeVisible();
+   await walkPart('Settings Providers sub-agent routing','#md-routing');
+  }
+  if(role==='Administrator'||role==='Manager'){
+   await page.goto(`/c/${slug}/settings?section=usage`);
+   const insights=page.getByRole('region',{name:'Insights'});
+   await expect(insights.getByRole('group',{name:'Tool use'})).toBeVisible({timeout:30000});
+   await walkPart('Settings Usage insights','section[aria-labelledby="use-h-insights"]');
+  }
+  await page.goto(`/c/${slug}/settings?section=profile`);
+  await expect(page.getByRole('region',{name:'Pets, achievements and skins'})).toBeVisible({timeout:20000});
+  await walkPart('Settings Your profile pets','section[aria-labelledby="pf-pets-h"]');
   // #3706: the Chats screens the rail does not name: All conversations, Inbox's Mentions and Board updates, the new-chat
   // page; and, for a role that writes, a private Conversation of its own with its "+" menu, "Link a conversation" and
   // the "/" list open (a Viewer has no private Conversation, GLOSSARY).
@@ -257,6 +312,14 @@ for(const [role,email] of roles) for(const size of sizes){
    await expect(page.getByText(`Walk the private conversation as ${role}.`).filter({visible:true}).first()).toBeVisible({timeout:30000});
    await walk('a private conversation');
    const conversation=page.url();
+   // This chat's own options and context gauge, opened, measured with the shell (#3707 closing slice).
+   const options=page.getByRole('button',{name:'This chat’s options'});
+   await expect(options).toBeVisible({timeout:20000});
+   await options.click();
+   await expect(page.getByRole('region',{name:'This chat’s options'})).toBeVisible();
+   await walk('the chat options',`${shellParts}, .chat-options`);
+   await options.click();
+   await expect(page.getByRole('region',{name:'This chat’s options'})).toHaveCount(0);
    await page.getByRole('button',{name:/^More: attach/}).click();
    await walk('the + menu');
    const link=page.getByRole('menuitem',{name:'Link a conversation…'});

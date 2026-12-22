@@ -12,6 +12,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The Conversations held in memory, found by gtmworks's own id, and the order sends and stops are written in | `chats.mjs` |
 | Opening a Conversation's session for a Turn (resumed, or made); before a resume, gtmworks's plugin gives each sub-agent's row on its walk that lost the Engine's `_delegate_from` mark its mark back, so the resume lands on the Conversation's own session (`restoreSessionMarks`, `lib/engine/gtmworks-plugin/session_reads.py` `restore_marks`, #3558) | `open.mjs` |
 | The session's model when a provider stops serving it: moved to the Agent's current model before a Turn, or the send refused (#2103) | `turns/model.mjs` |
+| A Conversation's own options and context gauge (#3707): its session's model, fast mode, reasoning display and context count, read with `session.usage` and changed with `config.set` on the session alone | `turns/options.mjs` |
 | Sending and queueing a message, the Engine's row of it, a send whose answer was lost | `send.mjs` |
 | The live steps: the Engine's events read into gtmworks's (a Turn began, its thinking, the Engine's wait line (#2520), Steps, words, its end), kept for readers | `events.mjs` |
 | Reading a Conversation's Turns with no Engine call: the one open, the session held, the events as they come | `read.mjs` |
@@ -43,6 +44,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A private Conversation's attached images also copied into the Agent's own `attachments/` folder of the work folder (`copyFilesToWork`, the Team chat's guarded copy), the words ending with where its tools open each (`prepareAttachments` in `lib/conversation-references.mjs`) and the block never drawn (`lib/conversation-messages.ts`) (#3558); the copies a send wrote taken back when it does not go, never one it found already there, one another send adopted or a file put under its name since (`removeWorkCopies`, `letCopiesGo`, #3612) | `turns/team-files.mjs` |
 | A Team chat message's files: written with the Engine's `file.attach` on a socket session that resumed the Bot Chat, their `@file:` lines opening the Run's words (`attachTeamChatFiles`), each copied into the Agent's own `attachments/` folder of the work folder through the plugin's Library upload, the Run's words ending with where its tools open each copy (`withWorkCopies`, #3255), sent from the page as a form (`app/api/team-chat/route.ts`), a send tried again staging them once (`lib/team-chat-sends.mjs`), and the Engine's blocks and gtmworks's block of copies taken off the words drawn (`lib/team-chat-words.mjs`) (#2084) | `turns/team-files.mjs` |
 | The Conversation's capabilities on a profile's Engine handle (`turns`, `projects`), spread into `lib/engine/handle.mjs` | `turns/handle.mjs` |
+| The Agents a reader sees in a Company, each with its profile, shared by `lib/engine/handle.mjs` and every list of Agents | `handle/seen-agents.mjs` |
 
 ## The server's reads: `lib/conversation-messages.ts` and `lib/conversation-messages/`
 
@@ -95,6 +97,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The "?" quick help in an empty box | `quick-help.tsx` | `conversation.css` |
 | A steer: the person's words in the running Turn, waiting or where they landed (#1499) | `steer-in.tsx` | `steer.css` |
 | The composer and the chat's own box | `composer.tsx`, `chat-composer.tsx` | `composer.css` |
+| The chat's context gauge and own options under the box (#3707): model, fast mode, show reasoning, Plan first, and its context count | `chat-options.tsx` | `composer.css` |
 | A chat opened from an Agent's Learning tab with /refine, /learn or /bundles written in its box (`?say=`, #3707) | `app/said-command.ts`, `lib/said-command.mjs` | |
 | The queue above the box: its panel, a row's ⋯ menu (which a right-click on the row opens too, #2534), and the queue the person's browser keeps (#1500) | `queue.tsx`, `queue-store.ts` | `queue.css` |
 | The shelf above the queue: the Agent's goal, to-do list and background processes, and what the person's browser keeps of it (hidden, dismissed) (#1508) | `shelf.tsx`, `shelf-store.ts` | `shelf.css` |
