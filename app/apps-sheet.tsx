@@ -15,7 +15,7 @@ import { AppsContext, useAppsCompany, useAppsReader, useAppsSheet, type Apps, ty
 // Connect apps (#201; design-reference: openApps, renderApps, renderAppsBtn, the open-apps, apps-close, app-open and
 // apps-back cases, closeDlg): the apps Settings, Apps holds, drawn by the same components in a sheet docked at the
 // inline end over whatever page is open. The sidebar's button and the account menu open it; one app's page opens inside
-// it with no change of address. Every Member reads it; only the Owner gets the buttons.
+// it with no change of address. Every Member reads it; only the Owner gets the buttons, and a Viewer sees no count (#3995).
 type Sheet={phase:'closed'}|{phase:'open'|'closing',view:string|null,opener:HTMLElement|null,agent?:string};
 // The Company and how to open its sheet, the same object for the whole visit: the provider wraps the whole page, and a
 // new value arriving while a part of the page still streams in would make React draw that part again in the browser
@@ -100,8 +100,8 @@ function Count({company,className}:{company:string,className:string}) {
 // Connect apps, an item of the rail's More menu (#3701; design-reference: #btn-apps, renderAppsBtn), with what is
 // connected beside it. `before` closes the menu first, and the sheet gives the focus back to `opener` (the menu's button),
 // since the item goes with the menu.
-export function AppsButton({id='btn-apps',before,opener}:{id?:string,before?:()=>void,opener?:()=>HTMLElement|null}) {
+export function AppsButton({id='btn-apps',before,opener,showCount=true}:{id?:string,before?:()=>void,opener?:()=>HTMLElement|null,showCount?:boolean}) {
  const open=useAppsSheet(); const company=useAppsCompany(); const {t}=useI18n();
  return <button type="button" className="menu__item sb-apps" role="menuitem" id={id} aria-haspopup="dialog" onClick={event=>{ const back=opener?opener():event.currentTarget; before?.(); open?.(back); }}>
-  <ShellIcon name="plug"/><span className="menu__t">{t('shellConnectApps')}</span>{company&&<AppsCount company={company} className="sb-apps__n num"/>}</button>;
+  <ShellIcon name="plug"/><span className="menu__t">{t('shellConnectApps')}</span>{showCount&&company&&<AppsCount company={company} className="sb-apps__n num"/>}</button>;
 }
