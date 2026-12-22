@@ -275,6 +275,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/teamchat.py',
   'lib/engine/gtmworks-plugin/zips.py',
   'lib/engine/handle.mjs',
+  'lib/engine/handle/seen-agents.mjs',
   'lib/engine/handle/surfaces.mjs',
   'lib/engine/handle/task-bulk.mjs',
   'lib/engine/handle/task-delete.mjs',
