@@ -1,5 +1,6 @@
 {
  "title": "Connect apps",
+ "titleSettings": "Apps",
  "connected": "connected",
  "subOwner": "For each app, you choose which agents use it. An agent publishes or spends, with any app, only when a member asks for that exact thing in its conversation.",
  "subOther": "Connecting apps and choosing which agents use them is done by an Administrator only.",

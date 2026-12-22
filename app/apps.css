@@ -9,6 +9,9 @@
 .gw :is(.sov-apps, .apps-sheet) .sheet__top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
 /* A title never shrinks below a few words' width (#2699): what sits beside it (the tally's badges) moves under it. */
 .gw :is(.sov-apps, .apps-sheet) .sheet__title { flex: 1 1 0; min-width: min(9em, 100%); overflow-wrap: break-word; }
+.gw .sov-apps .sheet__top > .sheet__title { flex: 0 1 auto; min-width: 0; }
+.gw .apps-wait { visibility: hidden; }
+.gw div.apps-wait { padding-block: 2px; }
 .gw :is(.sov-apps, .apps-sheet) .apps-tallies { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-width: 0; }
 @container (max-width: 34rem) {
   .gw :is(.sov-apps, .apps-sheet) .sheet__top > .apps-tallies { order: 1; flex-basis: 100%; }

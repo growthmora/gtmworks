@@ -19,7 +19,12 @@ export function BackendPick({company,asked,route,id,words}:{company:string,asked
  const read=useSettingsPart<PickData>(`${route}?${new URLSearchParams({company})}`,asked,good);
  // An answer not in the route's shape (one the read kept while a new one failed) is an unread part, never drawn.
  const data=read.data&&good(read.data)?read.data:undefined;
- if(!data&&read.state==='reading') return <p className="set-hint" id={`${id}-reading`}>{t(`${words}Reading`)}</p>;
+ if(!data&&read.state==='reading') return <div className="ws-pick" aria-busy="true">
+  {/* The field in its place while it is read, so the keys under it do not move when it comes. */}
+  <div className="set-field"><label className="set-label" htmlFor={`${id}-reading`}>{t(`${words}Uses`)}</label>
+   <select className="set-input" id={`${id}-reading`} disabled><option>{t(`${words}Reading`)}</option></select></div>
+  <p className="set-hint">{t(`${words}Hint`)}</p>
+ </div>;
  if(!data) return <p className="set-hint" id={`${id}-unread`}>{t(`${words}UnreadNow`)}</p>;
  return <Picker company={company} data={data} route={route} id={id} words={words}/>;
 }

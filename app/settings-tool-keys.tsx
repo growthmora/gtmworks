@@ -63,7 +63,7 @@ export function ToolKeys({company,asked}:{company:string,asked:number}) {
   {body}
   {read.state==='failed'&&keys&&<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>}
   {/* X search's key is a Provider's (docs/engine-probes/tool-keys.md, K1), so it is given in Providers, not here. */}
-  <p className="set-hint" id="tk-x-search">{t('toolKeysXSearch')}</p>
+  {(keys||read.state!=='reading')&&<p className="set-hint" id="tk-x-search">{t('toolKeysXSearch')}</p>}
   {unknown&&unknown.length>0&&<p className="set-hint" id="tk-unknown">{t('toolKeysUnknown',names(unknown))}</p>}
  </section>;
 }

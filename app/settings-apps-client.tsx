@@ -121,14 +121,17 @@ export function AppsList({place,company,owner,items:read,busy=false,text}:{place
  const group=(title:string,list:AppItem[],id:string,counted=true)=>list.length>0&&<section className="apps-sec" aria-labelledby={id}><h4 className="apps-sec__h" id={id}>{title}{counted&&<> <span className="num muted">{list.length}</span></>}</h4><div className="apps-grid">{list.map(card)}</div></section>;
  return <>
   <header className="apps-head" onPointerDown={()=>{ focused.current=null; }}>
-   <div className="sheet__top"><h3 {...titled(place)} tabIndex={-1}>{say('title')}</h3>{place.kind!=='sheet'&&<InfoTip about={say('title')} id="apps-sub">{say(owner?'subOwner':'subOther')}</InfoTip>}
-    {read!==undefined&&<Tally items={items} say={say}/>}<Close place={place}/></div>
-   {/* In Settings the line is the title's optional help (#614); the Connect apps sheet keeps it under its title. */}
+   <div className="sheet__top"><h3 {...titled(place)} tabIndex={-1}>{say(place.kind==='sheet'?'title':'titleSettings')}</h3>{place.kind!=='sheet'&&<InfoTip about={say('titleSettings')} id="apps-sub">{say(owner?'subOwner':'subOther')}</InfoTip>}
+    {read!==undefined?<Tally items={items} say={say}/>:<span className="apps-tallies apps-wait" aria-hidden="true"><span className="badge">{'\u00a0'}</span></span>}<Close place={place}/></div>
+   {/* `apps-wait` keeps the place of what comes with the apps (the tally, an Administrator's own tool, the kinds) while
+       they are read, so the list under it does not drop. In Settings the line is the title's optional help (#614); the Connect apps sheet keeps it under its title. */}
    {place.kind==='sheet'&&<p className="apps-sub">{say(owner?'subOwner':'subOther')}</p>}
    {/* "Add your own tool" beside the search (#2706), as Hermes Desktop keeps "Add MCP server" in its toolbar: the form is
        one press away for an Administrator, however long the list. Its card stays at the list's end and in an empty search. */}
    <div className="apps-find">{bar}
-    {owner&&ownCard&&<To place={place} step={{open:ownCard.key}} className="btn btn--secondary btn--sm apps-own-btn" id="apps-own">{say('reachOwnDo')}</To>}</div>
+    {owner&&ownCard&&<To place={place} step={{open:ownCard.key}} className="btn btn--secondary btn--sm apps-own-btn" id="apps-own">{say('reachOwnDo')}</To>}
+    {owner&&read===undefined&&<span className="btn btn--secondary btn--sm apps-own-btn apps-wait" aria-hidden="true">{say('reachOwnDo')}</span>}</div>
+   {read===undefined&&<div className="apps-wait" aria-hidden="true"><span className="chip">{'\u00a0'}</span></div>}
    {read!==undefined&&<div className="tpl-cats" role="group" aria-label={say('categories')}>{(['all',...order.filter(kind=>items.some(item=>item.category===kind))] as const).map(kind=>
     <button key={kind} type="button" className="chip" id={`apps-cat-${kind}`} aria-pressed={category===kind} onClick={()=>setCategory(kind)}>{say(`category.${kind}`)}<span className="chip__n num">{items.filter(item=>kind==='all'||item.category===kind).length}</span></button>)}</div>}
   </header>
