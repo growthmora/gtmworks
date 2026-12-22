@@ -62,12 +62,13 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  const shields = document.createElement('div'); shields.className = 'sn-shields';
  const hot = document.createElement('div'); hot.className = 'sn-hot'; hot.hidden = true;
  const bar = document.createElement('div'); bar.className = 'sn-bar'; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', say('screenNotesTitle')); bar.hidden = true;
- const box = document.createElement('div'); box.className = 'sn-box'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', say('screenNotesBoxLabel')); box.hidden = true;
+ const box = document.createElement('div'); box.className = 'sn-box'; box.hidden = true;
  const list = document.createElement('section'); list.className = 'sn-list'; list.setAttribute('aria-label', say('screenNotesListTitle')); list.hidden = true;
  const toast = document.createElement('div'); toast.className = 'sn-toast'; toast.setAttribute('role', 'status'); toast.hidden = true;
  const live = document.createElement('div'); live.className = 'sr-only'; live.setAttribute('aria-live', 'polite');
  root.append(pins, shields, hot, bar, box, list, toast, live);
  document.body.append(root);
+ const hideBox = () => { box.hidden = true; box.innerHTML = ''; box.removeAttribute('role'); box.removeAttribute('aria-label'); };
  let toastTimer: ReturnType<typeof setTimeout> | null = null;
  const showToast = (text: string) => {
   toast.textContent = text; toast.hidden = false;
@@ -148,11 +149,13 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   return { left: rect.left + at.x, top: rect.top + at.y, width: rect.width, height: rect.height };
  };
 
+ const shellMenu = (event: Event) => event.target instanceof Element && !!event.target.closest('.mobile-menu');
  const attachView = (view: View) => {
   const win = view.win;
   const inView = (event: Event) => event.target instanceof Element && !!event.target.closest('.sn-layer');
   const isShield = (event: Event) => event.target instanceof Element && !!event.target.closest('.sn-shield');
   const block = (event: Event) => {
+   if (shellMenu(event)) return false;
    if (!on || draft || listOpen) return false;
    if (!view.frame && inView(event) && !isShield(event)) return false;
    event.preventDefault?.();
@@ -182,6 +185,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   };
   const move = (event: Event) => {
    if (!on || draft || listOpen) return;
+   if (shellMenu(event)) { if (pickedHot) { pickedHot = null; renderHot(); } return; }
    if (!view.frame && inView(event) && !isShield(event)) return;
    const pointer = event as PointerEvent;
    if (drag) {
@@ -205,6 +209,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   };
   const up = (event: Event) => {
    if (!on || draft || listOpen) return;
+   if (shellMenu(event)) return;
    if (!view.frame && inView(event) && !isShield(event)) return;
    event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
    const pointer = event as PointerEvent;
@@ -494,7 +499,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  const savedCount = () => notes.filter(note => note.session === sessionId && note.state === 'saved' && note.person.id === config.person).length;
  const closeDraft = () => {
   if (draft) { clearRecording(draft); draft.capture = null; draft.capturePromise = null; }
-  draft = null; drag = null; pickedHot = null; selectedForKeyboard = null; hot.hidden = true; box.hidden = true; box.innerHTML = '';
+  draft = null; drag = null; pickedHot = null; selectedForKeyboard = null; hot.hidden = true; hideBox();
   renderChrome(); renderList();
  };
  const openDraft = (picked: Picked) => {
@@ -615,10 +620,11 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   hot.innerHTML = `<span>${esc(text)}</span>`;
  };
  const renderBox = () => {
-  if (!draft) { box.hidden = true; box.innerHTML = ''; return; }
+  if (!draft) { hideBox(); return; }
   const target = draft;
   const active = box.contains(document.activeElement) && document.activeElement instanceof HTMLTextAreaElement ? document.activeElement : null;
   const selection = active ? [active.selectionStart, active.selectionEnd] as const : null;
+  box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', say('screenNotesBoxLabel'));
   box.hidden = false;
   const phone = window.innerWidth < 768;
   if (!phone && target.rect) {
@@ -805,7 +811,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   if (!mode) return;
   if (draft) { clearRecording(draft); }
   draft = null; drag = null; pickedHot = null; selectedForKeyboard = null; mode = false; on = false; listOpen = false;
-  hot.hidden = true; box.hidden = true; box.innerHTML = ''; list.hidden = true; list.innerHTML = '';
+  hot.hidden = true; hideBox(); list.hidden = true; list.innerHTML = '';
   renderAll();
  };
  window.addEventListener('gw:screen-notes-hidden', hiddenByShell, { signal });
