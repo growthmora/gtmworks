@@ -79,7 +79,8 @@
 /* Pressing anywhere on an Agent's card opens the person's Conversation with it (#1550): the link over its face and name
    covers the card, and the Task it works on stays above it, so neither link is inside the other. */
 .gw .home-agents h3 { display: contents; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); }
-.gw .home-agents .agent-card { display: contents; color: inherit; text-decoration: none; } .gw .home-agents .agent-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+/* The link is a box of its own, never display: contents, which takes it out of the Tab order. */
+.gw .home-agents .agent-card { display: grid; grid-template: subgrid / subgrid; grid-area: 1 / 1 / 3 / -1; align-items: center; min-width: 0; color: inherit; text-decoration: none; } .gw .home-agents .agent-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .gw .home-agents .agent-card > :first-child { grid-row: 1 / 3; } .gw .home-agents .agent-card > bdi { align-self: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); }
 .gw .home-agents :is(.authored-title, p) { grid-column: 2; align-self: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-xs); color: var(--gw-text-3); } .gw .home-agents .authored-title { position: relative; z-index: 1; color: var(--gw-text-2); }
 .gw .home-agents .role-agent:has(.agent-card:focus-visible) { outline: 2px solid var(--gw-focus); }

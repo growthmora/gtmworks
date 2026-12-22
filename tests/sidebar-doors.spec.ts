@@ -64,8 +64,8 @@ test('a face, a row of the Agents list and Chats open the Team chat; the pens op
  await pen(page,'Mona').click();
  await expect(page).toHaveURL(`/c/rs-learning/chat/${lead}`);
  // The pen at the top of the side panel is still a new private Conversation with the main Agent (the Work page opens
- // with its panel folded, #3701, so it is pressed from Numbers).
- await page.goto('/c/rs-learning/numbers');
+ // with its panel folded, #3701, and Numbers has none (lab), so it is pressed from Today).
+ await page.goto('/c/rs-learning/home');
  await sidebar(page).locator('.sb-icons').getByRole('link',{name:'New chat'}).click();
  await expect(page).toHaveURL('/c/rs-learning/chat');
  // The rail's Chats opens the main Agent's Team chat.

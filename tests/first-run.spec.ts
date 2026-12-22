@@ -54,7 +54,7 @@ test('empty install creates its first person as the Owner of its first company w
  await page.getByRole('button',{name:'Create and sign in'}).click();
  await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}(?:\/home)?$/);
  await expect(page.locator('html')).toHaveAttribute('lang','en');
- await expect(page.locator('.chat')).toBeVisible();
+ await expect(page.locator('.home-dashboard')).toBeVisible();
  // The rail's Company button names the new Company (#3701: its initial, and its whole name as its title).
  await expect(page.locator('.shell-rail').getByRole('button',{name:'Choose company'})).toHaveAttribute('title',input.company);
  expect(counts(baseURL!)).toEqual({accounts:1,people:1,companies:1,owners:1});

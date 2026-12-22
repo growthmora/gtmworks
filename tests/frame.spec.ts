@@ -132,17 +132,17 @@ test('Viewer has the same navigation, New chat included, without new card on eve
 
 test('Today says what needs the reader, the Agents and the newest Tasks in order, and never a zero for what it could not read',async({page})=>{
  await signIn(page,'multi@example.com','/c/aleem/home');
- await expect(page.locator('.home-dashboard').getByRole('heading',{level:2}).filter({hasText:/^(?:Needs you|Nothing needs you|The next 7 days|Agents|Recent tasks)/})).toHaveCount(4);
+ await expect(page.locator('.home-dashboard').getByRole('heading',{level:2})).toHaveText(['What goes out next','The next 7 days','Your Agents',"Newest Tasks"]);
  // Home lists the Company's real Agents: Aleem has none, so its Agents section stays and is simply empty.
  await expect(page.locator('.home-agents article')).toHaveCount(0);
  // The old board's charts and log left with it (#846); its Cards are the Engine board's.
  await expect(page.locator('.home-charts')).toHaveCount(0);
- await expect(page.locator('.home-recent h2')).toHaveText(["Recent tasks"]);
+ await expect(page.locator('.home-recent h2')).toHaveText(["Newest Tasks"]);
  // Aleem's Engine does not answer here, so what the Agents wait for is not known: the page says so beside what gtmworks
  // knows itself, and never a zero its rows alone would claim (#3338).
  await expect(page.getByText('The Agents’ Tasks could not be read just now, so one of them may be missing here.')).toBeVisible();
  await expect(page.getByText('The board could not be read')).toBeVisible();
- await expect(page.locator('.content')).not.toContainText(/Spend|Run count/);
+ await expect(page.locator('.home-dashboard')).not.toContainText(/Spend|Run count/);
  // From here the lane's fake Engine (#342) answers every board read, an empty board, so the count is a real number that
  // the sidebar, the Inbox and Home agree on (#3338, #3377).
  const fake=await laneHermes();

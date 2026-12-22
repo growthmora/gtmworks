@@ -34,7 +34,7 @@ export const away=(at:string,now:number)=>new Intl.RelativeTimeFormat(locale,{nu
 const typing=(event:KeyboardEvent)=>event.metaKey||event.ctrlKey||event.altKey||event.shiftKey||event.isComposing||!!document.querySelector('dialog[open],[aria-modal="true"],[role="menu"]')||!!(event.target as HTMLElement).closest?.('input,textarea,select,[contenteditable]');
 
 export function Deck({studio,posts,tasks,rows,now,tasksFailed,reread,onOpen,onMake,clear}:Shared&{posts:Held[],tasks:BoardCard[]|undefined,rows:Row[],tasksFailed:boolean,reread:()=>void,clear:ReactNode}) {
- const {company,slug}=studio;
+ const {company}=studio;
  const [later,setLater]=useState<string[]>([]), [decided,setDecided]=useState<ReadonlySet<string>>(new Set()), [front,setFront]=useState<string|null>(null), [leaving,setLeaving]=useState<{one:Decision,way:Way}|null>(null), [asking,setAsking]=useState<Decision|null>(null), [said,setSaid]=useState('');
  const all=useMemo(()=>deckOf({posts,tasks:tasks??[],rows,reader:studio,now,later}),[posts,tasks,rows,studio,now,later]);
  // A decision keeps its card away only until the board or the store has caught up: a Task that asks again is there again.
@@ -77,7 +77,6 @@ export function Deck({studio,posts,tasks,rows,now,tasksFailed,reread,onOpen,onMa
   </div>
   {tasksFailed&&<p className="td-note" role="status"><ShellIcon name="alert"/>{w('deckTasksFailed')}</p>}
   {asking&&<AskChanges onClose={()=>setAsking(null)} onSend={note=>{ const one=asking; setAsking(null); if(one.kind==='review') void onPost(one,'changes',note); else if(one.kind==='task') void onTask(one,'review',{action:'sendBack',reason:note},w('toastSentBack')); }}/>}
-  <Link className="sr-only" href={`/c/${slug}/approvals`}>{w('asks_row')}</Link>
  </section>;
 }
 

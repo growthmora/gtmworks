@@ -62,7 +62,7 @@ test('a first-owner link makes the Company with its sender as Owner, signed in; 
  await fillOwner(page);
  await page.getByRole('button',{name:'Create and sign in'}).click();
  await expect(page).toHaveURL(/\/c\/held-company-[a-f0-9]{8}(?:\/home)?$/);
- await expect(page.locator('.chat')).toBeVisible();
+ await expect(page.locator('.home-dashboard')).toBeVisible();
  expect(counts(baseURL!)).toEqual({accounts:1,people:1,companies:1,owners:1});
  expect(localQuery(`select c.name,c.engine_id is not null attached,m.role,m.grant_publishing,m.grant_money_figures,m.grant_customer_data,p.name person
   from public.companies c join public.members m on m.company_id=c.id join public.people p on p.id=m.person_id`,baseURL)).toEqual([

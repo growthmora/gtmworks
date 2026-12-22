@@ -61,7 +61,8 @@ test('a Task an Agent finished two days ago and one it stopped on are its week, 
  put('stuck',{title:'Weekly report',status:'ready',assignee:adsProfile,created_at:now-day});
  fake.settings.kanban.block(cards.stuck,{reason:'Which numbers should the report show?',kind:'needs_input'});
  const main=await open(page);
- // #3369: the Agents' own figures for the page's period.
+ // #3369: the Agents' own figures for the page's period, 30 days until another is chosen (lab).
+ await main.getByRole('group',{name:'Period'}).getByRole('button',{name:'7 days'}).click();
  const work=main.locator('.agent-work');
  await expect(work.getByRole('heading',{name:'The Agents’ work'})).toBeVisible();
  const figure=(name:string)=>work.locator(`.agent-work__figure[data-figure="${name}"] dd`);
@@ -122,16 +123,16 @@ test('a Task finished this week and archived since is still the agents\' week',a
  await expect(week.locator(`a[data-card="${cards.archived}"]`)).toContainText('Sent the weekly report');
 });
 
-test('at 390 the By channel empty state and its button lie inside their panel',async({page})=>{
+test('at 390 the empty figures and the ways to bring them lie inside the page',async({page})=>{
  await page.setViewportSize({width:390,height:844});
  const main=await open(page);
- const panel=main.locator('section[aria-labelledby="h-chan"]');
- const box=(await panel.boundingBox())!;
- for(const part of [panel.locator('.wait-empty b'),panel.locator('.wait-empty span'),panel.getByRole('link',{name:'See your apps'})]) {
+ const empty=main.locator('.rs-empty'), ways=empty.getByRole('button');
+ await expect(ways).toHaveCount(3);
+ for(const part of [empty.getByRole('heading'),...await ways.all()]) {
   await expect(part).toBeVisible();
   const inner=(await part.boundingBox())!;
-  expect(inner.x).toBeGreaterThanOrEqual(box.x);
-  expect(inner.x+inner.width).toBeLessThanOrEqual(box.x+box.width+0.5);
+  expect(inner.x).toBeGreaterThanOrEqual(16);
+  expect(inner.x+inner.width).toBeLessThanOrEqual(374.5);
   expect(await part.evaluate(element=>element.scrollWidth<=element.clientWidth+1),'nothing in it is cut').toBe(true);
  }
 });
