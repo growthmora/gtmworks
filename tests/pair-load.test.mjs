@@ -111,6 +111,30 @@ test('the database between two snapshots: its new sessions and commits a second 
   assert.equal(databaseBetween(undefined, 'start', 'end'), null);
 });
 
+/** The open-tab, board and Agent continuity observations (#3505): evidence recorded before them has none. */
+const continuityObservations = [
+ 'old tab: hashed board assets of the board page',
+ 'broken fixture: hashed board assets from another build',
+ 'old tab: service worker kept across the switch and rollback',
+ 'broken fixture: the service worker was lost',
+ 'board page: refresh choice only on readiness, withdrawn on rollback, no forced reload or layout shift',
+ 'broken fixture: the refresh choice stayed after rollback',
+ 'broken fixture: a newer version reloaded the board page',
+ "board page: the two Members' live streams each carried every event once, in order",
+ "board page: the second Member's live stream carried every event once, in order",
+ "broken fixture: a live event missed the second Member's tab",
+ 'two Members and a board Agent: list, comments and move kept once',
+ "broken fixture: a Member's comment stored twice",
+ 'two Members and a board Agent: each act and history entry names its own actor',
+ "broken fixture: an Agent's act recorded as another actor",
+ "revoked access: a removed Member's read and socket are refused",
+ 'broken fixture: a removed Member still read the board',
+ 'Screen control: safe transfer to the second Member after the Owner gave it back',
+ 'broken fixture: a Screen transfer left two holders',
+ 'candidate kept for its open tab, not retired on elapsed time',
+ 'broken fixture: candidate retired on a timer with its tab open',
+];
+
 test('the run after the fix (docs/measurements/pair-handoff-load.md) is judged as its report says: the database no longer churns, A no longer starves, every failure a wait', async () => {
   const { readFileSync } = await import('node:fs');
   const { fixtureCoverage, judgeAgain, overall } = await import('../scripts/pair-handoff-verdict.mjs');
@@ -121,12 +145,12 @@ test('the run after the fix (docs/measurements/pair-handoff-load.md) is judged a
   assert.equal(run.revision.slice(0, 7), 'a88adcc');
   assert.equal(overall(verdicts), 'no-go');
   assert.match(readFileSync('docs/measurements/pair-handoff-load.md', 'utf8'), /NO-GO, 281 \/ 6 \/ 1/);
-  // Today's grader also finds the three placement observations it predates (#3755) and the later rewind fixture missing:
-  // inconclusive, and judged on their own, never part of the run's verdict.
-  assert.deepEqual([named('pass').length, named('fail').length, named('inconclusive').length], [281, 6, 5]);
+  // Today's grader also finds the three placement observations it predates (#3755), the later rewind fixture and the
+  // #3505 continuity observations missing: inconclusive, judged on their own, never part of the run's verdict.
+  assert.deepEqual([named('pass').length, named('fail').length, named('inconclusive').length], [281, 6, 5 + continuityObservations.length]);
   assert.ok(named('fail').every(name => name.startsWith('continuity: ') && /waited \d+ ms for its answer, over 1000 ms$/.test(verdicts[name].reason)));
   const coverage = fixtureCoverage(run);
-  assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [['broken fixture: failure: mismatched candidate, after an acknowledged write: the acknowledged choice rewound after the route back', 'placement control: the browser and probes on the install\'s own host', 'placement control: the browser and probes on a host not identified'], [], 82]);
+  assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [['broken fixture: failure: mismatched candidate, after an acknowledged write: the acknowledged choice rewound after the route back', 'placement control: the browser and probes on the install\'s own host', 'placement control: the browser and probes on a host not identified', ...continuityObservations.filter(name => name.startsWith('broken fixture:'))], [], 82]);
   // In the gate: the database opens no new session a request, and A's loop has room.
   const gate = databaseBetween(run.load.database, 'the gate\'s start', 'the gate\'s end');
   assert.ok(gate.sessions < 1, `new sessions a second in the gate: ${gate.sessions}`);
