@@ -724,13 +724,15 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const draftField='#sov-find';
  const oldDraft=token('draft');
  const draftOf=async(page)=>page.locator(draftField).first().inputValue({timeout:5000}).catch(()=>null);
- /** Sets the Settings search draft and keeps trying until it stays after a short wait: the field is controlled by the
-  * hydrated page, and a fill made before hydration is reset to empty. */
+ /** Waits until React mounted the Settings search field, whose value it controls: a fill before hydration is reset. */
+ const waitHydrated=async(/** @type {any} */ page)=>page.waitForFunction(()=>{ const field=document.getElementById('sov-find'); return Boolean(field)&&Object.keys(/** @type {any} */ (field)).some(key=>key.startsWith('__react')); },undefined,{timeout:30000}).then(()=>true,()=>false);
+ /** Sets the Settings search draft and checks that it stays, once the field is hydrated. */
  const fillDraft=async(/** @type {any} */ page,/** @type {string} */ value)=>{
-  for(let tries=0;tries<20;tries++) {
-   await page.locator(draftField).first().fill(value,{timeout:1000}).catch(()=>null);
-   if(await draftOf(page)===value) { await sleep(300); if(await draftOf(page)===value) return true; }
-   await sleep(100);
+  await waitHydrated(page);
+  for(let tries=0;tries<5;tries++) {
+   await page.locator(draftField).first().fill(value,{timeout:2000}).catch(()=>null);
+   if(await draftOf(page)===value) { await sleep(400); if(await draftOf(page)===value) return true; }
+   await sleep(200);
   }
   return false;
  };
@@ -1911,9 +1913,11 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  await strayTab.goto(`/c/${slug}/settings?section=your-voice`,{waitUntil:'networkidle'});
  const strayMarker=token('tab');
  await strayTab.evaluate(marker=>{ /** @type {any} */ (window).pairMarker=marker; },strayMarker);
+ const draftTab=await adminContext.newPage();
+ await draftTab.goto(`/c/${slug}/settings?section=your-voice`,{waitUntil:'networkidle'});
  const fixtureDraft=token('draft');
- await fillDraft(oldTab,fixtureDraft);
- const fixtureDraftBefore=await draftOf(oldTab);
+ if(!await fillDraft(draftTab,fixtureDraft)) note('the reload tab could not keep a draft');
+ const fixtureDraftBefore=await draftOf(draftTab);
  await route(routedConf({page:candidateName,builds:{[builds.A]:'web',[builds.B]:candidateName},byIdentity:false}),'broken: every page part to B, whatever build drew it');
  const onlyA=a.statics.filter(file=>!statics.B.has(file));
  const misrouted=await lazyFiles(fixtureTab,onlyA,builds.A,token('pair-lazy-misrouted'));
@@ -1921,10 +1925,10 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const misdirected=await pressChoice(fixtureTab,choices.find(choice=>choice!==fixtureChoiceBefore),admin.person);
  const misdirectedSaved=misdirected.saved!==fixtureChoiceBefore;
  const strayMove=await moveInside(strayTab,straySeen,strayMarker);
- await oldTab.reload({waitUntil:'networkidle'}).catch(()=>null);
- const fixtureDraftAfter=await draftOf(oldTab);
+ await draftTab.reload({waitUntil:'networkidle'}).catch(()=>null);
+ const fixtureDraftAfter=await draftOf(draftTab);
  note(`old tab routed to the other build: ${misrouted.filter(found=>found.status===200).length} of ${misrouted.length} of A's own files; Server Action ${JSON.stringify(misdirected.actions)} ${misdirectedSaved?'saved':'not saved'}; in-app move marker ${strayMove.moved?strayMove.kept===strayMarker?'kept':'lost':'never moved'}; draft after a reload ${fixtureDraftAfter===fixtureDraft?'kept':'lost'}`);
- await fixtureTab.close(); await strayTab.close();
+ await fixtureTab.close(); await strayTab.close(); await draftTab.close();
  await route(routedConf({page:'web',builds:{[builds.A]:'web'},failClosed:false}),'broken: an unknown identity served by the current build');
  const unknownServed=[];
  for(const [what,headers,path] of [['a page naming an unknown build',{'x-deployment-id':unknownIdentity},'/sign-in'],['a file naming an unknown build',{},`${a.statics[0]}?dpl=${unknownIdentity}`]]) {
