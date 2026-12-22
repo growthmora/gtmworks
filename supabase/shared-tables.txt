@@ -12,3 +12,5 @@ outside_assistant_uses
 # A deleted account waiting for each Add-on to erase their own rows is the person's across every Company (#2086), like
 # `people`: an Add-on erases them in each Company they were in.
 addon_person_erasures
+# Screen note pictures waiting for the worker to remove them, by path alone; not a Company's own table (#4104).
+screen_note_picture_drops

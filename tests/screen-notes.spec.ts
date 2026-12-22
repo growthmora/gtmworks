@@ -107,20 +107,17 @@ test('on a heavy Plan board with one card open the box is ready to type within 2
    select gen_random_uuid(),'${company}','${heavyBoard}','${heavyList}','Card '||n,n,n,'20000000-0000-0000-0000-000000000001' from generate_series(1,300) n;
   insert into plan_board.cards(id,company_id,board_id,list_id,name,position,number,created_by)
    values ('${heavyCard}','${company}','${heavyBoard}','${heavyList}','Open this card',301,301,'20000000-0000-0000-0000-000000000001');`);
+ await page.addInitScript(() => {
+  const top = window.top as unknown as { __snMeasure?: { down: number; focus: number } };
+  const seen = top.__snMeasure ?? (top.__snMeasure = { down: 0, focus: 0 });
+  window.addEventListener('pointerdown', () => { if (!seen.down) seen.down = performance.now(); }, true);
+  document.addEventListener('focusin', event => { if (!seen.focus && event.target instanceof HTMLTextAreaElement && event.target.closest('.sn-box')) seen.focus = performance.now(); }, true);
+ });
  await signIn(page, 'omar@example.com', `/c/rs-learning/plan/c/${heavyCard}`);
  await layerShown(page);
  const frame = page.frameLocator('iframe');
  await expect(frame.locator('.card-window')).toBeVisible({ timeout: 30000 });
  await start(page);
- const pickedAt = await page.evaluate(() => {
-  const seen = { down: 0, focus: 0 }; (window as unknown as { __snMeasure: typeof seen }).__snMeasure = seen;
-  document.addEventListener('focusin', event => { if (!seen.focus && event.target instanceof HTMLTextAreaElement && event.target.closest('.sn-box')) seen.focus = performance.now(); }, true);
-  return true;
- });
- expect(pickedAt).toBe(true);
- for (const child of page.frames().filter(one => one !== page.mainFrame())) {
-  await child.evaluate(() => { const top = window.top as unknown as { __snMeasure: { down: number } }; window.addEventListener('pointerdown', () => { if (!top.__snMeasure.down) top.__snMeasure.down = performance.now(); }, true); });
- }
  const card = (await frame.locator('.card-window').boundingBox())!;
  await page.mouse.click(card.x + card.width / 2, card.y + 60);
  await expect(page.locator('.sn-box textarea')).toBeFocused();

@@ -21,7 +21,7 @@ insert into isolation_matrix(name) values
  ('held_agent_changes'),('hermes_agents'),
  ('invitation_agent_access'),('kanban_cards'),('lead_agent_requests'),('lead_agent_temperaments'),('lead_made_agents'),
  ('member_activity'),('member_agent_access'),('member_audit'),('member_invitations'),('member_notes'),('members'),
- ('note_runs'),('provider_names'),('provider_order'),('reply_cards'),('role_permissions'),('routine_results'),('routine_runs_open'),('sidebar_views'),('stopped_runs'),('team_chat_answers'),('team_chat_opens'),('team_chat_stops'),('team_chat_writers'),
+ ('note_runs'),('screen_notes'),('provider_names'),('provider_order'),('reply_cards'),('role_permissions'),('routine_results'),('routine_runs_open'),('sidebar_views'),('stopped_runs'),('team_chat_answers'),('team_chat_opens'),('team_chat_stops'),('team_chat_writers'),
  ('unshared_profiles'),
  ('waiting_items'),
  ('work_projects');
@@ -110,6 +110,7 @@ update isolation_matrix m set fixed = v.fixed::jsonb from (values
  ('company_fallback_models', $${"provider": "'anthropic'", "model": "'claude-sonnet-4-6'"}$$),
  -- A team chat message's writer (#1027) is named by the Engine's delivery id, whose check its shape holds.
  ('team_chat_writers', $${"delivery_id": "'0123456789abcdef0123456789abcdef'"}$$),
+ ('screen_notes', $${"words": "'Isolation'", "picked_kind": "'page'"}$$),
  ('waiting_items', $${"card_id": "1"}$$)
 ) v(name, fixed) where m.name = v.name;
 select plan((select 1 + 4 * count(*)::int from isolation_matrix));
