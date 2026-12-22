@@ -1,0 +1,38 @@
+/* PROTOTYPE of Screen notes, over the approved layout. Throwaway. */
+#sn { position: fixed; inset: 0; z-index: 900; pointer-events: none; font: 400 13px/1.45 var(--font); color: var(--ink-1); }
+#sn * { box-sizing: border-box; }
+#sn button { font: inherit; color: inherit; background: none; border: 0; border-radius: 6px; padding: 5px 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+#sn button:hover { background: var(--fill-btn-hover); }
+#sn button:focus-visible, #sn textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+#sn button.solid { background: var(--solid); color: var(--ink-on-solid); font-weight: 500; }
+#sn button.solid:hover { background: var(--solid-hover); }
+#sn button.ic { padding: 0; width: 30px; height: 30px; justify-content: center; }
+#sn kbd { font: 500 11px var(--font); color: var(--ink-3); border: 1px solid var(--line-2); border-radius: 4px; padding: 1px 5px; }
+.sn-strip, .sn-box, .sn-list { position: absolute; pointer-events: auto; background: var(--bg-pop); border: 1px solid var(--line-2); box-shadow: 0 8px 28px rgba(0,0,0,.5); }
+.sn-strip { top: 8px; left: 50%; transform: translateX(-50%); border-radius: 999px; padding: 4px 6px 4px 12px; display: flex; align-items: center; gap: 6px; max-width: calc(100vw - 16px); }
+.sn-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-4); flex: none; } .sn-strip.on .sn-dot { background: var(--focus); }
+.sn-hot { position: absolute; border: 2px solid var(--focus); border-radius: 6px; background: rgba(94,224,204,.08); }
+.sn-hot span { position: absolute; left: -2px; top: -22px; background: var(--focus); color: #06201b; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+.sn-hot.low span { top: 2px; left: 2px; }
+.sn-pin { position: absolute; width: 22px; height: 22px; margin: -11px; border-radius: 50%; background: var(--focus); color: #06201b; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+.sn-box { width: 340px; border-radius: 12px; padding: 10px; }
+.sn-what { color: var(--ink-3); font-size: 12px; margin: 0 2px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sn-box textarea, .sn-list textarea { width: 100%; resize: none; background: var(--bg-input); color: var(--ink-1); border: 1px solid var(--line-2); border-radius: 8px; padding: 8px; font: 400 14px/1.5 var(--font); }
+.sn-row { display: flex; align-items: center; gap: 6px; margin-top: 8px; min-height: 30px; } .sn-grow { flex: 1; min-width: 0; }
+.sn-rec { display: flex; align-items: center; gap: 8px; height: 66px; padding: 0 10px; background: var(--bg-input); border: 1px solid var(--line-2); border-radius: 8px; }
+.sn-rec i { width: 3px; border-radius: 2px; background: var(--focus); height: 8px; animation: snw .7s ease-in-out infinite alternate; } @keyframes snw { to { height: 28px; } }
+@media (prefers-reduced-motion: reduce) { .sn-rec i { animation: none; } }
+.sn-list { top: 52px; left: 50%; transform: translateX(-50%); width: min(460px, calc(100vw - 16px)); max-height: min(560px, calc(100vh - 120px)); overflow: auto; border-radius: 12px; padding: 8px; }
+.sn-list h2 { font-size: 14px; font-weight: 600; margin: 4px 6px 8px; } .sn-empty { color: var(--ink-3); padding: 6px; margin: 0; }
+.sn-item { padding: 8px 6px; border-top: 1px solid var(--line-1); } .sn-item .meta { display: flex; gap: 8px; align-items: center; color: var(--ink-3); font-size: 12px; margin-bottom: 4px; }
+.sn-item p { margin: 0; font-size: 14px; } .sn-st { margin-inline-start: auto; font-weight: 500; color: var(--ink-2); } .sn-st.live { color: var(--ok); } .sn-st.sn-wait { color: var(--wait-ink); }
+.sn-act { display: flex; gap: 4px; margin-top: 4px; margin-inline-start: -8px; }
+.sn-toast { position: absolute; bottom: 60px; left: 50%; transform: translateX(-50%); background: var(--solid); color: var(--ink-on-solid); border-radius: 8px; padding: 8px 14px; font-weight: 500; max-width: calc(100vw - 24px); }
+.sn-open { border-radius: 50% !important; } .sn-open[aria-pressed="true"] { color: var(--focus); }
+body.sn-picking, body.sn-picking * { cursor: crosshair !important; }
+#sn, #sn * { cursor: auto !important; } #sn button { cursor: pointer !important; }
+@media (max-width: 720px) {
+  .sn-strip kbd, .sn-hint { display: none; }
+  .sn-box { left: 8px !important; right: 8px; bottom: 8px; top: auto !important; width: auto; }
+  #sn button { min-height: 40px; } #sn button.ic { width: 40px; height: 40px; }
+}
