@@ -143,6 +143,22 @@ test('a Manager and a Contributor change their own chat\'s options, while a View
  expect((await write.json()).error).toBe('chatOptionNotAllowed');
 });
 
+test('the first message in an empty chat brings that chat into its Agent\'s Conversations beside it, with no reload', async ({ page }) => {
+ test.setTimeout(120000);
+ // A Conversation opened before anything was said in it has no session yet, so the list read with the page lacks it (#4132).
+ const conversation = await fresh(omar);
+ await signIn(page, 'omar@example.com', `/c/rs-learning/conversations/${conversation}`);
+ const details = page.getByRole('complementary', { name: 'Details: Lead', exact: true });
+ const pill = page.locator('#btn-details');
+ await expect(pill).toBeWired();
+ if (await pill.getAttribute('aria-expanded') === 'false') await pill.click();
+ const listed = details.locator(`[data-conversation="${conversation}"]`);
+ await expect(details.getByRole('region', { name: 'Conversations' })).not.toHaveAttribute('aria-busy', 'true', { timeout: 20000 });
+ await expect(listed).toHaveCount(0);
+ await sendTurn(page, 'First words.');
+ await expect(listed.getByRole('button', { name: 'This chat’s options' })).toBeVisible({ timeout: 20000 });
+});
+
 // Defined only when asked for (DELIVERY_SHOTS=1), as no test is skipped from inside it.
 if (process.env.DELIVERY_SHOTS) test('the delivery screenshots', async ({ browser }) => {
  mkdirSync('design/compare/3707', { recursive: true });
