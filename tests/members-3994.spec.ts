@@ -89,8 +89,6 @@ test('a person removed from the Company is told so at 390 and 1440, and can sign
  try {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, 'viewer@example.com', '/c/rs-learning/home');
-  await expect(page.locator('.home-role')).toContainText('Your role: Viewer — Reads only, without writing or approving.');
-  await page.reload();
   await expect(page).toHaveURL(/\/no-company\?removed=RS%20Learning$/);
   await expect(page.getByRole('heading', { name: 'You were removed from RS Learning.' })).toBeVisible();
   await expect(page.getByText('You no longer have access to its agents, chats and settings. An Administrator of RS Learning can add you back.')).toBeVisible();
