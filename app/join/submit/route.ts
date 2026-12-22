@@ -44,6 +44,7 @@ export async function POST(request:NextRequest) {
  }
  // The page asks which Company, Role, inviter, Agents and name wait behind its link before it shows the form, and
  // whether the signed-in person is already a Member (an answer that spends nothing). Opening the link never uses it up.
+ // A Guest link's label is the email it was made for, not a name, so it is not answered as one (#4008).
  if(form.get('check')==='1') {
   const db=await supabase();
   const {data:{user}}=await db.auth.getUser();
@@ -53,7 +54,7 @@ export async function POST(request:NextRequest) {
    if(membership) logActionFailure('invite_link_member',membership);
    else member=data===true;
   }
-  return NextResponse.json({company:link.company,role:link.role,inviter:link.inviter??null,agents:Array.isArray(link.agents)?link.agents:[],label:link.label??null,member});
+  return NextResponse.json({company:link.company,role:link.role,inviter:link.inviter??null,agents:Array.isArray(link.agents)?link.agents:[],label:link.role==='guest'?null:link.label??null,member});
  }
  const landing=(slug:string)=>link.role==='guest'?`/c/${slug}/plan`:`/c/${slug}/chats`;
  // Back to the form with the secret in the fragment, as the link carries it, so the next request does not. The name and
