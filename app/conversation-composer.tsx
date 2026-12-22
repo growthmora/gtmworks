@@ -112,12 +112,17 @@ function useSendFlights() {
 }
 export type CallableAgent={id:string,connection_id:string,name:string,status?:AgentFaceState};
 const CallableAgents=createContext<CallableAgent[]>([]);
+// The value is the Agents as the layout read them, and changes only with a read of the layout: a new context value reaches
+// every Suspense boundary under it, and one still waiting for React's reveal (a Conversation's transcript) is then drawn
+// again in the browser beside the server's copy (#4031, as app/projects.tsx found, #3535).
 export function CallableAgentsProvider({agents,children}:{agents:CallableAgent[],children:ReactNode}) {
- // A name saved at Settings' own address shows in the "+" menu and the "@" list at once (#3173); a read of the layout
- // replaces these Agents when the next draw lands.
- const renamed=useAgentRenames();
- const shown=agents.map(agent=>({...agent,name:shownName(renamed,agent.id,agent.name)}));
- return <CallableAgents value={shown}>{children}</CallableAgents>;
+ return <CallableAgents value={agents}>{children}</CallableAgents>;
+}
+// A name saved at Settings' own address shows in the "+" menu and the "@" list at once (#3173), read here and not in the
+// provider; a read of the layout replaces these Agents when the next draw lands.
+function useCallableAgents():CallableAgent[] {
+ const agents=useContext(CallableAgents); const renamed=useAgentRenames();
+ return agents.map(agent=>({...agent,name:shownName(renamed,agent.id,agent.name)}));
 }
 // Where the composer is: the Company, whether the reader is its Owner, and who they are (whose unsent message the box
 // keeps, #1478).
@@ -307,7 +312,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // The Agent being written to listens while the field holds words (#700, lib/live-runs): the chat's own Agent (`to`).
  // An empty field, or a sent one, stops it.
  useReportTyping(!text.trim()||!to?[]:[to]);
- const callable=useContext(CallableAgents);
+ const callable=useCallableAgents();
  const place=useContext(Place);
  const commands=commandList({administrator:!!place?.owner});
  // The Agent the words call (#3238), read as the send reads them (lib/composer-mentions.mjs: mentionedAgent), so a new
