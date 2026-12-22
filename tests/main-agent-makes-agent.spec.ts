@@ -109,7 +109,7 @@ test('an Owner\'s ask makes an Agent that appears in the sidebar and the Agents 
 
 test('the Activity log says the Owner made the Agent through the main Agent',async({page})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/log');
- await expect(page.locator('.log-page')).toContainText('made the agent through the main agent');
+ await expect(page.locator('.log-page')).toContainText('had the main agent make the agent');
  expect((await laneRowsAsync(`select row(actor_id,action)::text as line from public.company_log where agent_id='${idOf(made)}'`)).map(row=>row.line)).toEqual([`(${omar},agent_made_by_main)`]);
 });
 

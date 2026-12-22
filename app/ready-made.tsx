@@ -226,7 +226,7 @@ function FailedLine({mark,lead,t}:{mark:Failed|undefined,lead:string,t:(key:stri
  const [now]=useState(()=>Date.now());
  if(!mark) return null;
  const when=mark.resetsAt!==undefined?new Date(mark.resetsAt):null;
- const time=when?clockOf(when,zone,'2-digit'):'';
+ const time=when?clockOf(when,zone):'';
  const resets=!when?'':Math.abs(when.getTime()-now)<aDay?t('failedResets',time)
   :t('failedResetsOn',dateFormatter(locale,{weekday:'long',day:'numeric',month:'short',timeZone:zone}).format(when),time);
  return <p className="tpl__failed" role="status"><ShellIcon name="alert"/><span>{t(mark.cause==='rateLimit'?'failedLimit':'failed',lead)}{resets&&` ${resets}`}</span></p>;

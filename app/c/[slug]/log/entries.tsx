@@ -55,7 +55,7 @@ export function LogEntry({row,people,me,t,faceSize,slug,role,routines}:{row:LogR
       <div className="lg-knowledge__side"><span className="lg-knowledge__h">{t('logKnowledgeBefore')}</span><pre className="lg-knowledge__t" dir="auto">{row.knowledge.old||t('logKnowledgeEmpty')}</pre></div>
       <div className="lg-knowledge__side"><span className="lg-knowledge__h">{t('logKnowledgeAfter')}</span><pre className="lg-knowledge__t" dir="auto">{row.knowledge.new||t('logKnowledgeEmpty')}</pre></div>
      </div>)}
-   {note!=null&&<p className="lg-note" dir="auto">{note}</p>}<p className="lg-meta"><ReaderTime at={row.created_at} className="lg-time num" hour="numeric"/>{row.via&&<span className="lg-via" data-via={row.via} dir="auto">{t('logVia',row.via)}</span>}</p>
+   {note!=null&&<p className="lg-note" dir="auto">{note}</p>}<p className="lg-meta"><ReaderTime at={row.created_at} className="lg-time num"/>{row.via&&<span className="lg-via" data-via={row.via} dir="auto">{t('logVia',row.via)}</span>}</p>
   </div>
  </>;
 }

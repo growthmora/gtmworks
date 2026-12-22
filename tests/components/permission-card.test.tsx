@@ -21,7 +21,7 @@ const everyone: PermissionChoice[] = ['once', 'always', 'deny'];
 const drawn = (card: Card, decide?: DecidePermission, may: PermissionChoice[] = everyone) =>
  render(<><div><ReplyCard card={card} fresh={false} decide={decide} may={may}/></div></>);
 const buttons = (group: { element: () => Element }) => [...group.element().querySelectorAll('button')].map(button => [button.textContent, button.className]);
-const timeOf = (value: string) => new Date(value).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+const timeOf = (value: string) => new Date(value).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
 // The outcome line: its words, then the time in its own element.
 const outcomeOf = (group: { element: () => Element }) => group.element().querySelector('.card__outcome')?.textContent;
 
