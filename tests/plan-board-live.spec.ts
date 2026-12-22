@@ -882,72 +882,64 @@ test('a board read answered before the person lost the board is not drawn once i
  } finally { await Promise.all([one.context.close(),other.context.close()]); }
 });
 
-test('a page drawn by another Add-on than its sockets\' hello says reloads itself once nothing of its own is on its way, and once only: an idle page at once, one with a write on its way after its answer (#3074)',async({browser})=>{
+test('a page drawn by another Add-on offers a non-blocking refresh only when the hello names a later version, never reloads itself, and a voluntary refresh loads the pair serving now (#3074, #3505)',async({browser})=>{
  const one=await signedIn(browser,'reviewer@example.com'), other=await signedIn(browser,'manager@example.com');
  try {
-  const {board,card}=await boardWith(one.page.request,'Upgraded meanwhile',['Ideas']);
-  // Each socket of the person's, the board's and the bell's /live, passed on as it comes; once `upgraded`, its hello says
-  // another version, as the Add-on upgraded while the page was open says.
-  const upgradedFrom=(said:{upgraded:boolean},context:typeof one.context,drops:Array<()=>void>)=>context.routeWebSocket(/\/plan\/addon\/live/,socket=>{
-   const server=socket.connectToServer();
-   server.onMessage(message=>{
-    const hello=typeof message==='string'?JSON.parse(message):null;
-    socket.send(said.upgraded&&hello?.kind==='hello'?JSON.stringify({...hello,version:'0.0.0-upgraded'}):message);
+  const {board}=await boardWith(one.page.request,'Upgraded meanwhile',['Ideas']);
+  /** Each socket of the person's, the board's and the bell's /live; once `said.version` is set, its hello says it. */
+  const upgradedFrom=(said:{version:string},context:typeof one.context,drops:Array<()=>void>)=>{
+   let hellos=0;
+   void context.routeWebSocket(/\/plan\/addon\/live/,socket=>{
+    const server=socket.connectToServer();
+    server.onMessage(message=>{
+     const hello=typeof message==='string'?JSON.parse(message):null;
+     if(hello?.kind==='hello') hellos++;
+     socket.send(said.version&&hello?.kind==='hello'?JSON.stringify({...hello,version:said.version}):message);
+    });
+    drops.push(()=>{ socket.close(); server.close(); });
    });
-   drops.push(()=>{ socket.close(); server.close(); });
-  });
-  /** The page's loads: its first, and each reload. */
+   return {hellos:()=>hellos};
+  };
+  /** The page's loads: its first, and each reload (a forced one would move it too). */
   const loadsOf=(page:Page)=>{ const loads={count:0}; page.on('load',()=>{ loads.count++; }); return loads; };
-  /** What the page says of the version it heard: `waiting` to reload, or `kept` as it is after its one reload. */
-  const upgradedSays=(page:Page,state:'waiting'|'kept')=>expect(page.locator('body')).toHaveAttribute('data-addon-upgraded',state);
-
-  // An idle page told another version in its first hello reloads, and its reload, told the same, does not reload again.
-  const idle={upgraded:true};
-  await upgradedFrom(idle,other.context,[]);
+  const idle={version:''}, idleDrops:Array<()=>void>=[];
+  const idleHello=upgradedFrom(idle,other.context,idleDrops);
   const idleLoads=loadsOf(other.page);
   await other.page.goto(`${addon}/b/${board}`);
+  await expect(other.page.locator('#live')).toHaveAttribute('data-live','open');
+  await expect(other.page.locator('#refresh-offer')).toBeHidden();
+  // A hello naming a later Add-on offers Refresh, and moves nothing of the page: no reload, no modal.
+  idle.version='0.11.0';
+  const before=idleHello.hellos();
+  for(const drop of idleDrops.splice(0)) drop();
+  await expect.poll(()=>idleHello.hellos()).toBeGreaterThan(before);
+  await expect(other.page.locator('#refresh-offer')).toBeVisible();
+  await expect(other.page.locator('#refresh-offer-go')).toHaveText('Refresh');
+  await expect(other.page.locator('body')).toHaveAttribute('data-addon-upgraded','offered');
+  expect(idleLoads.count).toBe(1);
+  await expect(other.page.locator('[role="dialog"][aria-modal="true"]:visible')).toHaveCount(0);
+  // Choosing Refresh reloads it into the Add-on serving now: its hello names the version that draws the reloaded page.
+  idle.version='';
+  await other.page.locator('#refresh-offer-go').click();
   await expect.poll(()=>idleLoads.count).toBe(2);
-  await upgradedSays(other.page,'kept');
+  await expect(other.page.locator('#live')).toHaveAttribute('data-live','open');
+  await expect(other.page.locator('#refresh-offer')).toBeHidden();
   expect(idleLoads.count).toBe(2);
-
-  // A page with a write on its way: its card's complete mark, held before it reaches the Add-on.
-  const busy={upgraded:false}, drops:Array<()=>void>=[];
-  await upgradedFrom(busy,one.context,drops);
-  const page=one.page, loads=loadsOf(page);
-  await page.goto(`${addon}/b/${board}`);
-  await expect(page.locator('#live')).toHaveAttribute('data-live','open');
-  let release=()=>{}, asked=false;
-  const released=new Promise<void>(resolve=>{ release=resolve; });
-  await page.route(new RegExp(`/api/cards/${card}$`),async route=>{ if(route.request().method()!=='PATCH') return route.continue(); asked=true; await released; await route.continue(); });
-  await page.locator(`#canvas [data-card="${card}"]`).hover();
-  await page.locator(`#canvas [data-card="${card}"] .front-complete`).click();
-  await expect.poll(()=>asked).toBe(true);
-  // Its sockets drop and their next hello says another version: the page waits for its write.
-  busy.upgraded=true;
-  for(const drop of drops.splice(0)) drop();
-  await upgradedSays(page,'waiting');
-  expect(loads.count).toBe(1);
-  // Answered, it has nothing of its own on its way: it reloads once, and the mark it waited for was saved.
-  release();
-  await expect.poll(()=>loads.count).toBe(2);
-  await upgradedSays(page,'kept');
-  expect(loads.count).toBe(2);
-  const read=(await call(page.request,'GET',`boards/${board}`)).body as {lists:{cards:{id:string,complete:boolean}[]}[]};
-  expect(read.lists[0].cards.find(one=>one.id===card)?.complete).toBe(true);
  } finally { await Promise.all([one.context.close(),other.context.close()]); }
 });
 
-test('a page drawn by another Add-on reloads under an open card, waits for an Automation rule left open and a description emptied and not saved, and follows each newer version after it kept going as it was (#3213)',async({browser})=>{
+test('a page drawn by another Add-on keeps an open card, its draft and an Automation rule while it offers Refresh, and withdraws the choice on rollback; an older version offers nothing (#3213, #3505)',async({browser})=>{
  const one=await signedIn(browser,'reviewer@example.com');
  try {
   const {board,card}=await boardWith(one.page.request,'Held back meanwhile',['Ideas']);
   expect((await call(one.page.request,'PATCH',`boards/${board}`,{description:'What the board is for'})).status).toBe(200);
-  // The person's sockets, passed on as they come; their hello says `said.version` once it is set.
   const said={version:''}, drops:Array<()=>void>=[];
+  let hellos=0;
   await one.context.routeWebSocket(/\/plan\/addon\/live/,socket=>{
    const server=socket.connectToServer();
    server.onMessage(message=>{
     const hello=typeof message==='string'?JSON.parse(message):null;
+    if(hello?.kind==='hello') hellos++;
     socket.send(said.version&&hello?.kind==='hello'?JSON.stringify({...hello,version:said.version}):message);
    });
    drops.push(()=>{ socket.close(); server.close(); });
@@ -955,56 +947,55 @@ test('a page drawn by another Add-on reloads under an open card, waits for an Au
   const page=one.page, loads={count:0};
   page.on('load',()=>{ loads.count++; });
   /** The sockets drop, and the hello of each one that comes back says `version`. */
-  const upgradeTo=async(version:string)=>{ await expect(page.locator('#live')).toHaveAttribute('data-live','open'); said.version=version; for(const drop of drops.splice(0)) drop(); };
-  const upgradedSays=(state:'waiting'|'kept')=>expect(page.locator('body')).toHaveAttribute('data-addon-upgraded',state);
+  const hear=async(version:string)=>{
+   said.version=version;
+   const before=hellos;
+   for(const drop of drops.splice(0)) drop();
+   await expect.poll(()=>hellos).toBeGreaterThan(before);
+  };
+  const offer=(page:Page)=>page.locator('#refresh-offer');
   await page.goto(`${addon}/b/${board}`);
-
-  // The card is open, its title drawn and not changed: nothing of the person's is on its way, and the page reloads once.
+  await expect(page.locator('#live')).toHaveAttribute('data-live','open');
+  // The card is open with a comment draft in its box and an Automation rule open: the page keeps every one while another
+  // Add-on answers its hello. No reload, no modal, no offer while the version is its own.
   await page.locator(`#canvas [data-card="${card}"]`).click();
   await expect(page.locator('#card-title')).toHaveValue('One');
-  // The reloaded page's read of its board held until its hello is heard, as a slow network can have it (#3659): the page
-  // says `kept` with its board not drawn yet, and the card it reopens from its address comes with that read, after.
-  let reloaded=false, letRead=()=>{};
-  const readHeld=new Promise<void>(resolve=>{ letRead=resolve; });
-  page.on('framenavigated',navigated=>{ if(navigated===page.mainFrame()&&loads.count>=1) reloaded=true; });
-  await page.route(new RegExp(`/api/boards/${board}$`),async route=>{ if(reloaded&&route.request().method()==='GET') await readHeld; await route.continue(); });
-  await upgradeTo('0.0.0-upgraded');
-  await expect.poll(()=>loads.count).toBe(2);
-  await upgradedSays('kept');
-  await expect(page.locator('#card-title')).toHaveCount(0);
-  letRead();
-  // The reload reopened the card: it is there to be closed, and nothing of it covers the board after.
+  await page.getByRole('button',{name:'Write a comment…'}).click();
+  const draft=page.locator('.comment-input');
+  await draft.fill('a draft kept in the open card');
+  await expect(offer(page)).toBeHidden();
+  await hear('0.11.0');
+  await expect(offer(page)).toBeVisible();
   await expect(page.locator('#card-title')).toHaveValue('One');
-
-  // A new rule open in the Automation editor, its choices kept on the page until Save or Cancel: a newer version waits.
-  await page.keyboard.press('Escape');
+  await expect(draft).toHaveValue('a draft kept in the open card');
+  expect(loads.count).toBe(1);
+  // A later hello naming the version that drew the page (a rollback) withdraws the choice; so does an older Add-on.
+  await hear('0.10.0');
+  await expect(offer(page)).toBeHidden();
+  await expect(draft).toHaveValue('a draft kept in the open card');
+  await hear('0.9.0');
+  await expect(offer(page)).toBeHidden();
+  expect(loads.count).toBe(1);
+  // A newer Add-on again offers it, and a rule left open waits for nothing: the offer does not force a reload.
+  await page.locator('.card-close').click();
   await expect(page.locator('#card-title')).toHaveCount(0);
   await page.locator('#automation-button').click();
   await page.locator('#automation-panel #rule-new').click();
-  await upgradeTo('0.0.0-newer');
-  await upgradedSays('waiting');
-  expect(loads.count).toBe(2);
-  // The rule cancelled, the page reloads into it.
+  await hear('0.12.0');
+  await expect(offer(page)).toBeVisible();
+  expect(loads.count).toBe(1);
+  await expect(page.locator('#automation-panel #rule-new')).toBeVisible();
+  // The board's description emptied in About and left without Save survives too, and the page never navigated.
   await page.locator('#automation-panel #rule-cancel').click();
-  await expect.poll(()=>loads.count).toBe(3);
-  await upgradedSays('kept');
-  // The Automation page is in the address (?automation=…, #3704), so the reload reopened it: back to the board first.
   await page.locator('#automation-close').click();
-  await expect(page.locator('#automation-panel')).toBeHidden();
-
-  // The board's description emptied in About and left without Save: a newer version waits for it.
   await page.locator('#board-menu-button').click();
   await page.locator('#menu-about').click();
   await page.locator('#board-description').fill('');
   await page.locator('#board-description').blur();
-  await upgradeTo('0.0.0-newest');
-  await upgradedSays('waiting');
-  expect(loads.count).toBe(3);
-  // Saved, the page reloads into the newest version, the description as it was saved.
-  await page.locator('#save-description').click();
-  await expect.poll(()=>loads.count).toBe(4);
-  await upgradedSays('kept');
-  expect(((await call(page.request,'GET',`boards/${board}`)).body as {description:string}).description).toBe('');
+  await expect(offer(page)).toBeVisible();
+  await expect(page.locator('#board-description')).toHaveValue('');
+  expect(loads.count).toBe(1);
+  expect(decodeURIComponent(page.url())).toContain(`/b/${board}`);
  } finally { await one.context.close(); }
 });
 

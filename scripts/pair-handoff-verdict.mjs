@@ -970,7 +970,7 @@ export function overall(verdicts) {
  return 'go';
 }
 
-const checks={separatePlacement,continuity,probedAtCadence,cleanBaseline,savedAfterTrigger,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,routingGate,ranToEnd,unexercised,quietStartup,privateStartup,oneOwner,exclusiveControl,distinctBuilds,noExposure,refusedRequests,failedCandidate,inFlight,inFlightAtFault,identitiesRecorded,composerUsable,competingWrites,retriedOnce,movesKept,servedBytes,delayedReplies};
+const checks={separatePlacement,continuity,probedAtCadence,cleanBaseline,savedAfterTrigger,coherentPairs,exactlyOnce,liveEvents,noForcedNavigation,sameOwners,noCandidateEffects,accessUnchanged,routingGate,ranToEnd,unexercised,quietStartup,privateStartup,oneOwner,exclusiveControl,distinctBuilds,noExposure,refusedRequests,failedCandidate,inFlight,inFlightAtFault,identitiesRecorded,composerUsable,competingWrites,retriedOnce,movesKept,servedBytes,delayedReplies,refreshChoice,serviceWorkerKept,accessRevoked,actorIdentity,screenTransfer,retainedCandidate};
 /** The formats of the evidence a run writes (`evidence.format`), in the order they came: each the ticket that changed how
  * an observation is recorded or scored. Tickets are not numbered in the order they land, so a
  * format is placed by its position here, never by its number. An observation `defined` by a later format than the
@@ -1016,6 +1016,88 @@ export function identitiesRecorded(identities) {
  const value=(/** @type {string} */ path)=>path.split('.').reduce((/** @type {any} */ at,key)=>at?.[key],identities);
  const missing=identityFields.filter(path=>{ const found=value(path); return typeof found!=='string'||!found; });
  return missing.length?unknown(`${missing.join(', ')} not recorded`,{missing}):pass(`${identityFields.length} identities recorded`);
+}
+
+/** The refresh choice of an open page (#3505): a non-blocking offer appears only when a hello names a later Add-on that
+ * is ready, it is withdrawn when a hello names no later version (rollback or an older Add-on), and no version change
+ * reloads the page, opens a modal or shifts its layout. `kept` says the tab kept its marker and its unsaved draft.
+ * @param {{before:{offer:boolean,reloaded:boolean,modal:boolean,kept:boolean,shift:number},newer:{offer:boolean,reloaded:boolean,modal:boolean,kept:boolean,shift:number},rollback:{offer:boolean,reloaded:boolean,modal:boolean,kept:boolean,shift:number},older?:{offer:boolean,reloaded:boolean,modal:boolean,kept:boolean,shift:number}}} observed */
+export function refreshChoice(observed) {
+ if(!observed) return unknown('no refresh observation');
+ const phases=[['before',false],['newer',true],['rollback',false],...(observed.older?[['older',false]]:[])];
+ const unread=phases.filter(([phase])=>!observed[phase]||['offer','reloaded','modal','kept'].some(field=>typeof observed[phase]?.[field]!=='boolean')||typeof observed[phase]?.shift!=='number').map(([phase])=>phase);
+ if(unread.length) return unknown(`${unread.join(', ')} not observed`,{unread});
+ const wrong=[];
+ for(const [phase,want] of phases) {
+  const found=observed[phase];
+  if(found.offer!==want) wrong.push(`${phase}: offer ${found.offer}, expected ${want}`);
+  if(found.reloaded) wrong.push(`${phase}: the page reloaded`);
+  if(found.modal) wrong.push(`${phase}: a modal opened`);
+  if(found.shift>0) wrong.push(`${phase}: the layout shifted ${found.shift} px`);
+  if(!found.kept) wrong.push(`${phase}: the page lost its work`);
+ }
+ if(wrong.length) return fail(wrong.join('; '),{wrong});
+ return pass('the refresh choice appeared only for a later ready Add-on, withdrew on rollback, and forced no reload, modal or shift');
+}
+
+/** A page's service worker kept across a switch and rollback (#3505): the registration stays, with the same scope,
+ * script URL and script bytes in every phase. @param {{before?:any,during?:any,after?:any}} observed */
+export function serviceWorkerKept(observed) {
+ const phases=[['before',observed?.before],['during',observed?.during],['after',observed?.after]];
+ const unread=phases.filter(([,one])=>!one||typeof one.registered!=='boolean'||typeof one.scope!=='string'||typeof one.scriptURL!=='string'||typeof one.digest!=='string').map(([phase])=>phase);
+ if(unread.length) return unknown(`${unread.join(', ')} not observed`,{unread});
+ const lost=phases.filter(([,one])=>!one.registered).map(([phase])=>phase);
+ if(lost.length) return fail(`the service worker was not registered in ${lost.join(', ')}`,{lost});
+ const before=observed.before;
+ const changed=phases.filter(([,one])=>one.scope!==before.scope||one.scriptURL!==before.scriptURL||one.digest!==before.digest).map(([phase])=>phase);
+ if(changed.length) return fail(`the service worker changed in ${changed.join(', ')}`,{changed});
+ return pass('the service worker stayed registered with the same scope and bytes through the switch and rollback');
+}
+
+/** Access revoked at the board (#3505): each read worked before and is refused after, and the open socket was closed.
+ * @param {{what:string,before:number|string,after:number|string,socketClosed?:boolean|null}[]} reads */
+export function accessRevoked(reads) {
+ if(!reads?.length) return unknown('no revoked read recorded');
+ const denies=(/** @type {number|string} */ status)=>status===401||status===403||status===404;
+ const unread=reads.filter(read=>typeof read.before!=='number'||typeof read.after!=='number'||read.socketClosed===null).map(read=>read.what);
+ if(unread.length) return unknown(`${unread.length} revoked reads were not observed`,{unread});
+ const wrong=reads.filter(read=>read.before!==200||!denies(read.after)||read.socketClosed===false);
+ if(wrong.length) return fail(`${wrong.length} revoked reads were not refused after the removal`,{wrong});
+ return pass(`${reads.length} reads each moved from allowed to refused, with the open socket closed`);
+}
+
+/** Identity on durable rows and history (#3505): every actor a row or history entry names is the one that acted.
+ * @param {{what:string,actual:string,expected:string}[]} readings */
+export function actorIdentity(readings) {
+ if(!readings?.length) return unknown('no actor reading recorded');
+ const unread=readings.filter(reading=>typeof reading.actual!=='string'||!reading.actual||typeof reading.expected!=='string'||!reading.expected).map(reading=>reading.what);
+ if(unread.length) return unknown(`${unread.length} actor readings were not observed`,{unread});
+ const wrong=readings.filter(reading=>reading.actual!==reading.expected);
+ if(wrong.length) return fail(`${wrong.length} acts or history entries named another actor`,{wrong});
+ return pass(`${readings.length} acts and history entries each named their own actor`);
+}
+
+/** A safe Screen transfer (#3505, ADR 0060): the Owner gave control back, the second Member took it, the Engine's lease
+ * names a person, and the previous holder's next claim was refused while the new one held it.
+ * @param {{gaveBack:boolean, taken:boolean, holder:string|null, secondRefused:boolean}} observed */
+export function screenTransfer(observed) {
+ if(!observed) return unknown('no Screen transfer observed');
+ const missing=['gaveBack','taken','secondRefused'].filter(field=>typeof observed[field]!=='boolean');
+ if(missing.length||typeof observed.holder!=='string') return unknown(`${missing.join(', ')||'holder'} not observed`);
+ if(!observed.gaveBack) return fail('the Owner did not give control back');
+ if(!observed.taken) return fail('the second Member could not take control after the give-back');
+ if(observed.holder!=='human') return fail(`the Engine lease did not name a person after the transfer (${observed.holder})`);
+ if(!observed.secondRefused) return fail('the previous holder\'s claim was not refused while the new holder held control');
+ return pass('control transferred safely from the Owner to the second Member, with the previous holder refused');
+}
+
+/** A candidate kept for its open document (#3505): it served a candidate-era tab after rollback and was not retired
+ * while that document was still open, whatever time elapsed. @param {{elapsedMs:number|null, served:boolean|null, retired:boolean|null}} observed */
+export function retainedCandidate(observed) {
+ if(!observed||typeof observed.elapsedMs!=='number'||typeof observed.served!=='boolean'||typeof observed.retired!=='boolean') return unknown('the candidate\'s retention was not observed');
+ if(observed.retired) return fail('the candidate was retired while its document was still open');
+ if(!observed.served) return fail('the candidate did not serve its open document after rollback');
+ return pass(`the candidate still served its open document after ${Math.round(observed.elapsedMs)} ms`);
 }
 
 /** Every observation a complete run records (`scripts/check-install-pair-handoff.mjs`), by name, with the check that
@@ -1121,6 +1203,27 @@ export const expectedObservations=[
  {name:'placement: the browser and probes on another host than the install',check:'separatePlacement',defined:3755},
  {name:'placement control: the browser and probes on the install\'s own host',check:'separatePlacement',fixture:true,expect:'inconclusive',defined:3755},
  {name:'placement control: the browser and probes on a host not identified',check:'separatePlacement',fixture:true,expect:'inconclusive',defined:3755},
+ // Open-tab, board and Agent continuity (#3505).
+ {name:'old tab: hashed board assets of the board page',check:'servedBytes'},
+ {name:'broken fixture: hashed board assets from another build',check:'servedBytes',fixture:true},
+ {name:'old tab: service worker kept across the switch and rollback',check:'serviceWorkerKept'},
+ {name:'broken fixture: the service worker was lost',check:'serviceWorkerKept',fixture:true},
+ {name:'board page: refresh choice only on readiness, withdrawn on rollback, no forced reload or layout shift',check:'refreshChoice'},
+ {name:'broken fixture: the refresh choice stayed after rollback',check:'refreshChoice',fixture:true},
+ {name:'broken fixture: a newer version reloaded the board page',check:'refreshChoice',fixture:true},
+ {name:'board page: the two Members\' live streams each carried every event once, in order',check:'liveEvents'},
+ {name:'board page: the second Member\'s live stream carried every event once, in order',check:'liveEvents'},
+ {name:'broken fixture: a live event missed the second Member\'s tab',check:'liveEvents',fixture:true},
+ {name:'two Members and a board Agent: list, comments and move kept once',check:'exactlyOnce'},
+ {name:'broken fixture: a Member\'s comment stored twice',check:'exactlyOnce',fixture:true},
+ {name:'two Members and a board Agent: each act and history entry names its own actor',check:'actorIdentity'},
+ {name:'broken fixture: an Agent\'s act recorded as another actor',check:'actorIdentity',fixture:true},
+ {name:'revoked access: a removed Member\'s read and socket are refused',check:'accessRevoked'},
+ {name:'broken fixture: a removed Member still read the board',check:'accessRevoked',fixture:true},
+ {name:'Screen control: safe transfer to the second Member after the Owner gave it back',check:'screenTransfer'},
+ {name:'broken fixture: a Screen transfer left two holders',check:'screenTransfer',fixture:true},
+ {name:'candidate kept for its open tab, not retired on elapsed time',check:'retainedCandidate'},
+ {name:'broken fixture: candidate retired on a timer with its tab open',check:'retainedCandidate',fixture:true},
  {name:'the run reached its end',check:'ranToEnd'},
 ];
 /** The checks whose first argument is a journey's samples, which a compacted file names by their journey (#3527, #3652). */

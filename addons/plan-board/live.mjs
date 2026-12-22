@@ -112,8 +112,8 @@ export function liveSocket(server,{key,store}) {
    socket.once('close',()=>{ unwatch(); unnotice(); if(beat) clearInterval(beat); });
    // A board's hello says how often it beats, so the page knows how long a silence means the connection is gone.
    // It says the person's role on the board too, for a page drawn for another to stop offering what they may not do.
-   // Both hellos say the Add-on's version (#3074): a page drawn by another, an install since upgraded, reloads itself
-   // once nothing of its own is on its way, so it never sends a request in the shape of the Add-on it was drawn by.
+   // Both hellos say the Add-on's version (#3074, #3505): a page drawn by another offers a non-blocking Refresh choice
+   // while the hello names a later version, and withdraws it on rollback, never reloading itself.
    send(board?{kind:'hello',role:at.role,boardRole:board.role,beat:beatEvery,version,...(lastChange===undefined?{}:{lastChange})}:{kind:'hello',role:at.role,version,...(store.noticed?{beat:beatEvery}:{})});
    // What was held while the board was read: one that may narrow what the person may do closes the socket after the hello,
    // as the role read may be one they no longer have (the page opens another and is told its role as it is now); the others

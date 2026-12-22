@@ -78,6 +78,8 @@ const keyFrom=of=>createHash('sha256').update(of).digest('hex').replace(/^(.{8})
 const started=performance.now();
 const now=()=>Math.round((performance.now()-started)*10)/10;
 const sleep=(/** @type {number} */ ms)=>new Promise(resolve=>setTimeout(resolve,ms));
+/** Calls `check` until it answers truthy or `ms` pass, then gives that answer (or null). @template T @param {()=>T|Promise<T>} check @param {number} [ms] */
+const waitUntil=async(check,ms=20000)=>{ for(const end=now()+ms;now()<end;) { const found=await check(); if(found) return found; await sleep(100); } return null; };
 const sha256=(/** @type {Buffer|string} */ bytes)=>createHash('sha256').update(bytes).digest('hex');
 /** Every change a board stream carried (#3527), parsed whole from the socket's text: each JSON object that starts a change
  * frame, read to its balanced end, with its entry's kind, card and what it holds; a frame that does not parse is kept as
@@ -203,8 +205,8 @@ async function sessionOf(email,password) {
  return {person:session.user.id,cookie:`${cookieName}=base64-${Buffer.from(JSON.stringify(session)).toString('base64url')}`,session};
 }
 /** A request through the gateway as a person: status, body and how long it took. */
-async function call(method,path,cookie,body,{timeout=20000}={}) {
- const answer=await fetch(`${origin}${path}`,{method,redirect:'manual',signal:AbortSignal.timeout(timeout),headers:{...(cookie?{cookie}:{}),origin,...(body!==undefined?{'content-type':'application/json'}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
+async function call(method,path,cookie,body,{timeout=20000,headers={}}={}) {
+ const answer=await fetch(`${origin}${path}`,{method,redirect:'manual',signal:AbortSignal.timeout(timeout),headers:{...(cookie?{cookie}:{}),origin,...headers,...(body!==undefined?{'content-type':'application/json'}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
  const text=await answer.text();
  let parsed=text; try { parsed=text?JSON.parse(text):null; } catch { /* a page */ }
  return {status:answer.status,body:parsed,text,headers:answer.headers};
@@ -512,20 +514,27 @@ try {
  await json('/rest/v1/people',{method:'POST',headers:{...asService,Prefer:'resolution=ignore-duplicates'},body:JSON.stringify({id:madeMember.id,name:'Pair member'})});
  await json('/rest/v1/members',{method:'POST',headers:asService,body:JSON.stringify({company_id:company,person_id:madeMember.id,role:'contributor'})});
  const member=await sessionOf(memberEmail,memberSecret);
+ const member2Email=`pair-member2-${randomBytes(4).toString('hex')}@example.com`, member2Secret=`pair-member2-${randomBytes(6).toString('hex')}`;
+ const madeMember2=await json('/auth/v1/admin/users',{method:'POST',headers:asService,body:JSON.stringify({email:member2Email,password:member2Secret,email_confirm:true})});
+ await json('/rest/v1/people',{method:'POST',headers:{...asService,Prefer:'resolution=ignore-duplicates'},body:JSON.stringify({id:madeMember2.id,name:'Pair second member'})});
+ await json('/rest/v1/members',{method:'POST',headers:asService,body:JSON.stringify({company_id:company,person_id:madeMember2.id,role:'contributor'})});
+ const member2=await sessionOf(member2Email,member2Secret);
  const addonPath=`/c/${slug}/plan/addon`;
  const madeBy=async(what,answer,status=201)=>{ assert.equal(answer.status,status,`${what}: HTTP ${answer.status} ${answer.text.slice(0,200)}`); return answer.body; };
  const board=(await madeBy('the pair board',await call('POST',`${addonPath}/api/boards`,admin.cookie,{name:'Pair proof board'}))).id;
  const lists={};
  for(const name of ['Ideas','Doing','Done']) lists[name]=(await madeBy(`list ${name}`,await call('POST',`${addonPath}/api/boards/${board}/lists`,admin.cookie,{name}))).id;
  const card=(await madeBy('the handoff card',await call('POST',`${addonPath}/api/lists/${lists.Ideas}/cards`,admin.cookie,{name:'Handoff card',at:'end'}))).id;
- // The Member is known to the Add-on once they open it through the gate, and is then added to the board, as a person's
- // own Administrator adds them.
+ // The Members are known to the Add-on once they open it through the gate, and are then added to the board, as a person's
+ // own Administrator adds them. The second Member joins the revoked-access fixture later.
  assert.equal((await call('GET',`${addonPath}/api/me`,member.cookie)).status,200,'the Member opens the Plan board');
+ assert.equal((await call('GET',`${addonPath}/api/me`,member2.cookie)).status,200,'the second Member opens the Plan board');
  await madeBy('the Member on the board',await call('POST',`${addonPath}/api/boards/${board}/members`,admin.cookie,{person:member.person,role:'member'}));
+ await madeBy('the second Member on the board',await call('POST',`${addonPath}/api/boards/${board}/members`,admin.cookie,{person:member2.person,role:'member'}));
  const denied=(await madeBy('the private board',await call('POST',`${addonPath}/api/boards`,admin.cookie,{name:'Pair private board',visibility:'private'}))).id;
  const deniedRead=async()=>(await call('GET',`${addonPath}/api/boards/${denied}`,member.cookie)).status;
  const deniedBefore=await deniedRead();
- note(`fixtures: Company ${slug}, Member contributor, board ${board.slice(0,8)} with three lists and one card, private board ${denied.slice(0,8)} the Member is refused (HTTP ${deniedBefore})`);
+ note(`fixtures: Company ${slug}, two Member contributors, board ${board.slice(0,8)} with three lists and one card, private board ${denied.slice(0,8)} the Members are refused (HTTP ${deniedBefore})`);
 
  // The fake model, on every network the Engine is on, and the Company's profile pointed at it.
  const engineNetworks=Object.keys((await inspect(engine)).NetworkSettings.Networks);
@@ -536,6 +545,15 @@ try {
  await docker('POST',`/containers/${model}/start`);
  const profile=(await json(`/rest/v1/hermes_agents?select=id,profile,is_default&company_id=eq.${company}`,{headers:{apikey:anon,Authorization:`Bearer ${admin.session.access_token}`}})).find(found=>found.is_default);
  assert.ok(profile,'the Company has its main Agent');
+ // The main Agent added to the board as a Member, acting as itself through the Engine's member route (#3421, ADR 0068).
+ await madeBy('the board Agent on the board',await call('POST',`${addonPath}/api/boards/${board}/members`,admin.cookie,{agent:profile.id,role:'member'}));
+ note(`board Agent ${profile.id.slice(0,8)} added to the pair board as a Member`);
+ /** One call of a member Agent's Plan board tools route, as the Engine's plugin makes it: the Company's key and its profile. */
+ const agentCall=async(/** @type {string} */ method,/** @type {string} */ path,/** @type {unknown} */ body,/** @type {Record<string,string>} */ headers={})=>{
+  const answer=await fetch(`${origin}/api/plan-board/member/${path}`,{method,redirect:'manual',signal:AbortSignal.timeout(20000),headers:{authorization:`Bearer ${engineKey}`,'x-gtmworks-profile':profile.profile,...headers,...(body!==undefined?{'content-type':'application/json'}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
+  const text=await answer.text(); let parsed=text; try { parsed=text?JSON.parse(text):null; } catch { /* not JSON */ }
+  return {status:answer.status,body:parsed,text};
+ };
  const pointed=await inside(webA,['node','-e',`fetch('http://${engineName}:9119/api/config?profile=${profile.profile}',{method:'PUT',headers:{Authorization:'Bearer '+process.env.ENGINE_KEY,'Content-Type':'application/json'},body:JSON.stringify({config:{model:{provider:'custom',default:'fake-model',base_url:'http://${modelName}:8080/v1',api_key:'fake-model-key',context_length:128000}}})}).then(r=>{console.log(r.status);process.exit(r.ok?0:1)},()=>process.exit(1))`],{env:[`ENGINE_KEY=${engineKey}`]});
  assert.equal(pointed.code,0,`the Company's profile points at the run's model: ${pointed.out.slice(0,120)}`);
 
@@ -638,6 +656,10 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const boardPair=token('pair-board-stream');
  const boardLive=await liveOf(`${addonPath}/live?board=${board}&pair=${boardPair}`,member.cookie);
  assert.equal(boardLive.status,101,`the Member's board stream opens: ${boardLive.status}`);
+ // The second Member's board stream, open as long: live changes must reach both tabs once, in order.
+ const boardPairSecond=token('pair-board-stream');
+ const boardLiveSecond=await liveOf(`${addonPath}/live?board=${board}&pair=${boardPairSecond}`,member2.cookie);
+ assert.equal(boardLiveSecond.status,101,`the second Member's board stream opens: ${boardLiveSecond.status}`);
  /** Every write the run triggers through the gateway (#3652), each timed from its trigger to its saved row: its journey
   * (what kind of write, sent where), the phase it was triggered in, when (the run's clock and the wall clock, which the
   * database shares), each attempt's answer and how long the last took, and how its row is found once the run is over
@@ -746,6 +768,60 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const homeMarker=token('tab');
  await homeTab.evaluate(marker=>{ /** @type {any} */ (window).pairMarker=marker; },homeMarker);
  const markerOf=async page=>page.evaluate(()=>/** @type {any} */ (window).pairMarker??'').catch(()=>null);
+
+ // The Plan board tab (#3505): an open board page for the Member with a marker, an unsaved comment draft in an open card,
+ // its hashed board files and its service worker. Its sockets are passed through with their hello's version replaced
+ // once `boardSaid.version` names another Add-on, as an upgrade and rollback would.
+ const boardOfferShown=page=>page.locator('#refresh-offer').isVisible();
+ const visibleModals=page=>page.evaluate(()=>[...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].filter(el=>{ const rect=el.getBoundingClientRect(), style=getComputedStyle(el); return !el.hasAttribute('hidden')&&style.display!=='none'&&style.visibility!=='hidden'&&rect.width>0&&rect.height>0; }).length);
+ const canvasRect=page=>page.evaluate(()=>{ const el=document.getElementById('canvas'); if(!el) return null; const r=el.getBoundingClientRect(); return {x:Math.round(r.x),y:Math.round(r.y),width:Math.round(r.width),height:Math.round(r.height)}; });
+ const rectShift=(before,after)=>before&&after?Math.round(Math.abs(before.x-after.x)+Math.abs(before.y-after.y)+Math.abs(before.width-after.width)+Math.abs(before.height-after.height)):null;
+ const boardFilesOf=async(page,label)=>page.evaluate(async label=>{
+  const urls=new Set();
+  for(const link of document.querySelectorAll('link[rel="modulepreload"][href],link[rel="stylesheet"][href]')) { try { urls.add(new URL(link.getAttribute('href'),document.baseURI).pathname); } catch { /* ignore */ } }
+  for(const script of document.querySelectorAll('script[src]')) { try { urls.add(new URL(script.getAttribute('src'),document.baseURI).pathname); } catch { /* ignore */ } }
+  const out=[]; let n=0;
+  for(const file of [...urls].sort()) { const pair=`${label}-${n++}`; try { const answer=await fetch(`${file}?pair=${pair}`,{cache:'no-store'}); const bytes=new Uint8Array(await answer.arrayBuffer()); const digest=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(byte=>byte.toString(16).padStart(2,'0')).join(''); out.push({file,status:answer.status,digest,size:bytes.length}); } catch(error) { out.push({file,status:String(error),digest:null}); } }
+  return out;
+ },label);
+ const workerOf=async page=>page.evaluate(async()=>{
+  const url=new URL('sw.js',document.baseURI).href;
+  const reg=await navigator.serviceWorker.getRegistration();
+  const scriptURL=reg?(reg.active?.scriptURL??reg.installing?.scriptURL??reg.waiting?.scriptURL??null):null;
+  let digest=null,status=null;
+  try { const answer=await fetch(url,{cache:'no-store'}); status=answer.status; const bytes=new Uint8Array(await answer.arrayBuffer()); digest=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(byte=>byte.toString(16).padStart(2,'0')).join(''); } catch { /* not observed */ }
+  return {registered:Boolean(reg),scope:reg?.scope??null,scriptURL,state:reg?.active?.state??null,status,digest};
+ });
+ const boardContext=await contextOf(member);
+ const boardSaid={version:''}, boardDrops=[];
+ let boardHellos=0;
+ await boardContext.routeWebSocket(/\/plan\/addon\/live/,socket=>{
+  const server=socket.connectToServer();
+  server.onMessage(message=>{
+   const hello=typeof message==='string'?JSON.parse(message):null;
+   if(hello?.kind==='hello') boardHellos++;
+   socket.send(boardSaid.version&&hello?.kind==='hello'?JSON.stringify({...hello,version:boardSaid.version}):message);
+  });
+  boardDrops.push(()=>{ socket.close(); server.close(); });
+ });
+ const boardTab=await boardContext.newPage();
+ const boardLoads={count:0}; boardTab.on('load',()=>{ boardLoads.count++; });
+ await boardTab.goto(`${addonPath}/b/${board}`,{waitUntil:'networkidle'});
+ await boardTab.waitForFunction(()=>document.getElementById('live')?.dataset.live==='open',undefined,{timeout:30000});
+ const boardTabMarker=token('board-tab');
+ await boardTab.evaluate(marker=>{ /** @type {any} */ (window).pairMarker=marker; },boardTabMarker);
+ const boardTabDraft=token('board-draft');
+ await boardTab.locator(`#canvas [data-card="${card}"]`).click({timeout:15000});
+ await boardTab.locator('#card-title').waitFor({state:'visible',timeout:15000});
+ await boardTab.getByRole('button',{name:'Write a comment…'}).click({timeout:15000});
+ await boardTab.locator('.comment-input').fill(boardTabDraft,{timeout:15000});
+ await boardTab.evaluate(async()=>{ const reg=await navigator.serviceWorker.register(new URL('sw.js',document.baseURI).href); await navigator.serviceWorker.ready; return reg.scope; });
+ const swBefore=await workerOf(boardTab);
+ const boardAssetsBefore=await boardFilesOf(boardTab,token('pair-board-assets'));
+ const boardAssetsExpected=new Map(boardAssetsBefore.map(found=>[found.file,found.digest]));
+ const boardRectBefore=await canvasRect(boardTab);
+ const boardModalsBefore=await visibleModals(boardTab);
+ note(`open board tab: marker set, comment draft typed, board files ${boardAssetsBefore.length}, service worker ${swBefore.registered?'registered':'not registered'}`);
  /** A choice pressed in a tab: the Server Action of the build that drew the tab, answered by whoever the gateway routes it to. */
  const pressChoice=async(page,choice,person,wait=2500,settle=10000)=>{
   const actions=[];
@@ -1354,6 +1430,90 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const deniedFromTab=()=>bTab.evaluate(async path=>(await fetch(path,{cache:'no-store'})).status,`${addonPath}/api/boards/${denied}`).catch(()=>'failed');
  const deniedTabDuring=await deniedFromTab();
 
+ // ---- Open-tab, board and Agent continuity (#3505): refresh choice, worker, hashed files, two Members, a board Agent,
+ // live broadcast to both tabs and revoked access, all during the overlap.
+ phase('continuity: refresh choice, worker, hashed board files, two Members, a board Agent and revoked access');
+ // The board tab's draft and marker are still there after the switch; the offer is hidden while its own Add-on answers
+ // its hello. The canvas did not move as the offer is drawn, modal-free.
+ const boardTabKept=async()=>({marker:(await markerOf(boardTab))===boardTabMarker,draft:(await boardTab.locator('.comment-input').inputValue({timeout:5000}).catch(()=>null))===boardTabDraft});
+ const boardPhase=async(version,expectOffer)=>{
+  boardSaid.version=version;
+  const before=boardHellos;
+  for(const drop of boardDrops.splice(0)) drop();
+  await waitUntil(()=>boardHellos>before&&(expectOffer?boardOfferShown(boardTab):true));
+  if(expectOffer) await waitUntil(()=>boardOfferShown(boardTab),5000);
+  else await sleep(500);
+  await sleep(300);
+  const kept=await boardTabKept();
+  return {offer:await boardOfferShown(boardTab),reloaded:boardLoads.count!==1,modal:(await visibleModals(boardTab))>boardModalsBefore,kept:kept.marker&&kept.draft,shift:rectShift(boardRectBefore,await canvasRect(boardTab))};
+ };
+ const refreshBefore=await boardPhase('',false);
+ const refreshNewer=await boardPhase('0.11.0',true);
+ const refreshRollback=await boardPhase('0.10.0',false);
+ const refreshOlder=await boardPhase('0.9.0',false);
+ const boardSaidBefore=boardHellos; boardSaid.version=''; for(const drop of boardDrops.splice(0)) drop(); await waitUntil(()=>boardHellos>boardSaidBefore);
+ const boardRefreshObserved={before:refreshBefore,newer:refreshNewer,rollback:refreshRollback,older:refreshOlder};
+ note(`board tab refresh choice: before ${refreshBefore.offer}, newer ${refreshNewer.offer}, rollback ${refreshRollback.offer}, older ${refreshOlder.offer}; reloads ${boardLoads.count-1}, work kept ${refreshNewer.kept&&refreshRollback.kept&&refreshOlder.kept}`);
+ const boardAssetsDuring=await boardFilesOf(boardTab,token('pair-board-assets'));
+ const swDuring=await workerOf(boardTab);
+ const boardTabMarkerDuring=(await markerOf(boardTab))===boardTabMarker, boardTabDraftDuring=(await boardTab.locator('.comment-input').inputValue({timeout:5000}).catch(()=>null))===boardTabDraft;
+ note(`board tab during overlap: marker ${boardTabMarkerDuring?'kept':'lost'}, draft ${boardTabDraftDuring?'kept':'lost'}, service worker ${swDuring.registered?'registered':'lost'}`);
+ // Two Members and the board Agent write during the overlap; two fresh board streams carry every activity once, in order.
+ const continuityPairOne=token('pair-board-first'), continuityPairTwo=token('pair-board-second');
+ const continuityLiveOne=await liveOf(`${addonPath}/live?board=${board}&pair=${continuityPairOne}`,member.cookie);
+ const continuityLiveTwo=await liveOf(`${addonPath}/live?board=${board}&pair=${continuityPairTwo}`,member2.cookie);
+ assert.equal(continuityLiveOne.status,101,`the first Member's live stream opens for continuity: ${continuityLiveOne.status}`);
+ assert.equal(continuityLiveTwo.status,101,`the second Member's live stream opens for continuity: ${continuityLiveTwo.status}`);
+ const streamStart=Number(await sql(`select coalesce(max(id),0) from plan_board.activity where board_id='${board}'`));
+ const member2Comment=token('comment'), member2ListName=token('list'), agentComment=token('comment');
+ const member2Commented=await call('POST',`${addonPath}/api/cards/${card}/comments`,member2.cookie,{body:member2Comment});
+ assert.equal(member2Commented.status,201,`the second Member comments: HTTP ${member2Commented.status}`);
+ const member2List=await call('POST',`${addonPath}/api/boards/${board}/lists`,member2.cookie,{name:member2ListName});
+ assert.equal(member2List.status,201,`the second Member makes a list: HTTP ${member2List.status} ${member2List.text.slice(0,160)}`);
+ const newListId=member2List.body?.id;
+ assert.ok(newListId,'the second Member\'s list has an id');
+ const agentCommented=await agentCall('POST',`cards/${card}/comments`,{body:agentComment});
+ assert.equal(agentCommented.status,201,`the board Agent comments: HTTP ${agentCommented.status} ${agentCommented.text.slice(0,160)}`);
+ const agentMoved=await agentCall('POST',`cards/${card}/move`,{list:newListId,at:'end'});
+ assert.equal(agentMoved.status,200,`the board Agent moves the card: HTTP ${agentMoved.status} ${agentMoved.text.slice(0,160)}`);
+ const continuityRows=(await sql(`select id||'|'||kind||'|'||coalesce(person_id::text,'')||'|'||coalesce(agent_id::text,'') from plan_board.activity where board_id='${board}' and id>${streamStart} order by id`)).split('\n').filter(Boolean).map(line=>{ const [id,kind,person,agent]=line.split('|'); return {id,kind,person:person||null,agent:agent||null}; });
+ const continuityExpected=continuityRows.map(row=>row.id);
+ await waitUntil(()=>{ const one=changeFrames(continuityLiveOne.text??''), two=changeFrames(continuityLiveTwo.text??''); return one.length>=continuityExpected.length&&two.length>=continuityExpected.length; },10000);
+ await sleep(800);
+ const framesOne=changeFrames(continuityLiveOne.text??''), framesTwo=changeFrames(continuityLiveTwo.text??'');
+ const continuityReceivedOne=framesOne.map(frame=>frame.id??'unreadable'), continuityReceivedTwo=framesTwo.map(frame=>frame.id??'unreadable');
+ continuityLiveOne.socket?.destroy(); continuityLiveTwo.socket?.destroy(); await sleep(300);
+ const cardHistory=await call('GET',`${addonPath}/api/cards/${card}/history`,member.cookie);
+ const historyComments=Array.isArray(cardHistory.body?.comments)?cardHistory.body.comments:[];
+ const member2History=historyComments.find(comment=>comment.body===member2Comment), agentHistory=historyComments.find(comment=>comment.body===agentComment);
+ const agentMoveEntry=Array.isArray(cardHistory.body?.activity)?cardHistory.body.activity.find(entry=>entry.kind==='card.moved'&&entry.agent?.id===profile.id&&String(entry.after?.list??'').toLowerCase()===String(newListId).toLowerCase()):null;
+ const boardActivity=await call('GET',`${addonPath}/api/boards/${board}/activity?limit=200`,member.cookie);
+ const listActivity=Array.isArray(boardActivity.body)?boardActivity.body.find(entry=>entry.kind==='list.created'&&entry.after?.name===member2ListName):null;
+ // The list, both comments and the Agent's move read back once from the Add-on's own tables and API.
+ const member2CommentRows=await commentRows(member2Comment), agentCommentRows=await commentRows(agentComment);
+ const member2ListCount=Number(await sql(`select count(*) from plan_board.lists where board_id='${board}' and name='${member2ListName}'`));
+ const agentMoveCount=Number(await sql(`select count(*) from plan_board.activity where card_id='${card}' and kind='card.moved' and agent_id='${profile.id}' and after->>'list'='${newListId}'`));
+ const actorsObserved=[
+  {what:'the second Member\'s comment, in history',actual:String(member2History?.person?.id??''),expected:member2.person},
+  {what:'the second Member\'s comment, as a person\'s not an Agent\'s',actual:member2History?.agent?.id??'none',expected:'none'},
+  {what:'the board Agent\'s comment, its author and Agent',actual:`${agentHistory?.person?.id??''}|${agentHistory?.agent?.id??''}`,expected:`${profile.id}|${profile.id}`},
+  {what:'the board Agent\'s move, in card history',actual:`${agentMoveEntry?.person?.id??''}|${agentMoveEntry?.agent?.id??''}`,expected:`${profile.id}|${profile.id}`},
+  {what:'the second Member\'s list, in board activity',actual:String(listActivity?.person?.id??''),expected:member2.person}];
+ note(`two Members and a board Agent: comments ${member2Commented.status}/${agentCommented.status}, list ${member2List.status}, Agent move ${agentMoved.status}; activity rows ${continuityRows.map(row=>row.kind).join(', ')}; frames on both streams ${continuityReceivedOne.length}/${continuityReceivedTwo.length}`);
+ // Revoked access on the private board: the second Member is added, reads and opens a socket; removed, both are refused
+ // and the socket is closed. A spoofed gate header from the first Member changes nothing.
+ const member2OnDenied=await call('POST',`${addonPath}/api/boards/${denied}/members`,admin.cookie,{person:member2.person,role:'member'});
+ const deniedBeforeRevoke=await call('GET',`${addonPath}/api/boards/${denied}`,member2.cookie);
+ const revokedPair=token('pair-revoked'), revokedSocket=await liveOf(`${addonPath}/live?board=${denied}&pair=${revokedPair}`,member2.cookie);
+ const revokedRemoved=await call('DELETE',`${addonPath}/api/boards/${denied}/members/${member2.person}`,admin.cookie);
+ await waitUntil(()=>revokedSocket.closedAt!==null,8000);
+ const deniedAfterRevoke=await call('GET',`${addonPath}/api/boards/${denied}`,member2.cookie);
+ const spoofedRead=await call('GET',`${addonPath}/api/boards/${denied}`,member.cookie,undefined,{headers:{'x-gtmworks-person':member2.person,'x-gtmworks-role':'owner','x-gtmworks-company':company,'x-gtmworks-agent':member2.person}});
+ const revokedObserved=[{what:'private board, the added second Member reads it',before:200,after:deniedAfterRevoke.status,socketClosed:revokedSocket.closedAt!==null}];
+ const spoofedObserved={before:deniedBefore,after:spoofedRead.status};
+ note(`revoked access: added ${member2OnDenied.status}, read ${deniedBeforeRevoke.status}, removed ${revokedRemoved.status}, read ${deniedAfterRevoke.status}, socket ${revokedSocket.closedAt!==null?'closed':'open'}; spoofed header read ${spoofedRead.status}`);
+ const member2Name=await sql(`select coalesce(name,'') from public.people where id='${member2.person}'`).catch(()=>null);
+
  // ---- Recovery: back to A by routing, B kept for the documents it drew, then retired ----
  phase('recovery: routed back to verified A; B kept for the candidate-era tab, then retired');
  await route(back(),'all new visits to A (rollback by routing), B kept for its own documents',['A']);
@@ -1377,6 +1537,16 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const bDraftKept=await draftOf(bTab);
  const bMove=await moveInside(bTab,bSeen,bMarker);
  note(`candidate-era tab after rollback: ${bLazy.filter(found=>found.status===200).length} of ${bLazy.length} of its own files, Server Action ${JSON.stringify(bChoice.actions)} choice ${bChoice.saved}, draft ${bDraftKept===bDraft?'kept':'lost'}, in-app move ${bMove.reads.length} RSC reads, marker ${bMove.kept===bMarker?'kept':'lost'}`);
+ // The board tab after rollback: its hashed files and service worker are kept, its unsaved draft and marker stay, and the
+ // refresh choice stays withdrawn (the Add-on is its own again). B still serves its open candidate-era tab; the time it
+ // has been kept is recorded.
+ const boardAssetsAfter=await boardFilesOf(boardTab,token('pair-board-assets'));
+ const swAfter=await workerOf(boardTab);
+ const boardTabKeptAfter=await boardTabKept();
+ const boardOfferAfterRollback=await boardOfferShown(boardTab);
+ const retainedObserved={elapsedMs:Math.round(now()-committed),served:bChoice.actions.some(action=>typeof action.status==='number'&&action.status<400)&&bMove.kept===bMarker,retired:bMove.kept!==bMarker||bChoice.actions.some(action=>action.status===421)};
+ note(`board tab after rollback: marker ${boardTabKeptAfter.marker?'kept':'lost'}, draft ${boardTabKeptAfter.draft?'kept':'lost'}, files ${boardAssetsAfter.filter(found=>found.status===200).length}/${boardAssetsAfter.length}, service worker ${swAfter.registered?'registered':'lost'}, refresh choice ${boardOfferAfterRollback?'shown':'withdrawn'}; B served its open tab for ${retainedObserved.elapsedMs} ms`);
+ await boardTab.close().catch(()=>null); await boardContext.close().catch(()=>null);
  // The Screen after rollback: the same Owner holds, and a second claim is refused again.
  const secondAgain=await screenAt(origin.replace(/^http/,'ws'),member.cookie,token('pair-screen-second'));
  await until(()=>secondAgain.control,10000);
@@ -1391,7 +1561,23 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  for(const screen of [secondScreen,secondAgain,pageScreen]) screen.socket?.terminate();
  ownerScreen.socket.send(JSON.stringify({giveBack:true}));
  await until(()=>ownerScreen.said.some(said=>said.given),10000);
+ const ownerGaveBack=ownerScreen.said.some(said=>said.given);
  ownerScreen.socket.close();
+ // A safe transfer after the give-back (#3505): the second Member takes control, the Engine lease names a person, and
+ // the previous holder's claim is refused while the new holder has it.
+ const transferScreen=await screenAt(origin.replace(/^http/,'ws'),member2.cookie,token('pair-screen-transfer'));
+ await until(()=>transferScreen.control,10000);
+ transferScreen.socket.send(JSON.stringify({take:true}));
+ const transferTaken=Boolean(await until(()=>transferScreen.control==='mine',15000));
+ const leaseTransfer=(await engineCall('display.status')).result?.lease?.holder??null;
+ const previousClaim=await screenAt(origin.replace(/^http/,'ws'),admin.cookie,token('pair-screen-previous'));
+ await until(()=>previousClaim.control,10000);
+ previousClaim.socket.send(JSON.stringify({take:true}));
+ await until(()=>previousClaim.refused||previousClaim.control==='mine',15000);
+ const transferObserved={gaveBack:ownerGaveBack,taken:transferTaken,holder:leaseTransfer,secondRefused:previousClaim.refused==='held'&&previousClaim.refusedBy===member2Name};
+ note(`Screen transfer after the give-back: taken ${transferTaken?'by the second Member':'not taken'}, lease ${leaseTransfer??'unread'}, the previous holder's claim ${previousClaim.refused?'refused by '+(previousClaim.refusedBy===member2Name?'the new holder':'another'):previousClaim.control==='mine'?'granted':'unread'}`);
+ if(transferTaken) { transferScreen.socket.send(JSON.stringify({giveBack:true})); await until(()=>transferScreen.said.some(said=>said.given),10000); }
+ transferScreen.socket.close(); previousClaim.socket.close();
  // B retired once the last document it drew is closed (never on a timer): a request naming it, or an identity no
  // build has, is refused, never answered by A.
  await bTab.close(); await newTab.close();
@@ -2007,7 +2193,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  await sampler?.stop();
  const end=now();
  // The board stream is closed last, so the gateway writes its line (a socket's line is written when it closes).
- boardLive.socket?.destroy(); failureBoard.socket?.destroy();
+ boardLive.socket?.destroy(); boardLiveSecond.socket?.destroy(); failureBoard.socket?.destroy();
  await sleep(1500);
  const ownersAfter=await owners();
  const auditAfter=await dbAudit();
@@ -2065,6 +2251,27 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  observe('old tab: no forced navigation on an in-app move after the switch','noForcedNavigation',[{opened:homeMarker,now:softMove.kept,moved:softMove.moved}]);
  const draftsRead=[oldDraftAfterSwitch,oldDraftDuring,oldDraftAfterRollback];
  observe('old tab: draft kept across the switch, its Server Action and rollback','noForcedNavigation',[{opened:oldDraft,now:draftsRead.includes(null)?null:draftsRead.every(read=>read===oldDraft)?oldDraft:draftsRead.find(read=>read!==oldDraft)}]);
+ // Open-tab, board and Agent continuity (#3505).
+ observe('old tab: hashed board assets of the board page','servedBytes',[bytesOf([...boardAssetsDuring,...boardAssetsAfter],boardAssetsExpected)]);
+ brokenFixture('hashed board assets from another build','servedBytes',[bytesOf([...boardAssetsDuring,...boardAssetsAfter],boardAssetsExpected).map((found,index)=>index===0?{...found,digest:`${found.digest??''}-other`,expected:boardAssetsExpected.get(found.file)??null}:found)]);
+ observe('old tab: service worker kept across the switch and rollback','serviceWorkerKept',[{before:swBefore,during:swDuring,after:swAfter}]);
+ brokenFixture('the service worker was lost','serviceWorkerKept',[{before:swBefore,during:{...swDuring,registered:false},after:swAfter}]);
+ observe('board page: refresh choice only on readiness, withdrawn on rollback, no forced reload or layout shift','refreshChoice',[boardRefreshObserved]);
+ brokenFixture('the refresh choice stayed after rollback','refreshChoice',[{...boardRefreshObserved,rollback:{...boardRefreshObserved.rollback,offer:true}}]);
+ brokenFixture('a newer version reloaded the board page','refreshChoice',[{...boardRefreshObserved,newer:{...boardRefreshObserved.newer,reloaded:true}}]);
+ observe('board page: the two Members\' live streams each carried every event once, in order','liveEvents',[continuityExpected,continuityReceivedOne]);
+ observe('board page: the second Member\'s live stream carried every event once, in order','liveEvents',[continuityExpected,continuityReceivedTwo]);
+ brokenFixture('a live event missed the second Member\'s tab','liveEvents',[continuityExpected,continuityReceivedTwo.slice(0,-1)]);
+ observe('two Members and a board Agent: list, comments and move kept once','exactlyOnce',[[{key:'the second Member\'s comment',count:member2CommentRows?.length??null},{key:'the board Agent\'s comment',count:agentCommentRows?.length??null},{key:'the second Member\'s list',count:member2ListCount},{key:'the board Agent\'s move',count:agentMoveCount}]]);
+ brokenFixture('a Member\'s comment stored twice','exactlyOnce',[[{key:'the second Member\'s comment',count:2}]]);
+ observe('two Members and a board Agent: each act and history entry names its own actor','actorIdentity',[actorsObserved]);
+ brokenFixture('an Agent\'s act recorded as another actor','actorIdentity',[actorsObserved.map((one,index)=>index===2?{...one,actual:`${admin.person}|${profile.id}`}:one)]);
+ observe('revoked access: a removed Member\'s read and socket are refused','accessRevoked',[revokedObserved]);
+ brokenFixture('a removed Member still read the board','accessRevoked',[[{...revokedObserved[0],after:200}]]);
+ observe('Screen control: safe transfer to the second Member after the Owner gave it back','screenTransfer',[transferObserved]);
+ brokenFixture('a Screen transfer left two holders','screenTransfer',[{...transferObserved,secondRefused:false}]);
+ observe('candidate kept for its open tab, not retired on elapsed time','retainedCandidate',[retainedObserved]);
+ brokenFixture('candidate retired on a timer with its tab open','retainedCandidate',[{...retainedObserved,retired:true}]);
  // Every request of A's documents after the switch, from the gateway's own log: its files, RSC reads and Server Actions
  // answered by A, and its API by the owner, A.
  // Each request is matched with its own lines (#3532): a file and an API call by its `pair` marker, an RSC read and a
@@ -2164,7 +2371,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  observe('database: roles, grants and migrations unchanged','sameOwners',[auditBefore,auditAfter]);
  observe('one worker, never a second','sameOwners',[{workers:'1'},{workers:String(workersAfter)}]);
  observe('one Turn socket owner while B warms','sameOwners',[{turnSocketsOnB:'0'},{turnSocketsOnB:ownersOfTurn.B===null?null:String(ownersOfTurn.B)}]);
- observe('access: the private board stays refused','accessUnchanged',[[{what:'private board, before and during the overlap',before:deniedBefore,after:deniedDuring},{what:'private board, after',before:deniedBefore,after:deniedAfter},{what:'private board, read by the Member\'s candidate-era tab during the overlap',before:deniedBefore,after:deniedTabDuring},{what:'private board, read by that tab after the rollback',before:deniedBefore,after:deniedTabAfter}]]);
+ observe('access: the private board stays refused','accessUnchanged',[[{what:'private board, before and during the overlap',before:deniedBefore,after:deniedDuring},{what:'private board, after',before:deniedBefore,after:deniedAfter},{what:'private board, read by the Member\'s candidate-era tab during the overlap',before:deniedBefore,after:deniedTabDuring},{what:'private board, read by that tab after the rollback',before:deniedBefore,after:deniedTabAfter},{what:'private board, a Member spoofing the gate\'s own headers',before:deniedBefore,after:spoofedObserved.after}]]);
  brokenFixture('widened access','accessUnchanged',[[{what:'private board, the Member added to it',before:deniedBefore,after:widenedRead}]]);
  observe('routing gate: a ready, pinned candidate accepted; an unready one and a broken pin refused','routingGate',[gateAttempts.map(({what,expected,routed})=>({what,expected,routed}))]);
  evidence.gateAttempts=gateAttempts;

@@ -20,6 +20,9 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .hint { font-size: var(--pb-fs-sm); margin-block-start: var(--pb-space-lg); }
 .status { margin: var(--pb-space-sm) 0 0; font-size: var(--pb-fs-sm); color: var(--pb-text-2); }
 .status:empty { display: none; }
+/* The non-blocking refresh choice (#3505): fixed, so showing or withdrawing it moves nothing of the page. */
+.refresh-offer { position: fixed; inset-block-end: var(--pb-space-lg); inset-inline-start: 50%; transform: translateX(-50%); z-index: 26; display: flex; align-items: center; gap: var(--pb-space-sm); padding: var(--pb-space-sm) var(--pb-space-md); border-radius: var(--pb-radius-md); border: 1px solid var(--pb-hairline); background: var(--pb-surface); box-shadow: var(--pb-shadow); font-size: var(--pb-fs-sm); max-inline-size: calc(100vw - 2 * var(--pb-space-md)); }
+.refresh-offer[hidden] { display: none; }
 kbd { font: inherit; padding: 0 6px; border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-sm); }
 button { font: inherit; color: inherit; background: var(--pb-surface); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-md); padding: 4px var(--pb-space-md); cursor: pointer; }
 button:hover { background: var(--pb-hover); }

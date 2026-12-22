@@ -10,6 +10,8 @@
   "yourRole": "Your role on this board: {0}",
   "liveReconnecting": "Reconnecting…",
   "liveClosed": "Disconnected",
+  "refreshReady": "A newer version of the Plan board is ready.",
+  "refreshGo": "Refresh",
   "shortcutsHint": "Press ? for keyboard shortcuts",
   "shortcutsTitle": "Keyboard shortcuts",
   "makeBoard": "Make a board",
