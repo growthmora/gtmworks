@@ -82,6 +82,24 @@ test('the gated rerun posted on #3652 is NO-GO on a clean baseline: every gate p
   assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [placementControls, [], 82]);
 });
 
+test('the 2000 ms rerun posted on #3652 is NO-GO with one wait over 2000 ms, all 84 fixtures caught, and same-host placement not blocking the verdict', () => {
+  const rerun = JSON.parse(readFileSync('docs/measurements/pair-handoff-2000ms-rerun/evidence-35958a48.json', 'utf8'));
+  const verdicts = judgeAgain(rerun);
+  assert.equal(rerun.revision, '35958a483d2fb9a79a33ec48c9140064efff3d42');
+  assert.equal(rerun.blindLimitMs, 2000);
+  assert.equal(rerun.placement.where, 'same host');
+  assert.equal(overall(verdicts), 'no-go');
+  assert.match(readFileSync('docs/measurements/pair-handoff-2000ms-rerun.md', 'utf8'), /288 pass, 1 fail, 2 inconclusive/);
+  const failed = Object.entries(verdicts).filter(([, judged]) => judged.verdict === 'fail').map(([name]) => name);
+  assert.deepEqual(failed, ['continuity: member page, slow candidate, after an acknowledged write']);
+  assert.match(verdicts[failed[0]].reason, /waited 2645 ms for its answer, over 2000 ms/);
+  const placement = verdicts['placement: the browser and probes on another host than the install'];
+  assert.equal(placement.verdict, 'inconclusive');
+  assert.match(placement.reason, /same host/);
+  const coverage = fixtureCoverage(rerun);
+  assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [[], [], 84]);
+});
+
 test('where the time goes (#3755): beside each failing window, the busiest CPUs and each loop, the baseline beside them; nothing before the run sampled it', () => {
   // A member page that waits 2500 ms once inside the failure window, and a host sampled every second.
   const slow = samples.map(sample => sample.at >= 3600 && sample.at < 3700 ? { ...sample, end: sample.at + 2500 } : sample);
