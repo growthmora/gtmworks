@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { evidenceFormats } from '../scripts/pair-handoff-verdict.mjs';
-import { acknowledgedWrite, caught, evidenceFormat, exactlyOnce, expectedObservations, failedCandidate, failoverWitness, failureCases, faultBoundary, heldCases, inFlight, inFlightAtFault, judgeAgain } from '../scripts/pair-handoff-verdict.mjs';
+import { acknowledgedChoiceKept, acknowledgedWrite, caught, evidenceFormat, exactlyOnce, expectedObservations, failedCandidate, failoverWitness, failureCases, faultBoundary, heldCases, inFlight, inFlightAtFault, judgeAgain } from '../scripts/pair-handoff-verdict.mjs';
 
 // #3526: a candidate that fails at each boundary of a switch. The checks the pair handoff proof judges each case by,
 // each with a passing control, the broken counterexample it catches, and a missing observation it never reads as a pass.
@@ -202,6 +202,41 @@ test('an acknowledgement is a 200 the tab saw finish: a body cut off mid-answer 
   assert.equal(exactlyOnce([{ key: 'a theme acknowledged by a cut-off answer', count: press({ complete: false }) }]).verdict, 'inconclusive', 'never a pass');
   // A known wrong route still fails first.
   assert.equal(acknowledgedWrite({ answers: [{ status: 200, request: 'r1', complete: false }], stored: true, lines: [{ request: 'r1', to: ['web'] }], owner: 'candidate' }), 0);
+});
+
+test('a candidate-acknowledged choice kept after the route back with the tab\'s later press (#3652): distinct values, unknown outcome may read either allowed choice, anything else lost or not observed', () => {
+  const before = '30', acknowledged = '60', aimed = '120';
+  const later = (answers, to = ['candidate']) => ({ answers, lines: [{ request: 'r2', to }] });
+  const kept = over => acknowledgedChoiceKept({ before, acknowledged, aimed, read: acknowledged, later: later([{ status: 200, request: 'r2', complete: false }]), ...over });
+  // Unknown outcome (one 200 whose body was not seen whole, sent once to the candidate): either allowed value reads back.
+  assert.equal(kept({}), 1);
+  assert.equal(kept({ read: aimed }), 1);
+  assert.equal(kept({ read: acknowledged, later: later([{ status: 200, request: 'r2' }]) }), 1, 'a 200 with no whole value recorded is not seen whole');
+  // A whole 200 accepts only the later choice; a 502, 504 or no answer accepts only the acknowledged choice.
+  assert.equal(kept({ read: aimed, later: later([{ status: 200, request: 'r2', complete: true }]) }), 1);
+  assert.equal(kept({ read: acknowledged, later: later([{ status: 200, request: 'r2', complete: true }]) }), 0);
+  assert.equal(kept({ read: aimed, later: later([{ status: 502, request: 'r2' }]) }), 0);
+  assert.equal(kept({ read: acknowledged, later: later([{ status: 502, request: 'r2' }]) }), 1);
+  assert.equal(kept({ read: acknowledged, later: later([{ status: 504, request: 'r2' }]) }), 1);
+  assert.equal(kept({ read: acknowledged, later: later([]) }), 1, 'no answer');
+  assert.equal(kept({ read: aimed, later: later([{ status: 200, request: 'r2', complete: true }, { status: 200, request: 'r3', complete: true }]) }), 0, 'two answers is not one press');
+  // Rewind to the value before the acknowledged write, a third value, or a later press routed to another process: lost.
+  assert.equal(kept({ read: before }), 0, 'the value from before the acknowledged write read back');
+  assert.equal(kept({ read: '300' }), 0, 'an unknown outcome with a third value');
+  assert.equal(kept({ read: aimed, later: later([{ status: 200, request: 'r2', complete: false }], ['web']) }), 0, 'stored with a gateway line naming another process');
+  assert.equal(kept({ read: aimed, later: later([{ status: 200, request: 'r2', complete: false }], ['candidate', 'candidate']) }), 0, 'sent twice to the candidate is not exactly once');
+  // Not observed: no gateway line, an unnamed destination, a non-distinct aim or a choice not read.
+  assert.equal(kept({ later: later([{ status: 200, request: 'r2', complete: false }], null) }), null, 'the gateway named no destination');
+  assert.equal(kept({ later: { answers: [{ status: 200, request: 'r2', complete: false }], lines: [] } }), null, 'no gateway line');
+  assert.equal(kept({ read: null }), null, 'a choice not read');
+  assert.equal(kept({ read: undefined }), null);
+  assert.equal(kept({ aimed: acknowledged }), null, 'the later aim is not distinct from the acknowledged choice');
+  assert.equal(kept({ aimed: before }), null, 'the later aim is not distinct from the value before it');
+  assert.equal(kept({ later: null }), null, 'no later press recorded');
+  // As the observation judges them: a passing control and a broken one.
+  assert.equal(exactlyOnce([{ key: 'a choice', count: kept({}) }]).verdict, 'pass');
+  assert.equal(exactlyOnce([{ key: 'a choice', count: kept({ read: before }) }]).verdict, 'fail');
+  assert.equal(exactlyOnce([{ key: 'a choice', count: kept({ read: null }) }]).verdict, 'inconclusive');
 });
 
 test('a B-era tab\'s write is answered by B or by nobody: bytes sent to A are a mixed pair, never a supersession', () => {

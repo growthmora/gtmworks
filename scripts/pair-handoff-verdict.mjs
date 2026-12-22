@@ -349,6 +349,34 @@ export function acknowledgedWrite({answers,stored,lines,owner=null,kept}) {
  return kept===false?0:1;
 }
 
+/** A choice the candidate acknowledged before it failed, read back after the route back (#3652). The tab drawn by the
+ * candidate may make a later press after the fault, aiming at a third choice (`aimed`, distinct from `acknowledged`
+ * and from `before`, the value stored before the acknowledged write). A whole 200 (`complete` true) accepts only the
+ * later choice; an unknown outcome (one 200 whose body was not seen whole, and the gateway's line shows it sent exactly
+ * once to the candidate) accepts either the acknowledged or the later choice; a 502, 504 or no answer (or more than one
+ * answer) accepts only the acknowledged choice. A value from before the acknowledged write, a third value, or a later
+ * press whose gateway line names another process is lost. No gateway line, a non-distinct aim, or a choice not read is
+ * not observed: null, never a pass.
+ * @param {{before:string|null|undefined,acknowledged:string,aimed:string|null|undefined,read:string|null|undefined,later?:{answers?:{status?:number|string,notFound?:string|null,complete?:boolean,request?:string|null}[],lines?:{request?:string|null,to:(string|null)[]|null}[]}|null,owner?:string}} observed
+ * @returns {1|0|null} */
+export function acknowledgedChoiceKept({before,acknowledged,aimed,read,later=null,owner='candidate'}) {
+ if(read===null||read===undefined) return null;
+ if(!aimed||aimed===acknowledged||aimed===before) return null;
+ if(!later||!Array.isArray(later.answers)||!Array.isArray(later.lines)) return null;
+ const route=routedTo(later.lines,owner);
+ if(route===null) return null;
+ if(route===0) return 0;
+ const replies=later.answers.filter(answer=>typeof answer.status==='number');
+ if(replies.length!==1) return read===acknowledged?1:0;
+ const [reply]=replies;
+ if(reply.status!==200||reply.notFound) return read===acknowledged?1:0;
+ const sentOnce=later.lines.length===1&&Array.isArray(later.lines[0].to)&&later.lines[0].to.length===1&&later.lines[0].to[0]===owner;
+ if(!sentOnce) return 0;
+ if(reply.complete===true) return read===aimed?1:0;
+ // One 200 whose body was not seen whole: the tab's later press may have stored `aimed` before the candidate drained.
+ return read===acknowledged||read===aimed?1:0;
+}
+
 /** A page process read the owner during one render (#3561), from the gateway's lines, matched by the render's own id
  * (#3591): the gateway gives each request its id (`X-Pair-Request`), the page process sends it on the owner read that
  * render made (`x-gtmworks-render`, lib/open-turns-read.mjs) and the gateway logs it (`render`). Every line to the owner's
@@ -1059,6 +1087,7 @@ export const expectedObservations=[
    {name:`broken fixture: failure: ${label}: a write sent only after the fault`,check:'inFlightAtFault',fixture:true,defined:3527}]:[]),
   ...(label.endsWith('after an acknowledged write')?[{name:`failure: ${label}: writes across the failure exactly once`,check:'exactlyOnce',defined:3630},
    {name:`broken fixture: failure: ${label}: writes across the failure exactly once`,check:'exactlyOnce',fixture:true,defined:3615}]:[])]),
+ {name:'broken fixture: failure: mismatched candidate, after an acknowledged write: the acknowledged choice rewound after the route back',check:'exactlyOnce',fixture:true,defined:evidenceFormat},
  {name:'failures: the Turns, streams and a queued job in flight across every case, each with its one owner',check:'oneOwner',defined:3527,owners:failureOwners},
  {name:'failures: the Plan board gate and the denied board through every case',check:'accessUnchanged',defined:3615},
  {name:'broken fixture: no per-request failover, a dead candidate leaves pages unanswered',check:'continuity',fixture:true,defined:3615},

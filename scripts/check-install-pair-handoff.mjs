@@ -39,7 +39,7 @@ import { chromium } from 'playwright';
 import { answersRead, completeFrom, watchAnswers } from './pair-answer-whole.mjs';
 import { compareBuilds, identityFrom } from './pair-build-identity.mjs';
 import { connectionLives, tcpTable } from './pair-handoff-connections.mjs';
-import { acknowledgedWrite, baselineLimit, destinationsOf, evidenceFormat, failoverWitness, failureCases, faultBoundary, fixedReference, heldCases, judgeAgain, liveReadCarried, overall, ownerReadDuring, routedTo, withRequests, witnessedCases } from './pair-handoff-verdict.mjs';
+import { acknowledgedChoiceKept, acknowledgedWrite, baselineLimit, destinationsOf, evidenceFormat, failoverWitness, failureCases, faultBoundary, fixedReference, heldCases, judgeAgain, liveReadCarried, overall, ownerReadDuring, routedTo, withRequests, witnessedCases } from './pair-handoff-verdict.mjs';
 // #3527, the integrated replay: every observation is recorded raw, for scripts/pair-handoff-verdict.mjs to judge again from
 // it: the bytes each file was served against its build's own manifest, each document's status and route, requests that
 // failed before an answer and whether its code ran, the install's own rows of each comment and move (never a substring
@@ -754,18 +754,27 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
   // Whole is the tab's own read of the answer to its end (#3619, scripts/pair-answer-whole.mjs): neither `finished()`
   // nor `body()` tells a cut-off answer from one the page let go of once it had its value.
   await watchAnswers(page).catch(()=>null);
-  const listen=response=>{ if(response.request().method()==='POST'&&response.request().headers()['next-action']) { const answer={status:response.status(),action:response.request().headers()['next-action'].slice(0,8),identity:response.request().headers()['x-deployment-id']===builds.A?'A':response.request().headers()['x-deployment-id']===builds.B?'B':null,notFound:response.headers()['x-nextjs-action-not-found']??null,request:response.headers()['x-pair-request']??null}; actions.push(answer); } };
+  const listen=response=>{ if(response.request().method()==='POST'&&response.request().headers()['next-action']) { const answer={status:response.status(),action:response.request().headers()['next-action'].slice(0,8),identity:response.request().headers()['x-deployment-id']===builds.A?'A':response.request().headers()['x-deployment-id']===builds.B?'B':null,notFound:response.headers()['x-nextjs-action-not-found']??null,request:response.headers()['x-pair-request']??null,at:now()}; actions.push(answer); } };
   page.on('response',listen);
   const from=Date.now();
-  await page.locator('#yv-limit').selectOption(choice==='own'?'':choice,{timeout:10000}).catch(error=>actions.push({error:String(error.message).slice(0,120)}));
+  const pressedAt=now();
+  await page.locator('#yv-limit').selectOption(choice==='own'?'':choice,{timeout:10000}).catch(error=>actions.push({error:String(error.message).slice(0,120),at:now()}));
   await sleep(wait);
   // Then until its answer arrived, or `settle` ms more (#3652): Your voice's answer redraws the section, and under the
   // probes' load it can come after the fixed wait, its choice saved but no answer seen. A press left in flight on purpose
   // (the stray one across a failure) passes 0.
   for(const end=now()+settle;now()<end&&!actions.some(action=>typeof action.status==='number'||action.error);) await sleep(100);
   page.off('response',listen);
-  completeFrom(actions,await answersRead(page));
-  return {actions,saved:await choiceOf(person),from,to:Date.now()};
+  const reads=await answersRead(page);
+  completeFrom(actions,reads);
+  // Diagnosis (#3652): the tab's own read of each answer (whole, bytes) and whether the tab still had a record of it.
+  for(const action of actions) {
+   const mine=action.request?reads.filter(entry=>entry.request===action.request):[];
+   action.recorded=mine.length>0;
+   action.whole=mine.length===1?mine[0].whole:null;
+   action.bytes=mine.length===1?mine[0].bytes:null;
+  }
+  return {actions,saved:await choiceOf(person),from,to:Date.now(),pressedAt,settledAt:now(),reads};
  };
  /** A tab moves inside the app (a link, not a reload): its RSC read names the build that drew it. Returns what it read,
   * whether it reached the link's page, and whether its document survived. */
@@ -1427,13 +1436,8 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   const to=/** @type {string} */ (choices.find(choice=>choice!==current));
   const pressed=await pressChoice(tab,to,admin.person);
   if(!keep) await tab.close();
-  return {drawnBy,to,pressed,status:pressed.actions.map(action=>action.status).join(',')||'none',tab};
+  return {drawnBy,to,before:current,pressed,status:pressed.actions.map(action=>action.status).join(',')||'none',tab};
  };
- /** The B-acknowledged write, once (#3532): one successful answer the tab drawn by B saw, to its own request, which the
-  * gateway sent to B, the choice stored when read back, and kept after B failed (scripts/pair-handoff-verdict.mjs
-  * acknowledgedWrite). No answer is no acknowledgement; a refusal with the choice stored is a contradiction. */
- const ackKept=(/** @type {{drawnBy:string|null,to:string,pressed:any}} */ ack,/** @type {string|null} */ choiceNow)=>
-  ack.drawnBy!=='B'?null:acknowledgedWrite({answers:ack.pressed.actions,stored:ack.pressed.saved===ack.to,lines:log,owner:'candidate',kept:choiceNow===ack.to});
  // ---- A candidate that fails at each boundary of a switch (#3526) ----
  // Each of the four failures (scripts/pair-handoff-verdict.mjs failureKinds) at each of the five boundaries, with the
  // probes, a held Turn, its Conversation's live read and the board stream in flight. Each case starts from A alone and
@@ -1535,16 +1539,19 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const recover=async(/** @type {string} */ why)=>{
   // When the kill of a frozen candidate was answered (#3672): what it held fails then and a read goes on to A.
   let killed=/** @type {number|null} */ (null);
+  // When the candidate was told to stop (drain) and when it had stopped (#3652): the later press's answer timing is
+  // read beside these on the run's clock.
+  let drainedAt=/** @type {number|null} */ (null), stoppedAt=/** @type {number|null} */ (null);
   const routing=await routeBack({
    state:async()=>(await inspect(candidate))?.State??null,
    route:()=>route(alone(),`back to verified A: the candidate ${why}`,['A']),
    kill:()=>docker('POST',`/containers/${candidate}/kill`).catch(async()=>{ await docker('POST',`/containers/${candidate}/unpause`).catch(()=>null); await docker('POST',`/containers/${candidate}/kill`).catch(()=>null); }).finally(()=>{ killed=now(); }),
-   drain:()=>docker('POST',`/containers/${candidate}/kill?signal=SIGTERM`).catch(()=>null),
-   stop:()=>docker('POST',`/containers/${candidate}/stop?t=10`).catch(()=>null),
+   drain:()=>docker('POST',`/containers/${candidate}/kill?signal=SIGTERM`).catch(()=>null).finally(()=>{ drainedAt=now(); }),
+   stop:()=>docker('POST',`/containers/${candidate}/stop?t=10`).catch(()=>null).finally(()=>{ stoppedAt=now(); }),
   });
   const gateNow=await call('GET',`${addonPath}/api/me`,member.cookie,undefined,{timeout:10000}).catch(()=>({status:'failed',body:null}));
   const deniedNow=await deniedRead().catch(()=>'failed');
-  return {routed:{from:routing.from,to:routing.to},killed,confirmed:routing.confirmed,addon:{status:gateNow.status,role:gateNow.body?.role??null},denied:deniedNow};
+  return {routed:{from:routing.from,to:routing.to},killed,drainedAt,stoppedAt,confirmed:routing.confirmed,addon:{status:gateNow.status,role:gateNow.body?.role??null},denied:deniedNow};
  };
  /** A page a Member asks with no build named, as a fresh visit, marked so the gateway's log names who answered it. */
  const pageAsked=()=>{ const pair=token('pair-flight'); return call('GET',`/c/${slug}/home?pair=${pair}`,member.cookie,undefined,{timeout:30000}).then(answer=>({pair,status:answer.status,identity:generationOf(answer.text??'')}),error=>({pair,status:'failed',identity:null,error:String(error?.cause?.code??error?.message).slice(0,80)})); };
@@ -1762,7 +1769,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
      ack=await ackOnB({keep:true});
      writes=await writesAcross(index);
      await faultNow();
-     const strayTo=/** @type {string} */ (choices.find(choice=>choice!==ack.to));
+     const strayTo=/** @type {string} */ (choices.find(choice=>choice!==ack.to&&choice!==ack.before));
      flight.stray=pressChoice(ack.tab,strayTo,admin.person,8000,0).then(async pressed=>({...pressed,aimed:strayTo,storedNow:await choiceOf(admin.person)}));
     }
     const failed=await watchCandidate(expect,15000);
@@ -1778,7 +1785,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
    record.faultWall=faultWall;
    await watching.remove();
   }
-  if(ack) { record.ack={drawnBy:ack.drawnBy,to:ack.to,pressed:ack.pressed,choiceAfter:await choiceOf(admin.person)}; await ack.tab.close().catch(()=>null); }
+  if(ack) { record.ack={drawnBy:ack.drawnBy,before:ack.before,to:ack.to,pressed:ack.pressed,choiceAfter:await choiceOf(admin.person)}; await ack.tab.close().catch(()=>null); }
   if(writes) record.writes={lost:writes.lost,landed:writes.landed,...await writes.again()};
   record.denied=await deniedRead().catch(()=>'failed');
   record.addon={running:await imageOf(addon),pinned:runningAddon};
@@ -2269,34 +2276,43 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
   const ackLabel=label;
   if(record.writes) {
    const turnEvents=await deliveredCount(record.writes.turn.conversation,record.writes.turn.word);
+   const stray=record.flight.stray??null;
+   const strayIds=new Set((stray?.actions??[]).map(action=>action.request).filter(Boolean));
+   const strayLines=strayIds.size?log.filter(line=>line.request&&strayIds.has(line.request)):[];
    const writesOnce=[
-    // Kept after the route back, never rewound; the tab's own press after the failure, when its build acknowledged it,
-    // is the person's later write over it, not a loss.
-    // The choice expected after the route back is the latest write acknowledged whole: the tab's press after the failure
-    // when its one answer was a 200 the tab saw finish, else the candidate's acknowledged one. Anything else read back is
-    // a rewind or a lost write; a later press's header alone supersedes nothing.
+    // Kept after the route back, never rewound (#3652): the candidate's acknowledged choice, and the tab's later press
+    // after the fault (aiming at a third value, distinct from the acknowledged one and the one stored before it).
     {key:'a choice the candidate acknowledged before it failed, kept after the route back',count:record.ack?(()=>{
-     const later=(record.flight.stray?.actions??[]).filter(action=>typeof action.status==='number');
-     // ... and only when the gateway's own line of that press shows the candidate, its build, answered it.
-     const answeredByB=later.length===1&&later[0].request?routedTo(log.filter(line=>line.request===later[0].request),'candidate')===1:false;
-     const supersededBy=later.length===1&&later[0].status===200&&later[0].complete===true&&!later[0].notFound&&answeredByB?record.flight.stray.aimed:null;
-     const expected=supersededBy??record.ack.to;
-     // Kept only when the choice read back is the one expected; a choice not read is not observed. ackKept is handed the
-     // acknowledged choice when it was kept and a value no choice has when it was not, so a rewind to the earlier
-     // acknowledged value, under a later acknowledged write, counts as lost.
-     if(record.ack.choiceAfter===null||record.ack.choiceAfter===undefined) return null;
-     return ackKept(record.ack,record.ack.choiceAfter===expected?record.ack.to:'not the choice expected'); })():null},
+     if(record.ack.drawnBy!=='B') return null;
+     const ackValid=acknowledgedWrite({answers:record.ack.pressed.actions,stored:record.ack.pressed.saved===record.ack.to,lines:log,owner:'candidate'});
+     if(ackValid!==1) return ackValid;
+     return acknowledgedChoiceKept({before:record.ack.before??null,acknowledged:record.ack.to,aimed:stray?.aimed??null,read:record.ack.choiceAfter??null,later:stray?{answers:stray.actions??[],lines:strayLines}:null,owner:'candidate'});
+    })():null},
     ...record.writes.effects,
     {key:'an Agent\'s Turn whose answer was lost, sent again with its send key: its event',count:record.writes.landed?.turn===true?turnEvents:null}];
    observe(`failure: ${ackLabel}: writes across the failure exactly once`,'exactlyOnce',[writesOnce]);
    // Its broken twin: the comment sent again after its answer was lost, stored once more (a retry not kept once).
    brokenFixture(`failure: ${ackLabel}: writes across the failure exactly once`,'exactlyOnce',[writesOnce.map((effect,index)=>index===1?{...effect,count:(effect.count??1)+1}:effect)]);
+   if(ackLabel==='mismatched candidate, after an acknowledged write') {
+    // Its broken twin: the value stored before the acknowledged write read back after the route back (a rewind), made
+    // from this case's three values and a valid later press line so only the rewind decides it.
+    const answered=(stray?.actions??[]).find(action=>typeof action.status==='number')??null;
+    const before=record.ack?.before??'30', acknowledged=record.ack?.to??'60', aimed=stray?.aimed??'120';
+    const rewound=acknowledgedChoiceKept({before,acknowledged,aimed,read:before,later:{answers:stray?.actions?.length?stray.actions:[{status:200,request:'fixture-request',complete:false}],lines:[{request:answered?.request??'fixture-request',to:['candidate']}]},owner:'candidate'});
+    brokenFixture('failure: mismatched candidate, after an acknowledged write: the acknowledged choice rewound after the route back','exactlyOnce',[[{key:'a choice the candidate acknowledged before it failed, kept after the route back',count:rewound}]]);
+   }
    record.writes.turnEvents=turnEvents;
   }
   failureSummaries.push({label,member:memberStages(record),faultAt:record.fault?Math.round(record.fault.at-record.from):null,landed:faultBoundary(routing),commit:record.commit?[Math.round(record.commit.from-record.from),Math.round(record.commit.reloaded-record.from)]:null,
    refused:[...(record.validated?.refused??[]),...(record.revalidated?.refused??[])],detected:record.detected?{why:record.detected.why,afterFault:Math.round(record.detected.at-(record.fault?.at??0))}:null,
    routedBack:record.recovery?.routed?[Math.round(record.recovery.routed.from-record.from),Math.round(record.recovery.routed.to-record.from)]:null,confirmed:record.recovery?.confirmed??null,gate:record.recovery?.addon??null,denied:record.denied,
-   ack:record.ack?{drawnBy:record.ack.drawnBy,saved:record.ack.pressed.saved===record.ack.to,choiceAfter:record.ack.choiceAfter===record.ack.to?'its own':'other',answers:record.ack.pressed.actions.map(action=>({status:action.status??null,error:action.error??null,identity:action.identity??null,notFound:action.notFound??null,to:action.request?log.filter(line=>line.request===action.request).map(line=>line.to):null}))}:null,
+   ack:record.ack?{drawnBy:record.ack.drawnBy,saved:record.ack.pressed.saved===record.ack.to,before:record.ack.before??null,acknowledged:record.ack.to,later:record.flight.stray?.aimed??null,readBack:record.ack.choiceAfter??null,choiceAfter:record.ack.choiceAfter===record.ack.to?'its own':'other',answers:record.ack.pressed.actions.map(action=>({status:action.status??null,error:action.error??null,identity:action.identity??null,notFound:action.notFound??null,to:action.request?log.filter(line=>line.request===action.request).map(line=>line.to):null}))}:null,
+   stray:record.flight.stray?(()=>{
+    const stray=record.flight.stray, actions=stray.actions??[], answered=actions.find(action=>typeof action.status==='number')??null;
+    return {aimed:stray.aimed??null,pressedAt:stray.pressedAt??null,answeredAt:answered?.at??null,settledAt:stray.settledAt??null,drainedAt:record.recovery?.drainedAt??null,stoppedAt:record.recovery?.stoppedAt??null,
+     actions:actions.map(action=>({status:action.status??null,error:action.error??null,request:action.request??null,notFound:action.notFound??null,at:action.at??null,complete:action.complete??null,whole:action.whole??null,bytes:action.bytes??null,recorded:action.recorded??null})),
+     reads:(stray.reads??[]).filter(entry=>actions.some(action=>action.request&&entry.request===action.request))};
+   })():null,
    held:record.held,flight:Object.fromEntries(Object.entries(record.flight).map(([what,found])=>[what,found?.status??(found?.actions?found.actions.map(action=>action.status):null)])),writes:record.writes?{lost:record.writes.lost,landed:record.writes.landed,answers:record.writes.answers,effects:record.writes.effects,turnEvents:record.writes.turnEvents}:null});
  }
  evidence.failures={from:failuresFrom,to:failuresTo,cases:failureSummaries};
