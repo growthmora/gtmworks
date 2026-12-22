@@ -49,11 +49,9 @@ test('the Owner names two subscriptions of one kind and a key apart, and the nam
  await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['ChatGPT Working','ChatGPT 2 Working','Claude Working','OpenRouter Working','Add an account']);
  await testInfo.attach('providers-before',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
 
- // The second ChatGPT: its own details, its own name field.
+ // The second ChatGPT: its own inline details, its own name field.
  const second=page.locator('#pv-d-sub-openai-codex-c0dex2');
- // A row opens in place under itself (#2705); pressed before the page is ready, it is pressed again.
- const secondRow=page.locator('#pv-row-sub-openai-codex-c0dex2');
- await expect(async()=>{ if(await secondRow.getAttribute('aria-expanded')!=='true') await secondRow.click(); await expect(second).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ await expect(second).toBeVisible({timeout:30000});
  const field=second.getByLabel('Display name');
  await expect(field).toHaveValue('ChatGPT 2');
  await field.fill('ChatGPT · Omar');
@@ -61,7 +59,6 @@ test('the Owner names two subscriptions of one kind and a key apart, and the nam
  await expect(page.locator('#pv-row-sub-openai-codex-c0dex2')).toContainText('ChatGPT · Omar');
  // The key.
  const keyDetail=page.locator('#pv-d-key-openrouter');
- await page.locator('#pv-row-key-openrouter').click();
  await keyDetail.getByLabel('Display name').fill('OpenRouter · Team');
  await keyDetail.getByRole('button',{name:'Save name'}).click();
  await expect(page.locator('#pv-row-key-openrouter')).toContainText('OpenRouter · Team');
@@ -75,7 +72,6 @@ test('the Owner names two subscriptions of one kind and a key apart, and the nam
  const html=await page.content();
  for(const secret of [key,...tokens]) { expect(html).not.toContain(secret); expect(html).not.toContain(secret.slice(-6)); }
  expect(html).not.toContain('example.com');
- await page.locator('#pv-row-sub-openai-codex-c0dex2').click();
  await testInfo.attach('providers-after',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
 });
 
@@ -84,7 +80,6 @@ test('a Manager reads the names with no control, and the server refuses their re
  try {
   await openModels(page,'manager@example.com');
   await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['ChatGPT Working','ChatGPT · Omar Working','Claude Working','OpenRouter · Team Working']);
-  await page.locator('#pv-row-sub-openai-codex-c0dex2').click();
   await expect(page.locator('#pv-d-sub-openai-codex-c0dex2 .pv-fact__v',{hasText:'ChatGPT · Omar'})).toBeVisible();
   await expect(page.locator('#md-providers input')).toHaveCount(0);
   await expect(page.locator('#md-providers').getByRole('button',{name:/Remove|Save name|Sign in/})).toHaveCount(0);

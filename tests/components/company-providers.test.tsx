@@ -12,10 +12,10 @@ import '@/app/shell.css';
 import '@/app/settings.css';
 import '@/app/archive-confirm.css';
 
-// Settings › Providers, Connected accounts (#617, #2705): one row per subscription account or key with its logo, its name
-// and its state in words; a row opens in place on its kind, when it is back, the Agents on it now, its switch and place,
-// its name, Sign in again or Change the key, and Remove the account, which asks first and names the Agents that stop. The
-// last row opens the Add an account dialog: a search box and a grid of the providers' logos.
+// Settings › Providers, Connected accounts (#617, #2705, #4040): every subscription account and key inline with its
+// logo, its name, its state in words, its kind, when it is back, its usage meters, the Agents on it, its switch and
+// place, its name, Sign in again or Change the key, its models, and Remove the account, which asks first and names the
+// Agents that stop. The last row opens the Add an account dialog: a search box and a grid of the providers' logos.
 const refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }) }));
 // No dialog is torn out of the page here: each is React's, and vitest-browser-react unmounts every tree before the next
@@ -46,9 +46,8 @@ const providers = async (props: Props = {}, width = 1440) => {
   return render(tree(props));
 };
 const rows = () => [...document.querySelectorAll<HTMLElement>('#md-providers .pv-row')].map(row => row.innerText.replace(/\s+/g, ' ').trim());
-const shown = () => [...document.querySelectorAll<HTMLElement>('.pv-detail')].filter(detail => !detail.hidden).map(detail => detail.id);
+const details = () => [...document.querySelectorAll<HTMLElement>('.pv-detail')].map(detail => detail.id);
 const buttons = (detail: string) => [...document.querySelectorAll(`#${detail} button`)].map(button => button.getAttribute('aria-label') || button.textContent);
-const open = (id: string) => document.querySelector<HTMLButtonElement>(`#pv-row-${id}`)!.click();
 // A time as Settings says it: the hour alone when it is today, with the day otherwise (a run near midnight, or on another
 // day than the fixtures', crosses it).
 const clock = (iso: string) => {
@@ -68,28 +67,24 @@ test('a key the Engine\'s pool found out of usage hit its limit, in its row and 
   expect(document.querySelector('#mdl-key-anthropic-state')?.textContent).toBe(en.providersKeyOut);
 });
 
-// #2705: an account that hit its limit says when it is back, in its row and, opened, with how long until then; the
+// #2705: an account that hit its limit says when it is back, in its row and inline, with how long until then; the
 // Agents whose model runs on it are named.
 test('an account out of usage says when it is back and names the Agents on it now', async () => {
   const soon = new Date(Date.now() + 90 * 60000).toISOString();
   await providers({ signIns: signIns('connected', 'notConnected'), accounts: [{ provider: 'openai-codex', account: '86c091', exhausted: true }], limits: { 'openai-codex': soon },
     agents: [{ id: 'a1', name: 'Lead', model: 'openai-codex/gpt-5', fallback: { model: null } }, { id: 'a2', name: 'Ads', model: 'anthropic/claude-opus-4-6', fallback: { model: null } }] });
   expect(rows()[0]).toBe(`ChatGPT ${en.providersLimitUntil.replace('{0}', clock(soon))}`);
-  open('sub-openai-codex-86c091');
   expect(document.querySelector('#pv-d-sub-openai-codex-86c091-kind')?.textContent).toBe(en.providersSubscription);
   expect(document.querySelector('#pv-d-sub-openai-codex-86c091-back')?.textContent).toMatch(new RegExp(`^${clock(soon)} \\(in (1 hour|2 hours|90 minutes)\\)$`));
   expect(document.querySelector('#pv-d-sub-openai-codex-86c091-agents')?.textContent).toBe('Lead');
 });
 
-test('the rows show each connected subscription and held key with its state, closed, and one opens in place at a time', async () => {
+test('every connected subscription and held key shows its state and details inline, with none opened as an accordion', async () => {
   const screen = await providers({ signIns: signIns('connected', 'mainAgentOnly') });
   expect(rows()).toEqual([`ChatGPT ${en.providersWorking}`, `Claude ${en.providersPartly}`, `Anthropic ${en.providersWorking}`, en.providersAdd]);
-  expect(shown()).toEqual([]);
-  expect(document.querySelector('#pv-row-sub-openai-codex')?.getAttribute('aria-expanded')).toBe('false');
-  open('sub-openai-codex');
-  await expect.poll(shown).toEqual(['pv-d-sub-openai-codex']);
-  expect(document.querySelector('#pv-row-sub-openai-codex')?.getAttribute('aria-expanded')).toBe('true');
-  // Opened: its kind, the Agents on it (none here), and its sign-in state.
+  expect(details()).toEqual(['pv-d-sub-openai-codex', 'pv-d-sub-anthropic', 'pv-d-key-anthropic']);
+  expect(document.querySelectorAll('#md-providers .pv-row[aria-expanded]')).toHaveLength(0);
+  // Each inline: its kind, the Agents on it (none here), and its sign-in state.
   const detail = screen.getByRole('region', { name: /^ChatGPT/ });
   expect(document.querySelector('#pv-d-sub-openai-codex-kind')?.textContent).toBe(en.providersSubscription);
   expect(document.querySelector('#pv-d-sub-openai-codex-agents')?.textContent).toBe(en.providersRunningNone);
@@ -104,20 +99,14 @@ test('the rows show each connected subscription and held key with its state, clo
   await detail.getByText(en.providersAdvanced).click();
   await expect.poll(() => advanced?.open).toBe(true);
   await expect.element(detail.getByText('openai-codex', { exact: true })).toBeVisible();
-  // Opening another row closes this one; the partial sign-in says what it means and offers the command.
-  await screen.getByRole('button', { name: /^Claude/ }).click();
-  await expect.poll(shown).toEqual(['pv-d-sub-anthropic']);
+  // The partial sign-in says what it means and offers the command, inline too.
   expect(document.querySelector('#sub-anthropic-state')?.textContent).toBe(en.signInMainAgentOnly);
   await expect.element(screen.getByRole('region', { name: /^Claude/ }).getByText(command)).toBeVisible();
-  // Pressing the open row again closes it.
-  await screen.getByRole('button', { name: /^Claude/ }).click();
-  await expect.poll(shown).toEqual([]);
 });
 
 test('a sign-in a stopped Disconnect left in an Agent\'s own profile reads partly connected, and keeps Remove and Connect again', async () => {
   await providers({ signIns: signIns('someAgentsOnly', 'notConnected') });
   expect(rows()[0]).toBe(`ChatGPT ${en.providersPartly}`);
-  open('sub-openai-codex');
   expect(document.querySelector('#sub-openai-codex-state')?.textContent).toBe(en.signInSomeAgentsOnly);
   expect(buttons('pv-d-sub-openai-codex')).toEqual(['Connect ChatGPT', 'Remove ChatGPT']);
   // Its Advanced says what a subscription is, and that one account serves one Company.
@@ -131,7 +120,6 @@ test('a held key\'s row says it is a key; the Owner changes it, the value typed 
   const sent: object[] = [];
   vi.stubGlobal('fetch', (_: string, init: RequestInit) => { sent.push(JSON.parse(String(init.body))); return Promise.resolve(new Response('{}')); });
   const screen = await providers({ agents: [{ id: 'a1', name: 'Lead', model: 'anthropic/claude-opus-4-6', fallback: { model: null } }] });
-  await screen.getByRole('button', { name: /^Anthropic/ }).click();
   const detail = screen.getByRole('region', { name: /^Anthropic/ });
   expect(document.querySelector('#pv-d-key-anthropic-kind')?.textContent).toBe(en.providersKey);
   expect(document.querySelector('#mdl-key-anthropic-state')?.textContent).toBe(en.settingsModelsKeySet);
@@ -160,7 +148,6 @@ test('a held key\'s row says it is a key; the Owner changes it, the value typed 
 test('a key the Engine refused leaves the field empty with the reason, so the value typed stays nowhere on the page', async () => {
   vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ error: 'keyFailed' }), { status: 502 })));
   const screen = await providers();
-  await screen.getByRole('button', { name: /^Anthropic/ }).click();
   const detail = screen.getByRole('region', { name: /^Anthropic/ });
   await detail.getByRole('button', { name: 'Change the key of Anthropic' }).click();
   await detail.getByLabelText(en.settingsModelsKeyValue).fill(secret);
@@ -218,7 +205,6 @@ test('Escape closes Add an account, and Remove\'s question, and nothing under th
     await expect.poll(() => document.querySelector<HTMLDialogElement>('.pv-add')?.open).toBe(true);
     await userEvent.keyboard('{Escape}');
     await expect.poll(() => document.querySelector('.pv-add')).toBeNull();
-    open('key-anthropic');
     await screen.getByRole('button', { name: 'Remove Anthropic' }).click();
     await expect.poll(() => document.querySelector<HTMLDialogElement>('dialog.cf-dlg')?.open).toBe(true);
     await userEvent.keyboard('{Escape}');
@@ -249,30 +235,28 @@ test('with nothing connected the list says so, and the last row adds the first a
   expect(rows()).toEqual([en.providersAdd]);
   expect(document.getElementById('pv-none')?.textContent).toBe(en.providersNone);
   expect(document.querySelector('.pv-count')?.textContent).toBe('0');
-  open('add');
+  await page.getByRole('button', { name: en.providersAdd }).click();
   await expect.poll(() => document.querySelector('#pv-add-openai-codex')).not.toBeNull();
 });
 
-test('an account connected from the dialog closes it and opens in its place once the page reads it again', async () => {
+test('an account connected from the dialog closes it and shows inline once the page reads it again', async () => {
   const none = keys({ keys: [{ provider: 'openrouter', label: 'OpenRouter', set: false }] });
   const screen = await providers({ signIns: signIns('notConnected', 'notConnected'), keys: none });
   await screen.getByRole('button', { name: en.providersAdd }).click();
   await screen.getByRole('button', { name: /^OpenRouter/ }).click();
   await screen.rerender(tree({ signIns: signIns('notConnected', 'notConnected'), keys: keys({ keys: [{ provider: 'openrouter', label: 'OpenRouter', set: true }] }) }));
-  await expect.poll(shown).toEqual(['pv-d-key-openrouter']);
+  await expect.poll(details).toContain('pv-d-key-openrouter');
   await expect.poll(() => document.querySelector('.pv-add')).toBeNull();
-  expect(document.querySelector('#pv-row-key-openrouter')?.getAttribute('aria-expanded')).toBe('true');
 });
 
-// A save draws Settings again from the server, which mounts the list anew (app/settings-redraw.ts): the row open stays open,
-// and an account connected from the dialog still opens in its place.
-test('a redraw that mounts the list anew keeps the open row, and the account just connected from the dialog opens in its place', async () => {
+// A save draws Settings again from the server, which mounts the list anew (app/settings-redraw.ts): every account's
+// inline details stay, and an account connected from the dialog appears inline once read.
+test('a redraw that mounts the list anew keeps every inline account, and the account just connected shows in its place', async () => {
   let screen = await providers();
-  open('key-anthropic');
-  await expect.poll(shown).toEqual(['pv-d-key-anthropic']);
+  expect(details()).toContain('pv-d-key-anthropic');
   await screen.unmount();
   screen = await render(tree());
-  await expect.poll(shown).toEqual(['pv-d-key-anthropic']);
+  await expect.poll(details).toContain('pv-d-key-anthropic');
   await screen.unmount();
   const none = keys({ keys: [{ provider: 'openrouter', label: 'OpenRouter', set: false }] });
   screen = await render(tree({ signIns: signIns('notConnected', 'notConnected'), keys: none }));
@@ -280,19 +264,18 @@ test('a redraw that mounts the list anew keeps the open row, and the account jus
   await screen.getByRole('button', { name: /^OpenRouter/ }).click();
   await screen.unmount();
   screen = await render(tree({ signIns: signIns('notConnected', 'notConnected'), keys: keys({ keys: [{ provider: 'openrouter', label: 'OpenRouter', set: true }] }) }));
-  await expect.poll(shown).toEqual(['pv-d-key-openrouter']);
+  await expect.poll(details).toContain('pv-d-key-openrouter');
   await expect.poll(() => document.querySelector('.pv-add')).toBeNull();
   await screen.unmount();
 });
 
-test('on a phone a row opens in place under itself, and nothing runs off the side', async () => {
+test('on a phone each row and its inline details sit in order under it, and nothing runs off the side', async () => {
   await providers({}, 390);
-  open('sub-openai-codex');
-  await expect.poll(shown).toEqual(['pv-d-sub-openai-codex']);
   const row = document.querySelector<HTMLElement>('#pv-row-sub-openai-codex')!.getBoundingClientRect();
   const detail = document.querySelector<HTMLElement>('#pv-d-sub-openai-codex')!.getBoundingClientRect();
   expect(detail.top).toBeGreaterThanOrEqual(row.bottom - 1);
   expect(document.querySelector<HTMLElement>('#pv-row-key-anthropic')!.getBoundingClientRect().top).toBeGreaterThanOrEqual(detail.bottom - 1);
+  expect(document.querySelector<HTMLElement>('#pv-d-key-anthropic')!.getClientRects().length).toBeGreaterThan(0);
   const panel = document.querySelector<HTMLElement>('#md-providers')!;
   expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
   expect(document.querySelector<HTMLElement>('#md-below')!.getClientRects().length).toBeGreaterThan(0);
@@ -383,7 +366,6 @@ const modelRows = (detail: string) => [...document.querySelectorAll<HTMLElement>
 test('each account lists its own models, closed until opened, with no switch beside one, for the Owner and a Manager', async () => {
   const sent = vi.fn(); vi.stubGlobal('fetch', sent);
   const screen = await providers({ signIns: signIns('notConnected', 'connected'), models: claudeModels });
-  open('sub-anthropic');
   const models = document.querySelector<HTMLDetailsElement>('#pv-d-sub-anthropic-models-open')!;
   expect(models.open).toBe(false);
   expect(document.querySelector('#pv-d-sub-anthropic-models-h')?.textContent).toBe(en.providersModelsCount.replace('{0}', '2'));
@@ -436,13 +418,10 @@ test('two ChatGPT accounts and a Claude one are rows of their own beside a key, 
     agents: [{ id: 'a1', name: 'Lead', model: 'openai-codex/gpt-5', fallback: { model: null } }] });
   expect(rows()).toEqual([`ChatGPT · Said ${en.providersWorking}`, `ChatGPT 2 ${en.providersLimit}`, `Claude ${en.providersWorking}`, `Anthropic · Team ${en.providersWorking}`, en.providersAdd]);
   // An Agent on ChatGPT is on the account the Engine reaches it through first, never on both.
-  open('sub-openai-codex-86c091');
   expect(document.querySelector('#pv-d-sub-openai-codex-86c091-agents')?.textContent).toBe('Lead');
   expect(document.querySelector('.pv-count')?.textContent).toBe('4');
   const ids = [...document.querySelectorAll('[id]')].map(node => node.id);
   expect(new Set(ids).size).toBe(ids.length);
-  await screen.getByRole('button', { name: /^ChatGPT 2/ }).click();
-  expect(shown()).toEqual(['pv-d-sub-openai-codex-61b59d']);
   expect(document.querySelector('#pv-d-sub-openai-codex-61b59d-agents')?.textContent).toBe(en.providersRunningNone);
   // No Agent stops without it (Lead answers on the first account), so the question says so.
   await screen.getByRole('button', { name: 'Remove ChatGPT 2' }).click();
@@ -466,8 +445,6 @@ test('Sign in again on a named ChatGPT account says when the login was another a
       return Promise.resolve(new Response(JSON.stringify(answer)));
     });
     const screen = await providers({ signIns: signIns('connected', 'notConnected'), accounts: accounts.filter(row => row.provider === 'openai-codex'), names: { 'openai-codex:61b59d': 'ChatGPT · Said' } });
-    // The page keeps a row open across draws (app/visit-state.ts): the second round finds it open.
-    if (!shown().includes('pv-d-sub-openai-codex-61b59d')) open('sub-openai-codex-61b59d');
     await screen.getByRole('button', { name: en.providersSignInAgainLabel.replace('{0}', 'ChatGPT · Said') }).click();
     await expect.poll(() => sent.length, { timeout: 5000 }).toBe(2);
     expect(sent).toEqual([{ company, provider: 'openai-codex', intent: 'start' }, { company, provider: 'openai-codex', intent: 'poll', session: 'session-3205', account: '61b59d' }]);
@@ -484,7 +461,6 @@ test('the Owner names an account in its row, or gives back its own name with an 
   const sent: { url: string, body: object }[] = [];
   vi.stubGlobal('fetch', (url: string, init: RequestInit) => { sent.push({ url, body: JSON.parse(String(init.body)) }); return Promise.resolve(new Response('{"name":"x"}')); });
   const screen = await providers({ signIns: signIns('connected', 'notConnected'), accounts: accounts.slice(0, 2), names: { 'openai-codex:86c091': 'ChatGPT · Said' } });
-  open('sub-openai-codex-86c091');
   const detail = screen.getByRole('region', { name: /^ChatGPT · Said/ });
   const field = detail.getByLabelText(en.providersName);
   await expect.element(field).toHaveValue('ChatGPT · Said');
@@ -512,7 +488,6 @@ test('the Owner names an account in its row, or gives back its own name with an 
 test('a name the database refuses says why', async () => {
   vi.stubGlobal('fetch', () => Promise.resolve(new Response('{"error":"providerNotAllowed"}', { status: 403 })));
   const screen = await providers({ signIns: signIns('connected', 'notConnected'), accounts: accounts.slice(0, 1) });
-  open('sub-openai-codex-86c091');
   const detail = screen.getByRole('region', { name: /^ChatGPT/ });
   await detail.getByLabelText(en.providersName).fill('اسم جديد');
   await detail.getByRole('button', { name: en.providersNameSave }).click();
@@ -531,7 +506,6 @@ test('two ChatGPT accounts list their kind\'s models, each in its own row with i
 
 test('Remove says when it cannot tell which Agents would stop: the Agents or their models are not read now', async () => {
   await providers({ agents: [], agentsKnown: false });
-  open('key-anthropic');
   await page.getByRole('button', { name: 'Remove Anthropic' }).click();
   const ask = page.getByRole('dialog', { name: 'Remove Anthropic?' });
   await expect.element(ask.getByText(en.providersRemoveUnknown)).toBeVisible();
@@ -558,7 +532,6 @@ test('the list follows the Owner\'s order, a switched-off account says so, and a
   // The placed two first, in their places; the rest after them in the Engine's order.
   expect(rows()).toEqual([`Anthropic ${en.providersWorking}`, `ChatGPT 2 ${en.providersOff}`, `ChatGPT ${en.providersWorking}`, `Claude ${en.providersWorking}`, en.providersAdd]);
   expect(placeOf('pv-d-key-anthropic')).toBe('1 of 4');
-  open('key-anthropic');
   // The first cannot move up; moving it down sends every account, first to last.
   await expect.element(screen.getByRole('button', { name: 'Move Anthropic up' })).toBeDisabled();
   await screen.getByRole('button', { name: 'Move Anthropic down' }).click();
@@ -572,7 +545,6 @@ test('the list follows the Owner\'s order, a switched-off account says so, and a
   await new Promise(resolve => setTimeout(resolve, 200));
   expect(sent.length).toBe(1);
   // The switched-off ChatGPT: Use this account reads off and switching it on sends that one switch; nothing is signed in again.
-  await screen.getByRole('button', { name: /^ChatGPT 2/ }).click();
   const use = screen.getByRole('switch', { name: 'Use ChatGPT 2' });
   await expect.element(use).toHaveAttribute('aria-checked', 'false');
   expect(placeOf('pv-d-sub-openai-codex-61b59d')).toBe('2 of 4');
@@ -589,7 +561,6 @@ test('the last account cannot move down, and a move to either end leaves the foc
   vi.stubGlobal('fetch', () => Promise.resolve(new Response('{"ordered":2}')));
   const props = { signIns: signIns('connected', 'notConnected'), accounts: accounts.slice(0, 2), keys: keys({ keys: [] }) };
   const screen = await providers(props);
-  await screen.getByRole('button', { name: /^ChatGPT 2/ }).click();
   await expect.element(screen.getByRole('button', { name: 'Move ChatGPT 2 down' })).toBeDisabled();
   await screen.getByRole('button', { name: 'Move ChatGPT 2 up' }).click();
   await expect.poll(() => refresh.mock.calls.length).toBe(1);
@@ -603,7 +574,6 @@ test('the last account cannot move down, and a move to either end leaves the foc
 test('a switch the server refuses goes back and says why; a Manager reads the place and the switch with no control', async () => {
   vi.stubGlobal('fetch', () => Promise.resolve(new Response('{"error":"providerNotAllowed"}', { status: 403 })));
   const screen = await providers({ signIns: signIns('connected', 'notConnected'), accounts: accounts.slice(0, 1) });
-  open('sub-openai-codex-86c091');
   const use = screen.getByRole('switch', { name: en.providersUseLabel.replace('{0}', 'ChatGPT') });
   await use.click();
   await expect.element(screen.getByRole('alert')).toHaveTextContent(en.providersOrderNotAllowed);

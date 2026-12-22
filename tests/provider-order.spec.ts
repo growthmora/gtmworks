@@ -51,10 +51,10 @@ test('the Owner moves the key first and switches a ChatGPT off; both stay after 
  await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['ChatGPT Working','ChatGPT 2 Working','Claude Working',
   'OpenRouter Working','Add an account']);
  const asked=signInsAsked();
- // A row opens in place under itself (#2705); pressed before the page is ready, it is pressed again.
- await expect(async()=>{ if(await page.locator('#pv-row-key-openrouter').getAttribute('aria-expanded')!=='true') await page.locator('#pv-row-key-openrouter').click(); await expect(page.locator('#pv-d-key-openrouter')).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
- await testInfo.attach('order-before',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
+ // Every account's details are inline under its row (#4040).
  const keyDetail=page.locator('#pv-d-key-openrouter');
+ await expect(keyDetail).toBeVisible({timeout:30000});
+ await testInfo.attach('order-before',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
  await expect(keyDetail.locator('#pv-d-key-openrouter-place')).toHaveText('4 of 4');
  await expect(keyDetail.getByRole('button',{name:'Move OpenRouter down'})).toBeDisabled();
  // Three moves up, each saved and read again before the next.
@@ -67,7 +67,6 @@ test('the Owner moves the key first and switches a ChatGPT off; both stay after 
  }
  await expect(keyDetail.getByRole('button',{name:'Move OpenRouter up'})).toBeDisabled();
  // The first ChatGPT, switched off.
- await page.locator('#pv-row-sub-openai-codex-c0dex1').click();
  const first=page.locator('#pv-d-sub-openai-codex-c0dex1');
  await first.getByRole('switch',{name:'Use ChatGPT'}).click();
  await expect(page.locator('#pv-row-sub-openai-codex-c0dex1')).toContainText('Switched off');
@@ -77,7 +76,6 @@ test('the Owner moves the key first and switches a ChatGPT off; both stay after 
  expect(kept()).toEqual([
   {company_id:company,provider:'openrouter',account:'key',place:0,enabled:true},{company_id:company,provider:'openai-codex',account:'c0dex1',place:1,enabled:false},
   {company_id:company,provider:'openai-codex',account:'c0dex2',place:2,enabled:true},{company_id:company,provider:'anthropic',account:'c1aude',place:3,enabled:true}]);
- await page.locator('#pv-row-sub-openai-codex-c0dex1').click();
  await expect(first.getByRole('switch',{name:'Use ChatGPT'})).toHaveAttribute('aria-checked','false');
  // Still connected in the Engine: the switch moved no credential and asked for no sign-in.
  await expect(first.locator('#sub-openai-codex-c0dex1-state')).toHaveText('Connected');
@@ -96,7 +94,6 @@ test('the Owner moves the key first and switches a ChatGPT off; both stay after 
  expect(pool()).toEqual(engineBefore);
  expect(signInsAsked()).toBe(asked);
  // Leave it switched off for the Manager to read.
- await page.locator('#pv-row-sub-openai-codex-c0dex1').click();
  await first.getByRole('switch',{name:'Use ChatGPT'}).click();
  await expect(page.locator('#pv-row-sub-openai-codex-c0dex1')).toContainText('Switched off');
 });
@@ -106,7 +103,6 @@ test('a Manager reads the order and the switch with no control, and the server r
  try {
   await openModels(page,'manager@example.com');
   await expect.poll(()=>rows(page),{timeout:30000}).toEqual(ordered);
-  await page.locator('#pv-row-sub-openai-codex-c0dex1').click();
   const first=page.locator('#pv-d-sub-openai-codex-c0dex1');
   await expect(first.locator('#pv-d-sub-openai-codex-c0dex1-place')).toHaveText('2 of 4');
   await expect(first.locator('#pv-d-sub-openai-codex-c0dex1-place-state')).toHaveText('Switched off');

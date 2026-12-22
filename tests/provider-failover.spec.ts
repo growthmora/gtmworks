@@ -57,8 +57,9 @@ test('one request goes on on the next account switched on: one reply, no word of
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
  await expect.poll(()=>providerRows(page),{timeout:30000}).toEqual(['ChatGPT Working','ChatGPT 2 Working','ChatGPT 3 Working','Add an account']);
  // The Owner switches the second account off; the Engine takes the switch at once.
- await expect(async()=>{ if(await page.locator('#pv-row-sub-openai-codex-c0dex2').getAttribute('aria-expanded')!=='true') await page.locator('#pv-row-sub-openai-codex-c0dex2').click(); await expect(page.locator('#pv-d-sub-openai-codex-c0dex2')).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
- await page.locator('#pv-d-sub-openai-codex-c0dex2').getByRole('switch').click();
+ const second=page.locator('#pv-d-sub-openai-codex-c0dex2');
+ await expect(second.getByRole('switch')).toBeVisible({timeout:30000});
+ await second.getByRole('switch').click();
  await expect(page.locator('#pv-row-sub-openai-codex-c0dex2')).toContainText('Switched off');
  await expect.poll(()=>fake.settings.defaultPool['openai-codex'].map(row=>[row.id,row.off===true]),{timeout:15000})
   .toEqual([['c0dex1',false],['c0dex2',true],['c0dex3',false]]);

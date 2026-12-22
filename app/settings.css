@@ -551,10 +551,12 @@
 .gw :is(.sov, .ag-page) .pvs-agent__s { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); overflow-wrap: anywhere; }
 @media (max-width: 560px) { .gw :is(.sov, .ag-page) .pvs-actions .btn { flex: 1 1 100%; } .gw :is(.sov, .ag-page) .pvs-agents { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
-/* The connected accounts (#617, #2705): a row per account, its state in words with a dot; pressing it opens it in place. */
+/* The connected accounts (#617, #2705, #4040): each account inline with its state, its usage meters, the Agents on it
+   and its actions; no accordion. */
 .gw :is(.sov, .ag-page) .pv-count { font-weight: var(--gw-fw-regular); color: var(--gw-text-3); }
 .gw :is(.sov, .ag-page) .pv-list { margin: 0; padding: 4px; list-style: none; }
 .gw :is(.sov, .ag-page) .pv-list > li { display: block; }
+.gw :is(.sov, .ag-page) .pv-item { display: flex; flex-direction: column; min-width: 0; }
 .gw :is(.sov, .ag-page) .pv-list > li + li { border-top: 0.5px solid var(--gw-border-2); }
 .gw :is(.sov, .ag-page) .pv-row { width: 100%; text-align: start; }
 .gw :is(.sov, .ag-page) .pv-row .panel-row__d { display: flex; flex-wrap: wrap; align-items: center; gap: 0 2px; }
@@ -562,10 +564,9 @@
 .gw :is(.sov, .ag-page) .pv-dot--part { background: var(--gw-wait); }
 .gw :is(.sov, .ag-page) .pv-dot--off { background: var(--gw-text-4); }
 .gw :is(.sov, .ag-page) .pv-dot--out { box-sizing: border-box; background: none; border: 1.5px solid var(--gw-text-1); }
-.gw :is(.sov, .ag-page) .pv-chev .sov-icon, .gw :is(.sov, .ag-page) .md-row__chev .sov-icon { transition: transform var(--gw-dur) var(--gw-ease-out); }
-.gw :is(.sov, .ag-page) .pv-row[aria-expanded="true"] .pv-chev .sov-icon, .gw :is(.sov, .ag-page) .md-row__head[aria-expanded="true"] .md-row__chev .sov-icon { transform: rotate(180deg); }
+.gw :is(.sov, .ag-page) .md-row__chev .sov-icon { transition: transform var(--gw-dur) var(--gw-ease-out); }
+.gw :is(.sov, .ag-page) .md-row__head[aria-expanded="true"] .md-row__chev .sov-icon { transform: rotate(180deg); }
 .gw :is(.sov, .ag-page) .pv-detail { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; padding: var(--s1) var(--s2) var(--s3); }
-.gw :is(.sov, .ag-page) .pv-detail[hidden] { display: none; }
 /* a Provider's place in the list, with the Owner's one-place moves (#619) */
 .gw :is(.sov, .ag-page) .pv-place { display: inline-flex; align-items: center; gap: var(--s1); }
 .gw :is(.sov, .ag-page) .pv-move:is(:disabled, [aria-disabled="true"]) { opacity: .45; }
@@ -620,7 +621,7 @@
 .gw :is(.sov, .ag-page) .md-group__s { display: inline-flex; align-items: center; font-size: var(--gw-fs-xs); line-height: 1.4; color: var(--gw-text-2); }
 .gw :is(.sov, .ag-page) .md-levels { margin: 0; padding: 4px; list-style: none; }
 .gw :is(.sov, .ag-page) .md-job__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin: 0 0 var(--s1); }
-@media (prefers-reduced-motion: reduce) { .gw :is(.sov, .ag-page) :is(.pv-adv__s, .pv-chev, .md-row__chev) .sov-icon { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .gw :is(.sov, .ag-page) :is(.pv-adv__s, .md-row__chev) .sov-icon { transition: none; } }
 
 /* Subscription and models (#29): the providers' keys, the default model and each Agent's own, and sub-agents. */
 .gw :is(.sov, .ag-page) .md-key + .md-key { border-top: 0.5px solid var(--gw-border-2); }

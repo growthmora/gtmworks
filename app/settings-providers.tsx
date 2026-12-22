@@ -23,16 +23,16 @@ export type ProviderKeysData={keys:KeyRow[]|null,waiting:Named[]|null,leftover:N
 // served: the provider itself said it serves this model to the key (#643).
 export type ProviderModelsData=Record<string,{model:string,served?:true}[]>;
 
-// The Company's connected accounts (#617, spec #611, redesigned by #2705; GLOSSARY: Provider): one row per subscription
-// the Company signed in to or API key it holds, each with its brand's own mark, its name and its state in words
-// (Working, Hit its limit · back at …, Not sure of its state, Off). Pressing a row opens it in place: its kind, when it
-// is back, which Agents run on it now, its switch and place in the failover order, its name, Sign in again or Change the
-// key, and Remove the account, which asks first and names the Agents that will stop. The last row adds an account, in a
-// dialog with a search box and a grid of providers. Nothing here carries a secret: a subscription is a state the server
-// read from the Company's own Engine (#384, ADR 0018), a key is a yes or no (lib/provider-keys.mjs), and a key the Owner
-// types goes straight to the route that hands it to the Engine, then leaves the page. Every change goes through the
-// routes that check the Owner again. Each subscription account is a Provider of its own (#618), and a switched-off
-// Provider keeps its sign-in or key, so switching it on needs no new sign-in (#619).
+// The Company's connected accounts (#617, spec #611, redesigned by #2705; GLOSSARY: Provider): every subscription the
+// Company signed in to and every API key it holds inline, each with its brand's own mark, its name, its state in words
+// (Working, Hit its limit · back at …, Not sure of its state, Off), its kind, when it is back, how much of its usage is
+// spent, which Agents run on it now, its switch and place in the failover order, its name, Sign in again or Change the
+// key, its models, and Remove the account, which asks first and names the Agents that will stop. The last row adds an
+// account, in a dialog with a search box and a grid of providers. Nothing here carries a secret: a subscription is a
+// state the server read from the Company's own Engine (#384, ADR 0018), a key is a yes or no (lib/provider-keys.mjs),
+// and a key the Owner types goes straight to the route that hands it to the Engine, then leaves the page. Every change
+// goes through the routes that check the Owner again. Each subscription account is a Provider of its own (#618), and a
+// switched-off Provider keeps its sign-in or key, so switching it on needs no new sign-in (#619).
 
 type ProvidersSubscriptions={available:boolean,signIns:CompanySignIns['signIns'],accounts?:SubscriptionAccount[]|null,keysOut?:string[]|null,noEngine:boolean};
 // Each subscription shows its product's mark and its name, both as lib/subscription-providers.mjs describes it (#1081).
@@ -52,9 +52,9 @@ export function accountState(t:(key:string,...values:string[])=>string,entry:Ent
  return {text:t('providersWorking'),dot:''};
 }
 
-export function CompanyProviders({company,companyName,owner,subscriptions:subs,keys,models=null,names={},order:read={},agents=[],agentsKnown=true,limits=null,usage=null,answeredAt=0,open,onOpen,adding:addingShown,onAdding}:{company:string,companyName:string,owner:boolean,
+export function CompanyProviders({company,companyName,owner,subscriptions:subs,keys,models=null,names={},order:read={},agents=[],agentsKnown=true,limits=null,usage=null,answeredAt=0,adding:addingShown,onAdding}:{company:string,companyName:string,owner:boolean,
  subscriptions:ProvidersSubscriptions,keys:ProviderKeysData|null,models?:ProviderModelsData|null,names?:Record<string,string>,order?:Record<string,Placed>|null,
- agents?:AnsweringAgent[],agentsKnown?:boolean,limits?:Record<string,string>|null,usage?:ProvidersUsage|null,answeredAt?:number,open?:string|null,onOpen?:(id:string|null)=>void,adding?:string|null|false,onAdding?:(provider:string|null|false)=>void}) {
+ agents?:AnsweringAgent[],agentsKnown?:boolean,limits?:Record<string,string>|null,usage?:ProvidersUsage|null,answeredAt?:number,adding?:string|null|false,onAdding?:(provider:string|null|false)=>void}) {
  const {t}=useI18n();
  // An order the database did not answer is unread, never every Provider on: the list keeps the Engine's order and no
  // place or switch is drawn or changed until it is read.
@@ -70,24 +70,22 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
  if(ordering!==null&&ordering===placedNow) setOrdering(null);
  useEffect(()=>{ if(ordering===null) return; const late=setTimeout(()=>setOrdering(null),10000); return ()=>clearTimeout(late); },[ordering]);
  const gate={waiting:ordering!==null,saved:setOrdering,unread:read===null};
- // Which row is open, and whether the Add an account dialog is (false: closed; null: open on its grid; a provider: open
- // on that provider's step). The page holds both when the status part opens them too; a list drawn alone holds its own.
- // Both outlive a remount of the list, where a section is reached again or the tree above it changes (app/visit-state.ts),
- // as does the list last seen; a save's redraw keeps them (tests/drawn-without-reload.ts, #3160).
- const [ownOpen,setOwnOpen]=useVisitState<string|null>(`pv-open-own:${company}`,null); const [ownAdding,setOwnAdding]=useVisitState<string|null|false>(`pv-adding-own:${company}`,false);
- const opened=open!==undefined?open:ownOpen; const setOpened=onOpen??setOwnOpen;
+ // Whether the Add an account dialog is open (false: closed; null: open on its grid; a provider: open on that provider's
+ // step). The page holds it when the status part opens it too; a list drawn alone holds its own. It outlives a remount of
+ // the list, where a section is reached again or the tree above it changes (app/visit-state.ts), as does the list last
+ // seen; a save's redraw keeps them (tests/drawn-without-reload.ts, #3160).
+ const [ownAdding,setOwnAdding]=useVisitState<string|null|false>(`pv-adding-own:${company}`,false);
  const adding=addingShown!==undefined?addingShown:ownAdding; const setAdding=onAdding??setOwnAdding;
- // An account the Owner just connected from the dialog opens in its place once the dialog closes, so the sign-in or key
- // that finished is seen where it now lives.
+ // An account the Owner just connected from the dialog closes it and brings the account, now inline in the list, into view.
  const listed=entries.map(entry=>entry.id).join(' ');
  const [seen,setSeen]=useVisitState(`pv-seen:${company}`,listed);
+ const [fresh,setFresh]=useState<string|null>(null);
  if(seen!==listed) {
   setSeen(listed);
   const added=entries.find(entry=>!seen.split(' ').includes(entry.id));
-  if(added&&adding!==false) { setAdding(false); setOpened(added.id); }
+  if(added&&adding!==false) { setAdding(false); setFresh(added.id); }
  }
- // A row opened from the status part is brought into view.
- useEffect(()=>{ if(opened) document.getElementById(`pv-row-${opened}`)?.scrollIntoView?.({block:'nearest'}); },[opened]);
+ useEffect(()=>{ if(fresh) document.getElementById(`pv-d-${fresh}`)?.scrollIntoView?.({block:'nearest'}); },[fresh]);
  const known=knownProviders(keys?.keys??null);
  // The Agents that stop answering if this account goes: those answering now that would not once it is gone. Null when that
  // cannot be known: the Agents or their models are not read now, or an Agent's state is not sure either way.
@@ -107,17 +105,16 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
   <p className="ro-note sov-warn" role="note" id="sub-no-engine"><SettingsIcon name="shield"/><span>{t('noEngine')}</span></p></section>;
  return <section className="dp-sec" aria-labelledby="md-h-pv" id="md-providers"><h4 className="dp-label" id="md-h-pv"><span>{t('providersConnected')}</span>{' '}<span className="pv-count">{entries.length}</span></h4>
   <ul className="panel-card pv-list" aria-labelledby="md-h-pv">
-   {entries.map(entry=>{ const shown=entry.id===opened; const windows=usageOf(entry,entries,usage); const state=accountState(t,entry,limits,answeredAt,windows);
+   {entries.map(entry=>{ const windows=usageOf(entry,entries,usage); const state=accountState(t,entry,limits,answeredAt,windows);
     return <li key={entry.id} className="pv-item">
-     <button type="button" className="panel-row pv-row" id={`pv-row-${entry.id}`} aria-expanded={shown} aria-controls={`pv-d-${entry.id}`} onClick={()=>setOpened(shown?null:entry.id)}>
+     <div className="panel-row pv-row" id={`pv-row-${entry.id}`}>
       <AppTile app={tileOf(entry)}/>
       <span className="panel-row__text"><span className="panel-row__t"><bdi>{entry.name}</bdi></span>
        <span className="panel-row__d"><span className={`pv-dot${state.dot?` pv-dot--${state.dot}`:''}`} aria-hidden="true"/><span id={`pv-row-${entry.id}-state`}>{state.text}</span></span></span>
-      <span className="panel-row__icon pv-chev"><SettingsIcon name="down"/></span>
-     </button>
-     <div className="pv-detail" id={`pv-d-${entry.id}`} role="region" aria-labelledby={`pv-row-${entry.id}`} hidden={!shown}>
+     </div>
+     <div className="pv-detail" id={`pv-d-${entry.id}`} role="region" aria-labelledby={`pv-row-${entry.id}`}>
       <AccountDetail company={company} companyName={companyName} owner={owner} entry={entry} placed={placed} gate={gate} agents={servingOf(entry)?agents:[]} limits={limits} usage={windows}
-       keyed={(keys?.keys??[]).some(row=>row.set&&row.provider==='anthropic')} stops={()=>stopsWithout(entry)} closed={()=>setOpened(null)}
+       keyed={(keys?.keys??[]).some(row=>row.set&&row.provider==='anthropic')} stops={()=>stopsWithout(entry)}
        models={models?models[entryId(entry.kind,entry.provider)]??[]:null}/>
      </div>
     </li>; })}
@@ -135,9 +132,9 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
  </section>;
 }
 
-// One account's row, opened: its facts, its switch and place, its name, its sign-in or key, its models and Remove.
-function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limits,usage,keyed,stops,closed,models}:{company:string,companyName:string,owner:boolean,entry:Entry,placed:Entry[],gate:Gate,
- agents:AnsweringAgent[],limits:Record<string,string>|null,usage:UsageWindow[]|null|undefined,keyed:boolean,stops:()=>{id:string,name:string}[]|null,closed:()=>void,models:ProviderModelsData[string]|null}) {
+// One account's row, inline: its facts, its switch and place, its name, its sign-in or key, its models and Remove.
+function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limits,usage,keyed,stops,models}:{company:string,companyName:string,owner:boolean,entry:Entry,placed:Entry[],gate:Gate,
+ agents:AnsweringAgent[],limits:Record<string,string>|null,usage:UsageWindow[]|null|undefined,keyed:boolean,stops:()=>{id:string,name:string}[]|null,models:ProviderModelsData[string]|null}) {
  const {t}=useI18n();
  const back=entry.out?limits?.[entry.provider]:undefined;
  // The Agents whose own model runs on this account now: those on its provider, given only to the account the Engine reaches
@@ -158,7 +155,7 @@ function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limit
   </div>
   <PlaceFacts company={company} owner={owner} entry={entry} placed={placed} gate={gate}/>
   {entry.kind==='subscription'&&entry.provider==='anthropic'&&entry.state==='connected'&&keyed&&<p className="set-hint" id="sub-anthropic-order">{t('signInKeyFallback')}</p>}
-  {owner&&<RemoveAccount company={company} entry={entry} stops={stops} removed={closed}/>}
+  {owner&&<RemoveAccount company={company} entry={entry} stops={stops}/>}
   <ProviderModels panel={entry.id} name={entry.name} models={models}/>
   <Advanced id={id} provider={entry.provider}><p className="set-hint">{entry.kind==='key'?<>{t('settingsModelsKeyWhat')} {t('settingsModelsProviderKeysHint')}</>:<>{t('signInWhat')} {t('signInHint')} {t('signInOneAccount')}</>}</p></Advanced>
  </>;
@@ -180,7 +177,7 @@ function Usage({id,windows}:{id:string,windows:UsageWindow[]|null}) {
 
 // Remove the account (#2705): it asks first, naming each Agent that will stop answering with its face, then takes the
 // subscription account off the Engine (that account only, every other one staying, #618) or removes the key.
-function RemoveAccount({company,entry,stops,removed}:{company:string,entry:Entry,stops:()=>{id:string,name:string}[]|null,removed:()=>void}) {
+function RemoveAccount({company,entry,stops}:{company:string,entry:Entry,stops:()=>{id:string,name:string}[]|null}) {
  const {t}=useI18n(); const redraw=useSettingsRedraw();
  // What Remove asks: the Agents that stop, or null when that is not known (it says so, never "no agent stops").
  const [asking,setAsking]=useState<{stops:{id:string,name:string}[]|null}|null>(null); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
@@ -194,7 +191,7 @@ function RemoveAccount({company,entry,stops,removed}:{company:string,entry:Entry
   setBusy(false);
   if(!answer.ok) { setError(answer.error||(entry.kind==='subscription'?'signInFailed':'keyFailed')); return; }
   toast(t('providersRemoved',entry.name));
-  removed(); redraw.inPlace();
+  redraw.inPlace();
  };
  const id=`pv-d-${entry.id}-remove`;
  return <>

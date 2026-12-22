@@ -12,7 +12,7 @@ import { giveSharedSpace } from './shared-space';
 // /api/model/options (`limit.resets_at`): both Agents stopped, the reason and the back time, Open the ChatGPT account, and
 // Continue them on a Claude model, which applies the Fallback model to every Agent with Undo; with it applied, they are on
 // it until ChatGPT is back, and Let them wait takes it off again; the Engine's pool unread: not sure, with Try again. At
-// 390 px, with every row closed, the page is under 2500 px tall. Screenshots for the delivery record are written to
+// 390 px, every account's details are inline and the page fits. Screenshots for the delivery record are written to
 // design/compare/2705 when DELIVERY_SHOTS is set.
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
@@ -85,13 +85,12 @@ test('ChatGPT out of usage: both stopped, the reason and the back time; Continue
  expect(await agentRows(page)).toEqual([expect.stringMatching(/^(Lead|Critic) Stopped until /),expect.stringMatching(/^(Lead|Critic) Stopped until /)]);
  await expect.poll(()=>accountRows(page)).toEqual([expect.stringMatching(/^ChatGPT Hit its limit · back at /),'Claude Working','Add an account']);
 
- // Open the ChatGPT account: its row opens in place, with when it is back and the Agents on it now.
+ // The status part brings the ChatGPT account into view, and its inline details name the Agents on it now.
  const openAccount=page.locator('#md-status-open');
  await expect(openAccount).toHaveText('Open the ChatGPT account');
  await openAccount.click();
- const row=page.locator('#pv-row-sub-openai-codex-c0dex1');
- await expect(row).toHaveAttribute('aria-expanded','true');
  const detail=page.locator('#pv-d-sub-openai-codex-c0dex1');
+ await expect(detail).toBeVisible();
  await expect(detail).toContainText('Lead');
  await expect(detail).toContainText('Critic');
 
@@ -136,23 +135,21 @@ test('the Engine\'s pool unread: not sure the agents are answering, the last ans
  await expect(heading(page)).toHaveText('All agents are answering',{timeout:30000});
 });
 
-test('on a phone every row is closed and shows its value, the page is under 2500 px, and Remove names the Agents that stop', async({page})=>{
+test('on a phone every account shows its inline details, the page fits, and Remove names the Agents that stop', async({page})=>{
  await page.setViewportSize({width:390,height:844});
  await signIn(page,'omar@example.com',models);
  await expect(heading(page)).toHaveText('All agents are answering',{timeout:30000});
  await expect.poll(()=>accountRows(page),{timeout:30000}).toEqual(['ChatGPT Working','Claude Working','Add an account']);
- // Every row closed, each showing its value.
- await expect(page.locator('#md-providers .pv-row[aria-expanded="true"]')).toHaveCount(0);
+ // No accordion: every account's details are drawn inline, with the models and settings rows still closed.
+ await expect(page.locator('#md-providers .pv-row[aria-expanded]')).toHaveCount(0);
+ await expect(page.locator('#pv-d-sub-openai-codex-c0dex1')).toBeVisible();
+ await expect(page.locator('#pv-d-sub-anthropic-c1aude')).toBeVisible();
  await expect(page.locator('.md-row__head[aria-expanded="true"]')).toHaveCount(0);
  await expect(page.locator('#md-default-value')).toHaveText('gpt-5.5');
  await expect(page.locator('#md-fallback-value')).toHaveText('None');
- const tall=await page.evaluate(()=>{ const main=document.querySelector('.sov-main'); return Math.max(main?.scrollHeight??0,document.documentElement.scrollHeight); });
- expect(tall).toBeLessThan(2500);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
  // Remove asks first and names the Agents that stop answering.
- const row=page.locator('#pv-row-sub-openai-codex-c0dex1');
- await row.click();
  await page.locator('#pv-d-sub-openai-codex-c0dex1').getByRole('button',{name:/Remove/}).click();
  const asked=page.locator('dialog.cf-dlg');
  await expect(asked).toContainText('Lead');
