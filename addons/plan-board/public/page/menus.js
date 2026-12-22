@@ -29,7 +29,7 @@ const icon = name => {
     board: '<rect x="3" y="4" width="4" height="12" rx="1"/><rect x="8" y="4" width="4" height="8" rx="1"/><rect x="13" y="4" width="4" height="10" rx="1"/>',
     template: '<rect x="3" y="3" width="9" height="9" rx="1.5"/><path d="M8 8h9v9H8z"/>',
     keyboard: '<rect x="2.5" y="5" width="15" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 8.5h1M8.5 8.5h1M11.5 8.5h1M14.5 8.5h1M6 11.5h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>',
-    sparkle: '<path d="M10 2.5 11.6 8.4 17.5 10l-5.9 1.6L10 17.5l-1.6-5.9L2.5 10l5.9-1.6Z" fill="currentColor"/>',
+    sparkle: '<path d="M8 3.5 9.7 9.3 15.5 11l-5.8 1.7L8 18.5l-1.7-5.8L.5 11l5.8-1.7Zm8-2.5.9 2.6 2.6.9-2.6.9L16 8l-.9-2.6-2.6-.9 2.6-.9Z" fill="currentColor"/>',
     grid: '<path d="M3 3h4v4H3zM8 3h4v4H8zM13 3h4v4h-4zM3 8h4v4H3zM8 8h4v4H8zM13 8h4v4h-4zM3 13h4v4H3zM8 13h4v4H8zM13 13h4v4h-4z" fill="currentColor"/>',
     bolt: '<path d="M11 2.5 4.5 11H10l-1 6.5L15.5 9H10Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>',
     plug: '<path d="M7 2.5v4M13 2.5v4M5 6.5h10v3a5 5 0 0 1-10 0Zm5 8v3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',

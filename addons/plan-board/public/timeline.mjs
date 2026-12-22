@@ -65,11 +65,11 @@ function spanOf(card) {
  * each open list in its order; by member, each of the board's members, then anyone else on a card, then No member; by
  * label, each of the board's labels, then No label; or all in one. A card on two members or labels is in both groups.
  * @param {{lists:Array<{id:string,name:string,cards:Card[]}>,members?:string[],labels?:Array<{id:string,name:string}>}} board
- * A bar shorter than `room` days keeps that much room in its lane, for its name written after it.
- * @param {Grouping} grouping @param {Span} window @param {number} [room]
+ * A bar whose name is written after it keeps room for it: no bar starts in its lane before `endOf` of it.
+ * @param {Grouping} grouping @param {Span} window @param {(bar:Bar)=>number} [endOf]
  * @returns {Group[]}
  */
-export function groupsOf(board,grouping,window,room=0) {
+export function groupsOf(board,grouping,window,endOf=bar=>bar.to) {
  const cards=board.lists.flatMap(list=>list.cards.filter(shown).map(card=>({card,list})));
  /** @type {Array<{key:string|null,name:string|null,list:string|null,cards:typeof cards}>} */
  let groups;
@@ -92,8 +92,7 @@ export function groupsOf(board,grouping,window,room=0) {
   bars.sort((one,other)=>one.from-other.from||one.to-other.to);
   /** @type {Bar[][]} */
   const lanes=[];
-  const ends=(/** @type {Bar} */ bar)=>Math.max(bar.to,bar.from+room);
-  for(const bar of bars) { const lane=lanes.find(one=>ends(one[one.length-1])<=bar.from); if(lane) lane.push(bar); else lanes.push([bar]); }
+  for(const bar of bars) { const lane=lanes.find(one=>endOf(one[one.length-1])<=bar.from); if(lane) lane.push(bar); else lanes.push([bar]); }
   return {key:group.key,name:group.name,list:group.list,lanes,unscheduled:group.cards.filter(one=>!spanOf(one.card)).map(one=>one.card)};
  });
 }

@@ -22,10 +22,10 @@
 .views-item .fill { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ───────── the panel and its 49 px bar ───────── */
-/* A view is drawn in a white panel inset 12 px over the board and 74 px clear of the bottom bar, as Trello draws its
-   own: its bar stays at the panel's top while its body scrolls. */
+/* A view is drawn in a panel inset 12 px over the board on every side: its bar stays at the panel's top while its body
+   scrolls. */
 .board .canvas[data-view="table"], .board .canvas[data-view="calendar"], .board .canvas[data-view="timeline"], .board .canvas[data-view="dashboard"], .board .canvas[data-view="map"] {
-  padding: 12px 12px 74px; overflow: hidden; }
+  padding: 12px; overflow: hidden; }
 .view-panel { position: relative; height: 100%; min-height: 0; display: flex; flex-direction: column; border-radius: var(--pb-r-8); background: var(--pb-view-panel); color: var(--pb-list-fg);
   box-shadow: var(--pb-shadow-raised); overflow: hidden; }
 .view-bar { flex: none; height: 49px; padding: 8px; display: flex; align-items: center; gap: 4px; background: var(--pb-view-panel); color: var(--pb-list-fg); border-block-end: 1px solid var(--pb-divider); }
@@ -133,9 +133,9 @@ tr:hover .row-complete, .row-complete:focus-visible, .row-complete[aria-checked=
   display: flex; flex-direction: column; gap: 2px; cursor: grab; touch-action: none; }
 .cal-card:hover { box-shadow: var(--pb-shadow-raised), inset 0 0 0 2px var(--pb-card-hover-ring); }
 .cal-labels { display: flex; gap: 4px; margin-block-end: 2px; }
-.cal-label { min-width: 40px; width: 40px; max-width: 100%; height: 8px; border-radius: var(--pb-r-4); background: var(--label); }
+.cal-label { flex: 0 1 40px; min-width: 0; height: 8px; border-radius: var(--pb-r-4); background: var(--label); }
 .cal-card-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.cal-complete { flex: none; width: 16px; height: 16px; margin: 0; padding: 0; border: 1px solid var(--pb-input-border); }
+.cal-complete { flex: none; width: 16px; height: 16px; margin: 0; padding: 0; border: 1px solid var(--pb-input-border); accent-color: var(--pb-primary-bg); }
 .cal-open { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: flex-start; text-align: start;
   font: 400 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); color: var(--pb-card-fg); }
 .cal-open:hover { text-decoration: underline; }
@@ -213,11 +213,11 @@ tr:hover .row-complete, .row-complete:focus-visible, .row-complete[aria-checked=
 .timeline-bar.complete .timeline-bar-name { color: var(--pb-list-fg-subtle); }
 .timeline-complete { flex: none; width: 16px; height: 16px; padding: 0; border: 0; background: none; color: var(--pb-list-fg-subtle); }
 .timeline-complete[aria-checked="true"] { color: var(--pb-done-icon); }
-.timeline-faces { flex: none; display: flex; gap: 2px; }
+.timeline-faces { flex: none; display: flex; gap: 2px; margin-inline-start: auto; }
 .timeline-faces .face { width: 20px; height: 20px; }
-.timeline-bar.narrow { overflow: visible; }
+.timeline-bar.name-after { overflow: visible; }
 .timeline-bar.narrow .timeline-complete, .timeline-bar.narrow .timeline-faces { display: none; }
-.timeline-bar.narrow .timeline-bar-name { position: absolute; inset-inline-start: calc(100% + var(--pb-space-xs)); max-width: 200px; }
+.timeline-bar.name-after .timeline-bar-name { position: absolute; inset-inline-start: calc(100% + var(--pb-space-xs)); max-width: 200px; }
 .timeline-bar.dragging { z-index: 3; cursor: grabbing; box-shadow: var(--pb-shadow-overlay); }
 .timeline-end { flex: none; width: 8px; align-self: stretch; cursor: ew-resize; }
 .timeline-end:hover { background: var(--pb-hover); }
@@ -285,15 +285,27 @@ tr:hover .row-complete, .row-complete:focus-visible, .row-complete[aria-checked=
 /* A phone keeps a view inside its screen: the panel's inset narrows, the bar wraps and the table scrolls sideways. */
 @media (max-width: 749px) {
   .board .canvas[data-view="table"], .board .canvas[data-view="calendar"], .board .canvas[data-view="timeline"], .board .canvas[data-view="dashboard"], .board .canvas[data-view="map"] {
-    padding: 8px 8px 64px; }
+    padding: 8px; }
   .view-bar { height: auto; min-height: 49px; flex-wrap: wrap; padding: 6px; }
   .view-bar-title { font-size: var(--pb-fs-14); }
   .view-select { min-width: 80px; }
+  /* The bar's first line is what the view shows, and Close; its steps and choices stand together on the next. */
+  .view-bar .view-bar-title { order: -3; flex: 1 1 0; justify-content: flex-start; min-width: 0; }
+  .view-bar .view-close { order: -2; }
+  .view-bar .grow { order: -1; flex: 1 0 100%; height: 0; }
+  .view-bar .sep { display: none; }
+  /* A day is about 43 px wide: a card there is its name first, on two lines, then its box and its faces. */
+  .cal-card { margin: 0 1px; padding: 4px; }
+  .cal-card-row { flex-wrap: wrap; }
+  .cal-card .cal-open { order: -1; flex: 1 0 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; font-size: var(--pb-fs-2xs); line-height: 1.3; }
   .table-scroll { padding: 0 8px 72px; }
   .cal-cell { min-height: 96px; }
   .dash-scroll { padding: 40px 8px 80px; }
   .dash-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .tile { padding: 12px; }
+  /* A chart is drawn 600 wide and shrinks to the phone's width, its words with it: they are written larger there. */
+  .tile-chart-box { min-height: 0; padding-block-end: 16px; }
+  .chart text { font-size: 22px; }
   .tl-inner { width: calc(140px + var(--tl-w)); }
   .tl-corner, .tl-group { width: 140px; }
   .tl-cols { inset-inline-start: 140px; }

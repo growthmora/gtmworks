@@ -1,0 +1,5 @@
+{
+ "issue": 4102,
+ "date": "2026-12-22",
+ "en": { "title": "The Plan board's views name every card", "body": "On the Timeline a card's name is always shown, inside its bar or beside it. On a phone the Calendar shows each card's name inside its day, and the Dashboard's charts can be read." }
+}
