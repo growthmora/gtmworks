@@ -89,3 +89,16 @@ platform, mismatched pin, missing evidence or unknown running state switches not
 No promotion path (private warm-up, paired routing or rollback) is enabled by this decision; it only proves what may
 advance. ADR 0067's attempt/generation identity, ADR 0057's serving backup, the quiet hour, the failure pause and the
 protected quiet path are preserved.
+
+## The private warm-up path stays held on the isolated install (#3504)
+
+The updater carries the private warm-up and atomic paired rollback path, exercised only in isolation: it needs the
+same designated-main marker and a second private host marker (`$XDG_STATE_HOME/gtmworks/warm-switch`, schema=1,
+install=, host=) that no command writes, so activation stays held pending the open-tab continuity track (#3505) and
+independent acceptance. It warms one exact candidate page process privately beside the serving owner, proves real
+authenticated app and Add-on-gate probes, validates the paired routing file with `nginx -t` before replacing the
+served file and reloading once, and commits only a verified pair; a failure before or after commit routes back to
+verified last-good by routing alone, keeping the owner's backup for the owner and never restoring it over newer data.
+The journal (`.gtmworks-pair`, with last-good files and routes under `.gtmworks-warm/`) makes crash recovery
+deterministic under the update lock, blocks a third version while a pair is active or a rolled-back candidate still
+has retained clients, and never retires a candidate on elapsed time alone.

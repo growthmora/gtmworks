@@ -4,6 +4,7 @@ import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSyn
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { load } from 'js-yaml';
 import { installJob } from './install-job.mjs';
 import { repository } from '../lib/repository.mjs';
@@ -123,6 +124,41 @@ const composeTemplate=`services:\n  db:\n    image: supabase/postgres:17@sha256:
 const fakeDocker=`#!/bin/sh
 printf '%s\\n' "$*" >> "$DOCKER_LOG"
 case "$*" in
+ # #3504: the held private warm-up path's fixtures: candidate container by marker file, page identity reads, real
+ # local HTTP probes answered from a counter, per-container open connections, and the helper script run by this
+ # checkout's own Node so routing generation and validation are the real code.
+ 'run -d --name gtmworks-install-warm '*) [ -z "\${WARM_START_FAIL:-}" ] || exit 1; : > "$WARM_CANDIDATE_FILE"; echo cid-warm; exit 0;;
+ 'rm -f gtmworks-install-warm') rm -f "$WARM_CANDIDATE_FILE"; exit 0;;
+ 'ps -aq --filter name=^/gtmworks-install-warm$') [ -f "$WARM_CANDIDATE_FILE" ] && echo cid-warm; exit 0;;
+ 'inspect --format {{.State.Running}} gtmworks-install-warm') [ -f "$WARM_CANDIDATE_FILE" ] && echo true || echo false; exit 0;;
+ 'inspect --format {{json .HostConfig.PortBindings}} gtmworks-install-warm') [ -z "\${WARM_PUBLIC_PORT:-}" ] || printf '{"3000":[{"HostPort":"3000"}]}\n'; [ -n "\${WARM_PUBLIC_PORT:-}" ] || echo '{}'; exit 0;;
+ 'inspect --format {{.Image}} id-web-running') printf '%s\n' "\${CURRENT_APP_ID:-sha256:\$MAIN_HEX}"; exit 0;;
+ 'inspect --format {{range .Config.Env}}{{println .}}{{end}} id-web-running') printf 'NEXT_PUBLIC_SUPABASE_URL=http://gateway:8080\nNEXT_PUBLIC_SUPABASE_ANON_KEY=anon-warm\nSUPABASE_SERVICE_ROLE_KEY=service-warm\nAPP_ORIGIN=http://localhost:3000\n'; exit 0;;
+ 'inspect --format {{range $k,$v := .NetworkSettings.Networks}}{{$k}}\n{{end}} id-web-running') printf 'gtmworks-install_default\n'; exit 0;;
+ 'inspect --format {{.Id}}|{{.State.StartedAt}} '*)
+  id=\${!#}; [ -z "\${WARM_FINGERPRINT_MARKER:-}" ] || [ ! -f "$WARM_FINGERPRINT_MARKER" ] || { echo "$id|changed"; exit 0; }; echo "$id|started"; exit 0;;
+ *required-server-files*) printf '%s\n' "\${WARM_OWNER_BUILD:-gowner3504}"; exit 0;;
+ *0BB8*) case "$*" in *" gtmworks-install-warm "*) if [ -z "\${WARM_RETAINED_AFTER:-}" ] || [ -f "$WARM_RETAINED_AFTER" ]; then printf '%s\n' "\${WARM_RETAINED_CLIENTS:-0}"; else echo 0; fi;; *) printf '%s\n' "\${WARM_OWNER_CONNECTIONS:-0}";; esac; exit 0;;
+ *update-warmup.mjs*identity*) printf '{"ok":true,"identity":"%s","role":"owner"}\n' "\${WARM_CANDIDATE_BUILD:-gcandidate3504}"; exit 0;;
+ *update-warmup.mjs*route*)
+  base=; for arg; do case "$arg" in *:/base.conf:ro) base=\${arg%:/base.conf:ro};; esac; done
+  [ -n "\${WARM_HELPER:-}" ] && [ -n "\${REAL_NODE:-}" ] || exit 9
+  exec "$REAL_NODE" "$WARM_HELPER" route "$base";;
+ *update-warmup.mjs*validate*)
+  base= candidatep=; for arg; do case "$arg" in *:/base.conf:ro) base=\${arg%:/base.conf:ro};; *:/pair.conf:ro) candidatep=\${arg%:/pair.conf:ro};; esac; done
+  [ -n "\${WARM_HELPER:-}" ] && [ -n "\${REAL_NODE:-}" ] || exit 9
+  exec "$REAL_NODE" "$WARM_HELPER" validate "$base" "$candidatep";;
+ *--entrypoint*nginx*-t*) exit "\${WARM_NGINX_TEST_EXIT:-0}";;
+ *gateway*nginx*-t*) exit "\${WARM_GATEWAY_TEST_EXIT:-0}";;
+ *gateway*nginx*-s*reload*) if [ -n "\${WARM_GATEWAY_RELOAD_FAIL_ONCE_FILE:-}" ] && [ -f "$WARM_GATEWAY_RELOAD_FAIL_ONCE_FILE" ]; then rm -f "$WARM_GATEWAY_RELOAD_FAIL_ONCE_FILE"; exit 1; fi; exit "\${WARM_GATEWAY_RELOAD_EXIT:-0}";;
+ *update-warmup-probe.mjs*)
+  if [ -n "\${WARM_FINGERPRINT_MARKER:-}" ] && [ -n "\${WARM_CHANGE_FINGERPRINT:-}" ]; then : > "$WARM_FINGERPRINT_MARKER"; fi
+  if [ -n "\${WARM_PROBE_FAIL_FILE:-}" ] && [ -f "$WARM_PROBE_FAIL_FILE" ]; then rm -f "$WARM_PROBE_FAIL_FILE"; echo '{"ok":false,"code":"board-gate","reason":"the Add-on gate answered 503"}'; exit 3; fi
+  case "$*" in
+   *gateway:8080*) [ -z "\${WARM_ROUTED_FAIL:-}" ] || { [ -z "\${WARM_ROUTED_FAIL_MARKER:-}" ] || : > "$WARM_ROUTED_FAIL_MARKER"; echo '{"ok":false,"code":"board-gate","reason":"the routed pair did not verify"}'; exit 3; };;
+   *) [ -z "\${WARM_PROBE_FAIL:-}" ] || { echo '{"ok":false,"code":"board-gate","reason":"the Add-on gate answered 503"}'; exit 3; };;
+  esac
+  echo '{"ok":true,"code":"probed","identity":"fixture","cleanup":{"ok":true,"errors":[]}}'; exit 0;;
  # #3503: the host-side eligibility decision's reads and helper runs, answered from fixtures only in the designated tests.
  'ps -q --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=web') [ -z "\${WEB_STOPPED:-}" ] || exit 0; echo id-web-running; exit 0;;
  'ps -q --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=worker') [ -z "\${WORKER_STOPPED:-}" ] || exit 0; echo id-worker-running; exit 0;;
@@ -210,7 +246,9 @@ case "$*" in
  'image inspect --format present '*) case " \${HELD_IMAGES:-} " in *" $5 "*) exit 0;; esac; exit 1;;
  'image inspect --format {{.Os}}/{{.Architecture}} '*) case " \${HELD_IMAGES:-} " in *" $5 "*) echo "\${HELD_PLATFORM:-linux/amd64}"; exit 0;; esac; exit 1;;
  'version --format {{.Server.Os}}/{{.Server.Arch}}') echo linux/amd64; exit 0;;
- 'image inspect --format {{.Id}} '*) printf '%s\\n' "\${PULLED_ID:-sha256:$MAIN_HEX}"; exit 0;;
+ 'image inspect --format {{.Id}} '*)
+  ref=\${!#}
+  if [ "$ref" = "\${TARGET_REF:-__none__}" ]; then printf '%s\\n' "\${TARGET_APP_ID:-sha256:\$TARGET_HEX}"; else printf '%s\\n' "\${PULLED_ID:-sha256:\$MAIN_HEX}"; fi; exit 0;;
  'image inspect --format {{.Created}} '*)
   # When each build was made: a fixture file per digest, written by the test; none reads as no time.
   [ -f "$FIXTURE/built/\${5##*sha256:}" ] || exit 1; cat "$FIXTURE/built/\${5##*sha256:}"; exit 0;;
@@ -402,7 +440,7 @@ function machine(t,{list=['v1.2.3','nightly','v1.10.0','v2.0.0-rc1','v1.3.0','v1
  const logs={DOCKER_LOG:join(root,'docker.log'),CURL_LOG:join(root,'curl.log'),INSTALLER_LOG:join(root,'installer.log'),RESTORE_LOG:join(root,'restore.log'),DB_FILE:join(root,'database'),
   UPDATES_LOG:join(root,'updates.log'),UPDATES_FILE:join(root,'updates'),SCHEDULER_LOG:join(root,'scheduler.log'),CRONTAB_FILE:join(root,'crontab'),ADDONS_LOG:join(root,'addons.log')};
  const clockFile=join(root,'clock');
- const env={HOME:home,PATH:`${bin}:${tools}`,REAL_MV:join(tools,'mv'),REAL_DATE:join(tools,'date'),CLOCK_FILE:clockFile,FIXTURE:fixture,GET_SOURCE:getScript,MAIN_HEX:mainHex,SANDBOX_HEX:sandboxHex,ADDON_FILE:join(root,'addon-database'),ADDON_REF:mainAddonRef,ENGINE_REF:engineRef,ALPINE_REF:alpineRef,...logs};
+ const env={HOME:home,PATH:`${bin}:${tools}`,REAL_MV:join(tools,'mv'),REAL_DATE:join(tools,'date'),REAL_NODE:process.execPath,WARM_HELPER:resolve('scripts/update-warmup.mjs'),WARM_CANDIDATE_FILE:join(root,'warm-candidate'),CLOCK_FILE:clockFile,FIXTURE:fixture,GET_SOURCE:getScript,MAIN_HEX:mainHex,SANDBOX_HEX:sandboxHex,ADDON_FILE:join(root,'addon-database'),ADDON_REF:mainAddonRef,ENGINE_REF:engineRef,ALPINE_REF:alpineRef,...logs};
  const spawn=(args,{extra={},input,cwd=work}={})=>spawnSync('/bin/sh',args,{cwd,env:{...env,...extra},encoding:'utf8',input});
  const read=path=>existsSync(path)?readFileSync(path,'utf8'):'';
  const dir=join(home,'gtmworks');
@@ -1941,7 +1979,7 @@ test('every updater run asks the installer to mount the work disks first, with n
  ok(m.gtmworks(['updater']));
  assert.deepEqual(m.disks(),[`${hex('a')} disks`]);
  assert.deepEqual(m.installer(),[]);
- assert.match(getText,/flock -n 7 \|\| return 0\n(  #.*\n)+  run_installer disks > "\$dir\/\.gtmworks-disks\.log" 2>&1 \|\| true\n(  #.*\n)+  addon_requests\n(  #.*\n)+  \( flock -n 9 \|\| exit 0; \( check_project_owner \) > \/dev\/null 2>&1 \|\| exit 0; drop_gone_addons \) 9>> "\$update_lock"\n(  #.*\n)+  if \[ -f "\$dir\/\.gtmworks-pulled-new" \]; then\n    \( flock -n 9 \|\| exit 0; \( check_project_owner \) > \/dev\/null 2>&1 \|\| exit 0\n      run_installer images > "\$dir\/\.gtmworks-images\.log" 2>&1 \|\| true \) 9>> "\$update_lock"\n  fi\n(  #.*\n)+  \( flock -n 9 \|\| exit 0; publish_generation_pending \) 9>> "\$update_lock"\n  # No database/);
+ assert.match(getText,/flock -n 7 \|\| return 0\n(  #.*\n)+  run_installer disks > "\$dir\/\.gtmworks-disks\.log" 2>&1 \|\| true\n(  #.*\n)+  addon_requests\n(  #.*\n)+  \( flock -n 9 \|\| exit 0; \( check_project_owner \) > \/dev\/null 2>&1 \|\| exit 0; drop_gone_addons \) 9>> "\$update_lock"\n(  #.*\n)+  if \[ -f "\$dir\/\.gtmworks-pulled-new" \]; then\n    \( flock -n 9 \|\| exit 0; \( check_project_owner \) > \/dev\/null 2>&1 \|\| exit 0\n      run_installer images > "\$dir\/\.gtmworks-images\.log" 2>&1 \|\| true \) 9>> "\$update_lock"\n  fi\n(  #.*\n)+  \( flock -n 9 \|\| exit 0; publish_generation_pending \) 9>> "\$update_lock"\n(  #.*\n)+  \( flock -n 9 \|\| exit 0; warm_recover_route \) 9>> "\$update_lock"\n  # No database/);
 });
 
 test('the updater carries out an Add-on an Administrator asked for, and writes how it ended (#1367)', t => {
@@ -3213,4 +3251,282 @@ test('the designated automatic main install holds even at the aged 04:00 fallbac
  assert.equal(existsSync(join(m.dir,'.gtmworks-auto-failed')),false,'a revalidation hold is not a failure pause');
  assert.ok(existsSync(join(m.dir,'.gtmworks-auto-due')),'the update stays due after a revalidation hold');
  assert.match(m.file('.gtmworks-updater.log'),/The automatic update waits: the proof does not belong to this updater callback\. Nothing was switched/);
+});
+
+// #3504: the held private warm-up and atomic rollback on the designated automatic main install. Activation is held
+// by the private warm-switch marker (no command writes it); every fixture below is bounded and uses the fake Docker
+// and real local helper code, with the outcome judged by the route, the journal, the installation and the row.
+const activateWarm = m => {
+ const state=join(m.home,'.local/state/gtmworks');
+ mkdirSync(state,{recursive:true});
+ let machineId='test-host';
+ try { machineId=readFileSync('/etc/machine-id','utf8').trim(); } catch { /* a machine without one */ }
+ writeFileSync(join(state,'warm-switch'),`schema=1\ninstall=${realpathSync(m.dir)}\nhost=${machineId}\n`);
+};
+const warmMachine = t => {
+ const d=designatedMachine(t);
+ activateWarm(d.m);
+ mkdirSync(join(d.m.dir,'scripts'),{recursive:true});
+ writeFileSync(join(d.m.dir,'scripts/install-nginx.conf'),readFileSync('scripts/install-nginx.conf','utf8'));
+ return d;
+};
+const warmExtra = (files, decision, revalidate, newer) => ({
+ MAIN_HEX:newer,
+ CURRENT_RELEASE:mainRef,
+ TARGET_REF:`ghcr.io/${repo}:main@sha256:${newer}`,
+ CURRENT_APP_ID:`sha256:${mainHex}`,
+ TARGET_APP_ID:`sha256:${newer}`,
+ CURRENT_ADDON_ID:`sha256:${mainAddonHex}`,
+ TARGET_ADDON_ID:`sha256:${mainAddonHex}`,
+ CURRENT_ARTIFACT_FILE:join(files,'current.json'),
+ CURRENT_ADDON_ARTIFACT_FILE:join(files,'current-addon.json'),
+ TARGET_ARTIFACT_FILE:join(files,'target.json'),
+ TARGET_ADDON_ARTIFACT_FILE:join(files,'target-addon.json'),
+ DECISION_FILE:decision,
+ REVALIDATE_FILE:revalidate,
+ GTMWORKS_WARM_PROBE_WAIT:'0',
+ GTMWORKS_WARM_VERIFY_WAIT:'0',
+ GTMWORKS_WARM_MEM_MB:'2048',
+ GTMWORKS_WARM_DISK_MB:'4096',
+});
+const dueAuto = (m, extra={}) => {
+ m.freeze();
+ m.setRow('button=t auto=t state=idle used=7200');
+ m.idle();
+ writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${m.now()}\n`);
+ m.clear(); m.clearUpdates();
+ return extra;
+};
+const eligibleDecision = decision => writeFileSync(decision,decisionJson(true,'eligible','the published pair is a proven presentation-only delta with compatible rollback'));
+
+test('the designated warm-up privately prepares the exact candidate, probes it as a Member, validates the route, commits the pair and blocks a third version (#3504)', t => {
+ const {m,files,decision,revalidate}=warmMachine(t);
+ const newer=hex('9');
+ writeFileSync(join(m.env.FIXTURE,'migrations',newer),'001.sql\n002.sql\n003.sql\n004.sql\n');
+ eligibleDecision(decision);
+ writeFileSync(revalidate,revalidateJson(true,'ok','the proof still matches the running pair and target artifacts'));
+ const beforeRoute=m.file('scripts/install-nginx.conf');
+ const extra=dueAuto(m,warmExtra(files,decision,revalidate,newer));
+ const run=m.gtmworks(['updater'],{extra});
+ ok(run, run.stdout+run.stderr+m.file('.gtmworks-updater.log'));
+ // Only the backup's installer ran; the running owner, worker, gateway and Engines were never recreated.
+ assert.deepEqual(m.installer().filter(line=>/ (update|install)$/.test(line)),[],'the installer never replaced the serving pair');
+ assert.ok(m.installer().includes(`${mainHex} backup ${join(m.dir,'backups')}`),'the backup preserves its protection: '+JSON.stringify(m.installer()));
+ // The candidate started privately with the page role and no published port, probed before any route changed.
+ const docker=m.docker();
+ assert.match(docker,/run -d --name gtmworks-install-warm /);
+ assert.match(docker,/run -d --name gtmworks-install-warm /);
+ assert.match(docker,/run -d --name gtmworks-install-warm [^\n]*--env-file [^\n]*candidate\.env/);
+ assert.match(m.file('.gtmworks-warm/candidate.env'),/^GTMWORKS_WEB_ROLE=page$/m);
+ assert.doesNotMatch(docker,/run -d[^\n]*gtmworks-install-warm[^\n]*-p /);
+ assert.match(docker,/exec gtmworks-install-warm node \/app\/scripts\/update-warmup-probe\.mjs http:\/\/127\.0\.0\.1:3000 gcandidate3504/);
+ assert.match(docker,/exec gtmworks-install-warm node \/app\/scripts\/update-warmup-probe\.mjs http:\/\/gateway:8080 gcandidate3504/);
+ assert.match(docker,/compose --env-file \.env\.install -f docker-compose\.install\.yml exec -T gateway nginx -s reload/);
+ assert.match(docker,/\/app\/scripts\/update-warmup\.mjs route \/base\.conf/);
+ assert.match(docker,/\/app\/scripts\/update-warmup\.mjs validate \/base\.conf \/pair\.conf/);
+ // The committed route names both builds and keeps every stateful route on the owner.
+ const pair=m.file('scripts/install-nginx.conf');
+ assert.notEqual(pair,beforeRoute);
+ assert.match(pair,/upstream pair_page \{ server gtmworks-install-warm:3000 max_fails=1 fail_timeout=10s; server web:3000 backup; \}/);
+ assert.match(pair,/"gowner3504" web:3000;/);
+ assert.match(pair,/"gcandidate3504" gtmworks-install-warm:3000;/);
+ assert.match(pair,/location \/api\/ \{ set \$web web:3000; proxy_pass http:\/\/\$web; \}/);
+ assert.match(pair,/proxy_buffering off;/);
+ // The target files and record are committed only after verification; the journal is active; the backup is kept.
+ assert.equal(m.file('.install-release'),`${mainRef.replace(mainHex,newer)}\n`);
+ assert.equal(m.file('.gtmworks-version'),'main\n');
+ assert.match(m.file('.gtmworks-pair'),/^phase=active$/m);
+ assert.match(m.file('.gtmworks-pair'),/^last_good_digest=sha256:[0-9a-f]{64}$/m);
+ assert.match(m.file('.gtmworks-pair'),/^pair_digest=sha256:[0-9a-f]{64}$/m);
+ assert.equal(m.file('.gtmworks-warm/last-good.conf'),beforeRoute);
+ assert.ok(existsSync(join(m.dir,'backups/gtmworks-test.tgz')));
+ assert.match(m.updates().join('\n'),/updated main@/);
+ assert.equal(existsSync(join(m.dir,'.gtmworks-auto-failed')),false);
+ // A third version is held (and stays due, no failure pause) while the pair is active.
+ writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${m.now()}\n`);
+ m.clear(); m.clearUpdates();
+ const blocked=m.gtmworks(['updater'],{extra:{...extra,PROBE_HEX:hex('8')}});
+ ok(blocked, blocked.stdout+blocked.stderr+m.file('.gtmworks-updater.log'));
+ assert.deepEqual(m.installer().filter(line=>/ update$/.test(line)),[],'no third version is warmed');
+ assert.match(m.file('.gtmworks-updater.log'),/The automatic update waits: a verified warm-up pair is still active/);
+ assert.match(m.file('.gtmworks-pair'),/^phase=active$/m);
+ assert.equal(existsSync(join(m.dir,'.gtmworks-auto-failed')),false);
+});
+
+test('a warm-up whose candidate fails its private probes or exposes a port leaves verified A serving and pauses one failure (#3504)', t => {
+ for(const [label,extraFault] of [['failed probe',{WARM_PROBE_FAIL:'1'}],['public port',{WARM_PUBLIC_PORT:'1'}],['audit change',{WARM_CHANGE_FINGERPRINT:'1'}]]) {
+  const {m,files,decision,revalidate}=warmMachine(t);
+  const newer=hex('9');
+  writeFileSync(join(m.env.FIXTURE,'migrations',newer),'001.sql\n002.sql\n003.sql\n004.sql\n');
+  eligibleDecision(decision);
+  writeFileSync(revalidate,revalidateJson(true,'ok','the proof still matches the running pair and target artifacts'));
+  const beforeRoute=m.file('scripts/install-nginx.conf');
+  const extra=dueAuto(m,warmExtra(files,decision,revalidate,newer));
+  const marker=join(m.root,'fingerprint-changed');
+  const run=m.gtmworks(['updater'],{extra:{...extra,...extraFault,...(label==='audit change'?{WARM_FINGERPRINT_MARKER:marker}:{})}});
+  assert.notEqual(run.status,0,label);
+  assert.equal(m.file('scripts/install-nginx.conf'),beforeRoute,`${label}: the serving route is untouched`);
+  assert.equal(m.file('.install-release'),`${mainRef}\n`,`${label}: the last-good release record is kept`);
+  assert.equal(existsSync(join(m.dir,'.gtmworks-pair')),false,`${label}: the abandoned candidate journal is cleared: ${m.file('.gtmworks-pair')} | ${m.file('.gtmworks-updater.log')}`);
+  assert.equal(existsSync(m.env.WARM_CANDIDATE_FILE),false,`${label}: the candidate container is removed`);
+  assert.deepEqual(m.installer().filter(line=>/ (update|install)$/.test(line)),[],`${label}: nothing was installed`);
+  assert.ok(existsSync(join(m.dir,'.gtmworks-auto-failed')),`${label}: the failure pause is recorded`);
+  assert.doesNotMatch(m.installer().join('\n'),/ restore /,`${label}: no backup was restored over newer data`);
+  assert.match(m.file('.gtmworks-updater.log'),/The warm-up failed \(/);
+ }
+});
+
+test('a delayed Add-on and unavailable resources hold safely, then the warm-up makes progress when the delay clears or resources return (#3504)', t => {
+ const {m,files,decision,revalidate}=warmMachine(t);
+ const newer=hex('9');
+ writeFileSync(join(m.env.FIXTURE,'migrations',newer),'001.sql\n002.sql\n003.sql\n004.sql\n');
+ eligibleDecision(decision);
+ writeFileSync(revalidate,revalidateJson(true,'ok','the proof still matches the running pair and target artifacts'));
+ const extra=dueAuto(m,warmExtra(files,decision,revalidate,newer));
+ // Unavailable memory holds before a candidate starts, keeping the update due without a failure pause.
+ const low=m.gtmworks(['updater'],{extra:{...extra,GTMWORKS_WARM_MEM_MB:'10'}});
+ ok(low, low.stdout+low.stderr+m.file('.gtmworks-updater.log'));
+ assert.match(m.file('.gtmworks-updater.log'),/The automatic update waits: available memory 10 MB is below the 512 MB needed/);
+ assert.equal(existsSync(m.env.WARM_CANDIDATE_FILE),false);
+ assert.equal(existsSync(join(m.dir,'.gtmworks-auto-failed')),false);
+ assert.ok(existsSync(join(m.dir,'.gtmworks-auto-due')));
+ // A delayed Add-on (probe fails once, then answers) progresses after one wait.
+ writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${m.now()}\n`);
+ const delayFile=join(m.root,'delay-once');
+ writeFileSync(delayFile,'1');
+ m.clear(); m.clearUpdates();
+ const delayed=m.gtmworks(['updater'],{extra:{...extra,WARM_PROBE_FAIL_FILE:delayFile,GTMWORKS_WARM_PROBE_WAIT:'2'}});
+ ok(delayed, delayed.stdout+delayed.stderr+m.file('.gtmworks-updater.log'));
+ assert.match(m.file('.gtmworks-pair'),/^phase=active$/m);
+ assert.equal(m.file('.install-release'),`${mainRef.replace(mainHex,newer)}\n`);
+});
+
+test('a failed post-reload verification routes back automatically, keeps a candidate for retained clients, and lets safe progress resume when they leave (#3504)', t => {
+ const {m,files,decision,revalidate}=warmMachine(t);
+ const newer=hex('9');
+ writeFileSync(join(m.env.FIXTURE,'migrations',newer),'001.sql\n002.sql\n003.sql\n004.sql\n');
+ eligibleDecision(decision);
+ writeFileSync(revalidate,revalidateJson(true,'ok','the proof still matches the running pair and target artifacts'));
+ const beforeRoute=m.file('scripts/install-nginx.conf');
+ const extra=dueAuto(m,warmExtra(files,decision,revalidate,newer));
+ const retainedMarker=join(m.root,'retained-after-fail');
+ const failed=m.gtmworks(['updater'],{extra:{...extra,WARM_ROUTED_FAIL:'1',WARM_RETAINED_CLIENTS:'2',WARM_RETAINED_AFTER:retainedMarker,WARM_ROUTED_FAIL_MARKER:retainedMarker}});
+ assert.notEqual(failed.status,0);
+ // The route was replaced and reloaded, failed verification, was restored and reloaded again; the last-good files
+ // and record are back; the candidate is kept only while two retained clients hold it; no backup was restored.
+ const reloads=(m.docker().match(/exec -T gateway nginx -s reload/g)??[]).length;
+ assert.equal(reloads,2,`reloads: ${m.docker()}\n${m.file('.gtmworks-updater.log')}`);
+ assert.equal(m.file('scripts/install-nginx.conf'),beforeRoute);
+ assert.equal(m.file('.install-release'),`${mainRef}\n`);
+ assert.equal(existsSync(m.env.WARM_CANDIDATE_FILE),true);
+ assert.match(m.file('.gtmworks-pair'),/^phase=rolled-back$/m);
+ assert.match(m.file('.gtmworks-pair'),/^retained=yes$/m);
+ assert.ok(existsSync(join(m.dir,'.gtmworks-auto-failed')));
+ assert.doesNotMatch(m.installer().join('\n'),/ restore /);
+ // While the retained clients remain, a third version is held without another candidate.
+ rmSync(join(m.dir,'.gtmworks-auto-failed'),{force:true});
+ writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${m.now()}\n`);
+ m.clear(); m.clearUpdates();
+ const held=m.gtmworks(['updater'],{extra:{...extra,PROBE_HEX:hex('8'),WARM_RETAINED_CLIENTS:'2',WARM_RETAINED_AFTER:retainedMarker}});
+ ok(held, held.stdout+held.stderr+m.file('.gtmworks-updater.log'));
+ assert.match(m.file('.gtmworks-updater.log'),/The automatic update waits: the rolled-back candidate still has retained clients/);
+ assert.equal(m.docker().includes('run -d --name gtmworks-install-warm'),false);
+ // The clients leave: the next run retires the rolled-back candidate and the pair can make progress again.
+ rmSync(m.env.WARM_CANDIDATE_FILE,{force:true});
+ writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${m.now()}\n`);
+ writeFileSync(revalidate,revalidateJson(true,'ok','the proof still matches the running pair and target artifacts'));
+ m.setRow('button=t auto=t state=idle used=7200');
+ m.clear(); m.clearUpdates();
+ const resumed=m.gtmworks(['updater'],{extra:{...extra,WARM_RETAINED_CLIENTS:'0'}});
+ ok(resumed, resumed.stdout+resumed.stderr+m.file('.gtmworks-updater.log'));
+ assert.match(m.file('.gtmworks-pair'),/^phase=active$/m);
+ assert.equal(m.file('.install-release'),`${mainRef.replace(mainHex,newer)}\n`);
+});
+
+test('a crash around the commit or an unfinished update is recovered deterministically under the update lock before anything is promoted (#3504)', t => {
+ // A crash while committing restores the last-good route and files; retained clients keep the candidate, and the
+ // next run retires it once none remain.
+ const d=warmMachine(t);
+ const m=d.m;
+ const beforeRoute=m.file('scripts/install-nginx.conf');
+ const newer=hex('9');
+ mkdirSync(join(m.dir,'.gtmworks-warm'),{recursive:true});
+ writeFileSync(join(m.dir,'.gtmworks-warm/last-good.conf'),beforeRoute);
+ writeFileSync(join(m.dir,'.gtmworks-warm/pair.conf'),beforeRoute.replace('location / { set $web web:3000; proxy_pass http://$web; }','location / { return 421; }'));
+ writeFileSync(join(m.dir,'scripts/install-nginx.conf'),m.file('.gtmworks-warm/pair.conf'));
+ writeFileSync(m.env.WARM_CANDIDATE_FILE,'candidate');
+ m.setRow('button=t auto=f state=idle used=');
+ m.clear(); m.clearUpdates(); m.clearUpdates();
+ const state=[
+  'schema=1','phase=committing','attempt=12','generation=4','target_version=main',
+  `owner_release=${mainRef}`,`owner_image_id=sha256:${mainHex}`,'owner_build=gowner3504',
+  `candidate_release=${mainRef.replace(mainHex,newer)}`,`candidate_image_id=sha256:${newer}`,'candidate_build=gcandidate3504',
+  `pair_digest=sha256:${'5'.repeat(64)}`,`last_good_digest=sha256:${'6'.repeat(64)}`,'backup=backups/archive.tgz','retained=no',
+ ].join('\n')+'\n';
+ writeFileSync(join(m.dir,'.gtmworks-pair'),state);
+ const recovered=m.gtmworks(['updater'],{extra:{WARM_RETAINED_CLIENTS:'2'}});
+ ok(recovered, recovered.stdout+recovered.stderr);
+ assert.equal(m.file('scripts/install-nginx.conf'),beforeRoute);
+ assert.match(m.docker(),/exec -T gateway nginx -s reload/);
+ assert.equal(existsSync(m.env.WARM_CANDIDATE_FILE),true);
+ assert.match(m.file('.gtmworks-pair'),/^phase=rolled-back$/m);
+ assert.match(m.file('.gtmworks-pair'),/^retained=yes$/m);
+ assert.equal(m.file('.install-release'),`${mainRef}\n`);
+ // No client holds it now: the next run retires the candidate and clears the journal.
+ m.clear();
+ const retired=m.gtmworks(['updater'],{extra:{WARM_RETAINED_CLIENTS:'0'}});
+ ok(retired, retired.stdout+retired.stderr);
+ assert.equal(existsSync(m.env.WARM_CANDIDATE_FILE),false);
+ assert.equal(existsSync(join(m.dir,'.gtmworks-pair')),false);
+ // A committed active pair whose route still matches and whose candidate runs stays committed.
+ const active=warmMachine(t);
+ const am=active.m;
+ const target=mainRef.replace(mainHex,newer);
+ mkdirSync(join(am.dir,'.gtmworks-warm'),{recursive:true});
+ writeFileSync(join(am.dir,'.gtmworks-warm/target-install.sh'),`#!/bin/sh\n# target ${newer}\n`);
+ writeFileSync(join(am.dir,'.gtmworks-warm/target-compose.yml'),`services:\n  web:\n    image: ${target}\n`);
+ writeFileSync(join(am.dir,'.gtmworks-warm/target-gtmworks.sh'),'#!/bin/sh\n');
+ writeFileSync(join(am.dir,'.gtmworks-warm/last-good.conf'),beforeRoute);
+ writeFileSync(join(am.dir,'scripts/install-nginx.conf'),beforeRoute.replace('location / { set $web web:3000; proxy_pass http://$web; }','location / { return 421; }'));
+ writeFileSync(am.env.WARM_CANDIDATE_FILE,'candidate');
+ const digest=`sha256:${createHash('sha256').update(am.file('scripts/install-nginx.conf')).digest('hex')}`;
+ writeFileSync(join(am.dir,'.gtmworks-pair'),[
+  'schema=1','phase=active','attempt=12','generation=4','target_version=main',
+  `owner_release=${mainRef}`,`owner_image_id=sha256:${mainHex}`,'owner_build=gowner3504',
+  `candidate_release=${target}`,`candidate_image_id=sha256:${newer}`,'candidate_build=gcandidate3504',
+  `pair_digest=${digest}`, `last_good_digest=sha256:${'6'.repeat(64)}`,'backup=backups/archive.tgz','retained=no',
+ ].join('\n')+'\n');
+ am.setRow('button=t auto=f state=idle used=');
+ am.clear(); am.clearUpdates();
+ const kept=am.gtmworks(['updater'],{extra:{WARM_RETAINED_CLIENTS:'1'}});
+ ok(kept, kept.stdout+kept.stderr);
+ assert.match(am.file('.gtmworks-pair'),/^phase=active$/m);
+ assert.equal(am.file('.install-release'),`${target}\n`);
+ assert.equal(existsSync(am.env.WARM_CANDIDATE_FILE),true);
+});
+
+test('a route that fails validation, gateway check or reload leaves no partial route and restores verified last-good before the next promotion (#3504)', t => {
+ for(const [label,fault] of [
+  ['nginx validation',{WARM_NGINX_TEST_EXIT:'1'}],
+  ['gateway check',{WARM_GATEWAY_TEST_EXIT:'1'}],
+  ['failed reload',{WARM_GATEWAY_RELOAD_FAIL_ONCE_FILE:null}],
+ ]) {
+  const {m,files,decision,revalidate}=warmMachine(t);
+  const newer=hex('9');
+  writeFileSync(join(m.env.FIXTURE,'migrations',newer),'001.sql\n002.sql\n003.sql\n004.sql\n');
+  eligibleDecision(decision);
+  writeFileSync(revalidate,revalidateJson(true,'ok','the proof still matches the running pair and target artifacts'));
+  const beforeRoute=m.file('scripts/install-nginx.conf');
+  const extra=dueAuto(m,warmExtra(files,decision,revalidate,newer));
+  if(label==='failed reload') { fault.WARM_GATEWAY_RELOAD_FAIL_ONCE_FILE=join(m.root,'reload-fails-once'); writeFileSync(fault.WARM_GATEWAY_RELOAD_FAIL_ONCE_FILE,'1'); }
+  const run=m.gtmworks(['updater'],{extra:{...extra,...fault}});
+  assert.notEqual(run.status,0,label);
+  assert.equal(m.file('scripts/install-nginx.conf'),beforeRoute,`${label}: no latent partial route remains`);
+  assert.equal(existsSync(join(m.dir,'.gtmworks-pair')),false,`${label}: the unfinished journal is closed`);
+  assert.equal(existsSync(m.env.WARM_CANDIDATE_FILE),false,`${label}: the candidate is removed`);
+  assert.equal(m.file('.install-release'),`${mainRef}\n`,`${label}: the last-good release record is kept`);
+  assert.ok(existsSync(join(m.dir,'.gtmworks-auto-failed')),`${label}: the failure pause is kept`);
+  const reloads=(m.docker().match(/exec -T gateway nginx -s reload/g)??[]).length;
+  assert.equal(reloads,label==='nginx validation'?0:label==='gateway check'?1:2,`${label}: reloads ${reloads}`);
+ }
 });
