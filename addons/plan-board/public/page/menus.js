@@ -1,5 +1,5 @@
 import { createAiPanel, mayAskBoard } from './create-ai.js';
-import { el, inWork, say, t, toggleShortcuts } from './shared.js';
+import { el, inWork, notice, t, toggleShortcuts } from './shared.js';
 
 // The top bar's menus (#2353, spec #2350 A5): the Create menu, the information menu and the account menu, each drawn as
 // Trello draws it and anchored under its button, on every page of a person's. Behaviour already built is kept: Create
@@ -109,7 +109,7 @@ async function logOut() {
     (window.top ?? window).location.assign('/sign-in');
   } catch {
     if (button) button.disabled = false;
-    say(t('logOutFailed'));
+    notice(t('logOutFailed'));
   }
 }
 const createPanel = () => ({

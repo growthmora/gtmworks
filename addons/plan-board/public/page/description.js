@@ -1,4 +1,4 @@
-import { el, say, t } from './shared.js';
+import { el, notice, say, t } from './shared.js';
 import { icon } from '../card-icons.js';
 import { write } from './board.js';
 import { draw } from './lists.js';
@@ -400,8 +400,8 @@ function editorFor(card) {
   };
   function upload(files) {
     for (const file of files) {
-      if (!imageTypes.includes(file.type)) { say(t('imageOnly')); continue; }
-      if (file.size > largestImage) { say(t('imageTooLarge')); continue; }
+      if (!imageTypes.includes(file.type)) { notice(t('imageOnly')); continue; }
+      if (file.size > largestImage) { notice(t('imageTooLarge')); continue; }
       // Where it goes is held by a line saying it is on its way, which its address replaces once it is saved.
       const name = (file.name || 'image').replace(/[[\]\r\n]/g, ' ');
       const waiting = `![${t('uploadingImage', name)}](uploading-${++uploaded})`;

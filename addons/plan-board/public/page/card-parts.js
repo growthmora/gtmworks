@@ -1,5 +1,5 @@
 import { current } from './board.js';
-import { api, boardPage, el, say, settingsOf, settingsRefused, t } from './shared.js';
+import { api, boardPage, el, notice, settingsOf, settingsRefused, t } from './shared.js';
 import { icon } from '../card-icons.js';
 import { day, when } from './activity-words.js';
 import { draw } from './lists.js';
@@ -56,7 +56,7 @@ export function colourBlindSwitch() {
   return el('label', { class: 'switch' }, el('input', { type: 'checkbox', checked: boardPage.classList.contains('colour-blind'), 'data-focus': 'colour-blind', 'data-setting': 'colour-blind', onchange: event => {
     const value = event.target.checked;
     boardPage.classList.toggle('colour-blind', value);
-    settingsSaved = settingsSaved.then(() => api('PUT', 'me/settings', settingsOf({ colourBlind: value }))).catch(error => say(settingsRefused(error)));
+    settingsSaved = settingsSaved.then(() => api('PUT', 'me/settings', settingsOf({ colourBlind: value }))).catch(error => notice(settingsRefused(error)));
   } }), t('colourBlind'));
 }
 

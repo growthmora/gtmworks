@@ -1,4 +1,4 @@
-import { api, el, failedWith, say, t } from './shared.js';
+import { api, el, failedWith, notice, t } from './shared.js';
 import { boardId } from './board.js';
 import { held } from './state.js';
 import { visibilityWord } from './activity-words.js';
@@ -33,7 +33,7 @@ export async function toggleStar() {
     .catch(error => {
       // The board may have been read again and let go while the save was on its way: the rollback is the head's alone.
       if (held.board?.you) { held.board.you.starred = !starred; drawHead(); }
-      say(failedWith(error));
+      notice(failedWith(error));
     });
   await starSave;
 }
@@ -129,7 +129,7 @@ async function toggleSwitcherStar(board) {
       if (current) { held.board.you.starred = before; drawHead(); }
       drawSwitcher();
     }
-    say(failedWith(error));
+    notice(failedWith(error));
     return;
   }
   try { switcherBoards = await api('GET', 'boards'); } catch { /* the boards shown stay */ }

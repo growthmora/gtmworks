@@ -23,7 +23,15 @@ export const colourWords = name => { const colour = colourOf(name); const hue = 
 // Where a list or a Plan card stands, as the Add-on's store puts it (store/positions.mjs): the first at 2^47, one at the end 16384 on.
 const origin = 2 ** 47, step = 16384;
 const status = document.getElementById('status');
-export const say = text => { if (status) status.textContent = text; };
+let shown = 0;
+/** What just happened, for a screen reader: the screen itself shows it. Said empty, it leaves a notice on show to its time. */
+export const say = text => { if (!status || (!text && shown)) return; hide(); status.textContent = text; };
+const hide = () => { clearTimeout(shown); shown = 0; status.classList.remove('is-shown'); };
+/**
+ * What the screen would not show by itself: a refusal, a failure, a link copied, a card sent to another board. Said as
+ * say() says it, and seen for a few seconds as the app's own notices are. Never for what the board already shows.
+ */
+export const notice = text => { if (!status) return; hide(); status.textContent = text; if (!text) return; status.classList.add('is-shown'); shown = setTimeout(hide, 6000); };
 /** Whether the person turned the board's single-key shortcuts off in their settings (#1841). */
 export const shortcutsOn = () => document.body.dataset.shortcuts !== 'off';
 /** The person's shortcuts choice shown wherever it is read (#1841): the body's flag and each box of it. */
@@ -47,7 +55,7 @@ export const toggleShortcuts = open => {
 // one never lands after a newer choice of another. @returns {Promise<boolean>} whether it was saved
 let settingsWrites = Promise.resolve();
 export function saveSettings(body) {
-  const saved = settingsWrites.then(() => api('PUT', 'me/settings', settingsOf(body))).then(() => { say(t('settingSaved')); return true; }, error => { say(settingsRefused(error)); return false; });
+  const saved = settingsWrites.then(() => api('PUT', 'me/settings', settingsOf(body))).then(() => { say(t('settingSaved')); return true; }, error => { notice(settingsRefused(error)); return false; });
   settingsWrites = saved;
   return saved;
 }

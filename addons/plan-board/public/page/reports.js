@@ -1,4 +1,4 @@
-import { api, el, failedWith, say, t, writeLimit } from './shared.js';
+import { api, el, failedWith, notice, say, t, writeLimit } from './shared.js';
 import { boardId } from './board.js';
 import { role, visiting } from './who.js';
 import { held } from './state.js';
@@ -68,7 +68,7 @@ function drawEmails() {
             Object.assign(now, next);
             to.disabled = now.every === 'none';
             say(t('reportEmailSaved'));
-          } catch (error) { say(failedWith(error)); every.value = now.every; to.value = now.to; }
+          } catch (error) { notice(failedWith(error)); every.value = now.every; to.value = now.to; }
         })()));
         return saving;
       };

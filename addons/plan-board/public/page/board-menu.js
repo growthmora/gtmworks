@@ -1,4 +1,4 @@
-import { api, boardPage, canChange, canvas, cutShort, editRefusal, el, failedWith, madeOf, say, t } from './shared.js';
+import { api, boardPage, canChange, canvas, cutShort, editRefusal, el, failedWith, madeOf, notice, say, t } from './shared.js';
 import { boardId, refresh, write } from './board.js';
 import { draw } from './lists.js';
 import { archiveList, closeOpenMenu } from './list-menu.js';
@@ -99,7 +99,7 @@ function drawBoardTitle() {
 const joinButton = el('button', { type: 'button', class: 'join-button primary', id: 'join-button', text: t('joinBoard'), onclick: async () => {
   joinButton.disabled = true;
   try { await api('POST', `boards/${boardId}/join`); location.reload(); }
-  catch (error) { joinButton.disabled = false; say(refusal(error)); }
+  catch (error) { joinButton.disabled = false; notice(refusal(error)); }
 } });
 
 const menuButton = el('button', { type: 'button', class: 'board-menu-button', id: 'board-menu-button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': 'board-menu', 'aria-label': t('boardMenu'), text: '⋯',
@@ -529,7 +529,7 @@ function drawDelete(body) {
 }
 async function reopen() {
   try { await api('PATCH', `boards/${boardId}`, { closed: false }); location.reload(); }
-  catch (error) { say(refusal(error)); }
+  catch (error) { notice(refusal(error)); }
 }
 /** The board was deleted: it is gone from the page, which says so. */
 export function gone() { held.board = null; canvas.replaceChildren(el('p', { class: 'empty', text: t('boardMissing') })); closeBoardMenu(); }
@@ -569,5 +569,6 @@ export function start() {
   });
   if (closed) say(t('boardClosedSaid'));
 
+  // On every open of the board, so it is said and never shown: a notice would come back each time.
   if (!canChange) say(editRefusal());
 }

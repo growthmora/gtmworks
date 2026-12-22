@@ -1239,6 +1239,8 @@ test('an older refused move does not put a card back over a newer move of it, an
   // The older move refused: Y stays where the newer move shows it, once, and does not come back to Doing.
   releaseMove();
   await expect(board.locator('#status')).toHaveText(en.saveFailed);
+  // A refused save is seen, not only read out: the screen alone would show a card that went back by itself.
+  await expect(board.locator('#status')).toBeInViewport({ratio:1});
   await expect.poll(()=>cardNames(board,'Doing')).toEqual([]);
   await expect.poll(()=>cardNames(board,'Later')).toEqual(['Y']);
   // The newer move saved: Y is in Later, on the store and on the page read again.
@@ -1389,6 +1391,8 @@ test('a card pasted at the end of a list after a card whose add is then refused 
   await front('M1').hover();
   await page.keyboard.press('Control+c');
   await expect(board.locator('#status')).toHaveText(en.cardCopied);
+  // What the board shows by itself, or needs no word, is only read out.
+  await expect(board.locator('#status')).not.toBeInViewport();
   await listNamed('Ideas').locator('.list-head').hover();
   await page.keyboard.press('Control+v');
   refuse();

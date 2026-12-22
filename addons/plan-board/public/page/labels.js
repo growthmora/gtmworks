@@ -1,4 +1,4 @@
-import { el, say, t } from './shared.js';
+import { el, notice, t } from './shared.js';
 import { write } from './board.js';
 import { colours, colourWords, redraw } from './card.js';
 import { chip } from './front-parts.js';
@@ -47,13 +47,13 @@ export function labelForm(editing, { redraw: again, root, back, made = () => {},
     if (label) changeLabel(label, fields);
     else if (!editing.id) made(makeLabel(fields));
     // Deleted by someone else while it was being edited: nothing is saved, and the person is told.
-    else say(t('labelGone'));
+    else notice(t('labelGone'));
     back();
   };
   const remove = () => {
     const label = held.board.labels.find(one => one.id === editing.id);
     if (label) deleteLabel(label);
-    else say(t('labelGone'));
+    else notice(t('labelGone'));
     back();
   };
   return [el('div', { class: 'preview' }, preview),

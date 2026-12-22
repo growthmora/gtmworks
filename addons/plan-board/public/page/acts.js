@@ -1,4 +1,4 @@
-import { api, el, failedWith, say, t, visitor } from './shared.js';
+import { api, el, failedWith, notice, say, t, visitor } from './shared.js';
 import { afterBoardRead, boardId } from './board.js';
 import { redraw as redrawCard } from './card.js';
 import { draw } from './lists.js';
@@ -85,7 +85,7 @@ async function ask(path, body, headers) {
     mine.read = '';
     redraw();
     say(t(workingWords[made.act]));
-  } catch (error) { say(failedWith(error)); }
+  } catch (error) { notice(failedWith(error)); }
   readActs();
 }
 /** One of the person's acts added or dismissed. */
@@ -97,7 +97,7 @@ async function decide(act, how) {
     mine.read = '';
     redraw();
     say(t(how === 'add' ? 'actAdded' : 'actDismissed'));
-  } catch (error) { say(failedWith(error)); readActs(); }
+  } catch (error) { notice(failedWith(error)); readActs(); }
 }
 
 /** What a card is made from: a PNG, JPEG or WebP image smaller than 2 MB (store/acts.mjs). */
@@ -110,8 +110,8 @@ export function askCardFromImage(list) {
     const [file] = picker.files ?? [];
     picker.remove();
     if (!file) return;
-    if (!cardImageTypes.includes(file.type)) return say(t('notCardImage'));
-    if (file.size >= largestCardImage) return say(t('cardImageTooLarge'));
+    if (!cardImageTypes.includes(file.type)) return notice(t('notCardImage'));
+    if (file.size >= largestCardImage) return notice(t('cardImageTooLarge'));
     ask(`lists/${list.id}/acts`, file, { 'Content-Type': file.type, 'X-Plan-Board-Upload': encodeURIComponent(file.name) });
   });
   document.body.append(picker);

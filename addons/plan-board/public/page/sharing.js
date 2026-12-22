@@ -1,4 +1,4 @@
-import { api, boardPage, cutShort, el, say, t } from './shared.js';
+import { api, boardPage, cutShort, el, notice, t } from './shared.js';
 import { afterBoardRead, boardId, refresh } from './board.js';
 import { agentFace, initials, withPhoto } from './faces.js';
 import { isAdmin, me, visiting } from './who.js';
@@ -59,7 +59,7 @@ export async function changeVisibility(one) {
   visibilityButton.focus();
   if (one === was) return;
   try { held.visibility = (await api('PATCH', `boards/${boardId}`, { visibility: one })).visibility ?? one; }
-  catch (error) { held.visibility = was; say(refusal(error)); }
+  catch (error) { held.visibility = was; notice(refusal(error)); }
   finally { held.savingVisibility = false; held.visibilityTurn++; drawVisibility(); }
 }
 
@@ -71,7 +71,7 @@ const blanket = el('div', { class: 'share-blanket', hidden: true }, share);
 const head = boardPage.querySelector('.board-head');
 export const askButton = el('button', { type: 'button', class: 'ask-button', id: 'ask-button', text: t('askToJoin'), onclick: () => askToJoin() });
 
-export const readPeople = (turn = held.visibilityTurn) => api('GET', `boards/${boardId}/members`).then(read => { people = read; if (!held.savingVisibility && turn === held.visibilityTurn) held.visibility = read.visibility; drawVisibility(); drawShare(); drawAsk(); if (held.menuPanel === 'about') drawBoardMenu(); }, () => say(t('loadFailed')));
+export const readPeople = (turn = held.visibilityTurn) => api('GET', `boards/${boardId}/members`).then(read => { people = read; if (!held.savingVisibility && turn === held.visibilityTurn) held.visibility = read.visibility; drawVisibility(); drawShare(); drawAsk(); if (held.menuPanel === 'about') drawBoardMenu(); }, () => notice(t('loadFailed')));
 function drawAsk() {
   if (me.member || !people) return;
   askButton.disabled = people.you.asked;
@@ -80,7 +80,7 @@ function drawAsk() {
 async function askToJoin() {
   askButton.disabled = true;
   try { await api('POST', `boards/${boardId}/requests`); if (people) people.you.asked = true; askButton.textContent = t('askedToJoin'); }
-  catch (error) { askButton.disabled = false; say(refusal(error)); }
+  catch (error) { askButton.disabled = false; notice(refusal(error)); }
 }
 function openShare() {
   shareOpen = true;

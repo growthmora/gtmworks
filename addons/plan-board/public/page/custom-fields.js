@@ -1,4 +1,4 @@
-import { canChange, colourOf, colours, colourWords, editRefusal, el, say, t } from './shared.js';
+import { canChange, colourOf, colours, colourWords, editRefusal, el, notice, t } from './shared.js';
 import { boardId, current, write } from './board.js';
 import { draw } from './lists.js';
 import { localDate, localTime, saveCard } from './card.js';
@@ -91,7 +91,7 @@ function controlOf(card, field, live) {
         // A half-typed number (`1e`) reads as empty to the page, with the box's badInput: it is refused, not a clear.
         if (input.value.trim() === '' && !input.validity.badInput) return setValue(card, field, null);
         const number = Number(input.value);
-        if (input.validity.badInput || !Number.isFinite(number) || Math.abs(number) >= 1e15) { say(t('fieldNumberInvalid')); input.value = value ?? ''; return; }
+        if (input.validity.badInput || !Number.isFinite(number) || Math.abs(number) >= 1e15) { notice(t('fieldNumberInvalid')); input.value = value ?? ''; return; }
         setValue(card, field, String(number));
       });
     default: {
@@ -286,7 +286,7 @@ function drawFields(body) {
   const changes = canChange && !closed;
   if (!featureOn('customFields')) { body.append(el('p', { class: 'note', text: t('customFieldsOff') })); return; }
   // A field deleted elsewhere while it was being edited: back to the list, saying so.
-  if (editing && editing !== 'new' && !fieldOf(editing)) { editing = null; confirming = false; say(t('fieldGone')); }
+  if (editing && editing !== 'new' && !fieldOf(editing)) { editing = null; confirming = false; notice(t('fieldGone')); }
   if (editing === 'new' && changes) drawNewField(body);
   else if (editing && changes) drawField(body, fieldOf(editing));
   else drawFieldsList(body, changes);

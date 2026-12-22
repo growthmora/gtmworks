@@ -1,0 +1,5 @@
+{
+ "issue": 4109,
+ "date": "2026-12-22",
+ "en": { "title": "The Plan board says why something didn’t work", "body": "A file that is too large, a change that could not be saved or a link that isn’t one now shows a short notice on the Plan board. So do a copied link and a card sent to another board." }
+}

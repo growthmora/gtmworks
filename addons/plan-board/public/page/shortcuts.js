@@ -1,4 +1,4 @@
-import { api, boardPage, canChange, canvas, colourOf, el, failedWith, moveOf, placedAmong, putBack, say, shortcutsOn, t, visitor } from './shared.js';
+import { api, boardPage, canChange, canvas, colourOf, el, failedWith, moveOf, notice, placedAmong, putBack, say, shortcutsOn, t, visitor } from './shared.js';
 import { boardId, current, currentList, listOf, write } from './board.js';
 import { draw, warnPast } from './lists.js';
 import { archiveCard, cardOf, cardWindow, closeCard, hovered, openCard, openPopover, saveCard, toggleLabel, vote } from './card.js';
@@ -44,7 +44,7 @@ const typing = target => target instanceof HTMLElement && Boolean(target.closest
  * the page before it, with what it did said, or why not. @returns {Promise<boolean>} whether it was done
  */
 function asAnyone(method, path, body, said) {
-  const done = held.writes.then(() => api(method, path, typeof body === 'function' ? body() : body).then(() => { if (said) say(said); return true; }, error => { say(failedWith(error)); return false; }));
+  const done = held.writes.then(() => api(method, path, typeof body === 'function' ? body() : body).then(() => { if (said) say(said); return true; }, error => { notice(failedWith(error)); return false; }));
   held.writes = done;
   return done;
 }
@@ -227,7 +227,7 @@ function pasted(event) {
     try { const read = new URL(text); if (read.protocol === 'http:' || read.protocol === 'https:') url = read.href; } catch {}
     if (!url) return;
     event.preventDefault();
-    saveCard(open, '/attachments', 'POST', { url, name: '' }).then(made => say(made ? t('linkAttached') : t('linkInvalid')));
+    saveCard(open, '/attachments', 'POST', { url, name: '' }).then(made => (made ? say(t('linkAttached')) : notice(t('linkInvalid'))));
     return;
   }
   const list = listOf(hoveredList ?? cardHere(event.target)?.list.id);

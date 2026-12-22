@@ -1,4 +1,4 @@
-import { boardPage, canChange, el, say, t } from './shared.js';
+import { boardPage, canChange, el, notice, say, t } from './shared.js';
 import { boardId, refresh, write } from './board.js';
 import { draw } from './lists.js';
 import { cardOf, drawPlace } from './card.js';
@@ -24,7 +24,7 @@ const bar = el('div', { class: 'bulk-bar', role: 'region', hidden: true });
 /** A card front selected, or let go; a 21st is refused, and said so. */
 export function selectFront(card) {
   if (isSelected(card.id)) held.selected = held.selected.filter(id => id !== card.id);
-  else if (held.selected.length >= largest) { say(t('selectionFull', String(largest))); return; }
+  else if (held.selected.length >= largest) { notice(t('selectionFull', String(largest))); return; }
   else held.selected = [...held.selected, card.id];
   draw(`[data-card="${card.id}"]`);
   say(held.selected.length ? t('selectedCount', String(held.selected.length)) : t('selectionCleared'));

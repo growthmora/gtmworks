@@ -1,4 +1,4 @@
-import { canvas, el, say, t } from './shared.js';
+import { canvas, el, notice, t } from './shared.js';
 import { archiveCard, cardWindow, closeCard, drawCard, foundOf, openCard, openPopover, redrawFront, saveCard } from './card.js';
 import { drawPopover } from './card-popovers.js';
 import { keepFocusIn } from './card-keys.js';
@@ -57,7 +57,7 @@ export function drawQuick(card, list) {
   };
   const copyLink = () => {
     const link = new URL(`c/${card.id}`, document.baseURI).href;
-    navigator.clipboard?.writeText(link).then(() => say(t('linkCopied')), () => say(link));
+    navigator.clipboard?.writeText(link).then(() => notice(t('linkCopied')), () => notice(link));
   };
   const archive = () => { archiveCard(card); closeCard(); };
   const actions = el('div', { class: 'quick-actions', role: 'group', 'aria-label': t('actions') },
