@@ -101,7 +101,7 @@
 
 @media (max-width: 767px) {
   .gw .sd { height: auto; min-height: 100%; }
-  .gw .sd__bar { padding: var(--s3) var(--s4); } .gw .sd__acts { width: 100%; margin: 0; justify-content: space-between; } .gw .sd__channel { width: 36px; } .gw .sd__month h1 { font-size: var(--gw-fs-xl); }
+  .gw .sd__bar { padding: var(--s3) var(--s4); } .gw .sd__acts { flex-wrap: wrap; width: 100%; margin: 0; } .gw .sd__acts > .st-btn { flex: 1 1 auto; } .gw .sd__filters { order: 1; flex: 1 1 100%; justify-content: space-between; } .gw .sd__channel { width: 36px; } .gw .sd__month h1 { font-size: var(--gw-fs-xl); }
   .gw .sd__hint, .gw .sd__balance { margin-inline: var(--s4); } .gw .sd__balance { gap: var(--s3); }
   .gw .cal { display: block; } .gw :is(.cal__grid, .cal__tray) { display: none; }
   .gw .agenda { display: block; padding-bottom: var(--s6); }

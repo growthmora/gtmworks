@@ -10,6 +10,7 @@ import { useShellPlace } from './shell-place';
 import { shownName, useAgentRenames } from './agent-renames';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
+import { toast } from './toast';
 import { askComposerFocus } from '@/lib/composer-focus';
 import { boxEntries, findInBox, keepRecent, matchSpan, perGroup, recentEntries, workEntries, type BoxEntry, type BoxGroup } from '@/lib/command-search.mjs';
 import { PersonFace } from './person-face';
@@ -42,8 +43,8 @@ export function SearchBoxButton() {
  return <button type="button" className="top-search" id="btn-search" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" onClick={openSearchBox}><ShellIcon name="search"/><span className="top-search__t">{t('topSearch')}</span><kbd className="kbd" aria-hidden="true">{t('topSearchKey')}</kbd></button>;
 }
 
-const groupLabel:Record<BoxGroup,string>={conversations:'searchGroupConversations',messages:'searchGroupMessages',views:'searchGroupViews',boards:'searchGroupBoards',cards:'searchGroupCards',tasks:'searchGroupTasks',people:'searchGroupPeople',actions:'searchGroupActions',apps:'searchGroupApps',roles:'searchGroupRoles',settings:'searchGroupSettings'};
-const kindLabel:Record<BoxGroup,string>={conversations:'searchKindConversation',messages:'searchKindConversation',views:'searchKindView',boards:'searchKindBoard',cards:'searchKindCard',tasks:'searchKindTask',people:'searchKindPerson',actions:'searchKindAction',apps:'searchKindApp',roles:'searchKindRole',settings:'searchKindSetting'};
+const groupLabel:Record<BoxGroup,string>={make:'searchGroupMake',posts:'searchGroupPosts',conversations:'searchGroupConversations',messages:'searchGroupMessages',views:'searchGroupViews',boards:'searchGroupBoards',cards:'searchGroupCards',tasks:'searchGroupTasks',people:'searchGroupPeople',actions:'searchGroupActions',apps:'searchGroupApps',roles:'searchGroupRoles',settings:'searchGroupSettings'};
+const kindLabel:Record<BoxGroup,string>={make:'searchKindMake',posts:'searchKindPost',conversations:'searchKindConversation',messages:'searchKindConversation',views:'searchKindView',boards:'searchKindBoard',cards:'searchKindCard',tasks:'searchKindTask',people:'searchKindPerson',actions:'searchKindAction',apps:'searchKindApp',roles:'searchKindRole',settings:'searchKindSetting'};
 // Ctrl K by the key's place, so it also works on an Arabic keyboard (where that key types «ن»).
 const searchKey=(event:KeyboardEvent)=>event.code==='KeyK'&&(event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&!event.isComposing;
 
@@ -75,6 +76,8 @@ export function CommandSearch(who:Who) {
  const [work,setWork]=useState<Work>({kanban:[],tasks:[],people:[]});
  const [planFound,setPlanFound]=useState<PlanFound|null>(null);
  const [kept,setKept]=useState<BoxEntry[]>([]); const [mac,setMac]=useState(false);
+ // The Studio's part (lab, app/studio/quick.ts): the posts by name, and a post made from the line typed.
+ const [studio,setStudio]=useState<{part:typeof import('./studio/quick'),known:import('./studio/quick').Known,now:number}|null>(null);
  const recentKey=`gw-search-recent:${person}:${company}`;
 
  const show=useCallback(()=>{
@@ -92,6 +95,7 @@ export function CommandSearch(who:Who) {
   const opening=++openings.current;
   readConversations(company).then(found=>{ if(opening===openings.current) setConversations(found); },()=>{ if(opening===openings.current) setConversations(null); });
   setWork({kanban:[],tasks:[],people:[]}); setPlanFound(null);
+  void import('./studio/quick').then(async part=>{ const known=await part.readStudio(company); if(opening===openings.current) setStudio({part,known,now:Date.now()}); },()=>{});
   const board=fetch(`/api/board/every?company=${encodeURIComponent(company)}`,{cache:'no-store'}).then(async answer=>answer.ok?await answer.json() as {cards?:Work['tasks'],boards?:Work['kanban']}:null,()=>null);
   Promise.all([board,readPeople?readPeople(company).catch(()=>null):Promise.resolve(null)]).then(([read,people])=>{
    if(opening===openings.current) setWork({kanban:read?.boards??[],tasks:read?.cards??[],people:people??[]});
@@ -121,7 +125,7 @@ export function CommandSearch(who:Who) {
  const heldApps=useHeldApps({company,person});
  const added=useMemo(()=>(heldApps??[]).filter(app=>app.source==='custom').map(app=>({key:app.key,name:app.name})),[heldApps]);
  const pool=useMemo(()=>[...boxEntries({slug,role,writer,installOwner,plan,agents,roles,added,t}),
-  ...workEntries({slug,t,kanban:work.kanban,tasks:work.tasks,people:work.people,planBoards:planFound?.boards,planCards:planFound?.cards})],[slug,role,writer,installOwner,plan,agents,roles,added,t,work,planFound]);
+  ...workEntries({slug,t,posts:studio?.known.posts,kanban:work.kanban,tasks:work.tasks,people:work.people,planBoards:planFound?.boards,planCards:planFound?.cards})],[slug,role,writer,installOwner,plan,agents,roles,added,t,work,planFound,studio]);
  const entries=useMemo(()=>[
   ...(conversations??[]).map((chat):BoxEntry=>({group:'conversations',id:`conversation:${chat.id}`,name:chat.title,line:chat.agentName,href:`/c/${slug}/conversations/${chat.id}`,face:chat.agent,at:chat.at})),
   ...pool,
@@ -169,10 +173,11 @@ export function CommandSearch(who:Who) {
  // "In messages" sits right after Conversations, in the box's fixed order.
  const groups=useMemo(()=>{
   if(!wanted) return [];
+  const making=studio&&writer?studio.part.makes(wanted,studio.now,studio.known,agents,t):[], made=making.length?[{group:'make' as const,items:making}]:[];
   const at=found.groups.findIndex(({group})=>group==='conversations');
   const hitGroup=messageEntries.length?[{group:'messages' as const,items:messageEntries}]:[];
-  return [...found.groups.slice(0,at+1),...hitGroup,...found.groups.slice(at+1)];
- },[wanted,found,messageEntries]);
+  return [...made,...found.groups.slice(0,at+1),...hitGroup,...found.groups.slice(at+1)];
+ },[wanted,found,messageEntries,studio,writer,agents,t]);
  const recent=useMemo(()=>recentEntries(kept,entries),[kept,entries]);
  const items=wanted?groups.flatMap(({items:shown})=>shown):recent;
  const current=Math.min(selected,Math.max(0,items.length-1));
@@ -183,8 +188,16 @@ export function CommandSearch(who:Who) {
  const onSettings=()=>!!document.querySelector('.sov-root');
  // The box closes first: Save, outside it, could not take the focus while it is open.
  const held=()=>{ if(!onSettings()) return false; returnTo.current=null; hide(); return holdLeave(t('settingsSaveFirst')); };
+ const make=async(kind:'post'|'idea'|'agent',line:string)=>{
+  if(!studio) return; returnTo.current=null; hide();
+  const {id,kept,agent,given}=await studio.part.makeOf(company,line,kind,studio.now,studio.known,agents,t), open=()=>router.push(`/c/${slug}/studio?post=${id}`);
+  if(kind==='post') { open(); return; }
+  toast(!kept?t('searchMadeNot'):!agent?t('searchMadeIdea'):t(given?'searchMadeAgent':'searchMadeAgentNot',agent),{icon:!kept||agent&&!given?'alert':agent?'spark':'check',...kept?{action:{label:t('searchMadeOpen'),run:open}}:{}});
+ };
  const go=(entry:BoxEntry)=>{
   if(held()) return;
+  if(entry.make) { void make(entry.make,wanted); return; }
+  if(entry.id==='action:new-post'&&studio) { void make('post',''); return; }
   const next=keepRecent(recent,entry);
   try { localStorage.setItem(recentKey,JSON.stringify(next)); } catch { /* storage off: Recent stays as it was */ }
   // Opening something goes there; the focus is the page's, not the button's that opened the box.
@@ -220,7 +233,7 @@ export function CommandSearch(who:Who) {
   title={[entry.name,line].filter(Boolean).join(' · ')}
   onMouseDown={event=>event.preventDefault()} onMouseMove={()=>{ if(index!==current) setSelected(index); }} onClick={()=>go(entry)}>
   <span className="pal__ic" aria-hidden="true">{entry.face?<AgentFace agent={entry.face} size={20}/>:entry.person?<PersonFace person={entry.person} name={entry.name}/>:<ShellIcon name={(entry.icon??'search') as ShellIconName}/>}</span>
-  <span className="pal__t"><bdi dir="auto"><Marked name={entry.name} words={found.words}/></bdi>{line?<span className="pal__d" dir="auto">{line}</span>:null}</span>
+  <span className="pal__t"><bdi dir="auto"><Marked name={entry.name} words={entry.make?[]:found.words}/></bdi>{line?<span className="pal__d" dir="auto">{line}</span>:null}</span>
   {entry.at&&when(entry)&&<time className="pal__end" dateTime={entry.at}>{when(entry)?.time}</time>}
   <span className="pal__go wide-only" aria-hidden="true"><kbd className="kbd">↵</kbd></span>
  </div>;
@@ -259,6 +272,7 @@ export function CommandSearch(who:Who) {
     {!wanted&&<p className="pal__note">{t('searchBoxNote')}</p>}
     {wanted&&!items.length&&!reading&&<div className="pal__empty"><strong dir="auto">{t('searchNothing',wanted)}</strong><p>{t('searchNothingLine')}</p>
      <div className="pal__acts">{writer&&asked&&<button type="button" className="pal__ask" onClick={ask}><ShellIcon name="chat"/><span dir="auto">{t('searchAsk',asked.name,wanted)}</span></button>}
+      {writer&&studio&&<button type="button" className="pal__ask" onClick={()=>{ if(!held()) void make('idea',`idea ${wanted}`); }}><ShellIcon name="bulb"/><span dir="auto">{t('searchMakeIdea')}</span></button>}
       <button type="button" className="link-btn" onClick={clear}>{t('settingsFindClear')}</button></div></div>}
     {conversations===null&&<p className="pal__note">{t('searchConversationsNotRead')}</p>}
     {answered?.failed&&<p className="pal__note">{t('searchMessagesNotRead')}</p>}

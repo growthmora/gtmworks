@@ -54,8 +54,8 @@ const named = (entries, group) => entries.filter(entry => entry.group === group)
 test('an Administrator is offered every view, the Agents, the writing actions and every setting the Role opens', () => {
  const entries = offered('owner', true, true);
  // #3701: the rail's places first, then what its More holds.
- assert.deepEqual(named(entries, 'views'), ['chats', 'teamAgents', 'work', 'inbox', 'numbers', 'kanbanBoard', 'allConversations', 'activityLog', 'home', 'library', 'Lead', 'Mira']);
- assert.deepEqual(named(entries, 'actions'), ['newChat', 'newCard', 'plusCommandAgent', 'searchInviteMember']);
+ assert.deepEqual(named(entries, 'views'), ['navToday', 'navStudio', 'navBrand', 'chats', 'teamAgents', 'work', 'inbox', 'numbers', 'kanbanBoard', 'allConversations', 'activityLog', 'library', 'Lead', 'Mira']);
+ assert.deepEqual(named(entries, 'actions'), ['searchMakePost', 'newChat', 'newCard', 'plusCommandAgent', 'searchInviteMember']);
  assert.ok(named(entries, 'settings').includes('settingsToolKeys'));
  assert.ok(named(entries, 'settings').includes('settingsBackup'));
  // The install owner's Engine logs and system is a Settings section now (#3707), so the box finds it.
@@ -85,7 +85,7 @@ test('Backup is offered to the install owner alone, whatever their Role', () => 
 
 test('a Contributor is offered no Administrator setting and no Administrator action', () => {
  const entries = offered('contributor', true);
- assert.deepEqual(named(entries, 'actions'), ['newChat', 'newCard']);
+ assert.deepEqual(named(entries, 'actions'), ['searchMakePost', 'newChat', 'newCard']);
  for (const only of ['settingsToolKeys', 'settingsBackup', 'usage', 'settingsVoicePage']) assert.ok(!named(entries, 'settings').includes(only), only);
  assert.ok(named(entries, 'settings').includes('settingsAccount'));
 });
@@ -94,7 +94,7 @@ test('a Viewer is offered no writing action, and only the settings a Viewer open
  const entries = offered('viewer', false);
  assert.deepEqual(named(entries, 'actions'), []);
  assert.deepEqual(named(entries, 'settings'), ['searchAgentTools(Lead)', 'searchAgentTools(Mira)', 'members', 'settingsLines', 'agents', 'settingsProfile', 'settingsAccount', 'settingsAboutApp']);
- assert.ok(named(entries, 'views').includes('home'));
+ assert.ok(named(entries, 'views').includes('navToday'));
 });
 
 test('a Member whose Role writes but who may not write a Conversation is not offered a new one', () => {

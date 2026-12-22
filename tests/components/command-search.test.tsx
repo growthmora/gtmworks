@@ -37,7 +37,7 @@ test('Ctrl K opens the box from anywhere; typing narrows, arrows move, Enter ope
  const field = screen.getByRole('combobox', { name: 'Search' });
  await expect.element(field).toHaveFocus();
  await expect.element(screen.getByRole('dialog', { name: 'Search' })).toBeVisible();
- await expect.element(screen.getByText('Search finds Conversations, views, actions and settings by their names, and words inside your messages.')).toBeVisible();
+ await expect.element(screen.getByText('Finds posts, Conversations, Tasks, pages, actions and settings by name, and words inside your messages. Start with “post” or “idea” to make one: post tomorrow 9am instagram: Cold brew in winter')).toBeVisible();
  await userEvent.type(field, 'week');
  await expect.poll(() => names(screen)).toEqual(['Launch-week reportMira · Earlier', 'Weekly planLead · Earlier']);
  await expect.element(screen.getByRole('group', { name: 'Conversations' })).toBeVisible();
@@ -333,4 +333,50 @@ test('a name saved in this tab shows in the command search at once', async () =>
  await expect.poll(() => names(screen)).toContain('Docs DeskAgent');
  expect(names(screen).some(name => name?.includes('Mira'))).toBe(false);
  agentsRead(['lead','mira']);
+});
+
+// The Studio in the box (lab, app/studio/quick.ts): a post by its name, and one line that makes a post, keeps an idea or
+// hands it to an Agent. How the line is read is tests/quick-post.test.mjs's.
+const studio = () => {
+ const sent: { url: string, body: Record<string, unknown> }[] = [];
+ const kept = { id: 'p-1', status: 'review', at: '2030-03-04T09:00:00Z', revision: 1, person: null, agent: null, decidedBy: null, decidedAt: null, note: null, publishedAt: null, url: null, numbers: {}, created: '2030-01-01T00:00:00Z', updated: '2030-01-01T00:00:00Z', archived: null, content: { title: 'Sour or bitter?', channels: ['instagram'] } };
+ vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  const answer = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+  if (init?.method === 'POST') { const body = JSON.parse(String(init.body)) as Record<string, unknown>; sent.push({ url, body }); return answer(url.startsWith('/api/studio/posts') ? { post: { ...kept, id: body.post, status: 'idea', at: body.at, content: body.content } } : {}); }
+  if (url.startsWith('/api/studio/brand')) return answer({ kit: { rhythm: { days: [1], times: ['09:00'], channels: ['instagram', 'facebook'], zone: 'UTC' } }, version: 1 });
+  return url.startsWith('/api/studio/posts') ? answer({ stamp: '1', posts: [kept] }) : new Response('{}', { status: 404 });
+ });
+ onTestFinished(() => { vi.unstubAllGlobals(); });
+ return sent;
+};
+const typed = async (screen: Awaited<ReturnType<typeof drawn>>, line: string) => { await userEvent.keyboard('{Control>}k{/Control}'); await screen.getByRole('combobox', { name: 'Search' }).fill(line); };
+
+test('a post is found by its name and opens in the Studio', async () => {
+ studio(); const screen = await drawn('contributor', true);
+ await typed(screen, 'bitter');
+ await expect.poll(() => names(screen)).toEqual(['Sour or bitter?In review · Mon 4 Mar, 09:00']);
+ await userEvent.keyboard('{Enter}');
+ expect(push).toHaveBeenCalledWith('/c/rs/studio?post=p-1');
+});
+
+test('one line makes a post on its day, keeps it as an idea, or hands it to an Agent to write', async () => {
+ const sent = studio(); const screen = await drawn('contributor', true);
+ await typed(screen, 'post 4 mar 6pm tiktok: Cold brew');
+ await expect.poll(() => names(screen)).toEqual([expect.stringMatching(/^Cold brewNew post · .*4 Mar, 18:00 · TikTok$/), expect.stringMatching(/^Cold brewKeep as an idea/), expect.stringMatching(/^Have Lead write it/)]);
+ await userEvent.keyboard('{Enter}');
+ await expect.poll(() => push.mock.calls[0]?.[0]).toMatch(/^\/c\/rs\/studio\?post=/);
+ await expect.poll(() => sent[0]?.body).toMatchObject({ act: 'save', content: { title: 'Cold brew', channels: ['tiktok'], format: 'reel' } });
+ await typed(screen, 'idea why we slurp');
+ await expect.poll(() => names(screen)[0]).toBe('why we slurpKeep as an idea · no day yet · Instagram, Facebook');
+ await screen.getByRole('option', { name: /Have Lead write it/ }).click();
+ await expect.poll(() => sent.at(-1)).toMatchObject({ url: '/api/board/cards', body: { title: 'Write the post “why we slurp”', assignee: 'agent:lead', triage: false } });
+ expect(String(sent.at(-1)!.body.description), 'the Task names the post it is for').toContain(String(sent.at(-2)!.body.post));
+ expect(push, 'an idea leaves the person where they were').toHaveBeenCalledTimes(1);
+});
+
+test('a Viewer is offered nothing to make', async () => {
+ studio(); const screen = await drawn('viewer', false);
+ await typed(screen, 'post 4 mar: Sour');
+ await expect.element(screen.getByText(/Nothing/).first()).toBeVisible();
+ expect(screen.getByRole('option').query()).toBeNull();
 });

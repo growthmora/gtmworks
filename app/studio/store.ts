@@ -124,6 +124,8 @@ export async function actOnPost(company:string,id:string,act:string,{handed,...m
  await rereadPosts(company);
  return error??'unavailable';
 }
+/** Every post of the Company as it stands now, for a reader outside the Studio's pages (the search box). */
+export async function readPosts(company:string):Promise<Held[]> { await rereadPosts(company); return storeOf(company).list; }
 /** The conflict on a post settled: the person's own words over the newer ones, or the newer ones. */
 export function settleConflict(company:string,id:string,keep:'mine'|'theirs') {
  const store=storeOf(company), row=store.rows.get(id); if(!row) return;
