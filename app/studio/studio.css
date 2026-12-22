@@ -131,7 +131,7 @@
 .gw .planbar__who { display: flex; align-items: center; gap: 8px; } .gw .planbar__who .st-input { width: auto; height: 32px; font-size: var(--gw-fs-sm); }
 .gw .planbar__acts { display: flex; gap: 6px; }
 @media (max-width: 767px) {
-  .gw .planbar { position: sticky; bottom: 8px; flex-wrap: wrap; gap: var(--s3); width: auto; margin: 0 8px; padding: 14px; } .gw .planbar__who { flex: 1 1 100%; } .gw .planbar__who .st-input { flex: 1; height: 40px; } .gw .planbar__acts { width: 100%; } .gw .planbar__acts .st-btn--primary { flex: 1; }
+  .gw .planbar { position: sticky; bottom: 8px; flex-wrap: wrap; gap: var(--s3); width: auto; max-width: none; margin: 0 8px; padding: 14px; } .gw .planbar__who { flex: 1 1 100%; } .gw .planbar__who .st-input { flex: 1; height: 40px; } .gw .planbar__acts { width: 100%; } .gw .planbar__acts .st-btn--primary { flex: 1; }
   .gw .ghost { padding: 10px 40px 10px 12px; font-size: var(--gw-fs-sm); } .gw .ghost > button { width: 36px; height: 36px; }
 }
 @media (prefers-reduced-motion: reduce) { .gw :is(.ghost, .planbar) { animation: none; } }
