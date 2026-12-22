@@ -4,6 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { toast } from './toast';
 import { useSettingsRedraw } from './settings-redraw';
 import { whileSaving } from './while-saving';
+import { FactRow } from './settings-page-parts';
 
 // Settings › Company beside the name (#3704): short name, website, description and logo, and the Company-wide AI switch.
 // Every Member reads them; only the Administrator changes them (the others see the fields read-only and the switch disabled
@@ -50,7 +51,7 @@ export function CompanyProfile({company,companyName,details,owner}:{company:stri
    setLogo(null); setLogoError(''); toast(t('companyLogoRemoved')); redraw.inPlace();
   } catch { setLogoError('companyLogoFailed'); }
  }); };
- const flip=()=>{ if(!owner||aiPending) return; startAi(async()=>{
+ const flip=()=>{ if(aiPending) return; startAi(async()=>{
   const next=!ai; setAi(next); setAiError('');
   try {
    const {ok,answer}=await send('/api/company-ai','POST',JSON.stringify({company,enabled:next}),'application/json');
@@ -59,11 +60,21 @@ export function CompanyProfile({company,companyName,details,owner}:{company:stri
   } catch(failure) { setAi(!next); setAiError(failure instanceof Error?failure.message:'companyAiFailed'); }
  }); };
  const field=(key:string,label:string,value:string,set:(v:string)=>void,extra:{hint?:string,type?:string,max:number,area?:boolean,dir?:'auto'|'ltr'})=>{
-  const common={className:'set-input',id:`${id}-${key}`,value,maxLength:extra.max,readOnly:!owner,dir:extra.dir??'auto',onChange:(event:{target:{value:string}})=>{ set(event.target.value); setError(''); },'aria-describedby':extra.hint?`${id}-${key}-d`:undefined};
+  const common={className:'set-input',id:`${id}-${key}`,value,maxLength:extra.max,dir:extra.dir??'auto',onChange:(event:{target:{value:string}})=>{ set(event.target.value); setError(''); },'aria-describedby':extra.hint?`${id}-${key}-d`:undefined};
   return <div className="set-field"><label className="set-label" htmlFor={`${id}-${key}`}>{t(label)}</label>
    {extra.area?<textarea rows={3} {...common} className="set-input set-textarea"/>:<input type={extra.type??'text'} {...common}/>}
    {extra.hint&&<span className="set-hint" id={`${id}-${key}-d`}>{t(extra.hint)}</span>}</div>;
  };
+ // Anyone but an Administrator reads these as facts, never as fields to type in or a switch to press (ADR 0073).
+ if(!owner) return <>
+  <section className="dp-sec" aria-labelledby={`${id}-h`}><h4 className="dp-label" id={`${id}-h`}>{t('companyDetails')}</h4>
+   <div className="panel-card">
+    {([['companyShortName',details.shortName],['companyWebsite',details.website],['companyDescription',details.description]] as const).map(([label,value])=><FactRow key={label} label={t(label)} value={value?<bdi>{value}</bdi>:'—'}/>)}
+    {logo&&<FactRow label={t('companyLogo')} value={<span className="me__av pp-av"><img src={logo} alt="" className="co-logo"/></span>}/>}
+   </div></section>
+  <section className="dp-sec" aria-labelledby={`${id}-ai-h`}><h4 className="dp-label" id={`${id}-ai-h`}>{t('companyAiTitle')}</h4>
+   <div className="panel-card"><FactRow label={t('companyAiLabel')} value={t(ai?'companyAiIsOn':'companyAiIsOff')} hint={t('companyAiHint')}/></div></section>
+ </>;
  return <>
   <section className="dp-sec" aria-labelledby={`${id}-h`}><h4 className="dp-label" id={`${id}-h`}>{t('companyDetails')}</h4>
    <div className="panel-card set-card">
@@ -72,25 +83,25 @@ export function CompanyProfile({company,companyName,details,owner}:{company:stri
      {field('web','companyWebsite',website,setWebsite,{type:'url',max:200,dir:'ltr'})}
      {field('desc','companyDescription',description,setDescription,{hint:'companyDescriptionHint',max:280,area:true})}
      {error&&<p className="set-err" role="alert">{t(error)}</p>}
-     {owner?<button type="submit" className="btn btn--primary btn--sm" disabled={!pending&&!changed} {...whileSaving(pending)}>{t('saveCompanyDetails')}</button>:<p className="set-hint">{t('companyDetailsReadOnly')}</p>}
+     <button type="submit" className="btn btn--primary btn--sm" disabled={!pending&&!changed} {...whileSaving(pending)}>{t('saveCompanyDetails')}</button>
     </form>
     <div className="set-field"><span className="set-label" id={`${id}-logo`}>{t('companyLogo')}</span>
      <div className="panel-row">
       <span className="me__av pp-av" aria-hidden="true">{logo?<img src={logo} alt="" width={36} height={36} style={{objectFit:'cover',borderRadius:'inherit',width:'100%',height:'100%'}}/>:companyName.trim().slice(0,1).toUpperCase()}</span>
       <span className="panel-row__text"><span className="panel-row__d">{t('companyLogoHint')}</span></span>
-      {owner&&<span className="pf-photo__acts">
+      <span className="pf-photo__acts">
        <input ref={file} type="file" className="sr-only" accept="image/png,image/jpeg,image/webp" tabIndex={-1} aria-hidden="true" aria-labelledby={`${id}-logo`} data-testid="company-logo-file" onChange={event=>choose(event.target.files?.[0])}/>
        <button type="button" className="btn btn--secondary btn--sm" disabled={logoPending} aria-describedby={`${id}-logo`} onClick={()=>file.current?.click()}>{t(logo?'companyLogoChange':'companyLogoUpload')}</button>
        {logo&&<button type="button" className="btn btn--secondary btn--sm" disabled={logoPending} onClick={removeLogo}>{t('companyLogoRemove')}</button>}
-      </span>}
+      </span>
      </div>
      {logoError&&<p className="set-err" role="alert">{t(logoError)}</p>}
     </div>
    </div></section>
   <section className="dp-sec" aria-labelledby={`${id}-ai-h`}><h4 className="dp-label" id={`${id}-ai-h`}>{t('companyAiTitle')}</h4>
    <div className="panel-card"><div className="panel-row">
-    <span className="panel-row__text"><span className="panel-row__t" id={`${id}-ai`}>{t('companyAiLabel')}</span><span className="panel-row__d" id={`${id}-ai-d`}>{t('companyAiHint')}{!owner&&<> {t('companyAiLocked')}</>}</span></span>
-    <button type="button" role="switch" className="switch" aria-checked={ai} disabled={!owner} aria-labelledby={`${id}-ai`} aria-describedby={`${id}-ai-d`} {...whileSaving(aiPending)} onClick={flip}/>
+    <span className="panel-row__text"><span className="panel-row__t" id={`${id}-ai`}>{t('companyAiLabel')}</span><span className="panel-row__d" id={`${id}-ai-d`}>{t('companyAiHint')}</span></span>
+    <button type="button" role="switch" className="switch" aria-checked={ai} aria-labelledby={`${id}-ai`} aria-describedby={`${id}-ai-d`} {...whileSaving(aiPending)} onClick={flip}/>
    </div></div>
    {aiError&&<p className="set-err" role="alert">{t(aiError)}</p>}
   </section></>;

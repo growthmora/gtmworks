@@ -107,8 +107,8 @@
 .gw :is(.sov, .ag-page) .is-saving { color: var(--gw-text-2); animation: gw-breathe 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .gw :is(.sov, .ag-page) .is-saving { animation: none; } }
 .gw :is(.sov, .ag-page) .panel-empty { margin: 0; padding: 10px var(--s2); font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-3); }
-.gw :is(.sov, .apps-sheet) .ro-note { display: flex; align-items: flex-start; gap: 6px; padding: 0; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); --od-icon-size: 16px; }
-.gw :is(.sov, .apps-sheet) .ro-note .sov-icon { margin-top: 3px; color: var(--gw-text-3); }
+.gw :is(.sov, .apps-sheet, .ag-page) .ro-note { display: flex; align-items: flex-start; gap: 6px; padding: 0; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); --od-icon-size: 16px; }
+.gw :is(.sov, .apps-sheet, .ag-page) .ro-note .sov-icon { margin-top: 3px; color: var(--gw-text-3); }
 .gw :is(.sov, .ag-page) .ro-text { padding: 10px var(--s2); font-size: var(--gw-fs-sm); line-height: 1.7; color: var(--gw-text-1); overflow-wrap: anywhere; }
 /* A settings value that cannot be changed (#3986, ADR 0073): a quiet fact, with no hover, chevron, check or choice look. */
 .gw :is(.sov, .ag-page) .fact { display: flex; flex-direction: column; gap: 2px; padding: 10px var(--s2); border-radius: var(--gw-r-sm);
@@ -453,6 +453,9 @@
 .gw :is(.sov-page, .ag-panel) :is(.dp-sec, .set-group) .panel-card.set-card { margin-inline: 0; gap: var(--s3); }
 .gw :is(.sov-page, .ag-panel) .set-card > form { display: grid; justify-items: stretch; gap: var(--s3); }
 .gw :is(.sov-page, .ag-panel) .set-card > form > .btn { justify-self: start; }
+/* A fact and a name read, not changed, are lines of their box, not boxes in it. */
+.gw :is(.sov-page, .ag-panel) .dp-sec .fact { padding: 4px var(--s2); border: 0; background: none; }
+.gw :is(.sov-page, .ag-panel) .set-card > :is(.fact, .ro-text) { padding-inline: 0; }
 .gw :is(.sov-page, .ag-panel) .set-card .set-field > .panel-row { width: calc(100% + var(--s2) * 2); margin-inline: calc(var(--s2) * -1); }
 .gw :is(.sov-page, .ag-panel) :is(.dp-sec, .set-group) .panel-card .panel-card { margin-inline: 0; }
 .gw :is(.sov-page, .ag-panel) :is(.dp-sec, .set-group) > .panel-empty { padding-inline: 0; }

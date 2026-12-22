@@ -57,8 +57,8 @@
 .gw .reply-card .card__actions .btn { flex: 1 1 0; padding: 0 10px; }
 
 /* When an Agent Lead made was made and at whose request, on its details and its Settings page (design-reference: .born) */
-.gw .born { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; margin: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
-.gw .born .gw-icon { width: 13px; height: 13px; color: var(--gw-text-3); }
+.gw .born { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .born .gw-icon { flex: none; width: 13px; height: 13px; margin-top: .2em; color: var(--gw-text-3); }
 .gw .born[data-utc] { visibility: hidden; }
 .gw .born--empty { justify-content: center; }
 .gw .born--sov { margin-top: 2px; }
