@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { connect } from 'node:net';
 import { Duplex } from 'node:stream';
+import { guardUpgrades, webRequests, webUpgrade } from '../lib/web-requests.mjs';
 import { webUpgrades } from '../lib/web-upgrades.mjs';
 import { screenStreamPath } from '../lib/screen-stream.mjs';
 import { boardStreamPath } from '../lib/board-stream.mjs';
@@ -52,4 +56,56 @@ test('the web server takes a Plan board socket to the Add-on\'s gate',()=>{
   assert.equal(near.destroyed,!dev);
  }
  assert.deepEqual(taken,[[true,'plan','/c/rs-learning/plan/addon/live'],[false,'plan','/c/rs-learning/plan/addon/live']]);
+});
+
+/** A raw request, sent as HTTP/1.1 bytes on its own connection: its answer until the connection ends. */
+const raw = (/** @type {number} */ port, /** @type {string} */ text) => new Promise(resolve => {
+ const socket = connect(port, '127.0.0.1', () => socket.write(text));
+ const parts = [];
+ socket.on('data', chunk => parts.push(chunk));
+ socket.on('error', () => null);
+ socket.on('close', () => resolve(Buffer.concat(parts).toString('utf8')));
+});
+const listening = async (/** @type {import('node:http').Server} */ server) => {
+ await new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(undefined)));
+ return /** @type {import('node:net').AddressInfo} */ (server.address()).port;
+};
+
+// #3652: Next passes `//` straight to the request listener, and `new URL('//', base)` throws ERR_INVALID_URL, which
+// ended the process. A raw GET // gets Next's answer and the server answers the next request.
+test('a raw GET // that does not parse goes to Next, and the server answers the next request', async t => {
+ const seen = [];
+ const server = createServer(webRequests({ openTurnsPath: '/api/open-turns', openTurns: () => { throw new Error('not open turns'); }, next: (request, response) => { seen.push(request.url); const body = `next ${request.url}`; response.writeHead(200, { 'content-type': 'text/plain', 'content-length': Buffer.byteLength(body) }); response.end(body); } }));
+ t.after(() => server.close());
+ const port = await listening(server);
+ const first = await raw(port, 'GET // HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n');
+ const second = await raw(port, 'GET /api/health HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n');
+ assert.match(first, /^HTTP\/1\.1 200 OK\r\n/);
+ assert.match(first, /\r\n\r\nnext \/\/$/);
+ assert.match(second, /^HTTP\/1\.1 200 OK\r\n/);
+ assert.match(second, /\r\n\r\nnext \/api\/health$/);
+ assert.deepEqual(seen, ['//', '/api/health']);
+ assert.match(readFileSync('scripts/web-server.mjs', 'utf8'), /webRequests\(\{ openTurnsPath, openTurns: handleOpenTurns, next: nextHandler \}\)/);
+});
+
+// #3652: the upgrade branch has the same unguarded parse. An upgrade on // is refused with 400 and never throws, and the
+// server still takes a normal upgrade and answers a normal request.
+test('a raw upgrade on // is refused without throwing, and a normal upgrade and request still answer', async t => {
+ const taken = [];
+ const upgrade = webUpgrades({ dev: false, streams: { '/live': (_request, socket, _head, query) => { taken.push(query.get('x')); socket.end('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: x\r\n\r\n'); } } });
+ const server = createServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/plain', 'content-length': 2 }); response.end('ok'); });
+ server.on('upgrade', () => { throw new Error('the guard did not take the upgrade'); });
+ guardUpgrades(server, webUpgrade({ upgrade }));
+ t.after(() => server.close());
+ const port = await listening(server);
+ const refused = await raw(port, 'GET // HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+ assert.match(refused, /^HTTP\/1\.1 400 Bad Request\r\n/);
+ assert.deepEqual(taken, []);
+ const accepted = await raw(port, 'GET /live?x=1 HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+ assert.match(accepted, /^HTTP\/1\.1 101 Switching Protocols\r\n/);
+ assert.deepEqual(taken, ['1']);
+ const normal = await raw(port, 'GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n');
+ assert.match(normal, /^HTTP\/1\.1 200 OK\r\n/);
+ assert.match(normal, /\r\n\r\nok$/);
+ assert.match(readFileSync('scripts/web-server.mjs', 'utf8'), /guardUpgrades\(server, webUpgrade\(\{ upgrade \}\)\)/);
 });

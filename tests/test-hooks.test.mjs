@@ -96,7 +96,7 @@ test('the worker says a pass ended only when GTMWORKS_WORKER_PASSES is true', ()
   const addon = readFileSync('addons/plan-board/server.mjs', 'utf8');
   assert.match(addon, /process\.env\.GTMWORKS_WORKER_PASSES==='true'\?\(\)=>console\.log\('worker pass: Plan board reports'\):\(\)=>\{\}/);
   assert.match(addon, /\.finally\(\(\)=>\{ reportingNow=false; reportPassed\(\); \}\)/, 'after every pass, failed or not');
-  assert.match(readFileSync('scripts/web-server.mjs', 'utf8'), /if \(clock\?\.\(new URL\(request\.url \?\? '\/', 'http:\/\/gtmworks'\)\.pathname, request, response\)\) return;/);
+  assert.match(readFileSync('scripts/web-server.mjs', 'utf8'), /if \(clock\?\.\(requestUrl\(request\.url\)\?\.pathname, request, response\)\) return;/);
 });
 
 test('only the browser suite turns either on: no install, image or other file sets them', () => {
