@@ -54,9 +54,9 @@ fail() { printf '%s\n' "$*" >&2; exit 1; }
 usage() {
   cat >&2 <<USAGE
 Usage:
-  $line -s -- [--version vX.Y.Z | --channel main] [--dir <folder>]
+  $line -s -- [--version vX.Y.Z | --channel stable | --channel main] [--dir <folder>]
   gtmworks status
-  gtmworks update [--version vX.Y.Z | --version main@sha256:<digest> | --channel main] [--no-backup]
+  gtmworks update [--version vX.Y.Z | --version main@sha256:<digest> | --channel stable | --channel main] [--no-backup]
   gtmworks backup [directory]
   gtmworks restore <archive> [--version vX.Y.Z | --version main@sha256:<digest> [--yes] [--no-backup]]
   gtmworks sign-in claude --company <id-or-name>
