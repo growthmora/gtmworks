@@ -25,8 +25,10 @@ export function TalkTip({t,talk}:{t:T,talk?:{href:string,name:string}}) {
 
 // One Agent's settings, in five groups and More (#615): the Settings overlay's Agent page draws them, and so does the
 // Settings tab of the Agent's own page in the Agents place (#3707), so both are one thing edited in one place.
+// On its own page (`ownPage`) Talk is in the page's bar and its Apps, tools, permissions and Skills are the Tools and
+// Learning tabs beside it, so neither is drawn here a second time (#4074).
 // `afterDelete`: where the page goes once the Agent is deleted (app/settings-delete-agent.tsx).
-export function AgentSettingsGroups({t,slug,company,personName,agent,readAt,owner,canManage,canWrite,learning,afterDelete}:{t:T,slug:string,company:string,personName:string,agent:Agent,readAt:number,owner:boolean,canManage:boolean,canWrite:boolean,learning:boolean,afterDelete?:string}) {
+export function AgentSettingsGroups({t,slug,company,personName,agent,readAt,owner,canManage,canWrite,learning,ownPage=false,afterDelete}:{t:T,slug:string,company:string,personName:string,agent:Agent,readAt:number,owner:boolean,canManage:boolean,canWrite:boolean,learning:boolean,ownPage?:boolean,afterDelete?:string}) {
  const isMain=agent.is_default;
  // The handle gtmworks calls the Agent by in messages, which follows its name (lib/composer-mentions.mjs: @ and the name,
  // lowercased; #1569).
@@ -34,7 +36,7 @@ export function AgentSettingsGroups({t,slug,company,personName,agent,readAt,owne
  // The main mark is a row of Identity (#615): it is the Company's own Agent, and it is read for every Role.
  const mainRow=isMain?<li className="panel-row" id="set-main"><span className="panel-row__icon"><SettingsIcon name="check"/></span><span className="panel-row__text"><span className="panel-row__t">{t('settingsIsMain',agent.name)}</span><span className="panel-row__d">{t('settingsIsMainD')}</span></span></li>:null;
  return <>
-   <TalkTip t={t} talk={canWrite&&!isMain?{href:`/c/${slug}/chat/${agent.id}`,name:agent.name}:undefined}/>
+   <TalkTip t={t} talk={canWrite&&!isMain&&!ownPage?{href:`/c/${slug}/chat/${agent.id}`,name:agent.name}:undefined}/>
    {/* The page in five groups by what is being changed (#615): Identity, How it works, Thinking, Voice, and Tools and
        skills, then More, closed until opened, with the voice's speed, Pause and Delete (named Advanced until the
        Advanced settings tab, #1211, so only one thing on the page carries that word). Every control, permission and
@@ -83,7 +85,7 @@ export function AgentSettingsGroups({t,slug,company,personName,agent,readAt,owne
     {canManage&&<Group id="set-h-conversations" title={t('settingsGroupConversations')}>
      <ArchivePart company={company} agent={agent.id} asked={readAt}/>
     </Group>}
-    <Group id={agentToolsAnchor} title={t('settingsGroupTools')}>
+    {!ownPage&&<Group id={agentToolsAnchor} title={t('settingsGroupTools')}>
      {/* Everything the Agent can use, in one place (#2514): its Apps, then the Engine's own tools it runs with, then below
          its standing permissions and its Skills. A view only: nothing here switches an App or a tool (ADR 0020). */}
      <AgentAppsPart key={`apps-${agent.id}`} company={company} agent={agent.id} name={agent.name} slug={slug} canOpen={canWrite}/>
@@ -92,7 +94,7 @@ export function AgentSettingsGroups({t,slug,company,personName,agent,readAt,owne
      <PermissionsPart company={company} agent={agent.id} canRevoke={canManage} asked={readAt}/>
      {/* The Agent's own Skills and their switches (#180); the Company's shared skills stay on the team's Skills page. */}
      <SkillsPart key={`skills-${agent.id}`} company={company} agent={agent.id} name={agent.name} slug={slug} learning={learning} canManage={canManage} asked={readAt}/>
-    </Group>
+    </Group>}
     {/* An Agent's quick commands (#3707 closing slice): aliases on its own Engine profile, Adminstrators adding them. */}
     <Group id="set-h-quick" title={t('quickCommandsTitle')} info={t('quickCommandsHint')}>
      <AgentQuickCommands key={`quick-${agent.id}`} company={company} agent={agent.id} owner={owner}/>

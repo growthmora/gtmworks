@@ -1,3 +1,4 @@
+import '@/app/log.css';
 import '@/app/settings.css';
 import '@/app/agents-place.css';
 import type { ReactNode } from 'react';
@@ -17,7 +18,7 @@ import { madeColumns, madeOf } from '@/lib/agent-made';
 import { isNewFor } from '@/lib/sidebar.mjs';
 import Page from '@/app/page-frame';
 import { AgentFace } from '@/components/agent-face';
-import { AgentAboutLine, AgentAboutPrefix } from '@/app/agent-about-text';
+import { AgentAboutLine, AgentAboutText } from '@/app/agent-about-text';
 import { DetailsFace } from '@/app/agent-look-window';
 import { MadeLine, OpenedMark } from '@/app/agent-made';
 import { AgentMissingMeta, AgentMissingNote } from '@/app/agent-missing';
@@ -80,7 +81,7 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
     <Link className="ag-tile" href={agentPageHref(slug,agent.id)}>
      <AgentFace agent={agent.id} size={40} state={state} dot/>
      <span className="ag-tile__t"><span className="ag-tile__name"><bdi>{agent.name}</bdi>{agent.is_default&&<span className="badge">{t('mainAgent')}</span>}</span>
-      <AgentAboutLine agent={agent.id}/>
+      <span className="ag-tile__about"><AgentAboutLine agent={agent.id}/></span>
       <AgentMissingMeta company={company.id} agent={agent.id} asked={pageReadAt()}><span className="ag-tile__state">{t(faceStateWords[state])}</span></AgentMissingMeta></span>
     </Link></li>};})}/>
   </div></main></Page>;
@@ -109,8 +110,9 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
    <DetailsFace agent={{id:agent.id,name:agent.name}}><AgentFace agent={agent.id} size={72} state={state} dot/></DetailsFace>
    <div className="ag-hero__t">
     <h2 className="ag-hero__name"><bdi>{agent.name}</bdi>{agent.is_default&&<span className="badge">{t('mainAgent')}</span>}</h2>
-    <p className="ag-hero__about"><AgentAboutPrefix agent={agent.id}/>{agent.is_default?t('agentsPlaceMainLine'):null}</p>
-    <p className="ag-hero__state" id="ag-state">{t(faceStateWords[state])}</p>
+    {/* The Engine's one read fills it after the page is drawn (ADR 0030): its line is kept for it, so the tabs under it stay put. */}
+    <p className="ag-hero__about"><AgentAboutText agent={agent.id}/></p>
+    <p className="ag-hero__state">{agent.is_default&&<>{t('agentsPlaceMainLine')} · </>}<span id="ag-state">{t(faceStateWords[state])}</span></p>
     {made&&<MadeLine made={made} where="sov"/>}
    </div>
   </div>
@@ -131,7 +133,7 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
   if(advanced&&owner) return <><Link className="link-btn sov-back" href={agentPageHref(slug,agent.id,'settings')}><SettingsIcon name="back"/><span>{t('agentsPlaceTabSettings')}</span></Link>
    <AdvancedSettingsPart company={company} agent={agent.id} asked={readAt}/></>;
   return <>
-   <AgentSettingsGroups t={t} slug={slug} company={company} personName={personName} agent={agent} readAt={readAt} owner={owner} canManage={canManage} canWrite={canWrite} learning={canWrite} afterDelete={agentPageHref(slug)}/>
+   <AgentSettingsGroups t={t} slug={slug} company={company} personName={personName} agent={agent} readAt={readAt} owner={owner} canManage={canManage} canWrite={canWrite} learning={canWrite} ownPage afterDelete={agentPageHref(slug)}/>
    {owner&&<p className="ag-more"><Link className="link-btn" id="ag-advanced" href={`${agentPageHref(slug,agent.id,'settings')}?view=advanced`}>{t('agentsPlaceAdvancedOpen',agent.name)}</Link></p>}
   </>;
  }
@@ -150,7 +152,7 @@ async function agentTab({t,tab,slug,company,companyName,agent,userId,personName,
  const {parts}=await agentDetailsParts(db,{company,companyName,agent:agent.id,name:agent.name,slug,me:userId,role,tests:tab==='tools',asked:readAt});
  if(tab==='activity') return <>{parts.screen}{parts.needs}<section className="dp-sec"><h3 className="dp-label"><span>{t('agentLatestActivity')}</span></h3>{parts.activity??<Empty text={t('agentActivityEmpty')}/>}</section>{parts.conversations}{parts.usage}</>;
  if(tab==='tasks') return parts.tasks??<Empty text={t('agentTasksEmpty')}/>;
- if(tab==='files') return <>{parts.library}<p className="ag-note">{t('agentsPlaceFilesConversations')} <Link className="link-btn" href={`/c/${slug}/library`}>{t('library')}</Link></p></>;
+ if(tab==='files') return <>{parts.library}<p className="ag-note">{t('agentsPlaceFilesConversations')} <Link className="link-btn" href={`/c/${slug}/library`}>{t('agentsPlaceOpenLibrary')}</Link></p></>;
  if(tab==='memory') return <>{parts.memory}<AgentMemoryWorks company={company} agent={agent.id} name={agent.name} owner={owner} toolKeysHref={owner?`${settingsHref(slug,'tools')}#tk-group-memory`:undefined}/></>;
  if(tab==='routines') return parts.routines;
  if(tab==='tools') return <>

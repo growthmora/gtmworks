@@ -27,21 +27,21 @@ export function invalidateAgentAbouts() { version++; for(const listener of liste
 
 export function AgentAboutsProvider({company,children}:{company:string,children:ReactNode}) {
  const pathname=usePathname(); const search=useSearchParams().toString();
- const key=`${company}|${pathname}?${search}`;
  const asked=useSyncExternalStore(subscribe,()=>version,()=>0);
- // A read belongs to the screen it was asked for: a screen drawn again never shows the one before's.
- const [held,setHeld]=useState<{key:string,abouts:Record<string,string>}>({key:'',abouts:none});
- const abouts=held.key===key?held.abouts:none;
+ // Another screen of the same Company keeps the Abouts it has while its own read is under way (#4074): a tab's change used
+ // to take every About off the page and put it back, moving what stands under it. Its read's answer replaces them, an
+ // answer that could not be read takes them away, and another Company starts with none.
+ const [held,setHeld]=useState<{company:string,abouts:Record<string,string>}>({company:'',abouts:none});
+ const abouts=held.company===company?held.abouts:none;
  // The page was drawn with none (the server reads no About); what this screen read is put in the store before it paints.
  const [store]=useState(()=>({...readStore<Record<string,string>>(none),server:()=>none}));
  useLayoutEffect(()=>{ store.set(abouts); },[store,abouts]);
  useEffect(()=>{
-  const askedFor=`${company}|${pathname}?${search}`;
   let live=true; const stop=new AbortController();
   void settingsReads(()=>fetch(partUrl(company,'abouts'),{cache:'no-store',signal:stop.signal})
    .then(async response=>response.ok?await response.json() as {data?:Answer}:null),stop.signal)
-   .then(body=>{ if(live) setHeld({key:askedFor,abouts:body?.data?.state==='found'?body.data.abouts:none}); })
-   .catch(()=>{ if(live) setHeld({key:askedFor,abouts:none}); });
+   .then(body=>{ if(live) setHeld({company,abouts:body?.data?.state==='found'?body.data.abouts:none}); })
+   .catch(()=>{ if(live) setHeld({company,abouts:none}); });
   return ()=>{ live=false; stop.abort(); };
  },[company,pathname,search,asked]);
  return <Abouts.Provider value={store}>{children}</Abouts.Provider>;
