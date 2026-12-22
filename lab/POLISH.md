@@ -33,9 +33,9 @@ The app was used as an Administrator, a Manager, a Contributor and a Viewer at 1
 | --- | --- | --- | --- |
 | 21 | Agent page | The About arrives late and pushes the tabs and the page down | Fixed: #4075 |
 | 22 | Agents | Every card grows when the Abouts arrive (layout shift 0.12 on a phone) | Fixed: #4075 |
-| 23 | Settings › Apps | The whole page drops 50 px when the apps arrive (0.41) | Fixed: waiting (issue #4083) |
-| 24 | Settings › Tools' keys | The groups move twice while they load (0.12) | Fixed: waiting (issue #4083) |
-| 25 | Conversation | The message box sits 27 px higher in a conversation than in a new chat; in a phone's Team chat it touches the tab bar | Fixed: waiting (issue #4082) |
+| 23 | Settings › Apps | The whole page drops 50 px when the apps arrive (0.41) | Fixed: #4115 |
+| 24 | Settings › Tools' keys | The groups move twice while they load (0.12) | Fixed: #4115 |
+| 25 | Conversation | The message box sits 27 px higher in a conversation than in a new chat; in a phone's Team chat it touches the tab bar | Fixed: #4114 |
 | 26 | Plan board views | Table, Calendar, Timeline and Dashboard stop 75 px above the window's bottom | Fixed: waiting (issue #4102) |
 
 ## 3. Disorganised or duplicated
@@ -47,16 +47,16 @@ The app was used as an Administrator, a Manager, a Contributor and a Viewer at 1
 | 29 | Agent page, Tools | 22 locked rows quote ADR numbers | Left: the approved layout's own README asks for the decision's number on a held row |
 | 30 | Your account | A box says there is no theme and no language to choose (ADR 0070); password is at the far end | Question 2 |
 | 31 | Your profile | A box says the Engine's pets and skins do not show here | Left: the capability list asks for a home for it (#3707) |
-| 32 | Usage | Top Skills, Top tools and Insights say the same emptiness three times; notes stick to the figures; the Per day column is misaligned; "By kind of work" is five boxes whose figures do not line up | Fixed: waiting (issue #4083) |
-| 33 | Settings › Company | Labels stick to the field above; "AI for the whole Company" holds "Company-wide AI"; a reader gets boxes to type in | Fixed: waiting (issue #4083), waiting (issue #4087) |
-| 34 | Settings › Apps | "Connect apps" on the page, "Apps" in the menu; "Add your own tool" out of line | Fixed: waiting (issue #4083) |
+| 32 | Usage | Top Skills, Top tools and Insights say the same emptiness three times; notes stick to the figures; the Per day column is misaligned; "By kind of work" is five boxes whose figures do not line up | Fixed: #4115 |
+| 33 | Settings › Company | Labels stick to the field above; "AI for the whole Company" holds "Company-wide AI"; a reader gets boxes to type in | Fixed: #4115, waiting (issue #4087) |
+| 34 | Settings › Apps | "Connect apps" on the page, "Apps" in the menu; "Add your own tool" out of line | Fixed: #4115 |
 | 35 | Settings › Agents | "Talk to Ads Analyst" appears beside "Ask Lead for an agent" for no reason a person can see | Question 3 |
-| 36 | Settings › Company knowledge | Two cards explain the page and fill half of it | Fixed: waiting (issue #4083) |
-| 37 | Routines | Six actions in a loose row, "How it runs" alone on a second line | Fixed: waiting (issue #4083), waiting (issue #4093) |
+| 36 | Settings › Company knowledge | Two cards explain the page and fill half of it | Fixed: #4115 |
+| 37 | Routines | Six actions in a loose row, "How it runs" alone on a second line | Fixed: #4115, waiting (issue #4093) |
 | 38 | Library, Numbers, Activity log | The title twice (Library on a computer, the others on a phone); Numbers and the log have no page bar like every other page | Fixed: #4095 |
 | 39 | Agent page | Name, face and state twice; the About ends in a loose " ·" | Fixed: #4075 |
 | 40 | Agent page, Files | The same sentence twice when empty; it calls Library "Files" | Fixed: #4075 |
-| 41 | Lead's dock | "This chat is just between you and Lead" and "Private: only you and Lead read this" together | Fixed: waiting (issue #4082) |
+| 41 | Lead's dock | "This chat is just between you and Lead" and "Private: only you and Lead read this" together | Fixed: #4114 |
 | 42 | Plan board | A second bell beside the app's own, with the same number | Question 4 |
 | 43 | Plan board pages | Guests, Reported content, Import and Views lose the side menu that opened them | Left: each page keeps its own clear way back; giving it the side menu would change the approved layout |
 | 44 | Kanban task | Archive in the row and again under More | Left: Archive in the row is in the approved layout, and the one under More is tested |
@@ -78,9 +78,9 @@ The app was used as an Administrator, a Manager, a Contributor and a Viewer at 1
 | 55 | Plan board | "Workspace" and "Company" for one thing; a board tile in a blue the board does not have; the description mark on a card sits low; tick boxes are not square | Fixed: #4084 |
 | 56 | Viewer | "As soon as you write to Lead, you'll find it here", to someone who cannot write | Fixed: #4073 |
 | 57 | Search | Its help leaves out boards, cards and tasks, which it finds | Fixed: #4096 |
-| 58 | Attached file | "Could not pre…" cut in the chip | Fixed: waiting (issue #4082) |
+| 58 | Attached file | "Could not pre…" cut in the chip | Fixed: #4114 |
 | 59 | Page not found | The button touches the sentence | Fixed: waiting (issue #4086) |
-| 60 | Boxes in Settings and Agent pages | Title, text, rows and buttons start at five different indents | Fixed: #4070, #4075, waiting (issue #4083) |
+| 60 | Boxes in Settings and Agent pages | Title, text, rows and buttons start at five different indents | Fixed: #4070, #4075, #4115 |
 | 61 | Chat row's menu | Runs out of the window's bottom | Fixed: #4073 |
 | 62 | Sign in | "Wrong email or password." looks like any other line | Fixed: waiting (issue #4086) |
 | 63 | Settings › Company | A logo can be uploaded, but it is drawn nowhere except in Settings | Fixed: waiting (issue #4086) |
@@ -106,8 +106,13 @@ The app was used as an Administrator, a Manager, a Contributor and a Viewer at 1
 | 78 | Plan board, Dashboard, phone | Chart words about 5 px high over an empty half tile | Fixed: waiting (issue #4102) |
 | 79 | Plan board, every view and the board | A 74 px strip kept empty at the foot | Fixed: waiting (issue #4102) |
 | 80 | Plan board home, phone | Two "+" buttons side by side: one was a sparkle drawn too thin | Fixed: waiting (issue #4102) |
-| 81 | Viewer, Chats | The pen opens a new chat a Viewer cannot write in | Left: a test holds that a Viewer has the same navigation, New chat included |
-| 82 | Team chat | Send is bright while the box is empty | Left: the approved layout draws it so |
+| 81 | Plan board, everywhere | Every refusal and failure (a file too large, a change not saved, a link that is none) was written in a line one pixel wide: nothing was seen | Fixed: waiting (issue #4109) |
+| 82 | Your note, Your voice, Company-wide AI | With no connection the whole page was replaced by "Could not load this page", and what was typed was gone | Fixed: waiting (issue #4112) |
+| 83 | Every page, no connection | A red bar pushed the whole app down and stayed | Fixed: waiting (issue #4112) |
+| 84 | Every notice, phone | A long notice got half the width and its words left the pill | Fixed: waiting (issue #4107) |
+| 85 | Kanban, a Task's files | Each file's × stood on a line of its own | Fixed: waiting (issue #4107) |
+| 86 | Viewer, Chats | The pen opens a new chat a Viewer cannot write in | Left: a test holds that a Viewer has the same navigation, New chat included |
+| 87 | Team chat | Send is bright while the box is empty | Left: the approved layout draws it so |
 
 ## 6. The ten changes a daily user will feel most
 
@@ -120,11 +125,11 @@ Before is on the left, after on the right, at 1440x900 and 390x844.
 5. **The Plan board** has one look for a due date, readable faces and menus, and room for a board's name on a phone (#4084). ![](pictures/plan-board.webp)
 6. **The Plan board's views** name every card, and a phone's Calendar and Dashboard can be read (waiting (issue #4102)). ![](pictures/plan-views.webp)
 7. **Every page has one bar**, with its name once and its main button in one shape (#4095). ![](pictures/page-bars.webp)
-8. **Settings** pages hold still while they load, and their fields line up (waiting (issue #4083)). ![](pictures/settings-sections.webp)
-9. **The message box** stays where it is, clear of a phone's tabs (waiting (issue #4082)). ![](pictures/chat-box.webp)
+8. **Settings** pages hold still while they load, and their fields line up (#4115). ![](pictures/settings-sections.webp)
+9. **The Plan board says why** something did not work, where it said nothing (waiting (issue #4109)). ![](pictures/plan-notices.webp)
 10. **Long Arabic titles** keep their first words (waiting (issue #4098)). ![](pictures/arabic-lines.webp)
 
-The other pictures are in `lab/pictures/`: the Kanban, messages' days and words, the edges of the app (sign in, used links, the logo), readers' views, the Plan board's card, Settings on a phone, and the install owner's two sections.
+The other pictures are in `lab/pictures/`: the message box, a lost connection, notices and files, the Kanban, messages' days and words, the edges of the app (sign in, used links, the logo), readers' views, the Plan board's card, Settings on a phone, and the install owner's two sections.
 
 ## 7. Questions for Omar
 
@@ -145,7 +150,7 @@ Each of these needs a decision or goes against one, so nothing was built.
 
 **Roles**: Administrator on every screen; the install owner on Backups, Engine logs, Usage and Providers; Manager, Contributor and Viewer on the main screens and the Settings sections each can open.
 
-**Actions**: create, edit, rename, move, complete, archive, restore, undo and delete, on Tasks, Plan cards and conversations; long and Arabic messages, titles and names; several uploads at once, a large file, a wrong type and an Arabic file name, in chats, cards, the Library, the logo and the photo; settings saved, reloaded and read again; cancelling halfway, pressing twice and going back; searches that find nothing; empty lists, 44 conversations, 47 Tasks in one column and 63 cards in one list.
+**Actions**: create, edit, rename, move, complete, archive, restore, undo and delete, on Tasks, Plan cards and conversations; long and Arabic messages, titles and names; several uploads at once, a large file, a wrong type and an Arabic file name, in chats, Team chats, a Task, an Agent's Library, a Plan card, the logo and the photo, and a wrong file in Import; settings saved, reloaded and read again; twenty-one controls pressed with the connection cut; cancelling halfway, pressing twice and going back; searches that find nothing; empty lists, 44 conversations, 47 Tasks in one column and 63 cards in one list.
 
 **Not checked, because the Engine here is a fake one**: real replies and how they stream, tools at work, an Agent's live screen, provider sign-ins and their models, connected apps and their figures in Numbers, voice and dictation with a real microphone, and real speeds. What the app shows around them was looked at; whether they work was not.
 
