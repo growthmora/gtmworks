@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
 
 // A browser shard starts with its browser ready and the suite runs in ten shards (#404, spec #401, #653, #710, #755): the browser comes
@@ -155,6 +157,43 @@ test('the chat-open job runs the chat test with a machine to itself, and no shar
   assert.match(arm, /GTMWORKS_TEST_LANES=1 npx playwright test --project=alone --no-deps/);
   assert.match(arm, /LANE=0 bash scripts\/web\.sh build/);
   assert.match(arm, /GTMWORKS_WEB_PREBUILT=true/);
+});
+
+// #4036: a manual run with `delivery_shots` on, together with `repeat`, runs the delivery-capture specs with
+// DELIVERY_SHOTS=1 and uploads design/compare/; every other run leaves it off, and defines no capture test.
+test('a manual run with delivery_shots on sets DELIVERY_SHOTS=1 and uploads design/compare/, and off leaves capture tests undefined', () => {
+  const specs = readdirSync('tests').filter(name => name.endsWith('.spec.ts') && readFileSync(join('tests', name), 'utf8').includes('DELIVERY_SHOTS')).map(name => `tests/${name}`).sort();
+  for (const name of ['agent-quick-commands', 'agent-webhooks', 'conversation-chat-options', 'engine-ops', 'moa-preset', 'provider-usage', 'settings-surfaces']) {
+    assert.ok(specs.includes(`tests/${name}.spec.ts`), `${name} defines the delivery screenshots test`);
+  }
+  const listed = shots => {
+    const env = { ...process.env, NODE_TEST_CONTEXT: undefined, GTMWORKS_HOSTED_ELSEWHERE: 'true' };
+    delete env.DELIVERY_SHOTS;
+    if (shots) env.DELIVERY_SHOTS = '1';
+    const child = spawnSync(process.execPath, [resolve('node_modules/@playwright/test/cli.js'), 'test', '--list', '--reporter=json', ...specs], { encoding: 'utf8', env, maxBuffer: 64 * 1024 * 1024 });
+    assert.equal(child.status, 0, child.stderr);
+    const titles = [];
+    const walk = suites => { for (const suite of suites ?? []) { for (const spec of suite.specs ?? []) titles.push(spec.title); walk(suite.suites); } };
+    walk(JSON.parse(child.stdout).suites);
+    return titles.filter(title => title === 'the delivery screenshots');
+  };
+  assert.deepEqual(listed(false), [], 'no capture test is defined with the input off');
+  assert.equal(listed(true).length, specs.length, 'every capture test is defined with DELIVERY_SHOTS=1');
+
+  const run = workflow();
+  const input = run.on.workflow_dispatch.inputs.delivery_shots;
+  assert.equal(input.type, 'boolean');
+  assert.equal(input.default, false);
+  const { integration } = run.jobs;
+  const suite = integration.steps.find(step => step.name === 'integration');
+  assert.equal(suite.env.DELIVERY_SHOTS, "${{ inputs.delivery_shots && '1' || '' }}");
+  const envFor = shots => new Function('inputs', `return (${suite.env.DELIVERY_SHOTS.replace(/^\$\{\{|\}\}$/g, '').trim().replace(/inputs\.delivery_shots/g, JSON.stringify(shots))});`)();
+  assert.equal(envFor(true), '1');
+  assert.equal(envFor(false), '');
+  const upload = integration.steps.find(step => step.uses === 'actions/upload-artifact@v4' && step.with.path === 'design/compare/');
+  assert.ok(upload, 'the delivery captures are uploaded');
+  assert.equal(upload.with.name, 'delivery-captures-${{ matrix.shard }}');
+  assert.equal(upload.if, '${{ always() && inputs.delivery_shots }}');
 });
 
 // #2494: no workflow job runs it any more, but a session runs `./ci.sh integration --light` by hand. ci.sh reads the

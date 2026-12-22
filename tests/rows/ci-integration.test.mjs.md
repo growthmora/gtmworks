@@ -6,6 +6,7 @@ promise; the job installs no system package (no `apt`, no `--with-deps`)
 promise, and its dependencies and browser come from the same cache entries the fast job keeps, the browser keyed by Playwright's version and the runner image and installed alone and saved before any test runs.
 promise: The real `ci.sh` installs no system package for the CI integration run, and the navigation budgets keep their browser with its system packages, installed beside their stack (#359, #805).
 promise: The chat's open time has a job of its own (#421): it runs `./ci.sh chat-open`, the `alone` project is empty where the shards run, and no shard runs `chat-steps.spec.ts`.
+promise: A manual run with `delivery_shots` on, together with `repeat`, sets `DELIVERY_SHOTS=1` on the integration step and uploads `design/compare/`; with it off no capture test is defined (#4036).
 promise: (#404, #421, #2364, #2494)
 runtime: 0.1 s
 also guarded by: —
