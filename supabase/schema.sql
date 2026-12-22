@@ -6090,6 +6090,43 @@ ALTER FUNCTION public.import_engine_conversation(c uuid, person uuid, conversati
 COMMENT ON FUNCTION public.import_engine_conversation(c uuid, person uuid, conversation uuid, agent uuid, session text) IS 'A session imported from another app, as the person''s own Conversation with the Agent they chose (#1498); the server''s alone.';
 
 --
+-- Name: import_hermes_agent(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.import_hermes_agent(c uuid, agent uuid, agent_name text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare kept text:=btrim(coalesce(agent_name,''));
+begin
+ if c is null or agent is null or auth.uid() is null or not public.is_company_owner(c) then
+  raise exception 'agentImportNotAllowed' using errcode='42501';
+ end if;
+ if kept='' or length(kept)>64 or public.secret_like(kept) then
+  raise exception 'agentImportInvalid' using errcode='22023';
+ end if;
+ -- The same name lock as a rename, then the roster lock: two imports never make two Agents with one name, and an
+ -- existing Agent is never overwritten.
+ perform pg_advisory_xact_lock(hashtextextended('agent_name:'||c::text,0));
+ perform pg_advisory_xact_lock(hashtextextended('hermes_agents',0));
+ if exists(select 1 from public.hermes_agents h where h.company_id=c and lower(btrim(h.name))=lower(kept)) then
+  raise exception 'agentImportTaken' using errcode='23505';
+ end if;
+ if exists(select 1 from public.hermes_agents h where h.id=agent) then
+  raise exception 'agentImportInvalid' using errcode='22023';
+ end if;
+ insert into public.hermes_agents(id,company_id,profile,name,requested_by)
+  values(agent,c,public.agent_engine_profile(agent),kept,auth.uid());
+ if public.company_holds_provider_key(c) then
+  insert into public.agent_key_waits(agent_id,company_id) values(agent,c);
+ end if;
+ perform public.log_agent_event(c,auth.uid(),null,agent,'IMPORT_HERMES_AGENT','{}');
+ return kept;
+end $$;
+
+ALTER FUNCTION public.import_hermes_agent(c uuid, agent uuid, agent_name text) OWNER TO postgres;
+
+--
 -- Name: in_channel(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -6898,7 +6935,8 @@ CREATE FUNCTION public.log_agent_action(action text) RETURNS text
   when 'REMOVE_HERMES_AGENT' then 'agent_removed' when 'PROVIDE_BUNDLED_HERMES_AGENT' then 'agent_provided'
   when 'MOVE_COMPANY_PROFILE' then 'agent_own_profile' when 'REQUEST_HERMES_AGENT' then 'agent_requested'
   when 'MOVE_AGENT_PROFILE' then 'agent_own_space' when 'MAIN_MADE_HERMES_AGENT' then 'agent_made_by_main'
-  when 'FOUND_HERMES_AGENT' then 'agent_found' else lower(action) end;
+  when 'FOUND_HERMES_AGENT' then 'agent_found' when 'EXPORT_HERMES_AGENT' then 'agent_exported'
+  when 'IMPORT_HERMES_AGENT' then 'agent_imported' else lower(action) end;
 $$;
 
 ALTER FUNCTION public.log_agent_action(action text) OWNER TO postgres;
@@ -6920,6 +6958,26 @@ CREATE FUNCTION public.log_agent_event(c uuid, actor uuid, actor_name text, agen
 $$;
 
 ALTER FUNCTION public.log_agent_event(c uuid, actor uuid, actor_name text, agent uuid, act text, details jsonb) OWNER TO postgres;
+
+--
+-- Name: log_agent_export(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.log_agent_export(c uuid, a uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare current_agent public.hermes_agents;
+begin
+ if c is null or a is null or auth.uid() is null or not public.is_company_owner(c) then
+  raise exception 'agentExportNotAllowed' using errcode='42501';
+ end if;
+ select * into current_agent from public.hermes_agents h where h.id=a and h.company_id=c;
+ if not found then raise exception 'agentExportNotFound' using errcode='P0002'; end if;
+ perform public.log_agent_event(c,auth.uid(),null,a,'EXPORT_HERMES_AGENT','{}');
+end $$;
+
+ALTER FUNCTION public.log_agent_export(c uuid, a uuid) OWNER TO postgres;
 
 --
 -- Name: log_agent_instructions(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -22884,6 +22942,13 @@ REVOKE ALL ON FUNCTION public.import_engine_conversation(c uuid, person uuid, co
 GRANT ALL ON FUNCTION public.import_engine_conversation(c uuid, person uuid, conversation uuid, agent uuid, session text) TO service_role;
 
 --
+-- Name: FUNCTION import_hermes_agent(c uuid, agent uuid, agent_name text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.import_hermes_agent(c uuid, agent uuid, agent_name text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.import_hermes_agent(c uuid, agent uuid, agent_name text) TO authenticated;
+
+--
 -- Name: FUNCTION in_channel(ch uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -23186,6 +23251,13 @@ REVOKE ALL ON FUNCTION public.log_agent_action(action text) FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION public.log_agent_event(c uuid, actor uuid, actor_name text, agent uuid, act text, details jsonb) FROM PUBLIC;
+
+--
+-- Name: FUNCTION log_agent_export(c uuid, a uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.log_agent_export(c uuid, a uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_agent_export(c uuid, a uuid) TO authenticated;
 
 --
 -- Name: FUNCTION log_agent_instructions(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres

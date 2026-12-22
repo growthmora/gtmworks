@@ -1,0 +1,11 @@
+/* Copying an Agent between Companies (#3998): the two dialogs over the Agents page, the reference's modal (cf-dlg,
+   import-dlg) with the travels/does-not list and the imported Agent's links to connect its Apps and Routines. */
+.gw .agent-copy-open { border: 0; background: none; cursor: pointer; font-family: inherit; }
+.gw .agent-copy-dlg .modal__body { display: grid; gap: var(--s2); }
+.gw .agent-copy-list { margin: 0; padding: 0 0 0 18px; display: grid; gap: 6px; font-size: var(--gw-fs-sm); line-height: 1.55; color: var(--gw-text-2); }
+.gw .agent-copy-note { margin: 0; font-size: var(--gw-fs-sm); line-height: 1.55; color: var(--gw-text-2); }
+.gw .agent-copy-links { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+.gw .agent-copy-links .btn { text-decoration: none; }
+@media (max-width: 599px) {
+ .gw .agent-copy-links .btn { flex: 1 1 100%; min-height: 44px; justify-content: center; }
+}

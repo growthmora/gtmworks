@@ -4,7 +4,8 @@ import { servedEnvs } from '../lib/served-models.mjs';
 import { WebSocketServer } from 'ws';
 import { disorderFromEnvironment } from './fake-hermes-disorder.mjs';
 import { readFileSync } from 'node:fs';
-import { load } from 'js-yaml';
+import { load, dump } from 'js-yaml';
+import { archiveRoot, buildTarGz, parseTarGz } from '../lib/tar-gz.mjs';
 import { noteRoute } from './engine-routes.mjs';
 import { managedPlatforms, managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
 import { sharedSkillNames } from '../lib/shared-skills.mjs';
@@ -1227,6 +1228,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // (agent/video_gen_provider.py save_url_video) holds them: made with the first video, like the images folder.
   videos:/** @type {Map<string,{name:string,isFolder?:boolean,size?:number,mtime?:number,resolves?:string,broken?:boolean}[]>} */(new Map()),
   fileBytes:/** @type {Map<string,{body:string|Uint8Array,type?:string}>} */(new Map()),
+  // Files each profile's home holds beyond what the fields above model (#3998): an export copies them into its archive as
+  // hermes_cli/profiles.py export_profile copies a profile folder, and an import stores the extracted regular files.
+  profileFiles:/** @type {Map<string,Map<string,string|Uint8Array>>} */(new Map()),
   filesUnreadable:/** @type {Set<string>} */(new Set()),
   // Whether the spec in hand deletes Tasks for good through gtmworks's delete route (#2161); off, the run's teardown fails on any delete.
   taskDeletesAllowed:false,
@@ -3116,6 +3120,62 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     settings.profiles.set(body.name,{soul:body.soul||'',provider:settings.seedModel?.provider||'auto',model:settings.seedModel?.model||'',key:null,config:{},credentials:{},display_name:null,description:typeof body.description==='string'?body.description:'',description_auto:true,bot_title:null});
     return send(response,200,{ok:true,name:body.name,path:`/opt/data/profiles/${body.name}`,model_set:false,model_error:'No provider given',soul_set:Boolean(body.soul)});
    }
+   // A profile exported to a path on the Engine's disk (#3998; hermes_cli/web_routers/profiles.py export_profile_endpoint).
+   const profileExport=url.pathname.match(/^\/api\/profiles\/([^/]+)\/export$/);
+   if(profileExport&&request.method==='POST') {
+   const name=decodeURIComponent(profileExport[1]);
+   const held=settings.profiles.get(name);
+   if(!held) return send(response,404,{detail:`Profile '${name}' does not exist.`});
+   const output=typeof body?.output==='string'&&body.output?body.output:`/opt/data/profile-exports/${name}-${Date.now()}.tar.gz`;
+   if(!output.startsWith('/opt/data/')||output.split('/').includes('..')) return send(response,400,{detail:'output path is not safe'});
+   const files=new Map();
+   if((held.soul??'')!=='') files.set('SOUL.md',held.soul??'');
+   if(held.config&&Object.keys(held.config).length) files.set('config.yaml',dump(held.config,{noRefs:true}));
+   const meta={};
+   if(held.display_name) meta.display_name=held.display_name;
+   if(held.description) meta.description=held.description;
+   if(held.description_auto!==undefined) meta.description_auto=held.description_auto;
+   if(held.bot_title) meta.ui_meta={'hermes-bots':{title:held.bot_title}};
+   if(Object.keys(meta).length) files.set('profile.yaml',dump(meta,{noRefs:true}));
+   for(const [path,data] of settings.profileFiles.get(name)??[]) files.set(path,data);
+   const archive=buildTarGz(name,files);
+   settings.boardArchives.set(output,archive);
+   const cut=output.lastIndexOf('/');
+   for(let at=output.slice(0,cut);at.length>'/opt/data'.length;at=at.slice(0,at.lastIndexOf('/'))) {
+    const parent=at.slice(0,at.lastIndexOf('/')), folder=at.slice(at.lastIndexOf('/')+1);
+    const entries=settings.files.get(parent)??[];
+    if(!entries.some(entry=>entry.name===folder)) settings.files.set(parent,[...entries,{name:folder,isFolder:true}]);
+    if(!settings.files.has(at)) settings.files.set(at,[]);
+   }
+   settings.files.set(output.slice(0,cut),[...(settings.files.get(output.slice(0,cut))??[]).filter(entry=>entry.name!==output.slice(cut+1)),{name:output.slice(cut+1),size:archive.length}]);
+   return send(response,200,{ok:true,archive:output});
+   }
+   // A profile imported from a tar.gz on the Engine's disk (#3998; profiles.py import_profile_endpoint).
+   if(url.pathname==='/api/profiles/import'&&request.method==='POST') {
+   const archivePath=typeof body?.archive==='string'?body.archive:'';
+   const stored=settings.boardArchives.get(archivePath)??settings.fileBytes.get(archivePath)?.body;
+   if(!stored) return send(response,404,{detail:`Archive not found: ${archivePath}`});
+   let parsed,root;
+   try { parsed=parseTarGz(stored,{maxTotal:64*1024*1024,maxFile:10*1024*1024,maxEntries:1000}); root=archiveRoot(parsed); }
+   catch(error) { return send(response,400,{detail:`Bad profile archive: ${/** @type {Error} */(error).message}`}); }
+   if(!root) return send(response,400,{detail:'Profile archive must contain exactly one top-level directory.'});
+   const requested=typeof body?.name==='string'&&body.name.trim()?body.name.trim():root;
+   if(requested==='default'||!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(requested)) return send(response,400,{detail:`Invalid profile name '${requested}'`});
+   if(settings.profiles.has(requested)) return send(response,400,{detail:`A profile named '${requested}' already exists. Choose another name.`});
+   const files=new Map();
+   for(const [path,data] of parsed.files) if(path.startsWith(`${root}/`)) files.set(path.slice(root.length+1),data);
+   const soulBytes=files.get('SOUL.md'); const soul=soulBytes?Buffer.from(/** @type {Uint8Array} */(soulBytes)).toString('utf8'):'';
+   let config={}; const configBytes=files.get('config.yaml');
+   if(configBytes) try { config=load(Buffer.from(/** @type {Uint8Array} */(configBytes)).toString('utf8'))??{}; } catch { config={}; }
+   let meta={}; const metaBytes=files.get('profile.yaml');
+   if(metaBytes) try { meta=load(Buffer.from(/** @type {Uint8Array} */(metaBytes)).toString('utf8'))??{}; } catch { meta={}; }
+   const seed=settings.seedModel;
+   settings.profiles.set(requested,{soul,provider:seed?.provider||'auto',model:seed?.model||'',key:null,config,credentials:{},
+    display_name:typeof meta?.display_name==='string'?meta.display_name:null,description:typeof meta?.description==='string'?meta.description:'',
+    description_auto:meta?.description_auto!==false,bot_title:null,env:{}});
+   settings.profileFiles.set(requested,new Map([...files].map(([path,data])=>[path,typeof data==='string'?data:new Uint8Array(data)])));
+   return send(response,200,{ok:true,name:requested,path:`/opt/data/profiles/${requested}`,desktop:null});
+   }
    // As delete_profile_endpoint answers (hermes_cli/web_routers/profiles.py 984-1002).
    const removing=url.pathname.match(/^\/api\/profiles\/([^/]+)$/);
    if(removing&&request.method==='DELETE') {
@@ -3377,13 +3437,13 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  // its memory entries side by side, and one node's text is read on its own. A skill's name resolves to its SKILL.md
  // here too, so what keeps a skill out of memory is the contract's own guard, not this fake.
  if(url.pathname==='/api/learning/graph'&&request.method==='GET') {
-  const named=url.searchParams.get('profile')||'default';
-  if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
-  // A skill node says `createdBy:"agent"` for what the profile's background review wrote (#180: settings.learnedSkills),
-  // `"learn"` for what it wrote while it worked (#2537: settings.workedSkills), and `"user"` for the rest.
-  const learned=settings.learnedSkills.get(named)||new Set(); const worked=settings.workedSkills.get(named)||new Set();
-  const cards=memoryCards(named); const skillNames=[...new Set([...(settings.skills.get(named)||new Map()).keys(),...learned,...worked])];
-  return send(response,200,{
+   const named=url.searchParams.get('profile')||'default';
+   if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+   // A skill node says `createdBy:"agent"` for what the profile's background review wrote (#180: settings.learnedSkills),
+   // `"learn"` for what it wrote while it worked (#2537: settings.workedSkills), and `"user"` for the rest.
+   const learned=settings.learnedSkills.get(named)||new Set(); const worked=settings.workedSkills.get(named)||new Set();
+   const cards=memoryCards(named); const skillNames=[...new Set([...(settings.skills.get(named)||new Map()).keys(),...learned,...worked])];
+   return send(response,200,{
    nodes:[...skillNames.map(name=>({id:name,label:name,kind:'skill',timestamp:settings.learnedAt.get(`${named}:${name}`)??null,category:null,useCount:3,state:'active',createdBy:learned.has(name)?'agent':worked.has(name)?'learn':'user',pinned:false})),
     ...cards.map(card=>({id:card.id,label:memoryTitle(card.text),kind:'memory',memorySource:card.source,timestamp:settings.learnedAt.get(`${named}:memory:${card.source}:${card.index}`)??null,category:'memory',useCount:0,state:'active',createdBy:'memory',pinned:false}))],
    edges:[],clusters:[],
@@ -3391,37 +3451,37 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    stats:{memory_nodes:cards.length,memory_skill_edges:0,learned_skills:skillNames.length}});
  }
  if(url.pathname==='/api/learning/node'&&request.method==='GET') {
-  const named=url.searchParams.get('profile')||'default';
-  if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
-  const id=url.searchParams.get('id')||'';
-  const card=memoryCards(named).find(found=>found.id===id);
-  if(card) return send(response,200,{ok:true,kind:'memory',id,label:memoryTitle(card.text),content:card.text});
-  const skill=settings.skills.get(named)?.get(id);
-  return skill?send(response,200,{ok:true,kind:'skill',id,label:id,content:skill}):send(response,404,{detail:'not found'});
+   const named=url.searchParams.get('profile')||'default';
+   if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+   const id=url.searchParams.get('id')||'';
+   const card=memoryCards(named).find(found=>found.id===id);
+   if(card) return send(response,200,{ok:true,kind:'memory',id,label:memoryTitle(card.text),content:card.text});
+   const skill=settings.skills.get(named)?.get(id);
+   return skill?send(response,200,{ok:true,kind:'skill',id,label:id,content:skill}):send(response,404,{detail:'not found'});
  }
  // A note rewritten or removed by its id (status.py 780-795, agent/learning_mutations.py edit_node/delete_node): an id
  // whose entry changed under the reader is stale, an empty note is refused, and a note over its file's limit too.
  if(url.pathname==='/api/learning/node'&&['PUT','DELETE'].includes(request.method)) {
-  const named=url.searchParams.get('profile')||'default';
-  if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
-  const id=body?.id;
-  if(typeof id!=='string'||!/^memory:(memory|profile):\d{1,9}(:[0-9a-f]{12})?$/.test(id)) return send(response,400,{detail:`bad memory node id: ${id}`});
-  const source=id.split(':')[1]; const files=settings.memory.get(named)||{memory:[],profile:[]};
-  const card=memoryCards(named).find(found=>found.id===id);
-  const at=card?files[source].indexOf(card.text):-1;
-  if(!card||at<0) return send(response,400,{detail:'memory node id is stale — refresh the graph'});
-  const name=source==='memory'?'MEMORY.md':'USER.md';
-  if(request.method==='DELETE') {
+   const named=url.searchParams.get('profile')||'default';
+   if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+   const id=body?.id;
+   if(typeof id!=='string'||!/^memory:(memory|profile):\d{1,9}(:[0-9a-f]{12})?$/.test(id)) return send(response,400,{detail:`bad memory node id: ${id}`});
+   const source=id.split(':')[1]; const files=settings.memory.get(named)||{memory:[],profile:[]};
+   const card=memoryCards(named).find(found=>found.id===id);
+   const at=card?files[source].indexOf(card.text):-1;
+   if(!card||at<0) return send(response,400,{detail:'memory node id is stale — refresh the graph'});
+   const name=source==='memory'?'MEMORY.md':'USER.md';
+   if(request.method==='DELETE') {
    files[source].splice(at,1); settings.memory.set(named,files);
    return send(response,200,{ok:true,message:`deleted memory from ${name}`});
-  }
-  if(typeof body?.content!=='string'||!body.content.trim()) return send(response,400,{detail:'empty memory — use delete to remove it'});
-  const replacement=body.content.trim();
-  const next=[...files[source].slice(0,at),replacement,...files[source].slice(at+1)];
-  const limit=source==='memory'?2200:1375;
-  if(next.join('\n§\n').length>limit) return send(response,400,{detail:'Replacement would put memory at '+(next.join('\n§\n').length)+'/'+limit+' chars. Shorten the new content.'});
-  files[source]=next; settings.memory.set(named,files);
-  return send(response,200,{ok:true,message:`updated memory in ${name}`});
+   }
+   if(typeof body?.content!=='string'||!body.content.trim()) return send(response,400,{detail:'empty memory — use delete to remove it'});
+   const replacement=body.content.trim();
+   const next=[...files[source].slice(0,at),replacement,...files[source].slice(at+1)];
+   const limit=source==='memory'?2200:1375;
+   if(next.join('\n§\n').length>limit) return send(response,400,{detail:'Replacement would put memory at '+(next.join('\n§\n').length)+'/'+limit+' chars. Shorten the new content.'});
+   files[source]=next; settings.memory.set(named,files);
+   return send(response,200,{ok:true,message:`updated memory in ${name}`});
  }
 
  // A reset deletes that profile's MEMORY.md and USER.md only, and is refused without a profile while the backend serves
@@ -3429,86 +3489,86 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  // The long-term memory providers (#3707, docs/engine-probes/memory-learning.md M2; hermes_cli/web_routers/ops.py 498-532,
  // memory_providers.py 547-614).
  const providerRows=named=>{
-  const active=String(profileOf(named)?.config?.memory?.provider??'');
-  const retaindb=settings.memoryKeysSet.has('retaindb')?'ready':'needs_config';
-  return {active,providers:[
+   const active=String(profileOf(named)?.config?.memory?.provider??'');
+   const retaindb=settings.memoryKeysSet.has('retaindb')?'ready':'needs_config';
+   return {active,providers:[
    {name:'byterover',description:'ByteRover — persistent knowledge tree with tiered retrieval via the brv CLI.',available:false,configured:true,status:'unavailable',setup:{}},
    {name:'retaindb',description:'RetainDB — cloud memory API with hybrid search and 7 memory types.',available:retaindb==='ready',configured:retaindb==='ready',status:retaindb,setup:{}}]};
  };
  const providerFields=(named,name)=>{
-  const held=settings.memoryProviderValues.get(named)?.[name]??{};
-  if(name==='byterover') return [{key:'api_key',label:'Api Key',kind:'secret',description:'ByteRover API key (optional, for cloud sync)',placeholder:'',required:false,value:'',is_set:settings.memoryKeysSet.has(name),options:[],url:'https://app.byterover.dev',when:null,minimum:null,maximum:null,step:null},
+   const held=settings.memoryProviderValues.get(named)?.[name]??{};
+   if(name==='byterover') return [{key:'api_key',label:'Api Key',kind:'secret',description:'ByteRover API key (optional, for cloud sync)',placeholder:'',required:false,value:'',is_set:settings.memoryKeysSet.has(name),options:[],url:'https://app.byterover.dev',when:null,minimum:null,maximum:null,step:null},
    {key:'auto_extract',label:'Auto Extract',kind:'select',description:'Automatically curate completed turns and compression/memory hooks',placeholder:'',required:false,value:String(held.auto_extract??'true'),is_set:'auto_extract' in held,options:[{value:'true',label:'true',description:''},{value:'false',label:'false',description:''}],url:'',when:null,minimum:null,maximum:null,step:null}];
-  return [{key:'api_key',label:'Api Key',kind:'secret',description:'RetainDB API key',placeholder:'',required:true,value:'',is_set:settings.memoryKeysSet.has(name),options:[],url:'https://retaindb.com',when:null,minimum:null,maximum:null,step:null},
+   return [{key:'api_key',label:'Api Key',kind:'secret',description:'RetainDB API key',placeholder:'',required:true,value:'',is_set:settings.memoryKeysSet.has(name),options:[],url:'https://retaindb.com',when:null,minimum:null,maximum:null,step:null},
    {key:'base_url',label:'Base Url',kind:'text',description:'API endpoint',placeholder:'',required:false,value:String(held.base_url??'https://api.retaindb.com'),is_set:'base_url' in held,options:[],url:'',when:null,minimum:null,maximum:null,step:null},
    {key:'project',label:'Project',kind:'text',description:"Project identifier (optional — uses 'default' project if not set)",placeholder:'',required:false,value:String(held.project??''),is_set:'project' in held,options:[],url:'',when:null,minimum:null,maximum:null,step:null}];
  };
  const providerReady=(named,name)=>{
-  const row=providerRows(named).providers.find(found=>found.name===name);
-  if(!row) return `Unknown memory provider '${name}'.`;
-  return row.status==='ready'?null:`Memory provider '${name}' is not ready (${row.status.replace('_',' ')}). Configure it in the dashboard first.`;
+   const row=providerRows(named).providers.find(found=>found.name===name);
+   if(!row) return `Unknown memory provider '${name}'.`;
+   return row.status==='ready'?null:`Memory provider '${name}' is not ready (${row.status.replace('_',' ')}). Configure it in the dashboard first.`;
  };
  const useProvider=(named,name)=>{ const held=profileOf(named); held.config={...held.config,memory:{...held.config?.memory,provider:name}}; };
  if(url.pathname==='/api/memory'&&request.method==='GET') {
-  const named=url.searchParams.get('profile')||'default';
-  if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
-  return send(response,200,{...providerRows(named),builtin_files:{memory:0,user:0}});
+   const named=url.searchParams.get('profile')||'default';
+   if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+   return send(response,200,{...providerRows(named),builtin_files:{memory:0,user:0}});
  }
  if(url.pathname==='/api/memory/provider'&&request.method==='PUT') {
-  const named=url.searchParams.get('profile')||'default';
-  if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
-  const name=['','built-in','builtin'].includes(String(body?.provider??''))?'':String(body?.provider);
-  const notReady=name?providerReady(named,name):null;
-  if(notReady) return send(response,400,{detail:notReady});
-  useProvider(named,name);
-  return send(response,200,{ok:true,active:name});
+   const named=url.searchParams.get('profile')||'default';
+   if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+   const name=['','built-in','builtin'].includes(String(body?.provider??''))?'':String(body?.provider);
+   const notReady=name?providerReady(named,name):null;
+   if(notReady) return send(response,400,{detail:notReady});
+   useProvider(named,name);
+   return send(response,200,{ok:true,active:name});
  }
  const providerPath=/^\/api\/memory\/providers\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\/config$/.exec(url.pathname);
  if(providerPath&&['GET','PUT'].includes(request.method)) {
-  const named=url.searchParams.get('profile')||'default'; const name=providerPath[1];
-  if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
-  if(!['byterover','retaindb'].includes(name)) return send(response,request.method==='GET'?200:404,request.method==='GET'?{name,label:name,fields:[],setup:{}}:{detail:`Unknown memory provider '${name}'.`});
-  if(request.method==='GET') return send(response,200,{name,label:name.replace(/^./,first=>first.toUpperCase()),fields:providerFields(named,name),setup:{}});
-  const values=body?.values&&typeof body.values==='object'?body.values:{};
-  settings.memoryProviderValues.set(named,{...settings.memoryProviderValues.get(named),[name]:{...settings.memoryProviderValues.get(named)?.[name],...values}});
-  const notReady=providerReady(named,name);
-  if(notReady) return send(response,400,{detail:notReady});
-  useProvider(named,name);
-  return send(response,200,{ok:true,active:name});
+   const named=url.searchParams.get('profile')||'default'; const name=providerPath[1];
+   if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+   if(!['byterover','retaindb'].includes(name)) return send(response,request.method==='GET'?200:404,request.method==='GET'?{name,label:name,fields:[],setup:{}}:{detail:`Unknown memory provider '${name}'.`});
+   if(request.method==='GET') return send(response,200,{name,label:name.replace(/^./,first=>first.toUpperCase()),fields:providerFields(named,name),setup:{}});
+   const values=body?.values&&typeof body.values==='object'?body.values:{};
+   settings.memoryProviderValues.set(named,{...settings.memoryProviderValues.get(named),[name]:{...settings.memoryProviderValues.get(named)?.[name],...values}});
+   const notReady=providerReady(named,name);
+   if(notReady) return send(response,400,{detail:notReady});
+   useProvider(named,name);
+   return send(response,200,{ok:true,active:name});
  }
  // The curator (docs/engine-probes/memory-learning.md M3; hermes_cli/web_routers/status.py 698-743): any value pauses
  // as the Engine's bool() reads it, and a run names its profile or is refused.
  const curatorOf=named=>{ if(!settings.curator.has(named)) settings.curator.set(named,{paused:false,last_run_at:null,runs:0}); return /** @type {{paused:boolean,last_run_at:string|null,runs:number}} */(settings.curator.get(named)); };
  if(url.pathname==='/api/curator'&&request.method==='GET') {
-  const named=url.searchParams.get('profile')||'default';
-  if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
-  const held=curatorOf(named);
-  return send(response,200,{enabled:true,paused:held.paused,interval_hours:168,last_run_at:held.last_run_at,min_idle_hours:2.0,stale_after_days:14,archive_after_days:30});
+   const named=url.searchParams.get('profile')||'default';
+   if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+   const held=curatorOf(named);
+   return send(response,200,{enabled:true,paused:held.paused,interval_hours:168,last_run_at:held.last_run_at,min_idle_hours:2.0,stale_after_days:14,archive_after_days:30});
  }
  if(url.pathname==='/api/curator/paused'&&request.method==='PUT') {
-  const named=url.searchParams.get('profile')||'default';
-  if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
-  const held=curatorOf(named); held.paused=Boolean(body?.paused);
-  return send(response,200,{ok:true,paused:held.paused});
+   const named=url.searchParams.get('profile')||'default';
+   if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+   const held=curatorOf(named); held.paused=Boolean(body?.paused);
+   return send(response,200,{ok:true,paused:held.paused});
  }
  if(url.pathname==='/api/curator/run'&&request.method==='POST') {
-  const named=url.searchParams.get('profile');
-  if(!named) return send(response,400,{detail:'POST /api/curator/run requires an explicit profile: this backend serves several profiles, so an unnamed target would act on the wrong profile\'s data.'});
-  if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
-  const held=curatorOf(named); held.runs+=1; held.last_run_at=new Date().toISOString();
-  return send(response,200,{ok:true,pid:4200+held.runs,name:'curator-run'});
+   const named=url.searchParams.get('profile');
+   if(!named) return send(response,400,{detail:'POST /api/curator/run requires an explicit profile: this backend serves several profiles, so an unnamed target would act on the wrong profile\'s data.'});
+   if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+   const held=curatorOf(named); held.runs+=1; held.last_run_at=new Date().toISOString();
+   return send(response,200,{ok:true,pid:4200+held.runs,name:'curator-run'});
  }
  if(url.pathname==='/api/memory/reset'&&request.method==='POST') {
-  const named=url.searchParams.get('profile');
-  if(!named) return send(response,400,{detail:'POST /api/memory/reset requires an explicit profile: this backend serves several profiles'});
-  if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
-  const target=body?.target??'all';
-  if(!['all','memory','user'].includes(target)) return send(response,400,{detail:'target must be all, memory, or user'});
-  const files=settings.memory.get(named)||{memory:[],profile:[]}; const deleted=[];
-  if(['all','memory'].includes(target)&&files.memory.length) { files.memory=[]; deleted.push('MEMORY.md'); }
-  if(['all','user'].includes(target)&&files.profile.length) { files.profile=[]; deleted.push('USER.md'); }
-  settings.memory.set(named,files);
-  return send(response,200,{ok:true,deleted});
+   const named=url.searchParams.get('profile');
+   if(!named) return send(response,400,{detail:'POST /api/memory/reset requires an explicit profile: this backend serves several profiles'});
+   if(!profileOf(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+   const target=body?.target??'all';
+   if(!['all','memory','user'].includes(target)) return send(response,400,{detail:'target must be all, memory, or user'});
+   const files=settings.memory.get(named)||{memory:[],profile:[]}; const deleted=[];
+   if(['all','memory'].includes(target)&&files.memory.length) { files.memory=[]; deleted.push('MEMORY.md'); }
+   if(['all','user'].includes(target)&&files.profile.length) { files.profile=[]; deleted.push('USER.md'); }
+   settings.memory.set(named,files);
+   return send(response,200,{ok:true,deleted});
  }
  // The skills hub (#1259; hermes_cli/web_routers/skills.py hub_router, docs/engine-probes/skills-hub.md): search across
  // the sources, the official catalogue, a Skill's preview and scan before any install, and an install, an uninstall or
@@ -4204,16 +4264,16 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     return response.end(Buffer.from(row.body));
    }
    send(response,404,{detail:'Not Found'});
-  });
+   });
  };
  // `sessionDelay` holds a session's read that long (#766), and Infinity never answers it, as a busy Engine does.
  const management=createServer((request,response)=>{
-  disorderly?.answer(request,response);
-  if(dashboardAnswer(settings,request,response)) return;
-  // What the management listener was asked (#782), as `requests` keeps the API listener's.
-  // A request the batch route made of this listener itself (#2478) is no call to the Engine: it is not held by `managedDelay`
-  // or the pauses, and is recorded apart; `managedFail` still fails the path it names, as that profile's read failing.
-  if(request.headers['x-fake-batched']==='1') {
+   disorderly?.answer(request,response);
+   if(dashboardAnswer(settings,request,response)) return;
+   // What the management listener was asked (#782), as `requests` keeps the API listener's.
+   // A request the batch route made of this listener itself (#2478) is no call to the Engine: it is not held by `managedDelay`
+   // or the pauses, and is recorded apart; `managedFail` still fails the path it names, as that profile's read failing.
+   if(request.headers['x-fake-batched']==='1') {
    settings.batchedReads.push(request.url||'');
    noteRoute(routes,request.method||'GET',request.url||'');
    const failed=settings.managedFail?.(request.method||'GET',request.url||'',request.headers);
@@ -4221,22 +4281,22 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    // `batchedStall` names a route that never answers, as a stalled one: the batch route gives up on it (below).
    if(settings.batchedStall?.(request.url||'')) return;
    return manage(request,response);
-  }
-  settings.managed.push({method:request.method,path:request.url});
-  // A Task's delete for good (#2161) is asked only by the delete route of an Administrator or a Manager: a spec of that route says so
-  // with `taskDeletesAllowed`, and its delete is then no route the run's teardown fails on (tests/engine-routes.mjs).
-  if(!(settings.taskDeletesAllowed&&request.method==='DELETE'&&/^\/api\/plugins\/kanban\/tasks\/[^/?]+(\?|$)/.test(request.url||''))) noteRoute(routes,request.method||'GET',request.url||'');
-  // `managedFail` answers a request it names with that status (#782): one profile's read failing while the rest answer.
-  // Its headers tell apart two callers of one path, the lane's own worker and the spec's own process (#1593).
-  const failing=settings.managedFail?.(request.method||'GET',request.url||'',request.headers);
-  if(failing) return send(response,failing,{detail:'Internal Server Error'});
-  // `managedDelay` holds a request it names that many milliseconds (#791): one part of a screen slow while the rest answer.
-  // A promise holds it until the test settles it (#971): held for as long as the test needs, never for a fixed time a
-  // loaded machine can stretch past the caller's own deadline.
-  const held=settings.managedDelay?.(request.method||'GET',request.url||'');
-  if(typeof held==='object'&&held) { Promise.resolve(held).then(()=>manage(request,response),()=>manage(request,response)); return; }
-  if(held) { setTimeout(()=>manage(request,response),held); return; }
-  if(settings.appTestPause&&request.method==='POST'&&/^\/api\/mcp\/servers\/[^/]+\/test(\?|$)/.test(request.url||'')) {
+   }
+   settings.managed.push({method:request.method,path:request.url});
+   // A Task's delete for good (#2161) is asked only by the delete route of an Administrator or a Manager: a spec of that route says so
+   // with `taskDeletesAllowed`, and its delete is then no route the run's teardown fails on (tests/engine-routes.mjs).
+   if(!(settings.taskDeletesAllowed&&request.method==='DELETE'&&/^\/api\/plugins\/kanban\/tasks\/[^/?]+(\?|$)/.test(request.url||''))) noteRoute(routes,request.method||'GET',request.url||'');
+   // `managedFail` answers a request it names with that status (#782): one profile's read failing while the rest answer.
+   // Its headers tell apart two callers of one path, the lane's own worker and the spec's own process (#1593).
+   const failing=settings.managedFail?.(request.method||'GET',request.url||'',request.headers);
+   if(failing) return send(response,failing,{detail:'Internal Server Error'});
+   // `managedDelay` holds a request it names that many milliseconds (#791): one part of a screen slow while the rest answer.
+   // A promise holds it until the test settles it (#971): held for as long as the test needs, never for a fixed time a
+   // loaded machine can stretch past the caller's own deadline.
+   const held=settings.managedDelay?.(request.method||'GET',request.url||'');
+   if(typeof held==='object'&&held) { Promise.resolve(held).then(()=>manage(request,response),()=>manage(request,response)); return; }
+   if(held) { setTimeout(()=>manage(request,response),held); return; }
+   if(settings.appTestPause&&request.method==='POST'&&/^\/api\/mcp\/servers\/[^/]+\/test(\?|$)/.test(request.url||'')) {
    const probe={cancelled:false};
    for(const other of settings.appTestsOpen) { other.cancelled=true; probe.cancelled=true; }
    settings.appTestsOpen.add(probe); settings.appTestsAtOnce=Math.max(settings.appTestsAtOnce,settings.appTestsOpen.size);
@@ -4244,15 +4304,15 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    const pause=settings.appTestPause;
    if(typeof pause==='number') setTimeout(ended,pause); else Promise.resolve(pause).then(ended,ended);
    return;
-  }
-  if(settings.sessionDelay>0&&request.method==='GET'&&/^\/api\/(sessions\/[^/]+\/messages|plugins\/gtmworks\/session-messages)(\?|$)/.test(request.url||'')) { if(Number.isFinite(settings.sessionDelay)) setTimeout(()=>manage(request,response),settings.sessionDelay); return; }
-  // `memoryDelay` holds a memory read that long (#769), Infinity for ever; `memoryAtOnce` is the most memory reads it held at once.
-  if(settings.memoryDelay>0&&request.method==='GET'&&/^\/api\/learning\/(graph|node)(\?|$)/.test(request.url||'')) {
+   }
+   if(settings.sessionDelay>0&&request.method==='GET'&&/^\/api\/(sessions\/[^/]+\/messages|plugins\/gtmworks\/session-messages)(\?|$)/.test(request.url||'')) { if(Number.isFinite(settings.sessionDelay)) setTimeout(()=>manage(request,response),settings.sessionDelay); return; }
+   // `memoryDelay` holds a memory read that long (#769), Infinity for ever; `memoryAtOnce` is the most memory reads it held at once.
+   if(settings.memoryDelay>0&&request.method==='GET'&&/^\/api\/learning\/(graph|node)(\?|$)/.test(request.url||'')) {
    settings.memoryInFlight++; settings.memoryAtOnce=Math.max(settings.memoryAtOnce,settings.memoryInFlight);
    response.on('close',()=>{ settings.memoryInFlight--; });
    if(Number.isFinite(settings.memoryDelay)) setTimeout(()=>manage(request,response),settings.memoryDelay); return;
-  }
-  manage(request,response);
+   }
+   manage(request,response);
  });
  // The management listener's JSON-RPC socket (#712; tui_gateway/ws.py, methods_display.py), opened with the session
  // token as `?token=` (web_server_chat.py): newline-free JSON frames, the gateway.ready event first, and the display
@@ -4261,18 +4321,18 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  const sockets=new WebSocketServer({noServer:true});
  // The chat on the same socket (#1462): a private Conversation's sessions, Turns and the Engine's requests.
  const chat=chatSocket(settings,{
-  skillsOf:profile=>[...new Set(skillFolders(profile).flatMap(owner=>[...(settings.skills.get(owner)||new Map()).keys()]))],
-  // A Skill's file and its description, as the catalogue and a Skill's run read them (#1490).
-  skillContent:(profile,name)=>skillFolders(profile).map(owner=>settings.skills.get(owner)?.get(name)).find(content=>typeof content==='string')??'',
-  skillDescription:(profile,name)=>/^description:\s*(.+)$/m.exec(skillFolders(profile).map(owner=>settings.skills.get(owner)?.get(name)).find(content=>typeof content==='string')??'')?.[1]?.trim()||'Skill',
-  // A held Skill write approved in a chat (/skills approve, #1502): the profile's own Skill from then on (line 17.29).
-  addSkill:(profile,name,content)=>{ if(!settings.skills.has(profile)) settings.skills.set(profile,new Map()); settings.skills.get(profile).set(name,content); },
-  modelOf:profile=>profile==='default'?'default-model':profileOf(profile)?.model||'',
-  hasProfile:profile=>profile==='default'||settings.profiles.has(profile),
-  // A file a turn's file tool reads and writes, by the work sandbox's path (/work/<profile>/…), which the Engine's file
-  // routes read at its read-only mount (/opt/data/work, as `files` holds it).
-  readFile:at=>{ const held=settings.fileBytes.get(at.replace(/^\/work\//,'/opt/data/work/')); return !held?null:typeof held.body==='string'?held.body:Buffer.from(held.body).toString('utf8'); },
-  writeFile:(wanted,text)=>{
+   skillsOf:profile=>[...new Set(skillFolders(profile).flatMap(owner=>[...(settings.skills.get(owner)||new Map()).keys()]))],
+   // A Skill's file and its description, as the catalogue and a Skill's run read them (#1490).
+   skillContent:(profile,name)=>skillFolders(profile).map(owner=>settings.skills.get(owner)?.get(name)).find(content=>typeof content==='string')??'',
+   skillDescription:(profile,name)=>/^description:\s*(.+)$/m.exec(skillFolders(profile).map(owner=>settings.skills.get(owner)?.get(name)).find(content=>typeof content==='string')??'')?.[1]?.trim()||'Skill',
+   // A held Skill write approved in a chat (/skills approve, #1502): the profile's own Skill from then on (line 17.29).
+   addSkill:(profile,name,content)=>{ if(!settings.skills.has(profile)) settings.skills.set(profile,new Map()); settings.skills.get(profile).set(name,content); },
+   modelOf:profile=>profile==='default'?'default-model':profileOf(profile)?.model||'',
+   hasProfile:profile=>profile==='default'||settings.profiles.has(profile),
+   // A file a turn's file tool reads and writes, by the work sandbox's path (/work/<profile>/…), which the Engine's file
+   // routes read at its read-only mount (/opt/data/work, as `files` holds it).
+   readFile:at=>{ const held=settings.fileBytes.get(at.replace(/^\/work\//,'/opt/data/work/')); return !held?null:typeof held.body==='string'?held.body:Buffer.from(held.body).toString('utf8'); },
+   writeFile:(wanted,text)=>{
    const path=wanted.replace(/^\/work\//,'/opt/data/work/');
    const cut=path.lastIndexOf('/'), name=path.slice(cut+1);
    for(let at=path.slice(0,cut);at.lastIndexOf('/')>0;at=at.slice(0,at.lastIndexOf('/'))) {
@@ -4284,27 +4344,27 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    const bytes=Buffer.from(text,'utf8');
    settings.files.set(path.slice(0,cut),[...(settings.files.get(path.slice(0,cut))??[]).filter(entry=>entry.name!==name),{name,size:bytes.length}]);
    settings.fileBytes.set(path,{body:new Uint8Array(bytes)});
-  },
-  // The plugin's make tool on a Turn (#1485), gated by the Owner mark on the stored session id as on a Run, where the
-  // main Agent's profile has the plugin, loaded or bundled (`pluginToolOffered`).
-  pluginTool:(name,args,{profile,stored})=>name==='gtmworks_make_agent'&&pluginToolOffered(settings,profile)?makeAgentAnswer(profile,stored,args??{},Date.now()/1000):undefined,
+   },
+   // The plugin's make tool on a Turn (#1485), gated by the Owner mark on the stored session id as on a Run, where the
+   // main Agent's profile has the plugin, loaded or bundled (`pluginToolOffered`).
+   pluginTool:(name,args,{profile,stored})=>name==='gtmworks_make_agent'&&pluginToolOffered(settings,profile)?makeAgentAnswer(profile,stored,args??{},Date.now()/1000):undefined,
  });
  settings.chat=chat.state;
  // The plugin's watch route (#2081): attaches to the profile's own Bot Chat as a viewer, sends the state it attached with
  // and, for a turn already running, the frames before it, then the chat's frames as they come; a call is refused.
  const teamChatWatch=(/** @type {import('ws').WebSocket} */ ws,/** @type {string} */ profile)=>{
-  const refuse=(/** @type {string} */ reason)=>ws.close(4004,reason);
-  if(!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(profile)) return refuse('profile');
-  const bot=settings.botChats.get(profile);
-  if(!bot||profile!=='default'&&!settings.profiles.has(profile)) return refuse('no_chat');
-  settings.teamWatches.push({profile,chat:bot.id,at:Date.now(),socket:ws});
-  let snapshot=null;
-  chat.call(ws,'session.resume',{session_id:bot.id,omit_messages:true},result=>{ snapshot=result; return true; },()=>true);
-  if(!snapshot) return refuse('no_chat');
-  const earlier=snapshot.running&&!settings.chat.watch.trimmed(bot.id)?settings.chat.watch.frames(bot.id).filter(event=>event.seq<=snapshot.last_sequence&&[undefined,snapshot.execution_generation].includes(event.execution_generation)):[];
-  ws.send(JSON.stringify({method:'event',params:{type:'watch.attached',payload:{running:snapshot.running,execution_generation:snapshot.execution_generation,last_sequence:snapshot.last_sequence,prompts:snapshot.prompts,replayed:snapshot.running&&!settings.chat.watch.trimmed(bot.id),session:bot.id}}}));
-  for(const event of earlier) ws.send(JSON.stringify({method:'event',params:event}));
-  ws.on('message',raw=>{
+   const refuse=(/** @type {string} */ reason)=>ws.close(4004,reason);
+   if(!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(profile)) return refuse('profile');
+   const bot=settings.botChats.get(profile);
+   if(!bot||profile!=='default'&&!settings.profiles.has(profile)) return refuse('no_chat');
+   settings.teamWatches.push({profile,chat:bot.id,at:Date.now(),socket:ws});
+   let snapshot=null;
+   chat.call(ws,'session.resume',{session_id:bot.id,omit_messages:true},result=>{ snapshot=result; return true; },()=>true);
+   if(!snapshot) return refuse('no_chat');
+   const earlier=snapshot.running&&!settings.chat.watch.trimmed(bot.id)?settings.chat.watch.frames(bot.id).filter(event=>event.seq<=snapshot.last_sequence&&[undefined,snapshot.execution_generation].includes(event.execution_generation)):[];
+   ws.send(JSON.stringify({method:'event',params:{type:'watch.attached',payload:{running:snapshot.running,execution_generation:snapshot.execution_generation,last_sequence:snapshot.last_sequence,prompts:snapshot.prompts,replayed:snapshot.running&&!settings.chat.watch.trimmed(bot.id),session:bot.id}}}));
+   for(const event of earlier) ws.send(JSON.stringify({method:'event',params:event}));
+   ws.on('message',raw=>{
    let call; try { call=JSON.parse(String(raw)); } catch { return; }
    if(!call||typeof call!=='object'||Array.isArray(call)) return;
    // The route names three methods: the Stop (#2082), `interrupt` with the Turn's execution generation, run as the Engine's
@@ -4323,19 +4383,19 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    gate.then(()=>setTimeout(()=>chat.call(ws,named,{session_id:bot.id,execution_generation:generation,...answer},
     result=>{ ws.send(JSON.stringify({id:call.id,result})); return true; },
     (code,message)=>{ ws.send(JSON.stringify({id:call.id,error:{code,message}})); return true; }),settings.teamCallDelay??0));
-  });
+   });
  };
  management.on('upgrade',(request,socket,head)=>{
-  const url=new URL(request.url||'/','http://management');
-  // The dashboard's sockets (#869, #870), each opened with a ticket POST /api/auth/ws-ticket minted, used once. The
-  // board's event stream is the Engine's one (boardEvents), whether the dashboard's gate or gtmworks's own board asks.
-  const viaGate=request.headers['x-forwarded-prefix']!==undefined;
-  const dashboardSocket=(/** @type {import('ws').WebSocket} */ ws)=>{
+   const url=new URL(request.url||'/','http://management');
+   // The dashboard's sockets (#869, #870), each opened with a ticket POST /api/auth/ws-ticket minted, used once. The
+   // board's event stream is the Engine's one (boardEvents), whether the dashboard's gate or gtmworks's own board asks.
+   const viaGate=request.headers['x-forwarded-prefix']!==undefined;
+   const dashboardSocket=(/** @type {import('ws').WebSocket} */ ws)=>{
    const live=Object.assign(ws,{path:url.pathname});
    settings.dashboardSockets.add(live); ws.on('close',()=>settings.dashboardSockets.delete(live));
-  };
-  if(viaGate&&['/api/ws','/api/pty','/api/plugins/kanban/events'].includes(url.pathname)) settings.dashboardRequests.push({method:'GET',path:request.url||'/',authorization:request.headers.authorization,cookie:request.headers.cookie,prefix:String(request.headers['x-forwarded-prefix']??''),extensions:request.headers['sec-websocket-extensions']});
-  if(['/api/ws','/api/pty'].includes(url.pathname)&&url.searchParams.has('ticket')) {
+   };
+   if(viaGate&&['/api/ws','/api/pty','/api/plugins/kanban/events'].includes(url.pathname)) settings.dashboardRequests.push({method:'GET',path:request.url||'/',authorization:request.headers.authorization,cookie:request.headers.cookie,prefix:String(request.headers['x-forwarded-prefix']??''),extensions:request.headers['sec-websocket-extensions']});
+   if(['/api/ws','/api/pty'].includes(url.pathname)&&url.searchParams.has('ticket')) {
    const ticket=url.searchParams.get('ticket')??''; const expires=settings.socketTickets.get(ticket); settings.socketTickets.delete(ticket);
    if(!expires||expires<Date.now()) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
    sockets.handleUpgrade(request,socket,head,ws=>{
@@ -4344,21 +4404,21 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     else ws.send('\x1b[1mHermes\x1b[0m > ');
    });
    return;
-  }
-  if(url.pathname==='/api/display/ws') { sockets.handleUpgrade(request,socket,head,ws=>displayStream(ws,url.searchParams.get('display_ticket')??'')); return; }
-  if(url.pathname==='/api/plugins/kanban/events') { boardEvents(request,socket,head,url,viaGate?dashboardSocket:null); return; }
-  // gtmworks's plugin route that watches an Agent's Team chat (#2081, lib/engine/gtmworks-plugin/team_watch.py): the key is
-  // checked before the socket is accepted, the chat is the profile's own Bot Chat, and a call from the caller is refused.
-  if(url.pathname==='/api/plugins/gtmworks/team-chat-watch') {
+   }
+   if(url.pathname==='/api/display/ws') { sockets.handleUpgrade(request,socket,head,ws=>displayStream(ws,url.searchParams.get('display_ticket')??'')); return; }
+   if(url.pathname==='/api/plugins/kanban/events') { boardEvents(request,socket,head,url,viaGate?dashboardSocket:null); return; }
+   // gtmworks's plugin route that watches an Agent's Team chat (#2081, lib/engine/gtmworks-plugin/team_watch.py): the key is
+   // checked before the socket is accepted, the chat is the profile's own Bot Chat, and a call from the caller is refused.
+   if(url.pathname==='/api/plugins/gtmworks/team-chat-watch') {
    if(url.searchParams.get('token')!==settings.key) { socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); return; }
    if(settings.chatRefused) { socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n'); return; }
    sockets.handleUpgrade(request,socket,head,ws=>teamChatWatch(ws,url.searchParams.get('profile')??''));
    return;
-  }
-  if(url.pathname!=='/api/ws'||url.searchParams.get('token')!==settings.key) { socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); return; }
-  // A test stops the chat socket's side of the listener (#1473: a Conversation opens with no socket to hold).
-  if(settings.chatRefused) { socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n'); return; }
-  sockets.handleUpgrade(request,socket,head,ws=>{
+   }
+   if(url.pathname!=='/api/ws'||url.searchParams.get('token')!==settings.key) { socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); return; }
+   // A test stops the chat socket's side of the listener (#1473: a Conversation opens with no socket to hold).
+   if(settings.chatRefused) { socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n'); return; }
+   sockets.handleUpgrade(request,socket,head,ws=>{
    disorderly?.socket(ws);
    chat.opened(ws);
    // The Engine lets the wake listener go when the connection that armed it goes.
@@ -4463,7 +4523,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     }
     fail(-32601,`unknown method: ${call.method}`);
    });
-  });
+   });
  });
  // The board's event stream (plugins/kanban/dashboard/plugin_api.py stream_events): opened with a one-use ticket of
  // POST /api/auth/ws-ticket, refused otherwise (the gate closes before accepting, which the client reads as a refused
@@ -4471,11 +4531,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  // cursor, at most 200, as {events, cursor}; messages from the client are ignored.
  /** @param {((ws:import('ws').WebSocket)=>void)|null} [opened] a socket the dashboard's gate opened is kept with the dashboard's */
  function boardEvents(request,socket,head,url,opened=null) {
-  const ticket=url.searchParams.get('ticket')??''; const expires=settings.socketTickets.get(ticket); settings.socketTickets.delete(ticket);
-  // A stream refused while it is cut is counted (#2753): a test waits for the server's next try, not for a time.
-  if(settings.kanbanStreamDown) { settings.kanbanRefused++; socket.destroy(); return; }
-  if(!expires||expires<Date.now()) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
-  sockets.handleUpgrade(request,socket,head,ws=>{
+   const ticket=url.searchParams.get('ticket')??''; const expires=settings.socketTickets.get(ticket); settings.socketTickets.delete(ticket);
+   // A stream refused while it is cut is counted (#2753): a test waits for the server's next try, not for a time.
+   if(settings.kanbanStreamDown) { settings.kanbanRefused++; socket.destroy(); return; }
+   if(!expires||expires<Date.now()) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
+   sockets.handleUpgrade(request,socket,head,ws=>{
    opened?.(ws);
    settings.kanbanSockets.push(url.pathname+url.search); settings.kanbanStreams++;
    const board=settings.kanban.on(url.searchParams.get('board')||'default')??settings.kanban;
@@ -4487,29 +4547,29 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(rows.length) { cursor=rows[rows.length-1].id; ws.send(JSON.stringify({events:rows,cursor})); }
    },300);
    ws.on('close',()=>{ clearInterval(tail); settings.kanbanStreams--; });
-  });
+   });
  }
  // The live stream of a Screen (hermes_cli/web_routers/display.py): accepted, then closed with 4401 unless it brings a
  // ticket display.observe minted, unused and under 30 seconds old; with one, raw RFB 3.8 as binary frames from a Screen
  // of 64 by 40 with no password, which answers each full request with one plain picture. Keyboard and pointer messages
  // reach the Screen only from the viewer that holds its lease; the stream also ends when its Screen stops.
  function displayStream(ws,ticket) {
-  const held=settings.screenTickets.get(ticket); settings.screenTickets.delete(ticket);
-  if(!held||held.expires<Date.now()) { ws.close(4401,'display ticket missing, expired or used'); return; }
-  // Read afresh each time: a test may put a new state in place for the profile.
-  const screen=()=>settings.screens.get(held.profile)??{};
-  if(!screen().running) { ws.close(4001,'Bot Desktop is not running'); return; }
-  settings.screenStreams++;
-  // The stream ends with its Screen: the Engine's bridge reads the end of Xvnc's socket and closes the viewer's.
-  const watch=setInterval(()=>{ if(!screen().running) ws.close(4001,'Bot Desktop is not running'); },200);
-  ws.on('close',()=>{ settings.screenStreams--; clearInterval(watch); });
-  const width=64, height=40;
-  let stage='version', buffer=Buffer.alloc(0);
-  const u16=n=>{ const b=Buffer.alloc(2); b.writeUInt16BE(n); return b; }; const u32=n=>{ const b=Buffer.alloc(4); b.writeUInt32BE(n); return b; };
-  ws.send(Buffer.from('RFB 003.008\n'));
-  const allowed=()=>screen().holder==='human'&&screen().viewer===held.viewer;
-  const lengths={0:20,3:10,4:8,5:6};
-  ws.on('message',(data,binary)=>{
+   const held=settings.screenTickets.get(ticket); settings.screenTickets.delete(ticket);
+   if(!held||held.expires<Date.now()) { ws.close(4401,'display ticket missing, expired or used'); return; }
+   // Read afresh each time: a test may put a new state in place for the profile.
+   const screen=()=>settings.screens.get(held.profile)??{};
+   if(!screen().running) { ws.close(4001,'Bot Desktop is not running'); return; }
+   settings.screenStreams++;
+   // The stream ends with its Screen: the Engine's bridge reads the end of Xvnc's socket and closes the viewer's.
+   const watch=setInterval(()=>{ if(!screen().running) ws.close(4001,'Bot Desktop is not running'); },200);
+   ws.on('close',()=>{ settings.screenStreams--; clearInterval(watch); });
+   const width=64, height=40;
+   let stage='version', buffer=Buffer.alloc(0);
+   const u16=n=>{ const b=Buffer.alloc(2); b.writeUInt16BE(n); return b; }; const u32=n=>{ const b=Buffer.alloc(4); b.writeUInt32BE(n); return b; };
+   ws.send(Buffer.from('RFB 003.008\n'));
+   const allowed=()=>screen().holder==='human'&&screen().viewer===held.viewer;
+   const lengths={0:20,3:10,4:8,5:6};
+   ws.on('message',(data,binary)=>{
    if(!binary) { ws.close(1003,'RFB is binary'); return; }
    buffer=Buffer.concat([buffer,Buffer.from(/** @type {Buffer} */(data))]);
    for(;;) {
@@ -4533,7 +4593,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(type===4&&allowed()) settings.screenInputs.push({profile:held.profile,viewer:held.viewer,kind:'key',down:message[1]===1,key:message.readUInt32BE(4)});
     if(type===5&&allowed()) settings.screenInputs.push({profile:held.profile,viewer:held.viewer,kind:'pointer',mask:message[1],x:message.readUInt16BE(2),y:message.readUInt16BE(4)});
    }
-  });
+   });
  }
  await new Promise(resolve=>server.listen(port,host,resolve));
  await new Promise(resolve=>management.listen(managementPort,host,resolve));
@@ -4543,7 +4603,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  // whose config has sessions.auto_archive on, every session not archived whose last activity is older than
  // sessions.auto_archive_days (3 when unset) gets the archived mark. A test calls it where the Engine's tick would come.
  const sweepStaleSessions=(now=Date.now()/1000)=>{
-  for(const [name,home] of settings.profiles) {
+   for(const [name,home] of settings.profiles) {
    const sessionsConfig=merge(settings.configDefaults?.sessions??{},home.config?.sessions??{});
    if(sessionsConfig.auto_archive!==true) continue;
    const cutoff=now-Number(sessionsConfig.auto_archive_days??3)*86400;
@@ -4552,7 +4612,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const times=session.messages.map(message=>Number(message.timestamp)).filter(Number.isFinite);
     if(Math.max(session.started_at??times[0]??0,...times)<cutoff) settings.archivedSessions.add(`${name}:${id}`);
    }
-  }
+   }
  };
  const ports={api:server.address().port,management:management.address().port};
  // An Engine that is not running (#387, #3006): `stop` closes both listeners, so every call is a refused connection, as
