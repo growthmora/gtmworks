@@ -150,7 +150,7 @@ test('a saved About shows on the Agent\'s chat page, its panel and the Agents li
  // The back link returns to the Agents place, where the tile reads the new About.
  await page.locator('.ag-back').click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/agents$/);
- await expect(page.locator('.ag-tile').filter({hasText:'Ads'})).toContainText('Runs the Meta ads.');
+ await expect(page.locator('.ag-tile').filter({has:page.locator('.ag-tile__name bdi',{hasText:/^Ads$/})})).toContainText('Runs the Meta ads.');
 
  await page.goto(`/c/rs-learning/chat/${ads}`);
  await expect(page.locator('.empty-chat__role')).toContainText('Runs the Meta ads.');

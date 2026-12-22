@@ -63,11 +63,11 @@ test('the Owner opens an Agent\'s Memory tab by pointer, at its own address, and
  await expect(memory).toHaveAttribute('aria-selected','true');
  await expect(page.locator('#agp')).toContainText('What Ads remembers');
  await expect(page.locator('.mem-note__t')).toHaveText([adsNote]);
- // The arrow keys choose the next tab and leave the focus on it; the address follows, and the last goes round to the first.
+ // The arrow keys choose the next tab and leave the focus on it; the address follows.
  await memory.focus();
  await page.keyboard.press('ArrowRight');
- await expect(page).toHaveURL(`/c/rs-learning/agents/${ads}/tools`);
- await expect(page.getByRole('tab',{name:'Tools',exact:true})).toBeFocused();
+ await expect(page).toHaveURL(`/c/rs-learning/agents/${ads}/routines`);
+ await expect(page.getByRole('tab',{name:'Routines',exact:true})).toBeFocused();
  await page.keyboard.press('ArrowLeft');
  await expect(page).toHaveURL(`/c/rs-learning/agents/${ads}/memory`);
  await expect(memory).toBeFocused();
