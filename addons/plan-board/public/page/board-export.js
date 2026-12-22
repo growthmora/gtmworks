@@ -33,15 +33,15 @@ function drawExportPanel(body) {
   const linkInput = el('input', { type: 'text', readonly: true, value: link, dir: 'ltr', id: 'board-link', 'aria-label': t('boardLink'), onfocus: event => event.target.select() });
   body.append(
     el('label', { class: 'field' }, t('boardLink'), linkInput),
-    el('p', { class: 'hint', text: t('exportSaid') }),
+    el('button', { type: 'button', id: 'copy-board-link', text: t('copyLink'),
+      onclick: () => navigator.clipboard?.writeText(link).then(() => notice(t('linkCopied')), () => {}) }),
     el('div', { class: 'menu-sep', role: 'separator' }),
+    el('p', { class: 'hint', text: t('exportSaid') }),
     el('div', { class: 'board-menu-items' },
       el('button', { type: 'button', id: 'print-board', text: t('printBoard'), onclick: () => printBoard(close) }),
       el('a', { class: 'button', id: 'export-csv', href: `api/boards/${boardId}/export.csv`, download: '', text: t('exportCsv') }),
       el('a', { class: 'button', id: 'export-json', href: `api/boards/${boardId}/export.json`, download: '', text: t('exportJson') }),
-      el('button', { type: 'button', id: 'show-board-qr', text: t('showQr'), onclick: () => showPanel('qr') })),
-    el('button', { type: 'button', id: 'copy-board-link', text: t('copyLink'),
-      onclick: () => navigator.clipboard?.writeText(link).then(() => notice(t('linkCopied')), () => {}) }));
+      el('button', { type: 'button', id: 'show-board-qr', text: t('showQr'), onclick: () => showPanel('qr') })));
 }
 
 /** The board's QR code in its own panel, as the reference draws it, with the board's visibility note and a download. */

@@ -42,6 +42,9 @@
 .card-back .popover button.primary:hover { background: var(--pb-primary-bg-hover); }
 .card-back .popover button.danger { margin-inline-start: 0; background: var(--pb-danger-bg); color: var(--pb-danger-fg); }
 .card-back .popover button.danger:hover { background: var(--pb-danger-hover); }
+/* in a menu it is a row like the others, in the danger's own colour, as in the card's Actions */
+.card-back .popover .menu button.danger { background: none; color: var(--pb-text-danger); }
+.card-back .popover .menu button.danger:hover { background: var(--pb-hover); }
 .card-back .popover .row .primary:only-child { width: 100%; }
 .card-back .popover button:focus-visible, .card-back .popover .picks button:focus-visible { outline: 2px solid var(--pb-field-focus); outline-offset: 1px; }
 .card-back .popover .switch { display: flex; align-items: center; gap: var(--pb-pop-gap); font-size: var(--pb-fs-14); }

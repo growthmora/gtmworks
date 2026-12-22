@@ -83,6 +83,8 @@ function finger(page:Page,cdp:CDPSession,inner:FrameLocator) {
    await touch('touchStart',at.x,at.y);
    // Held still until the page has picked it up.
    await expect(inner.locator('body.dragging')).toHaveCount(1);
+   // What is carried is seen: a card's copy was drawn below the foot of the window, and the drag still saved (#4129).
+   await expect(inner.locator('.ghost')).toBeInViewport();
    const {width,height}=page.viewportSize()!;
    // The side the finger waits at, and how far in: the board scrolls faster the nearer the finger is to its side.
    let toward:'left'|'right'|'down'|'up'|undefined=side, inset=6;

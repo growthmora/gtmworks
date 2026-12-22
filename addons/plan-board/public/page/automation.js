@@ -1,4 +1,4 @@
-import { api, el, failedWith, locale, notice, t } from './shared.js';
+import { api, el, failedWith, locale, notice, showHere, t } from './shared.js';
 import { boardId } from './board.js';
 import { closeBoardMenu, closed, heads, morePanels } from './board-menu.js';
 import { bySaid, choose, drawEditor, freshTrigger, redraw } from './rule-editor.js';
@@ -399,6 +399,7 @@ function drawSide() {
         held.ruleDraft = null; held.ruleConfirm = null; held.autoPicking = null; held.autoSaid = ''; held.autoView = view; redraw(); document.getElementById('automation-title')?.focus(); } },
     icon(ic), el('span', { class: 'fill', text: t(said) })));
   }
+  queueMicrotask(() => showHere(side));
   return side;
 }
 /** The list view of a kind: its title, its create button, the examples when it has none, and its rules. */
