@@ -81,3 +81,10 @@ test('a stopped Engine and unread model choices are good reads that are still as
  assert.equal(waitingInShape('agentModel',{models:{default:{options:[]},agents:[{options:[]}]}}),false);
  assert.equal(waitingInShape('usage',[]),false);
 });
+
+// #4134: a chat just started has no session yet, so the Activity tab's list is a good read asked again until it has one.
+test('an Agent\'s Conversations are asked again while one is still starting',()=>{
+ assert.equal(goodInShape('agentConversations',{state:'found',conversations:[],starting:true}),true);
+ assert.equal(waitingInShape('agentConversations',{state:'found',conversations:[],starting:true}),true);
+ assert.equal(waitingInShape('agentConversations',{state:'found',conversations:[],starting:false}),false);
+});

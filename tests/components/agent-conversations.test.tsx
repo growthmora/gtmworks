@@ -48,3 +48,23 @@ test('the Agent Activity Conversations lists a chat with its gauge and changes i
  expect(posted).toEqual([{ company: 'co-1', conversation: 'cv-1', key: 'fast', value: true }]);
  await expect.element(options.getByRole('button', { name: 'Plan first' })).toBeVisible();
 });
+
+// #4134: opened on a chat just started, the first read lands before the Engine made its session: the section keeps asking,
+// and never says the Agent has no conversation while one is starting.
+test('a chat still starting shows in the Agent Activity Conversations once its session is made', async () => {
+ let reads = 0;
+ vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+  const address = String(url);
+  if (address.includes('part=agentConversations')) {
+   if (address.includes('kept=1')) return Response.json({ kept: false });
+   reads++;
+   return Response.json({ data: reads === 1 ? { state: 'found', conversations: [], starting: true } : { state: 'found', conversations: [{ id: 'cv-2', title: 'A new chat' }], starting: false }, readAt: reads });
+  }
+  return new Response('{}', { status: 404 });
+ }));
+ const screen = await render(<div className="gw"><div className="ag-panel"><AgentConversations company="co-1" agent="ag-2" agentName="Lead" slug="rs-learning" writer asked={1}/></div></div>);
+ await expect.poll(() => reads).toBe(1);
+ await expect.element(screen.getByText('Lead has no conversation yet.')).not.toBeInTheDocument();
+ await expect.poll(() => screen.container.querySelector('[data-conversation="cv-2"]') !== null, { timeout: 8000 }).toBe(true);
+ expect(reads).toBe(2);
+});
