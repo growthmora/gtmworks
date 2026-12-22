@@ -255,7 +255,7 @@ test('an Activity log line opens the App, Routine, Agent setting and Member it i
   await page.goto(log);
   // The setting changed on the Agent's own page, so the Agent's name opens it.
   await rows.getByRole('link',{name:'Logs Desk',exact:true}).click();
-  await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?agent=${agent}$`));
+  await expect(page).toHaveURL(new RegExp(`/c/${slug}/agents/${agent}/settings$`));
   await page.goto(log);
   await rows.getByRole('link',{name:/عمر/}).click();
   await expect(page).toHaveURL(new RegExp(`/c/${slug}/settings\\?section=members#member-${owner}$`));

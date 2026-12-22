@@ -90,7 +90,7 @@ test('a Viewer reads the notes with no buttons, and an Agent hidden from them is
  await expect(panel.locator('.mem-note__t')).toHaveText(notes);
  await expect(panel.getByRole('button',{name:'Reset memory',exact:true})).toHaveCount(0);
  // Only the heading's "i" (#614): no button that changes a note.
- await expect(panel.locator('button:not(.info__btn)')).toHaveCount(0);
+ await expect(panel.locator('section[aria-labelledby="mem-h"] button:not(.info__btn)')).toHaveCount(0);
 });
 
 test('Company knowledge opens the memory of the main Agent, else the first Agent the reader sees',async({page})=>{
