@@ -479,7 +479,7 @@
   .gw .sov-page { padding: 12px 12px 32px; }
   .gw .sov-find input { height: 36px; }
   .gw :is(.sov-page, .ag-panel) :is(.dp-sec, .set-group) { padding: 12px; }
-  .gw .sov-page :is(input.set-input, select.set-input) { min-height: 44px; }
+  .gw :is(.sov-page, .ag-page) :is(input.set-input, select.set-input) { min-height: 44px; }
   .gw :is(.sov, .ag-page) .know-vs { grid-template-columns: minmax(0, 1fr); }
   .gw :is(.sov, .ag-page) .ln-rules { grid-template-columns: minmax(0, 1fr); }
   /* The part chips keep the reference's 34px, with a 44px tap area inside the rail's own padding. */
