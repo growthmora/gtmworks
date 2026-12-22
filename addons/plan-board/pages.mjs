@@ -155,6 +155,7 @@ export function page(at,title,body,canChange=writes(at.role),script='',shortcuts
   +`<script type="application/json" id="reactions">${JSON.stringify(quickReactions)}</script>`
   +`<script type="application/json" id="stickers">${JSON.stringify(ownStickers)}</script>`
   +`<p class="status" id="status" role="status" aria-live="polite"></p>`
+  + (at.role===visitor?'':`<div class="refresh-offer" id="refresh-offer" role="status" aria-live="polite" hidden><span>${escape(t('refreshReady'))}</span><button type="button" class="primary" id="refresh-offer-go">${escape(t('refreshGo'))}</button></div>`)
   +`<p class="hint" id="shortcuts-hint">${escape(t('shortcutsHint'))}</p>`
   // The keyboard shortcuts dialog (#1391), as design-reference-plan-board draws it (#2362): Trello's rows, the person's
   // "Shortcuts enabled" setting, and a close button. `?` opens it on every page, and Escape or a press outside closes it.

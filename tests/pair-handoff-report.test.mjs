@@ -8,6 +8,31 @@ import { fixtureCoverage, judgeAgain, overall } from '../scripts/pair-handoff-ve
 const placementControls = ['placement control: the browser and probes on the install\'s own host', 'placement control: the browser and probes on a host not identified'];
 /** The rewind fixture recorded since #3652's later press fix: evidence before it has none. */
 const rewindFixture = 'broken fixture: failure: mismatched candidate, after an acknowledged write: the acknowledged choice rewound after the route back';
+/** The open-tab, board and Agent continuity observations (#3505): evidence recorded before them has none. */
+const continuityObservations = [
+ 'old tab: hashed board assets of the board page',
+ 'broken fixture: hashed board assets from another build',
+ 'old tab: service worker kept across the switch and rollback',
+ 'broken fixture: the service worker was lost',
+ 'board page: refresh choice only on readiness, withdrawn on rollback, no forced reload or layout shift',
+ 'broken fixture: the refresh choice stayed after rollback',
+ 'broken fixture: a newer version reloaded the board page',
+ "board page: the two Members' live streams each carried every event once, in order",
+ "board page: the second Member's live stream carried every event once, in order",
+ "broken fixture: a live event missed the second Member's tab",
+ 'two Members and a board Agent: list, comments and move kept once',
+ "broken fixture: a Member's comment stored twice",
+ 'two Members and a board Agent: each act and history entry names its own actor',
+ "broken fixture: an Agent's act recorded as another actor",
+ "revoked access: a removed Member's read and socket are refused",
+ 'broken fixture: a removed Member still read the board',
+ 'Screen control: safe transfer to the second Member after the Owner gave it back',
+ 'broken fixture: a Screen transfer left two holders',
+ 'candidate kept for its open tab, not retired on elapsed time',
+ 'broken fixture: candidate retired on a timer with its tab open',
+];
+const continuityFixtures = continuityObservations.filter(name => name.startsWith('broken fixture:'));
+const missingContinuity = continuityObservations.map(name => `missing: ${name}`);
 
 // #3652: the pair proof's report is made from its evidence alone (scripts/pair-handoff-report.mjs), so the trigger to
 // save of every write, per journey, and each journey's usable-content timings are the evidence's, never typed by hand.
@@ -58,7 +83,7 @@ test('the rerun posted on #3652 keeps its eight failures judged again, and what 
   // Its own fixtures, the 80 of its format, were all caught.
   const coverage = fixtureCoverage(rerun);
   // And the placement control (#3755) and the rewind fixture, which no run before them recorded.
-  assert.deepEqual(coverage.missing, ['broken fixture: a dirty baseline, A alone waiting over the limit', rewindFixture, 'broken fixture: a kill during the commit fired before it took effect', ...placementControls]);
+  assert.deepEqual(coverage.missing, ['broken fixture: a dirty baseline, A alone waiting over the limit', rewindFixture, 'broken fixture: a kill during the commit fired before it took effect', ...placementControls, ...continuityFixtures]);
   assert.deepEqual(coverage.missed, []);
   assert.equal(coverage.caught, 80);
 });
@@ -73,7 +98,7 @@ test('the gated rerun posted on #3652 is NO-GO on a clean baseline: every gate p
   assert.match(readFileSync('docs/measurements/pair-handoff-gated-rerun.md', 'utf8'), /250 pass, 37 fail, 1 inconclusive/);
   // Judged by today's grader, the three placement observations it predates (#3755) and the later rewind fixture are
   // missing, so inconclusive; they are judged on their own, never part of the run's verdict.
-  assert.deepEqual([named('pass').length, named('fail').length, named('inconclusive').length], [250, 37, 5]);
+  assert.deepEqual([named('pass').length, named('fail').length, named('inconclusive').length], [250, 37, 5 + continuityObservations.length]);
   assert.ok(named('fail').every(name => name.startsWith('continuity: ') && /waited \d+ ms for its answer, over 1000 ms$/.test(verdicts[name].reason)));
   // A clean baseline: no continuity verdict is held back for it.
   for (const journey of ['signed-out page', 'member page', 'Add-on API', 'health', 'Plan board through the gate']) assert.equal(verdicts[`baseline: ${journey}, A alone under the probes`].verdict, 'pass');
@@ -81,7 +106,7 @@ test('the gated rerun posted on #3652 is NO-GO on a clean baseline: every gate p
   // Every fault during the commit landed once the commit took effect, and was routed back.
   for (const kind of ['slow', 'unready', 'mismatched', 'dead']) assert.equal(verdicts[`failure: ${kind} candidate, during commit: routing`].verdict, 'pass');
   const coverage = fixtureCoverage(rerun);
-  assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [[rewindFixture, ...placementControls], [], 82]);
+  assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [[rewindFixture, ...placementControls, ...continuityFixtures], [], 82]);
 });
 
 test('the 2000 ms rerun posted on #3652 is NO-GO with one wait over 2000 ms, all 84 fixtures caught, and same-host placement not blocking the verdict', () => {
@@ -102,7 +127,7 @@ test('the 2000 ms rerun posted on #3652 is NO-GO with one wait over 2000 ms, all
   assert.equal(placement.verdict, 'inconclusive');
   assert.match(placement.reason, /same host/);
   const coverage = fixtureCoverage(rerun);
-  assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [[rewindFixture], [], 84]);
+  assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [[rewindFixture, ...continuityFixtures], [], 84]);
 });
 
 test('the final rerun posted on #3652 is GO on main b761aa1e: 290 pass, 0 fail, 84 fixtures caught, with the later rewind fixture missing', () => {
@@ -115,7 +140,7 @@ test('the final rerun posted on #3652 is GO on main b761aa1e: 290 pass, 0 fail, 
   // Judged by today's grader, the rewind fixture this run predates is missing, so its verdict is inconclusive now.
   assert.equal(overall(verdicts), 'inconclusive');
   assert.deepEqual([named('pass').length, named('fail').length], [290, 0]);
-  assert.deepEqual(named('inconclusive'), ['placement: the browser and probes on another host than the install', 'missing: ' + rewindFixture]);
+  assert.deepEqual(named('inconclusive'), ['placement: the browser and probes on another host than the install', 'missing: ' + rewindFixture, ...missingContinuity]);
   assert.match(verdicts['placement: the browser and probes on another host than the install'].reason, /same host/);
   const report = readFileSync('docs/measurements/pair-handoff-final-rerun.md', 'utf8');
   assert.match(report, /Verdict of the evidence: GO/);
@@ -123,7 +148,7 @@ test('the final rerun posted on #3652 is GO on main b761aa1e: 290 pass, 0 fail, 
   assert.match(report, /all 51 writes were saved once/);
   assert.match(report, /all 9 marked failover cases fell back/);
   const coverage = fixtureCoverage(rerun);
-  assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [[rewindFixture], [], 84]);
+  assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [[rewindFixture, ...continuityFixtures], [], 84]);
 });
 
 test('the closing rerun posted on #3652 is NO-GO on main 0813419: 289 pass, 1 fail (a choice not kept), placement the only inconclusive, all 84 fixtures caught', () => {
@@ -134,17 +159,17 @@ test('the closing rerun posted on #3652 is NO-GO on main 0813419: 289 pass, 1 fa
   assert.equal(rerun.blindLimitMs, 2000);
   assert.equal(rerun.placement.where, 'same host');
   assert.equal(overall(verdicts), 'no-go');
-  assert.deepEqual([named('pass').length, named('fail').length, named('inconclusive').length], [289, 1, 2]);
+  assert.deepEqual([named('pass').length, named('fail').length, named('inconclusive').length], [289, 1, 2 + continuityObservations.length]);
   assert.deepEqual(named('fail'), ['failure: mismatched candidate, after an acknowledged write: writes across the failure exactly once']);
   assert.match(verdicts[named('fail')[0]].reason, /1 lost, 0 duplicated/);
-  assert.deepEqual(named('inconclusive'), ['placement: the browser and probes on another host than the install', 'missing: ' + rewindFixture]);
+  assert.deepEqual(named('inconclusive'), ['placement: the browser and probes on another host than the install', 'missing: ' + rewindFixture, ...missingContinuity]);
   const report = readFileSync('docs/measurements/pair-handoff-closing-rerun.md', 'utf8');
   assert.match(report, /Verdict of the evidence: NO-GO/);
   assert.match(report, /289 pass, 1 fail, 1 inconclusive/);
   assert.match(report, /longest single request wait was \*\*1611 ms\*\*/);
   assert.match(report, /No request in the run exceeded 2000 ms/);
   const coverage = fixtureCoverage(rerun);
-  assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [[rewindFixture], [], 84]);
+  assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [[rewindFixture, ...continuityFixtures], [], 84]);
 });
 
 test('the GO rerun posted on #3652 after the later-press fix is GO on main ac9782f: 291 pass, 0 fail, placement the only inconclusive, all 85 fixtures caught, and the later press got no 200', () => {
@@ -154,8 +179,9 @@ test('the GO rerun posted on #3652 after the later-press fix is GO on main ac978
   assert.equal(rerun.revision, 'ac9782f25e400443477d7649b33350c965b1a9e0');
   assert.equal(rerun.blindLimitMs, 2000);
   assert.equal(rerun.placement.where, 'same host');
-  assert.equal(overall(verdicts), 'go');
-  assert.deepEqual([named('pass').length, named('fail').length, named('inconclusive')], [291, 0, ['placement: the browser and probes on another host than the install']]);
+  // Judged by today's grader, the #3505 observations this run predates are missing, so its verdict is inconclusive now.
+  assert.equal(overall(verdicts), 'inconclusive');
+  assert.deepEqual([named('pass').length, named('fail').length, named('inconclusive')], [291, 0, ['placement: the browser and probes on another host than the install', ...missingContinuity]]);
   assert.match(verdicts['placement: the browser and probes on another host than the install'].reason, /same host/);
   const mismatched = rerun.failures.cases.find(found => found.label === 'mismatched candidate, after an acknowledged write');
   assert.deepEqual([mismatched.ack.before, mismatched.ack.acknowledged, mismatched.ack.later, mismatched.ack.readBack], ['30', '60', '120', '60']);
@@ -172,7 +198,7 @@ test('the GO rerun posted on #3652 after the later-press fix is GO on main ac978
   assert.match(report, /all \*\*85\*\* expected broken fixtures recorded and caught/);
   assert.match(report, /got \*\*502\*\* \(slow, unready, mismatched\) or \*\*504\*\* \(dead\), never a 200 again/);
   const coverage = fixtureCoverage(rerun);
-  assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [[], [], 85]);
+  assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [continuityFixtures, [], 85]);
 });
 
 test('where the time goes (#3755): beside each failing window, the busiest CPUs and each loop, the baseline beside them; nothing before the run sampled it', () => {
