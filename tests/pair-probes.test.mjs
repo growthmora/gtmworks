@@ -27,6 +27,10 @@ const serveApart=async()=>{
  const [port]=await once(child.stdout,'data');
  return {origin:`http://127.0.0.1:${String(port).trim()}`,close:()=>child.kill()};
 };
+const until=async(/** @type {() => boolean} */ check,/** @type {string} */ what)=>{
+ const end=Date.now()+5000;
+ while(!check()) { if(Date.now()>end) assert.fail(`timed out waiting until ${what}`); await new Promise(resolve=>setTimeout(resolve,5)); }
+};
 
 test('a probe goes on being sent and read on time while the proof\'s own thread is held', async () => {
  const server=await serveApart();
@@ -40,7 +44,7 @@ test('a probe goes on being sent and read on time while the proof\'s own thread 
  const heldFrom=now();
  for(const end=performance.now()+700;performance.now()<end;) { /* the proof's thread busy */ }
  const heldTo=now();
- await new Promise(resolve=>setTimeout(resolve,200));
+ await until(()=>load.length>=1,'the probe thread reported its own loop');
  await probes.stop();
  server.close();
  const samples=journeys.health;
@@ -58,10 +62,6 @@ test('a probe goes on being sent and read on time while the proof\'s own thread 
 test('each journey keeps its own check, and the generation of a page by the builds the proof names, B named later', async () => {
  let signInAnswered=0;
  const {server,origin}=await serve((request,response)=>{ page(request,response); if(new URL(request.url,'http://x').pathname==='/sign-in') signInAnswered++; });
- const until=async(/** @type {() => boolean} */ check,/** @type {string} */ what)=>{
-  const end=Date.now()+5000;
-  while(!check()) { if(Date.now()>end) assert.fail(`timed out waiting until ${what}`); await new Promise(resolve=>setTimeout(resolve,5)); }
- };
  const journeys={};
  const probes=probeThread({origin,cadence:20,clockBase:performance.timeOrigin,journeys,builds:{A:'build-a',B:null}},[
   {name:'signed-out page',path:'/sign-in',cookie:'',check:'visit'},
