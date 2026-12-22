@@ -252,9 +252,10 @@ for(const [role,email] of roles) for(const size of sizes){
    await page.getByRole('button',{name:'Add an adviser'}).click();
    await expect(page.getByRole('combobox',{name:'Adviser 3'})).toBeVisible();
    await walk('the Mixture of Agents preset');
-   await page.getByRole('button',{name:/^ChatGPT Working, 94%/}).click();
-   await expect(page.getByRole('meter',{name:/^Session 94% spent/})).toBeVisible();
-   await walk('an account\'s usage meters');
+   // The account's meters are drawn inline, with no row to open (#4040), so its own box is what this state measures.
+   const account='#pv-d-sub-openai-codex-c0dexw';
+   await expect(page.locator(account).getByRole('meter',{name:/^Session 94% spent/})).toBeVisible();
+   await walkPart('an account\'s usage meters',account);
    // The closing slice's Agent webhook form and delete question (#3707).
    await page.goto(toolsTab);
    const webhook=page.getByRole('region',{name:'Webhooks that wake it'});
