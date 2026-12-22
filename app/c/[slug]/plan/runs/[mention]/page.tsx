@@ -8,7 +8,7 @@ import { companyReader, removedHref } from '@/lib/company-reader';
 import { companyEngine } from '@/lib/engine/handle.mjs';
 import { planBoardAnswer, planBoardPrefix } from '@/lib/plan-board-gate.mjs';
 import { planRunRead } from '@/lib/plan-board-agent.mjs';
-import { routePermission } from '@/lib/route-permissions.mjs';
+import { requiredFor, routePermissions } from '@/lib/route-permissions.mjs';
 import { runMessages, runSteps, type RunStep } from '@/lib/plan-board-run.mjs';
 import { AgentFace } from '@/components/agent-face';
 import Page from '@/app/page-frame';
@@ -34,7 +34,7 @@ export default async function PlanRunPage({params}:{params:Promise<{slug:string,
  const reads=async(path:string)=>{
   const asked=`${planBoardPrefix(slug)}/api/${path}`;
   const answer=await planBoardAnswer(new Request(new URL(asked,'http://gtmworks.invalid')),{db,person:reader.user.id,slug,pathname:asked,search:'',
-   allowed:id=>routePermission(db,'app/c/[slug]/plan/addon/[[...path]]/route.ts','GET',id,reader.user.id)}).catch(()=>null);
+   required:requiredFor(routePermissions,'app/c/[slug]/plan/addon/[[...path]]/route.ts','GET')}).catch(()=>null);
   await answer?.body?.cancel();
   return answer?.status===200;
  };

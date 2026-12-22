@@ -52,7 +52,27 @@ const { drainOnClose } = await import('../lib/graceful-close.mjs');
 
 const app = next({ dev, dir, port, hostname: host ?? 'localhost' });
 await app.prepare();
-const handle = app.getRequestHandler();
+const nextHandler = app.getRequestHandler();
+const { openTurnsAnswer, openTurnsPath, ownerKeyHeader } = await import('../lib/open-turns-read.mjs');
+const { isUuid } = await import('../lib/uuid.mjs');
+// A page process's owner read is one tiny answer asked on every Company render (#3532, #3755): answered here, before
+// Next's routing and proxy, so a render costs the owner one small callback instead of a whole page request's overhead.
+/** @param {import('node:http').IncomingMessage} request @param {import('node:http').ServerResponse} response @param {URL} url */
+const handleOpenTurns = (request, response, url) => {
+ if (request.method !== 'GET' || url.pathname !== openTurnsPath) return false;
+ const company = url.searchParams.get('company');
+ void openTurnsAnswer({ key: request.headers[ownerKeyHeader] ?? null, company: isUuid(company) ? company : null }).then(({ status, body }) => {
+  const text = JSON.stringify(body);
+  response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'content-length': Buffer.byteLength(text) });
+  response.end(text);
+ }, () => {
+  const text = '{"error":"failed"}';
+  response.writeHead(500, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'content-length': Buffer.byteLength(text) });
+  response.end(text);
+ });
+ return true;
+};
+const handle = (request, response) => handleOpenTurns(request, response, new URL(request.url ?? '/', 'http://gtmworks')) ? undefined : nextHandler(request, response);
 // Each request carries its own connection's address, over anything a client sent under that name (lib/client-address.mjs),
 // and every response refuses to be framed by another site but a Plan card's embed view (lib/frame-ancestors.mjs, #1954, #1789).
 // No answer carries the empty rewritten query Next 16 writes for an intercepted route (lib/rendered-search.mjs, #2886).

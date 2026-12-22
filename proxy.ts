@@ -14,6 +14,8 @@ export async function proxy(request: NextRequest) {
     return NextResponse.rewrite(url);
   }
   let response = NextResponse.next({ request });
+  // A request with no session cookie has none to refresh and no person's action to note: skip building a Supabase client.
+  if (!request.cookies.getAll().some(cookie => cookie.name.startsWith('sb-') && cookie.name.includes('-auth-token'))) return response;
   const client = createServerClient(supabaseConfig.url, supabaseConfig.anonKey, {
     cookieOptions: supabaseConfig.cookieOptions,
     cookies: {
