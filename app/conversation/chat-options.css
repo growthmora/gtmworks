@@ -14,7 +14,7 @@
 .gw .chat-options__plan .btn { grid-column: 2; grid-row: 1 / span 2; }
 .gw .chat-options .set-field { display: grid; gap: 6px; }
 .gw .chat-options .set-label { font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-3); }
-.gw .chat-options select.set-input { min-height: 32px; height: auto; padding-inline: 8px; background: var(--gw-bg-input); color: var(--gw-text-1); font-size: var(--gw-fs-sm); border-radius: var(--gw-r-sm); border: 0.5px solid var(--gw-border-2); }
+.gw .chat-options select.set-input { min-height: 32px; height: auto; padding-inline-start: 8px; background-color: var(--gw-bg-input); color: var(--gw-text-1); font-size: var(--gw-fs-sm); border-radius: var(--gw-r-sm); border: 0.5px solid var(--gw-border-2); }
 .gw .chat-options .set-err { margin: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); }
 .gw .chat-options .ag-note { margin: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 @media (max-width: 767px) {

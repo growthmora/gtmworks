@@ -9,8 +9,10 @@
   font-family: var(--gw-font); font-size: var(--gw-fs-msg); line-height: 1.6; -webkit-font-smoothing: antialiased;
 }
 
-/* The product's global button and heading looks (app/globals.css) are not the reference's: Settings start bare. */
-.gw :is(.sov, .ag-page) :where(button:not([data-slot])) {
+/* The product's global button and heading looks (app/globals.css) are not the reference's: Settings start bare. The
+   buttons' reset has no more weight than one class, as the shell's (app/shell/base.css), so a shared part's own look
+   (a list's Sort and Filter, a menu's options) is drawn here as everywhere, whatever file loads last. */
+.gw :where(.sov, .ag-page) :where(button:not([data-slot])) {
   border: 0; padding: 0; margin: 0; min-height: 0; background: none; font: inherit; color: inherit; text-align: inherit; border-radius: 0; gap: 0; opacity: 1;
 }
 .gw :is(.sov, .ag-page) :where(h2, h3, h4, p) { margin: 0; letter-spacing: normal; text-transform: none; }
@@ -225,13 +227,12 @@
 .gw :is(.sov, .ag-page) [data-saving]:is(.switch, select, .link-btn, input) { opacity: .5; }
 .gw :is(.sov, .ag-page) [data-saving]:is(.btn--primary, .btn--secondary) { background: var(--gw-primary-disabled); color: var(--gw-text-3); box-shadow: none; }
 .gw :is(.sov, .ag-page) .ta-change__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-width: 0; }
-.gw :is(.sov, .ag-page) .ta-change select.set-input { appearance: auto; width: auto; max-width: 100%; min-width: 0; height: 30px; padding-block: 0; padding-inline-end: 6px; }
+.gw :is(.sov, .ag-page) .ta-change select.set-input { width: auto; max-width: 100%; min-width: 0; height: 30px; padding-block: 0; }
 .gw :is(.sov, .ag-page) .ta-change .btn { max-width: 100%; height: auto; min-height: 30px; white-space: normal; text-align: start; }
 .gw :is(.sov, .ag-page) .ta-confirm { display: grid; gap: var(--s2); max-width: min(40ch, 100%); min-width: 0; }
 .gw :is(.sov, .ag-page) .ta-confirm__p { font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-1); font-weight: var(--gw-fw-regular); white-space: normal; }
 /* The invitation form: the button lines up with the fields under their labels. */
 .gw :is(.sov, .ag-page) .inv { display: grid; gap: var(--s2); }
-.gw :is(.sov, .ag-page) .inv select.set-input { appearance: auto; padding-inline-end: 6px; }
 .gw :is(.sov, .ag-page) .inv-row { display: grid; grid-template-columns: minmax(0, 1fr) 148px auto; gap: var(--s2); align-items: start; }
 .gw :is(.sov, .ag-page) .inv-go { margin-top: calc(var(--gw-fs-xs) * 1.5 + 6px); min-width: 88px; }
 @media (max-width: 639px) { .gw :is(.sov, .ag-page) .inv-row { grid-template-columns: minmax(0, 1fr); } .gw :is(.sov, .ag-page) .inv-go { margin-top: 0; justify-self: start; } }
@@ -436,7 +437,7 @@
 .gw .sov-page { width: 100%; padding: 20px 24px 32px; gap: 12px; }
 .gw .sov-page > * { max-width: 760px; }
 .gw .sov-h { font-size: var(--gw-fs-lg); line-height: 1.5; }
-.gw .sov-page :is(input.set-input, select.set-input) { min-height: 32px; height: auto; padding-inline: 8px; background: var(--gw-bg-input); font-size: var(--gw-fs-sm); }
+.gw .sov-page :is(input.set-input, select.set-input) { min-height: 32px; height: auto; padding-inline-start: 8px; background-color: var(--gw-bg-input); font-size: var(--gw-fs-sm); }
 .gw .sov-page textarea.set-input { padding-block: 6px; }
 .gw .sov-page .set-label { font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-muted); }
 /* Each part is one box with its name on top (design-reference-layout: U.sec, .ag-sec and .ag-sec-h in round-4.css), on
@@ -596,7 +597,11 @@
 .gw :is(.sov, .ag-page) .pv-adv[open] > .pv-adv__s .sov-icon { transform: rotate(90deg); }
 /* Add an account (#2705): a search box over a grid of providers, each with its logo; choosing one shows its step. */
 .gw :is(.sov, .ag-page) .pv-add .modal__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.gw :is(.sov, .ag-page) .pv-add { width: min(620px, calc(100vw - 48px)); height: min(560px, calc(100dvh - 48px)); }
+.gw :is(.sov, .ag-page) .pv-add .modal__inner { grid-template-rows: auto minmax(0, 1fr); }
 .gw :is(.sov, .ag-page) .pv-add .modal__body { display: flex; flex-direction: column; gap: var(--s3); }
+.gw :is(.sov, .ag-page) .pv-add .md-search { flex: none; }
+@media (max-width: 599px) { .gw :is(.sov, .ag-page) .pv-add { width: 100vw; height: 100dvh; } }
 .gw :is(.sov, .ag-page) .pv-add__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: var(--s2); margin: 0; padding: 0; list-style: none; }
 .gw :is(.sov, .ag-page) .pv-add__tile { display: flex; flex-direction: column; align-items: center; gap: var(--s1); width: 100%; padding: var(--s3) var(--s2); border-radius: var(--gw-r-md);
   box-shadow: var(--gw-ring-hairline); background: var(--gw-bg-pane); color: var(--gw-text-1); text-align: center; }
@@ -623,7 +628,7 @@
 .gw :is(.sov, .ag-page) .md-pick { display: flex; flex-direction: column; gap: var(--s2); }
 .gw :is(.sov, .ag-page) .md-search { position: relative; display: flex; align-items: center; }
 .gw :is(.sov, .ag-page) .md-search > .sov-icon { position: absolute; inset-inline-start: 10px; width: 16px; height: 16px; color: var(--gw-text-3); pointer-events: none; }
-.gw :is(.sov, .ag-page) .md-search__input { width: 100%; padding-inline-start: 34px; }
+.gw :is(.sov, .ag-page) .md-search .md-search__input { width: 100%; padding-inline-start: 34px; }
 .gw :is(.sov, .ag-page) .md-pick__list { padding: 4px; }
 .gw :is(.sov, .ag-page) .md-group + .md-group { margin-top: var(--s2); border-top: 0.5px solid var(--gw-border-2); padding-top: var(--s2); }
 .gw :is(.sov, .ag-page) .md-group__head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s1) var(--s2); margin: 0; padding: var(--s1) var(--s2); }
@@ -769,7 +774,7 @@
    its words, its select the width of the row. */
 .gw :is(.sov, .ag-page) .vctl { display: inline-flex; align-items: center; gap: 8px; flex: none; }
 /* The reference's select (.vsel): its own width beside the row's words, never the whole row. */
-.gw :is(.sov, .ag-page) select.set-input.vsel { width: auto; min-width: 168px; flex: none; appearance: auto; padding-inline-end: 6px; cursor: pointer; }
+.gw :is(.sov, .ag-page) select.set-input.vsel { width: auto; min-width: 168px; flex: none; cursor: pointer; }
 /* Settings → Voice (#2500): each control sits beside its row's words with its own width, as the select above does; the
    vocabulary box takes the room the words leave and keeps its Save button beside it, never the whole row. */
 .gw :is(.sov, .ag-page) .vc-words { display: flex; align-items: center; gap: 8px; flex: 0 1 280px; min-width: 168px; }
@@ -789,7 +794,7 @@
   .gw :is(.sov, .ag-page) select.set-input.vsel { height: 44px; }
 }
 /* Your account's Plan board part (#3418): its two selects and the email events it offers while email is sent. */
-.gw :is(.sov, .ag-page) .pb-select { appearance: auto; width: auto; max-width: 50%; padding-inline-end: 6px; }
+.gw :is(.sov, .ag-page) .pb-select { width: auto; max-width: 50%; }
 .gw :is(.sov, .ag-page) fieldset.pb-events { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); border: 0; margin: 0; }
 .gw :is(.sov, .ag-page) fieldset.pb-events > legend { float: left; width: 100%; padding: 0; }
 .gw :is(.sov, .ag-page) fieldset.pb-events:disabled { opacity: .6; }

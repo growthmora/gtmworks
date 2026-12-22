@@ -1,0 +1,5 @@
+{
+ "issue": 4068,
+ "date": "2026-12-22",
+ "en": { "title": "Switches, lists and small windows draw as they should", "body": "An on/off switch rests at its ends, Sort and Filter look like buttons and open inside a phone's window, every choice box shows its arrow, and Add an account and the Kanban's Boards window keep their content off the edge." }
+}

@@ -46,7 +46,7 @@
 
 @media (max-width: 720px) {
   .gw .ag-page > .ag-in { padding: 12px 12px 32px; }
-  .gw .ag-page .sl-find { max-width: none; }
+  .gw .ag-page .sl-find { flex-basis: 100%; max-width: none; }
   .gw .ag-page .sl-bar :is(.sl-find input, .sl-btn) { height: 44px; }
   /* With the title for the reader only, the head is its two controls in one row, by name: the list under it says how many
      Agents there are. */

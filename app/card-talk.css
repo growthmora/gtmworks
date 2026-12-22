@@ -16,7 +16,7 @@
 .gw .cw .cw-ans { display: grid; gap: 6px; }
 .gw .cw .set-input {
   display: block; width: 100%; min-height: 0; padding: var(--s2) 10px; border-radius: var(--gw-r-sm); border: 0.5px solid var(--gw-border-2);
-  background: var(--gw-bg-pane); color: var(--gw-text-1); font-family: inherit; font-size: var(--gw-fs-sm); outline: none;
+  background-color: var(--gw-bg-pane); color: var(--gw-text-1); font-family: inherit; font-size: var(--gw-fs-sm); outline: none;
   transition: border-color var(--gw-dur-fast) var(--gw-ease-out);
 }
 /* the reference's 3px ring around the field, drawn as an outline in its colour token */

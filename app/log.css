@@ -47,11 +47,10 @@
   .gw :is(.log-page, .numbers-page, .sheet) .btn--secondary:hover { background: var(--gw-bg-secondary-hover); }
 }
 .gw :is(.log-page, .numbers-page, .sheet) .set-input {
-  display: block; width: 100%; height: 34px; min-height: 0; padding: 0 10px; border-radius: var(--gw-r-sm); border: 0.5px solid var(--gw-border-2);
-  background: var(--gw-bg-pane); color: var(--gw-text-1); font-size: var(--gw-fs-sm); font-family: inherit; outline: none;
+  display: block; width: 100%; height: 34px; min-height: 0; padding-block: 0; padding-inline-start: 10px; border-radius: var(--gw-r-sm); border: 0.5px solid var(--gw-border-2);
+  background-color: var(--gw-bg-pane); color: var(--gw-text-1); font-size: var(--gw-fs-sm); font-family: inherit; outline: none;
   transition: border-color var(--gw-dur-fast) var(--gw-ease-out), box-shadow var(--gw-dur-fast) var(--gw-ease-out);
 }
-.gw :is(.log-page, .numbers-page, .sheet) select.set-input { appearance: auto; padding-inline-end: 6px; }
 .gw :is(.log-page, .numbers-page, .sheet) .set-input:focus { border-color: var(--gw-border-1); box-shadow: 0 0 0 3px var(--gw-bg-active); }
 
 /* who did it: a person's initial, an Agent's face, or the gtmworks mark for automatic lines */

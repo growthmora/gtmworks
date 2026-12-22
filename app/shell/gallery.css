@@ -107,6 +107,7 @@ dialog.gw.modal:not([open]) { display: none; }
 .gw .tpl-empty b { font-size: var(--gw-fs-base); }
 .gw .tpl-empty span { font-size: var(--gw-fs-sm); color: var(--gw-text-3); max-width: 46ch; line-height: 1.6; }
 .gw .tpl-empty__acts { display: flex; gap: 8px; margin-top: 8px; }
+.gw .modal__body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 24px 24px; }
 .gw .modal__foot { display: flex; align-items: center; gap: 12px; padding: 12px 24px; border-top: 0.5px solid var(--gw-border-3); background: var(--gw-bg-chrome); }
 .gw .modal__foot-t { flex: 1 1 0; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 .gw.modal .btn {
@@ -123,7 +124,9 @@ dialog.gw.modal:not([open]) { display: none; }
 @media (max-width: 599px) {
   .gw .tpl-grid { grid-template-columns: minmax(0, 1fr); padding-inline: 16px; }
   .gw.modal { width: 100vw; height: 100dvh; border-radius: 0; }
-  .gw :is(.modal__head, .modal__tools, .modal__foot) { padding-inline: 16px; }
+  /* A dialog as tall as its content floats over the page, so it keeps its corners; only one that fills the screen has none. */
+  .gw.modal:is(.cf-dlg, .nc-dlg, .orch-dlg) { border-radius: var(--gw-r-lg); }
+  .gw :is(.modal__head, .modal__tools, .modal__body, .modal__foot) { padding-inline: 16px; }
   .gw .modal__foot-t { display: none; }
 }
 .gw .tool-tile--ink { background: var(--gw-primary); color: var(--gw-on-primary); }
