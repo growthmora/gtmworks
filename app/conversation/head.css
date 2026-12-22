@@ -1,7 +1,7 @@
 /* Pulled in by app/shell.css at its place in the cascade (#1753): the Conversation's frame and its head: the title pill, the chat's menu (app/conversation/head.tsx) and its corners. */
 /* ---------- the Agent Conversation ---------- */
 .gw .convo { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); height: 100%; min-height: 0; }
-.gw .chat { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto; height: 100%; background: var(--gw-bg-chrome); color: var(--gw-text-1); font-family: var(--gw-font); font-size: var(--gw-fs-msg); line-height: 1.6; }
+.gw .chat { position: relative; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); height: 100%; background: var(--gw-bg-chrome); color: var(--gw-text-1); font-family: var(--gw-font); font-size: var(--gw-fs-msg); line-height: 1.6; }
 /* The chat's head (design-reference-layout, #3706): one row of the page head's height, as every page's head is (app/shell/frame.css
    .frame-head), with the way back, the title, its muted line, and the row's end: a Project's folder, the ear and the menu. It
    stays over the transcript, which scrolls under it (thread.css pads the transcript by the head's height). */
