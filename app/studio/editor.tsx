@@ -47,9 +47,9 @@ export function Editor({post,studio,onClose,onOpen}:{post:Held,studio:Studio,onC
   set(find.field==='title'?{title:swapped(content.title)}:{slides:content.slides.map(one=>({...one,kicker:swapped(one.kicker),title:swapped(one.title),body:swapped(one.body),items:one.items.map(swapped)}))}); };
  const flipChannel=(one:string)=>{ const next=everyChannel.filter(other=>other===one?!content.channels.includes(one):content.channels.includes(other)); const fits=formatsFor(next); set({channels:next,format:fits.includes(content.format)?content.format:fits[0]}); if(next.includes(one)) setSeen(one); };
  async function act(kind:string,more:{note?:string,url?:string,numbers?:Record<string,number>}={},said?:Word) {
-  setBusy(true); const refused=await actOnPost(company,post.id,kind,more); setBusy(false);
+  let handed:string|undefined; setBusy(true); const refused=await actOnPost(company,post.id,kind,{...more,handed:agent=>{ handed=studio.agents.find(one=>one.id===agent)?.name; }}); setBusy(false);
   if(refused) { toast(w(refused==='changed'?'postChanged':refused==='notAllowed'?'notAllowed':refused==='postMoved'?'postMoved':'saveFailed'),{icon:'alert'}); return false; }
-  if(said) toast(w(said)); return true;
+  if(handed) toast(w('toastChangesAgent',handed),{icon:'spark'}); else if(said) toast(w(said)); return true;
  }
  const approve=async()=>{ if(await act('approve',{},'toastApproved')) setSide('publish'); };
  const close=()=>dialog.current?.close();

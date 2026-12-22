@@ -690,6 +690,87 @@ end $$;
 ALTER FUNCTION public.agent_permission_sending(c uuid, agent uuid) OWNER TO postgres;
 
 --
+-- Name: agent_post_act(uuid, uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.agent_post_act(c uuid, agent uuid, post uuid, act text, note text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if not exists(select 1 from public.hermes_agents a where a.id=agent and a.company_id=c) or act not in ('send','note') then raise exception 'postNotAllowed' using errcode='42501'; end if;
+ return public.post_json(public.post_do(c,null,agent,post,act,note,null,null));
+end $$;
+
+ALTER FUNCTION public.agent_post_act(c uuid, agent uuid, post uuid, act text, note text) OWNER TO postgres;
+
+--
+-- Name: agent_post_count(uuid, uuid, uuid, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.agent_post_count(c uuid, agent uuid, post uuid, new_numbers jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare held public.posts;
+begin
+ if not exists(select 1 from public.hermes_agents a where a.id=agent and a.company_id=c) then raise exception 'postNotAllowed' using errcode='42501'; end if;
+ if new_numbers is null or jsonb_typeof(new_numbers)<>'object' or exists(select 1 from jsonb_each(new_numbers) e
+  where e.key not in ('reach','likes','comments','saves','shares','clicks') or jsonb_typeof(e.value)<>'number' or (e.value#>>'{}')::numeric not between 0 and 1000000000) then
+  raise exception 'postInvalid' using errcode='22023'; end if;
+ update public.posts p set numbers=p.numbers||new_numbers,updated_at=now(),revision=p.revision+1 where p.id=post and p.company_id=c and p.status='published' returning * into held;
+ if held.id is null then raise exception 'postMoved' using errcode='22023'; end if;
+ perform public.post_note(held,'numbers',null,agent,null);
+ return public.post_json(held);
+end $$;
+
+ALTER FUNCTION public.agent_post_count(c uuid, agent uuid, post uuid, new_numbers jsonb) OWNER TO postgres;
+
+--
+-- Name: agent_post_notes(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.agent_post_notes(c uuid, post uuid) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select coalesce(jsonb_agg(jsonb_build_object('kind',e.kind,'note',e.note,'by',coalesce(p.name,a.name),'at',e.created_at) order by e.id desc),'[]'::jsonb)
+  from (select * from public.post_events x where x.post_id=post and x.company_id=c and x.note is not null order by x.id desc limit 20) e
+  left join public.people p on p.id=e.person_id left join public.hermes_agents a on a.id=e.agent_id;
+$$;
+
+ALTER FUNCTION public.agent_post_notes(c uuid, post uuid) OWNER TO postgres;
+
+--
+-- Name: agent_post_save(uuid, uuid, uuid, jsonb, timestamp with time zone, integer); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.agent_post_save(c uuid, agent uuid, post uuid, new_content jsonb, new_at timestamp with time zone, expected integer) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if not exists(select 1 from public.hermes_agents a where a.id=agent and a.company_id=c) then raise exception 'postNotAllowed' using errcode='42501'; end if;
+ return public.post_json(public.post_put(c,null,agent,false,post,new_content,new_at,expected));
+end $$;
+
+ALTER FUNCTION public.agent_post_save(c uuid, agent uuid, post uuid, new_content jsonb, new_at timestamp with time zone, expected integer) OWNER TO postgres;
+
+--
+-- Name: agent_posts(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.agent_posts(c uuid) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select coalesce(jsonb_agg(public.post_json(p) order by p.at nulls last,p.created_at),'[]'::jsonb)
+  from (select q.* from public.posts q where q.company_id=c and q.archived_at is null and (q.at is null or q.at>now()-interval '400 days') order by q.updated_at desc limit 2000) p;
+$$;
+
+ALTER FUNCTION public.agent_posts(c uuid) OWNER TO postgres;
+
+--
 -- Name: agent_profile_refusal(text, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -1074,6 +1155,20 @@ CREATE FUNCTION public.agents_hidden_from(c uuid, person uuid) RETURNS SETOF pub
 $$;
 
 ALTER FUNCTION public.agents_hidden_from(c uuid, person uuid) OWNER TO postgres;
+
+--
+-- Name: agents_of_profile(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.agents_of_profile(asked text) RETURNS TABLE(agent_id uuid, company_id uuid, slug text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+ select a.id,a.company_id,c.slug from public.hermes_agents a join public.companies c on c.id=a.company_id
+ where asked ~ '^[a-zA-Z0-9_-]{1,100}$' and a.profile=asked;
+$_$;
+
+ALTER FUNCTION public.agents_of_profile(asked text) OWNER TO postgres;
 
 --
 -- Name: answer_agent_access(uuid, bigint, boolean); Type: FUNCTION; Schema: public; Owner: postgres
@@ -21716,6 +21811,41 @@ REVOKE ALL ON FUNCTION public.agent_permission_sending(c uuid, agent uuid) FROM 
 GRANT ALL ON FUNCTION public.agent_permission_sending(c uuid, agent uuid) TO authenticated;
 
 --
+-- Name: FUNCTION agent_post_act(c uuid, agent uuid, post uuid, act text, note text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.agent_post_act(c uuid, agent uuid, post uuid, act text, note text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.agent_post_act(c uuid, agent uuid, post uuid, act text, note text) TO service_role;
+
+--
+-- Name: FUNCTION agent_post_count(c uuid, agent uuid, post uuid, new_numbers jsonb); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.agent_post_count(c uuid, agent uuid, post uuid, new_numbers jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.agent_post_count(c uuid, agent uuid, post uuid, new_numbers jsonb) TO service_role;
+
+--
+-- Name: FUNCTION agent_post_notes(c uuid, post uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.agent_post_notes(c uuid, post uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.agent_post_notes(c uuid, post uuid) TO service_role;
+
+--
+-- Name: FUNCTION agent_post_save(c uuid, agent uuid, post uuid, new_content jsonb, new_at timestamp with time zone, expected integer); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.agent_post_save(c uuid, agent uuid, post uuid, new_content jsonb, new_at timestamp with time zone, expected integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.agent_post_save(c uuid, agent uuid, post uuid, new_content jsonb, new_at timestamp with time zone, expected integer) TO service_role;
+
+--
+-- Name: FUNCTION agent_posts(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.agent_posts(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.agent_posts(c uuid) TO service_role;
+
+--
 -- Name: FUNCTION agent_profile_refusal(engine_profile text, c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -21855,6 +21985,13 @@ GRANT SELECT(profile) ON TABLE public.hermes_agents TO service_role;
 --
 
 REVOKE ALL ON FUNCTION public.agents_hidden_from(c uuid, person uuid) FROM PUBLIC;
+
+--
+-- Name: FUNCTION agents_of_profile(asked text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.agents_of_profile(asked text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.agents_of_profile(asked text) TO service_role;
 
 --
 -- Name: FUNCTION answer_agent_access(c uuid, request bigint, open boolean); Type: ACL; Schema: public; Owner: postgres

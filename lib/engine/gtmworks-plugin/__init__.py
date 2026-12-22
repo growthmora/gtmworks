@@ -51,7 +51,8 @@ the Company's monthly cap, each fallback image written with its price to a ledge
 Every Agent's profile also has the tools of a Run a Member started by mentioning it on a Plan card (#1384), or by asking
 the main Agent for an AI act on one, whose suggestion it hands with a fourth (#1385):
 read this card, read this board, comment on this card, each with the grant gtmworks handed the plugin for that Run's
-session, and refused in any other (plan.py).
+session, and refused in any other (plan.py). And it has the Studio's: the Company's Brand and its posts, which it reads,
+writes and sends for review as itself, and never approves or publishes (lab, studio.py).
 
 A Routine's run is given the Skills every session auto-loads, the Company knowledge and the Business lines, which the
 Engine leaves out of a Routine's run with no workdir: a section of the prompt renders the Engine's own auto-loaded blocks
@@ -85,7 +86,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, apps, auto_load, board, connections, generated, image_fallback, marks, plan, removals, routines, saves, servers, teamchat, zips
+from . import acts, apps, auto_load, board, connections, generated, image_fallback, marks, plan, removals, routines, saves, servers, studio, teamchat, zips
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -1276,6 +1277,8 @@ def register(ctx) -> None:
     plan.register(ctx)
     # Any Agent may be added to a Plan board as a member (#3421): a board Member's acts as its tools, as itself (board.py).
     board.register(ctx)
+    # Any Agent may write the Company's posts in the Studio, as itself; none approves or publishes one (lab, studio.py).
+    studio.register(ctx)
     # Any Agent may be given a ZIP in a private Conversation (#3534): its text, read for the Turn it came with (zips.py).
     ctx.register_tool(name=zips.TOOL, toolset="gtmworks", schema=zips.SCHEMA, handler=read_zip, description=zips.SCHEMA["description"])
     # Any Agent's images may fall back to Gemini when OpenAI is out, under the Company's monthly cap (#3697,

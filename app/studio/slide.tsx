@@ -97,7 +97,8 @@ export function Slide({slide,format,kit,name,at=0,of=1,src,px=false,still=false}
  const over=slide.t==='photo'&&!!picture;
  const ground=groundOf(kit.palette,slide.ground);
  const words=over?'#FFFFFF':ground.words, back=over?'#111111':ground.back;
- const mark=ground.art.find(colour=>contrast(colour,back)>=3)??words;
+ // On a photo no colour of the palette is sure to be read, so the small line is white like the words.
+ const mark=over?words:ground.art.find(colour=>contrast(colour,back)>=3)??words;
  const seed=seedOf(`${slide.title}${at}`), pad=W*.074, foot=9.5;
  const artBox={one:ground.art[0],two:ground.art[1],back:ground.back,seed};
  const isArabic=arabic.test(slide.title), lead=face.titleLead*(isArabic?1.22:1), track=isArabic?'normal':face.titleTrack, narrow=face.caps&&!isArabic?.86:1;

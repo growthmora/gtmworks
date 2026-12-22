@@ -58,7 +58,7 @@ export function rereadPosts(company:string):Promise<void> {
  })();
 }
 
-type Answer={post?:Post,error?:string};
+type Answer={post?:Post,error?:string,task?:string|null};
 async function send(company:string,body:object):Promise<Answer> {
  try { const answer=await fetch('/api/studio/posts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,...body})}); return await answer.json() as Answer; }
  catch { return {error:'unavailable'}; }
@@ -114,12 +114,12 @@ export async function settlePost(company:string,id:string):Promise<boolean> {
  return !row.mine&&!row.conflict&&!row.problem;
 }
 /** An act on a post (send, approve, changes, publish …); null when it is done, or what refused it. */
-export async function actOnPost(company:string,id:string,act:string,more:{note?:string,url?:string,numbers?:Record<string,number>}={}):Promise<string|null> {
+export async function actOnPost(company:string,id:string,act:string,{handed,...more}:{note?:string,url?:string,numbers?:Record<string,number>,handed?:(agent:string)=>void}={}):Promise<string|null> {
  const store=storeOf(company);
  if(!await settlePost(company,id)) return store.rows.get(id)?.problem??'changed';
  const row=store.rows.get(id)!;
- const {post,error}=await send(company,{act,post:id,expected:row.server?.revision,...more});
- if(post) { row.server={...post,content:cleanContent(post.content)}; tell(store); return null; }
+ const {post,error,task}=await send(company,{act,post:id,expected:row.server?.revision,...more});
+ if(post) { row.server={...post,content:cleanContent(post.content)}; tell(store); if(task) handed?.(task); return null; }
  await rereadPosts(company);
  return error??'unavailable';
 }

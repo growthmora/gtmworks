@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { routePermission } from '@/lib/route-permissions.mjs';
+import { handBack } from '@/lib/studio/hand-back.mjs';
 import { cleanContent } from '@/lib/studio/posts.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { failed, gate, reply, written } from '../gate';
@@ -36,5 +37,6 @@ export async function POST(request:NextRequest) {
  }
  if(typeof body.act!=='string'||!acts.includes(body.act)) return reply({error:'invalid'},400);
  const {data,error}=await at.db.rpc('post_act',{c:at.company,post:body.post,act:body.act,note:typeof body.note==='string'?body.note:null,url:typeof body.url==='string'?body.url:null,expected});
- return error?failed(error):reply({post:data});
+ if(error) return failed(error);
+ return reply(body.act==='changes'?{post:data,task:await handBack(at.db,{company:at.company,person:at.user,post:data,note:String(body.note??'')})}:{post:data});
 }

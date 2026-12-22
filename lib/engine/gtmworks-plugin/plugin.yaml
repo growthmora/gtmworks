@@ -26,4 +26,12 @@ provides_tools:
   - plan_update_checklist_item
   - plan_delete_checklist_item
   - plan_attach_file_to_card
+  - studio_read_brand
+  - studio_list_posts
+  - studio_get_post
+  - studio_save_post
+  - studio_add_picture
+  - studio_send_for_review
+  - studio_add_note
+  - studio_record_results
   - gtmworks_read_zip

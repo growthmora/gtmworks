@@ -89,11 +89,28 @@ async function refused(client: Client, name: string, args: Record<string, unknow
 test('the tools list the Member\'s Companies and the Agents picked for them, and one not picked is absent', async () => {
  const client = await connectOutsideAssistant(current);
  try {
-  expect((await client.listTools()).tools.map(tool => tool.name).sort()).toEqual(['answer_permission', 'answer_question', 'change_card', 'comment_card', 'continue_card', 'get_file', 'list_agents', 'list_boards', 'list_companies', 'list_conversations', 'make_card', 'move_card', 'pass_card', 'read_activity_log', 'read_board', 'read_card', 'read_messages', 'read_team_chat', 'send_back_card', 'send_message', 'send_team_chat', 'start_conversation', 'steer_turn', 'stop_card', 'stop_turn', 'wait_for_reply']);
+  expect((await client.listTools()).tools.map(tool => tool.name).sort()).toEqual(['answer_permission', 'answer_question', 'change_card', 'comment_card', 'continue_card', 'get_file', 'list_agents', 'list_boards', 'list_companies', 'list_conversations', 'list_posts', 'make_card', 'move_card', 'note_on_post', 'pass_card', 'read_activity_log', 'read_board', 'read_brand', 'read_card', 'read_messages', 'read_post', 'read_team_chat', 'record_post_results', 'save_post', 'send_back_card', 'send_message', 'send_post_for_review', 'send_team_chat', 'start_conversation', 'steer_turn', 'stop_card', 'stop_turn', 'wait_for_reply']);
   expect(await call(client, 'list_companies')).toEqual({ companies: [{ slug: 'aleem', name: 'Aleem' }, { slug: 'rs-learning', name: 'RS Learning' }] });
   expect(await call(client, 'list_agents', { company: 'rs-learning' })).toEqual({ agents: [{ id: lead, name: 'Lead', about: 'General' }, { id: nour, name: 'Nour', about: 'Writes the posts.' }] });
   // The Contributor is not a Member of R&S Consultations, so that Company is refused.
   expect((await client.callTool({ name: 'list_agents', arguments: { company: 'rs-consultations' } })).isError).toBe(true);
+ } finally { await client.close(); }
+});
+
+test('the Studio is worked through the assistant as the person: the Brand read, a post kept with what the Brand check finds, and nothing approved', async () => {
+ const client = await connectOutsideAssistant(current);
+ try {
+  expect((await call(client, 'read_brand', { company: 'rs-learning' })).channels.length).toBeGreaterThan(0);
+  const made = await call(client, 'save_post', { company: 'rs-learning', title: 'Open day', caption: 'Guaranteed results.', day: '2027-03-02', time: '10:00' });
+  expect(made).toMatchObject({ status: 'draft', day: '2027-03-02', time: '10:00', revision: 1 });
+  expect(made.findings.join(' ')).toContain('FIX');
+  expect(await refused(client, 'send_post_for_review', { company: 'rs-learning', post: made.post })).toContain('Guaranteed');
+  await call(client, 'save_post', { company: 'rs-learning', post: made.post, caption: 'Come and see a class. Book your seat.' });
+  expect(await call(client, 'send_post_for_review', { company: 'rs-learning', post: made.post })).toMatchObject({ status: 'review' });
+  expect((await call(client, 'list_posts', { company: 'rs-learning', status: 'review' })).posts.map((one: { post: string }) => one.post)).toEqual([made.post]);
+  const [held] = (await read(`select status, maker_person from public.posts where id='${made.post}'`)) as Array<{ status: string; maker_person: string }>;
+  expect(held).toEqual({ status: 'review', maker_person: person });
+  expect(await refused(client, 'list_posts', { company: 'rs-consultations' })).toContain('not a Member');
  } finally { await client.close(); }
 });
 
