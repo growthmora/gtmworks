@@ -2,7 +2,9 @@
 .gw .cw .cw-files { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .gw .cw .cw-fls { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; width: 100%; }
 .gw .cw .cwp--chips > .cw-fls { flex: 1 1 0; min-width: 0; padding-block: 4px; }
-.gw .cw .cw-fl { display: grid; gap: 2px; justify-items: start; min-width: 0; max-width: 100%; }
+/* A file and its × on one line; its picture, and anything it says, on lines of their own. */
+.gw .cw .cw-fl { display: grid; grid-template-columns: minmax(0, max-content) minmax(min-content, 1fr); align-items: center; gap: 2px; justify-items: start; min-width: 0; max-width: 100%; }
+.gw .cw .cw-fl > :not(.cw-file, .cw-chip__x) { grid-column: 1 / -1; }
 .gw .cw .cw-file { max-width: 100%; min-width: 0; color: var(--gw-text-1); }
 .gw .cw .cw-file bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (hover: hover) { .gw .cw a.cw-file:hover { background: var(--gw-bg-secondary-hover); } }

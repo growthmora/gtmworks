@@ -1,0 +1,5 @@
+{
+ "issue": 4107,
+ "date": "2026-12-22",
+ "en": { "title": "Notices fit a phone, and a file's × is beside it", "body": "A long notice now uses the width of the phone. In a Task's files, the button that removes a file stands beside its name." }
+}

@@ -4,9 +4,11 @@
    takes the pointer back where a modal from the component kit turns it off for the page. */
 .gw .toast {
   position: fixed; top: 72px; left: 50%; transform: translateX(-50%); z-index: 100;
-  background: var(--gw-primary); color: var(--gw-on-primary); padding: 7px 14px; border-radius: var(--gw-r-full);
+  background: var(--gw-primary); color: var(--gw-on-primary); padding: 7px 14px; border-radius: var(--gw-r-bubble);
   font-family: var(--gw-font); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-regular); line-height: 1.6; -webkit-font-smoothing: antialiased;
   box-shadow: var(--gw-shadow-pill); display: inline-flex; align-items: center; gap: 8px; pointer-events: auto;
+  /* As wide as its words, up to the screen: placed from the middle, it would otherwise get only the right half. */
+  width: max-content; max-width: min(560px, calc(100vw - 32px)); overflow-wrap: anywhere;
   animation: toastIn var(--gw-dur) var(--gw-ease-out);
 }
 .gw .toast .gw-icon { display: inline-block; flex: none; width: 16px; height: 16px; }
