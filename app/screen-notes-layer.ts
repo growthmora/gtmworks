@@ -32,6 +32,11 @@ type View = { win: Window; frame: HTMLIFrameElement | null; parent: View | null;
 const words: Record<string, string> = messages;
 const say = (key: string, ...values: string[]) => (words[key] ?? key).replace(/\{(\d)\}/g, (_, at: string) => values[Number(at)] ?? '');
 const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] as string));
+// The shell's own icons (components/shell-icon.tsx: x, mic, stop), as markup, since the layer is drawn without React.
+const icon = (paths: string) => `<svg class="gw-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const closeIcon = icon('<path d="M6 6l12 12M18 6L6 18"/>');
+const micIcon = icon('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/>');
+const stopIcon = icon('<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>');
 const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.userAgent || '');
 const uuid = () => typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : '10000000-0000-4000-8000-' + String(Date.now()).padStart(12, '0');
 const stateKeys: Record<string, string> = { saved: 'screenNotesStateSaved', waiting: 'screenNotesStateWaiting', sent: 'screenNotesStateSent', building: 'screenNotesStateBuilding', ready: 'screenNotesStateReady', live: 'screenNotesStateLive', needs_answer: 'screenNotesStateNeedsAnswer', idea: 'screenNotesStateIdea', closed: 'screenNotesStateClosed' };
@@ -603,7 +608,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   pins.innerHTML = sessionNotes.map((note, at) => {
    const box = note.picked.box;
    if (!box || note.pagePath !== path) return '';
-   return `<span class="sn-pin" style="left:${Number(box.left) || 0}px;top:${Number(box.top) || 0}px" title="${esc(note.words.slice(0, 80))}">${at + 1}</span>`;
+   return `<span class="sn-pin" style="left:${Math.max(12, Number(box.left) || 0)}px;top:${Math.max(12, Number(box.top) || 0)}px" title="${esc(note.words.slice(0, 80))}">${at + 1}</span>`;
   }).join('');
  };
  const renderHot = () => {
@@ -636,7 +641,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   } else if (!phone) { box.style.left = `${Math.max(8, window.innerWidth / 2 - 170)}px`; box.style.top = '64px'; box.style.width = '340px'; }
   else { box.style.left = ''; box.style.top = ''; box.style.width = ''; }
   const micLine = target.unavailable
-   ? `<p class="sn-mic-off" role="status">${esc(say(config.admin ? 'screenNotesMicOffOwner' : 'screenNotesMicOffAsk'))}${config.admin ? ` <a href="/c/${esc(config.slug)}/settings?section=models">${esc(say('screenNotesSetProvider'))}</a>` : ''}</p>`
+   ? `<p class="sn-mic-off" role="status">${esc(say(config.admin ? 'screenNotesMicOff' : 'screenNotesMicOffAsk'))}${config.admin ? ` <a href="/c/${esc(config.slug)}/settings?section=models">${esc(say('screenNotesSetProvider'))}</a>` : ''}</p>`
    : '';
   const voiceLine = target.voiceError === 'no_words' ? `<p class="sn-voice-error" role="status">${esc(say('screenNotesVoiceNoWords'))}</p>`
    : target.voiceError === 'failed' ? `<p class="sn-voice-error" role="status">${esc(say('screenNotesVoiceFailed'))}</p>` : '';
@@ -645,16 +650,16 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
    box.innerHTML = `<p class="sn-what" dir="auto">${esc(target.name)}</p>
     <div class="sn-rec" aria-live="polite"><span class="sn-rec-dot" aria-hidden="true"></span><span class="sn-rec-bars" aria-hidden="true">${Array.from({ length: 18 }, () => '<i></i>').join('')}</span><span class="sn-grow"></span><span class="num" data-sn-clock>0:00</span></div>
     ${target.transcribing ? `<p class="sn-hint" role="status">${esc(say('screenNotesWriting'))}</p>` : ''}${micLine}${voiceLine}${errorLine}
-    <div class="sn-row"><button type="button" class="sn-ic" data-sn="cancel" aria-label="${esc(say('screenNotesCancel'))}" title="${esc(say('screenNotesCancel'))}">×</button><span class="sn-grow"></span>
-    <button type="button" data-sn="recstop"${target.transcribing ? ' disabled' : ''}>■ ${esc(say('screenNotesStop'))}</button><button type="button" class="solid" data-sn="save" data-sn-title="${esc(say('screenNotesSave'))}">${esc(say('screenNotesSave'))}</button></div>
+    <div class="sn-row"><button type="button" class="sn-ic" data-sn="cancel" aria-label="${esc(say('screenNotesCancel'))}" title="${esc(say('screenNotesCancel'))}">${closeIcon}</button><span class="sn-grow"></span>
+    <button type="button" data-sn="recstop"${target.transcribing ? ' disabled' : ''}>${stopIcon}${esc(say('screenNotesStop'))}</button><button type="button" class="solid" data-sn="save" data-sn-title="${esc(say('screenNotesSave'))}">${esc(say('screenNotesSave'))}</button></div>
     <p class="sn-who">${esc(say('screenNotesWhoSees'))}</p>`;
   } else {
    const placeholder = target.transcribing ? say('screenNotesWriting') : say('screenNotesWhat');
    box.innerHTML = `<p class="sn-what" dir="auto">${esc(target.name)}</p>
     <textarea rows="3" dir="auto" aria-label="${esc(say('screenNotesWhat'))}" placeholder="${esc(placeholder)}">${esc(target.text)}</textarea>
     ${micLine}${voiceLine}${errorLine}
-    <div class="sn-row"><button type="button" class="sn-ic" data-sn="cancel" aria-label="${esc(say('screenNotesCancel'))}" title="${esc(say('screenNotesCancel'))}">×</button><span class="sn-grow"></span>
-    <button type="button" class="sn-ic" data-sn="rec" aria-label="${esc(say('screenNotesRecord'))}" title="${esc(say('screenNotesRecord'))}"${target.unavailable || target.transcribing ? ' disabled' : ''}>${config.agent ? '🎙' : '🎙'}</button>
+    <div class="sn-row"><button type="button" class="sn-ic" data-sn="cancel" aria-label="${esc(say('screenNotesCancel'))}" title="${esc(say('screenNotesCancel'))}">${closeIcon}</button><span class="sn-grow"></span>
+    <button type="button" class="sn-ic" data-sn="rec" aria-label="${esc(say('screenNotesRecord'))}" title="${esc(say('screenNotesRecord'))}"${target.unavailable || target.transcribing ? ' disabled' : ''}>${micIcon}</button>
     <button type="button" class="solid" data-sn="save">${esc(say('screenNotesSave'))}</button></div>
     <p class="sn-who">${esc(say('screenNotesWhoSees'))}</p>`;
   }
@@ -719,7 +724,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   else if (listFailed) body = `<p class="sn-empty" role="alert">${esc(say('screenNotesLoadFailed'))}</p>`;
   else if (!sorted.length) body = `<p class="sn-empty">${esc(say('screenNotesListEmpty'))}</p>`;
   else body = `${unread ? `<p class="sn-no-assistant" role="status">${esc(say('screenNotesNoAssistant'))}</p>` : ''}<div class="sn-items">${sorted.map(noteItem).join('')}</div>`;
-  list.innerHTML = `<div class="sn-list-head"><h2>${esc(say('screenNotesListTitle'))}</h2><button type="button" class="sn-ic" data-sn="closelist" aria-label="${esc(say('screenNotesClose'))}">×</button></div>${body}`;
+  list.innerHTML = `<div class="sn-list-head"><h2>${esc(say('screenNotesListTitle'))}</h2><button type="button" class="sn-ic" data-sn="closelist" aria-label="${esc(say('screenNotesClose'))}">${closeIcon}</button></div>${body}`;
   list.querySelector('[data-sn="closelist"]')?.addEventListener('click', () => { listOpen = false; renderAll(); });
   list.querySelectorAll<HTMLButtonElement>('[data-sn="edit"]').forEach(button => button.addEventListener('click', () => { editId = button.dataset.id || null; editText = notes.find(note => note.id === editId)?.words ?? ''; renderList(); }));
   list.querySelector<HTMLButtonElement>('[data-sn="unediting"]')?.addEventListener('click', () => { editId = null; renderList(); });

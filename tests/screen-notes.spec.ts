@@ -286,7 +286,7 @@ test('a typed note keeps the microphone off, a spoken one turns it on, Stop edit
   await expect(page.locator('.sn-box .sn-rec')).toBeVisible({ timeout: 10000 });
   await page.locator('.sn-box [data-sn="recstop"]').click();
   await expect(page.locator('.sn-box .sn-mic-off')).toContainText('Speech-to-text is off for this Company', { timeout: 10000 });
-  await expect(page.locator('.sn-box .sn-mic-off a')).toContainText('Settings › Models');
+  await expect(page.locator('.sn-box .sn-mic-off a')).toHaveText('Set it in Settings › Providers');
   await page.locator('.sn-box [data-sn="cancel"]').click();
  } finally { fake.settings.transcriptionStatus = 200; }
 });
