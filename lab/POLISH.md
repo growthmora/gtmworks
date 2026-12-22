@@ -1,86 +1,152 @@
 # Polish walk
 
-The app was used as an Administrator, a Manager, a Contributor and a Viewer at 1440x900 and 390x844, on the local stack with the demo team and the fake Engine. This list was written before the first fix, ranked by how much each thing would bother a daily user. The last column is filled as each is fixed, left or turned into a question.
+The app was used as an Administrator, a Manager, a Contributor and a Viewer at 1440x900 and 390x844, on the local stack with the demo team and the fake Engine. This list was written before the first fix, ranked by how much each thing would bother a daily user. The last column says what became of each: fixed, with its pull request; left, with the reason; or a question for Omar (section 7).
 
 ## 1. Broken or unreadable: seen every day
 
 | # | Where | What is wrong | Outcome |
 | --- | --- | --- | --- |
-| 1 | Agent page, Log tab | The log has no styles there: a lock icon about 760 px wide fills the page, the avatar letter stands alone | |
-| 2 | Chats side panel | "Mark all as read" breaks into four lines beside the Conversations heading as soon as one chat is unread | |
-| 3 | Chats side panel | The Conversations sort and group menu is cut off on its left (words lose their first letters) and runs out of the window's bottom | |
-| 4 | Every on/off switch | The knob sits 6 px off: off looks half on, on hangs over the track's end | |
-| 5 | Settings › Members (Administrator, Manager) | One member takes about 240 px: Password link, Role, Save, Remove and a sentence at four different indents; on a phone "Contributor" is cut and everything is squeezed into 100 px | |
-| 6 | Phone drawer | A long chat title runs under the "Done" button, text over text | |
-| 7 | Phone, Agents | The page's head is a lone "5" with two bare icons on a second row | |
-| 8 | Settings › Providers, Add an account | The window has no padding and the magnifier is drawn over the words "Search providers" | |
-| 9 | Kanban, Boards window | No padding: title, buttons and note stand on the window's edge | |
-| 10 | Kanban, selection bar | "1 selected" and "Select all visible" break into two and three lines | |
-| 11 | Lists' Sort and Filter (Agents, Members, Routines, Apps) | The icon is stuck to the word with no box round it; the menu's options are 18 px high with no padding | |
-| 12 | Plan board, Create and Information menus | Icons are black on dark grey | |
-| 13 | Plan board, Your activity | Rows are numbered "1. TODAY, 2. Maya…" and the numbers lie over the side menu's border | |
-| 14 | Plan board, Export | The tick box floats in the middle of the page, away from its label | |
-| 15 | Plan board, Share | The role choice cuts "Member" to "Membe" | |
-| 16 | Phone, Plan board | The board's name is cut to "Aut…" | |
-| 17 | Phone, Your cards | The table is squeezed until words break letter by letter and label names leave their chips | |
-| 18 | Phone, Calendar view | A cut "+ Ad" button in every day, one over the other | |
-| 19 | Plan board, Your cards | Due dates in dark text on dark green and dark red | |
-| 20 | Plan board, faces in the bar and in Views | Dark initials on dark blue | |
+| 1 | Agent page, Log tab | The log has no styles there: a lock icon about 760 px wide fills the page, the avatar letter stands alone | Fixed: #4075 |
+| 2 | Chats side panel | "Mark all as read" breaks into four lines beside the Conversations heading as soon as one chat is unread | Fixed: #4073 |
+| 3 | Chats side panel | The Conversations sort and group menu is cut off on its left (words lose their first letters) and runs out of the window's bottom | Fixed: #4073 |
+| 4 | Every on/off switch | The knob sits 6 px off: off looks half on, on hangs over the track's end | Fixed: #4070 |
+| 5 | Settings › Members (Administrator, Manager) | One member takes about 240 px: Password link, Role, Save, Remove and a sentence at four different indents; on a phone "Contributor" is cut and everything is squeezed into 100 px | Fixed: #4091 |
+| 6 | Phone drawer | A long chat title runs under the "Done" button, text over text | Fixed: #4073 |
+| 7 | Phone, Agents | The page's head is a lone "5" with two bare icons on a second row | Fixed: #4075 |
+| 8 | Settings › Providers, Add an account | The window has no padding and the magnifier is drawn over the words "Search providers" | Fixed: #4070 |
+| 9 | Kanban, Boards window | No padding: title, buttons and note stand on the window's edge | Fixed: #4070 |
+| 10 | Kanban, selection bar | "1 selected" and "Select all visible" break into two and three lines | Fixed: #4085 |
+| 11 | Lists' Sort and Filter (Agents, Members, Routines, Apps) | The icon is stuck to the word with no box round it; the menu's options are 18 px high with no padding | Fixed: #4070 |
+| 12 | Plan board, Create and Information menus | Icons are black on dark grey | Fixed: #4084 |
+| 13 | Plan board, Your activity | Rows are numbered "1. TODAY, 2. Maya…" and the numbers lie over the side menu's border | Fixed: #4084 |
+| 14 | Plan board, Export | The tick box floats in the middle of the page, away from its label | Fixed: #4084 |
+| 15 | Plan board, Share | The role choice cuts "Member" to "Membe" | Fixed: #4084 |
+| 16 | Phone, Plan board | The board's name is cut to "Aut…" | Fixed: #4084 |
+| 17 | Phone, Your cards | The table is squeezed until words break letter by letter and label names leave their chips | Fixed: #4084 |
+| 18 | Phone, Calendar view | A cut "+ Ad" button in every day, one over the other | Fixed: #4084 |
+| 19 | Plan board, Your cards | Due dates in dark text on dark green and dark red | Fixed: #4084 |
+| 20 | Plan board, faces in the bar and in Views | Dark initials on dark blue | Fixed: #4084 |
 
 ## 2. Jumps, and things that do not hold still
 
 | # | Where | What is wrong | Outcome |
 | --- | --- | --- | --- |
-| 21 | Agent page | The About arrives late and pushes the tabs and the page down | |
-| 22 | Agents | Every card grows when the Abouts arrive (layout shift 0.12 on a phone) | |
-| 23 | Settings › Apps | The whole page drops 50 px when the apps arrive (0.41) | |
-| 24 | Settings › Tools' keys | The groups move twice while they load (0.12) | |
-| 25 | Conversation | The message box sits 27 px higher in a conversation than in a new chat; in a phone's Team chat it touches the tab bar | |
-| 26 | Plan board views | Table, Calendar, Timeline and Dashboard stop 75 px above the window's bottom | |
+| 21 | Agent page | The About arrives late and pushes the tabs and the page down | Fixed: #4075 |
+| 22 | Agents | Every card grows when the Abouts arrive (layout shift 0.12 on a phone) | Fixed: #4075 |
+| 23 | Settings › Apps | The whole page drops 50 px when the apps arrive (0.41) | Fixed: waiting (issue #4083) |
+| 24 | Settings › Tools' keys | The groups move twice while they load (0.12) | Fixed: waiting (issue #4083) |
+| 25 | Conversation | The message box sits 27 px higher in a conversation than in a new chat; in a phone's Team chat it touches the tab bar | Fixed: waiting (issue #4082) |
+| 26 | Plan board views | Table, Calendar, Timeline and Dashboard stop 75 px above the window's bottom | Fixed: waiting (issue #4102) |
 
 ## 3. Disorganised or duplicated
 
 | # | Where | What is wrong | Outcome |
 | --- | --- | --- | --- |
-| 27 | Inbox side panel | An internal note is shown to everyone: "Trello's Inbox, Planner and Split screen are not in gtmworks, on purpose (decision 0201)" | |
-| 28 | Agent page | The Tools list is drawn twice, on Tools and on Settings; Settings is over 3,600 px long | |
-| 29 | Agent page, Tools | 22 locked rows quote ADR numbers | |
-| 30 | Your account | A box says there is no theme and no language to choose (ADR 0070); password is at the far end | |
-| 31 | Your profile | A box says the Engine's pets and skins do not show here | |
-| 32 | Usage | Top Skills, Top tools and Insights say the same emptiness three times; notes stick to the figures; the Per day column is misaligned; "By kind of work" is five boxes whose figures do not line up | |
-| 33 | Settings › Company | Labels stick to the field above; "AI for the whole Company" holds "Company-wide AI"; a reader gets boxes to type in | |
-| 34 | Settings › Apps | "Connect apps" on the page, "Apps" in the menu; "Add your own tool" out of line | |
-| 35 | Settings › Agents | "Talk to Ads Analyst" appears beside "Ask Lead for an agent" for no reason a person can see | |
-| 36 | Settings › Company knowledge | Two cards explain the page and fill half of it | |
-| 37 | Routines | Six actions in a loose row, "How it runs" alone on a second line | |
-| 38 | Library, Numbers, Activity log | The title twice (Library on a computer, the others on a phone); Numbers and the log have no page bar like every other page | |
-| 39 | Agent page | Name, face and state twice; the About ends in a loose " ·" | |
-| 40 | Agent page, Files | The same sentence twice when empty; it calls Library "Files" | |
-| 41 | Lead's dock | "This chat is just between you and Lead" and "Private: only you and Lead read this" together | |
-| 42 | Plan board | A second bell beside the app's own, with the same number | |
-| 43 | Plan board pages | Guests, Reported content, Import and Views lose the side menu that opened them | |
-| 44 | Kanban task | Archive in the row and again under More | |
+| 27 | Inbox side panel | An internal note is shown to everyone: "Trello's Inbox, Planner and Split screen are not in gtmworks, on purpose (decision 0201)" | Question 1 |
+| 28 | Agent page | The Tools list is drawn twice, on Tools and on Settings; Settings is over 3,600 px long | Fixed: #4075 |
+| 29 | Agent page, Tools | 22 locked rows quote ADR numbers | Left: the approved layout's own README asks for the decision's number on a held row |
+| 30 | Your account | A box says there is no theme and no language to choose (ADR 0070); password is at the far end | Question 2 |
+| 31 | Your profile | A box says the Engine's pets and skins do not show here | Left: the capability list asks for a home for it (#3707) |
+| 32 | Usage | Top Skills, Top tools and Insights say the same emptiness three times; notes stick to the figures; the Per day column is misaligned; "By kind of work" is five boxes whose figures do not line up | Fixed: waiting (issue #4083) |
+| 33 | Settings › Company | Labels stick to the field above; "AI for the whole Company" holds "Company-wide AI"; a reader gets boxes to type in | Fixed: waiting (issue #4083), waiting (issue #4087) |
+| 34 | Settings › Apps | "Connect apps" on the page, "Apps" in the menu; "Add your own tool" out of line | Fixed: waiting (issue #4083) |
+| 35 | Settings › Agents | "Talk to Ads Analyst" appears beside "Ask Lead for an agent" for no reason a person can see | Question 3 |
+| 36 | Settings › Company knowledge | Two cards explain the page and fill half of it | Fixed: waiting (issue #4083) |
+| 37 | Routines | Six actions in a loose row, "How it runs" alone on a second line | Fixed: waiting (issue #4083), waiting (issue #4093) |
+| 38 | Library, Numbers, Activity log | The title twice (Library on a computer, the others on a phone); Numbers and the log have no page bar like every other page | Fixed: #4095 |
+| 39 | Agent page | Name, face and state twice; the About ends in a loose " ·" | Fixed: #4075 |
+| 40 | Agent page, Files | The same sentence twice when empty; it calls Library "Files" | Fixed: #4075 |
+| 41 | Lead's dock | "This chat is just between you and Lead" and "Private: only you and Lead read this" together | Fixed: waiting (issue #4082) |
+| 42 | Plan board | A second bell beside the app's own, with the same number | Question 4 |
+| 43 | Plan board pages | Guests, Reported content, Import and Views lose the side menu that opened them | Left: each page keeps its own clear way back; giving it the side menu would change the approved layout |
+| 44 | Kanban task | Archive in the row and again under More | Left: Archive in the row is in the approved layout, and the one under More is tested |
 
 ## 4. Uneven look and words
 
 | # | Where | What is wrong | Outcome |
 | --- | --- | --- | --- |
-| 45 | Choices (select boxes) | Many have no arrow and look like text fields: Auto-archive, Workspace, Parent task, every Agent setting | |
-| 46 | Team chat | "02:00 PM" where every other screen says "2:54 PM"; its messages carry no day | |
-| 47 | Activity log, Agent page | "Maya Chen made the agent through the main agent “Copywriter”"; "installed the add-on plan board" | |
-| 48 | First run, Forgot password | Both name a "Team" page; it is Settings › Members | |
-| 49 | First run | The Role list is out of line at Contributor | |
-| 50 | Page bars | The main button is a pill that fills the bar (Skills), a small square corner (Kanban, Plan) or a white block (phones) | |
-| 51 | All conversations | On a phone titles are cut to "Autumn launc…" by an Archive button that is also in the row's menu; the tools are wider than the list | |
-| 52 | New task | The Agent is a centred pill among boxes; a normal fact is in red | |
-| 53 | Phones | Dialogs lose their round corners; Settings' bar is an arrow and a gear | |
-| 54 | Plan board, Up next | Not in date order: 21 Dec, 22 Dec, 8 Jan, 25 Dec | |
-| 55 | Plan board | "Workspace" and "Company" for one thing; a board tile in a blue the board does not have; the description mark on a card sits low; tick boxes are not square | |
-| 56 | Viewer | "As soon as you write to Lead, you'll find it here", to someone who cannot write | |
-| 57 | Search | Its help leaves out boards, cards and tasks, which it finds | |
-| 58 | Attached file | "Could not pre…" cut in the chip | |
-| 59 | Page not found | The button touches the sentence | |
-| 60 | Boxes in Settings and Agent pages | Title, text, rows and buttons start at five different indents | |
-| 61 | Chat row's menu | Runs out of the window's bottom | |
-| 62 | Sign in | "Wrong email or password." looks like any other line | |
-| 63 | Settings › Company | A logo can be uploaded, but it is drawn nowhere except in Settings | |
+| 45 | Choices (select boxes) | Many have no arrow and look like text fields: Auto-archive, Workspace, Parent task, every Agent setting | Fixed: #4070 |
+| 46 | Team chat | "02:00 PM" where every other screen says "2:54 PM"; its messages carry no day | Fixed: #4096 |
+| 47 | Activity log, Agent page | "Maya Chen made the agent through the main agent “Copywriter”"; "installed the add-on plan board" | Fixed: #4096 |
+| 48 | First run, Forgot password | Both name a "Team" page; it is Settings › Members | Fixed: #4096 |
+| 49 | First run | The Role list is out of line at Contributor | Fixed: waiting (issue #4086) |
+| 50 | Page bars | The main button is a pill that fills the bar (Skills), a small square corner (Kanban, Plan) or a white block (phones) | Fixed: #4084, #4085, #4095 |
+| 51 | All conversations | On a phone titles are cut to "Autumn launc…" by an Archive button that is also in the row's menu; the tools are wider than the list | Fixed: #4095, waiting (issue #4098). Archive stays in the row, as the layout draws it |
+| 52 | New task | The Agent is a centred pill among boxes; a normal fact is in red | Fixed: #4085 |
+| 53 | Phones | Dialogs lose their round corners; Settings' bar is an arrow and a gear | Fixed: #4070. Settings' bar is the approved layout's |
+| 54 | Plan board, Up next | Not in date order: 21 Dec, 22 Dec, 8 Jan, 25 Dec | Left: your own cards come first on purpose, and a test holds it (#2458) |
+| 55 | Plan board | "Workspace" and "Company" for one thing; a board tile in a blue the board does not have; the description mark on a card sits low; tick boxes are not square | Fixed: #4084 |
+| 56 | Viewer | "As soon as you write to Lead, you'll find it here", to someone who cannot write | Fixed: #4073 |
+| 57 | Search | Its help leaves out boards, cards and tasks, which it finds | Fixed: #4096 |
+| 58 | Attached file | "Could not pre…" cut in the chip | Fixed: waiting (issue #4082) |
+| 59 | Page not found | The button touches the sentence | Fixed: waiting (issue #4086) |
+| 60 | Boxes in Settings and Agent pages | Title, text, rows and buttons start at five different indents | Fixed: #4070, #4075, waiting (issue #4083) |
+| 61 | Chat row's menu | Runs out of the window's bottom | Fixed: #4073 |
+| 62 | Sign in | "Wrong email or password." looks like any other line | Fixed: waiting (issue #4086) |
+| 63 | Settings › Company | A logo can be uploaded, but it is drawn nowhere except in Settings | Fixed: waiting (issue #4086) |
+
+## 5. Found on the second walk, after the first fixes
+
+| # | Where | What was wrong | Outcome |
+| --- | --- | --- | --- |
+| 64 | Settings › Company, as a reader | Every detail was a box to type in, though nothing could be saved | Fixed: waiting (issue #4087) |
+| 65 | Kanban and lists, as a Viewer | Empty places told a person who cannot write to give work | Fixed: waiting (issue #4087) |
+| 66 | Plan board card | A long file name pushed the Attachment window's buttons off its side; on a phone the bar of actions lay over the card's text | Fixed: waiting (issue #4090) |
+| 67 | Plan board card, archived | It looked like any other card and offered a comment box that refused | Fixed: waiting (issue #4090) |
+| 68 | Plan board, Search and Create board | Filters and fields out of line | Fixed: waiting (issue #4090) |
+| 69 | Settings › Routines, phone | Changing a routine's time dropped its on/off switch under the form, beside Delete | Fixed: waiting (issue #4093) |
+| 70 | Settings › Add-ons, profile, voice, own tool, phone | Words squeezed into 100 px; fields and choices of uneven width; labels stuck to the field above | Fixed: waiting (issue #4093) |
+| 71 | Your account | Save on the right here and on the left on every other page; Save note never at rest | Fixed: waiting (issue #4093) |
+| 72 | Every page, Arabic | A long Arabic title or name lost its first words, not its last | Fixed: waiting (issue #4098) |
+| 73 | All conversations, phone | Titles cut at about twelve letters; choosing several broke Cancel and Archive onto two lines | Fixed: waiting (issue #4098) |
+| 74 | Settings › Backups, install owner | Nine things run together as two walls of text | Fixed: waiting (issue #4100) |
+| 75 | Settings › Engine logs, install owner | White rules between rows, actions that looked like loose words, and a switch nobody can turn on | Fixed: waiting (issue #4100) |
+| 76 | Plan board, Timeline | Bars of three to six days showed no card name | Fixed: waiting (issue #4102) |
+| 77 | Plan board, Calendar, phone | No card's name was shown, and a second label ran into the next day | Fixed: waiting (issue #4102) |
+| 78 | Plan board, Dashboard, phone | Chart words about 5 px high over an empty half tile | Fixed: waiting (issue #4102) |
+| 79 | Plan board, every view and the board | A 74 px strip kept empty at the foot | Fixed: waiting (issue #4102) |
+| 80 | Plan board home, phone | Two "+" buttons side by side: one was a sparkle drawn too thin | Fixed: waiting (issue #4102) |
+| 81 | Viewer, Chats | The pen opens a new chat a Viewer cannot write in | Left: a test holds that a Viewer has the same navigation, New chat included |
+| 82 | Team chat | Send is bright while the box is empty | Left: the approved layout draws it so |
+
+## 6. The ten changes a daily user will feel most
+
+Before is on the left, after on the right, at 1440x900 and 390x844.
+
+1. **Switches, choices, sort and filter, and small windows** draw right on every screen (#4070). ![](pictures/controls-lists.webp) ![](pictures/controls-windows.webp)
+2. **The Chats panel** keeps its heading, menus and titles whole (#4073). ![](pictures/chats-panel.webp)
+3. **An Agent's page** holds still, its Log can be read, and each part is there once (#4075). ![](pictures/agent-page.webp)
+4. **Settings › Members** is one short block a person, on a phone too (#4091). ![](pictures/members.webp)
+5. **The Plan board** has one look for a due date, readable faces and menus, and room for a board's name on a phone (#4084). ![](pictures/plan-board.webp)
+6. **The Plan board's views** name every card, and a phone's Calendar and Dashboard can be read (waiting (issue #4102)). ![](pictures/plan-views.webp)
+7. **Every page has one bar**, with its name once and its main button in one shape (#4095). ![](pictures/page-bars.webp)
+8. **Settings** pages hold still while they load, and their fields line up (waiting (issue #4083)). ![](pictures/settings-sections.webp)
+9. **The message box** stays where it is, clear of a phone's tabs (waiting (issue #4082)). ![](pictures/chat-box.webp)
+10. **Long Arabic titles** keep their first words (waiting (issue #4098)). ![](pictures/arabic-lines.webp)
+
+The other pictures are in `lab/pictures/`: the Kanban, messages' days and words, the edges of the app (sign in, used links, the logo), readers' views, the Plan board's card, Settings on a phone, and the install owner's two sections.
+
+## 7. Questions for Omar
+
+Each of these needs a decision or goes against one, so nothing was built.
+
+1. **Inbox's note.** Everyone reads "Trello's Inbox, Planner and Split screen are not in gtmworks, on purpose (decision 0201)". It is in the approved layout. May it go, or lose its decision number? I would take it out: nobody who uses the Inbox is looking for Trello's.
+2. **The "Theme and language" box in Your account** says there is nothing to choose there, and quotes ADR 0070. A test holds it. May it go? The same question for "Pets, achievements and skins" in Your profile (#3707).
+3. **"Talk to Copywriter" in Settings › Agents** stands beside the Agent's own chat, page and dock. Is it still wanted?
+4. **Two bells.** The Plan board has its own bell beside the app's, with other notifications and another number. The only switch for browser notifications is inside it, so it cannot simply go. Should the two become one?
+5. **An Agent's settings are in two places**: Settings › Agents › the Agent, and the Settings tab of the Agent's page. Which one should stay, and should the other become a link to it?
+6. **Guests, Reported content and Import** on the Plan board open without the side menu that led there. They have a way back. Should they keep the menu?
+7. **A Viewer's New chat pen** opens a chat the Viewer cannot write in. A test holds that a Viewer has the same navigation as everyone. Should the pen be hidden, as it is on the Agents' faces?
+8. **The settings' words** were left to #4089, which covers every section.
+
+## 8. What was checked, and what was not
+
+**Screens**, each at 1440x900 and 390x844: Chats (a new chat, a conversation, a Team chat, the dock), All conversations, Agents and an Agent's six tabs, Kanban, a Task and New task, Inbox, Home, Library, Skills, Numbers, Activity log, search, Help, every Settings section, the Plan board (its home, templates, boards, members, Your cards, Your activity, Your account, a board, a card, all five views, filters, menus, automations, power-ups, share, export, import), and the pages outside the app: sign in, first run, forgotten and changed password, invitation links, page not found.
+
+**Roles**: Administrator on every screen; the install owner on Backups, Engine logs, Usage and Providers; Manager, Contributor and Viewer on the main screens and the Settings sections each can open.
+
+**Actions**: create, edit, rename, move, complete, archive, restore, undo and delete, on Tasks, Plan cards and conversations; long and Arabic messages, titles and names; several uploads at once, a large file, a wrong type and an Arabic file name, in chats, cards, the Library, the logo and the photo; settings saved, reloaded and read again; cancelling halfway, pressing twice and going back; searches that find nothing; empty lists, 44 conversations, 47 Tasks in one column and 63 cards in one list.
+
+**Not checked, because the Engine here is a fake one**: real replies and how they stream, tools at work, an Agent's live screen, provider sign-ins and their models, connected apps and their figures in Numbers, voice and dictation with a real microphone, and real speeds. What the app shows around them was looked at; whether they work was not.
+
+**Also not checked**: a real phone with its own keyboard (the phone size was a browser's), browsers other than Chromium, email as it arrives, and an update or a restore of an install.
