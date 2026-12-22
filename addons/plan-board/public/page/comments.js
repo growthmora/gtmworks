@@ -65,6 +65,8 @@ const composerOf = id => commentEditor({ label: t('writeComment'), save: (text, 
   left: () => { composing = false; drawHistory(); historyBox.querySelector('[data-focus="compose"]')?.focus(); } });
 /** The open card's comment box as the board lets the person comment now: made if it lets them since the card opened, and
  * none while it does not, its draft kept (#3703's review). */
+/** Why this card's comment box is not offered: archived, for one who comments on the board's cards; else what they do next. */
+const whyNoComment = () => held.board?.you?.mayComment && held.opened && !cardOf(held.opened) ? t('commentArchived') : editRefusal('comment');
 const composerNow = () => {
   if (!mayComment()) return null;
   if (!composerEditor) composerEditor = composerOf(held.opened);
@@ -202,7 +204,7 @@ function drawHistory() {
   // The comments older than the page held, offered a page at a time (#1718).
   // The composer is a "Write a comment…" button until it is pressed (#2355), as Trello draws it.
   const editor = composerNow();
-  const composer = !editor ? (visiting ? null : el('p', { class: 'note', text: editRefusal('comment') }))
+  const composer = !editor ? (visiting ? null : el('p', { class: 'note', text: whyNoComment() }))
     : composing ? editor.element
       : el('button', { type: 'button', class: 'comment-write', 'data-focus': 'compose', text: t('writeComment'),
         onclick: () => { composing = true; drawHistory(); historyBox.querySelector('.comment-input')?.focus(); } });
@@ -412,7 +414,7 @@ function replaceComment(made) {
  */
 export function mentionFromKey() {
   if (!held.opened) return;
-  if (!composerNow()) { say(editRefusal('comment')); return; }
+  if (!composerNow()) { say(whyNoComment()); return; }
   composing = true;
   drawHistory();
   const area = composerEditor.area;
@@ -424,7 +426,7 @@ export function mentionFromKey() {
 /** Comment on an attachment (#3703, TRELLO-GAPS b/card): the comment box opens holding what names it, the pane shown. */
 export function commentAbout(text) {
   if (!held.opened) return;
-  if (!composerNow()) { say(editRefusal('comment')); return; }
+  if (!composerNow()) { say(whyNoComment()); return; }
   if (!held.pane) { held.pane = true; drawCard(); }
   composing = true;
   drawHistory();

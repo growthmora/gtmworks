@@ -295,7 +295,7 @@ button.card-list:hover { background: var(--pb-card-chip-hover); }
 .card-back .items { grid-column: 1 / -1; list-style: none; margin: -8px 0 0; padding: 0; display: grid; }
 .card-back .item { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: start; padding: 0; border-radius: var(--pb-r-12); position: relative; }
 .card-back .item:hover { background: var(--pb-card-item-hover); }
-.card-back .item-handle { position: absolute; inset-block-start: 6px; inset-inline-start: 0; width: 12px; height: 24px; margin: 0; display: grid; place-items: center; color: var(--pb-btn-fg); opacity: 0.45; cursor: grab; }
+.card-back .item-handle { position: absolute; inset-block-start: 6px; inset-inline-start: -4px; width: 12px; height: 24px; margin: 0; display: grid; place-items: center; color: var(--pb-btn-fg); opacity: 0.45; cursor: grab; }
 .card-back .item input[type="checkbox"] { grid-column: 1; width: 16px; height: 16px; margin-block-start: 10px; margin-inline: 12px 8px; accent-color: var(--pb-primary); }
 .card-back .item-name { grid-column: 2; min-width: 0; padding-block: 8px; padding-inline: 0 8px; border: 0; background: none; text-align: start; color: var(--pb-card-fg);
   font: var(--pb-fw-400) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); overflow-wrap: anywhere; }
@@ -403,9 +403,10 @@ button.card-list:hover { background: var(--pb-card-chip-hover); }
   .card-back .progress { grid-template-columns: 28px minmax(0, 1fr); }
   .card-back .card-side { overflow: visible; padding: 16px 16px 96px; }
   .card-back .card-banner { margin-inline: -12px -16px; padding-inline: 12px 16px; }
-  .card-back .card-nav { inset-block-end: 12px; gap: 2px; padding: 4px; }
-  .card-back .card-nav button { padding: 6px 10px; }
-  .card-back .card-nav-label { display: none; }
+  /* The card's foot, as on a computer (work-card.css): a row of its own under the card, never a box over its words. */
+  .card-back .card-nav { inset-block-end: 0; left: 0; right: 0; transform: none; justify-content: center; gap: 2px; padding: 0 8px; overflow-x: auto; scrollbar-width: none;
+    border-radius: 0; border-block-start: 1px solid var(--pb-line-1); background: var(--pb-bg-raise); box-shadow: none; }
+  .card-back .card-nav button { flex: none; padding: 0 10px; font-size: var(--pb-fs-sm); }
 }
 
 /* Printing the open card alone: the dialog lies on the page, without its blanket, its bar or its tools. */

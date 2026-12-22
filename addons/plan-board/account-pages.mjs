@@ -75,10 +75,10 @@ function searchBody(at,q) {
   +`<div class="search-filters">${choice('updated','searchByUpdated',[['','searchUpdatedAny'],['day','searchUpdatedDay'],['week','searchUpdatedWeek'],['month','searchUpdatedMonth'],['year','searchUpdatedYear']])}`
   // A board picked by its name, its recently opened ones first (#1866): page/search.js fills the choices it reads.
   +`<span class="search-choice search-board-choice"><label for="search-board">${escape(t('searchByBoard'))}</label> <input type="search" id="search-board-find" dir="auto" maxlength="200" autocomplete="off" placeholder="${escape(t('searchFindBoard'))}" aria-label="${escape(t('searchFindBoard'))}">`
-  +` <select id="search-board" name="board"><option value="">${escape(t('searchFindBoard'))}</option></select></span>${box('closed','searchClosed')}${box('starred','searchStarredOnly')}`
+  +` <select id="search-board" name="board"><option value="">${escape(t('searchFindBoard'))}</option></select></span>${choice('sort','searchSort',[['','searchSortEdited'],['created','searchSortCreated'],['due','searchSortDue']])}`
+  +`<span class="search-boxes">${box('closed','searchClosed')}${box('starred','searchStarredOnly')}`
   // Descriptions are searched unless turned off: the box sends 1, and its hidden twin 0 when it is not checked.
-  +`<input type="hidden" name="descriptions" value="0" id="search-descriptions-off">${box('descriptions','searchDescriptions',true)}`
-  +`${choice('sort','searchSort',[['','searchSortEdited'],['created','searchSortCreated'],['due','searchSortDue']])}`
+  +`<input type="hidden" name="descriptions" value="0" id="search-descriptions-off">${box('descriptions','searchDescriptions',true)}</span>`
   +`<button type="button" id="search-clear">${escape(t('searchClearAll'))}</button></div><p class="note">${escape(t('searchCardsOnly'))}</p></form>`
   +`<section class="saved-searches" id="saved-searches" aria-labelledby="saved-searches-title" hidden><h2 id="saved-searches-title">${escape(t('savedSearches'))}</h2><ul id="saved-searches-list"></ul></section>`
   +`<p class="note" id="search-said" role="status" aria-live="polite"></p><div id="search-results" aria-busy="true"></div>`

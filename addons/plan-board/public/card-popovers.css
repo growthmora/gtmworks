@@ -13,7 +13,8 @@
   font: var(--pb-fw-400) var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
 .card-back .popover-head { display: grid; grid-template-columns: var(--pb-pop-btn) minmax(0, 1fr) var(--pb-pop-btn); align-items: center; flex: none; box-sizing: border-box; height: var(--pb-pop-h); padding: 8px; color: var(--pb-pop-title); }
 .card-back .popover-head h3 { margin: 0; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; font: var(--pb-fw-600) var(--pb-fs-14)/var(--pb-lh-16) var(--pb-font); color: var(--pb-pop-title); }
-.card-back .popover-body { display: grid; gap: var(--pb-pop-gap); align-content: start; overflow-y: auto; padding: 0 var(--pb-pop-pad) 8px; overscroll-behavior: contain; }
+/* One column no wider than the popover: a long name in it is cut there, never the fields and buttons beside it. */
+.card-back .popover-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pb-pop-gap); align-content: start; overflow-y: auto; padding: 0 var(--pb-pop-pad) 8px; overscroll-behavior: contain; }
 .card-back .popover h4 { margin: 0; font: var(--pb-fw-600) var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); color: var(--pb-pop-title); }
 .card-back .popover .hint, .card-back .popover .empty, .card-back .popover .field-name, .card-back .popover legend { margin: 0; font: var(--pb-fw-400) var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); color: var(--pb-text-subtlest); }
 .card-back .popover .field, .card-back .popover .field-name { font: var(--pb-fw-600) var(--pb-fs-12)/var(--pb-lh-20) var(--pb-font); color: var(--pb-pop-title); }
@@ -128,7 +129,7 @@
 .card-back .card-action:focus-visible { outline: 2px solid var(--pb-field-focus); outline-offset: -2px; }
 .card-back .card-menu-sep { height: 1px; margin: calc((var(--pb-card-menu-sep-h) - 1px) / 2) 0; border: 0; background: var(--pb-divider); }
 .place-row { display: contents; }
-.card-back .popover .place-row { display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: var(--pb-pop-gap); }
+.card-back .popover .place-row { display: grid; grid-template-columns: minmax(0, 1fr) 116px; gap: var(--pb-pop-gap); }
 .card-back .popover .pop-note { margin: 0 calc(-1 * var(--pb-pop-pad)); padding: 4px var(--pb-pop-pad); font: var(--pb-fw-400) var(--pb-fs-12)/var(--pb-lh-16) var(--pb-font); color: var(--pb-text-subtlest); }
 .card-back .popover .pop-sep { height: 1px; margin: 8px 0; border: 0; background: var(--pb-divider); }
 .card-back .popover.action-panel .row .primary:only-child { width: auto; }

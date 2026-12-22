@@ -1,6 +1,10 @@
 /* The open card's Attachment › Recent and its floating bar's Power-Ups and Automation popovers (#2551). */
 .recent-attach h4, .card-window .popover h4 { margin-block: var(--pb-space-sm) var(--pb-space-xs); font-size: var(--pb-fs-12); font-weight: var(--pb-fw-semibold); color: var(--pb-text-subtlest); }
+.recent-picks, .recent-picks > li { grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .recent-pick .recent-text, .card-rule { display: flex; flex-direction: column; min-width: 0; }
+/* Two lines each, so a pick is as tall as they are. */
+.card-back .popover .recent-picks button { height: auto; min-height: 44px; padding-block: 4px; }
+.recent-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recent-name, .card-rule-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--pb-fs-14); }
 .recent-sub, .card-rule-said { font-size: var(--pb-fs-12); color: var(--pb-text-subtlest); }
 .card-power-ups .pu-row { display: flex; align-items: center; gap: var(--pb-space-sm); width: 100%; padding: var(--pb-space-xs); border: 0; background: none; text-align: start; }
@@ -11,3 +15,4 @@
 .card-automation-buttons { display: flex; flex-wrap: wrap; gap: var(--pb-space-xs); }
 .card-window .popover .wide svg { flex: none; }
 .card-rules .card-rule { padding: var(--pb-space-xs); }
+.card-back .popover .popover-act { display: grid; gap: var(--pb-pop-gap); }

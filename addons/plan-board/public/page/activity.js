@@ -1,7 +1,7 @@
 import { api, el, t } from './shared.js';
 import { boardId } from './board.js';
 import { drawBoardMenu } from './board-menu.js';
-import { faceColour, initials } from './card.js';
+import { initials } from './card.js';
 import { sentenceOf } from './activity-words.js';
 import { held } from './state.js';
 import { busyOf, hold, region } from './settled.js';
@@ -31,7 +31,7 @@ export function drawActivity(body) {
   if (!held.activity) list.append(el('li', { class: 'empty', text: '…' }));
   else if (!held.activity.length) list.append(el('li', { class: 'empty', text: t(held.activityTab === 'comments' ? 'noComments' : 'noActivity') }));
   else for (const entry of held.activity) list.append(el('li', { 'data-kind': entry.kind },
-    el('span', { class: 'activity-face', 'aria-hidden': 'true', style: `--face: ${faceColour(entry.person)}`, text: initials(entry.person?.name ?? '') }),
+    el('span', { class: 'activity-face', 'aria-hidden': 'true', text: initials(entry.person?.name ?? '') }),
     el('div', { class: 'activity-words' }, el('p', { dir: 'auto', text: sentenceOf(entry) }), el('time', { datetime: entry.at, text: time.format(new Date(entry.at)) }))));
   body.append(list);
   if (held.activityMore) body.append(el('button', { type: 'button', id: 'activity-more', text: t('loadMore'), onclick: () => readActivity(true) }));

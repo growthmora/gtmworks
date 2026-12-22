@@ -69,6 +69,10 @@
   .card-back .card-data-item .face, .card-back .card-data-item .face.add, .card-back .card-data-item .chip.add { width: 24px; min-width: 24px; height: 24px; font-size: 11px; }
   .card-back .card-data-item .chip.label { display: inline-flex; align-items: center; height: 22px; min-width: 40px; padding: 0 8px; font: var(--pb-fw-semibold) var(--pb-fs-xs)/1 var(--pb-font); }
   .card-back .card-data-item .vote-count { margin: 0; font-size: var(--pb-fs-sm); color: var(--pb-text-3); }
+  /* The votes, who gave them and Vote stand on one line. */
+  .card-back .card-data-item[data-feature="voting"] { grid-template-columns: var(--pb-card-data-label-w) auto auto minmax(0, 1fr); }
+  .card-back .card-data-item[data-feature="voting"] > .card-data-title { grid-row: 1; grid-column: 1; }
+  .card-back .card-data-item[data-feature="voting"] > :not(.card-data-title) { grid-row: 1; grid-column: auto; margin: 0; }
   .card-back .card-section { margin: 0 0 20px; grid-template-columns: 28px minmax(0, 1fr); row-gap: 8px; }
   .card-back .card-section-head { grid-template-columns: 28px minmax(0, 1fr) auto; min-height: var(--pb-row); }
   .card-back .card-section-head h3 { font: var(--pb-fw-semibold) var(--pb-fs-sm)/1.4 var(--pb-font); }

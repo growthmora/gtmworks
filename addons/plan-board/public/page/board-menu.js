@@ -2,7 +2,7 @@ import { api, boardPage, canChange, canvas, cutShort, editRefusal, el, failedWit
 import { boardId, refresh, write } from './board.js';
 import { draw } from './lists.js';
 import { archiveList, closeOpenMenu } from './list-menu.js';
-import { colourBlindSwitch, faceColour, initials, openCard, personOf } from './card.js';
+import { colourBlindSwitch, initials, openCard, personOf } from './card.js';
 import { withPhoto } from './faces.js';
 import { icon } from './plan-icons.js';
 import { openFaceCard } from './face-card.js';
@@ -262,7 +262,7 @@ function drawMenuItems(body) {
     const shown = members.length > 5 ? members.slice(0, 5) : members;
     const more = members.length - shown.length;
     const strip = el('span', { class: 'menu-faces', 'aria-hidden': 'true' });
-    for (const person of shown) strip.append(el('span', { class: 'menu-face', title: person.name, style: `--face: ${faceColour(person)}`, text: initials(person.name) }));
+    for (const person of shown) strip.append(el('span', { class: 'menu-face', title: person.name, text: initials(person.name) }));
     if (more > 0) strip.append(el('span', { class: 'menu-face-more', text: `+${more}` }));
     return strip;
   };
@@ -335,7 +335,7 @@ function drawAbout(body) {
   const when = new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'medium' }).format(new Date(held.board.madeAt));
   body.append(el('p', { class: 'about-made', text: t('madeBy', held.board.madeBy?.name ?? '…', when) }),
     el('h3', { text: t('boardAdmins') }),
-    admins ? el('ul', { class: 'people about-admins' }, admins.map(one => el('li', {}, el('span', { class: 'about-face', 'aria-hidden': 'true', style: `--face: ${faceColour(one)}`, text: initials(one.name) }), el('bdi', { text: one.name })))) : el('p', { class: 'empty', text: '…' }),
+    admins ? el('ul', { class: 'people about-admins' }, admins.map(one => el('li', {}, el('span', { class: 'about-face', 'aria-hidden': 'true', text: initials(one.name) }), el('bdi', { text: one.name })))) : el('p', { class: 'empty', text: '…' }),
     el('h3', { text: t('description') }));
   if (!canChange) { body.append(el('p', { class: 'description', dir: 'auto', text: held.board.description || t('noDescription') })); return; }
   const text = el('textarea', { id: 'board-description', rows: '6', maxlength: '16384', dir: 'auto', 'aria-label': t('description'), placeholder: t('boardDescriptionPlaceholder') });
