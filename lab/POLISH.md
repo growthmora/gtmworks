@@ -108,8 +108,8 @@ The app was used as an Administrator, a Manager, a Contributor and a Viewer at 1
 | 80 | Plan board, every view and the board | A 74 px strip kept empty at the foot | Fixed: #4126 |
 | 81 | Plan board home, phone | Two "+" buttons side by side: one was a sparkle drawn too thin | Fixed: #4126 |
 | 82 | Plan board, everywhere | Every refusal and failure (a file too large, a change not saved, a link that is none) was written in a line one pixel wide: nothing was seen | Fixed: #4121 |
-| 83 | Your note, Your voice, Company-wide AI | With no connection the whole page was replaced by "Could not load this page", and what was typed was gone | Fixed: waiting (issue #4112) |
-| 84 | Every page, no connection | A red bar pushed the whole app down and stayed | Fixed: waiting (issue #4112) |
+| 83 | Your note, Your voice, Company-wide AI | With no connection the whole page was replaced by "Could not load this page", and what was typed was gone | Fixed: #4128 |
+| 84 | Every page, no connection | A red bar pushed the whole app down and stayed | Fixed: #4128 |
 | 85 | Every notice, phone | A long notice got half the width and its words left the pill | Fixed: #4127 |
 | 86 | Kanban, a Task's files | Each file's × stood on a line of its own | Fixed: #4127 |
 | 87 | Viewer, Chats | The pen opens a new chat a Viewer cannot write in | Left: a test holds that a Viewer has the same navigation, New chat included |
