@@ -66,3 +66,26 @@ Update ready (#442) used to read `lib/whats-new.json` from the `main` **branch**
 - A user's systemd timers run only while that user is signed in unless linger is on: the install says so and prints `sudo loginctl enable-linger <user>` when it cannot turn it on itself.
 - A machine with neither systemd user units nor cron gets no updater; the install says so, and `gtmworks update` still works.
 - The updater's last run is kept in `.gtmworks-updater.log` in the install folder, readable by the install user only.
+
+## Automatic main updates need an auditable eligible pair (#3503)
+
+The designated GTM Works main-channel install alone may take an automatic main update under the new eligibility decision;
+every other install keeps the updater path it already has. The designation is trusted host-side state in the install
+owner's private state folder (`$XDG_STATE_HOME/gtmworks/designated-main`, or `~/.local/state/gtmworks/designated-main`),
+naming the canonical install folder and the machine's `/etc/machine-id`. It is not a web setting, a command, a request
+header or a client-selected scope: unknown hosts and other installs are denied, even with automatic updates on.
+
+On that install, before an automatic main update, the updater resolves the exact published app and the Plan board Add-on
+it pins from successful main CI provenance and immutable platform digests (accepting an unchanged Add-on reuse only when
+its recorded tree equals the target commit's `addons/plan-board` tree), validates the running web, worker and Plan board
+against the recorded pair, proves the whole running-to-target delta and its rollback are presentation-only (compiled CSS
+alone, with every other build, dependency, startup, server/client, authorization, protocol, job, stream, Engine, worker,
+data, migration/cutover, schema and Add-on contract section unchanged), and records the decision with its reason in
+`.gtmworks-eligibility.json`. A held decision keeps the update due without the failure pause and is re-evaluated on the
+next run; the aged 04:00 fallback and an unfinished-update repair never bypass it. An eligible proof is revalidated under
+the update lock before the backup and before the switch; a moved reference, stale callback, superseded proof, wrong
+platform, mismatched pin, missing evidence or unknown running state switches nothing and waits.
+
+No promotion path (private warm-up, paired routing or rollback) is enabled by this decision; it only proves what may
+advance. ADR 0067's attempt/generation identity, ADR 0057's serving backup, the quiet hour, the failure pause and the
+protected quiet path are preserved.

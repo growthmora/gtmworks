@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync, cpSync, copyFileSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync, cpSync, copyFileSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
@@ -123,6 +123,44 @@ const composeTemplate=`services:\n  db:\n    image: supabase/postgres:17@sha256:
 const fakeDocker=`#!/bin/sh
 printf '%s\\n' "$*" >> "$DOCKER_LOG"
 case "$*" in
+ # #3503: the host-side eligibility decision's reads and helper runs, answered from fixtures only in the designated tests.
+ 'ps -q --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=web') [ -z "\${WEB_STOPPED:-}" ] || exit 0; echo id-web-running; exit 0;;
+ 'ps -q --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=worker') [ -z "\${WORKER_STOPPED:-}" ] || exit 0; echo id-worker-running; exit 0;;
+ 'inspect --format {{.Id}}|{{.Image}}|{{.Config.Image}}|{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}} '*)
+  id=\${!#}
+  case "$id" in
+   id-web-running) printf 'cid-web|%s|%s|%s|%s\n' "\${CURRENT_APP_ID:-sha256:\$MAIN_HEX}" "\${CURRENT_RELEASE:-}" "\${WEB_STATUS:-running}" "\${WEB_HEALTH:-healthy}";;
+   id-worker-running) printf 'cid-worker|%s|%s|%s|%s\n' "\${WORKER_IMAGE_ID:-\${CURRENT_APP_ID:-sha256:\$MAIN_HEX}}" "\${CURRENT_RELEASE:-}" "\${WORKER_STATUS:-running}" "\${WORKER_HEALTH:-}";;
+   id-plan-board-running) printf 'cid-addon|%s|%s|%s|%s\n' "\${CURRENT_ADDON_ID:-sha256:\$MAIN_HEX}" "\${ADDON_CONFIG_IMAGE:-\$ADDON_REF}" "\${ADDON_STATUS:-running}" "\${ADDON_HEALTH:-healthy}";;
+   *) printf 'cid-other|sha256:\$MAIN_HEX||running|healthy\n';;
+  esac; exit 0;;
+ 'image inspect --format {{.Id}}|{{.Os}}/{{.Architecture}}|{{json .Config}} '*)
+  ref=\${!#}
+  case "$ref" in
+   "\${CURRENT_RELEASE:-__none__}") id=\${CURRENT_APP_ID:-sha256:\$MAIN_HEX};;
+   "\${TARGET_REF:-__none__}") id=\${TARGET_APP_ID:-sha256:\$TARGET_HEX};;
+   "\${CURRENT_ADDON_ID:-__none__}") id=\${CURRENT_ADDON_ID:-sha256:\$MAIN_HEX};;
+   "\${ADDON_REF:-__none__}") id=\${TARGET_ADDON_ID:-\${CURRENT_ADDON_ID:-sha256:\$MAIN_HEX}};;
+   *) id=sha256:\$MAIN_HEX;;
+  esac
+  printf '%s|linux/amd64|{"Cmd":["node","scripts/web-server.mjs"],"Env":["NODE_ENV=production"],"WorkingDir":"/app","User":"node"}\n' "$id"; exit 0;;
+ 'run --rm --entrypoint cat '*update-artifacts.mjs) echo '// fixture artifact verifier'; exit 0;;
+ 'run --rm --entrypoint cat '*plan-board-image) printf '%s\n' "$ADDON_REF"; exit 0;;
+ 'run --rm -i --entrypoint node '*)
+  cat > /dev/null
+  case "$*" in
+   *"\${TARGET_REF:-__none__}"*) cat "\${TARGET_ARTIFACT_FILE}";;
+   *"\${CURRENT_ADDON_ID:-__none__}"*) cat "\${CURRENT_ADDON_ARTIFACT_FILE}";;
+   *"\${ADDON_REF:-__none__}"*) cat "\${TARGET_ADDON_ARTIFACT_FILE}";;
+   *) echo '{}';;
+  esac; exit 0;;
+ 'run --rm -i '*node' /app/scripts/update-decision.mjs decide'*)
+  cat > "\${DECISION_INPUT_LOG:-/dev/null}"
+  cat "\${DECISION_FILE}"; exit "\${DECISION_EXIT:-0}";;
+ 'run --rm -i '*node' /app/scripts/update-decision.mjs revalidate'*)
+  cat > "\${REVALIDATE_INPUT_LOG:-/dev/null}"
+  cat "\${REVALIDATE_FILE}"; exit "\${REVALIDATE_EXIT:-0}";;
+ 'exec -T web node --input-type=module -') cat > /dev/null; cat "\${CURRENT_ARTIFACT_FILE}"; exit 0;;
  'compose version --short') [ -z "\${COMPOSE_MISSING:-}" ] || exit 1; echo "\${COMPOSE_VERSION:-2.29.1}"; exit 0;;
  info) exit "\${INFO_EXIT:-0}";;
  'ps -a --filter label=com.docker.compose.project=gtmworks-install '*) [ -z "\${PROJECT_DIRS:-}" ] || printf '%s\\n' "$PROJECT_DIRS"; exit 0;;
@@ -3065,4 +3103,114 @@ test('the web app\'s container has no Docker socket and no host access: the upda
  for(const file of ['docker-compose.install.yml','scripts/engine-template.yml']) {
   assert.doesNotMatch(readFileSync(file,'utf8'),/docker\.sock/,file);
  }
+});
+
+// #3503: on the designated automatic main install, the host updater asks the published pair's eligibility decision
+// before an automatic update, holds an unsafe decision with its reason and without a failure pause, re-evaluates on the
+// next run, and revalidates the proof under the update lock. Unknown hosts keep their existing updater path.
+const designatedMachine = t => {
+ const m=machine(t);
+ ok(m.line(['--channel','main']));
+ const state=join(m.home,'.local/state/gtmworks');
+ mkdirSync(state,{recursive:true});
+ let machineId='test-host';
+ try { machineId=readFileSync('/etc/machine-id','utf8').trim(); } catch { /* a machine without one */ }
+ writeFileSync(join(state,'designated-main'),`schema=1\ninstall=${realpathSync(m.dir)}\nhost=${machineId}\n`);
+ const files=join(m.root,'eligibility');
+ mkdirSync(files,{recursive:true});
+ for(const name of ['current','current-addon','target','target-addon']) writeFileSync(join(files,`${name}.json`),'{"schema":1}\n');
+ return {m,files,decision:join(files,'decision.json'),revalidate:join(files,'revalidate.json')};
+};
+const decisionJson = (eligible, code, reason) => `${JSON.stringify({schema:1,decision:eligible?'eligible':'hold',eligible,code,reason,proof:eligible?'sha256:'+'a'.repeat(64):'',targetRef:'ghcr.io/growthmora/gtmworks:main@sha256:'+'9'.repeat(64)},null,2)}\n`;
+const revalidateJson = (ok, code, reason) => `${JSON.stringify({ok,code,reason},null,2)}\n`;
+
+test('the designated automatic main install holds an unsafe decision with its reason and re-evaluates to update when it becomes eligible', t => {
+ const {m,files,decision,revalidate}=designatedMachine(t);
+ const newer=hex('9');
+ writeFileSync(join(m.env.FIXTURE,'migrations',newer),'001.sql\n002.sql\n003.sql\n004.sql\n');
+ const extra={
+  MAIN_HEX:newer,
+  CURRENT_RELEASE:mainRef,
+  TARGET_REF:`ghcr.io/${repo}:main@sha256:${newer}`,
+  CURRENT_APP_ID:`sha256:${mainHex}`,
+  TARGET_APP_ID:`sha256:${newer}`,
+  CURRENT_ADDON_ID:`sha256:${mainAddonHex}`,
+  TARGET_ADDON_ID:`sha256:${mainAddonHex}`,
+  CURRENT_ARTIFACT_FILE:join(files,'current.json'),
+  CURRENT_ADDON_ARTIFACT_FILE:join(files,'current-addon.json'),
+  TARGET_ARTIFACT_FILE:join(files,'target.json'),
+  TARGET_ADDON_ARTIFACT_FILE:join(files,'target-addon.json'),
+  DECISION_FILE:decision,
+  REVALIDATE_FILE:revalidate,
+  DECISION_INPUT_LOG:join(files,'decision-input.log'),
+  REVALIDATE_INPUT_LOG:join(files,'revalidate-input.log'),
+ };
+ writeFileSync(decision,decisionJson(false,'worker-changed','the worker changed between the running and target pair'));
+ writeFileSync(revalidate,revalidateJson(true,'ok','the proof still matches the running pair and target artifacts'));
+ m.freeze();
+ m.setRow('button=t auto=t state=idle used=7200');
+ m.idle();
+ writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${m.now()}\n`);
+ m.clear(); m.clearUpdates();
+ const held=m.gtmworks(['updater'],{extra});
+ ok(held,held.stdout+held.stderr);
+ assert.deepEqual(m.installer().filter(line=>/ (update|install)$/.test(line)),[],'a held decision switches nothing');
+ assert.match(m.file('.gtmworks-updater.log'),/^The automatic update is held: the worker changed between the running and target pair \(worker-changed\)\.$/m);
+ assert.ok(existsSync(join(m.dir,'.gtmworks-auto-due')),'a held update stays due');
+ assert.equal(existsSync(join(m.dir,'.gtmworks-auto-failed')),false,'a held decision is not a failure pause');
+ assert.equal(JSON.parse(readFileSync(join(m.dir,'.gtmworks-eligibility.json'),'utf8')).code,'worker-changed');
+ // Evidence returns: the next run decides eligible and updates, passing the proof through revalidation under the lock.
+ writeFileSync(decision,decisionJson(true,'eligible','the published pair is a proven presentation-only delta with compatible rollback'));
+ m.clear(); m.clearUpdates();
+ const updated=m.gtmworks(['updater'],{extra});
+ ok(updated,updated.stdout+updated.stderr+m.file('.gtmworks-updater.log'));
+ assert.deepEqual(m.installer().filter(line=>/ (update|install)$/.test(line)),[`${newer} update`]);
+ assert.equal(m.file('.install-release'),`${mainRef.replace(mainHex,newer)}\n`);
+ assert.equal(JSON.parse(readFileSync(join(m.dir,'.gtmworks-eligibility.json'),'utf8')).eligible,true);
+ assert.match(readFileSync(join(files,'revalidate-input.log'),'utf8'),/"proofId":"sha256:a{64}"/);
+ assert.match(readFileSync(join(files,'decision-input.log'),'utf8'),/"designation":\{"markerText":"schema=1/);
+});
+
+test('the designated automatic main install holds even at the aged 04:00 fallback, and a failed revalidation waits without a pause', t => {
+ const {m,files,decision,revalidate}=designatedMachine(t);
+ const newer=hex('9');
+ const extra={
+  MAIN_HEX:newer,
+  CURRENT_RELEASE:mainRef,
+  TARGET_REF:`ghcr.io/${repo}:main@sha256:${newer}`,
+  CURRENT_APP_ID:`sha256:${mainHex}`,
+  TARGET_APP_ID:`sha256:${newer}`,
+  CURRENT_ADDON_ID:`sha256:${mainAddonHex}`,
+  TARGET_ADDON_ID:`sha256:${mainAddonHex}`,
+  CURRENT_ARTIFACT_FILE:join(files,'current.json'),
+  CURRENT_ADDON_ARTIFACT_FILE:join(files,'current-addon.json'),
+  TARGET_ARTIFACT_FILE:join(files,'target.json'),
+  TARGET_ADDON_ARTIFACT_FILE:join(files,'target-addon.json'),
+  DECISION_FILE:decision,
+  REVALIDATE_FILE:revalidate,
+ };
+ const hour=m.hour();
+ writeFileSync(decision,decisionJson(false,'worker-changed','the worker changed between the running and target pair'));
+ writeFileSync(revalidate,revalidateJson(true,'ok','the proof still matches the running pair and target artifacts'));
+ m.freeze();
+ writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${m.now()-25*3600}\n`);
+ m.setRow('button=t auto=t state=idle used=900');
+ m.idle();
+ m.clear(); m.clearUpdates();
+ const fallback=m.gtmworks(['updater'],{extra:{...extra,GTMWORKS_UPDATE_FALLBACK_HOUR:hour}});
+ ok(fallback,fallback.stdout+fallback.stderr);
+ assert.deepEqual(m.installer().filter(line=>/ (update|install)$/.test(line)),[],'the aged fallback does not bypass an unsafe decision');
+ assert.match(m.file('.gtmworks-updater.log'),/^The automatic update is held: the worker changed between the running and target pair \(worker-changed\)\.$/m);
+ // Eligible decision but a stale proof at revalidation: nothing is switched, no failure pause, stays due.
+ writeFileSync(decision,decisionJson(true,'eligible','the published pair is a proven presentation-only delta with compatible rollback'));
+ writeFileSync(revalidate,revalidateJson(false,'stale-callback','the proof does not belong to this updater callback'));
+ m.setRow('button=t auto=t state=idle used=7200');
+ writeFileSync(join(m.dir,'.gtmworks-auto-due'),`${m.now()}\n`);
+ m.clear(); m.clearUpdates();
+ const waited=m.gtmworks(['updater'],{extra});
+ ok(waited,waited.stdout+waited.stderr);
+ assert.deepEqual(m.installer().filter(line=>/ (update|install)$/.test(line)),[],'a stale proof switches nothing');
+ assert.equal(existsSync(join(m.dir,'.gtmworks-auto-failed')),false,'a revalidation hold is not a failure pause');
+ assert.ok(existsSync(join(m.dir,'.gtmworks-auto-due')),'the update stays due after a revalidation hold');
+ assert.match(m.file('.gtmworks-updater.log'),/The automatic update waits: the proof does not belong to this updater callback\. Nothing was switched/);
 });

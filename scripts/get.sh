@@ -273,8 +273,9 @@ check_project_owner() {
 }
 
 stage=
+elig_dir=
 restore_marker=
-cleanup() { status=$?; trap - EXIT; [ -z "$stage" ] || rm -rf "$stage"; [ -z "$restore_marker" ] || rm -f "$restore_marker"; exit "$status"; }
+cleanup() { status=$?; trap - EXIT; [ -z "$stage" ] || rm -rf "$stage"; [ -z "$elig_dir" ] || rm -rf "$elig_dir"; [ -z "$restore_marker" ] || rm -f "$restore_marker"; exit "$status"; }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 new_stage() { stage=$(mktemp -d "$dir/.gtmworks-download.XXXXXX"); }
@@ -621,6 +622,16 @@ op_install() {
   fi
   stage_command "$target"
   say "gtmworks $target: $release_ref"
+  if [ -n "${GTMWORKS_ELIGIBILITY_PROOF:-}" ]; then
+    if [ "$release_ref" != "${GTMWORKS_ELIGIBLE_TARGET:-}" ]; then
+      say "The automatic update waits: the published main reference moved since the decision. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving." >&2
+      exit "$waits_status"
+    fi
+    if ! eligibility_revalidate "$release_ref" "${GTMWORKS_ELIGIBLE_TAG_CHECKED:-yes}" "$(pin_in_compose "$target_compose" plan-board)"; then
+      say "The automatic update waits: ${eligibility_reason:-the eligibility proof no longer matches}. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving." >&2
+      exit "$waits_status"
+    fi
+  fi
   if [ "$existing" = yes ]; then
     if [ -z "$current" ] && [ "$finished" = yes ] && [ "$release_ref" != "$running" ]; then
       # A finished install moving to another release is an update: it backs up first and refuses older than the data.
@@ -652,6 +663,10 @@ op_install() {
   # no decision and never wait.
   automatic_images "$dir" || fail "Could not download the images gtmworks $target runs, so the update that did not finish waits: the release from before keeps serving."
   automatic_quiet || automatic_waits
+  if [ -n "${GTMWORKS_ELIGIBILITY_PROOF:-}" ] && ! eligibility_revalidate "$release_ref" "${GTMWORKS_ELIGIBLE_TAG_CHECKED:-yes}" "$(pin_in_compose "$target_compose" plan-board)"; then
+    say "The automatic update waits: ${eligibility_reason:-the eligibility proof no longer matches}. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving." >&2
+    exit "$waits_status"
+  fi
   run_installer
   record_target "$target"
   own_data
@@ -681,6 +696,16 @@ op_update() {
   report_stage download
   new_stage
   download_release "$target" "$stage"
+  if [ -n "${GTMWORKS_ELIGIBILITY_PROOF:-}" ]; then
+    if [ "$target" != main ] || [ "$release_ref" != "${GTMWORKS_ELIGIBLE_TARGET:-}" ]; then
+      say "The automatic update waits: the published main reference moved since the decision. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving." >&2
+      exit "$waits_status"
+    fi
+    if ! eligibility_revalidate "$release_ref" "${GTMWORKS_ELIGIBLE_TAG_CHECKED:-yes}" "$(pin_in_compose "$stage/docker-compose.install.yml" plan-board)"; then
+      say "The automatic update waits: ${eligibility_reason:-the eligibility proof no longer matches}. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving." >&2
+      exit "$waits_status"
+    fi
+  fi
   if [ "$target" = main ] && not_newer "$release_ref"; then
     say "The newest main build this machine can read, $release_ref, is not newer than the one $dir runs ($running): nothing to update."
     return
@@ -809,6 +834,10 @@ update_to() {
   automatic_images || fail "Could not download the images $target runs, so nothing was updated: the release you run keeps serving."
   applied=$(database_migrations) || fail "Could not read the database's migrations: is gtmworks running? See gtmworks status. Nothing was changed."
   refuse_older "$target" "$applied" "$stage/docker-compose.install.yml"
+  if [ -n "${GTMWORKS_ELIGIBILITY_PROOF:-}" ] && ! eligibility_revalidate "$release_ref" "${GTMWORKS_ELIGIBLE_TAG_CHECKED:-yes}" "$(pin_in_compose "$stage/docker-compose.install.yml" plan-board)"; then
+    say "The automatic update waits: ${eligibility_reason:-the eligibility proof no longer matches}. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving." >&2
+    exit "$waits_status"
+  fi
   archive=
   automatic_quiet || automatic_waits
   if [ "$backup" = yes ]; then
@@ -819,6 +848,10 @@ update_to() {
     say "Backup: $archive"
   fi
   automatic_quiet || automatic_waits "$archive"
+  if [ -n "${GTMWORKS_ELIGIBILITY_PROOF:-}" ] && ! eligibility_revalidate "$release_ref" "${GTMWORKS_ELIGIBLE_TAG_CHECKED:-yes}" "$(pin_in_compose "$stage/docker-compose.install.yml" plan-board)"; then
+    say "The automatic update waits: ${eligibility_reason:-the eligibility proof no longer matches}. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving.${archive:+ The backup it took is kept: $archive}" >&2
+    exit "$waits_status"
+  fi
   cp docker-compose.install.yml "$stage/previous-compose.yml"
   cp install.sh "$stage/previous-install.sh"
   # A main build is named by its digest to go back to it, so its two files are kept: main moves on.
@@ -1569,6 +1602,245 @@ auto_due() {
   wait_line "The automatic update waits for a quiet hour: $why_waiting.$overdue"
   return 1
 }
+
+# #3503: the host Updater's eligibility decision for the designated automatic main install. The designation is a private
+# host-side marker in the install owner's state folder (never a web setting, client header or environment from the app):
+#   schema=1
+#   install=<canonical install folder>
+#   host=<this machine's /etc/machine-id>
+# Unknown hosts and other installs are denied. The decision itself runs in the published target image, which carries
+# lib/update-eligibility.mjs and scripts/update-decision.mjs, with facts the host gathered; it never sees a client header.
+designation_marker() {
+  printf '%s/gtmworks/designated-main' "${XDG_STATE_HOME:-${HOME:-/nonexistent}/.local/state}"
+}
+json_escape() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr '\n' ' '; }
+pin_in_compose() { sed -n "/^  $2:\$/,/^  [^ ]/s/^    image: //p" "$1" 2> /dev/null | head -n 1; }
+# One running component's identity, as JSON: Docker's container id, image id, image reference, state and health. A
+# container that cannot be inspected is unknown, never assumed healthy.
+component_json() {
+  cid=$(docker ps -q --filter label=com.docker.compose.project=gtmworks-install --filter "label=com.docker.compose.service=$1" 2> /dev/null | head -n 1) || cid=
+  if [ -z "$cid" ]; then printf 'null'; return; fi
+  state=$(docker inspect --format '{{.Id}}|{{.Image}}|{{.Config.Image}}|{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$cid" 2> /dev/null) || state=
+  if [ -z "$state" ]; then printf '{"known":false}'; return; fi
+  old_ifs=$IFS
+  IFS='|'
+  # shellcheck disable=SC2086 # five fields, an empty health kept by the trailing delimiter
+  set -- $state
+  IFS=$old_ifs
+  printf '{"known":true,"containerId":"%s","imageId":"%s","configImage":"%s","status":"%s","health":"%s"}' \
+    "$(json_escape "${1:-}")" "$(json_escape "${2:-}")" "$(json_escape "${3:-}")" "$(json_escape "${4:-}")" "$(json_escape "${5:-}")"
+}
+running_json() {
+  printf '{"web":%s,"worker":%s,"plan-board":%s}' "$(component_json web)" "$(component_json worker)" "$(component_json plan-board)"
+}
+# An image's local id, platform and OCI config, in the globals ii_id, ii_osarch and ii_config.
+image_info() {
+  ii_id= ii_osarch= ii_config=null
+  info=$(docker image inspect --format '{{.Id}}|{{.Os}}/{{.Architecture}}|{{json .Config}}' "$1" 2> /dev/null) || return 1
+  ii_id=${info%%|*}
+  rest=${info#*|}
+  ii_osarch=${rest%%|*}
+  ii_config=${rest#*|}
+}
+image_config_json() { printf '{"osArch":"%s","config":%s}' "$(json_escape "$ii_osarch")" "$ii_config"; }
+# Pull a digest-pinned artifact only when Docker does not already hold it. Nothing is pulled while waiting for a quiet
+# hour: this runs only when the updater is ready to update.
+have_image() {
+  docker image inspect --format '{{.Id}}' "$1" > /dev/null 2>&1 && return 0
+  docker pull "$1" > /dev/null 2>&1
+}
+# Run the artifact manifest script (extracted from the published target image) inside one image/container. It reads its
+# own working directory, so the same script works in the app (/app) and Add-on (/addon) images.
+artifact_manifest() {
+  docker run --rm -i --entrypoint node "$1" --input-type=module - < "$elig_dir/update-artifacts.mjs" > "$2" 2> /dev/null \
+    && [ -s "$2" ]
+}
+# Decide whether the designated automatic main install may advance to the published main digest $1. $2 is yes when the
+# target was read from the moving main tag (the normal automatic path) and no for a repair of an exact digest already on
+# disk. Sets eligibility_decision, eligibility_proof_value, eligibility_target_ref, eligibility_target_digest,
+# eligibility_code and eligibility_reason; returns 0 only for an eligible decision.
+eligibility_gate() {
+  elig_expected=$1
+  elig_tag_checked=$2
+  eligibility_decision=hold eligibility_code=missing-evidence eligibility_reason='the eligibility decision did not run'
+  eligibility_proof_value= eligibility_target_ref= eligibility_target_digest=$elig_expected
+  if [ "$elig_tag_checked" = yes ]; then elig_reference=main; else elig_reference=$elig_expected; fi
+  if [ -z "$elig_expected" ]; then
+    eligibility_code=missing-evidence eligibility_reason='the published main build to update to cannot be read'
+    return 1
+  fi
+  elig_dir=$(mktemp -d "$dir/.gtmworks-eligibility.XXXXXX" 2> /dev/null) || { elig_dir=; eligibility_reason='the eligibility folder could not be made'; return 1; }
+  target_ref=$image:main@$elig_expected
+  if ! have_image "$target_ref"; then
+    eligibility_code=missing-evidence eligibility_reason="the published main image $target_ref cannot be downloaded"
+    rm -rf "$elig_dir"; elig_dir=; return 1
+  fi
+  if ! docker run --rm --entrypoint cat "$target_ref" /app/scripts/update-artifacts.mjs > "$elig_dir/update-artifacts.mjs" 2> /dev/null || [ ! -s "$elig_dir/update-artifacts.mjs" ]; then
+    eligibility_code=missing-evidence eligibility_reason='the published target image carries no artifact verifier'
+    rm -rf "$elig_dir"; elig_dir=; return 1
+  fi
+  if ! docker run --rm --entrypoint cat "$target_ref" /app/release-source/plan-board-image > "$elig_dir/target-pin" 2> /dev/null || [ ! -s "$elig_dir/target-pin" ]; then
+    eligibility_code=mismatched-pin eligibility_reason='the published target image pins no Plan board Add-on digest'
+    rm -rf "$elig_dir"; elig_dir=; return 1
+  fi
+  target_pin=$(tr -d '\r\n' < "$elig_dir/target-pin")
+  addon_cid=$(docker ps -q --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=plan-board 2> /dev/null | head -n 1) || addon_cid=
+  if [ -z "$addon_cid" ]; then
+    eligibility_code=unknown-running-state eligibility_reason='the running Plan board component is unknown'
+    rm -rf "$elig_dir"; elig_dir=; return 1
+  fi
+  addon_image_id=$(docker inspect --format '{{.Image}}' "$addon_cid" 2> /dev/null) || addon_image_id=
+  if [ -z "$addon_image_id" ]; then
+    eligibility_code=unknown-running-state eligibility_reason='the running Plan board image is unknown'
+    rm -rf "$elig_dir"; elig_dir=; return 1
+  fi
+  elig_platform=$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}' 2> /dev/null) || elig_platform=
+  if [ -z "$elig_platform" ]; then
+    eligibility_code=wrong-platform eligibility_reason='this host platform cannot be read'
+    rm -rf "$elig_dir"; elig_dir=; return 1
+  fi
+  if ! compose exec -T web node --input-type=module - < "$elig_dir/update-artifacts.mjs" > "$elig_dir/current.json" 2> /dev/null || [ ! -s "$elig_dir/current.json" ]; then
+    eligibility_code=missing-evidence eligibility_reason='the running app artifact manifest cannot be read'
+    rm -rf "$elig_dir"; elig_dir=; return 1
+  fi
+  if ! artifact_manifest "$target_ref" "$elig_dir/target.json"; then
+    eligibility_code=missing-evidence eligibility_reason='the target app artifact manifest cannot be read'
+    rm -rf "$elig_dir"; elig_dir=; return 1
+  fi
+  if ! artifact_manifest "$addon_image_id" "$elig_dir/current-addon.json"; then
+    eligibility_code=missing-evidence eligibility_reason='the running Add-on artifact manifest cannot be read'
+    rm -rf "$elig_dir"; elig_dir=; return 1
+  fi
+  if ! have_image "$target_pin"; then
+    eligibility_code=mismatched-pin eligibility_reason="the pinned Plan board image $target_pin cannot be downloaded"
+    rm -rf "$elig_dir"; elig_dir=; return 1
+  fi
+  if ! artifact_manifest "$target_pin" "$elig_dir/target-addon.json"; then
+    eligibility_code=missing-evidence eligibility_reason='the target Add-on artifact manifest cannot be read'
+    rm -rf "$elig_dir"; elig_dir=; return 1
+  fi
+  running_json > "$elig_dir/running.json"
+  current_release_ref=$(cat "$dir/.install-release" 2> /dev/null || true)
+  if ! image_info "$current_release_ref"; then
+    eligibility_code=unknown-running-state eligibility_reason='the running app image configuration cannot be read'
+    rm -rf "$elig_dir"; elig_dir=; return 1
+  fi
+  current_app_id=$ii_id
+  current_app_config=$(image_config_json)
+  if ! image_info "$target_ref"; then
+    eligibility_code=missing-evidence eligibility_reason='the target app image configuration cannot be read'
+    rm -rf "$elig_dir"; elig_dir=; return 1
+  fi
+  target_app_id=$ii_id
+  target_app_config=$(image_config_json)
+  if ! image_info "$addon_image_id"; then
+    eligibility_code=unknown-running-state eligibility_reason='the running Add-on image configuration cannot be read'
+    rm -rf "$elig_dir"; elig_dir=; return 1
+  fi
+  current_addon_config=$(image_config_json)
+  if ! image_info "$target_pin"; then
+    eligibility_code=missing-evidence eligibility_reason='the target Add-on image configuration cannot be read'
+    rm -rf "$elig_dir"; elig_dir=; return 1
+  fi
+  target_addon_id=$ii_id
+  target_addon_config=$(image_config_json)
+  # Assemble the input with the four image configs read above (write_eligibility_input uses the last image_info for
+  # target; the other three are inserted explicitly here).
+  marker_text=$(cat "$(designation_marker)" 2> /dev/null || true)
+  install_real=$(cd "$dir" && pwd -P 2> /dev/null || printf '%s' "$dir")
+  machine_id=$(cat /etc/machine-id 2> /dev/null || cat /var/lib/dbus/machine-id 2> /dev/null || true)
+  current_pin=$(addon_pin plan-board)
+  attempt_json=${attempt:-null}; case "$attempt_json" in ''|*[!0-9]*) attempt_json=null;; esac
+  generation_json=${generation:-null}; case "$generation_json" in ''|*[!0-9]*) generation_json=null;; esac
+  {
+    printf '{\n'
+    printf '  "designation":{"markerText":"%s","installDir":"%s","machineId":"%s"},\n' "$(json_escape "$marker_text")" "$(json_escape "$install_real")" "$(json_escape "$machine_id")"
+    printf '  "platform":"%s",\n' "$(json_escape "$elig_platform")"
+    printf '  "attempt":%s,\n' "$attempt_json"
+    printf '  "generation":%s,\n' "$generation_json"
+    printf '  "remote":{"repository":"%s","api":"https://api.github.com","raw":"https://raw.githubusercontent.com","registry":"https://ghcr.io","image":"%s"},\n' "$(json_escape "$repository")" "$(json_escape "$image")"
+    printf '  "current":{"release":"%s","composePin":"%s","imageId":"%s","imageConfig":%s,"artifacts":' "$(json_escape "$current_release_ref")" "$(json_escape "$current_pin")" "$(json_escape "$current_app_id")" "$current_app_config"
+    cat "$elig_dir/current.json"
+    printf ',"addonImageConfig":%s,"addonArtifacts":' "$current_addon_config"
+    cat "$elig_dir/current-addon.json"
+    printf ',"running":'
+    cat "$elig_dir/running.json"
+    printf '},\n'
+    printf '  "target":{"expectedDigest":"%s","reference":"%s","tagChecked":%s,"imageId":"%s","imageConfig":%s,"artifacts":' \
+      "$(json_escape "$elig_expected")" "$(json_escape "$elig_reference")" "$([ "$elig_tag_checked" = yes ] && echo true || echo false)" "$(json_escape "$target_app_id")" "$target_app_config"
+    cat "$elig_dir/target.json"
+    printf ',"addonImageId":"%s","addonImageConfig":%s,"addonArtifacts":' "$(json_escape "$target_addon_id")" "$target_addon_config"
+    cat "$elig_dir/target-addon.json"
+    printf '}\n}\n'
+  } > "$elig_dir/input.json"
+  status=0
+  docker run --rm -i "$target_ref" node /app/scripts/update-decision.mjs decide < "$elig_dir/input.json" > "$elig_dir/decision.json" 2> /dev/null || status=$?
+  if [ "$status" -ne 0 ] || [ ! -s "$elig_dir/decision.json" ]; then
+    printf '{\n  "schema": 1,\n  "decision": "hold",\n  "eligible": false,\n  "code": "missing-evidence",\n  "reason": "the eligibility decision could not run",\n  "proof": ""\n}\n' > "$elig_dir/decision.json"
+  fi
+  ( umask 077; cp "$elig_dir/decision.json" "$dir/.gtmworks-eligibility.json" 2> /dev/null ) || cp "$elig_dir/decision.json" "$dir/.gtmworks-eligibility.json" 2> /dev/null || true
+  eligibility_decision=$(sed -n 's/^  "decision": "\([a-z]*\)",*$/\1/p' "$elig_dir/decision.json" | head -n 1)
+  eligibility_code=$(sed -n 's/^  "code": "\([a-z-]*\)",*$/\1/p' "$elig_dir/decision.json" | head -n 1)
+  eligibility_reason=$(sed -n 's/^  "reason": "\(.*\)",*$/\1/p' "$elig_dir/decision.json" | head -n 1)
+  eligibility_proof_value=$(sed -n 's/^  "proof": "\([^"]*\)",*$/\1/p' "$elig_dir/decision.json" | head -n 1)
+  eligibility_target_ref=$(sed -n 's/^  "targetRef": "\([^"]*\)",*$/\1/p' "$elig_dir/decision.json" | head -n 1)
+  [ -n "$eligibility_target_ref" ] || eligibility_target_ref=$target_ref
+  rm -rf "$elig_dir"; elig_dir=
+  if [ "$eligibility_decision" = eligible ] && [ -n "$eligibility_proof_value" ]; then
+    eligibility_decision=eligible
+    return 0
+  fi
+  eligibility_decision=hold
+  [ -n "$eligibility_code" ] || eligibility_code=missing-evidence
+  [ -n "$eligibility_reason" ] || eligibility_reason='the eligibility decision held this update'
+  return 1
+}
+# Revalidate a proof under the update lock just before anything is backed up or switched. The target image is exact
+# ($1), $2 is yes when the moving main tag must still name it, $3 is the Plan board pin in the target install files.
+eligibility_revalidate() {
+  [ -n "${GTMWORKS_ELIGIBILITY_PROOF:-}" ] || return 0
+  target_ref=$1
+  tag_checked=${2:-yes}
+  target_pin=$3
+  proof_file=$dir/.gtmworks-eligibility.json
+  if [ ! -s "$proof_file" ]; then
+    eligibility_code=missing-evidence eligibility_reason='the eligibility proof is missing'
+    return 1
+  fi
+  elig_dir=$(mktemp -d "$dir/.gtmworks-eligibility.XXXXXX" 2> /dev/null) || { elig_dir=; eligibility_code=missing-evidence eligibility_reason='the revalidation folder could not be made'; return 1; }
+  elig_platform=$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}' 2> /dev/null) || elig_platform=
+  tag_digest_value=
+  if [ "$tag_checked" = yes ]; then tag_digest_value=$(tag_digest "$image:main") || tag_digest_value=; fi
+  target_image_id=
+  if image_info "$target_ref"; then target_image_id=$ii_id; fi
+  current_release_ref=$(cat "$dir/.install-release" 2> /dev/null || true)
+  row=$(updates read 2> /dev/null) || row=
+  IFS='|' read -r _ _ _ _ live_attempt live_generation _ <<ROW
+$row
+ROW
+  case "$live_attempt" in ''|*[!0-9]*) live_attempt=null;; esac
+  case "$live_generation" in ''|*[!0-9]*) live_generation=null;; esac
+  running_json > "$elig_dir/running.json"
+  {
+    printf '{\n  "proof":'
+    cat "$proof_file"
+    printf ',\n  "live":{"proofId":"%s","platform":"%s","tagDigest":"%s","targetImageId":"%s","targetPin":"%s","currentRelease":"%s","attempt":%s,"generation":%s,"running":' \
+      "$(json_escape "$GTMWORKS_ELIGIBILITY_PROOF")" "$(json_escape "$elig_platform")" "$(json_escape "$tag_digest_value")" "$(json_escape "$target_image_id")" "$(json_escape "$target_pin")" "$(json_escape "$current_release_ref")" "$live_attempt" "$live_generation"
+    cat "$elig_dir/running.json"
+    printf '}\n}\n'
+  } > "$elig_dir/revalidate.json"
+  status=0
+  docker run --rm -i "$target_ref" node /app/scripts/update-decision.mjs revalidate < "$elig_dir/revalidate.json" > "$elig_dir/result.json" 2> /dev/null || status=$?
+  ok=$(sed -n 's/^  "ok": \(true\|false\),*$/\1/p' "$elig_dir/result.json" | head -n 1)
+  eligibility_code=$(sed -n 's/^  "code": "\([a-z-]*\)",*$/\1/p' "$elig_dir/result.json" | head -n 1)
+  eligibility_reason=$(sed -n 's/^  "reason": "\(.*\)",*$/\1/p' "$elig_dir/result.json" | head -n 1)
+  rm -rf "$elig_dir"; elig_dir=
+  if [ "$status" -eq 0 ] && [ "$ok" = true ]; then return 0; fi
+  [ -n "$eligibility_code" ] || eligibility_code=missing-evidence
+  [ -n "$eligibility_reason" ] || eligibility_reason='the eligibility proof could not be revalidated'
+  return 1
+}
+
 op_updater() {
   in_install
   mkdir -p "${update_lock%/*}" 2> /dev/null || return 0
@@ -1599,11 +1871,12 @@ op_updater() {
   row=$(updates read 2> /dev/null) || return 0
   # #2119's wait file, replaced by the quiet hour's (#2889).
   rm -f "$dir/.gtmworks-auto-wait"
-  IFS='|' read -r button auto state used attempt _ <<ROW
+  IFS='|' read -r button auto state used attempt generation _ <<ROW
 $row
 ROW
   case "$used" in *[!0-9]*) used=;; esac
   case "$attempt" in *[!0-9]*) attempt=;; esac
+  case "$generation" in *[!0-9]*) generation=;; esac
   due_file=$dir/.gtmworks-auto-due
   busy_file=$dir/.gtmworks-busy-at
   checked_file=$dir/.gtmworks-auto-checked
@@ -1637,6 +1910,30 @@ ROW
   probed=
   # Update now is a person's own choice and never waits (#2119, #2889).
   if [ "$why" = auto ] && ! auto_due; then return 0; fi
+  # #3503: on the designated automatic main install, an automatic update needs an eligible published pair. A held
+  # decision keeps the update due (no failure pause) and re-evaluates on the next run; an unsafe change is held even
+  # at the aged 04:00 fallback, and a repair never bypasses the decision.
+  eligibility_proof=
+  if [ "$why" = auto ] && [ "$(recorded)" = main ] && [ -e "$(designation_marker)" ]; then
+    eligibility_tag_checked=yes
+    eligibility_target_digest=$probed
+    if [ -n "$repair" ]; then
+      eligibility_tag_checked=no
+      eligibility_target_digest=
+      pending_ref=$(pending)
+      case "$pending_ref" in main@sha256:*) eligibility_target_digest=${pending_ref#main@};; esac
+      if [ -z "$eligibility_target_digest" ]; then
+        pending_ref=$(sed -n 's/^release_image=//p' install.sh 2> /dev/null || true)
+        case "$pending_ref" in *:main@sha256:*) eligibility_target_digest=${pending_ref##*@};; esac
+      fi
+    fi
+    if eligibility_gate "$eligibility_target_digest" "$eligibility_tag_checked"; then
+      eligibility_proof=$eligibility_proof_value
+    else
+      wait_line "The automatic update is held: ${eligibility_reason:-the eligibility decision held this update} (${eligibility_code:-missing-evidence})."
+      return 0
+    fi
+  fi
   before=$(cat .install-release 2> /dev/null || true)
   back=$(running_version)
   if [ "$why" = request ]; then updates updating > /dev/null; else updates checked > /dev/null; fi
@@ -1655,6 +1952,10 @@ ROW
   rm -f "$dir/$progress_file"
   progress=file
   [ "$why" != request ] || progress=row
+  if [ -n "$eligibility_proof" ]; then
+    export GTMWORKS_ELIGIBILITY_PROOF="$eligibility_proof" GTMWORKS_ELIGIBLE_TARGET="$eligibility_target_ref" \
+      GTMWORKS_ELIGIBLE_TAG_DIGEST="$eligibility_target_digest" GTMWORKS_ELIGIBLE_TAG_CHECKED="$eligibility_tag_checked"
+  fi
   GTMWORKS_UPDATE_PROGRESS=$progress GTMWORKS_AUTOMATIC_UPDATE=$decided GTMWORKS_AUTOMATIC_FALLBACK=$fallback GTMWORKS_FINISH=$repair sh "$dir/gtmworks.sh" --command --dir "$dir" "$updater_step" >> "$log" 2>&1 || status=$?
   # Someone came back, or an Agent began working, after it was decided (#3079): nothing was switched, and it stays due,
   # with the time it has waited, for the next quiet hour or its fallback. It is not a failure, so no hour's pause.

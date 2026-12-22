@@ -1,0 +1,400 @@
+{
+  "issue": 3503,
+  "seed": 3503,
+  "replayCommand": "node scripts/update-eligibility-evidence.mjs",
+  "testCommand": "node --import ./tests/offline.mjs --test tests/update-eligibility.test.mjs tests/get.test.mjs",
+  "revision": "76065fc15eaa8d8dd1530bcfe5eb0175c401f183",
+  "monotonicClock": "milliseconds since this evidence run began",
+  "files": {
+    "lib/update-eligibility.mjs": "9269d0b6a4d27301eb579e1431cb4ce1cababeaca69ec92d9f9ae6340e0d4a9d",
+    "scripts/update-artifacts.mjs": "7072d77da8b87f73e92202dac40f061ef7f94905ba8b34c44831c7fae5f92d25",
+    "scripts/update-decision.mjs": "56592cbbe77fb99dfa88da7d0f98893a0ac0ad1a4c96ede5011fbefbe9c11552",
+    "scripts/get.sh": "9bf0ced0f251aec46bfcfb97f95f876c89956d06e07170054d6af527724d8cac",
+    "tests/update-eligibility.test.mjs": "0c30770ed9e4adb3936bd7e272a11340dcac6cc2032802a3e4cfff50496e8079",
+    "tests/get.test.mjs": "c76c00f6f374c4fdf56a614b0e3101c4b2023d6727f8a5ccdb4fb0ad01086461"
+  },
+  "probeCadenceMs": null,
+  "longestBlindIntervalMs": null,
+  "connectionClosures": 0,
+  "note": "The decision itself opens no live connection: probe cadence, blind interval and connection closures are not applicable (null/0). The real isolated pair-handoff GO run is named below for the live presentation-only positive under active use and the unchanged rebuild control.",
+  "journeys": [
+    {
+      "name": "designation",
+      "file": "tests/update-eligibility.test.mjs",
+      "pattern": "designation is trusted host-side only",
+      "control": "the marker names this install folder and host",
+      "broken": [
+        "no marker",
+        "another install folder",
+        "another host",
+        "spoofed headers on another install"
+      ],
+      "verdict": "pass",
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "monotonicStartMs": 3,
+      "monotonicEndMs": 65.7,
+      "elapsedMs": 62.7,
+      "connectionClosures": 0,
+      "errors": []
+    },
+    {
+      "name": "artifact-resolution",
+      "file": "tests/update-eligibility.test.mjs",
+      "pattern": "provenance, platform, moved reference and pin checks",
+      "control": "successful main CI provenance and exact platform/pin digests",
+      "broken": [
+        "failed CI provenance",
+        "failed required check",
+        "missing CI run",
+        "wrong platform",
+        "moved reference",
+        "mismatched pin",
+        "Add-on tree reuse unproven",
+        "Add-on commit not an ancestor"
+      ],
+      "verdict": "pass",
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "monotonicStartMs": 65.7,
+      "monotonicEndMs": 150.3,
+      "elapsedMs": 84.6,
+      "connectionClosures": 0,
+      "errors": []
+    },
+    {
+      "name": "running-components",
+      "file": "tests/update-eligibility.test.mjs",
+      "pattern": "the running components including the worker must match",
+      "control": "web, worker and Plan board are running and match the recorded pair",
+      "broken": [
+        "missing worker",
+        "worker on another image",
+        "unhealthy web",
+        "Plan board on another image"
+      ],
+      "verdict": "pass",
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "monotonicStartMs": 150.3,
+      "monotonicEndMs": 236.9,
+      "elapsedMs": 86.6,
+      "connectionClosures": 0,
+      "errors": []
+    },
+    {
+      "name": "artifact-delta",
+      "file": "tests/update-eligibility.test.mjs",
+      "pattern": "each material artifact section has a broken counterexample",
+      "control": "only compiled CSS changes; an Add-on CSS-only change is allowed",
+      "broken": [
+        "base/runtime",
+        "dependencies",
+        "startup",
+        "build outputs",
+        "server components/actions",
+        "clients",
+        "authorization",
+        "protocol",
+        "jobs",
+        "streams",
+        "Engine",
+        "worker",
+        "Add-on contract",
+        "Add-on protocol"
+      ],
+      "verdict": "pass",
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "monotonicStartMs": 237,
+      "monotonicEndMs": 332.1,
+      "elapsedMs": 95.1,
+      "connectionClosures": 0,
+      "errors": []
+    },
+    {
+      "name": "data-delta",
+      "file": "tests/update-eligibility.test.mjs",
+      "pattern": "migration, cutover and schema changes are rejected",
+      "control": "same migrations, cutovers and schema",
+      "broken": [
+        "migration change",
+        "cutover change",
+        "schema change",
+        "skipped cutover followed by cosmetics"
+      ],
+      "verdict": "pass",
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "monotonicStartMs": 332.1,
+      "monotonicEndMs": 414.8,
+      "elapsedMs": 82.7,
+      "connectionClosures": 0,
+      "errors": []
+    },
+    {
+      "name": "presentation-proof",
+      "file": "tests/update-eligibility.test.mjs",
+      "pattern": "presentation-only CSS delta with unchanged Add-on reuse",
+      "control": "presentation-only CSS delta and unchanged Add-on reuse are eligible in both directions",
+      "broken": [
+        "none in this control; the unchanged rebuild and artifact verifier controls are below"
+      ],
+      "verdict": "pass",
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "monotonicStartMs": 414.8,
+      "monotonicEndMs": 495.2,
+      "elapsedMs": 80.4,
+      "connectionClosures": 0,
+      "errors": []
+    },
+    {
+      "name": "unchanged-rebuild",
+      "file": "tests/update-eligibility.test.mjs",
+      "pattern": "unchanged rebuild control",
+      "control": "an unchanged rebuild has no runtime delta",
+      "broken": [
+        "a changed runtime source path holds"
+      ],
+      "verdict": "pass",
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "monotonicStartMs": 495.2,
+      "monotonicEndMs": 582.7,
+      "elapsedMs": 87.5,
+      "connectionClosures": 0,
+      "errors": []
+    },
+    {
+      "name": "artifact-verifier",
+      "file": "tests/update-eligibility.test.mjs",
+      "pattern": "the artifact verifier normalises a rebuild",
+      "control": "same source with fresh identity/action ids/chunk hashes compares equal; CSS-only delta changes only presentation",
+      "broken": [
+        "a runtime lib change is not presentation-only"
+      ],
+      "verdict": "pass",
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "monotonicStartMs": 582.7,
+      "monotonicEndMs": 765.8,
+      "elapsedMs": 183.1,
+      "connectionClosures": 0,
+      "errors": []
+    },
+    {
+      "name": "missing-evidence",
+      "file": "tests/update-eligibility.test.mjs",
+      "pattern": "a missing artifact section is missing evidence",
+      "control": "complete manifests decide",
+      "broken": [
+        "missing streams section",
+        "missing Add-on manifest"
+      ],
+      "verdict": "pass",
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "monotonicStartMs": 765.8,
+      "monotonicEndMs": 846.6,
+      "elapsedMs": 80.8,
+      "connectionClosures": 0,
+      "errors": []
+    },
+    {
+      "name": "fallback-repair",
+      "file": "tests/update-eligibility.test.mjs",
+      "pattern": "aged fallback and repair never bypass",
+      "control": "safe delta still decides on its evidence",
+      "broken": [
+        "aged 04:00 fallback with a worker change",
+        "repair with a worker change"
+      ],
+      "verdict": "pass",
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "monotonicStartMs": 846.6,
+      "monotonicEndMs": 936.3,
+      "elapsedMs": 89.7,
+      "connectionClosures": 0,
+      "errors": []
+    },
+    {
+      "name": "revalidation",
+      "file": "tests/update-eligibility.test.mjs",
+      "pattern": "revalidation rejects moved references",
+      "control": "the live pair and tag still match the proof",
+      "broken": [
+        "superseded proof",
+        "moved reference",
+        "stale proof id",
+        "changed attempt",
+        "changed generation",
+        "tampered proof",
+        "missing proof",
+        "wrong platform",
+        "mismatched pin",
+        "wrong target image",
+        "changed running release",
+        "missing worker"
+      ],
+      "verdict": "pass",
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "monotonicStartMs": 936.3,
+      "monotonicEndMs": 1029.9,
+      "elapsedMs": 93.6,
+      "connectionClosures": 0,
+      "errors": []
+    },
+    {
+      "name": "re-evaluation",
+      "file": "tests/get.test.mjs",
+      "pattern": "designated automatic main install holds an unsafe decision",
+      "control": "the updater holds an unsafe decision with its reason, keeps it due without a pause, then updates when evidence returns eligible and revalidates under the lock",
+      "broken": [
+        "worker-changed hold",
+        "a held update that would switch or pause"
+      ],
+      "verdict": "pass",
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "monotonicStartMs": 1029.9,
+      "monotonicEndMs": 1558.2,
+      "elapsedMs": 528.3,
+      "connectionClosures": 0,
+      "errors": []
+    },
+    {
+      "name": "fallback-and-revalidation-hold",
+      "file": "tests/get.test.mjs",
+      "pattern": "designated automatic main install holds even at the aged",
+      "control": "an eligible decision updates under the lock",
+      "broken": [
+        "aged 04:00 fallback with a worker change",
+        "stale proof at revalidation"
+      ],
+      "verdict": "pass",
+      "tests": 1,
+      "pass": 1,
+      "fail": 0,
+      "monotonicStartMs": 1558.2,
+      "monotonicEndMs": 1965.2,
+      "elapsedMs": 407,
+      "connectionClosures": 0,
+      "errors": []
+    }
+  ],
+  "errors": [],
+  "overall": "pass",
+  "livePresentationProof": {
+    "source": "docs/measurements/pair-handoff-go-rerun/evidence-ac9782f.json",
+    "report": "docs/measurements/pair-handoff-go-rerun.md",
+    "sha256": "211b09b14e37d4bdc8f66118176f25d47c689991e46ff77c5ed480285f72c52e",
+    "revision": "ac9782f25e400443477d7649b33350c965b1a9e0",
+    "seed": 3502,
+    "cadenceMs": 100,
+    "blindLimitMs": 2000,
+    "overall": "go",
+    "identities": {
+      "A": {
+        "image": "sha256:2198046f21ed1c7e2c477dc91bb205c34618d1bec386bc73172745eb1156fdec",
+        "identity": "g1727d9fd166263eedcc7db25",
+        "build": "build-TfctsWXpff2fKS",
+        "actions": 39,
+        "actionKeyHash": "b9995dd2085cb62a",
+        "statics": 214,
+        "digests": 222
+      },
+      "B": {
+        "image": "sha256:78b08414e2ad477774c99d3cdc9edb21d67a367cc3d925da2df279a80837051a",
+        "identity": "gfdb502d243f3a1e8f6c659e3",
+        "build": "build-TfctsWXpff2fKS",
+        "actions": 39,
+        "actionKeyHash": "330487e6a57978be",
+        "statics": 214,
+        "digests": 222,
+        "compared": {
+          "sameIdentity": false,
+          "sameBuildId": true,
+          "actions": {
+            "a": 39,
+            "b": 39,
+            "shared": 0
+          },
+          "sameActionKey": false,
+          "statics": {
+            "a": 214,
+            "b": 214,
+            "shared": 194,
+            "onlyA": 20
+          }
+        },
+        "sharedActions": 0,
+        "aStaticsMissingInB": 20,
+        "log": [
+          "! Running next.config took 5ms",
+          "&gtmworks is listening on 0.0.0.0:3000",
+          "! Running next.config took 3ms",
+          "&gtmworks is listening on 0.0.0.0:3000",
+          "! Running next.config took 8ms",
+          "&gtmworks is listening on 0.0.0.0:3000",
+          "Nopen Turns: the owner's read failed: The operation was aborted due to timeout",
+          "Nopen Turns: the owner's read failed: The operation was aborted due to timeout",
+          "{\"event\":\"settings_opened\",\"at\":\"2026-12-22T09:20:07.550Z\",\"company\":\"f95c7d66-6085-4812-b727-1d95eefc17b1\",\"section\":\"your-voice\",\"render\":\"open\",\"ms\":{\"frame\"",
+          "Nopen Turns: the owner's read failed: The operation was aborted due to timeout",
+          "Nopen Turns: the owner's read failed: The operation was aborted due to timeout",
+          "Nopen Turns: the owner's read failed: The operation was aborted due to timeout"
+        ]
+      },
+      "repeat": {
+        "image": "gtmworks-pair-candidate:repeat",
+        "identity": "g407cd188afc69dafb209d2cf",
+        "build": "build-TfctsWXpff2fKS",
+        "actions": 39,
+        "actionKeyHash": "e357ae61cb8fbe1d",
+        "statics": 214,
+        "compared": {
+          "sameIdentity": false,
+          "sameBuildId": true,
+          "actions": {
+            "a": 39,
+            "b": 39,
+            "shared": 0
+          },
+          "sameActionKey": false,
+          "statics": {
+            "a": 214,
+            "b": 214,
+            "shared": 196,
+            "onlyA": 18
+          }
+        }
+      },
+      "addon": {
+        "image": "sha256:fa92e1904d7be6bd2d9415d0474a85f066c35671c4c300655e85f52219ff0768",
+        "version": "0.10.0"
+      },
+      "engine": {
+        "image": "sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002"
+      },
+      "worker": {
+        "image": "sha256:2198046f21ed1c7e2c477dc91bb205c34618d1bec386bc73172745eb1156fdec"
+      }
+    },
+    "delta": "candidate B: one unused stylesheet rule appended to app/shell.css and app/settings.css (scripts/pair-handoff-candidate.sh)"
+  },
+  "elapsedMs": 1994.4
+}
