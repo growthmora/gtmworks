@@ -861,6 +861,22 @@ update_to() {
     mkdir -p ".gtmworks-main/${running##*@sha256:}"
     cp install.sh docker-compose.install.yml ".gtmworks-main/${running##*@sha256:}/"
   fi
+  # #3504: the held private warm-up path on the designated install. It switches only an eligible presentation-only
+  # pair, by validated paired routing and rollback by routing; every other automatic update keeps the installer below.
+  if [ -n "${GTMWORKS_ELIGIBILITY_PROOF:-}" ] && warm_activated; then
+    warm_switch_to "$archive"
+    now=$(database_migrations) || now=
+    if [ -z "$previous" ]; then
+      say "The release this install ran before is not recorded, so there is no command to go back to it."
+    elif [ "$now" = "$applied" ]; then
+      say "To go back to $back: $(update_command "$back")"
+    elif [ -z "$archive" ]; then
+      say "This update migrated the database and took no backup (--no-backup), so going back to $back needs a backup made before it."
+    else
+      say "To go back to $back: gtmworks restore $(quote "$archive") --version $back"
+    fi
+    return 0
+  fi
   pin=$target
   [ "$target" != main ] || pin=main@${release_ref##*@}
   save_pending "$pin" "$stage"
@@ -1841,6 +1857,368 @@ ROW
   return 1
 }
 
+# #3504: the host Updater's private warm-up and atomic paired routing (spec #3498). Activation is held: beside the
+# designated-main marker it needs a private host marker (`$XDG_STATE_HOME/gtmworks/warm-switch`, schema=1, install=,
+# host=) that no command writes; only an isolated fixture writes it until #3505 and independent acceptance. The owner
+# A keeps every stateful piece (APIs, streams, sockets, Engine sockets, the worker, gateway, Add-on and database); one
+# page candidate B (GTMWORKS_WEB_ROLE=page) is warmed privately on the install network, probed as a real signed-in
+# Member behind the Add-on gate, and given the page parts of new visits only after its routing validates and the
+# journal records the switch. A failure before or after commit routes back to verified last-good by routing alone:
+# backups are the install owner's (never restored over newer data), acknowledged writes stay, no client is drained by
+# force and no candidate is retired by elapsed time alone.
+warm_candidate_name=gtmworks-install-warm
+warm_state_file=.gtmworks-pair
+warm_dir_name=.gtmworks-warm
+warm_marker() { printf '%s/gtmworks/warm-switch' "${XDG_STATE_HOME:-${HOME:-/nonexistent}/.local/state}"; }
+# Whether this host may use the held warm-up path: the designated install and the private activation marker both name
+# this canonical install folder and this machine. Unknown hosts, other installs and malformed markers are denied; no
+# environment value, web setting or request header can activate it.
+warm_activated() {
+  designated=$(designation_marker)
+  active=$(warm_marker)
+  [ -f "$designated" ] && [ -f "$active" ] || return 1
+  install_real=$(cd "$dir" && pwd -P 2> /dev/null || printf '%s' "$dir")
+  machine_id=$(cat /etc/machine-id 2> /dev/null || cat /var/lib/dbus/machine-id 2> /dev/null || true)
+  [ -n "$machine_id" ] || return 1
+  for file in "$designated" "$active"; do
+    [ "$(sed -n 's/^schema=//p' "$file" | head -n 1)" = 1 ] || return 1
+    [ "$(sed -n 's/^install=//p' "$file" | head -n 1)" = "$install_real" ] || return 1
+    [ "$(sed -n 's/^host=//p' "$file" | head -n 1)" = "$machine_id" ] || return 1
+  done
+  return 0
+}
+warm_digest() { printf 'sha256:%s\n' "$(sha256sum "$1" 2> /dev/null | cut -d' ' -f1)"; }
+# Open client connections of one container: established TCP connections whose local port is the web server's 3000.
+# Unreadable means held (never zero), so a candidate is never taken for retired when its sockets cannot be seen.
+warm_connections() {
+  out=$(docker exec "$1" node --input-type=module -e "import{readFileSync}from'node:fs';let n=0;for(const f of ['/proc/net/tcp','/proc/net/tcp6']){try{for(const l of readFileSync(f,'utf8').trim().split('\n').slice(1)){const p=l.trim().split(/\s+/);if(p[3]==='01'&&p[1].endsWith(':0BB8'))n++;}}catch{}}console.log(n)" 2> /dev/null) || out=
+  case "$out" in ''|*[!0-9]*) printf 'unreadable\n';; *) printf '%s\n' "$out";; esac
+}
+warm_mem_mb() { case "${GTMWORKS_WARM_MEM_MB:-}" in ''|*[!0-9]*) awk '/^MemAvailable:/{printf "%d\n", $2/1024}' /proc/meminfo 2> /dev/null || true;; *) printf '%s\n' "$GTMWORKS_WARM_MEM_MB";; esac; }
+warm_disk_mb() { case "${GTMWORKS_WARM_DISK_MB:-}" in ''|*[!0-9]*) df -Pk "$dir" 2> /dev/null | awk 'NR==2{printf "%d\n", $4/1024}' || true;; *) printf '%s\n' "$GTMWORKS_WARM_DISK_MB";; esac; }
+warm_candidate_exists() { [ -n "$(docker ps -aq --filter "name=^/${warm_candidate_name}$" 2> /dev/null | head -n 1)" ]; }
+warm_container_running() { [ "$(docker inspect --format '{{.State.Running}}' "$1" 2> /dev/null || true)" = true ]; }
+warm_reset_state() {
+  warm_s_phase= warm_s_attempt= warm_s_generation= warm_s_target_version=
+  warm_s_owner_release= warm_s_owner_image_id= warm_s_owner_build=
+  warm_s_candidate_release= warm_s_candidate_image_id= warm_s_candidate_build=
+  warm_s_pair_digest= warm_s_last_good_digest= warm_s_backup= warm_s_retained=no
+}
+warm_load_state() {
+  warm_reset_state
+  [ -f "$dir/$warm_state_file" ] || return 1
+  while IFS='=' read -r key value; do
+    case "$key" in
+      phase) warm_s_phase=$value;; attempt) warm_s_attempt=$value;; generation) warm_s_generation=$value;;
+      target_version) warm_s_target_version=$value;;
+      owner_release) warm_s_owner_release=$value;; owner_image_id) warm_s_owner_image_id=$value;; owner_build) warm_s_owner_build=$value;;
+      candidate_release) warm_s_candidate_release=$value;; candidate_image_id) warm_s_candidate_image_id=$value;; candidate_build) warm_s_candidate_build=$value;;
+      pair_digest) warm_s_pair_digest=$value;; last_good_digest) warm_s_last_good_digest=$value;;
+      backup) warm_s_backup=$value;; retained) warm_s_retained=$value;;
+    esac
+  done < "$dir/$warm_state_file"
+  return 0
+}
+warm_save_state() {
+  warm_s_phase=$1
+  ( umask 077; {
+    printf 'schema=1\nphase=%s\nattempt=%s\ngeneration=%s\ntarget_version=%s\n' "$warm_s_phase" "$warm_s_attempt" "$warm_s_generation" "$warm_s_target_version"
+    printf 'owner_release=%s\nowner_image_id=%s\nowner_build=%s\n' "$warm_s_owner_release" "$warm_s_owner_image_id" "$warm_s_owner_build"
+    printf 'candidate_release=%s\ncandidate_image_id=%s\ncandidate_build=%s\n' "$warm_s_candidate_release" "$warm_s_candidate_image_id" "$warm_s_candidate_build"
+    printf 'pair_digest=%s\nlast_good_digest=%s\nbackup=%s\nretained=%s\n' "$warm_s_pair_digest" "$warm_s_last_good_digest" "$warm_s_backup" "$warm_s_retained"
+  } > "$dir/$warm_state_file.tmp" ) && mv -f "$dir/$warm_state_file.tmp" "$dir/$warm_state_file"
+}
+warm_clear_state() { rm -f "$dir/$warm_state_file" "$dir/$warm_state_file.tmp"; }
+warm_headroom_gate() {
+  mem=$(warm_mem_mb); disk=$(warm_disk_mb)
+  min_mem=${GTMWORKS_WARM_MIN_MEM_MB:-512}; min_disk=${GTMWORKS_WARM_MIN_DISK_MB:-1024}
+  case "$mem" in ''|*[!0-9]*) warm_reason='available memory cannot be read'; return 1;; esac
+  case "$disk" in ''|*[!0-9]*) warm_reason='available disk cannot be read'; return 1;; esac
+  if warm_candidate_exists; then
+    warm_reason="a candidate container $warm_candidate_name still holds this install; only two app versions may overlap"
+    return 1
+  fi
+  if [ "$mem" -lt "$min_mem" ]; then
+    warm_reason="available memory ${mem} MB is below the ${min_mem} MB needed to warm a candidate"
+    return 1
+  fi
+  if [ "$disk" -lt "$min_disk" ]; then
+    warm_reason="available disk ${disk} MB is below the ${min_disk} MB needed for the candidate"
+    return 1
+  fi
+  return 0
+}
+# Containers that must keep their identity while a candidate warms: worker, gateway and the Plan board Add-on.
+warm_owner_fingerprint() {
+  for svc in worker gateway plan-board; do
+    cid=$(docker ps -q --filter label=com.docker.compose.project=gtmworks-install --filter "label=com.docker.compose.service=$svc" 2> /dev/null | head -n 1) || cid=
+    [ -z "$cid" ] || docker inspect --format '{{.Id}}|{{.State.StartedAt}}' "$cid" 2> /dev/null || true
+  done
+}
+# Keep the last-good files and routes in the private journal folder; restoring them is the rollback of a commit that
+# did not verify or an active pair that stopped matching.
+warm_save_files() {
+  for pair in "install.sh:previous-install.sh" "docker-compose.install.yml:previous-compose.yml" "gtmworks.sh:previous-gtmworks.sh" ".gtmworks-version:previous-version" ".install-release:previous-release"; do
+    from=${pair%%:*}; to=${pair#*:}
+    if [ -f "$dir/$from" ]; then cp "$dir/$from" "$dir/$warm_dir_name/$to" || return 1; else : > "$dir/$warm_dir_name/$to" || return 1; fi
+  done
+}
+warm_restore_files() {
+  [ -d "$dir/$warm_dir_name" ] || return 0
+  for pair in "previous-install.sh:install.sh" "previous-compose.yml:docker-compose.install.yml" "previous-gtmworks.sh:gtmworks.sh" "previous-version:.gtmworks-version" "previous-release:.install-release"; do
+    from=${pair%%:*}; to=${pair#*:}
+    [ -f "$dir/$warm_dir_name/$from" ] || continue
+    if [ -s "$dir/$warm_dir_name/$from" ]; then cp "$dir/$warm_dir_name/$from" "$dir/$to" || return 1; else rm -f "$dir/$to"; fi
+  done
+}
+# Copy the target release's own files beside the journal so a commit interrupted after its route verified can finish,
+# and a rollback before commit can put last-good files back.
+warm_save_target_files() {
+  for pair in "install.sh:target-install.sh" "docker-compose.install.yml:target-compose.yml" "gtmworks.sh:target-gtmworks.sh"; do
+    from=${pair%%:*}; to=${pair#*:}
+    [ -f "$stage/$from" ] && cp "$stage/$from" "$dir/$warm_dir_name/$to" || return 1
+  done
+}
+warm_complete_target_files() {
+  [ -s "$dir/$warm_dir_name/target-install.sh" ] && [ -s "$dir/$warm_dir_name/target-compose.yml" ] || return 0
+  cp "$dir/$warm_dir_name/target-install.sh" "$dir/install.sh" || return 1
+  cp "$dir/$warm_dir_name/target-compose.yml" "$dir/docker-compose.install.yml" || return 1
+  [ ! -s "$dir/$warm_dir_name/target-gtmworks.sh" ] || cp "$dir/$warm_dir_name/target-gtmworks.sh" "$dir/gtmworks.sh" || return 1
+  if main_ref "$warm_s_candidate_release" || [ "$warm_s_target_version" = main ]; then printf 'main\n' > "$dir/.gtmworks-version"; else printf '%s\n' "${warm_s_target_version:-$warm_s_owner_release}" > "$dir/.gtmworks-version"; fi
+  printf '%s\n' "$warm_s_candidate_release" > "$dir/.install-release"
+  rm -f "$dir/.gtmworks-pending"
+  rm -rf "$dir/.gtmworks-pending.d"
+}
+# Restore verified last-good by routing (never by restoring a backup over newer data). A candidate with retained
+# clients stays alive for them; with none it is removed and the journal is closed so a later update can make progress.
+warm_rollback() {
+  reason=${1:-failure}
+  warm_load_state 2> /dev/null || true
+  phase=${warm_s_phase:-}
+  case "$phase" in committing|verifying|rolling-back|active)
+    if [ -s "$dir/$warm_dir_name/last-good.conf" ]; then
+      cp "$dir/$warm_dir_name/last-good.conf" "$dir/scripts/install-nginx.conf" || true
+      compose exec -T gateway nginx -t > /dev/null 2>&1 || say "The last-good gateway configuration did not validate: run gtmworks status." >&2
+      compose exec -T gateway nginx -s reload > /dev/null 2>&1 || say "The gateway did not reload the last-good route: run gtmworks status." >&2
+    fi
+    warm_restore_files || true
+    ;;
+  esac
+  retained=$(warm_connections "$warm_candidate_name" 2> /dev/null || printf 'unreadable')
+  if warm_candidate_exists && { [ "$retained" != 0 ] || [ "$warm_s_retained" = yes ]; }; then
+    warm_s_retained=yes
+    [ ! -f "$dir/$warm_state_file" ] || warm_save_state rolled-back
+    say "The warm-up failed ($reason): verified last-good is serving again; the candidate is kept for ${retained} retained clients." >&2
+  else
+    if warm_candidate_exists; then docker rm -f "$warm_candidate_name" > /dev/null 2>&1 || true; fi
+    warm_clear_state
+    say "The warm-up failed ($reason): verified last-good is serving again; nothing was switched." >&2
+  fi
+}
+# Crash and unfinished-update recovery for the pair journal, run under the update lock before the updater reads its
+# row and again before any new warm-up. An uncommitted switch is undone by routing and files; a committed pair that no
+# longer matches falls back to verified last-good; a rolled-back candidate leaves only once no client holds it.
+warm_recover_route() {
+  [ -f "$dir/$warm_state_file" ] || return 0
+  warm_load_state
+  case "$warm_s_phase" in
+    preparing)
+      if warm_candidate_exists; then docker rm -f "$warm_candidate_name" > /dev/null 2>&1 || true; fi
+      warm_clear_state
+      say 'The warm-up stopped before any route change: the last-good route stays serving and the candidate is removed.'
+      ;;
+    committing|verifying|rolling-back)
+      if [ -s "$dir/$warm_dir_name/last-good.conf" ]; then
+        cp "$dir/$warm_dir_name/last-good.conf" "$dir/scripts/install-nginx.conf" || return 1
+        compose exec -T gateway nginx -t > /dev/null 2>&1 || return 1
+        compose exec -T gateway nginx -s reload > /dev/null 2>&1 || return 1
+      fi
+      warm_restore_files || true
+      retained=$(warm_connections "$warm_candidate_name" 2> /dev/null || printf 'unreadable')
+      if warm_candidate_exists && [ "$retained" != 0 ]; then
+        warm_s_retained=yes
+        warm_save_state rolled-back
+        say "The unfinished warm-up was routed back to verified last-good; the candidate is kept for ${retained} retained clients."
+      else
+        if warm_candidate_exists; then docker rm -f "$warm_candidate_name" > /dev/null 2>&1 || true; fi
+        warm_clear_state
+        say 'The unfinished warm-up was routed back to verified last-good; the candidate is removed.'
+      fi
+      ;;
+    active)
+      active_digest=$(warm_digest "$dir/scripts/install-nginx.conf")
+      if [ "$active_digest" = "$warm_s_pair_digest" ] && warm_container_running "$warm_candidate_name"; then
+        [ "$(cat "$dir/.install-release" 2> /dev/null || true)" = "$warm_s_candidate_release" ] || warm_complete_target_files || return 1
+        return 0
+      fi
+      warm_rollback 'the committed pair no longer matched' || true
+      ;;
+    rolled-back)
+      retained=$(warm_connections "$warm_candidate_name" 2> /dev/null || printf 'unreadable')
+      if warm_candidate_exists && [ "$retained" != 0 ]; then
+        warm_s_retained=yes
+        warm_save_state rolled-back
+      else
+        if warm_candidate_exists; then docker rm -f "$warm_candidate_name" > /dev/null 2>&1 || true; fi
+        warm_clear_state
+        say 'No retained client holds the rolled-back candidate: it is retired and the last-good route stays.'
+      fi
+      ;;
+    *) warm_clear_state;;
+  esac
+  return 0
+}
+warm_query_probe() { # origin expected container|run
+  if [ "${3:-}" = run ]; then
+    docker run --rm --network "$warm_network" --env-file "$dir/$warm_dir_name/$4" "$release_ref" node /app/scripts/update-warmup-probe.mjs "$1" "$2" 2> /dev/null
+  else
+    docker exec "$warm_candidate_name" node /app/scripts/update-warmup-probe.mjs "$1" "$2" 2> /dev/null
+  fi
+}
+warm_probe_ok() { printf '%s' "$1" | sed -n 's/.*"ok": *true.*/yes/p' | grep -q yes; }
+# Private warm-up to a verified pair (#3504), called under the update lock from update_to after the backup and the
+# eligibility revalidation. It rechecks headroom, starts the exact target digest as a page process with the owner's
+# environment (no published port), probes it as a real Member behind the Add-on gate, fails over nothing, validates
+# the candidate gateway file before replacing the served one, reloads once, verifies new visits through the gateway,
+# and only then commits the target's files and the `active` journal. Any failure routes back and exits non-zero so
+# the updater's failure pause keeps the release while the journal gives deterministic recovery.
+warm_switch_to() {
+  archive=${1:-}
+  warm_recover_route || return 1
+  if [ -f "$dir/$warm_state_file" ]; then
+    warm_load_state
+    say "The automatic update waits: a warm-up pair is still ${warm_s_phase:-recorded} in $dir. Nothing was switched: gtmworks $(recorded) keeps serving." >&2
+    exit "$waits_status"
+  fi
+  if ! warm_headroom_gate; then
+    say "The automatic update waits: $warm_reason. Nothing was switched: gtmworks $(recorded) keeps serving." >&2
+    exit "$waits_status"
+  fi
+  warm_reset_state
+  warm_s_attempt=$(sed -n 's/^  "attempt": \([0-9][0-9]*\),*$/\1/p' "$dir/.gtmworks-eligibility.json" 2> /dev/null | head -n 1)
+  warm_s_generation=$(sed -n 's/^  "generation": \([0-9][0-9]*\),*$/\1/p' "$dir/.gtmworks-eligibility.json" 2> /dev/null | head -n 1)
+  warm_s_target_version=$target
+  warm_s_backup=$archive
+  owner_cid=$(docker ps -q --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=web 2> /dev/null | head -n 1) || owner_cid=
+  if [ -z "$owner_cid" ]; then
+    say "The automatic update waits: the running web owner is unknown. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving." >&2
+    exit "$waits_status"
+  fi
+  warm_s_owner_release=$(cat "$dir/.install-release" 2> /dev/null || true)
+  warm_s_owner_image_id=$(docker inspect --format '{{.Image}}' "$owner_cid" 2> /dev/null || true)
+  warm_s_owner_build=$(docker exec "$owner_cid" node --input-type=module -e "import{readFileSync}from'node:fs';console.log(JSON.parse(readFileSync('/app/.next/required-server-files.json','utf8')).config.deploymentId)" 2> /dev/null | tr -d '\r\n' || true)
+  target_identity=$(docker run --rm "$release_ref" node /app/scripts/update-warmup.mjs identity 2> /dev/null || true)
+  warm_s_candidate_build=$(printf '%s' "$target_identity" | sed -n 's/.*"identity": *"\([A-Za-z0-9_-]\{4,128\}\)".*/\1/p' | head -n 1)
+  warm_s_candidate_image_id=$(docker image inspect --format '{{.Id}}' "$release_ref" 2> /dev/null || true)
+  warm_s_candidate_release=$release_ref
+  case "$warm_s_owner_build" in ''|*[!A-Za-z0-9_-]*) warm_reason='the running web build identity cannot be read';; esac
+  if [ -z "${warm_s_owner_build:-}" ] || ! printf '%s' "$warm_s_owner_build" | grep -Eq '^[A-Za-z0-9_-]{4,128}$'; then
+    say "The automatic update waits: the running web build identity cannot be read. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving." >&2
+    exit "$waits_status"
+  fi
+  if ! printf '%s' "$warm_s_candidate_build" | grep -Eq '^[A-Za-z0-9_-]{4,128}$' || [ -z "$warm_s_candidate_image_id" ]; then
+    say "The automatic update waits: the target build identity or exact digest cannot be read. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving." >&2
+    exit "$waits_status"
+  fi
+  if [ "$warm_s_owner_build" = "$warm_s_candidate_build" ] || [ "$warm_s_owner_image_id" = "$warm_s_candidate_image_id" ]; then
+    say "The automatic update waits: the target is not a distinct candidate pair from the running pair. Nothing was switched: gtmworks ${previous:-(the previous release)} keeps serving." >&2
+    exit "$waits_status"
+  fi
+  ( umask 077; mkdir -p "$dir/$warm_dir_name" ) || { say "The automatic update waits: the private warm-up folder cannot be made. Nothing was switched." >&2; exit "$waits_status"; }
+  cp "$dir/scripts/install-nginx.conf" "$dir/$warm_dir_name/last-good.conf" || return 1
+  warm_save_files || return 1
+  ( umask 077; docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$owner_cid" 2> /dev/null | grep -v '^GTMWORKS_WEB_ROLE=' > "$dir/$warm_dir_name/candidate.env"; printf 'GTMWORKS_WEB_ROLE=page\n' >> "$dir/$warm_dir_name/candidate.env" )
+  ( umask 077; grep -v '^GTMWORKS_WEB_ROLE=' "$dir/$warm_dir_name/candidate.env" > "$dir/$warm_dir_name/verify.env"; printf 'GTMWORKS_WEB_ROLE=owner\n' >> "$dir/$warm_dir_name/verify.env" )
+  grep -q '^GTMWORKS_WEB_ROLE=page$' "$dir/$warm_dir_name/candidate.env" || { say "The automatic update waits: the candidate environment cannot be prepared. Nothing was switched." >&2; exit "$waits_status"; }
+  warm_network=$(docker inspect --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}\n{{end}}' "$owner_cid" 2> /dev/null | sed '/^$/d' | head -n 1 || true)
+  [ -n "$warm_network" ] || warm_network=gtmworks-install_default
+  all_networks=$(docker inspect --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}\n{{end}}' "$owner_cid" 2> /dev/null | sed '/^$/d' || true)
+  warm_before=$(warm_owner_fingerprint)
+  warm_save_state preparing
+  if ! docker run -d --name "$warm_candidate_name" --label "gtmworks.warm=$dir" --network "$warm_network" --env-file "$dir/$warm_dir_name/candidate.env" "$release_ref" sh -c 'node lib/install-env.mjs validate web && exec node scripts/web-server.mjs' > /dev/null 2> "$dir/$warm_dir_name/start.log"; then
+    warm_rollback 'the candidate container did not start'
+    { [ -z "$archive" ] || say "Backup: $archive" >&2; exit 1; }
+  fi
+  for net in $all_networks; do
+    [ "$net" = "$warm_network" ] || docker network connect "$net" "$warm_candidate_name" > /dev/null 2>&1 || true
+  done
+  ports=$(docker inspect --format '{{json .HostConfig.PortBindings}}' "$warm_candidate_name" 2> /dev/null | tr -d '\r\n' || true)
+  case "$ports" in ''|null|'{}') ;; *) warm_rollback "the candidate exposed a public port ($ports)"; { [ -z "$archive" ] || say "Backup: $archive" >&2; exit 1; };; esac
+  probe_seconds=${GTMWORKS_WARM_PROBE_WAIT:-30}
+  case "$probe_seconds" in ''|*[!0-9]*) probe_seconds=30;; esac
+  probe_tries=$probe_seconds
+  probe_out=
+  while :; do
+    probe_out=$(warm_query_probe http://127.0.0.1:3000 "$warm_s_candidate_build" candidate || true)
+    warm_probe_ok "$probe_out" && break
+    [ "$probe_tries" -gt 0 ] || { warm_rollback 'the candidate did not answer the private authenticated app and board probes'; { [ -z "$archive" ] || say "Backup: $archive" >&2; exit 1; }; }
+    probe_tries=$((probe_tries - 1))
+    sleep 1
+  done
+  warm_after=$(warm_owner_fingerprint)
+  if [ "$warm_before" != "$warm_after" ]; then
+    warm_rollback 'warming the candidate changed the gateway, worker or Add-on owner'
+    { [ -z "$archive" ] || say "Backup: $archive" >&2; exit 1; }
+  fi
+  warm_retained=$(warm_connections "$warm_candidate_name")
+  if [ "$warm_retained" != 0 ]; then
+    warm_rollback "the candidate already had ${warm_retained} client connections while private"
+    { [ -z "$archive" ] || say "Backup: $archive" >&2; exit 1; }
+  fi
+  gateway_image=$(sed -n '/^  gateway:$/,/^  [^ ]/s/^    image: //p' "$dir/docker-compose.install.yml" 2> /dev/null | head -n 1 || true)
+  [ -n "$gateway_image" ] || gateway_image="${GTMWORKS_WARM_GATEWAY_IMAGE:-nginx:1.28.0-alpine}"
+  gateway_cid=$(docker ps -q --filter label=com.docker.compose.project=gtmworks-install --filter label=com.docker.compose.service=gateway 2> /dev/null | head -n 1) || gateway_cid=
+  : > "$dir/$warm_dir_name/real-ip.conf"
+  if [ -n "$gateway_cid" ]; then docker cp "$gateway_cid:/etc/nginx/gtmworks-real-ip.conf" "$dir/$warm_dir_name/real-ip.conf" > /dev/null 2>&1 || : > "$dir/$warm_dir_name/real-ip.conf"; fi
+  ( umask 077; printf '{"page":"%s","owner":"web","builds":{"%s":"web","%s":"%s"}}\n' "$warm_candidate_name" "$warm_s_owner_build" "$warm_s_candidate_build" "$warm_candidate_name" > "$dir/$warm_dir_name/route-input.json" )
+  if ! docker run --rm -i --entrypoint node -v "$dir/$warm_dir_name/last-good.conf:/base.conf:ro" "$release_ref" /app/scripts/update-warmup.mjs route /base.conf < "$dir/$warm_dir_name/route-input.json" > "$dir/$warm_dir_name/pair.conf" 2> "$dir/$warm_dir_name/route.log"; then
+    warm_rollback 'the candidate routing configuration could not be generated'
+    { [ -z "$archive" ] || say "Backup: $archive" >&2; exit 1; }
+  fi
+  if ! docker run --rm --entrypoint node -v "$dir/$warm_dir_name/last-good.conf:/base.conf:ro" -v "$dir/$warm_dir_name/pair.conf:/pair.conf:ro" "$release_ref" /app/scripts/update-warmup.mjs validate /base.conf /pair.conf < "$dir/$warm_dir_name/route-input.json" > "$dir/$warm_dir_name/validate.json" 2> /dev/null || ! sed -n 's/.*"ok": *true.*/yes/p' "$dir/$warm_dir_name/validate.json" | grep -q yes; then
+    warm_rollback 'the candidate routing configuration did not validate against the last-good routes'
+    { [ -z "$archive" ] || say "Backup: $archive" >&2; exit 1; }
+  fi
+  if ! docker run --rm --network "$warm_network" --entrypoint nginx -v "$dir/$warm_dir_name/pair.conf:/etc/nginx/conf.d/default.conf:ro" -v "$dir/$warm_dir_name/real-ip.conf:/etc/nginx/gtmworks-real-ip.conf:ro" "$gateway_image" nginx -t > "$dir/$warm_dir_name/nginx-test.log" 2>&1; then
+    warm_rollback 'the candidate routing configuration failed nginx validation'
+    { [ -z "$archive" ] || say "Backup: $archive" >&2; exit 1; }
+  fi
+  warm_save_target_files || return 1
+  warm_s_last_good_digest=$(warm_digest "$dir/$warm_dir_name/last-good.conf")
+  warm_s_pair_digest=$(warm_digest "$dir/$warm_dir_name/pair.conf")
+  warm_save_state committing
+  cp "$dir/$warm_dir_name/pair.conf" "$dir/scripts/install-nginx.conf" || { warm_rollback 'the candidate route could not be placed'; { [ -z "$archive" ] || say "Backup: $archive" >&2; exit 1; }; }
+  if ! compose exec -T gateway nginx -t > "$dir/$warm_dir_name/gateway-test.log" 2>&1; then
+    warm_rollback 'the gateway refused the candidate route before reload'
+    { [ -z "$archive" ] || say "Backup: $archive" >&2; exit 1; }
+  fi
+  if ! compose exec -T gateway nginx -s reload > "$dir/$warm_dir_name/gateway-reload.log" 2>&1; then
+    warm_rollback 'the gateway did not reload the candidate route'
+    { [ -z "$archive" ] || say "Backup: $archive" >&2; exit 1; }
+  fi
+  warm_save_state verifying
+  verify_seconds=${GTMWORKS_WARM_VERIFY_WAIT:-10}
+  case "$verify_seconds" in ''|*[!0-9]*) verify_seconds=10;; esac
+  verify_tries=$verify_seconds
+  routed_out=
+  while :; do
+    routed_out=$(warm_query_probe http://gateway:8080 "$warm_s_candidate_build" candidate || true)
+    warm_probe_ok "$routed_out" && break
+    if [ "$verify_tries" -le 0 ]; then
+      warm_rollback 'the routed pair did not verify through the gateway'
+      { [ -z "$archive" ] || say "Backup: $archive" >&2; exit 1; }
+    fi
+    verify_tries=$((verify_tries - 1))
+    sleep 1
+  done
+  warm_save_state active
+  warm_complete_target_files || return 1
+  say "The warm-up verified: page parts of new visits go to gtmworks $target ($release_ref); the owner keeps the APIs, streams and state."
+  say "gtmworks $target is running: $release_ref"
+  [ -z "$archive" ] || say "Backup: $archive"
+  return 0
+}
+
 op_updater() {
   in_install
   mkdir -p "${update_lock%/*}" 2> /dev/null || return 0
@@ -1867,6 +2245,9 @@ op_updater() {
   # A restore whose generation could not be written onto its row is finished here, under the update lock a restore takes,
   # without replacing the data again (#3168).
   ( flock -n 9 || exit 0; publish_generation_pending ) 9>> "$update_lock"
+  # An unfinished private warm-up or a committed pair that no longer matches is recovered under the update lock before
+  # the updater reads its row (#3504): a crash either side of the switch never leaves a partial route or uncertain state.
+  ( flock -n 9 || exit 0; warm_recover_route ) 9>> "$update_lock"
   # No database, or one from before #443: nothing to read, nothing to do.
   row=$(updates read 2> /dev/null) || return 0
   # #2119's wait file, replaced by the quiet hour's (#2889).
@@ -1910,6 +2291,19 @@ ROW
   probed=
   # Update now is a person's own choice and never waits (#2119, #2889).
   if [ "$why" = auto ] && ! auto_due; then return 0; fi
+  # #3504: while a verified pair handoff is active or a rolled-back candidate still serves retained clients, a later
+  # update is held (stays due, without a failure pause); receiving the retired/closed journal lets it make progress.
+  if [ "$why" = auto ] && [ -f "$dir/$warm_state_file" ]; then
+    warm_load_state
+    case "$warm_s_phase" in
+      active)
+        wait_line "The automatic update waits: a verified warm-up pair is still active in $dir; a third version is not warmed while it serves."
+        return 0;;
+      rolled-back)
+        wait_line "The automatic update waits: the rolled-back candidate still has retained clients in $dir; a third version is not warmed until no client holds it."
+        return 0;;
+    esac
+  fi
   # #3503: on the designated automatic main install, an automatic update needs an eligible published pair. A held
   # decision keeps the update due (no failure pause) and re-evaluates on the next run; an unsafe change is held even
   # at the aged 04:00 fallback, and a repair never bypasses the decision.
