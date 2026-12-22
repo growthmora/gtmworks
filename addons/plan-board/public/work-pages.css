@@ -98,6 +98,7 @@
   .au-side, .pu-nav { flex-direction: row; align-items: center; overflow-x: auto; overflow-y: hidden; padding: 4px 8px; border-inline-end: 0; border-block-end: 1px solid var(--pb-line-1);
     mask-image: linear-gradient(to right, #000 85%, transparent); }
   .au-side h3, .pu-nav h3 { display: none; }
+  .au-side button[aria-current="page"]::before, .pu-nav button[aria-current="true"]::before { inset-inline: 8px; inset-block: auto 0; width: auto; height: 2px; }
   .au-side button, .pu-nav button { flex: none; width: auto; min-height: var(--pb-row-touch); white-space: nowrap; }
   .pu-nav .pu-search { flex: 0 0 180px; margin: 0; }
   .pu-nav .pu-search .input { height: var(--pb-row-touch); }

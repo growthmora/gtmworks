@@ -66,7 +66,7 @@ button.danger { background: var(--pb-danger); color: var(--pb-on-primary); borde
 .board-menu .panel-head .close { grid-column: 3; }
 .board-menu .panel-head .back:hover, .board-menu .panel-head .close:hover { background: var(--pb-hover); }
 .board-menu .panel-head .head-icon { width: 16px; height: 16px; }
-.board-menu .panel-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0 12px 8px; scrollbar-width: thin; }
+.board-menu .panel-body { flex: 1 1 auto; min-height: 0; grid-auto-rows: max-content; overflow-y: auto; overflow-x: hidden; padding: 0 12px 8px; scrollbar-width: thin; }
 
 /* The menu's rows: 36 px, a 16 icon, 16 between icon and words, Trello's subtle ink; About is two lines (56). */
 .board-menu .menu-item { width: 100%; min-height: 36px; padding: 8px 12px; display: flex; align-items: center; gap: 16px; border: 0; border-radius: var(--pb-r-6);

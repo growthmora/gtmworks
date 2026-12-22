@@ -59,7 +59,7 @@
 .bulk-acts { display: flex; flex-wrap: wrap; gap: var(--pb-space-xs); }
 .bulk-acts button { background: var(--pb-btn2); }
 .bulk-acts button:hover { background: var(--pb-btn2-hover); }
-.bulk-panel.popover { inset-block-start: auto; inset-block-end: calc(100% + var(--pb-space-sm)); inset-inline-end: 0; }
+.bulk-panel.popover { inset-block-start: auto; inset-block-end: calc(100% + var(--pb-space-sm)); inset-inline: 0 auto; }
 
 /* The quick editor, over its card's front (#2352: Trello's dim board, the card itself at its front, the floating side
    buttons and Save). */
@@ -70,7 +70,7 @@
 .board .card.quick-card-front { width: 100%; cursor: default; pointer-events: none; }
 .quick-card-front .quick-name { display: block; flex: 1 1 auto; min-width: 0; width: 100%; min-height: 60px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; line-height: var(--pb-lh-20);
   resize: none; overflow: hidden; unicode-bidi: plaintext; pointer-events: auto; user-select: text; }
-.quick-card-front .quick-name:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 2px; border-radius: var(--pb-r-4); }
+.quick-card-front .quick-name:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 0; border-radius: var(--pb-r-4); }
 .quick-card .primary { justify-self: start; height: 32px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-6);
   background: var(--pb-primary-bg); color: var(--pb-primary-fg); font: 500 var(--pb-fs-14)/var(--pb-lh-20) var(--pb-font); }
 .quick-card .primary:hover { background: var(--pb-primary-hover); }

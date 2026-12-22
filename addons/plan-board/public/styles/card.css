@@ -240,11 +240,15 @@ button.card-list:hover { background: var(--pb-card-chip-hover); }
   background: var(--pb-btn2); color: var(--pb-btn-fg); border: 0; border-radius: var(--pb-r-4); }
 .card-back .add-description:hover { background: var(--pb-btn2-hover); }
 .card-back .description-editor { border-radius: var(--pb-r-8); background: var(--pb-card-bg); box-shadow: inset 0 0 0 1px var(--pb-input-border); overflow: hidden; }
-.card-back .description-editor:focus-within { box-shadow: inset 0 0 0 2px var(--pb-focus); }
+.card-back .description-editor { position: relative; }
+.card-back .description-editor:focus-within::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--pb-focus); pointer-events: none; }
 .card-back .description-editor .toolbar { padding: 4px 8px; border-block-end: 1px solid var(--pb-divider); }
 .card-back .description-editor .toolbar button { height: 32px; min-width: 32px; padding: 0 6px; border: 0; border-radius: var(--pb-r-4); color: var(--pb-btn-fg); }
 .card-back .description-editor .toolbar button:hover { background: var(--pb-hover); color: var(--pb-card-fg); }
 .card-back .description-input { min-height: 120px; padding: 8px 12px; border: 0; border-radius: 0; background: var(--pb-card-bg); color: var(--pb-card-fg); box-shadow: none; }
+/* one ring, the field's own: it is drawn inside its edge, so nothing cuts it */
+.card-back :is(.description-input, .item-input, .checklist-title-input):focus-visible { outline: none; }
+.card-back .comment-input:focus-visible { outline-offset: -2px; }
 .card-back .description-editor .hint, .card-back .description-editor .row { padding-inline: 8px; }
 .card-back .description-editor .row { padding-block-end: 8px; }
 .card-back .description-editor .suggestions { inset-inline-start: 8px; }
@@ -288,7 +292,7 @@ button.card-list:hover { background: var(--pb-card-chip-hover); }
 .card-back .checklist-title-input { height: 32px; padding: 6px 12px; border: 0; border-radius: var(--pb-r-4); background: var(--pb-input-bg); color: var(--pb-card-fg); box-shadow: inset 0 0 0 2px var(--pb-focus); }
 .card-back .checklist-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .card-back .progress { grid-column: 1 / -1; display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; gap: 0; margin: 0; }
-.card-back .progress .percent { font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-btn-fg); font-variant-numeric: tabular-nums; }
+.card-back .progress .percent { font-size: var(--pb-fs-2xs); line-height: var(--pb-lh-16); color: var(--pb-btn-fg); font-variant-numeric: tabular-nums; }
 .card-back .progress .bar { height: 6px; border-radius: var(--pb-r-full); background: var(--pb-btn2); overflow: hidden; }
 .card-back .progress .bar span { display: block; height: 100%; border-radius: inherit; background: var(--pb-card-progress); transition: inline-size 150ms; }
 .card-back .progress.all-done .bar span { background: var(--pb-card-progress-done); }
@@ -308,7 +312,8 @@ button.card-list:hover { background: var(--pb-card-chip-hover); }
 .card-back .item-due.overdue { background: var(--pb-due-over-bg); color: var(--pb-due-over-fg); }
 .card-back .item-actions { padding: 2px 4px; }
 .card-back .face.small { width: 24px; height: 24px; font-size: var(--pb-fs-12); }
-.card-back .item-composer { grid-column: 1 / -1; display: grid; gap: 8px; margin-block-start: 8px; }
+.card-back .item-composer { grid-column: 2; display: grid; gap: 8px; margin-block-start: 8px; }
+.card-back .item-composer .item-input { grid-column: 1; }
 .card-back .item-composer .row { margin: 0; }
 .card-back .add-item { grid-column: 2; justify-self: start; margin-block-start: 8px; }
 .card-back .all-checked { padding: 6px 0; font-size: var(--pb-fs-14); color: var(--pb-btn-fg); }
@@ -393,14 +398,14 @@ button.card-list:hover { background: var(--pb-card-chip-hover); }
   .card-back .card-main { overflow: visible; border-inline-end: 0; padding-block: 0 24px; padding-inline: 12px 16px; }
   .card-back .card-sticky-wrap { display: none; }
   .card-back .card-header { padding-block-start: 16px; }
-  .card-back .card-done { margin-block-start: 4px; }
+  .card-back .card-done { margin-block-start: 0; }
+  .card-back .card-title { padding-block: 10px; }
   .card-back .card-title { font-size: var(--pb-card-title-narrow-fs); line-height: var(--pb-card-title-narrow-lh); }
   .card-back .card-actrow, .card-back .card-data { margin-inline-start: 0; }
   .card-back .card-actrow { margin-block-end: 24px; }
   .card-back .card-section { grid-template-columns: 28px minmax(0, 1fr); }
   .card-back .card-section-head { grid-template-columns: 28px minmax(0, 1fr) auto; }
   .card-back .card-section-head > .card-icon { margin-inline-start: 0; }
-  .card-back .progress { grid-template-columns: 28px minmax(0, 1fr); }
   .card-back .card-side { overflow: visible; padding: 16px 16px 96px; }
   .card-back .card-banner { margin-inline: -12px -16px; padding-inline: 12px 16px; }
   /* The card's foot, as on a computer (work-card.css): a row of its own under the card, never a box over its words. */
