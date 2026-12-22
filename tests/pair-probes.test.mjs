@@ -56,7 +56,12 @@ test('a probe goes on being sent and read on time while the proof\'s own thread 
 });
 
 test('each journey keeps its own check, and the generation of a page by the builds the proof names, B named later', async () => {
- const {server,origin}=await serve(page);
+ let signInAnswered=0;
+ const {server,origin}=await serve((request,response)=>{ page(request,response); if(new URL(request.url,'http://x').pathname==='/sign-in') signInAnswered++; });
+ const until=async(/** @type {() => boolean} */ check,/** @type {string} */ what)=>{
+  const end=Date.now()+5000;
+  while(!check()) { if(Date.now()>end) assert.fail(`timed out waiting until ${what}`); await new Promise(resolve=>setTimeout(resolve,5)); }
+ };
  const journeys={};
  const probes=probeThread({origin,cadence:20,clockBase:performance.timeOrigin,journeys,builds:{A:'build-a',B:null}},[
   {name:'signed-out page',path:'/sign-in',cookie:'',check:'visit'},
@@ -67,9 +72,10 @@ test('each journey keeps its own check, and the generation of a page by the buil
   {name:'Plan board through the gate',path:'/b/7',cookie:'m=1',check:'board',board:'7'},
   {name:'missing board',path:'/b/8',cookie:'m=1',check:'board',board:'8'},
  ]);
- await new Promise(resolve=>setTimeout(resolve,150));
+ await until(()=>signInAnswered>=1&&journeys['signed-out page'].length>=1,'the server answered a sign-in visit before B is named');
+ const answeredBefore=signInAnswered;
  probes.builds({A:'build-a',B:'build-b'});
- await new Promise(resolve=>setTimeout(resolve,150));
+ await until(()=>signInAnswered>answeredBefore&&journeys['signed-out page'].some(sample=>sample.ok&&sample.identity==='B'),'the server answered a sign-in visit after B is named');
  await probes.stop();
  await probes.stop();
  server.close();
