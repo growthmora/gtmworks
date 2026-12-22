@@ -19,9 +19,8 @@
 .gw.nc-dlg .nc-grid { display: grid; grid-template-columns: minmax(0, 1fr) 110px; gap: var(--s3); align-items: start; }
 .gw.nc-dlg .nc-label { font-size: var(--gw-fs-xs); line-height: 1.5; font-weight: var(--gw-fw-medium); color: var(--gw-text-2); }
 .gw.nc-dlg .nc-hint { font-size: var(--gw-fs-xs); line-height: 1.5; font-weight: var(--gw-fw-regular); color: var(--gw-text-3); }
-.gw.nc-dlg .nc-warn { color: var(--gw-danger-text); }
 .gw.nc-dlg .nc-agent { position: relative; }
-.gw.nc-dlg .nc-agent .nc-pick { width: 100%; }
+.gw.nc-dlg .nc-agent .nc-pick, .gw.nc-dlg .nc-line-field .nc-pick { width: 100%; }
 .gw.nc-dlg .nc-priority .set-input { width: 100%; }
 .gw.nc-dlg .nc-check { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--gw-fs-sm); color: var(--gw-text-1); cursor: pointer; user-select: none; }
 .gw.nc-dlg .nc-check input { width: 14px; height: 14px; margin: 0; flex: none; }
@@ -41,12 +40,13 @@
 .gw.nc-dlg .set-err[hidden] { display: none; }
 
 .gw.nc-dlg .nc-pick {
-  position: relative; display: inline-flex; align-items: center; gap: var(--s2); min-width: 0; max-width: 100%; min-height: 36px; padding: 0 var(--s3) 0 var(--s2);
-  border-radius: var(--gw-r-full); background: var(--gw-bg-tertiary); color: var(--gw-text-1); font-size: var(--gw-fs-sm);
+  position: relative; display: inline-flex; align-items: center; gap: var(--s2); min-width: 0; max-width: 100%; min-height: 34px; padding: 0 var(--s2);
+  border-radius: var(--gw-r-sm); border: 0.5px solid var(--gw-border-2); background: var(--gw-bg-pane); color: var(--gw-text-1); font-size: var(--gw-fs-sm);
   transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
 }
 .gw.nc-dlg .nc-pick::before { content: ""; position: absolute; inset: -4px 0; }
 .gw.nc-dlg .nc-pick > .gw-icon { width: 14px; height: 14px; color: var(--gw-text-3); flex: none; }
+.gw.nc-dlg .nc-pick > .gw-icon:last-child { margin-inline-start: auto; }
 .gw.nc-dlg .nc-pick[aria-expanded="true"] { background: var(--gw-bg-active); }
 .gw.nc-dlg .od-truncate { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gw.nc-dlg .od-fill { flex: 1 1 0; min-width: 0; }

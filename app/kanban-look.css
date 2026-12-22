@@ -63,7 +63,7 @@
 .gw .board-view .col__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gw-fs-sm); line-height: 18px; }
 .gw .board-view .col__count { margin-inline: 0 2px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .board-view .col__head .col__act { width: 24px; height: 24px; min-width: 24px; padding: 0; border-radius: var(--gw-r-xs); color: var(--gw-text-3); --b-icon: 14px; }
-.gw .board-view .col__head .col__sel { width: 14px; height: 14px; margin: 0; accent-color: var(--gw-accent); }
+.gw .board-view .col__head .col__sel { width: 14px; height: 14px; margin: 0; accent-color: var(--gw-primary); }
 .gw .board-view .col__body { gap: 6px; padding: 4px 8px 8px; }
 .gw .board-view .col-empty { margin: 0; padding: 8px 4px; border: 0; text-align: start; }
 .gw .board-view .col-empty b { font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); color: var(--gw-text-3); }
@@ -133,7 +133,7 @@
 .gw .kt-prog { font-size: var(--gw-fs-xs); }
 /* The box that chooses a tile for the bulk bar sits at its end corner, shown on hover, on focus and once chosen. */
 .gw .kcard .kt-pick-hit { position: absolute; z-index: 2; inset-inline-end: 6px; bottom: 6px; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; opacity: 0; }
-.gw .kcard .kt-pick { width: 14px; height: 14px; margin: 0; accent-color: var(--gw-accent); cursor: pointer; }
+.gw .kcard .kt-pick { width: 14px; height: 14px; margin: 0; accent-color: var(--gw-primary); cursor: pointer; }
 .gw .kcard:focus-within .kt-pick-hit, .gw .kcard .kt-pick-hit:has(:checked) { opacity: 1; }
 @media (max-width: 767px) {
   /* a phone reads the board and its task at 14px, as the layout's phone does */
@@ -166,7 +166,11 @@
 
 /* ---------- the bulk bar, floating over the board's foot (design-reference-layout: .bulk) ---------- */
 .gw .board-view .bbar { position: absolute; z-index: 20; left: 50%; bottom: 16px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); margin: 0; padding: 4px 8px 4px 12px; border-radius: var(--gw-r-sm); background: var(--gw-bg-raise); box-shadow: var(--gw-shadow-popover); font-size: var(--gw-fs-sm); }
-.gw .board-view .bbar__row { flex-wrap: nowrap; gap: 4px; overflow-x: auto; }
+/* Each thing in it keeps its words on one line; what does not fit beside the others goes under them, and on a phone the
+   one row is carried sideways with a finger. */
+.gw .board-view .bbar__row > * { flex: none; white-space: nowrap; }
+.gw .board-view .bbar__n { margin-inline-end: 4px; }
+.gw .board-view .bbar__clear { margin-inline-end: 8px; padding-inline-end: 12px; border-inline-end: 1px solid var(--gw-line-2); border-radius: 0; }
 .gw .board-view .bbar .btn { height: 28px; padding: 0 8px; border-radius: var(--gw-r-xs); font-size: var(--gw-fs-sm); white-space: nowrap; background: transparent; box-shadow: none; color: var(--gw-text-1); }
 @media (hover: hover) { .gw .board-view .bbar .btn:hover { background: var(--gw-bg-hover); } }
 /* The bar floats over the column pager's corner: the pager waits under it until the choice is cleared. */
@@ -177,5 +181,6 @@
 .gw .board-view .kcard:has(.kt-pick:checked) { box-shadow: none; border-color: var(--gw-text-2); background: var(--gw-bg-card); }
 @media (max-width: 767px) {
   .gw .board-view .bbar { bottom: 8px; max-width: calc(100% - 16px); }
+  .gw .board-view .bbar__row { flex-wrap: nowrap; overflow-x: auto; }
   .gw .board-view .bbar .btn, .gw .board-view .bbar__num, .gw .board-view .bbar__select { height: 44px; min-height: 44px; }
 }

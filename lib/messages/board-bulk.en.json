@@ -10,7 +10,7 @@
   "bulkPriorityFor": "Priority for the selected tasks",
   "bulkSetPriority": "Set priority",
   "bulkAgentFor": "Agent for the selected tasks",
-  "bulkReassign": "— give to —",
+  "bulkReassign": "Give to…",
   "bulkNoAgent": "(no Agent)",
   "bulkApply": "Apply",
   "bulkReclaim": "Reclaim first",
