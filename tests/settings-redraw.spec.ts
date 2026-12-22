@@ -203,11 +203,10 @@ test('an Agent removed at Settings\' address leaves the Agents list it moves to,
   });
   await expect(rows.nth(0)).toContainText('Lead');
   expect(fake.settings.profiles.has(adsProfile)).toBe(false);
-  // The context panel's Agents follow once Settings are left for Home by the rail's More (#3812: Settings draw no context
+  // The context panel's Agents follow once Settings are left for Today on the rail (#3812: Settings draw no context
   // panel).
   await drawnWithoutReload(page,async()=>{
-   await openMore(page);
-   await page.getByRole('menu',{name:'More sections'}).getByRole('menuitem',{name:'Home'}).click();
+   await page.locator('.shell-rail [data-place="today"]').click();
    await expect(overlay).toHaveCount(0);
   });
   await expect(page.locator('.sidebar').getByText('Ads',{exact:true})).toHaveCount(0);
@@ -237,8 +236,7 @@ test('an Agent the Owner sees joining while Settings at their address are open a
   expect(reloads,'the page is never loaded again').toEqual([]);
   await expect(overlay.locator('#sov-nav-members')).toHaveAttribute('aria-current','page');
   await drawnWithoutReload(page,async()=>{
-   await openMore(page);
-   await page.getByRole('menu',{name:'More sections'}).getByRole('menuitem',{name:'Home'}).click();
+   await page.locator('.shell-rail [data-place="today"]').click();
    await expect(overlay).toHaveCount(0);
   });
   await expect(page.locator('.sidebar').getByText(name,{exact:true})).toBeVisible();
