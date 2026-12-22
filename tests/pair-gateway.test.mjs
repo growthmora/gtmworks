@@ -25,6 +25,8 @@ import { routedConf } from '../scripts/pair-routing.mjs';
 const root=resolve(import.meta.dirname,'..');
 const run=`pair-gateway-${process.pid}`;
 const sleep=(/** @type {number} */ ms)=>new Promise(done=>setTimeout(done,ms));
+/** A docker call that leaves the event loop free while the daemon acts, as a page's answer waits on it. */
+const dockerAsync=(/** @type {string[]} */ ...args)=>new Promise((done,failed)=>execFile('docker',args,error=>error?failed(error):done()));
 
 // A page process: `/sign-in` answers a page naming its build (gA or gB). The candidate is a page process
 // (GTMWORKS_WEB_ROLE=page), which sends each answer whole as gtmworks's web server does (lib/whole-answer.mjs, #3687);
@@ -60,6 +62,9 @@ const routeTo=(/** @type {string} */ address)=>{
  writeFileSync(join(folder,'default.conf'),routedConf(readFileSync(join(root,'scripts/install-nginx.conf'),'utf8'),{page:address,builds:{gA:'web',gB:address}}));
 };
 const reload=()=>docker('exec',`${run}-gateway`,'nginx','-s','reload');
+/** The gateway's worker processes now, by PID. A reload's old workers stay until their requests end, and keep the
+ * routing and the candidate failures they already held (`max_fails=1 fail_timeout=10s`, scripts/pair-routing.mjs). */
+const workers=()=>new Set(docker('top',`${run}-gateway`,'-eo','pid,args').split('\n').map(line=>/^\s*(\d+)\s+.*nginx: worker process/.exec(line)?.[1]).filter(Boolean));
 /** A page asked through the gateway as a browser asks it, on a fresh connection: its status, the build it names and how
  * long it waited, or the error that ended it. `afterHead` runs once its head has arrived, before its body is read. */
 async function page(/** @type {string} */ path,/** @type {RequestInit} */ init={},/** @type {() => void} */ afterHead=()=>{}) {
@@ -86,8 +91,13 @@ async function freshCandidate(role='page') {
  const listening=()=>spawnSync('docker',['exec',`${run}-web`,'wget','-qO-','-T','1',`http://${candidate}:3000/seen`],{stdio:'ignore'}).status===0;
  for(const end=Date.now()+30000;!listening();await sleep(50)) if(Date.now()>end) throw new Error('the candidate never listened');
  routeTo(candidate);
+ const oldWorkers=workers();
  reload();
- // Until the reload's new workers take the gateway's connections, the old ones still answer from A.
+ // Wait for the reload's old workers to finish: a worker from before it can still hold the candidate's address failed
+ // from a case before this one (Docker gives the new candidate the address the last one freed), so freshCandidate
+ // cannot stop at the first gB an old unmarked worker answers (#3751, #4111).
+ const oldGone=()=>{ const now=workers(); return [...oldWorkers].every(pid=>!now.has(pid)); };
+ for(const end=Date.now()+30000;!oldGone();await sleep(50)) if(Date.now()>end) throw new Error('the gateway kept its old workers');
  for(const end=Date.now()+30000;Date.now()<end;) { if((await page('/sign-in')).build==='gB') return; await sleep(50); }
  throw new Error('the candidate never served');
 }
@@ -232,9 +242,9 @@ test('the gateway\'s line of a page a frozen candidate held names each destinati
  const mark=`stages-${process.pid}`;
  const held=page(`/sign-in?ms=300&on=gB&pair=${mark}`);
  await sleep(100);
- docker('pause',`${run}-candidate`);
+ await dockerAsync('pause',`${run}-candidate`);
  await sleep(500);
- docker('kill',`${run}-candidate`);
+ await dockerAsync('kill',`${run}-candidate`);
  const answer=await held;
  assert.deepEqual([answer.status,answer.build],[200,'gA'],'A answers the page the candidate held');
  const line=docker('exec',`${run}-gateway`,'cat','/var/log/nginx/pair-proof.log').split('\n').map(text=>text.split('|')).find(fields=>fields[4]===mark);
@@ -246,5 +256,8 @@ test('the gateway\'s line of a page a frozen candidate held names each destinati
  assert.equal(connect.length,2); assert.equal(head.length,2);
  assert.ok(answered[0]>=0.5,`the candidate held it ${answered[0]} s, from before the freeze to the kill`);
  assert.ok(answered[1]<0.3,`A drew it in ${answered[1]} s`);
- assert.ok(Math.abs(answered[0]+answered[1]-Number(line[13]))<0.15,`the two add up to the page's wait: ${answered.join('+')} against ${line[13]}`);
+ // The client's own wait, not the gateway's `$request_time`: that is wall-clock time, so a clock step during the page
+ // logs it as 0.000; the client's elapsed time is monotonic.
+ const waited=answer.took/1000;
+ assert.ok(Math.abs(answered[0]+answered[1]-waited)<0.15,`the two add up to the page's wait: ${answered.join('+')} against ${waited.toFixed(3)}`);
 });
