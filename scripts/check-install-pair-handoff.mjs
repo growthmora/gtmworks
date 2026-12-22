@@ -726,13 +726,15 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const draftOf=async(page)=>page.locator(draftField).first().inputValue({timeout:5000}).catch(()=>null);
  /** Waits until React mounted the Settings search field, whose value it controls: a fill before hydration is reset. */
  const waitHydrated=async(/** @type {any} */ page)=>page.waitForFunction(()=>{ const field=document.getElementById('sov-find'); return Boolean(field)&&Object.keys(/** @type {any} */ (field)).some(key=>key.startsWith('__react')); },undefined,{timeout:30000}).then(()=>true,()=>false);
- /** Sets the Settings search draft by typing it, as a person does, and checks that it stays once the field is hydrated. */
+ /** Sets the Settings search draft through the input React controls, and checks that it stays once the field is hydrated. */
  const fillDraft=async(/** @type {any} */ page,/** @type {string} */ value)=>{
   await waitHydrated(page);
   for(let tries=0;tries<5;tries++) {
-   await page.locator(draftField).first().click({timeout:2000}).catch(()=>null);
-   await page.keyboard.press('Control+a').catch(()=>null);
-   await page.keyboard.type(value).catch(()=>null);
+   await page.locator(draftField).first().evaluate((/** @type {any} */ field,/** @type {string} */ text)=>{
+    const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')?.set;
+    setter?.call(field,text);
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+   },value).catch(()=>null);
    if(await draftOf(page)===value) { await sleep(400); if(await draftOf(page)===value) return true; }
    await sleep(200);
   }
