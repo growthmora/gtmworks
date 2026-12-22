@@ -23,12 +23,16 @@ import { AgentWork, HomeNotMember, RecentCards, StoppedLine } from './home-board
 // it works now and a link to the person's Conversation with it over its whole card (#1550), the Tasks made last and the
 // stopped ones, and the Member's own Role with what it allows (#3486).
 type Read=NonNullable<Awaited<ReturnType<typeof companyReader>>>;
-export default async function Home({db,reader,company,slug,rows}:{db:Awaited<ReturnType<typeof supabase>>,reader:Read,company:NonNullable<Read['company']>,slug:string,rows:WaitingItem[]}) {
+type Held={company:string,brand:{version?:number,kit?:unknown}|null,posts:{stamp:string,posts:Post[]|null}|null,results:Results|null};
+/** Today's own read, started by the Company's address beside the sign-in check so the page waits for one round of reads
+ * (#3672). Null when it failed: the page draws without it, and the browser reads the posts again. */
+export const startToday=(db:Awaited<ReturnType<typeof supabase>>,slug:string)=>Promise.resolve(db.rpc('today_read',{s:slug})).then(({data,error})=>!error&&data?.company?data as Held:null,()=>null);
+export default async function Home({read,reader,company,slug,rows}:{read:ReturnType<typeof startToday>,reader:Read,company:NonNullable<Read['company']>,slug:string,rows:WaitingItem[]}) {
  const {t}=i18n(), {role,user}=reader;
- const [brand,posts,results,[[agents]]]=await Promise.all([db.rpc('brand_read',{c:company.id}),db.rpc('posts_read',{c:company.id}),db.rpc('results_read',{c:company.id,since:null}),sidebarReads(company.id)]);
+ const [held,[[agents]]]=await Promise.all([read,sidebarReads(company.id)]);
  const description=roleDescription[role];
- return <TodayPage now={new Date().toISOString()} person={reader.faces.find(one=>one.id===user.id)?.name??''} rows={rows} first={posts.error?null:posts.data as {stamp:string,posts:Post[]|null}} results={results.error?null:results.data as Results|null}
-  studio={{company:company.id,slug,name:company.name,handle:slug.replaceAll('-',''),kit:cleanKit((brand.data as {kit?:unknown}|null)?.kit),branded:((brand.data as {version?:number}|null)?.version??0)>0,me:user.id,role,manage:reader.manage,canWrite:reader.canWrite,
+ return <TodayPage now={new Date().toISOString()} person={reader.faces.find(one=>one.id===user.id)?.name??''} rows={rows} first={held?.posts??null} results={held?.results??null}
+  studio={{company:company.id,slug,name:company.name,handle:slug.replaceAll('-',''),kit:cleanKit(held?.brand?.kit),branded:(held?.brand?.version??0)>0,me:user.id,role,manage:reader.manage,canWrite:reader.canWrite,
    people:reader.faces.map(({id,name})=>({id,name})),agents:agents.map(({id,name,is_default})=>({id,name,main:!!is_default}))}}>
   <HomeNotMember company={company.id} name={company.name}/>
   <div className="td-low">

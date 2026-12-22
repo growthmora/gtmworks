@@ -5,7 +5,7 @@ import type { Row } from '@/lib/results/figures.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { toast } from '@/app/toast';
-import { channelName, dayText, figureText, number, w, wn, type Word } from './words';
+import { channelName, dayText, number, w, wn, type Word } from './words';
 import type { Results } from './numbers';
 
 // Numbers brought in (lab), three ways in one window: a sheet pasted or dropped, whose columns, dates and currency are

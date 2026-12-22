@@ -9,7 +9,7 @@ import Page from '@/app/page-frame';
 import { approvalQueue, doneQueue } from '@/lib/approval-queue';
 import { canCreateCard } from '@/lib/card-permissions.mjs';
 import { pageAlert } from '@/lib/page-alert.mjs';
-import Home from './home';
+import Home, { startToday } from './home';
 import Skills, { mayAddSkill, skillsHead } from './skills';
 import Library from './library';
 import { companySkillsPage, companySkillWriters } from '@/lib/company-skill-items';
@@ -30,7 +30,7 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  if(section==='projects') redirect(`/c/${slug}/work/kanban`);
  // The Marketing board became the Kanban board at work/kanban (#2154): an old link keeps the Task it had open.
  if(section==='work/board') { const kept=new URLSearchParams(asked.card?{card:asked.card}:{}).toString(); redirect(`/c/${slug}/work/kanban${kept?`?${kept}`:''}`); }
- const db=await supabase(); const reader=await companyReader(slug);
+ const db=await supabase(); const today=section==='home'?startToday(db,slug):null; const reader=await companyReader(slug);
  // Signing in returns to the page asked for, with Settings' own state (section, agent, period), the Task
  // open over the board (card) kept, so a link to Settings, Subscription and models or to a Task opens there; other query
  // values (one-time notices) are not carried.
@@ -87,6 +87,6 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
    {view==='done'?<InboxDone items={done.items} failed={!done.available}/>:view&&plan?<InboxNotes slug={slug} plan={planPath} view={view}/>:<Waiting key={`${company.id}:waiting`} company={company.id} slug={slug} writer={canCreate} me={user.id} items={items} message={message}
    people={{slug}}/>}</main></Page>;
  }
- if(section==='home') return <Page title={title}><Home db={db} reader={reader} company={company} slug={slug} rows={(await approvalQueue(db,company.id,user.id,role)).items}/></Page>;
+ if(today) return <Page title={title}><Home read={today} reader={reader} company={company} slug={slug} rows={(await approvalQueue(db,company.id,user.id,role)).items}/></Page>;
  return <Page title={title}><main className="content">{section==='library'?<Library key={company.id} slug={slug} company={company.id}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={t('noDataToDisplayYet')}/></section>}</main></Page>;
 }

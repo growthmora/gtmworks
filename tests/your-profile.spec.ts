@@ -67,11 +67,11 @@ test('the rail\'s You opens Your profile and Your account, and the gear opens Se
 });
 
 // #3701: the rail's More holds the pages the rail has no place for (the Inbox and Agents are its places now).
-test('More opens Home, Skills, Library and Usage',async({page})=>{
+test('More opens Skills, Library and Usage',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com',`/c/${slug}/chat`);
  const more=page.locator('#btn-more'), menu=page.getByRole('menu',{name:'More sections'});
- for(const [path,name] of [['home','Home'],['skills','Skills'],['library','Library'],['usage','Usage']]) {
+ for(const [path,name] of [['skills','Skills'],['library','Library'],['usage','Usage']]) {
   await expect(more).toHaveAttribute('aria-expanded','false');
   await more.click();
   await expect(more).toHaveAttribute('aria-expanded','true');

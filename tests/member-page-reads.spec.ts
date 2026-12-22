@@ -27,7 +27,9 @@ const table: Record<string, unknown> = {
  people: { language: 'en', theme: 'device', name: 'Mona', photo: null },
  members: [{ person_id: person, role: 'contributor', people: { id: person, name: 'Mona', photo: null } }],
 };
-const functions: Record<string, unknown> = { can_manage_company: false, conversation_can_write: true, is_install_owner: false, sidebar_view_kept: null };
+const functions: Record<string, unknown> = { can_manage_company: false, conversation_can_write: true, is_install_owner: false, sidebar_view_kept: null,
+ // What Today draws (lab, public.today_read): a Company with no Brand, post or figure yet.
+ today_read: { company, brand: { version: 0, kit: {} }, posts: { stamp: '0:0', posts: [] }, results: null } };
 // The Company's page reads (public.company_page_reads), as the database answers them for the Member: the same rows the
 // reads they fold would give. `pageReads` false answers them as failed, so each part is read on its own.
 let pageReads = true;
@@ -69,6 +71,8 @@ test.beforeAll(async () => {
      if (!pageReads) { answer.statusCode = 500; return answer.end(JSON.stringify({ message: 'stand-in failure' })); }
      return answer.end(JSON.stringify(pageReadsAnswer()));
     }
+    // Today's own read fails with the page's: the page draws without it, and the browser reads the posts again.
+    if (name === 'rpc/today_read' && !pageReads) { answer.statusCode = 500; return answer.end(JSON.stringify({ message: 'stand-in failure' })); }
     if (name.startsWith('rpc/')) return answer.end(JSON.stringify(Object.hasOwn(functions, name.slice(4)) ? functions[name.slice(4)] : []));
     const rows = table[name] ?? [];
     const one = /vnd\.pgrst\.object/.test(request.headers.accept ?? '');
@@ -129,7 +133,7 @@ test('a Member\'s Company home asks every read of theirs in one round, beside it
  // the Company's Engine record (kept by the server once read) may follow.
  const mine = reads.filter(read => read.member);
  const first = mine.filter(read => read.at - mine[0].at <= hold / 2);
- expect(first.map(read => read.path), list).toEqual(expect.arrayContaining(['/rest/v1/rpc/session_person', '/rest/v1/companies', '/rest/v1/people', '/rest/v1/rpc/company_page_reads']));
+ expect(first.map(read => read.path), list).toEqual(expect.arrayContaining(['/rest/v1/rpc/session_person', '/rest/v1/companies', '/rest/v1/people', '/rest/v1/rpc/company_page_reads', '/rest/v1/rpc/today_read']));
  expect(reads.filter(read => read.member && !first.includes(read)), `a Member's read waited for another:\n${list}`).toEqual([]);
  expect(reads.filter(read => read.path === '/rest/v1/rpc/company_page_reads'), list).toHaveLength(1);
  expect(reads.filter(read => folded.test(read.path)), list).toEqual([]);

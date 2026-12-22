@@ -14100,6 +14100,20 @@ $$;
 ALTER FUNCTION public.team_chat_writer_names(c uuid, agent uuid, deliveries text[]) OWNER TO postgres;
 
 --
+-- Name: today_read(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.today_read(s text) RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+ select jsonb_build_object('company',c.id,'brand',public.brand_read(c.id),'posts',public.posts_read(c.id),'results',public.results_read(c.id,null))
+ from public.companies c where c.slug=s;
+$$;
+
+ALTER FUNCTION public.today_read(s text) OWNER TO postgres;
+
+--
 -- Name: touch_member_activity(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -26269,6 +26283,13 @@ GRANT ALL ON FUNCTION public.team_chat_stops_since(c uuid, agent uuid, since tim
 
 REVOKE ALL ON FUNCTION public.team_chat_writer_names(c uuid, agent uuid, deliveries text[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.team_chat_writer_names(c uuid, agent uuid, deliveries text[]) TO authenticated;
+
+--
+-- Name: FUNCTION today_read(s text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.today_read(s text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.today_read(s text) TO authenticated;
 
 --
 -- Name: FUNCTION touch_member_activity(c uuid); Type: ACL; Schema: public; Owner: postgres
