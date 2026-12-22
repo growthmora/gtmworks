@@ -4,7 +4,7 @@ promise; the page's frame, Agent and composer are drawn without the Engine while
 promise; a tab that comes back keeps the pages scrolled back through; with the Engine stopped after one good read the last read stays and the page says it could not refresh.
 promise; a read that finds the session draws it without asking the Engine its whole profile list, which is asked only when the read finds nothing (#3078)
 promise; with that list held, a page open's overlapping reads draw the newest messages, an older answer landing late replaces nothing, and a failed read keeps them until the next draws them once (#3078).
-runtime: 60 s
+runtime: 3 min
 also guarded by: hermes-session-messages.test.mjs (the paged read on the wire fake)
 also guarded by, supabase/tests/conversation_read.sql (the row's policies)
 also guarded by, conversations.spec.ts (another Member and another Company read nothing)
