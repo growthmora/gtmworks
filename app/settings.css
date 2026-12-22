@@ -809,6 +809,7 @@
 .gw :is(.sov, .ag-page) :is(.od-row, .engine-actions) { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .gw :is(.sov, .ag-page) .seg { display: inline-flex; flex: none; padding: 2px; gap: 2px; border-radius: var(--gw-r-md); background: var(--gw-bg-tertiary); }
 .gw :is(.sov, .ag-page) .ag-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--gw-fs-sm); }
+.gw :is(.sov, .ag-page) #ag-webhooks .panel-row__t { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
 .gw :is(.sov, .ag-page) .ag-pre { margin: 0; padding: 8px 12px; border-radius: var(--gw-r-sm); background: var(--gw-bg-tertiary); color: var(--gw-text-2); font-family: var(--gw-font-mono); font-size: var(--gw-fs-xs); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .gw :is(.sov, .ag-page) .st-log { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 0.5px solid var(--gw-border-1); font-size: var(--gw-fs-xs); min-width: 0; }
 .gw :is(.sov, .ag-page) .st-log code { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
