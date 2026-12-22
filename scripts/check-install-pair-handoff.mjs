@@ -1223,11 +1223,14 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const softIdentity=generationOf(await homeTab.content());
  const softMove=await moveInside(homeTab,homeSeen,homeMarker);
  note(`a tab of A (${softIdentity}) moving inside the app to ${softMove.to} after the switch: ${softMove.reads.length} RSC reads naming ${[...new Set(softMove.reads.map(read=>read.identity===builds.A?'A':read.identity===builds.B?'B':'none'))].join(',')}, marker ${softMove.kept===homeMarker?'kept':'lost (the page was reloaded)'}`);
- // A voluntary refresh: the person reloads that tab during the overlap, and gets B's coherent pair.
+ // A voluntary refresh: the person reloads that tab during the overlap, and gets B's coherent pair. The status comes
+ // from the document's own response; `load` ends the reload, and `visitOf` waits for its files as everywhere else.
  const refreshFrom=homeSeen.length;
- const refreshed=await homeTab.reload({waitUntil:'networkidle'}).catch(error=>{ note(`the refresh did not finish: ${String(error.message).slice(0,80)}`); return null; });
- const refreshVisit=await visitOf(homeTab,homeSeen,refreshFrom,{route:new URL(homeTab.url()).pathname.replace(slug,'<slug>'),status:refreshed?.status()??null});
- note(`voluntary refresh during the overlap: generation ${refreshVisit.identity}, ${refreshVisit.assets.length} files`);
+ const refreshResponse=homeTab.waitForResponse(answer=>answer.request().isNavigationRequest()&&answer.frame()===homeTab.mainFrame(),{timeout:30000}).catch(()=>null);
+ await homeTab.reload({waitUntil:'load'}).catch(error=>{ note(`the refresh did not finish: ${String(error.message).slice(0,80)}`); return null; });
+ const document=await refreshResponse;
+ const refreshVisit=await visitOf(homeTab,homeSeen,refreshFrom,{route:new URL(homeTab.url()).pathname.replace(slug,'<slug>'),status:document?.status()??null});
+ note(`voluntary refresh during the overlap: generation ${refreshVisit.identity}, ${refreshVisit.assets.length} files, document ${refreshVisit.status??'unread'}`);
 
  // ---- The owners, across the overlap (#3523): every stateful piece reaches A, the worker or the Add-on, once ----
  phase('owners: the Screen, a queued job, a due timer, a callback, mail and the Conversation stream, during the overlap');

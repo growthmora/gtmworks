@@ -89,7 +89,10 @@ test('the 2000 ms rerun posted on #3652 is NO-GO with one wait over 2000 ms, all
   assert.equal(rerun.blindLimitMs, 2000);
   assert.equal(rerun.placement.where, 'same host');
   assert.equal(overall(verdicts), 'no-go');
-  assert.match(readFileSync('docs/measurements/pair-handoff-2000ms-rerun.md', 'utf8'), /288 pass, 1 fail, 2 inconclusive/);
+  const report = readFileSync('docs/measurements/pair-handoff-2000ms-rerun.md', 'utf8');
+  assert.match(report, /288 pass, 1 fail, 2 inconclusive/);
+  assert.match(report, /13 requests over 2000 ms/);
+  assert.match(report, /Coherent pairs — a harness fault/);
   const failed = Object.entries(verdicts).filter(([, judged]) => judged.verdict === 'fail').map(([name]) => name);
   assert.deepEqual(failed, ['continuity: member page, slow candidate, after an acknowledged write']);
   assert.match(verdicts[failed[0]].reason, /waited 2645 ms for its answer, over 2000 ms/);
