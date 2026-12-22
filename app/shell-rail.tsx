@@ -11,6 +11,7 @@ import { AppsButton } from './apps-sheet';
 import { PersonFace } from './person-face';
 import { useRisePop, useWaitingCount } from './approvals-count-pill';
 import { SidebarCompanyMenu } from '@/components/paperclip/SidebarCompanyMenu';
+import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { useShellPlace } from './shell-place';
 
 // The rail (#3701; design-reference-layout/system/shell.js rail(), the final round's places): the Company, the main places
@@ -67,7 +68,7 @@ export function RailMore({slug,role,tab=false}:{slug:string,role:string,tab?:boo
  return <RailMenu id={tab?'tab-more':'btn-more'} label={t('shellMoreButton')} name={t('shellMore')} icon="grid" className={tab?'tab-item':'rail-item'}>{close=><>
   {[...(tab?tabMorePlaces:[]),...railMore(role)].map(([path,label,icon])=><SidebarEntry key={path} className="menu__item" role="menuitem" entry={path} href={`/c/${slug}/${path}`} onClick={()=>close()}><ShellIcon name={icon}/><span className="menu__t">{t(label)}</span></SidebarEntry>)}
   <div className="menu__sep" role="separator"/>
-  <AppsButton id={tab?'tab-apps':'btn-apps'} before={close} opener={()=>document.getElementById(tab?'tab-more':'btn-more')} showCount={role!=='viewer'}/>
+  <AppsButton id={tab?'tab-apps':'btn-apps'} before={close} opener={()=>document.getElementById(tab?'tab-more':'btn-more')} showCount={roleAtLeast(role,'contributor')}/>
   <button type="button" className="menu__item" role="menuitem" onClick={()=>{ const back=document.getElementById(tab?'tab-more':'btn-more'); close(); customize(back); }}><ShellIcon name="sort"/><span className="menu__t">{t('sbViewCustomize')}</span></button>
  </>}</RailMenu>;
 }
