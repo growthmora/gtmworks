@@ -7,10 +7,11 @@ import { whileSaving } from './while-saving';
 
 // The account page's Outside assistants (#2134, ADR 0051): each grant's name, when it was granted and when it last acted,
 // with Revoke. The server read the grants from Supabase Auth and the last use from gtmworks's own row; a successful revoke
-// reads the page again, so the row leaves at once.
+// reads the page again, so the row leaves at once. A Viewer sees no set-up line for an assistant they cannot write with
+// (#3995), while a grant they already hold stays revocable.
 export type OutsideAssistant = { id: string; name: string; granted_at: string; last_used_at: string | null };
 
-export function AssistantsWithAccess({ assistants, usesUnread = false }: { assistants: OutsideAssistant[]; usesUnread?: boolean }) {
+export function AssistantsWithAccess({ assistants, usesUnread = false, canSetUp = true }: { assistants: OutsideAssistant[]; usesUnread?: boolean; canSetUp?: boolean }) {
  const { t, locale } = useI18n();
  const redraw = useSettingsRedraw();
  const [pending, startTransition] = useTransition();
@@ -19,6 +20,7 @@ export function AssistantsWithAccess({ assistants, usesUnread = false }: { assis
  const used = (assistant: OutsideAssistant) => assistant.last_used_at
   ? t('settingsAssistantLastUsed', day(assistant.last_used_at))
   : usesUnread ? t('settingsAssistantLastUsedUnknown') : t('settingsAssistantNeverUsed');
+ if (!canSetUp && assistants.length === 0) return null;
  return <section className="dp-sec" aria-labelledby="sov-assistants">
   <h4 className="dp-label" id="sov-assistants">{t('settingsAssistants')}</h4>
   <div className="panel-card">

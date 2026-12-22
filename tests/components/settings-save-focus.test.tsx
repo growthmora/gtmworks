@@ -114,6 +114,17 @@ test('Outside assistants: Revoke keeps the focus while it is sent, and after a r
  expect(document.activeElement).toBe(revoke.element());
 });
 
+// #3995: a Viewer sees no outside-assistant set-up when they hold no grant, while a grant they hold stays revocable.
+test('Outside assistants: a Viewer is shown no set-up line and still revokes a grant they hold', async () => {
+ const screen = await render(en(<><div id="no-grant"><AssistantsWithAccess assistants={[]} canSetUp={false}/></div><div id="held-grant"><AssistantsWithAccess assistants={[{ id: 'cl-1', name: 'Claude', granted_at: '2026-12-01T10:00:00Z', last_used_at: null }]} canSetUp={false}/></div></>));
+ const empty = document.querySelector('#no-grant')!;
+ expect(empty.textContent).not.toContain('Assistants with access');
+ expect(empty.textContent).not.toContain('/mcp');
+ const holding = document.querySelector('#held-grant')!;
+ expect(holding.textContent).toContain('Assistants with access');
+ await expect.element(screen.getByRole('button', { name: 'Revoke Claude' })).toBeVisible();
+});
+
 test('Members: Password link keeps the focus while the link is made, and after a refusal', async () => {
  const open = held<{ link?: string, error?: string }>();
  const make = vi.fn(() => open.saving);

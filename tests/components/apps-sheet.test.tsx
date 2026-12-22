@@ -147,6 +147,19 @@ test('the count on the button is the sheet\'s badge, read once after the page is
  expect(seen.reads).toBe(2);
 });
 
+// #3995: a Viewer's Connect apps names no count even once the apps are read.
+test('a Viewer\'s Connect apps button shows no count after the apps are read', async () => {
+ const seen = engine(items);
+ await render(<div className="gw"><>
+  <AppsSheetProvider company={`c-${++companies}`} person="p-viewer" owner={false}><AppsButton showCount={false}/></AppsSheetProvider>
+  <ToastHost/>
+ </></div>);
+ await expect.poll(() => seen.reads).toBe(1);
+ await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+ expect(appsButton().textContent).toBe('Connect apps');
+ expect(appsButton().querySelector('.sb-apps__n')).toBeNull();
+});
+
 // #552: a sign-out and sign-in in another tab leaves this tab open; the next page it draws is the new person's, and the
 // copy the browser held for the one before (an Owner's, with a command server's command) is neither shown nor kept.
 test('when the signed-in person changes, the apps held for the one before are not shown', async () => {

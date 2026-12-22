@@ -247,3 +247,18 @@ test('an App waiting for its first sign-in is told beside the count, never insid
   await expect(menu(page).getByRole('menuitem',{name:/^Connect apps/}).locator('.menu__d')).toHaveText('Connect a new tool to an agent · 1 connected · 1 waiting for a sign-in');
  } finally { config.mcp_servers=before; }
 });
+
+// #3995: a Viewer reads Connect apps but is never shown a count, on the rail at 1440 or the tab bar at 390.
+test('a Viewer\'s Connect apps names no count at 390 or 1440, while the Owner\'s still does', async ({ page }) => {
+ for (const width of [1440, 390]) {
+  await page.context().clearCookies();
+  await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+  await signIn(page,'viewer@example.com','/c/rs-learning/home');
+  await openMore(page);
+  const button = page.locator('#btn-apps, #tab-apps').filter({ visible: true });
+  await expect(button).toHaveText('Connect apps');
+  await expect(button.locator('.sb-apps__n')).toHaveCount(0);
+  await expect(page.locator('#btn-apps .sb-apps__n, #tab-apps .sb-apps__n')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+ }
+});
