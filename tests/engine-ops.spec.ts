@@ -98,7 +98,9 @@ test('the install owner reads the Engine\'s logs, runs its checks, reads its sys
   await expect(view.getByText(text, { exact: true })).toBeVisible();
  }
  await expect(view.getByRole('heading', { name: 'Training data', exact: true })).toBeVisible();
- await expect(view.getByRole('switch', { name: 'Save run trajectories' })).toBeDisabled();
+ // Nobody can turn it on, so it is a fact and never a switch that does nothing (ADR 0073).
+ await expect(view.locator('#en-training')).toContainText('Off');
+ await expect(view.getByRole('switch', { name: 'Save run trajectories' })).toHaveCount(0);
  // The raw dashboard is linked from its own section.
  await expect(view.getByRole('link', { name: 'Open the Engine dashboard' })).toHaveAttribute('href', '/c/rs-learning/hermes');
 

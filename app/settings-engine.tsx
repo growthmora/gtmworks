@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { SettingsIcon } from './settings-icons';
+import { FactRow } from './settings-page-parts';
 
 // Settings › Engine logs and system (#3707 closing slice; design-reference-layout/app/settings-engine.js "Engine logs and
 // system"): the install owner reads the Engine's logs, runs its doctor, security audit and prompt-size actions, sees its
@@ -66,9 +67,9 @@ export default function EngineLogs({slug,company}:{slug:string;company:string}) 
        <select className="set-input" value={file} aria-label={t('engineLogFile')} onChange={event=>setFile(event.target.value as typeof files[number])}>
         {files.map(name=><option key={name} value={name}>{name}</option>)}
        </select></label>
-      <div className="seg" role="group" aria-label={t('engineLogLevel')}>
+      <div className="segmented" role="group" aria-label={t('engineLogLevel')}>
        {([['all',t('engineLogAll')],['warning',t('engineLogWarnings')],['error',t('engineLogErrors')]] as const).map(([value,label])=>
-        <button key={value} type="button" className="chip" aria-pressed={level===value} onClick={()=>setLevel(value)}>{label}</button>)}
+        <button key={value} type="button" aria-pressed={level===value} onClick={()=>setLevel(value)}>{label}</button>)}
       </div>
      </div>
     </div>
@@ -90,13 +91,13 @@ export default function EngineLogs({slug,company}:{slug:string;company:string}) 
    <h4 className="dp-label" id="en-h-health"><span>{t('engineHealth')}</span></h4>
    <div className="panel-card">
     <div className="od-row ag-wrap engine-actions">
-     <button type="button" className="btn" disabled={out?.state==='running'} onClick={()=>run('doctor','doctor')}>{t('engineDoctor')}</button>
-     <button type="button" className="btn" disabled={out?.state==='running'} onClick={()=>run('audit','audit')}>{t('engineAudit')}</button>
-     <button type="button" className="btn" disabled={out?.state==='running'} onClick={()=>run('prompt','prompt')}>{t('enginePrompt')}</button>
+     <button type="button" className="btn btn--secondary btn--sm" disabled={out?.state==='running'} onClick={()=>run('doctor','doctor')}>{t('engineDoctor')}</button>
+     <button type="button" className="btn btn--secondary btn--sm" disabled={out?.state==='running'} onClick={()=>run('audit','audit')}>{t('engineAudit')}</button>
+     <button type="button" className="btn btn--secondary btn--sm" disabled={out?.state==='running'} onClick={()=>run('prompt','prompt')}>{t('enginePrompt')}</button>
      {out?.state==='running'&&<span className="set-hint is-saving" role="status">{t('engineRunning')}</span>}
     </div>
     {out&&tray}
-    <h5 className="dp-label">{t('engineSystem')}</h5>
+    <h5 className="dp-label engine-sub">{t('engineSystem')}</h5>
     {system.state==='reading'?<p className="panel-empty" role="status">{t('settingsPartReading')}</p>
      :!stats?<p className="panel-empty" role="alert">{t('engineSystemUnread')}</p>
      :<ul className="panel-card engine-system">
@@ -123,15 +124,13 @@ export default function EngineLogs({slug,company}:{slug:string;company:string}) 
   </section>
   <section className="dp-sec" aria-labelledby="en-h-training">
    <h4 className="dp-label" id="en-h-training"><span>{t('engineTraining')}</span></h4>
-   <div className="panel-card"><div className="panel-row">
-    <span className="panel-row__text"><span className="panel-row__t" id="en-training-t">{t('engineTrainingSwitch')}</span><span className="panel-row__d">{t('engineTrainingBody')}</span></span>
-    <button type="button" className="switch" role="switch" aria-checked={false} aria-labelledby="en-training-t" aria-disabled="true" disabled/>
-   </div></div>
+   {/* It stays off on every install, so it is a fact, never a switch that does nothing (ADR 0073). */}
+   <div className="panel-card"><FactRow id="en-training" label={t('engineTrainingSwitch')} value={t('engineTrainingOff')} hint={t('engineTrainingBody')}/></div>
   </section>
   <section className="dp-sec" aria-labelledby="en-h-dashboard">
    <h4 className="dp-label" id="en-h-dashboard"><span>{t('engineDashboard')}</span></h4>
    <div className="panel-card"><p className="panel-empty">{t('engineDashboardHint')}</p>
-    <Link className="btn" href={`/c/${slug}/hermes`}><SettingsIcon name="forward"/><span>{t('engineOpen')}</span></Link></div>
+    <Link className="btn btn--secondary btn--sm engine-open" href={`/c/${slug}/hermes`}><SettingsIcon name="forward"/><span>{t('engineOpen')}</span></Link></div>
   </section>
  </div>;
 }

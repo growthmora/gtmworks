@@ -24,6 +24,7 @@
   "engineTraining": "Training data",
   "engineTrainingBody": "The Engine’s trajectories and batch runner are a developer feature, and saving trajectories stays off on this install.",
   "engineTrainingSwitch": "Save run trajectories",
+  "engineTrainingOff": "Off",
   "engineDashboard": "Raw Engine dashboard",
   "engineDashboardHint": "The Engine’s own pages. Keys, backups, updates and Agent profiles stay in gtmworks.",
   "engineOpen": "Open the Engine dashboard",
