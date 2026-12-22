@@ -10,7 +10,7 @@ import { attachmentKind, attachmentPreview, type AttachmentPreview } from '@/lib
 // 1-box-draft-attachments, "Attachments in the box", "The preview of each", "Pasting", "Dragging onto the box"): any file,
 // and links. Each is one tile over the words, a file outlined and a link filled; pressing a tile opens its preview in
 // the strip over the box, read in this browser from the file itself, so nothing is uploaded before Send and nothing is
-// kept. A file this cannot show says "Could not preview" on its tile from the start, and still goes.
+// kept. A file this cannot show says "No preview" on its tile from the start, and still goes.
 
 type Text=(key:string,...values:unknown[])=>string;
 const megabyte=1024*1024;

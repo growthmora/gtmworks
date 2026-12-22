@@ -4,6 +4,7 @@
 .gw .empty-chat h2 { margin: 0; font-size: var(--gw-fs-xl); line-height: 1.4; font-weight: var(--gw-fw-semibold); letter-spacing: normal; }
 .gw .empty-chat p { margin: 0; color: var(--gw-text-2); font-size: var(--gw-fs-base); line-height: 1.7; max-width: 42ch; text-wrap: pretty; }
 .gw .empty-chat .empty-chat__role { font-size: var(--gw-fs-sm); color: var(--gw-text-3); margin-top: -4px; }
+.gw .empty-chat .empty-chat__role--main { min-height: 3lh; }
 /* The main Agent's first words in a new workspace and its one sentence to try (design-reference: .empty-chat--fresh, .try-one) */
 .gw .empty-chat--fresh > p { max-width: 38ch; font-size: var(--gw-fs-msg); }
 .gw .try-one { display: grid; justify-items: center; gap: 8px; width: 100%; max-width: 460px; margin-top: 8px; }

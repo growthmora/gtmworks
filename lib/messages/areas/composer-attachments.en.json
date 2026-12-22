@@ -22,7 +22,7 @@
   "attachPreviewOf": "Preview of {0}",
   "attachPreviewClose": "Close the preview",
   "attachTakeOut": "Remove from the message",
-  "attachNoPreview": "Could not preview",
+  "attachNoPreview": "No preview",
   "attachNoPreviewWhy": "This file can’t be shown here. It still goes with your message, and {0} reads it when you send.",
   "attachLocked": "{0} is locked with a password, so it can’t be shown here. It still goes with your message, but {1} can’t read a locked file. To share what’s in it, attach a copy without the password.",
   "attachKindPdf": "PDF",

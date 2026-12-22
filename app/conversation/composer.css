@@ -291,7 +291,7 @@
 .gw .composer__shortcuts button:hover { background: var(--gw-bg-hover); }
 .gw .team-chat .team-hint { margin: 0; padding: 6px 4px 0; font-size: var(--gw-fs-2xs); color: var(--gw-text-muted); }
 @media (max-width: 767px) {
-  .gw .team-chat .composer-area { padding: 0 16px; }
+  .gw .team-chat .composer-area { padding: 0 16px 12px; }
   .gw .team-chat .team-hint { display: none; }
   .gw .composer__shortcuts button { min-height: 44px; }
   .gw .team-chat .chat-starters__btn { min-height: 44px; }

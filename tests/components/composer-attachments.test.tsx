@@ -38,12 +38,12 @@ test('the "+" menu says the limits under Attach a file, adds a link, and the pic
  expect(document.querySelector<HTMLInputElement>('input[type=file]')!.accept).toBe('');
 });
 
-test('each file is one tile with its kind and size; one this cannot read says "Could not preview" from the start', async () => {
+test('each file is one tile with its kind and size; one this cannot read says "No preview" from the start', async () => {
  const screen = await box();
  await picked([file('week1.csv', csv, 'text/csv'), file('brief.pdf', 'not really a pdf', 'application/pdf'), file('film.mov', 'x', 'video/quicktime')]);
  await expect.element(screen.getByRole('list', { name: 'Attached to your message' })).toBeVisible();
- await vi.waitFor(() => expect(tiles()).toEqual(['week1.csvSpreadsheet · 1 KB', 'brief.pdfCould not preview', 'film.movCould not preview']));
- await expect.element(screen.getByRole('button', { name: 'Preview brief.pdf (PDF · 1 KB, Could not preview)' })).toBeVisible();
+ await vi.waitFor(() => expect(tiles()).toEqual(['week1.csvSpreadsheet · 1 KB', 'brief.pdfNo preview', 'film.movNo preview']));
+ await expect.element(screen.getByRole('button', { name: 'Preview brief.pdf (PDF · 1 KB, No preview)' })).toBeVisible();
 });
 
 test('a tile opens its preview over the box: a spreadsheet\'s first rows; Esc on the tile or × closes it and the focus goes back to the tile', async () => {
