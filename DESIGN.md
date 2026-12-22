@@ -356,6 +356,18 @@ Only existing screens are ported: sign-in, company shell, Home, Work board/list/
 - Every interactive target is at least 44px on mobile, contrast meets WCAG AA, and reduced motion is respected.
 - Every departure from Paperclip is listed with its reason in "Deviations and their reasons" below.
 
+### Minimal and self-evident
+
+Every screen is minimal and self-evident (Omar, 2026-12-22): few words, no clutter, and a person knows what each control does without an explanation under it. T3 Code is his example of the feeling; the look stays this document's. These are the words for it, in tickets, pull requests and reviews:
+
+- **Self-evident:** a control is understood from its own name, place and shape. When it seems to need a line of explanation, change its name, place or shape first.
+- **Concise microcopy:** microcopy is the interface's small text: buttons, labels, headings, hints, empty states and errors. Use the fewest words that are still exact ("Save", not "Save your changes now"), and say a thing once on a screen.
+- **Low visual noise:** a border, colour, icon, badge or line of text that does not help the person act or decide is removed, so what matters stands out.
+- **Progressive disclosure:** what most people need is on the screen; the rest waits one press away, behind an "i", "Advanced", a menu or the item's own page.
+- **Familiar icons:** an icon stands alone only when people know it from other apps (a gear, a magnifier, a bin), and it still has its accessible name. A notion of gtmworks's own (Skills, Routines, Company knowledge) keeps its word beside its icon.
+
+Fewer words never means fewer features, and never hides what a person must know before acting: what "Not help" lists under "Settings copy" stays visible on every screen, and so does what a deletion removes and what costs money.
+
 ## Parts
 
 This file keeps the shared system: the colours, type, spacing, radii, shadows and motion every screen draws with, and the rules that hold everywhere. The rules and tokens that belong to one screen or Add-on live in a part of their own (a file, or a file per area where the screen has many), with its own front matter and its own generated output, so a ticket on that screen edits that part only and tickets on different screens never edit the same lines (ADR 0054, #2524):
@@ -514,7 +526,7 @@ A part of a Settings section or of an Agent's page tab is one box (#3805, #3806,
 
 ### Settings copy
 
-Settings shows names and controls, not a manual above each one (#614, spec #610). Only Settings follows this rule for now; another screen adopts it when its own issue says so.
+Settings shows names and controls, not a manual above each one (#614, spec #610). This is how Settings applies "Minimal and self-evident".
 
 - **Headings:** a page or a section has its name and nothing under it: no subtitle, no banner, no hint paragraph. One short muted fact may sit beside a page's name when it is new information, such as Recurring tasks' "2 on out of 2 · across 2 agents".
 - **Rows:** the name and its control face one another. A row carries at most one short grey line, and only for new information: the current state, a value, a consequence (Connected, In use, "Follows the default · gpt-5.5"). A line that explains what the setting is, or how it works, is help.
@@ -572,6 +584,7 @@ Under `prefers-reduced-motion` every transition and animation is cut to zero and
 - **Don't** introduce a brand accent colour: the identity is Paperclip's (`PRODUCT.md`, Brand Commitments).
 - **Don't** hard-code a radius or colour that a token already carries.
 - **Don't** load at first paint what only appears after a click or a drag; load it on demand (see "JavaScript budget").
+- **Don't** explain a control with a line under it when a better name, place or shape would do (see "Minimal and self-evident").
 - **Don't** present a redrawn picture as Paperclip reference evidence; reference screenshots come from the local upstream run.
 
 ## Deviations and their reasons
