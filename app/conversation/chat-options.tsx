@@ -2,10 +2,11 @@
 import { useEffect, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 
-// A Conversation's context gauge and own options (#3707 closing slice; design-reference-layout/app/agent-settings.js
-// AG.gauge and "This chat's options"): the Engine's context count and token use, the chat's own model, fast mode and
-// whether its reasoning shows, and a press that writes /plan in the box. The choices stay on the Engine's session
-// (`config.set`; app/api/conversation-options, lib/engine/turns/options.mjs), never on the Agent's profile.
+// A Conversation's context gauge and own options (#3707, #4042; design-reference-layout/app/agent-settings.js AG.gauge
+// and "This chat's options"), drawn in its Agent's Activity Conversations section (app/agent-conversations.tsx): the
+// Engine's context count and token use, the chat's own model, fast mode and whether its reasoning shows, and a press
+// that opens the chat with /plan in its box. The choices stay on the Engine's session (`config.set`;
+// app/api/conversation-options, lib/engine/turns/options.mjs), never on the Agent's profile.
 type Options={model:string|null,provider:string|null,fast:boolean,showReasoning:boolean,reasoningEffort?:string};
 type Usage={input?:number,output?:number,context?:{used:number,max:number,percent:number}};
 type Model={provider:string,providerName:string,model:string};

@@ -27,3 +27,9 @@ test('/loop and /heartbeat are started in the box for the person to finish, and 
  assert.equal(sayHref('/c/rs/chat/a','loop'),'/c/rs/chat/a?say=loop');
  assert.equal(sayHref('/c/rs/chat/a','suggestions','x'),'/c/rs/chat/a?say=suggestions');
 });
+
+// #4042: the Agent's Activity Conversations opens a chat with Plan first started in its box.
+test('Plan first is started in the box', () => {
+ assert.equal(saidCommand('plan','ignored'),'/plan ');
+ assert.equal(sayHref('/c/rs/conversations/1','plan'),'/c/rs/conversations/1?say=plan');
+});

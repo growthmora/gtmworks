@@ -104,7 +104,7 @@ test('the Owner reads the Agent\'s state, what it is doing for them, its Cards o
  await expect(panel).toHaveAttribute('aria-labelledby','dp-tab-activity');
 
  // Its own usage sits between what it did and what it is connected to (#3996).
- await expect(panel.locator('.dp-label')).toHaveText([/^Agent’s screen/,'Latest activity','Usage Last 30 days','Connected tools',/^Routines/]);
+ await expect(panel.locator('.dp-label')).toHaveText([/^Agent’s screen/,'Latest activity','Conversations','Usage Last 30 days','Connected tools',/^Routines/]);
  const rows=panel.locator('.panel-row');
  await expect(rows).toHaveCount(2);
  await expect(rows.nth(0).locator('.panel-row__t')).toHaveText('Working now');
