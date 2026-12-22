@@ -6,9 +6,9 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 102 |
+| Tables | 103 |
 |---|---|
-| people | 39 |
+| people | 40 |
 | install | 9 |
 | exception | 9 |
 | off | 45 |
@@ -42,10 +42,11 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `routine_results` | `routine_results_agent_id_fkey` | cascade |
 | `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
 
-## Tables: people (39)
+## Tables: people (40)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
+| `brand_versions` | Each saved version of a Company's Brand kit, its people's own marketing record with who saved it (lab, 99201); the Engine keeps no place for it and is given it as a shared Skill. |  |
 | `addon_erasures` | Which Administrator asked to delete a Company's data of an Add-on; the Add-on erases it as its own role and marks it (#1367, ADR 0045). |  |
 | `addon_person_erasures` | Who deleted their account, so each Add-on erases the rows that are theirs alone as its own role and marks it (#2086, ADR 0045). |  |
 | `plan_board_file_drops` | A Plan board file no row names, until it is gone from the install's storage: one a person sent, until the Add-on makes its row, and one whose attachment or sticker was deleted or erased, which the worker deletes (#1375). |  |

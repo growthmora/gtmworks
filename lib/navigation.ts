@@ -21,7 +21,7 @@ export const tabMorePlaces = railPlaces.filter(([key]) => !(tabPlaces as readonl
 // The rail's More menu: the Company's pages and Settings sections the rail has no place for, each for every Role that may
 // open it: Activity log, Recurring tasks (#1826) and Company knowledge (#2062), which open their Settings section, then
 // what the sidebar's More held (#3418, lib/sidebar.mjs moreSections): Home, Skills, Library and Usage.
-const railMoreAll = [[membersPath,'members','team'], ['log','activityLog','history'], [routinesPath,'settingsRoutines','repeat'], [knowledgePath,'settingsKnowledge','book'], ...moreSections as [string,string,ShellIconName][]] as [string,string,ShellIconName][];
+const railMoreAll = [[membersPath,'members','team'], ['log','activityLog','history'], [routinesPath,'settingsRoutines','repeat'], [knowledgePath,'settingsKnowledge','book'], ['studio/brand','navBrand','spark'], ...moreSections as [string,string,ShellIconName][]] as [string,string,ShellIconName][];
 export const railMore = (role: string) => railMoreAll.filter(([path]) => path !== routinesPath || opensSection(role, 'routines')).filter(([path]) => path !== knowledgePath || opensSection(role, 'knowledge'));
 // Every company section the page at /c/<slug>/<section> draws, and its title. The old sections the reference has no
 // place for are gone (#1335): an address with a newer place is sent on to it there, and the rest are not found. The board

@@ -1935,6 +1935,73 @@ ALTER FUNCTION public.branch_conversation_row(c uuid, person uuid, original uuid
 COMMENT ON FUNCTION public.branch_conversation_row(c uuid, person uuid, original uuid, conversation uuid, session text) IS 'The row of a Conversation branched from one of the person''s own (#1491), or of the Engine copy adopted for one (#1694): its id, never a second row for one session; the server''s alone.';
 
 --
+-- Name: brand_history(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.brand_history(c uuid) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select case when auth.uid() is null or not public.is_member(c) then null else coalesce(
+  (select jsonb_agg(jsonb_build_object('version',v.version,'kit',v.kit,'by',v.name,'at',v.created_at) order by v.version desc)
+   from (select b.version,b.kit,b.created_at,p.name from public.brand_versions b left join public.people p on p.id=b.person_id
+         where b.company_id=c order by b.version desc limit 30) v), '[]'::jsonb) end;
+$$;
+
+ALTER FUNCTION public.brand_history(c uuid) OWNER TO postgres;
+
+--
+-- Name: brand_of(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.brand_of(c uuid) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select b.kit from public.brand_versions b where b.company_id=c order by b.version desc limit 1;
+$$;
+
+ALTER FUNCTION public.brand_of(c uuid) OWNER TO postgres;
+
+--
+-- Name: brand_read(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.brand_read(c uuid) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select case when auth.uid() is null or not public.is_member(c) then null else coalesce(
+  (select jsonb_build_object('version',b.version,'kit',b.kit,'by',p.name,'at',b.created_at)
+   from public.brand_versions b left join public.people p on p.id=b.person_id
+   where b.company_id=c order by b.version desc limit 1),
+  jsonb_build_object('version',0,'kit',null,'by',null,'at',null)) end;
+$$;
+
+ALTER FUNCTION public.brand_read(c uuid) OWNER TO postgres;
+
+--
+-- Name: brand_save(uuid, jsonb, integer); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.brand_save(c uuid, new_kit jsonb, expected integer) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare held integer;
+begin
+ if auth.uid() is null or not public.can_manage_company(c) then raise exception 'brandNotAllowed' using errcode='42501'; end if;
+ if new_kit is null or jsonb_typeof(new_kit)<>'object' then raise exception 'brandInvalid' using errcode='22023'; end if;
+ perform 1 from public.companies where id=c for update;
+ select coalesce(max(version),0) into held from public.brand_versions where company_id=c;
+ if expected is distinct from held then raise exception 'brandChanged' using errcode='40001'; end if;
+ insert into public.brand_versions(company_id,version,kit,person_id) values (c,held+1,new_kit,auth.uid());
+ return public.brand_read(c);
+end $$;
+
+ALTER FUNCTION public.brand_save(c uuid, new_kit jsonb, expected integer) OWNER TO postgres;
+
+--
 -- Name: can_assign_owner(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -14593,6 +14660,28 @@ CREATE SEQUENCE public.board_task_log_ids
 ALTER SEQUENCE public.board_task_log_ids OWNER TO postgres;
 
 --
+-- Name: brand_versions; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.brand_versions (
+    company_id uuid NOT NULL,
+    version integer NOT NULL,
+    kit jsonb NOT NULL,
+    person_id uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT brand_versions_kit_check CHECK (((jsonb_typeof(kit) = 'object'::text) AND (octet_length((kit)::text) <= 120000))),
+    CONSTRAINT brand_versions_version_check CHECK ((version > 0))
+);
+
+ALTER TABLE public.brand_versions OWNER TO postgres;
+
+--
+-- Name: TABLE brand_versions; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.brand_versions IS 'Each saved version of a Company''s Brand kit (lab): voice, words, rules, palette, pillars, offerings, key dates and rhythm, with who saved it. The newest is the one in force.';
+
+--
 -- Name: channel_agents; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -16637,6 +16726,13 @@ ALTER TABLE ONLY public.agent_rules
     ADD CONSTRAINT agent_rules_pkey PRIMARY KEY (id);
 
 --
+-- Name: brand_versions brand_versions_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.brand_versions
+    ADD CONSTRAINT brand_versions_pkey PRIMARY KEY (company_id, version);
+
+--
 -- Name: channel_agents channel_agents_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -18603,6 +18699,20 @@ ALTER TABLE ONLY public.agent_setting_owed
     ADD CONSTRAINT agent_setting_owed_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id);
 
 --
+-- Name: brand_versions brand_versions_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.brand_versions
+    ADD CONSTRAINT brand_versions_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: brand_versions brand_versions_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.brand_versions
+    ADD CONSTRAINT brand_versions_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE SET NULL;
+
+--
 -- Name: channel_agents channel_agents_added_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -20067,6 +20177,12 @@ ALTER TABLE public.agent_setting_owed ENABLE ROW LEVEL SECURITY;
 CREATE POLICY audit_read ON public.member_audit FOR SELECT TO authenticated USING ((public.is_member(company_id) AND public.can_read_member_history(company_id) AND public.can_see_agent(company_id, agent_id)));
 
 --
+-- Name: brand_versions; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.brand_versions ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: channel_agents; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
@@ -21507,6 +21623,34 @@ GRANT ALL ON FUNCTION public.branch_conversation(c uuid, person uuid, original u
 
 REVOKE ALL ON FUNCTION public.branch_conversation_row(c uuid, person uuid, original uuid, conversation uuid, session text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.branch_conversation_row(c uuid, person uuid, original uuid, conversation uuid, session text) TO service_role;
+
+--
+-- Name: FUNCTION brand_history(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.brand_history(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.brand_history(c uuid) TO authenticated;
+
+--
+-- Name: FUNCTION brand_of(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.brand_of(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.brand_of(c uuid) TO service_role;
+
+--
+-- Name: FUNCTION brand_read(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.brand_read(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.brand_read(c uuid) TO authenticated;
+
+--
+-- Name: FUNCTION brand_save(c uuid, new_kit jsonb, expected integer); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.brand_save(c uuid, new_kit jsonb, expected integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.brand_save(c uuid, new_kit jsonb, expected integer) TO authenticated;
 
 --
 -- Name: FUNCTION can_assign_owner(target uuid); Type: ACL; Schema: public; Owner: postgres

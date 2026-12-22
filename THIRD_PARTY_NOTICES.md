@@ -171,3 +171,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Slide typefaces
+
+`public/fonts/studio/` holds the typefaces a Company's slides are drawn in: Bricolage Grotesque, Fraunces, Readex Pro,
+Anton, Lalezar and Markazi Text, each a Latin or Arabic subset from Fontsource, unchanged. All are under the SIL Open Font
+License 1.1; the copyright lines and the licence are in `public/fonts/studio/OFL.txt`.

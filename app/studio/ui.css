@@ -1,0 +1,95 @@
+/* The Studio's own controls (lab): buttons, fields, chips, segments and cards, under one prefix, from the gw tokens
+   alone (app/tokens.css). The chrome stays quiet and grey on purpose: in the Studio the posts are the colour. */
+.gw .st { --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --fs-display: 26px;
+  color: var(--gw-text-1); font-family: var(--gw-font); font-size: var(--gw-fs-base); line-height: 1.5; }
+.gw .app-content:has(> .st) { background: var(--gw-bg-chrome); }
+.gw .st :is(h1, h2, h3, p, ul, ol, dl, dd, figure) { margin: 0; letter-spacing: normal; }
+.gw .st :is(ul, ol) { padding: 0; list-style: none; }
+.gw .st .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.gw .st .gw-icon { width: 16px; height: 16px; flex: none; }
+.gw .st .num { font-variant-numeric: tabular-nums; }
+.gw .st .muted { color: var(--gw-text-3); }
+
+.gw .st-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; height: 32px; min-height: 0; padding: 0 12px; border: 0; border-radius: var(--gw-r-full); background: var(--gw-btn2-bg); color: var(--gw-text-1); font-family: inherit; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); line-height: 1; white-space: nowrap; text-decoration: none; cursor: pointer; transition: background-color var(--gw-dur-fast) var(--gw-ease-out), transform var(--gw-dur-fast) var(--gw-ease-out); }
+.gw .st-btn .gw-icon { width: 15px; height: 15px; }
+.gw .st-btn:active:not(:disabled) { transform: scale(.98); }
+.gw .st-btn:disabled { opacity: .45; cursor: default; }
+.gw .st-btn--primary { background: var(--gw-primary); color: var(--gw-on-primary); }
+.gw .st-btn--quiet { background: transparent; color: var(--gw-text-2); font-weight: var(--gw-fw-medium); }
+.gw .st-btn--accent { background: var(--gw-accent); color: var(--gw-on-primary); }
+.gw .st-btn--danger { background: transparent; color: var(--gw-danger-text); }
+.gw .st-btn--icon { width: 32px; padding: 0; }
+.gw .st-btn--lg { height: 40px; padding: 0 18px; font-size: var(--gw-fs-base); }
+.gw .st-btn[aria-pressed="true"] { background: var(--gw-primary); color: var(--gw-on-primary); }
+@media (hover: hover) {
+  .gw .st-btn:hover:not(:disabled) { background: var(--gw-btn2-hover); }
+  .gw .st-btn--primary:hover:not(:disabled), .gw .st-btn[aria-pressed="true"]:hover { background: var(--gw-primary-hover); }
+  .gw .st-btn--accent:hover:not(:disabled) { background: var(--gw-focus); }
+  .gw .st-btn--quiet:hover:not(:disabled), .gw .st-btn--danger:hover:not(:disabled) { background: var(--gw-bg-hover); color: var(--gw-text-1); }
+  .gw .st-btn--danger:hover:not(:disabled) { color: var(--gw-danger-text); }
+}
+
+.gw .st-field { display: grid; gap: 6px; min-width: 0; }
+.gw .st-label { display: flex; align-items: baseline; gap: 8px; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); color: var(--gw-text-2); }
+.gw .st-hint { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); font-weight: var(--gw-fw-regular); }
+.gw :is(.st-input, .st-area) { display: block; width: 100%; min-width: 0; margin: 0; border: 0; border-radius: var(--gw-r-sm); background: var(--gw-bg-input); box-shadow: var(--gw-ring-control); color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-base); outline: 0; transition: box-shadow var(--gw-dur-fast) var(--gw-ease-out); }
+.gw .st-input { height: 36px; min-height: 0; padding: 0 12px; }
+.gw .st-area { min-height: 84px; padding: 10px 12px; line-height: 1.6; resize: vertical; field-sizing: content; }
+.gw :is(.st-input, .st-area)::placeholder { color: var(--gw-text-4); }
+.gw :is(.st-input, .st-area):focus-visible { outline: 2px solid var(--gw-focus); outline-offset: -1px; }
+.gw :is(.st-input, .st-area):read-only:not(select) { background: transparent; }
+.gw select.st-input { appearance: auto; padding-inline-end: 8px; }
+
+.gw .st-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--gw-r-full); background: var(--gw-bg-soft); box-shadow: var(--gw-ring-hairline); }
+.gw .st-seg :is(button, a) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; min-height: 0; padding: 0 12px; border: 0; border-radius: var(--gw-r-full); background: transparent; color: var(--gw-text-2); font: inherit; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); line-height: 1; white-space: nowrap; cursor: pointer; }
+.gw .st-seg :is(button[aria-pressed="true"], a[aria-current]) { background: var(--gw-bg-active-solid); color: var(--gw-text-1); box-shadow: var(--gw-ring-control); }
+@media (hover: hover) { .gw .st-seg :is(button, a):hover { color: var(--gw-text-1); } }
+
+.gw .st-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; min-height: 0; padding: 0 10px; border: 0; border-radius: var(--gw-r-full); background: transparent; box-shadow: var(--gw-ring-control); color: var(--gw-text-2); font: inherit; font-size: var(--gw-fs-sm); line-height: 1; white-space: nowrap; cursor: pointer; }
+.gw .st-chip .gw-icon { width: 14px; height: 14px; }
+.gw .st-chip[aria-pressed="true"] { background: var(--gw-bg-active-solid); box-shadow: var(--gw-ring-strong); color: var(--gw-text-1); }
+.gw span.st-chip { cursor: default; }
+.gw .st-chip button { display: inline-flex; min-height: 0; padding: 2px; margin-inline-end: -4px; border: 0; background: none; color: var(--gw-text-3); }
+@media (hover: hover) { .gw button.st-chip:hover:not(:disabled) { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+.gw .st-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--dot, var(--gw-idle-dot)); }
+
+.gw .st-card { padding: var(--s5); border-radius: var(--gw-r-lg); background: var(--gw-bg-pane); box-shadow: var(--gw-ring-hairline); min-width: 0; }
+.gw .st-card__h { display: flex; align-items: center; flex-wrap: wrap; gap: 4px var(--s3); margin-bottom: var(--s4); }
+.gw .st-card__h h2 { font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-semibold); line-height: 1.4; }
+.gw .st-card__h p { flex-basis: 100%; font-size: var(--gw-fs-sm); color: var(--gw-text-3); }
+
+/* A text read by the Brand check as it is typed: the marks are drawn under the words by a copy of them, so the textarea
+   stays a plain textarea (its caret, spelling and undo are the browser's). */
+.gw .st-checked { position: relative; border-radius: var(--gw-r-sm); background: var(--gw-bg-input); box-shadow: var(--gw-ring-control); }
+.gw .st-checked:focus-within { outline: 2px solid var(--gw-focus); outline-offset: -1px; }
+.gw .st-checked .st-area:focus-visible { outline: 0; }
+.gw .st-checked :is(.st-area, .st-checked__marks) { padding: 12px 14px; font-size: var(--gw-fs-base); line-height: 1.65; letter-spacing: normal; white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; }
+.gw .st-checked .st-area { position: relative; min-height: var(--checked-min, 120px); background: transparent; box-shadow: none; resize: none; overflow: hidden; }
+.gw .st-checked__marks { position: absolute; inset: 0; overflow: hidden; color: transparent; pointer-events: none; font-family: inherit; }
+.gw .st-checked__marks mark { background: transparent; color: transparent; border-bottom: 2px solid var(--gw-wait); }
+.gw .st-checked__marks mark[data-level="fix"] { border-bottom-color: var(--gw-danger-text); background: color-mix(in srgb, var(--gw-danger-text) 14%, transparent); }
+.gw .st-checked__marks mark[data-on] { background: color-mix(in srgb, var(--gw-wait) 34%, transparent); }
+
+.gw .st-finds { display: grid; gap: 2px; }
+.gw .st-find { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; margin-inline: -8px; border-radius: var(--gw-r-sm); font-size: var(--gw-fs-sm); line-height: 1.45; color: var(--gw-text-2); }
+.gw .st-find .gw-icon { width: 15px; height: 15px; margin-top: 2px; color: var(--gw-wait-text); }
+.gw .st-find[data-level="fix"] .gw-icon { color: var(--gw-danger-text); }
+.gw .st-find > span { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.gw .st-find b { font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw .st-find .st-btn { height: 24px; padding: 0 9px; font-size: var(--gw-fs-xs); }
+@media (hover: hover) { .gw .st-find:hover { background: var(--gw-bg-hover); } }
+.gw .st-good { display: flex; align-items: center; gap: 8px; font-size: var(--gw-fs-sm); color: var(--gw-ok); }
+
+.gw .st-slide { border-radius: var(--gw-r-xs); overflow: hidden; box-shadow: var(--gw-ring-hairline); }
+.gw .st-empty { display: grid; justify-items: center; gap: var(--s2); padding: var(--s8) var(--s5); text-align: center; color: var(--gw-text-3); font-size: var(--gw-fs-sm); }
+.gw .st-empty b { font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+
+@media (max-width: 767px) {
+  .gw .st-btn { height: 40px; } .gw .st-btn--icon { width: 40px; }
+  .gw .st-find .st-btn { height: 32px; }
+  .gw .st-seg :is(button, a) { height: 36px; } .gw .st-chip { height: 36px; padding: 0 12px; }
+  .gw .st-input { height: 44px; } .gw :is(.st-input, .st-area) { font-size: var(--gw-fs-lg); }
+  .gw .st-checked :is(.st-area, .st-checked__marks) { font-size: var(--gw-fs-lg); }
+  .gw .st-card { padding: var(--s4); }
+}
+@media (prefers-reduced-motion: reduce) { .gw .st-btn { transition: none; } .gw .st-btn:active:not(:disabled) { transform: none; } }
