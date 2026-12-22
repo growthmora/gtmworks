@@ -14,6 +14,14 @@ const kit = cleanKit({
 });
 const post = (caption, more = {}) => ({ caption, channels: ['facebook'], slides: [], ...more });
 
+test('a call to action is offered only where it makes sense: no email sends its reader to a bio', () => {
+ const two = cleanKit({ calls: ['Order from the link in bio', 'اطلب من اللينك في البايو', 'Write to us'] });
+ const asked = channels => checkPost({ caption: 'Two farms this month.', slides: [{}], channels }, two).find(one => one.rule === 'call')?.swap;
+ assert.equal(asked(['instagram', 'facebook']), 'Order from the link in bio');
+ assert.equal(asked(['email']), 'Write to us'); assert.equal(asked(['linkedin', 'x']), 'Write to us');
+ assert.equal(checkPost({ caption: 'Two farms this month.', slides: [{}], channels: ['email'] }, cleanKit({ calls: ['Link in bio'] })).find(one => one.rule === 'call')?.swap, undefined, 'and none is offered when none fits');
+ assert.equal(designSlides({ caption: 'Two farms.', format: 'carousel', channels: ['linkedin'] }, two).at(-1).title, 'Write to us');
+});
 test('a kit from anything is whole: wrong fields take their defaults and lists are cut to size', () => {
  assert.deepEqual(cleanKit(null), cleanKit({}));
  assert.deepEqual(cleanKit(cleanKit(null)), cleanKit(null), 'cleaning a clean kit changes nothing');

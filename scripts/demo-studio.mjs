@@ -14,7 +14,7 @@ export const demoKit = (/** @type {string} */ today) => cleanKit({
   tone: 'Warm, plain and a little dry. Short sentences. We explain without showing off, and we never talk down to someone who likes sugar.',
   dialect: 'Egyptian Arabic, as spoken, not formal',
   examples: ['Your grinder matters more than your kettle. Sorry to your kettle.', 'Roasted Tuesday. At your door Thursday. Gone by Sunday, if you’re anything like us.'],
-  calls: ['Order from the link in bio', 'Send it to the friend who still buys pre-ground'],
+  calls: ['Order from the link in bio', 'Order your box', 'Send it to the friend who still buys pre-ground'],
   hashtags: ['copperleafcoffee', 'freshlyroasted', 'cairocoffee'],
   words: [{ avoid: 'cheap', use: 'fairly priced' }, { avoid: 'consumers', use: 'coffee drinkers' }, { avoid: 'premium', use: '' }],
   never: ['Say anything about health or weight', 'Compare us with another roaster by name'],

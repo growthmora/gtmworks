@@ -1,7 +1,7 @@
 'use client';
 import { useState, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
-import { captionFor, channelLimits, lengthOn } from '@/lib/studio/check.mjs';
+import { callsFor, captionFor, channelLimits, lengthOn } from '@/lib/studio/check.mjs';
 import { cleanSlide, formats } from '@/lib/studio/slides.mjs';
 import { mediaHref, Slide } from './slide';
 import type { Content } from './store';
@@ -73,7 +73,7 @@ function Email({content,kit,company,name}:Shown) {
  const slide=content.slides[0];
  return <article className="pv pv--mail"><header><b dir="auto">{content.title||w('previewNoSubject')}</b><small dir="auto">{name} · {captionFor(content,'email').split('\n')[0].slice(0,80)}</small></header>
   <div className="pv-paper" style={{background:kit.palette.paper,color:kit.palette.ink}}>{slide&&<Slide slide={slide} format="email" kit={kit} name={name} src={slide.media?mediaHref(company,slide.media):undefined}/>}
-   <p dir="auto">{captionFor(content,'email')||w('previewNoWords')}</p>{content.link&&<span className="pv-cta" style={{background:kit.palette.accent,color:kit.palette.paper}}>{kit.calls[0]||w('previewCta')}</span>}</div></article>;
+   <p dir="auto">{captionFor(content,'email')||w('previewNoWords')}</p>{content.link&&<span className="pv-cta" style={{background:kit.palette.accent,color:kit.palette.paper}}>{callsFor(kit,['email'])[0]||w('previewCta')}</span>}</div></article>;
 }
 function Blog({content,kit,company,name}:Shown) {
  const slide=content.slides[0];
