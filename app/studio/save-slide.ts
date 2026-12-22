@@ -4,12 +4,10 @@
 let faces:Promise<string>|null=null;
 const asData=(blob:Blob)=>new Promise<string>((done,fail)=>{ const reader=new FileReader(); reader.onload=()=>done(String(reader.result)); reader.onerror=()=>fail(reader.error); reader.readAsDataURL(blob); });
 const read=async(url:string)=>{ const answer=await fetch(url); if(!answer.ok) throw new Error(`could not read ${url}`); return answer.blob(); };
-// The typefaces' own stylesheet with each file written into it, read once per page.
+// The slides' typefaces (app/studio/faces.css, as the page loaded them) with each file written into it, read once per page.
 const facesInside=()=>faces??=(async()=>{
- let css=await (await read('/fonts/studio/faces.css')).text();
- const files=[...new Set([...css.matchAll(/url\('([^']+)'\)/g)].map(match=>match[1]))];
- for(const [at,data] of (await Promise.all(files.map(async file=>asData(await read(file))))).entries()) css=css.replaceAll(`url('${files[at]}')`,`url('${data}')`);
- return css;
+ const own=[...document.styleSheets].flatMap(sheet=>{ try { return [...sheet.cssRules].map(rule=>({rule,from:sheet.href??location.href})); } catch { return []; } }).filter((one):one is {rule:CSSFontFaceRule,from:string}=>one.rule instanceof CSSFontFaceRule&&/GW /.test(one.rule.style.getPropertyValue('font-family')));
+ return (await Promise.all(own.map(async ({rule,from})=>{ const file=/url\(["']?([^"')]+)/.exec(rule.cssText)?.[1]; return file?rule.cssText.replace(file,await asData(await read(new URL(file,from).href))):''; }))).join('\n');
 })().catch(error=>{ faces=null; throw error; });
 
 /** The PNG of a slide drawn at its real pixels (app/studio/slide.tsx `px`). */

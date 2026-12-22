@@ -14,6 +14,7 @@ import { Preview } from './previews';
 import { pictureOf, saveFile } from './save-slide';
 import { mediaHref, Slide } from './slide';
 import { SlidesEditor } from './slides-editor';
+import { AskChanges, Maker, StatusMark } from './marks';
 import { actOnPost, changePost, dropBlank, newPost, settleConflict, type Content, type Held } from './store';
 import type { Studio } from './studio';
 import { locale, w, wn, type Word } from './words';
@@ -23,15 +24,10 @@ import { locale, w, wn, type Word } from './words';
 type Tab='words'|'picture'|'look'|'talk';
 type Event={id:number,kind:string,person:string|null,agent:string|null,note:string|null,content:Content|null,postAt:string|null,at:string};
 
-export const StatusMark=({status,late}:{status:string,late?:boolean})=><span className="st-status" data-status={status} data-late={late||undefined}><i/>{w(late?'status_late':`status_${status}` as Word)}</span>;
-export function Maker({post,studio,size=20}:{post:Held,studio:Studio,size?:number}) {
- const agent=post.agent&&studio.agents.find(one=>one.id===post.agent), person=post.person&&studio.people.find(one=>one.id===post.person);
- return post.agent?<span className="st-maker" title={agent?agent.name:undefined}><AgentFace agent={post.agent} name={agent?agent.name:''} size={size}/></span>:person?<span className="st-maker" title={person.name}><PersonFace person={person.id} name={person.name} size={size}/></span>:null;
-}
 const when=(iso:string,zone:string)=>new Intl.DateTimeFormat(locale,{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:zone}).format(new Date(iso));
 
 export function Editor({post,studio,onClose,onOpen}:{post:Held,studio:Studio,onClose:()=>void,onOpen:(id:string)=>void}) {
- const {company,kit,name,handle,zone,manage,canWrite,canPublish}=studio;
+ const {company,kit,name,handle,zone,manage,canWrite}=studio;
  const dialog=useRef<HTMLDialogElement>(null), words=useRef<HTMLTextAreaElement>(null);
  const [tab,setTab]=useState<Tab>('words'), [side,setSide]=useState<'look'|'talk'|'publish'>(['approved','published'].includes(post.status)?'publish':'look'), [asking,setAsking]=useState(false), [busy,setBusy]=useState(false), [on,setOn]=useState<number|null>(null), [version,setVersion]=useState<string|null>(null);
  const {content}=post; const shown=useDeferredValue(content);
@@ -39,7 +35,8 @@ export function Editor({post,studio,onClose,onOpen}:{post:Held,studio:Studio,onC
  const locked=!canWrite||post.status==='published'||!!post.archived;
  const findings=useMemo(()=>checkPost({...shown,caption:version?captionFor(shown,version):shown.caption,variants:version?{}:shown.variants,channels:version?[version]:shown.channels},kit),[shown,kit,version]);
  const fixes=findings.filter(find=>find.level==='fix').length;
- useEffect(()=>{ const box=dialog.current; if(box&&!box.open) box.showModal(); if(!content.caption&&canWrite&&window.matchMedia('(min-width: 768px)').matches) words.current?.focus(); },[]); // eslint-disable-line react-hooks/exhaustive-deps -- once, as it opens
+ const empty=useRef(!content.caption&&canWrite);
+ useEffect(()=>{ const box=dialog.current; if(box&&!box.open) box.showModal(); if(empty.current&&window.matchMedia('(min-width: 768px)').matches) words.current?.focus(); },[]); // once, as it opens
  const set=(part:Partial<Content>)=>changePost(company,post.id,was=>({content:{...was.content,...part}}));
  const setCaption=(text:string)=>version?set({variants:{...content.variants,[version]:text}}):set({caption:text});
  // A word the brand does not write, found in the title or on the picture: the right one takes its place wherever it is.
@@ -56,7 +53,7 @@ export function Editor({post,studio,onClose,onOpen}:{post:Held,studio:Studio,onC
  const place=post.at?placeIn(post.at,zone):null;
  const setDay=(day:string,time:string)=>changePost(company,post.id,{at:day?instantOf(day,time||studio.kit.rhythm.times[0],zone):null},300);
  const primary:ReactNode=!canWrite?null:post.status==='published'?null
-  :post.status==='approved'?canPublish?<button type="button" className="st-btn st-btn--primary" onClick={()=>{ setSide('publish'); setTab('look'); }}><ShellIcon name="send"/>{w('publishOpen')}</button>:null
+  :post.status==='approved'?canWrite?<button type="button" className="st-btn st-btn--primary" onClick={()=>{ setSide('publish'); setTab('look'); }}><ShellIcon name="send"/>{w('publishOpen')}</button>:null
   :manage?<>{post.status==='review'?<button type="button" className="st-btn" disabled={busy} aria-label={w('actChanges')} onClick={()=>setAsking(true)}><span className="ed__long">{w('actChanges')}</span><span className="ed__short">{w('actChangesShort')}</span></button>:<button type="button" className="st-btn ed__second" disabled={busy||post.status==='idea'} onClick={()=>void act('send',{},'toastSent')}>{w('actSend')}</button>}<button type="button" className="st-btn st-btn--primary" disabled={busy||post.status==='idea'} onClick={()=>void approve()}><ShellIcon name="check"/>{w('actApprove')}</button></>
   :post.status==='review'?<button type="button" className="st-btn" disabled={busy} onClick={()=>void act('back',{},'toastBack')}>{w('actBack')}</button>
   :<button type="button" className="st-btn st-btn--primary" disabled={busy||post.status==='idea'} onClick={()=>void act('send',{},'toastSent')}>{w('actSend')}</button>;
@@ -109,14 +106,6 @@ function Counts({content,only}:{content:Content,only:string|null}) {
 }
 
 /** The note that goes with asking for changes, over the editor, with the brand's own rules a press away. */
-export function AskChanges({onClose,onSend}:{onClose:()=>void,onSend:(note:string)=>void|Promise<void>}) {
- const [note,setNote]=useState(''); const quick=(['changesTone','changesShorter','changesPicture','changesDate'] as const);
- return <div className="ed__ask" role="dialog" aria-modal="true" aria-label={w('actChanges')} onClick={event=>{ if(event.target===event.currentTarget) onClose(); }}><form onSubmit={event=>{ event.preventDefault(); if(note.trim()) void onSend(note); }}>
-  <h2>{w('changesTitle')}</h2><textarea className="st-area" dir="auto" autoFocus value={note} placeholder={w('changesHint')} aria-label={w('changesTitle')} onChange={event=>setNote(event.target.value)} onKeyDown={event=>{ if(event.key==='Escape') { event.stopPropagation(); event.preventDefault(); onClose(); } if(event.key==='Enter'&&(event.metaKey||event.ctrlKey)) { event.preventDefault(); event.stopPropagation(); if(note.trim()) void onSend(note); } }}/>
-  <div className="ed__chips">{quick.map(one=><button key={one} type="button" className="st-chip" onClick={()=>setNote(was=>`${was.trim()?`${was.trim()} `:''}${w(one)}`)}>{w(one)}</button>)}</div>
-  <div className="ed__askfoot"><button type="button" className="st-btn st-btn--quiet" onClick={onClose}>{w('cancel')}</button><button type="submit" className="st-btn st-btn--primary" disabled={!note.trim()}>{w('changesSend')}</button></div></form></div>;
-}
-
 function More({post,studio,act,onOpen,close}:{post:Held,studio:Studio,act:(kind:string,more?:object,said?:Word)=>Promise<boolean>,onOpen:(id:string)=>void,close:()=>void}) {
  const [open,setOpen]=useState(false); const box=useRef<HTMLSpanElement>(null);
  useEffect(()=>{ if(!open) return; const away=(event:PointerEvent)=>{ if(!box.current?.contains(event.target as Node)) setOpen(false); }; document.addEventListener('pointerdown',away); return ()=>document.removeEventListener('pointerdown',away); },[open]);
@@ -126,7 +115,7 @@ function More({post,studio,act,onOpen,close}:{post:Held,studio:Studio,act:(kind:
   {open&&<div role="menu" className="st-menu">
    {item('duplicate','copy',()=>onOpen(newPost(studio.company,{...post.content,title:post.content.title?w('copyOf',post.content.title):''},null)))}
    {studio.manage&&post.status==='approved'&&item('actBack','unsent',()=>void act('back',{},'toastBack'))}
-   {studio.canPublish&&post.status==='published'&&item('unpublish','unsent',()=>void act('unpublish',{},'toastUnpublished'))}
+   {studio.canWrite&&post.status==='published'&&item('unpublish','unsent',()=>void act('unpublish',{},'toastUnpublished'))}
    {!post.archived&&!post.fresh&&item('archive','archive',()=>void act('archive').then(done=>{ if(!done) return; close(); toast(w('toastArchived'),{action:{label:w('undo'),run:()=>void actOnPost(studio.company,post.id,'restore').then(refused=>toast(w(refused?'saveFailed':'toastRestored'),{icon:refused?'alert':'check'}))}}); }))}
   </div>}</span>;
 }
@@ -152,7 +141,7 @@ function PublishKit({post,studio,act}:{post:Held,studio:Studio,act:(kind:string,
  return <div className="ed__kit"><p className="muted">{w('kitSub')}</p><ol>
   {content.slides.length>0&&<li><div><b>{wn('kitPictures',content.slides.length)}</b><span className="st-hint">{w('kitPicturesSub',formats[content.format].w,formats[content.format].h)}</span></div>{tick('pictures')}<button type="button" className="st-btn" disabled={saving} onClick={()=>void pictures()}><ShellIcon name="download"/>{saving?w('picturesSaving'):w('picturesSave')}</button></li>}
   {content.channels.map(channel=><li key={channel}><div><b>{w(`channel_${channel}` as Word)}</b><span className="st-hint" dir="auto">{captionFor(content,channel).split('\n')[0].slice(0,60)}</span></div>{tick(channel)}<button type="button" className="st-btn" onClick={()=>void copy(channel)}><ShellIcon name="copy"/>{w('captionCopy')}</button>{places[channel]&&<a className="st-btn st-btn--icon" href={places[channel]} target="_blank" rel="noreferrer" aria-label={w('openChannel',w(`channel_${channel}` as Word))} title={w('openChannel',w(`channel_${channel}` as Word))}><ShellIcon name="external"/></a>}</li>)}</ol>
-  {studio.canPublish?<form className="ed__out" onSubmit={event=>{ event.preventDefault(); void act('publish',{url:url.trim()&&!/^https?:/i.test(url)?`https://${url.trim()}`:url.trim()},'toastPublished'); }}><label className="st-field"><span className="st-label">{w('publishedLink')}</span><input className="st-input" dir="ltr" inputMode="url" value={url} placeholder={w('publishedLinkHint')} onChange={event=>setUrl(event.target.value)}/></label><button type="submit" className="st-btn st-btn--primary st-btn--lg"><ShellIcon name="check"/>{w('actPublish')}</button></form>:<p className="muted">{w('publishNot')}</p>}
+  {studio.canWrite?<form className="ed__out" onSubmit={event=>{ event.preventDefault(); void act('publish',{url:url.trim()&&!/^https?:/i.test(url)?`https://${url.trim()}`:url.trim()},'toastPublished'); }}><label className="st-field"><span className="st-label">{w('publishedLink')}</span><input className="st-input" dir="ltr" inputMode="url" value={url} placeholder={w('publishedLinkHint')} onChange={event=>setUrl(event.target.value)}/></label><button type="submit" className="st-btn st-btn--primary st-btn--lg"><ShellIcon name="check"/>{w('actPublish')}</button></form>:<p className="muted">{w('publishNot')}</p>}
   <div ref={drawn} className="ed__export" aria-hidden="true" inert>{content.slides.map((slide,at)=><div key={at}><Slide slide={slide} format={content.format} kit={kit} name={name} at={at} of={content.slides.length} px still src={slide.media?mediaHref(company,slide.media):undefined}/></div>)}</div>
  </div>;
 }

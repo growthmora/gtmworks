@@ -8,13 +8,12 @@ import { ChannelIcon } from './channel-icon';
 import { Calendar } from './calendar';
 import { Editor } from './editor';
 import { Feed, Pipeline } from './boards';
-import { SlideFonts } from './slide';
 import { PlanBar, usePlan } from './plan-bar';
 import { newPost, usePosts, useZone, type Held, type Post } from './store';
 import { locale, w, wn, type Word } from './words';
 
 // The Studio's page (lab): what is shown (a month, a feed, a pipeline), what it is narrowed to, and the post that is open.
-export type Studio={company:string,slug:string,name:string,handle:string,kit:import('@/lib/studio/brand.mjs').Kit,branded:boolean,me:string,role:string,manage:boolean,canWrite:boolean,canPublish:boolean,people:{id:string,name:string}[],agents:{id:string,name:string,main:boolean}[],zone:string};
+export type Studio={company:string,slug:string,name:string,handle:string,kit:import('@/lib/studio/brand.mjs').Kit,branded:boolean,me:string,role:string,manage:boolean,canWrite:boolean,people:{id:string,name:string}[],agents:{id:string,name:string,main:boolean}[],zone:string};
 export type View='calendar'|'feed'|'pipeline'|'brand';
 
 /** The post open over the page, in the address, so a link opens it and Back closes it. */
@@ -43,7 +42,7 @@ export function StudioPage({view,now:first,first:read,studio:given}:{view:View,n
  const late=live.filter(post=>isLate(post,now)&&post.status!=='idea').length, review=live.filter(post=>post.status==='review').length;
  const used=[...new Set([...kit.rhythm.channels,...live.flatMap(post=>post.content.channels)])];
  const monthName=new Intl.DateTimeFormat(locale,{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(`${month}-01T00:00:00Z`));
- return <main className="st sd" data-view={view}><SlideFonts/>
+ return <main className="st sd" data-view={view}>
   <div className="sd__bar">
    {view==='calendar'?<div className="sd__month"><h1>{monthName}</h1><button type="button" className="st-btn st-btn--quiet st-btn--icon" aria-label={w('monthBack')} onClick={()=>setMonth(monthAfter(month,-1))}><ShellIcon name="forward"/></button><button type="button" className="st-btn st-btn--quiet st-btn--icon" aria-label={w('monthOn')} onClick={()=>setMonth(monthAfter(month,1))}><ShellIcon name="back"/></button>{month!==today.slice(0,7)&&<button type="button" className="st-btn st-btn--quiet" onClick={()=>setMonth(today.slice(0,7))}>{w('monthNow')}</button>}</div>
     :<div className="sd__month"><h1>{w(`title_${view}` as Word)}</h1></div>}

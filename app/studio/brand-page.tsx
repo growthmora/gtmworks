@@ -6,7 +6,7 @@ import { channels, contrast, faces, inkOn, pillarColours, wholeShares } from '@/
 import { checkPost } from '@/lib/studio/check.mjs';
 import { cleanSlide } from '@/lib/studio/slides.mjs';
 import { CheckedText, Findings } from './checked-text';
-import { Slide, SlideFonts } from './slide';
+import { Slide } from './slide';
 import { locale, w, wn, type Word } from './words';
 
 type Kit=import('@/lib/studio/brand.mjs').Kit;
@@ -45,7 +45,6 @@ export function BrandPage({company,name,manage,first}:{company:string,name:strin
   finally { setSaving(false); }
  }
  return <main className="st bk">
-  <SlideFonts/>
   <div className="bk__in">
    <header className="bk__head">
     <div><h1>{w('brandTitle')}</h1><p>{w('brandSub')}</p></div>

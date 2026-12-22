@@ -39,7 +39,7 @@ const served = async work => {
  const server = createServer(async (incoming, outgoing) => {
   const parts = []; for await (const part of incoming) parts.push(part);
   const request = new Request(`http://web${incoming.url}`, { method: incoming.method, headers: incoming.headers, ...(parts.length ? { body: Buffer.concat(parts) } : {}) });
-  const answer = await studioAgentAnswer(request, { tool: new URL(request.url).pathname.replace('/api/studio/agent/', '').split('/'), db, engine: async () => ({ key: 'the-company-key' }) });
+  const answer = await studioAgentAnswer(request, { search: new URL(request.url).searchParams, tool: new URL(request.url).pathname.replace('/api/studio/agent/', '').split('/'), db, engine: async () => ({ key: 'the-company-key' }) });
   outgoing.writeHead(answer.status, { 'content-type': 'application/json' }).end(await answer.text());
  });
  await new Promise(done => server.listen(0, '127.0.0.1', done));

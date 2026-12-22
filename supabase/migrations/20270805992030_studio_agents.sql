@@ -11,7 +11,7 @@ $$;
 create or replace function public.agent_posts(c uuid) returns jsonb
 language sql stable security definer set search_path='' as $$
  select coalesce(jsonb_agg(public.post_json(p) order by p.at nulls last,p.created_at),'[]'::jsonb)
-  from (select q.* from public.posts q where q.company_id=c and q.archived_at is null and (q.at is null or q.at>now()-interval '400 days') order by q.updated_at desc limit 2000) p;
+  from (select q.* from public.posts q where q.company_id=c and q.shelved_at is null and (q.at is null or q.at>now()-interval '400 days') order by q.updated_at desc limit 2000) p;
 $$;
 
 create or replace function public.agent_post_save(c uuid, agent uuid, post uuid, new_content jsonb, new_at timestamptz, expected integer) returns jsonb

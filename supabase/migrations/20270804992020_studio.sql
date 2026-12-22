@@ -21,7 +21,7 @@ create table public.posts (
     numbers jsonb not null default '{}'::jsonb,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
-    archived_at timestamptz,
+    shelved_at timestamptz,
     constraint posts_id_company_key unique (id, company_id),
     constraint posts_status_check check (status in ('idea','draft','review','changes','approved','published')),
     constraint posts_content_check check (jsonb_typeof(content) = 'object' and octet_length(content::text) <= 80000),
@@ -63,7 +63,7 @@ create or replace function public.post_json(p public.posts) returns jsonb
 language sql stable security definer set search_path='' as $$
  select jsonb_build_object('id',p.id,'content',p.content,'status',p.status,'at',p.at,'revision',p.revision,
   'person',p.maker_person,'agent',p.maker_agent,'decidedBy',p.decided_by,'decidedAt',p.decided_at,'note',p.decided_note,
-  'publishedAt',p.published_at,'url',p.published_url,'numbers',p.numbers,'created',p.created_at,'updated',p.updated_at,'archived',p.archived_at);
+  'publishedAt',p.published_at,'url',p.published_url,'numbers',p.numbers,'created',p.created_at,'updated',p.updated_at,'archived',p.shelved_at);
 $$;
 
 -- What a post's history gains. Edits by one hand within a quarter of an hour are one line, holding the words as they ended.
@@ -100,7 +100,7 @@ begin
  end if;
  if held.company_id<>c then raise exception 'postNotAllowed' using errcode='42501'; end if;
  if expected is distinct from held.revision then raise exception 'postChanged' using errcode='40001'; end if;
- if held.archived_at is not null then raise exception 'postArchived' using errcode='22023'; end if;
+ if held.shelved_at is not null then raise exception 'postArchived' using errcode='22023'; end if;
  edited:=new_content<>held.content; moved:=new_at is distinct from held.at;
  if not edited and not moved then return held; end if;
  if held.status='published' then raise exception 'postPublished' using errcode='22023'; end if;
@@ -132,14 +132,14 @@ begin
   return held;
  end if;
  if act='restore' then
-  update public.posts p set archived_at=null,updated_at=now(),revision=p.revision+1 where p.id=post and p.archived_at is not null returning * into held;
+  update public.posts p set shelved_at=null,updated_at=now(),revision=p.revision+1 where p.id=post and p.shelved_at is not null returning * into held;
   if held.id is null then raise exception 'postMoved' using errcode='22023'; end if;
   perform public.post_note(held,'restored',person,agent,said);
   return held;
  end if;
- if held.archived_at is not null then raise exception 'postArchived' using errcode='22023'; end if;
+ if held.shelved_at is not null then raise exception 'postArchived' using errcode='22023'; end if;
  if act='archive' then
-  update public.posts p set archived_at=now(),updated_at=now(),revision=p.revision+1 where p.id=post returning * into held; kind:='archived';
+  update public.posts p set shelved_at=now(),updated_at=now(),revision=p.revision+1 where p.id=post returning * into held; kind:='archived';
  elsif act='send' and held.status in ('draft','changes') then
   update public.posts p set status='review',decided_by=null,decided_at=null,decided_note=null,updated_at=now(),revision=p.revision+1 where p.id=post returning * into held; kind:='sent';
  elsif act='approve' and held.status in ('draft','review','changes') then
@@ -160,11 +160,6 @@ begin
 end $$;
 
 -- ---- what a signed-in person reaches ----
-create or replace function public.can_publish_posts(c uuid) returns boolean
-language sql stable security definer set search_path='' as $$
- select exists(select 1 from public.members m where m.company_id=c and m.person_id=auth.uid() and m.removed_at is null and (m.role in ('owner','manager') or (m.role='contributor' and m.grant_publishing)));
-$$;
-
 -- The Company's posts, as {"stamp", "posts"}: `posts` is null when nothing changed since the stamp the reader holds.
 create or replace function public.posts_read(c uuid, since text default null) returns jsonb
 language plpgsql stable security definer set search_path='' as $$
@@ -174,7 +169,7 @@ begin
  select coalesce(extract(epoch from max(p.updated_at))::text,'0')||':'||count(*) into mark from public.posts p where p.company_id=c;
  if since is not distinct from mark then return jsonb_build_object('stamp',mark,'posts',null); end if;
  return jsonb_build_object('stamp',mark,'posts',coalesce((select jsonb_agg(public.post_json(p) order by p.at nulls last,p.created_at)
-  from (select q.* from public.posts q where q.company_id=c and (q.archived_at is null or q.archived_at>now()-interval '30 days')
+  from (select q.* from public.posts q where q.company_id=c and (q.shelved_at is null or q.shelved_at>now()-interval '30 days')
    and (q.at is null or q.at>now()-interval '400 days') order by q.updated_at desc limit 2000) p),'[]'::jsonb));
 end $$;
 
@@ -190,7 +185,6 @@ language plpgsql security definer set search_path='' as $$
 begin
  if auth.uid() is null or not public.conversation_can_write(c) then raise exception 'postNotAllowed' using errcode='42501'; end if;
  if act in ('approve','changes') and not public.can_manage_company(c) then raise exception 'postNotAllowed' using errcode='42501'; end if;
- if act in ('publish','unpublish') and not public.can_publish_posts(c) then raise exception 'postNotAllowed' using errcode='42501'; end if;
  return public.post_json(public.post_do(c,auth.uid(),null,post,act,note,url,expected));
 end $$;
 
@@ -217,7 +211,7 @@ language sql stable security definer set search_path='' as $$
 $$;
 
 revoke all on function public.post_json(public.posts), public.post_note(public.posts,text,uuid,uuid,text), public.post_put(uuid,uuid,uuid,boolean,uuid,jsonb,timestamptz,integer),
- public.post_do(uuid,uuid,uuid,uuid,text,text,text,integer), public.can_publish_posts(uuid), public.posts_read(uuid,text), public.post_save(uuid,uuid,jsonb,timestamptz,integer),
+ public.post_do(uuid,uuid,uuid,uuid,text,text,text,integer), public.posts_read(uuid,text), public.post_save(uuid,uuid,jsonb,timestamptz,integer),
  public.post_act(uuid,uuid,text,text,text,integer), public.post_count(uuid,uuid,jsonb), public.post_history(uuid,uuid) from public, anon, authenticated, service_role;
-grant execute on function public.can_publish_posts(uuid), public.posts_read(uuid,text), public.post_save(uuid,uuid,jsonb,timestamptz,integer),
+grant execute on function public.posts_read(uuid,text), public.post_save(uuid,uuid,jsonb,timestamptz,integer),
  public.post_act(uuid,uuid,text,text,text,integer), public.post_count(uuid,uuid,jsonb), public.post_history(uuid,uuid) to authenticated;

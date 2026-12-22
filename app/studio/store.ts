@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { noChange } from '@/lib/hydrated';
 import { cleanContent } from '@/lib/studio/posts.mjs';
 
 // The Company's posts in the browser (lab): one store every part of the page reads, so a post dragged in the calendar has
@@ -144,9 +145,9 @@ export function usePosts(company:string,first?:Read|null) {
  useEffect(()=>{ const ask=(event:BeforeUnloadEvent)=>{ if([...store.rows.values()].some(row=>row.mine&&row.server)) event.preventDefault(); }; window.addEventListener('beforeunload',ask); return ()=>window.removeEventListener('beforeunload',ask); },[store]);
  return {posts:list,read:store.read,failed:store.failed};
 }
-const never=()=>()=>{};
+
 /** The zone days and times are shown in: the Company's own, else the browser's; UTC until the page is alive. */
-export const useZone=(own:string)=>useSyncExternalStore(never,()=>own||Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC',()=>own||'UTC');
+export const useZone=(own:string)=>useSyncExternalStore(noChange,()=>own||Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC',()=>own||'UTC');
 /** A picture or a video sent to the Company's store: its name, or what refused it. */
 export async function sendMedia(company:string,file:Blob):Promise<{name?:string,error?:string}> {
  try { const answer=await fetch(`/api/studio/media?company=${company}`,{method:'POST',headers:{'Content-Type':file.type||'application/octet-stream'},body:file}); return await answer.json(); } catch { return {error:'unavailable'}; }

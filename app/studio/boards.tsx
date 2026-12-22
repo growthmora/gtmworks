@@ -4,7 +4,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { toast } from '@/app/toast';
 import { isLate, postName, statuses } from '@/lib/studio/posts.mjs';
 import { ChannelIcon } from './channel-icon';
-import { Maker, StatusMark } from './editor';
+import { Maker, StatusMark } from './marks';
 import { Thumb } from './previews';
 import { changePost, type Held } from './store';
 import type { Studio } from './studio';

@@ -1,3 +1,4 @@
+import './faces.css';
 import type { CSSProperties, ReactNode } from 'react';
 import { contrast } from '@/lib/studio/brand.mjs';
 import { formats, groundOf, seedOf } from '@/lib/studio/slides.mjs';
@@ -161,7 +162,3 @@ export function Slide({slide,format,kit,name,at=0,of=1,src,px=false,still=false}
   </div>
  </div>;
 }
-
-/** The typefaces every slide is set in, asked for once per page that draws one. */
-// eslint-disable-next-line @next/next/no-css-tags -- a file of public/, read again as text when a slide is saved (save-slide.ts)
-export const SlideFonts=()=><link rel="stylesheet" href="/fonts/studio/faces.css" precedence="default"/>;

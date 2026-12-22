@@ -20,11 +20,11 @@ export default async function StudioRoute({params,searchParams}:{params:Promise<
  if(reader.removed) redirect(removedHref(reader.removed));
  if(!reader.company) notFound();
  const {company,user,role}=reader;
- const [brand,posts,[[agents]],publishes]=await Promise.all([db.rpc('brand_read',{c:company.id}),db.rpc('posts_read',{c:company.id}),sidebarReads(company.id),db.rpc('can_publish_posts',{c:company.id})]);
+ const [brand,posts,[[agents]]]=await Promise.all([db.rpc('brand_read',{c:company.id}),db.rpc('posts_read',{c:company.id}),sidebarReads(company.id)]);
  const at:StudioView=view==='feed'||view==='pipeline'?view:'calendar';
  return <Page title={w('studio')} tabs={<StudioTabs slug={slug} at={at}/>}>
   <StudioPage view={at} now={new Date().toISOString()} first={posts.error?null:posts.data as {stamp:string,posts:Post[]|null}}
-   studio={{company:company.id,slug,name:company.name,handle:slug.replaceAll('-',''),kit:cleanKit((brand.data as {kit?:unknown}|null)?.kit),branded:((brand.data as {version?:number}|null)?.version??0)>0,me:user.id,role,manage:reader.manage,canWrite:reader.canWrite,canPublish:publishes.data===true,
+   studio={{company:company.id,slug,name:company.name,handle:slug.replaceAll('-',''),kit:cleanKit((brand.data as {kit?:unknown}|null)?.kit),branded:((brand.data as {version?:number}|null)?.version??0)>0,me:user.id,role,manage:reader.manage,canWrite:reader.canWrite,
     people:reader.faces.map(({id,name})=>({id,name})),agents:agents.map(({id,name,is_default})=>({id,name,main:!!is_default}))}}/>
  </Page>;
 }
