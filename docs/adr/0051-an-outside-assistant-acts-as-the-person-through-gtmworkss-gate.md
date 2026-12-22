@@ -7,6 +7,8 @@ date: 2026-12-08
 
 Omar's decision of 2026-12-08 (vault decisions 0154 and 0155, a grill of eleven questions in two rounds). His ask: «عايزين نعمل MCP بين GTM Works وأي حاجة تانية زي مثلاً Hermes أو Claude. زي ما بيحصل بينك وبين T3 code بالضبط.» He confirmed it is a real problem in his work, so it is an exception to [ADR 0036](0036-the-move-onto-hermes-ends-at-a-count.md) item 4. It is not built yet; a spec carries it.
 
+> Amended by [ADR 0077](0077-screen-notes-stay-in-the-install-and-an-outside-assistant-files-them.md) (2026-12-22): item 6 gains tools for Screen notes, used by an Administrator's Outside assistant. Its rights are unchanged.
+
 ## Context
 
 - Omar works in Claude and Hermes all day. To give an Agent work, or answer one, he has to open gtmworks in a browser. T3 Code already works the way he wants: a remote MCP endpoint at `/mcp`, OAuth with dynamic client registration, PKCE and a consent step, a token kept for 30 days, and about 60 tools.
