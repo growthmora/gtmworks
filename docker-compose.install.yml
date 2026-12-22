@@ -19,9 +19,12 @@ services:
     command: [postgres, -c, config_file=/etc/postgresql/postgresql.conf, -c, pgsodium.getkey_script=/install-key.sh]
     healthcheck:
       test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres]
-      interval: 5s
+      # Fast while starting, then every 30 s once healthy (#4067); retries keep the 5 min to unhealthy.
+      interval: 30s
+      start_interval: 5s
       timeout: 5s
-      retries: 60
+      start_period: 120s
+      retries: 10
   auth:
     image: supabase/gotrue:v2.197.0@sha256:1736a63078f5922b198c4cbe50f80ab9a2d3b54fe8b7b6cfb2e9dc5dbbc12c6b
     restart: unless-stopped
@@ -71,9 +74,12 @@ services:
       GOTRUE_RATE_LIMIT_HEADER: X-Real-IP
     healthcheck:
       test: [CMD, wget, -q, --spider, http://127.0.0.1:9999/health]
-      interval: 5s
+      # Fast while starting, then every 30 s once healthy (#4067); retries keep the 5 min to unhealthy.
+      interval: 30s
+      start_interval: 5s
       timeout: 5s
-      retries: 60
+      start_period: 120s
+      retries: 10
   rest:
     image: postgrest/postgrest:v14.18@sha256:c7cd7e265a85b05248abf53f4473fcec7e327c282d0bd0cf60f1551996d09fcf
     restart: unless-stopped
@@ -108,9 +114,12 @@ services:
       - files:/var/lib/storage
     healthcheck:
       test: [CMD, wget, -q, --spider, http://127.0.0.1:5000/status]
-      interval: 5s
+      # Fast while starting, then every 30 s once healthy (#4067); retries keep the 5 min to unhealthy.
+      interval: 30s
+      start_interval: 5s
       timeout: 5s
-      retries: 60
+      start_period: 120s
+      retries: 10
   gateway:
     image: nginx:1.28.0-alpine@sha256:30f1c0d78e0ad60901648be663a710bdadf19e4c10ac6782c235200619158284
     restart: unless-stopped
@@ -168,9 +177,12 @@ services:
     command: [sh, -c, "node lib/install-env.mjs validate web && exec node scripts/web-server.mjs"]
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/health').then(response=>process.exit(response.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 5s
+      # Fast while starting, then every 30 s once healthy (#4067); retries keep the 5 min to unhealthy.
+      interval: 30s
+      start_interval: 5s
       timeout: 10s
-      retries: 60
+      start_period: 120s
+      retries: 10
   worker:
     image: gtmworks-local:237
     restart: unless-stopped
@@ -211,6 +223,14 @@ services:
       # (docs/plan-board-email.md). Only this container is given it.
       PLAN_BOARD_EMAIL_SMTP: ${PLAN_BOARD_EMAIL_SMTP:-}
       PLAN_BOARD_EMAIL_FROM: ${PLAN_BOARD_EMAIL_FROM:-}
+    healthcheck:
+      # Fast while starting, then every 30 s once healthy (#4067); retries keep the 5 min to unhealthy.
+      test: [CMD, node, -e, "require('net').connect(8080,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 30s
+      start_interval: 5s
+      timeout: 5s
+      start_period: 120s
+      retries: 10
 volumes:
   database:
   database-config:

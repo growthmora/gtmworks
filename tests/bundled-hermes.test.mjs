@@ -260,6 +260,27 @@ test('every Company\'s work sandbox is the least container its Agents\' work nee
  assert.equal(String(JSON.stringify(sandbox)).includes('.env.install'),false);
 });
 
+test('every container checks every 5 s while starting and every 30 s once healthy, with the same time to unhealthy (#4067)', () => {
+ const seconds=value=>{ const match=/^(\d+)(s|m)$/.exec(String(value)); assert.ok(match,`${value} is a duration`); return Number(match[1])*(match[2]==='m'?60:1); };
+ // The time a healthy container took to be marked unhealthy before #4067: interval x retries (start_period is past by then).
+ const before={engine:300,sandbox:150,exit:150,db:300,auth:300,storage:300,web:300,'plan-board':300};
+ const checks=Object.entries({...template.services,...compose.services}).filter(([,service])=>service.healthcheck);
+ assert.deepEqual(checks.map(([name])=>name).sort(),Object.keys(before).sort(),'every health-checked service is covered');
+ for(const [name,service] of checks) {
+  const check=service.healthcheck;
+  assert.equal(check.interval,'30s',`${name} checks every 30 s once healthy, at most twice a minute`);
+  assert.equal(check.start_interval,'5s',`${name} checks every 5 s while starting`);
+  assert.ok(seconds(check.start_period)>0,`${name} has a start period so start_interval applies`);
+  assert.equal(seconds(check.interval)*check.retries,before[name],`${name} still reports unhealthy in ${before[name]} s`);
+ }
+ // The Plan board's image carries the same health check when it runs outside the install's compose file.
+ const healthcheck=readFileSync('addons/plan-board/Dockerfile','utf8').match(/^HEALTHCHECK .*$/m)?.[0];
+ assert.ok(healthcheck,'the Plan board image has a health check');
+ for(const option of ['--interval=30s','--start-interval=5s','--start-period=120s','--timeout=5s','--retries=10']) {
+  assert.ok(healthcheck.includes(option),`the Plan board health check has ${option}`);
+ }
+});
+
 test('no container of the install mounts the Docker socket', () => {
  const mounted=service=>(service.volumes||[]).some(volume=>String(volume).includes('docker.sock'));
  for(const [name,service] of Object.entries({...compose.services,...template.services})) {

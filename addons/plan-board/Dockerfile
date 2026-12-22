@@ -20,5 +20,6 @@ ARG PLAN_BOARD_BUILD=
 ENV PLAN_BOARD_BUILD=$PLAN_BOARD_BUILD
 USER node
 EXPOSE 8080
-HEALTHCHECK --interval=5s --timeout=5s --retries=60 CMD ["node", "-e", "require('net').connect(8080,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+# Fast while starting, then every 30 s once healthy (#4067); retries keep the 5 min to unhealthy.
+HEALTHCHECK --interval=30s --start-interval=5s --start-period=120s --timeout=5s --retries=10 CMD ["node", "-e", "require('net').connect(8080,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
 CMD ["node", "server.mjs"]
