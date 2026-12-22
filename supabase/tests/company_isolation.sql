@@ -23,6 +23,7 @@ insert into isolation_matrix(name) values
  ('member_activity'),('member_agent_access'),('member_audit'),('member_invitations'),('member_notes'),('members'),
  ('note_runs'),('provider_names'),('provider_order'),('reply_cards'),('role_permissions'),('routine_results'),('routine_runs_open'),('sidebar_views'),('stopped_runs'),('team_chat_answers'),('team_chat_opens'),('team_chat_stops'),('team_chat_writers'),
  ('unshared_profiles'),
+ ('brand_versions'),('posts'),('post_events'),('results'),('result_keeps'),('result_goals'),
  ('waiting_items'),
  ('work_projects');
 -- Values a table's own checks need, as SQL (RS Learning is 10000000-...-0001). The member row names a person of no
@@ -110,6 +111,13 @@ update isolation_matrix m set fixed = v.fixed::jsonb from (values
  ('company_fallback_models', $${"provider": "'anthropic'", "model": "'claude-sonnet-4-6'"}$$),
  -- A team chat message's writer (#1027) is named by the Engine's delivery id, whose check its shape holds.
  ('team_chat_writers', $${"delivery_id": "'0123456789abcdef0123456789abcdef'"}$$),
+ -- A version of the Brand, a post, what happened to one, and the figures with who kept them (lab).
+ ('brand_versions', $${"version": "999", "kit": "'{}'"}$$),
+ ('posts', $${"content": "'{}'", "numbers": "'{}'"}$$),
+ ('post_events', $${"post_id": "gen_random_uuid()", "kind": "'note'"}$$),
+ ('results', $${"channel": "'instagram'", "spend": "1", "leads": "1", "sales": "1", "revenue": "1", "reach": "1", "clicks": "1"}$$),
+ ('result_keeps', $${"source": "'typed'", "rows": "1", "before": "'[]'"}$$),
+ ('result_goals', $${"goals": "'{}'", "currency": "''"}$$),
  ('waiting_items', $${"card_id": "1"}$$)
 ) v(name, fixed) where m.name = v.name;
 select plan((select 1 + 4 * count(*)::int from isolation_matrix));
