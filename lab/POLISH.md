@@ -97,22 +97,23 @@ The app was used as an Administrator, a Manager, a Contributor and a Viewer at 1
 | 69 | Settings › Routines, phone | Changing a routine's time dropped its on/off switch under the form, beside Delete | Fixed: waiting (issue #4093) |
 | 70 | Settings › Add-ons, profile, voice, own tool, phone | Words squeezed into 100 px; fields and choices of uneven width; labels stuck to the field above | Fixed: waiting (issue #4093) |
 | 71 | Your account | Save on the right here and on the left on every other page; Save note never at rest | Fixed: waiting (issue #4093) |
-| 72 | Every page, Arabic | A long Arabic title or name lost its first words, not its last | Fixed: waiting (issue #4098) |
-| 73 | All conversations, phone | Titles cut at about twelve letters; choosing several broke Cancel and Archive onto two lines | Fixed: waiting (issue #4098) |
-| 74 | Settings › Backups, install owner | Nine things run together as two walls of text | Fixed: waiting (issue #4100) |
-| 75 | Settings › Engine logs, install owner | White rules between rows, actions that looked like loose words, and a switch nobody can turn on | Fixed: waiting (issue #4100) |
-| 76 | Plan board, Timeline | Bars of three to six days showed no card name | Fixed: waiting (issue #4102) |
-| 77 | Plan board, Calendar, phone | No card's name was shown, and a second label ran into the next day | Fixed: waiting (issue #4102) |
-| 78 | Plan board, Dashboard, phone | Chart words about 5 px high over an empty half tile | Fixed: waiting (issue #4102) |
-| 79 | Plan board, every view and the board | A 74 px strip kept empty at the foot | Fixed: waiting (issue #4102) |
-| 80 | Plan board home, phone | Two "+" buttons side by side: one was a sparkle drawn too thin | Fixed: waiting (issue #4102) |
-| 81 | Plan board, everywhere | Every refusal and failure (a file too large, a change not saved, a link that is none) was written in a line one pixel wide: nothing was seen | Fixed: waiting (issue #4109) |
-| 82 | Your note, Your voice, Company-wide AI | With no connection the whole page was replaced by "Could not load this page", and what was typed was gone | Fixed: waiting (issue #4112) |
-| 83 | Every page, no connection | A red bar pushed the whole app down and stayed | Fixed: waiting (issue #4112) |
-| 84 | Every notice, phone | A long notice got half the width and its words left the pill | Fixed: waiting (issue #4107) |
-| 85 | Kanban, a Task's files | Each file's × stood on a line of its own | Fixed: waiting (issue #4107) |
-| 86 | Viewer, Chats | The pen opens a new chat a Viewer cannot write in | Left: a test holds that a Viewer has the same navigation, New chat included |
-| 87 | Team chat | Send is bright while the box is empty | Left: the approved layout draws it so |
+| 72 | Settings › Apps and Company knowledge | What stands under the list was drawn first and thrown down the page as the list arrived | Fixed: waiting (issue #4093) |
+| 73 | Every page, Arabic | A long Arabic title or name lost its first words, not its last | Fixed: waiting (issue #4098) |
+| 74 | All conversations, phone | Titles cut at about twelve letters; choosing several broke Cancel and Archive onto two lines | Fixed: waiting (issue #4098) |
+| 75 | Settings › Backups, install owner | Nine things run together as two walls of text | Fixed: waiting (issue #4100) |
+| 76 | Settings › Engine logs, install owner | White rules between rows, actions that looked like loose words, and a switch nobody can turn on | Fixed: waiting (issue #4100) |
+| 77 | Plan board, Timeline | Bars of three to six days showed no card name | Fixed: waiting (issue #4102) |
+| 78 | Plan board, Calendar, phone | No card's name was shown, and a second label ran into the next day | Fixed: waiting (issue #4102) |
+| 79 | Plan board, Dashboard, phone | Chart words about 5 px high over an empty half tile | Fixed: waiting (issue #4102) |
+| 80 | Plan board, every view and the board | A 74 px strip kept empty at the foot | Fixed: waiting (issue #4102) |
+| 81 | Plan board home, phone | Two "+" buttons side by side: one was a sparkle drawn too thin | Fixed: waiting (issue #4102) |
+| 82 | Plan board, everywhere | Every refusal and failure (a file too large, a change not saved, a link that is none) was written in a line one pixel wide: nothing was seen | Fixed: waiting (issue #4109) |
+| 83 | Your note, Your voice, Company-wide AI | With no connection the whole page was replaced by "Could not load this page", and what was typed was gone | Fixed: waiting (issue #4112) |
+| 84 | Every page, no connection | A red bar pushed the whole app down and stayed | Fixed: waiting (issue #4112) |
+| 85 | Every notice, phone | A long notice got half the width and its words left the pill | Fixed: waiting (issue #4107) |
+| 86 | Kanban, a Task's files | Each file's × stood on a line of its own | Fixed: waiting (issue #4107) |
+| 87 | Viewer, Chats | The pen opens a new chat a Viewer cannot write in | Left: a test holds that a Viewer has the same navigation, New chat included |
+| 88 | Team chat | Send is bright while the box is empty | Left: the approved layout draws it so |
 
 ## 6. The ten changes a daily user will feel most
 
