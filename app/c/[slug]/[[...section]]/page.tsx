@@ -6,7 +6,7 @@ import { sections, movedSections } from '@/lib/navigation';
 import { EmptyState } from '@/components/paperclip/EmptyState';
 import { Inbox } from 'lucide-react';
 import Page from '@/app/page-frame';
-import { approvalQueue } from '@/lib/approval-queue';
+import { approvalQueue, doneQueue } from '@/lib/approval-queue';
 import { canCreateCard } from '@/lib/card-permissions.mjs';
 import { pageAlert } from '@/lib/page-alert.mjs';
 import Home from './home';
@@ -16,7 +16,7 @@ import { companySkillsPage, companySkillWriters } from '@/lib/company-skill-item
 import Board from './board';
 import { WorkTabs } from '@/app/work-tabs';
 import Waiting from './waiting';
-import { InboxHead, InboxMarkAll, InboxNotes } from '@/app/inbox';
+import { InboxHead, InboxMarkAll, InboxNotes, InboxDone } from '@/app/inbox';
 import { settingsHref } from '@/lib/settings-sections.mjs';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { catalogueAddon } from '@/lib/addons.mjs';
@@ -77,13 +77,14 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  }
  const message=pageAlert(asked.message,t);
  if(section==='approvals') {
-  const {items}=await approvalQueue(db,company.id,user.id,role);
-  // Inbox (#3706): its head says what is there, and its Mentions and Board updates are the person's Plan board notifications.
+  const [{items},done]=await Promise.all([approvalQueue(db,company.id,user.id,role),doneQueue(db,company.id,user.id)]);
+  // Inbox (#3706, #3997): its head says what is there; Mentions and Board updates are the person's Plan board
+  // notifications, and Done is the items they decided, read from existing waiting_items rows.
   const plan=planBoardRuns()&&await db.rpc('addons_on',{c:company.id}).then(({data,error})=>!error&&Array.isArray(data)&&data.includes('plan-board'),()=>false);
   const planPath=catalogueAddon('plan-board')?.path??'plan';
-  const view=asked.view==='mentions'||asked.view==='updates'?asked.view:null;
-  return <Page title={title} heading={<InboxHead slug={slug} company={company.id} plan={plan} drawn={items.length}/>} actions={<InboxMarkAll slug={slug} plan={plan}/>}><main className="content">
-   {view&&plan?<InboxNotes slug={slug} plan={planPath} view={view}/>:<Waiting key={`${company.id}:waiting`} company={company.id} slug={slug} writer={canCreate} me={user.id} items={items} message={message}
+  const view=asked.view==='done'?'done':plan&&(asked.view==='mentions'||asked.view==='updates')?asked.view:null;
+  return <Page title={title} heading={<InboxHead slug={slug} company={company.id} plan={plan} drawn={items.length} doneDrawn={done.items.length}/>} actions={<InboxMarkAll slug={slug} plan={plan}/>}><main className="content">
+   {view==='done'?<InboxDone items={done.items} failed={!done.available}/>:view&&plan?<InboxNotes slug={slug} plan={planPath} view={view}/>:<Waiting key={`${company.id}:waiting`} company={company.id} slug={slug} writer={canCreate} me={user.id} items={items} message={message}
    people={{slug}}/>}</main></Page>;
  }
  const waitingRows=section==='home'?await approvalQueue(db,company.id,user.id,role).then(({waiting,available})=>available?waiting:null):null;

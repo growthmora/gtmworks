@@ -5,6 +5,10 @@
 .gw .new-hint__t { margin: 0; flex: 1 1 260px; }
 .gw .new-hint__alt { display: inline-flex; align-items: center; padding: 2px 6px; border-radius: var(--gw-r-xs); font-size: var(--gw-fs-xs); color: var(--gw-text-3); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--gw-border-1); }
 @media (hover: hover) { .gw .new-hint__alt:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); text-decoration-color: currentColor; } }
+/* The provider's usage limit before a press (#3997), in the gallery and above a new chat's composer. */
+.gw .provider-limit { color: var(--gw-danger-text); }
+.gw .provider-limit .gw-icon { color: currentColor; }
+.gw .provider-limit--gallery { max-width: none; margin: 0; padding: 0; }
 
 /* The ready-made gallery (#14; design-reference: .modal, .tpl-*, .tpl, .chip): a centred dialog over Lead's chat. It is
    the copied Radix dialog (app/ready-made.tsx), portalled out of the shell, so it carries the gw tokens itself and drops

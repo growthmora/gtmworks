@@ -34,6 +34,7 @@ import { AgentToolsetsPart } from '@/app/settings-agent-tools';
 import { AgentSafety } from '@/app/agent-safety';
 import { SkillsPart } from '@/app/settings-agent-parts';
 import { AgentSaveBar } from '@/app/settings-lazy';
+import { AgentStop } from '@/app/agent-stop';
 import { SettingsIcon } from '@/app/settings-icons';
 import { ReadRegion } from '@/app/settled';
 import { PageIcon } from '@/app/c/[slug]/log/icons';
@@ -87,7 +88,7 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
  const state=faces.of(agent.id).state;
  const made=madeOf(agent,user.id);
  const talkHref=agent.is_default?`/c/${slug}/team/${agent.id}`:`/c/${slug}/chat/${agent.id}`;
- const actions=canWrite?<Link className="ag-head-btn" href={talkHref} aria-label={t('agentsPlaceTalkTo',agent.name)}><SettingsIcon name="chat"/><span>{t('agentsPlaceTalk')}</span></Link>:undefined;
+ const actions=canWrite||canManage?<>{canWrite&&<Link className="ag-head-btn" href={talkHref} aria-label={t('agentsPlaceTalkTo',agent.name)}><SettingsIcon name="chat"/><span>{t('agentsPlaceTalk')}</span></Link>}{canManage&&<AgentStop company={company.id} agent={agent.id} name={agent.name} state={state}/>}</>:undefined;
  const panel=await agentTab({t,tab,slug,company:company.id,companyName:company.name,agent,userId:user.id,personName:reader.person?.name||user.email||'',role,readAt,owner,canManage,canWrite,advanced:asked.view==='advanced'});
  // The head names the Agent with its face, its Main mark and its state, after a way back to all Agents (design-reference-layout: agents.js head).
  const heading=<div className="heading m-0 min-w-0 ag-head">

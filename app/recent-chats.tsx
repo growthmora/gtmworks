@@ -22,6 +22,7 @@ import { useProjects, useProjectsMissed, useShownProjects } from './projects';
 import { FilterOn, FoldButton, ViewMenu, agentChoices, useSectionFold, useSidebarView, useViewActs, type ViewChoice } from './sidebar-view';
 import { PersonFace, type PersonPhoto } from '@/app/person-face';
 import { useConversationAddress } from './conversation-address';
+import { shownName, useAgentRenames } from './agent-renames';
 
 // `tasksDone` (#1508, B12): its Agent finished its whole to-do list while it was unread; the row says so in its time's place.
 // `agent` and `created` (#3426): whose it is and when it was started, for the person's own view of the list. `owner` with
@@ -80,8 +81,11 @@ const markAtMost=500;
 // whichever clock timed that activity.
 const shownAt=(list:Chat[]|null|undefined,ids:string[])=>Object.fromEntries((list??[]).filter(chat=>ids.includes(chat.id)).map(chat=>[chat.id,chat.at]));
 const inBrowser=typeof window!=='undefined';
-export default function RecentChats({slug,company,person,chats:drawnChats,current:drawn,lead,admin=false,people=[]}:{slug:string,company:string,person:string,chats:Chat[]|null,current?:string,lead:string,admin?:boolean,people?:readonly PersonPhoto[]}) {
+export default function RecentChats({slug,company,person,chats:drawnChats,current:drawn,lead,leadId,admin=false,people=[]}:{slug:string,company:string,person:string,chats:Chat[]|null,current?:string,lead:string,leadId?:string,admin?:boolean,people?:readonly PersonPhoto[]}) {
  const place=useShellPlace(); const current=drawn??place.conversation;
+ // A name saved for the main Agent at Settings' own address shows in the empty list at once (#3173).
+ const renamed=useAgentRenames();
+ const leadName=leadId?shownName(renamed,leadId,lead):lead;
  // The Shell's list until the sidebar's poll has read them again (#789: a page move does not draw the Shell again).
  const polled=useSidebarChats(); const read=polled!==undefined?polled:drawnChats;
  // A Conversation opened that the list does not hold (one just started, an older one) asks the poll at once, so a new
@@ -190,7 +194,7 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  const notice=filtered&&!folded?<div className="sb-filterline"><FilterOn hidden={arranged.hidden} clear={()=>setConversations({unread:false,agents:[],everyone:false,people:[],labels:[]})}/></div>:null;
  // The head is drawn whatever the list holds: its view options open Customize, which may be the one way back to a section.
  if(!chats) return <>{head}{savedDialogs}<p className="sb-empty">{t('sidebarNotRead')}</p></>;
- if(!chats.length) return <>{head}{savedDialogs}<p className="sb-empty">{t('noChatsYet',lead)}</p></>;
+ if(!chats.length) return <>{head}{savedDialogs}<p className="sb-empty">{t('noChatsYet',leadName)}</p></>;
  if(!browser||folded) return <>{head}{notice}{dialogs}{savedDialogs}</>;
  // As the reference writes it: "9:00 ص" today and yesterday, the day and month before that. A row outside a day's group
  // is timed by its own day.

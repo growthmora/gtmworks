@@ -13,6 +13,7 @@ import { PersonFace } from './person-face';
 import { writeClipboard } from '@/lib/clipboard';
 import { toast } from './toast';
 import type { FirstRunFinish, FirstRunLink } from '@/lib/first-run-choice';
+import { shownName, useAgentRenames } from './agent-renames';
 export type { FirstRunState, FirstRunFinish } from '@/lib/first-run-choice';
 
 type Mode='alone'|'team';
@@ -65,7 +66,9 @@ export default function FirstRunChoice({slug,company,companyName,person,personNa
  useEffect(()=>{ if(opened&&(!showingLinks||acknowledged)) close(()=>{ answered(); askComposerFocus(opened); router.push(opened); }); },[opened,showingLinks,acknowledged,close,router,answered]);
  const box=useRef<HTMLDivElement>(null);
  const focusTo=useRef<string|null>(null);
- const name=lead?.name||'Lead';
+ // A name saved for the main Agent at Settings' own address shows here at once (#3173).
+ const renamed=useAgentRenames();
+ const name=(lead?shownName(renamed,lead.id,lead.name):'')||'Lead';
  const roles=inviteRoles(t);
  // Opening moves focus into the question (the dialog itself, as the settings overlay does), so Tab starts at the
  // choices without either one looking picked before the Owner picks it.

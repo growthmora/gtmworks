@@ -27,6 +27,8 @@ import { ProjectEmpty, ProjectHead, ProjectTitleOf, useProjects } from '@/app/pr
 import { useConversationRecord } from '@/app/conversation/record';
 import { ConversationTurns } from '@/app/conversation/turns';
 import { useSaidCommand } from '@/app/said-command';
+import { ProviderLimitLine } from '@/app/provider-limit';
+import type { ProviderLimits } from '@/lib/provider-limit';
 
 const ReadyMade=lazy(()=>import('@/app/ready-made'));
 
@@ -56,7 +58,7 @@ export type ShownAgent={agent:DetailsAgent,empty:EmptyChat,details:AgentDetailsV
 // `roles` (#3238): the ready-made roles the Owner may add, as the gallery names them, so a new chat's "@" that names no
 // Agent can point at the one the word answers to; a mention of another Agent names it in the private line and the box
 // before Send, since the first message goes to it.
-export default function AgentChat({project:projectId=null,lead:mainId=null,slug,company,agent,details,writer,team=false,empty={state:'known',example:null},newAgent=false,askOf=null,isNew=false,gallery=null,agents=[],roles,first,invites,noModel=null,importable=false}:{lead?:string|null,project?:string|null,slug:string,company:string,agent:DetailsAgent|null,details:AgentDetailsView|null,writer:boolean,team?:boolean,empty?:EmptyChat,newAgent?:boolean,askOf?:string[]|null,isNew?:boolean,gallery?:{company:string,person:string,alone:boolean,roles:ReadyRole[],marks:RoleMarks,picked?:string|null,back?:boolean}|null,agents?:ShownAgent[],roles?:{id:string,name:string,words?:string}[],first?:'alone'|'team',invites?:number,noModel?:{owner:boolean}|null,importable?:boolean}) {
+export default function AgentChat({project:projectId=null,lead:mainId=null,slug,company,agent,details,writer,team=false,empty={state:'known',example:null},newAgent=false,askOf=null,isNew=false,gallery=null,agents=[],roles,first,invites,noModel=null,importable=false,providerLimit=null}:{lead?:string|null,project?:string|null,slug:string,company:string,agent:DetailsAgent|null,details:AgentDetailsView|null,writer:boolean,team?:boolean,empty?:EmptyChat,newAgent?:boolean,askOf?:string[]|null,isNew?:boolean,gallery?:{company:string,person:string,alone:boolean,roles:ReadyRole[],marks:RoleMarks,picked?:string|null,back?:boolean,query?:string|null,category?:string|null}|null,agents?:ShownAgent[],roles?:{id:string,name:string,words?:string}[],first?:'alone'|'team',invites?:number,noModel?:{owner:boolean}|null,importable?:boolean,providerLimit?:{limits:ProviderLimits,owner:boolean}|null}) {
  const {t}=useI18n(); const router=useRouter();
  // One Conversation per Agent, made the first time it is needed: coming back to an Agent whose send failed keeps the
  // Conversation and its send key, so a retry is the same send and the Engine starts nothing twice (#355 review).
@@ -143,12 +145,13 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
     {drawing?<ConversationTurns slug={slug} company={company} record={record} writer={writer} asked={()=>{}} live={{view:null,reply:'',working:true}}/>
     :project?<ProjectEmpty project={project}/>:current?<AgentEmptyChat agent={current} empty={shown.empty} askOf={askOf} suggest={writer?text=>box.current?.insert(text):undefined} picker={agents.length>1&&!projectId?{agents:agents.map(choice=>({id:choice.agent.id,connection_id:choice.agent.connection_id,name:choice.agent.name})),onPick:pick,disabled:sending,chipRef:element=>{chip.current=element}}:undefined}/>:<div className="empty-chat"><p role="note">{t('conversationNoAgent')}</p></div>}
    </div></div>
-   <div className="composer-area" ref={composer}>{current&&writer&&noModel&&<div className="new-hint" role="note" data-no-model><ShellIcon name="cpu" className="new-hint__ic"/><p className="new-hint__t">{t('noModelLine')}{!noModel.owner&&` ${t('noModelAskOwner')}`}</p>
+   <div className="composer-area" ref={composer}>{current&&writer&&(providerLimit?.limits??null)&&<ProviderLimitLine limits={providerLimit?.limits??null} owner={providerLimit?.owner===true} where="composer" slug={slug}/>}
+    {current&&writer&&noModel&&<div className="new-hint" role="note" data-no-model><ShellIcon name="cpu" className="new-hint__ic"/><p className="new-hint__t">{t('noModelLine')}{!noModel.owner&&` ${t('noModelAskOwner')}`}</p>
     {noModel.owner&&<Link className="link-btn new-hint__alt" href={settingsHref(slug,'models')}>{t('noModelConnect')}</Link>}</div>}
     {current&&writer&&opening&&<div className="new-hint" role="note"><ShellIcon name="userPlus" className="new-hint__ic"/><p className="new-hint__t">{t('newAgentHint',current.name)}</p>
     <Link className="link-btn new-hint__alt" href={`/c/${slug}/chat?new=ready`}>{t('newAgentReadyMade')}</Link></div>}
     {/* The gallery is Lead's (the page opens it on Lead alone): a chip picked before it opened over the chat does not change whom the role is asked of. */}
-    {agent&&gallery&&<Suspense fallback={null}><ReadyMade slug={slug} company={company} person={gallery.person} agent={agent.id} companyName={gallery.company} alone={gallery.alone} lead={agent.name} roles={gallery.roles} marks={gallery.marks} picked={gallery.picked??null} back={gallery.back??false}/></Suspense>}
+    {agent&&gallery&&<Suspense fallback={null}><ReadyMade slug={slug} company={company} person={gallery.person} agent={agent.id} companyName={gallery.company} alone={gallery.alone} lead={agent.name} roles={gallery.roles} marks={gallery.marks} picked={gallery.picked??null} back={gallery.back??false} query={gallery.query??null} category={gallery.category??null} providerLimit={providerLimit?.limits??null}/></Suspense>}
     {current&&(writer?<MessageBox key={boxKey} ref={box} focus={opening&&!gallery} drawn mention={{called:takeCalled,ready:roles,open:id=>router.push(`/c/${slug}/chat?new=ready&role=${encodeURIComponent(id)}${opening?'':'&back=chat'}`)}} placeholder={named?t('writeTo',named.name):opening?t('newAgentExample'):t('writeTo',current.name)} voice={{company,agent:current.id}} to={current.id} send={async(message,sendKey,files,after)=>{
     sentIn.current=true; setSending(true);
     const answered=draw(sendKey,message,files);

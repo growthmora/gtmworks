@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-react';
 import { AgentTile, SidebarLive } from '@/app/sidebar-live';
 import { useReportRun, type WatchedRun } from '@/lib/live-runs';
 import { AgentActivity } from '@/app/agent-activity';
+import { AgentStop } from '@/app/agent-stop';
 import '@/app/shell.css';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
@@ -70,6 +71,23 @@ test('a Run the server draws after the last one ended gives the row its start ag
  </>);
  await expect.poll(() => screen.container.querySelector('.dp-now time')?.getAttribute('datetime')).toBe('2026-12-05T11:20:00Z');
  expect(screen.container.querySelector('.dp-now')?.textContent).toContain('On a teammate’s request');
+});
+
+// #3997: Stop is drawn while the Agent works, names only the Agent to the server, and leaves when the Agent stops.
+test('Stop sends only the Agent and leaves when the sidebar says it stopped', async () => {
+ const stopBody: unknown[]=[];
+ vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+  if (String(url)==='/api/agent-stop') { stopBody.push(JSON.parse(String(init?.body))); return new Response(JSON.stringify({stopped:true})); }
+  return new Response(JSON.stringify({agents:{lead:'idle'}}));
+ });
+ const screen = await render(<SidebarLive person="p-1" company="co-1" agents={['lead']} states={{ lead: 'working' }}>
+  <AgentStop company="co-1" agent="lead" name="Lead" state="working"/>
+ </SidebarLive>);
+ const button = screen.getByRole('button', { name: 'Stop' });
+ await expect.element(button).toBeVisible();
+ await button.click();
+ await expect.poll(() => stopBody).toEqual([{company:'co-1',agent:'lead'}]);
+ await expect.poll(() => screen.container.querySelector('#ag-stop')).toBeNull();
 });
 
 // #3194: a Run the open chat sees waiting out the Engine's retry of a provider's usage limit says so in the details' row

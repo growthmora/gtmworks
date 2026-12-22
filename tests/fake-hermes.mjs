@@ -3545,7 +3545,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const cooled=settings.profileCooldowns.get(scoped)??{};
     for(const row of providers) {
      if(row.authenticated===false) continue;
-     if(benched[row.slug]) row.limit={scope:'account',resets_at:benched[row.slug]};
+     if(Object.hasOwn(benched,row.slug)) row.limit={scope:'account',...(benched[row.slug]?{resets_at:benched[row.slug]}:{})};
      else if(cooled[row.slug]&&Object.keys(cooled[row.slug]).length) row.limit={scope:'models',models:cooled[row.slug]};
      if(settings.providerUsage[row.slug]) row.usage=structuredClone(settings.providerUsage[row.slug]);
     }

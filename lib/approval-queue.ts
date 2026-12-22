@@ -3,6 +3,8 @@ import type { supabase } from './supabase';
 import { companyPageReads } from './company-page-reads';
 // One item of "Waiting on you" (ADR 0013): anything addressed to this person by kind.
 export type WaitingItem={kind:string,id:number,title:string,body:string,asked_by:string,card_id:number|null,conversation_id:string|null,created_at:string,agent?:{id:string,name:string}|null};
+// One item the person acted on (#3997): the same row once its resolved_at is set, read from existing records.
+export type DoneItem=WaitingItem&{resolved_at:string};
 // "Waiting on you" is one list (#16), read once per request from waiting_list(company) as the signed-in person, newest
 // first. The Cards that wait are the Engine's board's, worked out from the board read in the browser (spec #831, #841,
 // useWaitingCards in app/board-read.ts). The old board is switched off (#846): its approvals and the mentions in its
@@ -32,4 +34,20 @@ const queue=cache(async(db:Awaited<ReturnType<typeof supabase>>,company:string,p
  const listResult=given?{data:given.waiting,error:null}:await db.rpc('waiting_list',{c:company});
  const items=((listResult.data || []) as WaitingItem[]).filter(item=>!switchedOff(item));
  return {items,waiting:items.length,available:!listResult.error};
+});
+// The items this person decided (#3997), newest decision first: the person's own waiting_items rows with resolved_at set,
+// filtered by the same rules as Waiting on you so a removed feature's row never comes back. Reads only existing records.
+export const doneQueue=(db:Awaited<ReturnType<typeof supabase>>,company:string,person:string)=>done(db,company,person);
+const done=cache(async(db:Awaited<ReturnType<typeof supabase>>,company:string,person:string)=>{
+ type Row=DoneItem&{agent_rule_id?:string|null,channel_message_id?:number|null,note_id?:number|null};
+ try {
+  const {data,error}=await db.from('waiting_items')
+   .select('kind,id,title,body,asked_by,card_id,conversation_id,created_at,resolved_at,agent_rule_id,channel_message_id,note_id')
+   .eq('company_id',company).eq('person_id',person).not('resolved_at','is',null)
+   .order('resolved_at',{ascending:false}).order('id',{ascending:false});
+  if(error||!Array.isArray(data)) return {items:[] as DoneItem[],available:false};
+  const items=(data as Row[]).filter(row=>!row.agent_rule_id&&!row.channel_message_id&&!row.note_id&&!switchedOff(row))
+   .map(row=>({kind:row.kind,id:row.id,title:row.title,body:row.body,asked_by:row.asked_by,card_id:row.card_id,conversation_id:row.conversation_id,created_at:row.created_at,resolved_at:row.resolved_at}));
+  return {items,available:true};
+ } catch { return {items:[] as DoneItem[],available:false}; }
 });

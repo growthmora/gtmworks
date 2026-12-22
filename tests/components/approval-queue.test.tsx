@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { approvalQueue } from '@/lib/approval-queue';
+import { approvalQueue, doneQueue } from '@/lib/approval-queue';
 
 // The old board is switched off (#846): waiting_list no longer names its approvals and the mentions in its Cards' notes
 // (#1093), and neither is a row of Waiting on you; every other kind is, and none of the old board's tables is read for them.
@@ -57,6 +57,26 @@ test('a stored question, handed step or permission request written into the data
  expect(waiting).toBe(1);
  expect(available).toBe(true);
  expect(read).toEqual([]);
+});
+
+// #3997: Inbox's Done is the person's own resolved waiting_items rows, newest decision first, with the same removed-feature
+// kinds left out, read from existing records alone.
+test('Done reads the person\'s resolved waiting items, leaving out removed kinds and records of other sources', async () => {
+ const rows=[
+  {kind:'test_kind',id:2,title:'Done second',body:'b',asked_by:'Lead',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z',resolved_at:'2026-06-02T00:00:00Z',agent_rule_id:null,channel_message_id:null,note_id:null},
+  {kind:'question',id:3,title:'Old stored card',body:'',asked_by:'',card_id:null,conversation_id:'c',created_at:'2026-06-01T00:00:00Z',resolved_at:'2026-06-03T00:00:00Z',agent_rule_id:null,channel_message_id:null,note_id:null},
+  {kind:'channel_mention',id:4,title:'Channel mention',body:'',asked_by:'',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z',resolved_at:'2026-06-04T00:00:00Z',agent_rule_id:null,channel_message_id:5,note_id:null},
+  {kind:'test_kind',id:6,title:'Rule suggestion',body:'',asked_by:'',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z',resolved_at:'2026-06-05T00:00:00Z',agent_rule_id:'00000000-0000-0000-0000-000000000001',channel_message_id:null,note_id:null},
+  {kind:'test_kind',id:7,title:'Note mention',body:'',asked_by:'',card_id:null,conversation_id:null,created_at:'2026-06-01T00:00:00Z',resolved_at:'2026-06-06T00:00:00Z',agent_rule_id:null,channel_message_id:null,note_id:9},
+ ];
+ const read:string[]=[];
+ const query:Record<string,unknown>={then:(resolve:(value:unknown)=>unknown)=>resolve({data:rows,error:null})};
+ for(const method of ['select','eq','not','order']) query[method]=()=>query;
+ const db={from:(name:string)=>{ read.push(name); return query; }} as unknown as Parameters<typeof doneQueue>[0];
+ const {items,available}=await doneQueue(db,'company','person');
+ expect(read).toEqual(['waiting_items']);
+ expect(available).toBe(true);
+ expect(items.map(item=>item.id)).toEqual([2]);
 });
 
 // #929 (spec #926): the approval of a lesson is gone, and a learning suggestion left from before is no row of the list

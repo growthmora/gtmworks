@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
 import { readModelAccess, readProviderModels, offeredModels, modelOffered } from '../lib/provider-models.mjs';
 import { readCompanyModels, changeCompanySetting } from '../lib/engine-settings.mjs';
+import { readAccountLimits } from '../lib/engine/models.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { setProviderKey } from '../lib/engine/providers.mjs';
 import { applyCompanySetting } from '../lib/company-apply.mjs';
@@ -452,5 +453,23 @@ test('the Company\'s models read says when each provider whose accounts are all 
   // One Agent's page reads no such line.
   fake.settings.modelOptionsFail=false;
   assert.equal('limits' in (await readCompanyModels(database().db,{company,agent:'a1',owner:true})).models,false);
+ } finally { await fake.close(); }
+});
+
+// #3997: the gallery and a new chat's composer say the provider's limit before a press. The read keeps a provider whose
+// Engine named no reset as null, so the screen shows the limit without inventing a time, and filters a reset already past.
+test('the provider limit read keeps a provider with no reset time as null, and reads no limit as none', async () => {
+ const fake=await engineServing(company);
+ try {
+  seed(fake);
+  const connection={...install(fake),profile:main};
+  fake.settings.providerLimits.anthropic='2026-12-13T21:40:00+00:00';
+  assert.deepEqual(await readAccountLimits(connection),{anthropic:'2026-12-13T21:40:00.000Z'});
+  fake.settings.providerLimits.anthropic='';
+  assert.deepEqual(await readAccountLimits(connection),{anthropic:null});
+  delete fake.settings.providerLimits.anthropic;
+  assert.deepEqual(await readAccountLimits(connection),{});
+  fake.settings.modelOptionsFail=true;
+  assert.equal(await readAccountLimits(connection),null);
  } finally { await fake.close(); }
 });

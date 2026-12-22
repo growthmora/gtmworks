@@ -9,3 +9,4 @@ export function sameChain(one:{provider:string,model:string}[],other:{provider:s
 export type UsageWindow={label:string,used:number,resets:string|null,account:boolean};
 export function readUsage(connection:import('../engine.mjs').EngineConnection):Promise<{providers:Record<string,UsageWindow[]>,accounts:Record<string,UsageWindow[]|null>}|null>;
 export function readLimits(connection:import('../engine.mjs').EngineConnection):Promise<Record<string,string>|null>;
+export function readAccountLimits(connection:import('../engine.mjs').EngineConnection):Promise<Record<string,string|null>|null>;

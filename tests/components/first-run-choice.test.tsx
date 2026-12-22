@@ -6,6 +6,7 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import FirstRunChoice, { FirstRunGate, type FirstRunState } from '@/app/first-run-choice';
 import { untilDrawn, fakeClock } from './fake-clock';
+import { agentRenamed, agentsRead } from '@/app/agent-renames';
 import '@/app/tokens.css';
 import '@/app/first-run-choice.css';
 
@@ -15,7 +16,7 @@ import '@/app/first-run-choice.css';
 const push = vi.hoisted(() => vi.fn<(href: string) => void>());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }) }));
 const finish = vi.fn<(state: FirstRunState, form: FormData) => Promise<FirstRunState>>();
-afterEach(() => { vi.useRealTimers(); finish.mockReset(); finish.mockResolvedValue({}); push.mockReset(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); finish.mockReset(); finish.mockResolvedValue({}); push.mockReset(); vi.unstubAllGlobals(); agentsRead(['f0000000-0000-0000-0000-000000000090']); });
 
 const show = () => render(<>
  <FirstRunChoice slug="acme-abcd1234" company="10000000-0000-0000-0000-000000000090" companyName="Acme" personName="Omar"
@@ -29,6 +30,16 @@ const showStepTwo = async (screen: Awaited<ReturnType<typeof show>>) => {
  await screen.getByRole('radio', { name: 'With a team' }).click();
  await screen.getByRole('button', { name: 'Continue' }).click();
 };
+
+// #3173: a name saved for the main Agent at Settings' own address shows in the first-run choice at once.
+test('a name saved in this tab shows in the first-run choice at once', async () => {
+ const screen = await show();
+ expect(screen.container.textContent).toContain('you start with Lead alone');
+ agentRenamed('f0000000-0000-0000-0000-000000000090', 'Chief');
+ await expect.poll(() => screen.container.textContent).toContain('you start with Chief alone');
+ await expect.poll(() => screen.container.textContent).toContain('Just you and Chief');
+ expect(screen.container.textContent).not.toContain('Lead');
+});
 
 test('"With a team" turns the button into Continue, which opens step two with the focus in the first name field; Back and Escape return to the question with the team chosen and nothing made', async () => {
  const screen = await show();

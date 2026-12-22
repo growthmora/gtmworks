@@ -45,7 +45,7 @@ import { cache } from 'react';
 import { ShellPlace } from './shell-place';
 import { SidebarEntry } from './sidebar-entry';
 import { teamChatMarks } from '@/lib/team-chat';
-import { approvalQueue } from '@/lib/approval-queue';
+import { approvalQueue, doneQueue } from '@/lib/approval-queue';
 import { addonCatalogue, catalogueAddon } from '@/lib/addons.mjs';
 import { planBoardRuns } from '@/lib/plan-board-gate.mjs';
 import { SidebarAddon } from './sidebar-addons';
@@ -92,6 +92,9 @@ export const sidebarReads=cache(async(id:string|undefined)=>{
 // pill already holds the count (#2392).
 const waitingCount=cache(async(id:string|undefined,person:string)=>
  id?approvalQueue(await supabase(),id,person).then(({waiting})=>waiting,()=>undefined):0);
+// The items the person decided (#3997), shown as Inbox's Done count in its panel.
+const doneCount=cache(async(id:string|undefined,person:string)=>
+ id?doneQueue(await supabase(),id,person).then(({items})=>items.length,()=>undefined):0);
 /** Starts the Shell's reads for the reader's Company as soon as it is known (#3672): the Company's layout calls it once
  * the Company is found among the reader's own (lib/company-reader companyOf), so they go out beside the reads of the
  * reader's Role rather than after them. Each read is the reader's own, which the database checks as before; the Shell and
@@ -99,6 +102,7 @@ const waitingCount=cache(async(id:string|undefined,person:string)=>
 export function preloadShell(id:string,person:string) {
  sidebarReads(id).catch(()=>undefined);
  void waitingCount(id,person);
+ void doneCount(id,person);
 }
 // `work_mode` is the Company's first-run answer, read with the Company itself (lib/company-reader companyOf): null while
 // its Owner has not answered.
@@ -120,7 +124,7 @@ type Company = {id:string,slug:string,name:string,work_mode?:string|null};
 export default async function Shell({company,companies,personId,personName,role,memberRole='',owner=false,installOwner=false,canWrite=false,people=[],children}:{company?:Company,companies:Company[],personId:string,personName:string,role:string,owner?:boolean,installOwner?:boolean,canWrite?:boolean,people?:readonly {id:string,name:string,photo:string|null}[],children:ReactNode,memberRole?:string}) { const {t}=i18n();
  const slug=company?.slug;
  const id=company?.id;
- const [[[agents,states],chats,looks,team,{on:addonsOn,at:addonsReadAt},sidebarViewRead],approvalCount]=await Promise.all([sidebarReads(id),waitingCount(id,personId)]);
+ const [[[agents,states],chats,looks,team,{on:addonsOn,at:addonsReadAt},sidebarViewRead],approvalCount,doneDrawn]=await Promise.all([sidebarReads(id),waitingCount(id,personId),doneCount(id,personId)]);
  const workMode=company?.work_mode;
  const writer=!!id&&(owner||canWrite);
  markOpen('sidebar');
@@ -147,7 +151,7 @@ export default async function Shell({company,companies,personId,personName,role,
     // Conversations run on the Engine's socket.
     projects:writer?<SidebarProjects slug={slug} chats={chats} person={personId}/>:null,
     conversations:<SidebarRegion className="sb-sec" id="sb-recent" aria-label={t('recentChats')}>
-     <RecentChats slug={slug} company={company?.id||''} person={personId} chats={chats} lead={agents[0]?.name||'Lead'} admin={owner} people={people}/>
+     <RecentChats slug={slug} company={company?.id||''} person={personId} chats={chats} lead={agents[0]?.name||'Lead'} leadId={agents[0]?.id} admin={owner} people={people}/>
      {/* design-reference-card: "All conversations", under the recent chats (#673; design-reference-layout: the panel's last row). */}
      <SidebarEntry className="sb-item sb-all" href={`/c/${slug}/conversations`} entry="all-conversations"><ShellIcon name="archive"/><span className="od-fill">{t('allConversations')}</span><ShellIcon name="chevron"/></SidebarEntry>
     </SidebarRegion>,
@@ -155,7 +159,7 @@ export default async function Shell({company,companies,personId,personName,role,
   </>}</nav>
  </>;
  // Inbox has its own panel (#3706): Waiting on you, Mentions and Board updates, the person's own.
- const sidebar=<PlacePanel inbox={company?.id&&slug?<InboxPanel slug={slug} company={company.id} plan={addonsOn.includes('plan-board')&&planBoardRuns()} drawnCount={approvalCount}/>:null}>{chatsPanel}</PlacePanel>;
+ const sidebar=<PlacePanel inbox={company?.id&&slug?<InboxPanel slug={slug} company={company.id} plan={addonsOn.includes('plan-board')&&planBoardRuns()} drawnCount={approvalCount} drawnDone={doneDrawn}/>:null}>{chatsPanel}</PlacePanel>;
  const leadAgent=agents.find(agent=>agent.is_default)??agents[0];
  const viewer=!!slug&&!writer;
  const leadFace=leadAgent?<AgentFace agent={leadAgent.id} size={18}/>:null;

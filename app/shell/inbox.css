@@ -20,6 +20,9 @@
 .gw .inbox-more { display: flex; justify-content: center; margin: 8px 0 0; }
 .gw .inbox-card { display: flex; gap: 12px; padding: 12px 14px; border-radius: var(--gw-r-md); background: var(--gw-bg-pane); box-shadow: var(--gw-ring-hairline); }
 .gw .inbox-card.is-unread .inbox-card__t { font-weight: var(--gw-fw-semibold); }
+/* Done (#3997): a decided item is quiet, as the reference's .ibx-row.is-done. */
+.gw .inbox-card--done { opacity: .6; }
+.gw .inbox-done__tag { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--gw-r-xs); background: color-mix(in srgb, var(--gw-ok) 12%, transparent); color: var(--gw-ok); font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-medium); vertical-align: 1px; }
 .gw .inbox-card__body { flex: 1 1 0; min-width: 0; }
 .gw .inbox-card__t { margin: 0; font-size: var(--gw-fs-sm); color: var(--gw-text-1); overflow-wrap: anywhere; }
 .gw .inbox-card__sub { margin: 2px 0 0; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
