@@ -2,7 +2,14 @@
 /* Authored text inside the English interface takes its direction from its own words. */
 /* Each line of an Agent's or a person's own words on a Card, laid out in its own main language (#1042, OwnWords). */
 .own-line { display: block; }
-[dir="ltr"] .gw :is(.head-pill__title, .thread-item .od-truncate) { unicode-bidi: plaintext; text-align: left; }
+/* One line of authored words that may be cut: the line takes the words' own direction and stays at the left edge, so a long
+   Arabic name keeps its first word and loses its last. A bdi inside such a line would isolate the words, and the line
+   would stay left to right and cut an Arabic text from its start; so it isolates nothing there. */
+[dir="ltr"] .gw :is(.page-title, .m-title, .head-pill__title, .od-truncate, .lib-1l, .me__name, .ta-name, .bsw__label, .bsw__name, .bell-group__t, .pk-row__n, .prj-item__n, .pvs-agent__name, .reply-media__name) { unicode-bidi: plaintext; text-align: left; }
+[dir="ltr"] .gw :is(.page-title, .m-title, .od-truncate, .lib-1l, .me__name, .ta-name, .bell-group__t, .pk-row__n, .prj-item__n, .pvs-agent__name, .reply-media__name) > bdi:not([dir="ltr"]) { unicode-bidi: normal; }
+[dir="ltr"] .gw .od-truncate > a > bdi { unicode-bidi: normal; }
+/* A row's own name stays beside its face, picture or icon too, never at the row's far end. */
+[dir="ltr"] .gw :is(.sov, .ag-page, .details, .numbers-page) .panel-row__t { text-align: left; }
 /* A reply card sets its direction once from its title (#307), so its texts follow the card and keep the left edge. */
 [dir="ltr"] .gw :is(.reply-card .card__title, .reply-card .card__sub, .reply-card .kv__row dd) { text-align: left; }
 [dir="ltr"] .gw :is(.dp-id__name, .empty-chat h2, .new-hint__t, .born span, .ac-never span, .modal__sub, .tpl__line, .tpl__hand span) { unicode-bidi: plaintext; }

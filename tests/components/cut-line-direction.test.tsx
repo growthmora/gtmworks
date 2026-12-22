@@ -1,0 +1,40 @@
+import { expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
+import type { ComponentProps } from 'react';
+import AllConversations from '@/app/c/[slug]/conversations/all-conversations';
+import { SidebarPerson } from '@/app/sidebar-foot';
+import { conversationViewPage } from '@/lib/conversation-filter.mjs';
+import type { ConversationPage } from '@/lib/all-conversations';
+import '@/app/globals.css';
+import '@/app/shell.css';
+import '@/app/board.css';
+import '@/app/all-conversations.css';
+
+vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/saltmarsh/conversations' }));
+vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), deleteConversation: vi.fn(), markConversations: vi.fn() }));
+
+// #4098: a line of a person's words too long for its place loses its end, never its start, in Arabic as in English. An
+// Arabic title inside a left-to-right line was cut from the right, so it opened in the middle of a sentence.
+const arabic = 'خطة محتوى لشهر رمضان مع مواعيد النشر وأسماء المسؤولين عن كل حاجة في الحملة من أولها لآخرها ومراجعة كل إعلان قبل ما ينزل بيوم';
+const english = 'Plan the content for January with its publishing dates and the names of everyone who answers for each part of the campaign from its start to its end';
+// Where a word of the line stands: whether it is wholly inside the box that cuts it.
+const inSight = (line: Element, word: string) => {
+ const text = document.createTreeWalker(line, NodeFilter.SHOW_TEXT).nextNode() as Text, range = document.createRange(), from = text.data.indexOf(word);
+ range.setStart(text, from); range.setEnd(text, from + word.length);
+ const at = range.getBoundingClientRect(), box = line.getBoundingClientRect();
+ return at.left >= box.left - 1 && at.right <= box.right + 1;
+};
+const keepsItsStart = (line: Element, words: string) => { const each = words.split(' '); return { first: inSight(line, each[0]), last: inSight(line, each.at(-1)!) }; };
+
+test.each([['Arabic', arabic], ['English', english]])('a long title, newest message or name in %s keeps its first word and loses its last', async (_, words) => {
+ await page.viewport(1000, 800);
+ const at = new Date().toISOString();
+ const { items, ...view } = conversationViewPage([{ id: 'cv-1', title: words, line: words, at, created: at, tokens: null, status: 'idle', archived: false, agent: 'a-mira', agentName: 'Mira', ownerId: 'p-nour', ownerName: 'Nour', ownerPhoto: null }], { me: 'p-nour' }, null, 50);
+ const first: ConversationPage = { ...view, counts: { current: 1, archived: 0 }, items: items.map(({ agent, agentName, ownerId, ownerName, ownerPhoto, ...item }) => ({ ...item, owner: { id: ownerId ?? 'p-nour', name: ownerName ?? 'Nour', photo: ownerPhoto ?? null }, face: { id: agent, name: agentName } })) };
+ await render(<div dir="ltr"><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations slug="saltmarsh" company="10000000-0000-0000-0000-000000000001" person="p-nour" tab="current" first={first} conversationListPage={async () => first}/></main>
+  <div style={{ width: 220 }}><SidebarPerson slug="saltmarsh" person="p-nour" name={words} role="Manager"/></div></div></div>);
+ // The list draws again as it settles, so each line is read until it stands as it stays.
+ for (const line of ['.cv-t', '.cv-d', '.me__name']) await vi.waitFor(() => expect([line, keepsItsStart(document.querySelector(line)!, words)]).toEqual([line, { first: true, last: false }]));
+});

@@ -1,0 +1,5 @@
+{
+ "issue": 4098,
+ "date": "2026-12-22",
+ "en": { "title": "Long Arabic titles keep their first words", "body": "An Arabic title or name too long for its line now loses its end, as an English one does, on every page and on the Plan board. On a phone, All conversations gives each title two lines." }
+}
