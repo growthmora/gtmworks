@@ -52,7 +52,7 @@ The app was used as an Administrator, a Manager, a Contributor and a Viewer at 1
 | 34 | Settings › Apps | "Connect apps" on the page, "Apps" in the menu; "Add your own tool" out of line | Fixed: #4115 |
 | 35 | Settings › Agents | "Talk to Ads Analyst" appears beside "Ask Lead for an agent" for no reason a person can see | Question 3 |
 | 36 | Settings › Company knowledge | Two cards explain the page and fill half of it | Fixed: #4115 |
-| 37 | Routines | Six actions in a loose row, "How it runs" alone on a second line | Fixed: #4115, waiting (issue #4093) |
+| 37 | Routines | Six actions in a loose row, "How it runs" alone on a second line | Fixed: #4115, #4120 |
 | 38 | Library, Numbers, Activity log | The title twice (Library on a computer, the others on a phone); Numbers and the log have no page bar like every other page | Fixed: #4095 |
 | 39 | Agent page | Name, face and state twice; the About ends in a loose " ·" | Fixed: #4075 |
 | 40 | Agent page, Files | The same sentence twice when empty; it calls Library "Files" | Fixed: #4075 |
@@ -71,7 +71,7 @@ The app was used as an Administrator, a Manager, a Contributor and a Viewer at 1
 | 48 | First run, Forgot password | Both name a "Team" page; it is Settings › Members | Fixed: #4096 |
 | 49 | First run | The Role list is out of line at Contributor | Fixed: #4116 |
 | 50 | Page bars | The main button is a pill that fills the bar (Skills), a small square corner (Kanban, Plan) or a white block (phones) | Fixed: #4084, #4085, #4095 |
-| 51 | All conversations | On a phone titles are cut to "Autumn launc…" by an Archive button that is also in the row's menu; the tools are wider than the list | Fixed: #4095, waiting (issue #4098). Archive stays in the row, as the layout draws it |
+| 51 | All conversations | On a phone titles are cut to "Autumn launc…" by an Archive button that is also in the row's menu; the tools are wider than the list | Fixed: #4095, #4119. Archive stays in the row, as the layout draws it |
 | 52 | New task | The Agent is a centred pill among boxes; a normal fact is in red | Fixed: #4085 |
 | 53 | Phones | Dialogs lose their round corners; Settings' bar is an arrow and a gear | Fixed: #4070. Settings' bar is the approved layout's |
 | 54 | Plan board, Up next | Not in date order: 21 Dec, 22 Dec, 8 Jan, 25 Dec | Left: your own cards come first on purpose, and a test holds it (#2458) |
@@ -94,12 +94,12 @@ The app was used as an Administrator, a Manager, a Contributor and a Viewer at 1
 | 66 | Plan board card | A long file name pushed the Attachment window's buttons off its side; on a phone the bar of actions lay over the card's text | Fixed: #4118 |
 | 67 | Plan board card, archived | It looked like any other card and offered a comment box that refused | Fixed: #4118 |
 | 68 | Plan board, Search and Create board | Filters and fields out of line | Fixed: #4118 |
-| 69 | Settings › Routines, phone | Changing a routine's time dropped its on/off switch under the form, beside Delete | Fixed: waiting (issue #4093) |
-| 70 | Settings › Add-ons, profile, voice, own tool, phone | Words squeezed into 100 px; fields and choices of uneven width; labels stuck to the field above | Fixed: waiting (issue #4093) |
-| 71 | Your account | Save on the right here and on the left on every other page; Save note never at rest | Fixed: waiting (issue #4093) |
-| 72 | Settings › Apps and Company knowledge | What stands under the list was drawn first and thrown down the page as the list arrived | Fixed: waiting (issue #4093) |
-| 73 | Every page, Arabic | A long Arabic title or name lost its first words, not its last | Fixed: waiting (issue #4098) |
-| 74 | All conversations, phone | Titles cut at about twelve letters; choosing several broke Cancel and Archive onto two lines | Fixed: waiting (issue #4098) |
+| 69 | Settings › Routines, phone | Changing a routine's time dropped its on/off switch under the form, beside Delete | Fixed: #4120 |
+| 70 | Settings › Add-ons, profile, voice, own tool, phone | Words squeezed into 100 px; fields and choices of uneven width; labels stuck to the field above | Fixed: #4120 |
+| 71 | Your account | Save on the right here and on the left on every other page; Save note never at rest | Fixed: #4120 |
+| 72 | Settings › Apps and Company knowledge | What stands under the list was drawn first and thrown down the page as the list arrived | Fixed: #4120 |
+| 73 | Every page, Arabic | A long Arabic title or name lost its first words, not its last | Fixed: #4119 |
+| 74 | All conversations, phone | Titles cut at about twelve letters; choosing several broke Cancel and Archive onto two lines | Fixed: #4119 |
 | 75 | Settings › Backups, install owner | Nine things run together as two walls of text | Fixed: waiting (issue #4100) |
 | 76 | Settings › Engine logs, install owner | White rules between rows, actions that looked like loose words, and a switch nobody can turn on | Fixed: waiting (issue #4100) |
 | 77 | Plan board, Timeline | Bars of three to six days showed no card name | Fixed: waiting (issue #4102) |
@@ -107,7 +107,7 @@ The app was used as an Administrator, a Manager, a Contributor and a Viewer at 1
 | 79 | Plan board, Dashboard, phone | Chart words about 5 px high over an empty half tile | Fixed: waiting (issue #4102) |
 | 80 | Plan board, every view and the board | A 74 px strip kept empty at the foot | Fixed: waiting (issue #4102) |
 | 81 | Plan board home, phone | Two "+" buttons side by side: one was a sparkle drawn too thin | Fixed: waiting (issue #4102) |
-| 82 | Plan board, everywhere | Every refusal and failure (a file too large, a change not saved, a link that is none) was written in a line one pixel wide: nothing was seen | Fixed: waiting (issue #4109) |
+| 82 | Plan board, everywhere | Every refusal and failure (a file too large, a change not saved, a link that is none) was written in a line one pixel wide: nothing was seen | Fixed: #4121 |
 | 83 | Your note, Your voice, Company-wide AI | With no connection the whole page was replaced by "Could not load this page", and what was typed was gone | Fixed: waiting (issue #4112) |
 | 84 | Every page, no connection | A red bar pushed the whole app down and stayed | Fixed: waiting (issue #4112) |
 | 85 | Every notice, phone | A long notice got half the width and its words left the pill | Fixed: waiting (issue #4107) |
@@ -127,8 +127,8 @@ Before is on the left, after on the right, at 1440x900 and 390x844.
 6. **The Plan board's views** name every card, and a phone's Calendar and Dashboard can be read (waiting (issue #4102)). ![](pictures/plan-views.webp)
 7. **Every page has one bar**, with its name once and its main button in one shape (#4095). ![](pictures/page-bars.webp)
 8. **Settings** pages hold still while they load, and their fields line up (#4115). ![](pictures/settings-sections.webp)
-9. **The Plan board says why** something did not work, where it said nothing (waiting (issue #4109)). ![](pictures/plan-notices.webp)
-10. **Long Arabic titles** keep their first words (waiting (issue #4098)). ![](pictures/arabic-lines.webp)
+9. **The Plan board says why** something did not work, where it said nothing (#4121). ![](pictures/plan-notices.webp)
+10. **Long Arabic titles** keep their first words (#4119). ![](pictures/arabic-lines.webp)
 
 The other pictures are in `lab/pictures/`: the message box, a lost connection, notices and files, the Kanban, messages' days and words, the edges of the app (sign in, used links, the logo), readers' views, the Plan board's card, Settings on a phone, and the install owner's two sections.
 
