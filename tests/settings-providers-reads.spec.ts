@@ -65,11 +65,15 @@ test('a ChatGPT account connected while the shared space\'s key pool fails shows
  try {
   await page.goto('/c/rs-learning/settings?section=models');
   await expect(page.locator('#pv-row-sub-openai-codex-c0dex1')).toBeVisible({timeout:30000});
+  // The account's details are inline with its row, without opening it.
+  await expect(page.locator('#pv-d-sub-openai-codex-c0dex1')).toBeVisible();
+  await expect(page.locator('#sub-openai-codex-c0dex1-state')).toHaveText('Connected');
   await expect(page.locator('#pv-read-again')).toBeVisible();
   // The pool answers again: the quota is read, and the list stops saying it is read again.
   fake.settings.poolFailAt.delete(space); fake.settings.poolFailAt.delete(co);
   await expect(page.locator('#pv-read-again')).toHaveCount(0,{timeout:45000});
   await expect(page.locator('#pv-row-sub-openai-codex-c0dex1')).toBeVisible();
+  await expect(page.locator('#pv-d-sub-openai-codex-c0dex1')).toBeVisible();
  } finally { fake.settings.poolFailAt.delete(space); fake.settings.poolFailAt.delete(co); }
 });
 

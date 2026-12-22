@@ -1,0 +1,5 @@
+{
+ "issue": 4040,
+ "date": "2026-12-22",
+ "en": { "title": "Every connected account shows its usage and actions inline", "body": "Settings › Providers now draws each connected account's state, usage meters, Agents and actions inline instead of hiding them behind an accordion." }
+}

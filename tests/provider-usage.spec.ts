@@ -48,19 +48,19 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 // Each account's row as the list names it, Add an account left out.
-const accountRows=async(page:Page)=>(await page.getByRole('list',{name:/^Connected accounts/}).getByRole('button').allInnerTexts())
- .map(text=>text.replace(/\s+/g,' ').trim()).filter(text=>text!=='Add an account');
+const accountRows=async(page:Page)=>page.locator('#md-providers .pv-row').evaluateAll(found=>found.map(row=>(row as HTMLElement).innerText.replace(/\s+/g,' ').trim()))
+ .then(rows=>rows.filter(text=>text!=='Add an account'));
 async function meters(page:Page,who:string) {
  await expect.poll(()=>accountRows(page),{timeout:30000}).toEqual(['ChatGPT Working, 93% of its usage spent','ChatGPT 2 Working','Claude Working']);
- await page.getByRole('button',{name:/^ChatGPT Working, 93%/}).click();
- const opened=page.getByRole('region',{name:/^ChatGPT Working/});
- const session=opened.getByRole('meter',{name:/^Session 93% spent, resets at /});
+ // Every account's meter is inline at once, with no row to open.
+ await expect(page.locator('#md-providers .pv-row[aria-expanded]')).toHaveCount(0);
+ const chatgpt=page.locator('#pv-d-sub-openai-codex-c0dex1');
+ const session=chatgpt.getByRole('meter',{name:/^Session 93% spent, resets at /});
  await expect(session).toHaveAttribute('aria-valuenow','93');
- await expect(opened.getByRole('meter',{name:'Weekly 40% spent'})).toHaveAttribute('aria-valuenow','40');
- await page.getByRole('button',{name:/^ChatGPT 2 /}).click();
- await expect(page.getByRole('region',{name:/^ChatGPT 2/}).getByText('Not known now')).toBeVisible();
- await page.getByRole('button',{name:/^Claude /}).click();
- const claude=page.getByRole('region',{name:/^Claude/});
+ await expect(chatgpt.getByRole('meter',{name:'Weekly 40% spent'})).toHaveAttribute('aria-valuenow','40');
+ const second=page.locator('#pv-d-sub-openai-codex-c0dex2');
+ await expect(second.getByText('Not known now')).toBeVisible();
+ const claude=page.locator('#pv-d-sub-anthropic-c1aude');
  await expect(claude.getByRole('meter',{name:'Opus weekly (some models only) 95% spent'})).toHaveAttribute('aria-valuenow','95');
  await expect(claude.getByRole('meter',{name:'Weekly 20% spent'})).toBeVisible();
  expect(await page.content(),`${who} reads no account label`).not.toContain('@example.com');
@@ -84,8 +84,8 @@ if(process.env.DELIVERY_SHOTS) test('the delivery screenshots',async({browser})=
   const context=await browser.newContext({viewport:{width,height:width===390?844:900},colorScheme:'dark',hasTouch:width<768});
   const page=await context.newPage();
   await signIn(page,email,'/c/rs-learning/settings?section=models');
-  await page.getByRole('button',{name:/^ChatGPT Working, 93%/}).click({timeout:30000});
-  await page.getByRole('meter',{name:/^Session 93% spent/}).scrollIntoViewIfNeeded();
+  await expect(page.locator('#pv-d-sub-openai-codex-c0dex1').getByRole('meter',{name:/^Session 93% spent/})).toBeVisible({timeout:30000});
+  await page.locator('#pv-d-sub-openai-codex-c0dex1').getByRole('meter',{name:/^Session 93% spent/}).scrollIntoViewIfNeeded();
   await page.evaluate(()=>document.fonts.ready.then(()=>undefined));
   await page.screenshot({path:`design/compare/3707/settings-providers-meters-${role}-${width}.png`});
   await context.close();

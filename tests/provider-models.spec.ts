@@ -62,10 +62,10 @@ async function fallbackPicks(page:Page) {
  return (await group.getByRole('radio').evaluateAll(nodes=>nodes.map(node=>(node as HTMLElement).innerText.replace(/\s+/g,' ').trim()))).slice(1);
 }
 const offered=(picks:{text:string,claude:boolean}[])=>picks.map(pick=>pick.text.split(' ')[0]);
-// One Provider's details on Settings, opened from its row.
+// One Provider's inline details on Settings, with its models open.
 async function details(page:Page,entry:string) {
  await page.goto('/c/rs-learning/settings?section=models');
- await expect(async()=>{ if(await page.locator(`#pv-row-${entry}`).getAttribute('aria-expanded')!=='true') await page.locator(`#pv-row-${entry}`).click(); await expect(page.locator(`#pv-d-${entry}`)).toBeVisible({timeout:2000}); }).toPass({timeout:30000});
+ await expect(page.locator(`#pv-d-${entry}`)).toBeVisible({timeout:30000});
  // Its models are closed until opened (#2705).
  await page.locator(`#pv-d-${entry}-models-h`).click();
  return page.locator(`#pv-d-${entry}-models`);

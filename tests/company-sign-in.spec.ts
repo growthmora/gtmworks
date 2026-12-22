@@ -65,7 +65,8 @@ test('the Owner signs the company in to ChatGPT and out again; a member only see
   const firstDetail=page.locator(`#pv-d-sub-openai-codex-${first.id}`);
   await expect(firstDetail.locator(`#sub-openai-codex-${first.id}-state`)).toHaveText('Connected',{timeout:20000});
   await expect(page.locator('.pv-add')).toHaveCount(0);
-  await expect(page.locator(`#pv-row-sub-openai-codex-${first.id}`)).toHaveAttribute('aria-expanded','true');
+  // The account's details are inline with its row, without opening it (#4040).
+  await expect(firstDetail).toBeVisible();
   // The credential is on the Engine's root profile only, and the page never shows it.
   const credential=fake.settings.defaultCredentials['openai-codex'];
   expect(credential).toBeTruthy();
@@ -92,8 +93,6 @@ test('the Owner signs the company in to ChatGPT and out again; a member only see
 
   // Removing the second account, which asks first, leaves the first connected.
   const remove=async(id:string,name:string)=>{
-   const row=page.locator(`#pv-row-sub-openai-codex-${id}`);
-   if(await row.getAttribute('aria-expanded')!=='true') await row.click();
    await page.locator(`#pv-d-sub-openai-codex-${id}`).getByRole('button',{name:`Remove ${name}`}).click();
    const asked=page.locator('dialog').filter({hasText:`Remove ${name}?`});
    await asked.getByRole('button',{name:'Remove the account',exact:true}).click();

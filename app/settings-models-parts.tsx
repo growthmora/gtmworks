@@ -41,8 +41,8 @@ const Line=({children}:{children:ReactNode})=><div className="panel-card"><p cla
 // parts stay as they are.
 export function ModelsParts({company,companyName,owner,names,order,defaultEffort,asked}:{company:string,companyName:string,owner:boolean,names:Record<string,string>,order:ComponentProps<typeof CompanyProviders>['order'],defaultEffort:string,asked:number}) {
  const {t}=useI18n(); const redraw=useSettingsRedraw();
- // Asked in the order a person waits on them (#3216): the browser sends four reads at once, and each Provider's models only
- // fill in an account's details when its row is opened, so they are asked last and never hold a place the controls wait on.
+ // Asked in the order a person waits on them (#3216): the browser sends four reads at once, and each Provider's models
+ // fill in an account's inline details when they arrive, so they are asked last and never hold a place the controls wait on.
  const signIns=usePart(company,'signIns',asked);
  const keys=usePart(company,'keys',asked);
  const models=usePart(company,'models',asked);
@@ -108,11 +108,11 @@ export function ModelsParts({company,companyName,owner,names,order,defaultEffort
  const modelsKnown=!!choices&&models.state!=='failed';
  const answering=choices&&listed?agentsAnswering({agents:held,
   accounts:accountsKnown&&modelsKnown?answeringAccounts(entries):null,known:knownProviders(keyRows),limits,options:choices.default.options}):null;
- // The row the status part opens, and the dialog it opens on a provider whose account was removed.
- // A save draws the section again from the server, which may mount a row anew (the redraw keeps the dialog, #3160): the
- // row and the dialog open stay open.
- const [opened,setOpened]=useVisitState<string|null>(`pv-open:${company}`,null); const [adding,setAdding]=useVisitState<string|null|false>(`pv-adding:${company}`,false);
- const openAccount=(provider:string)=>{ const entry=entries.find(found=>found.provider===provider); if(entry) setOpened(entry.id); else if(owner) setAdding(provider); };
+ // The dialog the status part opens on a provider whose account was removed, and the inline account it brings into view.
+ // A save draws the section again from the server, which may mount the list anew (the redraw keeps the dialog, #3160):
+ // the dialog open stays open.
+ const [adding,setAdding]=useVisitState<string|null|false>(`pv-adding:${company}`,false);
+ const openAccount=(provider:string)=>{ const entry=entries.find(found=>found.provider===provider); if(entry) document.getElementById(`pv-d-${entry.id}`)?.scrollIntoView?.({block:'start'}); else if(owner) setAdding(provider); };
  const nameOf=(provider:string|null)=>providerName(t,provider,entries,keyRows,choices?.default.options?.find(option=>option.provider===provider)?.providerName);
  // Each picker's group: the account's name and its state, working accounts first.
  const groupOf:GroupOf=(provider,name)=>{
@@ -123,7 +123,7 @@ export function ModelsParts({company,companyName,owner,names,order,defaultEffort
  };
  const list=listed?<CompanyProviders company={company} companyName={companyName} owner={owner} keys={keys.data??null} models={providers.data??null} names={names} order={order}
   subscriptions={subscriptions} agents={held} agentsKnown={modelsKnown&&accountsKnown} limits={limits} usage={usage} answeredAt={signIns.readAt}
-  open={opened} onOpen={setOpened} adding={adding} onAdding={setAdding}/>:<Line>{t('settingsPartReading')}</Line>;
+  adding={adding} onAdding={setAdding}/>:<Line>{t('settingsPartReading')}</Line>;
  return <>
   <AgentsStatus company={company} owner={owner} answering={answering} unread={!choices&&models.state==='failed'} agents={agents} readAt={models.readAt} providerName={nameOf}
    keyed={provider=>!!provider&&!entries.some(entry=>entry.provider===provider&&entry.kind==='subscription')&&!!keyRows?.some(row=>row.provider===provider)}
