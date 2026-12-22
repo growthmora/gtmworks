@@ -160,6 +160,10 @@ _Avoid_: integration, account, credential, token
 Claude, Hermes, ChatGPT or any other MCP client that a person signs in to gtmworks so it acts as them. It is the other direction from a Connection. It does what that person's Role does in the browser, in every Company they are a Member of, and nothing more. What it sends carries a small mark with its name, and the Activity log names it on every act. The person sees and revokes their Outside assistants on their account page (#2584); an Administrator sees and revokes those of their Company's Members (ADR 0051). "MCP server" is the docs' word for the door it uses and never appears on a screen.
 _Avoid_: client, عميل, integration, API key, connection
 
+**Screen note / نوت على الشاشة**:
+What a Member says about one spot of gtmworks itself: the element, area or page they pointed at, with its picture, and their words about it. It is about the product, never about a Task, a Plan card or an Agent's answer. An Administrator's goes on by itself once sent; anyone else's waits for an Administrator's yes. The notes a person takes one after another and sends together are a **notes session**. Vault decision 0227, ADR 0077.
+_Avoid_: feedback, annotation, comment, report, bug, ticket
+
 ### What a company sells, and to whom
 
 **Business line / خط عمل**:
