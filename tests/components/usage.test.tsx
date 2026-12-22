@@ -22,15 +22,15 @@ const rows: UsageRow[] = [
     daily: [{ day: '2026-12-14', sessions: 2, cost: 0.77, input: 1200, output: 34, apiCalls: 5 }], models: [{ model: 'anthropic/claude-opus-4.6', input: 1200, output: 34, sessions: 2, cost: 0.77 }],
     skills: [{ skill: 'Brand voice', views: 3, edits: 1, total: 4, lastUsed: '2026-12-14T10:00:00.000Z' }],
     tools: [{ tool: 'web_search', count: 8, percentage: 80 }, { tool: 'read_file', count: 2, percentage: 20 }],
-    byKind: { conversations: 800, teamChat: 0, tasks: 434, routines: 0, other: 0 } },
+    byKind: { conversations: 800, teamChat: 0, tasks: 434, routines: 0, other: 0 }, hours: [0, 1, ...Array(22).fill(0)], streak: 4, failedRun: true },
   { company_id: 'rs', company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-writer', name: 'Writer' }], input: 5000, output: 60, sessions: 1, cost: 3.14, actual: 0, apiCalls: 2,
     daily: [{ day: '2026-12-13', sessions: 1, cost: 3.14, input: 5000, output: 60, apiCalls: 2 }], models: [{ model: 'openai/gpt-5.5', input: 5000, output: 60, sessions: 1, cost: 3.14 }],
     skills: [{ skill: 'Brand voice', views: 1, edits: 0, total: 1, lastUsed: '2026-12-13T10:00:00.000Z' }], tools: [],
-    byKind: { conversations: 1000, teamChat: 2000, tasks: 2000, routines: 60, other: 0 } },
+    byKind: { conversations: 1000, teamChat: 2000, tasks: 2000, routines: 60, other: 0 }, hours: [...Array(24).fill(0)], streak: null, failedRun: false },
   // A second Company the reader manages: its Agent's link carries its own Company, not the one Settings was opened in.
   { company_id: 'aleem', company_name: 'Aleem', company_slug: 'aleem', agents: [{ id: 'a-aleem', name: 'Aleem Lead' }], input: 0, output: 0, sessions: 0, cost: 0, actual: 0, apiCalls: 0,
     daily: [{ day: '2026-12-13', sessions: 0, cost: 0, input: 0, output: 0, apiCalls: 0 }], models: [{ model: 'openai/gpt-5.5', input: 0, output: 0, sessions: 0, cost: 0 }],
-    skills: [], tools: [], byKind: { conversations: 0, teamChat: 0, tasks: 0, routines: 0, other: 0 } },
+    skills: [], tools: [], byKind: { conversations: 0, teamChat: 0, tasks: 0, routines: 0, other: 0 }, hours: [...Array(24).fill(0)], streak: null, failedRun: false },
 ];
 const draw = () => {
   const { t } = i18n();
@@ -107,7 +107,7 @@ for (const width of [390, 1440] as const) test(`the cost is drawn at ${width} wi
 test('a period of 47 Task runs and 16 Conversations is never labelled 63 Conversations', async () => {
   await page.viewport(1440, 900);
   const lead: UsageRow = { company_id: 'rs', company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-lead', name: 'Lead' }], input: 900, output: 90, sessions: 63, cost: 1, actual: 0, apiCalls: 40,
-    daily: [{ day: '2026-12-14', sessions: 63, cost: 1, input: 900, output: 90, apiCalls: 40 }], models: [], skills: [], tools: [], byKind: null };
+    daily: [{ day: '2026-12-14', sessions: 63, cost: 1, input: 900, output: 90, apiCalls: 40 }], models: [], skills: [], tools: [], byKind: null, hours: [...Array(24).fill(0)], streak: null, failedRun: false };
   {
     const { t } = i18n();
     const screen = await render(<><div className="gw sov-root"><div className="sov"><div className="sov-page sov-page--usage"><UsageSection t={t} locale={locale} company="rs" rows={[lead]}/></div></div></div></>);

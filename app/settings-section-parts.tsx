@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
-import { settingsHref, usageTotals, usageModels, usageDays, usageApiCalls, usageSkills, usageTools, usageHeaviest, usageEmpty, usageRead, usageMoney } from '@/lib/settings-sections.mjs';
+import { settingsHref, usageTotals, usageModels, usageDays, usageApiCalls, usageSkills, usageTools, usageHours, usageBusiestHour, usageStreak, usageHeaviest, usageEmpty, usageRead, usageMoney } from '@/lib/settings-sections.mjs';
 import { knowledgeBlocks } from '@/lib/company-knowledge.mjs';
 import type { UsageRow } from '@/lib/company-app-items';
 import type { CompanyLearning } from '@/lib/company-learning.mjs';
@@ -149,8 +149,9 @@ export function KnowledgeText({company,part,title,canManage,person,edit,agents,a
 }
 
 
-// Insights (#3707 closing slice): how the Agents worked beside what they cost, from the Engine's analytics: the tools
-// they called and the Skills they viewed or changed, summed over the Company's profiles for the period.
+// Insights (#3707 closing slice, #4041): how the Agents worked beside what they cost, from the Engine's analytics and
+// sessions: the tools they called and the Skills they viewed or changed, the hours they started in, and the days since
+// a failed run, summed over the Company's profiles for the period.
 function UsageInsights({t,locale,company,rows}:{t:ReturnType<typeof useI18n>['t'],locale:string,company:string,rows:UsageRow[]}) {
  const tools=new Map<string,number>(); const skills=new Map<string,{views:number,edits:number}>();
  for(const row of rows) {
@@ -160,8 +161,13 @@ function UsageInsights({t,locale,company,rows}:{t:ReturnType<typeof useI18n>['t'
  }
  const listed=[...tools.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
  const named=[...skills.entries()].sort((a,b)=>(b[1].views+b[1].edits)-(a[1].views+a[1].edits)||a[0].localeCompare(b[0]));
+ const hours=usageHours(rows,company);
+ const busiest=hours?usageBusiestHour(hours):null;
+ const streak=usageStreak(rows,company);
  const count=(value:number)=>new Intl.NumberFormat(locale).format(value);
+ const two=(value:number)=>String(value).padStart(2,'0');
  const max=listed[0]?.[1]??1;
+ const maxHour=hours?Math.max(1,...hours):1;
  return <section className="dp-sec" aria-labelledby="use-h-insights"><Label id="use-h-insights" info={t('usageInsightsHint')}>{t('usageInsights')}</Label>
   {!listed.length&&!named.length?<div className="panel-card"><p className="panel-empty">{t('usageInsightsNone')}</p></div>
    :<div className="panel-card use-insights">
@@ -169,10 +175,17 @@ function UsageInsights({t,locale,company,rows}:{t:ReturnType<typeof useI18n>['t'
      <ul className="ag-lines">{listed.slice(0,12).map(([name,calls])=><li key={name} className="panel-row">
       <span className="panel-row__text"><span className="panel-row__t"><code dir="ltr">{name}</code></span></span>
       <span className="panel-row__meta use-bar"><span className="st-bar-t" style={{width:`${Math.max(4,Math.round(calls/max*100))}%`}} aria-hidden="true"/><span>{t('usageInsightCalls',count(calls))}</span></span></li>)}</ul></div>}
+    {hours&&busiest!==null&&<figure className="st-chart" aria-label={t('usageBusiestHoursLabel')}>
+     <figcaption className="set-label">{t('usageBusiestHours')} <span className="muted">{t('usageBusiestAt',`${two(busiest)}:00–${two((busiest+1)%24)}:00`)}</span></figcaption>
+     <div className="st-hours" role="group" aria-label={t('usageBusiestHoursLabel')}>{hours.map((runs,hour)=><span key={hour} className="st-hour" tabIndex={0} data-hour={hour}
+      title={t('usageHourRuns',two(hour),count(runs))} aria-label={t('usageHourRuns',two(hour),count(runs))} style={{height:`${Math.max(2,Math.round(runs/maxHour*100))}%`}}/>)}</div>
+     <div className="st-hours-x muted" aria-hidden="true">{t('usageHourTicks').split(' ').map(tick=><span key={tick}>{tick}</span>)}</div>
+    </figure>}
     {named.length>0&&<div role="group" aria-label={t('usageSkills')}><p className="set-label">{t('usageSkills')}</p>
      <ul className="ag-lines">{named.slice(0,12).map(([name,use])=><li key={name} className="panel-row">
       <span className="panel-row__text"><span className="panel-row__t"><code dir="ltr">{name}</code></span></span>
       <span className="panel-row__meta">{t('usageInsightSkill',count(use.views),count(use.edits))}</span></li>)}</ul></div>}
+    {streak&&<p className="set-hint use-streak">{streak.failedRun?t('usageInsightStreak',count(streak.days??0)):t('usageInsightNoFailedRun')}</p>}
    </div>}
  </section>;
 }

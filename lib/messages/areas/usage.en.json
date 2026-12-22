@@ -42,5 +42,12 @@
   "usageSkills": "Skills used",
   "usageInsightCalls": "{0} calls",
   "usageInsightSkill": "{0} views · {1} changes",
-  "usageInsightsNone": "No tool or skill use in this period."
+  "usageInsightsNone": "No tool or skill use in this period.",
+  "usageBusiestHours": "Busiest hours",
+  "usageBusiestAt": "· busiest {0}",
+  "usageBusiestHoursLabel": "Runs by hour of the day",
+  "usageHourRuns": "{0}:00 · {1} runs",
+  "usageInsightStreak": "{0} days without a failed run",
+  "usageInsightNoFailedRun": "No failed run recorded.",
+  "usageHourTicks": "00 06 12 18 23"
 }

@@ -390,10 +390,11 @@ test('an Owner or a Manager reads each Agent\'s token use and cost from its own 
   const agents=[leadRow,writerRow,analystRow,helperRow];
   const owner_=sessions(fake,{person:owner,isOwner:true,signIns:[],agents});
   const day=new Date((now-60)*1000).toISOString().slice(0,10);
+  const hours=Array(24).fill(0); hours[new Date((now-60)*1000).getUTCHours()]=1;
   const expected=[
-   {agents:[{id:lead,name:'Lead'},{id:helper,name:'Helper'}],input:1200,output:34,sessions:1,cost:0.77,actual:0,apiCalls:0,daily:[{day,sessions:1,cost:0.77,input:1200,output:34,apiCalls:0}],models:[{model:'anthropic/claude-opus-4.6',input:1200,output:34,sessions:1,cost:0.77}],skills:[],tools:[],byKind:{conversations:1234,teamChat:0,tasks:0,routines:0,other:0}},
-   {agents:[{id:writer,name:'Writer'}],input:5000,output:60,sessions:1,cost:3.14,actual:0,apiCalls:0,daily:[{day,sessions:1,cost:3.14,input:5000,output:60,apiCalls:0}],models:[{model:'openai/gpt-5.5',input:5000,output:60,sessions:1,cost:3.14}],skills:[],tools:[],byKind:{conversations:5060,teamChat:0,tasks:0,routines:0,other:0}},
-   {agents:[{id:analyst,name:'Analyst'}],input:null,output:null,sessions:null,cost:null,actual:null,apiCalls:null,daily:null,models:null,skills:null,tools:null,byKind:null}];
+   {agents:[{id:lead,name:'Lead'},{id:helper,name:'Helper'}],input:1200,output:34,sessions:1,cost:0.77,actual:0,apiCalls:0,daily:[{day,sessions:1,cost:0.77,input:1200,output:34,apiCalls:0}],models:[{model:'anthropic/claude-opus-4.6',input:1200,output:34,sessions:1,cost:0.77}],skills:[],tools:[],byKind:{conversations:1234,teamChat:0,tasks:0,routines:0,other:0},hours,streak:null,failedRun:false},
+   {agents:[{id:writer,name:'Writer'}],input:5000,output:60,sessions:1,cost:3.14,actual:0,apiCalls:0,daily:[{day,sessions:1,cost:3.14,input:5000,output:60,apiCalls:0}],models:[{model:'openai/gpt-5.5',input:5000,output:60,sessions:1,cost:3.14}],skills:[],tools:[],byKind:{conversations:5060,teamChat:0,tasks:0,routines:0,other:0},hours,streak:null,failedRun:false},
+   {agents:[{id:analyst,name:'Analyst'}],input:null,output:null,sessions:null,cost:null,actual:null,apiCalls:null,daily:null,models:null,skills:null,tools:null,byKind:null,hours:null,streak:null,failedRun:null}];
   assert.deepEqual(await withDriver(DRIVER,driver,()=>readCompanyUsage(owner_.db,{company,days:30})),expected);
   // The database function is named by its own parameter: a call it cannot resolve answers no role at all (#32).
   assert.deepEqual(owner_.calls.find(([name])=>name==='can_manage_company')?.[1],{target:company});

@@ -2561,6 +2561,28 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(bare) closing.display_metadata={interrupted:true};
     return send(response,200,{ok:true,marked:bare});
    }
+   // #4041: a profile's latest failed turn for Settings › Usage's no-failed-run streak (gtmworks-plugin/usage_outcomes.py):
+   // each failed-turn boundary of its sessions not marked as a person's stop (`display_metadata.interrupted`).
+   if(url.pathname==='/api/plugins/gtmworks/usage-outcomes') {
+    const named=url.searchParams.get('profile')||'default';
+    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
+    if(request.method!=='GET') return send(response,405,{detail:'Method Not Allowed'});
+    if(settings.pluginRouteGone) return send(response,404,{detail:'Not Found'});
+    let lastFailedAt=null;
+    for(const session of settings.sessions.values()) {
+     if(session.profile!==named||!Array.isArray(session.messages)) continue;
+     for(const message of session.messages) {
+      if(message?.role!=='assistant'||message.display_kind!=='failed_turn') continue;
+      let meta=message.display_metadata;
+      if(typeof meta==='string') { try { meta=JSON.parse(meta); } catch { meta=null; } }
+      if(meta&&typeof meta==='object'&&meta.interrupted===true) continue;
+      const at=Number(message.timestamp??session.started_at);
+      if(!Number.isFinite(at)||at<=0||at>Date.now()/1000+300) continue;
+      if(lastFailedAt===null||at>lastFailedAt) lastFailedAt=at;
+     }
+    }
+    return send(response,200,{lastFailedAt});
+   }
    // #1923: every Agent profile's open sessions asked to rebuild their stored prompt, as the plugin's route records the
    // Engine's own profile-wide refresh epoch in each (gtmworks-plugin/prompts.py): an empty body or `{}` only.
    if(url.pathname==='/api/plugins/gtmworks/prompt-refreshes') {

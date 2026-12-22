@@ -363,7 +363,7 @@ const figureCards = () => {
   ];
 };
 const figureRows = (company: string): UsageRow[] => [{ company_id: company, company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-lead', name: 'Lead' }],
-  input: 6200, output: 94, sessions: 3, cost: 3.91, actual: 0.6, apiCalls: 0, daily: [], models: [], skills: [], tools: [], byKind: null }];
+  input: 6200, output: 94, sessions: 3, cost: 3.91, actual: 0.6, apiCalls: 0, daily: [], models: [], skills: [], tools: [], byKind: null, hours: [], streak: null, failedRun: false }];
 const stubFigures = (cards = figureCards(), archivedDone: unknown[] = [], rows?: (company: string) => UsageRow[]) => {
   const company = `30000000-0000-0000-0000-${String(++figureCompany).padStart(12, '0')}`;
   vi.stubGlobal('WebSocket', Socket);
@@ -430,7 +430,7 @@ test('a partial usage read shows the usage figures as unavailable, never a subto
   await page.viewport(1440, 900);
   const company = stubFigures(figureCards(), [], id => [
     ...figureRows(id),
-    { company_id: id, company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-other', name: 'Other' }], input: null, output: null, sessions: null, cost: null, actual: null, apiCalls: null, daily: null, models: null, skills: null, tools: null, byKind: null },
+    { company_id: id, company_name: 'RS Learning', company_slug: 'rs-learning', agents: [{ id: 'a-other', name: 'Other' }], input: null, output: null, sessions: null, cost: null, actual: null, apiCalls: null, daily: null, models: null, skills: null, tools: null, byKind: null, hours: null, streak: null, failedRun: null },
   ]);
   const screen = await render(agentsScreen(company, '7'));
   await expect.poll(() => figureValues()).toEqual([

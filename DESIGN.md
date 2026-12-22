@@ -67,6 +67,7 @@ colors:
   gw-bubble-user: '#F5F5F52E'
   gw-on-bubble-user: '#FFFFFF'
   gw-accent: '#2CC3AE'
+  gw-chart: '#5A58DE'
   gw-focus: '#5EE0CC'
   gw-wait-text: '#F0A443'
   gw-wait-bg: '#F694121F'
@@ -393,7 +394,7 @@ A neutral palette with no brand accent. The shell (the signed-in app layout) run
 
 **The Two Scopes Rule.** Shell surfaces use the Coordinator tokens; anything rendered in a portal uses the root tokens, exactly as upstream does. Do not copy a shell colour into a portal or the reverse.
 
-**The Dark Theme Rule (#186, ADR 0070).** gtmworks has one theme, dark, for everyone and every page, signed in or not; there is no light theme and no switch, and `color-scheme: dark` is set on `:root`. The approved #185 prototype supplies the shell: canvas `oklch(0.185 0 0)`, ink `oklch(0.96 0 0)`, cards `oklch(0.235 0 0)`, sidebar `oklch(0.215 0 0)`, muted/accent `oklch(0.29 0 0)` and muted ink `oklch(0.74 0 0)`. Portals use the prototype's `0.235` surface and `0.985` ink. A copied Paperclip component's `dark:` utilities always apply. An Agent's face keeps its colours; its glow carries the light, its rim is a bright hairline and a coloured pool sits under it instead of a shadow (`--gw-glow-k`, `--gw-rim-k`, `--gw-sh-l`, `--gw-sh-d` in `app/tokens.css`). The chart tokens remain unassigned; bars use foreground.
+**The Dark Theme Rule (#186, ADR 0070).** gtmworks has one theme, dark, for everyone and every page, signed in or not; there is no light theme and no switch, and `color-scheme: dark` is set on `:root`. The approved #185 prototype supplies the shell: canvas `oklch(0.185 0 0)`, ink `oklch(0.96 0 0)`, cards `oklch(0.235 0 0)`, sidebar `oklch(0.215 0 0)`, muted/accent `oklch(0.29 0 0)` and muted ink `oklch(0.74 0 0)`. Portals use the prototype's `0.235` surface and `0.985` ink. A copied Paperclip component's `dark:` utilities always apply. An Agent's face keeps its colours; its glow carries the light, its rim is a bright hairline and a coloured pool sits under it instead of a shadow (`--gw-glow-k`, `--gw-rim-k`, `--gw-sh-l`, `--gw-sh-d` in `app/tokens.css`). The chart token `gw-chart` is the #3707 prototype's indigo (`agent-indigo`), for the bars of Settings › Usage's Insights; other bars use foreground.
 
 ## Typography
 

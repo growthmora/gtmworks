@@ -12,7 +12,7 @@ export type UsageSkill={skill:string,views:number,edits:number,total:number,last
 export type UsageTool={tool:string,count:number,percentage:number|null};
 export type UsageKind='conversations'|'teamChat'|'tasks'|'routines'|'other';
 export type UsageByKind=Record<UsageKind,number>;
-export type ProfileUsage={state:'found',input:number,output:number,sessions:number,cost:number|null,actual:number|null,apiCalls:number|null,daily:UsageDay[],models:UsageModel[],skills:UsageSkill[]|null,tools:UsageTool[]|null,byKind:UsageByKind|null}|{state:'refused'|'unreachable'|'missing',input:null,output:null,sessions:null,cost:null,actual:null,apiCalls:null,daily:null,models:null,skills:null,tools:null,byKind:null};
+export type ProfileUsage={state:'found',input:number,output:number,sessions:number,cost:number|null,actual:number|null,apiCalls:number|null,daily:UsageDay[],models:UsageModel[],skills:UsageSkill[]|null,tools:UsageTool[]|null,byKind:UsageByKind|null,hours:number[]|null,streak:number|null,failedRun:boolean|null}|{state:'refused'|'unreachable'|'missing',input:null,output:null,sessions:null,cost:null,actual:null,apiCalls:null,daily:null,models:null,skills:null,tools:null,byKind:null,hours:null,streak:null,failedRun:null};
 export const usageKinds:UsageKind[];
 export function usageKindOf(row:unknown):UsageKind;
 export function readUsage(connection:import('../engine.mjs').EngineConnection,days:number):Promise<ProfileUsage>;
