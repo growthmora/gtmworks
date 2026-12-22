@@ -17,6 +17,7 @@ test('the browser and probes on another kernel than the install are a separate p
   const clock = { start: { offset: 3.2, trip: 0.8 }, end: { offset: 4.1, trip: 0.9 } };
   const judged = separatePlacement({ install: one, driver: other, clock });
   assert.equal(judged.verdict, 'pass');
+  assert.equal(judged.where, 'another host');
   assert.match(judged.reason, /another kernel/);
   // Its samples' place on the run's clock must be shown too: a clock read once, drifting or over a slow trip is not.
   for (const untrusted of [null, { start: clock.start, end: null }, { ...clock, end: { offset: 80, trip: 0.9 } }, { ...clock, start: { offset: 3, trip: 120 } }]) {
@@ -24,16 +25,19 @@ test('the browser and probes on another kernel than the install are a separate p
   }
 });
 
-test('the same kernel is the same host, whatever runs on it: inconclusive for the separation, never a pass', () => {
+test('the same kernel is the same host, recorded as same host, whatever runs on it: inconclusive for the separation, never a pass', () => {
   // The broken control: the driver in a second container, or on Docker-in-Docker, on the install's own runner.
   const judged = separatePlacement({ install: one, driver: { ...one, cpus: 2 } });
   assert.equal(judged.verdict, 'inconclusive');
+  assert.equal(judged.where, 'same host');
   assert.match(judged.reason, /same host/);
 });
 
 test('a side whose identity was not read leaves the separation inconclusive', () => {
   for (const placement of [{ install: one, driver: null }, { install: null, driver: other }, { install: { ...one, boot: 'unread' }, driver: other }, {}]) {
-    assert.equal(separatePlacement(/** @type {any} */ (placement)).verdict, 'inconclusive');
+    const judged = separatePlacement(/** @type {any} */ (placement));
+    assert.equal(judged.verdict, 'inconclusive');
+    assert.equal(judged.where, 'not identified');
   }
 });
 

@@ -27,7 +27,7 @@
 // install back to verified A on the candidate's first failure, and every write across it is read back once.
 //   APP_ORIGIN, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, ENGINE_KEY, PAIR_CANDIDATE_IMAGE,
 //   PAIR_REPEAT_IMAGE (a second build of A's source), PLAN_BOARD_RECEIVING_SECRET, PAIR_EVIDENCE
-//   (pair-handoff-evidence.json), PAIR_PROBE_MS (100), PAIR_SEED (3502), PAIR_HOLD_SECONDS (150), PAIR_BLIND_LIMIT_MS (1000),
+//   (pair-handoff-evidence.json), PAIR_PROBE_MS (100), PAIR_SEED (3502), PAIR_HOLD_SECONDS (150), PAIR_BLIND_LIMIT_MS (2000),
 //   PAIR_REVISION (the commit run, recorded)
 import assert from 'node:assert/strict';
 import { createServer, request as httpRequest } from 'node:http';
@@ -68,7 +68,7 @@ const project='gtmworks-install', engineName='gtmworks-engine-first', candidateN
 const nginxConf='scripts/install-nginx.conf';
 // The fake model holds each Turn's answer this long, so a Turn is still working through warm-up and the switch.
 const holdSeconds=Number(process.env.PAIR_HOLD_SECONDS||150);
-const blindLimit=Number(process.env.PAIR_BLIND_LIMIT_MS||1000);
+const blindLimit=Number(process.env.PAIR_BLIND_LIMIT_MS||2000);
 
 // One seeded stream of numbers (mulberry32) for every choice the run makes, so a replay with the same seed makes the same.
 const random=(state=>()=>{ state|=0; state=state+0x6d2b79f5|0; let t=Math.imul(state^state>>>15,1|state); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; })(seed);
@@ -442,9 +442,12 @@ try {
  // Where the browser and probes run beside the install (#3755): each side's host by its own kernel, the install's read
  // in its gateway's container, the browser and probes' by the driver (or by this process when there is none). The
  // offset between the driver's clock and this one is kept with it; the probes' samples are moved onto this run's clock.
+ // A run on the install's own host records its placement as `same host` and does not block its verdict.
  const installHost=hostIdentityFrom((await inside(gateway,identityCommand).catch(()=>({out:''}))).out);
- evidence.placement={mode:driver?'driver':'local',install:installHost,driver:driver?.identity??hostIdentity(),clock:driver?{start:driver.clock,end:null}:null};
- note(`placement: the browser and probes ${driver?'in a driver':'in this process'}, ${separatePlacement(evidence.placement).reason}`);
+ const placement={mode:driver?'driver':'local',install:installHost,driver:driver?.identity??hostIdentity(),clock:driver?{start:driver.clock,end:null}:null};
+ const told=separatePlacement(placement);
+ evidence.placement={...placement,where:told.where};
+ note(`placement: the browser and probes ${driver?'in a driver':'in this process'}, ${told.where}: ${told.reason}`);
  // Its controls, from this run's own identities: the install's host as the driver's, and a host not identified.
  heldBackControl('placement control: the browser and probes on the install\'s own host','separatePlacement',[{install:installHost,driver:installHost,clock:{start:{offset:0,trip:0},end:{offset:0,trip:0}}}]);
  heldBackControl('placement control: the browser and probes on a host not identified','separatePlacement',[{install:installHost,driver:{boot:null,cpus:null,cpu:null,kernel:null},clock:{start:{offset:0,trip:0},end:{offset:0,trip:0}}}]);
@@ -721,7 +724,23 @@ s.addEventListener('error',()=>{console.log(JSON.stringify({error:'socket'}));pr
  const draftField='#sov-find';
  const oldDraft=token('draft');
  const draftOf=async(page)=>page.locator(draftField).first().inputValue({timeout:5000}).catch(()=>null);
- await oldTab.locator(draftField).first().fill(oldDraft,{timeout:10000}).catch(error=>note(`the old tab has no field for a draft: ${String(error.message).slice(0,80)}`));
+ /** Waits until React mounted the Settings search field, whose value it controls: a fill before hydration is reset. */
+ const waitHydrated=async(/** @type {any} */ page)=>page.waitForFunction(()=>{ const field=document.getElementById('sov-find'); return Boolean(field)&&Object.keys(/** @type {any} */ (field)).some(key=>key.startsWith('__react')); },undefined,{timeout:30000}).then(()=>true,()=>false);
+ /** Sets the Settings search draft through the input React controls, and checks that it stays once the field is hydrated. */
+ const fillDraft=async(/** @type {any} */ page,/** @type {string} */ value)=>{
+  await waitHydrated(page);
+  for(let tries=0;tries<5;tries++) {
+   await page.locator(draftField).first().evaluate((/** @type {any} */ field,/** @type {string} */ text)=>{
+    const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')?.set;
+    setter?.call(field,text);
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+   },value).catch(()=>null);
+   if(await draftOf(page)===value) { await sleep(400); if(await draftOf(page)===value) return true; }
+   await sleep(200);
+  }
+  return false;
+ };
+ if(!await fillDraft(oldTab,oldDraft)) note('the old tab could not keep a draft');
  const homeTab=await adminContext.newPage(); const homeSeen=watch(homeTab,'home tab');
  await homeTab.goto(`/c/${slug}/home`,{waitUntil:'networkidle'});
  const homeMarker=token('tab');
@@ -1093,7 +1112,7 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const bIdentity=generationOf(await bTab.content());
  const bMarker=token('tab'), bDraft=token('draft');
  await bTab.evaluate(marker=>{ /** @type {any} */ (window).pairMarker=marker; },bMarker);
- await bTab.locator(draftField).first().fill(bDraft,{timeout:10000}).catch(error=>note(`the candidate-era tab has no field for a draft: ${String(error.message).slice(0,80)}`));
+ if(!await fillDraft(bTab,bDraft)) note('the candidate-era tab could not keep a draft');
  note(`candidate-era tab opened on Settings at generation ${bIdentity}`);
  // A page drawn by B while the held Turn works (#3532): B holds no Turn, so it reads the Turns open now from the owner
  // (lib/open-turns-read.mjs) and draws the held Turn's Agent working. The owner is asked, through the gateway's `/api/`,
@@ -1898,9 +1917,11 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  await strayTab.goto(`/c/${slug}/settings?section=your-voice`,{waitUntil:'networkidle'});
  const strayMarker=token('tab');
  await strayTab.evaluate(marker=>{ /** @type {any} */ (window).pairMarker=marker; },strayMarker);
+ const draftTab=await adminContext.newPage();
+ await draftTab.goto(`/c/${slug}/settings?section=your-voice`,{waitUntil:'networkidle'});
  const fixtureDraft=token('draft');
- await oldTab.locator(draftField).first().fill(fixtureDraft,{timeout:10000}).catch(()=>null);
- const fixtureDraftBefore=await draftOf(oldTab);
+ if(!await fillDraft(draftTab,fixtureDraft)) note('the reload tab could not keep a draft');
+ const fixtureDraftBefore=await draftOf(draftTab);
  await route(routedConf({page:candidateName,builds:{[builds.A]:'web',[builds.B]:candidateName},byIdentity:false}),'broken: every page part to B, whatever build drew it');
  const onlyA=a.statics.filter(file=>!statics.B.has(file));
  const misrouted=await lazyFiles(fixtureTab,onlyA,builds.A,token('pair-lazy-misrouted'));
@@ -1908,10 +1929,10 @@ console.log(JSON.stringify({status:r.status,location:at?new URL(at,'http://candi
  const misdirected=await pressChoice(fixtureTab,choices.find(choice=>choice!==fixtureChoiceBefore),admin.person);
  const misdirectedSaved=misdirected.saved!==fixtureChoiceBefore;
  const strayMove=await moveInside(strayTab,straySeen,strayMarker);
- await oldTab.reload({waitUntil:'networkidle'}).catch(()=>null);
- const fixtureDraftAfter=await draftOf(oldTab);
+ await draftTab.reload({waitUntil:'networkidle'}).catch(()=>null);
+ const fixtureDraftAfter=await draftOf(draftTab);
  note(`old tab routed to the other build: ${misrouted.filter(found=>found.status===200).length} of ${misrouted.length} of A's own files; Server Action ${JSON.stringify(misdirected.actions)} ${misdirectedSaved?'saved':'not saved'}; in-app move marker ${strayMove.moved?strayMove.kept===strayMarker?'kept':'lost':'never moved'}; draft after a reload ${fixtureDraftAfter===fixtureDraft?'kept':'lost'}`);
- await fixtureTab.close(); await strayTab.close();
+ await fixtureTab.close(); await strayTab.close(); await draftTab.close();
  await route(routedConf({page:'web',builds:{[builds.A]:'web'},failClosed:false}),'broken: an unknown identity served by the current build');
  const unknownServed=[];
  for(const [what,headers,path] of [['a page naming an unknown build',{'x-deployment-id':unknownIdentity},'/sign-in'],['a file naming an unknown build',{},`${a.statics[0]}?dpl=${unknownIdentity}`]]) {

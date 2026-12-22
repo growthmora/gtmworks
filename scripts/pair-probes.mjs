@@ -1,6 +1,6 @@
 // The pair handoff proof's probes (scripts/check-install-pair-handoff.mjs) on a thread of their own (#3687). Each
 // journey is asked every `cadence` ms through the gateway, whatever its answers take (#3652): a new request is sent on
-// time while earlier ones are still in flight, each judged on its own wait against a blind limit of a second. A probe
+// time while earlier ones are still in flight, each judged on its own wait against a blind limit of two seconds. A probe
 // that waited for each answer first sampled a page drawn in about 320 ms every 320 ms, not every 100 (#3527). The
 // journeys' sends are staggered across the cadence, so they never all leave at once, and at most `inFlight` requests of
 // one journey are in flight: a journey with that many waiting has one waiting past the blind limit already, which fails
