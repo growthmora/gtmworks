@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
     const [error, status] = refused[read.state] ?? ['engineOpsFailed', 502];
     return reply({ error }, status);
    }
-   return reply({ lines: read.lines, file: read.file, level: read.level });
+   return reply({ lines: read.lines, entries: read.entries, file: read.file, level: read.level });
   }
   return reply({ error: 'engineOpsInvalid' }, 400);
  } catch { return reply({ error: 'engineOpsFailed' }, 502); }

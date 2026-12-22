@@ -44,27 +44,41 @@ test('the install owner reads the Engine\'s logs, runs its checks, reads its sys
  await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=hermes');
  const view = main(page);
  await expect(view.getByRole('heading', { name: 'Engine logs and system (advanced)' })).toBeVisible();
- // Logs: each file, the level chips, and an empty match that says so.
+ // Logs: each line split into its timestamp, level tag, source and message, each file, the level chips, and an empty match.
  const logs = view.getByRole('list', { name: 'Logs' });
- await expect(logs.getByRole('listitem')).toHaveText([
-  '2026-12-22 10:00:00 INFO agent started',
-  '2026-12-22 10:01:00 WARNING a warning',
-  '2026-12-22 10:02:00 ERROR a sample error',
- ]);
+ const rows = logs.getByRole('listitem');
+ await expect(rows).toHaveCount(3);
+ await expect(rows.nth(0)).toHaveAttribute('title', '2026-12-22 10:00:00 INFO agent started');
+ await expect(rows.nth(0).locator('.st-log__t')).toHaveText('2026-12-22 10:00:00');
+ await expect(rows.nth(0).locator('.st-log__level')).toHaveText('info');
+ await expect(rows.nth(0).locator('.st-log__source')).toHaveText('agent');
+ await expect(rows.nth(0).locator('.st-log__message')).toHaveText('agent started');
+ await expect(rows.nth(1).locator('.st-log__level')).toHaveText('warning');
+ await expect(rows.nth(1).locator('.st-log__level')).toHaveClass(/st-log__level--warning/);
+ await expect(rows.nth(1).locator('.st-log__message')).toHaveText('a warning');
+ await expect(rows.nth(2).locator('.st-log__level')).toHaveText('error');
+ await expect(rows.nth(2).locator('.st-log__level')).toHaveClass(/st-log__level--error/);
+ await expect(rows.nth(2).locator('.st-log__message')).toHaveText('a sample error');
  await view.getByRole('combobox', { name: 'Log file' }).selectOption('gateway');
- await expect(logs.getByRole('listitem')).toHaveText(['2026-12-22 10:02:00 INFO gateway ready']);
+ await expect(rows).toHaveCount(1);
+ await expect(rows.nth(0).locator('.st-log__t')).toHaveText('2026-12-22 10:02:00');
+ await expect(rows.nth(0).locator('.st-log__level')).toHaveText('info');
+ await expect(rows.nth(0).locator('.st-log__source')).toHaveText('gateway');
+ await expect(rows.nth(0).locator('.st-log__message')).toHaveText('gateway ready');
  const level = view.getByRole('group', { name: 'Level' });
  await level.getByRole('button', { name: 'Errors' }).click();
  await expect(view.getByText('No log lines match.')).toBeVisible();
  await view.getByRole('combobox', { name: 'Log file' }).selectOption('agent');
- await expect(logs.getByRole('listitem')).toHaveText(['2026-12-22 10:02:00 ERROR a sample error']);
+ await expect(rows).toHaveCount(1);
+ await expect(rows.nth(0).locator('.st-log__level')).toHaveText('error');
+ await expect(rows.nth(0).locator('.st-log__message')).toHaveText('a sample error');
  await level.getByRole('button', { name: 'Warnings' }).click();
- await expect(logs.getByRole('listitem')).toHaveText([
-  '2026-12-22 10:01:00 WARNING a warning',
-  '2026-12-22 10:02:00 ERROR a sample error',
- ]);
+ await expect(rows).toHaveCount(2);
+ await expect(rows.nth(0).locator('.st-log__level')).toHaveText('warning');
+ await expect(rows.nth(0).locator('.st-log__message')).toHaveText('a warning');
+ await expect(rows.nth(1).locator('.st-log__level')).toHaveText('error');
  await level.getByRole('button', { name: 'Everything' }).click();
- await expect(logs.getByRole('listitem')).toHaveCount(3);
+ await expect(rows).toHaveCount(3);
 
  // Health: the three Engine checks, each printing its own lines.
  for (const [button, line] of [['Run the doctor', 'doctor: all checks passed'], ['Run a security audit', 'security audit: no findings'], ['Measure prompt size', 'prompt size: 12000 tokens']] as const) {

@@ -12,12 +12,13 @@ import { SettingsIcon } from './settings-icons';
 type System={version:string|null,os:string|null,arch:string|null,hostname:string|null,cpuCount:number|null,cpuPercent:number|null,
  memory:{total:number|null,used:number|null,percent:number|null}|null,disk:{total:number|null,used:number|null,free:number|null,percent:number|null}|null,uptimeSeconds:number|null};
 type Hook={event:string,command:string,matcher:string|null,timeout:number|null,allowed:boolean,executable:boolean};
+type LogEntry={timestamp:string|null,level:'info'|'warning'|'error',source:string,message:string,raw:string};
 const files=['agent','gateway','errors','mcp'] as const;
 const size=(bytes:number|null)=>bytes===null?'—':bytes>=1073741824?`${(bytes/1073741824).toFixed(1).replace(/\.0$/,'')} GB`:`${Math.round(bytes/1048576)} MB`;
 
 async function getOps(company:string,what:string,extra:Record<string,string>={}){
  const response=await fetch(`/api/engine-ops?${new URLSearchParams({company,what,...extra})}`,{cache:'no-store'});
- const body=await response.json().catch(()=>({})) as {lines?:string[],system?:System,hooks?:Hook[],error?:string};
+ const body=await response.json().catch(()=>({})) as {lines?:string[],entries?:LogEntry[],system?:System,hooks?:Hook[],error?:string};
  return response.ok?{ok:true as const,body}:{ok:false as const,error:body.error??'engineOpsFailed'};
 }
 const uptime=(seconds:number|null)=>{ if(seconds===null) return '—'; const days=Math.floor(seconds/86400), hours=Math.floor(seconds%86400/3600), minutes=Math.floor(seconds%3600/60);
@@ -27,16 +28,16 @@ export default function EngineLogs({slug,company}:{slug:string;company:string}) 
  const {t}=useI18n();
  const [level,setLevel]=useState<'all'|'warning'|'error'>('all');
  const [file,setFile]=useState<typeof files[number]>('agent');
- const [logs,setLogs]=useState<{state:'reading'|'found'|'failed';lines:string[]}>({state:'reading',lines:[]});
+ const [logs,setLogs]=useState<{state:'reading'|'found'|'failed';entries:LogEntry[]}>({state:'reading',entries:[]});
  const [system,setSystem]=useState<{state:'reading'|'found'|'failed';value:System|null}>({state:'reading',value:null});
  const [hooks,setHooks]=useState<{state:'reading'|'found'|'failed';value:Hook[]}>({state:'reading',value:[]});
  const [out,setOut]=useState<{key:string;state:'running'|'done'|'failed';lines:string[];error?:string}|null>(null);
  useEffect(()=>{ let live=true;
   void (async()=>{
-   await Promise.resolve(); if(live) setLogs({state:'reading',lines:[]});
+   await Promise.resolve(); if(live) setLogs({state:'reading',entries:[]});
    const answer=await getOps(company,'logs',{file,level});
    if(!live) return;
-   setLogs(answer.ok&&Array.isArray(answer.body.lines)?{state:'found',lines:answer.body.lines}:{state:'failed',lines:[]});
+   setLogs(answer.ok&&Array.isArray(answer.body.entries)?{state:'found',entries:answer.body.entries}:{state:'failed',entries:[]});
   })();
   return ()=>{ live=false; };
  },[company,file,level]);
@@ -73,7 +74,15 @@ export default function EngineLogs({slug,company}:{slug:string;company:string}) 
     </div>
     {logs.state==='reading'?<p className="panel-empty" role="status">{t('settingsPartReading')}</p>
      :logs.state==='failed'?<p className="panel-empty" role="alert">{t('engineLogUnread')}</p>
-     :logs.lines.length?<ul className="ag-lines st-logs" aria-label={t('engineLogs')}>{logs.lines.map((line,index)=><li key={index} className="st-log"><code dir="ltr">{line}</code></li>)}</ul>
+     :logs.entries.length?<ul className="ag-lines st-logs" aria-label={t('engineLogs')}>{logs.entries.map((entry,index)=>
+       <li key={index} className="st-log" title={entry.raw}>
+        {entry.timestamp?<>
+          <code className="st-log__t" dir="ltr">{entry.timestamp}</code>
+          <span className={`st-log__level st-log__level--${entry.level}`}>{entry.level}</span>
+          <span className="st-log__source" dir="ltr">{entry.source}</span>
+          <span className="st-log__message" dir="ltr">{entry.message}</span>
+         </>:<code dir="ltr">{entry.raw}</code>}
+       </li>)}</ul>
      :<p className="panel-empty">{t('engineLogNone')}</p>}
    </div>
   </section>
