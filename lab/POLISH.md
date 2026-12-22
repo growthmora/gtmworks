@@ -42,22 +42,22 @@ The app was used as an Administrator, a Manager, a Contributor and a Viewer at 1
 
 | # | Where | What is wrong | Outcome |
 | --- | --- | --- | --- |
-| 27 | Inbox side panel | An internal note is shown to everyone: "Trello's Inbox, Planner and Split screen are not in gtmworks, on purpose (decision 0201)" | Question 1 |
+| 27 | Inbox side panel | An internal note is shown to everyone: "Trello's Inbox, Planner and Split screen are not in gtmworks, on purpose (decision 0201)" | Question 1: Omar said yes, being built in #4130 |
 | 28 | Agent page | The Tools list is drawn twice, on Tools and on Settings; Settings is over 3,600 px long | Fixed: #4075 |
 | 29 | Agent page, Tools | 22 locked rows quote ADR numbers | Left: the approved layout's own README asks for the decision's number on a held row |
-| 30 | Your account | A box says there is no theme and no language to choose (ADR 0070); password is at the far end | Question 2 |
-| 31 | Your profile | A box says the Engine's pets and skins do not show here | Left: the capability list asks for a home for it (#3707) |
+| 30 | Your account | A box says there is no theme and no language to choose (ADR 0070); password is at the far end | Question 2: Omar said yes, being built in #4130 |
+| 31 | Your profile | A box says the Engine's pets and skins do not show here | Omar said yes: being built in #4130 |
 | 32 | Usage | Top Skills, Top tools and Insights say the same emptiness three times; notes stick to the figures; the Per day column is misaligned; "By kind of work" is five boxes whose figures do not line up | Fixed: #4115 |
 | 33 | Settings › Company | Labels stick to the field above; "AI for the whole Company" holds "Company-wide AI"; a reader gets boxes to type in | Fixed: #4115, #4117 |
 | 34 | Settings › Apps | "Connect apps" on the page, "Apps" in the menu; "Add your own tool" out of line | Fixed: #4115 |
-| 35 | Settings › Agents | "Talk to Ads Analyst" appears beside "Ask Lead for an agent" for no reason a person can see | Question 3 |
+| 35 | Settings › Agents | "Talk to Ads Analyst" appears beside "Ask Lead for an agent" for no reason a person can see | Question 3: Omar said yes, being built in #4130 |
 | 36 | Settings › Company knowledge | Two cards explain the page and fill half of it | Fixed: #4115 |
 | 37 | Routines | Six actions in a loose row, "How it runs" alone on a second line | Fixed: #4115, #4120 |
 | 38 | Library, Numbers, Activity log | The title twice (Library on a computer, the others on a phone); Numbers and the log have no page bar like every other page | Fixed: #4095 |
 | 39 | Agent page | Name, face and state twice; the About ends in a loose " ·" | Fixed: #4075 |
 | 40 | Agent page, Files | The same sentence twice when empty; it calls Library "Files" | Fixed: #4075 |
 | 41 | Lead's dock | "This chat is just between you and Lead" and "Private: only you and Lead read this" together | Fixed: #4114 |
-| 42 | Plan board | A second bell beside the app's own, with the same number | Question 4 |
+| 42 | Plan board | A second bell beside the app's own, with the same number | Question 4: Omar said yes, being built in #4131 |
 | 43 | Plan board pages | Guests, Reported content, Import and Views lose the side menu that opened them | Left: each page keeps its own clear way back; giving it the side menu would change the approved layout |
 | 44 | Kanban task | Archive in the row and again under More | Left: Archive in the row is in the approved layout, and the one under More is tested |
 
@@ -87,7 +87,7 @@ The app was used as an Administrator, a Manager, a Contributor and a Viewer at 1
 
 ## 5. Found on the later walks, after the first fixes
 
-The last seventeen came from opening every popover, menu, window and confirmation one after another, and from dragging and deleting for real.
+The last nineteen came from opening every popover, menu, window and confirmation one after another, and from dragging and deleting for real.
 
 | # | Where | What was wrong | Outcome |
 | --- | --- | --- | --- |
@@ -118,21 +118,23 @@ The last seventeen came from opening every popover, menu, window and confirmatio
 | 88 | Team chat | Send is bright while the box is empty | Left: the approved layout draws it so |
 | 89 | Settings, and a long conversation on a phone | Scrolling past the end pushed the whole app up over an empty screen: the document was up to 4,875 px tall in an 844 px window | Fixed: #4142 |
 | 90 | Chats, a long link in the message box | A line with no break widened the whole chat under the side panel, Send with it | Fixed: #4142 |
-| 91 | Settings › Apps | An app pressed far down the list opened at its end, its name off the screen | Fixed: #4142 |
-| 92 | Plan board, dragging | A card being dragged was not drawn at all, a list fell apart, and a checklist row was see-through | Fixed: #4144 |
-| 93 | Plan board, a deleted board or card | An old link opened a bare white page saying "Not found" | Fixed: #4144 |
-| 94 | Plan board, Delete comment and Remove from board | Red words on the same red: a button with nothing on it | Fixed: #4144 |
-| 95 | Plan board, the board's menu | Change background drew its tiles over each other; ticks and radio buttons were ovals; an Admin's face was a bar; back arrows stood too high | Fixed: #4144 |
-| 96 | Plan board card | A new item's field was half the card's width; on a phone renaming a checklist left 85 px, and rows did not line up | Fixed: #4144 |
-| 97 | Plan board, Calendar, phone | Adding a card squeezed its form into a day 52 px wide | Fixed: #4144 |
-| 98 | Plan board, a phone's strips of pages | The page the person is on was not shown in the strip | Fixed: #4144 |
-| 99 | Plan board, smaller | Green switches among white ones, "by By anyone", a play button over its words, reports out of line, a pop-up far from its button | Fixed: #4144 |
-| 100 | Settings › Tools' keys, phone | Give a key wrote the key's name one letter a line | Fixed: #4143 |
-| 101 | Kanban, a Task's Waits for and Children | The list of Tasks opened past the window's left edge and lost their names | Fixed: #4143 |
-| 102 | Open a folder as a project | The Agents and the folders ran out of the window's side | Fixed: #4143 |
-| 103 | A new chat and Lead's dock, "/" | A command ran into its words ("Make a new agent/agent") | Fixed: #4143 |
-| 104 | Conversation menu, Rename, Labels, Import, Search | Rows broken in two, a field half as wide as its window, labels of two sizes, the browser's bare file button | Fixed: #4143 |
-| 105 | The chat's side panel, Routines | Three buttons were bare boxes | Fixed: #4143 |
+| 91 | Any row with a ⋯ menu | The menu vanished, with the keyboard, when the list under it was sorted again (a chat answers and goes first) | Fixed: #4142 |
+| 92 | Settings › Apps | An app pressed far down the list opened at its end, its name off the screen | Fixed: #4142 |
+| 93 | Plan board, dragging | A card being dragged was not drawn at all, a list fell apart, and a checklist row was see-through | Fixed: #4144 |
+| 94 | Plan board, a deleted board or card | An old link opened a bare white page saying "Not found" | Fixed: #4144 |
+| 95 | Plan board, Delete comment and Remove from board | Red words on the same red: a button with nothing on it | Fixed: #4144 |
+| 96 | Plan board, the board's menu | Change background drew its tiles over each other; ticks and radio buttons were ovals; an Admin's face was a bar; back arrows stood too high | Fixed: #4144 |
+| 97 | Plan board card | A new item's field was half the card's width; on a phone renaming a checklist left 85 px, and rows did not line up | Fixed: #4144 |
+| 98 | Plan board, Calendar, phone | Adding a card squeezed its form into a day 52 px wide | Fixed: #4144 |
+| 99 | Plan board, a phone's strips of pages | The page the person is on was not shown in the strip | Fixed: #4144 |
+| 100 | Plan board, smaller | Green switches among white ones, "by By anyone", a play button over its words, reports out of line, a pop-up far from its button | Fixed: #4144 |
+| 101 | Settings › Tools' keys, phone | Give a key wrote the key's name one letter a line | Fixed: #4143 |
+| 102 | Kanban, a Task's Waits for and Children | The list of Tasks opened past the window's left edge and lost their names | Fixed: #4143 |
+| 103 | Open a folder as a project | The Agents and the folders ran out of the window's side | Fixed: #4143 |
+| 104 | A new chat and Lead's dock, "/" | A command ran into its words ("Make a new agent/agent") | Fixed: #4143 |
+| 105 | Conversation menu, Rename, Labels, Import, Search | Rows broken in two, a field half as wide as its window, labels of two sizes, the browser's bare file button | Fixed: #4143 |
+| 106 | The chat's side panel, Routines | Three buttons were bare boxes | Fixed: #4143 |
+| 107 | Leave a note, new since the first walk | A phone's bar folded into three rows over the page's name; its signs were a musical note, an emoji and typed characters | Fixed: #4148 |
 
 ## 6. The ten changes a daily user will feel most
 
@@ -149,22 +151,24 @@ Before is on the left, after on the right, at 1440x900 and 390x844.
 9. **The Plan board says why** something did not work, where it said nothing (#4121). ![](pictures/plan-notices.webp)
 10. **Every page has one bar**, with its name once and its main button in one shape (#4095). ![](pictures/page-bars.webp)
 
-The other pictures are in `lab/pictures/`: Tools' keys, a Task's lists and small windows, the Plan board's look, Settings' pages, long Arabic titles, the message box, a lost connection, notices and files, the Kanban, messages' days and words, the edges of the app (sign in, used links, the logo), readers' views, the Plan board's card, Settings on a phone, and the install owner's two sections.
+The other pictures are in `lab/pictures/`: Tools' keys, a Task's lists and small windows, leaving a note, the Plan board's look, Settings' pages, long Arabic titles, the message box, a lost connection, notices and files, the Kanban, messages' days and words, the edges of the app (sign in, used links, the logo), readers' views, the Plan board's card, Settings on a phone, and the install owner's two sections.
 
 ## 7. Questions for Omar
 
-Each of these needs a decision or goes against one, so nothing was built.
+Omar answered five of these on 22 December. They are being built from their own tickets, by other sessions:
 
-1. **Inbox's note.** Everyone reads "Trello's Inbox, Planner and Split screen are not in gtmworks, on purpose (decision 0201)". It is in the approved layout. May it go, or lose its decision number? I would take it out: nobody who uses the Inbox is looking for Trello's.
-2. **The "Theme and language" box in Your account** says there is nothing to choose there, and quotes ADR 0070. A test holds it. May it go? The same question for "Pets, achievements and skins" in Your profile (#3707).
-3. **"Talk to Copywriter" in Settings › Agents** stands beside the Agent's own chat, page and dock. Is it still wanted?
-4. **Two bells.** The Plan board has its own bell beside the app's, with other notifications and another number. The only switch for browser notifications is inside it, so it cannot simply go. Should the two become one?
-5. **An Agent's settings are in two places**: Settings › Agents › the Agent, and the Settings tab of the Agent's page. Which one should stay, and should the other become a link to it?
+- **Inbox's note, the "Theme and language" and "Pets" boxes, "Talk to Copywriter", and an Agent's settings in two places** (questions 1, 2, 3 and 5): #4130.
+- **Two bells** (question 4): #4131.
+
+Still open. Each needs a decision or goes against one, so nothing was built:
+
 6. **Guests, Reported content and Import** on the Plan board open without the side menu that led there. They have a way back. Should they keep the menu?
 7. **A Viewer's New chat pen** opens a chat the Viewer cannot write in. A test holds that a Viewer has the same navigation as everyone. Should the pen be hidden, as it is on the Agents' faces?
-8. **The settings' words** were left to #4089, which covers every section.
-9. **Help** opens GitHub, which asks for a GitHub account a team member may not have. Should it lead somewhere in the app?
-10. **Remove in Settings › Add-ons** takes the Plan board away from the whole Company at one press, with no question. Its data is kept and Install brings it back. Should it ask first?
+8. **Help** opens GitHub, which asks for a GitHub account a team member may not have. Should it lead somewhere in the app?
+9. **Remove in Settings › Add-ons** takes the Plan board away from the whole Company at one press, with no question. Its data is kept and Install brings it back. Should it ask first?
+10. **Leave a note**: once a note is saved, the bar's Close becomes Send, so it cannot be put away without sending. Should Close stay beside Send?
+
+The settings' words were left to #4089, which covers every section.
 
 ## 8. What was checked, and what was not
 
