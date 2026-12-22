@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { page, userEvent } from 'vitest/browser';
+import { page } from 'vitest/browser';
 import { TeamTable, type ChangeMember, type SaveSwitch, type TeamAgent, type TeamMember } from '@/app/team-table';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -8,8 +8,8 @@ import '@/app/settings.css';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/' }));
 
-// #1457: a team with more Agents than fit scrolls its Team table sideways inside its panel; the column of Member names
-// stays at the table's starting edge, opaque, so every switch is beside the name of its row.
+// #1457, #4078: a Company with many Agents. Each Member is a block with their Agents in columns under them, so every switch is
+// on screen beside its Agent's name and in its Member's row, at a phone's width and a desktop's, and nothing scrolls sideways.
 const nine: TeamAgent[] = ['Lead', 'Meta Ads', 'SEO', 'Content', 'Email', 'Wednesday Reminder', 'Reports', 'Social', 'Research']
  .map((name, i) => ({ id: `a-${i}`, connection_id: `c-${i}`, name, is_default: i === 0 }));
 const members: TeamMember[] = [
@@ -32,123 +32,49 @@ const show = ({ agents = nine, width = 357, members: rows = members, links = fal
  </>);
 };
 const wrap = () => document.querySelector<HTMLElement>('.table-wrap')!;
-const toEnd = async () => {
- const box = wrap();
- box.scrollLeft = box.scrollWidth;
- await expect.poll(() => box.hasAttribute('data-scrolled')).toBe(true);
-};
 const rect = (element: Element) => element.getBoundingClientRect();
-// Within a pixel: a scroll position is a whole number of pixels, the table's width is not.
+// Within a pixel, as a width need not be a whole number of them.
 const inside = (inner: DOMRect, outer: DOMRect) => inner.left >= outer.left - 1 && inner.right <= outer.right + 1;
-// The element painted at a point, the topmost one.
-const at = (x: number, y: number) => document.elementFromPoint(x, y);
 
-test(`scrolled to the last Agent in the settings table, every Member's name stays beside its switches`, async () => {
- await show();
- expect(wrap().scrollWidth).toBeGreaterThan(wrap().clientWidth);
- await toEnd();
+for (const width of [357, 895]) test(`in a ${width} px panel every Agent's switch is on screen beside its name, and nothing scrolls sideways`, async () => {
+ await show({ width });
  const box = rect(wrap());
+ expect(wrap().scrollWidth).toBe(wrap().clientWidth);
  for (const member of members) {
-  const name = document.querySelector(`tr:has([aria-label^="${CSS.escape(member.people!.name!)}"]) .ta-name`)!;
-  expect(inside(rect(name), box)).toBe(true);
-  // The last Agent's switch on the same row is on screen too.
-  const last = document.querySelector(`[aria-label="${member.people!.name} · Research"]`)!;
-  expect(inside(rect(last), box)).toBe(true);
+  const row = document.querySelector(`tr:has([title="${member.people!.name}"])`)!;
+  expect(inside(rect(row.querySelector('.ta-name')!), box)).toBe(true);
+  for (const agent of nine.slice(1)) {
+   const toggle = row.querySelector(`[role="switch"][aria-label="${member.people!.name} · ${agent.name}"]`)!, name = toggle.closest('td')!.querySelector('.ta-ag')!;
+   expect(inside(rect(toggle), box), agent.name).toBe(true);
+   expect(name.textContent).toBe(agent.name);
+   // Beside it, on the one line: the name ends before its switch starts.
+   expect(rect(name).right).toBeLessThanOrEqual(rect(toggle).left);
+   expect(rect(name).top < rect(toggle).bottom && rect(toggle).top < rect(name).bottom).toBe(true);
+  }
  }
- // The column reaches the panel's own edge, so nothing scrolled passes in the panel's padding beside it.
- for (const cell of document.querySelectorAll('thead th:first-child, tbody th')) {
-  const edge = rect(cell).left - box.left;
-  expect(edge).toBeLessThanOrEqual(1);
- }
- // The header's corner stays with the names, and the last Agent's name in the header scrolled to it.
- expect(inside(rect(document.querySelector('thead th')!), box)).toBe(true);
- expect(inside(rect([...document.querySelectorAll('thead th')].at(-1)!), box)).toBe(true);
 });
 
-test('no switch shows through the names column', async () => {
- await show();
- await toEnd();
- for (const cell of document.querySelectorAll<HTMLElement>('tbody th[scope="row"], thead th:first-child')) {
-  const background = getComputedStyle(cell).backgroundColor;
-  expect(background).not.toMatch(/rgba\(.*, 0\)|transparent/);
-  // The cell paints over what scrolled under it, an Agent face's eyes included: every point of it is the cell or what
-  // it holds.
-  const { left, right, top, bottom } = rect(cell);
-  for (let x = left + 1; x < right - 1; x += 3) for (let y = top + 1; y < bottom - 1; y += 3) expect(cell.contains(at(x, y))).toBe(true);
- }
- // The panel and the column read as one surface.
- expect(getComputedStyle(document.querySelector('tbody th')!).backgroundColor).toBe(getComputedStyle(wrap()).backgroundColor);
-});
-
-test('a long name is cut with an ellipsis, keeps its full text as a title, and the column takes at most a third of a phone panel', async () => {
- await show();
+test('a long name that does not fit is cut with an ellipsis and keeps its full text as a title; one that fits is never cut', async () => {
+ await show({ width: 260 });
  const name = document.querySelector<HTMLElement>('tr:has([aria-label^="Mona"]) .ta-name')!;
  expect(name.title).toBe('Mona Abdelrahman Elsayed Mostafa (test)');
  expect(getComputedStyle(name).textOverflow).toBe('ellipsis');
  expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
- expect(rect(document.querySelector('tbody th')!).width).toBeLessThanOrEqual(rect(wrap()).width / 3 + 1);
+ for (const short of [...document.querySelectorAll<HTMLElement>('.ta-name')].filter(each => each !== name)) expect(short.scrollWidth).toBeLessThanOrEqual(short.clientWidth);
 });
 
-test('in a wide panel a name that fits the column is never cut, and stays in view beside its last switch', async () => {
- await show({ width: 895, members: members.slice(0, 2) });
- await toEnd();
- for (const member of members.slice(0, 2)) {
-  const row = document.querySelector(`tr:has([aria-label="${member.people!.name} · Research"])`)!;
-  expect(inside(rect(row.querySelector('.ta-name')!), rect(wrap()))).toBe(true);
-  expect(inside(rect(row.querySelector('[aria-label$="Research"]')!), rect(wrap()))).toBe(true);
- }
- for (const name of document.querySelectorAll<HTMLElement>('.ta-name')) expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
-});
-
-// CodeRabbit on #1536: between a phone and a wide desktop the panel is narrow while the window is not; a password link
-// beside a name must not squeeze the name away, and in a wide panel it stays beside it.
-for (const [window, panel, under] of [[800, 357, true], [1440, 895, false]] as const) test(`in a ${window} px window with a ${panel} px panel the password link ${under ? 'moves under' : 'stays beside'} the name`, async () => {
- await page.viewport(window, 900);
- // The wide case with names that fit beside a link in a third of the panel; the long name would rightly wrap.
- await show({ width: panel, links: true, members: under ? members : members.slice(0, 2) });
- await toEnd();
+// CodeRabbit on #1536: a password link never squeezes a name away, at any panel's width.
+for (const width of [357, 895]) test(`in a ${width} px panel the password link stays inside and leaves the name its room`, async () => {
+ await show({ width, links: true });
  for (const name of document.querySelectorAll<HTMLElement>('tbody .ta-name')) {
   const link = name.closest('th')!.querySelector('.link-btn')!;
   expect(rect(name).width).toBeGreaterThan(40);
-  expect(rect(link).top >= rect(name).bottom - 1).toBe(under);
+  expect(inside(rect(link), rect(wrap()))).toBe(true);
  }
- expect(rect(document.querySelector('tbody th')!).width).toBeLessThanOrEqual(rect(wrap()).width / 3 + 1);
-});
-
-test(`a switch reached by the keyboard scrolls clear of the names column`, async () => {
- await show();
- await toEnd();
- // Back along Karim's row from its last switch, a column at a time: Wednesday Reminder's switch is still partly in the
- // panel, under the names column, so the browser leaves it there unless the table moves it out beside them.
- const target = document.querySelector<HTMLElement>('[aria-label="Karim (test) · Wednesday Reminder"]')!;
- document.querySelector<HTMLElement>('[aria-label="Karim (test) · Research"]')!.focus();
- while (document.activeElement !== target) await userEvent.tab({ shift: true });
- const names = rect(target.closest('tr')!.querySelector('th')!);
- await expect.poll(() => rect(target).left >= names.right - 0.5).toBe(true);
- expect(inside(rect(target), rect(wrap()))).toBe(true);
- expect(target.getAttribute('aria-label')).toBe('Karim (test) · Wednesday Reminder');
-});
-
-test('a table that fits draws no edge and does not scroll', async () => {
- await show({ agents: nine.slice(0, 3), width: 900 });
- expect(wrap().scrollWidth).toBe(wrap().clientWidth);
- expect(wrap().hasAttribute('data-scrolled')).toBe(false);
- expect(getComputedStyle(document.querySelector('tbody th')!, '::after').content).toBe('none');
-});
-
-test('scrolled, the names column has a hairline at its edge, and back at the start it goes', async () => {
- await show();
- const after = () => getComputedStyle(document.querySelector('tbody th')!, '::after');
- expect(after().content).toBe('none');
- await toEnd();
- expect(after().content).not.toBe('none');
- wrap().scrollLeft = 0;
- await expect.poll(() => wrap().hasAttribute('data-scrolled')).toBe(false);
- expect(after().content).toBe('none');
 });
 
 // #3485: a Member's Role select, Save and Remove, and the line that asks before a removal with its two buttons, stay in
-// the names column at a phone's width and a desktop's: nothing of them is drawn over the Agent cells of the row.
+// the Member's own line at a phone's width and a desktop's: nothing of them is drawn over the Agent cells under it.
 const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
 const within = (inner: DOMRect, outer: DOMRect) => inner.left >= outer.left - 1 && inner.right <= outer.right + 1 && inner.top >= outer.top - 1 && inner.bottom <= outer.bottom + 1;
 const misplaced = () => [...document.querySelectorAll<HTMLTableRowElement>('tr.ta-member')].flatMap(row => {
@@ -158,7 +84,7 @@ const misplaced = () => [...document.querySelectorAll<HTMLTableRowElement>('tr.t
   .map(control => `${row.querySelector('.ta-name')?.textContent}: ${control.getAttribute('aria-label') ?? control.textContent}`);
 });
 for (const width of [357, 1100]) {
- test(`at ${width} px, a Member's Role controls and the question before a removal stay in the names column`, async () => {
+ test(`at ${width} px, a Member's Role controls and the question before a removal stay in the Member's line`, async () => {
   await show({ agents: nine.slice(0, 3), width, change: vi.fn<ChangeMember>(async () => '') });
   expect(document.querySelectorAll('.ta-change select')).toHaveLength(3);
   expect(misplaced()).toEqual([]);
