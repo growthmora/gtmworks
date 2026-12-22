@@ -1,0 +1,5 @@
+{
+ "issue": 3998,
+ "date": "2026-12-22",
+ "en": { "title": "Copy an Agent from one Company to another", "body": "An Administrator can export an Agent’s instructions, own Skills and settings as a file and import it as a new Agent in another Company, without keys, conversations, memory, uploaded files, Company knowledge or people." }
+}
