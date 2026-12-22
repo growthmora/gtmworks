@@ -883,16 +883,12 @@ test('a board read answered before the person lost the board is not drawn once i
 });
 
 test('a page drawn by another Add-on offers a non-blocking refresh only when the hello names a later version, never reloads itself, and a voluntary refresh loads the pair serving now (#3074, #3505)',async({browser})=>{
- const one=await signedIn(browser,'reviewer@example.com'), other=await signedIn(browser,'manager@example.com');
+ const one=await signedIn(browser,'reviewer@example.com');
  try {
   const {board}=await boardWith(one.page.request,'Upgraded meanwhile',['Ideas']);
-  /** The page's loads: its first, and each reload (a forced one would move it too). */
-  const loadsOf=(page:Page)=>{ const loads={count:0}; page.on('load',()=>{ loads.count++; }); return loads; };
   const said={version:''}, drops:Array<()=>void>=[];
   let hellos=0;
-  // A new page in the signed-in context routes its sockets before it opens any, so no socket is already in flight.
-  const page=await other.context.newPage();
-  await page.routeWebSocket(/\/plan\/addon\/live/,socket=>{
+  await one.context.routeWebSocket(/\/plan\/addon\/live/,socket=>{
    const server=socket.connectToServer();
    server.onMessage(message=>{
     const hello=typeof message==='string'?JSON.parse(message):null;
@@ -901,7 +897,8 @@ test('a page drawn by another Add-on offers a non-blocking refresh only when the
    });
    drops.push(()=>{ socket.close(); server.close(); });
   });
-  const loads=loadsOf(page);
+  const page=one.page, loads={count:0};
+  page.on('load',()=>{ loads.count++; });
   await page.goto(`${addon}/b/${board}`);
   await expect(page.locator('#live')).toHaveAttribute('data-live','open');
   await expect(page.locator('#refresh-offer')).toBeHidden();
@@ -917,12 +914,12 @@ test('a page drawn by another Add-on offers a non-blocking refresh only when the
   await expect(page.locator('[role="dialog"][aria-modal="true"]:visible')).toHaveCount(0);
   // Choosing Refresh reloads it into the Add-on serving now: its hello names the version that draws the reloaded page.
   said.version='';
-  await page.locator('#refresh-offer-go').click();
+  await page.locator('#refresh-offer-go').click({noWaitAfter:true});
   await expect.poll(()=>loads.count).toBe(2);
   await expect(page.locator('#live')).toHaveAttribute('data-live','open');
   await expect(page.locator('#refresh-offer')).toBeHidden();
   expect(loads.count).toBe(2);
- } finally { await Promise.all([one.context.close(),other.context.close()]); }
+ } finally { await one.context.close(); }
 });
 
 test('a page drawn by another Add-on keeps an open card, its draft and an Automation rule while it offers Refresh, and withdraws the choice on rollback; an older version offers nothing (#3213, #3505)',async({browser})=>{
