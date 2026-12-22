@@ -35,11 +35,12 @@ export async function CompanyKnowledge({slug,company,canManage,person,stored:{pa
  // "Open the memory of {Agent}" (#193, #2067): the main Agent the reader sees, else the first Agent they see.
  const memAgent=memoryAgent(agents);
  return <>
-  <div className="know-vs"><div className="know-vs__c"><b><SettingsIcon name="book"/>{t('settingsKnowledge')}</b><p>{t('settingsKnowCompanyD')}</p></div>
-   <div className="know-vs__c"><b><SettingsIcon name="bulb"/>{t('settingsKnowMemory')}</b><p>{t('settingsKnowMemoryD')}</p>
-    {memAgent&&<Link className="link-btn" href={settingsHref(slug,'agents',{agent:memAgent.id,tab:'memory'})}>{t('knowOpenMemory',memAgent.name)}</Link>}</div></div>
   <div className="od-rail know-tabs" role="group" aria-label={t('knowPages')}>{knowledgeParts.map(([key,label])=>
    <Link key={key} replace className="chip" id={`know-tab-${key}`} href={settingsHref(slug,'knowledge',{part:key})} aria-pressed={key===part}>{t(label)}</Link>)}</div>
   <KnowledgeText company={company} part={part} title={title} canManage={canManage} person={person} edit={edit} agents={agents.map(agent=>({id:agent.id}))} asked={asked}/>
+  {/* What the pages are and what they are not, under them: the pages are what a person opens this for. */}
+  <div className="know-vs"><div className="know-vs__c"><b><SettingsIcon name="book"/>{t('settingsKnowledge')}</b><p>{t('settingsKnowCompanyD')}</p></div>
+   <div className="know-vs__c"><b><SettingsIcon name="bulb"/>{t('settingsKnowMemory')}</b><p>{t('settingsKnowMemoryD')}</p>
+    {memAgent&&<Link className="link-btn" href={settingsHref(slug,'agents',{agent:memAgent.id,tab:'memory'})}>{t('knowOpenMemory',memAgent.name)}</Link>}</div></div>
  </>;
 }

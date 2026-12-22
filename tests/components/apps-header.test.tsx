@@ -54,3 +54,19 @@ test('at 390 px an App page with a long name and the own-tool form keep their ti
   expect(document.getElementById('apps-title')!.getBoundingClientRect().width).toBeGreaterThan(120);
   vi.unstubAllGlobals();
 });
+
+// What comes with the apps (the tally, an Administrator's own tool, the kinds) has its place kept while they are read, so
+// the list under it starts where it will stay: it used to drop by up to 72 px as a person reached for it.
+for (const width of [390, 760]) test(`at ${width} px the list starts where it will stay once the apps are read`, async () => {
+  vi.stubGlobal('fetch', () => new Promise(() => {}));
+  const settings: AppsPlace = { kind: 'address', slug: 'rs' };
+  const own: AppItem = { key: 'own', name: 'Your own tool (MCP)', mark: 'MC', category: 'more', source: 'own', state: 'off', use: '', can: '', words: '', agents: [{ ...lead, state: 'off' }] };
+  const list = (read: AppItem[] | undefined) => <div className="gw"><div className="sov sov-apps" style={{ width }}><AppsList company="c-header" place={settings} owner items={read} text={en as Record<string, string>}/></div></div>;
+  const screen = await render(list(undefined));
+  const top = () => Math.round(document.getElementById('apps-body')!.getBoundingClientRect().top);
+  const reading = top();
+  await screen.rerender(list([app('one', 'one', 'connected'), own]));
+  await expect.element(screen.getByRole('link', { name: 'Add your own tool' })).toBeVisible();
+  expect(top()).toBe(reading);
+  vi.unstubAllGlobals();
+});

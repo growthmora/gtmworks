@@ -1,0 +1,5 @@
+{
+ "issue": 4083,
+ "date": "2026-12-22",
+ "en": { "title": "Settings hold still and line up", "body": "Apps and Tools' keys no longer move while they load, Company knowledge opens on the knowledge itself, and Company and Usage are easier to read, on a phone too." }
+}

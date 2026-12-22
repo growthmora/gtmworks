@@ -163,8 +163,8 @@
 .gw :is(.sov, .details, .ag-panel) .panel-row.rt-row { align-items: flex-start; padding-block: 10px; }
 .gw :is(.sov, .details, .ag-panel) .rt-row .panel-row__icon { margin-top: 1px; }
 .gw :is(.sov, .details, .ag-panel) .rt-row .switch { margin-top: 2px; }
-.gw :is(.sov, .details, .ag-panel) .rt-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2); margin-top: 6px; }
-.gw :is(.sov, .details, .ag-panel) .rt-next { flex: 1 1 auto; min-width: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-1); }
+.gw :is(.sov, .details, .ag-panel) .rt-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2); margin-top: 6px; margin-inline-start: -6px; }
+.gw :is(.sov, .details, .ag-panel) .rt-next { flex: 1 1 auto; min-width: 0; padding-inline-start: 6px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-1); }
 .gw :is(.sov, .details, .ag-panel) .rt-next.is-off { color: var(--gw-text-3); }
 .gw :is(.sov, .details, .ag-panel) .rt-run { margin-inline-start: auto; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
 .gw :is(.sov, .details, .ag-panel) .rt-change { font-size: var(--gw-fs-xs); margin-inline-end: -6px; }

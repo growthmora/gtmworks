@@ -86,7 +86,7 @@ test('the apps and their states are the Engine\'s: connected, waiting for a sign
  page.on('response',response=>mark(`answered ${response.status()}`,response.url()));
  page.on('requestfailed',request=>mark(`failed ${request.failure()?.errorText}`,request.url()));
  await page.goto('/c/rs-learning/settings?section=apps');
- await expect(page.locator('#sov-h')).toHaveText('Connect apps');
+ await expect(page.locator('#sov-h')).toHaveText('Apps');
  await expect(page.locator('.apps-count'),'the chip counts only the apps connected').toHaveText('1 connected').catch(async error=>{
   const states=await page.locator('.app-card').evaluateAll(cards=>cards.map(card=>`${card.querySelector('.app__name')?.textContent}: ${card.querySelector('.app__state')?.textContent}`).filter(line=>/Checking/.test(line)));
   throw new Error(`${error.message}\nstill checking: ${states.join(', ')}\nthe apps' requests:\n${told.join('\n')}`);

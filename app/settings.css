@@ -302,7 +302,7 @@
 /* The Engine's estimate and its actual figure (#3369): a short line under the cost, and the line that says whose
    estimate it is under the figures. */
 .gw :is(.sov, .ag-page) .use-kpis .kpi__note { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
-.gw :is(.sov, .ag-page) .use-estimate { margin-top: calc(var(--s3) * -1); }
+.gw :is(.sov, .ag-page) .use-estimate + .use-sessions { margin-top: calc(var(--s2) * -1); }
 .gw :is(.sov, .ag-page) .use-model-sum { margin-top: var(--s2); }
 .gw :is(.sov, .ag-page) .usage-table td:first-child { min-width: 0; }
 /* Per agent on a narrow panel (#3284): the Company, when the table has one, goes under the Agent's name, and the headers
@@ -322,18 +322,21 @@
 /* The model names its row, so it is a row header and reads as body text, as the members table's does. */
 .gw :is(.sov, .ag-page) .usage-models th[scope="row"] { padding: var(--s3) var(--s2); border-bottom: 0.5px solid var(--gw-border-3); font-weight: var(--gw-fw-regular); }
 
-/* Tokens by kind of work (#3996): each Agent's split fits as a wrapping list, so a narrow panel never scrolls sideways. */
-.gw :is(.sov, .ag-page) .use-kinds { display: grid; gap: var(--s2); }
-.gw :is(.sov, .ag-page) .use-kinds__row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px var(--s3); padding: var(--s3); border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3); }
+/* Tokens by kind of work (#3996): each Agent's split fits as a wrapping list, so a narrow panel never scrolls sideways, and a kind
+   stands under the same kind of the Agent above it. */
+.gw :is(.sov, .ag-page) .use-kinds { display: grid; }
+.gw :is(.sov, .ag-page) .use-kinds__row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 4fr); align-items: baseline; gap: 4px var(--s3); padding: 10px 0; border-bottom: 0.5px solid var(--gw-border-3); }
+.gw :is(.sov, .ag-page) .use-kinds__row:last-child { border-bottom: 0; }
 .gw :is(.sov, .ag-page) .use-kinds__agent { font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
-.gw :is(.sov, .ag-page) .use-kinds__list { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0; list-style: none; font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
+.gw :is(.sov, .ag-page) .use-kinds__list { display: grid; grid-template-columns: 1.6fr repeat(3, 1fr); gap: 4px 12px; margin: 0; padding: 0; list-style: none; font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
 .gw :is(.sov, .ag-page) .use-kinds__list li { display: inline-flex; gap: 4px; white-space: nowrap; }
 .gw :is(.sov, .ag-page) .use-kinds__k { color: var(--gw-text-3); }
 .gw :is(.sov, .ag-page) .use-kinds__none { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
-.gw :is(.sov, .ag-page) .usage-skills th[scope="row"], .gw :is(.sov, .ag-page) .usage-tools th[scope="row"] { padding: var(--s3) var(--s2); border-bottom: 0.5px solid var(--gw-border-3); font-weight: var(--gw-fw-regular); color: var(--gw-text-2); white-space: normal; overflow-wrap: anywhere; }
+.gw :is(.sov, .ag-page) :is(.usage-skills, .usage-tools, .usage-days) th[scope="row"] { padding: var(--s3) var(--s2); border-bottom: 0.5px solid var(--gw-border-3); font-weight: var(--gw-fw-regular); color: var(--gw-text-2); white-space: normal; overflow-wrap: anywhere; }
 @container (max-width: 520px) {
   .gw :is(.sov, .ag-page) .sov-ta .usage-table.usage-skills th[scope="row"], .gw :is(.sov, .ag-page) .sov-ta .usage-table.usage-tools th[scope="row"] { white-space: normal; overflow-wrap: anywhere; }
   .gw :is(.sov, .ag-page) .sov-ta .usage-table.usage-days :is(th, td) { white-space: normal; }
+  .gw :is(.sov, .ag-page) .sov-ta .usage-days time { white-space: nowrap; }
 }
 /* company knowledge */
 .gw :is(.sov, .ag-page) .know-vs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
@@ -445,6 +448,12 @@
 /* A row and an empty line keep 8px at each side for the row's own hover, so their card stands 8px out: their words start
    where the box's name does. */
 .gw :is(.sov-page, .ag-panel) :is(.dp-sec, .set-group) .panel-card { margin-inline: calc(var(--s2) * -1); padding: 0; border: 0; border-radius: 0; background: none; }
+/* A card of fields has no such rows: its fields start where the box's name does, with one gap between them, and a row
+   among them keeps its words on that line. */
+.gw :is(.sov-page, .ag-panel) :is(.dp-sec, .set-group) .panel-card.set-card { margin-inline: 0; gap: var(--s3); }
+.gw :is(.sov-page, .ag-panel) .set-card > form { display: grid; justify-items: stretch; gap: var(--s3); }
+.gw :is(.sov-page, .ag-panel) .set-card > form > .btn { justify-self: start; }
+.gw :is(.sov-page, .ag-panel) .set-card .set-field > .panel-row { width: calc(100% + var(--s2) * 2); margin-inline: calc(var(--s2) * -1); }
 .gw :is(.sov-page, .ag-panel) :is(.dp-sec, .set-group) .panel-card .panel-card { margin-inline: 0; }
 .gw :is(.sov-page, .ag-panel) :is(.dp-sec, .set-group) > .panel-empty { padding-inline: 0; }
 .gw :is(.sov-page, .ag-panel) .dp-sec .panel-card:is(.rt-chats, .ag-teach, .mem-confirm, .lib-confirm) { margin-inline: 0; }
@@ -491,7 +500,12 @@
   .gw :is(.sov, .ag-page) .ln-rules { grid-template-columns: minmax(0, 1fr); }
   /* The part chips keep the reference's 34px, with a 44px tap area inside the rail's own padding. */
   .gw :is(.sov, .ag-page) .know-tabs { padding-block: 5px; margin-top: -3px; margin-bottom: calc(var(--s2) * -1 - 3px); }
-  .gw :is(.sov, .ag-page) .kpis { grid-template-columns: minmax(0, 1fr); }
+  .gw :is(.sov, .ag-page) .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gw :is(.sov, .ag-page) .kpi { padding: var(--s3); }
+  .gw :is(.sov, .ag-page) .use-kpis > .kpi:last-child { grid-column: 1 / -1; }
+  .gw :is(.sov, .ag-page) .use-kinds__row { grid-template-columns: minmax(0, 1fr); }
+  .gw :is(.sov, .ag-page) .use-kinds__list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gw :is(.sov, .ag-page) .sov-ags .sov-ag { min-height: 88px; }
   /* 44px touch targets on a phone (PRODUCT.md): each control keeps the reference's size, and an invisible ring around
      it (inside the space the reference leaves around it) makes the tap area 44px. */
   .gw :is(.sov, .ag-page) .circle-btn { width: 36px; height: 36px; }
@@ -848,5 +862,7 @@
   .gw :is(.sov, .ag-page) .set-advanced__s { min-height: 44px; }
   .gw .sov-page .engine-ops .btn { height: 44px; }
   .gw .sov-page .info__btn { width: 44px; height: 44px; }
+  /* A page's name stands at one height, with a help button beside it or none. */
+  .gw :is(.sov-head__row, .sov-apps .sheet__top) .info__btn { margin-block: -10px; }
   .gw :is(.sov, .ag-page) .quick-add > :is(input.set-input, .btn) { min-height: 44px; }
 }
