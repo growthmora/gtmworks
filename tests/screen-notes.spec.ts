@@ -110,8 +110,8 @@ test('on a heavy Plan board with one card open the box is ready to type within 2
  await page.addInitScript(() => {
   const top = window.top as unknown as { __snMeasure?: { down: number; focus: number } };
   const seen = top.__snMeasure ?? (top.__snMeasure = { down: 0, focus: 0 });
-  window.addEventListener('pointerdown', () => { if (!seen.down) seen.down = performance.now(); }, true);
-  document.addEventListener('focusin', event => { if (!seen.focus && event.target instanceof HTMLTextAreaElement && event.target.closest('.sn-box')) seen.focus = performance.now(); }, true);
+  window.addEventListener('pointerdown', () => { if (!seen.down) seen.down = Date.now(); }, true);
+  document.addEventListener('focusin', event => { if (!seen.focus && event.target instanceof HTMLTextAreaElement && event.target.closest('.sn-box')) seen.focus = Date.now(); }, true);
  });
  await signIn(page, 'omar@example.com', `/c/rs-learning/plan/c/${heavyCard}`);
  await layerShown(page);

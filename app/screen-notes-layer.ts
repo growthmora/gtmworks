@@ -82,6 +82,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  let notes: Note[] = [];
  let pickedHot: { element: Element; view: View } | null = null;
  let selectedForKeyboard: { element: Element; view: View } | null = null;
+ let swallowClick = false;
  let listReading = false, listFailed = false;
  let editId: string | null = null, editText = '', answerId: string | null = null, answerText = '', stillId: string | null = null, stillText = '';
  let snapLoaded = false;
@@ -196,6 +197,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
    pickedHot = found; renderHot();
   };
   const down = (event: Event) => {
+   swallowClick = false;
    if (!block(event)) return;
    const pointer = event as PointerEvent;
    const at = pointOf(pointer);
@@ -209,14 +211,24 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
    const current = drag;
    drag = null;
    if (current?.moved && current.rect) {
+    swallowClick = true;
     const rect = current.rect.width < 4 || current.rect.height < 4 ? { ...current.rect, width: Math.max(4, current.rect.width), height: Math.max(4, current.rect.height) } : current.rect;
     openDraft({ kind: 'area', name: say('screenNotesArea'), role: null, markup: null, box: rect, element: null, frame: null });
     return;
    }
    const found = elementAt(event, pointer.clientX, pointer.clientY);
-   if (found) pickElement(found.element, found.view);
+   if (found) { swallowClick = true; pickElement(found.element, found.view); }
   };
-  const blockOther = (event: Event) => { if (!on || draft || listOpen) return; if (!view.frame && inView(event) && !isShield(event)) return; block(event); };
+  const blockOther = (event: Event) => {
+   if (event.type === 'click' && swallowClick) {
+    swallowClick = false;
+    event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
+    return;
+   }
+   if (!on || draft || listOpen) return;
+   if (!view.frame && inView(event) && !isShield(event)) return;
+   block(event);
+  };
   const keys = (event: KeyboardEvent) => onKey(event, view);
 
   win.addEventListener('pointermove', move, { capture: true, signal });
@@ -605,6 +617,8 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  const renderBox = () => {
   if (!draft) { box.hidden = true; box.innerHTML = ''; return; }
   const target = draft;
+  const active = box.contains(document.activeElement) && document.activeElement instanceof HTMLTextAreaElement ? document.activeElement : null;
+  const selection = active ? [active.selectionStart, active.selectionEnd] as const : null;
   box.hidden = false;
   const phone = window.innerWidth < 768;
   if (!phone && target.rect) {
@@ -642,6 +656,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   if (textarea) {
    textarea.value = target.text;
    textarea.addEventListener('input', () => { target.text = textarea.value; });
+   if (active && selection) { textarea.focus(); textarea.setSelectionRange(selection[0], selection[1]); }
   }
   box.querySelector<HTMLButtonElement>('[data-sn="cancel"]')?.addEventListener('click', () => { closeDraft(); on = true; renderChrome(); });
   box.querySelector<HTMLButtonElement>('[data-sn="save"]')?.addEventListener('click', () => { const textarea2 = box.querySelector<HTMLTextAreaElement>('textarea'); if (textarea2) target.text = textarea2.value; if (target.recording) { target.saveAfterRecord = true; void stopRecorder(target, true); } else if (target.transcribing) { target.saveAfterRecord = true; } else void saveNow(target); });
@@ -734,6 +749,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
 
  // ---- keyboard (the page and every same-origin frame) ----
  const onKey = (event: KeyboardEvent, view: View) => {
+  swallowClick = false;
   if (event.defaultPrevented) return;
   const ownControl = !view.frame && event.target instanceof Node && root.contains(event.target);
   // Ctrl+. / Cmd+. starts, pauses and resumes from anywhere: the page, the Plan board, Lead's dock and an open window.
