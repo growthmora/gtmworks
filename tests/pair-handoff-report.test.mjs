@@ -103,6 +103,25 @@ test('the 2000 ms rerun posted on #3652 is NO-GO with one wait over 2000 ms, all
   assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [[], [], 84]);
 });
 
+test('the final rerun posted on #3652 is GO on main b761aa1e: 290 pass, 0 fail, placement the only inconclusive, all 84 fixtures caught', () => {
+  const rerun = JSON.parse(readFileSync('docs/measurements/pair-handoff-final-rerun/evidence-b761aa1e.json', 'utf8'));
+  const verdicts = judgeAgain(rerun);
+  const named = (/** @type {string} */ verdict) => Object.entries(verdicts).filter(([, judged]) => judged.verdict === verdict).map(([name]) => name);
+  assert.equal(rerun.revision, 'b761aa1eb9387f82de6d6924538996e32e13261f');
+  assert.equal(rerun.blindLimitMs, 2000);
+  assert.equal(rerun.placement.where, 'same host');
+  assert.equal(overall(verdicts), 'go');
+  assert.deepEqual([named('pass').length, named('fail').length, named('inconclusive')], [290, 0, ['placement: the browser and probes on another host than the install']]);
+  assert.match(verdicts['placement: the browser and probes on another host than the install'].reason, /same host/);
+  const report = readFileSync('docs/measurements/pair-handoff-final-rerun.md', 'utf8');
+  assert.match(report, /Verdict of the evidence: GO/);
+  assert.match(report, /290 pass, 0 fail, 1 inconclusive/);
+  assert.match(report, /all 51 writes were saved once/);
+  assert.match(report, /all 9 marked failover cases fell back/);
+  const coverage = fixtureCoverage(rerun);
+  assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [[], [], 84]);
+});
+
 test('where the time goes (#3755): beside each failing window, the busiest CPUs and each loop, the baseline beside them; nothing before the run sampled it', () => {
   // A member page that waits 2500 ms once inside the failure window, and a host sampled every second.
   const slow = samples.map(sample => sample.at >= 3600 && sample.at < 3700 ? { ...sample, end: sample.at + 2500 } : sample);
