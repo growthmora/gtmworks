@@ -252,7 +252,7 @@ for(const [role,email] of roles) for(const size of sizes){
    await page.getByRole('button',{name:'Add an adviser'}).click();
    await expect(page.getByRole('combobox',{name:'Adviser 3'})).toBeVisible();
    await walk('the Mixture of Agents preset');
-   await page.getByRole('button',{name:/^ChatGPT Working, 94%/}).click();
+   // Connected accounts are drawn inline since #4044: the account's usage meters are already on the page.
    await expect(page.getByRole('meter',{name:/^Session 94% spent/})).toBeVisible();
    await walk('an account\'s usage meters');
    // The closing slice's Agent webhook form and delete question (#3707).
