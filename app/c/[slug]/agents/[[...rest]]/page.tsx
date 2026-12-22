@@ -39,6 +39,7 @@ import { AgentStop } from '@/app/agent-stop';
 import { SettingsIcon } from '@/app/settings-icons';
 import { ReadRegion } from '@/app/settled';
 import { PageIcon } from '@/app/c/[slug]/log/icons';
+import { ExportAgent, ImportAgent } from '@/app/agent-copy';
 
 type Agent={id:string,connection_id:string,name:string,is_default:boolean,created_at:string|null,requested_by:string|null,requester_opened_at:string|null,requester:unknown};
 type T=import('@/lib/i18n.mjs').I18n['t'];
@@ -67,10 +68,12 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
  const main=agents.find(agent=>agent.is_default);
  if(!address.agent) {
   // Only an Administrator adds an Agent, by asking the main Agent for one (#1012).
-  const ask=owner&&main?<Link className="ag-head-btn" href={`/c/${slug}/chat?new=agent`}><SettingsIcon name="chat"/><span>{t('settingsAskLead',main.name)}</span></Link>:undefined;
+  const ask=owner&&main?<Link className="ag-head-btn" href={`/c/${slug}/chat?new=agent`} aria-label={t('settingsAskLead',main.name)}><SettingsIcon name="chat"/><span>{t('settingsAskLead',main.name)}</span></Link>:undefined;
+  // An Administrator imports an Agent exported from another Company (#3998); every other Role is offered no control.
+  const listActions=owner?<><ImportAgent slug={slug} company={company.id}/>{ask}</>:undefined;
   // The head says how many Agents there are beside its title (design-reference-layout: agents.js head).
   const heading=<div className="heading m-0 min-w-0 flex items-center gap-1"><h1 className="page-title">{t('teamAgents')}</h1><span className="ag-head__count num">{agents.length}</span></div>;
-  return <Page title={t('teamAgents')} heading={heading} actions={ask}><main className="content ag-page"><div className="ag-in">
+  return <Page title={t('teamAgents')} heading={heading} actions={listActions}><main className="content ag-page"><div className="ag-in">
    <p className="ag-intro">{t('agentsPlaceIntro')}</p>
    <AgentsList id="ag-list" empty={<Empty text={t('agentsPlaceNone')}/>} grid={t('teamAgents')}
     agents={agents.map(agent=>{const state=faces.of(agent.id).state; return {id:agent.id,name:agent.name,main:!!agent.is_default,state,stateWords:t(faceStateWords[state]),row:<li>
@@ -89,7 +92,8 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
  const state=faces.of(agent.id).state;
  const made=madeOf(agent,user.id);
  const talkHref=agent.is_default?`/c/${slug}/team/${agent.id}`:`/c/${slug}/chat/${agent.id}`;
- const actions=canWrite||canManage?<>{canWrite&&<Link className="ag-head-btn" href={talkHref} aria-label={t('agentsPlaceTalkTo',agent.name)}><SettingsIcon name="chat"/><span>{t('agentsPlaceTalk')}</span></Link>}{canManage&&<AgentStop company={company.id} agent={agent.id} name={agent.name} state={state}/>}</>:undefined;
+ // An Administrator also exports the Agent as a file for another Company (#3998).
+ const actions=owner||canWrite||canManage?<>{canWrite&&<Link className="ag-head-btn" href={talkHref} aria-label={t('agentsPlaceTalkTo',agent.name)}><SettingsIcon name="chat"/><span>{t('agentsPlaceTalk')}</span></Link>}{owner&&<ExportAgent company={company.id} agent={{id:agent.id,name:agent.name}}/>}{canManage&&<AgentStop company={company.id} agent={agent.id} name={agent.name} state={state}/>}</>:undefined;
  const panel=await agentTab({t,tab,slug,company:company.id,companyName:company.name,agent,userId:user.id,personName:reader.person?.name||user.email||'',role,readAt,owner,canManage,canWrite,advanced:asked.view==='advanced'});
  // The head names the Agent with its face, its Main mark and its state, after a way back to all Agents (design-reference-layout: agents.js head).
  const heading=<div className="heading m-0 min-w-0 ag-head">
