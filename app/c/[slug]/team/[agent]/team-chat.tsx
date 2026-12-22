@@ -15,6 +15,8 @@ import NewPrivateChatLink from '@/app/new-private-chat-link';
 import { WorkingLine } from '@/app/run-activity';
 import type { ConversationMessage } from '@/lib/conversations';
 import type { ConversationRecord } from '@/lib/conversation-frame';
+import { useAgentLost } from '@/app/sidebar-live';
+import { AgentNoAccess } from '@/app/agent-no-access';
 
 // The Team chat's starters (#3706; design-reference-layout: Team chat starters, "they fill the box"): what each says, and
 // the words it puts in the box for the person to change or send.
@@ -56,6 +58,7 @@ const withoutLive=(record:ConversationRecord,asking:readonly Asking[]):Conversat
 
 export default function TeamChat({slug,company,agent,personName,record:first,writer,writing:openAtFirst,more:moreAtFirst,nextOffset:offsetAtFirst}:{slug:string,company:string,agent:{id:string,name:string},personName:string,record:ConversationRecord,writer:boolean,writing:boolean,more:boolean,nextOffset:number}) {
  const {t}=useI18n(); const {c,cb}=useConversationText();
+ const lost=useAgentLost(agent.id);
  const [record,setRecord]=useState(first);
  const [sent,setSent]=useState<ConversationMessage[]>([]);
  const [open,setOpen]=useState(openAtFirst);
@@ -285,6 +288,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  const box=useRef<MessageBoxHandle>(null);
  // Only work already visible in the shared transcript belongs here. The private Conversation's shelf is personal.
  const running=open||live.working;
+ if(lost) return <div className="convo team-chat"><AgentNoAccess name={agent.name}/></div>;
  return <div className="convo team-chat">
   <div className="chat">
    <HeadPill agent={agent.name} face={<span aria-hidden="true"><AgentFace agent={agent.id} size={18}/></span>} title={t('teamChatWith',agent.name)} beside={writer&&<NewPrivateChatLink className="head-pen" slug={slug} agent={agent.id} name={agent.name} shown={t('teamChatPrivate')}/>}/>

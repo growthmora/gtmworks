@@ -1,14 +1,16 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { act, useState, type ComponentProps, type ComponentType } from 'react';
 import { render } from 'vitest-browser-react';
-import { SidebarLive, AgentTile } from '@/app/sidebar-live';
+import { SidebarLive, AgentTile, useAgentLost } from '@/app/sidebar-live';
+import { ShellPlace } from '@/app/shell-place';
 import { useReportRun, type WatchedRun } from '@/lib/live-runs';
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
 const refresh = vi.hoisted(() => vi.fn());
-vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams() }));
+const segments = vi.hoisted(() => ({ now: [] as string[] }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams(), useSelectedLayoutSegments: () => segments.now }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(() => { refresh.mockClear(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
@@ -210,4 +212,22 @@ test('a read that still holds a watched Run that ended draws the tile idle after
  server = 'working';
  await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
  await expect.element(screen.getByRole('link', { name: 'Reach · Runs the ads. · Working' })).toBeVisible();
+});
+
+// #3994: an Agent hidden while its chat is open keeps the page where it is and says the person no longer has access;
+// the page's chat reads useAgentLost for it; an answer without hidden (a deleted Agent) still redraws it, as the test
+// above keeps (#3028).
+test('an Agent hidden while its chat is open keeps the page and tells it, while a deleted one still draws it again', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ segments.now = ['chat', 'reach'];
+ const asked: string[] = [];
+ vi.stubGlobal('fetch', async (url: string) => { asked.push(url); return new Response(JSON.stringify({ agents: {}, hidden: true })); });
+ const lost = () => document.querySelector('[data-lost]')?.getAttribute('data-lost');
+ function Chat() { return <p data-lost={String(useAgentLost('reach'))}/>; }
+ await render(<ShellPlace lead="reach" chatAgents={{}}><SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}><Chat/></SidebarLive></ShellPlace>);
+ await expect.poll(lost).toBe('false');
+ await vi.advanceTimersByTimeAsync(5000);
+ await expect.poll(lost).toBe('true');
+ expect(asked[0]).toBe('/api/sidebar?company=co-1&person=p-1&watch=reach');
+ expect(refresh).not.toHaveBeenCalled();
 });

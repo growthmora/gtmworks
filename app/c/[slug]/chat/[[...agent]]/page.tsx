@@ -1,7 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
-import { companyReader } from '@/lib/company-reader';
+import { companyReader, removedHref } from '@/lib/company-reader';
 import Page from '@/app/page-frame';
 import { isNewFor, orderAgents } from '@/lib/sidebar.mjs';
 import { madeColumns, madeOf } from '@/lib/agent-made';
@@ -32,6 +32,7 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  const db=await supabase(); const reader=await companyReader(slug);
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/chat${parts?.length?`/${parts.join('/')}`:''}`)}`);
  const {user,company,person,role}=reader;
+ if(reader.removed) redirect(removedHref(reader.removed));
  // A new Conversation in one of the opened Agent's projects (#1497): the Engine's own id, checked again on the send.
  const inProject=parts&&typeof project==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(project)?project:null;
  if(!company||(parts&&(parts.length!==1||!isUuid(parts[0])))) notFound();

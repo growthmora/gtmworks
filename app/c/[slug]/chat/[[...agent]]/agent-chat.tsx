@@ -10,7 +10,8 @@ import { AgentEmptyChat, type EmptyChat } from '@/app/agent-empty-chat';
 import { PrivateLine } from '@/app/private-line';
 import { AgentDetails, HeadBack, HeadPill, useDetailsPanel, type DetailsAgent } from '@/app/agent-details';
 import { OpenedMark } from '@/app/agent-made';
-import { OpenedHere, useAgentState } from '@/app/sidebar-live';
+import { OpenedHere, useAgentLost, useAgentState } from '@/app/sidebar-live';
+import { AgentNoAccess } from '@/app/agent-no-access';
 import { PageMarks } from '@/app/shell-place';
 import { FirstRunToast } from '@/app/first-run-toast';
 import Link from '@/lib/link';
@@ -112,6 +113,7 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
  const boxKey=(gallery?!!gallery.back:!opening)?'chat':'new';
  // The head's face shows the Agent's state as the sidebar's tile does, with what this chat knows (lib/live-runs).
  const headState=useAgentState(current?.id??'');
+ const lost=useAgentLost(current?.id);
  const projects=useProjects();
  const project=projectId&&current&&current.id===agent?.id?projects?.find(current.id,projectId)??null:null;
  // The id the address names goes with the first message whether or not the read has arrived: the server checks it, and
@@ -131,6 +133,7 @@ export default function AgentChat({project:projectId=null,lead:mainId=null,slug,
  // The main Agent's Team chat, read by the page whether or not the picker is offered (a specialist's first contact has none).
  const lead=mainId??agents.find(choice=>choice.agent.main)?.agent.id??(agent?.main?agent.id:undefined);
  const canImport=!!current&&writer&&!!importable&&!opening&&!gallery&&!sending;
+ if(lost) return <div className="convo"><AgentNoAccess name={current?.name??''}/></div>;
  return <div className="convo">{first&&agent&&<FirstRunToast mode={first} agent={agent.name} invites={invites}/>}
   <div className="chat">
    <HeadPill panel={panel} agent={current?.name} back={lead&&<HeadBack href={`/c/${slug}/team/${lead}`} label={t('newChatBack')}/>} face={current&&<span aria-hidden="true" data-greet><AgentFace agent={current.id} size={24} state={headState} live/></span>} title={project?t('projectNewIn',project.name):t('newChat')} before={project&&<ProjectTitleOf project={project}/>} corner={(project||canImport)&&<>{project&&<ProjectHead project={project}/>}{canImport&&<ImportFromApp slug={slug} company={company} agent={{id:current.id,name:current.name}}/>}</>}/>

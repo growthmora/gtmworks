@@ -25,7 +25,7 @@ const redrawEvery=12;
 // read failed: the marks shown stay).
 // `projects`: a mark of each Agent's projects as the server last read them (#1692, lib/project-marks.mjs); an Agent not
 // read yet has none. The projects themselves are read by app/projects.tsx when a mark changes.
-export type SidebarNow={agents:Record<string,AgentFaceState>,chats?:SidebarChat[]|null,approvals?:number,team?:Record<string,string>|null,projects?:Record<string,string>};
+export type SidebarNow={agents:Record<string,AgentFaceState>,chats?:SidebarChat[]|null,approvals?:number,team?:Record<string,string>|null,projects?:Record<string,string>,hidden?:boolean};
 type Live=SidebarNow;
 // What the sidebar reads is a store, not a context value: a context whose value changes while a page still streams in
 // (a poll answer landing during the first load) makes React draw that page's part in the browser beside its streamed
@@ -69,6 +69,10 @@ export function SidebarLive({company,person,agents,states,children}:{company:str
  const ask=useRef<()=>void>(()=>{});
  const redraws=useSettingsRedraw(); const routed=useRef(redraws);
  useLayoutEffect(()=>{ routed.current=redraws; },[redraws]);
+ const place=useShellPlace();
+ const openAgent=place.agent&&(place.chat||place.section==='team')?place.agent:null;
+ const openRef=useRef<string|null>(openAgent); useEffect(()=>{ openRef.current=openAgent; },[openAgent]);
+ const hiddenOpen=useRef(new Set<string>());
  const drawn=agentsKey(agents);
  const redrawn=useRef<{listed:string,answers:number}|null>(null);
  // A page drawn with other Agents asks again, even for the ones asked for before: that draw may not show them. Only a
@@ -94,6 +98,10 @@ export function SidebarLive({company,person,agents,states,children}:{company:str
    const listed=agentsKey(Object.keys(answer.agents));
    // The Agents drawn again: a later change asks again, even for Agents a failed draw was asked for before.
    if(listed===drawn) { redrawn.current=null; return; }
+   // The Agent this chat has open was hidden from the reader (#3467): keep the page where it is, so its chat tells them
+   // they no longer have access instead of drawing the missing page. A deleted Agent still draws the missing page.
+   const watching=openRef.current;
+   if(watching&&!Object.hasOwn(answer.agents,watching)&&(answer.hidden===true||hiddenOpen.current.has(watching))) { redrawn.current=null; return; }
    if(listed===redrawn.current?.listed&&++redrawn.current.answers<redrawEvery) return;
    redrawn.current={listed,answers:0}; routed.current.inPlace();
   };
@@ -104,8 +112,13 @@ export function SidebarLive({company,person,agents,states,children}:{company:str
     setAsking(count=>count+1);
     try {
      // The poll names the reader it draws for: after another tab signed in as someone else, the route answers nothing.
-     const response=await fetch(`/api/sidebar?company=${company}&person=${person}`,{cache:'no-store'});
-     if(response.ok&&!stopped&&mine===asked) { const answer=await response.json() as SidebarNow; if(!stopped&&mine===asked) { setPolled(was=>kept(was,basis,answer)); redraw(answer); soon=settle(answer); } }
+     const watching=openRef.current;
+     const response=await fetch(`/api/sidebar?company=${company}&person=${person}${watching?`&watch=${encodeURIComponent(watching)}`:''}`,{cache:'no-store'});
+     if(response.ok&&!stopped&&mine===asked) { const answer=await response.json() as SidebarNow; if(!stopped&&mine===asked) {
+      if(watching&&answer.agents&&!Object.hasOwn(answer.agents,watching)&&answer.hidden===true) hiddenOpen.current.add(watching);
+      else if(watching&&answer.agents&&Object.hasOwn(answer.agents,watching)) hiddenOpen.current.delete(watching);
+      setPolled(was=>kept(was,basis,answer)); redraw(answer); soon=settle(answer);
+     } }
     } catch {} finally { setAsking(count=>count-1); }
    }
    if(!stopped) { clearTimeout(timer); timer=setTimeout(poll,soon?againSoon:pollEvery); soon=false; }
@@ -176,6 +189,13 @@ function useShownState(agent:string|null|undefined,drawn:AgentFaceState='idle'):
 export function useAgentStates():(agent:string)=>AgentFaceState|undefined {
  const agents=useLive(live=>live.agents,undefined);
  return useCallback((agent:string)=>agents?.[agent],[agents]);
+}
+// Whether an Agent this page was drawn with was hidden from the reader while the page stayed open (#3467): the server
+// drew it for them, and the sidebar's poll no longer lists it. An Agent never drawn was never theirs to lose.
+export function useAgentLost(agent:string|undefined|null):boolean {
+ const store=useContext(Now)?.store;
+ return useSyncExternalStore(store?store.subscribe:noChange,
+  ()=>!!store&&!!agent&&Object.hasOwn(store.first().agents,agent)&&!Object.hasOwn(store.get().agents,agent),()=>false);
 }
 
 // An Agent's tile in the sidebar (design-reference-orb: the sidebar tile): its 56px face with the state dot, and a name

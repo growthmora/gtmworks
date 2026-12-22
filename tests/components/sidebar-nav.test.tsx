@@ -5,7 +5,7 @@ import { page } from 'vitest/browser';
 import { Frame, PageFrame } from '@/app/frame';
 import { RailMore } from '@/app/shell-rail';
 import { ShellPlace } from '@/app/shell-place';
-import { knowledgePath, railMore, routinesPath } from '@/lib/navigation';
+import { knowledgePath, membersPath, railMore, routinesPath } from '@/lib/navigation';
 import { messages as appMessages } from '@/lib/i18n.mjs';
 const en = appMessages;
 import '@/app/tokens.css';
@@ -33,7 +33,7 @@ const more = async (screen: Awaited<ReturnType<typeof render>>) => {
  if (button.element().getAttribute('aria-expanded') !== 'true') await button.click();
 };
 const names = () => [...document.querySelectorAll('[role="menu"] a[role="menuitem"]')].map(link => link.textContent);
-const entries = ['Activity log', 'Routines', 'Company knowledge', 'Home', 'Skills', 'Library', 'Usage'];
+const entries = ['Members', 'Activity log', 'Routines', 'Company knowledge', 'Home', 'Skills', 'Library', 'Usage'];
 
 test('Routines and Company knowledge sit in More, on the rail at 1440 and on the tab bar at 390, where Numbers comes first', async () => {
  route.pathname = '/c/rs-learning/home'; route.search = '';
@@ -41,7 +41,7 @@ test('Routines and Company knowledge sit in More, on the rail at 1440 and on the
  const wide = await render(sidebar('contributor'));
  await more(wide);
  expect(names()).toEqual(entries);
- for (const [name, path] of [['Routines', routinesPath], ['Company knowledge', knowledgePath]]) {
+ for (const [name, path] of [['Members', membersPath], ['Routines', routinesPath], ['Company knowledge', knowledgePath]]) {
   await expect.element(wide.getByRole('menuitem', { name })).toBeVisible();
   await expect.element(wide.getByRole('menuitem', { name })).toHaveAttribute('href', `/c/rs-learning/${path}`);
  }
@@ -52,6 +52,7 @@ test('Routines and Company knowledge sit in More, on the rail at 1440 and on the
  // The phone's More starts with the rail's place its tab bar has no room for.
  expect(names()).toEqual(['Numbers', ...entries]);
  await expect.element(narrow.getByRole('menuitem', { name: 'Numbers' })).toHaveAttribute('href', '/c/rs-learning/numbers');
+ await expect.element(narrow.getByRole('menuitem', { name: 'Members' })).toBeVisible();
  await expect.element(narrow.getByRole('menuitem', { name: 'Routines' })).toBeVisible();
  await expect.element(narrow.getByRole('menuitem', { name: 'Company knowledge' })).toBeVisible();
 });
@@ -62,29 +63,33 @@ test('only a Role that may open the Settings pages is shown the entries, and the
   route.pathname = '/c/rs-learning/home';
   const screen = await render(sidebar(role));
   await more(screen);
+  await expect.element(screen.getByRole('menuitem', { name: 'Members' })).toBeVisible();
   await expect.element(screen.getByRole('menuitem', { name: 'Routines' })).toBeVisible();
   await expect.element(screen.getByRole('menuitem', { name: 'Company knowledge' })).toBeVisible();
   await screen.unmount();
  }
  const viewer = await render(sidebar('viewer'));
  await more(viewer);
+ await expect.element(viewer.getByRole('menuitem', { name: 'Members' })).toBeVisible();
  await expect.element(viewer.getByRole('menuitem', { name: 'Activity log' })).toBeVisible();
  await expect.element(viewer.getByRole('menuitem', { name: 'Routines' })).not.toBeInTheDocument();
  await expect.element(viewer.getByRole('menuitem', { name: 'Company knowledge' })).not.toBeInTheDocument();
  await viewer.unmount();
- for (const [path, english] of [[routinesPath, 'Routines'], [knowledgePath, 'Company knowledge']] as const) {
+ for (const [path, english] of [[membersPath, 'Members'], [routinesPath, 'Routines'], [knowledgePath, 'Company knowledge']] as const) {
   const label = railMore('owner').find(([entry]) => entry === path)![1];
   expect((en as Record<string, string>)[label]).toBe(english);
  }
  // Company knowledge draws the book icon Settings already uses for it.
  expect(railMore('owner').find(([entry]) => entry === knowledgePath)![2]).toBe('book');
+ // Members draws the same people icon Settings uses for it (#3994).
+ expect(railMore('owner').find(([entry]) => entry === membersPath)![2]).toBe('team');
 });
 
 test('each entry is marked current while its Settings page is open, and on no other section', async () => {
  await page.viewport(1440, 900);
  const current = () => [...document.querySelectorAll('[role="menu"] [aria-current="page"]')].map(link => link.textContent);
  // A fresh menu for each address: the mocked router has no subscription that would redraw a menu already open.
- for (const [pathname, search, marked] of [['/c/rs-learning/settings', 'section=routines', ['Routines']], ['/c/rs-learning/settings', 'section=knowledge', ['Company knowledge']], ['/c/rs-learning/settings', 'section=apps', []], ['/c/rs-learning/agents', '', []]] as const) {
+ for (const [pathname, search, marked] of [['/c/rs-learning/settings', 'section=members', ['Members']], ['/c/rs-learning/settings', 'section=routines', ['Routines']], ['/c/rs-learning/settings', 'section=knowledge', ['Company knowledge']], ['/c/rs-learning/settings', 'section=apps', []], ['/c/rs-learning/agents', '', []]] as const) {
   route.pathname = pathname; route.search = search;
   const screen = await render(sidebar('owner'));
   await more(screen);

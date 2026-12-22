@@ -6,7 +6,7 @@ import { notFound, redirect } from 'next/navigation';
 import Link from '@/lib/link';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
-import { companyReader } from '@/lib/company-reader';
+import { companyReader, removedHref } from '@/lib/company-reader';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { agentFaceStates, faceStateWords } from '@/lib/agent-face-states';
 import { renderOf } from '@/lib/open-turns-read.mjs';
@@ -53,7 +53,7 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
  if(!address) notFound();
  const reader=await companyReader(slug);
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(agentPageHref(slug,address.agent,address.tab))}`);
- const {user,company,role}=reader; if(!company) notFound();
+ const {user,company,role}=reader; if(reader.removed) redirect(removedHref(reader.removed)); if(!company) notFound();
  const {t}=i18n();
  const db=await supabase();
  const [{data:rows},faces]=await Promise.all([

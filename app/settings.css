@@ -34,6 +34,7 @@
 .gw .sov > .sov__body { width: min(1240px, 100%); margin-inline: auto; height: 100%; }
 /* The no-company page's one account section (#2134): the Settings rows outside the frame's page. */
 .gw .sov.sov-inline { height: auto; display: block; }
+.gw .sov.sov-inline .no-company-act { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gw-r-sm); margin: 0 0 var(--gw-fs-lg); }
 .gw :is(.sov, .ag-page) .circle-btn {
   display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex: none; border-radius: var(--gw-r-full);
   background: var(--gw-bg-pane); box-shadow: var(--gw-border-3) 0 0 0 0.5px inset, var(--gw-border-3) 0 0 0 0.5px; color: var(--gw-text-1);

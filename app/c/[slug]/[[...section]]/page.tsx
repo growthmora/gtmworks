@@ -1,7 +1,7 @@
 import { i18n } from '@/lib/i18n.mjs';
 import { notFound, redirect } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
-import { companyReader } from '@/lib/company-reader';
+import { companyReader, removedHref } from '@/lib/company-reader';
 import { sections, movedSections } from '@/lib/navigation';
 import { EmptyState } from '@/components/paperclip/EmptyState';
 import { Inbox } from 'lucide-react';
@@ -36,7 +36,7 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  // values (one-time notices) are not carried.
  if(!reader) { const kept=new URLSearchParams(Object.entries({section:asked.section,agent:asked.agent,period:asked.period,card:asked.card,routine:asked.routine,app:asked.app,tab:asked.tab}).filter((entry):entry is [string,string]=>typeof entry[1]==='string')).toString();
   redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/${parts?.join('/') || 'chats'}${kept?`?${kept}`:''}`)}`); }
- const {user,company,role}=reader; if(!company) notFound();
+ const {user,company,role}=reader; if(reader.removed) redirect(removedHref(reader.removed)); if(!company) notFound();
  const manage=roleAtLeast(role,'manager'); const canOwner=roleAtLeast(role,'owner');
  // Usage is the Owner's and the Managers' (#32), checked here as the database checks each read. Its page is Settings ›
  // Usage (#900, ADR 0030): this address opens it on the last 30 days it always showed, waiting on no Engine read.
@@ -87,5 +87,5 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
    people={{slug}}/>}</main></Page>;
  }
  const waitingRows=section==='home'?await approvalQueue(db,company.id,user.id,role).then(({waiting,available})=>available?waiting:null):null;
- return <Page title={title}><main className="content">{section==='library'?<Library key={company.id} slug={slug} company={company.id}/>:section==='home'?<Home slug={slug} companyId={company.id} companyName={company.name} waitingRows={waitingRows}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={t('noDataToDisplayYet')}/></section>}</main></Page>;
+ return <Page title={title}><main className="content">{section==='library'?<Library key={company.id} slug={slug} company={company.id}/>:section==='home'?<Home slug={slug} companyId={company.id} companyName={company.name} waitingRows={waitingRows} role={role}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={t('noDataToDisplayYet')}/></section>}</main></Page>;
 }

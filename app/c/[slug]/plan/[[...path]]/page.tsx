@@ -1,6 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 import { i18n } from '@/lib/i18n.mjs';
-import { companyReader } from '@/lib/company-reader';
+import { companyReader, removedHref } from '@/lib/company-reader';
 import { companyByAddress, planBoardGuestReads, planBoardOn, planBoardPrefix, planBoardPublic, planBoardRuns } from '@/lib/plan-board-gate.mjs';
 import { supabase } from '@/lib/supabase';
 import { goneAddressTo } from '@/addons/plan-board/contract.mjs';
@@ -62,6 +62,9 @@ export default async function PlanBoardPage({params,searchParams}:{params:Promis
  if(goneTo&&reader?.company) redirect(goneTo);
  if(!reader?.company&&path.length===2&&(path[0]==='b'||path[0]==='c')&&await planBoardPublic(await supabase(),slug,`${path[0]}/${path[1]}`)) return alone();
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/plan${page}`)}`);
+ // A removed Member opening the Plan board's root is told so; a board or card address that is not public stays the
+ // missing page for a non-member, as it is for any visitor (#1370).
+ if(reader.removed&&path.length===0) redirect(removedHref(reader.removed));
  if(!reader.company||!planBoardRuns()||!await planBoardOn(await supabase(),reader.company.id)) notFound();
  const {t}=i18n();
  // The Plan board is the Work page's first tab (#3701), beside the Kanban board.
