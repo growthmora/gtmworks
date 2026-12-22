@@ -88,6 +88,8 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   border: 0; border-radius: var(--gw-r-sm); background: var(--gw-bg-active-solid); color: var(--gw-text-1);
   font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); cursor: pointer;
 }
+/* The Company's logo in the letter's place, in the rail and in a phone's drawer (Settings, Company). */
+.gw .co-logo { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .gw .rail-nav, .gw .rail-foot { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; }
 .gw .rail-foot { margin-top: auto; }
 .gw .rail-menu { position: relative; width: 100%; display: flex; justify-content: center; }

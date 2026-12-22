@@ -68,6 +68,7 @@ import { PersonFace } from './person-face';
 import { photoHref } from '@/lib/person-profile.mjs';
 import { engineOf } from '@/lib/company-engine.mjs';
 import { companyProfile } from '@/lib/agent-toolsets.mjs';
+import { companyLogoHref } from '@/lib/company-logo-href';
 
 type Agent={id:string,connection_id:string,name:string,is_default:boolean,created_at:string|null,requested_by:string|null,requester_opened_at:string|null,requester:unknown};
 type Member={person_id:string,role:string,people:{name:string|null}|null,last_active_at?:string|null,boards?:number|null};
@@ -161,7 +162,7 @@ export default async function SettingsPage({slug,company,userId,role,installOwne
    return counted.error||!Array.isArray(counted.data)?null:new Map((counted.data as {person_id:string,boards:number}[]).map(row=>[row.person_id,row.boards]));
   }):null,
   // The Company's short name, website, description, logo and AI switch (#3704); a read that fails draws the part as unread.
-  section==='company'?db.from('companies').select('short_name,website,description,logo,ai_enabled').eq('id',company.id).maybeSingle().then(({data,error})=>error||!data?null:{shortName:(data.short_name as string|null)??'',website:(data.website as string|null)??'',description:(data.description as string|null)??'',logo:data.logo?`/api/company-logo?company=${company.id}&v=${encodeURIComponent(String(data.logo).split('/').pop()??'')}`:null,ai:data.ai_enabled!==false}):null,
+  section==='company'?db.from('companies').select('short_name,website,description,logo,ai_enabled').eq('id',company.id).maybeSingle().then(({data,error})=>error||!data?null:{shortName:(data.short_name as string|null)??'',website:(data.website as string|null)??'',description:(data.description as string|null)??'',logo:companyLogoHref(company.id,data.logo as string|null),ai:data.ai_enabled!==false}):null,
   // The person's own Reduce motion and Show suggested actions (#3704); a read that fails draws the part as unread.
   section==='account'?db.from('people').select('reduce_motion,show_suggestions').eq('id',userId).maybeSingle().then(({data,error})=>error||!data?null:{reduceMotion:data.reduce_motion===true,showSuggestions:data.show_suggestions!==false}):null,
   // The Company's default thinking level for a new Agent (#3986), kept on its own row; a read that fails still shows the reference's Medium.
