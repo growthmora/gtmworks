@@ -224,7 +224,7 @@ test('every Company\'s work sandbox is the least container its Agents\' work nee
  // from the measured figures; it passes only a Company's own limits, read from that Company's file (#396).
  assert.doesNotMatch(readFileSync('scripts/install.sh','utf8'),/SANDBOX_(MEMORY|CPUS|PIDS|SHM)=[0-9'"]|sandbox_(memory|cpus|pids|shm)=/);
  // The README's server sizes state those same defaults, and the shared-kernel risk in plain words (#400).
- const readme=readFileSync('README.md','utf8');
+ const readme=readFileSync('docs/install.md','utf8');
  assert.match(readme,new RegExp(`\\*\\*${sandbox.mem_limit.match(/:-(\d+)g\}$/)[1]} GB of RAM and ${Number(sandbox.cpus.match(/:-([\d.]+)\}$/)[1])} CPUs\\*\\* by default`));
  assert.match(readme,/\*\*The sandbox shares the server's kernel\.\*\*/);
  // Nothing it writes lands on the server's own disk (#507, ADR 0032): a read-only root, scratch folders in memory of a

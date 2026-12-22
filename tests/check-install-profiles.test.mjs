@@ -42,8 +42,8 @@ test('the proof script never prints on its own, so every line goes through the p
 const figure=String.raw`\d+(?:\.\d+)?(?: to \d+(?:\.\d+)?)?(?: ?(?:KiB|MiB|GiB))?`;
 const sentence=new RegExp(String.raw`An install was proven with four Agents across two Companies, and twenty more Agent profiles for capacity: each of the 20 took ${figure} seconds to be ready, the Engine held ${figure} before and ${figure} after making them, and one profile takes ${figure} KiB of disk with the Engine's bundled Skills and ${figure} KiB without\.`);
 
-test('the README states the figures the install job measured, and the number of Agents proven', () => {
- const readme=readFileSync('README.md','utf8').replace(/\s+/g,' ');
+test('the install guide states the figures the install job measured, and the number of Agents proven', () => {
+ const readme=readFileSync('docs/install.md','utf8').replace(/\s+/g,' ');
  assert.match(readme,sentence);
  assert.doesNotMatch(readme,/\bTBD\b/,'every figure is the measured value');
 });

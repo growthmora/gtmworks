@@ -871,8 +871,8 @@ test('provenance names a published release with no image tag, only after proving
  assert.doesNotMatch(main.calls,/releases/);
 });
 
-test('the README says releases are uploaded as a draft, published once, and never replaced', () => {
- const releases=readFileSync('README.md','utf8').split(/^## Releases$/m)[1]?.split(/^## /m)[0];
+test('the install guide says releases are uploaded as a draft, published once, and never replaced', () => {
+ const releases=readFileSync('docs/install.md','utf8').split(/^## Releases$/m)[1]?.split(/^## /m)[0];
  assert.match(releases,/immutable/);
  assert.match(releases,/draft/);
  assert.match(releases,/new\s+release/);
@@ -1094,17 +1094,17 @@ test('a commit that came through the merge queue is proven by its push to main, 
  assert.notEqual(groupOf({path:ci.path,event:'merge_group',head_branch:queue,head_sha:sha}),'main');
 });
 
-test('the README names the one-time step that makes the private package public, and backing up before an update', () => {
- const releases=readFileSync('README.md','utf8').split(/^## Releases$/m)[1]?.split(/^## /m)[0];
- assert.ok(releases,'README has a Releases section');
+test('the install guide names the one-time step that makes the private package public, and backing up before an update', () => {
+ const releases=readFileSync('docs/install.md','utf8').split(/^## Releases$/m)[1]?.split(/^## /m)[0];
+ assert.ok(releases,'docs/install.md has a Releases section');
  assert.match(releases,/private/);
  assert.match(releases,/Change visibility/);
  assert.match(releases,/re-run/i);
  assert.match(releases,/[Bb]ack up before/);
 });
 
-test('the README says the release workflow relies on the active admin-only tag ruleset, not a credential', () => {
- const releases=readFileSync('README.md','utf8').split(/^## Releases$/m)[1]?.split(/^## /m)[0];
+test('the install guide says the release workflow relies on the active admin-only tag ruleset, not a credential', () => {
+ const releases=readFileSync('docs/install.md','utf8').split(/^## Releases$/m)[1]?.split(/^## /m)[0];
  assert.match(releases,/`release tags: admins only`/);
  assert.match(releases,/\bactive\b[^.]*ruleset|ruleset[^.]*\bactive\b/);
  assert.match(releases,/`v\*`/);

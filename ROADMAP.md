@@ -1,6 +1,6 @@
 # gtmworks roadmap
 
-Where gtmworks is going, one line per feature, grouped by area. The short list is in the [README](README.md#roadmap).
+Where gtmworks is going, one line per feature, grouped by area.
 
 - ✅ done: merged and released, so a running install has it (an install that follows releases updates within minutes)
 - 🟡 in progress: being built, partly built, or merged and waiting for its release

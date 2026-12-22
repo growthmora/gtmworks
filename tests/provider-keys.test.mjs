@@ -338,9 +338,9 @@ test('a key change reads in the Company log by its provider', () => {
  for(const key of ['logActProviderKeySet','logActProviderKeyRemoved']) assert.notEqual(i18n().t(key),key,key);
 });
 
-test('the README says a Company\'s API key lives in its own Engine only, never in another Company\'s', () => {
+test('the install guide says a Company\'s API key lives in its own Engine only, never in another Company\'s', () => {
  const sentence='Company\'s API key lives in its own Engine only: gtmworks passes it to that Company\'s Engine, never to another Company\'s, and never keeps, logs or shows it.';
- const readme=readFileSync('README.md','utf8').replace(/\s+/g,' ');
+ const readme=readFileSync('docs/install.md','utf8').replace(/\s+/g,' ');
  assert.ok(readme.includes('One account serves one Company, so each Company signs in with its own account or sets its own API key.'));
  assert.ok(readme.includes(sentence),sentence);
 });

@@ -46,8 +46,8 @@ test('the database answers the Company\'s profiles and no longer asks whether th
  assert.match(migration,/public\.is_member\(c\)/);
 });
 
-test('the README says a Company\'s sign-in is on its own Engine, never shared with another Company',()=>{
- const readme=readFileSync('README.md','utf8').replace(/\s+/g,' ');
+test('the install guide says a Company\'s sign-in is on its own Engine, never shared with another Company',()=>{
+ const readme=readFileSync('docs/install.md','utf8').replace(/\s+/g,' ');
  assert.ok(readme.includes('A Company\'s subscription is signed in once on its own Engine\'s root profile, and every Agent of that Company uses it.'));
  assert.ok(readme.includes('Another Company\'s Engine and its Agents never see it.'));
 });

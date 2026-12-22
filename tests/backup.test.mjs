@@ -65,8 +65,8 @@ test('no backup or restore route exists: both stay on the host (#33)', () => {
 });
 
 // #386: every Company's Engine is in the backup, the restore brings them all back, and the update moves them all.
-test('the README says every Company Engine is in the backup, the restore and the update', () => {
-  const readme = readFileSync('README.md', 'utf8');
+test('the install guide says every Company Engine is in the backup, the restore and the update', () => {
+  const readme = readFileSync('docs/install.md', 'utf8');
   const section = name => readme.split(new RegExp(`^## ${name}$`, 'm'))[1].split(/^## /m)[0];
   for (const name of ['Update', 'Backup', 'Restore']) {
     assert.match(section(name), /every Company's Engine included/, name);

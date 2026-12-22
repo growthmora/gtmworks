@@ -169,8 +169,8 @@ test('the gateway starts with that trust file, takes the last forwarded address,
  assert.match(serverLevel,/include \/etc\/nginx\/gtmworks-real-ip\.conf;/);
  // Without real_ip_recursive nginx takes the last address, the one the proxy wrote, not one a client put before it.
  assert.doesNotMatch(nginx,/real_ip_recursive\s+on|set_real_ip_from/);
- const readme=readFileSync('README.md','utf8').replace(/\s+/g,' ');
- assert.ok(readme.includes('Every process on the install machine is trusted to name a visitor this way'),'the README says local processes are trusted');
+ const readme=readFileSync('docs/install.md','utf8').replace(/\s+/g,' ');
+ assert.ok(readme.includes('Every process on the install machine is trusted to name a visitor this way'),'the install guide says local processes are trusted');
 });
 
 // A stand-in auth service behind the gateway. It limits wrong passwords per key: the connection, or with the reported

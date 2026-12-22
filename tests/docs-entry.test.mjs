@@ -43,12 +43,34 @@ test('ROADMAP and README do not say "no release since" or wait for #572', () => 
   }
 });
 
-test('README install and update examples use vX.Y.Z and link the Releases page', () => {
+test('the install guide\'s install and update examples use vX.Y.Z and link the Releases page', () => {
+  const guide = read('docs/install.md');
+  const concrete = guide.split('\n').map((line, index) => [index + 1, line]).filter(([, line]) => /--version v\d/.test(line));
+  assert.deepEqual(concrete, [], 'docs/install.md holds a concrete version after --version v');
+  assert.match(guide, /--version vX\.Y\.Z/);
+  assert.ok(guide.includes(`${repositoryUrl}/releases`));
+  assert.ok(links(read('README.md')).some(link => link.target === 'docs/install.md'), 'README links the install guide');
+});
+
+test('README stays under 120 lines, and every relative link and image in it opens', () => {
   const readme = read('README.md');
-  const concrete = readme.split('\n').map((line, index) => [index + 1, line]).filter(([, line]) => /--version v\d/.test(line));
-  assert.deepEqual(concrete, [], 'README holds a concrete version after --version v');
-  assert.match(readme, /--version vX\.Y\.Z/);
-  assert.ok(readme.includes(`${repositoryUrl}/releases`));
+  const lines = readme.split('\n').length;
+  assert.ok(lines < 120, `README is ${lines} lines`);
+  const targets = [
+    ...[...readme.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)].map(match => match[1]),
+    ...[...readme.matchAll(/<img\b[^>]*\bsrc="([^"]+)"/g)].map(match => match[1]),
+  ];
+  for (const target of targets) {
+    if (/^[a-z]+:/i.test(target)) continue;
+    const [path, anchor] = target.split('#');
+    assert.ok(existsSync(resolve(root, path)), `README link ${target} opens`);
+    if (!anchor) continue;
+    const headings = read(path).split('\n')
+      .map(line => line.match(/^#{1,6}\s+(.*)$/)?.[1])
+      .filter(Boolean)
+      .map(text => text.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').trim().replace(/\s+/g, '-'));
+    assert.ok(headings.includes(anchor), `README anchor ${target} opens`);
+  }
 });
 
 test('ROADMAP has no self-referential "Replaced with the Handover" line', () => {

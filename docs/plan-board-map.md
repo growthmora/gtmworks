@@ -36,7 +36,7 @@ PLAN_BOARD_MAP_SATELLITE_ATTRIBUTION=Imagery © Example
 PLAN_BOARD_MAP_SEARCH=https://nominatim.example.com
 ```
 
-Then start the web app again so it reads them, with both Compose files so it stays on each Company's Engine network (README.md):
+Then start the web app again so it reads them, with both Compose files so it stays on each Company's Engine network (docs/install.md):
 
 ```
 docker compose --env-file .env.install -f docker-compose.install.yml -f docker-compose.engines.yml up -d web
