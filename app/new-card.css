@@ -29,8 +29,8 @@
 .gw.nc-dlg .nc-goal .nc-hint { grid-column: 1 / -1; }
 .gw.nc-dlg .nc-line-field { position: relative; }
 .gw.nc-dlg .set-input {
-  display: block; width: 100%; height: 34px; min-height: 0; margin: 0; padding: 0 10px; border-radius: var(--gw-r-sm); border: 0.5px solid var(--gw-border-2);
-  background: var(--gw-bg-pane); color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-sm); outline: none; box-shadow: none;
+  display: block; width: 100%; height: 34px; min-height: 0; margin: 0; padding-block: 0; padding-inline-start: 10px; border-radius: var(--gw-r-sm); border: 0.5px solid var(--gw-border-2);
+  background-color: var(--gw-bg-pane); color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-sm); outline: none; box-shadow: none;
   transition: border-color var(--gw-dur-fast) var(--gw-ease-out), box-shadow var(--gw-dur-fast) var(--gw-ease-out);
 }
 .gw.nc-dlg .set-input:focus { border-color: var(--gw-border-1); outline: 3px solid var(--gw-bg-active); outline-offset: 0; }

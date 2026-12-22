@@ -1,10 +1,11 @@
 /* The on/off switch (#3160): one component, drawn by Settings, the Team dialog, an Agent's details and card, the Apps
    sheet and the Skills page. Its track fades on a colour change, its thumb travels on the spring, and a switch that
    cannot be used fades: the travel and its time are tokens (app/tokens.css, DESIGN.md's Switch), so a change to the
-   switch is made here once. A page may widen the tap area around it with its own ::before ring; it never restyles the
+   switch is made here once. The thumb starts at the track's start, which the product's own button look would centre
+   (app/globals.css). A page may widen the tap area around it with its own ::before ring; it never restyles the
    track or the thumb. A busy switch waits and says so, dimmer than one that cannot be used. */
 .gw .switch[role="switch"] {
-  display: inline-flex; align-items: center; position: relative; flex: none; width: 32px; height: 20px; padding: 2px;
+  display: inline-flex; align-items: center; justify-content: flex-start; position: relative; flex: none; width: 32px; height: 20px; padding: 2px;
   border: 0; border-radius: var(--gw-r-full); background: var(--gw-border-1); cursor: pointer;
   transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
 }

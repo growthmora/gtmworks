@@ -83,6 +83,24 @@ test('Members are searched, sorted by Role and filtered by Role, with the count 
  await expect(settingsOf(page).getByRole('button',{name:'Filter: All'})).toBeVisible();
 });
 
+// #4068: Sort and Filter wrap under the search on a phone, and a menu that opened from its button's far end left the
+// window, its words cut: every choice is reached at both widths.
+test('every choice of Sort and Filter opens inside the window, on a phone too',async({page})=>{
+ await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
+ await expect(memberNames(page)).toHaveCount(10);
+ for(const size of [{width:390,height:844},{width:1440,height:900}]) {
+  await page.setViewportSize(size);
+  for(const name of ['Sort: Name','Filter: All']) {
+   await settingsOf(page).getByRole('button',{name}).click();
+   const choices=page.getByRole('menuitemradio');
+   await expect(choices.first()).toBeVisible();
+   for(const choice of await choices.all()) await expect(choice).toBeInViewport({ratio:1});
+   await page.keyboard.press('Escape');
+   await expect(choices).toHaveCount(0);
+  }
+ }
+});
+
 test('Apps are filtered to the connected or not and sorted by name in one list',async({page})=>{
  fake.settings.profiles.get(profile)!.config.mcp_servers={klaviyo:installed('klaviyo'),notion:installed('notion')};
  fake.settings.appTokens.add(`${profile}:klaviyo`);

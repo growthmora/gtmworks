@@ -44,7 +44,7 @@
 
 @media (max-width: 720px) {
   .gw .ag-page > .ag-in { padding: 12px 12px 32px; }
-  .gw .ag-page .sl-find { max-width: none; }
+  .gw .ag-page .sl-find { flex-basis: 100%; max-width: none; }
   .gw .ag-page .sl-bar :is(.sl-find input, .sl-btn) { height: 44px; }
   /* With the title for the reader only, the count is the head's own line over its button (design-reference-layout r6-sub). */
   .gw .frame-head:has(.ag-head__count) { flex-wrap: wrap; padding-block: 4px; }
