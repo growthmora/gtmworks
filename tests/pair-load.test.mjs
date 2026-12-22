@@ -121,12 +121,12 @@ test('the run after the fix (docs/measurements/pair-handoff-load.md) is judged a
   assert.equal(run.revision.slice(0, 7), 'a88adcc');
   assert.equal(overall(verdicts), 'no-go');
   assert.match(readFileSync('docs/measurements/pair-handoff-load.md', 'utf8'), /NO-GO, 281 \/ 6 \/ 1/);
-  // Today's grader also finds the three placement observations it predates (#3755) missing: inconclusive, and judged on
-  // their own, never part of the run's verdict.
-  assert.deepEqual([named('pass').length, named('fail').length, named('inconclusive').length], [281, 6, 4]);
+  // Today's grader also finds the three placement observations it predates (#3755) and the later rewind fixture missing:
+  // inconclusive, and judged on their own, never part of the run's verdict.
+  assert.deepEqual([named('pass').length, named('fail').length, named('inconclusive').length], [281, 6, 5]);
   assert.ok(named('fail').every(name => name.startsWith('continuity: ') && /waited \d+ ms for its answer, over 1000 ms$/.test(verdicts[name].reason)));
   const coverage = fixtureCoverage(run);
-  assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [['placement control: the browser and probes on the install\'s own host', 'placement control: the browser and probes on a host not identified'], [], 82]);
+  assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [['broken fixture: failure: mismatched candidate, after an acknowledged write: the acknowledged choice rewound after the route back', 'placement control: the browser and probes on the install\'s own host', 'placement control: the browser and probes on a host not identified'], [], 82]);
   // In the gate: the database opens no new session a request, and A's loop has room.
   const gate = databaseBetween(run.load.database, 'the gate\'s start', 'the gate\'s end');
   assert.ok(gate.sessions < 1, `new sessions a second in the gate: ${gate.sessions}`);
