@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi, type Mock } from 'vitest';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { AppsList, AppDetail, type AppItem, type AppsPlace } from '@/app/settings-apps-client';
@@ -1315,4 +1315,16 @@ test('a late Write the line answer leaves outcomes a later step dismissed dismis
   answer(new Response(JSON.stringify({ log: 'written' }), { status: 200 }));
   await new Promise(resolve => setTimeout(resolve, 50));
   expect(document.getElementById('own-results'), 'the dismissed outcomes stay dismissed').toBeNull();
+});
+
+test('an app pressed far down the list opens at its top (#4138)', async () => {
+  answers();
+  const page = (body: ReactNode) => <div data-testid="page" style={{ height: 300, overflowY: 'auto' }}>{body}</div>;
+  const view = await render(page(<AppsList place={settings} company={company} owner items={items} text={text}/>));
+  const scroller = view.getByTestId('page').element();
+  scroller.scrollTop = scroller.scrollHeight;
+  expect(scroller.scrollTop).toBeGreaterThan(300);
+  await view.rerender(page(<AppDetail place={settings} company={company} owner item={item('notion')} text={text} failed={false}/>));
+  // Its first screenful: the page is no longer where the list was left.
+  await expect.poll(() => scroller.scrollTop).toBeLessThan(scroller.clientHeight);
 });

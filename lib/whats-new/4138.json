@@ -1,0 +1,5 @@
+{
+ "issue": 4138,
+ "date": "2026-12-22",
+ "en": { "title": "The app no longer slides out of its frame", "body": "In Settings and in long conversations, scrolling past the end pushed the whole app up over an empty screen. It now stays in place, and an app in Settings opens at its top." }
+}
