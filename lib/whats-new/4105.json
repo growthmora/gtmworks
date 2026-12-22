@@ -1,0 +1,5 @@
+{
+ "issue": 4105,
+ "date": "2026-12-22",
+ "en": { "title": "Stop dictating a Plan comment and send it", "body": "While a comment on a Plan card is being dictated, its button says Stop and send: pressing it, or Ctrl+Enter, sends what the box held with the words you said, and waits if the words are still being written. Finishing the recording from the microphone puts the words in to edit, and Esc cancels it." }
+}

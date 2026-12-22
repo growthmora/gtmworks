@@ -7,5 +7,7 @@
   "dictationNoProvider": "Dictation is not available: the Engine has no speech-to-text provider. An Admin can choose one in Settings.",
   "dictationNoProviderOwner": "Dictation is not available: the Engine has no speech-to-text provider. Choose one in Settings, Models.",
   "dictationNotAllowed": "You can’t write here, so dictation is off.",
-  "dictationFailed": "The recording could not be turned into text. Try again."
+  "dictationFailed": "The recording could not be turned into text. Try again.",
+  "dictationNothingHeard": "Nothing was heard. Try again.",
+  "dictationStopAndSend": "Stop and send"
 }
