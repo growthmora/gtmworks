@@ -213,8 +213,10 @@ test('a frozen candidate: a read it holds goes on to A the moment it is killed, 
 
 test('a stopping candidate finishes the page it was rendering, and its next visit goes to A at once', { skip }, async () => {
  await freshCandidate();
- const rendering=page('/sign-in?ms=300&on=gB');
- await sleep(150);
+ const mark=`stopping-${process.pid}`;
+ const rendering=page(`/sign-in?ms=1000&on=gB&mark=${mark}`);
+ const seen=()=>{ try { return docker('exec',`${run}-web`,'wget','-qO-','-T','1',`http://${candidate}:3000/seen`); } catch { return ''; } };
+ for(const end=Date.now()+10000;!seen().includes(mark);await sleep(25)) if(Date.now()>end) assert.fail('the candidate never received the stopping page');
  docker('kill','-s','TERM',`${run}-candidate`);
  await sleep(50);
  const next=await page('/sign-in');
@@ -222,7 +224,7 @@ test('a stopping candidate finishes the page it was rendering, and its next visi
  assert.ok(next.took<200,`the next visit waited ${Math.round(next.took)} ms`);
  const answer=await rendering;
  assert.deepEqual([answer.status,answer.build],[200,'gB'],'the page it was rendering reaches its visitor from the build that drew it');
- assert.ok(answer.took<600,`in ${Math.round(answer.took)} ms, not rendered again by A`);
+ assert.ok(answer.took<1300,`in ${Math.round(answer.took)} ms, not rendered again by A`);
 });
 
 test('the gateway\'s line of a page a frozen candidate held names each destination with its own times: how long the candidate held it, then A (#3672)', { skip }, async () => {
