@@ -42,7 +42,6 @@ Adaptations bind gtmworks data, routing and both message catalogues, preserve au
 | `components/paperclip/IssueDetail.tsx` | Copied and adapted | `src/pages/IssueDetail.tsx` |
 | `components/paperclip/KanbanBoard.tsx` | Copied and adapted | `src/components/KanbanBoard.tsx` |
 | `components/paperclip/Layout.tsx` | Copied and adapted | `src/components/Layout.tsx; src/components/BreadcrumbBar.tsx` |
-| `components/paperclip/MetricCard.tsx` | Copied and adapted | `src/components/MetricCard.tsx` |
 | `components/paperclip/MobileBottomNav.tsx` | Copied and adapted | `src/components/MobileBottomNav.tsx` |
 | `components/paperclip/SidebarCompanyMenu.tsx` | Copied and adapted | `src/components/SidebarCompanyMenu.tsx` |
 | `components/paperclip/SidebarNavItem.tsx` | Copied and adapted | `src/components/SidebarNavItem.tsx` |

@@ -765,7 +765,7 @@ CREATE FUNCTION public.agent_posts(c uuid) RETURNS jsonb
     SET search_path TO ''
     AS $$
  select coalesce(jsonb_agg(public.post_json(p) order by p.at nulls last,p.created_at),'[]'::jsonb)
-  from (select q.* from public.posts q where q.company_id=c and q.archived_at is null and (q.at is null or q.at>now()-interval '400 days') order by q.updated_at desc limit 2000) p;
+  from (select q.* from public.posts q where q.company_id=c and q.shelved_at is null and (q.at is null or q.at>now()-interval '400 days') order by q.updated_at desc limit 2000) p;
 $$;
 
 ALTER FUNCTION public.agent_posts(c uuid) OWNER TO postgres;
@@ -2174,19 +2174,6 @@ CREATE FUNCTION public.can_open_agent_for(c uuid, agent uuid, asker uuid) RETURN
 $$;
 
 ALTER FUNCTION public.can_open_agent_for(c uuid, agent uuid, asker uuid) OWNER TO postgres;
-
---
--- Name: can_publish_posts(uuid); Type: FUNCTION; Schema: public; Owner: postgres
---
-
-CREATE FUNCTION public.can_publish_posts(c uuid) RETURNS boolean
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
- select exists(select 1 from public.members m where m.company_id=c and m.person_id=auth.uid() and m.removed_at is null and (m.role in ('owner','manager') or (m.role='contributor' and m.grant_publishing)));
-$$;
-
-ALTER FUNCTION public.can_publish_posts(c uuid) OWNER TO postgres;
 
 --
 -- Name: can_read_knowledge(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -4206,7 +4193,7 @@ CREATE FUNCTION public.company_page_reads(s text) RETURNS jsonb
   'team_opened',(select coalesce(jsonb_agg(to_jsonb(t)-'n' order by n),'[]'::jsonb) from public.team_chat_opened(c.id) with ordinality t(agent,opened_at,n)),
   'addons_on',to_jsonb(public.addons_on(c.id)),
   'sidebar_view',public.sidebar_view_kept(c.id),
-  'waiting',(select coalesce(jsonb_agg(to_jsonb(w)-'n' order by n),'[]'::jsonb) from public.waiting_list(c.id) with ordinality w(kind,id,title,body,asked_by,card_id,conversation_id,created_at,n)),
+  'waiting',(select coalesce(jsonb_agg(to_jsonb(w)-'n' order by n),'[]'::jsonb) from public.waiting_list(c.id) with ordinality w(kind,id,title,body,asked_by,card_id,conversation_id,created_at,post_id,n)),
   'done',(select coalesce(jsonb_agg(jsonb_build_object('kind',i.kind,'id',i.id,'title',i.title,'body',i.body,'asked_by',i.asked_by,
     'card_id',i.card_id,'conversation_id',i.conversation_id,'created_at',i.created_at,'resolved_at',i.resolved_at)
     order by i.resolved_at desc,i.id desc),'[]'::jsonb)
@@ -9660,7 +9647,6 @@ CREATE FUNCTION public.post_act(c uuid, post uuid, act text, note text DEFAULT N
 begin
  if auth.uid() is null or not public.conversation_can_write(c) then raise exception 'postNotAllowed' using errcode='42501'; end if;
  if act in ('approve','changes') and not public.can_manage_company(c) then raise exception 'postNotAllowed' using errcode='42501'; end if;
- if act in ('publish','unpublish') and not public.can_publish_posts(c) then raise exception 'postNotAllowed' using errcode='42501'; end if;
  return public.post_json(public.post_do(c,auth.uid(),null,post,act,note,url,expected));
 end $$;
 
@@ -9748,7 +9734,7 @@ CREATE TABLE public.posts (
     numbers jsonb DEFAULT '{}'::jsonb NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    archived_at timestamp with time zone,
+    shelved_at timestamp with time zone,
     CONSTRAINT posts_content_check CHECK (((jsonb_typeof(content) = 'object'::text) AND (octet_length((content)::text) <= 80000))),
     CONSTRAINT posts_numbers_check CHECK (((jsonb_typeof(numbers) = 'object'::text) AND (octet_length((numbers)::text) <= 2000))),
     CONSTRAINT posts_published_check CHECK (((status = 'published'::text) = (published_at IS NOT NULL))),
@@ -9787,14 +9773,14 @@ begin
   return held;
  end if;
  if act='restore' then
-  update public.posts p set archived_at=null,updated_at=now(),revision=p.revision+1 where p.id=post and p.archived_at is not null returning * into held;
+  update public.posts p set shelved_at=null,updated_at=now(),revision=p.revision+1 where p.id=post and p.shelved_at is not null returning * into held;
   if held.id is null then raise exception 'postMoved' using errcode='22023'; end if;
   perform public.post_note(held,'restored',person,agent,said);
   return held;
  end if;
- if held.archived_at is not null then raise exception 'postArchived' using errcode='22023'; end if;
+ if held.shelved_at is not null then raise exception 'postArchived' using errcode='22023'; end if;
  if act='archive' then
-  update public.posts p set archived_at=now(),updated_at=now(),revision=p.revision+1 where p.id=post returning * into held; kind:='archived';
+  update public.posts p set shelved_at=now(),updated_at=now(),revision=p.revision+1 where p.id=post returning * into held; kind:='archived';
  elsif act='send' and held.status in ('draft','changes') then
   update public.posts p set status='review',decided_by=null,decided_at=null,decided_note=null,updated_at=now(),revision=p.revision+1 where p.id=post returning * into held; kind:='sent';
  elsif act='approve' and held.status in ('draft','review','changes') then
@@ -9841,7 +9827,7 @@ CREATE FUNCTION public.post_json(p public.posts) RETURNS jsonb
     AS $$
  select jsonb_build_object('id',p.id,'content',p.content,'status',p.status,'at',p.at,'revision',p.revision,
   'person',p.maker_person,'agent',p.maker_agent,'decidedBy',p.decided_by,'decidedAt',p.decided_at,'note',p.decided_note,
-  'publishedAt',p.published_at,'url',p.published_url,'numbers',p.numbers,'created',p.created_at,'updated',p.updated_at,'archived',p.archived_at);
+  'publishedAt',p.published_at,'url',p.published_url,'numbers',p.numbers,'created',p.created_at,'updated',p.updated_at,'archived',p.shelved_at);
 $$;
 
 ALTER FUNCTION public.post_json(p public.posts) OWNER TO postgres;
@@ -9891,7 +9877,7 @@ begin
  end if;
  if held.company_id<>c then raise exception 'postNotAllowed' using errcode='42501'; end if;
  if expected is distinct from held.revision then raise exception 'postChanged' using errcode='40001'; end if;
- if held.archived_at is not null then raise exception 'postArchived' using errcode='22023'; end if;
+ if held.shelved_at is not null then raise exception 'postArchived' using errcode='22023'; end if;
  edited:=new_content<>held.content; moved:=new_at is distinct from held.at;
  if not edited and not moved then return held; end if;
  if held.status='published' then raise exception 'postPublished' using errcode='22023'; end if;
@@ -9958,11 +9944,37 @@ begin
  select coalesce(extract(epoch from max(p.updated_at))::text,'0')||':'||count(*) into mark from public.posts p where p.company_id=c;
  if since is not distinct from mark then return jsonb_build_object('stamp',mark,'posts',null); end if;
  return jsonb_build_object('stamp',mark,'posts',coalesce((select jsonb_agg(public.post_json(p) order by p.at nulls last,p.created_at)
-  from (select q.* from public.posts q where q.company_id=c and (q.archived_at is null or q.archived_at>now()-interval '30 days')
+  from (select q.* from public.posts q where q.company_id=c and (q.shelved_at is null or q.shelved_at>now()-interval '30 days')
    and (q.at is null or q.at>now()-interval '400 days') order by q.updated_at desc limit 2000) p),'[]'::jsonb));
 end $$;
 
 ALTER FUNCTION public.posts_read(c uuid, since text) OWNER TO postgres;
+
+--
+-- Name: posts_waiting(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.posts_waiting(c uuid) RETURNS TABLE(kind text, id bigint, title text, body text, asked_by text, created_at timestamp with time zone, post_id uuid)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select w.kind, ('x'||substr(md5(p.id::text),1,12))::bit(48)::bigint,
+  left(coalesce(nullif(btrim(p.content->>'title'),''),nullif(btrim(p.content->>'caption'),''),''),200),
+  case when w.kind='post_changes' then left(coalesce(p.decided_note,''),400) else '' end,
+  coalesce(case when w.kind='post_changes' then (select d.name from public.people d where d.id=p.decided_by) end,
+   (select g.name from public.hermes_agents g where g.id=p.maker_agent),(select m.name from public.people m where m.id=p.maker_person),''),
+  case when w.kind='post_due' then p.at else coalesce(p.decided_at,p.updated_at) end, p.id
+ from public.posts p
+ cross join lateral (select case
+  when p.status='review' and public.can_manage_company(c) then 'post_review'
+  when p.status='changes' and p.maker_agent is null and p.maker_person=auth.uid() and public.conversation_can_write(c) then 'post_changes'
+  when p.status='approved' and p.at<=now() and public.conversation_can_write(c) then 'post_due' end) w(kind)
+ where p.company_id=c and p.shelved_at is null and p.status in ('review','changes','approved') and w.kind is not null
+  and auth.uid() is not null and public.is_member(c)
+ order by p.at nulls last, p.created_at limit 200;
+$$;
+
+ALTER FUNCTION public.posts_waiting(c uuid) OWNER TO postgres;
 
 --
 -- Name: press_agent_access(uuid, uuid, bigint, boolean); Type: FUNCTION; Schema: public; Owner: postgres
@@ -14356,7 +14368,7 @@ ALTER FUNCTION public.update_company_profile(c uuid, new_short_name text, new_we
 -- Name: waiting_list(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.waiting_list(c uuid) RETURNS TABLE(kind text, id bigint, title text, body text, asked_by text, card_id bigint, conversation_id uuid, created_at timestamp with time zone)
+CREATE FUNCTION public.waiting_list(c uuid) RETURNS TABLE(kind text, id bigint, title text, body text, asked_by text, card_id bigint, conversation_id uuid, created_at timestamp with time zone, post_id uuid)
     LANGUAGE plpgsql STABLE
     SET search_path TO ''
     SET plan_cache_mode TO 'force_generic_plan'
@@ -14364,17 +14376,19 @@ CREATE FUNCTION public.waiting_list(c uuid) RETURNS TABLE(kind text, id bigint, 
 #variable_conflict use_column
 begin
  return query select * from (
-  select i.kind, i.id, i.title, i.body, i.asked_by, i.card_id, i.conversation_id, i.created_at
+  select i.kind, i.id, i.title, i.body, i.asked_by, i.card_id, i.conversation_id, i.created_at, null::uuid
    from public.waiting_items i
    where i.company_id=c and i.person_id=auth.uid() and i.resolved_at is null
     and i.agent_rule_id is null and i.channel_message_id is null and i.note_id is null
     and i.kind not in ('question','hand','permission')
   union all
-  select 'agent_key'::text, k.id, g.name, ''::text, ''::text, null::bigint, null::uuid, k.created_at
+  select 'agent_key'::text, k.id, g.name, ''::text, ''::text, null::bigint, null::uuid, k.created_at, null::uuid
    from public.agent_key_waits k
    join public.hermes_agents g on g.company_id=k.company_id and g.id=k.agent_id
    where k.company_id=c and public.agent_key_waits_shown(c)
- ) x(kind,id,title,body,asked_by,card_id,conversation_id,created_at)
+  union all
+  select w.kind, w.id, w.title, w.body, w.asked_by, null::bigint, null::uuid, w.created_at, w.post_id from public.posts_waiting(c) w
+ ) x(kind,id,title,body,asked_by,card_id,conversation_id,created_at,post_id)
  order by created_at desc, id desc;
 end $$;
 
@@ -22556,13 +22570,6 @@ REVOKE ALL ON FUNCTION public.can_open_agent_for(c uuid, agent uuid, asker uuid)
 GRANT ALL ON FUNCTION public.can_open_agent_for(c uuid, agent uuid, asker uuid) TO authenticated;
 
 --
--- Name: FUNCTION can_publish_posts(c uuid); Type: ACL; Schema: public; Owner: postgres
---
-
-REVOKE ALL ON FUNCTION public.can_publish_posts(c uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.can_publish_posts(c uuid) TO authenticated;
-
---
 -- Name: FUNCTION can_read_knowledge(c uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -25045,6 +25052,13 @@ GRANT ALL ON FUNCTION public.postpone_app_card(c uuid, conversation uuid, card b
 
 REVOKE ALL ON FUNCTION public.posts_read(c uuid, since text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.posts_read(c uuid, since text) TO authenticated;
+
+--
+-- Name: FUNCTION posts_waiting(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.posts_waiting(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.posts_waiting(c uuid) TO authenticated;
 
 --
 -- Name: FUNCTION press_agent_access(c uuid, conversation uuid, request bigint, ask boolean); Type: ACL; Schema: public; Owner: postgres

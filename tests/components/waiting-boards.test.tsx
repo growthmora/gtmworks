@@ -3,7 +3,9 @@ import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { CountPill } from '@/app/approvals-count-pill';
 import Waiting from '@/app/c/[slug]/[[...section]]/waiting';
-import { HomeFigures } from '@/app/c/[slug]/[[...section]]/home-board';
+import { StoppedLine } from '@/app/c/[slug]/[[...section]]/home-board';
+import { TodayPage } from '@/app/today/today';
+import { cleanKit } from '@/lib/studio/brand.mjs';
 import { AgentsWeek, WaitingPanel } from '@/app/c/[slug]/numbers/numbers-board';
 import { forgetBoardReads, type BoardCard } from '@/app/board-read';
 import { i18n } from '@/lib/i18n.mjs';
@@ -22,7 +24,7 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 vi.mock('@/app/board-live', () => ({ followBoard: () => () => {}, useCardChanges: () => {} }));
 
 // What waits on the reader is the Company's, not the board this browser chose (#3338): the menu's count, Waiting on you,
-// Home's "Waiting on you" and Numbers read every board the Company's Engine holds, each Card naming its board, whichever
+// Today and Numbers read every board the Company's Engine holds, each Card naming its board, whichever
 // board is chosen; one answered leaves the other waiting, never "Nothing waiting on you".
 const now = Math.floor(Date.now() / 1000);
 const columns = ['triage', 'todo', 'scheduled', 'ready', 'running', 'blocked', 'review', 'done']
@@ -53,7 +55,8 @@ const show = async () => {
  const screen = await render(<><div className="gw">
   <CountPill href="/c/rs-learning/approvals" company={company} count={0}/>
   <Waiting company={company} slug="rs-learning" writer me="p1" items={[]} people={{ slug: 'rs-learning' }}/>
-  <section className="stats" aria-label={i18n().t('workFigures')}><HomeFigures company={company} slug="rs-learning" rows={0}/></section>
+  <TodayPage person="Omar" now={new Date().toISOString()} first={{ stamp: '0', posts: [] }} rows={[]} results={null}
+   studio={{ company, slug: 'rs-learning', name: 'RS', handle: 'rs', kit: cleanKit({}), branded: false, me: 'p1', role: 'owner', manage: true, canWrite: true, people: [], agents: [] } as ComponentProps<typeof TodayPage>['studio']}><StoppedLine company={company} slug="rs-learning"/></TodayPage>
   <main className="numbers-page"><WaitingPanel company={company} slug="rs-learning" writer count={0}><i/></WaitingPanel>
    <AgentsWeek company={company} slug="rs-learning" role="owner" logged={[]}/></main>
  </div></>);
@@ -62,7 +65,7 @@ const show = async () => {
 const tiles = () => [...document.querySelectorAll<HTMLElement>('.waiting-list .kcard')];
 const rows = () => [...document.querySelectorAll<HTMLElement>('.panel--wait .panel-row')];
 const feed = () => [...document.querySelectorAll<HTMLElement>('.feed li')];
-const statOf = (label: string) => [...document.querySelectorAll<HTMLElement>('.stats .stat')].find(article => article.textContent?.includes(label))!;
+const today = () => document.querySelector('.td-deck h2 b')?.textContent;
 beforeEach(() => {
  company = `10000000-0000-0000-0000-${String(++companies).padStart(12, '0')}`;
  waiting = [here, there];
@@ -72,13 +75,13 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); address.search = ''; Object.assign(document.documentElement, { lang: 'en', dir: 'ltr' }); });
 
-test('the menu, Waiting on you, Home and Numbers list the Cards of every board, each naming its board', async () => {
+test('the menu, Waiting on you, Today and Numbers list the Cards of every board, each naming its board', async () => {
  const screen = await show();
  await expect.poll(() => tiles().length).toBe(2);
  expect(tiles().map(tile => tile.textContent)).toEqual([expect.stringContaining('Plan the launch'), expect.stringContaining('The client asked which month')]);
  for (const name of ['Default', 'Nile Academy']) expect(tiles().some(tile => tile.textContent?.includes(name)), name).toBe(true);
  await expect.element(screen.getByRole('link', { name: i18n().t('thingsWaitingOnYouTwo') })).toHaveTextContent('2');
- await expect.poll(() => statOf(i18n().t('boardColWaiting')).querySelector('strong')?.textContent).toBe('2');
+ await expect.poll(() => today()).toBe('2');
  await expect.poll(() => rows().length).toBe(2);
  expect(rows().map(row => row.textContent).join(' ')).toContain('Nile Academy');
  await expect.poll(() => document.querySelector('.panel--wait .panel__h .muted')?.textContent).toBe('2');
@@ -109,7 +112,7 @@ test('one Card answered leaves the other counted and listed, never "Nothing wait
  await expect.element(screen.getByRole('link', { name: i18n().t('thingsWaitingOnYouOne') })).toHaveTextContent('1');
  await expect.poll(() => tiles().length).toBe(1);
  expect(document.querySelector('.waiting-view')!.textContent).not.toContain(i18n().t('nothingWaitingOnYou'));
- await expect.poll(() => statOf(i18n().t('boardColWaiting')).querySelector('strong')?.textContent).toBe('1');
+ await expect.poll(() => today()).toBe('1');
  await expect.poll(() => document.querySelector('.panel--wait .panel__h .muted')?.textContent).toBe('1');
 });
 

@@ -2,7 +2,7 @@ import { cache } from 'react';
 import type { supabase } from './supabase';
 import { companyPageReads } from './company-page-reads';
 // One item of "Waiting on you" (ADR 0013): anything addressed to this person by kind.
-export type WaitingItem={kind:string,id:number,title:string,body:string,asked_by:string,card_id:number|null,conversation_id:string|null,created_at:string,agent?:{id:string,name:string}|null};
+export type WaitingItem={kind:string,id:number,title:string,body:string,asked_by:string,card_id:number|null,conversation_id:string|null,created_at:string,post_id?:string|null,agent?:{id:string,name:string}|null};
 // One item the person acted on (#3997): the same row once its resolved_at is set, read from existing records.
 export type DoneItem=WaitingItem&{resolved_at:string};
 // "Waiting on you" is one list (#16), read once per request from waiting_list(company) as the signed-in person, newest
@@ -19,6 +19,8 @@ export type DoneItem=WaitingItem&{resolved_at:string};
 // queues are gone (#930): a Member's request for an Agent (agent_request), a request to open an Agent hidden from them
 // (agent_access) and a change an Agent proposed to its settings (agent_change) wait on nobody, also one left from before,
 // and are no part of the list or its count. A Manager or a Contributor tells an Administrator instead.
+// A post that waits on the person (lab, public.posts_waiting) is a row of kind post_review, post_changes or post_due and
+// names its post (`post_id`), so the Inbox, its count, Numbers and Today all say the same.
 // The role is no part of the read's key: the database reads it from the session, so a page may start the read before it
 // knows the role (the chat does) and its parts find the same read.
 const oldBoard=new Set(['approval','mention']);

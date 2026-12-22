@@ -4,7 +4,7 @@ import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import Board from '@/app/c/[slug]/[[...section]]/board';
 import { rereadBoard, useBoard } from '@/app/board-read';
-import { AgentWork, HomeFigures, HomeNotMember, RecentCards } from '@/app/c/[slug]/[[...section]]/home-board';
+import { AgentWork, StoppedLine, HomeNotMember, RecentCards } from '@/app/c/[slug]/[[...section]]/home-board';
 import { AgentBoardTasks } from '@/app/agent-board-tasks';
 import { LooksProvider } from '@/lib/agent-looks-client';
 import { i18n } from '@/lib/i18n.mjs';
@@ -143,7 +143,7 @@ test('a removed Member\'s open New task keeps its title and its request key when
 
 // #3423: Home and an Agent's Tasks read the same board, and say what the board says when the person is removed: one line
 // with the way home, and no figure.
-test('Home says the person is no longer a member and its figures show no number', async () => {
+test('Today says the person is no longer a member and claims no count of the board', async () => {
  const { t } = i18n();
  const waiting = [{ ...cards[0], id: 't_question', title: 'Which month?', waits: { mine: true, person: null } }];
  vi.stubGlobal('fetch', async (url: string) => {
@@ -154,19 +154,19 @@ test('Home says the person is no longer a member and its figures show no number'
  await render(<><main className="content"><div className="home-dashboard">
   <HomeNotMember company={company} name="Agents Test"/>
   <article className="panel role-agent"><AgentWork company={company} slug="agents-test" agent="a-1"/></article>
-  <section className="stats"><HomeFigures company={company} slug="agents-test" rows={0}/></section>
+  <StoppedLine company={company} slug="agents-test"/>
   <RecentCards company={company} slug="agents-test"/>
  </div></main></>);
  await expect.element(page.getByText('Excel course ad')).toBeVisible();
- const figure = (label: string) => [...document.querySelectorAll<HTMLElement>('.stats .stat')].find(stat => stat.textContent?.includes(label))!.querySelector('strong')?.textContent;
- await expect.poll(() => figure(t('boardColWaiting'))).toBe(new Intl.NumberFormat(i18n().locale).format(1));
+ await expect.element(page.getByRole('link', { name: 'No Task is stopped' })).toBeVisible();
  answer = { status: 404, body: { error: 'boardNotFound' } };
  rereadBoard(company);
  await expect.element(page.getByRole('alert')).toHaveTextContent(`${t('boardNotMember', 'Agents Test')} ${t('boardNotMemberHome')}`);
  await expect.element(page.getByRole('link', { name: t('boardNotMemberHome') })).toHaveAttribute('href', '/');
  expect(document.body.textContent).not.toContain('Excel course ad');
  expect(document.querySelector('.role-agent')!.textContent, 'an Agent\'s card claims nothing of the board').toBe('');
- for (const label of [t('boardColWaiting'), t('stoppedCards')]) expect(figure(label), label).toBe(t('unavailable'));
+ await expect.element(page.getByText('The board could not be read')).toBeVisible();
+ expect(document.querySelector('.td-stopped')!.tagName, 'no way to a board they cannot open').toBe('SPAN');
 });
 
 test('an Agent\'s Tasks say the person is no longer a member and list no Task', async () => {

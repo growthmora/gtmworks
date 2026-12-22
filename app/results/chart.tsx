@@ -55,5 +55,5 @@ export function Spark({rows,window:span,measure}:{rows:Row[],window:Window,measu
  for(let i=0;i<days.length;i+=size) { const some=days.slice(i,i+size).flatMap(one=>one.value===null?[]:[one.value]); points.push(some.length?some.reduce((a,b)=>a+b,0)/some.length:null); }
  const told=points.flatMap(one=>one===null?[]:[one]); if(told.length<2) return null;
  const most=Math.max(...told), least=Math.min(...told,most*.5), path=pathOf(points.map((one,i)=>one===null?null:{x:1+i*78/(points.length-1),y:23-(one-least)/(most-least||1)*20}));
- return <svg className="rs-spark" viewBox="0 0 80 26" aria-hidden="true"><path d={path}/></svg>;
+ return <svg className="rs-spark" viewBox="0 0 80 26" preserveAspectRatio="none" aria-hidden="true"><path d={path}/></svg>;
 }

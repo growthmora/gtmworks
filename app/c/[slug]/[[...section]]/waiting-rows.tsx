@@ -4,7 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import Link from '@/lib/link';
 import { AgentFace } from '@/components/agent-face';
 import { workDate as date } from '@/lib/work-date.mjs';
-import { chatPlace } from '@/lib/board-columns.mjs';
+import { postWaits, waitingPlace } from '@/lib/board-columns.mjs';
 import type { WaitingItem } from '@/lib/approval-queue';
 import type { BoardCard } from '@/app/board-read';
 import { BoardCardTile, cardAddress } from '@/app/board-card';
@@ -26,19 +26,22 @@ export function WaitingRows({items,cards,columnName,people,cardHref}:{items:Wait
 }
 
 function useRowView({slug}:WaitingPeople) {
+ const {t}=useI18n();
   const when=(item:WaitingItem)=><span className="mcard__time num">{date(item.created_at,{month:'short'})}</span>;
  const decidedHere:Record<string,(item:WaitingItem)=>ReactNode>={
   agent_key:item=><AgentKeyWaitCard key={`${item.kind}:${item.id}`} item={item} slug={slug}/>,
  };
  // A step an Agent handed over (#140) is tagged before its title and opens the Conversation at its card; a permission
- // request (#165) names its Agent with its face and opens the Conversation at its card. A row of no chat opens nothing.
+ // request (#165) names its Agent with its face and opens the Conversation at its card; a post (lab) says what it waits
+ // for and opens in the Studio. A row of no place opens nothing.
  return function WaitingRow(item:WaitingItem) {
   if(Object.hasOwn(decidedHere,item.kind)) return decidedHere[item.kind](item);
   const body=<>
    <span className="mcard__top"><span className="od-fill mcard__who">{item.agent?<span className="ln-who"><span aria-hidden="true"><AgentFace agent={item.agent.id} size={16}/></span><b dir="auto">{item.asked_by}</b></span>:<b dir="auto">{item.asked_by}</b>}</span>{when(item)}</span>
-   <span className="mcard__q od-clamp-3" dir="auto">{item.title}{item.body&&<> {item.body}</>}</span>
+   {item.post_id&&<span className="mcard__tag">{t(postWaits[item.kind])}</span>}
+   <span className="mcard__q od-clamp-3" dir="auto">{item.title||t('waitingPostUntitled')}{item.body&&<> {item.body}</>}</span>
   </>;
-  const place=chatPlace(slug,item);
+  const place=waitingPlace(slug,item);
   return place?<Link key={`${item.kind}:${item.id}`} className="mcard" data-kind={item.kind} href={place}>{body}</Link>
    :<div key={`${item.kind}:${item.id}`} className="mcard" data-kind={item.kind}>{body}</div>;
  };

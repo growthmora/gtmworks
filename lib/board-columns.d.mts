@@ -19,6 +19,8 @@ export type CardWaits = {person:string} | {leads:true};
 export declare function waitsOn(card: {status:string, maker:string|null, blockLoop?:boolean, failures?:number}, members: Set<string>): CardWaits | null;
 export declare function waitsOnReader(waits: CardWaits | null, reader: {me:string, role:string|null|undefined}): boolean;
 export declare function chatPlace(slug: string, item: {kind:string, id:number, conversation_id:string|null}): string | null;
+export declare const postWaits: Record<string, string>;
+export declare function waitingPlace(slug: string, item: {kind:string, id:number, conversation_id:string|null, post_id?:string|null}): string | null;
 /** The message key of a column's name; null for one no catalogue names. */
 export declare function columnLabel(column: string): string | null;
 /** A column's name: the Engine's label, or its key when the workflow has no such column. */

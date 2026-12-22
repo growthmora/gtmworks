@@ -201,16 +201,7 @@ test('production worker exits with all missing setting names', async () => {
  assert.doesNotMatch(result.stderr,/SUPABASE_JWT_SECRET/);
 });
 
-test('every unavailable Home metric remains unavailable rather than zero', async()=>{
- const {metricValue}=await import('../lib/home-data.mjs');
- for(const source of [null,undefined]) {
-  assert.equal(metricValue(source),'Unavailable');
-  assert.notEqual(metricValue(source),'0');
- }
- assert.equal(metricValue(0),'0','a real measured zero remains zero');
-});
-
-test('Home counts a stopped or failed Card as stopped, from the board read (#1554)', async()=>{
+test('Today counts a stopped or failed Card as stopped, from the board read (#1554)', async()=>{
  const {stoppedCount}=await import('../lib/board-columns.mjs');
  // A stubbed board read: only the two symbols "Stopped cards" names count, and none is a guessed zero.
  const read=[{symbol:{kind:'stopped'}},{symbol:{kind:'failed'}},{symbol:{kind:'scheduled'}},{symbol:{kind:'question'}},{symbol:{kind:'working'}},{symbol:{kind:'waits',count:1}},{symbol:{kind:'review'}},{symbol:null},{}];
@@ -243,9 +234,6 @@ test('the interface formats in English with Western digits, and the catalogues p
  assert.equal(i18n().locale,'en-US-u-nu-latn');
  assert.equal(workDate('2032-11-12T12:00:00Z'),'November 12');
  assert.equal(workDate(null),'No date');
- const {metricValue}=await import('../lib/home-data.mjs');
- assert.equal(metricValue(null),'Unavailable');
- assert.equal(metricValue(1234),'1,234');
  assert.equal(new Intl.NumberFormat(i18n().locale).format(1234),'1,234');
  assert.doesNotMatch(agentDate('2032-11-12T12:00:00Z'),/[٠-٩]/);
 });

@@ -22,7 +22,7 @@
 .gw .rs-tile[aria-pressed="true"] { background: var(--gw-bg-card); } .gw .rs-tile[aria-pressed="true"]::after { background: var(--gw-accent); }
 .gw .rs-tile:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: -2px; }
 @media (hover: hover) { .gw .rs-tile:hover { background: var(--gw-bg-hover); } }
-.gw .rs-spark { width: 100%; height: 22px; } .gw .rs-spark path { fill: none; stroke: var(--gw-text-4); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.gw .rs-spark { width: 100%; height: 22px; } .gw .rs-spark path { fill: none; stroke: var(--gw-text-4); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .gw .rs-tile[aria-pressed="true"] .rs-spark path { stroke: var(--gw-accent); }
 
 .gw .rs-trend { display: flex; flex: 1 1 auto; flex-direction: column; padding: var(--s3) var(--s4) var(--s4); }

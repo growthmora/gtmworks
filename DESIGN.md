@@ -136,12 +136,6 @@ typography:
     fontSize: 12px
     fontWeight: 400
     lineHeight: 16px
-  stat-figure:
-    fontFamily: 'InterVariable, Inter, "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
-    fontSize: 30px
-    fontWeight: 600
-    lineHeight: 36px
-    letterSpacing: -0.025em
   brand:
     fontFamily: 'InterVariable, Inter, "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
     fontSize: 20px
@@ -152,24 +146,6 @@ typography:
     fontSize: 20px
     fontWeight: 600
     lineHeight: 28px
-    letterSpacing: -0.025em
-  stat-figure-mobile:
-    fontFamily: 'InterVariable, Inter, "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
-    fontSize: 24px
-    fontWeight: 600
-    lineHeight: 36px
-    letterSpacing: -0.025em
-  stat-figure-unavailable:
-    fontFamily: 'InterVariable, Inter, "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
-    fontSize: 20px
-    fontWeight: 600
-    lineHeight: 36px
-    letterSpacing: -0.025em
-  stat-figure-unavailable-mobile:
-    fontFamily: 'InterVariable, Inter, "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
-    fontSize: 18px
-    fontWeight: 600
-    lineHeight: 36px
     letterSpacing: -0.025em
   acceptance-figure:
     fontFamily: 'InterVariable, Inter, "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif'
@@ -323,9 +299,6 @@ components:
     textColor: '{colors.gw-text-1}'
     typography: '{typography.column-title}'
     padding: 0px
-  stat:
-    typography: '{typography.stat-figure}'
-    rounded: '{rounded.lg}'
   dialog:
     backgroundColor: '{colors.gw-bg-chrome}'
     textColor: '{colors.gw-text-1}'
@@ -424,7 +397,7 @@ A neutral palette with no brand accent. The shell (the signed-in app layout) run
 
 A fixed shell: a 240px sidebar (a slide-in sheet below 768px, on the inline-start side in either direction), a 60px top bar carrying the breadcrumb, and a scrolling content area padded 24px (16px with 80px at the bottom on phones, which clears the mobile bottom bar). The page itself never scrolls; the shell does. Spacing is Tailwind's 4px unit (`spacing.unit`); the main steps are 4, 8, 12, 16 and 24, with a few smaller gaps between them (2, 3, 6 and 10px).
 
-Work screens use fixed-width board columns (260px) that scroll sideways, a 7-column calendar grid (700px minimum), and a card detail page split into a main column and a 320px properties column that stacks on phones. Home is a grid of four role tiles, four stat tiles and three charts: the role tiles are four columns on desktop, two at 1100px and below and one below 768px; the stat tiles stay four until 767px and then two; the charts are three columns, one at 1100px and below. Tables keep a 650px minimum width on phones and scroll inside their panel, except Settings › Usage's, whose few figures stand beside each Agent's name on a narrow panel with its Company under the name, so none needs a sideways scroll (#3284). The Team table's names column and its header corner stay at the table's starting edge while it scrolls, opaque on the panel's surface, with a hairline at their edge only while scrolled; the column takes at most a third of the panel and cuts a long name with an ellipsis (#1457).
+Work screens use fixed-width board columns (260px) that scroll sideways, a 7-column calendar grid (700px minimum), and a card detail page split into a main column and a 320px properties column that stacks on phones. Today (lab; Home before it) is a deck of what waits on the reader beside the seven days ahead (316px), then the four figures, then the Agents and the newest Tasks; at 1099px and below each stands alone, and below 768px the deck's actions stay in reach at the bottom of the screen. Tables keep a 650px minimum width on phones and scroll inside their panel, except Settings › Usage's, whose few figures stand beside each Agent's name on a narrow panel with its Company under the name, so none needs a sideways scroll (#3284). The Team table's names column and its header corner stay at the table's starting edge while it scrolls, opaque on the panel's surface, with a hairline at their edge only while scrolled; the column takes at most a third of the panel and cuts a long name with an ellipsis (#1457).
 
 The layout reads left to right (ADR 0070), while authored titles and names keep automatic direction. Touch targets are at least 44px on mobile (`spacing.touch-target`).
 

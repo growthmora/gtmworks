@@ -1,11 +1,5 @@
 {
   "noDataToDisplayYet": "No data to display yet.",
-  "workFigures": "Work figures",
-  "publishedThisWeek": "Published this week",
-  "bookingsThisWeek": "Bookings this week",
-  "publishedNotCounted": "Not counted yet: nothing records a published post",
-  "bookingsNotCounted": "Not counted yet: no connected app reports bookings",
-  "recentCards": "Recent tasks",
   "numbers": "Numbers",
   "numbersLoading": "Loading the numbers",
   "numbersWaitingYou": "Waiting for your approval",

@@ -15,7 +15,7 @@ import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { useShellPlace } from './shell-place';
 
 // The rail (#3701; design-reference-layout/system/shell.js rail(), the final round's places): the Company, the main places
-// (Chats, Agents, Work, Inbox with what waits on the reader, Numbers), More, and at its foot Help, Settings and You. It
+// (Today, Studio, Chats, Agents, Work, Inbox with what waits on the reader, Numbers), More, and at its foot Help, Settings and You. It
 // replaces the sidebar's top, entries and foot (inventory FEATURES §1): what had no place of its own is in More, and the
 // person row and the gear are You and Settings. Every place is a link, marked while its page is shown (app/sidebar-entry);
 // More and You are menus, with the keys of every "More" menu (app/more-menu). On a phone the rail is the tab bar below.
@@ -43,9 +43,10 @@ export function InboxBadge({company,count}:{company:string,count?:number}) {
 
 function Place({slug,company,keyName,path,label,icon,lead,count,work,tab=false}:{slug:string,company:string,keyName:string,path:string,label:string,icon:ShellIconName,lead?:string,count?:number,work:string,tab?:boolean}) {
  const {t}=useI18n(); const waiting=useWaitingCount(company,count);
- const named=keyName==='inbox'&&waiting?t('railInboxWaiting',waiting):t(label);
+ // What waits is counted once: on the Inbox in the rail, and on Today in the tab bar, which has no room for the Inbox.
+ const counts=keyName===(tab?'today':'inbox'), named=counts&&waiting?t(tab?'navTodayWaiting':'railInboxWaiting',waiting):t(label);
  return <SidebarEntry className={tab?'tab-item':'rail-item'} href={placeHref(slug,keyName==='work'?work:path,lead)} entry={placeEntry(keyName,path,lead)} aria-label={named} data-place={keyName}>
-  <span className="rail-well"><ShellIcon name={icon}/>{keyName==='inbox'&&<InboxBadge company={company} count={count}/>}</span><span className="rail-name">{t(label)}</span>
+  <span className="rail-well"><ShellIcon name={icon}/>{counts&&<InboxBadge company={company} count={count}/>}</span><span className="rail-name">{t(label)}</span>
  </SidebarEntry>;
 }
 
@@ -100,7 +101,7 @@ export function ShellRail({slug,company,companies,lead,role,count,person,update,
  </nav>;
 }
 
-/** The phone's tab bar (design-reference-layout: tabbar()): Chats, Work, Inbox, Agents and More, each 44px or more. */
+/** The phone's tab bar (design-reference-layout: tabbar()): Today, Studio, Chats, Work and More, each 44px or more. */
 export function ShellTabBar({slug,company,lead,role,count,work}:Omit<Rail,'companies'|'person'|'installOwner'|'update'>) {
  const {t}=useI18n();
  return <nav className="shell-tabbar" aria-label={t('railTabs')}>

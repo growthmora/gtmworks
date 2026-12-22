@@ -38,5 +38,9 @@
   "inboxOpenBoard": "Open the board",
   "inboxMarkAll": "Mark all as read",
   "inboxAllMarked": "Your notifications are marked as read.",
-  "inboxNotesFailed": "Your notifications couldn’t be read. Try again."
+  "inboxNotesFailed": "Your notifications couldn’t be read. Try again.",
+  "waitingPostReview": "Waits for your approval",
+  "waitingPostChanges": "Sent back to you",
+  "waitingPostDue": "Its time has come: publish it",
+  "waitingPostUntitled": "A post with no title"
 }
