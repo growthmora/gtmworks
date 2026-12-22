@@ -6,7 +6,8 @@ all 84 expected fixtures, and judged **290 pass, 0 fail, 1 inconclusive**. The o
 (`same host`), which CAIO's GO condition judges apart and does not block. `pair-handoff-evidence.json` is kept compacted
 in [`pair-handoff-final-rerun/evidence-b761aa1e.json`](pair-handoff-final-rerun/evidence-b761aa1e.json). The run's
 Actions run is [50977874040](https://github.com/growthmora/gtmworks/actions/runs/50977874040), artifact `install-lane`.
-This is evidence for CAIO, not acceptance; #3498 stays on HOLD and #3503–#3506 stay held.
+This GO is for `b761aa1e`, which lacks the `GET //` guard, so the closing rerun follows. This is evidence for CAIO, not
+acceptance; #3498 stays on HOLD and #3503–#3506 stay held.
 
 ```sh
 node scripts/pair-handoff-verdict.mjs docs/measurements/pair-handoff-final-rerun/evidence-b761aa1e.json            # every verdict

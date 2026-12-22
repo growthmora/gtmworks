@@ -122,6 +122,27 @@ test('the final rerun posted on #3652 is GO on main b761aa1e: 290 pass, 0 fail, 
   assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [[], [], 84]);
 });
 
+test('the closing rerun posted on #3652 is NO-GO on main 0813419: 289 pass, 1 fail (a choice not kept), placement the only inconclusive, all 84 fixtures caught', () => {
+  const rerun = JSON.parse(readFileSync('docs/measurements/pair-handoff-closing-rerun/evidence-0813419.json', 'utf8'));
+  const verdicts = judgeAgain(rerun);
+  const named = (/** @type {string} */ verdict) => Object.entries(verdicts).filter(([, judged]) => judged.verdict === verdict).map(([name]) => name);
+  assert.equal(rerun.revision, '08134196663867dec75c7b930d47d067e49bf05a');
+  assert.equal(rerun.blindLimitMs, 2000);
+  assert.equal(rerun.placement.where, 'same host');
+  assert.equal(overall(verdicts), 'no-go');
+  assert.deepEqual([named('pass').length, named('fail').length, named('inconclusive').length], [289, 1, 1]);
+  assert.deepEqual(named('fail'), ['failure: mismatched candidate, after an acknowledged write: writes across the failure exactly once']);
+  assert.match(verdicts[named('fail')[0]].reason, /1 lost, 0 duplicated/);
+  assert.deepEqual(named('inconclusive'), ['placement: the browser and probes on another host than the install']);
+  const report = readFileSync('docs/measurements/pair-handoff-closing-rerun.md', 'utf8');
+  assert.match(report, /Verdict of the evidence: NO-GO/);
+  assert.match(report, /289 pass, 1 fail, 1 inconclusive/);
+  assert.match(report, /longest single request wait was \*\*1611 ms\*\*/);
+  assert.match(report, /No request in the run exceeded 2000 ms/);
+  const coverage = fixtureCoverage(rerun);
+  assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [[], [], 84]);
+});
+
 test('where the time goes (#3755): beside each failing window, the busiest CPUs and each loop, the baseline beside them; nothing before the run sampled it', () => {
   // A member page that waits 2500 ms once inside the failure window, and a host sampled every second.
   const slow = samples.map(sample => sample.at >= 3600 && sample.at < 3700 ? { ...sample, end: sample.at + 2500 } : sample);
