@@ -449,6 +449,12 @@ export function privatePage(at,board,shortcuts=true) {
  return page(at,t('privateBoard'),`<main class="home closed"><a class="back" href="./">${escape(t('allBoards'))}</a><h1>${escape(t('privateBoard'))}</h1>`
   +`<p>${escape(t('privateBoardSaid'))}</p>${ask}</main>`,undefined,'',shortcuts);
 }
+/** An address of the Plan board with nothing at it for this person: a board or a card deleted since, or an old link. @param {import('./contract.mjs').GateAt} at */
+export function missingPage(at) {
+ const t=wordsOf();
+ return page(at,t('pageMissing'),`<main class="home closed"><h1>${escape(t('pageMissing'))}</h1><p>${escape(t('pageMissingSaid'))}</p>`
+  +`<a class="button" href="./">${escape(t('allBoards'))}</a></main>`);
+}
 /**
  * An invite link opened by a Member of the Company: the board it leads to and the role it gives them, and a button
  * that joins. @param {import('./contract.mjs').GateAt} at @param {string} token @param {{board:string,name:string,role:keyof typeof roleWords,member:boolean,closed?:boolean}} invitation

@@ -259,6 +259,11 @@ export function editRefusal(doing = 'change') {
 const refusedWithNext = new Set(['readOnly', 'commentRefused', 'notAMember']);
 export const failedWith = error => (refusedWithNext.has(error?.reason) ? editRefusal(error.reason === 'commentRefused' ? 'comment' : 'change') : t(failures[error?.reason] ?? 'saveFailed'));
 
+// ---------- a page's side menu ----------
+/** On a phone a side menu is a strip that scrolls sideways: the page the person is on is brought into it. */
+export const showHere = menu => menu.querySelector('[aria-current="page"], [aria-current="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+for (const menu of document.querySelectorAll('.hm-nav, .st-nav')) showHere(menu);
+
 // ---------- one board ----------
 export const boardPage = document.getElementById('board');
 export const canvas = document.getElementById('canvas');

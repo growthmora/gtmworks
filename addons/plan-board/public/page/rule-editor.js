@@ -81,7 +81,6 @@ const cardSentence = (trigger, id) => {
     }),
     word(t(arrives ? 'automationTheList' : 'automationInTheList')),
     inside(id('list'), t('ruleList'), trigger.list ?? '', listOptions(true), list => { trigger.list = list || null; }),
-    word(t('automationBy')),
     inside(id('by'), t('ruleByWhom'), trigger.by ?? 'anyone', byChoices(trigger.by), by => { trigger.by = by; }))];
   if (only) rows.push(sentence(word(t(onlyWords[only])), inside(id(only), t(onlyWords[only]), trigger[only] ?? '', onlyOptions[only](), named => { trigger[only] = named || null; })));
   const box = document.createDocumentFragment();

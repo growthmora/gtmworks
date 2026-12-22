@@ -17,6 +17,8 @@
   "makeBoard": "Make a board",
   "notOnBoard": "You can see this board but you’re not on it.",
   "publicReadOnly": "This is a public board. You can see it but not change it.",
+  "pageMissing": "Page not found",
+  "pageMissingSaid": "This page is unavailable or you do not have access.",
   "privateBoard": "This board is private",
   "privateBoardSaid": "Only its members can see it. You can ask its Admins to add you.",
   "invitedAs": "You’re invited to join this board as {0}.",

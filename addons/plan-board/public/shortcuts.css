@@ -27,7 +27,8 @@
 /* The "Shortcuts enabled" switch: Trello's 32 x 20 toggle, not a browser checkbox. */
 .sc-toggle-input, .st-toggle { appearance: none; width: 32px; height: 20px; margin: 0; padding: 0; border: 0; border-radius: var(--pb-r-full); background: var(--pb-input-border); position: relative; flex: none; cursor: pointer; transition: background-color var(--pb-dur-fast); }
 .sc-toggle-input::after, .st-toggle::after { content: ""; position: absolute; inset-block-start: 2px; inset-inline-start: 2px; width: 16px; height: 16px; border-radius: 50%; background: #FFFFFF; transition: inset-inline-start var(--pb-dur-fast); }
-.sc-toggle-input:checked, .st-toggle:checked { background: var(--pb-icon-success); }
+.sc-toggle-input:checked, .st-toggle:checked { background: var(--pb-primary); }
+.sc-toggle-input:checked::after, .st-toggle:checked::after { background: var(--pb-on-primary); }
 .sc-toggle-input:checked::after, .st-toggle:checked::after { inset-inline-start: 14px; }
 
 /* The board finder (B) and the flag that offers to undo a person's own act (#1391). */

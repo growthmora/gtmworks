@@ -9,7 +9,7 @@ import { disorderFromEnvironment } from './disorder.mjs';
 import { abuseReportsPage } from './abuse-reports-page.mjs';
 import { mePage } from './account-pages.mjs';
 import { templateCategories } from './workspace-pages.mjs';
-import { boardPage, cardEmbedPage, companyViewsPage, guestsPage, homePage, importPage, invitationPage, makesBoards, privatePage, version, wordsOf, writes } from './pages.mjs';
+import { boardPage, cardEmbedPage, companyViewsPage, guestsPage, homePage, importPage, invitationPage, makesBoards, missingPage, privatePage, version, wordsOf, writes } from './pages.mjs';
 import { Refused } from './refused.mjs';
 import { agentTools, memberAgentReaches, memberAgentTools } from './routes/agent.mjs';
 import { actTools } from './routes/acts.mjs';
@@ -52,6 +52,8 @@ export { boardName, cardEmail, version };
 
 /** @param {import('node:http').ServerResponse} response */
 const missing=response=>{ response.writeHead(404,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}).end('Not found'); };
+/** Whether a person's browser opens this address as a page, as the gate tells it too. @param {import('node:http').IncomingMessage} request */
+const opensPage=request=>['document','iframe'].includes(String(request.headers['sec-fetch-dest']??''))||/text\/html/.test(request.headers.accept??'');
 const pageHeaders={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 /** @param {import('node:http').ServerResponse} response @param {number} status @param {unknown} body */
 /** The header a 201 names what it made by (#3618), read by the page's `api` (public/page/shared.js `madeOf`). */
@@ -243,6 +245,12 @@ export function planBoardServer({key,store}) {
   // A file under an assets name that is not the Add-on's, an old page's or one no page links, is not found at once: the
   // gate may have let it through on a kept admission (ADR 0056), so nothing else of the Add-on answers it (#2801).
   if(reading&&underAssets(path)) return missing(response);
+  // A page a person opens that is not there (a board or a card deleted since, an old link) says so in the Plan board's own
+  // look, with the way back (#4137); a script, a file and a visitor get the bare answer.
+  const notThere=()=>{
+   if(!reading||at.role===visitor||!opensPage(request)) return missing(response);
+   response.writeHead(404,pageHeaders).end(request.method==='HEAD'?undefined:missingPage(at));
+  };
   // A Guest lands on the boards the Guest links they claimed were made for (#1371) before anything else is answered them:
   // a page or the API, so a Guest's first board request still settles their boards.
   if(at.role===guest&&store.arrived) await store.arrived(by);
@@ -267,7 +275,7 @@ export function planBoardServer({key,store}) {
   const linked=reading&&calendarLinkOf(key,path);
   if(linked&&store.calendarFeed) {
    const feed=await store.calendarFeed(at.company,linked);
-   if(!feed) return missing(response);
+   if(!feed) return notThere();
    return response.writeHead(200,{'Content-Type':'text/calendar; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
     'Content-Disposition':'inline; filename="plan-board.ics"'}).end(request.method==='HEAD'?undefined:calendarText(feed));
   }
@@ -296,7 +304,7 @@ export function planBoardServer({key,store}) {
   // workspace's Export for a Company Administrator alone, the missing page to anyone else.
   const homeView=reading&&/^\/(home|templates|export)$/.exec(path);
   if(homeView&&at.person&&(homeView[1]!=='export'||at.role==='owner')) return home(200,'',/** @type {'home'|'templates'|'export'} */(homeView[1]));
-  if(homeView) return missing(response);
+  if(homeView) return notThere();
   // A person's own pages (#1395): their cards and their activity, for anyone with a standing in the Company.
   const mine=reading&&/^\/(cards|activity)$/.exec(path);
   if(mine&&at.person&&store.myCards) return send(mePage(at,/** @type {import('./account-pages.mjs').MePage} */(mine[1]),await settingsOf(at)));
@@ -313,7 +321,7 @@ export function planBoardServer({key,store}) {
   if(opened) {
    const board=await store.board(by,opened[1]);
    // A visitor gets the missing page for anything but a public board, as for any other address.
-   if(!board||(at.role===visitor&&!board.reads)) return missing(response);
+   if(!board||(at.role===visitor&&!board.reads)) return notThere();
    if(board.reads) await viewed(by,board.id);
    const settings=await settingsOf(at);
    return send(board.reads?boardPage(at,board,null,settings):privatePage(at,board,settings.shortcuts));
@@ -324,7 +332,7 @@ export function planBoardServer({key,store}) {
   const card=reading&&/^\/c\/([^/]+)$/.exec(path);
   if(card) {
    const board=await store.cardBoard?.(by,card[1]);
-   if(!board||(at.role===visitor&&!board.reads)) return missing(response);
+   if(!board||(at.role===visitor&&!board.reads)) return notThere();
    const embed=new URL(request.url??'/','http://plan-board').searchParams.has('embed');
    if(!board.reads) return embed?missing(response):send(privatePage(at,board,(await settingsOf(at)).shortcuts));
    await viewed(by,board.id);
@@ -339,7 +347,7 @@ export function planBoardServer({key,store}) {
   const asking=request.method==='POST'&&/^\/b\/([^/]+)\/ask$/.exec(path);
   if(asking&&store.ask) {
    try { await store.ask(by,asking[1]); }
-   catch(error) { if(!(error instanceof Refused)) throw error; if(error.status===404) return missing(response); }
+   catch(error) { if(!(error instanceof Refused)) throw error; if(error.status===404) return notThere(); }
    return seeOther(`b/${asking[1].toLowerCase()}`);
   }
   // An invite link: what it leads to, and joining by it.
@@ -349,7 +357,7 @@ export function planBoardServer({key,store}) {
     if(reading) return send(invitationPage(at,invited[1],await store.invitation(by,invited[1]),(await settingsOf(at)).shortcuts));
     if(request.method==='POST') return seeOther(`b/${(await store.join(by,invited[1])).board}`);
    } catch(error) {
-    if(error instanceof Refused&&error.status===404) return missing(response);
+    if(error instanceof Refused&&error.status===404) return notThere();
     // Closed while its link was open: the link's page says so.
     if(error instanceof Refused&&error.reason==='boardClosed') return seeOther(`join/${invited[1]}`);
     throw error;
@@ -357,44 +365,44 @@ export function planBoardServer({key,store}) {
   }
   // The Company's Guests, for a Company Administrator alone (#1371); anyone else gets the missing page.
   if(path==='/guests'&&reading&&store.guests) {
-   if(at.role!=='owner') return missing(response);
+   if(at.role!=='owner') return notThere();
    const removed=new URL(request.url??'/','http://plan-board').searchParams.get('removed');
    return send(guestsPage(at,await store.guests(by),removed?wordsOf()('guestRemoved',removed.slice(0,120)):'',(await settingsOf(at)).shortcuts));
   }
   // The Company's report queue (#2450), for a Company Administrator alone, as the Guests page is: anyone else gets the
   // missing page. A report marked handled comes back to the queue, which says so.
   if(path==='/abuse-reports'&&reading&&store.abuseReports) {
-   if(at.role!=='owner') return missing(response);
+   if(at.role!=='owner') return notThere();
    const asked=new URL(request.url??'/','http://plan-board').searchParams;
    const before=asked.get('before');
    // A `before` that names no report is the missing page, as a wrong id is anywhere here.
    const absent=(/** @type {unknown} */ error)=>{ if(error instanceof Refused&&error.status===404) return null; throw error; };
    const reports=await store.abuseReports(by,{before}).catch(absent);
-   if(!reports) return missing(response);
+   if(!reports) return notThere();
    return send(abuseReportsPage(at,{reports,before},asked.has('handled')?wordsOf()('reportMarkedHandled'):'',(await settingsOf(at)).shortcuts));
   }
   const handling=request.method==='POST'&&/^\/abuse-reports\/([^/]+)\/handled$/.exec(path);
   if(handling&&store.handleAbuseReport) {
-   if(at.role!=='owner') return missing(response);
+   if(at.role!=='owner') return notThere();
    request.resume();
    try { await store.handleAbuseReport(by,handling[1]); }
-   catch(error) { if(error instanceof Refused&&error.status===404) return missing(response); throw error; }
+   catch(error) { if(error instanceof Refused&&error.status===404) return notThere(); throw error; }
    return seeOther('abuse-reports?handled=1');
   }
   // Bringing a board in from another product's export (#1398), for a Company Administrator alone, as the Guests page is.
-  if(path==='/import'&&reading&&store.importBoard) return at.role==='owner'?send(importPage(at,(await settingsOf(at)).shortcuts)):missing(response);
+  if(path==='/import'&&reading&&store.importBoard) return at.role==='owner'?send(importPage(at,(await settingsOf(at)).shortcuts)):notThere();
   const removing=request.method==='POST'&&/^\/guests\/([^/]+)\/remove$/.exec(path);
   if(removing&&store.removeGuest&&store.guests) {
-   if(at.role!=='owner') return missing(response);
+   if(at.role!=='owner') return notThere();
    const named=(await store.guests(by)).find(one=>one.id===removing[1].toLowerCase())?.name??'';
    try { await store.removeGuest(by,removing[1]); }
-   catch(error) { if(error instanceof Refused&&error.status===404) return missing(response); throw error; }
+   catch(error) { if(error instanceof Refused&&error.status===404) return notThere(); throw error; }
    return seeOther(`guests?removed=${encodeURIComponent(named)}`);
   }
   // A new board: made by its name, then opened at its own address; from a template of the gallery when one is chosen
   // (#1383), with its cards unless they were left out. A Viewer makes none, nor does a Guest.
   if(request.method==='POST'&&path==='/boards') {
-   if(!makesBoards(at.role)) return missing(response);
+   if(!makesBoards(at.role)) return notThere();
    const form=await formOf(request);
    const name=boardName(form?.get('name'));
    const t=wordsOf();
@@ -423,7 +431,7 @@ export function planBoardServer({key,store}) {
   // back on the page, in the collection made or renamed.
   const collected=request.method==='POST'&&/^\/collections(?:\/([^/]+)(\/delete)?)?$/.exec(path);
   if(collected&&store.makeCollection&&store.renameCollection&&store.deleteCollection) {
-   if(!makesBoards(at.role)) return missing(response);
+   if(!makesBoards(at.role)) return notThere();
    const form=await formOf(request);
    try {
     if(!collected[1]) return seeOther(`?collection=${(await store.makeCollection(by,{name:form?.get('name')})).id}`);
@@ -431,7 +439,7 @@ export function planBoardServer({key,store}) {
     return seeOther(`?collection=${(await store.renameCollection(by,collected[1],{name:form?.get('name')})).id}`);
    } catch(error) {
     if(!(error instanceof Refused)) throw error;
-    if(error.status===404) return missing(response);
+    if(error.status===404) return notThere();
     return home(400,wordsOf()(error.reason==='nameTooLong'?'collectionNameTooLong':'collectionNameNeeded'));
    }
   }
@@ -455,7 +463,7 @@ export function planBoardServer({key,store}) {
     return response.writeHead(200,fileAnswer(file,file.send??fileAsked[1].toLowerCase(),save)).end();
    } catch(error) {
     if(!(error instanceof Refused)) throw error;
-    return at.role===visitor?missing(response):json(response,error.status,{error:error.reason});
+    return at.role===visitor?notThere():json(response,error.status,{error:error.reason});
    }
   }
   // A Plan card's file (#1373), shown in its description: for anyone who reads its board, a visitor a public board's. Only
@@ -464,12 +472,12 @@ export function planBoardServer({key,store}) {
   const filed=reading&&/^\/files\/([^/]+)$/.exec(path);
   if(filed&&store.file) {
    const file=await store.file(by,filed[1]);
-   if(!file) return missing(response);
+   if(!file) return notThere();
    if('send' in file) return response.writeHead(200,fileAnswer(file,file.send,false)).end();
    return response.writeHead(200,{...fileAnswer(file,null,false),'Content-Length':file.bytes.length}).end(request.method==='HEAD'?undefined:file.bytes);
   }
   if(await routed(routes,by,path,request,response,{receiving:at.receiving})) return;
-  missing(response);
+  notThere();
  }
  // The test stack's seeded disorder (disorder.mjs, #3082): off unless PLAN_BOARD_DISORDER holds a seed.
  const disorderly=disorderFromEnvironment();

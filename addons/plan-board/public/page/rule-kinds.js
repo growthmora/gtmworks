@@ -24,7 +24,6 @@ moreTriggers.push({
   },
   draw: (box, trigger, id = name => `rule-${name}`) => box.append(sentence(word(t('automationWhenListIs')),
     inside(id('event'), t('ruleEvent'), trigger.event, Object.entries(listEvents).map(([event, said]) => [event, t(said)]), event => { trigger.event = event; }),
-    word(t('automationBy')),
     inside(id('by'), t('ruleByWhom'), trigger.by ?? 'anyone', byChoices(trigger.by), by => { trigger.by = by; }))),
 });
 

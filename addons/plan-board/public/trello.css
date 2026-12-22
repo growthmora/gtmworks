@@ -212,10 +212,11 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .board .list-menu .panel-body button:hover { background: var(--pb-btn-hover); }
 .board .list-menu .panel-body button.primary { background: var(--pb-primary-bg); color: var(--pb-primary-fg); }
 .board .list-menu .panel-body button.primary:hover { background: var(--pb-primary-hover); }
-.board .list-menu .panel-body button.danger { width: 100%; background: var(--pb-danger-bg); color: var(--pb-danger-fg); }
+.board .list-menu .panel-body button.danger { width: 100%; text-align: center; background: var(--pb-danger-bg); color: var(--pb-danger-fg); }
 .board .list-menu .panel-body button.danger:hover { background: var(--pb-danger-hover); }
 .board .list-menu .panel-body .choices { display: grid; gap: 0; }
-.board .list-menu .panel-body .choices .mi { gap: 0; }
+.board .list-menu .panel-body .choices .mi { gap: 0; background: none; color: var(--pb-card-fg); font-weight: var(--pb-fw-400); }
+.board .list-menu .panel-body .choices .mi:hover { background: var(--pb-hover); }
 .board .list-menu .panel-body .hint-line { font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); }
 
 /* ───────── the card composer: Trello's card-shaped field and its Add card row (#2352) ───────── */
@@ -235,6 +236,7 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 
 /* a card or list carried by the pointer */
 .ghost { border-radius: var(--pb-r-8); box-shadow: var(--pb-shadow-overlay), 0 12px 24px #0000002E; transform-origin: 30% 30%; }
+.board .ghost > .list { margin: 0; }
 .is-drag-src { opacity: .35; box-shadow: inset 0 0 0 1px var(--pb-border-1); }
 
 /* ───────── under 750 px: Trello's narrow board ───────── */

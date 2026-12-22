@@ -55,7 +55,7 @@ select:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 2px; 
 .people { list-style: none; margin: 0 0 8px; padding: 0; display: grid; }
 .people li { display: flex; align-items: center; gap: 12px; padding-block-start: 16px; }
 .people li > .face { width: 32px; height: 32px; }
-.people li > span:not(.face) { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.people li > span:not(.face, .about-face) { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .member-role { color: var(--pb-list-fg-subtle); font-size: var(--pb-fs-12); }
 .people li > button { border: 0; background: none; color: var(--pb-list-fg-subtle); font-size: var(--pb-fs-12); text-decoration: underline; cursor: pointer; }
 .people li > button:hover { color: var(--pb-list-fg); }

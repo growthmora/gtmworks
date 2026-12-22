@@ -8,6 +8,6 @@
   .item-handle { min-width: 24px; padding-block: var(--pb-space-xs); font-size: var(--pb-fs-sm); text-align: center; }
 }
 
-/* A checklist or its item carried by a finger follows it over the open card (card.css: the card's backdrop stands above
-   the board's ghosts); like every ghost, it is never what the finger is over. */
-.ghost.over-card { z-index: 30; }
+/* A checklist or its item carried by a finger follows it over the open card, on the card's own ground, so the words under
+   it do not show through; like every ghost, it is never what the finger is over. */
+.card-back > .ghost { z-index: 30; background: var(--pb-card-peek-bg); }

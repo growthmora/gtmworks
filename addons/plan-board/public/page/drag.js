@@ -4,7 +4,7 @@ import { current, currentList, idle, listOf, write } from './board.js';
 import { draw, warnPast } from './lists.js';
 import { closeOpenMenu, placeListAt } from './list-menu.js';
 import { held } from './state.js';
-import { scrollNearEdges, whenHeld } from './touch-drag.js';
+import { carriedCopy, scrollNearEdges, whenHeld } from './touch-drag.js';
 import { writeTimer } from './timings.js';
 
 /** When this area starts among the board page's (../../areas.mjs pageAreas). */
@@ -29,12 +29,8 @@ function carry(event, source, kind, touch) {
     pickedFrom = { parent: source.parentElement, next: source.nextElementSibling };
     const box = source.getBoundingClientRect();
     offsetX = startX - box.left; offsetY = startY - box.top;
-    ghost = source.cloneNode(true);
-    ghost.classList.add('ghost');
-    ghost.removeAttribute('data-list'); ghost.removeAttribute('data-card');
-    ghost.style.width = `${box.width}px`;
+    ghost = carriedCopy(source);
     if (kind === 'list') ghost.style.height = `${box.height}px`;
-    document.body.append(ghost);
     source.classList.add('is-drag-src');
     document.body.classList.add('dragging');
     held.dragging = true;
