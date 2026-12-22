@@ -8,6 +8,7 @@
 .recent-name, .card-rule-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--pb-fs-14); }
 .recent-sub, .card-rule-said { font-size: var(--pb-fs-12); color: var(--pb-text-subtlest); }
 .card-back .popover .card-power-ups .pu-row { display: flex; align-items: center; gap: var(--pb-space-sm); box-sizing: border-box; width: 100%; min-height: var(--pb-pop-row-h); padding: 0 var(--pb-pop-gap); border: 0; background: none; text-align: start; }
+@media (max-width: 749px) { .card-back .popover .card-power-ups .pu-row { min-height: var(--pb-row-touch); } }
 .card-power-ups button.pu-row:hover { background: var(--pb-hover); }
 .pu-row-name { flex: 1; font-size: var(--pb-fs-14); }
 .pu-row-state { font-size: var(--pb-fs-12); color: var(--pb-text-subtlest); }
