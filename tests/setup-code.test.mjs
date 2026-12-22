@@ -87,7 +87,7 @@ test('the first-run form shows only after the server confirms the code, asked in
  assert.match(form,/body\.set\('check','1'\)/);
  assert.doesNotMatch(form,/console\.|fetch\(`/);
  // Nothing renders the form until the answer for this exact code is "open"; a missing or refused code gets the message.
- const gate=form.indexOf("if(!code || checked?.state!=='open') return <p role=\"alert\"");
+ const gate=form.indexOf("if(!code || checked?.state!=='open') return <div className=\"mt-6 space-y-4\"><p role=\"alert\"");
  assert.ok(gate>0,'the form waits for the server to accept the code');
  assert.ok(gate<form.indexOf('<form action={endpoint}'));
  // The route answers the check only after the code matched, and before it reads the details or creates anything.

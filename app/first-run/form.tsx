@@ -4,6 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { setupCodeFromHash } from '@/lib/setup-link.mjs';
 import { Button } from '@/components/paperclip/ui/button';
 import { Input } from '@/components/paperclip/ui/input';
+import { BackToSignIn } from '@/app/sign-in/form';
 const onHashChange=(changed:()=>void)=>{ window.addEventListener('hashchange',changed); return ()=>window.removeEventListener('hashchange',changed); };
 type Invalid='setupInvalid'|'passwordTooShort'|'passwordsDoNotMatch'|'firstOwnerEmailTaken';
 type Checked={code:string,state:'open'|'refused',company?:string};
@@ -34,7 +35,7 @@ export default function FirstRunForm({invalid,owner=false}:{invalid?:Invalid,own
   return ()=>{ current=false; };
  },[code,endpoint,owner]);
  if(code===null || code && checked?.code!==code) return null;
- if(!code || checked?.state!=='open') return <p role="alert" className="mt-6">{t(owner?'firstOwnerNeedsLink':'setupNeedsLink')}</p>;
+ if(!code || checked?.state!=='open') return <div className="mt-6 space-y-4"><p role="alert">{t(owner?'firstOwnerNeedsLink':'setupNeedsLink')}</p>{owner&&<BackToSignIn/>}</div>;
  return <form action={endpoint} method="post" onSubmit={()=>setPending(true)} className="mt-6 space-y-4">
   <input type="hidden" name="code" value={code}/>
   <label className="block text-xs text-muted-foreground">{t('yourName')}<Input className="field max-md:min-h-11" dir="auto" name="name" autoComplete="name" required maxLength={120}/></label>

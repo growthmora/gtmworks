@@ -6,6 +6,7 @@ import { routePermission } from '@/lib/route-permissions.mjs';
 import { longestPhoto, photoOf } from '@/lib/person-profile.mjs';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
+import { companyLogoHref } from '@/lib/company-logo-href';
 
 // The Company's logo (#3704, Settings › Company), kept as a person's photo is (app/api/profile/photo/route.ts): GET reads it
 // for any Member of the Company (the bucket's read policy holds that), PUT stores the bytes of an image the Administrator
@@ -15,7 +16,6 @@ import { isUuid } from '@/lib/uuid.mjs';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const bucket='company-logos';
 const types:Record<string,string>={png:'image/png',jpg:'image/jpeg',webp:'image/webp'};
-const logoHref=(company:string,logo:string|null)=>logo?`/api/company-logo?company=${company}&v=${encodeURIComponent(logo.split('/').pop()??'')}`:null;
 const toKeys:Record<string,string>={photoTooLarge:'companyLogoTooLarge',photoNotImage:'companyLogoNotImage'};
 
 async function boundedBytes(request:NextRequest) {
@@ -82,7 +82,7 @@ export async function PUT(request:NextRequest) {
    return error.code==='42501'?reply({error:'companyProfileNotAllowed'},403):reply({error:'companyLogoFailed'},500);
   }
   await removeOld(db,before);
-  return reply({logo:logoHref(company,path)});
+  return reply({logo:companyLogoHref(company,path)});
  } catch { return reply({error:'companyLogoFailed'},400); }
 }
 

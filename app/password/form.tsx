@@ -4,6 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { setupCodeFromHash } from '@/lib/setup-link.mjs';
 import { Button } from '@/components/paperclip/ui/button';
 import { Input } from '@/components/paperclip/ui/input';
+import { BackToSignIn } from '@/app/sign-in/form';
 const onHashChange=(changed:()=>void)=>{ window.addEventListener('hashchange',changed); return ()=>window.removeEventListener('hashchange',changed); };
 export type PasswordLinkInvalid='passwordTooShort'|'passwordsDoNotMatch'|'passwordNeedsVerificationCode'|'passwordLinkCodeRefused';
 export const passwordLinkInvalid:readonly string[]=['passwordTooShort','passwordsDoNotMatch','passwordNeedsVerificationCode','passwordLinkCodeRefused'];
@@ -33,7 +34,7 @@ export default function PasswordLinkForm({invalid}:{invalid?:PasswordLinkInvalid
   return ()=>{ current=false; };
  },[code]);
  if(code===null || code && checked?.code!==code) return null;
- if(!code || checked?.state!=='open') return <p role="alert" className="mt-6">{t('passwordLinkNeedsNew')}</p>;
+ if(!code || checked?.state!=='open') return <div className="mt-6 space-y-4"><p role="alert">{t('passwordLinkNeedsNew')}</p><BackToSignIn/></div>;
  return <form action="/password/submit" method="post" onSubmit={()=>setPending(true)} className="mt-6 space-y-4">
   <p className="text-sm"><bdi>{t('passwordLinkFor',checked.person??'',checked.company??'')}</bdi></p>
   <input type="hidden" name="code" value={code}/>

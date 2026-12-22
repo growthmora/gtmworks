@@ -39,4 +39,6 @@ export default function Form({next}:{next:string}) {
 }
 // "Forgot password?" sends no email (#954, ADR 0019): the install sends none. It tells the Person whom to ask: an
 // Administrator or a Manager of their Company makes a password link for them from the Team page.
-export function ForgotNote() { const {t}=useI18n(); return <div className="mt-6 space-y-4"><p role="status">{t('forgotPasswordAsk')}</p><p className="text-sm"><a className="link" href="/sign-in">{t('backToSignIn')}</a></p></div>; }
+export function ForgotNote() { const {t}=useI18n(); return <div className="mt-6 space-y-4"><p role="status">{t('forgotPasswordAsk')}</p><BackToSignIn/></div>; }
+/** The way on from a page that has no form to fill: a used link's, as from Forgot password. */
+export function BackToSignIn() { const {t}=useI18n(); return <p className="text-sm"><a className="link" href="/sign-in">{t('backToSignIn')}</a></p>; }

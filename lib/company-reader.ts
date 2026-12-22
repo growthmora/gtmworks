@@ -8,7 +8,7 @@ import { companyMembers, companyPageReads, startCompanyPageReads } from './compa
 import { tokenClaims } from './session-token.mjs';
 import { notesActivity, touchMemberActivity } from './member-activity.mjs';
 
-type ReaderCompany={id:string,slug:string,name:string,work_mode:string|null};
+type ReaderCompany={id:string,slug:string,name:string,work_mode:string|null,logo?:string|null};
 
 /** Where the page tells a removed Member so, with the way to sign out (#3405). */
 export const removedHref=(company:string)=>`/no-company?removed=${encodeURIComponent(company)}`;
@@ -25,7 +25,7 @@ export const companyOf=cache(async(slug:string)=>{
  const {data:{session}}=await db.auth.getSession();
  const named=tokenClaims(session?.access_token)?.sub;
  if(named) void personRow(named);
- const [{data:{user}},companiesRead]=await Promise.all([signedInUser(),db.from('companies').select('id,slug,name,work_mode').order('name')]);
+ const [{data:{user}},companiesRead]=await Promise.all([signedInUser(),db.from('companies').select('id,slug,name,work_mode,logo').order('name')]);
  if(!user) return null;
  const companies=(mustRead(companiesRead,'companies')||[]) as ReaderCompany[];
  const company=companies.find(c=>c.slug===slug);

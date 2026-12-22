@@ -71,6 +71,8 @@ test('a refused link names no inviter, Role or Agents', async () => {
  window.location.hash=`#code=${secret}`;
  const screen=await show();
  await expect.element(screen.getByRole('alert')).toHaveTextContent('This invite link can’t be used any more. Ask your Administrator for a new one.');
+ // The page is no dead end for someone who already has an account (#4086).
+ await expect.element(screen.getByRole('link', { name: 'Back to sign in' })).toHaveAttribute('href', '/sign-in');
  await expect.element(screen.getByText(/invited you/)).not.toBeInTheDocument();
  await expect.element(screen.getByText(/Agents you’ll see/)).not.toBeInTheDocument();
 });

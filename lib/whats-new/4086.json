@@ -1,0 +1,5 @@
+{
+ "issue": 4086,
+ "date": "2026-12-22",
+ "en": { "title": "Your Company's logo is in the rail", "body": "Upload a logo in Settings › Company and it takes the place of the first letter at the top left. A link that was already used now offers the way to sign in." }
+}

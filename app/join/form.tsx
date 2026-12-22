@@ -4,6 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { setupCodeFromHash } from '@/lib/setup-link.mjs';
 import { Button } from '@/components/paperclip/ui/button';
 import { Input } from '@/components/paperclip/ui/input';
+import { BackToSignIn } from '@/app/sign-in/form';
 import { inviteRoleKeys } from '@/lib/member-roles.mjs';
 import { reportClientError } from '@/lib/client-errors';
 import { signInMessage, signInFailure } from '@/lib/sign-in-message.mjs';
@@ -63,7 +64,7 @@ export default function JoinForm({invalid,signIn=false}:{invalid?:JoinInvalid,si
  // Sent back here when the signed-in person was already a Member when the link was claimed (#775, #952): the page's own
  // check sees the still-unused link and the session, and says so without showing the form.
  if(code===null || code && checked?.code!==code) return null;
- if(!code || checked?.state!=='open') return <p role="alert" className="mt-6">{t('inviteLinkNeedsNew')}</p>;
+ if(!code || checked?.state!=='open') return <div className="mt-6 space-y-4"><p role="alert">{t('inviteLinkNeedsNew')}</p><BackToSignIn/></div>;
  if(checked.member) return <p role="status" className="mt-6">{t('inviteLinkAlreadyMember')}</p>;
  // The signed-in form sends the link's own form, never the password: the password goes only to the auth service, and the
  // session the browser just made goes with the next request. The server reads the link's hash and spends it in
