@@ -64,6 +64,13 @@ const letGo=async(fake:Fake)=>{
  await expect.poll(()=>fake.settings.chat.held.size,{timeout:20000}).toBeGreaterThan(0);
  for(const live of [...fake.settings.chat.held.keys()]) fake.settings.chat.release(live);
 };
+// The details beside the chat read their Agent's usage from the Engine on their own (#3996): held until the test lets it
+// go, so that read outlasts every placeholder's hold, as a slow Engine's does (#4011).
+const holdUsage=async(page:Page)=>{
+ let release!:()=>void; const usageHeld=new Promise<void>(resolve=>{ release=resolve; });
+ await page.route(url=>url.pathname==='/api/settings-parts'&&url.searchParams.get('part')==='agentUsage',async route=>{ await usageHeld; await route.continue().catch(()=>{}); });
+ return release;
+};
 const letAllGo=(fake:Fake)=>{ for(const live of [...fake.settings.chat.held.keys()]) fake.settings.chat.release(live); };
 
 test('The Owner starts a private conversation from the board and from Home, and the reply arrives without a reload',async({page})=>{
@@ -73,6 +80,7 @@ test('The Owner starts a private conversation from the board and from Home, and 
  let agents={};
  const responses:Promise<string>[]=[];
  const placeholders=await watchPlaceholders(page);
+ const letUsageGo=await holdUsage(page);
  await wholePages(page,url=>url.pathname.startsWith('/c/rs-learning/conversations/'));
  try {
   await ownerSignIn(page); agents=await attachAgents(fake);
@@ -157,14 +165,19 @@ test('The Owner starts a private conversation from the board and from Home, and 
   await expect(page.locator('.msg[data-author=agent]')).toContainText('Reply to: From Home');
   expect(fake.settings.chat.prompts.at(-1)).toBe('From Home');
   expect((await liveOf(fake,page.url().split('/').pop()!))?.profile).toBe(Mona.profile);
+  await expect.poll(placeholders.waiting).toBe(0);
+  expect(placeholders.seen()).toEqual([]);
+  // The usage beside the chat was still being read (#4011); it lands before the responses are read for the key.
+  const usage=page.locator('#details .agent-use');
+  await expect(usage).toHaveAttribute('aria-busy','true');
+  letUsageGo();
+  await expect(usage).not.toHaveAttribute('aria-busy');
   // The Hermes key never reaches the browser: no response while sending carries it.
   page.off('requestfinished',record);
   const bodies=await Promise.all(responses);
   expect(bodies.length).toBeGreaterThan(5);
   expect(bodies.filter(body=>body.includes(fake.settings.key))).toEqual([]);
-  await expect.poll(placeholders.waiting).toBe(0);
-  expect(placeholders.seen()).toEqual([]);
- } finally { await detach(agents); await fake.close(); }
+ } finally { letUsageGo(); await detach(agents); await fake.close(); }
 });
 
 // Connect apps, in the rail's More (#3701), opens the apps as a sheet over the page (#201); each way out gives the keyboard
@@ -276,6 +289,7 @@ const where=async(page:Page,selector:string)=>{ const box=(await page.locator(se
 test('a Conversation whose messages are slow shows the placeholder in its transcript, under its title and over its composer, then its messages at the newest',async({page})=>{
  const fake=await laneHermes();
  const placeholders=await watchPlaceholders(page);
+ const letUsageGo=await holdUsage(page);
  const [agent,conversation]=[randomUUID(),randomUUID()]; const profile=`ag-${agent.replaceAll('-','')}`; const session=`gtmworks-${conversation}`;
  const path=`/c/rs-learning/conversations/${conversation}`;
  const start=Math.floor(Date.now()/1000)-3600;
@@ -313,7 +327,10 @@ test('a Conversation whose messages are slow shows the placeholder in its transc
   await expect.poll(()=>transcript.evaluate(box=>box.scrollHeight-box.scrollTop-box.clientHeight)).toBeLessThan(2);
   await expect(messages.last()).toBeInViewport();
   expect(placeholders.seen()).toEqual(['Loading the chat']);
+  // Beside the chat, the usage still being read is its own section's to say (#4011).
+  await expect(page.locator('#details .agent-use')).toHaveAttribute('aria-busy','true');
  } finally {
+  letUsageGo();
   // The page leaves first: open while its Agent and Conversation are deleted, the sidebar's poll would redraw it onto a
   // Conversation that is gone (#2886).
   await page.goto('about:blank').catch(()=>{});

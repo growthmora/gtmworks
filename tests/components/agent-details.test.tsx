@@ -166,3 +166,23 @@ test('an Agent\'s page shows its own usage and says when a Routine failed on its
  await expect.poll(() => !document.querySelector('[data-routine-failed]')).toBe(true);
  expect(quiet.getByRole('link', { name: 'Open its routines' }).elements()).toHaveLength(0);
 });
+
+// #4011: while its usage is read, the section is the busy region and says so in words; the drawn lines are only a picture.
+test('an Agent\'s usage says it is loading while it is read, and stops once the figures are in', async () => {
+ const usage = { state: 'found', input: 1200, output: 34, sessions: 2, cost: 0.77, actual: 0.6, apiCalls: 5, daily: [], models: [], skills: [], tools: [], byKind: null };
+ let answer!: () => void; const answered = new Promise<void>(resolve => { answer = resolve; });
+ vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+  if (String(url).includes('kept=1')) return new Response(JSON.stringify({ kept: false }), { status: 200 });
+  await answered;
+  return new Response(JSON.stringify({ data: { state: 'found', usage }, readAt: 1 }), { status: 200 });
+ }));
+ const screen = await render(<div className="gw"><div className="sov"><AgentUsagePart company="co-1" agent="ag-loading" asked={1}/></div></div>);
+ const section = screen.getByRole('region', { name: /Usage Last 30 days/ });
+ await expect.element(section).toHaveAttribute('aria-busy', 'true');
+ await expect.element(section.getByText('Loading usage')).toBeInTheDocument();
+ expect(section.element().querySelector('.sk-hold')?.getAttribute('aria-hidden')).toBe('true');
+ answer();
+ await expect.poll(() => section.element().querySelector('[data-figure="tokens"] dd')?.textContent).toBe('1,234');
+ await expect.element(section).not.toHaveAttribute('aria-busy');
+ expect(section.getByText('Loading usage').elements()).toHaveLength(0);
+});

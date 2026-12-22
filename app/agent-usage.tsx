@@ -21,10 +21,13 @@ export function AgentUsagePart({company,agent,asked=0}:{company:string,agent:str
   return <div className="agent-use__figure" data-figure={name} key={name}><dt>{label}</dt>
    <dd className={value===null?'num agent-use__none':'num'} aria-label={value===null?t('unavailable'):undefined}>{value===null?t('unavailable'):shown}</dd></div>;
  };
- return <section className="dp-sec agent-use" aria-labelledby="dp-use-h">
+ // While it is read the section is the busy region and says so in words, as the Files tab does (#4011): the drawn lines are
+ // a picture, never a placeholder standing for the page.
+ const reading=!usage&&read.state==='reading';
+ return <section className="dp-sec agent-use" aria-labelledby="dp-use-h" aria-busy={reading||undefined}>
   <h3 className="dp-label" id="dp-use-h"><span>{t('agentUsage')} <span className="muted">{t('agentUsagePeriod',30)}</span></span></h3>
   {!usage
-   ? (read.state==='reading'?<div className="panel-card sk-hold" aria-busy="true"><div className="agent-use__sk sk sk-line" aria-hidden="true"/></div>
+   ? (reading?<><span className="sr-only">{t('agentUsageLoading')}</span><div className="panel-card sk-hold" aria-hidden="true"><div className="agent-use__sk sk sk-line"/></div></>
     :<div className="panel-card"><p className="panel-empty">{t('agentUsageUnread')}</p></div>)
    :<div className="panel-card"><dl className="agent-use__figures">
     {figure('tokens',t('usageTokens'),usage.input===null||usage.output===null?null:usage.input+usage.output,count(usage.input+usage.output))}
