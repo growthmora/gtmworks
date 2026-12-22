@@ -887,9 +887,9 @@ test('a page drawn by another Add-on offers a non-blocking refresh only when the
  try {
   const {board}=await boardWith(one.page.request,'Upgraded meanwhile',['Ideas']);
   /** Each socket of the person's, the board's and the bell's /live; once `said.version` is set, its hello says it. */
-  const upgradedFrom=(said:{version:string},context:typeof one.context,drops:Array<()=>void>)=>{
+  const upgradedFrom=async(said:{version:string},context:typeof one.context,drops:Array<()=>void>)=>{
    let hellos=0;
-   void context.routeWebSocket(/\/plan\/addon\/live/,socket=>{
+   await context.routeWebSocket(/\/plan\/addon\/live/,socket=>{
     const server=socket.connectToServer();
     server.onMessage(message=>{
      const hello=typeof message==='string'?JSON.parse(message):null;
@@ -903,7 +903,7 @@ test('a page drawn by another Add-on offers a non-blocking refresh only when the
   /** The page's loads: its first, and each reload (a forced one would move it too). */
   const loadsOf=(page:Page)=>{ const loads={count:0}; page.on('load',()=>{ loads.count++; }); return loads; };
   const idle={version:''}, idleDrops:Array<()=>void>=[];
-  const idleHello=upgradedFrom(idle,other.context,idleDrops);
+  const idleHello=await upgradedFrom(idle,other.context,idleDrops);
   const idleLoads=loadsOf(other.page);
   await other.page.goto(`${addon}/b/${board}`);
   await expect(other.page.locator('#live')).toHaveAttribute('data-live','open');
@@ -984,7 +984,7 @@ test('a page drawn by another Add-on keeps an open card, its draft and an Automa
   await hear('0.12.0');
   await expect(offer(page)).toBeVisible();
   expect(loads.count).toBe(1);
-  await expect(page.locator('#automation-panel #rule-new')).toBeVisible();
+  await expect(page.locator('#automation-panel #rule-name')).toBeVisible();
   // The board's description emptied in About and left without Save survives too, and the page never navigated.
   await page.locator('#automation-panel #rule-cancel').click();
   await page.locator('#automation-close').click();
