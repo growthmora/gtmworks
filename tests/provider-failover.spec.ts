@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -13,8 +12,6 @@ import { workerPasses } from './server-time';
 // message runs on the third alone and logs nothing; once every account switched on has run out, a request fails and
 // logs no move: an exhausted account alone is no move. Each message is a Turn on the Engine's chat socket (#1511), whose
 // model calls the fake records by the Conversation's Engine session.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=<T,>(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as T[]; };
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const co=`co-${hex}`;
@@ -36,8 +33,8 @@ test.beforeAll(async({},testInfo)=>{
   {id:'c0dex3',label:'team@example.com',auth_type:'oauth',source:'manual:device_code',priority:2,access_token:tokens[2]}];
  // The first account answers with its usage limit; the others have quota.
  fake.settings.outOfQuota=new Set(['c0dex1']);
- query(`update public.people set language='en' where id='${omar}'`);
- query(`do $$ begin
+ await laneRunAsync(`update public.people set language='en' where id='${omar}'`);
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${co}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false,skills_shared=true;
@@ -46,12 +43,12 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 const providerRows=(page:Page)=>page.locator('#md-providers .pv-row').evaluateAll(found=>found.map(row=>(row as HTMLElement).innerText.replace(/\s+/g,' ').trim()));
-const moves=()=>rows<{actor_kind:string,actor_id:string|null,details:Record<string,string>}>(
+const moves=()=>laneRowsAsync<{actor_kind:string,actor_id:string|null,details:Record<string,string>}>(
  `select actor_kind,actor_id,details from public.company_log where company_id='${company}' and action='provider_switched' order by id`);
 const field=(page:Page)=>page.locator('.composer__input');
 const callsOf=(session:string)=>fake.settings.modelCalls.filter(call=>call.run===session).map(call=>call.account);
 // The Engine session the Conversation the page shows keeps.
-const sessionOf=(page:Page)=>String(rows<{hermes_session_id:string}>(`select hermes_session_id from public.conversations where id='${page.url().split('/').at(-1)}'`)[0]?.hermes_session_id);
+const sessionOf=async(page:Page)=>String((await laneRowsAsync<{hermes_session_id:string}>(`select hermes_session_id from public.conversations where id='${page.url().split('/').at(-1)}'`))[0]?.hermes_session_id);
 
 test('one request goes on on the next account switched on: one reply, no word of it in the chat, one entry in the log', async({page},testInfo)=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
@@ -73,7 +70,7 @@ test('one request goes on on the next account switched on: one reply, no word of
  await expect(page.locator('.turn--agent').filter({hasText:'Reply to: Plan the launch'})).toHaveCount(1,{timeout:30000});
  // One request: one Turn, which asked the first account, then the third, and never the switched-off second.
  expect(fake.settings.chat.prompts.filter(prompt=>prompt==='Plan the launch')).toHaveLength(1);
- const session=sessionOf(page);
+ const session=await sessionOf(page);
  expect(callsOf(session)).toEqual(['c0dex1','c0dex3']);
  expect(fake.settings.answeredOn.get(session)).toBe('c0dex3');
  expect(fake.settings.switches.map(move=>[move.from,move.to])).toEqual([['c0dex1','c0dex3']]);
@@ -113,7 +110,7 @@ test('the next request runs on the account that answered and logs nothing; one w
  await field(page).press('Enter');
  await page.waitForURL(/\/conversations\/[0-9a-f-]{36}$/);
  await expect(page.locator('.turn--agent').filter({hasText:'Reply to: Write the teaser'})).toHaveCount(1,{timeout:30000});
- expect(callsOf(sessionOf(page))).toEqual(['c0dex3']);
+ expect(callsOf(await sessionOf(page))).toEqual(['c0dex3']);
  // Now the third runs out too, and the second is still off: the request fails, and the Engine recorded no move.
  fake.settings.outOfQuota.add('c0dex3');
  await page.goto(`/c/rs-learning/chat/${lead}`);
@@ -125,14 +122,14 @@ test('the next request runs on the account that answered and logs nothing; one w
  // #2520; a Run said "out of access", #622).
  await expect(page.locator('[data-outcome=rate-limit]')).toBeVisible({timeout:30000});
  await expect(page.getByRole('button',{name:'Retry when it resets'})).toBeVisible();
- await expect.poll(()=>callsOf(sessionOf(page)),{timeout:15000}).toEqual(['c0dex3']);
+ await expect.poll(async()=>callsOf(await sessionOf(page)),{timeout:15000}).toEqual(['c0dex3']);
  await expect(page.locator('.turn--agent').filter({hasText:'Reply to: Draft the email'})).toHaveCount(0);
  expect(fake.settings.switches).toHaveLength(1);
  // A worker pass later, the log still holds the one move. (This lane's fake Engine serves every Company, so it is not
  // where one Company's moves are kept from another's: each Company has an Engine of its own, ADR 0018, and
  // supabase/tests/provider_switches.sql proves a Member reads their own Company's moves only.)
  await workerPasses();
- expect(moves()).toHaveLength(1);
+ expect(await moves()).toHaveLength(1);
  await page.goto('/c/rs-learning/settings?section=models');
  await expect.poll(()=>providerRows(page),{timeout:30000}).toEqual(['ChatGPT Hit its limit','ChatGPT 2 Switched off','ChatGPT 3 Hit its limit','Add an account']);
 });

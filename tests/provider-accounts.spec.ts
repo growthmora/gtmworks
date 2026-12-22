@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync, type Page } from './fresh-seed';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
@@ -8,7 +7,6 @@ import { signIn } from './sign-in';
 // The Owner names two of them, reloads, and the names stay with the right Provider; nothing secret is drawn. A Manager
 // reads the names with no control, and the server refuses their rename and their disconnect; another Company reads none
 // of them.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const co=`co-${hex}`;
@@ -30,7 +28,7 @@ test.beforeAll(async({},testInfo)=>{
   {id:'c0dex1',label:'said@example.com',auth_type:'oauth',source:'device_code',priority:0,access_token:tokens[0]},
   {id:'c0dex2',label:'omar@example.com',auth_type:'oauth',source:'manual:device_code',priority:1,access_token:tokens[1]}];
  fake.settings.defaultPool.anthropic=[{id:'c1aude',label:'team@example.com',auth_type:'oauth',source:'manual:hermes_pkce',priority:0,access_token:tokens[2]}];
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
    ('e9180000-0000-0000-0000-000000000001','${company}','e9180000-0000-0000-0000-000000000011','Lead',true,'${co}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true);
@@ -42,7 +40,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 const openModels=(page:Page,email:string)=>signIn(page,email,'/c/rs-learning/settings?section=models');
 const rows=(page:Page)=>page.locator('#md-providers .pv-row').evaluateAll(found=>found.map(row=>(row as HTMLElement).innerText.replace(/\s+/g,' ').trim()));
 // The names are kept in each Provider's one row, beside its place and its switch (#940).
-const names=()=>JSON.parse(query(`select provider,account,name from public.provider_order where company_id='${company}' and name is not null order by provider,account`)) as {provider:string,account:string,name:string}[];
+const names=()=>laneRowsAsync<{provider:string,account:string,name:string}>(`select provider,account,name from public.provider_order where company_id='${company}' and name is not null order by provider,account`);
 
 test('the Owner names two subscriptions of one kind and a key apart, and the names stay after a reload', async({page},testInfo)=>{
  await openModels(page,'omar@example.com');
@@ -65,7 +63,7 @@ test('the Owner names two subscriptions of one kind and a key apart, and the nam
 
  await page.reload();
  await expect.poll(()=>rows(page),{timeout:30000}).toEqual(['ChatGPT Working','ChatGPT · Omar Working','Claude Working','OpenRouter · Team Working','Add an account']);
- expect(names()).toEqual([{provider:'openai-codex',account:'c0dex2',name:'ChatGPT · Omar'},{provider:'openrouter',account:'key',name:'OpenRouter · Team'}]);
+ expect(await names()).toEqual([{provider:'openai-codex',account:'c0dex2',name:'ChatGPT · Omar'},{provider:'openrouter',account:'key',name:'OpenRouter · Team'}]);
  // Each account is still the Engine's own: renaming moved no credential, and none reached the page.
  expect(fake.settings.defaultPool['openai-codex'].map(row=>row.id)).toEqual(['c0dex1','c0dex2']);
  expect(fake.settings.defaultCredentials['openai-codex']).toBe(tokens[0]);
@@ -87,7 +85,7 @@ test('a Manager reads the names with no control, and the server refuses their re
   expect(rename.status()).toBe(403);
   const disconnect=await page.request.post('/api/company-sign-in',{data:{company,provider:'openai-codex',intent:'disconnect',account:'c0dex2'}});
   expect(disconnect.status()).toBe(403);
-  expect(names().find(row=>row.account==='c0dex2')?.name).toBe('ChatGPT · Omar');
+  expect((await names()).find(row=>row.account==='c0dex2')?.name).toBe('ChatGPT · Omar');
   expect(fake.settings.defaultPool['openai-codex'].map(row=>row.id)).toEqual(['c0dex1','c0dex2']);
  } finally { await context.close(); }
 });

@@ -143,7 +143,7 @@ test('on a phone every account shows its inline details, the page fits, and Remo
  // No accordion: every account's details are drawn inline, with the models and settings rows still closed.
  await expect(page.locator('#md-providers .pv-row[aria-expanded]')).toHaveCount(0);
  await expect(page.locator('#pv-d-sub-openai-codex-c0dex1')).toBeVisible();
- await expect(page.locator('#pv-d-sub-anthropic-c1aude')).toBeVisible();
+ await expect(page.locator('#pv-d-sub-anthropic')).toBeVisible();
  await expect(page.locator('.md-row__head[aria-expanded="true"]')).toHaveCount(0);
  await expect(page.locator('#md-default-value')).toHaveText('gpt-5.5');
  await expect(page.locator('#md-fallback-value')).toHaveText('None');
