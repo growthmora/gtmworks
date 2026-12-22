@@ -9,13 +9,8 @@
   font-family: var(--gw-font); font-size: var(--gw-fs-msg); line-height: 1.6;
 }
 
-/* The reference has no title bar over these pages on a wide screen; on a phone the bar is its slim menu row. */
-.gw .app-content:has(> :is(.log-page, .numbers-page)) { background: var(--gw-bg-chrome); overflow: hidden; }
-@media (min-width: 768px) { .gw .shell:has(:is(.log-page, .numbers-page)) > .topbar { display: none; } }
-@media (max-width: 767px) {
-  .gw .shell:has(:is(.log-page, .numbers-page)) > .topbar { min-height: 56px; height: auto; padding: 0 12px; background: var(--gw-bg-chrome); border: 0; font-family: var(--gw-font); }
-  .gw .shell:has(:is(.log-page, .numbers-page)) > .topbar h1 { font-weight: var(--gw-fw-semibold); font-size: var(--gw-fs-base); text-transform: none; letter-spacing: normal; color: var(--gw-text-1); }
-}
+/* The pages scroll inside themselves, under the one bar every page has (app/shell/frame.css). */
+.gw .app-content:has(> :is(.log-page, .numbers-page)) { overflow: hidden; }
 
 /* shared bits of the reference */
 .gw :is(.log-page, .numbers-page) :is(h1, h2, h3, p) { letter-spacing: normal; }
@@ -26,9 +21,7 @@
 .gw :is(.log-page, .numbers-page) .od-field > * { display: block; min-width: 0; }
 .gw :is(.log-page, .numbers-page, .details, .ag-panel, .sheet) .od-truncate { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gw :is(.log-page, .numbers-page, .details, .ag-panel, .sheet) .pg-icon { width: var(--od-icon-size, 18px); height: var(--od-icon-size, 18px); flex: none; display: inline-block; }
-.gw :is(.log-page, .numbers-page) .page-head { display: flex; align-items: flex-end; gap: var(--s4); padding: var(--s8) var(--s8) var(--s4); flex-wrap: wrap; }
-.gw :is(.log-page, .numbers-page) .page-title { margin: 0; font-size: var(--gw-fs-xl); line-height: 1.4; font-weight: var(--gw-fw-semibold); }
-.gw :is(.log-page, .numbers-page) .page-sub { margin: 0; font-size: var(--gw-fs-base); color: var(--gw-text-2); text-wrap: pretty; }
+.gw :is(.log-page, .numbers-page) .page-sub { margin: 0; padding: var(--s6) var(--s8) var(--s4); font-size: var(--gw-fs-base); color: var(--gw-text-2); text-wrap: pretty; }
 .gw :is(.log-page, .numbers-page) .panel-card { display: flex; flex-direction: column; padding: 4px; border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3); list-style: none; margin: 0; }
 .gw :is(.log-page, .numbers-page) .panel-empty { margin: 0; padding: var(--s2); font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-3); }
 .gw :is(.log-page, .numbers-page, .sheet) .link-btn {
@@ -143,11 +136,11 @@
 .gw .log-page .lgp-empty { align-items: flex-start; gap: var(--s2); padding: var(--s3); }
 
 @media (max-width: 1023px) {
-  .gw :is(.log-page, .numbers-page) .page-head { padding-inline: var(--s5); }
+  .gw :is(.log-page, .numbers-page) .page-sub { padding-inline: var(--s5); }
   .gw .log-page :is(.lgp-tools, .lgp-body) { padding-inline: var(--s5); }
 }
 @media (max-width: 767px) {
-  .gw :is(.log-page, .numbers-page) .page-head { padding: var(--s5) var(--s4) var(--s3); }
+  .gw :is(.log-page, .numbers-page) .page-sub { padding: var(--s4) var(--s4) var(--s3); }
   /* 44px touch targets on a phone (PRODUCT.md), where the reference draws 34px fields and 24px links. */
   /* The filters keep the reference's 34px field: a 5px transparent border above and below, taken back by a negative
      margin, makes the tap area 44px without pushing the rows down; the visible edge is drawn inside it. */

@@ -84,7 +84,6 @@ export default function Library({slug,company}:{slug:string,company:string}) {
  const clear=()=>{ setFilters(noFilters); search.current?.focus(); };
 
  return <div className="lib-page" role="region" aria-label={t('library')}>
-  <h1 className="lib-h1">{t('library')}</h1>
   <div className="lib-tools">
    <label className="lib-search"><ShellIcon name="search"/><span className="sr-only">{t('librarySearch')}</span>
     <input ref={search} type="search" placeholder={t('librarySearch')} value={filters.q} onChange={event=>setFilters(was=>({...was,q:event.target.value}))}/></label>

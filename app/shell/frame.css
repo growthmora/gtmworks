@@ -278,11 +278,14 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   .gw .frame-head--back .frame-head__back .circle-btn { width: 44px; height: 44px; background: none; box-shadow: none; }
   /* The phone's top bar over it already names the page, so the head keeps its title for the reader only. */
   .gw .frame-head--back .heading { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .gw .frame-head .heading--page { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .gw .frame-head .heading { margin: 0; }
   .gw .m-top-end { display: flex; align-items: center; margin-inline-start: auto; }
   .gw .m-top-end .circle-btn { width: 44px; height: 44px; background: none; box-shadow: none; }
   /* A finger's target: a page's own action in its head (Skills' Add a skill), and the panel's New chat in the drawer. */
   .gw .frame-head .topbar__actions :is(a, button) { min-height: 44px; }
+  /* Its main button is drawn smaller than that place, so it does not fill the bar from edge to edge. */
+  .gw .frame-head .topbar__actions :is(.sk-add, .bt-new) { border: 6px solid transparent; border-radius: var(--gw-r-md); background-clip: padding-box; }
   /* A crumb of the trail (#3707: Agents › an Agent) is a finger's target too. */
   .gw .frame-head nav li > :is(a, [role="link"]) { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
   .gw .ctx-head { height: 52px; }
