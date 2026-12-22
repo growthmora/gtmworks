@@ -5,6 +5,7 @@ import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { hermesHostOf } from './lane.mjs';
 import { signIn } from './sign-in';
+import { settled } from './settled';
 
 // The closing slice's Settings surfaces (#3707): Settings › Providers' read-only sub-agent routing list (and the ADR 0076
 // note for what the pinned Engine does not offer), Settings › Apps' Editors and the API rows with one-press Copy buttons
@@ -161,6 +162,7 @@ if (process.env.DELIVERY_SHOTS) test('the delivery screenshots', async ({ browse
   const editors = main(appsPage).getByRole('region', { name: 'Editors and the API' });
   await expect(editors).toBeVisible();
   await expect(editors.getByRole('button', { name: 'Copy address' })).toHaveCount(2);
+  await settled(main(appsPage).locator('#apps-body'), 'the Apps list');
   await appsPage.evaluate(() => document.fonts.ready.then(() => undefined));
   await editors.evaluate(element => element.scrollIntoView({ block: 'center' }));
   await expect(editors).toBeInViewport();

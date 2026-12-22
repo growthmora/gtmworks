@@ -1,0 +1,8 @@
+{
+ "issue": 4036,
+ "date": "2026-12-22",
+ "en": {
+  "title": "The new Settings and Agent screens match the approved layout",
+  "body": "Quick commands sit in one row as designed, webhooks add with a small button, the Editors and the API Copy buttons say what they copy, and the Agent page's More arrow is its normal size."
+ }
+}
