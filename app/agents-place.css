@@ -167,6 +167,8 @@
   .gw .ag-panel .ag-working select.set-input { min-height: 44px; }
   .gw .ag-page .ag-panel .info__btn { width: 44px; height: 44px; }
 }
+/* A webhook's name and state badge wrap beside each other on a phone (#3707). */
+.gw .ag-panel .ag-wh-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
 /* An asleep or unread screen is a short box with its one line, the page's whole width (design-reference-layout
    round-4.css: .scr-frame.is-off); an awake one keeps the picture's frame above. */
 .gw .ag-panel .scr-card:has(.scr.is-off) { max-width: none; }

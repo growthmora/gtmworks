@@ -63,7 +63,7 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
     {!read.enabled&&<div className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('webhooksOff')}</span><span className="panel-row__d">{t('webhooksDelivery')}</span></span>
      {owner&&<button type="button" className="btn btn--secondary btn--sm" onClick={()=>void enable()}>{t('webhooksEnable')}</button>}</div>}
     {read.items.length?<ul className="ag-lines" aria-label={t('webhooksTitle')}>{read.items.map(hook=><li key={hook.name} className="panel-row" id={`ag-wh-${hook.name}`}>
-     <span className="panel-row__text"><span className="panel-row__t"><bdi>{hook.name}</bdi> <span className="badge">{hook.enabled?t('webhooksOn'):t('webhooksOffRow')}</span></span>
+     <span className="panel-row__text"><span className="panel-row__t ag-wh-head"><bdi>{hook.name}</bdi> <span className="badge">{hook.enabled?t('webhooksOn'):t('webhooksOffRow')}</span></span>
       <span className="panel-row__d"><code dir="ltr">{hook.url}</code></span>
       <span className="panel-row__d">{hook.events.length?hook.events.join(', '):t('webhooksAny')}{hook.prompt?` · ${hook.prompt}`:''}</span></span>
      <span className="od-row ag-wrap">{copyButton(hook.url)}

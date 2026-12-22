@@ -92,7 +92,11 @@ export function measureLayout({phone,parts,beyond,only}:{phone:boolean,parts:str
   const w=Math.min(ca.right,cb.right)-Math.max(ca.left,cb.left),h=Math.min(ca.bottom,cb.bottom)-Math.max(ca.top,cb.top);
   if(w<=2||h<=2) continue;
   const x=Math.max(ca.left,cb.left)+w/2,y=Math.max(ca.top,cb.top)+h/2;
-  if(seen(a.node,x,y)&&seen(b.node,x,y)) overlaps.push(`${name(a.node)} / ${name(b.node)}`);
+  if(seen(a.node,x,y)&&seen(b.node,x,y)) {
+   const trace=(node:Element)=>{ const t=node.closest('.panel-row__t'),x=node.closest('.panel-row__text'),p=node.closest('.panel-row');
+    return `[a ${Math.round(ca.left)},${Math.round(ca.top)},${Math.round(ca.right)},${Math.round(ca.bottom)} b ${Math.round(cb.left)},${Math.round(cb.top)},${Math.round(cb.right)},${Math.round(cb.bottom)} t=${t?getComputedStyle(t).display:'-'} x=${x?getComputedStyle(x).display+'/'+getComputedStyle(x).flexDirection:'-'} p=${p?getComputedStyle(p).display:'-'}]`; };
+   overlaps.push(`${name(a.node)} / ${name(b.node)} ${trace(a.node)}`);
+  }
  }
 
  const controls=[...document.querySelectorAll('a[href],button,input:not([type="hidden"]),select,textarea,summary,[role="button"],[role="menuitem"],[role="menuitemradio"],[role="tab"],[role="option"],[role="switch"],[role="checkbox"],[role="radio"],[role="link"]')]
