@@ -539,7 +539,9 @@ test('a Viewer reads the team chat and cannot write in it',async({page})=>{
  await signIn(page,'viewer@example.com',`/c/rs-learning/team/${lead}`);
  await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Mona'})).toBeVisible();
  await expect(page.locator('.composer')).toHaveCount(0);
- await expect(page.getByText('Your account is view-only',{exact:false})).toBeVisible();
+ // The chat's own line, where the composer would be: the sidebar's empty Chats panel says view-only too (#4072).
+ await expect(page.locator('main .ro-line')).toBeVisible();
+ await expect(page.locator('main .ro-line')).toHaveText('Your account is view-only: you can read everything you’re allowed to, without writing, approving or changing anything.');
  // No pen to a new private Conversation, in the header or on a face (#2080).
  await expect(page.getByRole('link',{name:/^New private conversation with/})).toHaveCount(0);
  // No starters either: they fill a box a Viewer has not (#3706).
