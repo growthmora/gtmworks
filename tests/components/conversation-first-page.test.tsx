@@ -56,6 +56,13 @@ test('a Conversation the server found empty is drawn empty at once, never as the
  await expect.poll(page$, { timeout: 4000 }).toBe('');
 });
 
+test('a server read that found the session holding no message is drawn empty at once, never as the placeholder', async () => {
+ reads();
+ await drawn(Promise.resolve(page([])));
+ await expect.poll(page$, { timeout: 4000 }).toBe('');
+});
+
+
 test('a server read that failed draws nothing of its own: the browser\'s read draws the page', async () => {
  const answers = reads();
  await drawn(Promise.resolve({ state: 'unread' }));
@@ -86,6 +93,16 @@ const opened = (conversation: string, first: Promise<EngineRead>) => <><Suspense
  <FirstPreview first={first}><Opened conversation={conversation} first={first}/></FirstPreview>
 </Suspense></>;
 const kept = (conversation: string) => sessionStorage.setItem(engineKey('co-1', conversation), JSON.stringify(page([person])));
+
+test('the page the server read is kept for the next open of the Conversation', async () => {
+ reads();
+ const conversation = `cv-first-${crypto.randomUUID()}`;
+ const first = fulfilled(page([person, reply]));
+ await render(opened(conversation, first));
+ await expect.poll(page$, { timeout: 4000 }).toBe('Hello | Hi, Omar.');
+ const kept = JSON.parse(sessionStorage.getItem(engineKey('co-1', conversation)) ?? 'null');
+ expect(kept).toEqual({ messages: [person, reply], nextOffset: 2, hasMore: false });
+});
 
 test('a reload draws the server\'s page in place of its HTML, not the older read this tab kept', async () => {
  reads();
