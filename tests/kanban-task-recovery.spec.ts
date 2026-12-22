@@ -163,9 +163,14 @@ test('a running Run is ended from the Runs tab after one confirmation, and an en
  await sheet.getByRole('button',{name:'Cancel'}).click();
  expect(writes().filter(request=>String(request.path).includes('/terminate'))).toHaveLength(0);
  await end.click();
+ const answered=page.waitForResponse(response=>response.request().method()==='POST'
+  &&new URL(response.url()).pathname==='/api/board/card/recover'
+  &&response.request().postDataJSON()?.action==='terminate');
  await sheet.getByRole('button',{name:'End the run'}).click();
- // The button is hidden while the confirmation shows, so what is awaited is the Run the Engine ended.
- await expect.poll(()=>kanban().runs.find(run=>run.id===open.id)!.outcome).toBe('reclaimed');
+ // The route answers after the Engine ended the Run and the Activity log kept its line.
+ expect((await answered).status()).toBe(200);
+ await expect(end).toHaveCount(0);
+ expect(kanban().runs.find(run=>run.id===open.id)!.outcome).toBe('reclaimed');
  const sent=fake.settings.managementRequests.filter(request=>pathOf(request).endsWith(`/runs/${open.id}/terminate`));
  expect(sent.map(request=>request.body.reason)).toEqual(['Ended by عمر']);
  const ended=await logRows('run_terminated');
