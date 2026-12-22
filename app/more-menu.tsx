@@ -216,6 +216,20 @@ export function useMoreMenu({area,across=false,row:rowSelector,longPress=true,ke
    element.removeAttribute('popover');
   };
  },[open,at,opens]);
+ // A list sorted again moves the row in the page, and the browser then closes what hangs in it and drops its focus (#4138):
+ // the menu is shown again where it was, with the keyboard on the item that had it.
+ const item=useRef<HTMLElement|null>(null);
+ useEffect(()=>{
+  const element=pop.current; if(!open||!element) return;
+  const held=document.activeElement; item.current=element.contains(held)?held as HTMLElement:null;
+  const take=(event:FocusEvent)=>{ item.current=event.target as HTMLElement; };
+  element.addEventListener('focusin',take); return ()=>{ element.removeEventListener('focusin',take); item.current=null; };
+ },[open]);
+ useLayoutEffect(()=>{
+  const element=pop.current; if(!open||!element) return;
+  if(element.hasAttribute('popover')&&!element.matches(':popover-open')) element.showPopover();
+  if(document.activeElement===document.body) item.current?.focus();
+ });
  const close=()=>{ setOpen(false); if(at) giveBack(); else button.current?.focus(); };
  const keys=(event:KeyboardEvent<HTMLDivElement>)=>{
   if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }

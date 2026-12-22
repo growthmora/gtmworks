@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { MoreMenu } from '@/app/more-menu';
 import '@/app/globals.css';
@@ -31,4 +31,26 @@ test('every choice of a menu opened in a narrow part that scrolls, at the window
  await expect.element(screen.getByRole('menuitem', { name: 'Pin' })).toHaveFocus();
  (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
  await expect.element(screen.getByRole('button', { name: 'More: Ad copy' })).toHaveFocus();
+});
+
+// #4138: a list sorted again under an open menu (a Conversation that answers goes first) moves the row in the page, and
+// the browser closes whatever hung in it: the menu vanished under the person's hand, its keyboard with it.
+test('a menu stays open, with the keyboard where it was, when its row moves in the list', async () => {
+ const list = (order: string[]) => <ul className="gw">{order.map(name => <li key={name} className="row"><a href="#row">{name}</a><MoreMenu area=".row" label={`More: ${name}`} items={items}/></li>)}</ul>;
+ const screen = await render(list(['Three', 'Two', 'One']));
+ (screen.getByRole('link', { name: 'Two' }).element() as HTMLElement).focus();
+ await userEvent.keyboard('{Shift>}{F10}{/Shift}');
+ await expect.element(screen.getByRole('menuitem', { name: 'Pin' })).toHaveFocus();
+ await screen.rerender(list(['Two', 'Three', 'One']));
+ await screen.rerender(list(['One', 'Three', 'Two']));
+ await expect.element(screen.getByRole('menuitem', { name: 'Pin' })).toHaveFocus();
+ await userEvent.keyboard('{End}');
+ for (const order of [['Two', 'One', 'Three'], ['One', 'Three', 'Two'], ['Three', 'Two', 'One']]) {
+  await screen.rerender(list(order));
+  await expect.element(screen.getByRole('menuitem', { name: 'Done' }), { timeout: 1500 }).toHaveFocus();
+ }
+ await userEvent.keyboard('{ArrowDown}');
+ await expect.element(screen.getByRole('menuitem', { name: 'Pin' })).toHaveFocus();
+ await userEvent.keyboard('{Escape}');
+ await expect.element(screen.getByRole('link', { name: 'Two' })).toHaveFocus();
 });
