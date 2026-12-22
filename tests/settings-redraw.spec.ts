@@ -192,16 +192,18 @@ test('an Agent removed at Settings\' address leaves the Agents list it moves to,
   const rows=overlay.locator('.sov-ag');
   await expect(rows).toHaveCount(2);
   await rows.nth(1).click();
-  await expect(page).toHaveURL(new RegExp(`\\?agent=${ads}$`));
-  await overlay.locator('#set-g-advanced').click();
-  await overlay.locator('#danger-delete').click();
-  await overlay.locator('#del-confirm').fill('Ads');
+  await expect(page).toHaveURL(`/c/aleem/agents/${ads}/settings`);
+  const agentPage=page.getByRole('main');
+  await agentPage.locator('#set-g-advanced').click();
+  await agentPage.locator('#danger-delete').click();
+  await agentPage.locator('#del-confirm').fill('Ads');
   await drawnWithoutReload(page,async()=>{
-   await overlay.locator('#del-go').click();
-   await expect(page).toHaveURL(/\/c\/aleem\/settings\?section=agents$/);
-   await expect(rows).toHaveCount(1);
+   await agentPage.locator('#del-go').click();
+   await expect(page).toHaveURL('/c/aleem/agents');
+   const list=page.getByRole('main').getByRole('list',{name:'Agents'});
+   await expect(list.getByRole('link',{name:/^Lead/})).toBeVisible();
+   await expect(list.getByRole('link',{name:/^Ads/})).toHaveCount(0);
   });
-  await expect(rows.nth(0)).toContainText('Lead');
   expect(fake.settings.profiles.has(adsProfile)).toBe(false);
   // The context panel's Agents follow once Settings are left for Home by the rail's More (#3812: Settings draw no context
   // panel).
