@@ -47,7 +47,7 @@
   "membersSortRole": "Role",
   "membersLastActive": "Last active {0}",
   "membersActiveNow": "just now",
-  "membersActiveNever": "not yet",
+  "membersActiveNever": "Not active yet",
   "membersActiveMinutes": "{0} min ago",
   "membersActiveHours": "{0} h ago",
   "membersActiveDays": "{0} d ago",

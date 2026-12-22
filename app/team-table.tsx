@@ -1,6 +1,6 @@
 'use client';
 import { PersonFace } from './person-face';
-import { useEffect, useRef, useState, useTransition, type FocusEvent, type UIEvent } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
 import { inviteeName } from '@/lib/invitee-name.mjs';
@@ -88,7 +88,7 @@ function MemberControls({member,name,owner,change}:{member:TeamMember,name:strin
    {/* Disabled only while there is no change to save: Save is the control pressed, and keeps the focus while it saves. */}
    <button type="button" className="btn btn--secondary btn--sm" aria-label={`${t('save')} · ${name}`} disabled={!pending&&role===member.role} {...whileSaving(pending)} onClick={()=>{ if(!pending) run({op:'update',role,from:member.role as Role},t('memberRoleChanged',name,t(role))); }}>{t('save')}</button>
    <button type="button" className="link-btn" ref={removeButton} aria-label={`${t('remove')} · ${name}`} {...whileSaving(pending)} onClick={()=>{ if(pending) return; focusNext.current='cancel'; setConfirming(true); setError(''); }}>{t('remove')}</button>
-  </span><span className="set-hint ta-role-d" id={roleHint}>{t(roleDescription[role])}</span></>}
+  </span><span className={`set-hint ta-role-d${role===member.role?' sr-only':''}`} id={roleHint}>{t(roleDescription[role])}</span></>}
   {error&&<span className="set-err" role="alert">{t(error,name)}</span>}
  </span>;
 }
@@ -159,48 +159,36 @@ export function PendingLinks({links,cancelLink}:{links:TeamLink[],cancelLink:Can
  </ul>;
 }
 
-// A team with more Agents than fit scrolls its table sideways inside its panel (DESIGN.md) and the names column stays at
-// its starting edge (#1457): the wrap says when it is scrolled, so the column draws its edge only then, and a switch that
-// takes focus under the column is brought out beside it, in either direction.
-const scrolledAway=(event:UIEvent<HTMLDivElement>)=>Math.abs(event.currentTarget.scrollLeft)>=1;
-function clearOfNames(event:FocusEvent<HTMLDivElement>) {
- const wrap=event.currentTarget, cell=(event.target as Element).closest('td');
- const names=cell?.parentElement?.querySelector('.ta-names');
- if(!cell||!names) return;
- // After the browser's own scroll to the focused switch, which knows nothing of the column above it.
- requestAnimationFrame(()=>{
-  const rtl=getComputedStyle(wrap).direction==='rtl', n=names.getBoundingClientRect(), c=cell.getBoundingClientRect();
-  const under=rtl?c.right-n.left:n.right-c.left;
-  if(under>0) wrap.scrollLeft+=rtl?under:-under;
- });
-}
+// An Agent's name in its own cell, beside its switch: a Member's row is a block (app/settings.css), its Agents in columns
+// under their name, so a Company with many Agents grows down instead of off the side. The switch says the name itself.
+const AgentName=({agent}:{agent:TeamAgent})=><span className="ta-ag" aria-hidden="true"><AgentFace agent={agent.id} size={20}/><bdi>{agent.name}</bdi></span>;
 
 export function TeamTable({company,members,ended,links=[],agents,allowed,userId,owner,save,makeLink,cancelLink,add,candidates,makePasswordLink,change,hint=true}:{company:string,members:TeamMember[],ended:TeamEndedInvitation[],links?:TeamLink[],agents:TeamAgent[],allowed:ReadonlySet<string>,userId:string,owner:boolean,save:SaveSwitch,makeLink?:MakeLink,cancelLink?:CancelLink,add?:AddMember,candidates?:TeamCandidate[],makePasswordLink?:MakePasswordLink,change?:ChangeMember,hint?:boolean}) {
  const {t}=useI18n();
  const [passwordLink,setPasswordLink]=useState<MadePasswordLink|null>(null);
- const [scrolled,setScrolled]=useState(false);
  // A password link (#954): an Administrator makes one for any other Member, a Manager for any but an Administrator.
  const linkFor=(member:TeamMember)=>member.person_id!==userId&&(owner||member.role!=='owner')?makePasswordLink:undefined;
  // A Member's Role and removal (#1351), offered as the database allows them (guard_member, #774): an Administrator on every
  // row, their own too (the last Administrator stays, and the database says so); a Manager on no Administrator's row and
  // not on their own.
  const changeFor=(member:TeamMember)=>change&&(owner||(member.role!=='owner'&&member.person_id!==userId))?change:undefined;
- const who=(member:TeamMember)=>{const label=member.people?.name||t('member'); return <span className="ta-who"><PersonFace person={member.person_id} name={label} className="me__av pp-av"/><span className="od-field"><span className="ta-name" title={label}><bdi>{label}</bdi>{member.person_id===userId&&<> <span className="ch-you">{t('settingsYouMark')}</span></>}</span><span className="ta-role">{t(member.role)}</span><MemberMeta member={member}/></span></span>;};
+ const who=(member:TeamMember)=>{const label=member.people?.name||t('member'); return <span className="ta-who"><PersonFace person={member.person_id} name={label} className="me__av pp-av"/><span className="od-field"><span className="ta-name" title={label}><bdi>{label}</bdi>{member.person_id===userId&&<> <span className="ch-you">{t('settingsYouMark')}</span></>}</span><span className="ta-sub"><span className="ta-role">{t(member.role)}</span> · <MemberMeta member={member}/></span></span></span>;};
  const others=agents.filter(agent=>!agent.is_default);
  // The search, sort and filter of Settings' long lists (#3427, app/settings-members-list.tsx): the Members it finds, in
  // the order chosen. A Member it leaves out stays drawn, hidden, so a save under way on their row, its answer and a
  // password link being made outlive the search (one link at a time per Member). The ended invitations and the pending Invite links are no Members, so they show only in the whole list.
  const {ordered,hides,narrowed,bar,none}=useMembersList(members);
- return <>{bar}<div className="table-wrap" data-scrolled={scrolled||undefined} onScroll={event=>setScrolled(scrolledAway(event))} onFocus={clearOfNames}><table className="table ta-table">
-  <thead><tr><th scope="col" className="ta-names">{t('settingsMember')}</th>{agents.map(agent=><th scope="col" key={agent.id}><span className="ta-ag"><AgentFace agent={agent.id} size={24}/><bdi>{agent.name}</bdi></span></th>)}</tr></thead>
+ return <>{bar}<div className="table-wrap"><table className="table ta-table">
+  <thead className="sr-only"><tr><th scope="col">{t('settingsMember')}</th>{agents.map(agent=><th scope="col" key={agent.id}>{agent.name}</th>)}</tr></thead>
   <tbody>{ordered.map(member=>{const fullName=member.people?.name||t('member'), name=fullName.split(' ')[0], make=linkFor(member), changing=changeFor(member); return <tr key={member.person_id} id={`member-${member.person_id}`} tabIndex={-1} className="ta-member" hidden={hides(member)||undefined}><th scope="row" className="ta-names">{make?<span className="ta-link">{who(member)}<PasswordLinkButton person={member.person_id} name={fullName} make={make} made={setPasswordLink}/></span>:who(member)}
     {changing&&<MemberControls key={member.role} member={member} name={fullName} owner={owner} change={changing}/>}</th>
-   {agents.length>0&&<td><span className="ta-all">{t('settingsShownToAll')}</span></td>}
-   {member.role==='owner'?(others.length>0&&<td colSpan={others.length}><span className="ta-all">{t('settingsOwnerSeesAll')}</span></td>)
+   {member.role==='owner'&&others.length>0?<td colSpan={agents.length} className="ta-every"><span className="ta-all">{t('settingsOwnerSeesAll')}</span></td>
+   :agents.filter(agent=>agent.is_default||member.role==='owner').map(agent=><td key={agent.id}><AgentName agent={agent}/><span className="ta-all">{t('settingsShownToAll')}</span></td>)}
+   {member.role==='owner'?null
     // A Manager's own row (#3465): no switch, as guard_member and set_agent_visible refuse a Manager their own row; what
     // they see is drawn as words, as an Administrator's row is.
-    :member.person_id===userId&&!owner?others.map(agent=><td key={agent.id}><span className="ta-all">{t(allowed.has(`${member.person_id}:${agent.id}`)?'settingsAgentShownHere':'settingsAgentHiddenHere')}</span></td>)
-    :others.map(agent=><td key={agent.id}><AgentSwitch company={company} target={member.person_id} agent={agent.id} agentName={agent.name} personName={name} on={allowed.has(`${member.person_id}:${agent.id}`)} label={`${member.people?.name||t('member')} · ${agent.name}`} save={save}/></td>)}
+    :member.person_id===userId&&!owner?others.map(agent=><td key={agent.id}><AgentName agent={agent}/><span className="ta-all">{t(allowed.has(`${member.person_id}:${agent.id}`)?'settingsAgentShownHere':'settingsAgentHiddenHere')}</span></td>)
+    :others.map(agent=><td key={agent.id}><AgentName agent={agent}/><AgentSwitch company={company} target={member.person_id} agent={agent.id} agentName={agent.name} personName={name} on={allowed.has(`${member.person_id}:${agent.id}`)} label={`${member.people?.name||t('member')} · ${agent.name}`} save={save}/></td>)}
   </tr>;})}
   {/* An email invitation from before Invite links (#953), ended by the migration: its name, Role and why it is done. */}
   {!narrowed&&ended.map(invitation=>{const name=inviteeName(invitation.email); return <tr key={invitation.id}><th scope="row" colSpan={agents.length+1}><span className="ta-who"><span className="me__av pp-av" aria-hidden="true">{initial(name)}</span><span className="od-field"><span className="ta-name"><bdi>{name}</bdi></span><span className="ta-role">{t(invitation.role)} · <bdi dir="ltr">{invitation.email}</bdi></span><span className="badge ta-pending"><SettingsIcon name="clock"/>{t('settingsInviteEnded')}</span></span></span></th></tr>;})}

@@ -154,9 +154,7 @@
 .gw :is(.sov, .ag-page) .table tbody tr:last-child :is(td, th) { border-bottom: 0; }
 .gw :is(.sov, .ag-page) .table tr:hover td { background: none; }
 .gw :is(.sov, .ag-page) .table-wrap { overflow-x: auto; }
-.gw :is(.sov, .ag-page) .ta-table :is(th, td) { vertical-align: middle; }
-.gw :is(.sov, .ag-page) .ta-table thead th { padding-top: var(--s2); }
-.gw :is(.sov, .ag-page) .ta-table th[scope="row"] { padding: var(--s3) var(--s2); border-bottom: 0.5px solid var(--gw-border-3); color: var(--gw-text-1); }
+.gw :is(.sov, .ag-page) .ta-table th[scope="row"] { color: var(--gw-text-1); }
 .gw :is(.sov, .ag-page) .ta-ag { display: inline-flex; align-items: center; gap: 6px; color: var(--gw-text-2); }
 .gw :is(.sov, .ag-page) .ta-who { display: flex; align-items: center; gap: var(--s2); }
 /* A Member an Activity log line or the search box opened (#3370, #3701): the row the link names reads as the one in view,
@@ -164,8 +162,7 @@
 .gw :is(.sov, .ag-page) .ta-member:is(:target, :focus) { background: var(--gw-bg-active); outline: none; }
 .gw :is(.sov, .ag-page) .ta-name { font-size: var(--gw-fs-sm); color: var(--gw-text-1); font-weight: var(--gw-fw-regular); }
 .gw :is(.sov, .ag-page) .ta-role { font-size: var(--gw-fs-xs); color: var(--gw-text-3); font-weight: var(--gw-fw-regular); }
-.gw :is(.sov, .ag-page) .ta-meta { font-size: var(--gw-fs-xs); color: var(--gw-text-3); font-weight: var(--gw-fw-regular); } /* Last active and Boards (n), #3704 */
-.gw :is(.sov, .ag-page) .ta-all { font-size: var(--gw-fs-xs); color: var(--gw-text-3); white-space: nowrap; }
+.gw :is(.sov, .ag-page) .ta-all { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw :is(.sov, .ag-page) .ch-you { color: var(--gw-text-3); font-weight: var(--gw-fw-regular); }
 .gw :is(.sov, .ag-page) .me__av.pp-av, .gw :is(.sov, .ag-page) .me__av.sov-av { width: 28px; height: 28px; font-size: var(--gw-fs-xs); }
 .gw :is(.sov, .ag-page) .me__av.sov-av { width: 40px; height: 40px; font-size: var(--gw-fs-base); }
@@ -193,43 +190,43 @@
 .gw :is(.sov, .ag-page) .ta-link .ta-who { min-width: 0; }
 .gw :is(.sov, .ag-page) .ta-link-act { display: inline-flex; align-items: center; gap: var(--s2); }
 .gw :is(.sov, .ag-page) .ta-link-act .link-btn { flex: none; }
-/* A team with more Agents than fit scrolls the table inside its panel (DESIGN.md), and the names column and its header
-   corner stay at the starting edge while the Agent columns pass under them (#1457). They are as opaque as the surface
-   the table sits on (the overlay's panel, the dialog itself), and only once the table is scrolled a hairline marks
-   their edge, so a table that fits looks as before. The column takes at most a third of the panel: a long name ends
-   in an ellipsis (its title holds it whole) and is never cut while it fits, and a password link that does not fit beside
-   it drops under the name. An Agent's cells keep their face's layers to themselves, so none passes over the column. Separate borders,
-   because a collapsed border is painted by the table and would stay behind while its sticky cell moves. */
-.gw :is(.sov, .ag-page) .table-wrap:has(> .ta-table) { container-type: inline-size; }
-.gw :is(.sov, .ag-page) .ta-table { border-collapse: separate; border-spacing: 0; }
-.gw :is(.sov, .ag-page) .ta-table .ta-names { position: sticky; z-index: 1; }
-.gw :is(.sov, .ag-page) .ta-table :is(td, thead th:not(:first-child)) { isolation: isolate; }
-/* The Settings page's panel pads its table, and a sticky cell stops at that padding: the column moves over it to the panel's
-   own edge, so no switch passes in the gap beside it. */
-.gw :is(.sov, .ag-page) .ta-table th.ta-names { background: var(--gw-bg-pane); inset-inline-start: calc(var(--s3) * -1); }
-.gw :is(.sov, .ag-page) .table-wrap[data-scrolled] .ta-table .ta-names::after {
-  content: ""; position: absolute; inset-block: 0; inset-inline-end: 0; border-inline-end: 0.5px solid var(--gw-border-2);
+/* A Member is a block (design-reference-layout: Settings, Members): who they are with their controls on one line, and
+   under it their Agents in columns, each beside its switch. However many Agents a Company has, the rows grow down and
+   nothing leaves the panel's side. */
+.gw :is(.sov, .ag-page) .table-wrap:has(> .ta-table) { container-type: inline-size; overflow-x: visible; }
+.gw :is(.sov, .ag-page) .ta-table, .gw :is(.sov, .ag-page) .ta-table tbody { display: block; min-width: 0; }
+.gw :is(.sov, .ag-page) .ta-table tbody tr:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); column-gap: var(--s5); padding: var(--s3) 0; border-bottom: 0.5px solid var(--gw-border-3); }
+.gw :is(.sov, .ag-page) .ta-table tbody tr:last-child { border-bottom: 0; }
+.gw :is(.sov, .ag-page) .ta-table tbody th[scope="row"] { grid-column: 1 / -1; min-width: 0; padding: 0; border: 0; white-space: normal; }
+.gw :is(.sov, .ag-page) .ta-table tbody .ta-names { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+.gw :is(.sov, .ag-page) .ta-table tbody .ta-names .ta-link { flex: 1 1 260px; min-width: 0; align-self: flex-start; }
+.gw :is(.sov, .ag-page) .ta-table tbody .ta-link > .ta-who { flex: 1 1 0; }
+.gw :is(.sov, .ag-page) .ta-table tbody .ta-names > .ta-who { flex: 1 1 200px; }
+.gw :is(.sov, .ag-page) .ta-table tbody .ta-who, .gw :is(.sov, .ag-page) .ta-table tbody .ta-who > .od-field { min-width: 0; }
+.gw :is(.sov, .ag-page) .ta-table tbody .ta-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--gw-fw-medium); }
+.gw :is(.sov, .ag-page) .ta-sub { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw :is(.sov, .ag-page) .ta-table tbody td { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: 32px; margin-top: var(--s2); padding: 0; padding-inline-start: calc(28px + var(--s2)); border: 0; white-space: normal; }
+.gw :is(.sov, .ag-page) .ta-table tbody .ta-every { grid-column: 1 / -1; justify-content: flex-start; }
+.gw :is(.sov, .ag-page) .ta-table .ta-ag { min-width: 0; font-size: var(--gw-fs-sm); }
+.gw :is(.sov, .ag-page) .ta-table .ta-ag bdi { min-width: 0; overflow-wrap: anywhere; }
+/* A Member's Role and removal (#1351): the Role select with Save and Remove at the line's end, or the line that asks
+   first; what a newly chosen Role may do is said under them before it is saved. */
+.gw :is(.sov, .ag-page) .ta-change { display: grid; justify-items: end; align-self: flex-start; gap: var(--s1); max-width: 100%; margin-top: 3px; white-space: normal; }
+.gw :is(.sov, .ag-page) .ta-change:has(> .ta-confirm) { flex: 1 1 100%; justify-items: start; margin: 0; padding-inline-start: calc(28px + var(--s2)); }
+.gw :is(.sov, .ag-page) .ta-change .ta-role-d { margin: 0; max-width: 40ch; text-align: end; }
+@container (max-width: 559px) {
+  .gw :is(.sov, .ag-page) .ta-table tbody tr:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s4); }
+  .gw :is(.sov, .ag-page) .ta-table tbody td { min-height: 44px; margin-top: 0; padding-inline-start: 0; }
+  .gw :is(.sov, .ag-page) .ta-table .ta-change { flex: 1 1 100%; justify-items: start; margin: 0; padding: 0; }
+  .gw :is(.sov, .ag-page) .ta-table .ta-change .ta-role-d { text-align: start; }
 }
-.gw :is(.sov, .ag-page) .ta-table tbody .ta-names > * { max-width: calc(100cqi / 3 - var(--s2) * 2); }
-.gw :is(.sov, .ag-page) .ta-table tbody .ta-names .ta-who { width: max-content; min-width: 0; }
-.gw :is(.sov, .ag-page) .ta-table tbody .ta-names .ta-link > .ta-who { max-width: 100%; }
-.gw :is(.sov, .ag-page) .ta-table tbody .ta-names .ta-name { display: block; overflow: hidden; text-overflow: ellipsis; }
-/* A name with a password link: the row is as wide as both up to the column's cap, so a column with room never folds
-   it, and past the cap the link wraps under the name at any width rather than squeezing it away. */
-.gw :is(.sov, .ag-page) .ta-table tbody .ta-names .ta-link { flex-wrap: wrap; width: max-content; min-width: 100%; }
-/* A Member's Role and removal (#1351): under the name, the Role select with Save and Remove, or the line that asks first.
-   They live in the names column at any width (#3485): the select shrinks to it, Save and Remove wrap under it, and the
-   question's words and its buttons wrap inside it, so nothing is drawn over the Agent switches beside the column. In a
-   narrow table the inset under the avatar goes, so the controls get its room. */
-.gw :is(.sov, .ag-page) .ta-change { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1); margin-top: var(--s2); padding-inline-start: calc(28px + var(--s2)); white-space: normal; }
-@container (max-width: 639px) { .gw :is(.sov, .ag-page) .ta-table .ta-change { padding-inline-start: 0; } }
 /* A control waiting for its save keeps the focus (whileSaving, #3485, #3518) and a disabled control's dimmed look, in every section. */
 .gw :is(.sov, .ag-page) [data-saving]:is(.switch, select, .link-btn, input) { opacity: .5; }
 .gw :is(.sov, .ag-page) [data-saving]:is(.btn--primary, .btn--secondary) { background: var(--gw-primary-disabled); color: var(--gw-text-3); box-shadow: none; }
 .gw :is(.sov, .ag-page) .ta-change__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-width: 0; }
 .gw :is(.sov, .ag-page) .ta-change select.set-input { width: auto; max-width: 100%; min-width: 0; height: 30px; padding-block: 0; }
 .gw :is(.sov, .ag-page) .ta-change .btn { max-width: 100%; height: auto; min-height: 30px; white-space: normal; text-align: start; }
-.gw :is(.sov, .ag-page) .ta-confirm { display: grid; gap: var(--s2); max-width: min(40ch, 100%); min-width: 0; }
+.gw :is(.sov, .ag-page) .ta-confirm { display: grid; gap: var(--s2); max-width: min(72ch, 100%); min-width: 0; }
 .gw :is(.sov, .ag-page) .ta-confirm__p { font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-1); font-weight: var(--gw-fw-regular); white-space: normal; }
 /* The invitation form: the button lines up with the fields under their labels. */
 .gw :is(.sov, .ag-page) .inv { display: grid; gap: var(--s2); }
@@ -465,7 +462,6 @@
 /* A card that stands alone in a section is the same box, and a part's table sits on its box. */
 .gw .sov-page > .panel-card, .gw .sov-page :is(.know-vs__c, .know-page, .kpi) { border-radius: var(--gw-r-sm); background: var(--gw-bg-raise); border: 1px solid var(--gw-line-1); }
 .gw .sov-page .dp-sec .sov-ta :is(.table-wrap, .panel) { padding: 0; border: 0; border-radius: 0; background: none; }
-.gw .sov-page .ta-table th.ta-names { background: var(--gw-bg-raise); inset-inline-start: 0; }
 /* A row's picker takes its own width beside the row's words (design-reference-layout round-5.css: .st-main select.input, .ag-panel select.input). */
 .gw :is(.sov-page, .ag-panel) .panel-row > select.set-input { flex: none; width: auto; max-width: 100%; min-width: 160px; }
 

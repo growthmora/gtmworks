@@ -11,7 +11,7 @@ export function MemberMeta({member}:{member:MemberMetaData}) {
  const {t}=useI18n();
  const since=activeSince(member.last_active_at);
  return <span className="ta-meta">
-  <span suppressHydrationWarning>{t('membersLastActive',since.key==='membersActiveMinutes'||since.key==='membersActiveHours'||since.key==='membersActiveDays'?t(since.key,String(since.count)):t(since.key))}</span>
+  <span suppressHydrationWarning>{since.key==='membersActiveNever'?t(since.key):t('membersLastActive',since.key==='membersActiveNow'?t(since.key):t(since.key,String(since.count)))}</span>
   {typeof member.boards==='number'&&<> · <span>{t('membersBoards',String(member.boards))}</span></>}
  </span>;
 }
