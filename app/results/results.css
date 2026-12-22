@@ -1,6 +1,6 @@
 /* Numbers (lab): figures that choose the chart, the chart, what they say, the goals, the channels and what works. One hue
    carries the period shown, the one before it is grey, and colour beyond that says only better or worse. */
-.gw .numbers-page .rs { display: grid; gap: var(--s4); max-width: 1240px; margin-inline: auto; padding: var(--s4) var(--s8) var(--s12, 48px); }
+.gw .numbers-page .rs { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); max-width: 1240px; margin-inline: auto; padding: var(--s4) var(--s8) var(--s12, 48px); }
 .gw .rs-head { display: flex; align-items: center; gap: var(--s4); } .gw .rs-head h1 { font-size: var(--gw-fs-xl); font-weight: var(--gw-fw-semibold); } .gw .rs-head > .st-btn { margin-inline-start: auto; }
 .gw .rs-end { margin-inline-start: auto; }
 .gw .rs-note { display: grid; justify-items: start; gap: var(--s3); font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-3); }
@@ -104,7 +104,7 @@
 @media (max-width: 1279px) { .gw .rs-top { grid-template-columns: minmax(0, 1fr); } .gw .rs-side { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; } .gw .rs-works { grid-template-columns: repeat(3, minmax(0, 1fr)); } .gw .rs-best { grid-column: 1 / -1; } }
 @media (max-width: 767px) {
   .gw .numbers-page .rs { padding: var(--s3) var(--s4) var(--s8); }
-  .gw .rs-head { justify-content: space-between; } .gw .rs-head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .gw .rs-head { justify-content: space-between; gap: var(--s2); } .gw .rs-head .st-seg button { padding-inline: 11px; } .gw .rs-head > .st-btn { padding-inline: 14px; } .gw .rs-head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .gw .rs-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gw .rs-tile { grid-template-columns: minmax(0, 1fr) 44px; padding: 12px 14px; } .gw .rs-grid4 .st-input { padding: 0 8px; } .gw .rs-tile:nth-child(3) { border-inline-start: 0; } .gw .rs-tile:nth-child(n + 3) { border-top: 1px solid var(--gw-line-1); } .gw .rs-tile__c { align-items: flex-start; line-height: 1.4; }
   .gw .rs-trend { padding-inline: 10px; } .gw .rs-plot { flex-basis: 210px; min-height: 210px; } .gw .rs-side, .gw .rs-works { grid-template-columns: minmax(0, 1fr); }
   .gw .rs-channels td[data-of="leads"] { width: auto; min-width: 150px; } .gw .rs-bar { width: calc(var(--part) * (100% - 80px)); }
