@@ -50,7 +50,7 @@
   "ncWorkspaceScratchWarning": "This workspace and any files left in it are deleted when the task completes.",
   "ncParent": "Parent task",
   "ncParentHint": "(the task waits until the parent is done)",
-  "ncNoParent": "— no parent —",
+  "ncNoParent": "No parent",
   "ncParentGone": "That parent task isn’t on your board any more. Choose another.",
   "ncGoalMode": "Goal mode",
   "ncGoalHint": "It keeps going until a judge agrees the task is done, or the turns run out.",

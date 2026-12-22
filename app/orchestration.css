@@ -25,14 +25,14 @@
   display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; min-height: 34px; padding: 0 var(--s3) 0 var(--s2); border-radius: var(--gw-r-full);
   border: 0.5px solid var(--gw-border-2); background: var(--gw-bg-pane); font-size: var(--gw-fs-sm); color: var(--gw-text-1); cursor: pointer;
 }
-.gw.orch-dlg .orch-choice input { accent-color: var(--gw-accent); margin: 0; }
+.gw.orch-dlg .orch-choice input { accent-color: var(--gw-primary); margin: 0; }
 .gw.orch-dlg .orch-choice:has(input:checked) { background: var(--gw-bg-tertiary); border-color: var(--gw-border-1); }
 .gw.orch-dlg .orch-choice:has(input:focus-visible) { outline: 3px solid var(--gw-bg-active); outline-offset: 0; }
 .gw.orch-dlg .orch-choice:has(input:disabled) { cursor: default; color: var(--gw-text-3); }
 .gw.orch-dlg .orch-choice__face { display: inline-flex; flex: none; }
 .gw.orch-dlg .orch-resolved { font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
 .gw.orch-dlg .orch-check { display: flex; align-items: center; gap: var(--s2); font-size: var(--gw-fs-sm); color: var(--gw-text-1); cursor: pointer; }
-.gw.orch-dlg .orch-check input { accent-color: var(--gw-accent); margin: 0; width: 16px; height: 16px; }
+.gw.orch-dlg .orch-check input { accent-color: var(--gw-primary); margin: 0; width: 16px; height: 16px; }
 .gw.orch-dlg .orch-roster { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
 .gw.orch-dlg .orch-agent {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "face who acts" "text text text"; gap: var(--s2) var(--s3);

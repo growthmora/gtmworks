@@ -135,6 +135,8 @@ export function BulkBar({company,count,columnName,busy,onMove,onComplete,onArchi
  return <div className="bbar" role="region" aria-label={b('bulkBar')}>
   <div className="bbar__row">
    <span className="bbar__n" aria-live="polite"><b className="num">{b('bulkSelected',count)}</b></span>
+   {/* Beside the count, not at the row's end: on a phone the row is carried sideways, and the way out stays in reach. */}
+   <button type="button" className="link-btn bbar__clear" onClick={onClear}>{b('bulkClear')}</button>
    {button('todo',arrow('todo'),()=>onMove('todo'))}
    {button('ready',arrow('ready'),()=>onMove('ready'))}
    {button('block',b('bulkBlock'),()=>onMove('blocked'),<ShellIcon name="stop"/>)}
@@ -156,9 +158,7 @@ export function BulkBar({company,count,columnName,busy,onMove,onComplete,onArchi
      onAssign(value,choices?.agents.find(one=>`agent:${one.id}`===agent)?.name??'',reclaim); setAgent(''); }}>{b('bulkApply')}</button>
     <label className="bbar__check" title={b('bulkReclaimHint')}><input type="checkbox" checked={reclaim} onChange={event=>setReclaim(event.target.checked)}/><span>{b('bulkReclaim')}</span></label>
    </span>
-   <span className="od-fill"/>
    <button type="button" className="link-btn" onClick={onAll}>{b('bulkSelectAll')}</button>
-   <button type="button" className="btn btn--secondary btn--sm" onClick={onClear}>{b('bulkClear')}</button>
   </div>
   {count>bulkLimit&&<p role="status" className="bbar__hint">{b('bulkTooMany',bulkLimit)}</p>}
   {completing&&<div className="bbar__complete">

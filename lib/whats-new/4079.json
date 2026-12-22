@@ -1,0 +1,5 @@
+{
+ "issue": 4079,
+ "date": "2026-12-22",
+ "en": { "title": "The Kanban's selection bar is easier to read and to leave", "body": "Choose some tasks and the bar keeps its words whole, with Clear right beside the count, on a phone too. A task now names its workspace the way New task does." }
+}
