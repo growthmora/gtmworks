@@ -2,6 +2,10 @@
 
 Start with the [README](../README.md) for installing, updating and using gtmworks. The product's words are in [GLOSSARY.md](../GLOSSARY.md) and who it is for is in [PRODUCT.md](../PRODUCT.md).
 
+## Pictures
+
+- [`images/`](images/): screenshots and the short animation of the demo team in the real app, made again with `npm run docs:screenshots`.
+
 ## Decisions
 
 - [`adr/`](adr/): the Architecture Decision Records, one numbered record per decision.
