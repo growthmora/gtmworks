@@ -54,7 +54,7 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .board > .back { display: none; }
 .board-head { min-height: var(--pb-boardbar-h); padding: 12px; display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; row-gap: 4px; flex: none;
   background: var(--pb-boardbar-bg); color: var(--pb-boardbar-fg); min-width: 0; }
-#board-name { min-width: 0; max-width: 40vw; margin: 0; display: flex; font-size: var(--pb-fs-16); line-height: var(--pb-lh-32); font-weight: var(--pb-fw-653); }
+.board-head #board-name { min-width: 0; max-width: 40vw; margin: 0; display: flex; font-size: var(--pb-fs-16); line-height: var(--pb-lh-32); font-weight: var(--pb-fw-653); }
 .board-name-button { min-width: 0; height: 32px; padding: 0 12px; border: 0; border-radius: var(--pb-r-4); background: none; color: inherit; font: inherit;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: start; cursor: pointer; }
 .board-name-button:hover { background: var(--pb-boardbar-hover); }
@@ -113,7 +113,7 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .board .add-list-button:hover { background: var(--pb-addlist-hover); }
 .board .add-list.composer { padding: 8px; border-radius: var(--pb-r-12); background: var(--pb-list-bg); box-shadow: var(--pb-shadow-raised); }
 .board .add-list.composer input { height: 32px; padding: 6px 12px; border: 1px solid var(--pb-input-border); border-radius: var(--pb-r-4); background: var(--pb-input-bg); color: var(--pb-list-fg); }
-.board .add-list.composer .row { margin-block-start: 0; }
+.board .add-list.composer .row { margin-block-start: 8px; }
 
 /* a list folded to a strip */
 .board .list.collapsed { flex: 0 0 auto; width: 40px; min-height: 160px; max-height: 100%; padding: 8px 0; align-items: center; cursor: pointer; }

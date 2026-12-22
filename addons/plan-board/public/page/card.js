@@ -49,9 +49,6 @@ export const localDate = at => `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${
 export const localTime = at => `${pad(at.getHours())}:${pad(at.getMinutes())}`;
 export const personOf = id => (held.board?.people ?? []).find(person => person.id === id) ?? { id, name: '?' };
 import { agentClass, initials, withPhoto } from './faces.js';
-// A person's face colour, one of the label accents, the same for the same person (never an Agent's own colour).
-const faceColours = ['green', 'yellow', 'orange', 'red', 'purple', 'blue', 'sky', 'lime', 'pink', 'black'];
-export const faceColour = person => `var(--pb-acc-${faceColours[[...String(person?.id ?? person?.name ?? '')].reduce((sum, char) => sum + char.codePointAt(0), 0) % faceColours.length]}-3)`;
 
 /** The open card: its id, the popover open in it, and what the popovers hold while they are open. */
 Object.assign(held, { opened: null, popover: null, editing: null, search: '', windowKept: null });

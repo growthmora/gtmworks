@@ -781,6 +781,8 @@ test.setTimeout(180_000);
   await card.getByRole('group',{name:en.actions}).getByRole('button',{name:en.archiveCard}).click();
   await expect(card.getByText(en.cardArchived)).toBeVisible();
   // Archived, nothing of it changes but its being sent back or deleted; it is still shared.
+  // Whoever comments on the board's cards is told the card is archived, never to ask for a membership they have.
+  await expect(card.getByText(en.commentArchived)).toBeVisible();
   await expect(card.getByRole('textbox',{name:en.cardTitle})).toHaveCount(0);
   await expect(card.getByRole('group',{name:en.addToCard})).toHaveCount(0);
   await card.getByRole('button',{name:en.actions,exact:true}).click();

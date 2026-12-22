@@ -739,7 +739,9 @@ test(`a Member attaches a recent card, board or link, opens the card's Power-Ups
   const seen=(await call(request,'POST',`lists/${list}/cards`,{name:`Brief seen en`})).body.id as string;
   const card=(await call(request,'POST',`lists/${list}/cards`,{name:`Launch plan en`})).body.id as string;
   const other=(await call(request,'POST',`lists/${list}/cards`,{name:'Linked before'})).body.id as string;
-  await call(request,'POST',`cards/${other}/attachments`,{url:'https://example.com/press-kit',name:`Press kit en`});
+  // A name longer than the popover is wide, as people's names for things are.
+  const kit='Press kit en with every photo, logo and price list of the autumn roast for the partner shops';
+  await call(request,'POST',`cards/${other}/attachments`,{url:'https://example.com/press-kit',name:kit});
   // A private board of another person, which the Member opened once and then left: never offered.
   const hidden=(await call(request,'POST','boards',{name:`Left en`,visibility:'private'})).body.id as string;
   expect((await request.get(`${addon}/b/${hidden}`)).status()).toBe(200);
@@ -766,10 +768,13 @@ test(`a Member attaches a recent card, board or link, opens the card's Power-Ups
   const names=await recent.locator('.recent-name').allTextContents();
   expect(names).toContain(`Brief seen en`);
   expect(names).toContain(`Recent en`);
-  expect(names).toContain(`Press kit en`);
+  expect(names).toContain(kit);
   expect(names).not.toContain(`Left en`);
   expect(names).not.toContain(`Launch plan en`);
-  expect(names.indexOf(`Brief seen en`)).toBeLessThan(names.indexOf(`Press kit en`));
+  expect(names.indexOf(`Brief seen en`)).toBeLessThan(names.indexOf(kit));
+  // The long name is cut in its own row: every field and button of the popover stays inside it.
+  const sides=await popover.evaluate(node=>{ const box=node.getBoundingClientRect(); return [...node.querySelectorAll('input:not([type=file]),button')].filter(one=>one.getBoundingClientRect().width).every(one=>one.getBoundingClientRect().right<=box.right+1); });
+  expect(sides).toBe(true);
   await testInfo.attach(`recent-en-dark`,{body:await page.screenshot(),contentType:'image/png'});
   await popover.getByRole('button',{name:fill(en.recentAttach,`Brief seen en`)}).click();
   await expect(open.locator('.attachments .attachment')).toHaveCount(1);

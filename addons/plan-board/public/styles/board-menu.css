@@ -82,8 +82,8 @@ button.danger { background: var(--pb-danger); color: var(--pb-on-primary); borde
 .board-menu .menu-sep { height: 1px; margin: 8px 4px; border: 0; background: var(--pb-divider); }
 .board-menu .menu-faces { display: inline-flex; align-items: center; }
 .board-menu .menu-item:has(.menu-sub) { align-items: flex-start; }
-.board-menu .menu-face { width: 28px; height: 28px; border-radius: var(--pb-r-full); display: inline-grid; place-items: center; background: var(--face, var(--pb-acc-blue-3));
-  color: var(--pb-acc-on-bold); font-size: var(--pb-fs-12); font-weight: var(--pb-fw-600); box-shadow: 0 0 0 1px var(--pb-pop-bg); }
+.board-menu .menu-face { width: 28px; height: 28px; border-radius: var(--pb-r-full); display: inline-grid; place-items: center; background: var(--pb-agent-slate);
+  color: var(--pb-text-1); font-size: var(--pb-fs-12); font-weight: var(--pb-fw-600); box-shadow: 0 0 0 1px var(--pb-pop-bg); }
 .board-menu .menu-face + .menu-face { margin-inline-start: -2px; }
 .board-menu .menu-face-more { margin-inline-start: 4px; font-size: var(--pb-fs-12); font-weight: var(--pb-fw-500); color: var(--pb-list-fg-subtle); }
 
@@ -127,8 +127,8 @@ button.danger { background: var(--pb-danger); color: var(--pb-on-primary); borde
 .about-board .about-made { margin: 0 0 12px; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); color: var(--pb-list-fg-subtle); }
 .about-board .people { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
 .about-board .people li { display: flex; align-items: center; gap: 12px; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); }
-.about-board .about-face { width: 40px; height: 40px; border-radius: var(--pb-r-full); display: grid; place-items: center; background: var(--face, var(--pb-acc-blue-3));
-  color: var(--pb-acc-on-bold); font-size: var(--pb-fs-14); font-weight: var(--pb-fw-600); }
+.about-board .about-face { width: 40px; height: 40px; border-radius: var(--pb-r-full); display: grid; place-items: center; background: var(--pb-agent-slate);
+  color: var(--pb-text-1); font-size: var(--pb-fs-14); font-weight: var(--pb-fw-600); }
 .about-board textarea { min-height: 108px; }
 .about-board button { margin-block-start: 8px; }
 
@@ -178,8 +178,8 @@ button.danger { background: var(--pb-danger); color: var(--pb-on-primary); borde
 .board-menu .activity { margin: 0; padding: 0; gap: 0; }
 .board-menu .activity li { padding: 8px 0; display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: start; gap: 8px; border-block-end: 1px solid var(--pb-divider); }
 .board-menu .activity li.empty { display: block; }
-.board-menu .activity-face { width: 32px; height: 32px; border-radius: var(--pb-r-full); display: grid; place-items: center; background: var(--face, var(--pb-acc-blue-3));
-  color: var(--pb-acc-on-bold); font-size: var(--pb-fs-12); font-weight: var(--pb-fw-600); }
+.board-menu .activity-face { width: 32px; height: 32px; border-radius: var(--pb-r-full); display: grid; place-items: center; background: var(--pb-agent-slate);
+  color: var(--pb-text-1); font-size: var(--pb-fs-12); font-weight: var(--pb-fw-600); }
 .board-menu .activity-words { min-width: 0; display: grid; gap: 2px; }
 .board-menu .activity p { margin: 0; font-size: var(--pb-fs-14); line-height: var(--pb-lh-20); overflow-wrap: anywhere; }
 .board-menu .activity time { font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); color: var(--pb-list-fg-subtle); }
