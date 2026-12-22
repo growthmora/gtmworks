@@ -22,8 +22,7 @@ export const supabase=cache(async function supabase() {
 // for another person than the one read is no one. One read, beside the page's first reads, where the auth server's
 // answer was a round of its own; nothing about the person is drawn until it answers, and no one or a failure is signed
 // out.
-export const signedInUser=cache(async():Promise<{data:{user:{id:string,email?:string}|null}}>=>{
-  const db=await supabase();
+export async function signedInUserWith(db: Awaited<ReturnType<typeof supabase>>):Promise<{data:{user:{id:string,email?:string}|null}}>{
   const {data:{session}}=await db.auth.getSession();
   const claims=tokenClaims(session?.access_token);
   if(!claims) return {data:{user:null}};
@@ -31,7 +30,8 @@ export const signedInUser=cache(async():Promise<{data:{user:{id:string,email?:st
   const person=!error&&data&&typeof data==='object'?data as {id?:unknown,email?:unknown}:null;
   if(!person||person.id!==claims.sub) return {data:{user:null}};
   return {data:{user:{id:claims.sub,...(typeof person.email==='string'&&person.email?{email:person.email}:{})}}};
-});
+}
+export const signedInUser=cache(async()=>signedInUserWith(await supabase()));
 // A person's own row as the page shows it (#3672): their name and photo, and since #3704 their Reduce motion and Show suggested
 // actions choices (lib/company-reader), read once per request, as
 // the session's reader (row-level security).

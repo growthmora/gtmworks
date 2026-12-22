@@ -131,6 +131,11 @@ test('a page process draws an Agent mid-Turn as working, with its start and whos
    assert.deepEqual(await openTurnsRead(company), []);
    globalThis.fetch = async () => new Response(JSON.stringify({ turns: [{ conversation, agent: 7 }] }), { status: 200 });
    assert.deepEqual(await openTurnsRead(company), []);
+   // A hanging owner holds the render for its small budget and no longer (#3755).
+   globalThis.fetch = (_url, init) => new Promise((_resolve, reject) => { init.signal.addEventListener('abort', () => reject(new Error('aborted'))); });
+   const before = performance.now();
+   assert.deepEqual(await openTurnsRead(company), []);
+   assert.ok(performance.now() - before < 1000, 'the owner read stops waiting at its budget');
    delete process.env.GTMWORKS_GATEWAY;
    assert.deepEqual(await openTurnsRead(company), [], 'with no gateway named, a page process has no owner to ask');
   } finally { console.error = errors; }
