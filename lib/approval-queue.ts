@@ -40,14 +40,17 @@ const queue=cache(async(db:Awaited<ReturnType<typeof supabase>>,company:string,p
 export const doneQueue=(db:Awaited<ReturnType<typeof supabase>>,company:string,person:string)=>done(db,company,person);
 const done=cache(async(db:Awaited<ReturnType<typeof supabase>>,company:string,person:string)=>{
  type Row=DoneItem&{agent_rule_id?:string|null,channel_message_id?:number|null,note_id?:number|null};
+ const listed=(data:Row[])=>({items:data.filter(row=>!row.agent_rule_id&&!row.channel_message_id&&!row.note_id&&!switchedOff(row))
+  .map(row=>({kind:row.kind,id:row.id,title:row.title,body:row.body,asked_by:row.asked_by,card_id:row.card_id,conversation_id:row.conversation_id,created_at:row.created_at,resolved_at:row.resolved_at})),available:true});
+ // The list comes with the Company's page reads when a page asked them (lib/company-page-reads, #3672).
+ const given=await companyPageReads(db,company);
+ if(given) return listed((given.done??[]) as Row[]);
  try {
   const {data,error}=await db.from('waiting_items')
    .select('kind,id,title,body,asked_by,card_id,conversation_id,created_at,resolved_at,agent_rule_id,channel_message_id,note_id')
    .eq('company_id',company).eq('person_id',person).not('resolved_at','is',null)
    .order('resolved_at',{ascending:false}).order('id',{ascending:false});
   if(error||!Array.isArray(data)) return {items:[] as DoneItem[],available:false};
-  const items=(data as Row[]).filter(row=>!row.agent_rule_id&&!row.channel_message_id&&!row.note_id&&!switchedOff(row))
-   .map(row=>({kind:row.kind,id:row.id,title:row.title,body:row.body,asked_by:row.asked_by,card_id:row.card_id,conversation_id:row.conversation_id,created_at:row.created_at,resolved_at:row.resolved_at}));
-  return {items,available:true};
+  return listed(data as Row[]);
  } catch { return {items:[] as DoneItem[],available:false}; }
 });

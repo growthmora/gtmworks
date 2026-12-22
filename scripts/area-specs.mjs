@@ -398,6 +398,7 @@ export const NO_BROWSER_SPECS = [
   'lib/project-marks.mjs',
   'lib/prompt-refresh.mjs',
   'lib/provider-entry.mjs',
+  'lib/provider-limit.ts',
   'lib/provider-models.mjs',
   'lib/provider-switches.mjs',
   'lib/ran-out-accounts.mjs',
