@@ -811,8 +811,13 @@
 .gw :is(.sov, .ag-page) .seg { display: inline-flex; flex: none; padding: 2px; gap: 2px; border-radius: var(--gw-r-md); background: var(--gw-bg-tertiary); }
 .gw :is(.sov, .ag-page) .ag-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--gw-fs-sm); }
 .gw :is(.sov, .ag-page) .ag-pre { margin: 0; padding: 8px 12px; border-radius: var(--gw-r-sm); background: var(--gw-bg-tertiary); color: var(--gw-text-2); font-family: var(--gw-font-mono); font-size: var(--gw-fs-xs); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-.gw :is(.sov, .ag-page) .st-log { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 0.5px solid var(--gw-border-1); font-size: var(--gw-fs-xs); min-width: 0; }
+.gw :is(.sov, .ag-page) .st-log { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 0.5px solid var(--gw-border-1); font-size: var(--gw-fs-xs); min-width: 0; flex-wrap: wrap; }
 .gw :is(.sov, .ag-page) .st-log code { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gw :is(.sov, .ag-page) .st-log__level { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--gw-r-xs); background: var(--gw-bg-tertiary); color: var(--gw-text-2); font-size: var(--gw-fs-2xs); font-weight: var(--gw-fw-medium); white-space: nowrap; }
+.gw :is(.sov, .ag-page) .st-log__level--warning { background: var(--gw-wait-bg); color: var(--gw-wait-text); }
+.gw :is(.sov, .ag-page) .st-log__level--error { background: color-mix(in srgb, var(--gw-danger-text) 12%, transparent); color: var(--gw-danger-text); }
+.gw :is(.sov, .ag-page) .st-log__source { flex: none; color: var(--gw-text-3); }
+.gw :is(.sov, .ag-page) .st-log__message { flex: 1 1 220px; min-width: 0; color: var(--gw-text-1); white-space: pre-wrap; overflow-wrap: anywhere; }
 .gw :is(.sov, .ag-page) .use-insights { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
 .gw :is(.sov, .ag-page) .use-insights [role="group"] { display: flex; flex-direction: column; gap: 6px; }
 .gw :is(.sov, .ag-page) .use-insights .panel-row__meta.use-bar { display: grid; grid-template-columns: 96px auto; align-items: center; gap: 6px; min-width: 0; }

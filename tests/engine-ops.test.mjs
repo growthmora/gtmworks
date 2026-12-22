@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeHermes } from './fake-hermes.mjs';
-import { readEngineHooks, readEngineLogs, readEngineSystem, runEngineAction } from '../lib/engine/engine-ops.mjs';
+import { parseLogLine, readEngineHooks, readEngineLogs, readEngineSystem, runEngineAction } from '../lib/engine/engine-ops.mjs';
 
 // The Engine operations surface (#3707 closing slice): Settings › Engine logs and system reads the Engine's own logs,
 // host stats, configured hooks and diagnostic actions (doctor, security audit, prompt size) through its management routes,
@@ -19,6 +19,10 @@ test('logs are read file by file, filtered by level, and never as a zero-length 
   assert.equal(all.state, 'found');
   assert.equal(all.file, 'agent');
   assert.equal(all.lines.length, 2);
+  assert.deepEqual(all.entries.map(entry => [entry.timestamp, entry.level, entry.source, entry.message, entry.raw]), [
+   ['2026-12-22 10:00:00', 'info', 'agent', 'agent started', '2026-12-22 10:00:00 INFO agent started'],
+   ['2026-12-22 10:01:00', 'error', 'agent', 'a sample error', '2026-12-22 10:01:00 ERROR a sample error'],
+  ]);
   const errors = await readEngineLogs(connection, { file: 'agent', level: 'error' });
   assert.deepEqual(errors.lines, ['2026-12-22 10:01:00 ERROR a sample error']);
   const warnings = await readEngineLogs(connection, { file: 'agent', level: 'warning' });
@@ -32,6 +36,19 @@ test('logs are read file by file, filtered by level, and never as a zero-length 
   // An unknown profile is the Engine's 404, mapped to unreachable.
   assert.equal((await readEngineLogs({ ...connection, profile: 'co-missing' }, {})).state, 'unreachable');
  } finally { await fake.close(); }
+});
+
+test('an Engine log line reads as timestamp, level, source and message, and an unknown shape stays whole', () => {
+ assert.deepEqual(parseLogLine('2026-11-20 18:48:20,130 WARNING tools.environments.file_sync: conflict on SKILL.md', 'agent'), {
+  timestamp: '2026-11-20 18:48:20,130', level: 'warning', source: 'tools.environments.file_sync',
+  message: 'conflict on SKILL.md', raw: '2026-11-20 18:48:20,130 WARNING tools.environments.file_sync: conflict on SKILL.md',
+ });
+ assert.deepEqual(parseLogLine('2026-12-22 10:02:00 ERROR gateway: connection refused', 'gateway'), {
+  timestamp: '2026-12-22 10:02:00', level: 'error', source: 'gateway', message: 'connection refused', raw: '2026-12-22 10:02:00 ERROR gateway: connection refused',
+ });
+ assert.deepEqual(parseLogLine('a line the Engine wrote without a timestamp', 'mcp'), {
+  timestamp: null, level: 'info', source: 'mcp', message: 'a line the Engine wrote without a timestamp', raw: 'a line the Engine wrote without a timestamp',
+ });
 });
 
 test('system stats, hooks and the three diagnostic actions are the Engine\'s own answers', async () => {
