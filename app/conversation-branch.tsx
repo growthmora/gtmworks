@@ -59,7 +59,7 @@ export function BranchConfirm({company,slug,conversation,asked,agent,close}:{com
  const branchButton=useRef<HTMLButtonElement>(null);
  // Branch has the keyboard first (design: focus = 'br-go'), once the dialog is open over the page.
  useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); branchButton.current?.focus(); },[]);
- const at=clockOf(asked.reply.created_at,zone,'2-digit');
+ const at=clockOf(asked.reply.created_at,zone);
  const go=async()=>{
   setBusy(true); setFailed(null);
   try {

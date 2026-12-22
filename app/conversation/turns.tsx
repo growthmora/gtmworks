@@ -145,7 +145,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
   const read=await response.json() as {state?:string,detail?:StepDetail};
   return read.state==='found'&&read.detail?read.detail:null;
  };
- const clock=(at:string)=>clockOf(at,zone,'2-digit');
+ const clock=(at:string)=>clockOf(at,zone);
  // What a Copy under a message last said, on one polite line a screen reader reads (#1477).
  const [said,setSaid]=useState('');
  const modelCause=record.noModel?'noModel' as const:record.modelRefused?refusalCause[record.modelRefused.reason]:null;
@@ -285,7 +285,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {showNames&&<div className="sender">
     <PersonFace person={message.author_id} name={message.author_name||t('teamChatMember')} photo={message.author_photo} size={28}/>
     <bdi className="sender--user">{message.author_name||t('teamChatMember')}</bdi>
-    <ReaderTime at={message.created_at} className="sender__time"/>
+    <ReaderTime at={message.created_at} withDay className="sender__time"/>
    </div>}
    {/* Words steered into a running Turn (#1499), where they landed: the small "Steer" line over them. */}
    {message.steer&&<SteerTag/>}
@@ -295,7 +295,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     {references.length>0&&<div className="msg-refs" onClick={words.trim()?undefined:event=>row.tap(event,drawn[index].element)}>{references.map((reference,at)=><span key={at} className="rchip-set rchip-set--ref" data-ref={reference.kind}><span className="rchip"><ShellIcon name={referenceIcons[reference.kind]}/><bdi className="rchip__n" dir="auto">{reference.name}</bdi></span></span>)}</div>}
     {editing===message.id&&rerun?<EditBox c={c} message={message} time={clock(message.created_at)} agent={conversation.agent_name}
       later={messages.slice(index+1).some(later=>later.author!=='engine')} close={()=>setEditing(null)} say={setSaid} rerun={words=>rerun.edit(message,words)}/>
-    :!!words.trim()&&<Bubble className="bubble bubble--user" c={c} time={showNames?undefined:<ReaderTime at={message.created_at} className="bubble__time"/>} onClick={event=>row.tap(event,drawn[index].element)}>{words}</Bubble>}
+    :!!words.trim()&&<Bubble className="bubble bubble--user" c={c} time={showNames?undefined:<ReaderTime at={message.created_at} withDay className="bubble__time"/>} onClick={event=>row.tap(event,drawn[index].element)}>{words}</Bubble>}
    </>; })()}
    {/* A message being sent has no stored files to open yet: their names alone (#756). */}
    {!!message.files?.length&&message.kind==='sending'&&<div className="msg-files">{message.files.map(file=>/^https?:\/\//i.test(file.name)
@@ -335,7 +335,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
         named on the sender line, as the Engine's head names it, never the head itself. */}
     {(message.kind==='fromAgent'||message.kind==='toAgent')&&message.to&&<span className="sender__to">{cb('agentMessageTo',message.to)}</span>}
     {/* A Routine's result in the team chat (#1029): the Agent's own output, named as that Routine's. */}
-    {message.kind==='routine'&&message.to&&<span className="sender__to"><bdi dir="auto">{t('teamChatRoutineResult',message.to)}</bdi></span>}<ReaderTime at={message.created_at} className="sender__time"/></div>
+    {message.kind==='routine'&&message.to&&<span className="sender__to"><bdi dir="auto">{t('teamChatRoutineResult',message.to)}</bdi></span>}<ReaderTime at={message.created_at} withDay className="sender__time"/></div>
    {/* The Turn's thinking (#1487), above its Steps, as the Engine kept it. */}
    {message.thought&&<ThinkingBlock thought={message.thought} c={c}/>}
    {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={landing.opened(message.id)} opening={names?undefined:{load:stepOf(message.id)}}

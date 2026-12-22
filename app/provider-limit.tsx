@@ -38,7 +38,7 @@ export function ProviderLimitLine({limits,owner,where,slug}:{limits:ProviderLimi
  const times=rows.every(([,at])=>typeof at==='string')?rows.map(([,at])=>Date.parse(at as string)).filter(Number.isFinite):[];
  const when=times.length?Math.max(...times):null;
  const date=when!==null?new Date(when):null;
- const time=date?clockOf(date,zone,'2-digit'):'';
+ const time=date?clockOf(date,zone):'';
  const at=date?(Math.abs(date.getTime()-now)<aDay?time:`${dateFormatter(locale,{weekday:'long',day:'numeric',month:'short',timeZone:zone}).format(date)} at ${time}`):'';
  const line=at?t('providerLimitUntil',at):t('providerLimitLine');
  return <div className={`new-hint provider-limit provider-limit--${where}`} role="note" data-provider-limit>

@@ -37,7 +37,7 @@ test('Ctrl K opens the box from anywhere; typing narrows, arrows move, Enter ope
  const field = screen.getByRole('combobox', { name: 'Search' });
  await expect.element(field).toHaveFocus();
  await expect.element(screen.getByRole('dialog', { name: 'Search' })).toBeVisible();
- await expect.element(screen.getByText('Search finds Conversations, views, actions and settings by their names, and words inside your messages.')).toBeVisible();
+ await expect.element(screen.getByText('Search finds Conversations, Tasks, boards, cards, people, apps, actions and settings by their names, and words inside your messages.')).toBeVisible();
  await userEvent.type(field, 'week');
  await expect.poll(() => names(screen)).toEqual(['Launch-week reportMira · Earlier', 'Weekly planLead · Earlier']);
  await expect.element(screen.getByRole('group', { name: 'Conversations' })).toBeVisible();

@@ -501,7 +501,7 @@ test('an ask the Engine ended without finishing says so and asks again once, in 
  const card = (name: string) => screen.getByRole('article', { name });
  const meta = card('Meta ads manager');
  // Within a day the reset is the time alone, in the reader's clock.
- await expect.poll(() => meta.getByRole('status').element().textContent).toMatch(/^Lead didn’t finish making it: its model’s provider hit its usage limit\. The limit resets at \d{2}:\d{2}\W+[AP]M\.$/);
+ await expect.poll(() => meta.getByRole('status').element().textContent).toMatch(/^Lead didn’t finish making it: its model’s provider hit its usage limit\. The limit resets at \d{1,2}:\d{2}\W+[AP]M\.$/);
  await expect.element(meta.getByText('Asked')).not.toBeInTheDocument();
  await expect.element(meta.getByRole('button', { name: 'Add Meta ads manager' })).not.toBeInTheDocument();
  await expect.poll(() => card('Ad critic').getByRole('status').element().textContent).toBe('Lead didn’t finish making it, so no agent was added.');

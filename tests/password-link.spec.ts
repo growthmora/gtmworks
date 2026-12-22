@@ -44,7 +44,7 @@ test('Forgot password sends no email and says whom to ask',async({page})=>{
  await page.goto('/sign-in');
  await page.getByRole('link',{name:'Forgot password?'}).click();
  await expect(page).toHaveURL(/\/forgot-password$/);
- await expect(page.getByRole('status').filter({hasText:'Ask an'})).toHaveText('Ask an Administrator or a Manager of your Company for a password link. They make one from the Team page; it works once, for 24 hours.');
+ await expect(page.getByRole('status').filter({hasText:'Ask an'})).toHaveText('Ask an Administrator or a Manager of your Company for a password link. They make one in Settings › Members; it works once, for 24 hours.');
  // Nothing to send: no email field and no button.
  await expect(page.getByLabel('Email')).toHaveCount(0);
  await expect(page.getByRole('button')).toHaveCount(0);
