@@ -147,6 +147,34 @@ test('the closing rerun posted on #3652 is NO-GO on main 0813419: 289 pass, 1 fa
   assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [[rewindFixture], [], 84]);
 });
 
+test('the GO rerun posted on #3652 after the later-press fix is GO on main ac9782f: 291 pass, 0 fail, placement the only inconclusive, all 85 fixtures caught, and the later press got no 200', () => {
+  const rerun = JSON.parse(readFileSync('docs/measurements/pair-handoff-go-rerun/evidence-ac9782f.json', 'utf8'));
+  const verdicts = judgeAgain(rerun);
+  const named = (/** @type {string} */ verdict) => Object.entries(verdicts).filter(([, judged]) => judged.verdict === verdict).map(([name]) => name);
+  assert.equal(rerun.revision, 'ac9782f25e400443477d7649b33350c965b1a9e0');
+  assert.equal(rerun.blindLimitMs, 2000);
+  assert.equal(rerun.placement.where, 'same host');
+  assert.equal(overall(verdicts), 'go');
+  assert.deepEqual([named('pass').length, named('fail').length, named('inconclusive')], [291, 0, ['placement: the browser and probes on another host than the install']]);
+  assert.match(verdicts['placement: the browser and probes on another host than the install'].reason, /same host/);
+  const mismatched = rerun.failures.cases.find(found => found.label === 'mismatched candidate, after an acknowledged write');
+  assert.deepEqual([mismatched.ack.before, mismatched.ack.acknowledged, mismatched.ack.later, mismatched.ack.readBack], ['30', '60', '120', '60']);
+  assert.equal(mismatched.stray.actions[0].status, 502);
+  assert.equal(mismatched.stray.actions[0].whole, true);
+  assert.equal(mismatched.stray.actions[0].bytes, 559);
+  assert.equal(mismatched.stray.actions[0].recorded, true);
+  assert.equal(typeof mismatched.stray.pressedAt, 'number');
+  assert.equal(typeof mismatched.stray.answeredAt, 'number');
+  assert.equal(typeof mismatched.stray.drainedAt, 'number');
+  const report = readFileSync('docs/measurements/pair-handoff-go-rerun.md', 'utf8');
+  assert.match(report, /Verdict of the evidence: GO/);
+  assert.match(report, /291 pass, 0 fail, 1 inconclusive/);
+  assert.match(report, /all \*\*85\*\* expected broken fixtures recorded and caught/);
+  assert.match(report, /got \*\*502\*\* \(slow, unready, mismatched\) or \*\*504\*\* \(dead\), never a 200 again/);
+  const coverage = fixtureCoverage(rerun);
+  assert.deepEqual([coverage.missing, coverage.missed, coverage.caught], [[], [], 85]);
+});
+
 test('where the time goes (#3755): beside each failing window, the busiest CPUs and each loop, the baseline beside them; nothing before the run sampled it', () => {
   // A member page that waits 2500 ms once inside the failure window, and a host sampled every second.
   const slow = samples.map(sample => sample.at >= 3600 && sample.at < 3700 ? { ...sample, end: sample.at + 2500 } : sample);
