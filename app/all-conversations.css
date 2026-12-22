@@ -61,6 +61,12 @@
   .gw .all-convos .board-tools.bt2 { padding: var(--s3) var(--s4); }
   .gw .all-convos .cv-body { padding-inline: var(--s4); }
   .gw .all-convos .bsel { margin-inline: var(--s4); border-radius: var(--gw-r-lg); }
+  /* What is chosen on one line, and what to do with it on the next, its two buttons side by side. */
+  .gw .all-convos .bsel { padding-inline: var(--s2); }
+  .gw .all-convos .bsel > .bsel__n { padding-inline-start: var(--s2); }
+  .gw .all-convos .bsel > .link-btn { margin-inline-start: auto; }
+  .gw .all-convos .bsel > .od-fill { flex: 1 0 100%; height: 0; }
+  .gw .all-convos .bsel > .btn { flex: 1 1 0; justify-content: center; }
   /* 44px touch targets on a phone. */
   .gw .all-convos .cv-more { height: 44px; }
 }
@@ -172,5 +178,7 @@
   .gw .all-convos .cv-open > :is(.cv-owner, .cv-time) { order: 1; }
   .gw .all-convos .cv-open > :is(.cv-owner, .od-field + .cv-time) { margin-inline-start: 40px; }
   .gw .all-convos .cv-open > .cv-owner ~ .cv-time { margin-inline-start: 0; }
+  /* A title has two lines before it is cut: one line held about twelve letters beside Archive and ⋯. */
+  .gw .all-convos .cv-t.od-truncate { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; text-align: start; }
   .gw .all-convos .cv-search input { height: 44px; }
 }

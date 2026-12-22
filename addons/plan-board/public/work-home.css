@@ -173,3 +173,8 @@ html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
   .templates .hm-sec-h .hm-tpl-row select { width: 100%; min-width: 0; height: var(--pb-row-touch); text-overflow: ellipsis; }
   .templates .hm-sec-h .ibtn { width: var(--pb-row-touch); height: var(--pb-row-touch); }
   .templates-gallery .tpl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* A name cut to one line takes its own words' direction and stays at the left edge, so a long Arabic name keeps its first
+   word and loses its last. The bdi isolates nothing there, or the line would stay left to right and cut the start. */
+:is(.wh-title, .hm-label, .btile .nm, .hm-upnext .where) { unicode-bidi: plaintext; text-align: left; }
+:is(.wh-title, .hm-label, .btile .nm, .hm-upnext .where) > bdi { unicode-bidi: normal; }
