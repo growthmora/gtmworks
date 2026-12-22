@@ -2,8 +2,8 @@
    and 1440: Add a skill at the top bar's end, a row of Agent chips, a round search box, and the groups as cards of rows.
    Every colour, size of type, radius and timing is a design token; the switch is the product's one (app/switch.css,
    #3160), and this page only widens the tap area around it. */
-.gw .sk-add { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: var(--gw-r-full); background: var(--gw-primary); color: var(--gw-on-primary); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); text-decoration: none; }
-.gw .sk-add:hover { background: var(--gw-primary-hover); }
+.gw .sk-add { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border-radius: var(--gw-r-xs); background: var(--gw-primary); color: var(--gw-on-primary); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); text-decoration: none; }
+.gw .sk-add:hover { background-color: var(--gw-primary-hover); }
 .gw .sk-add .gw-icon { width: 16px; height: 16px; }
 .gw .sk-back { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; color: var(--gw-text-2); font-size: var(--gw-fs-sm); text-decoration: none; }
 .gw .sk-back .gw-icon { width: 16px; height: 16px; }

@@ -6,7 +6,9 @@ import type {} from '@vitest/browser-playwright';
 import type { ComponentProps } from 'react';
 import { AgentsFigures, AgentsWeek } from '@/app/c/[slug]/numbers/numbers-board';
 import type { UsageRow } from '@/lib/company-app-items';
-import { NoApp, NumbersFigures, NumbersHead, WaitingRow } from '@/app/c/[slug]/numbers/parts';
+import { NoApp, NumbersFigures, WaitingRow } from '@/app/c/[slug]/numbers/parts';
+import { PeriodSwitch } from '@/app/c/[slug]/numbers/numbers-client';
+import { PageFrame } from '@/app/frame';
 import { LogFilters } from '@/app/c/[slug]/log/log-client';
 import { i18n, locale } from '@/lib/i18n.mjs';
 import { numbersTiles, type AppReading, type Period } from '@/lib/numbers.mjs';
@@ -16,7 +18,7 @@ import '@/app/shell.css';
 import '@/app/log.css';
 import '@/app/numbers.css';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/c/rs-learning/numbers', useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 const reducedMotion = (on: boolean) => cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: on ? 'reduce' : 'no-preference' }] });
 afterEach(async () => { document.documentElement.dir = ''; vi.restoreAllMocks(); vi.unstubAllGlobals(); await reducedMotion(false); });
@@ -148,13 +150,13 @@ test('a Viewer reads the Routine line with no link', async () => {
 // Suspense (keyed by the period) draws them.
 const numbers = (period: Period, readings: AppReading[] = [], apps = true) => {
  const { t } = i18n();
- return <><div className="gw"><main className="numbers-page"><div className="dash">
-  <NumbersHead t={t} slug="rs-learning" period={period}/>
+ return <><div className="gw"><PageFrame title={t('numbers')} actions={<PeriodSwitch slug="rs-learning" period={period}/>}><main className="numbers-page"><div className="dash">
+  <p className="page-sub">{t('numbersSub')}</p>
   <div className="dash__inner" key={period}>
    <NumbersFigures t={t} locale={locale} period={period} {...numbersTiles(readings, period)}/>
    <div className="chart-empty"><NoApp t={t} slug="rs-learning" apps={apps}/></div>
   </div>
- </div></main></div></>;
+ </div></main></PageFrame></div></>;
 };
 // What a finger can reach and what the eye sees: the control's box grown by an invisible ring, and its inner height.
 const tapArea = (node: Element) => {
@@ -196,7 +198,7 @@ test(`a Viewer reads who connects the apps, with no link to Settings › Apps`, 
  expect(screen.getByText(t('numbersAppsByAdmin')).elements()).toHaveLength(0);
 });
 
-test(`on a phone the period buttons keep the reference's 26px pills at the head's end, each with a 44px tap area`, async () => {
+test(`on a phone the period buttons keep the reference's 26px pills at the bar's end, each with a 44px tap area`, async () => {
  await page.viewport(390, 900);
  const screen = await render(numbers('7'));
  const group = screen.getByRole('group', { name: i18n().t('numbersPeriod') });
@@ -207,7 +209,7 @@ test(`on a phone the period buttons keep the reference's 26px pills at the head'
   expect(reach).toBeGreaterThanOrEqual(44);
   expect(seen).toBeLessThanOrEqual(26);
  }
- const box = group.element().getBoundingClientRect(), head = document.querySelector('.page-head')!.getBoundingClientRect();
+ const box = group.element().getBoundingClientRect(), head = document.querySelector('.frame-head')!.getBoundingClientRect();
  expect(box.right).toBeGreaterThan(head.left + head.width / 2);
 });
 

@@ -6,16 +6,11 @@ import { figureDigits, type NumbersTile, type Period } from '@/lib/numbers.mjs';
 import { chatPlace } from '@/lib/board-columns.mjs';
 import { PageIcon } from '../log/icons';
 import { settingsHref } from '@/lib/settings-sections.mjs';
-import { FigureCount, FigureRow, PeriodSwitch } from './numbers-client';
+import { FigureCount, FigureRow } from './numbers-client';
 
 // The parts of the Numbers page (page.tsx) drawn from what the server read. They import no server code, so a component
 // test draws them as the page does.
 type T=I18n['t'];
-
-export function NumbersHead({t,slug,period}:{t:T,slug:string,period:Period}) {
- return <header className="page-head"><div className="od-field"><h1 className="page-title">{t('numbers')}</h1><p className="page-sub">{t('numbersSub')}</p></div>
-  <PeriodSwitch slug={slug} period={period}/></header>;
-}
 
 export function NumbersFigures({t,locale,period,connected,tiles}:{t:T,locale:string,period:Period,connected:boolean,tiles:NumbersTile[]}) {
  const periodLabel=t(period==='7'?'numbersLast7':'numbersLast30');

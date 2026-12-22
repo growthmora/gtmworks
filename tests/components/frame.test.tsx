@@ -274,3 +274,14 @@ test('on a phone the drawer and the dock are one overlay: opening one closes the
  await expect.poll(dock).toBeNull();
  expect(content().inert).toBe(false);
 });
+
+// A page that has its own controls in its bar has a title there too, and a phone's top bar over it says the same name.
+// The eye reads it once at each size; a screen reader has the page's heading at both.
+for (const [width, bar] of [[390, 'm-title'], [1440, 'page-title']] as const) test(`at ${width} px a page with its own controls shows its name once`, async () => {
+ route.pathname = '/c/rs-learning/skills'; await page.viewport(width, 900);
+ const screen = await render(<Frame rail={<nav aria-label="Places"/>} sidebar={<nav aria-label="Navigation"/>}><PageFrame title="Skills" actions={<button type="button">Add a skill</button>}><main className="page"/></PageFrame></Frame>);
+ const seen = [...document.querySelectorAll<HTMLElement>('.m-title, .page-title')].filter(each => { const box = each.closest('.heading')?.getBoundingClientRect() ?? each.getBoundingClientRect(); return box.width > 1 && box.height > 1; });
+ expect(seen.map(each => [each.className.split(' ')[0], each.textContent])).toEqual([[bar, 'Skills']]);
+ expect(screen.getByRole('heading', { level: 1, name: 'Skills' }).elements()).toHaveLength(1);
+ await expect.element(screen.getByRole('button', { name: 'Add a skill' })).toBeVisible();
+});
