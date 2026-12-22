@@ -97,6 +97,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The "?" quick help in an empty box | `quick-help.tsx` | `conversation.css` |
 | A steer: the person's words in the running Turn, waiting or where they landed (#1499) | `steer-in.tsx` | `steer.css` |
 | The composer and the chat's own box | `composer.tsx`, `chat-composer.tsx` | `composer.css` |
+| The message box's "/" and "@" lists and the chips a pick leaves in it, in every box | `app/conversation-composer.tsx` | `box-menus.css` |
 | A Conversation's context gauge and own options, drawn in its Agent's Activity Conversations section (#3707, #4042): model, fast mode, show reasoning, Plan first, and its context count | `app/agent-conversations.tsx`, `chat-options.tsx` | `chat-options.css` |
 | A chat opened from an Agent's Learning tab with /refine, /learn or /bundles written in its box (`?say=`, #3707) | `app/said-command.ts`, `lib/said-command.mjs` | |
 | The queue above the box: its panel, a row's ⋯ menu (which a right-click on the row opens too, #2534), and the queue the person's browser keeps (#1500) | `queue.tsx`, `queue-store.ts` | `queue.css` |

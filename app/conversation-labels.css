@@ -22,7 +22,8 @@
 .gw .lb-new { display: grid; gap: 8px; padding-top: 10px; border-top: 0.5px solid var(--gw-border-2); }
 .gw .lb-colours { display: grid; gap: 4px; }
 .gw .lb-swatches { padding: 0; }
-.gw .lb-make { justify-self: start; }
+.gw .lb-make { justify-self: start; margin-block-start: 4px; }
+.gw.modal.lb-dlg .set-label { margin-block: 0; }
 @media (hover: hover) {
   .gw .lb-row:not(.lb-row--ask):hover { background: var(--gw-bg-hover); }
   .gw .lb-act:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); }
