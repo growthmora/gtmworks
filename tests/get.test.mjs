@@ -3121,7 +3121,7 @@ const designatedMachine = t => {
  for(const name of ['current','current-addon','target','target-addon']) writeFileSync(join(files,`${name}.json`),'{"schema":1}\n');
  return {m,files,decision:join(files,'decision.json'),revalidate:join(files,'revalidate.json')};
 };
-const decisionJson = (eligible, code, reason) => `${JSON.stringify({schema:1,decision:eligible?'eligible':'hold',eligible,code,reason,proof:eligible?'sha256:'+'a'.repeat(64):'',targetRef:'ghcr.io/growthmora/gtmworks:main@sha256:'+'9'.repeat(64)},null,2)}\n`;
+const decisionJson = (eligible, code, reason) => `${JSON.stringify({schema:1,decision:eligible?'eligible':'hold',eligible,code,reason,proof:eligible?'sha256:'+'a'.repeat(64):'',targetRef:`ghcr.io/${repo}:main@sha256:${'9'.repeat(64)}`},null,2)}\n`;
 const revalidateJson = (ok, code, reason) => `${JSON.stringify({ok,code,reason},null,2)}\n`;
 
 test('the designated automatic main install holds an unsafe decision with its reason and re-evaluates to update when it becomes eligible', t => {

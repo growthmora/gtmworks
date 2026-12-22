@@ -6,14 +6,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { SECTION_NAMES, decideUpdate, revalidateProof, designationCheck, presentationSourcePath, stableJson } from '../lib/update-eligibility.mjs';
+import { repository } from '../lib/repository.mjs';
 
 // #3503: the host Updater's eligibility decision, tested as bounded fixtures from the fixed seed 3503. Every material
 // invariant has a passing control and a deliberately broken counterexample. The registry/GitHub fixture is a local
 // in-process fetch table: no network, no secret, redacted observations only.
 const SEED = 3503;
-const REPO = 'growthmora/gtmworks';
-const APP = 'ghcr.io/growthmora/gtmworks';
-const ADDON = 'ghcr.io/growthmora/gtmworks-plan-board';
+const REPO = repository;
+const APP = `ghcr.io/${REPO}`;
+const ADDON = `ghcr.io/${REPO}-plan-board`;
 const DIR = '/srv/gtmworks';
 const HOST = 'machine-3503';
 const sha256 = text => createHash('sha256').update(text).digest('hex');
@@ -107,9 +108,9 @@ function world({ currentRevision = commit('a'), targetRevision = commit('b'), ad
     const manifestMatch = /\/v2\/([^/]+\/[^/]+)\/manifests\/(.+)$/.exec(u);
     if (manifestMatch) {
       const [, repoPath, ref] = manifestMatch;
-      if (repoPath === 'growthmora/gtmworks' && ref === 'main') return new Response(state.appIndexText, { status: 200 });
-      if (repoPath === 'growthmora/gtmworks' && ref === state.currentDigest) return new Response(state.currentText, { status: 200 });
-      if (repoPath === 'growthmora/gtmworks-plan-board' && ref === state.addonDigest) return new Response(state.addonIndexFinal, { status: 200 });
+      if (repoPath === REPO && ref === 'main') return new Response(state.appIndexText, { status: 200 });
+      if (repoPath === REPO && ref === state.currentDigest) return new Response(state.currentText, { status: 200 });
+      if (repoPath === `${REPO}-plan-board` && ref === state.addonDigest) return new Response(state.addonIndexFinal, { status: 200 });
       if (state.raw.has(ref)) return new Response(state.raw.get(ref), { status: 200 });
       return new Response('not found', { status: 404 });
     }
