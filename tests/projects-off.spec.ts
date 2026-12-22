@@ -6,7 +6,7 @@ import { openMore, signIn } from './sign-in';
 test('the Projects page has no entry, and an old address of it opens the board', async ({ page }) => {
  await signIn(page, 'omar@example.com', '/c/rs-learning/home');
  await openMore(page);
- await expect(page.getByRole('menu', { name: 'More sections' }).getByRole('menuitem', { name: 'Home' })).toBeVisible();
+ await expect(page.getByRole('menu', { name: 'More sections' }).getByRole('menuitem', { name: 'Skills' })).toBeVisible();
  await expect(page.getByRole('menu', { name: 'More sections' }).getByRole('menuitem', { name: 'Projects' })).toHaveCount(0);
  await expect(page.locator('a[href$="/projects"]')).toHaveCount(0);
  const opened = await page.goto('/c/rs-learning/projects');

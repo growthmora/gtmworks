@@ -18,7 +18,7 @@ import { channelName, dayText, figureText, number, w, wn, type Word } from './wo
 // typed day, or an Agent that reads the account. The four figures choose what the one chart shows; beside it stand what the figures
 // say in plain words and the month's goals; below, each channel and what the Company's own posts teach. Then, as before,
 // the Agents' work, what waits on the reader and the Agents' week, which the server draws (`children`).
-export type Keep={id:string,person:string|null,agent:string|null,source:'pasted'|'typed'|'agent',rows:number,first:string,last:string,at:string,undone:boolean};
+type Keep={id:string,person:string|null,agent:string|null,source:'pasted'|'typed'|'agent',rows:number,first:string,last:string,at:string,undone:boolean};
 export type Results={rows:Row[],goals:Record<string,number>,currency:string,keeps:Keep[]};
 export type Days=7|30|90;
 type Place={company:string,slug:string,name:string,kit:Kit,today:string,zone:string,canWrite:boolean,manage:boolean,people:{id:string,name:string}[],agents:{id:string,name:string,main:boolean}[]};

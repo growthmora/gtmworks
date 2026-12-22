@@ -46,7 +46,7 @@ function take(store:Store,posts:Post[]) {
  }
  for(const [id,row] of store.rows) if(!kept.has(id)&&row.server&&!row.mine&&!row.sending) store.rows.delete(id);
 }
-export function rereadPosts(company:string):Promise<void> {
+function rereadPosts(company:string):Promise<void> {
  const store=storeOf(company);
  return store.reading??=(async()=>{
   try {

@@ -12,7 +12,7 @@ import type { Results } from './numbers';
 // read from it and shown to be corrected before anything is kept; a day typed channel by channel; or a Task for an Agent.
 export type Way='paste'|'type'|'agent';
 export type AddTo={company:string,rows:Row[],currency:string,today:string,channels:string[],agents:{id:string,name:string,main:boolean}[]};
-export const currencies=['EGP','SAR','AED','USD','EUR','GBP','KWD','QAR','BHD','OMR','JOD','MAD','TRY','INR'];
+const currencies=['EGP','SAR','AED','USD','EUR','GBP','KWD','QAR','BHD','OMR','JOD','MAD','TRY','INR'];
 export async function sendResults(company:string,body:object):Promise<Results|null> { try { const answer=await fetch('/api/results',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,...body})}); return answer.ok?await answer.json():null; } catch { return null; } }
 
 export function AddNumbers({to,way,onClose,onKept}:{to:AddTo,way:Way,onClose:()=>void,onKept:(results:Results)=>void}) {
@@ -94,4 +94,3 @@ export function GoalsForm({company,goals,currency,month,onClose,onKept}:{company
   <div className="rs-how">{(['leads','sales','revenue','spend'] as const).map(field=><label key={field} className="st-field"><span className="st-label">{w(field==='spend'?'budget':`measure_${field}`)}</span><input className="st-input num" type="number" min={0} step={field==='leads'||field==='sales'?1:'any'} inputMode="decimal" value={boxes[field]??''} onChange={event=>setBoxes({...boxes,[field]:event.target.value})}/></label>)}<CurrencyField value={money} onChange={setMoney}/></div>
   <footer><button type="button" className="st-btn st-btn--quiet" onClick={()=>dialog.current?.close()}>{w('cancel')}</button><button type="submit" className="st-btn st-btn--primary" disabled={busy}>{w('save')}</button></footer></form></dialog>;
 }
-export const moneyText=(value:number|null,currency:string)=>figureText(value,'money',currency);

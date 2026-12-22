@@ -63,7 +63,7 @@ function Ghost({post,studio,plan}:{post:Held,studio:Studio,plan:Plan}) {
   <span className="chip__m"><time className="num">{placeIn(post.at!,studio.zone).time}</time><span>{w(`format_${post.content.format}` as Word)}</span></span>
   <button type="button" aria-label={w('planDrop',post.content.title)} onClick={()=>plan.drop(post.id)}><ShellIcon name="x"/></button></div>;
 }
-export function ChipFace({post,studio,now}:{post:Held,studio:Studio,now:number}) {
+function ChipFace({post,studio,now}:{post:Held,studio:Studio,now:number}) {
  const {content}=post, pillar=studio.kit.pillars.find(one=>one.key===content.pillar), late=isLate(post,now)&&post.status!=='idea';
  return <span className="chip" data-status={post.status} data-late={late||undefined} style={{'--pillar':pillar?.colour} as React.CSSProperties}>
   <span className="chip__pic"><Thumb content={content} kit={studio.kit} company={studio.company} name=""/></span>

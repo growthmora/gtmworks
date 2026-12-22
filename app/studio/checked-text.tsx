@@ -6,7 +6,7 @@ import { w, type Word } from './words';
 type Finding=import('@/lib/studio/check.mjs').Finding;
 const channelWord=(channel:string)=>w(`channel_${channel}` as Word);
 /** What a finding says, in words. */
-export function findingText({rule,values,channel}:Finding):ReactNode {
+function findingText({rule,values,channel}:Finding):ReactNode {
  const [one,two]=values;
  const said=w(`find_${rule}` as Word,String(one??''),String(two??''),channel?channelWord(channel):'');
  // The words found and the words to use stand out, each in its own direction.
