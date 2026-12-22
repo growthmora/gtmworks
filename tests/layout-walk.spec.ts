@@ -318,6 +318,8 @@ for(const [role,email] of roles) for(const size of sizes){
    await options.click();
    await expect(page.getByRole('region',{name:'This chat’s options'})).toBeVisible();
    await walk('the chat options',`${shellParts}, .chat-options`);
+   await options.click();
+   await expect(page.getByRole('region',{name:'This chat’s options'})).toHaveCount(0);
    await page.getByRole('button',{name:/^More: attach/}).click();
    await walk('the + menu');
    const link=page.getByRole('menuitem',{name:'Link a conversation…'});

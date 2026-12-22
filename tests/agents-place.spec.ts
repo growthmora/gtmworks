@@ -70,7 +70,7 @@ test('the rail\'s Agents lists the Agents; a tile opens the Agent\'s page, whose
   await page.goto(`/c/rs-learning/agents/${scout.id}/settings`);
   const bar=page.getByRole('region',{name:'Save settings'});
   await expect(bar).toBeHidden();
-  await page.getByRole('tabpanel',{name:'Settings'}).getByRole('textbox',{name:'Name'}).fill('Scout Two');
+  await page.getByRole('tabpanel',{name:'Settings'}).getByRole('textbox',{name:'Name',exact:true}).fill('Scout Two');
   await expect(bar).toContainText('You have unsaved changes');
   await bar.getByRole('button',{name:'Save',exact:true}).click();
   await expect(bar).toBeHidden();

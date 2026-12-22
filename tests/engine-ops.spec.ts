@@ -102,12 +102,13 @@ test('a Manager is offered no Engine logs and system section and the route refus
  await expect(view.getByRole('heading', { name: 'Company', exact: true })).toBeVisible();
  await expect(view.getByRole('heading', { name: 'Logs', exact: true })).toHaveCount(0);
  await expect(view.getByRole('link', { name: 'Engine logs and system (advanced)', exact: true })).toHaveCount(0);
+ const before = fake.settings.managementRequests.length;
  const read = await page.request.get(`/api/engine-ops?company=${company}&what=logs`);
  expect(read.status()).toBe(403);
  expect((await read.json()).error).toBe('engineOpsNotAllowed');
  const action = await page.request.post('/api/engine-ops', { data: { company, action: 'doctor' } });
  expect(action.status()).toBe(403);
- expect(fake.settings.managementRequests.some(request => request.path?.startsWith('/api/ops/doctor'))).toBe(false);
+ expect(fake.settings.managementRequests.slice(before).some(request => request.path?.startsWith('/api/ops/doctor'))).toBe(false);
 });
 
 // Defined only when asked for (DELIVERY_SHOTS=1), as no test is skipped from inside it.
