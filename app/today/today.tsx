@@ -54,16 +54,17 @@ function Clear({studio,posts,now,onOpen}:{studio:Studio,posts:Held[],now:number,
  return <article className="td-card td-card--clear">{next&&<div className="td-stage"><div className="td-stage__in"><Preview channel={next.content.channels[0]??'instagram'} content={next.content} kit={kit} company={company} name={name} handle={handle}/></div></div>}
   <div className="td-side"><span className="td-clear" aria-hidden="true"><ShellIcon name="passed"/></span><h3>{w('clearTitle')}</h3>
    {next?<><p className="muted">{w('clearNext',away(next.at!,now))}</p><p dir="auto"><b>{postName(next.content)||w('untitled')}</b></p><p className="muted">{clock(next.at!,zone)}</p></>:<p className="muted">{w('clearNone')}</p>}
-   <div className="td-acts">{next&&<button type="button" data-open className="st-btn st-btn--lg" onClick={()=>onOpen(next.id)}>{w('open')}</button>}<Link className="st-btn st-btn--lg st-btn--quiet" href={`/c/${slug}/studio`}>{w(next||!studio.canWrite?'clearStudio':'clearPlan')}</Link></div></div></article>;
+   <div className="td-acts">{next&&<button type="button" data-open className="st-btn st-btn--lg" onClick={()=>onOpen(next.id)}>{w('open')}</button>}<Link className="st-btn st-btn--lg st-btn--quiet" href={`/c/${slug}/studio${next||!studio.canWrite?'':'?plan=1'}`}>{w(next||!studio.canWrite?'clearStudio':'clearPlan')}</Link></div></div></article>;
 }
 
 function Week({week,studio,today,now,onOpen,onMake}:{week:ReturnType<typeof weekAhead>,studio:Studio,today:string,now:number,onOpen:(id:string)=>void,onMake:(day:string)=>void}) {
- const {kit,company,name,slug,canWrite}=studio, say=(day:string,options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat(locale,{...options,timeZone:'UTC'}).format(new Date(`${day}T00:00:00Z`));
+ const {kit,company,name,slug,canWrite}=studio, empty=!week.some(one=>one.posts.length), say=(day:string,options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat(locale,{...options,timeZone:'UTC'}).format(new Date(`${day}T00:00:00Z`));
  return <section className="st-card td-week" aria-labelledby="td-week"><div className="st-card__h"><h2 id="td-week">{w('week')}</h2><Link className="st-btn st-btn--quiet td-end" href={`/c/${slug}/studio`}>{w('weekOpen')}</Link></div>
-  <ol>{week.map(({day,posts,gap},at)=><li key={day} data-today={day===today||undefined} data-gap={gap||undefined}><span className="td-date"><b className="num">{say(day,{day:'numeric'})}</b><small>{at===0?w('weekToday'):say(day,{weekday:'short'})}</small></span>
+  <ol>{week.map(({day,posts,gap},at)=><li key={day} data-today={day===today||undefined} data-gap={gap&&!empty||undefined}><span className="td-date"><b className="num">{say(day,{day:'numeric'})}</b><small>{at===0?w('weekToday'):say(day,{weekday:'short'})}</small></span>
    <div>{posts.slice(0,3).map(({post,time})=>{ const held=post as Held; return <button key={post.id} type="button" className="td-out" onClick={()=>onOpen(post.id)}><span className="td-out__t"><Thumb content={held.content} kit={kit} company={company} name={name}/></span><span className="td-out__n"><span dir="auto">{postName(held.content)||w('untitled')}</span><small><span className="num">{time}</span><StatusMark status={held.status} late={isLate(held,now)}/></small></span></button>; })}
     {posts.length>3&&<Link className="td-out__m" href={`/c/${slug}/studio`}>{w('weekMore',posts.length-3)}</Link>}
-    {!posts.length&&<span className="td-none">{w(gap?'weekGap':'weekRest')}{canWrite&&<button type="button" className="st-btn st-btn--quiet st-btn--icon" aria-label={w('weekAdd',say(day,{weekday:'long',day:'numeric',month:'long'}))} onClick={()=>onMake(day)}><ShellIcon name="plus"/></button>}</span>}</div></li>)}</ol></section>;
+    {!posts.length&&<span className="td-none">{w(gap?'weekGap':'weekRest')}{canWrite&&<button type="button" className="st-btn st-btn--quiet st-btn--icon" aria-label={w('weekAdd',say(day,{weekday:'long',day:'numeric',month:'long'}))} onClick={()=>onMake(day)}><ShellIcon name="plus"/></button>}</span>}</div></li>)}</ol>
+  {empty&&canWrite&&<Link className="st-btn td-plan" href={`/c/${slug}/studio?plan=1`}><ShellIcon name="spark"/>{w('weekPlan')}</Link>}</section>;
 }
 
 function Figures({results,today,studio}:{results:Results|null,today:string,studio:Studio}) {

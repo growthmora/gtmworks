@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from '@/lib/link';
 import { ShellIcon } from '@/components/shell-icon';
@@ -34,6 +34,9 @@ export function StudioPage({view,now:first,first:read,studio:given}:{view:View,n
  const shown=useMemo(()=>live.filter(post=>(!channel||post.content.channels.includes(channel))&&(!pillar||post.content.pillar===pillar)),[live,channel,pillar]);
  const inMonth=useMemo(()=>live.filter(post=>post.at&&placeIn(post.at,zone).day.startsWith(month)),[live,month,zone]);
  const plan=usePlan(studio,live,month,now); const {ghosts}=plan;
+ // Come from Today to plan (?plan=1): the ideas are there as the page is, and the address says it once.
+ const planned=useRef(plan.start); useEffect(()=>{ planned.current=plan.start; });
+ useEffect(()=>{ const url=new URL(location.href); if(!canWrite||!known||!url.searchParams.has('plan')) return; const soon=setTimeout(()=>{ url.searchParams.delete('plan'); history.replaceState(null,'',url); planned.current(); },0); return ()=>clearTimeout(soon); },[canWrite,known]);
  const balanced=useMemo(()=>ghosts.length?[...inMonth,...ghosts]:inMonth,[inMonth,ghosts]), drawn=useMemo(()=>ghosts.length?[...shown,...ghosts.filter(post=>!pillar||post.content.pillar===pillar)]:shown,[shown,ghosts,pillar]);
  const editing=open?posts.find(post=>post.id===open):undefined;
  const make=useCallback((day:string|null,more:object={})=>show(newPost(company,{channels:channel?[channel]:kit.rhythm.channels.slice(0,2),pillar:pillar??'',...more},day?instantOf(day,kit.rhythm.times[0],zone):null,true)),[company,channel,pillar,kit,zone,show]);

@@ -1,7 +1,7 @@
 import { test, expect, laneRowsAsync, laneRunAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
-import { signIn, openNavigation, chooseCompany, openMoreSection } from './sign-in';
+import { signIn, openNavigation, chooseCompany } from './sign-in';
 import { idle } from './navigation-measure';
 import { sections } from '../lib/navigation';
 import { motionTable } from './motion-table.mjs';
@@ -10,7 +10,7 @@ import { laneHermes } from './lane-hermes';
 const quote=(sql:string|number)=>`'${String(sql).replaceAll("'","''")}'`;
 
 // The rail's places (#3701; design-reference-layout), the same for every Role.
-const labels=["Chats","Agents","Work","Inbox","Numbers"];
+const labels=["Today","Studio","Chats","Agents","Work","Inbox","Numbers"];
 async function navLabels(page:import('@playwright/test').Page) {
  return page.locator('.shell-rail [data-place] .rail-name').allInnerTexts();
 }
@@ -130,25 +130,18 @@ test('Viewer has the same navigation, New chat included, without new card on eve
  }
 });
 
-test('Home has three parts in order and every figure shows its number or why it has none, never zero',async({page})=>{
+test('Today says what needs the reader, the Agents and the newest Tasks in order, and never a zero for what it could not read',async({page})=>{
  await signIn(page,'multi@example.com','/c/aleem/home');
- expect(await page.locator('.home-dashboard > section').evaluateAll(parts=>parts.map(part=>part.getAttribute('aria-label')))).toEqual(["Agents","Work figures","Latest updates"]);
+ await expect(page.locator('.home-dashboard').getByRole('heading',{level:2}).filter({hasText:/^(?:Needs you|Nothing needs you|The next 7 days|Agents|Recent tasks)/})).toHaveCount(4);
  // Home lists the Company's real Agents: Aleem has none, so its Agents section stays and is simply empty.
  await expect(page.locator('.home-agents article')).toHaveCount(0);
- await expect(page.locator('.stats .label')).toHaveText(["Waiting on you","Published this week","Bookings this week","Stopped tasks"]);
  // The old board's charts and log left with it (#846); its Cards are the Engine board's.
  await expect(page.locator('.home-charts')).toHaveCount(0);
  await expect(page.locator('.home-recent h2')).toHaveText(["Recent tasks"]);
- const figures=page.locator('.stats .stat:nth-child(n+2)');
- const missing=figures.locator('strong');
- await expect(missing).toHaveCount(3);
- await expect(missing).toHaveText(['—','—','Unavailable']);
- await expect(figures.nth(0)).toContainText('Not counted yet: nothing records a published post');
- await expect(figures.nth(1)).toContainText('Not counted yet: no connected app reports bookings');
- for(const item of await missing.all()) await expect(item).not.toHaveText(/^0(?:%|\s*)$/);
- // Aleem's Engine does not answer here, so what waits on the reader is not known: its figure says so too, never a zero
- // its rows alone would claim (#3338).
- await expect(page.locator('.stats .stat').first().locator('strong')).toHaveText('Unavailable');
+ // Aleem's Engine does not answer here, so what the Agents wait for is not known: the page says so beside what gtmworks
+ // knows itself, and never a zero its rows alone would claim (#3338).
+ await expect(page.getByText('The Agents’ Tasks could not be read just now, so one of them may be missing here.')).toBeVisible();
+ await expect(page.getByText('The board could not be read')).toBeVisible();
  await expect(page.locator('.content')).not.toContainText(/Spend|Run count/);
  // From here the lane's fake Engine (#342) answers every board read, an empty board, so the count is a real number that
  // the sidebar, the Inbox and Home agree on (#3338, #3377).
@@ -170,9 +163,9 @@ test('Home has three parts in order and every figure shows its number or why it 
   await page.goto('/c/rs-learning/work/kanban');
   await page.locator('[data-place="inbox"]:visible').click();
   await expect(page).toHaveURL(/\/approvals$/);
-  // Home has no sidebar entry; it opens from the sidebar's More row (#8, #3418).
-  await openMoreSection(page,'home');
-  await expect(page.locator('.stats strong').first()).toHaveText(String(count));
+  // Today is the rail's first place (lab), and its deck holds the same count.
+  await page.locator('[data-place="today"]:visible').click();
+  if(count) await expect(page.locator('.td-deck h2 b')).toHaveText(String(count)); else await expect(page.getByRole('heading',{name:'Nothing needs you'})).toBeVisible();
  } finally { await fake.close(); }
 });
 

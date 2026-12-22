@@ -53,8 +53,8 @@ for(const values of [owner,{...owner,code:'0'.repeat(63)+'1'}]) {
 }
 // First run signs the Owner in with the password just chosen: no email step.
 const home=await submit({...owner,code});
-// The app opens on Chats (#3701): the main Agent's Team chat, or a new chat while the Company has no Agent. A release
-// before it opened on the Company's Home, and the update jobs run this check on the previous release too.
+// The app opens on Today, the Company's Home address (lab). The releases before it opened on Chats (#3701): the main
+// Agent's Team chat, or a new chat; the update jobs run this check on the previous release too.
 assert.match(new URL(home.url).pathname,/^\/c\/[^/]+\/(?:chat|team\/[0-9a-f-]{36}|home)$/,`first run reached ${home.url}`);
 assert.equal(home.response.status,200,`first run reached ${home.url}`);
 assert.ok((await home.response.text()).includes(owner.company),'the Company\'s first page names the company');

@@ -65,7 +65,7 @@ export async function openNavigation(page:Page) {
 export async function closeNavigation(page:Page) {
  if(await page.locator('.sidebar.is-open').count()) { await page.keyboard.press('Escape'); await expect(page.locator('.sidebar.is-open')).toHaveCount(0); }
 }
-// Sections without a place of their own (Home among them) open from the rail's More, on a phone the tab bar's (#3701).
+// Sections without a place of their own open from the rail's More, on a phone the tab bar's (#3701).
 export async function openMoreSection(page:Page,path:string) {
  await openMore(page);
  await page.getByRole('menu',{name:'More sections'}).locator(`a[href$="/${path}"]`).click();

@@ -72,7 +72,7 @@ page and in the local database:
    profile and put Lead on it;
 2. signs out, signs back in with that email and password, answers "Alone" and lands in a Conversation with Lead;
 3. sends Lead a message and sees the reply on the page, and again after a reload, read from the Conversation's Engine session; the row names that session and `public.conversation_messages` holds nothing of it (#883);
-4. opens Numbers (the KPI dashboard) from the sidebar;
+4. writes a post in the Studio and approves it, then opens Numbers from the sidebar;
 5. puts the seed back, signs in as `omar@example.com`, opens RS Learning's Kanban board from the sidebar and finds, in
    Running with its "Working on it now" symbol, the Task the fake Engine holds (`scripts/cloud-hermes.mjs`): the board
    is the Company's Engine's own Kanban board (#2154), its eight columns read from the Engine's own workflow;

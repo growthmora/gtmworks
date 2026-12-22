@@ -8,7 +8,7 @@ import { installJob } from './install-job.mjs';
 
 // scripts/check-install-proxy.mjs runs in the install job against a real install behind an HTTPS proxy (issue #40).
 // Here it runs against a stand-in for that install, once as the app now answers and once with the reported fault.
-const slug='proxy-company-1', lead='95000000-0000-4000-8000-000000000011';
+const slug='proxy-company-1';
 // checksCode and closes: first run opens only with the setup code and only once (issue #50), unless a fault is staged.
 const setupCode='5e7c0de'.padEnd(64,'0');
 function install({signInAt,checksCode=true,closes=true,linksSupported=true}) {
@@ -27,10 +27,10 @@ function install({signInAt,checksCode=true,closes=true,linksSupported=true}) {
   if(url.pathname==='/first-run/submit' && request.method==='POST') {
    if(setUp && closes) return send(404);
    if(!coded(new URLSearchParams(body).get('code'))) return send(403);
-   // First run signs the Owner in with the chosen password and opens the Company on Chats, with no email (issue #41, #3701).
+   // First run signs the Owner in with the chosen password and opens the Company on Today, with no email (issue #41, lab).
    if(!new URLSearchParams(body).get('password')) return send(400);
    setUp=true;
-   return send(303,{location:`${signInAt(base)}/c/${slug}/chats`,'set-cookie':'session=s; Path=/'});
+   return send(303,{location:`${signInAt(base)}/c/${slug}/home`,'set-cookie':'session=s; Path=/'});
   }
   if(url.pathname==='/sign-in') return send(200);
   if(url.pathname==='/auth/v1/token' && request.method==='POST' && url.searchParams.get('grant_type')==='password') {
@@ -49,11 +49,9 @@ function install({signInAt,checksCode=true,closes=true,linksSupported=true}) {
   if(url.pathname==='/join/submit' && request.method==='POST') {
    const form=new URLSearchParams(body);
    assert.match(form.get('code') || '',/^[a-f0-9]{64}$/); assert.ok(form.get('email'));
-   return send(303,{location:`${base}/c/${slug}/chats`,'set-cookie':'session=s; Path=/'});
+   return send(303,{location:`${base}/c/${slug}/home`,'set-cookie':'session=s; Path=/'});
   }
-  // Chats opens the main Agent's Team chat (#3701).
-  if(url.pathname===`/c/${slug}/chats` && cookie.includes('session=s')) return send(307,{location:`${base}/c/${slug}/team/${lead}`});
-  if(url.pathname===`/c/${slug}/team/${lead}` && cookie.includes('session=s')) return send(200,{},'<h1>Proxy Company</h1>');
+  if(url.pathname===`/c/${slug}/home` && cookie.includes('session=s')) return send(200,{},'<h1>Proxy Company</h1>');
   // The Kanban board (#2154): its page, and the old work/board address that sends a browser to it.
   if(url.pathname===`/c/${slug}/work/kanban` && cookie.includes('session=s')) return send(200,{},'<h1>Kanban board</h1>');
   if(url.pathname===`/c/${slug}/work/board`) return send(307,{location:`${base}/c/${slug}/work/kanban`});
@@ -75,9 +73,9 @@ async function check(server,env={}) {
 test('the proxied install check follows the password first run to the Company home, joins a Person by Invite link, and keeps every redirect on the public origin', async () => {
  const {status,output}=await check(await install({signInAt:base=>base}),{CHECK_KANBAN_BOARD:'1'});
  assert.equal(status,0,output);
- assert.match(output,new RegExp(`Reached http://127\\.0\\.0\\.1:\\d+/c/${slug}/team/${lead}`));
+ assert.match(output,new RegExp(`Reached http://127\\.0\\.0\\.1:\\d+/c/${slug}/home`));
  assert.match(output,new RegExp(`The Kanban board opens at http://127\\.0\\.0\\.1:\\d+/c/${slug}/work/kanban`));
- assert.match(output,new RegExp(`Invite link joined proxy-joined@example\\.com in http://127\\.0\\.0\\.1:\\d+/c/${slug}/chats`));
+ assert.match(output,new RegExp(`Invite link joined proxy-joined@example\\.com in http://127\\.0\\.0\\.1:\\d+/c/${slug}/home`));
 });
 
 test('an older release without Invite links skips that step, and first run still passes', async () => {
@@ -102,7 +100,7 @@ test('the install check fails when the setup code still works after setup', asyn
 test('the proxied install check fails when a redirect leaves the public origin for the inside of the install', async () => {
  const {status,output}=await check(await install({signInAt:()=>'http://inside.internal:8080'}));
  assert.equal(status,1);
- assert.match(output,new RegExp(`stays on http://127\\.0\\.0\\.1:\\d+: http://inside\\.internal:8080/c/${slug}/chats`));
+ assert.match(output,new RegExp(`stays on http://127\\.0\\.0\\.1:\\d+: http://inside\\.internal:8080/c/${slug}/home`));
 });
 
 // The install sends no email (#948, ADR 0019): it has no mailbox service and no SMTP or mailer setting. Sign-in stays

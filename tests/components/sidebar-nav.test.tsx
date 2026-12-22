@@ -33,9 +33,9 @@ const more = async (screen: Awaited<ReturnType<typeof render>>) => {
  if (button.element().getAttribute('aria-expanded') !== 'true') await button.click();
 };
 const names = () => [...document.querySelectorAll('[role="menu"] a[role="menuitem"]')].map(link => link.textContent);
-const entries = ['Members', 'Activity log', 'Routines', 'Company knowledge', 'Home', 'Skills', 'Library', 'Usage'];
+const entries = ['Members', 'Activity log', 'Routines', 'Company knowledge', 'Skills', 'Library', 'Usage'];
 
-test('Routines and Company knowledge sit in More, on the rail at 1440 and on the tab bar at 390, where Numbers comes first', async () => {
+test('Routines and Company knowledge sit in More, on the rail at 1440 and on the tab bar at 390, after the places it has no tab for', async () => {
  route.pathname = '/c/rs-learning/home'; route.search = '';
  await page.viewport(1440, 900);
  const wide = await render(sidebar('contributor'));
@@ -49,8 +49,8 @@ test('Routines and Company knowledge sit in More, on the rail at 1440 and on the
  await page.viewport(390, 900);
  const narrow = await render(sidebar('contributor'));
  await more(narrow);
- // The phone's More starts with the rail's place its tab bar has no room for.
- expect(names()).toEqual(['Numbers', ...entries]);
+ // The phone's More starts with the rail's places its tab bar has no room for.
+ expect(names()).toEqual(['Agents', 'Inbox', 'Numbers', ...entries]);
  await expect.element(narrow.getByRole('menuitem', { name: 'Numbers' })).toHaveAttribute('href', '/c/rs-learning/numbers');
  await expect.element(narrow.getByRole('menuitem', { name: 'Members' })).toBeVisible();
  await expect.element(narrow.getByRole('menuitem', { name: 'Routines' })).toBeVisible();

@@ -26,7 +26,7 @@ async function firstRun(page:Page,email:string) {
  await page.getByLabel('Confirm password').fill('already-here-password');
  await page.getByLabel('First company name').fill('First Company');
  await page.getByRole('button',{name:'Create and sign in'}).click();
- await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}\/(?:chat|team\/[0-9a-f-]{36})$/);
+ await expect(page).toHaveURL(/\/c\/first-company-[a-f0-9]{8}(?:\/home)?$/);
 }
 const counts=(baseURL:string)=>localQuery(`select
  (select count(*)::int from auth.users) accounts,
@@ -61,7 +61,7 @@ test('a first-owner link makes the Company with its sender as Owner, signed in; 
  await page.goto(ownerLink(baseURL!,secret));
  await fillOwner(page);
  await page.getByRole('button',{name:'Create and sign in'}).click();
- await expect(page).toHaveURL(/\/c\/held-company-[a-f0-9]{8}\/(?:chat|team\/[0-9a-f-]{36})$/);
+ await expect(page).toHaveURL(/\/c\/held-company-[a-f0-9]{8}(?:\/home)?$/);
  await expect(page.locator('.chat')).toBeVisible();
  expect(counts(baseURL!)).toEqual({accounts:1,people:1,companies:1,owners:1});
  expect(localQuery(`select c.name,c.engine_id is not null attached,m.role,m.grant_publishing,m.grant_money_figures,m.grant_customer_data,p.name person
@@ -100,6 +100,6 @@ test('an email that already has an account is refused, points to naming the Owne
  expect(linkState(baseURL!)).toEqual([{used:false,secret_hash:ownerSecretHash(secret)}]);
  await fillOwner(page,{...input,email:'someone-new@example.test'});
  await page.getByRole('button',{name:'Create and sign in'}).click();
- await expect(page).toHaveURL(/\/c\/held-company-[a-f0-9]{8}\/(?:chat|team\/[0-9a-f-]{36})$/);
+ await expect(page).toHaveURL(/\/c\/held-company-[a-f0-9]{8}(?:\/home)?$/);
  expect(counts(baseURL!)).toEqual({accounts:2,people:2,companies:2,owners:2});
 });

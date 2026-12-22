@@ -192,9 +192,9 @@ test('drawer targets are at least 44px and do not overlap', async ({ page }) => 
       await expect(drawer).toHaveAttribute('aria-modal', 'true');
       await mkdir('test-results/screenshots', { recursive: true });
       await page.screenshot({ path: `test-results/screenshots/drawer-${language}-390.png` });
-      // The Inbox is the tab bar's, below the drawer, even when nothing waits (the manager has nothing to approve in the
-      // seed, #3701); the company picker is a target of the drawer like the rest.
-      await expect(page.locator('.shell-tabbar [data-place="inbox"]')).toHaveAccessibleName('Inbox');
+      // What waits is counted on the tab bar's Today (lab), below the drawer, even when nothing does (the manager has
+      // nothing to approve in the seed, #3701); the company picker is a target of the drawer like the rest.
+      await expect(page.locator('.shell-tabbar [data-place="today"]')).toHaveAccessibleName('Today');
       await expect(drawer.getByRole('button', { name: 'Choose company', exact: true })).toBeVisible();
       const targets = drawer.locator(':is(.sb-item, .switch, .circle-btn, .me, .agent-tile)');
       const count = await targets.count();

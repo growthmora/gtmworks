@@ -41,8 +41,8 @@ test('first-run refusals log distinct causes and retain their responses and acco
   {name:'cleanup error',sqlError,cleanupError:true,actions:['complete_setup','first_run_cleanup'],cleanup:1},
   {name:'short password',input:{...input,password:'short',confirm:'short'},actions:['first_run_invalid_input'],status:303,location:'/first-run?invalid=passwordTooShort'},
   {name:'mismatched password',input:{...input,confirm:'something-else'},actions:['first_run_invalid_input'],status:303,location:'/first-run?invalid=passwordsDoNotMatch'},
-  {name:'sign-in after setup fails',signInError:{name:'AuthApiError',code:'unexpected_failure',status:500,message:'Database error'},actions:['first_run_signIn'],status:303,location:'/sign-in?next=%2Fc%2Fcompany-slug%2Fchats'},
-  {name:'successful setup',actions:[],status:303,location:'/c/company-slug/chats'},
+  {name:'sign-in after setup fails',signInError:{name:'AuthApiError',code:'unexpected_failure',status:500,message:'Database error'},actions:['first_run_signIn'],status:303,location:'/sign-in?next=%2Fc%2Fcompany-slug%2Fhome'},
+  {name:'successful setup',actions:[],status:303,location:'/c/company-slug/home'},
  ]) await t.test(scenario.name,async()=>{
   const lines=[],open=[...(scenario.open ?? [true])];
   let deleted=0,created=0,completed=0;

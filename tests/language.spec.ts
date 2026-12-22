@@ -1,6 +1,6 @@
 import { test, expect, type Locator } from './fresh-seed';
 import { mkdir } from 'node:fs/promises';
-import { signIn, openNavigation, closeNavigation, openMoreSection } from './sign-in';
+import { signIn, openNavigation, closeNavigation } from './sign-in';
 import { idle } from './navigation-measure';
 import { sections } from '../lib/navigation';
 import { i18n } from '../lib/i18n.mjs';
@@ -56,7 +56,7 @@ test('English and left to right, every section titled, and a Task title in Arabi
  await signIn(page,'manager@example.com','/c/rs-learning/home');
  await expect(page.locator('html')).toHaveAttribute('lang','en');
  await expect(page.locator('html')).toHaveAttribute('dir','ltr');
- await expect(page.locator('.topbar')).toHaveText('Home');
+ await expect(page.locator('.topbar')).toHaveText('Today');
  // Left to right: the rail at the left edge, the side panel just after it (#3701).
  const rail=(await page.locator('.shell-rail').boundingBox())!;
  expect(rail.x).toBe(0);
@@ -75,9 +75,9 @@ test('English and left to right, every section titled, and a Task title in Arabi
    ids.push((await made.json()).made);
   }
   const {t}=i18n();
-  // Home has no sidebar entry; it opens from the sidebar's More row (#8, #3418).
-  await openMoreSection(page,'home');
-  await expect(page.locator('.topbar')).toHaveText(t('home'));
+  // Today is the rail's first place (lab).
+  await page.locator('[data-place="today"]:visible').click();
+  await expect(page.locator('.topbar')).toHaveText(t('navToday'));
   for(const section of Object.keys(sections).filter(section=>section!=='work/new')) {
    await page.goto(`/c/rs-learning/${section}`);
    // Inbox's title says what is there (#3706): Waiting on you while something waits, else Inbox.

@@ -67,7 +67,7 @@ export async function POST(request:NextRequest) {
  }
  // The Owner is signed in with the password just chosen, so no email step is needed. Should that fail, the Company is
  // made and the sign-in page opens on its home.
- const next=`/c/${slug}/chats`, db=await supabase();
+ const next=`/c/${slug}/home`, db=await supabase();
  const {error:signIn}=await db.auth.signInWithPassword({email:input.email,password:input.password});
  if(signIn) {
   logActionFailure('first_owner_signIn',{name:signIn.name,code:signIn.code,status:signIn.status,message:signIn.message.replace(/\S+@\S+/g,'[redacted]')});

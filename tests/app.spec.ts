@@ -35,19 +35,6 @@ test('Paperclip Inter loads locally and draws every page',async({page,context})=
    for(const el of await page.locator(':is(.content h1,.content h2,.content h3,.modal h2):not(.board-view *)').all()) expect(await el.evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].trim().replaceAll(/["']/g,''))).toBe(family);
    // The shell's rail, top bar and panel labels and the board's headings (ADR 0013) take the same face.
    if(width===1440) for(const heading of await page.locator('.shell-rail, .shell-top, .sidebar .sb-label, .board-view h1, .board-view h2').all()) expect(await heading.evaluate(el=>getComputedStyle(el).fontFamily.split(',')[0].trim().replaceAll(/["']/g,''))).toBe(family);
-   if(path==='home') for(const metric of await page.locator('.stats .stat').all()) {
-    // "Waiting on you" is read in the browser after the page has drawn, and says nothing until it has (home-board.tsx):
-    // its empty box sits at 0,0, which would read as no overlap (#1952). Each figure is measured once it is written.
-    await expect(metric.locator('strong')).not.toBeEmpty();
-    const geometry=await metric.evaluate(node=>{
-     const value=node.querySelector('strong')!,icon=node.querySelector('svg')!;
-     const range=document.createRange();range.selectNodeContents(value);
-     const text=range.getBoundingClientRect(),graphic=icon.getBoundingClientRect();
-     return {width:text.width,gap:graphic.left-text.right};
-    });
-    expect(geometry.width,'work figure is drawn').toBeGreaterThan(0);
-    expect(geometry.gap,'work figure must not overlap its icon').toBeGreaterThanOrEqual(0);
-   }
    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
   }
  }
@@ -268,7 +255,7 @@ test('Invite link signs the new member into the company',async({page,context})=>
  await page.getByLabel('Your name').fill('Invited Person'); await page.getByLabel('Email').fill('invited@example.com');
  await page.getByLabel('Password',{exact:true}).fill('invited-password'); await page.getByLabel('Confirm password').fill('invited-password');
  await page.getByRole('button',{name:'Join and sign in'}).click();
- await expect(page).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/); await expect(page.locator('.chat')).toBeVisible();
+ await expect(page).toHaveURL(/\/c\/rs-learning(?:\/home)?$/); await expect(page.locator('.chat')).toBeVisible();
  // The joined Person reads and works by the Role the link gave, a Contributor: the Members page shows it, and offers them
  // no change to a Member.
  await page.goto('/c/rs-learning/settings?section=members');
@@ -278,7 +265,7 @@ test('Invite link signs the new member into the company',async({page,context})=>
 
 test('the Owner of every company lands on a Company home from the sign-in page and opens each one with no extra verification step',async({page})=>{
  // Signing in from the sign-in page itself, with no page asked for, lands a person of several companies on a Company home.
- await signIn(page,'omar@example.com','/sign-in'); await expect(page).toHaveURL(/\/c\/[^/]+\/(?:chat|team\/[0-9a-f-]{36})$/);
+ await signIn(page,'omar@example.com','/sign-in'); await expect(page).toHaveURL(/\/c\/[^/]+(?:\/home)?$/);
  await page.goto('/c/rs-learning/home'); await expect(page.locator('.home-dashboard')).toBeVisible();
  for(const slug of ['rs-consultations','aleem']) { await chooseCompany(page,slug); await expect(page).toHaveURL(new RegExp(`/c/${slug}/home$`)); await expect(page.locator('.home-dashboard')).toBeVisible(); }
 });

@@ -164,7 +164,7 @@ test('a former Member with a new invite recovers their own account and keeps one
   await joiner.getByLabel('Password', { exact: true }).fill(newPassword);
   await joiner.getByLabel('Confirm password').fill(newPassword);
   await joiner.getByRole('button', { name: 'Join and sign in' }).click();
-  await expect(joiner).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
+  await expect(joiner).toHaveURL(/\/c\/rs-learning(?:\/home)?$/);
   expect((await laneRowsAsync(`select count(*)::int n from auth.users where lower(email)='${email}'`))).toEqual([{ n: 1 }]);
   expect((await laneRowsAsync(`select m.person_id::text,m.role,m.removed_at is null active from public.members m where m.company_id='${company}' and m.person_id='${person}'`)))
    .toEqual([{ person_id: person, role: 'viewer', active: true }]);

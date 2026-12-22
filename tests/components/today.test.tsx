@@ -109,6 +109,12 @@ test('the stopped Tasks are counted from the board\'s own read, with the way to 
  await expect.element(screen.getByRole('link', { name: 'One Task is stopped' })).toHaveAttribute('href', '/c/acme/work/kanban');
 });
 
+test('a week with nothing in it offers to plan the month, and is no row of warnings', async () => {
+ posts = []; const screen = await show();
+ await expect.element(screen.getByRole('link', { name: 'Plan the month' }).first()).toHaveAttribute('href', '/c/acme/studio?plan=1');
+ expect(document.querySelectorAll('.td-week li[data-gap]')).toHaveLength(0);
+});
+
 test('a Viewer is asked nothing and sees what goes out next, and at 390 px nothing is wider than the phone', async () => {
  await page.viewport(390, 844);
  const screen = await show({ manage: false, canWrite: false });

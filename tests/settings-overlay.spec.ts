@@ -528,7 +528,7 @@ test('the Owner makes an Invite link from the Team table, a Manager reads the pe
  await person.getByLabel('Password',{exact:true}).fill('team-person-password');
  await person.getByLabel('Confirm password').fill('team-person-password');
  await person.getByRole('button',{name:'Join and sign in'}).click();
- await expect(person).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
+ await expect(person).toHaveURL(/\/c\/rs-learning(?:\/home)?$/);
  await fresh.close();
 
  await page.goto('/c/rs-learning/settings?section=members');

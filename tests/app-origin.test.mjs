@@ -60,7 +60,7 @@ test('first run signs the Owner in and redirects on APP_ORIGIN, not on the forwa
  const requests=server();
  const response=await submit(new NextRequest('http://gateway:8080/first-run/submit',{method:'POST',headers:inside,body:form(owner)}));
  assert.equal(response.status,303);
- assert.equal(response.headers.get('location'),`${origin}/c/first-company-0000abcd/chats`);
+ assert.equal(response.headers.get('location'),`${origin}/c/first-company-0000abcd/home`);
  assert.ok(requests.some(url=>url.pathname==='/auth/v1/token'&&url.searchParams.get('grant_type')==='password'),'the Owner signed in with the password');
  assert.ok(!requests.some(url=>url.pathname==='/auth/v1/otp'),'no sign-in email was requested');
 });
@@ -88,9 +88,9 @@ test('the auth callback redirects on APP_ORIGIN after the code is exchanged and 
  const requests=server();
  // A sign-in email leaves its code verifier in the browser's cookies; the callback needs it to exchange the code.
  await (await supabase()).auth.signInWithOtp({email:owner.email,options:{emailRedirectTo:`${origin}/auth/callback`}});
- const signedIn=await callback(new NextRequest(`http://gateway:8080/auth/callback?code=one-time&next=${encodeURIComponent('/c/first-company-0000abcd/chats')}`,{headers:inside}));
+ const signedIn=await callback(new NextRequest(`http://gateway:8080/auth/callback?code=one-time&next=${encodeURIComponent('/c/first-company-0000abcd/home')}`,{headers:inside}));
  assert.ok(requests.some(url=>url.pathname==='/auth/v1/token'),'the code was exchanged');
- assert.equal(signedIn.headers.get('location'),`${origin}/c/first-company-0000abcd/chats`);
+ assert.equal(signedIn.headers.get('location'),`${origin}/c/first-company-0000abcd/home`);
  const noCode=await callback(new NextRequest('http://gateway:8080/auth/callback',{headers:inside}));
  assert.equal(noCode.headers.get('location'),`${origin}/sign-in`);
 });

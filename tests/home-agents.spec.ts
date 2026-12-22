@@ -45,7 +45,7 @@ test('a Company with only its main Agent finds one tile, named Lead, and no fixe
 
 test('a Member sees the main Agent first, then the made Agent shown to them, and no hidden Agent',async({page})=>{
  await signIn(page,'reviewer@example.com','/c/rs-learning/home');
- await expect(page.locator('.home-agents article h2')).toHaveText(['Lead','Meta Ads']);
+ await expect(page.locator('.home-agents article h3')).toHaveText(['Lead','Meta Ads']);
  await expect(page.locator('.home-agents')).not.toContainText('SEO');
 });
 

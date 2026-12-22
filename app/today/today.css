@@ -56,6 +56,7 @@
 
 .gw .td-week { display: flex; flex-direction: column; padding: var(--s4) var(--s5); } .gw .td-week .st-card__h { margin-bottom: var(--s2); }
 .gw .td-week ol { display: grid; flex: 1; grid-auto-rows: minmax(52px, auto); align-content: space-between; } .gw .td-week li { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: var(--s3); align-items: center; padding: 6px 0; } .gw .td-week li + li { border-top: 1px solid var(--gw-line-1); }
+.gw .td-plan { justify-self: stretch; justify-content: center; margin-top: var(--s3); }
 .gw .td-date { display: grid; justify-items: center; line-height: 1.3; } .gw .td-date b { font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-semibold); } .gw .td-date small { font-size: var(--gw-fs-2xs); color: var(--gw-text-3); } .gw .td-week li[data-today] .td-date small { color: var(--gw-accent); }
 .gw .td-week li > div { display: grid; gap: 4px; min-width: 0; }
 .gw .td-out { display: grid; grid-template-columns: 38px minmax(0, 1fr); justify-content: stretch; align-items: center; gap: 10px; width: calc(100% + 12px); min-height: 0; margin-inline: -6px; padding: 3px 6px; border: 0; border-radius: var(--gw-r-sm); background: transparent; color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-sm); text-align: start; cursor: pointer; }

@@ -136,7 +136,6 @@ export const placements: Record<string, Placement> = {
   'nav-item-hover': { path: '/c/rs-learning/home', selector: '.sb-item:not([aria-current])', hover: true },
   'nav-group-label': { path: '/c/rs-learning/home', selector: '.sb-label' },
   'column-title': { path: board, selector: 'main .col:not(:has(.dot--waiting)) .col__name' },
-  stat: { path: '/c/rs-learning/home', selector: 'main .stat', text: 'main .stat strong:not(.unavailable)' },
   // New card opens at its own address (#836); the New channel dialog it was placed on left with Channels (#922).
   dialog: { path: '/c/rs-learning/work/new', selector: '.gw.modal.nc-dlg[open]' },
   // The Plan board (#2351): its top bar, board header, list, card front, an expanded label, a badge, Add a card and the

@@ -72,7 +72,7 @@ export async function POST(request:NextRequest) {
  }
  // The Member is signed in with the password just chosen. Should that fail, the password is saved and the sign-in page
  // opens on the Company's home.
- const next=`/c/${member.slug}/chats`, db=await supabase();
+ const next=`/c/${member.slug}/home`, db=await supabase();
  const {error:signIn}=await db.auth.signInWithPassword({email:member.email,password});
  if(signIn) {
   logActionFailure('password_link_signIn',redacted(signIn));

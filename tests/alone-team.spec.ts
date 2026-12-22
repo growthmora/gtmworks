@@ -80,7 +80,7 @@ test('the first Person who joins with an Invite link makes the Company a team an
  await person.getByLabel('Password',{exact:true}).fill('alone-joined-password');
  await person.getByLabel('Confirm password').fill('alone-joined-password');
  await person.getByRole('button',{name:'Join and sign in'}).click();
- await expect(person).toHaveURL(/\/c\/rs-consultations\/(?:chat|team\/[0-9a-f-]{36})$/);
+ await expect(person).toHaveURL(/\/c\/rs-consultations(?:\/home)?$/);
  await fresh.close();
  expect((await laneRowsAsync(`select work_mode from public.companies where id='${company}'`))[0].work_mode).toBe('team');
 

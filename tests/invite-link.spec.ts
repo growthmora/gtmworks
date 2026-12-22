@@ -111,9 +111,8 @@ test('the Administrator makes an Invite link, a preview leaves it unused, and th
  await expect(person.getByText('Use at least 10 characters for your password.')).toBeVisible();
  expect((await laneRowsAsync(`select used_at is null unused from public.company_links`))).toEqual([{unused:true}]);
  await join(person,joiner);
- await expect(person).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
- // The landing is Lead's Team chat (#3701), which these Agents, rows with no Engine behind them, cannot open: the panel
- // is read on All conversations, a page drawn without the Engine.
+ await expect(person).toHaveURL(/\/c\/rs-learning(?:\/home)?$/);
+ // The panel is read on All conversations, a page drawn without the Engine.
  await person.goto('/c/rs-learning/conversations');
  await expect(names(person)).toHaveText(['Lead','SEO']);
  // No request address ever carried the secret.
@@ -155,7 +154,7 @@ test('a Person with an account signs in on the link page, joins with the link’
   await person.getByLabel('Email',{exact:true}).fill(existing.email);
   await person.getByLabel('Password',{exact:true}).fill(existing.password);
   await person.getByRole('button',{name:'Sign in and join'}).click();
-  await expect(person).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
+  await expect(person).toHaveURL(/\/c\/rs-learning(?:\/home)?$/);
   await person.goto('/c/rs-learning/conversations');
   await expect(names(person)).toHaveText(['Lead','Meta Ads']);
   expect((await laneRowsAsync(`select m.role,p.name,m.person_id from public.members m join public.people p on p.id=m.person_id join auth.users u on u.id=m.person_id where m.company_id='${company}' and u.email='${existing.email}'`)))
@@ -263,9 +262,8 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  await person.goto(second);
  await expect(person.getByText('You’re joining RS Learning as Viewer.')).toBeVisible();
  await join(person,mona);
- await expect(person).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
- // The landing is Lead's Team chat (#3701), which these Agents, rows with no Engine behind them, cannot open: the panel
- // is read on All conversations, a page drawn without the Engine.
+ await expect(person).toHaveURL(/\/c\/rs-learning(?:\/home)?$/);
+ // The panel is read on All conversations, a page drawn without the Engine.
  await person.goto('/c/rs-learning/conversations');
  await expect(names(person)).toHaveText(['Lead','SEO']);
  await fresh.close();
@@ -402,7 +400,7 @@ test('an ended email invitee joins with the same email through an Invite link, t
   await person.goto(`/join#code=${secret}`);
   await expect(person.getByText('You’re joining RS Learning as Contributor.')).toBeVisible();
   await join(person,shell);
-  await expect(person).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
+  await expect(person).toHaveURL(/\/c\/rs-learning(?:\/home)?$/);
   await person.goto('/c/rs-learning/conversations');
   await expect(names(person)).toHaveText(['Lead','Meta Ads']);
   expect((await laneRowsAsync(`select id,email_confirmed_at is not null confirmed,encrypted_password<>'' has_password,last_sign_in_at is not null signed_in from auth.users where lower(email)='${shell.email}'`)))
@@ -462,7 +460,7 @@ test('an open Members table shows a join without a reload and tells the Administ
   await person.goto(link);
   await expect(person.getByLabel('Your name')).toHaveValue(label);
   await join(person,{name:label,email,password:'live-join-password'});
-  await expect(person).toHaveURL(/\/c\/rs-learning\/(?:chat|team\/[0-9a-f-]{36})$/);
+  await expect(person).toHaveURL(/\/c\/rs-learning(?:\/home)?$/);
  } finally { await fresh.close(); }
 
  await expect(page.locator('.toast')).toHaveText(`${label} joined as Viewer with your invite link.`,{timeout:20000});

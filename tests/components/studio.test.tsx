@@ -102,6 +102,11 @@ test('a month is planned in one press, changed where it stands, and handed to an
  await expect.element(screen.getByText('Added, and Copywriter has started writing')).toBeVisible();
 });
 
+test('coming from Today to plan, the ideas are there and the address says it once', async () => {
+ history.replaceState(null, '', '?plan=1'); const screen = await show();
+ await expect.element(screen.getByRole('region', { name: 'Plan the month' })).toBeVisible(); expect(location.search).toBe('');
+});
+
 test('at 390 px each view fits the phone and a post opens over the whole of it', async () => {
  await page.viewport(390, 844); posts = [post('one', 'review', 9, 'Cold brew'), post('two', 'approved', 10, 'Behind the roast'), post('three', 'idea', null, 'Why we slurp', '')];
  for (const view of ['calendar', 'feed', 'pipeline'] as const) { const screen = await show({ view }); await expect.element(screen.getByText('Cold brew').first()).toBeInTheDocument(); expect(document.documentElement.scrollWidth, view).toBeLessThanOrEqual(390); await screen.unmount(); }
