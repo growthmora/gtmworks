@@ -1,5 +1,8 @@
 {
  "issue": 4134,
  "date": "2026-12-23",
- "en": { "title": "Leave a note is easier to tap on a phone", "body": "In a phone's side menu, Leave a note is now as tall as a finger needs. A chat you just started shows on its agent's Activity tab without reloading the page." }
+ "en": {
+  "title": "Your first chat no longer reads as no chat",
+  "body": "While your first chat with an agent is starting, its Activity tab shows it loading instead of saying there is no conversation yet."
+ }
 }

@@ -34,7 +34,6 @@ import { readAgentArchive, readCompanyArchive } from '@/lib/agent-archive.mjs';
 import { readAgentPermissions } from '@/lib/standing-permissions.mjs';
 import { readAgentPresence } from '@/lib/agent-presence.mjs';
 import { personConversations } from '@/lib/conversation-list';
-import { youngFor } from '@/lib/session-list-reads';
 import { i18n } from '@/lib/i18n.mjs';
 import { roleAtLeast, type Role } from '@/lib/member-roles.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
@@ -96,15 +95,11 @@ const parts:Record<string,{role?:Role,agent?:boolean,skill?:boolean,read:(ask:As
  // One Agent's own usage for its page (#3996): the Agent must be one the reader sees (agentEngine), any Role that sees it.
  agentUsage:{agent:true,read:({db,company,agent,days})=>readAgentUsage(db,{company,agent,days})},
  // The reader's own Conversations with this Agent, for its Activity tab's Conversations section (#4042): each with a
- // session, newest first, from the same personConversations read the lists use. `starting` says one made in the last
- // `youngFor` has no session yet (#4134): the section asks again until it has one.
+ // session, newest first, from the same personConversations read the lists use.
  agentConversations:{agent:true,read:async({db,company,agent,person})=>{
   const {t}=i18n();
   const found=await personConversations(db,company,t,{person}).catch(()=>null);
-  if(found===null) return {state:'unread',conversations:[],starting:false};
-  const own=found.filter(chat=>chat.agent===agent);
-  return {state:'found',conversations:own.filter(chat=>chat.session).map(chat=>({id:chat.id,title:chat.title})),
-   starting:own.some(chat=>!chat.session&&Date.now()-Date.parse(chat.created)<youngFor)};
+  return found===null?{state:'unread',conversations:[]}:{state:'found',conversations:found.filter(chat=>chat.agent===agent&&chat.session).map(chat=>({id:chat.id,title:chat.title}))};
  }},
  learning:{read:({db,company})=>readCompanyLearning(db,{company}).catch(()=>({state:'failed',agents:null}))},
  skillPage:{agent:true,skill:true,read:({db,company,agent,skill,person})=>readCompanySkillPage(db,{company,agent,name:skill,person}).catch(()=>null)},
