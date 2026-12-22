@@ -39,6 +39,7 @@ COPY --from=build --chown=node:node /app/scripts/install-engine.mjs /app/scripts
 COPY --from=build --chown=node:node /app/scripts/engines-busy.mjs ./scripts/
 # gtmworks's own web server (ADR 0060): Next's standalone build, and the Screen's live stream on the same address.
 COPY --from=build --chown=node:node /app/scripts/web-server.mjs /app/scripts/web-requests.mjs ./scripts/
+COPY --from=build --chown=node:node /app/scripts/update-artifacts.mjs /app/scripts/update-decision.mjs ./scripts/
 COPY --from=build --chown=node:node /app/package.json ./package.json
 # Settings › About opens both as plain text (/licenses/<name>, #616).
 COPY --from=build --chown=node:node /app/LICENSE /app/THIRD_PARTY_NOTICES.md ./
