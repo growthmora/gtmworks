@@ -1,4 +1,4 @@
-import { api, boardPage, el, moveOf, putBack, qrCode, say, t } from './shared.js';
+import { api, boardPage, el, moveOf, notice, putBack, qrCode, say, t } from './shared.js';
 import { drawLocationPopover } from './map.js';
 import { current, currentList, listOf, write } from './board.js';
 import { draw } from './lists.js';
@@ -113,7 +113,7 @@ export function drawPopover(card, list) {
         // Made from this board (#3074): a card another tab moved to a third board since is refused there, not moved from it.
         const onBoard = held.board.id;
         write('PATCH', () => `cards/${moving.id}`, () => ({ board: chosen.board, list: chosen.list.id, position: chosen.position(), onBoard }))
-          .then(made => { if (made) say(t('movedTo', chosen.boardName)); });
+          .then(made => { if (made) notice(t('movedTo', chosen.boardName)); });
         return;
       }
       const target = listOf(chosen.list.id);
@@ -199,7 +199,7 @@ export function drawPopover(card, list) {
           if (!made) return;
           const into = chosen.board === held.board.id && listOf(chosen.list.id);
           if (into && !cardOf(made.id)) { const mirror = { ...made }; delete mirror.spreadOut; placeByPosition(into, mirror); draw(); }
-          say(t('mirroredTo', chosen.boardName));
+          notice(t('mirroredTo', chosen.boardName));
         });
     };
     return shell(t('mirrorCard'), el('h4', { text: t('selectDestination') }), ...place.fields, el('p', { class: 'pop-note', text: t('mirrorSaid') }),

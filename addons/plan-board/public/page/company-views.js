@@ -1,4 +1,4 @@
-import { api, colourOf, el, locale, say, t } from './shared.js';
+import { api, colourOf, el, locale, notice, say, t } from './shared.js';
 import { chip, datesBadge } from './front-parts.js';
 import { hold, reading, region } from './settled.js';
 
@@ -40,7 +40,7 @@ function choose(change) {
     if (mine !== choices) return;
     Object.assign(read, confirmed);
     drawViews();
-    say(t('saveFailed'));
+    notice(t('saveFailed'));
   }).finally(done);
 }
 

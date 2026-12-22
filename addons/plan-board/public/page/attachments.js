@@ -1,5 +1,5 @@
 import { drawPopoverAct } from './acts.js';
-import { api, boardPage, canChange, cutShort, el, failedWith, say, t } from './shared.js';
+import { api, boardPage, canChange, cutShort, el, failedWith, notice, say, t } from './shared.js';
 import { current, write } from './board.js';
 import { fileAddress, stickerImage } from './lists.js';
 import { cardWindow, drawCard, openPopover, redrawFront, saveCard, when } from './card.js';
@@ -29,8 +29,8 @@ const hostOf = url => { try { return new URL(url).hostname.replace(/^www\./, '')
 const sizeWords = bytes => bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 /** A file sent to the card: attached, or with `cover` made its cover. Refused at once when it is too large or, for a cover or a sticker, no image. */
 export function upload(card, file, { cover = false } = {}) {
-  if (file.size > largestFile) { say(t('fileTooLarge', file.name)); return; }
-  if (cover && !imageTypes.includes(file.type)) { say(t('notImage')); return; }
+  if (file.size > largestFile) { notice(t('fileTooLarge', file.name)); return; }
+  if (cover && !imageTypes.includes(file.type)) { notice(t('notImage')); return; }
   const sending = attaching.get(card.id) ?? [];
   const one = { name: file.name || 'file' };
   attaching.set(card.id, [...sending, one]);
@@ -40,7 +40,7 @@ export function upload(card, file, { cover = false } = {}) {
     headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-Plan-Board-Upload': encodeURIComponent(one.name) } })
     .then(made => {
       attaching.set(card.id, (attaching.get(card.id) ?? []).filter(other => other !== one));
-      say(made ? '' : t('uploadFailed', one.name));
+      if (made) say(''); else notice(t('uploadFailed', one.name));
       drawCard();
     });
 }
@@ -151,7 +151,7 @@ export function drawAttachPopover(card, shell) {
     catch { error.textContent = t('linkInvalid'); address.focus(); return; }
     held.popover = null;
     held.linkDraft = { url: '', text: '' };
-    saveCard(card, '/attachments', 'POST', { url: typed, name: text.value.trim() }).then(made => { if (!made) say(t('linkInvalid')); });
+    saveCard(card, '/attachments', 'POST', { url: typed, name: text.value.trim() }).then(made => { if (!made) notice(t('linkInvalid')); });
     cardWindow.querySelector('[data-focus="attach-action"]')?.focus();
   };
   for (const field of [address, text]) field.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); insert(); } });
@@ -186,7 +186,7 @@ export function drawAttachmentPopover(card, shell, close) {
   name.addEventListener('input', () => { held.editing.name = name.value; });
   const save = () => {
     const said = name.value.replace(/\s+/g, ' ').trim(), opened = held.editing.drawn ?? attachment.name;
-    if (!said) { say(t('nameMissing')); return; }
+    if (!said) { notice(t('nameMissing')); return; }
     held.popover = null; held.editing = null;
     const now = current(card), named = now.attachments.find(one => one.id === attachment.id) ?? attachment;
     // Only a name the person changed from the one drawn as the form opened is saved: an untouched form, drawn again since,
@@ -284,7 +284,7 @@ export function placeSticker(card, chosen, at = null) {
   // Placed near the middle of the front, a little to one side and turned a little, as a hand would stick it.
   card = current(card);
   const sticker = { id: `pending-${++held.pending}`, ...chosen, x: at ? at.x : Math.round(30 + Math.random() * 40), y: at ? at.y : Math.round(30 + Math.random() * 40), rotate: Math.round(Math.random() * 30 - 15) };
-  if (card.stickers.length >= 30) { say(t('tooManyStickers')); return false; }
+  if (card.stickers.length >= 30) { notice(t('tooManyStickers')); return false; }
   card.stickers.push(sticker);
   redrawFront(card);
   saveCard(card, '/stickers', 'POST', { ...(chosen.sticker ? { sticker: chosen.sticker } : { upload: chosen.upload }), x: sticker.x, y: sticker.y, rotate: sticker.rotate });
@@ -350,12 +350,12 @@ export function drawStickersPopover(card, shell) {
     picker(t('uploadSticker'), 'upload-sticker', files => {
       const file = files[0];
       if (!file) return;
-      if (!imageTypes.includes(file.type)) { say(t('notImage')); return; }
-      if (file.size > largestFile) { say(t('fileTooLarge', file.name)); return; }
+      if (!imageTypes.includes(file.type)) { notice(t('notImage')); return; }
+      if (file.size > largestFile) { notice(t('fileTooLarge', file.name)); return; }
       (async () => {
         let made;
         try { made = await api('POST', 'me/stickers', file, false, { 'Content-Type': file.type, 'X-Plan-Board-Upload': encodeURIComponent(file.name) }); }
-        catch (error) { say(failedWith(error)); return; }
+        catch (error) { notice(failedWith(error)); return; }
         // Saved with its answer cut (#3618): the person's stickers are read back, the new one among them, rather than one
         // with no file put in the shared list.
         if (!cutShort(made)) held.myStickers = [made, ...(held.myStickers ?? [])];
@@ -366,7 +366,7 @@ export function drawStickersPopover(card, shell) {
             held.myStickers = [...(held.myStickers ?? []).filter(one => !read.some(known => known.id === one.id)), ...read];
             held.myStickersRead = true;
           }
-          catch { say(t('changeCutShort')); return; }
+          catch { notice(t('changeCutShort')); return; }
         }
         if (held.popover === 'stickers') drawCard();
       })();

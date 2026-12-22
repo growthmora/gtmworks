@@ -1,4 +1,4 @@
-import { api, boardPage, canChange, canvas, editRefusal, el, failedWith, later, say, t } from './shared.js';
+import { api, boardPage, canChange, canvas, editRefusal, el, failedWith, later, notice, say, t } from './shared.js';
 import { drain, letGo } from './changes.js';
 import { draw } from './lists.js';
 import { closeCard, foundOf, openCard } from './card.js';
@@ -171,7 +171,7 @@ export const load = () => {
       return;
     }
     // The board read last stays shown, and is read again.
-    if (held.board) say(t('loadFailed'));
+    if (held.board) notice(t('loadFailed'));
     else canvas.replaceChildren(el('p', { class: 'empty', text: t('loadFailed') }));
     behind = true;
     // Every change that came meanwhile was saved before the next read begins, which holds it.
@@ -244,7 +244,7 @@ export const write = (method, path, body, { gone, headers, changes, answered, us
       return made;
     }
     // A refusal its caller answers itself (`answered`, #3421: a description saved over a newer one) is not said here.
-    catch (error) { if (error?.lost) held.lost++; if (!answered?.(error)) say(gone && error?.status === 404 ? t(gone) : failedWith(error)); held.stale = true; return null; }
+    catch (error) { if (error?.lost) held.lost++; if (!answered?.(error)) notice(gone && error?.status === 404 ? t(gone) : failedWith(error)); held.stale = true; return null; }
     finally { if (--held.waiting === 0 && held.stale) { held.stale = false; await load(); } }
   });
   held.writes = run.then(() => {}, () => {});

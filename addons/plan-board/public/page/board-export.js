@@ -1,4 +1,4 @@
-import { boardPage, el, qrCode, say, t } from './shared.js';
+import { boardPage, el, notice, qrCode, t } from './shared.js';
 import { boardId } from './board.js';
 import { held } from './state.js';
 import { closeBoardMenu, morePanels, showPanel } from './board-menu.js';
@@ -41,7 +41,7 @@ function drawExportPanel(body) {
       el('a', { class: 'button', id: 'export-json', href: `api/boards/${boardId}/export.json`, download: '', text: t('exportJson') }),
       el('button', { type: 'button', id: 'show-board-qr', text: t('showQr'), onclick: () => showPanel('qr') })),
     el('button', { type: 'button', id: 'copy-board-link', text: t('copyLink'),
-      onclick: () => navigator.clipboard?.writeText(link).then(() => say(t('linkCopied')), () => {}) }));
+      onclick: () => navigator.clipboard?.writeText(link).then(() => notice(t('linkCopied')), () => {}) }));
 }
 
 /** The board's QR code in its own panel, as the reference draws it, with the board's visibility note and a download. */

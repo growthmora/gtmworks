@@ -1,4 +1,4 @@
-import { api, editRefusal, el, later, say, t } from './shared.js';
+import { api, editRefusal, el, later, notice, t } from './shared.js';
 import { refresh, write } from './board.js';
 import { draw, fileAddress } from './lists.js';
 import { cardOf, colourWords, day, drawCard, initials, myself, personOf, redrawFront, reminderWords, repeatWords, when } from './card.js';
@@ -137,11 +137,11 @@ async function readOlder(untilLinked = false) {
     finally { if (!olderReads.older(mine)) readingOlder = false; }
     // A card left, or a request that replaced this one, draws nothing: the card open now owns the box.
     if (!olderReads.draw(mine) || held.opened !== id) return;
-    if (failed) { say(t('loadFailed')); drawHistory(); return; }
+    if (failed) { notice(t('loadFailed')); drawHistory(); return; }
     drawHistory();
   } finally { done(); }
   if (untilLinked && cardHistory && linkedComment() && !cardHistory.comments.some(one => one.id === linkedComment())) {
-    if (cardHistory.cursor) readOlder(true); else say(t('linkedCommentGone'));
+    if (cardHistory.cursor) readOlder(true); else notice(t('linkedCommentGone'));
   }
 }
 
@@ -220,7 +220,7 @@ function drawHistory() {
     const item = historyBox.querySelector(`[data-comment="${linked}"]`);
     if (item) { scrollToComment = false; item.scrollIntoView({ block: 'center' }); }
     else if (cardHistory.cursor) readOlder(true);
-    else { scrollToComment = false; say(t('linkedCommentGone')); }
+    else { scrollToComment = false; notice(t('linkedCommentGone')); }
   }
 }
 
@@ -352,7 +352,7 @@ async function postComment(id, text, draft) {
     countComments(id, -1);
     // Its answer lost twice, it may have been saved: the card's history is read again to show whether it was, and the
     // words stay with their key, so Comment pressed again is answered with it rather than writing it twice.
-    if (mayHaveSaved(failed)) { say(t('commentUnconfirmed')); if (cardHistory?.card === id) readHistory(); }
+    if (mayHaveSaved(failed)) { notice(t('commentUnconfirmed')); if (cardHistory?.card === id) readHistory(); }
     return false;
   }
   // A read of the history begun before this write may not hold it: it is let go when it comes.
@@ -414,7 +414,7 @@ function replaceComment(made) {
  */
 export function mentionFromKey() {
   if (!held.opened) return;
-  if (!composerNow()) { say(whyNoComment()); return; }
+  if (!composerNow()) { notice(whyNoComment()); return; }
   composing = true;
   drawHistory();
   const area = composerEditor.area;
@@ -426,7 +426,7 @@ export function mentionFromKey() {
 /** Comment on an attachment (#3703, TRELLO-GAPS b/card): the comment box opens holding what names it, the pane shown. */
 export function commentAbout(text) {
   if (!held.opened) return;
-  if (!composerNow()) { say(whyNoComment()); return; }
+  if (!composerNow()) { notice(whyNoComment()); return; }
   if (!held.pane) { held.pane = true; drawCard(); }
   composing = true;
   drawHistory();
@@ -448,7 +448,7 @@ function reply(comment) {
 /** A comment's address, as gtmworks shows it (the frame's, not the Add-on's own), copied. */
 async function copyCommentLink(id) {
   const link = new URL(commentAddress(id), document.baseURI).href.replace('/plan/addon/', '/plan/');
-  try { await navigator.clipboard.writeText(link); say(t('commentLinkCopied')); } catch { say(link); }
+  try { await navigator.clipboard.writeText(link); notice(t('commentLinkCopied')); } catch { notice(link); }
 }
 /** The open card watched, or no longer: the person's own. */
 export function watchCard(card) {

@@ -1,4 +1,4 @@
-import { api, canChange, canvas, el, say, t } from './shared.js';
+import { api, canChange, canvas, el, notice, say, t } from './shared.js';
 import { write } from './board.js';
 import { draw, drawShownView, warnPast } from './lists.js';
 import { openCard } from './card.js';
@@ -27,7 +27,7 @@ const located = () => held.board.lists.flatMap(list => list.cards.filter(card =>
 
 /** A point pressed on the map: the composer opens there, and the place search names it. */
 async function pressedAt(point) {
-  if (!canChange || !held.board.lists.length) { if (canChange) say(t('addListFirst')); return; }
+  if (!canChange || !held.board.lists.length) { if (canChange) notice(t('addListFirst')); return; }
   const lat = Math.round(point.lat * 1e6) / 1e6, lng = Math.round(point.lng * 1e6) / 1e6;
   const adding = { lat, lng, name: t('locationPoint', lat.toFixed(5), lng.toFixed(5)), address: '', naming: true };
   held.mapAdding = adding;

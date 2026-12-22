@@ -1,4 +1,4 @@
-import { api, boardPage, canvas, el, say, t, visitor } from './shared.js';
+import { api, boardPage, canvas, el, notice, say, t, visitor } from './shared.js';
 import { boardId } from './board.js';
 import { tools } from './sharing.js';
 import { heads } from './board-menu.js';
@@ -133,7 +133,7 @@ function choose(name) {
   viewsButton.focus();
   say(t('viewShown', t(shownView().word)));
   if (visitor || !boardPage.dataset.person) return;
-  saving = saving.then(() => api('PUT', `boards/${boardId}/view`, { view: name }).catch(() => say(t('saveFailed'))));
+  saving = saving.then(() => api('PUT', `boards/${boardId}/view`, { view: name }).catch(() => notice(t('saveFailed'))));
 }
 /** The Board view again, from a view's own close button. */
 function showBoard() { choose('board'); }

@@ -20,6 +20,11 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .hint { font-size: var(--pb-fs-sm); margin-block-start: var(--pb-space-lg); }
 .status { margin: var(--pb-space-sm) 0 0; font-size: var(--pb-fs-sm); color: var(--pb-text-2); }
 .status:empty { display: none; }
+/* A notice (page/shared.js, notice): the status line itself, seen for a few seconds as the app's own notices are, under
+   the page's bar and over whatever is open. A page that hides the line for a screen reader's use alone shows it then. */
+html body > #status.status.is-shown { position: fixed; z-index: 320; inset-block-start: calc(var(--pb-topbar-h) + var(--pb-space-sm)); inset-inline-start: 50%; transform: translateX(-50%); display: block;
+  width: max-content; max-width: min(560px, calc(100vw - 32px)); height: auto; margin: 0; padding: 7px 14px; overflow: visible; clip-path: none; white-space: normal; overflow-wrap: anywhere; pointer-events: none;
+  border-radius: var(--pb-radius-lg); background: var(--pb-primary-bg); color: var(--pb-on-primary); box-shadow: var(--pb-shadow-overlay); font: 400 var(--pb-fs-sm)/1.6 var(--pb-font); }
 /* The non-blocking refresh choice (#3505): fixed, so showing or withdrawing it moves nothing of the page. */
 .refresh-offer { position: fixed; inset-block-end: var(--pb-space-lg); inset-inline-start: 50%; transform: translateX(-50%); z-index: 26; display: flex; align-items: center; gap: var(--pb-space-sm); padding: var(--pb-space-sm) var(--pb-space-md); border-radius: var(--pb-radius-md); border: 1px solid var(--pb-hairline); background: var(--pb-surface); box-shadow: var(--pb-shadow); font-size: var(--pb-fs-sm); max-inline-size: calc(100vw - 2 * var(--pb-space-md)); }
 .refresh-offer[hidden] { display: none; }

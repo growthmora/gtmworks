@@ -1,4 +1,4 @@
-import { api, say, t } from './shared.js';
+import { api, notice, t } from './shared.js';
 import './workspace.js';
 
 // The boards home's own page script (#2360): Trello's Create new board popover, opened beside its tile, and the star on a
@@ -72,7 +72,7 @@ for (const button of document.querySelectorAll('[data-star-board]')) {
     const starred = button.getAttribute('aria-pressed') !== 'true';
     button.disabled = true;
     try { await api('PUT', `boards/${button.getAttribute('data-star-board')}/star`, { starred }); location.reload(); }
-    catch { button.disabled = false; say(t('saveFailed')); }
+    catch { button.disabled = false; notice(t('saveFailed')); }
   });
 }
 

@@ -1,4 +1,4 @@
-import { boardPage, canChange, el, photoCredit, say, t } from './shared.js';
+import { boardPage, canChange, el, notice, photoCredit, say, t } from './shared.js';
 import { boardId, write } from './board.js';
 import { fileAddress } from './lists.js';
 import { imageTypes } from './description.js';
@@ -79,7 +79,7 @@ function backgroundFile() {
     const [file] = input.files;
     input.value = '';
     if (!file) return;
-    if (!imageTypes.includes(file.type)) { say(t('notImage')); return; }
+    if (!imageTypes.includes(file.type)) { notice(t('notImage')); return; }
     say(t('backgroundUploading'));
     setGround('POST', file, { 'X-Plan-Board-Upload': encodeURIComponent(file.name) }).then(made => { if (made) say(t('backgroundUploaded')); });
   });

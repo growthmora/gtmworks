@@ -1,4 +1,4 @@
-import { api, cutShort, el, say, t } from './shared.js';
+import { api, cutShort, el, notice, say, t } from './shared.js';
 import { mostSavedSearches, savedSearchOf } from '../saved-searches.mjs';
 
 // Saved searches on the search page (#1865): the person saves the search the page is on, its words and the page's
@@ -35,7 +35,7 @@ function drawList() {
 }
 async function remove(one) {
   try { await api('DELETE', `saved-searches/${one.id}`); }
-  catch { say(t('savedSearchDeleteFailed')); return; }
+  catch { notice(t('savedSearchDeleteFailed')); return; }
   saved = saved.filter(other => other.id !== one.id);
   drawList();
   // The focus, which was on the button now gone, goes back to the box.
@@ -47,10 +47,10 @@ if (save && section) {
   save.addEventListener('click', async () => {
     let answer;
     try { answer = await api('POST', 'saved-searches', { query: current.query }); }
-    catch (error) { say(t(error?.reason === 'tooManySavedSearches' ? 'savedSearchTooMany' : 'savedSearchSaveFailed', String(mostSavedSearches))); return; }
+    catch (error) { notice(t(error?.reason === 'tooManySavedSearches' ? 'savedSearchTooMany' : 'savedSearchSaveFailed', String(mostSavedSearches))); return; }
     // Saved with its answer cut (#3618): the person's saved searches are read back, this one among them.
     if (cutShort(answer)) {
-      try { saved = await api('GET', 'saved-searches'); } catch { say(t('changeCutShort')); return; }
+      try { saved = await api('GET', 'saved-searches'); } catch { notice(t('changeCutShort')); return; }
       drawList(); say(t('savedSearchSaved')); isSaved.focus(); return;
     }
     const { already, ...one } = answer;

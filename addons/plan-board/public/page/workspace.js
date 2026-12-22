@@ -1,4 +1,4 @@
-import { api, cutShort, el, madeOf, say, t } from './shared.js';
+import { api, cutShort, el, madeOf, notice, say, t } from './shared.js';
 import { photoLibrary } from './photo-library.js';
 import { reading, region } from './settled.js';
 
@@ -21,17 +21,17 @@ const dismissTemplates = dismissed => api('PUT', 'me/templates-dismissed', { dis
 const templates = document.getElementById('templates');
 document.getElementById('templates-dismiss')?.addEventListener('click', async () => {
   if (!templates) return;
-  try { await dismissTemplates(true); } catch { say(t('saveFailed')); return; }
+  try { await dismissTemplates(true); } catch { notice(t('saveFailed')); return; }
   // Put away at once, with Undo in its place; the gallery shows it again later.
   const undo = el('button', { type: 'button', class: 'btn', id: 'templates-undo', text: t('undo'), onclick: async () => {
-    try { await dismissTemplates(false); location.reload(); } catch { say(t('saveFailed')); }
+    try { await dismissTemplates(false); location.reload(); } catch { notice(t('saveFailed')); }
   } });
   const hidden = el('p', { class: 'note templates-hidden', id: 'templates-hidden', role: 'status' }, el('span', { text: t('templatesHiddenSaid') }), ' ', undo);
   templates.replaceWith(hidden);
   undo.focus();
 });
 document.getElementById('templates-show')?.addEventListener('click', async () => {
-  try { await dismissTemplates(false); location.reload(); } catch { say(t('saveFailed')); }
+  try { await dismissTemplates(false); location.reload(); } catch { notice(t('saveFailed')); }
 });
 
 // A date the server wrote is written again in the person's own time.
@@ -66,7 +66,7 @@ for (const button of document.querySelectorAll('[data-format]')) {
       document.body.append(link); link.click(); link.remove();
       setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
       say(t('exportReady', name));
-    } catch { say(t('exportFailed')); return; }
+    } catch { notice(t('exportFailed')); return; }
     finally { /** @type {HTMLButtonElement} */ (button).disabled = false; }
     // The file is saved: a list that cannot be read again keeps the one shown, and the export still says it is ready.
     await drawExports().catch(() => {});
@@ -152,10 +152,10 @@ if (createForm && photosOn) {
       // and the form stays shut, so a second press makes no second board.
       if (cutShort(made)) made = { id: madeOf(made) };
       if (!made.id) { say(t('boardMadeUnseen', name)); return; }
-      await api('PUT', `boards/${made.id}/background`, undefined, false, { 'X-Plan-Board-Photo': chosen.id }).catch(() => say(t('saveFailed')));
+      await api('PUT', `boards/${made.id}/background`, undefined, false, { 'X-Plan-Board-Photo': chosen.id }).catch(() => notice(t('saveFailed')));
       location.href = new URL(`b/${made.id}`, document.baseURI).href;
     } catch {
-      say(t('saveFailed'));
+      notice(t('saveFailed'));
       making = false;
       if (submit) submit.disabled = false;
     }

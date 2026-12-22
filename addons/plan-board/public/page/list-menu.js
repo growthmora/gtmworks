@@ -1,4 +1,4 @@
-import { api, between, canvas, el, moveOf, placedAmong, say, t } from './shared.js';
+import { api, between, canvas, el, moveOf, notice, placedAmong, t } from './shared.js';
 import { actsOffered, askCardFromImage } from './acts.js';
 import { boardId, currentList, load, moving, refresh, write } from './board.js';
 import { saved } from './changes.js';
@@ -196,7 +196,7 @@ function drawMovePanel(list) {
     if (chosen === held.board.id) target = { id: held.board.id, lists: held.board.lists };
     else {
       try { const read = await api('GET', `boards/${chosen}`); if (boardSelect.value === chosen) target = { id: chosen, lists: read.lists }; }
-      catch { if (boardSelect.value === chosen) say(t('loadFailed')); return; }
+      catch { if (boardSelect.value === chosen) notice(t('loadFailed')); return; }
     }
     if (target?.id !== boardSelect.value) return;
     fillPositions();

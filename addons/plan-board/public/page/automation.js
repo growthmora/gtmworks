@@ -1,4 +1,4 @@
-import { api, el, failedWith, locale, say, t } from './shared.js';
+import { api, el, failedWith, locale, notice, t } from './shared.js';
 import { boardId } from './board.js';
 import { closeBoardMenu, closed, heads, morePanels } from './board-menu.js';
 import { bySaid, choose, drawEditor, freshTrigger, redraw } from './rule-editor.js';
@@ -312,7 +312,7 @@ export async function sortListRule(list, asked, close) {
   try {
     await api('POST', `boards/${boardId}/rules`, { name: t(asked.every === 'day' ? 'ruleSortDailyNamed' : 'ruleSortMondayNamed', list.name).slice(0, 100),
       trigger, actions: [{ do: 'sort', by: asked.by, order: asked.order, ...asked.field ? { field: asked.field } : {} }] });
-  } catch (error) { say(reasonSaid(error.reason)); return; } finally { held.ruleSaving = false; }
+  } catch (error) { notice(reasonSaid(error.reason)); return; } finally { held.ruleSaving = false; }
   close();
   held.ruleDraft = null;
   openAutomation('scheduled');
