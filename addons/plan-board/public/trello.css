@@ -85,9 +85,7 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .facepile[hidden] { display: none; }
 
 /* ───────── the canvas and its lists: 272 px wide, 12 px radius, 6 px apart ───────── */
-.board .canvas { flex: 1 1 auto; min-height: 0; padding: 10px 0 72px; overflow-x: auto; overflow-y: hidden; cursor: default; }
-/* The views' own sheet pads the Table and Calendar canvas 8 px all round; their foot space stays for the bar (#2351). */
-.board .canvas[data-view="table"], .board .canvas[data-view="calendar"] { padding-block-end: 72px; }
+.board .canvas { flex: 1 1 auto; min-height: 0; padding: 10px 0 12px; overflow-x: auto; overflow-y: hidden; cursor: default; }
 /* The board's own view clips vertically; the Table, Calendar, Timeline, Dashboard and Map views scroll in its place. */
 .board .canvas[data-view="table"], .board .canvas[data-view="calendar"], .board .canvas[data-view="timeline"], .board .canvas[data-view="dashboard"], .board .canvas[data-view="map"] { overflow-y: auto; }
 .board .lists { height: 100%; min-height: 100%; width: max-content; margin: 0; padding: 2px 6px 72px; display: flex; align-items: flex-start; gap: 0; list-style: none; }
@@ -149,9 +147,7 @@ body:has(#board) > .status, body:has(#board) > .hint { position: absolute; width
 .board .card .badges .badge, .board .card .badge { height: 24px; padding: 2px; margin: 0 0 4px; border-radius: var(--pb-r-4); display: inline-flex; align-items: center; gap: 4px;
   background: transparent; color: var(--pb-list-fg-subtle); font: 400 var(--pb-fs-12)/var(--pb-lh-20) var(--pb-font); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .board .card .badge.has-text { padding-inline-end: 4px; }
-.board .card .dates-badge.soon { background: var(--pb-due-soon-bg); color: var(--pb-due-soon-fg); padding-inline-end: 6px; }
-.board .card .dates-badge.overdue { background: var(--pb-due-over-bg); color: var(--pb-due-over-fg); padding-inline-end: 6px; }
-.board .card .dates-badge.done { background: var(--pb-due-done-bg); color: var(--pb-due-done-fg); padding-inline-end: 6px; }
+.board .card .dates-badge:is(.soon, .overdue, .done) { padding-inline-end: 6px; }
 .board .card .checklist-badge.all-done { background: var(--pb-check-done-bg); color: var(--pb-check-done-fg); padding-inline-end: 6px; }
 .board .card .badges .badge.field-badge.coloured { background-color: var(--label); color: var(--ink); }
 .board .card .badges .badge.template { background: var(--pb-selected-bg); color: var(--pb-selected-fg); }

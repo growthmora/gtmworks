@@ -49,7 +49,7 @@ html body:has(#st-app) .top-bar { background: var(--pb-home-topbar-bg); color: v
 .st-main #cards-more { margin-block-start: 16px; }
 
 /* My activity: a day's heading over what the person did that day */
-.st-main .my-activity { display: block; max-width: none; margin: 0; padding: 0; }
+.st-main .my-activity { display: block; max-width: none; margin: 0; padding: 0; list-style: none; }
 .st-main .my-activity > li { padding: 12px 0; border-block-end: 1px solid var(--pb-divider); }
 .st-main .my-activity > li.acc-day { padding: 16px 0 4px; border: 0; font-size: var(--pb-fs-12); line-height: var(--pb-lh-16); font-weight: var(--pb-fw-653); color: var(--pb-list-fg-subtle); text-transform: uppercase; }
 .st-main .my-activity p { margin: 0; line-height: var(--pb-lh-20); }

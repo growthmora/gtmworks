@@ -58,6 +58,19 @@ main.wv { max-width: 1240px; margin-inline: auto; }
   .st-nav a { height: var(--pb-row-touch); margin: 0; white-space: nowrap; }
   .st-nav a[aria-current="page"]::before { inset-inline: 8px; inset-block: auto 0; width: auto; height: 2px; }
   .st-in { padding: 16px; }
+  /* Your cards on a phone: a card a block of its own, its name first and its board, list, labels and date under it */
+  .st-main .my-cards, .st-main .my-cards tbody { display: block; }
+  .st-main .my-cards thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .st-main .my-cards tr { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; padding: 4px 12px 8px; border-block-end: 1px solid var(--pb-line-1); }
+  .st-main .my-cards tr:last-child { border-block-end: 0; }
+  .st-main .my-cards :is(th, td) { padding: 0; border: 0; }
+  .st-main .my-cards th { flex: 0 0 100%; font-weight: var(--pb-fw-medium); }
+  .st-main .my-cards td { color: var(--pb-text-3); font-size: var(--pb-fs-xs); }
+  .st-main .my-cards td a[href] { color: var(--pb-text-3); }
+  .st-main .my-cards td:empty { display: none; }
+  .st-main .my-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+  .st-main .my-filters .keyword, .st-main .my-filters > button { grid-column: 1 / -1; }
+  .st-main .my-filters .filter, .st-main .my-filters :is(select, input[type="search"]) { width: 100%; min-width: 0; }
   .st-main .my-filters select, .st-main .my-filters input[type="search"], .st-main input[type="search"], .st-main input[type="text"], .st-main select,
   .st-main .my-filters button, .st-main button:not(.chip):not(.ibtn) { height: var(--pb-row-touch); }
   main.home:not(.hm-wrap) { padding: 16px; }
