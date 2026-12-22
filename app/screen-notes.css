@@ -55,7 +55,7 @@
 .sn-actions button { padding: 4px 8px; }
 .sn-inline textarea { flex: 1 1 auto; min-width: 0; }
 .sn-toast { position: fixed; z-index: 4; bottom: 60px; left: 50%; transform: translateX(-50%); background: var(--gw-primary); color: var(--gw-on-primary); border-radius: var(--gw-r-sm); padding: 8px 14px; font-weight: var(--gw-fw-medium); max-width: calc(100vw - 24px); pointer-events: none; }
-.sn-menu-row { display: none; width: 100%; align-items: center; gap: 8px; padding: 0 12px; min-height: 36px; border: 0; border-radius: var(--gw-r-sm); background: none; color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-sm); cursor: pointer; text-align: start; }
+.sn-menu-row { display: none; width: 100%; align-items: center; gap: 8px; padding: 0 12px; min-height: 44px; border: 0; border-radius: var(--gw-r-sm); background: none; color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-sm); cursor: pointer; text-align: start; }
 .sn-menu-row:hover { background: var(--gw-bg-hover); }
 .sn-menu-row svg { width: 16px; height: 16px; flex: none; }
 

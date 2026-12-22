@@ -1,23 +1,37 @@
 'use client';
+import { use, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { sayHref } from '@/lib/said-command.mjs';
 import { partUrl, useSettingsPart } from '@/app/settings-part-read';
 import { ChatOptions } from '@/app/conversation/chat-options';
+import { ChatView } from '@/app/conversation/chat-view';
 
 // The Agent's Activity › Conversations (#3707, #4042; design-reference-layout/app/agents.js AG.parts.activity and
 // agent-settings.js AG.gauge): the reader's Conversations with this Agent, each with its context gauge and own options.
 // The list and each session's options are read from the browser after the section is drawn (ADR 0030), from the settings
-// part `agentConversations` and `/api/conversation-options`, so no page waits on the Engine.
+// part `agentConversations` and `/api/conversation-options`, so no page waits on the Engine. Beside the reader's own
+// Conversation (`ownChat`), a list without it was read before its first message made its session: it is read again once the
+// thread holds a message of that session (a `row`), and until it lists it (#4132). An empty chat asks for nothing more.
 type Conversation={id:string,title:string};
 type List={state:'found',conversations:Conversation[]};
 
-export function AgentConversations({company,agent,agentName,slug,writer,asked=0}:{company:string;agent:string;agentName:string;slug:string;writer:boolean;asked?:number}) {
+export function AgentConversations({company,agent,agentName,slug,writer,asked:drawnAt=0,ownChat}:{company:string;agent:string;agentName:string;slug:string;writer:boolean;asked?:number;ownChat?:string}) {
  const {t}=useI18n();
  const router=useRouter();
- const read=useSettingsPart<List>(partUrl(company,'agentConversations',{agent}),asked,data=>data?.state==='found'&&Array.isArray(data.conversations));
+ const [saidAt,setSaidAt]=useState(0); const asked=Math.max(drawnAt,saidAt);
+ const lacks=(data?:List)=>!!ownChat&&!data?.conversations?.some(chat=>chat.id===ownChat);
+ const read=useSettingsPart<List>(partUrl(company,'agentConversations',{agent}),asked,data=>data?.state==='found'&&Array.isArray(data.conversations),
+  data=>saidAt>0&&lacks(data));
  const conversations=read.data?.state==='found'?read.data.conversations:null;
+ const live=use(ChatView)?.live; const missing=!!conversations&&!saidAt&&lacks(read.data);
+ useEffect(()=>{
+  if(!live||!missing) return;
+  const look=()=>{ if(live.get()?.record.messages.some(message=>message.row!==undefined)) setSaidAt(Date.now()); };
+  look();
+  return live.subscribe(look);
+ },[live,missing]);
  const reading=!conversations&&read.state==='reading';
  return <section className="dp-sec agent-convos" aria-labelledby="dp-convos-h" aria-busy={reading||undefined}>
   <h3 className="dp-label" id="dp-convos-h"><span>{t('agentConversations')}{conversations&&conversations.length>0&&<> <span className="muted num">{conversations.length}</span></>}</span></h3>
