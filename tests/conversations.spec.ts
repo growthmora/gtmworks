@@ -67,9 +67,9 @@ const letGo=async(fake:Fake)=>{
 // The details beside the chat read their Agent's usage from the Engine on their own (#3996): held until the test lets it
 // go, so that read outlasts every placeholder's hold, as a slow Engine's does (#4011).
 const holdUsage=async(page:Page)=>{
- let letGo!:()=>void; const held=new Promise<void>(resolve=>{ letGo=resolve; });
- await page.route(url=>url.pathname==='/api/settings-parts'&&url.searchParams.get('part')==='agentUsage',async route=>{ await held; await route.continue().catch(()=>{}); });
- return letGo;
+ let release!:()=>void; const usageHeld=new Promise<void>(resolve=>{ release=resolve; });
+ await page.route(url=>url.pathname==='/api/settings-parts'&&url.searchParams.get('part')==='agentUsage',async route=>{ await usageHeld; await route.continue().catch(()=>{}); });
+ return release;
 };
 const letAllGo=(fake:Fake)=>{ for(const live of [...fake.settings.chat.held.keys()]) fake.settings.chat.release(live); };
 
@@ -165,13 +165,18 @@ test('The Owner starts a private conversation from the board and from Home, and 
   await expect(page.locator('.msg[data-author=agent]')).toContainText('Reply to: From Home');
   expect(fake.settings.chat.prompts.at(-1)).toBe('From Home');
   expect((await liveOf(fake,page.url().split('/').pop()!))?.profile).toBe(Mona.profile);
+  await expect.poll(placeholders.waiting).toBe(0);
+  expect(placeholders.seen()).toEqual([]);
+  // The usage beside the chat was still being read (#4011); it lands before the responses are read for the key.
+  const usage=page.locator('#details .agent-use');
+  await expect(usage).toHaveAttribute('aria-busy','true');
+  letUsageGo();
+  await expect(usage).not.toHaveAttribute('aria-busy');
   // The Hermes key never reaches the browser: no response while sending carries it.
   page.off('requestfinished',record);
   const bodies=await Promise.all(responses);
   expect(bodies.length).toBeGreaterThan(5);
   expect(bodies.filter(body=>body.includes(fake.settings.key))).toEqual([]);
-  await expect.poll(placeholders.waiting).toBe(0);
-  expect(placeholders.seen()).toEqual([]);
  } finally { letUsageGo(); await detach(agents); await fake.close(); }
 });
 
