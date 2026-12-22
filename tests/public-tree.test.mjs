@@ -107,13 +107,15 @@ test('no identifier of our own hosted instance', () => {
  assert.deepEqual(offenders(new RegExp(piece('gtmworks', '\\.cloud\\b'))), [], 'hosted domain');
 });
 
-test('the README install, update, backup and restore are the only way described to run gtmworks', () => {
+test('the install guide\'s Install, Update, Backup and Restore are the only way described to run gtmworks', () => {
  const pattern = new RegExp(piece('deploy', '-db|production environment|supabase cloud'), 'i');
  const docs = path => path === 'README.md' || path.startsWith('docs/');
  const outsideDecisions = offenders(pattern, docs).filter(line => !line.startsWith('docs/adr/'));
  assert.deepEqual(outsideDecisions, []);
- const readme = texts.get('README.md');
- for (const heading of ['Install', 'Update', 'Backup', 'Restore']) assert.match(readme, new RegExp(`^## ${heading}$`, 'm'), heading);
+ const guide = texts.get('docs/install.md');
+ assert.ok(guide, 'docs/install.md is part of the tree');
+ for (const heading of ['Install', 'Update', 'Backup', 'Restore']) assert.match(guide, new RegExp(`^## ${heading}$`, 'm'), heading);
+ assert.ok(texts.get('README.md').includes('](docs/install.md)'), 'README links the install guide');
 });
 
 test('no link to a private place', () => {

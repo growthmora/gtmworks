@@ -41,6 +41,15 @@
 .gw :is(.details, .ag-panel) .panel-row__meta--wait { color: var(--gw-wait-text); }
 .gw :is(.details, .ag-panel) .dp-now .panel-row__t { display: flex; align-items: center; gap: 6px; }
 .gw :is(.details, .ag-panel) .panel-row__icon { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: none; color: var(--gw-text-2); }
+/* An Agent's Activity › Conversations (#3707, #4042): each of the reader's Conversations with its gauge and own options. */
+.gw :is(.details, .ag-panel) .agent-convos > .set-hint { margin: 0; padding-inline: 2px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw :is(.details, .ag-panel) .agent-convos__list { gap: 0; }
+.gw :is(.details, .ag-panel) .agent-convo { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 10px 8px; }
+.gw :is(.details, .ag-panel) .agent-convo + .agent-convo { border-top: 0.5px solid var(--gw-border-2); }
+.gw :is(.details, .ag-panel) .agent-convo__t { margin: 0; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); line-height: 1.5; color: var(--gw-text-1); overflow-wrap: anywhere; }
+.gw :is(.details, .ag-panel) .agent-convo__link { color: inherit; text-decoration: none; border-radius: var(--gw-r-xs); }
+@media (hover: hover) { .gw :is(.details, .ag-panel) .agent-convo__link:hover { text-decoration: underline; text-underline-offset: 3px; } }
+.gw :is(.details, .ag-panel) .agent-convo__link:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
 .gw :is(.details, .ag-panel) .od-truncate { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gw :is(.details, .ag-panel) .dp-file { color: var(--gw-text-1); text-decoration: none; border-radius: var(--gw-r-xs); }
 @media (hover: hover) { .gw .details .dp-file:hover { text-decoration: underline; text-underline-offset: 3px; } }

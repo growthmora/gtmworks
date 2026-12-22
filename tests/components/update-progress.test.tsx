@@ -198,3 +198,21 @@ test('an older host\'s update reads without steps or a measure, and nobody else 
  expect(nobody.container.querySelector('.sb-update')).toBeNull();
  expect(fetch).not.toHaveBeenCalled();
 });
+
+// #3505: the refresh choice is offered only after the host confirmed the update (its verified readiness), is the
+// person's to press (no reload happens by itself), and is not offered when the host reports a failed or rolled-back one.
+test('the Reload choice appears only while the host confirms the new version, and is absent when the host reports rollback', async () => {
+ const updated: InstallUpdateState = { ...updating('check', [3, 3, 'checks']), state: 'updated', version: 'v1.4.0', changedAt: '2026-12-13T10:06:00Z' };
+ const rolledBack: InstallUpdateState = { ...idle, state: 'failed', version: 'v1.3.0', changedAt: '2026-12-13T10:07:00Z', recovery: 'restored', stage: { name: 'check', done: null, total: null, unit: null, at } };
+ answering([updated], { offered: true });
+ const screen = await render(shown());
+ const window = await openWindow(screen, /^Update ready/);
+ await expect.element(window.getByRole('heading', { name: 'gtmworks is updated' })).toBeVisible();
+ await expect.element(window.getByRole('button', { name: 'Reload' })).toBeVisible();
+ await screen.unmount();
+ answering([rolledBack], { offered: true });
+ const rolled = await render(shown(1));
+ const failed = await openWindow(rolled, /^The update failed/);
+ await expect.element(failed.getByRole('heading', { name: 'The update failed' })).toBeVisible();
+ await expect.element(failed.getByRole('button', { name: 'Reload' })).not.toBeInTheDocument();
+});

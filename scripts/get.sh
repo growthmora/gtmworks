@@ -1,7 +1,7 @@
 #!/bin/sh
 # gtmworks get.sh: the one-line installer, and the gtmworks command it leaves behind (#51, #52).
 #
-#   curl -fsSL <this file's raw address on main> | sh                       (the line README.md gives)
+#   curl -fsSL <this file's raw address on main> | sh                       (the line docs/install.md gives)
 #   curl -fsSL <this file's raw address on main> | sh -s -- --version vX.Y.Z
 #
 # It downloads one release's two files (docker-compose.install.yml and install.sh, the GitHub Release assets of #49)
@@ -54,9 +54,9 @@ fail() { printf '%s\n' "$*" >&2; exit 1; }
 usage() {
   cat >&2 <<USAGE
 Usage:
-  $line -s -- [--version vX.Y.Z | --channel main] [--dir <folder>]
+  $line -s -- [--version vX.Y.Z | --channel stable | --channel main] [--dir <folder>]
   gtmworks status
-  gtmworks update [--version vX.Y.Z | --version main@sha256:<digest> | --channel main] [--no-backup]
+  gtmworks update [--version vX.Y.Z | --version main@sha256:<digest> | --channel stable | --channel main] [--no-backup]
   gtmworks backup [directory]
   gtmworks restore <archive> [--version vX.Y.Z | --version main@sha256:<digest> [--yes] [--no-backup]]
   gtmworks sign-in claude --company <id-or-name>

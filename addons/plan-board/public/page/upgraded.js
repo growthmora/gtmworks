@@ -1,57 +1,42 @@
-import { writing } from './shared.js';
+// An open page and the Add-on that drew it (#3074, #3505). Each of the page's sockets, the board's (live.js) and the
+// bell's /live (bell.js), says in its hello the version of the Add-on it reaches now. A page drawn by another never
+// reloads itself: it keeps working with its own shapes while it offers a non-blocking Refresh choice, and only when the
+// hello names a later version (the Add-on that switched after readiness). A later hello naming no later version, as a
+// rollback does, withdraws the choice. Nothing modal, no layout shift: the offer is a fixed line at the bottom of the
+// page, and the person chooses whether to reload.
 
-// An open page and the Add-on that drew it (#3074). Each of the page's sockets, the board's (live.js) and the bell's /live
-// (bell.js), says in its hello the version of the Add-on it reaches now. A page drawn by another (the install upgraded
-// while it was open) reloads itself, so it never sends a request in the shape of the Add-on it was drawn by, but only
-// once nothing of its own is on its way: no write sent or waiting, no drag, no edit open. Until then it looks again a
-// moment later. It reloads once for a version: a page still drawn by another after that reload keeps going as it is, until
-// a hello says a newer version still.
-// Its body says which it is doing (`data-addon-upgraded`): `waiting` while something of its own holds the reload back,
-// `kept` once it stays as it is after its one reload.
-
-const drawnBy = document.body.dataset.planBoardVersion;
-/** What an area says is of its own and on its way (a board's writes waiting their turn, its edits open). */
-const holds = [];
-/** An area's own check, true while something of its own is on its way: the page is not reloaded under it. */
-export const holdsReload = check => { holds.push(check); };
-const reloadedFor = 'plan-board-reloaded-for';
-/** The version the page last heard, when it is not its own: a hello saying it again changes nothing, a newer one is followed. */
-let heard = null;
-/** A reload is waiting for nothing to be on its way. */
-let reloading = false;
-
-/**
- * The words a box holds as saved: what an area says it drew or saved there (a card's title, `data-drawn`; the board's
- * description, `data-from`), else the words it was drawn with.
- * @param {HTMLInputElement | HTMLTextAreaElement} box
- */
-const saved = box => box.dataset.drawn ?? box.dataset.from ?? box.defaultValue;
-/**
- * A text being typed: a box holding words other than those it holds as saved (a draft, a name being changed, a search
- * typed, words taken out), or an editable region with the focus. A box whose words are as saved holds nothing back.
- */
-const typing = () => {
-  if (document.activeElement?.isContentEditable) return true;
-  return [...document.querySelectorAll('textarea, input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="email"], input[type="number"]')]
-    .some(box => box.value !== saved(/** @type {HTMLInputElement | HTMLTextAreaElement} */ (box)));
-};
-/** Whether anything of the page's own is on its way. */
-export const onItsWay = () => writing() || document.body.classList.contains('dragging') || typing() || holds.some(check => check());
-
-/** A socket's hello said the Add-on's version: a page drawn by another reloads once it is idle. */
-export function heardVersion(version) {
-  if (typeof version !== 'string' || !drawnBy || version === drawnBy || version === heard) return;
-  heard = version;
-  // A reload already waiting reloads into whichever version the Add-on is at by then.
-  if (reloading) return;
-  let already = null;
-  try { already = sessionStorage.getItem(reloadedFor); } catch { /* no storage: `heard` keeps it to one reload a version */ }
-  if (already === version) { document.body.dataset.addonUpgraded = 'kept'; return; }
-  reloading = true;
-  const tryNow = () => {
-    if (onItsWay()) { document.body.dataset.addonUpgraded = 'waiting'; setTimeout(tryNow, 250); return; }
-    try { sessionStorage.setItem(reloadedFor, heard); } catch { /* reloaded all the same */ }
-    location.reload();
-  };
-  tryNow();
+// The version that drew the page: its own, read when the module loads.
+const drawing = document.body.dataset.planBoardVersion ?? '';
+const offer = () => document.getElementById('refresh-offer');
+/** The numeric x.y.z parts of a version, or null. @param {string} version */
+const parts = version => /^(\d+)\.(\d+)\.(\d+)/.exec(version)?.slice(1).map(Number) ?? null;
+/** Whether `version` is a later x.y.z than `than`. @param {string} version @param {string} than */
+function later(version, than) {
+  const one = parts(version), other = parts(than);
+  if (!one || !other) return false;
+  for (let at = 0; at < 3; at++) if (one[at] !== other[at]) return one[at] > other[at];
+  return false;
 }
+/** Shows the refresh choice when another Add-on is later than the one that drew the page; withdraws it otherwise. */
+function show(version) {
+  const box = offer();
+  if (!box) return;
+  if (drawing && later(version, drawing)) {
+    box.hidden = false;
+    document.body.dataset.addonUpgraded = 'offered';
+  } else {
+    box.hidden = true;
+    delete document.body.dataset.addonUpgraded;
+  }
+}
+/** A socket's hello said the Add-on's version. */
+export function heardVersion(version) {
+  if (typeof version !== 'string' || !drawing) return;
+  show(version);
+}
+// Choosing Refresh reloads into the Add-on serving now. It is a choice, never forced. Read on the document so it works
+// on every page of a person's, whether or not the module was loaded before the body was parsed.
+document.addEventListener('click', event => {
+  const target = event.target instanceof Element ? event.target.closest('#refresh-offer-go') : null;
+  if (target) location.reload();
+});

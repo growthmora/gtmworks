@@ -1,7 +1,7 @@
 file: `check-install-profiles.test.mjs`
 promise: The agents area's profile proof prints names, states and counts only and no value of `.env.install` (`lib/install-proof.mjs`)
 promise; it proves two Companies on two Engines, a memory that does not cross, a key one Engine refuses from the other, shared Skills that stay on their own Engine, and the database refuses a `hermes_agents` row of one Company naming another's profile (#126, #382).
-promise: The capacity of twenty more Agent profiles is the measurement area's, which no pull request runs and which prints the figures the README states; it runs after its own prepare made the pair it reads (#408)
+promise: The capacity of twenty more Agent profiles is the measurement area's, which no pull request runs and which prints the figures the install guide states; it runs after its own prepare made the pair it reads (#408)
 promise; and the work sandbox step (#393) has an Agent's command, written file and code run there, two Agents start in the Company's work folder, and a profile write and a settings write fail to move a command off the sandbox; the Library step (#395) has an Agent write a file and a picture in its own folder of the work folder, read back through the app's Library service (listed, previewed, downloaded with the same bytes)
 promise, and the agents area tries a write from the Engine's container, as root and as its own user, which fails.
 promise: The verify step and the `second` step the agents-sandbox area runs instead of it make the first Company's second Agent through one helper (#553).

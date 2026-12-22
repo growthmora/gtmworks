@@ -1,6 +1,14 @@
 # Documentation
 
-Start with the [README](../README.md) for installing, updating and using gtmworks. The product's words are in [GLOSSARY.md](../GLOSSARY.md) and who it is for is in [PRODUCT.md](../PRODUCT.md).
+Start with the [README](../README.md) for what gtmworks is, and the [install guide](install.md) for installing, updating, backing up and restoring it. The product's words are in [GLOSSARY.md](../GLOSSARY.md) and who it is for is in [PRODUCT.md](../PRODUCT.md).
+
+## Install
+
+- [`install.md`](install.md): the full guide to installing gtmworks, running one or many Companies on it, updating, backing up and restoring it, and how its releases are made.
+
+## Pictures
+
+- [`images/`](images/): screenshots and the short animation of the demo team in the real app, made again with `npm run docs:screenshots`.
 
 ## Decisions
 

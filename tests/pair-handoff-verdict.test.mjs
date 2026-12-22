@@ -53,6 +53,12 @@ const passing = {
   probedAtCadence: [[0, 100, 200, 300].map(at => ({ at, end: at + 320, ok: true })), [{ name: 'warm-up', from: 0, to: 700 }], { cadence: 100 }],
   cleanBaseline: [[0, 100, 200, 300].map(at => ({ at, end: at + 650, ok: true })), { from: 0, to: 1000 }],
   savedAfterTrigger: [[{ journey: 'a card move', triggered: 10, answered: 80, statuses: [200], rows: 1, saved: 40 }, { journey: 'a comment', triggered: 20, answered: null, statuses: ['lost', 201], rows: 1, saved: 30 }, { journey: 'a comment', triggered: 30, answered: 20, statuses: [502], rows: 0, saved: null }]],
+  refreshChoice: [{ before: { offer: false, reloaded: false, modal: false, kept: true, shift: 0 }, newer: { offer: true, reloaded: false, modal: false, kept: true, shift: 0 }, rollback: { offer: false, reloaded: false, modal: false, kept: true, shift: 0 }, older: { offer: false, reloaded: false, modal: false, kept: true, shift: 0 } }],
+  serviceWorkerKept: [{ before: { registered: true, scope: 'http://x/plan/addon/', scriptURL: 'http://x/plan/addon/sw.js', digest: 'd1' }, during: { registered: true, scope: 'http://x/plan/addon/', scriptURL: 'http://x/plan/addon/sw.js', digest: 'd1' }, after: { registered: true, scope: 'http://x/plan/addon/', scriptURL: 'http://x/plan/addon/sw.js', digest: 'd1' } }],
+  accessRevoked: [[{ what: 'removed Member read', before: 200, after: 404, socketClosed: true }]],
+  actorIdentity: [[{ what: 'Agent comment', actual: 'agent-1', expected: 'agent-1' }]],
+  screenTransfer: [{ gaveBack: true, taken: true, holder: 'human', secondRefused: true }],
+  retainedCandidate: [{ elapsedMs: 60000, served: true, retired: false }],
 };
 const broken = {
   // The control a run on the install's own host is held back as: one kernel on both sides.
@@ -81,6 +87,12 @@ const broken = {
   probedAtCadence: [[0, 330, 660, 990].map(at => ({ at, end: at + 320, ok: true })), [{ name: 'warm-up', from: 0, to: 1400 }], { cadence: 100 }],
   cleanBaseline: [[0, 100, 200, 300].map(at => ({ at, end: at + (at === 200 ? 900 : 650), ok: true })), { from: 0, to: 1400 }],
   savedAfterTrigger: [[{ journey: 'a card move', triggered: 10, answered: 80, statuses: [200], rows: 1, saved: -900 }]],
+  refreshChoice: [{ before: { offer: false, reloaded: false, modal: false, kept: true, shift: 0 }, newer: { offer: true, reloaded: false, modal: false, kept: true, shift: 0 }, rollback: { offer: true, reloaded: false, modal: false, kept: true, shift: 0 } }],
+  serviceWorkerKept: [{ before: { registered: true, scope: 'http://x/plan/addon/', scriptURL: 'http://x/plan/addon/sw.js', digest: 'd1' }, during: { registered: false, scope: 'http://x/plan/addon/', scriptURL: 'http://x/plan/addon/sw.js', digest: 'd1' }, after: { registered: true, scope: 'http://x/plan/addon/', scriptURL: 'http://x/plan/addon/sw.js', digest: 'd1' } }],
+  accessRevoked: [[{ what: 'removed Member read', before: 200, after: 200, socketClosed: true }]],
+  actorIdentity: [[{ what: 'Agent comment', actual: 'member-1', expected: 'agent-1' }]],
+  screenTransfer: [{ gaveBack: true, taken: true, holder: 'human', secondRefused: false }],
+  retainedCandidate: [{ elapsedMs: 60000, served: true, retired: true }],
 };
 // The owners a oneOwner observation is held to (scripts/pair-handoff-verdict.mjs), each delivered once to its owner.
 const ownedBy = owners => [owners.flatMap(({ id, owner, prefix, min = 1 }) => (prefix ? Array.from({ length: min }, (_, n) => `${id}${n + 1})`) : [id]).map(one => ({ id: one, owner, destinations: [owner], effects: 1 })))];

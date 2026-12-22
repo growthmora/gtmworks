@@ -41,7 +41,7 @@ test("the default sandbox memory fits the Company's Screen awake with a page ope
   const mib = Number(defaultMemory.slice(0, -1)) * (defaultMemory.endsWith('g') ? 1024 : 1);
   assert.equal(defaultMemory, '2g');
   assert.ok(mib > 831 + 337, 'a Screen beside a render');
-  const readme = readFileSync('README.md', 'utf8');
+  const readme = readFileSync('docs/install.md', 'utf8');
   assert.match(readme, /\*\*2 GB of RAM and 2 CPUs\*\* by default/);
   assert.match(readme, /831 MiB/);
 });
