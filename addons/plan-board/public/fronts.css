@@ -28,9 +28,10 @@
 .badges { align-items: center; }
 .dates-badge { display: inline-flex; align-items: center; gap: 4px; color: var(--pb-text-2); background: transparent; padding: 0 4px; }
 .dates-badge .clock { width: 10px; height: 10px; border: 1.5px solid currentColor; border-radius: var(--pb-radius-full); }
-.dates-badge.soon { background: color-mix(in srgb, var(--pb-colour-amber) 30%, transparent); color: var(--pb-text-1); }
-.dates-badge.overdue { background: var(--pb-colour-red); color: var(--pb-on-primary); }
-.dates-badge.done { background: var(--pb-colour-green); color: var(--pb-on-primary); }
+/* One look for a date's state wherever a date is drawn: on a card, in the views' tables and in the person's own cards. */
+.dates-badge.soon { background: color-mix(in oklab, var(--pb-wait) 20%, transparent); color: var(--pb-wait); }
+.dates-badge.overdue { background: color-mix(in oklab, var(--pb-danger) 20%, transparent); color: var(--pb-danger); }
+.dates-badge.done { background: color-mix(in oklab, var(--pb-ok) 20%, transparent); color: var(--pb-ok); }
 .badge-comments { display: inline-flex; align-items: center; gap: 3px; color: var(--pb-text-2); font-size: var(--pb-fs-xs); }
 .badge-comments .bubble { width: 11px; height: 9px; border: 1.5px solid currentColor; border-radius: 3px 3px 3px 0; }
 .front-faces { margin-inline-start: auto; gap: 2px; }
