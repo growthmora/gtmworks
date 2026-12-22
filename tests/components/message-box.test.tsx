@@ -9,12 +9,13 @@ import type {} from '@vitest/browser-playwright';
 import { CallableAgentsProvider, ComposerPlaceProvider, MessageBox, postMessage, type CallableAgent, type MessageBoxHandle } from '@/app/conversation-composer';
 import { AgentAboutsValue } from '@/app/agent-abouts';
 import { askComposerFocus } from '@/lib/composer-focus';
+import { agentRenamed, agentsRead } from '@/app/agent-renames';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 // The composer's settings link is the app's Link, which needs Next's router; a plain link stands in.
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); agentsRead(['a1','a2','a3']); });
 type Send = (text: string, sendKey: string, files: File[]) => Promise<string | null>;
 // What the Engine's profile list holds as each Agent's description, the About the list shows under a name (#2104).
 const engineAbouts = { a1: 'General', a2: 'Runs Meta ads', a3: 'الكتابة' };
@@ -388,6 +389,19 @@ test('"@" at the start or after a space offers the Agents this Member sees, with
  await userEvent.type(field, ' ');
  await expect.element(list(screen)).not.toBeInTheDocument();
  await expect.element(field).toHaveAttribute('aria-expanded', 'false');
+});
+
+// #3173: a name saved at Settings' own address shows in the "@" list at once.
+test('a name saved in this tab shows in the "@" list at once', async () => {
+ const screen = await box({ send: async () => null, seen: agents });
+ const field = screen.getByRole('textbox', { name: 'Message' });
+ agentRenamed('a2', 'Docs Desk');
+ await userEvent.type(field, '@Docs');
+ await expect.element(list(screen)).toBeVisible();
+ expect(screen.getByRole('option').elements().map(option => option.textContent)).toEqual(['Docs DeskWorking · Runs Meta ads']);
+ await userEvent.clear(field);
+ await userEvent.type(field, '@Reach');
+ await expect.element(list(screen)).not.toBeInTheDocument();
 });
 
 test('"@" inside a word opens nothing, and an Arabic name narrows the list', async () => {

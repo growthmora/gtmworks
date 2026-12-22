@@ -507,6 +507,26 @@ test('picking another Agent from the chips makes it the Agent the Shell marks fo
  await expect.element(screen.getByTestId('place-agent')).toHaveTextContent('ag-1');
 });
 
+// #3997: the composer says the provider's limit and its reset before a press, leaves it past the reset, and invents no
+// reset time when the Engine gives none.
+test('the composer says the provider limit until its reset before a press, and invents no reset when none was given', async () => {
+ await page.viewport(1440, 900);
+ const tree = (providerLimit: ComponentProps<typeof AgentChat>['providerLimit']) => <div className="gw"><AgentAboutsValue abouts={engineAbouts}>
+  <CallableAgentsProvider agents={[lead]}><AgentChat slug="rs-learning" company="co-1" agent={lead} details={null} writer team empty={{ state: 'known', example: null }} providerLimit={providerLimit}/></CallableAgentsProvider>
+ </AgentAboutsValue></div>;
+ const future = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
+ const screen = await render(tree({ limits: { 'openai-codex': future }, owner: true }));
+ await expect.element(screen.getByText(/^The Agents are at the provider’s limit until /)).toBeVisible();
+ await expect.element(screen.getByRole('link', { name: 'Open Providers' })).toBeVisible();
+ const zone = screen.container.querySelector('[data-provider-limit]')?.textContent ?? '';
+ expect(zone).toMatch(/\d{2}:\d{2}\W+[AP]M/);
+ await screen.rerender(tree({ limits: { 'openai-codex': null }, owner: false }));
+ await expect.element(screen.getByText('The Agents are at the provider’s limit. Ask an Administrator to check Providers.')).toBeVisible();
+ expect(screen.container.querySelector('[data-provider-limit]')?.textContent).not.toContain('until');
+ await screen.rerender(tree({ limits: { 'openai-codex': new Date(Date.now() - 60_000).toISOString() }, owner: true }));
+ await expect.poll(() => screen.container.querySelector('[data-provider-limit]')).toBeNull();
+});
+
 // #3028 (#3075 review): the search box opens the ready-made gallery on /chat without a new page, so an Agent picked from
 // the chips before it stays picked; the gallery is still Lead's, and the role is asked of Lead.
 test('a role opened over the chat after another Agent was picked is still asked of Lead', async () => {

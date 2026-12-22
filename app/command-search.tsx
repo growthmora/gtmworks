@@ -7,6 +7,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { locale } from '@/lib/i18n.mjs';
 import { recentDay } from '@/lib/sidebar.mjs';
 import { useShellPlace } from './shell-place';
+import { shownName, useAgentRenames } from './agent-renames';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { askComposerFocus } from '@/lib/composer-focus';
@@ -56,7 +57,10 @@ type Work={kanban:{slug:string,name:string}[],tasks:{id:string,title:string,boar
 type PlanFound={q:string,boards:{id:string,name:string}[],cards:{id:string,name:string,list?:{name:string},board?:{name:string}}[]};
 type Who={slug:string,company:string,person:string,role:string,writer:boolean,installOwner?:boolean,plan?:boolean,people?:(company:string)=>Promise<BoxPerson[]|null>,agents:{id:string,name:string,main:boolean}[],roles?:{id:string,name:string,words:string}[],conversations:(company:string)=>Promise<BoxConversation[]|null>,messages:(company:string,q:string)=>Promise<{items:BoxMessage[],failed:boolean}|null>};
 export function CommandSearch(who:Who) {
- const {slug,company,person,role,writer,installOwner,plan=false,agents,roles,conversations:readConversations,messages:readMessages,people:readPeople}=who;
+ const {slug,company,person,role,writer,installOwner,plan=false,agents:drawnAgents,roles,conversations:readConversations,messages:readMessages,people:readPeople}=who;
+ // A name saved at Settings' own address shows here at once (#3173); a read of the layout replaces these Agents.
+ const renamed=useAgentRenames();
+ const agents=useMemo(()=>drawnAgents.map(agent=>({...agent,name:shownName(renamed,agent.id,agent.name)})),[drawnAgents,renamed]);
  const {t}=useI18n(); const router=useRouter(); const place=useShellPlace(); const openApps=useAppsSheet();
  const anchor=useRef<HTMLSpanElement>(null); const box=useRef<HTMLDialogElement>(null); const field=useRef<HTMLInputElement>(null); const list=useRef<HTMLDivElement>(null);
  const returnTo=useRef<HTMLElement|null>(null); const pressed=useRef(false);

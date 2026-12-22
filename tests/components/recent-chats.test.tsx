@@ -2,6 +2,7 @@ import { expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import RecentChats from '@/app/recent-chats';
+import { agentRenamed, agentsRead } from '@/app/agent-renames';
 import '@/app/globals.css';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams() }));
@@ -38,4 +39,14 @@ test('a second test in the same file renders the chats', async () => {
  const r = await render(drawn('co-9', [{ id: 'c-1', title: 'x', at: new Date().toISOString() }]));
  await expect.element(r.getByText('x')).toBeVisible();
  await r.unmount();
+});
+
+// #3173: a name saved for the main Agent at Settings' own address shows in the empty list at once.
+test('a name saved for the main Agent shows in the empty list at once', async () => {
+ const screen = await render(<RecentChats person="p-1" slug="rs" company="co-10" chats={[]} lead="Lead" leadId="lead-1"/>);
+ await expect.element(screen.getByText(/As soon as you write to Lead/)).toBeVisible();
+ agentRenamed('lead-1', 'Chief');
+ await expect.element(screen.getByText(/As soon as you write to Chief/)).toBeVisible();
+ agentsRead(['lead-1']);
+ await screen.unmount();
 });

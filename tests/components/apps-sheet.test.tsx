@@ -561,6 +561,24 @@ test('the sheet can open at one app\'s page from outside it', async () => {
   await expect.element(screen.getByRole('heading', { name: 'Klaviyo' })).toBeVisible();
 });
 
+// #3997: a page the sheet was opened from is where closing it goes back to, the ready-made gallery after an App tile.
+function OpenerAfter() {
+ const open = useAppsSheet();
+ return <button type="button" onClick={() => open?.(null, 'klaviyo', undefined, '/c/rs-learning/chat?new=ready&q=meta&cat=ads')}>Open Klaviyo after</button>;
+}
+test('the sheet opened from a page goes back to that page when it closes', async () => {
+ engine(items);
+ const screen = await render(<div className="gw"><>
+   <AppsSheetProvider company="c-after" person="p-owner" owner><OpenerAfter/></AppsSheetProvider>
+ </></div>);
+ await screen.getByRole('button', { name: 'Open Klaviyo after' }).click();
+ await expect.element(screen.getByRole('heading', { name: 'Klaviyo' })).toBeVisible();
+ replace.mockClear();
+ await screen.getByRole('button', { name: 'Close', exact: true }).click();
+ await expect.poll(() => document.querySelector('dialog.apps-sheet'), busyBrowser).toBeNull();
+ expect(replace).toHaveBeenCalledWith('/c/rs-learning/chat?new=ready&q=meta&cat=ads');
+});
+
 // The Agent that asked (a connect card or Connected tools of a non-main Agent) is the one picked on the app's page.
 function OpenerFor({ agent }: { agent: string }) {
   const open = useAppsSheet();

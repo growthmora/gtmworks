@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { leave } from '@/lib/motion';
@@ -16,7 +17,7 @@ import { AppsContext, useAppsCompany, useAppsReader, useAppsSheet, type Apps, ty
 // apps-back cases, closeDlg): the apps Settings, Apps holds, drawn by the same components in a sheet docked at the
 // inline end over whatever page is open. The sidebar's button and the account menu open it; one app's page opens inside
 // it with no change of address. Every Member reads it; only the Owner gets the buttons, and a Viewer sees no count (#3995).
-type Sheet={phase:'closed'}|{phase:'open'|'closing',view:string|null,opener:HTMLElement|null,agent?:string};
+type Sheet={phase:'closed'}|{phase:'open'|'closing',view:string|null,opener:HTMLElement|null,agent?:string,after?:string};
 // The Company and how to open its sheet, the same object for the whole visit: the provider wraps the whole page, and a
 // new value arriving while a part of the page still streams in would make React draw that part again in the browser
 // beside its hidden streamed copy (#172), a Conversation's transcript among them. The apps reach the count through
@@ -29,6 +30,7 @@ const leaveMs=190;
 // and after an app is connected or disconnected; the last good read stays shown meanwhile.
 export function AppsSheetProvider({company,slug,person,owner,children}:{company:string,slug?:string,person:string,owner:boolean,children:ReactNode}) {
  const text:Record<string,string>=en;
+ const router=useRouter();
  useSignedIn(person);
  const [sheet,setSheet]=useState<Sheet>({phase:'closed'});
  // The open sheet shows the list, so a read it asks for (a tab come back to) goes at once (#3228); closed, it only counts it.
@@ -38,7 +40,7 @@ export function AppsSheetProvider({company,slug,person,owner,children}:{company:
  const box=useRef<HTMLDialogElement>(null); const stopLeaving=useRef(()=>{});
  // Where the keyboard goes once the sheet has drawn the view it moved to; after back, the app's button keeps it.
  const focusNext=useRef<string|null>(null); const kept=useRef<string|null>(null);
- const show=(opener:HTMLElement|null,app?:string,agent?:string)=>{ void readApps({company,person},{now:true,tests:true}); focusNext.current=app?'apps-back':'apps-q'; kept.current=null; setSheet({phase:'open',view:app??null,opener,agent}); };
+ const show=(opener:HTMLElement|null,app?:string,agent?:string,after?:string)=>{ void readApps({company,person},{now:true,tests:true}); focusNext.current=app?'apps-back':'apps-q'; kept.current=null; setSheet({phase:'open',view:app??null,opener,agent,...(after?{after}:{})}); };
  const close=()=>{
   const dialog=box.current; if(!dialog?.open||sheet.phase!=='open') return;
   stopLeaving.current=leave(leaveMs,()=>setSheet(now=>now.phase==='open'?{...now,phase:'closing'}:now),()=>dialog.close());
@@ -46,9 +48,11 @@ export function AppsSheetProvider({company,slug,person,owner,children}:{company:
  // However it closed, the keyboard goes back to what opened it, or to the sidebar's button when that is gone or hidden.
  const closed=()=>{
   stopLeaving.current();
-  const opener=sheet.phase==='closed'?null:sheet.opener;
+  const before=sheet.phase==='closed'?null:sheet;
+  const opener=before?.opener;
   setSheet({phase:'closed'});
   (opener?.isConnected&&opener.offsetParent?opener:document.getElementById('btn-apps'))?.focus();
+  if(before?.after) router.replace(before.after);
  };
  const place:AppsPlace={kind:'sheet',slug,close,
   // The Agent the sheet was opened for stays while the person moves between its Apps (#2704): an App opened from the
@@ -65,7 +69,7 @@ export function AppsSheetProvider({company,slug,person,owner,children}:{company:
  useEffect(()=>()=>stopLeaving.current(),[]);
  const item=sheet.phase!=='closed'&&sheet.view?items?.find(entry=>entry.key===sheet.view):undefined;
  const opening=useRef(show); useLayoutEffect(()=>{ opening.current=show; });
- const value=useMemo<Apps>(()=>({company,person,open:(opener,app,agent)=>opening.current(opener,app,agent)}),[company,person]);
+ const value=useMemo<Apps>(()=>({company,person,open:(opener,app,agent,after)=>opening.current(opener,app,agent,after)}),[company,person]);
  return <AppsContext.Provider value={value}>
   {children}
   {/* Drawn only while open or leaving, so a page with the sheet closed holds no dialog. It sits beside the frame, as the

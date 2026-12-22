@@ -4004,7 +4004,13 @@ CREATE FUNCTION public.company_page_reads(s text) RETURNS jsonb
   'team_opened',(select coalesce(jsonb_agg(to_jsonb(t)-'n' order by n),'[]'::jsonb) from public.team_chat_opened(c.id) with ordinality t(agent,opened_at,n)),
   'addons_on',to_jsonb(public.addons_on(c.id)),
   'sidebar_view',public.sidebar_view_kept(c.id),
-  'waiting',(select coalesce(jsonb_agg(to_jsonb(w)-'n' order by n),'[]'::jsonb) from public.waiting_list(c.id) with ordinality w(kind,id,title,body,asked_by,card_id,conversation_id,created_at,n)))
+  'waiting',(select coalesce(jsonb_agg(to_jsonb(w)-'n' order by n),'[]'::jsonb) from public.waiting_list(c.id) with ordinality w(kind,id,title,body,asked_by,card_id,conversation_id,created_at,n)),
+  'done',(select coalesce(jsonb_agg(jsonb_build_object('kind',i.kind,'id',i.id,'title',i.title,'body',i.body,'asked_by',i.asked_by,
+    'card_id',i.card_id,'conversation_id',i.conversation_id,'created_at',i.created_at,'resolved_at',i.resolved_at)
+    order by i.resolved_at desc,i.id desc),'[]'::jsonb)
+   from public.waiting_items i where i.company_id=c.id and i.person_id=auth.uid() and i.resolved_at is not null
+    and i.agent_rule_id is null and i.channel_message_id is null and i.note_id is null
+    and i.kind not in ('question','hand','permission')))
  from public.companies c where c.slug=s;
 $$;
 

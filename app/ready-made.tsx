@@ -16,6 +16,8 @@ import { toast } from '@/app/toast';
 import { askSending, forgetReadyAsk, readyAsks, setReadyAsk, useReadyAsks, type ReadyAsk } from '@/app/ready-made-asks';
 import { useAppsReader, useAppsSheet } from '@/app/apps-sheet-open';
 import { useCompanyApps } from '@/app/company-apps-read';
+import { ProviderLimitLine } from '@/app/provider-limit';
+import type { ProviderLimits } from '@/lib/provider-limit';
 import type { ReadyRole } from '@/lib/ready-roles';
 import type { RoleMark, RoleMarks } from '@/lib/ready-role-marks';
 import enText from '@/lib/messages/ready-made.en.json';
@@ -78,12 +80,12 @@ const boxedAgain:Record<string,string>={conversationRerunFailed:'againFailEngine
 // Each App tile says whether the Company connected that App, as Connect apps reads it, and opens Connect apps on it
 // (#2983): the gallery leaves first, as the "+" menu closes first (app/plus-menu-apps.tsx), and the sheet opens over Lead's
 // chat.
-export default function ReadyMade({slug,company,person,agent,companyName,alone,lead,roles,marks={},picked=null,back=false}:{slug:string,company:string,person:string,agent:string,companyName:string,alone:boolean,lead:string,roles:ReadyRole[],marks?:RoleMarks,picked?:string|null,back?:boolean}) {
+export default function ReadyMade({slug,company,person,agent,companyName,alone,lead,roles,marks={},picked=null,back=false,query:asked=null,category:chosen=null,providerLimit=null}:{slug:string,company:string,person:string,agent:string,companyName:string,alone:boolean,lead:string,roles:ReadyRole[],marks?:RoleMarks,picked?:string|null,back?:boolean,query?:string|null,category?:string|null,providerLimit?:ProviderLimits|null}) {
  const {t:say}=useI18n(); const text:Record<string,string>=enText;
  const t=(key:string,...values:string[])=>text[key].replace(/\{(\d+)\}/g,(whole,index:string)=>values[Number(index)]??whole);
  const router=useRouter(); const search=useRef<HTMLInputElement>(null);
  // Opened on one role from the search box (?role=, #3075): its name is in the gallery's search, so its card is the one shown.
- const leaving=useLeave(); const [query,setQuery]=useState(()=>roles.find(role=>role.id===picked)?.role??''); const [category,setCategory]=useState<Category|'all'>('all');
+ const leaving=useLeave(); const [query,setQuery]=useState(()=>asked??roles.find(role=>role.id===picked)?.role??''); const [category,setCategory]=useState<Category|'all'>(()=>order.includes(chosen as Category)?chosen as Category:'all');
  const [failure,setFailure]=useState('');
  // One Conversation and send key per role picked, kept for a retry, a second click, or the gallery opened again, so it
  // is asked once; one ask on its way at a time.
@@ -104,7 +106,10 @@ export default function ReadyMade({slug,company,person,agent,companyName,alone,l
  // Closing (the X, Escape, the scrim) goes back to the chat a card was opened from (`back`, #3238); the ways out that ask
  // for an Agent from scratch keep the new-agent address.
  const close=()=>leave(back?`/c/${slug}/chat`:`/c/${slug}/chat?new=agent`);
- const openApp=(key:string)=>leave(undefined,()=>openApps?.(null,key));
+ // Returning from an App's page puts the gallery back as it was left: its search, category and the card it opened from
+ // (#3173).
+ const galleryUrl=()=>{ const params=new URLSearchParams({new:'ready'}); if(query.trim()) params.set('q',query); if(category!=='all') params.set('cat',category); if(picked) params.set('role',picked); if(back) params.set('back','chat'); return `/c/${slug}/chat?${params}`; };
+ const openApp=(key:string)=>leave(undefined,()=>openApps?.(null,key,undefined,galleryUrl()));
  // An App's state as Connect apps holds it: unknown until its list is read and while the App is still being checked.
  const appLabel=(app:ReadyRole['apps'][number])=>{
   const state=apps?apps.find(item=>item.key===app.key)?.state??'off':undefined;
@@ -168,6 +173,7 @@ export default function ReadyMade({slug,company,person,agent,companyName,alone,l
      <label className="tpl-search"><ShellIcon name="search"/><span className="sr-only">{t('search')}</span><input ref={search} id="tpl-q" type="search" autoComplete="off" placeholder={t('searchHint')} value={query} onChange={event=>setQuery(event.target.value)}/></label>
      <div className="tpl-cats" role="group" aria-label={t('categories')}>{(['all',...order.filter(kind=>roles.some(role=>role.category===kind))] as const).map(kind=>
       <button key={kind} type="button" className="chip" aria-pressed={category===kind} onClick={()=>setCategory(kind)}>{t(`category.${kind}`)}<span className="chip__n">{found.filter(role=>kind==='all'||role.category===kind).length}</span></button>)}</div>
+     <ProviderLimitLine limits={providerLimit} owner where="gallery" slug={slug}/>
      {failure&&<p role="alert" className="composer-error">{failure}</p>}
     </div>
     {/* Each role's face is the look its Agent would be made with now (lib/ready-roles: readyRoleLooks). */}

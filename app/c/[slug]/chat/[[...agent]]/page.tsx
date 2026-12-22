@@ -10,6 +10,7 @@ import { readyRoleMarks } from '@/lib/ready-role-marks';
 import { emptyChatFacts, type EmptyChatFacts } from '@/lib/empty-chat.mjs';
 import { agentDetails } from '@/app/agent-details-server';
 import { companyHasModel } from '@/lib/provider-keys.mjs';
+import { readCompanyProviderLimits } from '@/lib/provider-limit';
 import { openOnVisit } from '@/lib/lead-opening.mjs';
 import { createClient } from '@supabase/supabase-js';
 import { supabaseConfig } from '@/lib/supabase-config';
@@ -27,8 +28,8 @@ type AgentRow={id:string,connection_id:string,name:string,is_default:boolean,cre
 // Only the Owner adds an Agent (decision 0074, point 8): any other Member at either address gets Lead's ordinary chat,
 // with no hint line and no gallery (#1012). The server decides it, as the database decides who may write.
 // ?tab=<key> opens the details on that tab.
-export default async function AgentChatPage({params,searchParams}:{params:Promise<{slug:string,agent?:string[]}>,searchParams:Promise<{new?:string,tab?:string,first?:string,invites?:string,project?:string,role?:string,back?:string,say?:string}>}) {
- const {t}=i18n(); const {slug,agent:parts}=await params; const {new:mode,tab,first,invites,project,role:pickedRole,back,say}=await searchParams;
+export default async function AgentChatPage({params,searchParams}:{params:Promise<{slug:string,agent?:string[]}>,searchParams:Promise<{new?:string,tab?:string,first?:string,invites?:string,project?:string,role?:string,back?:string,say?:string,q?:string,cat?:string}>}) {
+ const {t}=i18n(); const {slug,agent:parts}=await params; const {new:mode,tab,first,invites,project,role:pickedRole,back,say,q:askedQuery,cat:askedCategory}=await searchParams;
  const db=await supabase(); const reader=await companyReader(slug);
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/chat${parts?.length?`/${parts.join('/')}`:''}`)}`);
  const {user,company,person,role}=reader;
@@ -56,6 +57,8 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  // A Company with no model at all says so above the composer before anyone writes (#422); only a writer has a composer,
  // and only a read that tells "none" for certain draws the line.
  const modelRead=agent&&writer?companyHasModel(db,{company:company.id}).catch(()=>null):Promise.resolve(null);
+ // The provider limit and reset the Engine reports, so the gallery and the composer say it before a press (#3997).
+ const limitsRead=agent&&writer?readCompanyProviderLimits(db,{company:company.id}).catch(()=>null):Promise.resolve(null);
  // #434: on a Company with a model and no Conversation yet, the Owner opening Lead finds the first Conversation, which
  // Lead opened with its questions (lib/lead-opening.mjs). The database opens it once per Company; any later visit draws
  // the empty chat. Without a model the #422 notice shows instead, and the opening waits for one. The Owner's empty
@@ -67,7 +70,7 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
   const opened=await openOnVisit(createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}}),
    {model:modelRead,company:company.id,person:user.id,owner:person?.name||'',lead:agent.name,companyName:company.name});
   // The reads already on their way are not awaited once the page moves.
-  if(opened) { factsRead.catch(()=>{}); detailsRead.catch(()=>{}); redirect(`/c/${slug}/conversations/${opened}${first?`?first=${encodeURIComponent(first)}${invites?`&invites=${encodeURIComponent(invites)}`:''}`:''}`); }
+  if(opened) { factsRead.catch(()=>{}); detailsRead.catch(()=>{}); limitsRead.catch(()=>{}); redirect(`/c/${slug}/conversations/${opened}${first?`?first=${encodeURIComponent(first)}${invites?`&invites=${encodeURIComponent(invites)}`:''}`:''}`); }
  }
  const facts=await factsRead;
  const askOf=asks?facts?.owners??[]:null;
@@ -91,11 +94,13 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  const [looks,marks]=mode==='ready'&&newAgent&&agent?await Promise.all([readyRoleLooks(db,company.id),readyRoleMarks(db,{company:company.id,lead:agent.id,person:user.id})]):[{},{}];
  // The search box opens the gallery on one role (?role=, #3075). A card a new chat's "@" named (`back=chat`, #3238)
  // closes back to that chat, whose box still holds its words.
- const gallery=mode==='ready'&&newAgent?{company:company.name,person:user.id,alone,roles:readyRoles(alone,looks),marks,picked:isRoleId(pickedRole)?pickedRole:null,back:back==='chat'}:null;
+ const query=typeof askedQuery==='string'?askedQuery.slice(0,200):null;
+ const category=askedCategory==='ads'||askedCategory==='content'||askedCategory==='numbers'||askedCategory==='code'?askedCategory:null;
+ const gallery=mode==='ready'&&newAgent?{company:company.name,person:user.id,alone,roles:readyRoles(alone,looks),marks,picked:isRoleId(pickedRole)?pickedRole:null,back:back==='chat',query,category}:null;
  // Another project, or none, is another new Conversation: the chat starts again, with no Agent picked from its chips and
  // no Conversation id kept from a send that failed in the one before.
  return <Page title={t('chats')} agent={agent?.id}>
-  <main className="convo-page h-full"><AgentChat key={inProject??''} project={inProject} slug={slug} lead={visible.find(row=>row.is_default)?.id??null} company={company.id} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={details} writer={!!writer} team={company.work_mode==='team'} empty={empty} newAgent={newAgent} askOf={askOf} gallery={gallery} isNew={!!agent&&isNewFor(agent,user.id)} agents={pickers??[]} roles={!inProject&&owner&&writer&&agent?.is_default?readyRoleNames():undefined} first={first==='alone'||first==='team'?first:undefined} invites={Number.parseInt(invites||'0',10)||0} noModel={await modelRead===false?{owner}:null} importable={!inProject}/></main>
+  <main className="convo-page h-full"><AgentChat key={inProject??''} project={inProject} slug={slug} lead={visible.find(row=>row.is_default)?.id??null} company={company.id} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={details} writer={!!writer} team={company.work_mode==='team'} empty={empty} newAgent={newAgent} askOf={askOf} gallery={gallery} isNew={!!agent&&isNewFor(agent,user.id)} agents={pickers??[]} roles={!inProject&&owner&&writer&&agent?.is_default?readyRoleNames():undefined} first={first==='alone'||first==='team'?first:undefined} invites={Number.parseInt(invites||'0',10)||0} noModel={await modelRead===false?{owner}:null} providerLimit={await limitsRead.then(limits=>limits?{limits,owner}:null)} importable={!inProject}/></main>
  </Page>;
 }
 

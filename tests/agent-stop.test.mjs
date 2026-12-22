@@ -1,0 +1,83 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
+import { routePermissions } from '../lib/route-permissions.mjs';
+
+// #3997: an Agent's page Stop stops every open Turn of that Agent, private Conversations included, without naming any
+// Conversation to the browser; a Manager is the least Role the route lets in.
+const require=createRequire(import.meta.url);
+const server=require('next/server');
+const [company,agent,person]=['10000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001','9a000000-0000-0000-0000-000000000001'];
+
+function loadStopAgent({turns,state='found'}) {
+ const stopped=[]; const teamStopped=[]; let engineReads=0;
+ const imports={
+  'server-only':{},
+  './engine/handle.mjs':{
+   agentEngine:async()=>{ engineReads++; return state==='found'?{state:'found',engine:{turns:{stop:async({conversation,turn})=>{ stopped.push({conversation,turn}); return 'stopped'; }},teamChat:{stop:async who=>{ teamStopped.push(who); return {state:'stopped'}; }}}}:{state}; },
+   stoppableTurn:conversation=>`turn-${conversation}`,
+  },
+  './open-turns-read.mjs':{openTurnsRead:async()=>turns},
+ };
+ const {outputText}=ts.transpileModule(readFileSync('lib/agent-stop.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ESNext,esModuleInterop:true}});
+ const exports={};
+ runInNewContext(outputText,{exports,require:name=>imports[name]??require(name),Promise,Object,Error});
+ return {stopAgent:exports.stopAgent,stopped,teamStopped,reads:()=>engineReads};
+}
+
+test('Stop stops the Agent\'s own open Turns, private and Team, leaves another Agent\'s alone, and answers no Conversation id', async () => {
+ const turns=[
+  {conversation:'private-1',agent,team:false,since:1},
+  {conversation:'team-chat:agent',agent,team:true,since:2},
+  {conversation:'someone-elses',agent:'another-agent',team:false,since:3},
+ ];
+ const {stopAgent,stopped,teamStopped,reads}=loadStopAgent({turns});
+ const result=await stopAgent({}, {company,agent});
+ assert.deepEqual(stopped,[{conversation:'private-1',turn:'turn-private-1'}]);
+ assert.deepEqual(teamStopped,[agent]);
+ assert.deepEqual(JSON.parse(JSON.stringify(result)),{stopped:true,state:'stopped'});
+ assert.deepEqual(Object.keys(result).sort(),['state','stopped']);
+ assert.equal(reads(),1);
+ assert.equal(JSON.stringify(result).includes('private-1'),false,'no Conversation id leaves the server');
+});
+
+test('Stop with no open Turn asks no Engine and says nothing ran', async () => {
+ const {stopAgent,reads}=loadStopAgent({turns:[{conversation:'other',agent:'another-agent',team:false,since:1}]});
+ assert.deepEqual(JSON.parse(JSON.stringify(await stopAgent({}, {company,agent}))),{stopped:false,state:'none'});
+ assert.equal(reads(),0);
+});
+
+test('the Stop route is a Manager\'s or Owner\'s and answers only whether an Agent stopped', async () => {
+ assert.equal(routePermissions['app/api/agent-stop/route.ts'].POST,'manager');
+ let stopped=true;
+ const load=permitted=>{
+  const db={auth:{getUser:async()=>({data:{user:{id:person}}})}};
+  const imports={
+   'next/server':server,
+   '@/lib/supabase':{supabase:async()=>db},
+   '@/lib/route-permissions.mjs':{routeAllowed:async()=>permitted},
+   '@/lib/agent-stop':{stopAgent:async()=>stopped?{stopped:true,state:'stopped'}:{stopped:false,state:'none'}},
+   '@/lib/open-turns-read.mjs':{renderOf:()=>null},
+   '@/lib/uuid.mjs':{isUuid:value=>typeof value==='string'&&/^[0-9a-f-]{36}$/.test(value)},
+   '@/lib/app-origin.mjs':{crossSiteWrite:()=>false},
+  };
+  const {outputText}=ts.transpileModule(readFileSync('app/api/agent-stop/route.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ESNext,esModuleInterop:true}});
+  const exports={};
+  runInNewContext(outputText,{exports,require:name=>imports[name]??require(name),URL,URLSearchParams,Error,Response,Request,Headers,process});
+  return exports;
+ };
+ const post=(route,body)=>route.POST(new server.NextRequest('http://app.test/api/agent-stop',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}));
+ const refused=await post(load(false),{company,agent});
+ assert.equal(refused.status,403);
+ assert.deepEqual(await refused.json(),{error:'agentStopNotAllowed'});
+ const invalid=await post(load(true),{company,agent:'nope'});
+ assert.equal(invalid.status,400);
+ const ok=await post(load(true),{company,agent});
+ assert.equal(ok.status,200);
+ assert.deepEqual(await ok.json(),{stopped:true});
+ stopped=false;
+ assert.deepEqual(await (await post(load(true),{company,agent})).json(),{stopped:false});
+});

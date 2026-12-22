@@ -7,6 +7,7 @@ import { registerSave, restoreDraft, seedDraft, setDraftValue } from '@/app/sett
 import { AppsContext } from '@/app/apps-sheet-open';
 import { useSignedIn } from '@/app/company-apps-read';
 import { readyRoleNames } from '@/lib/ready-roles';
+import { agentRenamed, agentsRead } from '@/app/agent-renames';
 import '@/app/globals.css';
 
 const push = vi.fn();
@@ -28,7 +29,7 @@ const drawn = (role: string, writer: boolean, installOwner = false) => render(<>
 // Each row's name and line; a Conversation's time at the row's end follows the reader's clock and is left out.
 const names = (screen: Awaited<ReturnType<typeof drawn>>) => screen.getByRole('option').elements().map(option => option.querySelector('.pal__t')?.textContent);
 
-beforeEach(() => { push.mockClear(); localStorage.clear(); segments.now = []; });
+beforeEach(() => { push.mockClear(); localStorage.clear(); segments.now = []; agentsRead(['lead','mira']); });
 
 test('Ctrl K opens the box from anywhere; typing narrows, arrows move, Enter opens the Conversation found by its title', async () => {
  const screen = await drawn('contributor', true);
@@ -321,4 +322,15 @@ test('an App an Owner added is found by its name once the box is open, and opens
  await userEvent.type(screen.getByRole('combobox', { name: 'Search' }), 'crm');
  await screen.getByRole('group', { name: 'Apps' }).getByRole('option', { name: /^Sales CRM/ }).click();
  expect(open).toHaveBeenCalledWith(null, 'sales-crm');
+});
+
+// #3173: a name saved at Settings' own address shows in the command search at once.
+test('a name saved in this tab shows in the command search at once', async () => {
+ const screen = await drawn('owner', true);
+ agentRenamed('mira', 'Docs Desk');
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'Docs Desk');
+ await expect.poll(() => names(screen)).toContain('Docs DeskAgent');
+ expect(names(screen).some(name => name?.includes('Mira'))).toBe(false);
+ agentsRead(['lead','mira']);
 });

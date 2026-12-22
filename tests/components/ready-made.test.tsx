@@ -6,6 +6,8 @@ import ReadyMade from '@/app/ready-made';
 import { askedRole, readyRoleAsk, readyRoleNames, readyRoles } from '@/lib/ready-roles';
 import { roleTemplates, type RoleId } from '@/lib/role-templates.mjs';
 import type { RoleMarks } from '@/lib/ready-role-marks';
+import type { ProviderLimits } from '@/lib/provider-limit';
+import { AppsContext } from '@/app/apps-sheet-open';
 import { untilDrawn, fakeClock } from './fake-clock';
 
 const replace = vi.fn<(href: string) => void>();
@@ -22,13 +24,13 @@ const sent = vi.fn<(body: { conversation: string, role?: string, message?: strin
 afterEach(() => { vi.useRealTimers(); replace.mockReset(); push.mockReset(); toast.mockReset(); sent.mockReset(); vi.unstubAllGlobals(); localStorage.clear(); });
 // The Company's apps as Connect apps reads them (GET /api/company-apps, app/company-apps-read.ts): none can be read unless
 // a test gives them. The read is kept per Company, so a test that gives apps names a Company of its own.
-const gallery = async ({ person = 'p-1', company = 'c-1', apps, marks, back = false }: { person?: string, company?: string, apps?: { key: string, state: string }[], marks?: RoleMarks, back?: boolean } = {}) => {
+const gallery = async ({ person = 'p-1', company = 'c-1', apps, marks, back = false, providerLimit = null }: { person?: string, company?: string, apps?: { key: string, state: string }[], marks?: RoleMarks, back?: boolean, providerLimit?: ProviderLimits|null } = {}) => {
  vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
   if (String(url).startsWith('/api/company-apps')) return Promise.resolve(apps && !String(url).includes('kept=1') ? Response.json({ apps: apps.map(app => ({ ...app, name: app.key, agents: [] })) }) : new Response('', { status: 404 }));
   sent(JSON.parse(String(init.body))); return new Promise<Response>((resolve, reject) => { answer = resolve; lose = () => reject(new TypeError('Failed to fetch')); });
  });
  const lead = 'Lead';
- return render(<><ReadyMade slug="rs-learning" company={company} person={person} agent="lead-1" companyName="RS Learning" alone={false} lead={lead} roles={readyRoles(false)} marks={marks} back={back}/></>);
+ return render(<><ReadyMade slug="rs-learning" company={company} person={person} agent="lead-1" companyName="RS Learning" alone={false} lead={lead} roles={readyRoles(false)} marks={marks} back={back} providerLimit={providerLimit}/></>);
 };
 
 test('Add it asks Lead for the role and opens the Conversation once the message is sent', async () => {
@@ -560,6 +562,37 @@ test('a first press answered after its Turn failed still shows the failure; one 
  await expect.element(hook.getByRole('status')).not.toBeInTheDocument();
  await hook.getByRole('button', { name: 'Open the chat that asked for Ad critic' }).click();
  await expect.poll(() => replace.mock.calls.at(-1)?.[0]).toBe('/c/rs-learning/conversations/conv-later');
+});
+
+// #3997: the gallery says the provider's limit before a press, with its reset only when the Engine gave one.
+test('the gallery says the provider limit before a press, and only the reset the Engine gave', async () => {
+ const future = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
+ const screen = await gallery({ providerLimit: { 'openai-codex': future } });
+ await expect.element(screen.getByText(/^The Agents are at the provider’s limit until /)).toBeVisible();
+ await expect.element(screen.getByRole('link', { name: 'Open Providers' })).toBeVisible();
+ await screen.unmount();
+ const unknown = await gallery({ company: 'c-unknown-limit', providerLimit: { 'openai-codex': null } });
+ await expect.element(unknown.getByText('The Agents are at the provider’s limit.')).toBeVisible();
+ expect(document.querySelector('[data-provider-limit]')?.textContent ?? '').not.toContain('until');
+ await unknown.unmount();
+ const past = await gallery({ company: 'c-past-limit', providerLimit: { 'openai-codex': new Date(Date.now() - 60_000).toISOString() } });
+ await expect.poll(() => document.querySelector('[data-provider-limit]')).toBeNull();
+ await past.unmount();
+});
+
+// #3997: an App opened from a card returns to the gallery as it was left, at its search and category.
+test('an App tile opens Connect apps with the gallery address to return to', async () => {
+ const open = vi.fn();
+ vi.stubGlobal('fetch', () => Promise.resolve(new Response('', { status: 404 })));
+ const screen = await render(<AppsContext.Provider value={{ company: 'c-1', person: 'p-1', open }}>
+  <ReadyMade slug="rs-learning" company="c-1" person="p-1" agent="lead-1" companyName="RS Learning" alone={false} lead="Lead" roles={readyRoles(false)}/>
+ </AppsContext.Provider>);
+ await userEvent.fill(screen.getByRole('searchbox', { name: 'Search ready-made agents' }), 'meta');
+ await screen.getByRole('group', { name: 'Categories' }).getByRole('button', { name: /^Ads/ }).click();
+ await screen.getByRole('button', { name: 'Meta Ads: open it in Connect apps' }).click();
+ await expect.poll(() => open.mock.calls.length).toBe(1);
+ expect(open.mock.calls[0].slice(0, 2)).toEqual([null, 'meta-ads']);
+ expect(open.mock.calls[0][3]).toBe('/c/rs-learning/chat?new=ready&q=meta&cat=ads');
 });
 
 // #2983: each App tile says whether the Company connected it, as Connect apps reads it, and names its App before the list

@@ -3,8 +3,9 @@ import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import Board, { type BoardCard } from '@/app/c/[slug]/[[...section]]/board';
 import Waiting from '@/app/c/[slug]/[[...section]]/waiting';
+import { InboxDone, InboxPanel } from '@/app/inbox';
 import { LooksProvider } from '@/lib/agent-looks-client';
-import type { WaitingItem } from '@/lib/approval-queue';
+import type { DoneItem, WaitingItem } from '@/lib/approval-queue';
 import '@/app/globals.css';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -51,6 +52,24 @@ test('Waiting on you is its own page: the reader\'s waiting Tasks and their othe
  expect(document.querySelector('.col[data-column]')).toBeNull();
  expect(document.querySelector('.waiting-list')?.textContent).toContain('Another kind');
  expect(document.querySelector('.waiting-list')?.textContent).not.toContain('Mona decides the copy');
+});
+
+// #3997: Inbox has Done, with its count, listing the items the person decided, and its own empty line when there are none.
+test('Inbox has Done with its count and lists what the person decided', async () => {
+ const done: DoneItem[] = [
+  { kind: 'test_kind', id: 3, title: 'Which plan?', body: 'The annual one', asked_by: 'Lead', card_id: null, conversation_id: null, created_at: '2026-12-10T09:00:00Z', resolved_at: '2026-12-10T10:00:00Z' },
+ ];
+ const screen = await render(<div className="gw"><InboxPanel slug="rs-learning" company={company} plan={false} drawnCount={0} drawnDone={3}/><InboxDone items={done}/></div>);
+ const entry = screen.getByRole('link', { name: /^Done/ });
+ await expect.element(entry).toHaveAttribute('href', '/c/rs-learning/approvals?view=done');
+ expect(entry.element().textContent).toBe('Done3');
+ const region = screen.getByRole('region', { name: 'Done' });
+ await expect.element(region).toBeVisible();
+ const words = region.element().textContent ?? '';
+ for (const text of ['Which plan?', 'The annual one', 'Lead', 'Done']) expect(words).toContain(text);
+ await screen.unmount();
+ const empty = await render(<InboxDone items={[]}/>);
+ await expect.element(empty.getByText('Nothing done yet.')).toBeVisible();
 });
 
 test('the board draws the Engine\'s eight columns in its order and with its labels, and every Task on it', async () => {

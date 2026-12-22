@@ -10,6 +10,7 @@ import { referenceText } from '@/lib/reference-text.mjs';
 import { isRedo, isUndo, undoHistory } from '@/lib/composer-undo.mjs';
 import { completedShortcode } from '@/lib/emoji-shortcodes.mjs';
 import { useAgentAbouts } from '@/app/agent-abouts';
+import { shownName, useAgentRenames } from '@/app/agent-renames';
 import { loadEmojiTable, loadedEmojiTable } from '@/lib/emoji-table';
 import { useReportTyping } from '@/lib/live-runs';
 import { useI18n } from '@/lib/i18n-client';
@@ -112,7 +113,11 @@ function useSendFlights() {
 export type CallableAgent={id:string,connection_id:string,name:string,status?:AgentFaceState};
 const CallableAgents=createContext<CallableAgent[]>([]);
 export function CallableAgentsProvider({agents,children}:{agents:CallableAgent[],children:ReactNode}) {
- return <CallableAgents value={agents}>{children}</CallableAgents>;
+ // A name saved at Settings' own address shows in the "+" menu and the "@" list at once (#3173); a read of the layout
+ // replaces these Agents when the next draw lands.
+ const renamed=useAgentRenames();
+ const shown=agents.map(agent=>({...agent,name:shownName(renamed,agent.id,agent.name)}));
+ return <CallableAgents value={shown}>{children}</CallableAgents>;
 }
 // Where the composer is: the Company, whether the reader is its Owner, and who they are (whose unsent message the box
 // keeps, #1478).

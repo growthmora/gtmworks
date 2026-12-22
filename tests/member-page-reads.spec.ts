@@ -31,7 +31,7 @@ const functions: Record<string, unknown> = { can_manage_company: false, conversa
 // The Company's page reads (public.company_page_reads), as the database answers them for the Member: the same rows the
 // reads they fold would give. `pageReads` false answers them as failed, so each part is read on its own.
 let pageReads = true;
-const pageReadsAnswer = () => ({ company, person, members: table.members, install_owner: false, agents: [], looks: [], faces: [], conversations: [], seen: [], team_opened: [], addons_on: [], sidebar_view: null, waiting: [] });
+const pageReadsAnswer = () => ({ company, person, members: table.members, install_owner: false, agents: [], looks: [], faces: [], conversations: [], seen: [], team_opened: [], addons_on: [], sidebar_view: null, waiting: [], done: [] });
 // The stand-in's own address, which the app takes as the public one, names the issuer of its tokens.
 let issuer = '';
 
