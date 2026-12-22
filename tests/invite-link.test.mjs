@@ -2,15 +2,27 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
 import { generateLinkSecret, inviteLink, linkSecretHash, linkSecretShape } from '../lib/company-link.mjs';
 import { generateOwnerSecret, ownerSecretHash } from '../lib/owner-link.mjs';
 import { inviteLinkInput } from '../lib/first-run-input.mjs';
+import { inviteRoleKeys } from '../lib/member-roles.mjs';
+import { isUuid } from '../lib/uuid.mjs';
 
 // The Invite link (#950, ADR 0019) is made the way the first-Owner link is (#383): a 256-bit secret after `#code=`, only
 // its sha256 kept, and the page sends the secret in a form body, never in an address.
 const action=readFileSync('app/invite-link-actions.ts','utf8');
 const route=readFileSync('app/join/submit/route.ts','utf8');
 const form=readFileSync('app/join/form.tsx','utf8');
+const require=createRequire(import.meta.url);
+function loadAction(imports) {
+ const exports={};
+ const {outputText}=ts.transpileModule(readFileSync('app/invite-link-actions.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ESNext,esModuleInterop:true}});
+ runInNewContext(outputText,{exports,require:name=>imports[name]??require(name.replace(/^@\//,'../')),URL,URLSearchParams,Error,Response,Request,Headers,process,console,JSON,Uint8Array,Number});
+ return exports.makeInviteLink;
+}
 
 test('an Invite link secret has 256 bits and sits after # in the address, never before it', () => {
  const secret=generateLinkSecret();
@@ -94,6 +106,37 @@ test('a refused join sends the typed name and email back after #, never the pass
  assert.match(route,/const again=\(problem:string\)=>appUrl\(`\/join\?invalid=\$\{problem\}#\$\{typed\}`\)/);
  assert.match(form,/defaultValue=\{typed\.name/);
  assert.match(form,/defaultValue=\{typed\.email\}/);
+});
+
+// #3999: the action takes no email or note, and ignores them when a direct request passes them.
+test('the Invite link action takes no email or note and ignores them when a request sends them', async () => {
+ const calls=[]; let tableReads=0, authReads=0;
+ const db={
+  auth:{getUser:async()=>{ authReads++; return {data:{user:{id:'00000000-0000-4000-8000-000000000001'}}}; }},
+  from:()=>{ tableReads++; throw new Error('the action must read no table for an email or note'); },
+  rpc:async(name,args)=>{ calls.push([name,args]); return {data:null,error:null}; },
+ };
+ const makeInviteLink=loadAction({
+  '@/lib/diagnostics.mjs':{withActionLog:(_name,run)=>run,logActionFailure:()=>{}},
+  '@/lib/supabase':{supabase:async()=>db},
+  '@/lib/route-permissions.mjs':{actionAllowed:async()=>true},
+  '@/lib/app-origin.mjs':{appUrl:path=>new URL(path,'https://app.example.test')},
+  '@/lib/company-link.mjs':{generateLinkSecret,inviteLink,linkSecretHash},
+  '@/lib/member-roles.mjs':{inviteRoleKeys},
+  '@/lib/uuid.mjs':{isUuid},
+  '@/lib/invite-link-cancel':{cancelAnswer:()=>null},
+ });
+ const agent='00000000-0000-4000-8000-000000000010';
+ const answer=await makeInviteLink('00000000-0000-4000-8000-000000000001','Nour Salah','viewer',[agent],{email:'delivered@resend.dev',note:'Welcome'});
+ assert.deepEqual(Object.keys(answer),['link']);
+ assert.match(answer.link,/^https:\/\/app\.example\.test\/join#code=[a-f0-9]{64}$/);
+ assert.deepEqual(calls.map(([name])=>name),['make_invite_link']);
+ assert.equal(calls[0][1].label,'Nour Salah');
+ assert.equal(calls[0][1].link_role,'viewer');
+ assert.deepEqual(calls[0][1].agents,[agent]);
+ assert.equal(tableReads,0,'no company or person is read for an email or note');
+ assert.equal(authReads,0,'no sender is read for an email or note');
+ assert.doesNotMatch(readFileSync('app/invite-link-actions.ts','utf8'),/invite-mail|emailOf|noteOf|sendInvite|InviteExtra/);
 });
 
 // #3994: a former Member the link was made for recovers their own account through it; the database names the Person

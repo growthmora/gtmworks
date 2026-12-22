@@ -442,20 +442,6 @@ test('the join form keeps the typed name and email after the email is taken, the
  } finally { await fresh.close(); }
 });
 
-// #3959, #3960's review: on a phone the invitation's fields reach 44px under a finger, and its note keeps the multi-line
-// box's height (app/shell/details.css .set-textarea), not one line of the input's.
-test('on a phone the invitation note is a multi-line box and its fields reach 44px',async({page})=>{
- await page.setViewportSize({width:390,height:844});
- await signIn(page,'omar@example.com','/c/rs-learning/home');
- const dialog=await openTeam(page);
- await dialog.getByRole('button',{name:'Make an invite link'}).click();
- const height=async(box:Locator)=>(await box.boundingBox())?.height??0;
- await expect(page.locator('#lnk-note')).toBeVisible();
- expect(await height(page.locator('#lnk-note'))).toBeGreaterThanOrEqual(88);
- expect(await height(page.locator('#lnk-email'))).toBe(44);
- expect(await height(page.locator('#lnk-role'))).toBe(44);
-});
-
 // #3993: an open Members table shows a join without a reload, and tells the Administrator who made the link.
 test('an open Members table shows a join without a reload and tells the Administrator who made the link',async({page,browser})=>{
  const stamp=Date.now(), label=`Live Join ${stamp}`, email=`live-${stamp}@example.test`;

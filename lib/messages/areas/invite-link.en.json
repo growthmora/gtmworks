@@ -29,22 +29,5 @@
   "inviteLinkHaveAccount": "I already have an account",
   "inviteLinkMakeAccount": "Make a new account",
   "inviteLinkSignInJoin": "Sign in and join",
-  "inviteLinkAlreadyMember": "You’re already a member of this company, so your role and agents stay as they are.",
-  "inviteLinkEmail": "Email (optional)",
-  "inviteLinkEmailHint": "We also email them the link. It works once and ends in 7 days.",
-  "inviteLinkNote": "Note (optional)",
-  "inviteLinkNoteHint": "Plain text, in the email only. {0} characters left.",
-  "inviteLinkEmailInvalid": "Write one valid email address, or leave it empty.",
-  "inviteLinkNoteInvalid": "Keep the note to 500 characters or less.",
-  "inviteLinkNoteNeedsEmail": "A note goes in the email: write the email address too, or clear the note.",
-  "inviteLinkMailSent": "The link was emailed to {0}.",
-  "inviteLinkMailNotSet": "No email was sent: this install has no sending service set. Copy the link and send it yourself.",
-  "inviteLinkMailNotSent": "The link is made, but the email could not be sent. Copy the link and send it yourself.",
-  "inviteMailSubject": "{0} invited you to {1} on gtmworks",
-  "inviteMailJoin": "{0} invited you to join {1} on gtmworks as {2}.",
-  "inviteMailWrote": "{0} wrote:",
-  "inviteMailOpen": "Open this link to join. It works once and ends in 7 days:",
-  "inviteMailIgnore": "If you were not expecting this, you can ignore this email: nothing happens until the link is opened.",
-  "inviteMailSomeone": "Your team",
-  "inviteMailTheCompany": "the Company"
+  "inviteLinkAlreadyMember": "You’re already a member of this company, so your role and agents stay as they are."
 }

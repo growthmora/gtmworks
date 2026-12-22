@@ -99,10 +99,14 @@ test(`on a phone the Invite link form's controls reach 44px, and its small contr
 });
 
 // #3993: the inviter picks the Agents before making the link, at a phone's 390 and a computer's 1440.
-for (const width of [390, 1440]) test(`the Agents choice comes before Make the link at ${width}px`, async () => {
+// #3999: the form offers no email or note field.
+for (const width of [390, 1440]) test(`the Agents choice comes before Make the link at ${width}px, with no email or note field`, async () => {
  await page.viewport(width, 900);
  const screen = await show();
  await screen.getByRole('button', { name: 'Make an invite link' }).click();
+ expect(document.getElementById('lnk-email')).toBeNull();
+ expect(document.getElementById('lnk-note')).toBeNull();
+ expect(document.querySelector('.inv-sec form input[type="email"], .inv-sec form textarea')).toBeNull();
  const agents = document.querySelector('.inv-agents')!;
  const submit = screen.getByRole('button', { name: 'Make the link' }).element();
  await expect.element(screen.getByRole('button', { name: 'Make the link' })).toBeVisible();
