@@ -11,13 +11,13 @@ import { personConversations } from '@/lib/conversation-list';
 import { sendToEngine, type EngineSend } from '@/lib/conversation-send';
 import { recordTeamChatWriter, sendTeamChat, teamChatPage } from '@/lib/team-chat';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
-import { isUuid } from '@/lib/uuid.mjs';
 import { readAgentAbouts } from '@/lib/agent-about.mjs';
 import { messageTooLong } from '@/lib/message-length.mjs';
 import { i18n } from '@/lib/i18n.mjs';
 import { agentNotPicked, assistantUnread, companyNotFound, companyOf, conversationNotFound, failure, mayWrite, ownConversation, pickedAgent, service, text, tooLong, viewerReason } from '@/lib/outside-assistant-gate';
 import { registerTurnTools, withFileAddresses } from '@/lib/outside-assistant-turn-tools';
 import { registerCardTools } from '@/lib/outside-assistant-cards';
+import { registerNoteTools } from '@/lib/outside-assistant-notes';
 import { parseBefore, parseWho } from '@/lib/activity-log.mjs';
 import { entryLine, logPeople, readLogPage, whoOf } from '@/lib/activity-log-read';
 
@@ -202,6 +202,7 @@ async function handle(request: NextRequest) {
  });
  registerTurnTools(server, { db: signer.db, person: signer.person, token, clientId });
  registerCardTools(server, { db: signer.db, person: signer.person, assistant: () => outsideAssistantName(token, clientId) });
+ registerNoteTools(server, { db: signer.db, person: signer.person });
  server.registerTool('read_activity_log', {
   description: 'Read one page of a Company\'s Activity log as the browser\'s screen does: newest first, 50 rows at a time, only the rows this person may see, each with the words the screen shows for it (an answered question reads as the question and the answer). An act made through an Outside assistant carries `via`, its name. Answers `next`, the cursor that reads the 50 older rows when `hasMore` is true.',
   inputSchema: {

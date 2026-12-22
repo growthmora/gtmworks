@@ -541,6 +541,14 @@
    "group": "off",
    "why": "The Projects page's projects, a name, a goal and a status, removed by #1034 (spec #1032): a project is the name on a Card, which the Engine keeps.",
    "check": "tests/removed-off.test.mjs"
+  },
+  "screen_notes": {
+   "group": "people",
+   "why": "Screen notes a Member left about gtmworks itself: the words, what they pointed at, page, viewport, version, errors, picture, who said it, who approved it, what became of it and when (#4104, ADR 0077)."
+  },
+  "screen_note_picture_drops": {
+   "group": "people",
+   "why": "Screen note pictures a deleted, erased or expired note let go of, waiting for the worker to remove them from the private bucket (#4104)."
   }
  },
  "loops": {
@@ -594,6 +602,10 @@
   "Agent key waits": {
    "kind": "pushes to the Engine",
    "does": "Starts an Agent waiting for its Company's Provider keys once its profile has them (#660), the exception for Provider keys. It moves no Agent between profiles (#1058) and makes no profile: the make-Agent tool writes an Agent's own settings once, as it makes the profile (#1057)."
+  },
+  "Screen note pictures": {
+   "kind": "checks and corrects",
+   "does": "Drops each Screen note picture thirty days after its note went live or closed, its words kept, and removes from the private bucket the pictures a deleted note, account or Company let go of (#4104)."
   }
  },
  "gone": {

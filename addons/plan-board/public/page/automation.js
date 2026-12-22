@@ -9,7 +9,6 @@ import { labelText } from './activity-words.js';
 import { workdays } from '../workdays.mjs';
 import { icon } from '../auto-icons.mjs';
 import { drawApps } from './app-automations.js';
-import { openFeedback } from './feedback.js';
 import { copyRule } from './rule-copy.js';
 import { closeRuleLog, keepRuleLog, refreshRuleLog, toggleRuleLog } from './rule-log.js';
 import { drawVideo } from './rule-video.js';
@@ -399,9 +398,6 @@ function drawSide() {
       'aria-current': !held.ruleDraft && held.autoView === view ? 'page' : undefined, onclick: () => {
         held.ruleDraft = null; held.ruleConfirm = null; held.autoPicking = null; held.autoSaid = ''; held.autoView = view; redraw(); document.getElementById('automation-title')?.focus(); } },
     icon(ic), el('span', { class: 'fill', text: t(said) })));
-    // Send feedback is no view: it opens its dialog (feedback.js), and is the board's Admins' alone, who send it.
-    if (group === 'more' && mayChange()) side.append(el('button', { type: 'button', id: 'automation-feedback-item', 'aria-haspopup': 'dialog', onclick: openFeedback },
-      icon('feedback'), el('span', { class: 'fill', text: t('rulesFeedback') })));
   }
   return side;
 }

@@ -129,3 +129,26 @@ test('a chat\'s head on a phone keeps its title\'s first words beside the import
  expect(showing).toBeGreaterThan(3);
  expect(meets((await title.boundingBox())!,(await importer.boundingBox())!)).toBe(false);
 });
+
+test('Screen notes join the phone shell\'s one overlay owner: opening them closes the drawer or dock, and opening either closes them', async ({ page }) => {
+ await signIn(page, 'omar@example.com', `/c/rs-learning/chat/${lead}`);
+ await expect(page.locator('.sn-layer')).toHaveCount(1);
+ await page.getByRole('button', { name: /^Open menu/ }).click();
+ await expect(page.locator('#sidebar')).toHaveClass(/is-open/);
+ await page.locator('.sn-menu-row').click();
+ await expect(page.locator('.sn-bar')).toBeVisible();
+ await expect(page.locator('#sidebar')).not.toHaveClass(/is-open/);
+ await expect(page.locator('.lead-dock')).toHaveCount(0);
+ // Opening the dock closes the notes layer and leaves exactly the dock open.
+ await page.keyboard.press('Control+KeyJ');
+ await expect(page.locator('.lead-dock')).toBeVisible();
+ await expect(page.locator('.sn-bar')).toBeHidden();
+ // Opening the notes again closes the dock.
+ await page.keyboard.press('Control+Period');
+ await expect(page.locator('.sn-bar')).toBeVisible();
+ await expect(page.locator('.lead-dock')).toHaveCount(0);
+ // Opening the drawer (its menu button stays over the notes) closes the notes layer.
+ await page.locator('.mobile-menu').click();
+ await expect(page.locator('#sidebar')).toHaveClass(/is-open/);
+ await expect(page.locator('.sn-bar')).toBeHidden();
+});

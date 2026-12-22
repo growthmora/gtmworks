@@ -1,0 +1,421 @@
+import { test, expect, freshSeed, laneRunAsync } from './fresh-seed';
+import { laneHermes } from './lane-hermes';
+import { signIn, openMore } from './sign-in';
+import type { Page } from '@playwright/test';
+
+// #4104 (spec #4103, ADR 0077): Screen notes, whole in the browser. A Member leaves many notes in a row on any screen,
+// pointing at anything, typing or recording what is wrong; the notes of one session are kept across reloads and screens,
+// sent together, and their states read in a list with their pictures, links, questions and reasons.
+test.use({ permissions: ['microphone'], launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } });
+
+const company = '10000000-0000-0000-0000-000000000001';
+const lead = 'a4104000-0000-4000-8000-000000000001';
+const contributor = '20000000-0000-0000-0000-000000000005';
+let fake: Awaited<ReturnType<typeof laneHermes>>;
+
+test.describe.configure({ mode: 'serial' });
+test.beforeAll(async ({}, testInfo) => {
+ freshSeed(testInfo);
+ fake = await laneHermes();
+ fake.settings.transcriptionTranscript = 'Spoken note words';
+ const profile = `co-${company.replaceAll('-', '')}`;
+ await laneRunAsync(`insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${profile}',true,true)
+  on conflict (company_id) do update set profile=excluded.profile,skills_shared=true;
+  insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile)
+  values ('${lead}','${company}','44104000-0000-4000-8000-000000000001','Lead',true,'${profile}');`);
+});
+test.afterAll(async () => { await fake?.close(); });
+
+const layerShown = async (page: Page) => { await expect(page.locator('.sn-layer')).toHaveCount(1); };
+const start = async (page: Page) => { await page.keyboard.press('Control+Period'); await expect(page.locator('.sn-bar')).toBeVisible(); };
+const pick = async (page: Page, selector: string, text: string, position = { x: 12, y: 12 }) => {
+ await page.locator(selector).first().click({ position });
+ await expect(page.locator('.sn-box')).toBeVisible();
+ await page.locator('.sn-box textarea').fill(text);
+ await page.keyboard.press('Enter');
+ await expect(page.locator('.sn-box')).toBeHidden({ timeout: 20000 });
+};
+const savedCount = async (page: Page) => {
+ const answer = await page.request.get(`/api/screen-notes?${new URLSearchParams({ company })}`);
+ expect(answer.ok()).toBe(true);
+ return ((await answer.json()) as { notes: Array<{ id: string; words: string; state: string; session: string }> }).notes;
+};
+
+test('twenty notes over three screens stay one session across reloads, are edited, deleted and sent, and wait for approval', async ({ page }) => {
+ test.setTimeout(300000);
+ await signIn(page, 'multi@example.com', '/c/rs-learning/log');
+ await layerShown(page);
+ await start(page);
+ // Eight notes on the Activity log.
+ for (let at = 1; at <= 8; at++) {
+  await pick(page, '.lgp-body .lg-row', `Log note ${at} on the log`);
+  await expect(page.locator('.sn-bar [data-sn="send"]')).toHaveText(`Send ${at}`);
+ }
+ // Escape pauses; a reload keeps all eight saved notes in the one session.
+ await page.keyboard.press('Escape');
+ await expect(page.locator('.sn-bar [data-sn="pick"]')).toContainText('Paused');
+ await page.reload();
+ await layerShown(page);
+ await start(page);
+ await expect(page.locator('.sn-bar [data-sn="send"]')).toHaveText('Send 8');
+ await page.locator('.sn-bar [data-sn="list"]').click();
+ await expect(page.locator('.sn-list .sn-item')).toHaveCount(8);
+ await expect(page.locator('.sn-list img.sn-pic').first()).toBeVisible();
+ // Edit the newest note, then delete the oldest.
+ await page.locator('.sn-list .sn-item').first().locator('[data-sn="edit"]').click();
+ await page.locator('.sn-list [data-sn-edit]').fill('Edited note on the log');
+ await page.locator('.sn-list [data-sn="keep"]').click();
+ await expect(page.locator('.sn-list')).toContainText('Edited note on the log');
+ const oldest = page.locator('.sn-list .sn-item', { hasText: 'Log note 1 on the log' });
+ await oldest.locator('[data-sn="del"]').click();
+ await expect(page.locator('.sn-list .sn-item')).toHaveCount(7);
+ // Six more notes on Home after moving screens, then seven on Numbers: twenty over three screens in one session.
+ await page.goto('/c/rs-learning/home');
+ await layerShown(page);
+ await start(page);
+ await expect(page.locator('.sn-bar [data-sn="send"]')).toHaveText('Send 7');
+ for (let at = 1; at <= 6; at++) await pick(page, 'main .home-recent .panel', `Home note ${at}`);
+ await page.goto('/c/rs-learning/numbers');
+ await layerShown(page);
+ await start(page);
+ await expect(page.locator('.sn-bar [data-sn="send"]')).toHaveText('Send 13');
+ for (let at = 1; at <= 7; at++) await pick(page, '.kpis .kpi', `Numbers note ${at}`);
+ await expect(page.locator('.sn-bar [data-sn="send"]')).toHaveText('Send 20');
+ // Numbered marks show this session's notes on the screen they were left on.
+ await expect(page.locator('.sn-pin')).toHaveCount(7);
+ await expect(page.locator('.sn-pin').first()).toHaveText('14');
+ // Send sends the session; a Contributor's notes wait for an Administrator.
+ await page.locator('.sn-bar [data-sn="send"]').click();
+ await expect(page.locator('.sn-bar')).toBeHidden();
+ await expect(page.locator('.sn-toast')).toContainText('20 sent');
+ await start(page);
+ await page.locator('.sn-bar [data-sn="list"]').click();
+ await expect(page.locator('.sn-list .sn-item')).toHaveCount(20);
+ await expect(page.locator('.sn-list .sn-item[data-state="waiting"]')).toHaveCount(20);
+ await expect(page.locator('.sn-list [data-sn="approve"]')).toHaveCount(0);
+ await expect(page.locator('.sn-list')).toContainText('Waiting for approval');
+});
+
+test('on a heavy Plan board with one card open the box is ready to type within 200 ms while the picture is still being taken', async ({ page }) => {
+ test.setTimeout(180000);
+ const heavyBoard = '70000000-0000-4000-8000-000000004104';
+ const heavyList = '71000000-0000-4000-8000-000000004104';
+ const heavyCard = '72000000-0000-4000-8000-000000004104';
+ await laneRunAsync(`insert into plan_board.boards(id,company_id,name,made_by,cards_numbered) values ('${heavyBoard}','${company}','Heavy board','20000000-0000-0000-0000-000000000001',301);
+  insert into plan_board.lists(id,company_id,board_id,name,position,created_by) values ('${heavyList}','${company}','${heavyBoard}','Ideas',1,'20000000-0000-0000-0000-000000000001');
+  insert into plan_board.cards(id,company_id,board_id,list_id,name,position,number,created_by)
+   select gen_random_uuid(),'${company}','${heavyBoard}','${heavyList}','Card '||n,n,n,'20000000-0000-0000-0000-000000000001' from generate_series(1,300) n;
+  insert into plan_board.cards(id,company_id,board_id,list_id,name,position,number,created_by)
+   values ('${heavyCard}','${company}','${heavyBoard}','${heavyList}','Open this card',301,301,'20000000-0000-0000-0000-000000000001');`);
+ await signIn(page, 'omar@example.com', `/c/rs-learning/plan/c/${heavyCard}`);
+ await layerShown(page);
+ const frame = page.frameLocator('iframe');
+ await expect(frame.locator('.card-window')).toBeVisible({ timeout: 30000 });
+ await start(page);
+ const pickedAt = await page.evaluate(() => {
+  const seen = { down: 0, focus: 0 }; (window as unknown as { __snMeasure: typeof seen }).__snMeasure = seen;
+  document.addEventListener('focusin', event => { if (!seen.focus && event.target instanceof HTMLTextAreaElement && event.target.closest('.sn-box')) seen.focus = performance.now(); }, true);
+  return true;
+ });
+ expect(pickedAt).toBe(true);
+ for (const child of page.frames().filter(one => one !== page.mainFrame())) {
+  await child.evaluate(() => { const top = window.top as unknown as { __snMeasure: { down: number } }; window.addEventListener('pointerdown', () => { if (!top.__snMeasure.down) top.__snMeasure.down = performance.now(); }, true); });
+ }
+ const card = (await frame.locator('.card-window').boundingBox())!;
+ await page.mouse.click(card.x + card.width / 2, card.y + 60);
+ await expect(page.locator('.sn-box textarea')).toBeFocused();
+ const ready = await page.evaluate(() => { const seen = (window as unknown as { __snMeasure: { down: number; focus: number } }).__snMeasure; return seen.focus - seen.down; });
+ console.log(`screen notes heavy board box ready: ${ready.toFixed(1)} ms`);
+ expect(ready).toBeGreaterThanOrEqual(0);
+ expect(ready).toBeLessThan(200);
+ await page.locator('.sn-box textarea').fill('Measured on a heavy board');
+ await page.keyboard.press('Enter');
+ await expect(page.locator('.sn-box')).toBeHidden({ timeout: 30000 });
+});
+test('the button and shortcut work over the page, the Plan board, Lead\'s dock and an open window, and picking uses nothing on the page', async ({ page }) => {
+ test.setTimeout(180000);
+ await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+ await layerShown(page);
+ // The round button is beside the bell in the top bar.
+ await expect(page.locator('.shell-top .top-notes .sn-open-btn')).toBeVisible();
+ // An open menu stays open when the mode starts and a press while picking uses nothing.
+ await openMore(page);
+ const menu = page.locator('.shell-rail [role="menu"]');
+ await expect(menu).toBeVisible();
+ await start(page);
+ const link = page.locator('.app-content a[href]:visible').first();
+ const name = ((await link.getAttribute('aria-label')) || (await link.innerText()) || '').trim().slice(0, 30);
+ const at = (await link.boundingBox())!;
+ await page.mouse.move(at.x + Math.min(8, at.width / 2), at.y + Math.min(8, at.height / 2));
+ await expect(page.locator('.sn-hot')).toBeVisible();
+ if (name) await expect(page.locator('.sn-hot span')).toContainText(name.slice(0, 12));
+ const before = page.url();
+ await page.mouse.click(at.x + Math.min(8, at.width / 2), at.y + Math.min(8, at.height / 2));
+ await expect(page.locator('.sn-box')).toBeVisible();
+ expect(page.url()).toBe(before);
+ await expect(menu).toBeVisible();
+ await page.locator('.sn-box [data-sn="cancel"]').click();
+ await expect(page.locator('.sn-box')).toBeHidden();
+ // Escape pauses the mode; the shortcut resumes it.
+ await page.keyboard.press('Escape');
+ await expect(page.locator('.sn-bar [data-sn="pick"]')).toContainText('Paused');
+ await page.keyboard.press('Escape');
+ await page.keyboard.press('Control+Period');
+ await expect(page.locator('.sn-bar [data-sn="pick"]')).toContainText('Pick a spot');
+ // A drag picks an area; Whole page picks the page.
+ const content = (await page.locator('.app-content').boundingBox())!;
+ await page.mouse.move(content.x + 60, content.y + 80);
+ await page.mouse.down();
+ await page.mouse.move(content.x + 260, content.y + 200, { steps: 4 });
+ await page.mouse.up();
+ await expect(page.locator('.sn-box .sn-what')).toHaveText('Area');
+ await page.locator('.sn-box [data-sn="cancel"]').click();
+ await page.locator('.sn-bar [data-sn="whole"]').click();
+ await expect(page.locator('.sn-box .sn-what')).toHaveText('Whole page');
+ await page.locator('.sn-box [data-sn="cancel"]').click();
+ // The keyboard alone moves from element to element and picks with Enter.
+ await page.keyboard.press('Tab');
+ await expect(page.locator('.sn-hot')).toBeVisible();
+ await expect(page.locator('.sn-hot span')).not.toBeEmpty();
+ await page.keyboard.press('Enter');
+ await expect(page.locator('.sn-box')).toBeVisible();
+ await expect(page.locator('.sn-box .sn-what')).not.toBeEmpty();
+ await page.locator('.sn-box [data-sn="cancel"]').click();
+
+ // The Plan board inside its own same-origin frame.
+ const boardAnswer = await page.request.post('/c/rs-learning/plan/addon/api/boards', { data: { name: 'Notes board' } });
+ expect(boardAnswer.status()).toBe(201);
+ const board = ((await boardAnswer.json()) as { id: string }).id;
+ await page.goto(`/c/rs-learning/plan/b/${board}`);
+ await layerShown(page);
+ const planFrame = page.frameLocator('iframe');
+ await expect(planFrame.locator('.board-head')).toBeVisible();
+ await start(page);
+ const head = (await planFrame.locator('.board-head').boundingBox())!;
+ await page.mouse.move(head.x + head.width / 2, head.y + head.height / 2);
+ await expect(page.locator('.sn-hot')).toBeVisible();
+ await page.mouse.click(head.x + head.width / 2, head.y + head.height / 2);
+ await expect(page.locator('.sn-box')).toBeVisible();
+ await page.locator('.sn-box textarea').fill('A Plan board note');
+ await page.keyboard.press('Enter');
+ await expect(page.locator('.sn-box')).toBeHidden();
+
+ // Lead's dock inside its own same-origin frame, with the shortcut starting and resuming there.
+ await page.goto(`/c/rs-learning/chat/${lead}`);
+ await layerShown(page);
+ await page.keyboard.press('Control+KeyJ');
+ await expect(page.locator('.lead-dock')).toBeVisible();
+ const dock = page.frameLocator('iframe.dock-frame');
+ await expect(dock.locator('.composer')).toBeVisible();
+ await dock.locator('.composer__input').click();
+ await start(page);
+ await page.keyboard.press('Escape');
+ await expect(page.locator('.sn-bar [data-sn="pick"]')).toContainText('Paused');
+ await page.keyboard.press('Control+Period');
+ await expect(page.locator('.sn-bar [data-sn="pick"]')).toContainText('Pick a spot');
+ const composer = (await dock.locator('.composer').boundingBox())!;
+ await page.mouse.click(composer.x + composer.width / 2, composer.y + composer.height / 2);
+ await expect(page.locator('.sn-box')).toBeVisible();
+ await expect(page.locator('.sn-box .sn-what')).not.toBeEmpty();
+ await page.locator('.sn-box [data-sn="cancel"]').click();
+
+ // An open modal window: the layer lives inside it, its bar and box can be pressed there, and it returns to the page.
+ await page.goto('/c/rs-learning/work/new');
+ await layerShown(page);
+ const dialog = page.getByRole('dialog', { name: 'New task' });
+ await expect(dialog).toBeVisible();
+ await start(page);
+ await expect(dialog.locator('.sn-layer')).toHaveCount(1);
+ await expect(dialog.locator('.sn-bar')).toBeVisible();
+ await dialog.getByLabel('Title').click({ position: { x: 8, y: 8 } });
+ await expect(dialog.locator('.sn-box')).toBeVisible();
+ await page.locator('.sn-box textarea').fill('A note in an open window');
+ await page.keyboard.press('Enter');
+ await expect(page.locator('.sn-box')).toBeHidden();
+ await page.keyboard.press('Escape');
+ await expect(page.locator('.sn-bar [data-sn="pick"]')).toContainText('Paused');
+ await page.keyboard.press('Escape');
+ await expect(dialog).toHaveCount(0);
+ await expect.poll(() => page.locator('.sn-layer').evaluate(node => node.parentElement === document.body)).toBe(true);
+ await expect(page.locator('.sn-bar')).toBeVisible();
+});
+
+test('a typed note keeps the microphone off, a spoken one turns it on, Stop edits the words, Save while recording saves, and the failures are said on the note', async ({ page }) => {
+ test.setTimeout(180000);
+ await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+ await layerShown(page);
+ await start(page);
+ // A typed note: the next box has its textarea, no microphone open.
+ await pick(page, 'main .home-recent .panel', 'First typed note');
+ await page.locator('main .home-recent .panel').first().click({ position: { x: 12, y: 12 } });
+ await expect(page.locator('.sn-box')).toBeVisible();
+ await expect(page.locator('.sn-box .sn-rec')).toHaveCount(0);
+ await expect(page.locator('.sn-box textarea')).toBeVisible();
+ // Record and Stop: the words are shown to edit, then Enter saves them.
+ await page.locator('.sn-box [data-sn="rec"]').click();
+ await expect(page.locator('.sn-box .sn-rec')).toBeVisible();
+ await expect(page.locator('.sn-box [data-sn-clock]')).toContainText('0:0');
+ await expect(page.locator('.sn-box [data-sn-clock]')).toContainText('0:01', { timeout: 10000 });
+ await page.locator('.sn-box [data-sn="recstop"]').click();
+ await expect(page.locator('.sn-box textarea')).toHaveValue('Spoken note words', { timeout: 10000 });
+ await page.locator('.sn-box textarea').fill('Spoken note words, edited');
+ await page.keyboard.press('Enter');
+ await expect(page.locator('.sn-box')).toBeHidden();
+ // A spoken note: the next box opens the microphone by itself; Save while recording saves at once with the words following.
+ await page.locator('main .home-recent .panel').first().click({ position: { x: 12, y: 12 } });
+ await expect(page.locator('.sn-box .sn-rec')).toBeVisible({ timeout: 10000 });
+ await page.keyboard.press('Enter');
+ await expect(page.locator('.sn-box')).toBeHidden({ timeout: 15000 });
+ const saved = await savedCount(page);
+ expect(saved.some(note => note.words === 'Spoken note words, edited')).toBe(true);
+ const spoken = saved.filter(note => note.words === 'Spoken note words');
+ expect(spoken.length).toBeGreaterThanOrEqual(1);
+ // A recording that gives no words says so on its note.
+ fake.settings.transcriptionTranscript = '';
+ try {
+  await page.locator('main .home-recent .panel').first().click({ position: { x: 12, y: 12 } });
+  await expect(page.locator('.sn-box .sn-rec')).toBeVisible({ timeout: 10000 });
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.sn-box')).toBeHidden({ timeout: 15000 });
+  await page.locator('.sn-bar [data-sn="list"]').click();
+  await expect(page.locator('.sn-list')).toContainText('The recording gave no words');
+  await page.locator('.sn-bar [data-sn="list"]').click();
+ } finally { fake.settings.transcriptionTranscript = 'Spoken note words'; }
+ // With no speech-to-text the microphone says why it is off, and who can set it.
+ fake.settings.transcriptionStatus = 400;
+ try {
+  await page.keyboard.press('Control+Period');
+  await page.locator('main .home-recent .panel').first().click({ position: { x: 12, y: 12 } });
+  await expect(page.locator('.sn-box .sn-rec')).toBeVisible({ timeout: 10000 });
+  await page.locator('.sn-box [data-sn="recstop"]').click();
+  await expect(page.locator('.sn-box .sn-mic-off')).toContainText('Speech-to-text is off for this Company', { timeout: 10000 });
+  await expect(page.locator('.sn-box .sn-mic-off a')).toContainText('Settings › Models');
+  await page.locator('.sn-box [data-sn="cancel"]').click();
+ } finally { fake.settings.transcriptionStatus = 200; }
+});
+
+test('the list shows each note with its picture, states, link, answer and reason; Still not fixed, answering, Approve and Drop work, and only an Administrator reads the Company\'s notes', async ({ browser }) => {
+ test.setTimeout(180000);
+ // A Contributor sends a note: it waits, is their own, and is not an Administrator's to read a picture of.
+ const member = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+ const memberPage = await member.newPage();
+ try {
+  await signIn(memberPage, 'multi@example.com', '/c/rs-learning/home');
+  await layerShown(memberPage);
+  await start(memberPage);
+  await pick(memberPage, 'main .home-recent .panel', 'Member note waiting for an answer');
+  await memberPage.locator('.sn-bar [data-sn="send"]').click();
+  await expect(memberPage.locator('.sn-bar')).toBeHidden();
+  await start(memberPage);
+  await memberPage.locator('.sn-bar [data-sn="list"]').click();
+  const waiting = memberPage.locator('.sn-list .sn-item', { hasText: 'Member note waiting for an answer' });
+  await expect(waiting).toHaveAttribute('data-state', 'waiting');
+  await expect(waiting.locator('[data-sn="approve"]')).toHaveCount(0);
+  const waitingId = (await waiting.getAttribute('data-note'))!;
+  // Another Member's own list shows none of an Administrator's notes.
+  const theirs = await savedCount(memberPage);
+  expect(theirs.every(note => !note.words.startsWith('Admin own note'))).toBe(true);
+  await memberPage.locator('.sn-list [data-sn="closelist"]').click();
+
+  const admin = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await admin.newPage();
+  try {
+   await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+   await layerShown(page);
+   await start(page);
+   // An Administrator's own note goes on when sent, with its picture.
+   await pick(page, 'main .home-recent .panel', 'Admin own note');
+   await page.locator('.sn-bar [data-sn="send"]').click();
+   await expect(page.locator('.sn-bar')).toBeHidden();
+   await start(page);
+   await page.locator('.sn-bar [data-sn="list"]').click();
+   await expect(page.locator('.sn-list')).toContainText('Member note waiting for an answer');
+   const memberItem = page.locator('.sn-list .sn-item', { hasText: 'Member note waiting for an answer' });
+   await expect(memberItem).toHaveAttribute('data-state', 'waiting');
+   // The waiting note has Approve and Drop; Approve sends it on.
+   await memberItem.locator('[data-sn="approve"]').click();
+   await expect(page.locator('.sn-list .sn-item', { hasText: 'Member note waiting for an answer' })).toHaveAttribute('data-state', 'sent');
+   // A second waiting note is dropped, closed with its reason.
+   const dropped = 'c4104000-0000-4000-8000-000000000020';
+   await laneRunAsync(`insert into public.screen_notes(id,company_id,person_id,session_id,words,picked_kind,picked_name,page_path,viewport,version,state)
+    values ('${dropped}','${company}','${contributor}',gen_random_uuid(),'Drop this waiting note.','page','Whole page','/home','{}','test','waiting')`);
+   await page.locator('.sn-list [data-sn="closelist"]').click();
+   await page.locator('.sn-bar [data-sn="list"]').click();
+   const dropItem = page.locator('.sn-list .sn-item', { hasText: 'Drop this waiting note.' });
+   await expect(dropItem).toHaveAttribute('data-state', 'waiting');
+   await dropItem.locator('[data-sn="drop"]').click();
+   await expect(page.locator('.sn-list .sn-item', { hasText: 'Drop this waiting note.' })).toHaveAttribute('data-state', 'closed');
+   await expect(page.locator('.sn-list .sn-item', { hasText: 'Drop this waiting note.' })).toContainText('Dropped by an Administrator');
+   // No assistant has read the sent notes yet, and the note's picture is visible; another Member cannot read the picture route.
+   await expect(page.locator('.sn-no-assistant')).toHaveText('No assistant has read the sent notes yet.');
+   const adminItem = page.locator('.sn-list .sn-item', { hasText: 'Admin own note' });
+   await expect(adminItem).toHaveAttribute('data-state', 'sent');
+   const picture = adminItem.locator('img.sn-pic');
+   await expect(picture).toBeVisible();
+   const pictureUrl = (await picture.getAttribute('src'))!;
+   const adminId = (await adminItem.getAttribute('data-note'))!;
+   expect((await memberPage.request.get(`/api/screen-notes/${adminId}/picture?company=${company}`)).status()).toBe(404);
+   expect((await page.request.get(`/api/screen-notes/${adminId}/picture?company=${company}`)).status()).toBe(200);
+   // Ready with a link: Still not fixed goes back with the same picture and the new words.
+   await laneRunAsync(`update public.screen_notes set state='ready', ready_at=now(), state_link='https://example.test/pr/4104' where id='${adminId}'`);
+   await page.locator('.sn-list [data-sn="closelist"]').click();
+   await page.locator('.sn-bar [data-sn="list"]').click();
+   const ready = page.locator('.sn-list .sn-item', { hasText: 'Admin own note' });
+   await expect(ready).toHaveAttribute('data-state', 'ready');
+   await expect(ready.locator('.sn-link')).toHaveAttribute('href', 'https://example.test/pr/4104');
+   await ready.locator('[data-sn="still"]').click();
+   await page.locator('.sn-list [data-sn-still]').fill('Still not fixed on my screen');
+   await page.locator('.sn-list [data-sn="sendback"]').click();
+   const sentBack = page.locator('.sn-list .sn-item', { hasText: 'Admin own note' });
+   await expect(sentBack).toHaveAttribute('data-state', 'sent');
+   await expect(sentBack).toContainText('Still not fixed on my screen');
+   await expect(sentBack.locator('img.sn-pic')).toHaveAttribute('src', pictureUrl);
+   // A question needs an answer: the answer box sends the note back.
+   await laneRunAsync(`update public.screen_notes set state='needs_answer', question='Which button?' where id='${adminId}'`);
+   await page.locator('.sn-list [data-sn="closelist"]').click();
+   await page.locator('.sn-bar [data-sn="list"]').click();
+   const asking = page.locator('.sn-list .sn-item', { hasText: 'Admin own note' });
+   await expect(asking).toHaveAttribute('data-state', 'needs_answer');
+   await expect(asking).toContainText('Which button?');
+   await asking.locator('[data-sn-answer]').fill('The Filter button');
+   await asking.locator('[data-sn="answer"]').click();
+   await expect(page.locator('.sn-list .sn-item', { hasText: 'Admin own note' })).toHaveAttribute('data-state', 'sent');
+   await expect(page.locator('.sn-list .sn-item', { hasText: 'Admin own note' })).toContainText('Your answer: The Filter button');
+   // The waiting note's owner still cannot see another person's note through the routes.
+   const memberAgain = await savedCount(memberPage);
+   expect(memberAgain.some(note => note.words === 'Admin own note')).toBe(false);
+   expect(memberAgain.some(note => note.id === waitingId)).toBe(true);
+  } finally { await admin.close(); }
+ } finally { await member.close(); }
+});
+
+test.describe('on a phone', () => {
+ test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+ test('Leave a note is in the side menu, a tap picks with the box at the bottom, and the layer joins the one overlay owner', async ({ page }) => {
+  test.setTimeout(120000);
+  await signIn(page, 'multi@example.com', '/c/rs-learning/home');
+  await layerShown(page);
+  await page.locator('.mobile-menu').click();
+  await expect(page.locator('#sidebar')).toHaveClass(/is-open/);
+  await page.locator('.sn-menu-row').click();
+  await expect(page.locator('.sn-bar')).toBeVisible();
+  await expect(page.locator('#sidebar')).not.toHaveClass(/is-open/);
+  await expect(page.locator('.lead-dock')).toHaveCount(0);
+  // A tap picks and the box opens at the bottom.
+  await page.mouse.click(200, 360);
+  await expect(page.locator('.sn-box')).toBeVisible();
+  const box = (await page.locator('.sn-box').boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(844);
+  expect(box.y).toBeGreaterThan(400);
+  await page.locator('.sn-box textarea').fill('A note left on a phone');
+  await page.locator('.sn-box [data-sn="save"]').click();
+  await expect(page.locator('.sn-box')).toBeHidden();
+  // Opening the drawer closes the notes layer; leaving a note from the drawer closes the drawer instead.
+  await page.locator('.mobile-menu').click();
+  await expect(page.locator('#sidebar')).toHaveClass(/is-open/);
+  await expect(page.locator('.sn-bar')).toBeHidden();
+  await page.locator('.sn-menu-row').click();
+  await expect(page.locator('.sn-bar')).toBeVisible();
+  await expect(page.locator('#sidebar')).not.toHaveClass(/is-open/);
+ });
+});

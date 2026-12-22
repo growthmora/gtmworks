@@ -14,4 +14,3 @@
 .au-pop .rule-log li p { margin: 0; overflow-wrap: anywhere; }
 .au-pop .rule-log li time { font-size: 12px; color: var(--pb-list-fg-subtle); }
 .au-pop .rule-log li[data-outcome="failed"] p, .au-pop .rule-log li[data-outcome="stopped"] p { color: var(--pb-text-danger); }
-body:has(#automation-feedback-blanket) .au-pop { z-index: 10; }

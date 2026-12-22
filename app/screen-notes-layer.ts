@@ -1,0 +1,841 @@
+'use client';
+import messages from '@/lib/messages/areas/screen-notes.en.json';
+import { recentClientErrors } from '@/lib/client-errors';
+
+// Screen notes' browser layer (#4104, spec #4103, ADR 0077): one module owned by the Shell, loaded when the mode opens.
+// It listens in the page and in every same-origin frame of gtmworks (the Plan board, Lead's dock), so a pick and the
+// shortcut work there too; an Agent's sandboxed page is picked as one element. The layer lives inside the topmost open
+// modal window because a modal <dialog> makes everything outside it inert, and returns to the page when it closes. On a
+// phone it joins the shell's one overlay owner (app/frame.tsx, ADR 0075) through `gw:screen-notes-overlay`.
+
+export type ScreenNotesConfig = { slug: string; company: string; person: string; admin: boolean; agent: string | null; version: string };
+type Note = {
+ id: string; company: string; person: { id: string; name: string | null }; session: string; words: string;
+ picked: { kind: string; name: string; role: string | null; markup: string | null; box: { left: number; top: number; width: number; height: number } | null };
+ pagePath: string; viewport: unknown; version: string; errors: string[]; picture: string | null; hasPicture: boolean;
+ pictureFailed: boolean; pictureDeletedAt: string | null; voiceError: string | null; state: string; link: string | null;
+ question: string | null; answer: string | null; reason: string | null; approvedBy: string | null; madeAt: string; sentAt: string | null;
+ approvedAt: string | null; readyAt: string | null; liveAt: string | null; sentBackAt: string | null; sentBackCount: number; closedAt: string | null;
+};
+type Rect = { left: number; top: number; width: number; height: number };
+type Picked = { kind: 'element' | 'area' | 'page'; name: string; role: string | null; markup: string | null; box: Rect | null; element: Element | null; frame: HTMLIFrameElement | null };
+type Draft = {
+ kind: Picked['kind']; name: string; role: string | null; markup: string | null; rect: Rect | null; element: Element | null;
+ path: string; text: string; capture: { dataUrl?: string; failed?: boolean } | null; capturePromise: Promise<{ dataUrl?: string; failed?: boolean }> | null;
+ recording: boolean; transcribing: boolean; spoken: boolean; saveAfterRecord: boolean; error: string; voiceError: string | null;
+ media: MediaRecorder | null; stream: MediaStream | null; chunks: Blob[]; started: number; clock: ReturnType<typeof setInterval> | null;
+ unavailable: boolean; micChecked: boolean; savedEdited: boolean;
+};
+type Drag = { x: number; y: number; moved: boolean; rect: Rect | null };
+type View = { win: Window; frame: HTMLIFrameElement | null; parent: View | null; observer: MutationObserver | null; doc: Document | null };
+
+const words: Record<string, string> = messages;
+const say = (key: string, ...values: string[]) => (words[key] ?? key).replace(/\{(\d)\}/g, (_, at: string) => values[Number(at)] ?? '');
+const esc = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] as string));
+const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.userAgent || '');
+const uuid = () => typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : '10000000-0000-4000-8000-' + String(Date.now()).padStart(12, '0');
+const stateKeys: Record<string, string> = { saved: 'screenNotesStateSaved', waiting: 'screenNotesStateWaiting', sent: 'screenNotesStateSent', building: 'screenNotesStateBuilding', ready: 'screenNotesStateReady', live: 'screenNotesStateLive', needs_answer: 'screenNotesStateNeedsAnswer', idea: 'screenNotesStateIdea', closed: 'screenNotesStateClosed' };
+const stateWords = (state: string) => say(stateKeys[state] ?? 'screenNotesStateSaved');
+const roleWord = (role: string | null) => role === 'button' ? say('screenNotesRoleButton')
+ : role === 'link' ? say('screenNotesRoleLink') : role === 'heading' ? say('screenNotesRoleTitle')
+ : role === 'input' || role === 'textarea' || role === 'select' ? say('screenNotesRoleBox')
+ : role === 'image' || role === 'svg' || role === 'img' ? say('screenNotesRolePicture')
+ : role === 'iframe' || role === 'frame' ? say('screenNotesRoleFrame') : say('screenNotesRolePart');
+
+let activeController: { open: () => void; toggle: () => void; pathChanged: () => void; unmount: () => void } | null = null;
+let stateReader: (() => { mode: boolean; picking: boolean }) | null = null;
+/** Open Screen notes from the Shell's button or the phone's menu. */
+export function openScreenNotes() { activeController?.open(); }
+/** The mode and picking state, for the button's pressed state. */
+export function screenNotesState() { return stateReader?.() ?? { mode: false, picking: false }; }
+
+/** Mount the one Screen notes layer of the Shell. */
+export function mountScreenNotes(config: ScreenNotesConfig) {
+ activeController?.unmount();
+ const listeners = new AbortController();
+ const signal = listeners.signal;
+ const root = document.createElement('div');
+ root.className = 'gw sn-layer';
+ root.dataset.screenNotes = '';
+ root.setAttribute('aria-hidden', 'false');
+ const pins = document.createElement('div'); pins.className = 'sn-pins';
+ const shields = document.createElement('div'); shields.className = 'sn-shields';
+ const hot = document.createElement('div'); hot.className = 'sn-hot'; hot.hidden = true;
+ const bar = document.createElement('div'); bar.className = 'sn-bar'; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', say('screenNotesTitle')); bar.hidden = true;
+ const box = document.createElement('div'); box.className = 'sn-box'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', say('screenNotesBoxLabel')); box.hidden = true;
+ const list = document.createElement('section'); list.className = 'sn-list'; list.setAttribute('aria-label', say('screenNotesListTitle')); list.hidden = true;
+ const toast = document.createElement('div'); toast.className = 'sn-toast'; toast.setAttribute('role', 'status'); toast.hidden = true;
+ const live = document.createElement('div'); live.className = 'sr-only'; live.setAttribute('aria-live', 'polite');
+ root.append(pins, shields, hot, bar, box, list, toast, live);
+ document.body.append(root);
+ let toastTimer: ReturnType<typeof setTimeout> | null = null;
+ const showToast = (text: string) => {
+  toast.textContent = text; toast.hidden = false;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, 4000);
+ };
+ const sessionKey = 'gw-screen-notes-session';
+ const voiceKey = 'gw-screen-notes-voice';
+ let sessionId: string | null = sessionStorage.getItem(sessionKey);
+ let preferVoice = sessionStorage.getItem(voiceKey) === '1';
+ let mode = false, on = false, listOpen = false, draft: Draft | null = null, drag: Drag | null = null;
+ let notes: Note[] = [];
+ let pickedHot: { element: Element; view: View } | null = null;
+ let selectedForKeyboard: { element: Element; view: View } | null = null;
+ let listReading = false, listFailed = false;
+ let editId: string | null = null, editText = '', answerId: string | null = null, answerText = '', stillId: string | null = null, stillText = '';
+ let snapLoaded = false;
+ const views = new Map<Window, View>();
+ const shieldsByFrame = new Map<HTMLIFrameElement, HTMLDivElement>();
+ let syncScheduled = false;
+
+ const currentPath = () => {
+  const path = location.pathname.split(/[?#]/)[0] || '/';
+  const prefix = `/c/${config.slug}`;
+  return path === prefix ? '/' : path.startsWith(`${prefix}/`) ? path.slice(prefix.length) : path;
+ };
+ const viewport = () => ({ width: window.innerWidth, height: window.innerHeight });
+ const saveSession = () => { if (sessionId) sessionStorage.setItem(sessionKey, sessionId); else sessionStorage.removeItem(sessionKey); };
+ const ensureSession = () => { if (!sessionId) { sessionId = uuid(); saveSession(); } return sessionId; };
+ const saveVoice = () => sessionStorage.setItem(voiceKey, preferVoice ? '1' : '0');
+ const emitState = () => {
+  stateReader = () => ({ mode, picking: on });
+  window.dispatchEvent(new CustomEvent('gw:screen-notes-state', { detail: { mode, picking: on } }));
+ };
+ const emitOverlay = (open: boolean) => {
+  window.dispatchEvent(new CustomEvent('gw:screen-notes-overlay', { detail: { open } }));
+ };
+ const api = async <T,>(path: string, method = 'GET', body?: unknown): Promise<T> => {
+  const response = await fetch(path, { method, credentials: 'same-origin', cache: 'no-store', headers: body === undefined ? undefined : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const answer = await response.json().catch(() => ({})) as { error?: string } & T;
+  if (!response.ok) throw Object.assign(new Error(answer.error || 'screenNoteFailed'), { status: response.status, reason: answer.error });
+  return answer;
+ };
+
+ // ---- the layer's host: inside the topmost open modal window, else the page body ----
+ const modalHost = (): HTMLElement => {
+  const dialogs = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')];
+  return dialogs.at(-1) ?? document.body;
+ };
+ const syncHost = () => {
+  const host = modalHost();
+  if (root.parentElement !== host) host.appendChild(root);
+ };
+ const scheduleSync = () => {
+  if (syncScheduled) return;
+  syncScheduled = true;
+  queueMicrotask(() => { syncScheduled = false; if (!mounted) return; syncHost(); collectFrames(); syncShields(); renderChrome(); });
+ };
+
+ // ---- same-origin frames, and a shield over each inaccessible frame ----
+ const docOf = (view: View): Document | null => {
+  if (!view.frame) return document;
+  try { return view.frame.contentDocument; } catch { return null; }
+ };
+ const offsetOf = (view: View): { x: number; y: number } => {
+  let x = 0, y = 0, at: View | null = view;
+  while (at?.frame) {
+   const rect = at.frame.getBoundingClientRect();
+   x += rect.left; y += rect.top;
+   at = at.parent;
+  }
+  return { x, y };
+ };
+ const pointInTop = (view: View, clientX: number, clientY: number) => { const at = offsetOf(view); return { x: clientX + at.x, y: clientY + at.y }; };
+ const rectInTop = (view: View, element: Element): Rect => {
+  const rect = element.getBoundingClientRect(); const at = offsetOf(view);
+  return { left: rect.left + at.x, top: rect.top + at.y, width: rect.width, height: rect.height };
+ };
+
+ const attachView = (view: View) => {
+  const win = view.win;
+  const inView = (event: Event) => event.target instanceof Element && !!event.target.closest('.sn-layer');
+  const isShield = (event: Event) => event.target instanceof Element && !!event.target.closest('.sn-shield');
+  const block = (event: Event) => {
+   if (!on || draft || listOpen) return false;
+   if (!view.frame && inView(event) && !isShield(event)) return false;
+   event.preventDefault?.();
+   event.stopPropagation();
+   event.stopImmediatePropagation();
+   return true;
+  };
+  const pointOf = (event: PointerEvent | MouseEvent) => pointInTop(view, event.clientX, event.clientY);
+  const elementAt = (event: Event, clientX?: number, clientY?: number): { element: Element; view: View } | null => {
+   const target = event.target instanceof Element ? event.target : null;
+   if (target?.closest('.sn-shield')) {
+    const frame = (target.closest('.sn-shield') as HTMLElement).dataset.frame;
+    const found = [...shieldsByFrame.entries()].find(([, shield]) => shield === target.closest('.sn-shield'));
+    if (found) return { element: found[0], view: topView };
+    if (!frame) return null;
+   }
+   const doc = docOf(view); if (!doc) return null;
+   const x = clientX ?? (event as MouseEvent).clientX, y = clientY ?? (event as MouseEvent).clientY;
+   const stack = doc.elementsFromPoint(x, y);
+   for (const element of stack) {
+    if (element === root || root.contains(element)) continue;
+    if (element === doc.documentElement || element === doc.body) continue;
+    const target2 = element.closest('button,a,input,textarea,select,label,iframe,svg,img,h1,h2,h3,h4,h5,h6,[role="button"],[role="link"],[role="menuitem"]') ?? element;
+    return { element: target2, view };
+   }
+   return doc.body && doc.body !== root ? { element: doc.body, view } : null;
+  };
+  const move = (event: Event) => {
+   if (!on || draft || listOpen) return;
+   if (!view.frame && inView(event) && !isShield(event)) return;
+   const pointer = event as PointerEvent;
+   if (drag) {
+    const at = pointOf(pointer);
+    const left = Math.min(drag.x, at.x), top = Math.min(drag.y, at.y);
+    const width = Math.abs(at.x - drag.x), height = Math.abs(at.y - drag.y);
+    if (Math.hypot(at.x - drag.x, at.y - drag.y) > 8) drag.moved = true;
+    drag.rect = { left, top, width, height };
+    pickedHot = null; renderHot(); event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
+    return;
+   }
+   const found = elementAt(event);
+   pickedHot = found; renderHot();
+  };
+  const down = (event: Event) => {
+   if (!block(event)) return;
+   const pointer = event as PointerEvent;
+   const at = pointOf(pointer);
+   drag = { x: at.x, y: at.y, moved: false, rect: null };
+  };
+  const up = (event: Event) => {
+   if (!on || draft || listOpen) return;
+   if (!view.frame && inView(event) && !isShield(event)) return;
+   event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
+   const pointer = event as PointerEvent;
+   const current = drag;
+   drag = null;
+   if (current?.moved && current.rect) {
+    const rect = current.rect.width < 4 || current.rect.height < 4 ? { ...current.rect, width: Math.max(4, current.rect.width), height: Math.max(4, current.rect.height) } : current.rect;
+    openDraft({ kind: 'area', name: say('screenNotesArea'), role: null, markup: null, box: rect, element: null, frame: null });
+    return;
+   }
+   const found = elementAt(event, pointer.clientX, pointer.clientY);
+   if (found) pickElement(found.element, found.view);
+  };
+  const blockOther = (event: Event) => { if (!on || draft || listOpen) return; if (!view.frame && inView(event) && !isShield(event)) return; block(event); };
+  const keys = (event: KeyboardEvent) => onKey(event, view);
+
+  win.addEventListener('pointermove', move, { capture: true, signal });
+  win.addEventListener('pointerdown', down, { capture: true, signal });
+  win.addEventListener('pointerup', up, { capture: true, signal });
+  for (const type of ['mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'touchstart', 'touchmove', 'touchend', 'dragstart']) {
+   win.addEventListener(type, blockOther, { capture: true, passive: false, signal });
+  }
+  win.addEventListener('keydown', keys, { capture: true, signal });
+ };
+ const topView: View = { win: window, frame: null, parent: null, observer: null, doc: document };
+ const addView = (win: Window, frame: HTMLIFrameElement | null, parent: View, doc: Document) => {
+  const watch = (viewDoc: Document) => {
+   const observer = new MutationObserver(list => {
+    const relevant = list.some(mutation => mutation.type === 'attributes' || [...mutation.addedNodes, ...mutation.removedNodes].some(node => {
+     if (!(node instanceof Element) || root.contains(node) || node === root) return false;
+     return node.matches('dialog,iframe') || Boolean(node.querySelector?.('dialog,iframe'));
+    }));
+    if (relevant) scheduleSync();
+   });
+   observer.observe(viewDoc, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'src', 'sandbox'] });
+   return observer;
+  };
+  const existing = views.get(win);
+  if (existing) {
+   existing.parent = parent; existing.frame = frame; existing.doc = doc;
+   existing.observer?.disconnect();
+   existing.observer = watch(doc);
+   return existing;
+  }
+  const view: View = { win, frame, parent, observer: null, doc };
+  views.set(win, view);
+  view.observer = watch(doc);
+  attachView(view);
+  return view;
+ };
+ const frameLoads = new WeakSet<HTMLIFrameElement>();
+ const collectFrames = (rootDoc: Document = document, parent: View = topView) => {
+  let frames: HTMLIFrameElement[] = [];
+  try { frames = [...rootDoc.querySelectorAll('iframe')]; } catch { return; }
+  for (const frame of frames) {
+   let doc: Document | null = null;
+   try { doc = frame.contentDocument; } catch { doc = null; }
+   if (doc && doc.documentElement) {
+    const child = addView(frame.contentWindow || window, frame, parent, doc);
+    if (!frameLoads.has(frame)) {
+     frameLoads.add(frame);
+     frame.addEventListener('load', () => { scheduleSync(); }, { signal });
+    }
+    collectFrames(doc, child);
+   } else {
+    if (!shieldsByFrame.has(frame)) {
+     const shield = document.createElement('div'); shield.className = 'sn-shield'; shield.dataset.frame = '1'; shields.append(shield); shieldsByFrame.set(frame, shield);
+    }
+   }
+  }
+  for (const [win, view] of [...views]) if (view.frame && !view.frame.isConnected) { view.observer?.disconnect(); views.delete(win); }
+ };
+ const syncShields = () => {
+  const openDialog = document.querySelector('dialog[open]');
+  for (const [frame, shield] of [...shieldsByFrame]) {
+   if (!frame.isConnected) { shield.remove(); shieldsByFrame.delete(frame); continue; }
+   if (!on || (openDialog && !openDialog.contains(frame))) { shield.style.display = 'none'; continue; }
+   const rect = frame.getBoundingClientRect();
+   shield.style.display = 'block';
+   shield.style.left = `${rect.left}px`; shield.style.top = `${rect.top}px`; shield.style.width = `${rect.width}px`; shield.style.height = `${rect.height}px`;
+  }
+ };
+
+ // ---- naming and picking ----
+ const roleOf = (element: Element): string | null => {
+  const tag = element.tagName.toLowerCase();
+  const role = element.getAttribute('role');
+  if (role) return role;
+  if (tag === 'button') return 'button';
+  if (tag === 'a') return 'link';
+  if (/^h[1-6]$/.test(tag)) return 'heading';
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return 'input';
+  if (tag === 'img') return 'img';
+  if (tag === 'svg') return 'svg';
+  if (tag === 'iframe') return 'iframe';
+  return 'part';
+ };
+ const nameOf = (element: Element): string => {
+  const attr = element.getAttribute('aria-label') || element.getAttribute('alt') || element.getAttribute('title') || element.getAttribute('placeholder') || (element as HTMLInputElement).value || '';
+  const text = (element.textContent || '').trim().replace(/\s+/g, ' ');
+  return (attr || text || roleWord(roleOf(element))).slice(0, 200);
+ };
+ const markupOf = (element: Element): string => {
+  try { const html = element.outerHTML; return html.length > 600 ? `${html.slice(0, 600)}…` : html; } catch { return ''; }
+ };
+ const pickElement = (element: Element, view: View) => {
+  const info = { name: nameOf(element), role: roleOf(element), markup: markupOf(element), box: rectInTop(view, element), element, frame: view.frame };
+  pickedHot = null; selectedForKeyboard = null;
+  openDraft({ kind: 'element', ...info });
+ };
+ const pickPage = () => openDraft({ kind: 'page', name: say('screenNotesWholePage'), role: 'page', markup: null, box: { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }, element: document.body, frame: null });
+ const candidates = (): { element: Element; view: View }[] => {
+  const all: { element: Element; view: View }[] = [];
+  for (const view of views.values()) {
+   const doc = docOf(view); if (!doc || !doc.body) continue;
+   const selector = 'button,a,input,textarea,select,[role="button"],[role="link"],[tabindex]:not([tabindex="-1"]),iframe,h1,h2,h3,h4,h5,h6,img,svg';
+   for (const element of doc.querySelectorAll(selector)) {
+    if (element === root || root.contains(element)) continue;
+    const rect = element.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) continue;
+    const at = offsetOf(view);
+    if (rect.bottom + at.y < 0 || rect.top + at.y > window.innerHeight * 3) continue;
+    all.push({ element, view });
+   }
+  }
+  return all;
+ };
+ const moveSelection = (direction: 1 | -1) => {
+  const all = candidates(); if (!all.length) return;
+  const at = selectedForKeyboard ? all.findIndex(entry => entry.element === selectedForKeyboard!.element) : -1;
+  const next = all[(at + direction + all.length) % all.length];
+  selectedForKeyboard = next; pickedHot = next; renderHot();
+  live.textContent = `${roleWord(next.element.getAttribute('role') ?? roleOf(next.element))} ${nameOf(next.element)}`;
+ };
+
+ // ---- the draft box and picture ----
+ const loadSnap = async () => {
+  if (snapLoaded) return;
+  snapLoaded = true;
+  await import('@zumer/snapdom');
+ };
+ const maskClone = (clone: Element | null | undefined) => {
+  if (!clone) return;
+  const mask = '••••••••';
+  clone.querySelectorAll('input[type="password"],input[autocomplete="one-time-code"],input[data-secret],[data-secret],#lnk-link,#pwl-link,.ag-setup code').forEach(node => {
+   if (node instanceof HTMLInputElement || node.tagName.toLowerCase() === 'input') {
+    node.setAttribute('value', mask);
+    try { (node as HTMLInputElement).value = mask; } catch { /* clone */ }
+   } else node.textContent = mask;
+  });
+ };
+ const shrinkCanvas = (canvas: HTMLCanvasElement): string => {
+  const max = 1280;
+  const scale = Math.min(1, max / Math.max(canvas.width, canvas.height));
+  const out = document.createElement('canvas');
+  out.width = Math.max(1, Math.round(canvas.width * scale)); out.height = Math.max(1, Math.round(canvas.height * scale));
+  const context = out.getContext('2d');
+  if (!context) return canvas.toDataURL('image/jpeg', 0.8);
+  context.fillStyle = '#121212'; context.fillRect(0, 0, out.width, out.height);
+  context.drawImage(canvas, 0, 0, out.width, out.height);
+  for (const quality of [0.8, 0.62, 0.45, 0.3]) {
+   const url = out.toDataURL('image/jpeg', quality);
+   if (url.length * 0.75 < 2 * 1024 * 1024) return url;
+  }
+  return out.toDataURL('image/jpeg', 0.25);
+ };
+ const captureDraft = async (target: Draft): Promise<{ dataUrl?: string; failed?: boolean }> => {
+  try {
+   await loadSnap();
+   const { snapdom } = await import('@zumer/snapdom');
+   const element = target.element ?? document.body;
+   const options: Record<string, unknown> = {
+    fast: false, compress: true, format: 'png', exclude: (node: Element) => node.classList?.contains('sn-layer') || node.closest?.('.sn-layer') !== null,
+    plugins: [{ name: 'screen-notes-mask', afterClone: (context: { clone?: Element | null }) => maskClone(context.clone) }],
+   };
+   let shot;
+   try {
+    const clip = target.kind === 'page' ? 'viewport' : target.kind === 'area' && target.rect ? { x: target.rect.left + window.scrollX, y: target.rect.top + window.scrollY, width: target.rect.width, height: target.rect.height } : null;
+    shot = await snapdom(element, { ...options, ...(clip ? { clip } : {}) });
+   } catch {
+    if (target.element && target.kind !== 'page') shot = await snapdom(document.body, { ...options, clip: 'viewport' });
+    else throw new Error('capture failed');
+   }
+   const canvas = await shot.toCanvas();
+   target.capture = { dataUrl: shrinkCanvas(canvas) };
+  } catch { target.capture = { failed: true }; }
+  return target.capture;
+ };
+ const startCapture = (target: Draft) => {
+  if (target.capturePromise) return target.capturePromise;
+  target.capturePromise = captureDraft(target);
+  return target.capturePromise;
+ };
+
+ // ---- recording (the Engine's own speech-to-text, as the composer uses it) ----
+ const audioUrl = async (blob: Blob) => {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return `data:${blob.type || 'audio/webm'};base64,${btoa(binary)}`;
+ };
+ const clearRecording = (target: Draft) => {
+  if (target.clock) { clearInterval(target.clock); target.clock = null; }
+  if (target.media && target.media.state !== 'inactive') { try { target.media.stop(); } catch { /* already stopped */ } }
+  target.media = null;
+  for (const track of target.stream?.getTracks?.() ?? []) { try { track.stop(); } catch { /* already stopped */ } }
+  target.stream = null;
+ };
+ const micOff = async (target: Draft) => {
+  target.unavailable = true;
+  if (target === draft) renderBox();
+ };
+ const checkMic = async (target: Draft) => {
+  if (target.micChecked) return;
+  target.micChecked = true;
+  if (!config.agent || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { await micOff(target); return; }
+  try {
+   const response = await fetch(`/api/dictation?${new URLSearchParams({ company: config.company, agent: config.agent })}`, { cache: 'no-store' });
+   if (!response.ok) { await micOff(target); return; }
+   if (preferVoice && target === draft && !target.recording) void startRecording(target);
+  } catch { await micOff(target); }
+ };
+ const stopRecorder = (target: Draft, keep: boolean) => new Promise<void>(resolve => {
+  const made = target.media;
+  if (!made || made.state === 'inactive') { clearRecording(target); target.recording = false; if (keep) target.voiceError = 'no_words'; target.saveAfterRecord = false; void settleSave(target); resolve(); return; }
+  const chunks = target.chunks;
+  made.onstop = () => {
+   const blob = new Blob(chunks, { type: chunks[0]?.type || 'audio/webm' });
+   clearRecording(target); target.recording = false; target.media = null;
+   if (!keep) { target.saveAfterRecord = false; if (target === draft) renderBox(); resolve(); return; }
+   if (!chunks.length) { target.voiceError = 'no_words'; target.spoken = true; void settleSave(target); resolve(); return; }
+   target.transcribing = true; target.spoken = true;
+   if (target === draft) renderBox();
+   void transcribe(target, blob).finally(() => {
+    target.transcribing = false;
+    if (target === draft) renderBox();
+    void settleSave(target);
+    resolve();
+   });
+  };
+  try { made.stop(); } catch { made.onstop?.(new Event('stop')); }
+ });
+ const transcribe = async (target: Draft, blob: Blob) => {
+  try {
+   const dataUrl = await audioUrl(blob);
+   const response = await fetch('/api/dictation', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ company: config.company, agent: config.agent, dataUrl, mimeType: blob.type || 'audio/webm' }) });
+   const body = await response.json().catch(() => null) as { text?: string; state?: string; error?: string } | null;
+   if (response.ok && typeof body?.text === 'string' && body.text.trim()) { target.text = body.text.trim(); target.voiceError = null; return; }
+   if (response.ok && body?.state === 'unavailable') { target.unavailable = true; target.voiceError = 'failed'; return; }
+   if (response.ok) { target.voiceError = 'no_words'; return; }
+   target.voiceError = 'failed';
+  } catch { target.voiceError = 'failed'; }
+ };
+ const settleSave = async (target: Draft) => {
+  if (!target.saveAfterRecord) { if (target === draft) renderBox(); return; }
+  target.saveAfterRecord = false;
+  await saveNow(target);
+ };
+ const startRecording = async (target: Draft) => {
+  if (target.recording || target.transcribing || target.unavailable || draft !== target) return;
+  target.error = ''; target.voiceError = null;
+  try {
+   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+   if (draft !== target) { for (const track of stream.getTracks()) track.stop(); return; }
+   target.stream = stream;
+   let made: MediaRecorder;
+   try { made = new MediaRecorder(stream, { mimeType: 'audio/webm' }); } catch { made = new MediaRecorder(stream); }
+   target.media = made; target.chunks = [];
+   made.ondataavailable = event => { if (event.data?.size) target.chunks.push(event.data); };
+   made.start(); target.recording = true; target.started = Date.now(); target.spoken = true;
+   if (target === draft) renderBox();
+   target.clock = setInterval(() => { const clock = box.querySelector('[data-sn-clock]'); if (clock) { const seconds = Math.floor((Date.now() - target.started) / 1000); clock.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; } }, 250);
+  } catch { target.unavailable = false; target.error = 'screenNotesError'; if (target === draft) renderBox(); }
+ };
+
+ // ---- saving, editing, list ----
+ const savedCount = () => notes.filter(note => note.session === sessionId && note.state === 'saved' && note.person.id === config.person).length;
+ const closeDraft = () => {
+  if (draft) { clearRecording(draft); draft.capture = null; draft.capturePromise = null; }
+  draft = null; drag = null; pickedHot = null; selectedForKeyboard = null; hot.hidden = true; box.hidden = true; box.innerHTML = '';
+  renderChrome(); renderList();
+ };
+ const openDraft = (picked: Picked) => {
+  listOpen = false; list.hidden = true;
+  if (draft) clearRecording(draft);
+  const path = currentPath();
+  const target: Draft = { kind: picked.kind, name: picked.name, role: picked.role, markup: picked.markup, rect: picked.box, element: picked.element,
+   path, text: '', capture: null, capturePromise: null, recording: false, transcribing: false, spoken: false, saveAfterRecord: false,
+   error: '', voiceError: null, media: null, stream: null, chunks: [], started: 0, clock: null, unavailable: false, micChecked: false, savedEdited: false };
+  draft = target; on = true;
+  renderBox();
+  const textarea = box.querySelector<HTMLTextAreaElement>('textarea'); textarea?.focus();
+  setTimeout(() => { if (draft === target) void startCapture(target); }, 50);
+  void checkMic(target);
+  renderChrome();
+ };
+ const saveNow = async (target: Draft = draft as Draft) => {
+  if (!target || target !== draft) return;
+  if (target.recording) { target.saveAfterRecord = true; await stopRecorder(target, true); return; }
+  if (target.transcribing) { target.saveAfterRecord = true; return; }
+  const wordsText = target.text.trim();
+  if (!wordsText && !target.voiceError) {
+   const textarea = box.querySelector<HTMLTextAreaElement>('textarea'); textarea?.focus(); return;
+  }
+  target.error = '';
+  const capture = await startCapture(target);
+  if (target !== draft) return;
+  const payload = {
+   company: config.company, session: ensureSession(), words: wordsText,
+   picked: { kind: target.kind, name: target.name, role: target.role, markup: target.markup, box: target.rect },
+   pagePath: target.path, viewport: viewport(), version: config.version, errors: recentClientErrors(),
+   picture: capture?.dataUrl ?? null, pictureFailed: capture?.failed === true || (!capture?.dataUrl && capture !== null),
+   voiceError: target.voiceError,
+  };
+  try {
+   const answer = await api<{ note?: Note }>('/api/screen-notes', 'POST', payload);
+   preferVoice = target.spoken; saveVoice();
+   if (answer.note) notes = [answer.note, ...notes.filter(note => note.id !== answer.note!.id)];
+   closeDraft(); on = true; mode = true;
+   emitState(); emitOverlay(true); renderChrome(); renderList();
+  } catch (error) {
+   const reason = (error as { reason?: string }).reason;
+   target.error = reason && words[reason] ? reason : 'screenNotesSaveFailed';
+   if (target === draft) renderBox();
+  }
+ };
+ const sendSession = async () => {
+  if (!mode) return;
+  const count = savedCount();
+  if (!count) {
+   mode = false; on = false; listOpen = false; closeDraft(); sessionId = null; saveSession(); emitState(); emitOverlay(false); renderAll(); return;
+  }
+  try {
+   const answer = await api<{ sent?: number }>('/api/screen-notes/send', 'POST', { company: config.company, session: ensureSession() });
+   showToast(say('screenNotesSent', String(answer.sent ?? count)));
+   mode = false; on = false; listOpen = false; closeDraft(); sessionId = null; saveSession(); emitState(); emitOverlay(false); renderAll();
+  } catch { showToast(say('screenNotesSendFailed')); }
+ };
+ const readSession = async () => {
+  if (!sessionId) return;
+  try { const answer = await api<{ notes?: Note[] }>(`/api/screen-notes?${new URLSearchParams({ company: config.company, session: sessionId })}`); if (answer.notes) notes = answer.notes; renderChrome(); }
+  catch { /* the bar's count holds until the list is opened */ }
+ };
+ const readList = async () => {
+  listReading = true; listFailed = false; renderList();
+  try {
+   const answer = await api<{ notes?: Note[] }>(`/api/screen-notes?${new URLSearchParams({ company: config.company })}`);
+   notes = answer.notes ?? [];
+  } catch { listFailed = true; }
+  listReading = false; renderList(); renderChrome();
+ };
+ const openList = () => {
+  if (listOpen) { listOpen = false; list.hidden = true; renderChrome(); return; }
+  listOpen = true; on = false; pickedHot = null; selectedForKeyboard = null; renderHot(); renderList(); void readList(); renderChrome();
+ };
+ const postNote = async (path: string, body: Record<string, unknown>, done: string) => {
+  try { await api(path, 'POST', body); showToast(say(done)); await readList(); }
+  catch (error) { const reason = (error as { reason?: string }).reason; showToast(say(reason && words[reason] ? reason : 'screenNotesSaveFailed')); }
+ };
+
+ // ---- rendering ----
+ const renderBar = () => {
+  if (!mode) { bar.hidden = true; bar.innerHTML = ''; return; }
+  bar.hidden = false;
+  const key = isMac() ? say('screenNotesCmdPeriod') : say('screenNotesCtrlPeriod');
+  const count = savedCount();
+  bar.innerHTML = `<span class="sn-dot${on ? ' is-on' : ''}" aria-hidden="true"></span>
+   <button type="button" data-sn="pick" aria-pressed="${on}">${esc(on ? say('screenNotesPicking') : say('screenNotesPaused'))} <kbd>${esc(key)}</kbd></button>
+   <button type="button" data-sn="whole"${draft ? ' disabled' : ''}>${esc(say('screenNotesWholePage'))}</button>
+   <button type="button" data-sn="list" aria-expanded="${listOpen}">${esc(say('screenNotesNotes'))} <span class="num">${notes.length}</span></button>
+   <button type="button" data-sn="send" class="${count ? 'solid' : ''}">${esc(count ? say('screenNotesSend', String(count)) : say('screenNotesClose'))}</button>`;
+  bar.querySelector<HTMLButtonElement>('[data-sn="pick"]')?.addEventListener('click', () => { if (!draft) { on = !on; pickedHot = null; selectedForKeyboard = null; renderAll(); } });
+  bar.querySelector<HTMLButtonElement>('[data-sn="whole"]')?.addEventListener('click', () => { if (!draft) pickPage(); });
+  bar.querySelector<HTMLButtonElement>('[data-sn="list"]')?.addEventListener('click', () => { if (!draft) openList(); });
+  bar.querySelector<HTMLButtonElement>('[data-sn="send"]')?.addEventListener('click', () => { void sendSession(); });
+ };
+ const renderPins = () => {
+  if (!mode) { pins.innerHTML = ''; return; }
+  const path = currentPath();
+  const sessionNotes = notes.filter(note => note.session === sessionId).slice().sort((a, b) => Date.parse(a.madeAt) - Date.parse(b.madeAt));
+  pins.innerHTML = sessionNotes.map((note, at) => {
+   const box = note.picked.box;
+   if (!box || note.pagePath !== path) return '';
+   return `<span class="sn-pin" style="left:${Number(box.left) || 0}px;top:${Number(box.top) || 0}px" title="${esc(note.words.slice(0, 80))}">${at + 1}</span>`;
+  }).join('');
+ };
+ const renderHot = () => {
+  syncShields();
+  if (pickedHot && !pickedHot.element.isConnected) pickedHot = null;
+  const found = drag?.moved && drag.rect ? { rect: drag.rect, text: say('screenNotesArea') } : (pickedHot ? { rect: rectInTop(pickedHot.view, pickedHot.element), text: `${roleWord(pickedHot.element.getAttribute('role') ?? roleOf(pickedHot.element))} “${nameOf(pickedHot.element)}”` } : null);
+  if (!found || !on || draft || listOpen) { hot.hidden = true; hot.innerHTML = ''; return; }
+  const { rect, text } = found;
+  const low = rect.top < 28;
+  hot.hidden = false;
+  hot.className = `sn-hot${low ? ' low' : ''}`;
+  hot.style.left = `${Math.max(0, rect.left - 3)}px`; hot.style.top = `${Math.max(0, rect.top - 3)}px`;
+  hot.style.width = `${Math.max(0, rect.width + 6)}px`; hot.style.height = `${Math.max(0, rect.height + 6)}px`;
+  hot.innerHTML = `<span>${esc(text)}</span>`;
+ };
+ const renderBox = () => {
+  if (!draft) { box.hidden = true; box.innerHTML = ''; return; }
+  const target = draft;
+  box.hidden = false;
+  const phone = window.innerWidth < 768;
+  if (!phone && target.rect) {
+   const width = 340, height = 210;
+   const left = Math.max(8, Math.min(window.innerWidth - width - 8, target.rect.left));
+   const below = target.rect.top + target.rect.height + 12;
+   const top = below + height < window.innerHeight ? below : Math.max(56, target.rect.top - height - 12);
+   box.style.left = `${left}px`; box.style.top = `${top}px`; box.style.width = `${width}px`;
+  } else if (!phone) { box.style.left = `${Math.max(8, window.innerWidth / 2 - 170)}px`; box.style.top = '64px'; box.style.width = '340px'; }
+  else { box.style.left = ''; box.style.top = ''; box.style.width = ''; }
+  const micLine = target.unavailable
+   ? `<p class="sn-mic-off" role="status">${esc(say(config.admin ? 'screenNotesMicOffOwner' : 'screenNotesMicOffAsk'))}${config.admin ? ` <a href="/c/${esc(config.slug)}/settings?section=models">${esc(say('screenNotesSetProvider'))}</a>` : ''}</p>`
+   : '';
+  const voiceLine = target.voiceError === 'no_words' ? `<p class="sn-voice-error" role="status">${esc(say('screenNotesVoiceNoWords'))}</p>`
+   : target.voiceError === 'failed' ? `<p class="sn-voice-error" role="status">${esc(say('screenNotesVoiceFailed'))}</p>` : '';
+  const errorLine = target.error ? `<p class="sn-error" role="alert">${esc(words[target.error] ?? target.error)}</p>` : '';
+  if (target.recording || target.transcribing) {
+   box.innerHTML = `<p class="sn-what" dir="auto">${esc(target.name)}</p>
+    <div class="sn-rec" aria-live="polite"><span class="sn-rec-dot" aria-hidden="true"></span><span class="sn-rec-bars" aria-hidden="true">${Array.from({ length: 18 }, () => '<i></i>').join('')}</span><span class="sn-grow"></span><span class="num" data-sn-clock>0:00</span></div>
+    ${target.transcribing ? `<p class="sn-hint" role="status">${esc(say('screenNotesWriting'))}</p>` : ''}${micLine}${voiceLine}${errorLine}
+    <div class="sn-row"><button type="button" class="sn-ic" data-sn="cancel" aria-label="${esc(say('screenNotesCancel'))}" title="${esc(say('screenNotesCancel'))}">×</button><span class="sn-grow"></span>
+    <button type="button" data-sn="recstop"${target.transcribing ? ' disabled' : ''}>■ ${esc(say('screenNotesStop'))}</button><button type="button" class="solid" data-sn="save" data-sn-title="${esc(say('screenNotesSave'))}">${esc(say('screenNotesSave'))}</button></div>
+    <p class="sn-who">${esc(say('screenNotesWhoSees'))}</p>`;
+  } else {
+   const placeholder = target.transcribing ? say('screenNotesWriting') : say('screenNotesWhat');
+   box.innerHTML = `<p class="sn-what" dir="auto">${esc(target.name)}</p>
+    <textarea rows="3" dir="auto" aria-label="${esc(say('screenNotesWhat'))}" placeholder="${esc(placeholder)}">${esc(target.text)}</textarea>
+    ${micLine}${voiceLine}${errorLine}
+    <div class="sn-row"><button type="button" class="sn-ic" data-sn="cancel" aria-label="${esc(say('screenNotesCancel'))}" title="${esc(say('screenNotesCancel'))}">×</button><span class="sn-grow"></span>
+    <button type="button" class="sn-ic" data-sn="rec" aria-label="${esc(say('screenNotesRecord'))}" title="${esc(say('screenNotesRecord'))}"${target.unavailable || target.transcribing ? ' disabled' : ''}>${config.agent ? '🎙' : '🎙'}</button>
+    <button type="button" class="solid" data-sn="save">${esc(say('screenNotesSave'))}</button></div>
+    <p class="sn-who">${esc(say('screenNotesWhoSees'))}</p>`;
+  }
+  const textarea = box.querySelector<HTMLTextAreaElement>('textarea');
+  if (textarea) {
+   textarea.value = target.text;
+   textarea.addEventListener('input', () => { target.text = textarea.value; });
+  }
+  box.querySelector<HTMLButtonElement>('[data-sn="cancel"]')?.addEventListener('click', () => { closeDraft(); on = true; renderChrome(); });
+  box.querySelector<HTMLButtonElement>('[data-sn="save"]')?.addEventListener('click', () => { const textarea2 = box.querySelector<HTMLTextAreaElement>('textarea'); if (textarea2) target.text = textarea2.value; if (target.recording) { target.saveAfterRecord = true; void stopRecorder(target, true); } else if (target.transcribing) { target.saveAfterRecord = true; } else void saveNow(target); });
+  box.querySelector<HTMLButtonElement>('[data-sn="rec"]')?.addEventListener('click', () => { const textarea2 = box.querySelector<HTMLTextAreaElement>('textarea'); if (textarea2) target.text = textarea2.value; void startRecording(target); });
+  box.querySelector<HTMLButtonElement>('[data-sn="recstop"]')?.addEventListener('click', () => { const textarea2 = box.querySelector<HTMLTextAreaElement>('textarea'); if (textarea2) target.text = textarea2.value; void stopRecorder(target, true); });
+  if (draft === target && (target.recording || target.transcribing)) {
+   const clock = box.querySelector('[data-sn-clock]');
+   if (clock) { const seconds = Math.floor((Date.now() - target.started) / 1000); clock.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; }
+  }
+ };
+ const noteItem = (note: Note) => {
+  const own = note.person.id === config.person;
+  const flag: string[] = [];
+  if (note.pictureFailed) flag.push(say('screenNotesPictureFailed'));
+  if (note.picture && !note.pictureDeletedAt) flag.push('');
+  if (!note.picture && note.pictureDeletedAt) flag.push(say('screenNotesPictureDeleted'));
+  if (note.voiceError === 'no_words') flag.push(say('screenNotesVoiceNoWords'));
+  if (note.voiceError === 'failed') flag.push(say('screenNotesVoiceFailed'));
+  const picture = note.picture && !note.pictureDeletedAt ? `<img class="sn-pic" src="${esc(note.picture)}" alt="${esc(say('screenNotesPicture'))}" loading="lazy">` : '';
+  const wordsHtml = note.words ? `<p class="sn-words" dir="auto">${esc(note.words)}</p>` : '';
+  const flags = flag.filter(Boolean).length ? `<p class="sn-flag" role="status">${esc(flag.filter(Boolean).join(' '))}</p>` : '';
+  const link = note.link ? `<a class="sn-link" href="${esc(note.link)}" target="_blank" rel="noopener noreferrer">${esc(say('screenNotesLink'))}</a>` : '';
+  const question = note.question ? `<p class="sn-question">${esc(say('screenNotesQuestion', note.question))}</p>` : '';
+  const answerSaid = note.answer ? `<p class="sn-answer-said" dir="auto">${esc(say('screenNotesAnswerSaid', note.answer))}</p>` : '';
+  const reason = note.reason ? `<p class="sn-reason">${esc(say('screenNotesReason', note.reason))}</p>` : '';
+  let answerBox = '';
+  if (note.state === 'needs_answer' && own) {
+   answerBox = `<div class="sn-inline"><textarea rows="2" dir="auto" aria-label="${esc(say('screenNotesAnswerLabel'))}" data-sn-answer="${esc(note.id)}">${esc(answerId === note.id ? answerText : '')}</textarea><button type="button" data-sn="answer" data-id="${esc(note.id)}">${esc(say('screenNotesAnswer'))}</button></div>`;
+  }
+  let actions = '';
+  if (note.state === 'saved' && own) {
+   if (editId === note.id) actions = `<div class="sn-inline"><textarea rows="2" dir="auto" aria-label="${esc(say('screenNotesEdit'))}" data-sn-edit="${esc(note.id)}">${esc(editText)}</textarea><button type="button" data-sn="keep" data-id="${esc(note.id)}">${esc(say('screenNotesKeep'))}</button><button type="button" data-sn="unediting">${esc(say('screenNotesCancel'))}</button></div>`;
+   else actions = `<button type="button" data-sn="edit" data-id="${esc(note.id)}">${esc(say('screenNotesEdit'))}</button><button type="button" data-sn="del" data-id="${esc(note.id)}">${esc(say('screenNotesDelete'))}</button>`;
+  } else if (note.state === 'waiting' && config.admin) {
+   actions = `<button type="button" data-sn="approve" data-id="${esc(note.id)}">${esc(say('screenNotesApprove'))}</button><button type="button" data-sn="drop" data-id="${esc(note.id)}">${esc(say('screenNotesDrop'))}</button>`;
+  } else if ((note.state === 'ready' || note.state === 'live') && own) {
+   if (stillId === note.id) actions = `<div class="sn-inline"><textarea rows="2" dir="auto" aria-label="${esc(say('screenNotesStillLabel'))}" data-sn-still="${esc(note.id)}">${esc(stillText)}</textarea><button type="button" data-sn="sendback" data-id="${esc(note.id)}">${esc(say('screenNotesSendBack'))}</button><button type="button" data-sn="unstill">${esc(say('screenNotesCancel'))}</button></div>`;
+   else actions = `<button type="button" data-sn="still" data-id="${esc(note.id)}">${esc(say('screenNotesStillNotFixed'))}</button>`;
+  }
+  const author = config.admin && !own && note.person.name ? `<span class="sn-author">${esc(note.person.name)}</span>` : '';
+  return `<article class="sn-item" data-note="${esc(note.id)}" data-state="${esc(note.state)}">
+   <div class="sn-item-meta">${author}<span class="sn-state">${esc(stateWords(note.state))}</span></div>
+   ${picture}${wordsHtml}${flags}${link}${question}${answerSaid}${reason}${answerBox}
+   ${actions ? `<div class="sn-actions">${actions}</div>` : ''}
+  </article>`;
+ };
+ const renderList = () => {
+  if (!listOpen) { list.hidden = true; list.innerHTML = ''; return; }
+  list.hidden = false;
+  const sorted = notes.slice().sort((a, b) => Date.parse(b.madeAt) - Date.parse(a.madeAt));
+  const unread = sorted.some(note => note.state === 'sent') && !sorted.some(note => ['building', 'ready', 'live', 'needs_answer', 'idea'].includes(note.state));
+  let body = '';
+  if (listReading) body = `<p class="sn-empty" role="status">…</p>`;
+  else if (listFailed) body = `<p class="sn-empty" role="alert">${esc(say('screenNotesLoadFailed'))}</p>`;
+  else if (!sorted.length) body = `<p class="sn-empty">${esc(say('screenNotesListEmpty'))}</p>`;
+  else body = `${unread ? `<p class="sn-no-assistant" role="status">${esc(say('screenNotesNoAssistant'))}</p>` : ''}<div class="sn-items">${sorted.map(noteItem).join('')}</div>`;
+  list.innerHTML = `<div class="sn-list-head"><h2>${esc(say('screenNotesListTitle'))}</h2><button type="button" class="sn-ic" data-sn="closelist" aria-label="${esc(say('screenNotesClose'))}">×</button></div>${body}`;
+  list.querySelector('[data-sn="closelist"]')?.addEventListener('click', () => { listOpen = false; renderAll(); });
+  list.querySelectorAll<HTMLButtonElement>('[data-sn="edit"]').forEach(button => button.addEventListener('click', () => { editId = button.dataset.id || null; editText = notes.find(note => note.id === editId)?.words ?? ''; renderList(); }));
+  list.querySelector<HTMLButtonElement>('[data-sn="unediting"]')?.addEventListener('click', () => { editId = null; renderList(); });
+  list.querySelectorAll<HTMLButtonElement>('[data-sn="keep"]').forEach(button => button.addEventListener('click', async () => {
+   const id = button.dataset.id || ''; const text = list.querySelector<HTMLTextAreaElement>(`[data-sn-edit="${id}"]`)?.value ?? editText;
+   try { await api(`/api/screen-notes/${id}`, 'PATCH', { company: config.company, words: text }); editId = null; showToast(say('screenNotesUpdated')); await readList(); }
+   catch { showToast(say('screenNotesEditFailed')); }
+  }));
+  list.querySelectorAll<HTMLButtonElement>('[data-sn="del"]').forEach(button => button.addEventListener('click', async () => {
+   const id = button.dataset.id || '';
+   try { await api(`/api/screen-notes/${id}?${new URLSearchParams({ company: config.company })}`, 'DELETE'); notes = notes.filter(note => note.id !== id); showToast(say('screenNotesDeleted')); await readList(); }
+   catch { showToast(say('screenNotesDeleteFailed')); }
+  }));
+  list.querySelectorAll<HTMLButtonElement>('[data-sn="answer"]').forEach(button => button.addEventListener('click', async () => {
+   const id = button.dataset.id || ''; const value = list.querySelector<HTMLTextAreaElement>(`[data-sn-answer="${id}"]`)?.value ?? answerText;
+   if (!value.trim()) return;
+   await postNote(`/api/screen-notes/${id}/answer`, { company: config.company, answer: value }, 'screenNotesAnswered'); answerId = null; answerText = '';
+  }));
+  list.querySelectorAll<HTMLTextAreaElement>('[data-sn-answer]').forEach(area => area.addEventListener('input', () => { answerId = area.dataset.snAnswer || null; answerText = area.value; }));
+  list.querySelectorAll<HTMLButtonElement>('[data-sn="approve"]').forEach(button => button.addEventListener('click', () => void postNote(`/api/screen-notes/${button.dataset.id}/decision`, { company: config.company, action: 'approve' }, 'screenNotesApproved')));
+  list.querySelectorAll<HTMLButtonElement>('[data-sn="drop"]').forEach(button => button.addEventListener('click', () => void postNote(`/api/screen-notes/${button.dataset.id}/decision`, { company: config.company, action: 'drop' }, 'screenNotesDropped')));
+  list.querySelectorAll<HTMLButtonElement>('[data-sn="still"]').forEach(button => button.addEventListener('click', () => { stillId = button.dataset.id || null; stillText = ''; renderList(); }));
+  list.querySelector<HTMLButtonElement>('[data-sn="unstill"]')?.addEventListener('click', () => { stillId = null; renderList(); });
+  list.querySelectorAll<HTMLTextAreaElement>('[data-sn-still]').forEach(area => area.addEventListener('input', () => { stillId = area.dataset.snStill || null; stillText = area.value; }));
+  list.querySelectorAll<HTMLButtonElement>('[data-sn="sendback"]').forEach(button => button.addEventListener('click', async () => {
+   const id = button.dataset.id || ''; const value = list.querySelector<HTMLTextAreaElement>(`[data-sn-still="${id}"]`)?.value ?? stillText;
+   if (!value.trim()) return;
+   await postNote(`/api/screen-notes/${id}/still-not-fixed`, { company: config.company, words: value }, 'screenNotesSentBack'); stillId = null; stillText = '';
+  }));
+ };
+ const renderChrome = () => { renderBar(); renderPins(); renderHot(); };
+ const renderAll = () => { renderChrome(); renderBox(); renderList(); emitState(); };
+
+ // ---- keyboard (the page and every same-origin frame) ----
+ const onKey = (event: KeyboardEvent, view: View) => {
+  if (event.defaultPrevented) return;
+  const ownControl = !view.frame && event.target instanceof Node && root.contains(event.target);
+  // Ctrl+. / Cmd+. starts, pauses and resumes from anywhere: the page, the Plan board, Lead's dock and an open window.
+  if (event.code === 'Period' && (event.ctrlKey || event.metaKey) && !event.altKey && !event.isComposing) {
+   event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
+   if (draft) return;
+   if (!mode) openMode();
+   else { on = !on; if (!on) { pickedHot = null; selectedForKeyboard = null; } renderAll(); }
+   return;
+  }
+  if (!mode) return;
+  if (draft) {
+   if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation(); if (draft.recording) { void stopRecorder(draft, false); } closeDraft(); on = true; renderAll(); return; }
+   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !(event.target instanceof HTMLButtonElement)) {
+    const target = draft;
+    event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
+    const textarea = box.querySelector<HTMLTextAreaElement>('textarea'); if (textarea) target.text = textarea.value;
+    if (target.recording) { target.saveAfterRecord = true; void stopRecorder(target, true); }
+    else if (target.transcribing) { target.saveAfterRecord = true; }
+    else void saveNow(target);
+   }
+   return;
+  }
+  if (listOpen) {
+   if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation(); listOpen = false; renderAll(); }
+   return;
+  }
+  if (!on || ownControl) return;
+  if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation(); on = false; pickedHot = null; selectedForKeyboard = null; renderAll(); return; }
+  if (event.key === 'Tab' || event.key === 'ArrowRight' || event.key === 'ArrowDown' || event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+   if (event.altKey || event.ctrlKey || event.metaKey) return;
+   event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
+   const direction = event.key === 'Tab' && event.shiftKey || event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1;
+   moveSelection(direction as 1 | -1);
+   return;
+  }
+  if (event.key === 'Enter' && !event.isComposing) {
+   if (pickedHot) { event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation(); pickElement(pickedHot.element, pickedHot.view); return; }
+   if (selectedForKeyboard) { event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation(); pickElement(selectedForKeyboard.element, selectedForKeyboard.view); }
+  }
+ };
+
+ // ---- opening and closing the mode ----
+ const openMode = () => {
+  void loadSnap().catch(() => undefined);
+  ensureSession();
+  mode = true; on = true; listOpen = false; list.hidden = true;
+  syncHost(); collectFrames(); syncShields();
+  emitState(); emitOverlay(true); renderAll();
+  void readSession();
+ };
+ const hiddenByShell = () => {
+  if (!mode) return;
+  if (draft) { clearRecording(draft); }
+  draft = null; drag = null; pickedHot = null; selectedForKeyboard = null; mode = false; on = false; listOpen = false;
+  hot.hidden = true; box.hidden = true; box.innerHTML = ''; list.hidden = true; list.innerHTML = '';
+  renderAll();
+ };
+ window.addEventListener('gw:screen-notes-hidden', hiddenByShell, { signal });
+
+ const onScroll = () => { if (mode && on && !draft) { renderHot(); syncShields(); } };
+ window.addEventListener('scroll', onScroll, { capture: true, passive: true, signal });
+ window.addEventListener('resize', () => { syncShields(); if (draft) renderBox(); renderHot(); }, { signal });
+ const onVisible = () => { if (document.visibilityState === 'visible' && listOpen) void readList(); };
+ document.addEventListener('visibilitychange', onVisible, { signal });
+
+ // The host document's own observer watches dialogs opening and closing and frames appearing.
+ const topObserver = new MutationObserver(list => {
+  const relevant = list.some(mutation => mutation.type === 'attributes' || [...mutation.addedNodes, ...mutation.removedNodes].some(node => {
+   if (!(node instanceof Element) || root.contains(node) || node === root) return false;
+   return node.matches('dialog,iframe') || Boolean(node.querySelector?.('dialog,iframe'));
+  }));
+  if (relevant) scheduleSync();
+ });
+ topObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'src', 'sandbox'] });
+ views.set(window, topView);
+ attachView(topView);
+ collectFrames();
+ syncHost();
+ const opened = () => openMode();
+ const toggled = () => { if (mode) { on = !on; if (!on) { pickedHot = null; selectedForKeyboard = null; } renderAll(); } else openMode(); };
+ let mounted = true;
+ const controller = { open: opened, toggle: toggled, pathChanged: () => {
+  if (draft) closeDraft();
+  pickedHot = null; selectedForKeyboard = null; hot.hidden = true;
+  renderAll();
+ }, unmount: () => {
+  if (!mounted) return;
+  mounted = false;
+  listeners.abort();
+  topObserver.disconnect();
+  for (const view of views.values()) view.observer?.disconnect();
+  views.clear(); shieldsByFrame.clear();
+  if (draft) clearRecording(draft);
+  if (toastTimer) clearTimeout(toastTimer);
+  root.remove();
+  if (activeController === controller) activeController = null;
+  stateReader = null;
+  emitOverlay(false);
+ } };
+ activeController = controller;
+ stateReader = () => ({ mode, picking: on });
+ if (sessionId) void readSession();
+ return controller;
+}

@@ -26,7 +26,7 @@ type Drawer={open:boolean,setOpen:(open:boolean)=>void,covered:boolean,overlay:O
 const DrawerContext=createContext<Drawer>({open:false,setOpen:()=>{},covered:false,overlay:'none',menu:{current:null},opening:null});
 // The phone shell's one overlay layer (#3984, ADR 0075): the drawer and Lead's dock are one state, so opening one closes
 // the other and two never stack. A new overlay of the shell joins this type in the pull request that adds it.
-export type Overlay='none'|'drawer'|'dock';
+export type Overlay='none'|'drawer'|'dock'|'notes';
 // A press whose page has not landed this long after it draws that page's loading frame (#771): a page that was prepared
 // (lib/link) lands sooner and is drawn with no frame before it; anything slower shows its frame within the time a
 // person reads as at once.
@@ -67,9 +67,27 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
  const [overlay,setOverlay]=useState<Overlay>('none');
  const open=overlay==='drawer', dockOpen=overlay==='dock';
  const closeOverlay=useCallback(()=>setOverlay('none'),[]);
- // On a phone either overlay covers the whole page: what is behind it is inert and does not scroll, and the phone's Back
- // closes it and stays on the page. Closing for a new page leaves its Back entry to be skipped, not undone (app/overlay-back).
  const narrow=useSyncExternalStore(subscribe,()=>window.matchMedia(narrowQuery).matches,()=>false);
+ // Screen notes join the phone shell's one overlay owner (#4104, ADR 0075): opening them closes the drawer or the dock,
+ // and opening either of those closes them. On a computer they are not an overlay that covers anything, so the dock leaves
+ // them open.
+ const wasNotes=useRef(false);
+ useEffect(()=>{
+  const notes=(event:Event)=>{
+   if(!(event instanceof CustomEvent)||typeof event.detail?.open!=='boolean') return;
+   setOverlay(was=>{
+    if(event.detail.open) return narrow?'notes':was;
+    return was==='notes'?'none':was;
+   });
+  };
+  window.addEventListener('gw:screen-notes-overlay',notes);
+  return ()=>window.removeEventListener('gw:screen-notes-overlay',notes);
+ },[narrow]);
+ useEffect(()=>{
+  if(overlay==='notes') { wasNotes.current=true; return; }
+  if(narrow&&wasNotes.current) window.dispatchEvent(new Event('gw:screen-notes-hidden'));
+  wasNotes.current=false;
+ },[overlay,narrow]);
  const covered=overlay!=='none'&&narrow;
  const leave=useOverlayBack(overlay!=='none',narrow,closeOverlay);
  // One way in for each overlay: `layer` opens it (closing the other) or closes it if it is the one open; `away` closes it for

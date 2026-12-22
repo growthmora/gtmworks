@@ -2,6 +2,10 @@
 import { earlyErrorsKey, type EarlyErrors } from './early-errors';
 
 let sent = 0; const seen = new Set<string>();
+// The page's last ten errors of this load (#4104): a Screen note takes a copy with its words and picture.
+const recent: string[] = [];
+/** The last ten errors of this page load, newest last. */
+export function recentClientErrors(): string[] { return [...recent]; }
 const text = (value: unknown) => typeof value === 'string' || typeof value === 'number' ? String(value) : undefined;
 
 // Sends what went wrong in this browser to the server's log: the message, the stack and where, never what was typed.
@@ -11,6 +15,7 @@ export function reportClientError(source: string, error: unknown, extra: { stage
   try {
     const known = error as { message?: unknown; stack?: unknown; status?: unknown; code?: unknown } | null;
     const message = (typeof error === 'string' ? error : text(known?.message)) || 'Unknown error';
+    recent.push(`${source}: ${message}`); if (recent.length > 10) recent.shift();
     const key = `${source}:${message}`; if (seen.has(key) || sent >= 10) return; seen.add(key); sent++;
     const body = JSON.stringify({ source, message, stack: text(known?.stack), status: text(known?.status), code: text(known?.code), path: location.pathname, ...extra });
     void fetch('/api/client-errors', { method: 'POST', headers: { 'content-type': 'application/json' }, body, keepalive: true }).catch(() => {});

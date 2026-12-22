@@ -89,7 +89,7 @@ async function refused(client: Client, name: string, args: Record<string, unknow
 test('the tools list the Member\'s Companies and the Agents picked for them, and one not picked is absent', async () => {
  const client = await connectOutsideAssistant(current);
  try {
-  expect((await client.listTools()).tools.map(tool => tool.name).sort()).toEqual(['answer_permission', 'answer_question', 'change_card', 'comment_card', 'continue_card', 'get_file', 'list_agents', 'list_boards', 'list_companies', 'list_conversations', 'make_card', 'move_card', 'pass_card', 'read_activity_log', 'read_board', 'read_card', 'read_messages', 'read_team_chat', 'send_back_card', 'send_message', 'send_team_chat', 'start_conversation', 'steer_turn', 'stop_card', 'stop_turn', 'wait_for_reply']);
+  expect((await client.listTools()).tools.map(tool => tool.name).sort()).toEqual(['answer_permission', 'answer_question', 'change_card', 'comment_card', 'continue_card', 'get_file', 'get_screen_note_picture', 'list_agents', 'list_boards', 'list_companies', 'list_conversations', 'list_screen_notes', 'make_card', 'move_card', 'pass_card', 'read_activity_log', 'read_board', 'read_card', 'read_messages', 'read_team_chat', 'send_back_card', 'send_message', 'send_team_chat', 'set_screen_note_state', 'start_conversation', 'steer_turn', 'stop_card', 'stop_turn', 'wait_for_reply']);
   expect(await call(client, 'list_companies')).toEqual({ companies: [{ slug: 'aleem', name: 'Aleem' }, { slug: 'rs-learning', name: 'RS Learning' }] });
   expect(await call(client, 'list_agents', { company: 'rs-learning' })).toEqual({ agents: [{ id: lead, name: 'Lead', about: 'General' }, { id: nour, name: 'Nour', about: 'Writes the posts.' }] });
   // The Contributor is not a Member of R&S Consultations, so that Company is refused.
@@ -565,6 +565,78 @@ test('an Agent not picked for the Member, another person\'s Conversation and a V
    }
   } finally { await viewerClient.close(); }
  } finally { await viewer.context.close(); }
+});
+
+test('an Administrator\'s assistant lists sent Screen notes, gets a picture and writes back a state, while another Role and another Company see none (#4104)', async ({ browser }) => {
+ test.setTimeout(120000);
+ const owner = await outsideAssistantTokens(browser, 'omar@example.com', 'Hermes');
+ const adminPageContext = await browser.newContext();
+ const adminPage = await adminPageContext.newPage();
+ try {
+  await signIn(adminPage, 'omar@example.com', '/c/rs-learning/home');
+  // A real note with a picture through the browser's own route, then sent by its Administrator owner.
+  const picture = `data:image/png;base64,${Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,1,2,3]).toString('base64')}`;
+  const made = await adminPage.request.post('/api/screen-notes', { data: {
+   company, session: randomUUID(), words: 'The Spacing is too wide here.', picked: { kind: 'element', name: 'Filter', role: 'button', markup: '<button>Filter</button>', box: { left: 10, top: 20, width: 80, height: 30 } },
+   pagePath: `/c/rs-learning/plan?x=1`, viewport: { width: 1280, height: 900 }, version: 'test', errors: ['promise: boom'], picture, pictureFailed: false,
+  } });
+  expect(made.status()).toBe(201);
+  const created = (await made.json()).note as { id: string; session: string; pagePath: string; errors: string[] };
+  expect(created.pagePath).toBe('/plan');
+  expect(created.errors).toEqual(['promise: boom']);
+  expect((await adminPage.request.post('/api/screen-notes/send', { data: { company, session: created.session } })).status()).toBe(200);
+  // An unapproved note (waiting) and another Company's sent note are never listed.
+  const waiting = 'c4104000-0000-4000-8000-000000000010';
+  const elsewhere = 'c4104000-0000-4000-8000-000000000011';
+  await query(`insert into public.screen_notes(id,company_id,person_id,session_id,words,picked_kind,picked_name,page_path,viewport,version,state)
+   values ('${waiting}','${company}','${person}',gen_random_uuid(),'Unapproved words.','page','Whole page','/home','{}','test','waiting'),
+    ('${elsewhere}','10000000-0000-0000-0000-000000000003','${person}',gen_random_uuid(),'Another Company.','page','Whole page','/home','{}','test','sent')`);
+  const client = await connectOutsideAssistant(owner.tokens.access_token);
+  try {
+   const listed = await call(client, 'list_screen_notes', { company: 'rs-learning' });
+   expect(listed.notes.map((note: { id: string }) => note.id)).toContain(created.id);
+   expect(listed.notes.map((note: { id: string }) => note.id)).not.toContain(waiting);
+   expect(listed.notes.map((note: { id: string }) => note.id)).not.toContain(elsewhere);
+   const note = listed.notes.find((one: { id: string }) => one.id === created.id);
+   expect(note).toMatchObject({ words: 'The Spacing is too wide here.', state: 'sent', pagePath: '/plan', errors: ['promise: boom'], hasPicture: true, picked: { kind: 'element', name: 'Filter', role: 'button' } });
+   // The picture comes as image content the assistant can look at.
+   const shown = await client.callTool({ name: 'get_screen_note_picture', arguments: { note: created.id } });
+   expect(shown.isError).toBeFalsy();
+   const image = (shown.content as Array<{ type: string; data?: string; mimeType?: string }>).find(part => part.type === 'image');
+   expect(image?.mimeType).toBe('image/png');
+   expect(Buffer.from(image?.data ?? '', 'base64').subarray(0, 4)).toEqual(Buffer.from([0x89,0x50,0x4e,0x47]));
+   // The state machine goes sent -> building -> ready -> live, needs an answer, and closes with a reason, refusing a wrong step.
+   await call(client, 'set_screen_note_state', { note: created.id, state: 'building', link: 'https://example.test/pr/1' });
+   expect(await refused(client, 'set_screen_note_state', { note: created.id, state: 'live' })).toContain('not in a state');
+   await call(client, 'set_screen_note_state', { note: created.id, state: 'ready', link: 'https://example.test/pr/1' });
+   await call(client, 'set_screen_note_state', { note: created.id, state: 'live', link: 'https://example.test/pr/1' });
+   const [after] = await read(`select state,state_link,ready_at,live_at from public.screen_notes where id='${created.id}'`) as Array<{ state: string; state_link: string; ready_at: string; live_at: string }>;
+   expect(after.state).toBe('live');
+   expect(after.state_link).toBe('https://example.test/pr/1');
+   expect(after.ready_at).toBeTruthy();
+   expect(after.live_at).toBeTruthy();
+   // Still not fixed sends it back with the same picture; the owner then sees the new words on the list.
+   expect((await adminPage.request.post(`/api/screen-notes/${created.id}/still-not-fixed`, { data: { company, words: 'Still broken.' } })).status()).toBe(200);
+   const sentBack = listed.notes.find((one: { id: string }) => one.id === created.id);
+   expect(sentBack).toBeTruthy();
+   const listedAgain = await call(client, 'list_screen_notes', { company: 'rs-learning' });
+   const again = listedAgain.notes.find((one: { id: string }) => one.id === created.id);
+   expect(again).toMatchObject({ state: 'sent', hasPicture: true, sentBackCount: 1 });
+   expect(again.words).toContain('Still broken.');
+   // A Contributor's assistant is refused all three tools, and another Company's note is not found even for an Administrator.
+   const contributor = await outsideAssistantTokens(browser, 'multi@example.com', 'Claude');
+   try {
+    const theirs = await connectOutsideAssistant(contributor.tokens.access_token);
+    try {
+     expect(await refused(theirs, 'list_screen_notes', { company: 'rs-learning' })).toContain('not an Administrator');
+     expect(await refused(theirs, 'get_screen_note_picture', { note: created.id })).toMatch(/not an Administrator|not found/);
+     expect(await refused(theirs, 'set_screen_note_state', { note: created.id, state: 'closed', reason: 'x' })).toContain('not an Administrator');
+    } finally { await theirs.close(); }
+   } finally { await contributor.context.close(); }
+   const aleemNotes = await call(client, 'list_screen_notes', { company: 'aleem' });
+   expect(aleemNotes.notes.map((note: { id: string }) => note.id)).not.toContain(created.id);
+  } finally { await client.close(); }
+ } finally { await owner.context.close(); await adminPageContext.close(); }
 });
 
 test('the connection renews itself through its refresh token and lives 30 days', async () => {
