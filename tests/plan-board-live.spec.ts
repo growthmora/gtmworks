@@ -908,9 +908,10 @@ test('a page drawn by another Add-on offers a non-blocking refresh only when the
   otherContext=await browser.newContext({viewport:{width:1600,height:800}});
   const idleHello=await upgradedFrom(idle,otherContext,idleDrops);
   const page=await otherContext.newPage();
+  await signIn(page,'manager@example.com',frame);
+  idleDrops.length=0;
   const idleLoads=loadsOf(page);
-  await signIn(page,'manager@example.com',`${addon}/b/${board}`);
-  await expect(page).toHaveURL(new RegExp(`/b/${board}$`));
+  await page.goto(`${addon}/b/${board}`);
   await expect(page.locator('#live')).toHaveAttribute('data-live','open');
   await expect(page.locator('#refresh-offer')).toBeHidden();
   // A hello naming a later Add-on offers Refresh, and moves nothing of the page: no reload, no modal.
