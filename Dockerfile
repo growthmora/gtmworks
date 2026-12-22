@@ -38,7 +38,7 @@ COPY --from=build --chown=node:node /app/scripts/install-engine.mjs /app/scripts
 # The updater asks every Engine's GET /health/detailed through this script (#2119): the web image serves it too.
 COPY --from=build --chown=node:node /app/scripts/engines-busy.mjs ./scripts/
 # gtmworks's own web server (ADR 0060): Next's standalone build, and the Screen's live stream on the same address.
-COPY --from=build --chown=node:node /app/scripts/web-server.mjs ./scripts/
+COPY --from=build --chown=node:node /app/scripts/web-server.mjs /app/scripts/web-requests.mjs ./scripts/
 COPY --from=build --chown=node:node /app/package.json ./package.json
 # Settings › About opens both as plain text (/licenses/<name>, #616).
 COPY --from=build --chown=node:node /app/LICENSE /app/THIRD_PARTY_NOTICES.md ./
