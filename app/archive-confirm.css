@@ -10,6 +10,10 @@
 .gw.modal.cf-dlg .modal__inner { display: flex; flex-direction: column; max-height: inherit; }
 .gw.modal.cf-dlg .modal__inner > * { flex: none; }
 .gw.modal.cf-dlg .modal__body { flex: 1 1 auto; overflow-y: auto; min-height: 0; overscroll-behavior: contain; padding: var(--s2) var(--s6) var(--s4); }
+/* A field in a confirmation's window: its label over it, the field as wide as the window. */
+.gw.modal.cf-dlg .set-label { display: block; margin-block: 0 6px; font-size: var(--gw-fs-sm); line-height: 1.5; font-weight: var(--gw-fw-regular); color: var(--gw-text-2); }
+.gw.modal.cf-dlg .set-input { width: 100%; }
+.gw.modal.cf-dlg .set-input[type="file"] { height: auto; padding: 5px; }
 .gw.modal.cf-dlg .cf-list { list-style: none; padding: 0; display: grid; gap: var(--s3); }
 .gw.modal.cf-dlg .cf-row { display: flex; align-items: flex-start; gap: var(--s3); font-size: var(--gw-fs-base); line-height: 1.6; }
 .gw.modal.cf-dlg .cf-face { display: inline-flex; flex: none; margin-top: 1px; }

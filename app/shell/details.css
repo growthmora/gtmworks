@@ -167,6 +167,9 @@
 .gw :is(.sov, .details, .ag-panel) .rt-next { flex: 1 1 auto; min-width: 0; padding-inline-start: 6px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-1); }
 .gw :is(.sov, .details, .ag-panel) .rt-next.is-off { color: var(--gw-text-3); }
 .gw :is(.sov, .details, .ag-panel) .rt-run { margin-inline-start: auto; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+/* In the narrow panel the acts stand under the next run, all from its start. */
+.gw .details .rt-next { flex-basis: 100%; }
+.gw .details .rt-run { margin-inline-start: 0; }
 .gw :is(.sov, .details, .ag-panel) .rt-change { font-size: var(--gw-fs-xs); margin-inline-end: -6px; }
 /* A Routine's team chat switch and what it costs, and its last result read when asked for (#1029). */
 .gw :is(.sov, .details, .ag-panel) .rt-last { font-size: var(--gw-fs-xs); }
@@ -387,7 +390,7 @@
   .gw :is(.details, .ag-panel) .link-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); }
 }
 /* An Agent's connected tools (#204; design-reference: activityHTML's toolsSec, .btn--sm, .btn--primary, .panel-row__meta). */
-.gw :is(.details, .ag-panel) .dp-tools .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; height: 30px; padding: 0 var(--s3); border-radius: var(--gw-r-full); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); white-space: nowrap; }
+.gw :is(.details, .ag-panel) :is(.dp-tools, .rt-chats, .ag-teach, .mem-confirm, .lib-confirm) .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; height: 30px; padding: 0 var(--s3); border-radius: var(--gw-r-full); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); white-space: nowrap; }
 .gw :is(.details, .ag-panel) .dp-tools .btn--primary { background: var(--gw-primary); color: var(--gw-on-primary); }
 .gw :is(.details, .ag-panel) .dp-tools .panel-row__meta .gw-icon { width: 14px; height: 14px; }
 /* A row's state line sits under its description, in the text column, and only a button is at the row's end (#2482). The row is a

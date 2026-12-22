@@ -1,0 +1,51 @@
+/* "/" in a private Conversation (#1490; design-reference-conversation: 2-commands-skills-search): the list of commands
+   and Skills, wider than the "+" menu so a row holds its words and its code; the typed letters marked by weight and
+   underline; the line when nothing starts with them and the keys at its foot; a Skill as a chip in the box; and a
+   command that ran as one quiet centred line in the thread (conversation.css). Every message box has these lists, a new
+   chat's and the Lead dock's too, so they come with the shell and not with an open Conversation (#4139). */
+.gw .composer .menu.sugg { width: 400px; max-height: min(480px, 62vh); overflow-y: auto; overscroll-behavior: contain; }
+.gw .menu__ic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; color: var(--gw-text-2); }
+.gw .menu.sugg .menu__t > span:first-child { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gw .menu.sugg .menu__code { unicode-bidi: isolate; }
+/* A command row (AGENTS-HERMES 1.6, design-reference round-6 D14): the /command in monospace on its own line, its description in the
+   body face below, wrapped, never cut. The name comes last in the markup so a row's name ends with its command. */
+.gw .menu__two { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: 0; }
+.gw .menu__two > .menu__code { order: -1; font-size: var(--gw-fs-xs); color: var(--gw-text-1); }
+.gw .menu.sugg .menu__two > span.menu__sub:first-child, .gw .menu__two > span.menu__sub { display: block; white-space: normal; overflow: visible; text-overflow: clip; font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
+.gw .menu__item:has(> .menu__two) { height: auto; min-height: var(--gw-row-lg); padding-block: 6px; align-items: flex-start; }
+.gw .menu .hl { background: none; color: inherit; font-weight: var(--gw-fw-semibold); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.gw .menu__foot {
+  position: sticky; bottom: -4px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 4px -4px -4px; padding: 8px 14px;
+  border-top: 0.5px solid var(--gw-border-3); background: var(--gw-bg-pane); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3);
+}
+.gw .menu__empty { display: grid; gap: 2px; padding: 10px 10px 8px; }
+.gw .menu__empty strong { font-size: var(--gw-fs-sm); line-height: 1.5; font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw .menu__empty span { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .boxchips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 8px 0; }
+.gw .rchip-set { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; border-radius: var(--gw-r-full); background: var(--gw-bg-tertiary); border: 0.5px solid var(--gw-border-3); }
+.gw .rchip {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 240px; height: 28px; padding-inline: 8px 4px;
+  border-radius: var(--gw-r-full); font-size: var(--gw-fs-sm); line-height: 1; color: var(--gw-text-1); white-space: nowrap; cursor: default;
+}
+.gw .rchip > .gw-icon { flex: none; width: 14px; height: 14px; color: var(--gw-text-2); }
+.gw .rchip__n { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gw .rchip__x { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-inline-end: 3px; flex: none; border-radius: 50%; color: var(--gw-text-2);
+  transition: background-color var(--gw-dur-fast) var(--gw-ease-out), color var(--gw-dur-fast) var(--gw-ease-out); }
+.gw .rchip__x > .gw-icon { width: 12px; height: 12px; }
+@media (hover: hover) { .gw .rchip__x:hover { background: var(--gw-bg-active); color: var(--gw-text-1); } }
+/* A reference picked from "@" (#1501; design-reference-conversation: "“@” and references"): a filled chip with its kind's
+   mark, unlike an attachment's outlined one; its card opens above it on hover and on keyboard focus. Sent, the chips sit
+   above the person's bubble, at its end. */
+.gw .rchip-set--ref { position: relative; background: var(--gw-bg-active); border-color: transparent; }
+.gw .rchip-set--ref .rchip:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
+.gw .rchip__card {
+  position: absolute; inset-block-end: calc(100% + 6px); inset-inline-start: 0; z-index: 5; display: none; width: max-content; max-width: min(280px, 80vw);
+  flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3);
+  box-shadow: var(--gw-shadow-popover); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); white-space: normal;
+}
+/* the gap between a chip and its card is the card's too, so the pointer reaches Open without the card closing */
+.gw .rchip__card::after { content: ""; position: absolute; inset-inline: 0; inset-block-start: 100%; height: 6px; }
+.gw .rchip__card strong { font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); overflow-wrap: anywhere; }
+.gw .rchip-set--ref:focus-within .rchip__card { display: flex; }
+@media (hover: hover) { .gw .rchip-set--ref:hover .rchip__card { display: flex; } }
+.gw .msg-refs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-block-end: 4px; }

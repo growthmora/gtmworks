@@ -211,6 +211,14 @@
 @media (hover: hover) { .gw .cw button.cw-status:hover { background: var(--gw-bg-secondary-hover); } .gw .cw button.cw-status.is-wait:hover { background: var(--gw-wait-bg); } }
 .gw .cw button.cw-status:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
 .gw .cw .cw-pop--start { inset-inline: 0 auto; }
+/* A value's list opens from the value's own start, so the window's edge cuts none of it (#4139); on a phone it takes its
+   row's width, to the row's end. */
+.gw .cw .cw-side .cwp .cw-menu > .cw-pop { inset-inline: 0 auto; }
+@media (max-width: 767px) {
+  .gw .cw .cw-side .cwp { position: relative; }
+  .gw .cw .cw-side .cwp .cw-menu { position: static; }
+  .gw .cw .cw-side .cwp .cw-menu > .cw-pop { inset-inline: auto 0; }
+}
 .gw .cw .cw-pop .menu__item[aria-disabled="true"] { color: var(--gw-text-3); cursor: default; }
 .gw .cw .cw-pop .menu__item[aria-disabled="true"] .menu__t { white-space: normal; }
 .gw .cw .cw-pop .menu__d { display: block; font-size: var(--gw-fs-xs); color: var(--gw-text-3); white-space: normal; }
