@@ -21,7 +21,7 @@ export function AgentConversations({company,agent,agentName,slug,writer,asked=0}
  // A first chat still starting (#4134) is loading, never "no conversation yet".
  const starting=read.data?.starting===true&&!read.data.conversations.length;
  const conversations=read.data?.state==='found'&&!starting?read.data.conversations:null;
- const reading=!conversations&&(starting||read.state==='reading');
+ const reading=!conversations&&(starting?read.state!=='failed':read.state==='reading');
  return <section className="dp-sec agent-convos" aria-labelledby="dp-convos-h" aria-busy={reading||undefined}>
   <h3 className="dp-label" id="dp-convos-h"><span>{t('agentConversations')}{conversations&&conversations.length>0&&<> <span className="muted num">{conversations.length}</span></>}</span></h3>
   <p className="set-hint">{t('agentConversationsSub')}</p>

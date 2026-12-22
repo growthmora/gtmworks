@@ -68,3 +68,15 @@ test('a chat still starting shows in the Agent Activity Conversations once its s
  await expect.poll(() => screen.container.querySelector('[data-conversation="cv-2"]') !== null, { timeout: 8000 }).toBe(true);
  expect(reads).toBe(2);
 });
+
+test('a chat still starting whose next read fails says the Conversations could not be read, not loading for ever', async () => {
+ let reads = 0;
+ vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+  const address = String(url);
+  if (address.includes('part=agentConversations') && !address.includes('kept=1') && ++reads === 1) return Response.json({ data: { state: 'found', conversations: [], starting: true }, readAt: 1 });
+  return address.includes('kept=1') ? Response.json({ kept: false }) : new Response('{}', { status: 502 });
+ }));
+ const screen = await render(<div className="gw"><div className="ag-panel"><AgentConversations company="co-1" agent="ag-3" agentName="Lead" slug="rs-learning" writer asked={1}/></div></div>);
+ await expect.poll(() => reads, { timeout: 8000 }).toBe(2);
+ await expect.poll(() => screen.container.querySelector('.panel-empty')?.textContent ?? '').toBe("The Agent’s conversations can’t be read right now.");
+});
