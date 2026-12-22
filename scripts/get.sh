@@ -1,7 +1,7 @@
 #!/bin/sh
 # gtmworks get.sh: the one-line installer, and the gtmworks command it leaves behind (#51, #52).
 #
-#   curl -fsSL <this file's raw address on main> | sh                       (the line README.md gives)
+#   curl -fsSL <this file's raw address on main> | sh                       (the line docs/install.md gives)
 #   curl -fsSL <this file's raw address on main> | sh -s -- --version vX.Y.Z
 #
 # It downloads one release's two files (docker-compose.install.yml and install.sh, the GitHub Release assets of #49)

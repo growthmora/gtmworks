@@ -4,7 +4,7 @@ promise: A set writes the space first, then each Agent profile its key before it
 promise: An Agent made after a set gets a fresh profile (never a clone)
 promise, is named as waiting on the Owner, and gets the key on the next set.
 promise: Only an active Owner sets or removes a key; every member reads only names and states.
-promise: No key reaches an answer, a log line or a database call when the Engine takes it, refuses it or never answers; a change reads in the log by its provider in both languages; the README says the key lives in the agent engine only.
+promise: No key reaches an answer, a log line or a database call when the Engine takes it, refuses it or never answers; a change reads in the log by its provider in both languages; the install guide says the key lives in the agent engine only.
 promise: Work on a Company's keys queues behind work on the same Company whatever the letter case of its id (#634).
 runtime: 10.3 s
 also guarded by: supabase/tests/provider_keys.sql (the profiles per member, the change per Role and its audit and log rows)

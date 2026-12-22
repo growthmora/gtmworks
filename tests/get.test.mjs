@@ -1839,26 +1839,30 @@ exit 0
  assert.doesNotMatch(m.docker(),/ down$|^volume rm /,'nothing stopped or removed');
 });
 
-test('the README installs with the one line, keeps the source route under From source, and updates with gtmworks update', () => {
+test('the install guide installs with the one line, keeps the source route under From source, and updates with gtmworks update', () => {
  const readme=readFileSync('README.md','utf8');
- const install=readme.split(/^## Install$/m)[1].split(/^## /m)[0];
+ const guide=readFileSync('docs/install.md','utf8');
+ const line=`curl -fsSL https://raw.githubusercontent.com/${repo}/main/scripts/get.sh | sh`;
+ assert.ok(readme.includes(line),'README installs with the one line');
+ assert.ok(readme.includes('](docs/install.md)'),'README links the install guide');
+ const install=guide.split(/^## Install$/m)[1].split(/^## /m)[0];
  const firstBlock=install.match(/```sh\n([^`]*)```/)[1].trim();
- assert.equal(firstBlock,`curl -fsSL https://raw.githubusercontent.com/${repo}/main/scripts/get.sh | sh`);
+ assert.equal(firstBlock,line);
  assert.ok(install.trim().startsWith('On a Linux server with Docker, run:'));
  const source=install.split(/^### From source$/m)[1];
  assert.ok(source,'Install has a From source subsection');
  assert.match(source,/sh scripts\/install\.sh/);
  assert.doesNotMatch(install.split(/^### From source$/m)[0],/sh scripts\/install\.sh/);
- const update=readme.split(/^## Update$/m)[1].split(/^## /m)[0];
+ const update=guide.split(/^## Update$/m)[1].split(/^## /m)[0];
  assert.match(update,/```sh\ngtmworks update /);
  assert.doesNotMatch(update,/scripts\/install\.sh/);
- // The line on the README is the one get.sh prints.
- assert.ok(spawnSync('sh',[getScript,'--help'],{encoding:'utf8'}).stderr.includes(`curl -fsSL https://raw.githubusercontent.com/${repo}/main/scripts/get.sh | sh`));
+ // The line on the install guide is the one get.sh prints.
+ assert.ok(spawnSync('sh',[getScript,'--help'],{encoding:'utf8'}).stderr.includes(line));
  assert.match(getText,/GTMWORKS_RELEASES/);
  // #378 S4: memory lives in the Company's Engine, so no agent can repeat another Company's facts; the memory figure
  // names the install job's idle-Engine measurement as where it comes from.
- assert.doesNotMatch(readme,/repeat facts from one company/);
- assert.match(readme,/install job prints the memory one idle Engine uses/);
+ assert.doesNotMatch(guide,/repeat facts from one company/);
+ assert.match(guide,/install job prints the memory one idle Engine uses/);
 });
 
 // #443: Update now and automatic updates, through the updater on the host (ADR 0058). The web app only records a request
