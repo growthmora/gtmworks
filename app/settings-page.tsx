@@ -40,7 +40,7 @@ import { MadeLine, OpenedMark } from './agent-made';
 import { AgentSettingsGroups, TalkTip, talkText } from './agent-settings-groups';
 import { madeColumns, madeOf } from '@/lib/agent-made';
 import { isNewFor } from '@/lib/sidebar.mjs';
-import { AgentAboutLine, AgentAboutPrefix } from './agent-about-text';
+import { AgentAboutLine, AgentAboutState } from './agent-about-text';
 import { roleAtLeast, roleDescription, orderMembers } from '@/lib/member-roles.mjs';
 import AppsSection from './settings-apps';
 import { CompanyKnowledge, readKnowledgeStored } from './company-knowledge';
@@ -306,7 +306,7 @@ function AgentPage({t,slug,company,userId,personName,agent,tab,status,readAt,own
   <BackLink className="link-btn sov-back" id="sov-back" slug={slug} agent={agent.id}><SettingsIcon name="back"/><span>{t('settingsAllAgents')}</span></BackLink>
   <div className="sov-agent-id"><AgentFace agent={agent.id} size={48} state={status} dot/><div className="od-fill">
    <div className="dp-id__name"><bdi>{agent.name}</bdi>{isMain&&<span className="badge dp-id__badge">{t('mainAgent')}</span>}</div>
-   <div className="dp-id__role"><span><AgentAboutPrefix agent={agent.id}/></span>{t(faceStateWords[status])}</div>{made&&<MadeLine made={made} where="sov"/>}</div></div>
+   <div className="dp-id__role"><AgentAboutState agent={agent.id} state={t(faceStateWords[status])}/></div>{made&&<MadeLine made={made} where="sov"/>}</div></div>
   <AgentMissingNote company={company} agent={agent.id} asked={readAt}/>
   <AgentTabs slug={slug} agent={agent.id} tab={tab} label={agent.name} owner={owner}/>
   <ReadRegion id="sov-agent-panel" role="tabpanel" aria-labelledby={`sov-tab-${tab}`}>

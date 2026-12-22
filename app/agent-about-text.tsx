@@ -13,9 +13,10 @@ export function AgentAboutText({agent}:{agent:string}) {
  return about?<bdi>{about}</bdi>:null;
 }
 
-export function AgentAboutPrefix({agent}:{agent:string}) {
+// An Agent's About with its state after it: the dot goes with the state, so neither ends a line alone.
+export function AgentAboutState({agent,state}:{agent:string,state:string}) {
  const about=useAgentAbout(agent);
- return about?<><bdi>{about}</bdi>{' · '}</>:null;
+ return <>{about&&<><bdi>{about}</bdi>{' '}</>}<span className="dp-id__state">{about&&'·\u00a0'}{state}</span></>;
 }
 
 export function AgentAboutValue({agent,empty='—'}:{agent:string,empty?:ReactNode}) {

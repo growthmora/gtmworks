@@ -141,6 +141,7 @@
 .gw :is(.sov, .ag-page) .danger-confirm p { font-size: var(--gw-fs-sm); line-height: 1.7; color: var(--gw-text-1); }
 /* The Add-ons page (#1367): an Add-on's acts stay together beside it, and wrap under it on a narrow screen. */
 .gw :is(.sov, .ag-page) .addon { flex-wrap: wrap; }
+@media (max-width: 599px) { .gw :is(.sov, .ag-page) .addon > .panel-row__text { flex: 1 1 calc(100% - 40px); } }
 .gw :is(.sov, .ag-page) .addon__acts { display: inline-flex; flex-wrap: wrap; gap: var(--s2); margin-inline-start: auto; }
 .gw :is(.sov, .apps-sheet, .ag-page) .panel-form__row { display: flex; gap: var(--s2); }
 .gw :is(.sov, .apps-sheet, .ag-page) .panel-form__row--end { justify-content: flex-end; }
@@ -248,7 +249,7 @@
 .gw :is(.sov, .apps-sheet) .sov-warn .sov-icon { color: inherit; }
 
 /* the Agents and one Agent */
-.gw :is(.sov, .ag-page) .talk-tip { display: flex; align-items: center; gap: 4px; margin: 0; color: var(--gw-text-3); --od-icon-size: 16px; }
+.gw :is(.sov, .ag-page) .talk-tip { display: flex; align-items: center; gap: 4px; margin: 0; padding-block: 4px; color: var(--gw-text-3); --od-icon-size: 16px; }
 .gw :is(.sov, .ag-page) .talk-tip .link-btn { font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
 .gw :is(.sov, .ag-page) .sov-ags .sov-ag { min-height: 64px; }
 /* An Agent whose Engine profile is gone (#1058): its state reads Missing, in the colour a wait uses. */
@@ -260,7 +261,7 @@
 .gw :is(.sov, .ag-page) .sov-agent-id .od-fill { display: grid; }
 .gw :is(.sov, .ag-page) .dp-id__name { display: flex; justify-content: flex-start; align-items: center; gap: var(--s2); font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-semibold); line-height: 1.4; }
 .gw :is(.sov, .ag-page) .dp-id__badge { font-weight: var(--gw-fw-regular); align-self: center; }
-.gw :is(.sov, .ag-page) .dp-id__role { display: flex; align-items: center; justify-content: flex-start; gap: 6px; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-2); }
+.gw :is(.sov, .ag-page) .dp-id__role { display: block; text-align: start; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-2); }
 .gw :is(.sov, .ag-page) .sov-tabs { justify-content: flex-start; padding: 0; margin-bottom: calc(var(--s2) * -1); }
 .gw :is(.sov, .ag-page) .sov-tabs [aria-disabled="true"] { color: var(--gw-text-3); }
 .gw :is(.sov, .ag-page) .panel-row__meta.panel-row__meta--wait { color: var(--gw-wait-text); }
@@ -339,6 +340,8 @@
   .gw :is(.sov, .ag-page) .sov-ta .usage-days time { white-space: nowrap; }
 }
 /* company knowledge */
+/* The two cards that explain the pages wait for the page itself: shown first, they would be pushed down as it arrives. */
+.gw .sov:has(.set-part-reading) .know-vs { display: none; }
 .gw :is(.sov, .ag-page) .know-vs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
 .gw :is(.sov, .ag-page) .know-vs__c { display: grid; gap: 6px; align-content: start; padding: var(--s4); border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3); }
 .gw :is(.sov, .ag-page) .know-vs__c b { display: flex; align-items: center; gap: var(--s2); font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); --od-icon-size: 18px; }
@@ -377,7 +380,7 @@
 .gw :is(.sov, .ag-page) .sov-password input:focus { border-color: var(--gw-border-1); box-shadow: 0 0 0 3px var(--gw-bg-active); outline: none; }
 .gw :is(.sov, .ag-page) .dp-sec > .set-hint { margin-top: var(--s3); }
 .gw :is(.sov, .ag-page) .sov-password button[type="submit"] {
-  justify-self: end; height: 30px; min-height: 0; display: inline-flex; align-items: center; padding: 0 var(--s3); border-radius: var(--gw-r-full); background: var(--gw-primary); color: var(--gw-on-primary);
+  justify-self: start; height: 30px; min-height: 0; display: inline-flex; align-items: center; padding: 0 var(--s3); border-radius: var(--gw-r-full); background: var(--gw-primary); color: var(--gw-on-primary);
   font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); font-family: inherit; box-shadow: none; border: 0;
 }
 .gw :is(.sov, .ag-page) .sov-password p { font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
@@ -450,9 +453,9 @@
 .gw :is(.sov-page, .ag-panel) :is(.dp-sec, .set-group) .panel-card { margin-inline: calc(var(--s2) * -1); padding: 0; border: 0; border-radius: 0; background: none; }
 /* A card of fields has no such rows: its fields start where the box's name does, with one gap between them, and a row
    among them keeps its words on that line. */
-.gw :is(.sov-page, .ag-panel) :is(.dp-sec, .set-group) .panel-card.set-card { margin-inline: 0; gap: var(--s3); }
+.gw :is(.sov-page, .ag-panel) :is(.dp-sec, .set-group) .panel-card:is(.set-card, .pf-fields) { margin-inline: 0; gap: var(--s3); }
 .gw :is(.sov-page, .ag-panel) .set-card > form { display: grid; justify-items: stretch; gap: var(--s3); }
-.gw :is(.sov-page, .ag-panel) .set-card > form > .btn { justify-self: start; }
+.gw :is(.sov-page, .ag-panel) .set-card > form > .btn, .gw :is(.sov-page, .ag-panel) form.set-card > .btn { justify-self: start; align-self: flex-start; }
 /* A fact and a name read, not changed, are lines of their box, not boxes in it. */
 .gw :is(.sov-page, .ag-panel) .dp-sec .fact { padding: 4px var(--s2); border: 0; background: none; }
 .gw :is(.sov-page, .ag-panel) .set-card > :is(.fact, .ro-text) { padding-inline: 0; }
@@ -465,6 +468,8 @@
 /* A text button's own padding stands outside the line its words start on. */
 .gw :is(.sov-page, .ag-panel) .dp-sec .lib-tools { padding-inline: 0; margin-inline-start: -6px; }
 .gw :is(.sov-page, .ag-panel) .dp-sec .chat-options__toggle { margin-inline-start: -6px; }
+/* A link that is a sentence, or its end, starts where the words do. */
+.gw .sov-page :is(.panel-row__d, .panel-empty, .set-hint) > .link-btn { padding-inline: 0; }
 /* A group's parts are not boxed again, and the group's name is the box's. */
 .gw :is(.sov-page, .ag-panel) :is(.set-group, .dp-sec) .dp-sec { padding: 0; border: 0; border-radius: 0; background: none; }
 .gw :is(.sov-page, .ag-panel) .set-group > .set-group__h, .gw :is(.sov-page, .ag-panel) .set-group > .set-group__row > .set-group__h { min-height: 28px; display: flex; align-items: center; padding-inline: 0; font-size: var(--gw-fs-sm); line-height: 1.4; }
@@ -535,7 +540,10 @@
   /* A Member's Role select (#1351) is drawn at 44px on a phone; its Save and Cancel reach 44px with the small buttons'
      ring below. */
   .gw :is(.sov, .ag-page) .ta-change select.set-input { height: 44px; }
-  .gw :is(.sov, .ag-page) .sov-password :is(input, button[type="submit"]) { height: 44px; }
+  .gw :is(.sov, .ag-page) .sov-password input { height: 44px; }
+  /* Save keeps the size of the page's other buttons, with their invisible band for a finger. */
+  .gw :is(.sov, .ag-page) .sov-password button[type="submit"] { position: relative; }
+  .gw :is(.sov, .ag-page) .sov-password button[type="submit"]::before { content: ""; position: absolute; inset: -7px 0; }
 }
 .gw :is(.sov, .ag-page) .co-name-form { display: grid; gap: 6px; }
 .gw :is(.sov, .ag-page) .co-name-form p:empty { display: none; }
@@ -799,8 +807,10 @@
 .gw :is(.sov, .ag-page) .sbars i:nth-child(3) { animation-delay: -600ms; }
 @media (prefers-reduced-motion: reduce) { .gw :is(.sov, .ag-page) .sbars i { animation: none; } }
 @media (max-width: 599px) {
-  .gw :is(.sov, .ag-page) .panel-row:has(.vctl, .vc-words, select) { flex-wrap: wrap; }
-  .gw :is(.sov, .ag-page) .panel-row:has(.vctl, .vc-words, select) > .panel-row__text { flex-basis: 100%; }
+  .gw :is(.sov, .ag-page) .panel-row:not(.rt-row):has(.vctl, .vc-words, select) { flex-wrap: wrap; }
+  .gw .sov .dp-id__role { min-height: 2lh; }
+  .gw :is(.sov, .ag-page) .panel-row:not(.rt-row):has(.vctl, .vc-words, select) > .panel-row__text { flex-basis: 100%; }
+  .gw .sov .panel-row:not(.rt-row) > select.set-input { flex: 1 1 100%; }
   .gw :is(.sov, .ag-page) .vc-card select.set-input.vsel, .gw :is(.sov, .ag-page) .vc-words { width: 100%; flex: 1 1 100%; }
   .gw :is(.sov, .ag-page) .vctl { width: 100%; }
   .gw :is(.sov, .ag-page) .vctl select.set-input.vsel { flex: 1 1 0; }

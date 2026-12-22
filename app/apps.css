@@ -11,6 +11,8 @@
 .gw :is(.sov-apps, .apps-sheet) .sheet__title { flex: 1 1 0; min-width: min(9em, 100%); overflow-wrap: break-word; }
 .gw .sov-apps .sheet__top > .sheet__title { flex: 0 1 auto; min-width: 0; }
 .gw .apps-wait { visibility: hidden; }
+/* What stands under the list waits for it too: shown first, it would be thrown down the page as the apps arrive. */
+.gw .sov:has(.apps-wait) .dp-sec { display: none; }
 .gw div.apps-wait { padding-block: 2px; }
 .gw :is(.sov-apps, .apps-sheet) .apps-tallies { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-width: 0; }
 @container (max-width: 34rem) {
@@ -111,7 +113,8 @@
   width: 100%; min-height: 40px; padding: 8px 12px; border-radius: var(--gw-r-sm); border: 1px solid var(--gw-border-1);
   background: var(--gw-bg-pane); color: var(--gw-text-1); font: inherit;
 }
-.gw .apps-sheet .own-form { display: grid; gap: 12px; padding: var(--s3); }
+.gw :is(.sov-apps, .apps-sheet) .own-form { display: grid; gap: 12px; }
+.gw .apps-sheet .own-form { padding: var(--s3); }
 /* #1021: a command server's key rows: a name, a hidden value and its Remove, in the token field's look. */
 .gw :is(.sov-apps, .apps-sheet) .own-keys { display: grid; gap: 10px; }
 .gw :is(.sov-apps, .apps-sheet) .own-keys > .set-label { font-size: var(--gw-fs-sm); color: var(--gw-text-2); }

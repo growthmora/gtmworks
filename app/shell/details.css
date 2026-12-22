@@ -199,7 +199,7 @@
 .gw :is(.sov, .details, .ag-panel) :is(.rt-row, .rt-new) .set-err { display: block; margin-top: 4px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); }
 .gw :is(.sov, .details, .ag-panel) .rt-form { display: grid; gap: var(--s2); padding: var(--s2) 0 0; }
 .gw :is(.sov, .details, .ag-panel) .rt-new .rt-form { padding: var(--s3); }
-.gw :is(.sov, .details, .ag-panel) .rt-when { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.gw :is(.sov, .details, .ag-panel) .rt-when { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s2); }
 .gw :is(.sov, .details, .ag-panel) .rt-when .rt-field { flex: 1 1 120px; }
 .gw :is(.sov, .details, .ag-panel) .rt-options .rt-when .rt-field { flex-basis: 200px; }
 .gw :is(.sov, .details, .ag-panel) .rt-field { display: grid; gap: 4px; min-width: 0; }
