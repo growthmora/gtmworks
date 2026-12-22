@@ -2000,6 +2000,19 @@ $$;
 ALTER FUNCTION public.can_read_knowledge(c uuid) OWNER TO postgres;
 
 --
+-- Name: can_read_member_history(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.can_read_member_history(c uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select exists(select 1 from public.members where company_id=c and person_id=auth.uid() and removed_at is null and role in ('owner','manager','contributor'));
+$$;
+
+ALTER FUNCTION public.can_read_member_history(c uuid) OWNER TO postgres;
+
+--
 -- Name: can_see_agent(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -20045,7 +20058,7 @@ ALTER TABLE public.agent_setting_owed ENABLE ROW LEVEL SECURITY;
 -- Name: member_audit audit_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY audit_read ON public.member_audit FOR SELECT TO authenticated USING ((public.is_member(company_id) AND public.can_see_agent(company_id, agent_id)));
+CREATE POLICY audit_read ON public.member_audit FOR SELECT TO authenticated USING ((public.is_member(company_id) AND public.can_read_member_history(company_id) AND public.can_see_agent(company_id, agent_id)));
 
 --
 -- Name: channel_agents; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -20277,7 +20290,7 @@ CREATE POLICY company_log_read ON public.company_log FOR SELECT TO authenticated
 CASE
     WHEN ((details ->> 'private'::text) = 'owners'::text) THEN public.is_company_owner(company_id)
     ELSE public.can_manage_company(company_id)
-END)));
+END) AND ((source <> 'member_audit'::text) OR public.can_read_member_history(company_id))));
 
 --
 -- Name: company_owner_links; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -21525,6 +21538,13 @@ GRANT ALL ON FUNCTION public.can_open_agent_for(c uuid, agent uuid, asker uuid) 
 
 REVOKE ALL ON FUNCTION public.can_read_knowledge(c uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.can_read_knowledge(c uuid) TO authenticated;
+
+--
+-- Name: FUNCTION can_read_member_history(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.can_read_member_history(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.can_read_member_history(c uuid) TO authenticated;
 
 --
 -- Name: FUNCTION can_see_agent(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres

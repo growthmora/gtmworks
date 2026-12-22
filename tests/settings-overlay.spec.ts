@@ -407,7 +407,7 @@ test('a Viewer sees only the Members, the Business lines, the Agents and their a
 
 // What each Role is shown in Settings (#26), over a main Agent and one other in RS Learning. Every selector of a surface
 // is checked for every Role: on screen when the Role's row names it, absent otherwise. A Viewer's Company sections are
-// the Members, read only with their change log (#1351), and the Business lines (#1157).
+// the Members, read only with no change log (#1351, #3995), and the Business lines (#1157).
 const rsLearning='10000000-0000-0000-0000-000000000001';
 const surfaces={
  company:['#co-name','.ro-text','.ro-note:not(.sov-warn)'],
@@ -419,7 +419,7 @@ const roleViews=[
  {role:'Owner',email:'omar@example.com',sections,readOnly:false,company:['#co-name'],members:['.sov-ta table','.inv-sec .inv-open','[aria-labelledby=co-h-log] .panel-row'],agents:['a[href$="/chat?new=agent"]','.talk-tip a'],agent:['#danger-pause','#danger-delete','.talk-tip a']},
  {role:'Manager',email:'manager@example.com',sections:staffSections,readOnly:false,company:['.ro-text'],members:['.sov-ta table','[aria-labelledby=co-h-log] .panel-row'],agents:['.talk-tip a'],agent:['.talk-tip a']},
  {role:'Contributor',email:'reviewer@example.com',sections:staffSections.filter(section=>section!=='Usage'&&section!=='Voice'),readOnly:true,company:['.ro-text','.ro-note:not(.sov-warn)'],members:['.ro-note:not(.sov-warn)','[aria-labelledby=co-h-mem] .panel-row','[aria-labelledby=co-h-log] .panel-row'],agents:['.ro-note','.talk-tip a'],agent:['.ro-note','.talk-tip a']},
- {role:'Viewer',email:'viewer@example.com',sections:['Members','Business lines','Agents','Your profile','Your account','About'],readOnly:true,company:null,members:['.ro-note:not(.sov-warn)','[aria-labelledby=co-h-mem] .panel-row','[aria-labelledby=co-h-log] .panel-row'],agents:['.ro-note'],agent:['.ro-note']},
+ {role:'Viewer',email:'viewer@example.com',sections:['Members','Business lines','Agents','Your profile','Your account','About'],readOnly:true,company:null,members:['.ro-note:not(.sov-warn)','[aria-labelledby=co-h-mem] .panel-row'],agents:['.ro-note'],agent:['.ro-note']},
 ];
 
 for(const view of roleViews) test(`${view.role}: Settings shows only what the Role allows, and only an Owner removes another Agent`,async({page})=>{

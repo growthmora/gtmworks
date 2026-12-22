@@ -25,7 +25,7 @@ function changed(entry:MemberAudit,t:T) {
 
 // The change log of a Company's Members (#1351; before it, on the old Members page): who added, removed or changed a
 // Member, whom, what changed and when, newest first, each time in the reader's own zone. The members trigger writes it
-// (member_audit); every Member reads it, as row-level security allows.
+// (member_audit); a Contributor, a Manager or an Administrator reads it, as row-level security allows (#3995).
 export function MemberChangeLog({t,audit,names}:{t:T,audit:MemberAudit[]|null,names:Record<string,string>}) {
  return <section className="dp-sec" aria-labelledby="co-h-log"><Label id="co-h-log">{t('changeLog')}</Label>
   {audit===null?<p className="set-hint" role="status">{t('changeLogNotRead')}</p>:audit.length?<ul className="panel-card">{audit.map(entry=>{ const detail=changed(entry,t); return <li className="panel-row" key={entry.id}>

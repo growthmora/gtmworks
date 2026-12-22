@@ -161,6 +161,26 @@ const membersPage=(page:Page)=>{
   row:(name:string)=>settings.getByRole('row').filter({has:page.locator('.ta-name bdi',{hasText:new RegExp(`^${name}$`)})}),
   log:settings.getByRole('region',{name:'Change log'})};
 };
+// #3995: asked directly with each Role's own session, the database gives a Viewer no Members change history in the
+// change log or in the Activity log, while a Contributor, a Manager and an Administrator read it all.
+test('the database refuses a Viewer the Member change history, directly, as each Role',async()=>{
+ const counted=async(email:string)=>{
+  const client=await memberSession(email);
+  const [audit,log]=await Promise.all([
+   client.from('member_audit').select('id').eq('company_id',rsLearning),
+   client.from('company_log').select('id').eq('company_id',rsLearning).eq('source','member_audit'),
+  ]);
+  expect(audit.error).toBeNull(); expect(log.error).toBeNull();
+  return {audit:audit.data?.length??-1,log:log.data?.length??-1};
+ };
+ expect(await counted('viewer@example.com')).toEqual({audit:0,log:0});
+ for(const email of ['reviewer@example.com','manager@example.com','omar@example.com']) {
+  const read=await counted(email);
+  expect(read.audit,email).toBeGreaterThan(0);
+  expect(read.log,email).toBe(read.audit);
+ }
+});
+
 test('an Administrator changes a Member\'s Role and removes a Member in Settings › Members, the last Administrator stays, and a Viewer changes nothing',async({page,context})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings/members');
  // #1351: the old Members address opens Settings › Members, where every power over a Member is; no menu lists it.
@@ -194,14 +214,15 @@ test('an Administrator changes a Member\'s Role and removes a Member in Settings
  await expect(log.getByRole('listitem').first()).toContainText('عمر: Removed a member · ليلى');
  expect((await laneRowsAsync(`select action from public.company_log where company_id='${rsLearning}' and source='member_audit' and details->>'person_name'='ليلى' order by created_at desc limit 1`))).toEqual([{action:'member_removed'}]);
  expect((await page.goto('/all-brands'))?.status()).toBe(404);
- // A Viewer reads the Members and their change log, as on the old page, and changes nothing.
+ // A Viewer reads the Members, changes nothing, and sees no change log (#3995).
  await context.clearCookies(); await signIn(page,'viewer@example.com','/c/rs-learning/settings/members');
  await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=members$/);
  const viewer=membersPage(page);
  await expect(viewer.settings.locator('[aria-labelledby="co-h-mem"] .panel-row').filter({hasText:'مشاهد'})).toContainText('Viewer');
  await expect(viewer.settings.getByRole('button',{name:/^Remove/})).toHaveCount(0);
  await expect(viewer.settings.getByRole('combobox')).toHaveCount(0);
- await expect(viewer.log.getByRole('listitem').first()).toContainText('ليلى');
+ await expect(viewer.log).toHaveCount(0);
+ await expect(viewer.settings.getByRole('region',{name:'Change log'})).toHaveCount(0);
  const res=await page.goto('/all-brands'); expect(res?.status()).toBe(404);
 });
 
