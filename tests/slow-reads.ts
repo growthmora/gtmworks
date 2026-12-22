@@ -120,7 +120,8 @@ export async function wholePages(page: Page, matches: (url: URL) => boolean) {
   return () => page.unroute(matches, whole);
 }
 
-// Records the text of every loading placeholder still on the page and visible once its 400ms hold has ended
+// Records the text of every loading placeholder (one that is itself the busy region: a part inside a labelled section that
+// says its own loading, as the details' Files and Usage do, is that section's, #4011) still on the page and visible once its 400ms hold has ended
 // (app/shell.css, .sk-hold): one a person saw, on every document the page opens, the first one after sign-in
 // included. `waiting` counts the open document's placeholders whose hold has not ended yet; one whose document went
 // away before then was never seen.
