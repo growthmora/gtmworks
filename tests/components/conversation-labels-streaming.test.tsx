@@ -4,6 +4,7 @@ import type {} from '@vitest/browser-playwright';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot, type Root } from 'react-dom/client';
 import { ConversationLabelsProvider, useConversationLabels } from '@/app/conversation-labels';
+import { boundaryOf } from './streaming-boundary';
 
 // #3966: the labels provider (#3908) sits above every page of a Company, and its read of the person's labels lands at any
 // time while a page opens. A Suspense boundary whose content the server still holds back for React's reveal (Settings →
@@ -29,12 +30,6 @@ function Names() {
 function Streamed({ waiting }: { waiting?: Promise<string> }) {
  return <p data-streamed>{waiting ? use(waiting) : 'drawn in the browser'}</p>;
 }
-/** The comment that opens the boundary the server drew in `box`, which React's reveal script marks. */
-const boundaryOf = (box: Element) => {
- const walker = document.createTreeWalker(box, NodeFilter.SHOW_COMMENT);
- for (let node = walker.nextNode(); node; node = walker.nextNode()) if ((node as Comment).data.startsWith('$')) return node as Comment & { _reactRetry?: () => void };
- return null;
-};
 const page = (content: ReactNode) => <ConversationLabelsProvider company="co-1" person="p-1"><Names/><main><Suspense fallback={<p data-fallback>Loading</p>}>{content}</Suspense></main></ConversationLabelsProvider>;
 
 test('a labels read that lands while a boundary waits for its reveal leaves the boundary to the server\'s copy (#3966)', async () => {

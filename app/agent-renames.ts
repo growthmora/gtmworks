@@ -7,8 +7,9 @@ import { useSyncExternalStore } from 'react';
 // layout draws shows it until the layout is read again. A read made after the save holds that name or a newer one (even
 // the old name, given back by someone since), so each new read lets go of every rename it reaches: it is told apart by
 // being a new read, never by the name it carries.
-let renames:Readonly<Record<string,string>>={};
+// With none saved the browser holds the server's own value, so a page's hydration draws no reader again (#4025).
 const none:Readonly<Record<string,string>>={};
+let renames=none;
 const listeners=new Set<()=>void>();
 const subscribe=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; };
 const emit=()=>{ for(const listener of listeners) listener(); };
@@ -24,7 +25,7 @@ export function agentRenamed(agent:string,name:string) {
 export function agentsRead(agents:readonly string[]) {
  const kept=Object.fromEntries(Object.entries(renames).filter(([agent])=>!agents.includes(agent)));
  if(Object.keys(kept).length===Object.keys(renames).length) return;
- renames=kept;
+ renames=Object.keys(kept).length?kept:none;
  emit();
 }
 

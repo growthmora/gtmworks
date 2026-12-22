@@ -4,6 +4,7 @@ import type {} from '@vitest/browser-playwright';
 import { renderToString } from 'react-dom/server';
 import { hydrateRoot, type Root } from 'react-dom/client';
 import { ProjectsProvider, useProjects } from '@/app/projects';
+import { boundaryOf } from './streaming-boundary';
 
 // #3535: the projects provider sits above every page of a Company, a Conversation's transcript among them, and its read of
 // the Engine's projects lands at any time while a page opens. A Suspense boundary whose content the server is still streaming
@@ -32,12 +33,6 @@ function Streamed({ waiting }: { waiting?: Promise<string> }) {
 }
 // The boundary sits inside the page's frame, as the transcript does in the chat (app/conversation/view.tsx): a frame that
 // draws nothing new passes a changed context down to what it holds.
-/** The comment that opens the boundary the server drew in `box`, which React's reveal script marks. */
-const boundaryOf = (box: Element) => {
- const walker = document.createTreeWalker(box, NodeFilter.SHOW_COMMENT);
- for (let node = walker.nextNode(); node; node = walker.nextNode()) if ((node as Comment).data.startsWith('$')) return node as Comment & { _reactRetry?: () => void };
- return null;
-};
 const page = (content: ReactNode) => <ProjectsProvider company="co-1" slug="rs" person="p-1"><Names/><main><Suspense fallback={<p data-fallback>Loading</p>}>{content}</Suspense></main></ProjectsProvider>;
 
 test('a projects read that lands while a boundary still streams in leaves the boundary to its streamed content (#3535)', async () => {
