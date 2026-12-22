@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, type KeyboardEvent as KeyEvent } from 'react';
+import { useEffect, useRef, type KeyboardEvent as KeyEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
@@ -16,6 +16,12 @@ let focusOn: string | null = null;
 
 export function AgentPageTabs({ slug, agent, tab, name }: { slug: string, agent: string, tab: AgentPageTab, name: string }) {
  const { t } = useI18n(); const router = useRouter();
+ // A phone shows six of the nine tabs: the strip is brought to the open one, so its page always says which tab it is on.
+ const strip = useRef<HTMLDivElement>(null);
+ useEffect(() => {
+  const row = strip.current, open = row?.querySelector<HTMLElement>('[aria-selected="true"]'); if (!row || !open) return;
+  row.scrollLeft += open.getBoundingClientRect().left + open.offsetWidth / 2 - row.getBoundingClientRect().left - row.clientWidth / 2;
+ }, [tab]);
  useEffect(() => { if (focusOn !== tab) return; focusOn = null; document.getElementById(`agt-${tab}`)?.focus(); }, [tab]);
  const move = (event: KeyEvent<HTMLAnchorElement>) => {
   const at = agentPageTabs.indexOf(tab), last = agentPageTabs.length - 1;
@@ -29,7 +35,7 @@ export function AgentPageTabs({ slug, agent, tab, name }: { slug: string, agent:
   router.replace(agentPageHref(slug, agent, next));
   document.getElementById(`agt-${next}`)?.focus();
  };
- return <div className="ag-tabs" role="tablist" aria-label={t('agentsPlaceTabs', name)}>{agentPageTabs.map(key =>
+ return <div ref={strip} className="ag-tabs" role="tablist" aria-label={t('agentsPlaceTabs', name)}>{agentPageTabs.map(key =>
   <Link key={key} replace role="tab" id={`agt-${key}`} className="ag-tab" href={agentPageHref(slug, agent, key)} aria-selected={tab === key} aria-controls="agp" tabIndex={tab === key ? 0 : -1} onKeyDown={move}
    onClick={event => { if (key !== tab && holdLeave(t('settingsSaveFirst'))) event.preventDefault(); }}>{t(labels[key])}</Link>)}</div>;
 }

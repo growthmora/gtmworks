@@ -66,10 +66,15 @@ test('the rail\'s Agents lists the Agents; a tile opens the Agent\'s page, whose
   // Log opens the activity log filtered to the Agent.
   await tablist.getByRole('tab',{name:'Log'}).click();
   await expect(page.getByRole('tabpanel',{name:'Log'}).getByRole('link',{name:'Open the activity log'})).toHaveAttribute('href',`/c/rs-learning/log?who=t:${scout.id}`);
+  // The log's closing line is on the first screen of a short log: an icon with no size once pushed it a page down (#4074).
+  await expect(page.getByRole('tabpanel',{name:'Log'}).getByText('Nothing in the log is ever deleted, not even by an Administrator.')).toBeInViewport();
   // A changed Name shows the save bar; Save writes it to the Engine and the bar goes.
   await page.goto(`/c/rs-learning/agents/${scout.id}/settings`);
   const bar=page.getByRole('region',{name:'Save settings'});
   await expect(bar).toBeHidden();
+  // What the Tools and Learning tabs and the page's own bar hold is not drawn here again (#4074).
+  await expect(page.getByRole('heading',{name:'Tools and skills'})).toHaveCount(0);
+  await expect(page.getByRole('link',{name:'Talk to Scout'})).toHaveCount(1);
   await page.getByRole('tabpanel',{name:'Settings'}).getByRole('textbox',{name:'Name',exact:true}).fill('Scout Two');
   await expect(bar).toContainText('You have unsaved changes');
   await bar.getByRole('button',{name:'Save',exact:true}).click();

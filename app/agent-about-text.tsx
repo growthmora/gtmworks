@@ -8,6 +8,11 @@ export function AgentAboutLine({agent}:{agent:string}) {
  return about?<span className="panel-row__d"><bdi>{about}</bdi></span>:null;
 }
 
+export function AgentAboutText({agent}:{agent:string}) {
+ const about=useAgentAbout(agent);
+ return about?<bdi>{about}</bdi>:null;
+}
+
 export function AgentAboutPrefix({agent}:{agent:string}) {
  const about=useAgentAbout(agent);
  return about?<><bdi>{about}</bdi>{' · '}</>:null;

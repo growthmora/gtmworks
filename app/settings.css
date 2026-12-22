@@ -444,7 +444,17 @@
 .gw :is(.sov-page, .ag-panel) .dp-sections { gap: 12px; padding: 0; }
 .gw :is(.sov-page, .ag-panel) :is(.dp-sec, .set-group) { gap: 8px; min-width: 0; padding: 12px 16px; border-radius: var(--gw-r-sm); background: var(--gw-bg-raise); border: 1px solid var(--gw-line-1); }
 .gw :is(.sov-page, .ag-panel) .dp-sec > .dp-label { min-height: 28px; padding-inline: 0; color: var(--gw-text-1); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); }
-.gw :is(.sov-page, .ag-panel) :is(.dp-sec, .set-group) .panel-card { padding: 0; border: 0; border-radius: 0; background: none; }
+/* A row and an empty line keep 8px at each side for the row's own hover, so their card stands 8px out: their words start
+   where the box's name does. */
+.gw :is(.sov-page, .ag-panel) :is(.dp-sec, .set-group) .panel-card { margin-inline: calc(var(--s2) * -1); padding: 0; border: 0; border-radius: 0; background: none; }
+.gw :is(.sov-page, .ag-panel) :is(.dp-sec, .set-group) .panel-card .panel-card { margin-inline: 0; }
+.gw :is(.sov-page, .ag-panel) :is(.dp-sec, .set-group) > .panel-empty { padding-inline: 0; }
+.gw :is(.sov-page, .ag-panel) .dp-sec .panel-card:is(.rt-chats, .ag-teach, .mem-confirm, .lib-confirm) { margin-inline: 0; }
+.gw :is(.sov-page, .ag-panel) .dp-sec :is(.mem-intro, .mem-know, .mem-main, .mem-search, .lib-hint, .lg-forever, .lg-day__h), .gw :is(.sov-page, .ag-panel) .dp-sec > .set-hint, .gw .ag-panel .agent-convos > .set-hint { padding-inline: 0; }
+.gw :is(.sov-page, .ag-panel) .dp-sec .agent-use__figures { padding-inline: var(--s2); }
+/* A text button's own padding stands outside the line its words start on. */
+.gw :is(.sov-page, .ag-panel) .dp-sec .lib-tools { padding-inline: 0; margin-inline-start: -6px; }
+.gw :is(.sov-page, .ag-panel) .dp-sec .chat-options__toggle { margin-inline-start: -6px; }
 /* A group's parts are not boxed again, and the group's name is the box's. */
 .gw :is(.sov-page, .ag-panel) :is(.set-group, .dp-sec) .dp-sec { padding: 0; border: 0; border-radius: 0; background: none; }
 .gw :is(.sov-page, .ag-panel) .set-group > .set-group__h, .gw :is(.sov-page, .ag-panel) .set-group > .set-group__row > .set-group__h { min-height: 28px; display: flex; align-items: center; padding-inline: 0; font-size: var(--gw-fs-sm); line-height: 1.4; }

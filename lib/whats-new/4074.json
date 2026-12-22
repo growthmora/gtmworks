@@ -1,0 +1,5 @@
+{
+ "issue": 4074,
+ "date": "2026-12-22",
+ "en": { "title": "An Agent's page holds still and says each thing once", "body": "Changing tab no longer moves the page, the Log tab reads like the Activity log, Settings no longer repeats the Tools and Learning tabs, and on a phone the open tab is always in sight." }
+}
