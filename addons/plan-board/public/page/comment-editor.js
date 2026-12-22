@@ -6,7 +6,7 @@ import { held } from './state.js';
 import { icon } from '../card-icons.js';
 import { linkName, linkOption, linksFound } from './mention-links.js';
 import { showShare } from './sharing.js';
-import { micFor } from './dictation.js';
+import { finishDictation, micFor, recordingIn, writingIn } from './dictation.js';
 
 // A comment's box (#1376, #1384), split from comments.js (#3703): its formatting bar, its @ list (the board's people, the
 // Agents picked for the writer, @card and @board, and the cards and boards they read) and how it sends.
@@ -112,10 +112,16 @@ export function commentEditor({ body = '', label, save, saved, cancel, left }) {
     tool('</>', t('code'), () => format('`')), tool('🔗', t('link'), () => format('link')), tool('•', t('bulletedList'), () => format('- ', true)),
     tool('1.', t('numberedList'), () => format('1. ', true)), tool('❝', t('quote'), () => format('> ', true)),
     tool('@', t('mentionSomeone'), () => { area.setRangeText(`${area.selectionStart && !/\s/.test(area.value[area.selectionStart - 1]) ? ' ' : ''}@`, area.selectionStart, area.selectionEnd, 'end'); area.focus(); offer(); offerSave(); }));
-  let saving = false;
-  // A new comment is sent with Comment, an edit kept with Save; neither is offered while the box is empty.
-  const saveButton = el('button', { type: 'button', class: 'primary', text: t(cancel ? 'save' : 'postComment'), disabled: !body.trim(), onclick: () => submit() });
-  const offerSave = () => { saveButton.disabled = saving || !area.value.trim(); };
+  let saving = false, waitingForWords = false;
+  // A new comment is sent with Comment, an edit kept with Save; while it records, its Save is Stop and send. Neither is
+  // offered while the box is empty, unless a recording's words are still to come.
+  const saveText = () => t(recordingIn(area) ? 'dictationStopAndSend' : cancel ? 'save' : 'postComment');
+  const saveButton = el('button', { type: 'button', class: 'primary', text: saveText(), disabled: !body.trim(), onclick: () => pressSave() });
+  const offerSave = () => {
+    saveButton.textContent = saveText();
+    saveButton.disabled = saving || waitingForWords || (!area.value.trim() && !recordingIn(area) && !writingIn(area));
+    if (waitingForWords) saveButton.setAttribute('aria-busy', 'true'); else saveButton.removeAttribute('aria-busy');
+  };
   const stored = () => mentioned.kept(area.value);
   /**
    * The new comment this box is sending (#3522): its words and the request key made with its first attempt, kept while an
@@ -141,13 +147,25 @@ export function commentEditor({ body = '', label, save, saved, cancel, left }) {
     }
     offerSave();
   };
+  /** Save pressed while recording or while its words are written: finish it and send what the box holds with its words. */
+  const sendDictation = async () => {
+    waitingForWords = true; offerSave();
+    let ready = false;
+    try { ready = await finishDictation(area); } finally { waitingForWords = false; offerSave(); }
+    if (ready) await submit();
+  };
+  const pressSave = () => {
+    if (saving || waitingForWords) return;
+    if (recordingIn(area) || writingIn(area)) void sendDictation();
+    else void submit();
+  };
   const fit = () => { if (!area.isConnected) return; area.style.height = 'auto'; area.style.height = `${Math.min(area.scrollHeight, 320)}px`; };
   area.addEventListener('input', () => { if (!area.value.trim()) draft = null; fit(); offer(); offerSave(); });
   area.addEventListener('click', offer);
   area.addEventListener('focus', fit);
   area.addEventListener('blur', () => { offered = []; people.hidden = true; area.setAttribute('aria-expanded', 'false'); });
   area.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); submit(); return; }
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); pressSave(); return; }
     if (offered.length && ['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); active = (active + (event.key === 'ArrowDown' ? 1 : offered.length - 1)) % offered.length; offer(); return; }
     if (offered.length && (event.key === 'Enter' || event.key === 'Tab') && !event.isComposing) { event.preventDefault(); pick(offered[active]); return; }
     if (event.key === 'Escape') {
@@ -161,7 +179,10 @@ export function commentEditor({ body = '', label, save, saved, cancel, left }) {
   });
   queueMicrotask(fit);
   const element = el('div', { class: 'comment-editor' }, tools, area, people,
-    el('div', { class: 'row' }, saveButton, cancel ? el('button', { type: 'button', text: t('cancel'), onclick: () => cancel() }) : null, micFor(area, 'comment')));
+    el('div', { class: 'row' }, saveButton, cancel ? el('button', { type: 'button', text: t('cancel'), onclick: () => cancel() }) : null, micFor(area, 'comment', offerSave)));
+  element.addEventListener('keydown', event => {
+    if (event.target !== area && event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); pressSave(); }
+  });
   return { element, area,
     /** Opens with a mention of a person at its start, the caret after it. */
     mention(person) {

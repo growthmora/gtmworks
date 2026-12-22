@@ -1,20 +1,24 @@
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
-import { test, expect, freshSeed, laneRunAsync as query } from './fresh-seed';
-import type { APIRequestContext, Browser } from '@playwright/test';
+import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from './fresh-seed';
+import type { APIRequestContext, Browser, FrameLocator, Locator } from '@playwright/test';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
 // #3421: a Plan board's text boxes take dictation. The page records with the browser's microphone (a fake device here),
 // the gate asks the Add-on whether the person may write in that box, then sends the one recording to the Company's
 // Engine under its main Agent's profile, and the words land in the box. With no speech provider it says so; one who may
-// not write in a box is refused.
+// not write in a box is refused. #4105: a comment's Save is Stop and send while it records, waits while the words are
+// being written, and Stop keeps them to edit; a recording with no words or that fails posts nothing and says why.
 test.use({permissions:['microphone'],launchOptions:{args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']}});
 
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const {en}=cataloguesOf('addons/plan-board/messages');
 const company='10000000-0000-0000-0000-000000000001', mainAgent='a3421000-0000-4000-8000-0000000000aa', reviewer='20000000-0000-0000-0000-000000000003';
+const desktop={name:'computer',viewport:{width:1280,height:900},touch:false} as const;
+const phone={name:'phone',viewport:{width:390,height:844},touch:true} as const;
 
 let fake:Awaited<ReturnType<typeof laneHermes>>;
+test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
@@ -30,8 +34,8 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-async function signedIn(browser:Browser,email:string) {
- const context=await browser.newContext({viewport:{width:1280,height:900}});
+async function signedIn(browser:Browser,email:string,size:typeof desktop|typeof phone=desktop) {
+ const context=await browser.newContext(size.touch?{viewport:size.viewport,isMobile:true,hasTouch:true}:{viewport:size.viewport});
  const page=await context.newPage();
  await signIn(page,email,frame);
  return {context,page,request:page.request};
@@ -41,11 +45,255 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
  const answer=await request.fetch(`${addon}/api/${path}`,{method,headers:body===undefined?{}:{'content-type':'application/json'},data:body===undefined?undefined:JSON.stringify(body)});
  return {status:answer.status(),body:read(await answer.text())};
 }
-async function boardWith(request:APIRequestContext,name:string) {
+async function boardWith(request:APIRequestContext,name:string,cardName='Launch') {
  const board=(await call(request,'POST','boards',{name})).body.id as string;
  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
- const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Launch'})).body.id as string;
+ const card=(await call(request,'POST',`lists/${list}/cards`,{name:cardName})).body.id as string;
  return {board,card};
+}
+const commentsOn=(card:string)=>laneRowsAsync<{body:string,edited:boolean}>(`select body, edited_at is not null as edited from plan_board.comments where card_id='${card}' order by made_at`);
+const commentCount=async(card:string)=>(await laneRowsAsync<{n:number}>(`select count(*)::int as n from plan_board.comments where card_id='${card}'`))[0].n;
+
+/** The comment composer opened on the card, and its box, Save and microphone. */
+async function commentBox(inside:FrameLocator) {
+ await inside.locator('[data-focus="compose"]').first().click();
+ const editor=inside.locator('.comment-editor').first();
+ const area=editor.locator('textarea');
+ await expect(area).toBeVisible();
+ return {editor,area,save:editor.locator('.primary'),mic:editor.locator('.dictation-mic')};
+}
+function editorIn(root:Locator) {
+ const editor=root.locator('.comment-editor');
+ return {editor,area:editor.locator('textarea'),save:editor.locator('.primary'),mic:editor.locator('.dictation-mic')};
+}
+/** Starts a recording and waits for its clock to count, so there is something for the recorder to hand over. */
+async function startRecording(editor:Locator,area:Locator,mic:Locator,how:'mic'|'shortcut'='shortcut') {
+ if(how==='mic') await mic.click();
+ else { await area.focus(); await area.press('Control+Shift+Space'); }
+ await expect(mic).toHaveAttribute('aria-pressed','true');
+ await expect(editor.locator('.dictation-rec')).toContainText('0:01');
+}
+
+for(const size of [desktop,phone]) {
+ test(`${size.name}: Stop and send posts once with the box and the words; Stop puts them in to edit and Escape cancels`,async({browser})=>{
+  test.setTimeout(180000);
+  const one=await signedIn(browser,'omar@example.com',size);
+  try {
+   const {card}=await boardWith(one.request,`Dictate ${size.name}`);
+   await one.page.goto(`${frame}/c/${card}`);
+   const inside=one.page.frameLocator('iframe');
+   const {editor,area,save,mic}=await commentBox(inside);
+   const recorded=fake.settings.transcriptions.length;
+   // Stop (the microphone): the words go in at the caret and nothing is posted.
+   await area.fill('Plan:');
+   await startRecording(editor,area,mic,'mic');
+   await expect(save).toHaveText(en.dictationStopAndSend);
+   await expect(save).toBeEnabled();
+   await mic.click();
+   await expect(mic).toHaveAttribute('aria-pressed','false');
+   await expect(area).toHaveValue('Plan: Ship the launch post');
+   await expect(save).toHaveText(en.postComment);
+   expect(await commentCount(card)).toBe(0);
+   expect(fake.settings.transcriptions.length).toBe(recorded+1);
+   // Stop (Ctrl+Shift+Space) does the same.
+   await area.fill('Again:');
+   await startRecording(editor,area,mic);
+   await area.press('Control+Shift+Space');
+   await expect(area).toHaveValue('Again: Ship the launch post');
+   expect(await commentCount(card)).toBe(0);
+   expect(fake.settings.transcriptions.length).toBe(recorded+2);
+   // Escape cancels the recording: the box keeps what it held and nothing is posted.
+   await area.fill('Cancelled:');
+   await startRecording(editor,area,mic);
+   await area.press('Escape');
+   await expect(mic).toHaveAttribute('aria-pressed','false');
+   await expect(area).toBeVisible();
+   await expect(area).toHaveValue('Cancelled:');
+   await expect(save).toHaveText(en.postComment);
+   expect(await commentCount(card)).toBe(0);
+   expect(fake.settings.transcriptions.length).toBe(recorded+2);
+   // Stop and send: Save finishes recording and posts the box's words with what was said, once.
+   await area.fill('Ready:');
+   await startRecording(editor,area,mic);
+   await expect(save).toHaveText(en.dictationStopAndSend);
+   await save.click();
+   await expect(inside.locator('.history-item.comment')).toHaveCount(1);
+   await expect(inside.locator('.history-item.comment .comment-text')).toHaveText('Ready: Ship the launch post');
+   await expect(area).toHaveValue('');
+   await expect.poll(()=>commentCount(card)).toBe(1);
+   expect(await commentsOn(card)).toEqual([{body:'Ready: Ship the launch post',edited:false}]);
+   expect(fake.settings.transcriptions.length).toBe(recorded+3);
+   // Ctrl+Enter (⌘+Enter on a Mac) saves a recording the same way.
+   for(const key of ['Control+Enter','Meta+Enter']) {
+    const label=key==='Control+Enter'?'Control':'Meta';
+    await area.fill(`${label}:`);
+    await startRecording(editor,area,mic);
+    await expect(save).toHaveText(en.dictationStopAndSend);
+    await area.press(key);
+    await expect.poll(()=>commentCount(card)).toBe(label==='Control'?2:3);
+    expect((await commentsOn(card)).map(one=>one.body)).toContain(`${label}: Ship the launch post`);
+    await expect(area).toHaveValue('');
+   }
+   await expect(inside.locator('.history-item.comment')).toHaveCount(3);
+   expect(fake.settings.transcriptions.length).toBe(recorded+5);
+  } finally { await one.context.close(); }
+ });
+
+ test(`${size.name}: an edit can Stop and send, Stop, or cancel, and its Save says Stop and send while it records`,async({browser})=>{
+  test.setTimeout(180000);
+  const one=await signedIn(browser,'omar@example.com',size);
+  try {
+   const {card}=await boardWith(one.request,`Dictate edit ${size.name}`);
+   expect((await call(one.request,'POST',`cards/${card}/comments`,{body:'Original words'})).status).toBe(201);
+   await one.page.goto(`${frame}/c/${card}`);
+   const inside=one.page.frameLocator('iframe');
+   const item=inside.locator('.history-item.comment').first();
+   await expect(item).toContainText('Original words');
+   await item.getByRole('button',{name:en.edit,exact:true}).click();
+   const {editor,area,save,mic}=editorIn(item);
+   await expect(area).toHaveValue('Original words');
+   const recorded=fake.settings.transcriptions.length;
+   // Stop keeps the words in the edit, and stops short of saving.
+   await area.fill('Edited:');
+   await startRecording(editor,area,mic);
+   await expect(save).toHaveText(en.dictationStopAndSend);
+   await mic.click();
+   await expect(area).toHaveValue('Edited: Ship the launch post');
+   await expect(editor).toBeVisible();
+   expect(await commentsOn(card)).toEqual([{body:'Original words',edited:false}]);
+   expect(fake.settings.transcriptions.length).toBe(recorded+1);
+   // Escape cancels the recording alone: the edit stays open, unsaved, with what it held.
+   await area.fill('Kept:');
+   await startRecording(editor,area,mic);
+   await area.press('Escape');
+   await expect(editor).toBeVisible();
+   await expect(area).toHaveValue('Kept:');
+   expect(await commentsOn(card)).toEqual([{body:'Original words',edited:false}]);
+   expect(fake.settings.transcriptions.length).toBe(recorded+1);
+   // Stop and send saves the edit, once.
+   await startRecording(editor,area,mic);
+   await expect(save).toHaveText(en.dictationStopAndSend);
+   await save.click();
+   await expect.poll(()=>commentsOn(card)).toEqual([{body:'Kept: Ship the launch post',edited:true}]);
+   await expect(item.locator('.comment-editor')).toHaveCount(0);
+   await expect(item.locator('.comment-text')).toHaveText('Kept: Ship the launch post');
+   await expect(item.getByText(`(${en.edited})`)).toBeVisible();
+   expect(await commentCount(card)).toBe(1);
+   expect(fake.settings.transcriptions.length).toBe(recorded+2);
+   // Ctrl+Enter saves another dictated edit the same way.
+   await item.getByRole('button',{name:en.edit,exact:true}).click();
+   const again=editorIn(item);
+   await again.area.fill('Final:');
+   await startRecording(again.editor,again.area,again.mic);
+   await expect(again.save).toHaveText(en.dictationStopAndSend);
+   await again.area.press('Control+Enter');
+   await expect.poll(()=>commentsOn(card)).toEqual([{body:'Final: Ship the launch post',edited:true}]);
+   await expect(item.locator('.comment-editor')).toHaveCount(0);
+   await expect(item.locator('.comment-text')).toHaveText('Final: Ship the launch post');
+   expect(await commentCount(card)).toBe(1);
+   expect(fake.settings.transcriptions.length).toBe(recorded+3);
+  } finally { await one.context.close(); }
+ });
+
+ test(`${size.name}: Save pressed while the words are still being written waits for them and then posts`,async({browser})=>{
+  test.setTimeout(180000);
+  const holds:Array<()=>void>=[];
+  fake.settings.transcriptionHold=()=>new Promise<void>(resolve=>{ holds.push(resolve); });
+  const one=await signedIn(browser,'omar@example.com',size);
+  try {
+   const {card}=await boardWith(one.request,`Dictate writing ${size.name}`);
+   await one.page.goto(`${frame}/c/${card}`);
+   const inside=one.page.frameLocator('iframe');
+   const {editor,area,save,mic}=await commentBox(inside);
+   const recorded=fake.settings.transcriptions.length;
+   await area.fill('Waiting:');
+   await startRecording(editor,area,mic);
+   await area.press('Control+Shift+Space');
+   await expect(editor.locator('.dictation-said')).toHaveText(en.dictationWriting);
+   await expect.poll(()=>holds.length).toBe(1);
+   await expect(save).toHaveText(en.postComment);
+   await expect(save).toBeEnabled();
+   // Pressed while the words are written: Save waits, marks itself busy and posts nothing yet.
+   await save.click();
+   await expect(save).toBeDisabled();
+   await expect(save).toHaveAttribute('aria-busy','true');
+   expect(await commentCount(card)).toBe(0);
+   await expect(inside.locator('.history-item.comment')).toHaveCount(0);
+   holds.shift()?.();
+   await expect.poll(()=>commentCount(card)).toBe(1);
+   expect(await commentsOn(card)).toEqual([{body:'Waiting: Ship the launch post',edited:false}]);
+   await expect(inside.locator('.history-item.comment')).toHaveCount(1);
+   await expect(inside.locator('.history-item.comment .comment-text')).toHaveText('Waiting: Ship the launch post');
+   await expect(area).toHaveValue('');
+   await expect(save).not.toHaveAttribute('aria-busy','true');
+   expect(fake.settings.transcriptions.length).toBe(recorded+1);
+   // The same on an edit: pressing Save while its words are written waits and updates the comment once.
+   const item=inside.locator('.history-item.comment').first();
+   await item.getByRole('button',{name:en.edit,exact:true}).click();
+   const edit=editorIn(item);
+   await edit.area.fill('Waiting edit:');
+   await startRecording(edit.editor,edit.area,edit.mic);
+   await edit.area.press('Control+Shift+Space');
+   await expect(edit.editor.locator('.dictation-said')).toHaveText(en.dictationWriting);
+   await expect.poll(()=>holds.length).toBe(1);
+   await expect(edit.save).toHaveText(en.save);
+   await expect(edit.save).toBeEnabled();
+   await edit.save.click();
+   await expect(edit.save).toBeDisabled();
+   await expect(edit.save).toHaveAttribute('aria-busy','true');
+   expect(await commentsOn(card)).toEqual([{body:'Waiting: Ship the launch post',edited:false}]);
+   holds.shift()?.();
+   await expect.poll(()=>commentsOn(card)).toEqual([{body:'Waiting edit: Ship the launch post',edited:true}]);
+   await expect(item.locator('.comment-editor')).toHaveCount(0);
+   await expect(item.locator('.comment-text')).toHaveText('Waiting edit: Ship the launch post');
+   expect(await commentCount(card)).toBe(1);
+   expect(fake.settings.transcriptions.length).toBe(recorded+2);
+  } finally {
+   for(const release of holds.splice(0)) release();
+   fake.settings.transcriptionHold=null;
+   await one.context.close();
+  }
+ });
+
+ test(`${size.name}: a recording that gives no words or fails posts nothing, says why, and keeps the box`,async({browser})=>{
+  test.setTimeout(180000);
+  const transcript=fake.settings.transcriptionTranscript, status=fake.settings.transcriptionStatus;
+  const one=await signedIn(browser,'omar@example.com',size);
+  try {
+   const {card}=await boardWith(one.request,`Dictate empty ${size.name}`);
+   await one.page.goto(`${frame}/c/${card}`);
+   const inside=one.page.frameLocator('iframe');
+   const {editor,area,save,mic}=await commentBox(inside);
+   // No words heard: the recording is not posted, the box keeps what it held, and the line says why.
+   fake.settings.transcriptionTranscript='';
+   await area.fill('Held:');
+   await startRecording(editor,area,mic);
+   await expect(save).toHaveText(en.dictationStopAndSend);
+   await save.click();
+   await expect(editor.locator('.dictation-said')).toHaveText(en.dictationNothingHeard);
+   await expect(area).toHaveValue('Held:');
+   await expect(save).toHaveText(en.postComment);
+   await expect(save).toBeEnabled();
+   expect(await commentCount(card)).toBe(0);
+   await expect(inside.locator('.history-item.comment')).toHaveCount(0);
+   // A recording that fails: the same, with the line that it could not be turned into text.
+   fake.settings.transcriptionStatus=500;
+   await area.focus();
+   await startRecording(editor,area,mic);
+   await expect(save).toHaveText(en.dictationStopAndSend);
+   await save.click();
+   await expect(editor.locator('.dictation-said')).toHaveText(en.dictationFailed);
+   await expect(area).toHaveValue('Held:');
+   await expect(save).toHaveText(en.postComment);
+   await expect(save).toBeEnabled();
+   expect(await commentCount(card)).toBe(0);
+   await expect(inside.locator('.history-item.comment')).toHaveCount(0);
+  } finally {
+   fake.settings.transcriptionTranscript=transcript;
+   fake.settings.transcriptionStatus=status;
+   await one.context.close();
+  }
+ });
 }
 
 test('a Member dictates a comment with Ctrl+Shift+Space and a description with the microphone, through the gate to the Engine',async({browser})=>{
@@ -69,7 +317,8 @@ test('a Member dictates a comment with Ctrl+Shift+Space and a description with t
   await comment.press('Control+Shift+Space');
   await expect(comment).toHaveValue('Plan: Ship the launch post');
   expect(fake.settings.transcriptions.length).toBe(heard+1);
-  // A description: the microphone beside the box, pressed to start and again to finish.
+  // A description: the microphone beside the box, pressed to start and again to finish; its Save stays Save while it
+  // records (#4105: a card's description and the other boxes stay as they are).
   await inside.locator('.add-description').click();
   const description=inside.locator('.description-input');
   const mic=inside.locator('.description-editor .dictation-mic');
@@ -77,6 +326,7 @@ test('a Member dictates a comment with Ctrl+Shift+Space and a description with t
   await expect(mic).toHaveAttribute('title',en.dictationStart);
   await mic.click();
   await expect(inside.locator('.description-editor .dictation-rec')).toContainText('0:01');
+  await expect(inside.locator('.description-editor .primary')).toHaveText(en.save);
   await mic.click();
   await expect(description).toHaveValue('Ship the launch post');
   expect(fake.settings.transcriptions.length).toBe(heard+2);

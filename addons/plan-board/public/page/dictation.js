@@ -15,6 +15,24 @@ const clock = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).pad
 let recording = null;
 /** The longest recording the profile takes, read with its listening language; the Engine's default until then. */
 let limit = 120;
+/** The words on their way for each box, by the box: settled when they are in it or there are none. */
+const writings = new Map();
+/** Each box's own drawing while it records, so a comment's Save follows its dictation. */
+const redraws = new WeakMap();
+const redraw = area => redraws.get(area)?.();
+/** Whether this box is recording now. @param {HTMLElement} area */
+export const recordingIn = area => recording?.area === area;
+/** Whether this box's words are still being written. @param {HTMLElement} area */
+export const writingIn = area => (writings.get(area)?.size ?? 0) > 0;
+/** Keeps words on their way for the box, drawing the box while they are, and lets go once they settle. */
+function addWriting(area, promise) {
+  let set = writings.get(area);
+  if (!set) writings.set(area, set = new Set());
+  set.add(promise);
+  redraw(area);
+  const settle = () => { set.delete(promise); if (!set.size && writings.get(area) === set) writings.delete(area); redraw(area); };
+  promise.then(settle, settle);
+}
 
 /** The box a text box is for the gate: a comment's, or a card's or list's. @param {HTMLElement} area */
 const boxOf = area => area.dataset.dictation ?? (area.closest('.comment-input, .comment-editor') ? 'comment' : 'card');
@@ -58,6 +76,7 @@ export async function startDictation(area) {
   sayUnder(area, '');
   const held = recording = { area, box, chunks: [], seconds: 0, cancelled: false, recorder: null, stream: null, timer: 0 };
   drawMic(area);
+  redraw(area);
   api('GET', `boards/${boardId}/dictation?box=${box}`).then(read => { if (Number.isFinite(read?.limit)) limit = read.limit; if (read?.state === 'unavailable') unavailable(area, read); }, () => {});
   /** @type {MediaStream|null} */
   let stream = null;
@@ -82,44 +101,69 @@ export async function startDictation(area) {
     if (recording !== held) return;
     recording = null;
     drawMic(area);
+    redraw(area);
     sayUnder(area, t('dictationNoMicrophone'));
   }
 }
 /** The Owner is told where to set a speech provider, anyone else that the Owner sets it. */
 function unavailable(area, read) { sayUnder(area, t(read.owner ? 'dictationNoProviderOwner' : 'dictationNoProvider')); }
 
-/** Finish the recording: kept, its words go in; cancelled, nothing does. @param {boolean} keep */
+/** Finish the recording: kept, its words go in; cancelled, nothing does. Answers what became of the words. @param {boolean} keep */
 export async function stopDictation(keep) {
   const held = recording;
-  if (!held) return;
+  if (!held) return { ok: false };
   recording = null;
   clearInterval(held.timer);
   const { area, box, recorder, stream } = held;
   drawMic(area);
-  if (!recorder) return;
-  const stopped = new Promise(resolve => recorder.addEventListener('stop', resolve, { once: true }));
-  recorder.stop();
-  await stopped;
-  stream.getTracks().forEach(track => track.stop());
-  if (!keep || !held.chunks.length) return;
-  const blob = new Blob(held.chunks, { type: recorder.mimeType || 'audio/webm' });
-  sayUnder(area, t('dictationWriting'));
+  redraw(area);
+  if (!recorder) return { ok: false };
+  let settle;
+  const wrote = keep ? new Promise(resolve => { settle = resolve; }) : null;
+  if (wrote) addWriting(area, wrote);
+  let answered = false;
+  const done = result => { if (wrote && !answered) { answered = true; settle(result); } return result; };
   try {
+    const stopped = new Promise(resolve => recorder.addEventListener('stop', resolve, { once: true }));
+    recorder.stop();
+    await stopped;
+    stream.getTracks().forEach(track => track.stop());
+    if (!keep) return done({ ok: false, cancelled: true });
+    if (!held.chunks.length) {
+      sayUnder(area, t('dictationNothingHeard'));
+      return done({ ok: false });
+    }
+    const blob = new Blob(held.chunks, { type: recorder.mimeType || 'audio/webm' });
+    sayUnder(area, t('dictationWriting'));
     const heard = await api('POST', `boards/${boardId}/dictation?box=${box}`, { dataUrl: await dataUrl(blob), mimeType: blob.type || 'audio/webm' });
-    if (heard.state === 'unavailable') return unavailable(area, heard);
+    if (heard.state === 'unavailable') { unavailable(area, heard); return done({ ok: false }); }
+    const words = typeof heard.text === 'string' ? heard.text.trim() : '';
+    if (!words) { sayUnder(area, t('dictationNothingHeard')); return done({ ok: false }); }
     sayUnder(area, '');
-    insert(area, heard.text ?? '');
+    insert(area, words);
+    return done({ ok: true, text: words });
   } catch (error) {
-    sayUnder(area, t(error.status === 403 ? 'dictationNotAllowed' : 'dictationFailed'));
+    if (keep) sayUnder(area, t(error.status === 403 ? 'dictationNotAllowed' : 'dictationFailed'));
+    return done({ ok: false });
   }
+}
+
+/** Finishes this box's recording, or waits for its words on their way: true once the words are in the box. @param {HTMLElement} area */
+export async function finishDictation(area) {
+  if (recording?.area === area) return Boolean((await stopDictation(true))?.ok);
+  const pending = [...(writings.get(area) ?? [])];
+  if (!pending.length) return false;
+  const answers = await Promise.all(pending);
+  return answers.every(answer => answer?.ok === true);
 }
 
 /**
  * A box's microphone: a button beside it, and the dot and clock it shows while it records.
- * @param {HTMLTextAreaElement|HTMLInputElement} area @param {'comment'|'card'} box
+ * @param {HTMLTextAreaElement|HTMLInputElement} area @param {'comment'|'card'} box @param {() => void} [redrawBox]
  */
-export function micFor(area, box) {
+export function micFor(area, box, redrawBox) {
   area.dataset.dictation = box;
+  if (redrawBox) redraws.set(area, redrawBox);
   const rec = el('span', { class: 'dictation-rec', hidden: true }, el('span', { class: 'rec-dot', 'aria-hidden': 'true' }), el('span', { class: 'num', text: '0:00' }));
   const button = el('button', { type: 'button', class: 'dictation-mic', 'aria-pressed': 'false', 'aria-label': t('dictationName'), title: t('dictationStart'),
     'aria-keyshortcuts': isMac() ? 'Meta+Shift+Space' : 'Control+Shift+Space',
