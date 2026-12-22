@@ -295,10 +295,7 @@ for(const [role,email] of roles) for(const size of sizes){
    await expect(insights.getByRole('group',{name:'Tool use'})).toBeVisible({timeout:30000});
    await walkPart('Settings Usage insights','section[aria-labelledby="use-h-insights"]');
   }
-  await page.goto(`/c/${slug}/settings?section=profile`);
-  await expect(page.getByRole('region',{name:'Pets, achievements and skins'})).toBeVisible({timeout:20000});
-  await walkPart('Settings Your profile pets','section[aria-labelledby="pf-pets-h"]');
-  // #3706: the Chats screens the rail does not name: All conversations, Inbox's Mentions and Board updates, the new-chat
+  // #4130: Your profile no longer draws a pets box. #3706: the Chats screens the rail does not name: All conversations, Inbox's mentions and Board updates, the new-chat
   // page; and, for a role that writes, a private Conversation of its own with its "+" menu, "Link a conversation" and
   // the "/" list open (a Viewer has no private Conversation, GLOSSARY).
   for(const address of [`/c/${slug}/conversations`,`/c/${slug}/approvals?view=mentions`,`/c/${slug}/approvals?view=updates`,`/c/${slug}/chat`]){

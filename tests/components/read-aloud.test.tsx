@@ -263,7 +263,7 @@ test('with no voice engine, Read aloud says an Administrator sets it up and wher
  const admin = await page();
  await admin.getByRole('button', { name: 'Read aloud' }).click();
  const link = admin.getByRole('link', { name: 'Set it up in Settings' });
- await expect.element(link).toHaveAttribute('href', '/c/rs-learning/settings?agent=a-mira&tab=advanced');
+ await expect.element(link).toHaveAttribute('href', '/c/rs-learning/agents/a-mira/settings?view=advanced');
 });
 
 test('a browser that will not play the sound says so and leaves nothing reading', async () => {

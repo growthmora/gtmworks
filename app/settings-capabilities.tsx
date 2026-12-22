@@ -18,7 +18,7 @@ const own:Record<string,string>=en;
 const pages: Record<string, string> = {
  chat: 'capHomeChat', conversations: 'capHomeConversations', skills: 'capHomeSkills', 'work/kanban': 'capHomeKanban', team: 'capHomeTeam', agents: 'capHomeAgents',
 };
-const stateKeys = { shown: 'capShown', partly: 'capPartly', held: 'capHeld' } as const;
+const stateKeys = { shown: 'capShown', partly: 'capPartly', held: 'capHeld', off: 'capOff' } as const;
 
 export default function EngineCapabilities({slug,role,installOwner,main}:{slug:string,role:string,installOwner:boolean,main:{id:string,name:string}|null}) {
  const shared=useI18n().t;
@@ -27,18 +27,19 @@ export default function EngineCapabilities({slug,role,installOwner,main}:{slug:s
  const wanted=useDeferredValue(query);
  const groups=findCapabilities(wanted,t);
  const count=groups.reduce((sum,[,rows])=>sum+rows.length,0);
- const where=(home:CapabilityHome)=>home.settings?t(settingsSections.find(([key])=>key===home.settings)?.[1]??home.settings)
-  :home.path?t(pages[home.path])
-  :home.advanced?(main?t('capHomeAdvanced',main.name):t('capHomeAdvancedMain'))
-  :main?t('capHomeAgent',main.name,t(agentPageTabLabels[home.agent!])):t('capHomeAgentMain',t(agentPageTabLabels[home.agent!]));
+ const where=(home?:CapabilityHome)=>home?.settings?t(settingsSections.find(([key])=>key===home.settings)?.[1]??home.settings)
+  :home?.path?t(pages[home.path])
+  :home?.advanced?(main?t('capHomeAdvanced',main.name):t('capHomeAdvancedMain'))
+  :home&&main?t('capHomeAgent',main.name,t(agentPageTabLabels[home.agent!])):home?t('capHomeAgentMain',t(agentPageTabLabels[home.agent!])):'';
  const row=(item:Capability)=>{
   const name=t(`cap.${item.id}`);
-  const href=capabilityHref(item.home,{slug,role,installOwner,main:main?.id});
+  const href=capabilityHref(item.home??null,{slug,role,installOwner,main:main?.id});
   return <li key={item.id} className="panel-row cap-row" id={`cap-${item.id}`}>
    <span className="panel-row__text">
     <span className="panel-row__t">{name}</span>
-    <span className="panel-row__d"><span className={`badge cap-state is-${item.state}`}>{item.state==='held'&&<SettingsIcon name="shield"/>}{t(stateKeys[item.state])}</span> {t('capWhere',where(item.home))}</span>
+    <span className="panel-row__d"><span className={`badge cap-state is-${item.state}`}>{item.state==='held'&&<SettingsIcon name="shield"/>}{t(stateKeys[item.state])}</span>{item.home&&<> {t('capWhere',where(item.home))}</>}</span>
     {item.state==='held'&&<span className="panel-row__d">{t('capHeldWhy',item.adr!,t(`capAdr.${item.adr}`))}</span>}
+    {item.state==='off'&&item.note&&<span className="panel-row__d">{t(item.note)}</span>}
     {item.state==='partly'&&<span className="panel-row__d">{t('capPartlyRest',t(`capSlice.${item.slice}`))}</span>}
    </span>
    {href&&<Link className="btn btn--secondary btn--sm cap-open" href={href} aria-label={t(item.state==='held'?'capOpenHeldNamed':'capOpenNamed',name)}>{t(item.state==='held'?'capOpenHeld':'capOpen')}</Link>}

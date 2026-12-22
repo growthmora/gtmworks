@@ -50,8 +50,8 @@ test.beforeAll(async({},testInfo)=>{
 test('an Agent\'s page has no Rules list, though the database holds its rules',async({page})=>{
  expect(await laneRowsAsync(`select count(*)::int as n from public.agent_rules where agent_id='${ads}'`)).toEqual([{n:3}]);
  for(const email of ['omar@example.com','manager@example.com','reviewer@example.com']) {
-  await signIn(page,email,`/c/rs-learning/settings?agent=${ads}`);
-  await expect(page.locator('#sov-agent-panel')).toBeVisible();
+  await signIn(page,email,`/c/rs-learning/agents/${ads}/settings`);
+  await expect(page.locator('#agp')).toBeVisible();
   await expect(page.locator('#set-h-how')).toBeVisible();
   await expect(page.locator('.sov-rules, .rl-row, #rl-h')).toHaveCount(0);
   await expect(page.getByText(/Rules it was told|قواعد اتقالتله/)).toHaveCount(0);

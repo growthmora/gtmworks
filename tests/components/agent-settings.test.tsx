@@ -2,12 +2,10 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import type { ComponentProps } from 'react';
-import { i18n } from '@/lib/i18n.mjs';
-import { SettingsChrome } from '@/app/settings-page-chrome';
-import { BackLink } from '@/app/settings-page-frame';
 import { AgentAbout, AgentSaveBar, AgentSkills, type AgentSkillRow } from '@/app/settings-agent-form';
 import { seedDraft, useDraftValue, changedValues } from '@/app/settings-draft';
-import { AgentTabs } from '@/app/settings-agent-tabs';
+import { AgentPageTabs } from '@/app/agents-place-tabs';
+import { AgentDraftGuard } from '@/app/agent-draft-guard';
 import { ToastHost } from '@/app/toast';
 import '@/app/globals.css';
 import '@/app/tokens.css';
@@ -24,9 +22,9 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'> & { replace?
 beforeEach(async () => { await page.viewport(1440, 900); });
 afterEach(() => { push.mockReset(); vi.restoreAllMocks(); });
 
-// The Agent page as the server draws it: the overlay's nav and frame, "All agents", About in its draft, the bar after the
-// panel, the Memory tab, and the toasts the page raises. Each test takes a new Agent, so the page's one draft starts from
-// the read.
+// The Agent page as the server draws it: the back link, the tabs, About in its draft, the bar after the panel, the toasts
+// the page raises and the guard that holds every way out while the draft differs. Each test takes a new Agent, so the
+// page's one draft starts from the read.
 let count = 0;
 const skillsOf = (list: {name:string,description?:string,enabled?:boolean,learned?:boolean}[]): AgentSkillRow[] => list.map(skill => ({ name: skill.name, description: skill.description ?? '', enabled: skill.enabled ?? true, learned: skill.learned ?? false }));
 const agentPage = (description = 'Runs the Meta ads.', skills: AgentSkillRow[] = [], editable = true) => {
@@ -34,23 +32,23 @@ const agentPage = (description = 'Runs the Meta ads.', skills: AgentSkillRow[] =
  const view = render(<>
   <ToastHost />
   <a href="#out" id="rail-chats">Chats</a>
-  <SettingsChrome t={i18n().t} slug="rs-learning" role="owner" section="agents">
-   <BackLink className="link-btn sov-back" id="sov-back" slug="rs-learning" agent={agent}>All agents</BackLink>
-   <AgentTabs slug="rs-learning" agent={agent} tab="settings" label="Lead"/>
-   <div id="sov-agent-panel"><AgentAbout agent={agent} name="Lead" description={description}/><AgentSkills agent={agent} name="Lead" slug="rs-learning" learning skills={skills} editable={editable}/></div>
+  <AgentDraftGuard>
+   <a href="#all" id="ag-back">All agents</a>
+   <AgentPageTabs slug="rs-learning" agent={agent} tab="settings" name="Lead"/>
+   <div id="agp" role="tabpanel"><AgentAbout agent={agent} name="Lead" description={description}/><AgentSkills agent={agent} name="Lead" slug="rs-learning" learning skills={skills} editable={editable}/></div>
    <AgentSaveBar company="10000000-0000-0000-0000-000000000001" agent={agent} name="Lead"/>
-  </SettingsChrome>
+  </AgentDraftGuard>
  </>);
  return Object.assign(view, { agent });
 };
 const bar = () => document.getElementById('dp-savebar')!;
 
-// A click's default action, as React left it when the page's own handler ran.
+// A click's default action, as the page left it when the guard finished.
 function watchClicks() {
  const prevented: boolean[] = [];
  const record = (event: MouseEvent) => { prevented.push(event.defaultPrevented); event.preventDefault(); };
- document.addEventListener('click', record);
- return { prevented, stop: () => document.removeEventListener('click', record) };
+ document.addEventListener('click', record, true);
+ return { prevented, stop: () => document.removeEventListener('click', record, true) };
 }
 
 test('the bar is hidden until the draft differs, and back to hidden when it matches again', async () => {
@@ -158,18 +156,16 @@ test('an edit made while Save waits survives the read-back and keeps the bar', a
  await expect.poll(() => bar().hidden).toBe(true);
 });
 
-for (const way of ['a section', 'All agents', 'a link out of Settings', 'the Memory tab'] as const) test(`leaving by ${way} while the draft differs keeps the page, flashes the bar and puts the focus on Save`, async () => {
+for (const way of ['the back link', 'a link out of the page', 'the Memory tab'] as const) test(`leaving by ${way} while the draft differs keeps the page, flashes the bar and puts the focus on Save`, async () => {
  const screen = await agentPage();
  await screen.getByRole('textbox', { name: 'What Lead does' }).fill('Something else.');
  const clicks = watchClicks();
  try {
-  if (way === 'a section') await screen.getByRole('link', { name: 'Usage' }).click();
-  else if (way === 'All agents') await screen.getByRole('link', { name: 'All agents', exact: true }).click();
-  // The rail's Chats, outside the page (#3812): held in the capture, before its own handler or the watch above sees it.
-  else if (way === 'a link out of Settings') await screen.getByRole('link', { name: 'Chats' }).click();
+  if (way === 'the back link') await screen.getByRole('link', { name: 'All agents', exact: true }).click();
+  else if (way === 'a link out of the page') await screen.getByRole('link', { name: 'Chats' }).click();
   else await screen.getByRole('tab', { name: 'Memory' }).click();
  } finally { clicks.stop(); }
- if (way === 'a section' || way === 'All agents' || way === 'the Memory tab') expect(clicks.prevented.at(-1), 'the page kept the click').toBe(true);
+ expect(clicks.prevented.at(-1), 'the page kept the click').toBe(true);
  expect(push).not.toHaveBeenCalled();
  expect(location.hash, 'the page stayed').not.toBe('#out');
  await expect.element(screen.getByRole('button', { name: 'Save', exact: true })).toHaveFocus();

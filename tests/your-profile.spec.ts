@@ -215,13 +215,13 @@ test('a photo is uploaded, cropped square and shown for the initial; one too lar
  await expect(person(page).locator('img')).toHaveCount(0);
 });
 
-test('Your account holds the theme and language, the Plan board part and leaving',async({page})=>{
+test('Your account has no theme and language box, and holds the Plan board part and leaving',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com',`/c/${slug}/settings?section=account`);
  const settings=settingsOf(page);
- // ADR 0070: no theme or language to choose, said in one held section; the page stays dark and English.
- const held=settings.getByRole('region',{name:'Theme and language'});
- await expect(held).toContainText('gtmworks is dark and English only, so there is no theme or language switch (ADR 0070).');
+ // ADR 0070 stands with no box saying there is nothing to choose (#4130); the page stays dark and English.
+ await expect(settings.getByRole('region',{name:'Theme and language'})).toHaveCount(0);
+ await expect(settings.getByText('there is no theme or language switch',{exact:false})).toHaveCount(0);
  await expect(settings.locator('[id^="ac-lang-"], [id^="ac-th-"]')).toHaveCount(0);
  await expect(page.locator('html')).toHaveAttribute('lang','en');
  await expect(page.locator('html')).toHaveAttribute('dir','ltr');

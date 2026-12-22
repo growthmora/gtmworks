@@ -64,7 +64,7 @@ const details=async(page:Page,agent:string,name:string)=>{
  await expect(panel).toBeVisible();
  return panel;
 };
-const settings=async(page:Page,agent:string)=>{ await page.goto(`/c/rs-learning/settings?section=agents&agent=${agent}`); return page.locator('#sov-agent-panel'); };
+const settings=async(page:Page,agent:string)=>{ await page.goto(`/c/rs-learning/agents/${agent}/tools`); return page.locator('#agp'); };
 // Asks Ads to launch: its Turn calls the app's tool (the message's own lines are what the fake model does,
 // tests/fake-hermes-socket.mjs), stops to ask before it, and the card shows under the message; `reply` is its reply.
 async function launch(page:Page,reply:string) {
@@ -102,7 +102,7 @@ test('after Always allow, the Agent\'s settings and its Activity tab show one ro
  await expect(inSettings.locator('.panel-row__t')).toHaveText('Meta Ads · create_campaign');
  await expect(inSettings.locator('.panel-row__d')).toHaveText(/^Allowed by عمر · Today · /);
  await inSettings.scrollIntoViewIfNeeded(); await shot(page,'2-settings');
- await expect(page2.locator('section[aria-labelledby="set-h-settingsTools"] + section.sp'),'it sits after Tools').toHaveCount(1);
+ await expect(page2.locator('.dp-sections + section.sp'),'it sits after Tools').toHaveCount(1);
 
  const other=await details(page,seo,'SEO');
  await expect(other.getByText('Standing permissions')).toHaveCount(0);

@@ -6,9 +6,11 @@
 // has Manage, which turns each row that is there into Disconnect, and Connect on a row not connected: the same sign-in
 // as Settings, Apps for this Agent only (app/app-sign-in.ts). /api/company-apps checks the Owner again and logs both.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import Link from '@/lib/link';
 import { ShellIcon } from '@/components/shell-icon';
 import { AppTile } from '@/components/app-tile';
 import { useI18n } from '@/lib/i18n-client';
+import { settingsHref } from '@/lib/settings-sections.mjs';
 import { toast } from '@/app/toast';
 import { signInToApp } from '@/app/app-sign-in';
 import { removeAgentApp } from '@/app/agent-app-remove';
@@ -24,7 +26,7 @@ const sheetStateOf=(held:AppItem[]|null|undefined,agent:string,key:string):AppSt
  held?.find(item=>item.key===key)?.agents.find(one=>one.id===agent)?.state;
 type State=AgentToolItem['state']|'connecting';
 
-export function ConnectedTools({company,agent,name,owner,tools:given,tests=true}:{company:string,agent:string,name:string,owner:boolean,tools?:AgentToolItem[]|null,tests?:boolean}) {
+export function ConnectedTools({company,agent,name,owner,tools:given,tests=true,slug,canOpen=false}:{company:string,agent:string,name:string,owner:boolean,tools?:AgentToolItem[]|null,tests?:boolean,slug?:string,canOpen?:boolean}) {
  const {t}=useI18n(); const openSheet=useAppsSheet(); const reader=useAppsReader(company);
  const [managing,setManaging]=useState(false); const [states,setStates]=useState<Record<string,State>>({}); const [error,setError]=useState('');
  const manage=useRef<HTMLButtonElement>(null);
@@ -114,8 +116,8 @@ export function ConnectedTools({company,agent,name,owner,tools:given,tests=true}
  const [before,after]=t('agentNoTools','{0}').split('{0}');
  const body=tools===undefined?null:tools===null?<div className="panel-card"><p className="panel-empty">{t('agentToolsUnreadable')}</p></div>
   :!tools.length?<div className="panel-card"><p className="panel-empty">{before}<bdi>{name}</bdi>{after}</p></div>
-  :<ul className="panel-card">{tools.map(tool=>{ const {line,button}=stateParts(tool); return <li key={tool.key} className="panel-row"><AppTile app={tool}/><span className="panel-row__text">
-    <span className="panel-row__t"><bdi>{tool.name}</bdi></span>
+  :<ul className="panel-card">{tools.map(tool=>{ const {line,button}=stateParts(tool); return <li key={tool.key} className="panel-row" id={slug?`set-app-${tool.key}`:undefined}><AppTile app={tool}/><span className="panel-row__text">
+    <span className="panel-row__t">{slug&&canOpen?<Link className="link-btn" id={`set-app-open-${tool.key}`} href={settingsHref(slug,'apps',{app:tool.key})}><bdi>{tool.name}</bdi></Link>:<bdi>{tool.name}</bdi>}</span>
     <span className="panel-row__d">{stateOf(tool)==='missing'?t('agentToolMissingLine',tool.use):tool.use}</span>{line}</span>{button}</li>; })}</ul>;
  return <section className="dp-sec dp-tools"><h3 className="dp-label"><span>{t('agentTools')}</span>
   {owner&&!!tools?.length&&<button ref={manage} type="button" className="link-btn" aria-pressed={managing} onClick={()=>{ setManaging(on=>!on); manage.current?.focus(); }}>{t(managing?'agentToolsDone':'agentToolsManage')}</button>}</h3>

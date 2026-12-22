@@ -45,7 +45,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 
 // Lead's own model choice on its Settings page, with the same marks.
 async function agentPicks(page:Page) {
- await page.goto(`/c/rs-learning/settings?agent=${lead}`);
+ await page.goto(`/c/rs-learning/agents/${lead}/settings`);
  const group=page.getByRole('radiogroup',{name:/Lead/});
  await expect(group.getByRole('radio').first()).toBeVisible();
  return group.getByRole('radio').evaluateAll(nodes=>nodes.map(node=>({text:(node as HTMLElement).innerText.replace(/\s+/g,' ').trim(),claude:!!node.querySelector('.tool-tile svg path[fill="#D97757"]')})));

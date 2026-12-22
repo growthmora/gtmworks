@@ -31,11 +31,11 @@ test.beforeAll(async({browser},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/rs-learning/settings?agent=${lead}`);
+const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/rs-learning/agents/${lead}/settings`);
 
 test('the Owner edits the standing instructions, saves them, and each save is one row of the log without them',async({page})=>{
  await agentPage('omar@example.com',page);
- const overlay=page.getByRole('main',{name:'Settings'});
+ const overlay=page.getByRole('main');
  const field=overlay.locator('#set-instr'), count=overlay.locator('#set-instr-count'), bar=overlay.locator('#dp-savebar');
  await expect(field).toHaveValue('You are Lead.\nWrite short posts.');
  await expect(count).toHaveText(/^[0-9,]+\s*\/\s*20,000$/);
@@ -60,12 +60,12 @@ test('the Owner edits the standing instructions, saves them, and each save is on
   .toEqual({field:'instructions',agent:'Lead',actor:'20000000-0000-0000-0000-000000000001',old:false,new:false});
  // The page reads the Engine's file again, with the lines kept.
  await page.reload();
- await expect(page.getByRole('main',{name:'Settings'}).locator('#set-instr')).toHaveValue(saved);
+ await expect(page.getByRole('main').locator('#set-instr')).toHaveValue(saved);
 });
 
 test('a Manager reads the same words with no field, and the server refuses their save',async({page})=>{
  await agentPage('manager@example.com',page);
- const overlay=page.getByRole('main',{name:'Settings'});
+ const overlay=page.getByRole('main');
  await expect(overlay.locator('#set-how')).toContainText('You are Lead.');
  await expect(overlay.locator('#set-how')).toContainText('Never promise a date.');
  await expect(overlay.locator('#set-instr')).toHaveCount(0);

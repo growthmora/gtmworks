@@ -19,7 +19,7 @@ test.beforeAll(async ({},testInfo)=>{
 
 test('the Owner changes a look from Settings and the details; it is kept, logged, and a Manager sees it with no way to change it',async({page,browser})=>{
  await page.setViewportSize({width:1440,height:900});
- await signIn(page,'omar@example.com',`/c/rs-learning/settings?agent=${reach}`);
+ await signIn(page,'omar@example.com',`/c/rs-learning/agents/${reach}/settings`);
  const before=await sidebarFace(page).getAttribute('data-colour');
  const row=page.locator('#set-look');
  await expect(row.locator('#set-look-val')).toHaveText(/^Automatic · /);
@@ -53,7 +53,7 @@ test('the Owner changes a look from Settings and the details; it is kept, logged
   await signIn(manager,'manager@example.com',`/c/rs-learning/chat/${reach}`);
   await expect(sidebarFace(manager)).toHaveAttribute('data-colour',colour.toLowerCase());
   await expect(manager.getByRole('button',{name:'Change Reach’s look'})).toHaveCount(0);
-  await manager.goto(`/c/rs-learning/settings?agent=${reach}`);
+  await manager.goto(`/c/rs-learning/agents/${reach}/settings`);
   await expect(manager.locator('#set-look-val')).toHaveText(new RegExp(`^Custom · ${colour} · `));
   await expect(manager.getByRole('button',{name:'Change Reach’s look'})).toHaveCount(0);
  } finally { await context.close(); }

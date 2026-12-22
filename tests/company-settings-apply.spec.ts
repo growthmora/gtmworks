@@ -68,7 +68,7 @@ const settingWrites=(from:number)=>fake.settings.managementRequests.slice(from).
 const stored=async()=>(await laneRowsAsync<{model:string|null,learning:string|null}>(`select model_choice as model,learning_mode_choice as learning from public.agent_profiles where agent_id='${critic}'`))[0];
 // An Agent's page shows its profile's model as its own control, and no learning mode (#1483).
 async function agentPage(page:Page,agent:string) {
- await page.goto(`/c/rs-learning/settings?section=agents&agent=${agent}`);
+ await page.goto(`/c/rs-learning/agents/${agent}/settings`);
  const model=page.locator('#set-model');
  await expect(model.getByRole('radio').first()).toBeVisible({timeout:30000});
  await expect(page.locator('#set-learning-val')).toHaveCount(0);
@@ -106,7 +106,7 @@ test('after the update every Agent\'s page shows the model its profile holds, an
  expect([modelAt(criticProfile),approvalsAt(criticProfile)]).toEqual([gpt,[false,false]]);
  // No screen says an Agent follows the Company.
  {
-  for(const at of ['/c/rs-learning/settings?section=models','/c/rs-learning/settings?section=learning',`/c/rs-learning/settings?section=agents&agent=${critic}`]) {
+  for(const at of ['/c/rs-learning/settings?section=models','/c/rs-learning/settings?section=learning',`/c/rs-learning/agents/${critic}/settings`]) {
    await page.goto(at);
    await expect(page.locator('.dp-sec').first()).toBeVisible({timeout:30000});
    const closed=page.locator('.md-row__head[aria-expanded="false"]');
@@ -142,7 +142,7 @@ test('an Administrator applies a default model, and each Agent\'s page shows it;
 });
 
 test('an Agent set alone to another model is counted as differing and keeps it until the next pick', async({page},testInfo)=>{
- await signIn(page,'omar@example.com',`/c/rs-learning/settings?section=agents&agent=${critic}`);
+ await signIn(page,'omar@example.com',`/c/rs-learning/agents/${critic}/settings`);
  const models=page.locator('#set-model');
  await expect(models.getByRole('radio',{name:/^gpt-5\.5/})).toBeVisible({timeout:30000});
  await expect(async()=>{

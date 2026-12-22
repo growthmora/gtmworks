@@ -22,7 +22,7 @@ const readable=(page:Page)=>page.evaluate(()=>[document.title,document.body.inne
 test('page titles, the sidebar, Agent pages and the settings overlay never name the Engine, and the overlay shows no file path',async({page})=>{
  const agent=randomUUID(), conversation=randomUUID();
  // The settings overlay (#26): its Company section, its Agents and the main Agent's page.
- const overlay=['/c/aleem/settings','/c/aleem/settings?section=agents',`/c/aleem/settings?agent=${agent}`];
+ const overlay=['/c/aleem/settings','/c/aleem/settings?section=agents',`/c/aleem/agents/${agent}/settings`];
  for(const [sample,isPath] of [['~/.hermes/config.yaml',true],['/opt/data/profiles/co-1',true],['C:\\Users\\omar',true],['1/2',false],['0.23.0',false],['http://localhost',false]] as const) expect(filePath.test(sample),sample).toBe(isPath);
  // A main agent on a profile, so the agent rows are on screen too.
  await query(`insert into public.hermes_agents(id,company_id,name,is_default,profile) values ('${agent}','${company}','Lead',true,'co-${company.replaceAll('-','')}')`);

@@ -3,6 +3,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, useTransition, 
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { settingsHref } from '@/lib/settings-sections.mjs';
+import { agentPageHref } from '@/lib/agent-page.mjs';
 import { AppTile } from '@/components/app-tile';
 import { ShellIcon } from '@/components/shell-icon';
 import { searchFold, startsWords } from '@/lib/arabic-search.mjs';
@@ -164,8 +165,8 @@ function Reaching({place,company,owner,items,query,say}:{place:AppsPlace,company
  const leave=place.kind==='sheet'?place.close:undefined;
  // A Skill is listed on its Agent's page, in its Skills group.
  // The Company's shared Skills are on the Skills page, not on any one Agent's.
- const skillHref=(skill:{shared:boolean,agents:{id:string}[]})=>skill.shared?`/c/${slug}/skills`:`${settingsHref(slug!,'agents',{agent:skill.agents[0].id})}#set-h-skills`;
- const agentHref=(skill:{shared:boolean},agent:string)=>skill.shared?undefined:`${settingsHref(slug!,'agents',{agent})}#set-h-skills`;
+ const skillHref=(skill:{shared:boolean,agents:{id:string}[]})=>skill.shared?`/c/${slug}/skills`:`${agentPageHref(slug!,skill.agents[0].id,'learning')}#set-h-skills`;
+ const agentHref=(skill:{shared:boolean},agent:string)=>skill.shared?undefined:`${agentPageHref(slug!,agent,'learning')}#set-h-skills`;
  return <div className="apps-reach" id="apps-reach">
   {firstReading(read)?<p className="apps-reach__line" role="status">{say('reachReading')}</p>
    :skills.length>0?<section aria-labelledby="apps-reach-h"><h5 className="apps-reach__h" id="apps-reach-h">{say('reachSkills')}</h5>

@@ -43,14 +43,14 @@ test.beforeAll(async({browser},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/rs-learning/settings?agent=${lead}`);
+const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/rs-learning/agents/${lead}/settings`);
 const modelsPage=(email:string,page:Page)=>signIn(page,email,'/c/rs-learning/settings?section=models');
 const english=(...ids:string[])=>laneRunAsync(`update public.people set language='en' where id in (${ids.map(id=>`'${id}'`).join(',')})`);
 
 test('the Owner picks a level, saves it with the bar, and the Engine and the log hold it with the old and the new',async({page})=>{
  await english('20000000-0000-0000-0000-000000000001');
  await agentPage('omar@example.com',page);
- const overlay=page.getByRole('main',{name:'Settings'});
+ const overlay=page.getByRole('main');
  const bar=overlay.locator('#dp-savebar');
  // No level saved reads as the reference's Medium, with its line; all eight of the Engine's levels are offered, and the
  // other four carry no line.
@@ -116,7 +116,7 @@ test('a Manager reads the level as text, and the server refuses their save',asyn
  await english('20000000-0000-0000-0000-000000000002');
  await laneRunAsync(`update public.companies set default_effort='high' where id='${company}'`);
  await agentPage('manager@example.com',page);
- const overlay=page.getByRole('main',{name:'Settings'});
+ const overlay=page.getByRole('main');
  await expect(overlay.locator('[role=radio][id^="set-effort-"]')).toHaveCount(0);
  await expect(overlay.locator('#set-effort-val')).toHaveText('Max');
  // The page's save bar is not the level's: a Manager has one for the fields they may save on the same page (#161), and

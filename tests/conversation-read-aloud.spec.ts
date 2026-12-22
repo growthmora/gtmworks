@@ -135,7 +135,7 @@ test('with no voice engine, Read aloud says who sets it up and where',async({pag
  const note=page.locator('[data-read-aloud-note]');
  await expect(note).toContainText('Reading aloud isn’t set up yet.');
  // Omar is the Company's Administrator: the line takes him to the Agent's Advanced settings.
- await expect(note.getByRole('link',{name:'Set it up in Settings'})).toHaveAttribute('href',`/c/rs-learning/settings?agent=${lead}&tab=advanced`);
+ await expect(note.getByRole('link',{name:'Set it up in Settings'})).toHaveAttribute('href',`/c/rs-learning/agents/${lead}/settings?view=advanced`);
  expect(await sounds(page)).toEqual([]);
 });
 

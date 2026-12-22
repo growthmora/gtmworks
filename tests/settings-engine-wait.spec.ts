@@ -124,9 +124,9 @@ function pagesAsked(page:Page) {
 
 // Each page, what gtmworks stores that it draws at once, and what fills in once the Engine answers.
 const pages:{name:string,address:string,stored:(page:Page)=>ReturnType<Page['locator']>,filled:(page:Page)=>ReturnType<Page['locator']>}[]=[
- {name:'an Agent\'s page',address:`/c/rs-learning/settings?agent=${lead}`,stored:page=>page.locator('#set-name-val'),filled:page=>page.locator('#set-desc')},
+ {name:'an Agent\'s page',address:`/c/rs-learning/agents/${lead}/settings`,stored:page=>page.locator('#set-name-val'),filled:page=>page.locator('#set-desc')},
  // An Agent's Advanced settings (#1211): the search box and the left-out line are the frame, the settings fill in.
- {name:'an Agent\'s Advanced settings',address:`/c/rs-learning/settings?agent=${lead}&tab=advanced`,stored:page=>page.locator('#adv-q'),filled:page=>page.locator('.adv-cat').or(page.locator('#adv-none'))},
+ {name:'an Agent\'s Advanced settings',address:`/c/rs-learning/agents/${lead}/settings?view=advanced`,stored:page=>page.locator('#adv-q'),filled:page=>page.locator('.adv-cat').or(page.locator('#adv-none'))},
  {name:'Company',address:'/c/rs-learning/settings?section=company',stored:page=>page.locator('#co-name'),filled:page=>page.locator('#co-tools')},
  {name:'Models',address:'/c/rs-learning/settings?section=models',stored:page=>page.locator('#sov-h'),filled:page=>page.locator('#md-voice-head')},
  {name:'Usage',address:'/c/rs-learning/settings?section=usage',stored:page=>page.locator('#use-p-7'),filled:page=>page.locator('.sov .panel-empty',{hasText:en('usageNone')}).or(page.locator('.use-kpis'))},
@@ -148,7 +148,7 @@ test('with every management read held until the page has drawn, each Settings pa
  for(const each of pages) { await page.goto(each.address); await expect(each.stored(page).or(each.filled(page)).first(),`${each.name}: drawn before it is measured`).toBeVisible(); }
  const open=countOpen(page);
  const asked=pagesAsked(page);
- const reading=page.locator('.sov').getByText(en('settingsPartReading'),{exact:true});
+ const reading=page.locator('.sov, .ag-page').getByText(en('settingsPartReading'),{exact:true});
  for(const each of pages) {
   // A save written to the Engine drops what the web process kept of this Company's parts (#2477, lib/settings-part-kept.mjs),
   // so each load below reads its parts from the Engine again, as a first open does: before every load, not once, so no
@@ -171,13 +171,16 @@ test('with every management read held until the page has drawn, each Settings pa
  expect(open.most).toBeGreaterThan(0);
 });
 
-test('an open of an Agent\'s page fills in its About from the Engine, and the server writes its settings_opened line',async({page})=>{
+test('an open of Settings › Agents writes its settings_opened line, and the old Agent address opens its page whose About fills in',async({page})=>{
  await page.setViewportSize({width:1440,height:900});
  // Only the lines this open writes: the log already holds the opens of the test before.
  const from=(await readFile(serverLogOf(),'utf8').catch(()=>'')).length;
- await signIn(page,'omar@example.com',`/c/rs-learning/settings?agent=${lead}`);
- await expect(page.locator('#set-desc')).toHaveValue('Runs the team.',{timeout:20000});
+ await signIn(page,'omar@example.com','/c/rs-learning/settings?section=agents');
+ await expect(page.getByRole('main',{name:'Settings'}).getByRole('heading',{name:'Agents',exact:true})).toBeVisible();
  const lines=async()=>(await readFile(serverLogOf(),'utf8').catch(()=>'')).slice(from).split('\n').filter(entry=>entry.includes('"settings_opened"')&&entry.includes(company))
   .map(entry=>JSON.parse(entry.slice(entry.indexOf('{'))) as {section:string,render:string,ms:Record<string,number>});
  await expect.poll(async()=>(await lines()).some(entry=>entry.section==='agents'&&entry.render==='open'&&entry.ms.firstByte>=0&&entry.ms.done>=entry.ms.firstByte),{timeout:10000}).toBe(true);
+ await page.goto(`/c/rs-learning/settings?agent=${lead}`);
+ await expect(page).toHaveURL(`/c/rs-learning/agents/${lead}/settings`);
+ await expect(page.locator('#set-desc')).toHaveValue('Runs the team.',{timeout:20000});
 });

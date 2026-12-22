@@ -125,7 +125,7 @@ test('the Owner applies the Company default and chooses one Agent\'s own model, 
 test('the Owner changes the main Agent\'s model from its own page; it stays until the default is applied again', async({page})=>{
  await language(`update public.people set language='en' where id='20000000-0000-0000-0000-000000000001'`);
  // #425: Lead keeps the Company's `co-` profile, and that profile is its own (ADR 0016).
- await signIn(page,'omar@example.com',`/c/rs-learning/settings?agent=${lead}`);
+ await signIn(page,'omar@example.com',`/c/rs-learning/agents/${lead}/settings`);
  const models=page.getByRole('radiogroup',{name:/Lead/});
  await expect(models).toBeVisible();
  await expect(async()=>{
@@ -216,7 +216,7 @@ test('every provider and subscription shows its logo from the install', async({p
 // #661: a model choice shows at once. With the Engine's write held back 3 s, the chosen row is marked and says "Saving"
 // within 150 ms of the click, nothing goes grey, and once the Engine answers the row is confirmed with no read of the
 // page: neither the chat behind the window nor any other settings section is read again.
-const writerPage=(page:Page)=>signIn(page,'omar@example.com',`/c/rs-learning/settings?agent=${writer}`);
+const writerPage=(page:Page)=>signIn(page,'omar@example.com',`/c/rs-learning/agents/${writer}/settings`);
 const modelRow=(page:Page,model:string)=>page.getByRole('radiogroup',{name:/Writer/}).getByRole('radio',{name:new RegExp(`^${model.replaceAll('.','\\.').replaceAll('/','\\/')}`)});
 // Clicks the row in the page itself and times, frame by frame, how long until it is marked and says Saving.
 const markedWithin=(page:Page,model:string)=>page.evaluate(model=>new Promise<number>(resolve=>{
@@ -257,7 +257,7 @@ test('a model choice is marked and says Saving at once while the Engine writes i
   await expect(modelRow(page,next)).toHaveAttribute('aria-checked','true');
   expect(fake.settings.profiles.get(writerProfile)?.model).toBe(next);
   // The page's parts read nothing more once the save is confirmed: the Agent's page says it has settled.
-  await settled(page.locator('#sov-agent-panel'),'the Agent page');
+  await settled(page.locator('#agp'),'the Agent page');
   expect(reads.slice(drawn),'no page is read again after the save').toEqual([]);
  } finally { fake.settings.modelWriteDelay=0; }
  // The save's steps are one line of the web log (docs/production-logs.md: agent_setting_saved), the Engine's 3 s in its

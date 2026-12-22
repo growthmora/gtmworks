@@ -1,5 +1,5 @@
 /* Settings (#26; a page of the frame since #3812), ported from the approved reference (design-reference/index.html: "settings in one place",
-   panel-card, panel-row, set-*, segmented, switch, badge, btn, talk-tip, table and ta-*, know-vs, kpis). Colours come
+   panel-card, panel-row, set-*, segmented, switch, badge, btn, table and ta-*, know-vs, kpis). Colours come
    from the gw tokens (app/tokens.css); the local names here point at them. The Connect apps
    sheet (app/apps.css, #201), drawn outside Settings, shares its buttons, notes and hints and their 44px tap rings. */
 .gw.sov-root {
@@ -252,21 +252,15 @@
 .gw :is(.sov, .apps-sheet) .sov-warn .sov-icon { color: inherit; }
 
 /* the Agents and one Agent */
-.gw :is(.sov, .ag-page) .talk-tip { display: flex; align-items: center; gap: 4px; margin: 0; padding-block: 4px; color: var(--gw-text-3); --od-icon-size: 16px; }
-.gw :is(.sov, .ag-page) .talk-tip .link-btn { font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
 .gw :is(.sov, .ag-page) .sov-ags .sov-ag { min-height: 64px; }
 /* An Agent whose Engine profile is gone (#1058): its state reads Missing, in the colour a wait uses. */
 .gw :is(.sov, .ag-page) .sov-ags .sov-ag .panel-row__meta.is-missing { color: var(--gw-wait-text); }
 .gw :is(.sov, .ag-page) .sov-badge { display: inline-flex; vertical-align: 1px; height: 20px; font-weight: var(--gw-fw-regular); color: var(--gw-text-2); }
 .gw :is(.sov, .ag-page) .sov-chev { color: var(--gw-text-3); --od-icon-size: 16px; }
 .gw :is(.sov, .ag-page) .sov-back { align-self: flex-start; margin-inline-start: -6px; margin-bottom: calc(var(--s3) * -1); }
-.gw :is(.sov, .ag-page) .sov-agent-id { display: flex; align-items: center; gap: var(--s3); }
-.gw :is(.sov, .ag-page) .sov-agent-id .od-fill { display: grid; }
 .gw :is(.sov, .ag-page) .dp-id__name { display: flex; justify-content: flex-start; align-items: center; gap: var(--s2); font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-semibold); line-height: 1.4; }
 .gw :is(.sov, .ag-page) .dp-id__badge { font-weight: var(--gw-fw-regular); align-self: center; }
 .gw :is(.sov, .ag-page) .dp-id__role { display: block; text-align: start; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-2); }
-.gw :is(.sov, .ag-page) .sov-tabs { justify-content: flex-start; padding: 0; margin-bottom: calc(var(--s2) * -1); }
-.gw :is(.sov, .ag-page) .sov-tabs [aria-disabled="true"] { color: var(--gw-text-3); }
 .gw :is(.sov, .ag-page) .panel-row__meta.panel-row__meta--wait { color: var(--gw-wait-text); }
 .gw :is(.sov, .ag-page) .panel-row__meta > .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; background: var(--gw-idle-dot); }
 .gw :is(.sov, .ag-page) .panel-row__meta > .dot--waiting { background: var(--gw-wait); }

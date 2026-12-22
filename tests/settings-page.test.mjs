@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { settingsSections, settingsGroups, sectionGroup, visibleSections, pickSection, refusedSection, settingsHref, leavingSections, agentsMainFirst, usageTotals, usageModels, usageDays, usageApiCalls, usageSkills, usageTools, usageHours, usageBusiestHour, usageStreak, usageMoney, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, learningSkillHref, activityLogHref, agentTab, agentTabs, agentTabFocus, memoryAgent, findSections, findGroups } from '../lib/settings-sections.mjs';
+import { settingsSections, settingsGroups, sectionGroup, visibleSections, pickSection, refusedSection, settingsHref, leavingSections, agentsMainFirst, usageTotals, usageModels, usageDays, usageApiCalls, usageSkills, usageTools, usageHours, usageBusiestHour, usageStreak, usageMoney, usageHeaviest, usageEmpty, usageRead, companyKnowledgeHref, learningSkillHref, activityLogHref, memoryAgent, findSections, findGroups } from '../lib/settings-sections.mjs';
 import { messages } from '../lib/i18n.mjs';
 
 // #612 (spec #610): the sidebar is grouped by what a person changes. Company holds Company, Members, Company
@@ -143,7 +143,7 @@ test('every overlay state has one address', () => {
   // The bare address is Settings' own page: on a phone its list, on a computer the first section too (#3950).
   assert.equal(settingsHref('rs', 'company'), '/c/rs/settings?section=company');
   assert.equal(settingsHref('rs', 'agents'), '/c/rs/settings?section=agents');
-  assert.equal(settingsHref('rs', 'agents', { agent: 'a-1' }), '/c/rs/settings?agent=a-1');
+  assert.equal(settingsHref('rs', 'agents', { agent: 'a-1' }), '/c/rs/settings?section=agents&agent=a-1');
   assert.equal(settingsHref('rs', 'usage', { period: '30' }), '/c/rs/settings?section=usage&period=30');
   assert.equal(settingsHref('rs', 'account'), '/c/rs/settings?section=account');
   assert.equal(settingsHref('rs', 'members'), '/c/rs/settings?section=members');
@@ -152,22 +152,6 @@ test('every overlay state has one address', () => {
 test('the Agents list puts the main Agent first and keeps the others in order', () => {
   const agents = [{ id: 'a', is_default: false }, { id: 'b', is_default: true }, { id: 'c', is_default: false }];
   assert.deepEqual(agentsMainFirst(agents).map(agent => agent.id), ['b', 'a', 'c']);
-});
-
-// #193: the Memory tab of an Agent's page is a real tab with its own address, and the address opens it with the focus.
-test('an Agent’s Memory tab has its own address and opens with the focus on it', () => {
-  assert.equal(settingsHref('rs', 'agents', { agent: 'a-1', tab: 'memory' }), '/c/rs/settings?agent=a-1&tab=memory');
-  assert.equal(settingsHref('rs', 'agents', { agent: 'a-1' }), '/c/rs/settings?agent=a-1');
-  assert.equal(agentTab('memory'), 'memory');
-  for (const other of [undefined, '', 'settings', 'anything']) assert.equal(agentTab(other), 'settings', String(other));
-  assert.equal(agentTabFocus('memory'), 'sov-tab-memory');
-  assert.equal(agentTabFocus('settings'), 'sov-tab-settings');
-  // #1211: Advanced settings is an Administrator's alone; anyone else's address opens Settings and offers no such tab.
-  assert.equal(agentTab('advanced', true), 'advanced');
-  for (const owner of [false, undefined]) assert.equal(agentTab('advanced', owner), 'settings');
-  assert.deepEqual(agentTabs(true), ['settings', 'memory', 'advanced']);
-  assert.deepEqual(agentTabs(false), ['settings', 'memory']);
-  assert.equal(agentTabFocus('advanced'), 'sov-tab-advanced');
 });
 
 // #193, #2067: Company knowledge links to the memory of the main Agent the reader sees, or to the first Agent they see
@@ -434,8 +418,8 @@ test('an Activity log line opens its App, Routine, Agent setting or Member for a
  assert.equal(activityLogHref('rs', 'viewer', { kind: 'app', key: 'airtable' }), undefined);
  assert.equal(activityLogHref('rs', 'manager', { kind: 'routine', agent: 'a-1', id: 'aa00000000b1' }), '/c/rs/settings?section=routines&agent=a-1&routine=aa00000000b1');
  assert.equal(activityLogHref('rs', 'viewer', { kind: 'routine', agent: 'a-1', id: 'aa00000000b1' }), undefined);
- assert.equal(activityLogHref('rs', 'owner', { kind: 'agent', id: 'a-1', tab: 'advanced' }), '/c/rs/settings?agent=a-1&tab=advanced');
- assert.equal(activityLogHref('rs', 'manager', { kind: 'agent', id: 'a-1', tab: 'advanced' }), '/c/rs/settings?agent=a-1');
+ assert.equal(activityLogHref('rs', 'owner', { kind: 'agent', id: 'a-1', tab: 'advanced' }), '/c/rs/agents/a-1/settings?view=advanced');
+ assert.equal(activityLogHref('rs', 'manager', { kind: 'agent', id: 'a-1', tab: 'advanced' }), '/c/rs/agents/a-1/settings');
  assert.equal(activityLogHref('rs', 'owner', { kind: 'member', id: 'p-1' }), '/c/rs/settings?section=members#member-p-1');
  assert.equal(activityLogHref('rs', 'viewer', { kind: 'member', id: 'p-1' }), '/c/rs/settings?section=members#member-p-1');
  assert.equal(activityLogHref('rs', 'owner', null), undefined);

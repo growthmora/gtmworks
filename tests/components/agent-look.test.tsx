@@ -137,7 +137,7 @@ test('the Owner opens it from the pencil on the details\' face and from the Look
  await expect.element(dialog()).toBeVisible();
  // The big face is pressed from the keyboard too, and the link leads to all of the Agent's settings.
  await expect.element(dialog().getByRole('button', { name: 'Press Reach’s face' })).toBeVisible();
- await expect.element(dialog().getByRole('link', { name: 'All of the Agent’s settings' })).toHaveAttribute('href', '/c/rs-learning/settings?agent=ag-owner');
+ await expect.element(dialog().getByRole('link', { name: 'All of the Agent’s settings' })).toHaveAttribute('href', '/c/rs-learning/agents/ag-owner/settings');
  await dialog().getByRole('button', { name: 'Close' }).click();
  await expect.element(dialog()).not.toBeInTheDocument();
  await expect.element(pencil).toHaveFocus();

@@ -54,17 +54,17 @@ test.beforeAll(async({browser},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
-const agentPage=(email:string,page:import('@playwright/test').Page,id=lead)=>signIn(page,email,`/c/rs-learning/settings?agent=${id}`);
-const overlayOf=(page:import('@playwright/test').Page)=>page.getByRole('main',{name:'Settings'});
+const agentPage=(email:string,page:import('@playwright/test').Page,id=lead)=>signIn(page,email,`/c/rs-learning/agents/${id}/learning`);
+const overlayOf=(page:import('@playwright/test').Page)=>page.getByRole('main');
 
 test('an Agent\'s page lists its own skills in the Engine\'s order, with the learned mark and no shared or essential skill', async ({page}) => {
  await agentPage('omar@example.com',page);
  const overlay=overlayOf(page);
  // The Writer has no Skill of its own: its own page says so, and counts none (the essential skill never counts).
- await page.goto(`/c/rs-learning/settings?agent=${writer}`);
+ await page.goto(`/c/rs-learning/agents/${writer}/learning`);
  await expect(overlay.getByRole('heading',{name:'Skills 0/0'})).toBeVisible();
  await expect(overlay.getByText('No skills yet. Tell Writer in the chat what it does, and it’ll suggest the skills it needs.')).toBeVisible();
- await page.goto(`/c/rs-learning/settings?agent=${lead}`);
+ await page.goto(`/c/rs-learning/agents/${lead}/learning`);
  await expect(overlay.getByRole('heading',{name:'Skills 3/4'})).toBeVisible();
  const section=overlay.locator('section[aria-labelledby="set-h-skills"]');
  const rows=section.locator('li');
@@ -86,7 +86,7 @@ test('an Agent\'s page lists its own skills in the Engine\'s order, with the lea
  await expect(page.getByRole('heading',{name:'Installed by the team On 1 of 2'})).toBeVisible();
  await expect(page.getByRole('region',{name:/^Company knowledge/}).getByText('Shared with the team, so it can’t be switched for one agent')).toBeVisible();
  await expect(page.getByRole('region',{name:/^Company knowledge/}).getByRole('switch')).toHaveCount(0);
- await page.goto(`/c/rs-learning/settings?agent=${lead}`);
+ await page.goto(`/c/rs-learning/agents/${lead}/learning`);
 });
 
 test('a Manager changes two Skills and saves them together: the Engine holds both, and each is one log row', async ({page}) => {
