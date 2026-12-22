@@ -115,3 +115,23 @@
   .gw .pipe { grid-auto-columns: 78vw; scroll-snap-type: x mandatory; scroll-padding-inline: 0; } .gw .pipe__lane { scroll-snap-align: start; } .gw .pipe__lane > div { overflow: visible; }
 }
 @media (prefers-reduced-motion: reduce) { .gw :is(.sd__meter i, .feed-in__veil) { transition: none; } }
+
+/* ---- the month's plan: posts that are not there yet, and the bar that adds them ---- */
+.gw .ghost { position: relative; display: grid; gap: 4px; padding: 6px 24px 6px 8px; border-radius: var(--gw-r-sm); background: color-mix(in srgb, var(--pillar, var(--gw-accent)) 12%, transparent); outline: 1px dashed color-mix(in srgb, var(--pillar, var(--gw-accent)) 70%, transparent); outline-offset: -1px; font-size: var(--gw-fs-xs); cursor: grab; animation: st-ghost var(--gw-dur) var(--gw-ease-out) backwards; }
+.gw .ghost[data-held] { opacity: .3; }
+@keyframes st-ghost { from { opacity: 0; transform: scale(.94); } }
+.gw .ghost textarea { width: 100%; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--gw-text-1); font: inherit; font-weight: var(--gw-fw-medium); line-height: 1.35; resize: none; outline: 0; overflow: hidden; field-sizing: content; }
+.gw .ghost:focus-within { outline-style: solid; }
+.gw .ghost > button { position: absolute; top: 3px; inset-inline-end: 3px; display: grid; place-items: center; width: 20px; height: 20px; min-height: 0; padding: 0; border: 0; border-radius: var(--gw-r-full); background: none; color: var(--gw-text-3); cursor: pointer; } .gw .ghost > button .gw-icon { width: 12px; height: 12px; }
+@media (hover: hover) { .gw .ghost > button:hover { background: var(--gw-bg-active); color: var(--gw-text-1); } }
+.gw .sd { position: relative; }
+.gw .planbar { position: absolute; inset: auto 0 20px; z-index: 4; display: flex; align-items: center; gap: var(--s4); width: fit-content; max-width: calc(100% - 32px); margin-inline: auto; padding: 10px 10px 10px 18px; border-radius: var(--gw-r-lg); background: var(--gw-bg-pop); box-shadow: var(--gw-shadow-popover); font-size: var(--gw-fs-sm); animation: st-rise var(--gw-dur) var(--gw-ease-out); }
+.gw .sd:has(.planbar) .cal__grid { padding-bottom: 96px; } .gw .ghost .chip__m { white-space: nowrap; overflow: hidden; }
+.gw .planbar__says { display: grid; } .gw .planbar__says b { font-weight: var(--gw-fw-semibold); } .gw .planbar__says span { color: var(--gw-text-3); font-size: var(--gw-fs-xs); }
+.gw .planbar__who { display: flex; align-items: center; gap: 8px; } .gw .planbar__who .st-input { width: auto; height: 32px; font-size: var(--gw-fs-sm); }
+.gw .planbar__acts { display: flex; gap: 6px; }
+@media (max-width: 767px) {
+  .gw .planbar { position: sticky; bottom: 8px; flex-wrap: wrap; gap: var(--s3); width: auto; margin: 0 8px; padding: 14px; } .gw .planbar__who { flex: 1 1 100%; } .gw .planbar__who .st-input { flex: 1; height: 40px; } .gw .planbar__acts { width: 100%; } .gw .planbar__acts .st-btn--primary { flex: 1; }
+  .gw .ghost { padding: 10px 40px 10px 12px; font-size: var(--gw-fs-sm); } .gw .ghost > button { width: 36px; height: 36px; }
+}
+@media (prefers-reduced-motion: reduce) { .gw :is(.ghost, .planbar) { animation: none; } }

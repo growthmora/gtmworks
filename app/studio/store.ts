@@ -9,7 +9,8 @@ import { cleanContent } from '@/lib/studio/posts.mjs';
 export type Post=import('@/lib/studio/posts.mjs').Post;
 export type Content=import('@/lib/studio/posts.mjs').Content;
 type Mine={content:Content,at:string|null};
-export type Held=Post&{fresh?:boolean,saving?:boolean,unsaved?:boolean,conflict?:Post|null,problem?:string|null};
+// `ghost`: a post the month's plan only proposes (app/studio/plan-bar.tsx); the store never holds one.
+export type Held=Post&{ghost?:boolean,fresh?:boolean,saving?:boolean,unsaved?:boolean,conflict?:Post|null,problem?:string|null};
 type Row={server:Post|null,mine:Mine|null,sending:boolean,again:boolean,conflict:Post|null,problem:string|null,timer?:ReturnType<typeof setTimeout>};
 type Store={company:string,rows:Map<string,Row>,stamp:string|null,list:Held[],listeners:Set<()=>void>,reading:Promise<void>|null,failed:boolean,read:boolean};
 
@@ -23,7 +24,7 @@ function storeOf(company:string,first?:Read|null):Store {
  if(first?.posts&&!store.read) { take(store,first.posts); store.stamp=first.stamp; store.read=true; store.list=[...store.rows].map(([id,row])=>shown(id,row)); }
  return store;
 }
-const blank=(id:string,mine:Mine):Post=>({id,content:mine.content,status:'idea',at:mine.at,revision:0,person:null,agent:null,decidedBy:null,decidedAt:null,note:null,publishedAt:null,url:null,numbers:{},created:new Date().toISOString(),updated:new Date().toISOString(),archived:null});
+export const blank=(id:string,mine:Mine):Post=>({id,content:mine.content,status:'idea',at:mine.at,revision:0,person:null,agent:null,decidedBy:null,decidedAt:null,note:null,publishedAt:null,url:null,numbers:{},created:new Date().toISOString(),updated:new Date().toISOString(),archived:null});
 function shown(id:string,row:Row):Held {
  const base=row.server??blank(id,row.mine!);
  return {...base,...(row.mine??{}),fresh:!row.server,saving:row.sending,unsaved:!!row.mine,conflict:row.conflict,problem:row.problem};

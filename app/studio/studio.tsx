@@ -9,6 +9,7 @@ import { Calendar } from './calendar';
 import { Editor } from './editor';
 import { Feed, Pipeline } from './boards';
 import { SlideFonts } from './slide';
+import { PlanBar, usePlan } from './plan-bar';
 import { newPost, usePosts, useZone, type Held, type Post } from './store';
 import { locale, w, wn, type Word } from './words';
 
@@ -33,6 +34,8 @@ export function StudioPage({view,now:first,first:read,studio:given}:{view:View,n
  const live=useMemo(()=>posts.filter(post=>!post.archived),[posts]);
  const shown=useMemo(()=>live.filter(post=>(!channel||post.content.channels.includes(channel))&&(!pillar||post.content.pillar===pillar)),[live,channel,pillar]);
  const inMonth=useMemo(()=>live.filter(post=>post.at&&placeIn(post.at,zone).day.startsWith(month)),[live,month,zone]);
+ const plan=usePlan(studio,live,month,now); const {ghosts}=plan;
+ const balanced=useMemo(()=>ghosts.length?[...inMonth,...ghosts]:inMonth,[inMonth,ghosts]), drawn=useMemo(()=>ghosts.length?[...shown,...ghosts.filter(post=>!pillar||post.content.pillar===pillar)]:shown,[shown,ghosts,pillar]);
  const editing=open?posts.find(post=>post.id===open):undefined;
  const make=useCallback((day:string|null,more:object={})=>show(newPost(company,{channels:channel?[channel]:kit.rhythm.channels.slice(0,2),pillar:pillar??'',...more},day?instantOf(day,kit.rhythm.times[0],zone):null,true)),[company,channel,pillar,kit,zone,show]);
  // N starts a post, as N starts a chat in Chats; never while something is being typed.
@@ -46,14 +49,16 @@ export function StudioPage({view,now:first,first:read,studio:given}:{view:View,n
     :<div className="sd__month"><h1>{w(`title_${view}` as Word)}</h1></div>}
    <div className="sd__says">{review>0&&<Link href={`/c/${slug}/studio?view=pipeline`} className="st-status" data-status="review"><i/>{wn('saysReview',review)}</Link>}{late>0&&<span className="st-status" data-late><i/>{wn('saysLate',late)}</span>}{failed&&<span className="muted">{w('readFailed')}</span>}</div>
    <div className="sd__acts"><div className="sd__filters" role="group" aria-label={w('filterChannel')}>{used.length>1&&used.map(one=><button key={one} type="button" className="st-chip sd__channel" aria-pressed={channel===one} aria-label={w(`channel_${one}` as Word)} title={w(`channel_${one}` as Word)} onClick={()=>setChannel(channel===one?null:one)}><ChannelIcon channel={one}/></button>)}</div>
+    {canWrite&&view==='calendar'&&!ghosts.length&&month>=today.slice(0,7)&&<button type="button" className="st-btn" onClick={plan.start}><ShellIcon name="spark"/>{w('planMonth')}</button>}
     {canWrite&&<button type="button" className="st-btn st-btn--primary" onClick={()=>make(null)}><ShellIcon name="plus"/>{w('postNew')}</button>}</div>
   </div>
   {!studio.branded&&studio.manage&&<Link className="sd__hint" href={`/c/${slug}/studio/brand`}><ShellIcon name="spark"/><span><b>{w('hintBrand')}</b> {w('hintBrandSub')}</span><ShellIcon name="arrowLtr"/></Link>}
-  {view==='calendar'&&<Balance posts={inMonth} studio={studio} pillar={pillar} onPillar={setPillar}/>}
+  {view==='calendar'&&<Balance posts={balanced} studio={studio} pillar={pillar} onPillar={setPillar}/>}
   {!known?<div className="st-empty"><p>{w('loading')}</p></div>
-   :view==='calendar'?<Calendar posts={shown} studio={studio} month={month} today={today} now={now} onOpen={show} onMake={make}/>
+   :view==='calendar'?<Calendar posts={drawn} studio={studio} month={month} today={today} now={now} onOpen={show} onMake={make} plan={plan}/>
    :view==='feed'?<Feed posts={shown} studio={studio} now={now} onOpen={show} onMake={make}/>
    :<Pipeline posts={shown} studio={studio} now={now} onOpen={show} onMake={make}/>}
+  {view==='calendar'&&ghosts.length>0&&<PlanBar plan={plan} studio={studio} month={monthName}/>}
   {editing&&<Editor key={editing.id} post={editing} studio={studio} onClose={()=>show(null)} onOpen={show}/>}
   {open&&!editing&&known&&<Missing onClose={()=>{ show(null); router.refresh(); }}/>}
  </main>;

@@ -52,7 +52,6 @@
 .gw .bk input:is([type="date"], [type="time"]) { color-scheme: dark; }
 
 .gw .bk__save { position: fixed; inset-block-end: 20px; inset-inline-start: 50%; translate: -50% 0; z-index: 30; display: flex; align-items: center; gap: var(--s2); padding: 6px 6px 6px 18px; border-radius: var(--gw-r-full); background: var(--gw-bg-pop); box-shadow: var(--gw-shadow-popover); font-size: var(--gw-fs-sm); animation: st-rise var(--gw-dur) var(--gw-ease-out); white-space: nowrap; }
-@keyframes st-rise { from { opacity: 0; transform: translateY(8px); } }
 .gw .bk__history { display: grid; }
 .gw .bk__history li { display: flex; align-items: center; gap: var(--s3); padding: 12px 0; border-top: 1px solid var(--gw-line-1); }
 .gw .bk__history li > div { flex: 1 1 0; min-width: 0; display: grid; gap: 1px; font-size: var(--gw-fs-sm); }

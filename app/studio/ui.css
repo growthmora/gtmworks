@@ -94,3 +94,4 @@
   .gw .st-card { padding: var(--s4); }
 }
 @media (prefers-reduced-motion: reduce) { .gw .st-btn { transition: none; } .gw .st-btn:active:not(:disabled) { transform: none; } }
+@keyframes st-rise { from { opacity: 0; transform: translateY(8px); } }
