@@ -49,7 +49,7 @@ const { keepRenderedSearch } = await import('../lib/rendered-search.mjs');
 const { holdsState } = await import('../lib/web-role.mjs');
 const { holdWhole } = await import('../lib/whole-answer.mjs');
 const { drainOnClose } = await import('../lib/graceful-close.mjs');
-const { guardUpgrades, requestUrl, webRequests, webUpgrade } = await import('../lib/web-requests.mjs');
+const { guardUpgrades, requestUrl, webRequests, webUpgrade } = await import('./web-requests.mjs');
 
 const app = next({ dev, dir, port, hostname: host ?? 'localhost' });
 await app.prepare();

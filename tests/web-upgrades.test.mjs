@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
 import { Duplex } from 'node:stream';
-import { guardUpgrades, webRequests, webUpgrade } from '../lib/web-requests.mjs';
+import { guardUpgrades, webRequests, webUpgrade } from '../scripts/web-requests.mjs';
 import { webUpgrades } from '../lib/web-upgrades.mjs';
 import { screenStreamPath } from '../lib/screen-stream.mjs';
 import { boardStreamPath } from '../lib/board-stream.mjs';
