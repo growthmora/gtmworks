@@ -98,6 +98,11 @@
 .gw :is(.sov, .ag-page) .panel-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px var(--s2); border-radius: var(--gw-r-sm); width: 100%; text-align: start; position: relative; color: var(--gw-text-1); }
 .gw :is(.sov, .ag-page) .panel-row + .panel-row::before { content: ""; position: absolute; top: 0; inset-inline: var(--s2); height: 0.5px; background: var(--gw-border-2); }
 .gw :is(.sov, .ag-page) :is(a, button).panel-row { cursor: pointer; }
+/* A row with its form open, or with what went wrong: they stand under its words, as wide as the row (#4139). Beside them
+   they left a phone's words one letter wide. */
+.gw :is(.sov, .ag-page) li.panel-row:has(> :is(.sub-step, .set-hint, .set-err)) { flex-wrap: wrap; }
+.gw :is(.sov, .ag-page) li.panel-row:has(> :is(.sub-step, .set-hint, .set-err)) > .panel-row__text { flex: 1 1 0; min-width: 0; }
+.gw :is(.sov, .ag-page) li.panel-row > :is(.sub-step, .set-hint, .set-err) { flex: 1 1 100%; }
 .gw :is(.sov, .ag-page) .panel-row__icon { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: none; color: var(--gw-text-2); --od-icon-size: 18px; }
 .gw :is(.sov, .ag-page) .panel-row__text { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
 .gw :is(.sov, .ag-page) .panel-row__t { font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-1); overflow-wrap: anywhere; text-align: start; }

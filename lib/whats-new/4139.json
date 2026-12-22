@@ -1,0 +1,5 @@
+{
+ "issue": 4139,
+ "date": "2026-12-22",
+ "en": { "title": "Lists and small windows show their words whole", "body": "Tools' keys can be filled in on a phone, a Task's lists open inside the window, and menus and small windows no longer cut their words." }
+}
