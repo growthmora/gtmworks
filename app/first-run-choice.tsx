@@ -49,7 +49,8 @@ export default function FirstRunChoice({slug,company,companyName,person,personNa
  // The first row is 0; each row added takes the next id.
  const nextRow=useRef(1);
  const [rows,setRows]=useState<Row[]>(()=>[freshRow(0)]);
- const [result,action,pending]=useActionState(finish,{});
+ // An answer that cannot be sent is a refused one: the question stays with what was typed, never the error screen.
+ const [result,action,pending]=useActionState(async(before:Awaited<ReturnType<FirstRunFinish>>,form:FormData)=>await finish(before,form).catch(():Awaited<ReturnType<FirstRunFinish>>=>({error:'firstRunFailed'})),{});
  const [acknowledged,setAcknowledged]=useState(false);
  const [keptLinks,setKeptLinks]=useState<FirstRunLink[]>([]);
  const [copied,setCopied]=useState<number|null>(null);

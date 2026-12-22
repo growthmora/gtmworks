@@ -55,9 +55,9 @@ export function CompanyProfile({company,companyName,details,owner}:{company:stri
   const next=!ai; setAi(next); setAiError('');
   try {
    const {ok,answer}=await send('/api/company-ai','POST',JSON.stringify({company,enabled:next}),'application/json');
-   if(!ok||typeof answer.enabled!=='boolean') throw new Error(String(answer.error||'companyAiFailed'));
+   if(!ok||typeof answer.enabled!=='boolean') { setAi(!next); setAiError(String(answer.error||'companyAiFailed')); return; }
    setAi(answer.enabled); toast(t(answer.enabled?'companyAiOn':'companyAiOff'));
-  } catch(failure) { setAi(!next); setAiError(failure instanceof Error?failure.message:'companyAiFailed'); }
+  } catch { setAi(!next); setAiError('companyAiFailed'); }
  }); };
  const field=(key:string,label:string,value:string,set:(v:string)=>void,extra:{hint?:string,type?:string,max:number,area?:boolean,dir?:'auto'|'ltr'})=>{
   const common={className:'set-input',id:`${id}-${key}`,value,maxLength:extra.max,dir:extra.dir??'auto',onChange:(event:{target:{value:string}})=>{ set(event.target.value); setError(''); },'aria-describedby':extra.hint?`${id}-${key}-d`:undefined};

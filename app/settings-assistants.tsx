@@ -32,7 +32,7 @@ export function AssistantsWithAccess({ assistants, usesUnread = false, canSetUp 
       <span className="panel-row__d">{t('settingsAssistantGranted', day(assistant.granted_at))} · {used(assistant)}</span>
      </span>
      <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} aria-label={t('settingsAssistantRevokeNamed', assistant.name)}
-      onClick={() => { if (!pending) startTransition(async () => { setError(''); const failure = await revokeOutsideAssistant(assistant.id); if (failure) setError(failure); else redraw.inPlace(); }); }}>
+      onClick={() => { if (!pending) startTransition(async () => { setError(''); const failure = await revokeOutsideAssistant(assistant.id).catch(() => 'settingsAssistantFailed'); if (failure) setError(failure); else redraw.inPlace(); }); }}>
       {t('settingsAssistantRevoke')}
      </button>
     </div>)}
@@ -69,7 +69,7 @@ export function CompanyAssistants({ company, assistants }: { company: string; as
       <span className="panel-row__d">{t('settingsCompanyAssistantFor', assistant.person_name)} · {t('settingsAssistantGranted', day(assistant.granted_at))} · {used(assistant)}</span>
      </span>
      <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} aria-label={t('settingsCompanyAssistantRevokeNamed', assistant.assistant_name, assistant.person_name)}
-      onClick={() => { if (!pending) startTransition(async () => { setError(''); const failure = await revokeCompanyOutsideAssistant(company, assistant.person_id, assistant.client_id, assistant.granted_at); if (failure) setError(failure); else redraw.inPlace(); }); }}>
+      onClick={() => { if (!pending) startTransition(async () => { setError(''); const failure = await revokeCompanyOutsideAssistant(company, assistant.person_id, assistant.client_id, assistant.granted_at).catch(() => 'settingsAssistantFailed'); if (failure) setError(failure); else redraw.inPlace(); }); }}>
       {t('settingsAssistantRevoke')}
      </button>
     </div>)}

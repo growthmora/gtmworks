@@ -16,7 +16,7 @@ import en from '@/lib/messages/member-note.en.json';
 export default function MemberNote({company,note}:{company:string,note:string}) {
  const {locale}=useI18n(); const text:Record<string,string>=en;
  const t=(key:string,...values:unknown[])=>text[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)] ?? ''));
- const [value,setValue]=useState(note); const [message,save,pending]=useActionState(saveMemberNote,'');
+ const [value,setValue]=useState(note); const [message,save,pending]=useActionState(async(before:Awaited<ReturnType<typeof saveMemberNote>>,form:FormData)=>await saveMemberNote(before,form).catch(()=>'memberNoteFailed' as const),'');
  const [edited,setEdited]=useState(false); const [kept,setKept]=useState(note);
  // Read-only until hydrated: text typed into the server-drawn form before this chunk arrives would be lost.
  const hydrated=useHydrated();

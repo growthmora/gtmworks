@@ -142,3 +142,12 @@ test('a read from before the last kept save never puts older choices back; a rea
  await expect.poll(() => save.mock.calls.length).toBe(3);
  expect(Object.fromEntries((save.mock.calls[2] as unknown as [string, FormData])[1])).toEqual({ longestRecording: '300', turnEnd: '1.5', thinkingSound: '' });
 });
+
+// A save that cannot be sent is a server action that rejects: left to itself it takes the whole page to the error screen.
+test('a choice whose save cannot be sent goes back and says so, and the page stays', async () => {
+ const save = vi.fn(async () => { throw new TypeError('Failed to fetch'); });
+ const page = await render(<><div className="gw"><div className="sov"><YourVoice preferences={{ ...none, turnEnd: 1 }} asked={0} save={save}/></div></div><ToastHost/></>);
+ await userEvent.selectOptions(page.getByRole('combobox', { name: 'End of your turn' }), '2.5');
+ await expect.element(page.getByRole('alert')).toHaveTextContent('Not saved: no connection. Try again.');
+ await expect.element(page.getByRole('combobox', { name: 'End of your turn' })).toHaveValue('1');
+});

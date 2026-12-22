@@ -1,0 +1,5 @@
+{
+ "issue": 4112,
+ "date": "2026-12-22",
+ "en": { "title": "A lost connection no longer takes the page away", "body": "When a setting could not be sent, some pages were replaced by an error screen and what you had typed was gone. Now the page stays, your words stay, and it says what was not saved." }
+}
