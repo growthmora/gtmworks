@@ -48,7 +48,7 @@ The app was used as an Administrator, a Manager, a Contributor and a Viewer at 1
 | 30 | Your account | A box says there is no theme and no language to choose (ADR 0070); password is at the far end | Question 2 |
 | 31 | Your profile | A box says the Engine's pets and skins do not show here | Left: the capability list asks for a home for it (#3707) |
 | 32 | Usage | Top Skills, Top tools and Insights say the same emptiness three times; notes stick to the figures; the Per day column is misaligned; "By kind of work" is five boxes whose figures do not line up | Fixed: #4115 |
-| 33 | Settings › Company | Labels stick to the field above; "AI for the whole Company" holds "Company-wide AI"; a reader gets boxes to type in | Fixed: #4115, waiting (issue #4087) |
+| 33 | Settings › Company | Labels stick to the field above; "AI for the whole Company" holds "Company-wide AI"; a reader gets boxes to type in | Fixed: #4115, #4117 |
 | 34 | Settings › Apps | "Connect apps" on the page, "Apps" in the menu; "Add your own tool" out of line | Fixed: #4115 |
 | 35 | Settings › Agents | "Talk to Ads Analyst" appears beside "Ask Lead for an agent" for no reason a person can see | Question 3 |
 | 36 | Settings › Company knowledge | Two cards explain the page and fill half of it | Fixed: #4115 |
@@ -69,7 +69,7 @@ The app was used as an Administrator, a Manager, a Contributor and a Viewer at 1
 | 46 | Team chat | "02:00 PM" where every other screen says "2:54 PM"; its messages carry no day | Fixed: #4096 |
 | 47 | Activity log, Agent page | "Maya Chen made the agent through the main agent “Copywriter”"; "installed the add-on plan board" | Fixed: #4096 |
 | 48 | First run, Forgot password | Both name a "Team" page; it is Settings › Members | Fixed: #4096 |
-| 49 | First run | The Role list is out of line at Contributor | Fixed: waiting (issue #4086) |
+| 49 | First run | The Role list is out of line at Contributor | Fixed: #4116 |
 | 50 | Page bars | The main button is a pill that fills the bar (Skills), a small square corner (Kanban, Plan) or a white block (phones) | Fixed: #4084, #4085, #4095 |
 | 51 | All conversations | On a phone titles are cut to "Autumn launc…" by an Archive button that is also in the row's menu; the tools are wider than the list | Fixed: #4095, waiting (issue #4098). Archive stays in the row, as the layout draws it |
 | 52 | New task | The Agent is a centred pill among boxes; a normal fact is in red | Fixed: #4085 |
@@ -79,21 +79,21 @@ The app was used as an Administrator, a Manager, a Contributor and a Viewer at 1
 | 56 | Viewer | "As soon as you write to Lead, you'll find it here", to someone who cannot write | Fixed: #4073 |
 | 57 | Search | Its help leaves out boards, cards and tasks, which it finds | Fixed: #4096 |
 | 58 | Attached file | "Could not pre…" cut in the chip | Fixed: #4114 |
-| 59 | Page not found | The button touches the sentence | Fixed: waiting (issue #4086) |
+| 59 | Page not found | The button touches the sentence | Fixed: #4116 |
 | 60 | Boxes in Settings and Agent pages | Title, text, rows and buttons start at five different indents | Fixed: #4070, #4075, #4115 |
 | 61 | Chat row's menu | Runs out of the window's bottom | Fixed: #4073 |
-| 62 | Sign in | "Wrong email or password." looks like any other line | Fixed: waiting (issue #4086) |
-| 63 | Settings › Company | A logo can be uploaded, but it is drawn nowhere except in Settings | Fixed: waiting (issue #4086) |
+| 62 | Sign in | "Wrong email or password." looks like any other line | Fixed: #4116 |
+| 63 | Settings › Company | A logo can be uploaded, but it is drawn nowhere except in Settings | Fixed: #4116 |
 
 ## 5. Found on the second walk, after the first fixes
 
 | # | Where | What was wrong | Outcome |
 | --- | --- | --- | --- |
-| 64 | Settings › Company, as a reader | Every detail was a box to type in, though nothing could be saved | Fixed: waiting (issue #4087) |
-| 65 | Kanban and lists, as a Viewer | Empty places told a person who cannot write to give work | Fixed: waiting (issue #4087) |
-| 66 | Plan board card | A long file name pushed the Attachment window's buttons off its side; on a phone the bar of actions lay over the card's text | Fixed: waiting (issue #4090) |
-| 67 | Plan board card, archived | It looked like any other card and offered a comment box that refused | Fixed: waiting (issue #4090) |
-| 68 | Plan board, Search and Create board | Filters and fields out of line | Fixed: waiting (issue #4090) |
+| 64 | Settings › Company, as a reader | Every detail was a box to type in, though nothing could be saved | Fixed: #4117 |
+| 65 | Kanban and lists, as a Viewer | Empty places told a person who cannot write to give work | Fixed: #4117 |
+| 66 | Plan board card | A long file name pushed the Attachment window's buttons off its side; on a phone the bar of actions lay over the card's text | Fixed: #4118 |
+| 67 | Plan board card, archived | It looked like any other card and offered a comment box that refused | Fixed: #4118 |
+| 68 | Plan board, Search and Create board | Filters and fields out of line | Fixed: #4118 |
 | 69 | Settings › Routines, phone | Changing a routine's time dropped its on/off switch under the form, beside Delete | Fixed: waiting (issue #4093) |
 | 70 | Settings › Add-ons, profile, voice, own tool, phone | Words squeezed into 100 px; fields and choices of uneven width; labels stuck to the field above | Fixed: waiting (issue #4093) |
 | 71 | Your account | Save on the right here and on the left on every other page; Save note never at rest | Fixed: waiting (issue #4093) |
