@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest';
+import { saveMemberNote } from '@/app/member-note-actions';
 import { render } from 'vitest-browser-react';
 import MemberNote from '@/app/member-note';
 
@@ -16,4 +17,22 @@ test('the member note counts its trimmed characters with the shared counter, aga
  await note.fill('  Answer briefly.\n ');
  await expect.element(screen.getByText('15 / 4,000')).toBeVisible();
  expect(screen.container.querySelector('#ac-note-count')?.className).toContain('set-count num');
+});
+
+// Save rests until there is something to save, as every other Save of Your account and Your profile does.
+test('Save note waits for a change, rests once it is saved, and can be pressed again after a refusal', async () => {
+ vi.mocked(saveMemberNote).mockResolvedValueOnce('memberNoteSaved').mockResolvedValueOnce('memberNoteFailed');
+ const screen = await render(<><div className="gw"><div className="sov">
+  <MemberNote company="10000000-0000-0000-0000-000000000001" note="Answer briefly."/>
+ </div></div></>);
+ const note = screen.getByRole('textbox', { name: 'Your note for the agents' }), save = screen.getByRole('button', { name: 'Save note' });
+ await expect.element(save).toBeDisabled();
+ await note.fill('Answer in one line.');
+ await save.click();
+ await expect.element(screen.getByText('Note saved.')).toBeVisible();
+ await expect.element(save).toBeDisabled();
+ await note.fill('Answer in two lines.');
+ await save.click();
+ await expect.element(screen.getByRole('alert')).toBeVisible();
+ await expect.element(save).toBeEnabled();
 });

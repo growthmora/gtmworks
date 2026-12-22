@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
+import { page } from 'vitest/browser';
 import { RoutineRow } from '@/app/settings-routines';
 import { i18n } from '@/lib/i18n.mjs';
 import { RoutineRun, type RoutineRunData } from '@/app/c/[slug]/routines/[agent]/runs/[session]/routine-run';
@@ -122,4 +123,21 @@ test('a run that ended reads its final text, and a silent one says so', async ()
  const silent = await drawn({...ended,outcome:'silent',text:null,prompt:null,steps:{list:[],seconds:null}});
  await expect.element(silent.getByText('The last run stayed silent: it had nothing to say.')).toBeVisible();
  await expect.element(silent.getByText('What it was asked isn’t available.')).toBeVisible();
+});
+
+// #4093: on a phone a Routine's own switch stands beside its name, with a form of it open or none: a form that held a choice sent
+// the switch under the whole form, where a press meant for the form turned the Routine off.
+test('on a phone the switch stays beside the Routine when its time or how it runs is being changed', async () => {
+ await page.viewport(390, 844);
+ vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({}), { status: 200 })));
+ const screen = await render(<div className="gw"><div className="sov"><ul className="panel-card"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={routine} canManage now={new Date().toISOString()}/></ul></div></div>);
+ const top = () => Math.round(document.querySelector('.rt-row > .switch')!.getBoundingClientRect().top - document.querySelector('.rt-row')!.getBoundingClientRect().top);
+ const closed = top();
+ await screen.getByRole('button', { name: 'Change when “Weekly report” runs' }).click();
+ await expect.element(screen.getByRole('combobox').first()).toBeVisible();
+ expect(top()).toBe(closed);
+ await screen.getByRole('button', { name: 'Cancel' }).click();
+ await screen.getByRole('button', { name: 'How Weekly report runs' }).click();
+ await expect.element(screen.getByRole('combobox').first()).toBeVisible();
+ expect(top()).toBe(closed);
 });

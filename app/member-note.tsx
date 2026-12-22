@@ -17,15 +17,17 @@ export default function MemberNote({company,note}:{company:string,note:string}) 
  const {locale}=useI18n(); const text:Record<string,string>=en;
  const t=(key:string,...values:unknown[])=>text[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)] ?? ''));
  const [value,setValue]=useState(note); const [message,save,pending]=useActionState(saveMemberNote,'');
- const [edited,setEdited]=useState(false);
+ const [edited,setEdited]=useState(false); const [kept,setKept]=useState(note);
  // Read-only until hydrated: text typed into the server-drawn form before this chunk arrives would be lost.
  const hydrated=useHydrated();
  const local=value.trim().length>noteLimit?'memberNoteTooLong':secretLike(value)?'memberNoteSecret':'';
  const shown=edited?local:local||message;
  const count=(number:number)=>new Intl.NumberFormat(locale).format(number);
  const failed=shown&&shown!=='memberNoteSaved';
+ // Nothing to save, so Save rests, as the page's other Saves do; a refused save can be sent again.
+ const same=value.trim()===kept.trim()&&!failed;
  return <section className="dp-sec" aria-labelledby="ac-h-note"><Label id="ac-h-note" info={t('memberNoteD')}>{t('memberNote')}</Label>
-  <form className="panel-card set-card" action={form=>{ setEdited(false); save(form); }}>
+  <form className="panel-card set-card" action={form=>{ setEdited(false); setKept(value); save(form); }}>
    <div className="set-field">
     <label className="sr-only" htmlFor="ac-note">{t('memberNote')}</label>
     <input type="hidden" name="company" value={company}/>
@@ -33,7 +35,7 @@ export default function MemberNote({company,note}:{company:string,note:string}) 
     <div className="set-hint-row"><span className="set-hint od-fill" id="ac-note-hint">{t('memberNoteHint',count(noteLimit))}</span><SetCount id="ac-note-count" count={value.trim().length} limit={noteLimit}/></div>
    </div>
    <p id="ac-note-status" className={failed?'set-err':'set-hint'} role={failed?'alert':'status'}>{shown?t(shown,count(noteLimit)):null}</p>
-   <div className="set-actions"><button type="submit" className="btn btn--primary btn--sm" disabled={!hydrated||pending||!!local}>{t('memberNoteSave')}</button></div>
+   <button type="submit" className="btn btn--primary btn--sm" disabled={!hydrated||pending||!!local||same}>{t('memberNoteSave')}</button>
   </form>
  </section>;
 }
