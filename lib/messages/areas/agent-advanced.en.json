@@ -1,8 +1,6 @@
 {
   "advancedSearch": "Search settings",
-  "advancedSearchPh": "A setting’s name or description",
-  "advancedLeftOut": "Keys, sign-ins, Providers, app servers, approvals, security, gateway and command paths are managed elsewhere.",
-  "advancedHeld": "Held for every Agent",
+  "advancedLeftOut": "Not here: keys, sign-ins, Providers, app servers, approvals, security, gateway, command paths.",
   "advancedNotEditable": "Lists and groups can’t be edited here yet.",
   "advancedNone": "No setting matches your search.",
   "advancedUnread": "Couldn’t read this Agent’s settings from the Engine right now.",
@@ -12,10 +10,10 @@
   "advancedWrongType": "That isn’t a value this setting takes.",
   "advancedNotAChoice": "That isn’t one of this setting’s choices.",
   "advancedOutOfRange": "Outside the allowed range.",
-  "advancedNotKept": "The Engine didn’t keep this change, so the setting is as it was.",
-  "advancedHeldRefused": "This setting is held for every Agent, so it can’t be changed here.",
+  "advancedNotKept": "The Engine didn’t keep this, so the setting is as it was.",
+  "advancedHeldRefused": "This is held for every Agent, so it can’t be changed here.",
   "advancedOwnerOnly": "Only an Administrator changes a setting.",
-  "advancedShared": "Another Agent runs on this profile; settings can’t change on their own yet.",
+  "advancedShared": "Shares a profile with another Agent, so this can’t change yet.",
   "advancedError": "Couldn’t save that setting. Try again.",
   "advancedApplyEvery": "Apply to every Agent",
   "advancedAppliedEvery": "{0} is now {1} for every Agent."

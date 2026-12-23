@@ -148,7 +148,6 @@ test('Your profile has no pets box, and the pets capability row says gtmworks do
   await signIn(page, email, '/c/rs-learning/settings?section=capabilities');
   const pets = main(page).getByRole('listitem').filter({ hasText: 'Pets, achievements, skins' });
   await expect(pets, role).toContainText('Not shown');
-  await expect(pets, role).toContainText('gtmworks does not show the Engine’s pets, achievements or skins; it keeps one calm look.');
   await expect(pets.getByRole('link'), role).toHaveCount(0);
  }
 });

@@ -206,7 +206,7 @@ for(const [role,email] of roles) for(const size of sizes){
   const found:Fault[]=[];
   const walk=async(state:string,parts?:string,beyond?:string)=>{ for(const fault of faultsIn(await measureScrolled(page,{...(parts?{parts}:{}),...(beyond?{beyond}:{})}))) found.push({state,fault}); };
   // The Routines and Tools tabs' own parts (#3707, the Routines and the Tools and safety slices) are measured with the shell:
-  // a Routine's facts, its "How it runs" form, the In a chat card, "When it asks first" and "Safety and network" are drawn in
+  // a Routine's facts, its "How it runs" form, the In a chat card, "Before a risky step" and "Safety and network" are drawn in
   // the page, which the shell's parts do not hold.
   const routinesTab=`/c/${slug}/agents/${scout}/routines`, toolsTab=`/c/${slug}/agents/${scout}/tools`, settingsTab=`/c/${slug}/agents/${scout}/settings`, withPage=`${shellParts}, .ag-page`;
   // Settings' own content, its panels and controls, with no part left out: the closing slice's changed parts are measured

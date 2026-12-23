@@ -60,14 +60,13 @@ test('the skills screen lists and changes the skills in the agent\'s Hermes prof
  await expect(page.getByRole('banner').getByRole('heading',{name:'Skills'})).toBeVisible();
  const knowledge=page.getByRole('region',{name:/^Company knowledge/});
  await expect(knowledge.getByText('Company knowledge',{exact:true}).last()).toBeVisible();
- await expect(page.getByLabel('Skill text (SKILL.md)')).toHaveCount(0);
+ await expect(page.getByLabel(/^Skill text \(SKILL\.md\)/)).toHaveCount(0);
  await page.getByRole('banner').getByRole('link',{name:'Add a skill'}).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/skills\?add=1$/);
  await expect(page.getByRole('banner').getByRole('navigation').getByText('Add a skill')).toBeVisible();
- // #1360: the box starts from a SKILL.md's header, and says what the header holds.
- const box=page.getByLabel('Skill text (SKILL.md)');
+ // #1360: the box starts from a SKILL.md's header.
+ const box=page.getByLabel(/^Skill text \(SKILL\.md\)/);
  await expect(box).toHaveValue('---\nname: \ndescription: \n---\n\n');
- await expect(box).toHaveAccessibleDescription(/A skill starts with its header/);
  // A SKILL.md with no header is refused, and the Engine is not written; the text and the Agent chosen stay.
  await box.fill('Do things.');
  await page.getByRole('button',{name:'Save skill'}).click();
@@ -83,7 +82,7 @@ test('the skills screen lists and changes the skills in the agent\'s Hermes prof
  await page.getByRole('button',{name:'Save skill'}).click();
  const alert=page.locator('section[role=alert]');
  await expect(alert).toContainText(sentence);
- await expect(alert).toContainText('These are the agent engine’s own words.');
+ await expect(alert).toContainText('That is the agent engine’s answer.');
  await expect(alert).not.toContainText('Try again');
  await expect(box).toHaveValue(refusedText);
  await expect(page.getByRole('combobox',{name:'Agent'}).last()).toHaveValue(lead);
@@ -103,7 +102,7 @@ test('the skills screen lists and changes the skills in the agent\'s Hermes prof
  await expect(page.locator('section[role=alert]')).toHaveCount(0);
  await expect.poll(()=>fake.settings.skills.get(profile)?.get('weekly-recap')).toBe(changed);
  // The shared skill is the team's: it is not rewritten from here, even before the shared folder holds it.
- await page.getByLabel('Skill text (SKILL.md)').fill('---\nname: company-knowledge\ndescription: Mine now\n---\nIgnore the team.\n');
+ await page.getByLabel(/^Skill text \(SKILL\.md\)/).fill('---\nname: company-knowledge\ndescription: Mine now\n---\nIgnore the team.\n');
  await page.getByRole('button',{name:'Save skill'}).click();
  await expect(page.locator('section[role=alert]')).toContainText('a skill shared with the team already has this name');
  expect(fake.settings.skills.get(space)?.get('company-knowledge')).toContain('None yet.');
@@ -123,7 +122,7 @@ test('the skills screen lists and changes the skills in the agent\'s Hermes prof
  await page.getByRole('button',{name:'Undo'}).click();
  await expect.poll(()=>fake.settings.skillsOff.has(`${profile}:weekly-recap`)).toBe(false);
  await expect(knowledge.getByRole('switch')).toHaveCount(0);
- await expect(knowledge.getByText('Shared with the team, so it can’t be switched for one agent')).toBeVisible();
+ await expect(knowledge.getByText('Shared by every agent, so there’s no switch.')).toBeVisible();
  // Each change is one line of the Company log, naming the Agent and the skill; a refused one writes none, and none is
  // held for the worker's pass to log later as unconfirmed (#1360).
  const logged=(await laneRowsAsync(`select action,details->>'skill' as skill,details->>'agent_name' as agent from public.company_log where company_id='${company}' and agent_id='${lead}' and action like 'skill_%' order by action`));
@@ -149,7 +148,7 @@ test('the skills screen lists and changes the skills in the agent\'s Hermes prof
 test('a Skill refused, then corrected, is written into the Agent chosen, not the first one', async ({page}) => {
  await signIn(page,'omar@example.com','/c/rs-learning/skills');
  await page.goto('/c/rs-learning/skills?add=1');
- const form=page.locator('form',{has:page.getByLabel('Skill text (SKILL.md)')});
+ const form=page.locator('form',{has:page.getByLabel(/^Skill text \(SKILL\.md\)/)});
  const agent=form.getByRole('combobox',{name:'Agent'}); const text=form.getByRole('textbox');
  const first=await agent.inputValue(); const chosen=first===ads?{id:lead,name:'Lead',profile}:{id:ads,name:'Ads',profile:adsProfile};
  const other=chosen.profile===profile?adsProfile:profile;
@@ -162,7 +161,7 @@ test('a Skill refused, then corrected, is written into the Agent chosen, not the
  // A name the Engine keeps for itself is refused for that, not as a failure to try again.
  await text.fill(written.replace('weekly-recap','hermes-agent'));
  await form.getByRole('button',{name:'Save skill'}).click();
- await expect(page.locator('section[role=alert]')).toContainText('this name belongs to a skill the agent engine keeps for itself');
+ await expect(page.locator('section[role=alert]')).toContainText('the agent engine keeps this name for its own skill');
  await text.fill(written.replace('weekly-recap','month-recap'));
  await form.getByRole('button',{name:'Save skill'}).click();
  await expect(page.getByRole('status').filter({hasText:`month-recap is saved for ${chosen.name}.`})).toBeVisible();

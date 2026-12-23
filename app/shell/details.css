@@ -327,7 +327,7 @@
 }
 /* A refused wake says why in one line, under the card. */
 .gw :is(.details, .ag-panel) .scr-err { margin: var(--s2) 0 0; padding-inline: var(--s3); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); text-wrap: pretty; }
-/* The large view (design-reference: .viewer, .vw, .vw__head, .vw__titles, .vw__title, .vw-chip, .vw__body, .vw__stage,
+/* The large view (design-reference: .viewer, .vw, .vw__head, .vw__titles, .vw__title, .vw__body, .vw__stage,
    .vw__screen, .vw-off, .vw__foot, .vw-mode, .modal.is-closing). Its step list is not built, so the stage is the whole body. */
 .gw dialog.viewer {
   position: fixed; inset: 0; margin: auto; display: block; padding: 0; border: 0;
@@ -342,8 +342,6 @@
 .gw .vw__head { display: flex; align-items: center; gap: var(--s3); padding: var(--s4) var(--s5); border-bottom: 0.5px solid var(--gw-border-3); }
 .gw .vw__titles { flex: 1 1 0; min-width: 0; display: grid; }
 .gw .vw__title { margin: 0; font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-semibold); line-height: 1.5; overflow-wrap: anywhere; }
-.gw .vw-chip { align-self: center; height: 28px; padding: 0 var(--s3); font-size: var(--gw-fs-sm); flex: none; }
-.gw .vw-chip .gw-icon { width: 14px; height: 14px; }
 .gw .vw__body { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
 .gw .vw__stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); padding: var(--s5); min-height: 0; overflow-y: auto; background: var(--gw-bg-sidebar); }
 .gw .vw__screen, .gw .vw-off, .gw .vw__stage > .scr-err { width: 100%; max-width: min(100%, calc((100dvh - 380px) * 1.6)); }
@@ -357,9 +355,8 @@
 .gw .vw__foot { display: flex; align-items: center; gap: var(--s4); padding: var(--s3) var(--s5); border-top: 0.5px solid var(--gw-border-3); background: var(--gw-bg-chrome); flex-wrap: wrap; }
 .gw .vw-mode { flex: 1 1 320px; min-width: 0; display: grid; gap: 2px; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
 .gw .vw-mode b { color: var(--gw-text-1); font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); }
-/* Take control (#713; design-reference: .vw-chip--ctrl, .vw-foot__acts, .vw-take__d, .btn, .scr.is-control): the chip
-   while in control, the foot's actions, and the live stream drawn by noVNC over the last picture until it shows. */
-.gw .vw-chip--ctrl { background: var(--gw-primary); color: var(--gw-on-primary); font-weight: var(--gw-fw-semibold); }
+/* Take control (#713; design-reference: .vw-foot__acts, .btn, .scr.is-control):
+   the foot's actions, and the live stream drawn by noVNC over the last picture until it shows. */
 .gw .vw-foot__acts { display: inline-flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
 .gw .vw-foot__acts .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 var(--s4); border-radius: var(--gw-r-full);
@@ -372,8 +369,6 @@
   .gw .vw-foot__acts .btn--primary:hover { background: var(--gw-primary-hover); }
   .gw .vw-foot__acts .btn--secondary:hover { background: var(--gw-btn2-hover); }
 }
-.gw .vw-take__d { display: inline-flex; align-items: center; gap: 6px; font-size: var(--gw-fs-xs); color: var(--gw-text-2); white-space: nowrap; }
-.gw .vw-take__d .gw-icon { width: 14px; height: 14px; }
 .gw :is(.details, .ag-panel) .scr__body:has(> .scr__live) { position: relative; }
 .gw :is(.details, .ag-panel) .scr__live { position: absolute; inset: 0; z-index: 1; display: grid; background: var(--gw-bg-subtle); }
 .gw :is(.details, .ag-panel) .scr__live.is-waiting { opacity: 0; pointer-events: none; }

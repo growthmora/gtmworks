@@ -38,13 +38,13 @@ test('an Administrator adds a route whose secret is shown once with how to sign,
  await signIn(page, 'omar@example.com', `/c/rs-learning/agents/${lead}/tools`);
  const panel = panelOf(page);
  await expect(panel.getByRole('heading', { name: 'Webhooks that wake it' })).toBeVisible();
- await expect(panel.getByText('No webhooks. Add one to let another system wake this Agent.')).toBeVisible();
+ await expect(panel.getByText('None yet. A form, a CRM or n8n can wake this Agent.')).toBeVisible();
 
  const held = () => fake.settings.webhooks.get(`${profile}-new-lead`);
  await panel.getByRole('button', { name: 'Add a webhook' }).click();
  await panel.getByLabel('Name', { exact: true }).fill('New-Lead');
  await panel.getByLabel('Events it accepts').fill('form.submitted');
- await panel.getByLabel('What it should do with the event').fill('A new lead arrived: {name}. Sum it up.');
+ await panel.getByLabel('What to do with the event').fill('A new lead arrived: {name}. Sum it up.');
  await panel.getByRole('button', { name: 'Make the webhook' }).click();
  const made = panel.getByRole('status').filter({ hasText: 'Webhook made' });
  await expect(made).toBeVisible();
@@ -52,7 +52,7 @@ test('an Administrator adds a route whose secret is shown once with how to sign,
  expect(secret).toMatch(/^[\w-]{20,}$/);
  const address = (await made.locator('code').first().textContent())!.trim();
  expect(new URL(address).pathname).toBe(`/api/agent-events/${lead}/new-lead`);
- await expect(made).toContainText('The secret is shown once. Put it in the sender’s settings.');
+ await expect(made).toContainText('Shown once. Put it in the sender’s settings.');
  await expect(made).toContainText('X-Webhook-Signature-V2, the hex HMAC-SHA256 of that time, a dot and the body');
  expect(held()).toMatchObject({ events: ['form.submitted'], prompt: 'A new lead arrived: {name}. Sum it up.', deliver: 'log', enabled: true });
  await made.getByRole('button', { name: 'Done' }).click();
@@ -92,22 +92,22 @@ test('an Administrator adds a route whose secret is shown once with how to sign,
  await expect(ask).toBeVisible();
  await ask.getByRole('button', { name: 'Delete webhook' }).click();
  await expect(rowOf(page, 'new-lead')).toHaveCount(0);
- await expect(panel.getByText('No webhooks. Add one to let another system wake this Agent.')).toBeVisible();
+ await expect(panel.getByText('None yet. A form, a CRM or n8n can wake this Agent.')).toBeVisible();
  expect(fake.settings.webhooks.size).toBe(0);
 
  // A reload keeps the route gone, and the secret is nowhere.
  await page.reload();
- await expect(panel.getByText('No webhooks. Add one to let another system wake this Agent.')).toBeVisible();
+ await expect(panel.getByText('None yet. A form, a CRM or n8n can wake this Agent.')).toBeVisible();
  await expect(page.getByText(secret)).toHaveCount(0);
  await panel.getByRole('button', { name: 'Add a webhook' }).click();
  await panel.getByLabel('Name', { exact: true }).fill('Bad Name');
- await panel.getByLabel('What it should do with the event').fill('x');
+ await panel.getByLabel('What to do with the event').fill('x');
  await panel.getByRole('button', { name: 'Make the webhook' }).click();
- await expect(panel.getByRole('alert')).toHaveText('A name is lowercase letters, numbers, dashes or underscores, 64 at most.');
+ await expect(panel.getByRole('alert')).toHaveText('Use lowercase letters, numbers, dashes or underscores, 64 at most.');
  await panel.getByLabel('Name', { exact: true }).fill('lead-form');
- await panel.getByLabel('What it should do with the event').fill('  ');
+ await panel.getByLabel('What to do with the event').fill('  ');
  await panel.getByRole('button', { name: 'Make the webhook' }).click();
- await expect(panel.getByRole('alert')).toHaveText('Say what it should do with the event.');
+ await expect(panel.getByRole('alert')).toHaveText('Say what to do with the event.');
  expect(fake.settings.webhooks.size).toBe(0);
  await panel.getByRole('button', { name: 'Cancel' }).click();
 
@@ -130,7 +130,7 @@ test('a Manager, a Contributor and a Viewer read the Agent\'s webhooks with no w
   await expect(row, role).toContainText('form.submitted');
   await expect(row.getByRole('button', { name: 'Copy address' }), role).toBeVisible();
   await expect(panel.getByRole('button', { name: /Add a webhook|Turn on|Turn off|Delete/ }), role).toHaveCount(0);
-  await expect(panel.getByText('Only an Administrator adds or changes webhooks.'), role).toBeVisible();
+  await expect(panel.getByText('Only an Administrator changes webhooks.'), role).toBeVisible();
   const create = await page.request.post('/api/agent-webhooks', { data: { company, agent: lead, action: 'create', name: 'other', events: [], prompt: 'x' } });
   expect(create.status(), role).toBe(403);
   expect((await create.json()).error, role).toBe('webhooksNotAllowed');

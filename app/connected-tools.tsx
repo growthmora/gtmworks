@@ -113,9 +113,8 @@ export function ConnectedTools({company,agent,name,owner,tools:given,tests=true,
   if(state==='unchecked') return {line:line(t('agentToolUnchecked'),true),button:null};
   return {line:line(t('agentToolConnected'),false,<ShellIcon name="check"/>),button:null};
  };
- const [before,after]=t('agentNoTools','{0}').split('{0}');
  const body=tools===undefined?null:tools===null?<div className="panel-card"><p className="panel-empty">{t('agentToolsUnreadable')}</p></div>
-  :!tools.length?<div className="panel-card"><p className="panel-empty">{before}<bdi>{name}</bdi>{after}</p></div>
+  :!tools.length?<div className="panel-card"><p className="panel-empty">{t('agentNoTools')}</p></div>
   :<ul className="panel-card">{tools.map(tool=>{ const {line,button}=stateParts(tool); return <li key={tool.key} className="panel-row" id={slug?`set-app-${tool.key}`:undefined}><AppTile app={tool}/><span className="panel-row__text">
     <span className="panel-row__t">{slug&&canOpen?<Link className="link-btn" id={`set-app-open-${tool.key}`} href={settingsHref(slug,'apps',{app:tool.key})}><bdi>{tool.name}</bdi></Link>:<bdi>{tool.name}</bdi>}</span>
     <span className="panel-row__d">{stateOf(tool)==='missing'?t('agentToolMissingLine',tool.use):tool.use}</span>{line}</span>{button}</li>; })}</ul>;

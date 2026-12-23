@@ -70,7 +70,7 @@ test('the Owner has Manage in the heading and Connect on a row not connected; Ma
 
 test('an Agent with no app reads the empty line with its own name, with no Manage', async () => {
  const none = await drawn({ tools: [], owner: true });
- expect(none.container.querySelector('.panel-empty')?.textContent).toBe('Mona only works on what you send it and doesn’t need outside tools.');
+ expect(none.container.querySelector('.panel-empty')?.textContent).toBe('No connected tools.');
  expect(none.container.querySelectorAll('button, .panel-row')).toHaveLength(0);
 });
 test('an Engine that cannot be read shows the apps\' line, with no rows and no Manage', async () => {

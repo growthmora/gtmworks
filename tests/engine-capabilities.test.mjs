@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { capabilities, capabilityGroups, capabilitySlices, capabilityAdrs, findCapabilities, capabilityHref } from '../lib/engine-capabilities.mjs';
+import { capabilities, capabilityGroups, findCapabilities, capabilityHref } from '../lib/engine-capabilities.mjs';
 
-// Settings › Everything the Engine can do (#3707): every row of the inventory's part 2, each at its home or held by its
-// decision, with no row left partly shown after the closing Surfaces and operations slice.
+// Settings › Everything the Engine can do (#3707): every row of the inventory's part 2, each at its home or held off
+// with its reason.
 const words = JSON.parse(readFileSync(new URL('../lib/messages/engine-capabilities.en.json', import.meta.url), 'utf8'));
 const t = key => words[key] ?? key;
 const inventory = readFileSync(new URL('../design-reference-layout/inventory/AGENTS-HERMES.md', import.meta.url), 'utf8');
@@ -20,24 +20,18 @@ test('the list has one row for each capability of the inventory, under its eight
   for (const row of capabilities) assert.ok(words[`cap.${row.id}`], row.id);
 });
 
-test('a held row names its decision, a partly shown row the slice that finishes it, and a shown row neither', () => {
+test('a held row gives its reason, and any other row none', () => {
   for (const row of capabilities) {
-    if (row.state === 'held') assert.ok(capabilityAdrs.includes(row.adr), row.id);
-    else assert.equal(row.adr, undefined, row.id);
-    if (row.state === 'partly') assert.ok(capabilitySlices.includes(row.slice), row.id);
-    else assert.equal(row.slice, undefined, row.id);
+    if (row.state === 'held') assert.ok(words[`capWhy.${row.why}`], row.id);
+    else assert.equal(row.why, undefined, row.id);
   }
-  for (const adr of capabilityAdrs) assert.ok(words[`capAdr.${adr}`], adr);
-  for (const slice of capabilitySlices) assert.ok(words[`capSlice.${slice}`], slice);
   assert.deepEqual(capabilities.filter(row => row.state === 'held').map(row => row.id).sort(),
     ['botRoom', 'browser', 'checkpoints', 'codeWork', 'commandsRun', 'desktop', 'egress', 'emergencyStop', 'gateways', 'kanbanAlerts', 'liveChrome', 'localModels', 'mcpFilters', 'meetings', 'pairing', 'plugins', 'snapshots', 'subAgentRouting', 'swarm', 'ttsFiles', 'vault', 'writeApproval']);
 });
 
-// #3707, the closing Surfaces and operations slice: every row is shown at a home or held with its decision. No row is
-// partly shown and no slice is left to come.
-test('the closing slice leaves no row partly shown: every capability is shown at its home or held with its decision', () => {
-  assert.deepEqual(capabilitySlices, []);
-  assert.ok(!capabilities.some(row => row.state === 'partly'));
+// #3707, the closing Surfaces and operations slice: every row is shown at a home or held off with its reason.
+test('every capability is shown at its home, held off with its reason, or not shown', () => {
+  assert.deepEqual([...new Set(capabilities.map(row => row.state))].sort(), ['held', 'off', 'shown']);
   const at = id => capabilities.find(item => item.id === id);
   // The rows this slice shows open where they live.
   for (const [id, href] of [
@@ -53,36 +47,32 @@ test('the closing slice leaves no row partly shown: every capability is shown at
     assert.equal(at(id).state, 'shown', id);
     assert.equal(capabilityHref(at(id).home, { slug: 'acme', role: 'owner', installOwner: true, main: 'm1' }), href, id);
   }
-  // Held rows name their decision; the ones whose Engine route is missing are held by the closing slice's ADR 0076.
-  for (const [id, adr] of [
-    ['emergencyStop', '0076'], ['egress', '0076'], ['checkpoints', '0076'], ['snapshots', '0076'],
-    ['localModels', '0076'], ['subAgentRouting', '0076'], ['swarm', '0076'],
-    ['pairing', '0036'], ['kanbanAlerts', '0036'], ['meetings', '0040'],
+  // Held rows give their reason; the ones whose Engine route is missing wait on the Engine.
+  for (const [id, why] of [
+    ['emergencyStop', 'engine'], ['egress', 'engine'], ['checkpoints', 'engine'], ['snapshots', 'engine'],
+    ['localModels', 'engine'], ['subAgentRouting', 'engine'], ['swarm', 'engine'],
+    ['pairing', 'noChannels'], ['kanbanAlerts', 'noChannels'], ['meetings', 'onePlugin'],
   ]) {
     assert.equal(at(id).state, 'held', id);
-    assert.equal(at(id).adr, adr, id);
+    assert.equal(at(id).why, why, id);
     assert.equal(capabilityHref(at(id).home, { slug: 'acme', role: 'viewer', main: 'm1' }), '/c/acme/agents/m1/tools#held-' + id, id);
   }
-  assert.ok(words['capAdr.0076'], 'the closing slice ADR is named in the catalogue');
 });
 
-// #4130: the pets box left Your profile, so its row says by itself that gtmworks does not show them and opens nowhere.
-test('the pets row says gtmworks does not show them, with no home and no link', () => {
+// #4130: the pets box left Your profile, so its row says they are not shown and opens nowhere.
+test('the pets row says they are not shown, with no home and no link', () => {
   const pets = capabilities.find(item => item.id === 'pets');
   assert.equal(pets.state, 'off');
   assert.equal(pets.home, undefined);
-  assert.equal(letters(pets.note), 'gtmworks does not show the Engine’s pets, achievements or skins; it keeps one calm look.');
   assert.equal(capabilityHref(pets.home, { slug: 'acme', role: 'owner', installOwner: true, main: 'm1' }), undefined);
   assert.ok(words.capOff);
 });
 
-const letters = key => words[key];
-
-test('the Tools and safety and Models rows that waited on the closing slice now open or name their decision', () => {
+test('the Tools and safety and Models rows that waited on the closing slice now open or give their reason', () => {
   const at = id => capabilities.find(item => item.id === id);
   for (const id of ['webBackend', 'connections', 'approvalPolicy', 'urlSafety', 'moa', 'compression', 'personality', 'timeZone', 'promptCaching', 'video', 'limits']) assert.equal(at(id).state, 'shown', id);
   for (const id of ['liveChrome', 'vault', 'codeWork']) assert.equal(at(id).state, 'held', id);
-  for (const id of ['emergencyStop', 'egress', 'checkpoints', 'localModels', 'subAgentRouting', 'swarm']) assert.equal(at(id).adr, '0076', id);
+  for (const id of ['emergencyStop', 'egress', 'checkpoints', 'localModels', 'subAgentRouting', 'swarm']) assert.equal(at(id).why, 'engine', id);
   assert.equal(capabilityHref(at('approvalPolicy').home, { slug: 'acme', role: 'viewer', main: 'm1' }), '/c/acme/agents/m1/tools#sa-h');
   assert.equal(capabilityHref(at('urlSafety').home, { slug: 'acme', role: 'manager', main: 'm1' }), '/c/acme/agents/m1/tools#sn-h');
   assert.equal(capabilityHref(at('webBackend').home, { slug: 'acme', role: 'owner', main: 'm1' }), '/c/acme/settings?section=tools');
@@ -92,9 +82,8 @@ test('the Tools and safety and Models rows that waited on the closing slice now 
   assert.equal(capabilityHref(at('limits').home, { slug: 'acme', role: 'owner', main: 'm1' }), '/c/acme/settings?section=models');
 });
 
-// #3707, the Routines slice: its five rows are shown where they live, and no row waits on it any more.
-test('the Routines slice leaves no row partly shown: each of its rows opens where it lives', () => {
-  assert.ok(!capabilitySlices.includes('routines'));
+// #3707, the Routines slice: its five rows are shown where they live, none held.
+test('each Routines row opens where it lives', () => {
   const at = id => capabilities.find(item => item.id === id);
   for (const id of ['jobTiming', 'jobDelivery', 'watchers', 'blueprints', 'loops']) assert.equal(at(id).state, 'shown', id);
   assert.equal(capabilityHref(at('blueprints').home, { slug: 'acme', role: 'manager', main: 'm1' }), '/c/acme/settings?section=routines');
@@ -131,11 +120,17 @@ test('a search keeps the rows whose name or heading holds every word typed', () 
   assert.deepEqual(findCapabilities('nothing like this', t), []);
 });
 
-test('the Agent\'s Tools tab names every held capability with its decision, at the anchor its row opens', async () => {
+test('the Agent\'s Tools tab names every held capability, at the anchor its row opens', async () => {
   const { heldAnchor } = await import('../lib/engine-capabilities.mjs');
   const place = JSON.parse(readFileSync(new URL('../lib/messages/areas/agents-place.en.json', import.meta.url), 'utf8'));
   for (const row of capabilities.filter(item => item.state === 'held')) {
-    assert.match(place[`agentsPlaceHeld.${row.id}`] ?? '', new RegExp(`ADR ${row.adr}`), row.id);
+    assert.ok(place[`agentsPlaceHeld.${row.id}`], row.id);
     assert.deepEqual(row.home, { agent: 'tools', anchor: heldAnchor(row.id) });
   }
+});
+
+// #4459: an ADR number is ours, not something a person reads on the page.
+test('no word of the page or of the held list names an ADR', () => {
+  const area = JSON.parse(readFileSync(new URL('../lib/messages/areas/agents-place.en.json', import.meta.url), 'utf8'));
+  for (const [key, text] of [...Object.entries(words), ...Object.entries(area)]) assert.doesNotMatch(text, /\bADR\b/, key);
 });

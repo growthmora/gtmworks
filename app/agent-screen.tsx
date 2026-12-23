@@ -25,7 +25,7 @@ import { useScreenLive } from '@/app/screen-live';
 // While the view is open on an awake Screen its picture is the live stream (#713, app/screen-live.ts), which replaces
 // the refreshing one. A Member who is not a Viewer takes control there for this session (renderViewer, the scr-take,
 // scr-take-cancel, scr-take-go and scr-giveback cases): "Take control" asks first, with the keyboard on "Allow for this
-// session"; then the chip, the foot, the frame's outline and the card's line say they have control, and their mouse and
+// session"; then the foot, the frame's outline and the card's line say they have control, and their mouse and
 // keyboard work the Screen. "Done" gives it back; closing the view, leaving the page, the Screen sleeping or going, or
 // losing the connection gives it back too, said once by the live stream (#1184): closing the view in the reference's
 // words, every other way with the same words naming no cause (#1288).
@@ -127,7 +127,7 @@ export function AgentScreen({company,agent,name,canWake}:{company:string,agent:s
 
  const can=state!=='asleep'||canWake;
  const pill=state==='asleep'?<><ShellIcon name="sun"/><span>{t('screenWake')}</span></>:state==='waking'?<span>{t('screenWakingPill')}</span>:<><ShellIcon name="eye"/><span>{t('screenWatch')}</span></>;
- const line=state==='asleep'?t('screenAsleepLine'):state==='waking'?t('screenWakingLine'):holding?t('screenControlLine',name):null;
+ const line=state==='asleep'?t('screenAsleepLine'):state==='awake'&&holding?t('screenControlLine'):null;
  const overlay=<span className="scr-ov" aria-hidden={can?'false':'true'}>
   {can?<span className="scr-ov__pill">{pill}</span>:null}
   {line?<span className="scr-ov__line">{line}</span>:null}
@@ -206,17 +206,17 @@ function ScreenViewer({company,agent,name,state,picture,withheld,canWake,refused
  const awake=state==='awake';
  const named=(key:string)=>t(key,'{0}').split('{0}').flatMap((part,at)=>at?[<bdi key={at}>{name}</bdi>,part]:[part]);
  let foot:ReactNode;
- if(!awake) foot=<div className="vw-mode"><b>{t('screenWatchingOnly')}</b><span>{state==='waking'?t('screenFootWaking'):t('agentScreenOff')}</span></div>;
+ // Asleep or waking up, the picture says so itself.
+ if(!awake) foot=null;
  else if(other) foot=<div className="vw-mode"><b>{t('screenWatchingOnly')}</b><span>{screen.by?t('screenHeldBy',screen.by):t('screenHeldByOther')}</span></div>;
- else if(!canWake) foot=<div className="vw-mode"><b>{t('screenWatchingOnly')}</b><span>{t('screenFootViewer',name)}</span></div>;
+ else if(!canWake) foot=<div className="vw-mode"><b>{t('screenWatchingOnly')}</b><span>{t('screenFootViewer')}</span></div>;
  else if(mine) foot=<><div className="vw-mode"><b>{t('screenYouHaveControl')}</b><span>{t('screenFootControl',name)}</span></div>
   <span className="vw-foot__acts"><button ref={doneButton} type="button" className="btn btn--primary" onClick={()=>screen.giveBack()}>{t('screenDone')}</button></span></>;
  else if(asking) foot=<><div className="vw-mode" id="vw-confirm-t"><b>{named('screenTakeAsk')}</b><span>{t('screenTakeBody')}</span></div>
   <span className="vw-foot__acts"><button type="button" className="btn btn--secondary" onClick={()=>{ setAsking(false); focusLater(takeButton); }}>{t('cancel')}</button>
    <button ref={allowButton} type="button" className="btn btn--primary" aria-describedby="vw-confirm-t" onClick={()=>screen.take()}>{t('screenAllow')}</button></span></>;
- else foot=<><div className="vw-mode"><b>{t('screenWatchingOnly')}</b><span>{t('screenFootWatch',name)}</span></div>
-  <span className="vw-foot__acts"><span className="vw-take__d" id="vw-take-d"><ShellIcon name="shield"/>{t('screenTakeNeeds')}</span>
-   <button ref={node=>{ takeButton.current=node; first.current=node; }} type="button" className="btn btn--secondary" aria-describedby="vw-take-d"
+ else foot=<><div className="vw-mode"><b>{t('screenWatchingOnly')}</b></div>
+  <span className="vw-foot__acts"><button ref={node=>{ takeButton.current=node; first.current=node; }} type="button" className="btn btn--secondary"
     onClick={()=>{ setAsking(true); focusLater(allowButton); }}><ShellIcon name="hand"/><span>{t('screenTake')}</span></button></span></>;
  // The live stream's element, drawn over the picture once a stream shows; gtmworks streams nothing while another person
  // holds control, so it stays empty then, over the withheld frame.
@@ -230,7 +230,6 @@ function ScreenViewer({company,agent,name,state,picture,withheld,canWake,refused
   <div className="vw">
    <header className="vw__head"><AgentFace agent={agent} size={32}/>
     <div className="vw__titles"><h2 className="vw__title" id="viewer-title">{named('screenViewerTitle')}</h2></div>
-    {mine?<span className="badge vw-chip vw-chip--ctrl"><ShellIcon name="hand"/>{t('screenYouHaveControl')}</span>:<span className="badge vw-chip"><ShellIcon name="eye"/>{t('screenWatching')}</span>}
     <button ref={closeButton} type="button" className="circle-btn" aria-label={t('screenClose')} onClick={close}><ShellIcon name="x"/></button>
    </header>
    <div className="vw__body"><div className="vw__stage">
@@ -240,7 +239,7 @@ function ScreenViewer({company,agent,name,state,picture,withheld,canWake,refused
     </div>:null}
     {state==='asleep'?refused:null}
    </div></div>
-   <footer className="vw__foot">{foot}</footer>
+   {foot&&<footer className="vw__foot">{foot}</footer>}
   </div>
  </dialog>;
 }

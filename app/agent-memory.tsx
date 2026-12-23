@@ -155,14 +155,13 @@ export function AgentMemory({company,agent,notes,canReset,canEdit,canForget,know
  const matched=found?visible.filter(note=>note.text.toLowerCase().includes(found.toLowerCase())):visible;
  const clearSearch=()=>{ setQuery(''); search.current?.focus(); };
  const errorLine=editError==='empty'?t('memoryNoteEmpty'):editError==='tooLong'?t('memoryTooLong'):editError==='stale'?t('memoryStale'):editError==='failed'?t('memoryEditFailed'):null;
- const intro=`${t('memoryIntro')} ${t('memoryIntroAgent',agent.name)}${(canEdit&&canForget)?` ${t('memoryIntroEdit')}`:''}`;
+ const intro=t('memoryIntro');
  return <section className="dp-sec" aria-labelledby="mem-h">
   <h3 className="dp-label"><span><span id="mem-h">{t('memoryHeading',agent.name)} <span className="muted num">{visible.length}</span></span>{introAsHelp&&<InfoTip about={t('memoryHeading',agent.name)} id="mem-intro">{intro}</InfoTip>}</span>
    {canReset&&!asking&&<button ref={resetButton} type="button" className="link-btn" aria-expanded={false} onClick={ask}>{t('memoryReset')}</button>}</h3>
   {/* In Settings the introduction is the heading's optional help (#614); the details panel keeps it as a line. */}
   {!introAsHelp&&<p className="mem-intro">{intro}</p>}
-  <p className="mem-know"><ShellIcon name="book"/><span>{t('memoryKnow',agent.name)}</span>
-   {knowledgeHref&&<Link className="link-btn" href={knowledgeHref}>{t('memoryOpenKnowledge')}</Link>}</p>
+  {knowledgeHref&&<p className="mem-know"><ShellIcon name="book"/><Link className="link-btn" href={knowledgeHref}>{t('memoryOpenKnowledge')}</Link></p>}
   <div className="mem-search"><label className="sr-only" htmlFor="mem-q">{t('memorySearch')}</label>
    <input type="search" id="mem-q" ref={search} autoComplete="off" placeholder={t('memorySearch')} value={query} onChange={event=>setQuery(event.target.value)}
     onKeyDown={event=>{ if(event.key==='Escape'&&query) { event.preventDefault(); event.stopPropagation(); setQuery(''); } }}/></div>

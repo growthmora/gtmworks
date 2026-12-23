@@ -61,8 +61,8 @@ test('the rail\'s Agents lists the Agents; a tile opens the Agent\'s page, whose
   // Tools names what is held for every Agent, with the decision that holds it.
   await tablist.getByRole('tab',{name:'Tools'}).click();
   const tools=page.getByRole('tabpanel',{name:'Tools'});
-  await expect(tools.getByText('Browser toolset: off; the Agent’s screen stands in for it (ADR 0042).')).toBeVisible();
-  await expect(tools.getByText('Per-app tool filters: none; every App gives all its tools (ADR 0021).')).toBeVisible();
+  await expect(tools.getByText('Browser toolset: off. The Agent’s screen instead.')).toBeVisible();
+  await expect(tools.getByText('Per-app tool filters: off. Every App gives all its tools.')).toBeVisible();
   // Log opens the activity log filtered to the Agent.
   await tablist.getByRole('tab',{name:'Log'}).click();
   await expect(page.getByRole('tabpanel',{name:'Log'}).getByRole('link',{name:'Open the activity log'})).toHaveAttribute('href',`/c/rs-learning/log?who=t:${scout.id}`);

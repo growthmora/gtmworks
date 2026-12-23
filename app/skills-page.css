@@ -48,11 +48,17 @@
 .gw .sk-saved { display: inline-flex; align-items: center; gap: 4px; color: var(--gw-accent); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-medium); }
 .gw .sk-saved .gw-icon { width: 14px; height: 14px; }
 .gw .sk-state { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; max-width: 45%; color: var(--gw-text-2); font-size: var(--gw-fs-sm); text-align: end; }
-.gw .sk-why { color: var(--gw-text-4); font-size: var(--gw-fs-xs); }
+/* Why there is no switch, once over the Skills it covers. */
+.gw .sk-why { margin: 0; color: var(--gw-text-4); font-size: var(--gw-fs-xs); }
+/* Without this the product's button floor stretches the 20px track to 36. */
+.gw .sk-page .switch[role="switch"] { min-height: 0; }
 .gw .sk-page .switch::before { content: ""; position: absolute; inset: -12px -6px; }
 .gw .sk-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 32px 16px; color: var(--gw-text-2); font-size: var(--gw-fs-base); text-align: center; }
 .gw .sk-empty p { margin: 0; }
 .gw .sk-clear { min-height: 44px; padding: 0 16px; border-radius: var(--gw-r-full); border: 1px solid var(--gw-border-1); background: var(--gw-bg-pane); color: var(--gw-text-1); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-medium); cursor: pointer; }
 .gw .sk-clear:hover { background: var(--gw-bg-elevated-hover); }
+.gw #skill-hub h3:not(:first-child) { margin-block: 24px 8px; }
+.gw #skill-hub-open :is(h4, pre) { margin-block: 16px 4px; }
+.gw #skill-hub-open :is(p, ul) { margin-block: 4px; }
 .gw .sk-adding { display: flex; flex-direction: column; gap: 16px; max-width: 752px; margin-inline: auto; }
 @media (prefers-reduced-motion: reduce) { .gw .sk-chip { transition: none; } }

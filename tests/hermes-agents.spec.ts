@@ -50,7 +50,7 @@ test('the main Agent is the Company’s own and is refused; an Owner removes ano
   // The main Agent's page says why it cannot be removed, and offers no Delete.
   await page.goto(`/c/rs-learning/agents/${mona.id}/settings`);
   await page.locator('#set-g-advanced').click();
-  await expect(page.getByText('The main agent is the company’s own agent. It can’t be removed.',{exact:true})).toBeVisible();
+  await expect(page.getByText('The main agent can’t be removed.',{exact:true})).toBeVisible();
   await expect(page.locator('#danger-delete')).toHaveCount(0);
   const mainRefused=await post({agent:mona.id});
   expect(mainRefused.status()).toBe(409); expect((await mainRefused.json()).error).toBe('hermesMainAgent');

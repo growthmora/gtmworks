@@ -35,9 +35,10 @@ export default async function Skills({company,slug,agents,writers,owner=false,ma
  const own=manage?writers:[];
  const write=(file:boolean)=><SkillWrite company={company} slug={slug} agents={own} file={file} words={writeWords(text)}/>;
  if(adding) return <div className="sk-adding">
-  <Link className="sk-back" href={`/c/${slug}/skills`}><ShellIcon name="back"/>{s('backToSkills')}</Link>
-  {own.length>0&&<section className="panel agents-panel section-title skills-controls"><h2>{s('uploadSkill')}</h2><p>{s('skillsAreInstructionsInSkillMd')}</p>{write(true)}</section>}
-  {own.length>0&&<section className="panel agents-panel section-title skills-controls"><h2>{s('mySkills')}</h2><p>{s('skillsTheTeamWrote')}</p>{write(false)}</section>}
+  {/* `forward` draws the chevron that points left (components/shell-icon.tsx). */}
+  <Link className="sk-back" href={`/c/${slug}/skills`}><ShellIcon name="forward"/>{s('backToSkills')}</Link>
+  {own.length>0&&<section className="panel agents-panel section-title skills-controls"><h2>{s('uploadSkill')}</h2>{write(true)}</section>}
+  {own.length>0&&<section className="panel agents-panel section-title skills-controls"><h2>{s('mySkills')}</h2>{write(false)}</section>}
   {owner&&<SkillHub company={company} text={hubWords(text)}/>}
  </div>;
  return agents===null?<p className="empty">{s('skillsNotRead')}</p>:agents.length===0?<p className="empty">{t('noSkillsYet')}</p>
