@@ -62,7 +62,7 @@ await main(async () => {
  expect('the ads of a campaign', [opened.ads.map(ad => [ad.name, ad.value]), opened.other], [[['فيديو 1', '900'], ['Static', '100']], []]);
  expect('the App\'s write tool was never called', tools().includes('ads_update_entity'), false);
  const { spend: { at: chartsAt, ...drawn } } = await ads('ad-spend/charts', 'alpha', { days: 7 });
- expect('by day and by channel (#4201), a hair short of the total', [drawn, chartsAt === spent.current.at], [{ state: 'read',
+ expect('by day and by channel (#4201), a hair short of the total', [drawn, chartsAt === (await ads('ad-spend', 'alpha', { days: 7 })).current.at], [{ state: 'read',
   series: [{ unit: 'EGP', total: '1234.56', days: ['1000', '0', '0', '234.56', '0', '0', '0'], channels: [{ name: 'facebook', value: '1234.5' }, { name: null, value: '0.06' }] }], zones: ['America/Los_Angeles'] }, true]);
  expect('another Company', await ads('ad-spend', 'beta', { days: 7 }), { state: 'no_app' });
  expect('the route with no key', (await api('/gtmworks/ad-spend', { method: 'POST', key: '', body: {} })).status, 401);
