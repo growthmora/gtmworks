@@ -65,8 +65,8 @@ def sums(**all):
 rpc("initialize", {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "probe", "version": "1"}})
 rpc("notifications/initialized", {}, answered=False)
 expect("confirmed orders and every lead, both periods", figures(), [[253, sorted(sums(EGP="2525.0", USD="22.5"), key=lambda one: one["currency"]), 130], [40, sums(EGP="200.0"), 0]])
-wholly = {"filter": '[["invoice_ids.payment_state", "in", ["paid", "in_payment"]]]', "date": "invoice_ids.matched_payment_ids.date"}
-expect("orders paid in full, on their first payment's day", company().save(wholly, {"filter": '[["type", "=", "opportunity"]]'}), {"state": "saved", "days": 30, "sales": 2, "leads": 65})
+wholly = {"filter": '[["invoice_status", "=", "invoiced"], ["invoice_ids.move_type", "=", "out_invoice"], ["invoice_ids.payment_state", "in", ["paid", "in_payment"]], ["invoice_ids", "not any", [["state", "=", "posted"], ["payment_state", "not in", ["paid", "in_payment"]]]]]', "date": "invoice_ids.matched_payment_ids.date"}
+expect("orders invoiced and paid in full, on their first payment's day, none half paid", company().save(wholly, {"filter": '[["type", "=", "opportunity"]]'}), {"state": "saved", "days": 30, "sales": 2, "leads": 65})
 expect("one paid in two parts is one sale, in the first part's period", figures(), [[1, sums(EGP="1000.0"), 65], [1, sums(EGP="500.0"), 0]])
 order = '[["state", "=", "sale"]]'
 one = '[["state", "=", "sale"], ["company_id.name", "=", "My Company"]]'

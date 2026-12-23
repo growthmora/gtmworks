@@ -108,6 +108,22 @@ for (const [name, spend, sales, says, revenue] of [
  if (name === 'no sale') expect([tile('sales'), tile('revenue')].map(node => node.querySelector('.kpi__final')?.textContent)).toEqual(['0', '0']);
 });
 
+test('a period before in another currency is said on the cost per sale', async () => {
+ const read = sold();
+ stub([spent(['EGP', '1000'])], [{ ...read, previous: { ...read.previous, sales: { state: 'read', at, count: 1, revenue: [{ currency: 'USD', value: '9' }] } } }]);
+ await render(figures());
+ await expect.poll(() => tile('costPerSale').textContent).toContain('Before: not in one currency · Dec 9 – Dec 15');
+});
+
+test('what a saved rule counts stays on the screen when the figures cannot be read again', async () => {
+ stub([spent(['EGP', '1000'])], [sold(), null], [{ state: 'saved', days: 30, sales: 57, leads: 3 }]);
+ const screen = await render(figures());
+ await screen.getByRole('button', { name: 'What counts as a sale' }).click();
+ await screen.getByRole('button', { name: 'Save' }).click();
+ await expect.poll(() => tile('sales').textContent).toContain('Could not be read');
+ await expect.element(screen.getByText('Saved. In the last 30 days this counts:')).toBeVisible();
+});
+
 test('the page says which rule is in use, a filter opening under its line; a Manager is given no way to change it', async () => {
  stub([spent(['EGP', '1000'])], [sold(40, [['EGP', '88000']], own)]);
  const screen = await render(figures(false));
@@ -136,6 +152,7 @@ for (const width of [390, 1440]) test(`an Administrator sets the rule, reads why
  await filter.fill(own.sales.filter); await date.fill('invoice_ids');
  const frame = document.querySelector('dialog')!;
  expect(frame.scrollWidth).toBeLessThanOrEqual(frame.clientWidth + 1);
+ if (width === 390) for (const box of [filter, date, dialog.getByRole('button', { name: 'Save' }), dialog.getByRole('link', { name: 'Filters to copy' })]) expect(box.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
  for (const row of dialog.getByRole('radio').elements()) expect(row.closest('label')!.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
  const save = dialog.getByRole('button', { name: 'Save' });
  await save.click();

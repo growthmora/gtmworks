@@ -87,7 +87,8 @@ so the card names no proxy anywhere.
 **Numbers** shows the Company's leads, sales and revenue from Odoo for the last 7 or 30 whole days, today left out, and for
 as many days before. With the Meta Ads app connected too ([connect-meta-ads.md](connect-meta-ads.md)), it also shows what
 one sale and one lead cost, when the spend and the orders are in one currency. Odoo does the counting and the adding, so
-no order is missed however many there are. Days are the Company's main Agent's own, from its time zone. Revenue is the
+no order is missed however many there are. Days are the Company's main Agent's own, from its time zone; an ad
+account counts its spend by days in its own. Revenue is the
 orders' totals, tax included. The user of step 3 needs read access to **CRM** for the leads; with no CRM app in Odoo the
 leads say **Could not be read** and the sales still show.
 
@@ -103,13 +104,14 @@ name reaches a related record. Several conditions side by side all have to hold.
 
 | What counts | Filter | Date field |
 | --- | --- | --- |
-| Orders paid in full, on the day of their first payment | `[["invoice_ids.payment_state", "in", ["paid", "in_payment"]]]` | `invoice_ids.matched_payment_ids.date` |
+| Orders invoiced and paid in full, on the day of their first payment | `[["invoice_status", "=", "invoiced"], ["invoice_ids.move_type", "=", "out_invoice"], ["invoice_ids.payment_state", "in", ["paid", "in_payment"]], ["invoice_ids", "not any", [["state", "=", "posted"], ["payment_state", "not in", ["paid", "in_payment"]]]]]` | `invoice_ids.matched_payment_ids.date` |
 | Confirmed orders of one legal company | `[["state", "=", "sale"], ["company_id.name", "=", "My Company"]]` | `date_order` |
 | Leads of one legal company | `[["company_id.name", "=", "My Company"]]` | |
 | Leads that are not archived or lost | `[["active", "=", true]]` | |
 
 When the date is on a record an order may have several of, such as its payments, the filter's conditions on that record
-and the date hold on the same one, and the order counts once, on the first such date. That needs Odoo 17 or later.
+and the date hold on the same one, and the order counts once, on the first such date. That needs Odoo 17 or later, and each `|` in the filter to be about
+that record alone or not about it at all.
 
 The page only reads: it calls the server's `aggregate_records` and `get_fields` and nothing else. When two Agents have
 their own Odoo sign-ins, the figures come through the one the rule was saved with.

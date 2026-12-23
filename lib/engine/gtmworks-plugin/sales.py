@@ -15,6 +15,7 @@ reach a related record by a dotted name. When the date is on a record an order m
 
 - the filter's conditions on that record, and on each one on the way to it, hold on one and the same record as the date, so
   a draft payment made today never lets an order paid last month count today;
+- a condition that mixes that record with the order in one ``|`` is refused, as its date could not be held to it;
 - the order counts once, on the first such date, so an order paid in two parts is one sale.
 
 Days are the main profile's own, cut at its midnight; Odoo keeps its times in UTC. The rule is kept in the main profile's
@@ -55,7 +56,7 @@ logger = logging.getLogger(__name__)
 
 
 class Wrong(app_read.Refused):
-    """A rule that cannot be used: ``why`` is not_filter, no_field, not_date or odoo (its own words in ``said``)."""
+    """A rule that cannot be used: ``why`` is not_filter, mixed, no_field, not_date or odoo (its own words in ``said``)."""
 
     def __init__(self, why: str, **more):
         super().__init__(why)
@@ -139,13 +140,17 @@ def _on_record(part: list, holder: str) -> list | None:
 
 def _dated(names: list[str], terms: list, dates: list[tuple[str, str]]) -> tuple[list, list]:
     """`terms` with the date reached by `names` held to `dates`: what is asked of this record itself, and what of the one
-    record on the way to the date, each condition about a record on that way held on that very record."""
+    record on the way to the date, each condition about a record on that way held on that very record. One expression about
+    both cannot be split so, and is refused: its date would be free of it. A ``!`` about the record stays an order's: none."""
     if len(names) == 1:
         return terms, [[names[0], how, when] for how, when in dates]
     here, there = [], []
     for part in _expressions(terms):
         own = _on_record(part, names[0])
         if own is None:
+            about = [isinstance(term[0], str) and term[0].partition(".")[0] == names[0] for term in part if isinstance(term, list)]
+            if any(about) and not all(about):
+                raise Wrong("mixed")
             here += part
         else:
             there += own

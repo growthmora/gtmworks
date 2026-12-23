@@ -29,7 +29,7 @@ export function SalesRuleDialog({company,rule,saved,closed}:{company:string,rule
   setSaving(false); setAnswer(said??{state:'unread'});
   if(said?.state==='saved') saved();
  };
- const reason=refused&&(refused.why==='not_filter'?t('numbersRuleNotFilter',example):refused.why==='no_field'?t('numbersRuleNoField',refused.field??''):refused.why==='not_date'?t('numbersRuleNotDate',refused.field??''):t('numbersRuleOdoo',refused.said??''));
+ const reason=refused&&(refused.why==='not_filter'?t('numbersRuleNotFilter',example):refused.why==='mixed'?t('numbersRuleMixed'):refused.why==='no_field'?t('numbersRuleNoField',refused.field??''):refused.why==='not_date'?t('numbersRuleNotDate',refused.field??''):t('numbersRuleOdoo',refused.said??''));
  const wrong=(part:'sales'|'leads')=>refused?.part===part&&<span className="set-err" role="alert" id={`${id}-${part}-wrong`}>{reason}</span>;
  const ofDate=refused?.why==='no_field'||refused?.why==='not_date';
  const held=(part:'sales'|'leads',date=false)=>refused?.part===part&&ofDate===date?{'aria-invalid':true,'aria-describedby':`${id}-${part}-wrong`}:{};

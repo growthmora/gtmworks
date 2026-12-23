@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { costEach, moneyDigits, type CostEach, type Period } from '@/lib/numbers.mjs';
 import type { AdSpend } from '@/lib/engine/ad-spend.mjs';
-import type { Amount, SalesPeriod, SalesRead } from '@/lib/engine/sales.mjs';
+import type { Amount, SalesPeriod, SalesRead, SalesRule } from '@/lib/engine/sales.mjs';
 import { useAppRead, type AppRead } from './app-read';
 import { FigureRow } from './numbers-client';
 import { SalesRuleDialog } from './sales-rule';
@@ -20,38 +20,38 @@ const count=(value:number):Value[]=>[{value,digits:0}];
 const money=(sums:Amount[]):Value[]=>sums.length?sums.map(({currency,value})=>({currency,value:Number(value),digits:moneyDigits(Number(value))})):count(0);
 
 export function AppFigures({company,period,owner}:{company:string,period:Period,owner:boolean}) {
- const {t}=useI18n(); const [ruling,setRuling]=useState(false);
+ const {t}=useI18n(); const [ruling,setRuling]=useState<SalesRule|null>(null);
  const spend=useAppRead<AdSpend>('/api/numbers/spend',company,period), sales=useAppRead<SalesRead>('/api/numbers/sales',company,period);
  const rule=sales.read?.state==='read'?sales.read.rule:null;
- const change=(label:string)=>owner&&rule&&<button type="button" className="link-btn" onClick={()=>setRuling(true)}>{label}</button>;
+ const change=(label:string)=>owner&&rule&&<button type="button" className="link-btn" onClick={()=>setRuling(rule)}>{label}</button>;
  const own=(line:string,filter:string)=><details className="kpi__rule"><summary>{line}</summary><code dir="ltr">{filter}</code></details>;
- return <><FigureRow period={period}>
+ return <><span className="sr-only" role="status">{spend.read===null||sales.read===null?t('numbersReading'):''}</span><FigureRow period={period}>
    <SpendTile company={company} period={period} owner={owner} spend={spend}/>
    <OdooTile name="leads" label={t('numbersLeads')} period={period} sales={sales} part="leads" values={one=>one.leads.state==='read'?count(one.leads.count):null}
     rule={rule&&(rule.leads?own(t('numbersLeadsOwn'),rule.leads.filter):t('numbersLeadsFirst'))} act={change(t('numbersRuleLead'))}/>
    <OdooTile name="sales" label={t('numbersSales')} period={period} sales={sales} part="sales" values={one=>one.sales.state==='read'?count(one.sales.count):null}
     rule={rule&&(rule.sales?own(t('numbersSalesOwn',rule.sales.date),rule.sales.filter):t('numbersSalesFirst'))} act={change(t('numbersRuleSale'))}/>
    <CostTile name="costPerSale" label={t('numbersCostPerSale')} period={period} spend={spend} sales={sales}/>
-   <OdooTile name="revenue" label={t('numbersRevenue')} period={period} sales={sales} part="sales" values={one=>one.sales.state==='read'?money(one.sales.revenue):null} rule={rule&&t('numbersRevenueNote')}/>
+   <OdooTile name="revenue" label={t('numbersRevenue')} period={period} sales={sales} part="sales" values={one=>one.sales.state==='read'?money(one.sales.revenue):null} rule={rule&&t('numbersRevenueNote')} wide/>
    <CostTile name="costPerLead" label={t('numbersCostPerLead')} period={period} spend={spend} sales={sales}/>
   </FigureRow>
-  {ruling&&rule&&<SalesRuleDialog company={company} rule={rule} saved={()=>sales.again(false)} closed={()=>setRuling(false)}/>}</>;
+  {ruling&&<SalesRuleDialog company={company} rule={ruling} saved={()=>sales.again(false)} closed={()=>setRuling(null)}/>}</>;
 }
 
 // A figure Odoo gives: leads, sales or revenue, with the rule it is counted by.
-function OdooTile({name,label,period,sales:{read,reading,again},part,values,rule,act}:{name:'leads'|'sales'|'revenue',label:string,period:Period,sales:AppRead<SalesRead>,part:'leads'|'sales',
- values:(one:SalesPeriod)=>Value[]|null,rule:ReactNode,act?:ReactNode}) {
+function OdooTile({name,label,period,sales:{read,reading,again},part,values,rule,act,wide=false}:{name:'leads'|'sales'|'revenue',label:string,period:Period,sales:AppRead<SalesRead>,part:'leads'|'sales',
+ values:(one:SalesPeriod)=>Value[]|null,rule:ReactNode,act?:ReactNode,wide?:boolean}) {
  const {t}=useI18n();
  const whole=read?.state==='read'?read:null, shown=whole&&values(whole.current);
  const unread=read?.state==='unread'||whole!==null&&!shown, halfUnread=whole!==null&&!values(whole.previous);
  const at=(one?:SalesPeriod)=>one?.[part].state==='read'?one[part].at:null;
- return <FigureTile name={name} label={label} period={period} reading={reading} first={read===null} values={shown} alert={unread}
+ return <FigureTile name={name} label={label} period={period} reading={reading} first={read===null} values={shown} alert={unread} wide={wide}
   note={read?.state==='no_app'?t('numbersNoSource'):unread?t('numbersUnread'):null} app={odoo} span={whole?.current} before={whole&&values(whole.previous)} beforeSpan={whole?.previous}
   at={oldest(at(whole?.current),at(whole?.previous))}>
-  {rule&&<span className="kpi__delta">{rule}</span>}
+  {rule&&<div className="kpi__delta">{rule}</div>}
   {whole||unread?<span className="kpi__acts">
    {(unread||halfUnread)&&<button type="button" className="link-btn" disabled={reading} onClick={()=>again(false)}>{t('tryAgain')}</button>}
-   {shown&&act!==undefined&&<button type="button" className="link-btn" disabled={reading} onClick={()=>again(true)}>{t('numbersReadAgain')}</button>}{act}</span>:null}
+   {shown&&name!=='revenue'&&<button type="button" className="link-btn" disabled={reading} onClick={()=>again(true)}>{t('numbersReadAgain')}</button>}{act}</span>:null}
  </FigureTile>;
 }
 
@@ -67,6 +67,6 @@ function CostTile({name,label,period,spend,sales}:{name:'costPerSale'|'costPerLe
  const why={unread:sale?'numbersCostSaleUnread':'numbersCostLeadUnread',none:sale?'numbersCostNoSales':'numbersCostNoLeads',currencies:sale?'numbersCostSaleCurrencies':'numbersCostLeadCurrencies'} as const;
  const first=spend.read===null||sales.read===null, shown=!first&&!('why' in now);
  return <FigureTile name={name} label={label} period={period} reading={spend.reading||sales.reading} first={first} values={first?null:values(now)} note={!first&&'why' in now?t(why[now.why]):null}
-  app={t('numbersApps',metaAds,odoo)} span={shown?span?.current:null} beforeSpan={shown?span?.previous:null} before={'why' in then?then.why==='none'?[]:then.why==='unread'?null:undefined:values(then)}
+  app={t('numbersApps',metaAds,odoo)} span={shown?span?.current:null} wide={!sale} beforeSpan={shown?span?.previous:null} before={!('why' in then)?values(then):then.why==='none'?[]:then.why==='unread'?null:then.why}
   at={shown?oldest(now.at,'why' in then?null:then.at):null}/>;
 }

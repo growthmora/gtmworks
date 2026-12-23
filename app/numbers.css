@@ -123,6 +123,8 @@
      and an invisible ring around each makes its tap area 44px without making the bar taller. */
   .gw .frame-head .topbar__actions .segmented a { position: relative; min-height: 0; }
   .gw .frame-head .segmented a::before { content: ""; position: absolute; inset: -9px 0; }
+  .gw.ad-dlg :is(.rule-own .set-input, .modal__foot .btn) { min-height: 44px; }
+  .gw.ad-dlg .rule-guide { display: inline-flex; align-items: center; min-height: 44px; }
   .gw .numbers-page .kpi__rule summary::before { content: ""; position: absolute; inset: -14px 0; }
   .gw .numbers-page .kpi__acts .link-btn::before { content: ""; position: absolute; inset: -14px -4px; }
   .gw .numbers-page .panel__h .agents-link { position: relative; }

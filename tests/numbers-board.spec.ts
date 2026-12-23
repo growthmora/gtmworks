@@ -225,7 +225,7 @@ test('an Administrator sets what counts as a sale and reads the cost of one; a M
    try {
     await signIn(theirs,email,numbers);
     const own=theirs.getByRole('main');
-    await expect(own.getByRole('heading',{name:'The Agents’ work'})).toBeVisible();
+    await expect(own.getByRole('heading',{name:'What the agents did this week'})).toBeVisible();
     if(sees) { await expect(own.locator('.kpi[data-figure="revenue"] .kpi__final')).toHaveText('120,000'); await expect(own.getByRole('button',{name:/What counts/})).toHaveCount(0); }
     else await expect(own.locator('.kpi')).toHaveCount(0);
     // Asked by their own session past the page, the server decides the same.

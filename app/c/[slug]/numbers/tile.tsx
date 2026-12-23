@@ -17,13 +17,13 @@ const dateRange=({since,until}:{since:string,until:string},locale:string)=>{
 const written=({currency,value,digits}:Value,locale:string)=>`${currency?`${currency} `:''}${formatNumber(value,digits,locale)}`;
 
 /** `values` is null while there is none to show; `before` is null when the period before could not be read, empty when
- * it had none, and left out when nothing is said of it. `at` is when what is shown was read, the older of the two periods. */
-export function FigureTile({name,label,period,reading,first,values,note,alert=false,app,span,before,beforeSpan,at,children}:{name:FigureName,label:string,period:Period,reading:boolean,first:boolean,values:Value[]|null,
- note?:ReactNode,alert?:boolean,app:string,span?:{since:string,until:string}|null,before?:Value[]|null,beforeSpan?:{since:string,until:string}|null,at?:number|null,children?:ReactNode}) {
+ * it had none, and `currencies` when it had them in more than one. `at` is when what is shown was read, the older of the two periods. */
+export function FigureTile({name,label,period,reading,first,values,note,alert=false,wide=false,app,span,before,beforeSpan,at,children}:{name:FigureName,label:string,period:Period,reading:boolean,first:boolean,values:Value[]|null,
+ note?:ReactNode,alert?:boolean,wide?:boolean,app:string,span?:{since:string,until:string}|null,before?:Value[]|'currencies'|null,beforeSpan?:{since:string,until:string}|null,at?:number|null,children?:ReactNode}) {
  const {t,locale}=useI18n(); const [from]=useState(()=>figureStart(name,period));
  const none=!values&&!first;
  useLayoutEffect(()=>{ if(none) forgetFigure(name); },[name,none]);
- return <div className={name==='revenue'||name==='costPerLead'?'kpi kpi--wide':'kpi'} data-figure={name} aria-busy={reading}>
+ return <div className={wide?'kpi kpi--wide':'kpi'} data-figure={name} aria-busy={reading}>
   <span className="kpi__label">{label}</span>
   {values?values.map(({currency,value,digits},_,all)=><span className="kpi__val num" key={currency??''}>{currency&&<span className="kpi__unit kpi__unit--pre">{currency}</span>}{
     all.length===1?<FigureCount name={name} value={value} digits={digits} locale={locale} from={from}/>:formatNumber(value,digits,locale)}</span>)
@@ -31,8 +31,8 @@ export function FigureTile({name,label,period,reading,first,values,note,alert=fa
    :<span className="kpi__val kpi__val--none" aria-label={t('unavailable')}>—</span>}
   {note&&<span className="kpi__delta" role={alert?'alert':undefined}>{note}</span>}
   {span&&<span className="kpi__delta">{t('numbersSource',app,dateRange(span,locale))}</span>}
-  {beforeSpan&&before!==undefined&&<span className="kpi__delta">{!before?t('numbersBeforeUnread',dateRange(beforeSpan,locale))
-   :!before.length?t('numbersBeforeNone',dateRange(beforeSpan,locale)):t('numbersBefore',before.map(one=>written(one,locale)).join(', '),dateRange(beforeSpan,locale))}</span>}
+  {beforeSpan&&<span className="kpi__delta">{!before?t('numbersBeforeUnread',dateRange(beforeSpan,locale))
+   :before==='currencies'?t('numbersBeforeCurrencies',dateRange(beforeSpan,locale)):!before.length?t('numbersBeforeNone',dateRange(beforeSpan,locale)):t('numbersBefore',before.map(one=>written(one,locale)).join(', '),dateRange(beforeSpan,locale))}</span>}
   {typeof at==='number'&&<span className="kpi__delta">{t('numbersReadAt')} <FeedWhen value={new Date(at*1000).toISOString()} className="kpi__when"/></span>}
   {children}
  </div>;

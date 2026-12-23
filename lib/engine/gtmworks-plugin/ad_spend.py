@@ -118,8 +118,6 @@ def _db():
     db = app_read.plugin_data()
     db.execute("CREATE TABLE IF NOT EXISTS ad_accounts (app TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, "
                "currency TEXT NOT NULL, profile TEXT NOT NULL, PRIMARY KEY (app, id))")
-    # Where #4198 kept its readings; app_read.py keeps every App's together.
-    db.execute("DROP TABLE IF EXISTS ad_readings")
     return db
 
 

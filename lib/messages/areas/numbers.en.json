@@ -29,7 +29,7 @@
   "numbersAgentsDid": "What the agents did this week",
   "numbersAgentsNone": "No agent finished or stopped on a task, or ran a routine, this week. Their work shows here as soon as one does.",
   "numbersNoApp": "No app reports figures here yet",
-  "numbersNoAppNote": "The figures above are read from your apps. This part is not read from one yet.",
+  "numbersNoAppNote": "This part is not read from an app yet.",
   "numbersSeeApps": "See your apps",
   "numbersAgentFinished": "{0}’s task is done:",
   "numbersAgentGaveUp": "{0} gave up after repeated failures on",
@@ -107,5 +107,7 @@
   "numbersRuleNoField": "Odoo has no field {0} on an order.",
   "numbersRuleNotDate": "{0} is not a date Odoo can filter by.",
   "numbersRuleOdoo": "Odoo did not accept this: {0}",
-  "numbersRuleDone": "Done"
+  "numbersRuleDone": "Done",
+  "numbersRuleMixed": "One “or” in this filter mixes the order with the record its date is on. Keep each “or” about one of them.",
+  "numbersBeforeCurrencies": "Before: not in one currency · {0}"
 }

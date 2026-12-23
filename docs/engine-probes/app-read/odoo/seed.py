@@ -46,6 +46,15 @@ paid(1000, (4, 1000))
 paid(500, (10, 200), (4, 300))
 paid(70, (99, 70))
 paid(8, (4, 3))
+# Half paid ahead and the rest neither invoiced nor paid; then the same with the rest invoiced and unpaid.
+for finish in (False, True):
+    order = orders(1, 100, 600)
+    E["sale.advance.payment.inv"].create({"sale_order_ids": [(6, 0, order.ids)], "advance_payment_method": "percentage", "amount": 50}).create_invoices()
+    half = order.invoice_ids
+    half.action_post()
+    E["account.payment.register"].with_context(active_model="account.move", active_ids=half.ids).create({"payment_date": ago(4).date(), "journal_id": bank.id})._create_payments()
+    if finish:
+        order._create_invoices(final=True).action_post()
 leads = E["crm.lead"].create([{"name": f"Lead {n}", "type": "opportunity" if n % 2 else "lead"} for n in range(130)])
 E.flush_all()
 E.cr.execute("UPDATE crm_lead SET create_date = %s WHERE id IN %s", (ago(3), tuple(leads.ids)))

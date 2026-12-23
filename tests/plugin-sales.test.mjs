@@ -191,6 +191,13 @@ out['nested'] = sales.counted({'filter': [['company_id.name', '=', 'One'], '&', 
                               'path': [['invoice_ids', True], ['invoice_date', False]]}, 'S', 'E')
 out['one_way'] = sales.counted({'filter': [], 'path': [['partner_id', False], ['since', False]]}, 'S', 'E')
 
+out['mixed'] = [company(C, {C: paid}).save({'filter': text, 'date': 'invoice_ids.payment_ids.date'}, None) for text in (
+    '["|", ["company_id.name", "=", "One"], ["invoice_ids.payment_state", "=", "paid"]]',
+    '["|", ["invoice_ids.name", "=", "x"], ["invoice_ids.payment_ids.state", "=", "paid"]]',
+    '["|", ["invoice_ids.payment_state", "=", "paid"], ["invoice_ids.payment_state", "=", "partial"]]',
+    '["|", ["state", "=", "sale"], ["company_id.name", "=", "One"]]')]
+out['mixed_kept'] = company(C, {C: paid}).save(rule, None)['state']
+
 # What an Administrator saves: refused rules, each with its reason and none kept.
 company(A, {A: odoo}).save({'filter': '[["state", "=", "sale"], ["company_id.name", "=", "One"]]', 'date': 'date_order'}, {'filter': '[["type", "=", "opportunity"]]'})
 kept = company(A, {A: odoo}).sales(7, False)
@@ -323,6 +330,12 @@ test('an order counts on the date of the very payment the rule asks for, and onc
   ['invoice_ids','any',[['payment_state','=','paid'],'|',['name','=','x'],['name','=','y'],['amount','>',1],['invoice_date','>=','S'],['invoice_date','<','E']]],
   ['invoice_ids','not any',[['payment_state','=','paid'],'|',['name','=','x'],['name','=','y'],['amount','>',1],['invoice_date','<','S']]]]);
  assert.deepEqual(out.one_way,[['partner_id.since','>=','S'],['partner_id.since','<','E']]);
+});
+
+test('an "or" that mixes the order with the record its date is on is refused, as the date could not be held to it',()=>{
+ const out=said(); const mixed={state:'refused',part:'sales',why:'mixed'};
+ assert.deepEqual(out.mixed.map(one=>one.state==='refused'?one:one.state),[mixed,mixed,'saved','saved']);
+ assert.equal(out.mixed_kept,'saved');
 });
 
 test('a saved rule is the one the figures are counted by, and saving it says what it counts in the last 30 days',()=>{
