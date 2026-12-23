@@ -322,13 +322,14 @@ for(const [role,email] of roles) for(const size of sizes){
    const details=page.getByRole('complementary',{name:'Details: Lead',exact:true});
    if(await page.locator('#btn-details').getAttribute('aria-expanded')==='false') await page.locator('#btn-details').click();
    await expect(details).toBeVisible();
-   const options=details.getByRole('button',{name:'This chat’s options'}).first();
+   // Of this chat's own row: each chat's button comes with its own read, so the first one shown is not always the same.
+   const row=details.locator(`[data-conversation="${new URL(conversation).pathname.split('/').pop()}"]`), options=row.getByRole('button',{name:'This chat’s options'});
    await expect(options).toBeVisible({timeout:20000});
    await options.click();
-   await expect(details.getByRole('region',{name:'This chat’s options'}).first()).toBeVisible();
+   await expect(row.getByRole('region',{name:'This chat’s options'})).toBeVisible();
    await walk('the chat options',`${shellParts}, .chat-options`);
    await options.click();
-   await expect(details.getByRole('region',{name:'This chat’s options'})).toHaveCount(0);
+   await expect(row.getByRole('region',{name:'This chat’s options'})).toHaveCount(0);
    if(narrow) await details.getByRole('button',{name:'Close details'}).click();
    await page.getByRole('button',{name:/^More: attach/}).click();
    await walk('the + menu');
