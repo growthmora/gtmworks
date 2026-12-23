@@ -26542,13 +26542,32 @@ GRANT ALL ON TABLE public.role_permissions TO service_role;
 -- Name: TABLE screen_note_picture_drops; Type: ACL; Schema: public; Owner: postgres
 --
 
-GRANT SELECT,DELETE ON TABLE public.screen_note_picture_drops TO service_role;
+GRANT SELECT,INSERT,DELETE ON TABLE public.screen_note_picture_drops TO service_role;
 
 --
 -- Name: TABLE screen_notes; Type: ACL; Schema: public; Owner: postgres
 --
 
 GRANT SELECT ON TABLE public.screen_notes TO authenticated;
+GRANT SELECT ON TABLE public.screen_notes TO service_role;
+
+--
+-- Name: COLUMN screen_notes.picture; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT UPDATE(picture) ON TABLE public.screen_notes TO service_role;
+
+--
+-- Name: COLUMN screen_notes.picture_deleted_at; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT UPDATE(picture_deleted_at) ON TABLE public.screen_notes TO service_role;
+
+--
+-- Name: COLUMN screen_notes.updated_at; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT UPDATE(updated_at) ON TABLE public.screen_notes TO service_role;
 
 --
 -- Name: TABLE team_chat_answers; Type: ACL; Schema: public; Owner: postgres

@@ -27,9 +27,11 @@ test('every builder CI and the release set up boots from the mirror, pinned by d
   }
 });
 
-test('the arm64 emulator CI and the release set up comes from the mirror, pinned by digest', () => {
-  for (const [file, found] of stepsByWorkflow('docker/setup-qemu-action@')) assert.ok(found.length > 0, `${file} sets an emulator up`);
-  const emulators = steps.filter(({ step }) => step.uses?.startsWith('docker/setup-qemu-action@'));
+test('the arm64 emulator CI sets up comes from the mirror, pinned by digest, and the release sets up none', () => {
+  const release = stepsByWorkflow('docker/setup-qemu-action@')[1][1];
+  assert.deepEqual(release.map(({ job }) => job), [], 'the release builds each platform on its own runner');
+  const emulators = steps.filter(({ file, step }) => file === '.github/workflows/ci.yml' && step.uses?.startsWith('docker/setup-qemu-action@'));
+  assert.ok(emulators.length > 0, 'CI sets up an emulator for the work sandbox browser stage');
   for (const { job, step } of emulators) assert.match(step.with?.image ?? '', new RegExp(`^${mirrorPattern}/tonistiigi/binfmt:[\\w.-]+@sha256:[a-f0-9]{64}$`), `${job}'s emulator image comes from the mirror, pinned by digest`);
 });
 
