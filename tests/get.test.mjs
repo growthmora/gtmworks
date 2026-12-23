@@ -221,6 +221,7 @@ case "$*" in
   [ -z "\${ENV_INVALID:-}" ] || { echo 'SUPABASE_PUBLIC_URL must equal APP_ORIGIN' >&2; exit 1; }; exit 0;;
  'run --rm -i alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab tar -tzf -')
   cat > /dev/null
+  [ -z "\${ARCHIVE_UNLISTED:-}" ] || { echo 'tar: invalid tar magic' >&2; exit 1; }
   if [ -n "\${ARCHIVE_ENTRIES:-}" ]; then printf '%s\\n' "$ARCHIVE_ENTRIES"
   else printf '%s\\n' var/lib/postgresql/data/ var/lib/postgresql/data/PG_VERSION etc/postgresql-custom/ var/lib/storage/ opt/data/ opt/data/config.yaml .env.install; fi; exit 0;;
  *'postgres --single'*)
@@ -1839,6 +1840,35 @@ exit 0
  assert.match(refused.stderr,/The backup does not hold an Engine for every Company\. Nothing was changed\./);
  assert.deepEqual(m.installer(),[],'nothing was restored or backed up');
  assert.doesNotMatch(m.docker(),/ down$|^volume rm /,'nothing stopped or removed');
+});
+
+// #4411: a gzip archive has no index, so a list is one full read of it. A release that checks the archive itself reads it
+// for that check; get.sh lists it only for a release without the check.
+test('gtmworks restore --version lists the archive itself only for a release that cannot check it', t => {
+ const m=machine(t);
+ ok(m.line());
+ const archive=join(m.root,'old.tgz');
+ writeFileSync(archive,'archive');
+ const lists=()=>m.docker().split('\n').filter(line=>/ tar -tzf -$/.test(line)).length;
+ const targetInstaller=join(m.env.FIXTURE,'v1.2.3','install.sh');
+ const before=readFileSync(targetInstaller,'utf8');
+ // The stand-in without check-restore: get.sh lists the archive once, and refuses one it cannot list.
+ m.clear();
+ const unlisted=m.gtmworks(['restore',archive,'--version','v1.2.3','--yes'],{extra:{ARCHIVE_UNLISTED:'1'}});
+ assert.equal(unlisted.status,1);
+ assert.match(unlisted.stderr,/old\.tgz cannot be read as a gtmworks backup archive\. Nothing was changed\./);
+ assert.deepEqual(m.installer(),[],'nothing was restored or backed up');
+ m.clear();
+ ok(m.gtmworks(['restore',archive,'--version','v1.2.3','--yes']));
+ assert.equal(lists(),1,'a release without the check: listed once');
+ // The same release with check-restore goes back whole, and the archive is not listed beside its check.
+ ok(m.gtmworks(['update']));
+ writeFileSync(targetInstaller,before.replace('case "$op" in\n','case "$op" in\n check-restore) echo \'The backup can be restored.\'; exit 0;;\n'));
+ m.clear();
+ ok(m.gtmworks(['restore',archive,'--version','v1.2.3','--yes']));
+ assert.equal(lists(),0,'a release with the check: not listed again');
+ assert.deepEqual(m.installer().map(line=>line.replace(/^\w+ /,'').split(' ')[0]),['check-restore','backup','','restore','update'],'checked by the target release first, then the whole go-back');
+ assert.equal(m.file('.gtmworks-version'),'v1.2.3\n');
 });
 
 test('the install guide installs with the one line, keeps the source route under From source, and updates with gtmworks update', () => {
