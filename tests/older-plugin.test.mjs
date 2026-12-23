@@ -52,6 +52,7 @@ const acts=[
  ['an unnamed Agent named','POST /agent-names/if-empty',on=>on().plugin.nameUnnamedAgent({profile,name:'Sara'})],
  ['team acts read','GET /agent-acts',on=>on().plugin.agentActs({})],
  ['a session marked','POST /owner-sessions',on=>on().plugin.markOwner({session:'s1',person:'p1'})],
+ ['a mark given the models offered','POST /owner-sessions/models',on=>on().plugin.settleOwner({session:'s1',marked:1,access:[]})],
  ['a session\'s mark taken off','DELETE /owner-sessions',on=>on().plugin.forgetOwnerSession({session:'s1'})],
  ['a person\'s marks taken off','DELETE /owner-sessions',on=>on().plugin.forgetOwner({person:'p1'})],
  ['a Plan card\'s Run granted','POST /plan-grants',on=>on(profile).plugin.grantPlanRun({session:'s1',grant:'g',board:'b',card:'c',mention:'m'})],
