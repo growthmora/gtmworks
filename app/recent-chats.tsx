@@ -262,7 +262,9 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
  // The marks stay the reader's own Conversations only (#3904): another person's row shows no pin or unread dot.
  // While a row's menu is open the list is drawn as it was (#4138): a Conversation that answers moves to the top, or from
  // Yesterday to Today, and its row would take the open menu with it.
- const [menu,setMenu]=useState<{of:string,listed:Chat[]|null}|null>(null);
+ const [menu,setMenu]=useState<{of:string,listed:Chat[]|null,over:Chat[]|null}|null>(null);
+ // A mark is drawn over the list it was made over, also while a menu holds that list and a newer one has been read (#4435).
+ const stands=(one?:Marked)=>!!one&&(one.over===over||!!menu&&one.over===menu.over);
  // Each row's link as this list draws it now, and the one whose menu closed last: the held list let go may draw that row again
  // in another group, and the focus its menu gave back would be gone with the old one (#4162).
  const links=useRef(new Map<string,HTMLAnchorElement>()); const closed=useRef<{of:string,link?:HTMLAnchorElement}|null>(null);
@@ -273,7 +275,7 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
   if(of) closed.current={of,link:links.current.get(of)};
   setMoves(was=>({count:was.count+1,ids}));
  };
- const menuTurned=(of:string,on:boolean)=>{ closed.current=on?null:{of,link:links.current.get(of)}; setMenu(was=>on?{of,listed:was?was.listed:listed}:was?.of===of?null:was); };
+ const menuTurned=(of:string,on:boolean)=>{ closed.current=on?null:{of,link:links.current.get(of)}; setMenu(was=>on?{of,listed:was?was.listed:listed,over:was?was.over:over}:was?.of===of?null:was); };
  useEffect(()=>{
   const last=closed.current; if(menu||!last) return;
   closed.current=null;
@@ -281,8 +283,8 @@ export function useChatRows({slug,company,listed,read,current,person}:{slug:stri
   window.setTimeout(()=>{ const link=links.current.get(last.of); if(link!==last.link&&document.activeElement===document.body) link?.focus(); });
  },[menu,moves]);
  const base=menu?menu.listed:listed;
- const back=Object.values(marked).flatMap(one=>one.back&&one.over===over&&!base?.some(chat=>chat.id===one.back!.id)?[one.back]:[]);
- const chats=(base&&back.length?[...base,...back]:base)?.flatMap(chat=>{ const held=marked[chat.id]?.over===over?marked[chat.id]:undefined; const mine=ownsChat(chat,person);
+ const back=Object.values(marked).flatMap(one=>one.back&&stands(one)&&!base?.some(chat=>chat.id===one.back!.id)?[one.back]:[]);
+ const chats=(base&&back.length?[...base,...back]:base)?.flatMap(chat=>{ const held=stands(marked[chat.id])?marked[chat.id]:undefined; const mine=ownsChat(chat,person);
   const labels=(marks[chat.id]??[]).flatMap(id=>{ const label=allLabels.find(one=>one.id===id); return label?[label]:[]; });
   const until=held&&'snoozedUntil' in held?held.snoozedUntil:chat.snoozedUntil;
   return held?.archived?[]:[{...chat,pinned:mine&&(held?.pinned??!!chat.pinned),unread:mine&&chat.id!==current&&(held?.unread??!!chat.unread),labels,snoozedUntil:until||undefined}]; })??null;

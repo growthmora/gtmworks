@@ -75,6 +75,30 @@ test('a list read again between Done and Undo has the row back at its place, and
  await expect.poll(said).toBe('Restored, but not pinned. Pin it again from its menu.');
 });
 
+test('a menu opened on a row Undo just brought back stays open as the list is read again, and one opened after Done brings nothing back', async () => {
+ const screen = await show();
+ await userEvent.click(row('mid').querySelector('.thread-done')!);
+ await expect.poll(said).toBe('ArchivedUndo');
+ list = chats().filter(chat => chat.id !== 'mid');
+ await screen.rerender(tree());
+ await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+ await userEvent.click(screen.getByRole('button', { name: 'More: Budget split' }));
+ await expect.element(screen.getByRole('menuitem', { name: 'Unpin' })).toBeVisible();
+ list = chats();
+ await screen.rerender(tree());
+ await expect.element(screen.getByRole('menuitem', { name: 'Unpin' })).toBeVisible();
+ expect(rowsIn('pinned')).toEqual(['Spring plan', 'Budget split', 'Price list']);
+ await userEvent.keyboard('{Escape}');
+ // Done, then another row's menu before the list is read without it.
+ await userEvent.click(row('mid').querySelector('.thread-done')!);
+ await expect.poll(() => rowsIn('pinned')).toEqual(['Spring plan', 'Price list']);
+ await userEvent.click(screen.getByRole('button', { name: 'More: Price list' }));
+ await expect.element(screen.getByRole('menuitem', { name: 'Unpin' })).toBeVisible();
+ list = chats().filter(chat => chat.id !== 'mid');
+ await screen.rerender(tree());
+ expect(rowsIn('pinned')).toEqual(['Spring plan', 'Price list']);
+});
+
 test('Snooze says until when, and Undo puts the row back unread where it was, also when an earlier snooze had brought it there', async () => {
  const screen = await show(); const at = list.find(chat => chat.id === 'news')!.at;
  await userEvent.click(screen.getByRole('button', { name: 'More: Pricing page' }));
