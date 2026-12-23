@@ -61,6 +61,8 @@ export function chatSocket(settings,engine) {
  state.watch={...watch.state,turn:watch.turn};
  // A Bot Chat Run's words read as a gateway turn reads them (#2084): its `@file:` lines expanded from the files staged.
  state.expand=ctx.expanded;
+ // A failure the Engine says of a session outside any turn (#4183): one `error` event with its words.
+ state.error=(/** @type {any} */ chat,/** @type {string} */ message)=>ctx.emit(chat,'error',{message});
 
  // One call on a socket opened with the Engine key. Answers false when the method is not the chat's, for the Screen's
  // and the Bots editor's methods beside it.

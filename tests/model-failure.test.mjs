@@ -11,6 +11,9 @@ test('each of the Engine\'s failure words names its cause, and words that name n
  assert.deepEqual(modelFailure(creditExhaustedError),{cause:'credit'});
  assert.deepEqual(modelFailure(apiKeyRefusedError),{cause:'key'});
  assert.deepEqual(modelFailure(signInRefusedError),{cause:'key'});
+ // #4183: a provider with no sign-in left, as the pinned Engine says it (docs/engine-probes/conversation-socket.md 22.3).
+ assert.deepEqual(modelFailure("The request failed. Your message was not answered. Details: No Anthropic credentials found. Run 'hermes auth add anthropic' to sign in"),{cause:'key'});
+ assert.deepEqual(modelFailure("Details: No usable credentials found for provider 'zai'."),{cause:'key'});
  assert.deepEqual(modelFailure(modelMissingError),{cause:'model'});
  // #2103: a ChatGPT account that cannot use the model, and the Engine's code for it.
  assert.deepEqual(modelFailure(modelEntitlementError),{cause:'model'});
