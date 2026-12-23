@@ -2530,7 +2530,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(settings.pluginRouteGone) return send(response,404,{detail:'Not Found'});
     if(settings.poolFail||settings.poolFailAt.has(named)) return send(response,500,{detail:'Internal Server Error'});
     return send(response,200,{accounts:[...Object.entries(poolOf(settings,named)).flatMap(([provider,entries])=>entries.map((/** @type {any} */ entry)=>({provider,account:entry.id,
-     kind:entry.auth_type==='api_key'?'key':'subscription',cooled:entry.cooled??[],
+     kind:entry.auth_type==='api_key'?'key':'subscription',cooled:entry.cooled??Object.keys(settings.profileCooldowns.get(named)?.[provider]??{}),
      state:!['dead','exhausted'].includes(entry.last_status??'')?'working':entry.last_status==='dead'||entry.errorCode===401?entry.auth_type==='api_key'?'key_refused':'signed_out':entry.resetAt<=Date.now()/1000?'working':'quota'}))),
      ...[...settings.lostSignIns].map(provider=>({provider,account:null,kind:'subscription',state:'signed_out',cooled:[]}))]});
    }
