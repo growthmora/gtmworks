@@ -799,6 +799,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // (tools/mcp_tool_handlers.py _ask_for_call). Always keeps the command's keys, or mcp:<server>/<tool>,
   // in the run's profile's command_allowlist (#166), and a later request whose kept key is there is not asked: it reads
   // as allowed (`standing`), as tools/approval.py _approval_scope does, at once after the list changes.
+  // The Apps a Team chat's Turn asks to be connected, by its input (#4561, tests/fake-hermes-socket/cards.mjs).
+  boxes:/** @type {(input:string)=>string[]} */(()=>[]),
   approvals:/** @type {(input:string)=>{description?:string,command?:string,choices?:string[],keys?:string[],app?:{server:string,tool:string},said?:string}[]} */(()=>[]),
   // `permits` keeps every approval request's status and body; with `flatPermitErrors` the route answers a refusal's code
   // at the top of its body instead of under `error`. The route takes exactly the body the pinned release takes
@@ -1049,10 +1051,6 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // another is held fails with it (500), and `appTestsAtOnce` is the most tests it held at once.
   appTestPause:/** @type {number|PromiseLike<unknown>} */(0),appTestsOpen:/** @type {Set<{cancelled:boolean}>} */(new Set()),appTestsAtOnce:0,
   appFlows:/** @type {Map<string,{server:string,profile:string,status:string,state:string,redirect:string}>} */(new Map()),appCallbacks:/** @type {string[]} */([]),appAuthScheme:/** @type {'https'|'http'} */('https'),
-  // #1133: a sign-in Hermes's own connections tool left waiting, as the plugin's route finds it after the tool ran: by
-  // `profile:server`, the state the flow expects. The tool's answer carries the vendor's link, and the plugin's relay
-  // route hands the person's answer to it; a wrong state is the receiver's 400.
-  oauthReceivers:/** @type {Map<string,string>} */(new Map()),
   // A vendor that refuses OAuth dynamic client registration (#914; Meta's Ads MCP): Hermes's sign-in start fails with the
   // vendor's answer unless the server's config names a fixed client (tools/mcp_oauth.py, oauth.client_id), and a
   // vendor's own sign-in page by server name, which the fixed client's id is sent to.
@@ -1745,6 +1743,17 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    watched?.prompt('approval',asking);
    while(!asking.settled&&!run.stopped) await wait(20);
    asking.live=false;
+  }
+  // The box that connects an App (#4561), which the Turn waits on until its App is there or a viewer closes it.
+  const boxed=run.stopped||!watched?[]:settings.boxes(inputText(run.input));
+  if(boxed.length) {
+   const box=watched.box(boxed); const args={action:'enable',connectors:boxed.map(name=>({name,mcp:true}))};
+   found.messages.push({role:'assistant',content:'',tool_calls:[{id:box.call,type:'function',function:{name:'manage_connections',arguments:JSON.stringify(args)}}],finish_reason:'tool_calls',timestamp:at()});
+   let answer=null; void box.answer.then(said=>{ answer=said; });
+   while(!answer&&!run.stopped) await wait(20);
+   if(!answer) box.settle('interrupt');
+   settings.chat.cards.delete(box.op);
+   found.messages.push({role:'tool',tool_call_id:box.call,tool_name:'manage_connections',content:JSON.stringify(answer??{status:'settled',settled_by:'interrupt',targets:[]}),timestamp:at()});
   }
   // A Bot Chat turn's Steps are the session's own event stream, sent to its viewers, and never the Run's (#2079).
   for(const step of run.stopped?[]:settings.liveSteps(inputText(run.input))) {
@@ -2626,20 +2635,6 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    }
    if(url.pathname.startsWith('/api/plugins/gtmworks/app-sign-ins/')&&!pluginLoaded(settings,'default')) return send(response,404,{detail:'Plugin not found'});
    if(answerAppSignIns(settings,{url,method:request.method,body,send:(status,answer)=>send(response,status,answer)})) return;
-   // #1133: the plugin's relay route, as the plugin serves it (lib/engine/gtmworks-plugin/dashboard/plugin_api.py): the
-   // person's answer goes to the flow waiting in the gateway's loopback receiver, which checks the state itself and saves
-   // the App's token. Only `found` and the receiver's status leave it.
-   const relayed=url.pathname.match(/^\/api\/plugins\/gtmworks\/oauth-relay\/([^/]+)$/);
-   if(relayed) {
-    const named=url.searchParams.get('profile')||'default';
-    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
-    const server=decodeURIComponent(relayed[1]);
-    const state=settings.oauthReceivers.get(`${named}:${server}`);
-    if(state===undefined) return send(response,200,{found:false,why:'no receiver kept'});
-    if(url.searchParams.get('state')!==state) return send(response,200,{found:true,receiver:400});
-    settings.appTokens.add(`${named}:${server}`);
-    return send(response,200,{found:true,receiver:200});
-   }
    // #1384: a Plan card Run's grant given and taken back, as the plugin's route does (gtmworks-plugin/plan.py).
    if(url.pathname==='/api/plugins/gtmworks/plan-grants') {
     const named=url.searchParams.get('profile')||'default';
@@ -4681,8 +4676,14 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    // the session's `clarify.respond` and `approval.respond`; each on the profile's own Bot Chat, whatever session a caller
    // names. Every other is refused.
    settings.teamCalls.push({profile,method:call.method,params:call.params});
-   const named={interrupt:'session.interrupt',clarify:'clarify.respond',approve:'approval.respond'}[/** @type {'interrupt'} */(call.method)];
-   if(!Object.hasOwn({interrupt:1,clarify:1,approve:1},call.method)) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'method_not_named'}})); return; }
+   const named={interrupt:'session.interrupt',clarify:'clarify.respond',approve:'approval.respond',connection:'connection.respond'}[/** @type {'interrupt'} */(call.method)];
+   if(!Object.hasOwn({interrupt:1,clarify:1,approve:1,connection:1},call.method)) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'method_not_named'}})); return; }
+   // The box that connects an App is closed by its own id, with the Engine's Continue and nothing else (#4561).
+   if(call.method==='connection') {
+    chat.call(ws,named,{session_id:bot.id,owner:{type:'session',session_id:bot.id},op_id:String(call.params?.op_id??''),result:{settled_by:'continue'}},
+     result=>{ ws.send(JSON.stringify({id:call.id,result})); return true; },(code,message)=>{ ws.send(JSON.stringify({id:call.id,error:{code,message}})); return true; });
+    return;
+   }
    const generation=call.params?.execution_generation;
    if(!Number.isSafeInteger(generation)||generation<0) { ws.send(JSON.stringify({id:call.id,error:{code:4004,message:'generation'}})); return; }
    const answer=call.method==='interrupt'?{}:{prompt_id:String(call.params?.prompt_id??''),...(call.method==='clarify'?{answer:String(call.params?.answer??'')}:{choice:String(call.params?.choice??'')})};

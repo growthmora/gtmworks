@@ -73,7 +73,7 @@ function Frame({app,agent,...box}:{app:string,agent:string,mark?:string,name?:st
  return <RequestBox {...box} named={app} tile={<AppTile app={{key:app,mark:box.mark??entry?.mark??name.slice(0,1).toUpperCase()}} size="lg"/>} title={named(say,'for',name,agent)}/>;
 }
 function AppPress({company,agent,app,live=false,waits=false,writer,leave}:Box) {
- const {t}=useI18n(); const reader=useAppsReader(company); const openSheet=useAppsSheet(); const chatSay=useContext(ChatSay);
+ const {t}=useI18n(); const reader=useAppsReader(company); const {person}=reader; const openSheet=useAppsSheet(); const chatSay=useContext(ChatSay);
  const key=`${company}:${agent.id}:${app}`; const press=usePress(key);
  const items=useCompanyApps(reader,{tests:false});
  const item=items?.find(one=>one.key===app); const name=item?.name??appByKey(app)?.name??app;
@@ -81,8 +81,8 @@ function AppPress({company,agent,app,live=false,waits=false,writer,leave}:Box) {
  // While the Turn waits, the App does not answer for this Agent, whatever its last read said. Later, one the Agent has now is
  // asked once whether it works, so the box never says connected of one that does not.
  const done=press?.at==='connected'||!waits&&state==='connected'; const unsure=!waits&&!done&&state==='checking';
- useEffect(()=>{ if(unsure) retestApp(reader,app); },[unsure,app]); // eslint-disable-line react-hooks/exhaustive-deps -- the reader's two values never change under a box
- const pressable=usePressers(company,reader.person); const read=unsure?null:pressable;
+ useEffect(()=>{ if(unsure) retestApp({company,person},app); },[unsure,company,person,app]);
+ const pressable=usePressers(company,person); const read=unsure?null:pressable;
  const [token,setToken]=useState(''); const [values,setValues]=useState<Record<string,string>>({}); const [missing,setMissing]=useState(false);
  const [leaving,setLeaving]=useState(false); const [refused,setRefused]=useState('');
  const field=useId();
@@ -102,6 +102,8 @@ function AppPress({company,agent,app,live=false,waits=false,writer,leave}:Box) {
  const valueOf=(one:string)=>one?values[one]??'':token;
  const connect=async()=>{
   if(press?.at==='connecting') return;
+  // An App that starts by a command has more to fill in than a key: its own form opens over the chat.
+  if(item?.source==='own') { openSheet?.(null,app,agent.id); return; }
   if(fields.some(one=>one.required&&!valueOf(one.name).trim())) { setMissing(true); return; }
   setMissing(false); setRefused('');
   const ended=new AbortController();

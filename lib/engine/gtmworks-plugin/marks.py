@@ -6,9 +6,9 @@ When a person stops being an Owner, gtmworks takes every mark of theirs off thro
 A mark has a short life: gtmworks marks a session again before each Run it starts, so a mark that was never taken off
 (a missed removal) ends by itself.
 
-A mark names the tools it lets the session use (#1133): an Owner's Conversation with any Agent may start an App's
-sign-in, and only the Owner's Conversation with the main Agent may use the team tools: make an Agent, change an Agent's setting or
-remove an Agent (#885, #1134, #1136). A mark written by an earlier release names no tool, and lets every one. It also
+A mark names the tools it lets the session use (#1133): the Owner's Conversation with the main Agent may use the team tools:
+make an Agent, change an Agent's setting or remove an Agent (#885, #1134, #1136). A mark written by an earlier release names
+no tool, and lets every one. It also
 carries the Company's offered models and Members for the tools to answer from (#1134, #3371), never kept past the mark's
 life.
 
@@ -22,8 +22,9 @@ import time
 
 NAME = "gtmworks"
 # The tools a mark can name: `make` the main Agent's team tools (making an Agent, changing an Agent's setting, putting a
-# recurring task on an Agent and removing an Agent, #885, #1134, #1352, #1136), `connections` Hermes's own sign-in tool
-# (#1133).
+# recurring task on an Agent and removing an Agent, #885, #1134, #1352, #1136). `connections` was Hermes's own sign-in tool (#1133), which no mark
+# rules any more (#4561, app_box.py): an earlier gtmworks still names it, and a mark that named only an unknown tool would be
+# read as naming none, which lets every one.
 TOOLS = ("make", "connections")
 # The Company's default thinking levels a mark may carry so the make tool writes it into a new Agent's profile (#3986).
 EFFORTS = ("low", "medium", "high")

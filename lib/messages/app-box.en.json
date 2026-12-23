@@ -9,7 +9,7 @@
   "who": "{0} can connect it.",
   "token": "Access token",
   "private": "{0} never sees it.",
-  "tokenPage": "Make one",
+  "tokenPage": "Make a token",
   "needed": "Fill in every field.",
   "setup": "{0} needs a one-time setup on this install first.",
   "guide": "How",

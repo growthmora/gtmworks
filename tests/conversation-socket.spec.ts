@@ -868,7 +868,7 @@ test('an Administrator\'s socket Conversation with the main Agent makes an Agent
   await expect(page.locator('.msg[data-author=agent]')).toHaveText(/I made Pricer\./,{timeout:20000});
   expect(fake.settings.agentsMade.length).toBe(made+1);
   const stored=(await storedOf(mine));
-  expect(fake.settings.ownerSessions.get(profile)?.get(stored)).toMatchObject({person:omar,tools:['make','connections']});
+  expect(fake.settings.ownerSessions.get(profile)?.get(stored)).toMatchObject({person:omar,tools:['make']});
   await expect(page.getByRole('region',{name:'Agents'}).getByRole('link',{name:/^Team chat with Pricer/})).toBeVisible({timeout:20000});
   await page.context().clearCookies();
 
