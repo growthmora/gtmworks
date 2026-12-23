@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { retryWriter } from '../lib/engine/turns/retry.mjs';
 import { cancelScheduledRetry, letRetryGo, openTurn, openTurns, rerunTurn, scheduledRetry, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
-import { fake, connection, until, read, ended, rows, onTheFakeEngine, KEY, PROFILE } from './conversation-turns-helpers.mjs';
+import { fake, connection, until, read, ended, rows, liveOf, writerRecords, onTheFakeEngine, KEY, PROFILE } from './conversation-turns-helpers.mjs';
+import { recordConversationWriter } from '../lib/conversation-writers.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
 import { fakeHermes } from './fake-hermes.mjs';
 
@@ -433,7 +434,8 @@ for(const [who,change] of /** @type {[string,object][]} */([['became a Viewer',{
   Object.assign(member,change);
   const end=await until(()=>endsOf(conversation,retry.turn)[0],'the retry to end');
   assert.deepEqual([end.outcome,end.cause,end.row],['stopped','rateLimit',row]);
-  assert.deepEqual(asked,[{conversation,row}]);
+  // Asked by the message's row and its own uid (#4482), which finds its writer when the Engine wrote it on another row since.
+  assert.deepEqual(asked,[{conversation,row,uid:fake.settings.sessions.get(session).messages.find(each=>each.id===row).message_uid}]);
   assert.equal(fake.settings.chat.submitted.length,submitted,'no prompt.submit is made');
   assert.equal(scheduledRetry(conversation),null); assert.equal(openTurn(conversation),null);
   assert.equal(rows(session)[0],`user REPLY never, ${who}`);
@@ -465,4 +467,33 @@ test('a message sent while the retry asks about its writer lets the retry go: on
  await sendTurn({conversation,text:'REPLY after the answer'});
  await until(()=>rows(session).at(-1)==='assistant after the answer','the message after it to be answered');
  assert.deepEqual(fake.settings.chat.submitted.slice(-2).map(each=>each.text),['REPLY the next one','REPLY after the answer']);
+});
+
+// #4482: a retry sends the message again as a new one, on a new row. Who wrote it was recorded on the row the limit's Turn
+// had, so the record goes with the message, or an Administrator's reads as the Conversation's owner's.
+for(const lost of [false,true]) {
+ test(`a message sent again at a limit's reset is still its writer's${lost?', when the retry\'s answer is lost':''} (#4482)`,async()=>{
+  const writers=writerRecords(); retryWriter.moved=writers.moved;
+  const conversation=randomUUID();
+  const {session}=await openTurns(connection,{conversation,session:null});
+  const record=(person,sendKey)=>(row,uid)=>recordConversationWriter(writers.service,{company:'c',conversation,sendKey,person,row,uid});
+  const first=record('the owner',randomUUID()); const before=await sendTurn({conversation,text:'REPLY hello',onRow:first}); await first(before.row);
+  await until(()=>endsOf(conversation,before.turn).length,'the first Turn to end');
+  const second=record('an Administrator',randomUUID()); const sent=await sendTurn({conversation,text:`LIMIT 1\nDELAY 1\nREPLY sent again${lost?', unanswered':''}`,onRow:second}); await second(sent.row);
+  const {retry}=await until(()=>endsOf(conversation,sent.turn).find(event=>event.retry),'the retry scheduled');
+  if(lost) { fake.settings.chat.dropOnSubmit=true; await until(()=>!fake.settings.chat.dropOnSubmit,'the retry\'s cut to reach the Engine'); }
+  const people=()=>fake.settings.sessions.get(session).messages.filter(row=>row.role==='user').map(row=>[row.id,row.message_uid]);
+  await until(()=>people()[1]?.[0]!==sent.row&&turnRows(conversation).includes(people()[1]?.[0]),'the retry\'s Turn to begin on its new row');
+  await until(()=>writers.of(conversation)[1][2]===people()[1][1],'the record to be told the new message\'s uid');
+  assert.deepEqual(writers.of(conversation),[['the owner',...people()[0]],['an Administrator',...people()[1]]]);
+  fake.settings.chat.release(liveOf(session).live);
+  await until(()=>endsOf(conversation,retry.turn).length,'the retry to end');
+ });
+}
+
+test('a record that could not be moved leaves the retried message going (#4482)',async()=>{
+ retryWriter.moved=async()=>{ throw new Error('no database'); };
+ const {conversation,session,retry}=await limited('sent all the same');
+ assert.equal((await until(()=>endsOf(conversation,retry.turn)[0],'the retry to end')).outcome,'done');
+ assert.deepEqual(rows(session),['user REPLY sent all the same','assistant sent all the same']);
 });

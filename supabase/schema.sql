@@ -4771,20 +4771,22 @@ $$;
 ALTER FUNCTION public.conversation_working_for(conversation uuid) OWNER TO postgres;
 
 --
--- Name: conversation_writer_may_send(uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: conversation_writer_may_send(uuid, bigint, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.conversation_writer_may_send(conversation uuid, message_row bigint) RETURNS boolean
+CREATE FUNCTION public.conversation_writer_may_send(conversation uuid, message_row bigint, message_uid text DEFAULT NULL::text) RETURNS boolean
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
  select coalesce((select public.conversation_may_send(v.company_id, v.id, coalesce(
-   (select w.person_id from public.conversation_writers w where w.conversation_id=v.id and w.message_row=conversation_writer_may_send.message_row
+   (select w.person_id from public.conversation_writers w where w.conversation_id=v.id
+     and case when w.message_uid is not null and conversation_writer_may_send.message_uid is not null
+      then w.message_uid=conversation_writer_may_send.message_uid else w.message_row=conversation_writer_may_send.message_row end
     order by w.created_at desc limit 1), v.person_id))
   from public.conversations v where v.id=conversation_writer_may_send.conversation), false);
 $$;
 
-ALTER FUNCTION public.conversation_writer_may_send(conversation uuid, message_row bigint) OWNER TO postgres;
+ALTER FUNCTION public.conversation_writer_may_send(conversation uuid, message_row bigint, message_uid text) OWNER TO postgres;
 
 --
 -- Name: create_channel(uuid, uuid, text, uuid[], uuid[]); Type: FUNCTION; Schema: public; Owner: postgres
@@ -8982,6 +8984,24 @@ end $_$;
 ALTER FUNCTION public.move_company_profile(c uuid) OWNER TO postgres;
 
 --
+-- Name: move_conversation_writer(uuid, bigint, text, bigint, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.move_conversation_writer(conversation uuid, from_row bigint, from_uid text, to_row bigint, to_uid text DEFAULT NULL::text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if conversation is null or from_row is null or to_row is null then raise exception 'conversationFailed' using errcode='22023'; end if;
+ update public.conversation_writers w set message_row=to_row,message_uid=coalesce(to_uid,case when w.message_row=to_row then w.message_uid end)
+  where w.conversation_id=conversation
+   and (w.message_row=to_row or case when w.message_uid is not null and from_uid is not null then w.message_uid=from_uid else w.message_row=from_row end);
+ return found;
+end $$;
+
+ALTER FUNCTION public.move_conversation_writer(conversation uuid, from_row bigint, from_uid text, to_row bigint, to_uid text) OWNER TO postgres;
+
+--
 -- Name: name_provider(uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -10697,10 +10717,10 @@ end $$;
 ALTER FUNCTION public.record_conversation_turn(conversation uuid, message_key uuid, run text, started_on uuid) OWNER TO postgres;
 
 --
--- Name: record_conversation_writer(uuid, uuid, uuid, uuid, bigint); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: record_conversation_writer(uuid, uuid, uuid, uuid, bigint, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.record_conversation_writer(c uuid, conversation uuid, send_key uuid, person uuid, message_row bigint DEFAULT NULL::bigint) RETURNS boolean
+CREATE FUNCTION public.record_conversation_writer(c uuid, conversation uuid, send_key uuid, person uuid, message_row bigint DEFAULT NULL::bigint, message_uid text DEFAULT NULL::text) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -10711,17 +10731,19 @@ begin
   or not exists(select 1 from public.members m where m.company_id=c and m.person_id=person and m.removed_at is null and m.role<>'viewer') then
   raise exception 'conversationNotAllowed' using errcode='42501';
  end if;
- insert into public.conversation_writers(company_id,conversation_id,send_key,person_id,message_row)
-  values(c,conversation,send_key,person,record_conversation_writer.message_row)
+ insert into public.conversation_writers(company_id,conversation_id,send_key,person_id,message_row,message_uid)
+  values(c,conversation,send_key,person,record_conversation_writer.message_row,record_conversation_writer.message_uid)
   on conflict on constraint conversation_writers_pkey do nothing;
  if record_conversation_writer.message_row is not null then
-  update public.conversation_writers w set message_row=record_conversation_writer.message_row
-   where w.conversation_id=record_conversation_writer.conversation and w.send_key=record_conversation_writer.send_key and w.person_id=record_conversation_writer.person;
+  update public.conversation_writers w set message_row=record_conversation_writer.message_row,
+    message_uid=coalesce(record_conversation_writer.message_uid,case when w.message_row=record_conversation_writer.message_row then w.message_uid end)
+   where w.conversation_id=record_conversation_writer.conversation and w.send_key=record_conversation_writer.send_key and w.person_id=record_conversation_writer.person
+    and (record_conversation_writer.message_uid is null or w.message_row is null or w.message_row=record_conversation_writer.message_row);
  end if;
  return exists(select 1 from public.conversation_writers w where w.conversation_id=record_conversation_writer.conversation and w.send_key=record_conversation_writer.send_key and w.person_id=record_conversation_writer.person);
 end $$;
 
-ALTER FUNCTION public.record_conversation_writer(c uuid, conversation uuid, send_key uuid, person uuid, message_row bigint) OWNER TO postgres;
+ALTER FUNCTION public.record_conversation_writer(c uuid, conversation uuid, send_key uuid, person uuid, message_row bigint, message_uid text) OWNER TO postgres;
 
 --
 -- Name: record_fallback_move(uuid, text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -16286,7 +16308,8 @@ CREATE TABLE public.conversation_writers (
     send_key uuid NOT NULL,
     person_id uuid NOT NULL,
     message_row bigint,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    message_uid text
 );
 
 ALTER TABLE public.conversation_writers OWNER TO postgres;
@@ -18796,6 +18819,12 @@ CREATE INDEX conversation_writers_person ON public.conversation_writers USING bt
 --
 
 CREATE INDEX conversation_writers_row ON public.conversation_writers USING btree (conversation_id, message_row);
+
+--
+-- Name: conversation_writers_uid; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX conversation_writers_uid ON public.conversation_writers USING btree (conversation_id, message_uid);
 
 --
 -- Name: conversations_agent; Type: INDEX; Schema: public; Owner: postgres
@@ -23582,11 +23611,11 @@ REVOKE ALL ON FUNCTION public.conversation_working_for(conversation uuid) FROM P
 GRANT ALL ON FUNCTION public.conversation_working_for(conversation uuid) TO authenticated;
 
 --
--- Name: FUNCTION conversation_writer_may_send(conversation uuid, message_row bigint); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION conversation_writer_may_send(conversation uuid, message_row bigint, message_uid text); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.conversation_writer_may_send(conversation uuid, message_row bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.conversation_writer_may_send(conversation uuid, message_row bigint) TO service_role;
+REVOKE ALL ON FUNCTION public.conversation_writer_may_send(conversation uuid, message_row bigint, message_uid text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.conversation_writer_may_send(conversation uuid, message_row bigint, message_uid text) TO service_role;
 
 --
 -- Name: FUNCTION create_channel(c uuid, request_key uuid, channel_name text, people uuid[], agents uuid[]); Type: ACL; Schema: public; Owner: postgres
@@ -24971,6 +25000,13 @@ REVOKE ALL ON FUNCTION public.move_company_profile(c uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.move_company_profile(c uuid) TO service_role;
 
 --
+-- Name: FUNCTION move_conversation_writer(conversation uuid, from_row bigint, from_uid text, to_row bigint, to_uid text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.move_conversation_writer(conversation uuid, from_row bigint, from_uid text, to_row bigint, to_uid text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.move_conversation_writer(conversation uuid, from_row bigint, from_uid text, to_row bigint, to_uid text) TO service_role;
+
+--
 -- Name: FUNCTION name_provider(c uuid, provider text, account text, name text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -25509,11 +25545,11 @@ REVOKE ALL ON FUNCTION public.record_conversation_turn(conversation uuid, messag
 GRANT ALL ON FUNCTION public.record_conversation_turn(conversation uuid, message_key uuid, run text, started_on uuid) TO service_role;
 
 --
--- Name: FUNCTION record_conversation_writer(c uuid, conversation uuid, send_key uuid, person uuid, message_row bigint); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION record_conversation_writer(c uuid, conversation uuid, send_key uuid, person uuid, message_row bigint, message_uid text); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.record_conversation_writer(c uuid, conversation uuid, send_key uuid, person uuid, message_row bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.record_conversation_writer(c uuid, conversation uuid, send_key uuid, person uuid, message_row bigint) TO service_role;
+REVOKE ALL ON FUNCTION public.record_conversation_writer(c uuid, conversation uuid, send_key uuid, person uuid, message_row bigint, message_uid text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_conversation_writer(c uuid, conversation uuid, send_key uuid, person uuid, message_row bigint, message_uid text) TO service_role;
 
 --
 -- Name: FUNCTION record_fallback_move(c uuid, run text, from_provider text, from_model text, to_provider text, to_model text); Type: ACL; Schema: public; Owner: postgres
