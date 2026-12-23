@@ -79,7 +79,8 @@ test('twenty notes over three screens stay one session across reloads, are edite
  await layerShown(page);
  await start(page);
  await expect(page.locator('.sn-bar [data-sn="send"]')).toHaveText('Send 13');
- for (let at = 1; at <= 7; at++) await pick(page, '.kpis .kpi', `Numbers note ${at}`);
+ // A part of Numbers every Role is drawn: the money figures are a Manager's and above (#4232), and this Member is a Contributor.
+ for (let at = 1; at <= 7; at++) await pick(page, '.numbers-page .panel--wait', `Numbers note ${at}`);
  await expect(page.locator('.sn-bar [data-sn="send"]')).toHaveText('Send 20');
  // Numbered marks show this session's notes on the screen they were left on.
  await expect(page.locator('.sn-pin')).toHaveCount(7);
