@@ -1,0 +1,5 @@
+{
+ "issue": 4281,
+ "date": "2026-12-23",
+ "en": { "title": "Files too large are named", "body": "When you attach several files to a Plan card at once, the board names the ones that were too large to attach." }
+}
