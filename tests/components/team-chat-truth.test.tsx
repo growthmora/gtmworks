@@ -73,12 +73,12 @@ test('a chat that can no longer be read says so in place of "writing", and reads
  fakeClock();
  const screen = await shown(messages, { writing: true });
  await vi.advanceTimersByTimeAsync(10);
- await untilDrawn(() => reads.count >= 1 && !!screen.container.querySelector('.team-work'), 'the Agent writing');
+ await untilDrawn(() => reads.count >= 1 && !!screen.container.querySelector('.activity'), 'the Agent writing');
  down = true; const before = reads.count;
  await vi.waitUntil(() => seen().includes('could not be read'), { interval: 1000, timeout: 30000 });
  await untilDrawn(() => seen().includes('The team chat could not be read.'), 'the chat saying it cannot be read');
  expect(reads.count - before, 'one failed read says nothing yet').toBeGreaterThanOrEqual(3);
- expect(screen.container.querySelector('.team-work'), 'nobody can say the Agent is writing').toBeNull();
+ expect(screen.container.querySelector('.activity'), 'nobody can say the Agent is writing').toBeNull();
  expect(screen.container.querySelector('.composer__send.is-stop')).toBeNull();
  expect(seen(), 'what was read stays').toContain('Plan the launch');
  down = false;
@@ -99,10 +99,10 @@ test('a refused send leaves the turn before it as not answered, with nobody writ
  await write(screen, 'A third one');
  await expect.poll(() => screen.container.querySelector('.composer-error')?.textContent).toContain('The message was not sent.');
  expect(seen()).toContain('did not answer this turn');
- await expect.poll(() => screen.container.querySelector('.team-work'), { timeout: 5000 }).toBeNull();
+ await expect.poll(() => screen.container.querySelector('.activity'), { timeout: 5000 }).toBeNull();
  // Nor is it taken for open again by the next reads.
  await new Promise(resolve => setTimeout(resolve, 6000));
- expect(screen.container.querySelector('.team-work')).toBeNull();
+ expect(screen.container.querySelector('.activity')).toBeNull();
 }, 30000);
 
 test('"Load earlier messages" goes for good once the whole history is read', async () => {
@@ -138,7 +138,7 @@ test('a read asked before one already drawn changes nothing when it answers late
 
 // #4397: a Run that fails before its model call never stores its message, so the page's own copy is all there is of it.
 const started = (run: string) => Response.json({ state: 'started', run }, { status: 202 });
-const working = (screen: Awaited<ReturnType<typeof shown>>) => screen.container.querySelector('.team-work, .composer__send.is-stop');
+const working = (screen: Awaited<ReturnType<typeof shown>>) => screen.container.querySelector('.activity, .composer__send.is-stop');
 const rows = (screen: Awaited<ReturnType<typeof shown>>) => [...screen.container.querySelectorAll('.msg')].map(row => row.textContent ?? '');
 
 test('two messages whose Runs both failed unstored each say so, and nobody is writing', async () => {
