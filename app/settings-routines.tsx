@@ -181,7 +181,8 @@ function LastResult({t,id,agent,routine,read,timezone,now}:{t:T,id:string,agent:
  const from=result.at?t('routineLastResultFrom',whenOf(t,locale,result.at,timezone,new Date(now))):null;
  return <span className="rt-result" id={id} data-outcome={result.outcome}>
   {from&&<span className="rt-result__at">{from}</span>}
-  {result.outcome==='text'&&result.text?<span className="rt-result__text" dir="auto">{result.text}</span>:<span className="rt-result__text">{t(said[result.outcome as keyof typeof said])}</span>}
+  {result.outcome==='failed'&&result.text&&<span className="rt-result__text">{t('routineLastResultCut')}</span>}
+  {(result.outcome==='text'||result.outcome==='failed')&&result.text?<span className="rt-result__text" dir="auto">{result.text}</span>:<span className="rt-result__text">{t(said[result.outcome as keyof typeof said])}</span>}
   {result.session&&<Link className="link-btn rt-result__open" href={`/c/${slug}/routines/${agent}/runs/${encodeURIComponent(result.session)}?routine=${encodeURIComponent(routine)}`}>{t('routineOpenRun')}</Link>}
  </span>;
 }
@@ -293,7 +294,9 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
    if(onChanged) onChanged(); else redraw.inPlace();
   });
  };
- const next=!routine.on?t('routinePausedNext'):routine.nextRunAt?t('routineNext',whenOf(t,locale,routine.nextRunAt,routine.timezone,at)):'';
+ // One that made its last run is over (the Engine's `completed`), and the Engine turns none of those on again.
+ const done=routine.state==='completed';
+ const next=done?t('routineDoneNext'):!routine.on?t('routinePausedNext'):routine.nextRunAt?t('routineNext',whenOf(t,locale,routine.nextRunAt,routine.timezone,at)):'';
  const last=routine.lastRunAt?t(routine.lastStatus==='failed'?'routineLastFailed':'routineLast',whenOf(t,locale,routine.lastRunAt,routine.timezone,at)):'';
  return <li className={`panel-row rt-row${flash?' is-flash':''}`} data-rt={routine.id} hidden={hidden||undefined}><span className="panel-row__icon"><SettingsIcon name="repeat"/></span>
   <span className="panel-row__text"><span className="panel-row__t" id={id}><bdi>{title}</bdi></span>
@@ -327,8 +330,8 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
     onCancel={closeChange} onSubmit={form=>act('change',{routine:routine.id,schedule:cronOf(form),timezone:routine.timezone},()=>{ closeChange(); toast(t('routineSaved')); })}
     onDelete={()=>act('delete',{routine:routine.id},()=>toast(t('routineDeleted',title)))} deleteLabel={t('routineDeleteLabel',title)}/>}
   </span>
-  {canManage?<button type="button" className="switch" role="switch" aria-checked={routine.on} aria-labelledby={id} {...whileSaving(pending)} onClick={()=>act(routine.on?'pause':'resume',{routine:routine.id})}/>
-   :<span className="panel-row__meta">{routine.on?t('routineOn'):t('routineOff')}</span>}
+  {canManage&&!done?<button type="button" className="switch" role="switch" aria-checked={routine.on} aria-labelledby={id} {...whileSaving(pending)} onClick={()=>act(routine.on?'pause':'resume',{routine:routine.id})}/>
+   :<span className="panel-row__meta">{done?t('routineDone'):routine.on?t('routineOn'):t('routineOff')}</span>}
  </li>;
 }
 
