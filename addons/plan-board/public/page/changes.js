@@ -9,6 +9,7 @@ import { gone, readArchived } from './board-menu.js';
 import { readActivity } from './activity.js';
 import { noticed } from './shortcuts.js';
 import { held } from './state.js';
+import { drawAgain } from './drawn-again.js';
 
 // Everyone's changes, as they happen (#1369, #1701): each change the socket brings put on the board in the order it was
 // made, once nothing of this page's own is under way, and what a write saved puts back on the page.
@@ -336,12 +337,12 @@ function apply({ entry, spreadOut }) {
     // Its background (#1382), drawn with the board.
     case 'board.background': held.board.background = after.background ?? null; break;
     case 'board.setting':
-      if ('companyEditing' in after || 'addingMembers' in after) { location.reload(); return true; }
+      if ('companyEditing' in after || 'addingMembers' in after) { drawAgain(); break; }
       // Hide votes turned on or off changes which voters each card's read sends the person (#2825): the board is read again.
       if ('votesHidden' in after) return false;
       held.board.settings = { ...held.board.settings, ...after };
       break;
-    case 'board.closed': case 'board.reopened': location.reload(); return true;
+    case 'board.closed': case 'board.reopened': drawAgain(); break;
     // A board made a template or turned back (#1383): its banner and its menu follow.
     case 'board.template': held.board.template = after.template; break;
     // A feature turned on or off (#1386): everything of it on the board follows; Card aging's is its setting's too.

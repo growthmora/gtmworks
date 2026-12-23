@@ -247,6 +247,10 @@ class Company(app_read.Company):
             if any(ident not in allowed for ident in ids):
                 return {"state": "unknown"}
             chosen = [allowed[ident] for ident in dict.fromkeys(ids)]
+        try:
+            self._left()
+        except Unread:
+            return {"state": "unread"}
         with self.scope(self.main):
             _keep_picked(chosen)
         return {"state": "saved"}
@@ -279,22 +283,22 @@ class Company(app_read.Company):
     def _account(self, account: dict, span: dict, asked: float, fresh: bool, conversation: str) -> dict:
         key = "|".join([account["id"], span["since"], span["until"]])
         kept = self._kept(key, asked, fresh)
-        if kept:
+        # A reading is the sign-in's that made it: with the App off for that Agent since, it is not given again.
+        if kept and kept.get("profile") in self.holders:
             return kept
-        currency, value = self._ask(account, lambda call: account_spend(call, account, span["since"], span["until"], conversation))
-        return self._keep(key, {"currency": currency, "value": format(value, "f")})
-
-    def _ask(self, account: dict, read):
-        """`read(call)` through the sign-in that listed the account, then through each other one."""
         for profile in sorted(self.holders, key=lambda name: name != account["profile"]):
             try:
-                return self._through(profile, read)
+                currency, value = self._through(
+                    profile, lambda call: account_spend(call, account, span["since"], span["until"], conversation))
             except Unread as unread:
                 logger.info("gtmworks: an ad account's spend could not be read through %s: %s", profile, unread)
+                continue
+            return self._keep(key, {"currency": currency, "value": format(value, "f"), "profile": profile})
         raise Unread("app")
 
     def charts(self, days: int) -> dict:
-        """The spend of the last `days` whole days by day and by channel, each the whole of the figure `spend` gives."""
+        """The spend of the last `days` whole days by day and by channel, each the whole of the figure `spend` gives and
+        read through the sign-in that gave it."""
         if not self.holders:
             return {"state": "no_app"}
         with self.scope(self.main):
@@ -308,8 +312,8 @@ class Company(app_read.Company):
             whole = (span["since"], span["until"], conversation)
             total, parts = self._parts(
                 "|".join([account["id"], *whole[:2]]), "value", lambda asked, fresh: self._account(account, span, asked, fresh, conversation),
-                {"days": lambda said, *_: self._ask(account, lambda call: account_days(call, account, said["currency"], *whole)),
-                 "channels": lambda said, *_: self._ask(account, lambda call: account_channels(call, account, said["currency"], *whole))})
+                {"days": lambda said, *_: self._through(said["profile"], lambda call: account_days(call, account, said["currency"], *whole)),
+                 "channels": lambda said, *_: self._through(said["profile"], lambda call: account_channels(call, account, said["currency"], *whole))})
             return total["at"], (total["currency"], by_day(*parts["days"], span), by_channel(*parts["channels"]))
         try:
             with self._alone(" charts"):

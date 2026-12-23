@@ -4,6 +4,7 @@ import { received } from './changes.js';
 import { role, visiting } from './who.js';
 import { held } from './state.js';
 import { heardVersion } from './upgraded.js';
+import { drawAgain } from './drawn-again.js';
 
 /** When this area starts: last, once every other area is going, reading the board and opening its socket (../../areas.mjs pageAreas). */
 export const starts = { when: 'last' };
@@ -17,6 +18,20 @@ let tries = 0, over = false, silenceAfter = 40000;
 // The board is still shown as it was last read, or read once, so the page is never left empty.
 // No hello will come: a board read before it is settled as it is (board.js noHello).
 const stayClosed = () => { over = true; show('closed'); noHello(); if (!held.board && !held.loading) load(); };
+/**
+ * The person's role on the board is no longer the one the page was drawn for (#4242): the page is drawn again for the one they have,
+ * so it offers what they may do and hears the board's changes. Once for each role told: a page drawn again for it and told
+ * the same at once stays as it is.
+ */
+function drawnForAnother(...told) {
+  const key = 'plan-board-drawn-again', now = Date.now();
+  try {
+    const [before, at] = JSON.parse(sessionStorage.getItem(key) || '[]');
+    if (before === told.join() && now - at < 10000) return;
+    sessionStorage.setItem(key, JSON.stringify([told.join(), now]));
+  } catch { return; }
+  drawAgain();
+}
 function connect() {
   const url = new URL(`live?board=${encodeURIComponent(boardId)}&page=${pageId}`, document.baseURI);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -32,8 +47,8 @@ function connect() {
     if (message.kind === 'hello') {
       // Told another Role than the page was drawn for: what the page offers is no longer what the person may do.
       if (message.role !== companyRole) { over = true; socket.close(); return; }
-      // Told another role on this board than the page was drawn for (#1370): the same.
-      if ('boardRole' in message && (message.boardRole ?? null) !== role) { over = true; socket.close(); return; }
+      // Told another role on this board than the page was drawn for (#1370): it is drawn again for that one (#4242).
+      if ('boardRole' in message && (message.boardRole ?? null) !== role) { over = true; socket.close(); drawnForAnother(boardId, message.boardRole); return; }
       // Told the Add-on was replaced since it drew the page (#3074): the page reloads once nothing of its own is on its way.
       heardVersion(message.version);
       tries = 0;

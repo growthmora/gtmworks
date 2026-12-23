@@ -2,7 +2,7 @@ import { api, boardPage, canChange, canvas, cutShort, editRefusal, el, failedWit
 import { boardId, refresh, write } from './board.js';
 import { draw } from './lists.js';
 import { archiveList, closeOpenMenu } from './list-menu.js';
-import { colourBlindSwitch, initials, openCard, personOf } from './card.js';
+import { closeCard, colourBlindSwitch, initials, openCard, personOf } from './card.js';
 import { withPhoto } from './faces.js';
 import { icon } from './plan-icons.js';
 import { openFaceCard } from './face-card.js';
@@ -531,8 +531,8 @@ async function reopen() {
   try { await api('PATCH', `boards/${boardId}`, { closed: false }); location.reload(); }
   catch (error) { notice(refusal(error)); }
 }
-/** The board was deleted: it is gone from the page, which says so. */
-export function gone() { held.board = null; canvas.replaceChildren(el('p', { class: 'empty', text: t('boardMissing') })); closeBoardMenu(); }
+/** The board was deleted, or is no longer the person's to read: it is gone from the page, which says so, its open card with it (#4242). */
+export function gone() { closeCard(false); held.board = null; canvas.replaceChildren(el('p', { class: 'empty', text: t('boardMissing') })); closeBoardMenu(); }
 
 // ---------- the board's live socket ----------
 // Opened for this board; once it says hello the board is read, and every change after that comes on it. A socket
