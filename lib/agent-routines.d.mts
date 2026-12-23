@@ -7,7 +7,7 @@ export type RoutineAction = 'create' | 'change' | 'pause' | 'resume' | 'run' | '
 export type RoutineChangeState = { state: 'done', routine: Routine | null, logged: boolean, zoneUnset?: true }
  | { state: 'notKept', routine: Routine }
  | { state: 'refused', reason?: string }
- | { state: 'missing' | 'invalid' | 'notAllowed' | 'noEngine' | 'busy' | 'refused' | 'unreachable' | 'failed' | 'modelNotOffered' | 'skillUnknown' | 'toolsetUnknown' | 'targetUnknown' | 'zoneUnknown' | 'noApp' | 'ownScript' | 'unread' };
+ | { state: 'missing' | 'invalid' | 'notAllowed' | 'noEngine' | 'busy' | 'refused' | 'unreachable' | 'failed' | 'modelNotOffered' | 'skillUnknown' | 'toolsetUnknown' | 'targetUnknown' | 'zoneUnknown' | 'noApp' | 'ownScript' | 'watchesPage' | 'badValue' | 'unread' };
 export function readCompanyRoutines(db: unknown, request: { company: string }): Promise<CompanyRoutines>;
 export type CompanyRoutineWeek = { state: 'found', agents: import('./numbers.mjs').RoutineWeek[], partial: boolean } | { state: 'invalid' | 'failed' | 'noEngine', agents: null };
 export function readCompanyRoutineWeek(db: unknown, request: { company: string, since: number }): Promise<CompanyRoutineWeek>;

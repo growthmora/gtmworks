@@ -25,6 +25,9 @@ other than the recorded one exits non-zero.
 | What a fire leaves behind | An empty session, made before the script runs (`gateway/session_cron.py` `_create`), listed as a run that is still active for five minutes. The plugin removes it with `delete_session_if_empty`. The fire's note stays in `cron/output/`, under Hermes's own limit. |
 | A Routine whose provider Hermes cannot resolve | Stopped before the script (`blocked_config`), so no look is made and nothing is lost. |
 | A Routine set to run a number of times | Each look counts as one, whatever it found (`cron/jobs.py` `mark_job_run`); "How it runs" says so. |
+| `monitor_url` beside a script | The page is looked at first, and one that did not change stops the run before the script, by hand too (`cron/scheduler.py` `_prepare_job_prompt`), so gtmworks takes one or the other. |
+| A prompt that reads as orders to the Agent | The Run is stopped, script output included (`cron/scheduler_prompt.py` `_scan_assembled_cron_prompt`). |
+| A Run that did not reach its model | Hermes tries it again after five minutes (`cron/unreachable_retry.py`); what its look saw is told again. |
 | Two route factories of one plugin | Hermes wires each by plugin and qualified name (`gateway/platforms/base.py` `_wire_plugin_handlers`), so a second one called `register.<locals>.wire` is skipped without a word. Each module names its own. |
 
 # 3. What Odoo gives
@@ -35,7 +38,10 @@ Read in mcp-server-odoo 0.9.0's own code (`tools.py`, `schemas.py`):
 - A record's `write_date` is given to the second, though Odoo keeps it finer, so two records of one second look the same.
 - A record is dated when its change began and appears when it was saved. One saved late can carry a time before the newest one seen.
 
-So a look asks for what is later than the newest second seen, and for what is dated in the ten minutes before it and was not seen
+- `list_models` stops at 500 kinds and says how many there are; `get_fields` gives 60 fields unless all are asked for.
+- `total` can count records that are then held back, so a page with none of them is a failed look.
+
+So a look asks for every record dated from ten minutes before the newest one seen, less those seen with the same time
 (`odoo_records.py`).
 
 # 4. What it asks of gtmworks

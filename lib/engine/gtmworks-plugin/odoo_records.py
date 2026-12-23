@@ -1,17 +1,16 @@
 """New or changed records of one kind in a Company's connected Odoo app, read with no model (#4204) for a Routine's look
 (routine_looks.py). It reads through mcp-server-odoo 0.9.0's read-only tools (app_reads.py READS) and nothing else.
 
-What was seen is three things, kept by the caller as the object `since` answers:
+What was seen is three things, kept by the caller as the object `since_now` and `news` answer:
 
 - ``newest``: the second of the newest record seen. Odoo gives times to the second and keeps them finer;
 - ``floor``: how far back the next look still reads. A record is dated when its change began and appears when it was
   saved, so one saved late can carry a time before ``newest``; OVERLAP is how late it may be;
-- ``seen``: the records from ``floor`` on that were seen, with their time, so none of them counts twice.
+- ``seen``: the records from ``floor`` on that were seen, each with its time, so none of them counts twice.
 
-So a look asks for every record later than the second of ``newest``, and for those from ``floor`` on that are not in
-``seen``: a second record of the same second is found. A record already seen that changes again carries a later time, as
-Odoo refuses a change that began before the last one was saved. The one change this cannot tell is the same record changed
-twice inside one second with a look in between: both carry the same time.
+So a look asks for every record from ``floor`` on that was not seen, or was seen with an earlier time: a second record of
+the same second is found, and so is a record seen before that a slow change dated before ``newest``. The one change this
+cannot tell is the same record changed twice inside one second with a look in between: both carry the same time.
 """
 from __future__ import annotations
 
@@ -29,7 +28,7 @@ PAGE = 50
 MOST = 200
 OVERLAP = timedelta(minutes=10)
 # More records than this in the time a look reads again are one import: that second is taken as over.
-CROWD = 2000
+CROWD = 5000
 KIND = re.compile(r"^[a-z][a-z0-9_]{0,63}(\.[a-z0-9_]{1,64}){0,8}$")
 FIELD = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 # How a filter compares, and the types of field each comparison is for.
@@ -77,11 +76,15 @@ def kinds(call) -> list[dict]:
         rows = said.get("models")
         if said.get("error") or not isinstance(rows, list):
             raise Unread("kinds")
+        # The server stops at 500 kinds and says how many there are.
+        if isinstance(said.get("total_available"), int) and said["total_available"] > len(rows):
+            raise Unread("cut")
         rows = [one for one in rows if isinstance(one, dict) and (one.get("operations") or {}).get("read") is not False]
     except Unread as unread:
         if str(unread) != "cut":
             raise
-        # A list too long for one answer: Odoo's own table of its kinds, a page at a time.
+        # A list too long for one answer: Odoo's own table of its kinds, a page at a time (docs/odoo.md connects the App
+        # in the mode that may read it).
         rows, last = [], 0
         while True:
             page = _rows(read_tool(call, APP, "search_records", {
@@ -98,13 +101,22 @@ def kinds(call) -> list[dict]:
 
 def fields(call, kind: str, names: list[str] | None = None) -> list[dict]:
     """The fields of a kind a filter may use: ``{id, name, type, compares, options}``."""
-    said = read_tool(call, APP, "get_fields", {"model": kind, **({"field_names": names} if names else {})})
+    def asked(which: list[str]) -> dict:
+        return read_tool(call, APP, "get_fields", {"model": kind, **({"field_names": which} if which else {}),
+                                                   "attributes": ["type", "string", "selection", "searchable"]})
+    try:
+        said = asked(names or ["__all__"])
+    except Unread as unread:
+        # Too many for one answer: the ones the server takes for the most relevant.
+        if str(unread) != "cut" or names:
+            raise
+        said = asked([])
     rows = said.get("fields")
     if not isinstance(rows, list):
         raise Unread("fields")
     found = []
     for one in rows:
-        if not isinstance(one, dict) or one.get("type") not in OFFERED or not FIELD.match(str(one.get("name"))):
+        if not isinstance(one, dict) or one.get("type") not in OFFERED or one.get("searchable") is False or not FIELD.match(str(one.get("name"))):
             continue
         options = [{"id": str(pair[0]), "name": str(pair[1])[:120]} for pair in one.get("selection") or []
                    if isinstance(pair, (list, tuple)) and len(pair) == 2]
@@ -155,22 +167,31 @@ def _rows(said: dict) -> list[dict]:
 
 def _asked(look: dict, seen: dict) -> list:
     """The domain of what `seen` has not: the person's filter, then the times. A record with no time is never new."""
-    if seen["newest"] is None:
-        return [*look["domain"], ["write_date", "!=", False]]
-    later = _text(_time(seen["newest"]) + timedelta(seconds=1))
-    return [*look["domain"], "|", ["write_date", ">=", later], "&", ["write_date", ">=", seen["floor"]],
-            ["id", "not in", [int(one) for one in seen["seen"]]]]
+    since = [*look["domain"], ["write_date", "!=", False]]
+    if seen["floor"] is None:
+        return since
+    since.append(["write_date", ">=", seen["floor"]])
+    if not seen["seen"]:
+        return since
+    # Not seen, or seen in some second and dated later than it: one pair of terms for each second there is.
+    seconds: dict[str, list[int]] = {}
+    for ident, at in seen["seen"].items():
+        seconds.setdefault(at, []).append(int(ident))
+    again = [term for at, idents in seconds.items()
+             for term in ("&", ["id", "in", idents], ["write_date", ">=", _text(_time(at) + timedelta(seconds=1))])]
+    return [*since, *["|"] * len(seconds), ["id", "not in", [int(one) for one in seen["seen"]]], *again]
 
 
-def _page(call, look: dict, domain: list, order: str, limit: int = PAGE) -> tuple[list[dict], int]:
+def _page(call, look: dict, domain: list, order: str) -> tuple[list[dict], int]:
     names = ["id", "display_name", "create_date", "write_date"]
     chosen = look["filter"]["field"] if look["filter"] else None
     said = read_tool(call, APP, "search_records", {
         "model": look["kind"], "domain": domain, "fields": names + ([chosen] if chosen and chosen not in names else []),
-        "limit": limit, "offset": 0, "order": order})
+        "limit": PAGE, "offset": 0, "order": order})
     rows, total = _rows(said), said.get("total")
-    if not isinstance(total, int) or isinstance(total, bool):
-        raise Unread("total")
+    # No record of some that there are is no answer: some kinds are held back after they were counted.
+    if not isinstance(total, int) or isinstance(total, bool) or total > 0 and not rows:
+        raise Unread("total", "it counted records it did not give")
     return rows, total
 
 
@@ -181,14 +202,15 @@ def _with(seen: dict, rows: list[dict]) -> dict:
     return {"newest": newest, "floor": seen["floor"] or min(held.values()), "seen": held}
 
 
-def _trimmed(seen: dict) -> dict:
-    """`seen` with what the next look will not read again taken off, once a look has read everything there was."""
+def _trimmed(seen: dict, whole: bool = True) -> dict:
+    """`seen` with what the next look will not read again taken off. Records are read oldest first, so what is left when
+    a look did not read the `whole` is no older than the newest it read."""
     if seen["newest"] is None:
         return seen
     newest = _time(seen["newest"])
     floor = max(_text(newest - OVERLAP), seen["floor"])
     held = {ident: at for ident, at in seen["seen"].items() if at >= floor}
-    if len(held) > CROWD:
+    if whole and len(held) > CROWD:
         return {"newest": seen["newest"], "floor": _text(newest + timedelta(seconds=1)), "seen": {}}
     return {"newest": seen["newest"], "floor": floor, "seen": held}
 
@@ -196,7 +218,7 @@ def _trimmed(seen: dict) -> dict:
 def since_now(call, look: dict) -> dict:
     """What is there now, as seen: the start of a look, so no record already there counts as new."""
     nothing = {"newest": None, "floor": None, "seen": {}}
-    rows, _total = _page(call, look, _asked(look, nothing), "write_date desc, id desc", 1)
+    rows, _total = _page(call, look, _asked(look, nothing), "write_date desc, id desc")
     if not rows:
         return nothing
     newest = _time(rows[0].get("write_date"))
@@ -218,23 +240,18 @@ def news(call, look: dict, seen: dict) -> tuple[list[dict], int, dict]:
     left = 0
     while len(found) < MOST:
         rows, left = _page(call, look, _asked(look, seen), "write_date asc, id asc")
-        if not rows:
-            left = 0
-            break
         found += rows
         seen = _with(seen, rows)
-        left -= len(rows)
-        if left <= 0:
+        left = max(left - len(rows), 0)
+        if not left:
             break
-    # Read in part, nothing is trimmed: the rest may carry the second of the last one read.
-    left = max(left, 0)
-    return found, len(found) + left, seen if left else _trimmed(seen)
+    return found, len(found) + left, _trimmed(seen, whole=not left)
 
 
-def line(row: dict) -> str:
-    """One new record as the Run's prompt names it."""
+def line(row: dict, withheld: bool = False) -> str:
+    """One new record as the Run's prompt names it: `withheld`, by its id and times alone."""
     created, changed = _text(_time(row.get("create_date"))) if row.get("create_date") else None, _text(_time(row.get("write_date")))
     rest = {name: value for name, value in row.items() if name not in ("id", "display_name", "create_date", "write_date")}
-    said = {"id": row["id"], "name": str(row.get("display_name") or "")[:200], **rest,
-            **({"created": changed} if created == changed else {"created": created, "changed": changed})}
+    words = {"withheld": "its words read as orders to an Agent"} if withheld else {"name": str(row.get("display_name") or "")[:200], **rest}
+    said = {"id": row["id"], **words, **({"created": changed} if created == changed else {"created": created, "changed": changed})}
     return json.dumps(said, ensure_ascii=False, default=str)[:600]

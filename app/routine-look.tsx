@@ -5,23 +5,22 @@
 // those who may change it choose it in "How it runs" (`LookFields`): an App, a kind of record and a filter, each read from
 // the App when the choice is opened (/api/agent-routines/looks) and kept by the Engine. No script and no command is taken.
 import { useEffect, useState } from 'react';
+import { lookSources as sources } from '@/lib/look-sources.mjs';
 import type { LookFilter, LookFields as FieldsRead, LookKinds, RoutineLook } from '@/lib/engine.mjs';
 
 type T=(key:string,...values:unknown[])=>string;
-// The Apps a Routine may look at, as lib/engine/routine-looks.mjs lists them (which reaches the Engine, so it stays there).
-const sources=[{id:'odoo',name:'Odoo'}];
 const sourceName=(id:string)=>sources.find(source=>source.id===id)?.name??id;
 export type LookChoice={source:string,kind:string,filter:LookFilter|null};
 // What the form holds: `on` apart, so switching it off and on again keeps what was chosen.
 export type LookDraft={on:boolean,source:string,kind:string,filter:LookFilter};
 const noFilter:LookFilter={field:'',compare:'is',value:''};
 export const draftOf=(look:RoutineLook|null):LookDraft=>look?.state==='found'?{on:true,source:look.source,kind:look.kind,filter:look.filter??noFilter}:{on:look!==null,source:sources[0].id,kind:'',filter:noFilter};
-export const lookOf=(draft:LookDraft):LookChoice|null=>draft.on?{source:draft.source,kind:draft.kind,filter:draft.filter.field?{...draft.filter,value:draft.filter.value.trim()}:null}:null;
+export const choiceOf=(draft:LookDraft):LookChoice|null=>draft.on?{source:draft.source,kind:draft.kind,filter:draft.filter.field?{...draft.filter,value:draft.filter.value.trim()}:null}:null;
 // Whether the draft asks for something else than the Routine holds; one whose look could not be read is only turned off.
 export function lookChanged(held:RoutineLook|null,draft:LookDraft) {
  if(held===null||!draft.on) return draft.on||held!==null;
  if(held.state==='unread') return !!draft.kind;
- return JSON.stringify(lookOf(draft))!==JSON.stringify(lookOf(draftOf(held)));
+ return JSON.stringify(choiceOf(draft))!==JSON.stringify(choiceOf(draftOf(held)));
 }
 export const lookWrong=(held:RoutineLook|null,draft:LookDraft):'kind'|'value'|null=>!draft.on||(held?.state==='unread'&&!draft.kind)?null:!draft.kind?'kind':draft.filter.field&&!draft.filter.value.trim()?'value':null;
 

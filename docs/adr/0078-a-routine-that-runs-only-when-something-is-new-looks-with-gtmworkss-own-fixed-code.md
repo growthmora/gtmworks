@@ -47,8 +47,11 @@ and [ADR 0020](0020-full-power-first-limits-only-after-a-real-problem.md), and c
 - Hermes makes an empty session for every fire, before it runs the script. The plugin removes the empty ones of looks that woke
   nobody, with Hermes's own delete of an empty session, and a Routine's run history leaves those looks out.
 - An App that stays down wakes the Agent on every look until it is back, and each of those costs a Run.
-- What an App's records say reaches the Agent's prompt, as it does when the Agent reads the App itself. Hermes scans that text
-  before the Run, and one it takes for an injection stops the Run with the reason on the Routine.
+- What an App's records say reaches the Agent's prompt, as it does when the Agent reads the App itself. Hermes stops a Run whose
+  prompt reads as orders to the Agent, and a record so named would stop the Routine at every look, so the plugin asks the same
+  scan first and tells that record by its id alone.
+- A Routine watches a web page or runs only when something is new in an App, never both: Hermes looks at the page first, and one
+  that did not change stops the Routine before the look, a failed look and "Run now" included.
 - The next App is one more module beside `odoo_records.py` and one more line in the list. A page or a Messenger history is not a
   reason to let a script in.
 

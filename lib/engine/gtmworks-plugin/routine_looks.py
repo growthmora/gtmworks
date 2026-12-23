@@ -111,6 +111,9 @@ class Look:
         # A job made in Hermes itself may run a script of its own, which is never replaced.
         if found.get("no_agent") or found.get("script") not in (None, "", look_store.script_name(job)):
             return {"state": "own_script"}
+        # Hermes looks at a watched page first, and one that did not change stops the Routine before this look is made.
+        if found.get("monitor_url") or found.get("monitor_script"):
+            return {"state": "watches_page"}
         if source.APP not in self.held():
             return {"state": "no_app"}
         look = source.describe(self._ask, asked)
@@ -156,7 +159,7 @@ class Look:
             return {"failed": True, "say": f"The check for something new in {_named(row)} failed{': ' + said if said else ''}."}
         if rows:
             look_store.looked(row, "new", seen, run["id"] if run else None)
-            return {"say": _told(row, rows, total)}
+            return {"say": _told(row, rows, total, self.engine.refuses)}
         if asked:
             look_store.looked(row, "asked")
             return {"say": f"Nothing is new in {_named(row)}. This run was asked for by hand, so do the task as it is written."}
@@ -192,11 +195,15 @@ def _named(row: dict) -> str:
     return f"{getattr(source, 'NAME', row['source'])}, {look['name']} ({look['kind']})"
 
 
-def _told(row: dict, rows: list[dict], total: int) -> str:
+def _told(row: dict, rows: list[dict], total: int, refuses) -> str:
+    """What the Run is told. Hermes stops a Run whose prompt reads as orders to an Agent (`refuses`), and a record so named
+    would stop this one at every look, so its words are left out and its id stays."""
     source, where = SOURCES[row["source"]], row["look"]["where"]
     only = f" where {where['field']} {where['compare']} {where['value']}" if where else ""
     # A record's own words cannot close the block Hermes puts this text in.
-    listed = "\n".join(source.line(one) for one in rows).replace("```", "'''")
+    lines = [source.line(one) for one in rows]
+    lines = [source.line(one, withheld=True) if refuses(said) else said for one, said in zip(rows, lines)]
+    listed = "\n".join(lines).replace("```", "'''")
     end = ("These are all of them, so there is no need to look for what is new again." if total <= len(rows) else
            f"These are the first {len(rows)} of {total}; the rest come with the Routine's next run.")
     return (f"New in {_named(row)}{only}: {total} created or changed since the last look. One a line, times in UTC:\n"
@@ -226,6 +233,11 @@ class _Engine:
         from cron.executions import cancellable_execution
         with self._store():
             return cancellable_execution(job)
+
+    def refuses(self, text: str) -> bool:
+        """Whether Hermes would stop a Run told this (cron/scheduler_prompt.py ``_scan_assembled_cron_prompt``)."""
+        from tools.cronjob_prompt_scan import _scan_cron_skill_assembled
+        return bool(_scan_cron_skill_assembled(text)[1])
 
     def sweep(self, job: str) -> None:
         """The empty sessions Hermes made for this Routine's looks that woke nobody, taken off with Hermes's own delete of
@@ -352,8 +364,8 @@ SCHEDULER = "cronjob_manage"
 NO_SCRIPT = ("A Routine cannot run a script or a command, or work in a folder of the Engine: gtmworks keeps those off. Leave out "
              "script, no_agent and workdir, and give monitor a web address only. For a Routine that runs only when something is "
              "new in an app, a person turns on \"Only when something is new\" in its settings.")
-NOT_YOURS = ("This Routine runs only when something is new, which a person turned on. Leave out script: a person changes that in "
-             "the Routine's settings.")
+NOT_YOURS = ("This Routine runs only when something is new in an app, which a person turned on. Leave out script and monitor: a "
+             "person changes that in the Routine's settings.")
 
 
 def refusal(args, resolve=None) -> str | None:
@@ -368,8 +380,10 @@ def refusal(args, resolve=None) -> str | None:
         page = isinstance(monitor, str) and (not monitor.strip() or monitor.strip().lower().startswith(("http://", "https://")))
     if args.get("script") or args.get("workdir") or args.get("no_agent") or args.get("interpreter") or not page:
         return NO_SCRIPT
-    if args.get("script") is not None and str(args.get("action") or "").strip().lower() == "update":
-        # An empty script on an update takes the job's own off, which is the person's choice when it is gtmworks's.
+    watches = args.get("monitor") or args.get("monitor_url")
+    if (args.get("script") is not None or watches) and str(args.get("action") or "").strip().lower() == "update":
+        # An empty script on an update takes the job's own off, which is the person's choice when it is gtmworks's; and a
+        # page watched beside it would stop the Routine before the look (`Look.turn_on`).
         if resolve is None:
             from cron.jobs import resolve_job_ref as resolve
         job = resolve(str(args.get("job_id") or ""))

@@ -268,5 +268,7 @@
   "routineLookNoApp": "This Agent doesn't have that app, so nothing was changed.",
   "routineLookOwnScript": "This routine already runs a script on the engine, so gtmworks left it as it is.",
   "routineLookUnread": "The app didn't answer, so “Only when something is new” wasn't changed. Try again in a moment.",
-  "routineLookCounts": "With a set number of runs, each look counts as one."
+  "routineLookCounts": "With a set number of runs, each look counts as one.",
+  "routineLookWatchesPage": "A routine can watch a web page or run only when something is new in an app, not both. Clear the page first.",
+  "routineLookBadValue": "The app can't compare that field with this value, so nothing was changed."
 }

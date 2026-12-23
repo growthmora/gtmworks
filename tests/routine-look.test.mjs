@@ -48,6 +48,8 @@ test('the choice is turned on, changed and off again on the Routine\'s own job, 
   assert.deepEqual([read.look.lookedAt,read.look.saved,read.lastRunAt,read.lastStatus],['2026-12-23T04:00:00.000Z',14,'2026-12-22T04:00:00.000Z',null]);
   fake.settings.looks.get(routine.id).outcome='failed';
   assert.deepEqual((({lastRunAt,lastStatus})=>[lastRunAt,lastStatus])((await readRoutines(at(fake))).routines[0]),['2026-12-23T04:00:00.000Z','ok'],'a look that woke its Agent is a run');
+  // The looks unread: that it has the choice, and no last run in place of one not known.
+  fake.settings.looks.get(routine.id).saved=undefined; assert.deepEqual((({look,lastRunAt,lastStatus})=>[look,lastRunAt,lastStatus])((await readRoutines(at(fake))).routines[0]),[{state:'unread'},null,null]);
   const off=await setRoutineLook(at(fake),{id:routine.id,look:null});
   assert.deepEqual([off.state,off.routine.look,job().script],['done',null,null]);
   assert.deepEqual(fake.settings.lookAsked.map(({act,body})=>[act,body.look??null]),[['on',{kind:'sale.order',filter:confirmed.filter}],['off',null]]);
@@ -75,12 +77,15 @@ test('a change is a Manager\'s, logged as the part it changed, and one that did 
   assert.equal((await change(sales,person('contributor'))).state,'notAllowed'); assert.equal(fake.settings.lookAsked.length,0);
   assert.equal((await change(sales)).state,'done'); assert.deepEqual(db.logged,[['routine_options_changed','only_new']]);
   assert.equal((await change(sales)).state,'done'); assert.equal(db.logged.length,1,'what it holds already is no change'); assert.equal(fake.settings.lookAsked.length,1);
-  for(const [fault,state] of [[{state:'unread',said:'x'},'unread'],[{status:500,body:{}},'unreachable'],[{status:422,body:{detail:'kind'}},'refused'],[{state:'odd'},'failed']]) {
+  for(const [fault,state] of [[{state:'unread',said:'x'},'unread'],[{status:500,body:{}},'unreachable'],[{status:422,body:{detail:'kind'}},'refused'],[{status:422,body:{detail:'filter value'}},'badValue'],[{state:'watches_page'},'watchesPage'],[{state:'odd'},'failed']]) {
    fake.settings.lookFault=fault; assert.equal((await change(confirmed)).state,state);
   }
   fake.settings.lookFault=null; fake.settings.lookKinds=null; assert.equal((await change(confirmed)).state,'noApp');
   fake.settings.lookKinds=kinds; job().script='mine.py'; assert.equal((await change(confirmed)).state,'ownScript'); assert.equal(job().script,'mine.py');
   assert.equal(db.logged.length,1);
+  // A page is not watched beside it: the Engine would look at the page first and stop there.
+  job().script=`gtmworks-look-${routine.id}.py`;
+  assert.equal((await changeAgentRoutine(db,{company,agent,action:'options',routine:routine.id,options:{watchUrl:'https://example.com'}})).state,'watchesPage'); assert.equal(job().monitor_url??null,null);
  } finally { await fake.close(); }
 });
 

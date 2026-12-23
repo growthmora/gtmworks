@@ -72,8 +72,10 @@ test('turned off it sends none, and a Save that changes nothing sends nothing', 
  await screen.getByRole('button', { name: 'How New sales runs' }).click();
  expect(sent).toEqual([]);
  await screen.getByRole('checkbox', { name: 'Only when something is new' }).click();
+ // A page may be watched only once the look is off, so that goes first.
+ await screen.getByRole('textbox', { name: 'Watch a web page' }).fill('https://example.com');
  await screen.getByRole('button', { name: 'Save' }).click();
- await expect.poll(() => sent.map(one => [one.action, one.look])).toEqual([['look', null]]);
+ await expect.poll(() => sent.map(one => [one.action, one.action === 'look' ? one.look : one.options])).toEqual([['look', null], ['options', { watchUrl: 'https://example.com' }]]);
 });
 test('an Agent without the App is told where to connect it, and an App that does not answer may be asked again', async () => {
  let answers = 0;

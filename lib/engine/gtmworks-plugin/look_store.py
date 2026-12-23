@@ -77,7 +77,7 @@ def looked(row: dict, outcome: str, pending: dict | None = None, run: str | None
 
 def began(job: str, run: str) -> bool:
     """The Routine's Run started: what its look saw is seen from here on."""
-    return _write("UPDATE routine_looks SET seen = CASE WHEN pending IS NOT NULL AND pending_run = ? THEN pending ELSE seen END, "
+    return _write("UPDATE routine_looks SET seen = CASE WHEN pending IS NOT NULL AND (pending_run = ? OR pending_run IS NULL) THEN pending ELSE seen END, "
                   "pending = NULL, pending_run = NULL, ran_at = ?, ran = ? WHERE job = ? AND ran IS NOT ?",
                   (run, time.time(), run, job, run)) > 0
 

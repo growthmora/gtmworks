@@ -18,7 +18,8 @@ def state():
 def holds(row, leaf):
     field, sign, value = leaf
     held = {"id": row[0], "write_date": row[2]}[field]
-    return {"!=": lambda: held != value, ">=": lambda: held >= value, ">": lambda: held > value, "not in": lambda: held not in value}[sign]()
+    return {"!=": lambda: held != value, ">=": lambda: held >= value, ">": lambda: held > value, "not in": lambda: held not in value,
+            "in": lambda: held in value}[sign]()
 
 
 def matches(row, domain):

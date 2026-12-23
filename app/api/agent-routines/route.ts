@@ -31,6 +31,9 @@ function refused(state:string) {
  // An App the Agent does not have, a job with a script of its own, and an App that did not answer (#4204): nothing changed.
  if(state==='noApp') return reply({error:'routineLookNoApp'},409);
  if(state==='ownScript') return reply({error:'routineLookOwnScript'},409);
+ // A page watched beside the look, and a value Odoo cannot compare the field with.
+ if(state==='watchesPage') return reply({error:'routineLookWatchesPage'},409);
+ if(state==='badValue') return reply({error:'routineLookBadValue'},400);
  if(state==='unread') return reply({error:'routineLookUnread'},502);
  return reply({error:'routineFailed'},state==='unreachable'||state==='noEngine'?503:502);
 }

@@ -10,7 +10,7 @@
 import { useEffect, useState, useTransition } from 'react';
 import type { Routine, RoutineOptions } from '@/lib/engine.mjs';
 import type { RoutineChoices } from '@/lib/agent-routines.mjs';
-import { LookFields, draftOf, lookChanged, lookOf, lookWrong } from './routine-look';
+import { LookFields, choiceOf, draftOf, lookChanged, lookWrong } from './routine-look';
 import { toast } from './toast';
 import { send, warnUnlogged } from './settings-routines';
 import { whileSaving } from './while-saving';
@@ -95,7 +95,8 @@ export function RoutineOptionsForm({t,company,agent,routine,idPrefix,onClose,onC
   if(!once&&limited&&!(Number.isInteger(count)&&count>=1&&count<=1000)) { setWrong('times'); document.getElementById(`${idPrefix}-times`)?.focus(); return; }
   const minutes=Number(grace);
   if(cron&&grace.trim()&&!(Number.isInteger(minutes)&&minutes>=0&&minutes<=1440)) { setWrong('grace'); document.getElementById(`${idPrefix}-grace`)?.focus(); return; }
-  const page=watchUrl.trim();
+  // A page is not watched beside a look for something new: the Engine looks at it first and would stop the look (#4204).
+  const page=look.on?'':watchUrl.trim();
   if(page&&!/^https?:\/\/\S+$/i.test(page)) { setWrong('watch'); document.getElementById(`${idPrefix}-watch`)?.focus(); return; }
   const options=changed(held,{repeat:once?held.repeat.times:limited?count:null,graceMinutes:cron&&grace.trim()?minutes:cron?null:held.graceMinutes,catchUp:catchUp===''?null:catchUp==='yes',
    effort:effort||null,toolsets:someTools?toolsets:null,alsoTo,failuresTo:failuresTo||null,watchUrl:page||null,after});
@@ -105,9 +106,13 @@ export function RoutineOptionsForm({t,company,agent,routine,idPrefix,onClose,onC
   if(!Object.keys(options).length&&!newLook) { onClose(); return; }
   startTransition(async()=>{
    setFailed(null);
-   const first=Object.keys(options).length?await send(company,agent,'options',{routine:routine.id,options}):{error:null,unlogged:false};
-   // The look is asked of the App, which may not answer: what the job holds was saved before, and Save sends only the rest.
-   const second=!first.error&&newLook?await send(company,agent,'look',{routine:routine.id,look:lookOf(look)}):{error:null,unlogged:false};
+   // The look is asked of the App, which may not answer: what the job holds is saved before, and Save then sends only the
+   // rest. One turned off goes first, as a page may be watched only then.
+   const nothing={error:null,unlogged:false};
+   const sendOptions=()=>Object.keys(options).length?send(company,agent,'options',{routine:routine.id,options}):nothing;
+   const sendLook=()=>newLook?send(company,agent,'look',{routine:routine.id,look:choiceOf(look)}):nothing;
+   const [one,other]=look.on?[sendOptions,sendLook]:[sendLook,sendOptions];
+   const first=await one(); const second=first.error?nothing:await other();
    const error=first.error??second.error; const unlogged=first.unlogged||second.unlogged;
    // Read again after a failed change too: an answer lost on its way may hide one the Engine made.
    onChanged();
@@ -163,9 +168,9 @@ export function RoutineOptionsForm({t,company,agent,routine,idPrefix,onClose,onC
     {targetChoices.filter(target=>target.ready).map(target=><option key={target.id} value={target.id}>{target.name}</option>)}
     {failuresTo&&!['local','bot-chat'].includes(failuresTo)&&!targetChoices.some(target=>target.id===failuresTo)&&<option value={failuresTo}>{failuresTo}</option>}</select></div>
   {(!once||!!routine.look)&&<LookFields t={t} company={company} agent={agent} idPrefix={idPrefix} held={routine.look??null} draft={look} wrong={wrong==='kind'||wrong==='value'?wrong:null} limited={!once&&limited} onChange={next=>{ setLook(next); setWrong(null); }}/>}
-  <div className="rt-field"><label className="rt-field__l" htmlFor={field('watch')}>{t('routineWatch')}</label>
+  {!look.on&&<div className="rt-field"><label className="rt-field__l" htmlFor={field('watch')}>{t('routineWatch')}</label>
    <input className="set-input" id={field('watch')} type="url" dir="ltr" inputMode="url" maxLength={2000} placeholder={t('routineWatchPlaceholder')} value={watchUrl} aria-invalid={wrong==='watch'} aria-describedby={field('watch-d')} onChange={event=>setWatchUrl(event.target.value)}/>
-   <span className="set-hint" id={field('watch-d')}>{wrong==='watch'?t('routineWatchWrong'):t('routineWatchHint')}</span></div>
+   <span className="set-hint" id={field('watch-d')}>{wrong==='watch'?t('routineWatchWrong'):t('routineWatchHint')}</span></div>}
   <fieldset className="rt-field rt-group" aria-describedby={field('after-d')}>
    <legend className="rt-field__l">{t('routineAfter')}</legend>
    <span className="set-hint" id={field('after-d')}>{t('routineAfterHint')}</span>
