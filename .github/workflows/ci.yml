@@ -681,6 +681,8 @@ jobs:
       # pinned by digest to the bytes Docker Hub serves for the tag the action pulled by default.
       - uses: docker/setup-buildx-action@v3
         with:
+          # Its removal at the end took 35 s, which every job that waits for this one waited too (#4182); the runner goes anyway.
+          cleanup: false
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
           buildkitd-config-inline: |
             [registry."docker.io"]
@@ -812,15 +814,11 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration == 'true' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # 3.4 min measured on run 44726291691 with a warm work-sandbox layer cache (#392), and 6.5 min on run 44735657345
-    # when that cache was cold and the whole sandbox image was exported to it (#393); 9.9 min on run 45664486098, where
-    # spec #710 changed sandbox/ and the work sandbox image was built again (#755).
     permissions:
       contents: read
-    # Each archive's sha256 (#3305): every job that loads one checks it after its download (.github/actions/download-archive).
+    # The archive's sha256 (#3305): every job that loads it checks it after its download (.github/actions/download-archive).
     outputs:
       image-sha256: ${{ steps.digests.outputs.image }}
-      sandbox-sha256: ${{ steps.digests.outputs.sandbox }}
     steps:
       # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
       - id: checkout
@@ -837,6 +835,8 @@ jobs:
       # pinned by digest to the bytes Docker Hub serves for the tag the action pulled by default.
       - uses: docker/setup-buildx-action@v3
         with:
+          # Its removal at the end took 35 s, which every job that waits for this one waited too (#4182); the runner goes anyway.
+          cleanup: false
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
           buildkitd-config-inline: |
             [registry."docker.io"]
@@ -861,8 +861,45 @@ jobs:
           retention-days: 1
           # Docker's archive is compressed already.
           compression-level: 0
-      # The work sandbox image every Company's sandbox runs (#392, ADR 0059), built in the same job with its own layer cache:
-      # every install area and the measurement load it, so no area builds it again. The browser suite does not use it.
+      # The archive's sha256, which every job that loads it checks after its download (#3305).
+      - name: the archive's digest
+        id: digests
+        run: echo "image=$(bash scripts/ci-archive.sh digest "$RUNNER_TEMP/gtmworks-image.tar")" >> "$GITHUB_OUTPUT"
+
+  # The work sandbox image every Company's sandbox runs (#392, ADR 0059), with its own layer cache: every install area and the
+  # measurement load it, so no area builds it again. A job of its own beside `image` (#4182): the browser suite does not use
+  # it, and its shards waited 3.5 minutes of every whole run for it while the two were one job.
+  sandbox-image:
+    needs: [changes]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      sandbox-sha256: ${{ steps.digests.outputs.sandbox }}
+    steps:
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
+      # Docker Hub's images through Google's mirror of it (#2817): the builder's own image, then every base it reads.
+      # A base falls back to Docker Hub when the mirror cannot answer; the builder's image comes from the mirror alone,
+      # pinned by digest to the bytes Docker Hub serves for the tag the action pulled by default.
+      - uses: docker/setup-buildx-action@v3
+        with:
+          # Its removal at the end took 35 s, which every job that waits for this one waited too (#4182); the runner goes anyway.
+          cleanup: false
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
       # Its build context is sandbox/ alone, so the image is kept in the Actions cache under those files' hash (#608): the
       # job restores it from there and builds it only when those files change. The cache only saves the build: the image
       # reaches the install areas as an artifact of this run (#2485), because an Actions cache entry can be evicted at any
@@ -870,17 +907,15 @@ jobs:
       # which failed every install area. A cache that misses costs this job a build and no area a failure.
       - name: the work sandbox image key
         id: sandbox
-        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}
         run: echo "key=install-sandbox-image-${{ hashFiles('sandbox/**') }}" >> "$GITHUB_OUTPUT"
       - name: restore the work sandbox image
         id: sandbox-cache
-        if: ${{ steps.sandbox.outputs.key != '' }}
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/gtmworks-sandbox-image.tar
           key: ${{ steps.sandbox.outputs.key }}
       - name: build the work sandbox image
-        if: ${{ steps.sandbox.outputs.key != '' && steps.sandbox-cache.outputs.cache-hit != 'true' }}
+        if: ${{ steps.sandbox-cache.outputs.cache-hit != 'true' }}
         uses: docker/build-push-action@v6
         with:
           context: sandbox
@@ -891,13 +926,12 @@ jobs:
           cache-to: type=gha,mode=max,scope=sandbox
       # A failed save only warns, and the next run builds the image again: nothing reads this entry in this run.
       - name: keep the work sandbox image
-        if: ${{ steps.sandbox.outputs.key != '' && steps.sandbox-cache.outputs.cache-hit != 'true' }}
+        if: ${{ steps.sandbox-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/gtmworks-sandbox-image.tar
           key: ${{ steps.sandbox.outputs.key }}
       - name: upload the work sandbox image
-        if: ${{ steps.sandbox.outputs.key != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: gtmworks-sandbox-image
@@ -906,26 +940,20 @@ jobs:
           retention-days: 1
           # Docker's archive is compressed already.
           compression-level: 0
-      # The sha256 of each archive this job uploaded, which every job that loads one checks after its download (#3305).
-      - name: the archives' digests
+      # The archive's sha256, which every job that loads it checks after its download (#3305).
+      - name: the archive's digest
         id: digests
-        run: |
-          echo "image=$(bash scripts/ci-archive.sh digest "$RUNNER_TEMP/gtmworks-image.tar")" >> "$GITHUB_OUTPUT"
-          if [[ -f $RUNNER_TEMP/gtmworks-sandbox-image.tar ]]; then
-            echo "sandbox=$(bash scripts/ci-archive.sh digest "$RUNNER_TEMP/gtmworks-sandbox-image.tar")" >> "$GITHUB_OUTPUT"
-          fi
+        run: echo "sandbox=$(bash scripts/ci-archive.sh digest "$RUNNER_TEMP/gtmworks-sandbox-image.tar")" >> "$GITHUB_OUTPUT"
       # The release builds the work sandbox for linux/amd64 and linux/arm64; this builds only its browser stage for both
       # (#572: arm64's Chromium is in another folder, and only the release found it missing). It downloads no package
       # under emulation, and its own layer cache makes it nearly free while the base and the step do not change.
       - name: emulate arm64 for the work sandbox's browser stage
-        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}
         uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
         with:
           platforms: arm64
           # The emulator's image through the mirror too (#2817), from the mirror alone like the builder's, pinned by digest.
           image: mirror.gcr.io/tonistiigi/binfmt:latest@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
       - name: the work sandbox's browser is found on every platform the release builds
-        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}
         uses: docker/build-push-action@v6
         with:
           context: sandbox
@@ -1742,8 +1770,8 @@ jobs:
   # in scripts/ci-install-check.sh.
   install:
     name: install-${{ matrix.area }}
-    needs: [changes, image]
-    if: ${{ !cancelled() && needs.image.result == 'success' && (needs.changes.result != 'success' || needs.changes.outputs.install != 'false') }}
+    needs: [changes, image, sandbox-image]
+    if: ${{ !cancelled() && needs.image.result == 'success' && needs.sandbox-image.result == 'success' && (needs.changes.result != 'success' || needs.changes.outputs.install != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -1804,7 +1832,7 @@ jobs:
       - uses: ./.github/actions/install-machine
         with:
           image-sha256: ${{ needs.image.outputs.image-sha256 }}
-          sandbox-sha256: ${{ needs.image.outputs.sandbox-sha256 }}
+          sandbox-sha256: ${{ needs.sandbox-image.outputs.sandbox-sha256 }}
       # On a miss the fixed release's image is built in a step of its own, before the proof, and a run on main keeps it at
       # once (#1446): every pull request and queue group reads main's entry, and a proof that fails or is cut off at the
       # job's limit can no longer lose the build, as the cache's post step it once waited for never ran then.
@@ -1847,8 +1875,8 @@ jobs:
   # install proof (#408, Omar, 2026-11-19), on a fresh isolated Docker machine of its own and with the run's one image.
   # `check` does not wait for it.
   install-measure:
-    needs: [changes, image]
-    if: ${{ !cancelled() && needs.image.result == 'success' && (((github.event_name == 'push' || github.event_name == 'schedule') && (needs.changes.result != 'success' || needs.changes.outputs.install != 'false')) || (github.event_name == 'workflow_dispatch' && needs.changes.outputs.repeat != 'true')) }}
+    needs: [changes, image, sandbox-image]
+    if: ${{ !cancelled() && needs.image.result == 'success' && needs.sandbox-image.result == 'success' && (((github.event_name == 'push' || github.event_name == 'schedule') && (needs.changes.result != 'success' || needs.changes.outputs.install != 'false')) || (github.event_name == 'workflow_dispatch' && needs.changes.outputs.repeat != 'true')) }}
     runs-on: ubuntu-latest
     # The measurement installs the stack and makes twenty more Agent profiles.
     timeout-minutes: 90
@@ -1869,7 +1897,7 @@ jobs:
       - uses: ./.github/actions/install-machine
         with:
           image-sha256: ${{ needs.image.outputs.image-sha256 }}
-          sandbox-sha256: ${{ needs.image.outputs.sandbox-sha256 }}
+          sandbox-sha256: ${{ needs.sandbox-image.outputs.sandbox-sha256 }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -2006,7 +2034,7 @@ jobs:
         run: node scripts/pr-edit-code-result.mjs
 
   check:
-    needs: [changes, fast, node, image, database, smoke, boot, integration, chat-open, cloud-verify, specs, area-specs, flaky-repeat, install, edit-code-result]
+    needs: [changes, fast, node, image, sandbox-image, database, smoke, boot, integration, chat-open, cloud-verify, specs, area-specs, flaky-repeat, install, edit-code-result]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -2123,6 +2151,8 @@ jobs:
           COMPONENTS_RUN: ${{ needs.changes.outputs.components }}
           IMAGE_RUN: ${{ needs.changes.outputs.integration == 'true' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}
           IMAGE_RESULT: ${{ needs.image.result }}
+          SANDBOX_IMAGE_RUN: ${{ needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}
+          SANDBOX_IMAGE_RESULT: ${{ needs.sandbox-image.result }}
           DATABASE_RUN: ${{ needs.changes.outputs.database }}
           DATABASE_RESULT: ${{ needs.database.result }}
           SMOKE_RUN: ${{ needs.changes.outputs.smoke }}

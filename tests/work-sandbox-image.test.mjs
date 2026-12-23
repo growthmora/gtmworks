@@ -100,9 +100,9 @@ test('a build file whose browser step knows no folder for a platform, or takes a
 // release builds (#572): a platform whose Chromium is not where the step looks fails a pull request, not a release.
 test('CI builds the work sandbox\'s browser stage for every platform the release builds it for', () => {
   const release = load(readFileSync('.github/workflows/release.yml', 'utf8')).jobs.image.steps.find(step => step.id === 'sandbox');
-  const steps = load(readFileSync('.github/workflows/ci.yml', 'utf8')).jobs.image.steps;
+  const steps = load(readFileSync('.github/workflows/ci.yml', 'utf8')).jobs['sandbox-image'].steps;
   const browser = steps.find(step => step.uses?.startsWith('docker/build-push-action@') && step.with?.target === 'browser');
-  assert.ok(browser, 'the image job builds the browser stage');
+  assert.ok(browser, 'the sandbox image job builds the browser stage');
   assert.equal(browser.with.context, 'sandbox');
   assert.equal(browser.with.platforms, release.with.platforms);
   assert.match(readFileSync(dockerfile, 'utf8'), /^FROM \S+ AS browser$/m);
