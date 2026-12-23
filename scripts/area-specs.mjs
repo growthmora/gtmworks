@@ -360,6 +360,11 @@ export function areasOf(path, areas) {
 const SPEC_NAMES = {
   // The list of chats is the sidebar's (`sidebar-*.spec.ts`).
   'app/recent-chats.tsx': 'sidebar',
+  'app/conversation-row.tsx': 'sidebar',
+  'app/conversation-places.tsx': 'sidebar',
+  'app/shell/rows.css': 'sidebar',
+  'lib/session-words.ts': 'sidebar',
+  'lib/session-word-reads.ts': 'sidebar',
   // A chat's Turns and sessions on the Engine, which only the chat's own specs drive.
   'lib/engine/turns': 'conversation',
   'lib/engine/sessions.mjs': 'conversation',

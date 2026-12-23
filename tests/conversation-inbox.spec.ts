@@ -60,18 +60,19 @@ test('A person groups the Conversations panel by status, Done archives a row wit
   await signIn(page,'omar@example.com','/c/rs-learning/home');
   await openNavigation(page);
   await expect(sidebar().getByRole('link',{name:made.quiet.title})).toBeVisible({timeout:20000});
-  // Group by status: Waiting on you, Working, Unread, then Everything else, with Pinned on top.
+  // By status is what the list opens on (#4434); chosen from the menu it is kept.
   await sidebar().getByRole('button',{name:'View options for Conversations'}).click();
   const menu=page.getByRole('menu',{name:'View options for Conversations'});
+  await expect(menu.getByRole('menuitemradio',{name:'By status'})).toHaveAttribute('aria-checked','true');
   await menu.getByRole('menuitemradio',{name:'By status'}).click();
   await expect(menu.getByRole('menuitemradio',{name:'By status'})).toHaveAttribute('aria-checked','true');
   await page.keyboard.press('Escape');
   await expect.poll(async()=>(await laneRowsAsync<{view:{conversations?:{group?:string}}}>(`select view from public.sidebar_views where person_id='${owner}' and company_id='${company}'`))[0]?.view?.conversations?.group).toBe('status');
-  await expect.poll(groups).toEqual(['pinned','unread','other']);
-  await expect(page.locator('#sb-recent .thread-group .sb-label')).toHaveText(['Pinned','Unread','Everything else']);
+  await expect.poll(groups).toEqual(['pinned','finished','recent']);
+  await expect(page.locator('#sb-recent .thread-head')).toHaveText(['Pinned 1','Finished 1','Recent 2']);
   await expect.poll(()=>rowsOf('pinned')).toEqual([made.pin.title]);
-  await expect.poll(()=>rowsOf('unread')).toEqual([made.unread.title]);
-  await expect.poll(()=>rowsOf('other')).toEqual([made.live.title,made.quiet.title]);
+  await expect.poll(()=>rowsOf('finished')).toEqual([made.unread.title]);
+  await expect.poll(()=>rowsOf('recent')).toEqual([made.live.title,made.quiet.title]);
 
   // Done is shown under the pointer and the keyboard's focus, named Done, reached by Tab from the row's link, and
   // offered as Done in the row's ⋯ and right-click menu. The pointer leaves the list first: the click on By status
@@ -121,11 +122,11 @@ test('A person groups the Conversations panel by status, Done archives a row wit
   type LiveChat={stored:string,running:boolean,pending:Map<string,unknown>,live:string};
   const liveOf=()=>([...fake.settings.chat.live.values()] as LiveChat[]).find(chat=>chat.stored===made.live.session);
   await expect.poll(()=>liveOf()?.running??false,{timeout:20000}).toBe(true);
-  await expect.poll(groups,{timeout:30000}).toEqual(['pinned','working','unread','other']);
+  await expect.poll(groups,{timeout:30000}).toEqual(['pinned','finished','working','recent']);
   await expect.poll(()=>rowsOf('working')).toEqual([made.live.title]);
   fake.settings.chat.release(liveOf()!.live);
   await expect.poll(()=>liveOf()?.pending.size??0,{timeout:20000}).toBe(1);
-  await expect.poll(groups,{timeout:30000}).toEqual(['pinned','waiting','unread','other']);
+  await expect.poll(groups,{timeout:30000}).toEqual(['waiting','pinned','finished','recent']);
   await expect.poll(()=>rowsOf('waiting')).toEqual([made.live.title]);
 
   // Done on a row whose Turn would stop asks first naming what stops, then archives and stops it; Undo brings it back.

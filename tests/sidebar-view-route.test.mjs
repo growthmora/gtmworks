@@ -225,6 +225,6 @@ test('a stored view keeps Then by and the folded inner groups; a non-Administrat
  assert.deepEqual((await browser(omar).read()).body.view.conversations,sidebarView(chosen).conversations,'the phone reads Then by and its folds');
  const readPerson=sidebarView({conversations:{group:'status',then:'person'}});
  assert.equal(readPerson.conversations.then,'none','a non-Administrator reads Then by Person dropped');
- const readDemoted=sidebarView({conversations:{group:'person',then:'day'}});
- assert.deepEqual([readDemoted.conversations.group,readDemoted.conversations.then],['day','none'],'a demoted Group by Person drops Then by day with it');
+ const readDemoted=sidebarView({conversations:{group:'person',then:'status'}});
+ assert.deepEqual([readDemoted.conversations.group,readDemoted.conversations.then],['status','none'],'a demoted Group by Person drops Then by status with it');
 });

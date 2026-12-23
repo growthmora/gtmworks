@@ -56,6 +56,9 @@ async function leadsEngine() {
 test('A person reaches every Conversation of theirs from the sidebar, newest message first, a page at a time, and finds one by its title in Arabic',async({page})=>{
  test.setTimeout(90000);
  await sixtyConversations();
+ // By day the list draws every row it was given; by status Recent starts with five (#4434).
+ await laneRunAsync(`insert into public.sidebar_views(person_id,company_id,view,revision) values ('${owner}','${company}','{"conversations":{"group":"day"}}',1)
+  on conflict (person_id,company_id) do update set view=excluded.view,revision=sidebar_views.revision+1`);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  // The sidebar keeps its twenty, the newest message first: the oldest Conversation, answered a minute ago, leads.
  // The sidebar never waits on the Engine (ADR 0030): a draw made before its read of the sixty sessions is in shows each
@@ -76,9 +79,10 @@ test('A person reaches every Conversation of theirs from the sidebar, newest mes
  await expect(rows.first()).toContainText('Plan number 01');
  await expect(rows.nth(1)).toContainText('Plan number 60');
  await expect(page.getByRole('button',{name:'Current 60'})).toHaveAttribute('aria-pressed','true');
- await page.getByRole('button',{name:'Show more'}).click();
+ const more=page.locator('.app-content').getByRole('button',{name:'Show more'});
+ await more.click();
  await expect(rows).toHaveCount(60);
- await expect(page.getByRole('button',{name:'Show more'})).toHaveCount(0);
+ await expect(more).toHaveCount(0);
  await expect(rows.filter({hasText:'general'})).toHaveCount(0);
  await expect(page.locator('.cv-list a[href*="/channels/"]')).toHaveCount(0);
  await expect(page.locator('.cv-list')).not.toContainText('The Manager');

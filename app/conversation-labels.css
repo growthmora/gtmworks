@@ -2,7 +2,6 @@
 .gw .thread-labels { display: inline-flex; align-items: center; gap: 3px; flex: none; }
 .gw .thread-label-mark { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: var(--gw-r-xs); background: linear-gradient(135deg, var(--m1), var(--m2)); box-shadow: var(--gw-block-ring); }
 .gw .thread-row:hover .thread-labels, .gw .thread-row:focus-within .thread-labels, .gw .thread-row:has(.thread-more[aria-expanded="true"]) .thread-labels { visibility: hidden; }
-.gw .thread-group--label .sb-label { display: flex; align-items: center; gap: 6px; }
 .gw .sb-label-mark { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: var(--gw-r-xs); background: linear-gradient(135deg, var(--m1), var(--m2)); box-shadow: var(--gw-block-ring); }
 .gw.modal.lb-dlg .modal__body { display: grid; gap: 12px; }
 .gw .lb-chat { overflow-wrap: anywhere; }

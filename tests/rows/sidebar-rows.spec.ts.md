@@ -8,4 +8,4 @@ decision: new (#3906)
 
 ## Cases
 
-| `sidebar-rows.spec.ts` "Two lines shows the Engine preview under the title in both densities, One line does not, and the choice stays on the server" | stays | New (#3906): One line by default has no second line; Two lines shows the Engine session list's preview under the title with its own direction, kept on the server and after a reload; Comfortable in Settings › Your account shows it too, and One line removes it; screenshots of compact one/two and comfortable two/one. |
+| `sidebar-rows.spec.ts` "a row says who it is under its title in both densities, One line does not, and the choice stays on the server" | stays | New (#3906), changed (#4434): Two lines is the default and shows the Agent's name under the title, 44 px high; One line removes it, is kept on the server and after a reload; Comfortable in Settings › Your account shows both the same way; screenshots of compact two/one and comfortable one/two. |

@@ -1,7 +1,8 @@
 import 'server-only';
 import type { supabase } from './supabase';
 import { i18n } from './i18n.mjs';
-import { personConversations } from './conversation-list';
+import { listBegan, personConversations } from './conversation-list';
+import { heldWords, refreshWords } from './session-words';
 import { sidebarChats, sidebarView, type SidebarView } from './sidebar.mjs';
 import { armableRetry, openTurn, tasksDone } from './engine/handle.mjs';
 import { companyMembers, sidebarViewKept } from './company-page-reads';
@@ -18,8 +19,9 @@ type Db=Awaited<ReturnType<typeof supabase>>;
 // socket (#1473), which a page of it already open follows; and, for an unread one, that its Agent finished its whole
 // to-do list there (#1508, B12: "Tasks completed", as the socket holder heard the list, with no Engine call), which stays
 // until it is read; and, with no Turn open, the reset of a limit a day or more away its last Turn ended on, held for a
-// press (#2520), so a page of it left idle in another tab offers Retry with no reload (#2669).
-export type SidebarChat={id:string,at:string,created?:string,title:string,line?:string,agent?:string,owner?:string,ownerName?:string,ownerPhoto?:string|null,pinned?:boolean,unread?:boolean,snoozedUntil?:string,status?:'running'|'waiting'|'idle',turn?:string,tasksDone?:boolean,limited?:number};
+// press (#2520), so a page of it left idle in another tab offers Retry with no reload (#2669); and what it ended with
+// (#4434): `asks` when its Agent's last message asks its person something nobody answered, and `last`, that message's words.
+export type SidebarChat={id:string,at:string,created?:string,title:string,line?:string,agent?:string,owner?:string,ownerName?:string,ownerPhoto?:string|null,pinned?:boolean,unread?:boolean,snoozedUntil?:string,status?:'running'|'waiting'|'idle',turn?:string,tasksDone?:boolean,limited?:number,asks?:boolean,last?:string};
 
 // The reader's stored sidebar view, with whether they are an Administrator of the Company: only an Administrator's
 // People choice and Group by Person count, and a stored one read for anyone else is dropped (#3904). Both come with the
@@ -53,7 +55,9 @@ export async function recentChats(db:Db,company:string,person?:string):Promise<S
  const all=admin&&(everyone||people.length>0);
  const conversations=await (all?personConversations(db,company,t,{person,all}).catch(()=>null):own);
  if(!conversations) return null;
- const kept=conversations.filter(chat=>!admin?chat.owner===person:people.length?people.includes(chat.owner):everyone||chat.owner===person);
+ const inView=(owner:string)=>!admin?owner===person:people.length?people.includes(owner):everyone||owner===person;
+ // The reader's own are read with the people they chose too: what waits on them is counted whatever the list is filtered to.
+ const kept=conversations.filter(chat=>inView(chat.owner)||chat.owner===person);
  const others=[...new Set(kept.filter(chat=>chat.owner!==person).map(chat=>chat.owner))];
  const faces=new Map<string,{name:string,photo:string|null}>();
  if(others.length) {
@@ -64,7 +68,16 @@ export async function recentChats(db:Db,company:string,person?:string):Promise<S
  // Another person's pin, unread mark or snooze is not the reader's: it never keeps an older row in the sidebar's list
  // or hides their Conversation from an Administrator who lists it.
  const unmarked=kept.map(chat=>chat.owner===person?chat:{...chat,pinned:false,unread:false,snoozedUntil:undefined});
- return sidebarChats(unmarked).map(chat=>{ const own=chat.owner===person; const turn=openTurn(chat.id); const limited=turn?null:armableRetry(chat.id); const face=faces.get(chat.owner); return {id:chat.id,at:chat.at,created:chat.created,title:chat.title,line:chat.line,agent:chat.agent,owner:chat.owner,status:chat.status,
+ // What each ended with (#4434): asked of every current Conversation of the reader's own, before the list is cut to its
+ // newest, so an old question is listed however many are newer; of another person's only when it is listed anyway (none of
+ // theirs is unread to the reader), as their question, like their pin, brings no older row into the reader's list.
+ const {agents,unread}=view.conversations;
+ const theirs=unread?[]:sidebarChats(unmarked.filter(chat=>inView(chat.owner))).filter(chat=>chat.owner!==person&&(!agents.length||agents.includes(chat.agent)));
+ await refreshWords(company,[...unmarked.filter(chat=>chat.owner===person&&!chat.archived),...theirs],listBegan);
+ const words=new Map(unmarked.map(chat=>[chat.id,heldWords(company,chat)]));
+ const asking=unmarked.map(chat=>({...chat,asks:chat.owner===person&&!!words.get(chat.id)?.asks}));
+ const listed=[...sidebarChats(asking.filter(chat=>inView(chat.owner))),...sidebarChats(asking.filter(chat=>!inView(chat.owner)),0)];
+ return listed.map(chat=>{ const said=words.get(chat.id); const own=chat.owner===person; const turn=openTurn(chat.id); const limited=turn?null:armableRetry(chat.id); const face=faces.get(chat.owner); return {id:chat.id,at:chat.at,created:chat.created,title:chat.title,line:chat.line,agent:chat.agent,owner:chat.owner,status:chat.status,
   ...(!own?{ownerName:face?.name??'',ownerPhoto:face?.photo??null}:{}),
-  ...(own&&chat.pinned?{pinned:true}:{}),...(own&&chat.unread?{unread:true}:{}),...(own&&chat.snoozedUntil?{snoozedUntil:chat.snoozedUntil}:{}),...(turn?{turn}:{}),...(own&&chat.unread&&!turn&&tasksDone(chat.id)?{tasksDone:true}:{}),...(limited!==null?{limited}:{})}; });
+  ...(own&&chat.pinned?{pinned:true}:{}),...(own&&chat.unread?{unread:true}:{}),...(own&&chat.snoozedUntil?{snoozedUntil:chat.snoozedUntil}:{}),...(turn?{turn}:{}),...(own&&chat.unread&&!turn&&tasksDone(chat.id)?{tasksDone:true}:{}),...(limited!==null?{limited}:{}),...(said?.asks?{asks:true}:{}),...(said?.words?{last:said.words}:{})}; });
 }

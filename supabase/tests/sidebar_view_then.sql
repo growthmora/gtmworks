@@ -21,7 +21,7 @@ select is(public.set_sidebar_view('10000000-0000-0000-0000-000000000001',
  '{"conversations":{"sort":"activity","group":"person","then":"person","folded":["person:20000000-0000-0000-0000-000000000001>day"]}}',0)->>'kept',
  'true','the stored row holds Group by Person and Then by Person');
 select is(public.sidebar_view_kept('10000000-0000-0000-0000-000000000001')#>>'{view,conversations,then}','none','a non-Administrator reads Then by Person dropped');
-select is(public.set_sidebar_view('10000000-0000-0000-0000-000000000001','{"conversations":{"group":"person","then":"day"}}',1)->>'kept','true','the stored row holds Then by day beside Group by Person');
+select is(public.set_sidebar_view('10000000-0000-0000-0000-000000000001','{"conversations":{"group":"person","then":"status"}}',1)->>'kept','true','the stored row holds Then by status beside Group by Person');
 select is(public.sidebar_view_kept('10000000-0000-0000-0000-000000000001')#>>'{view,conversations,then}','none','a non-Administrator reads Then by matching the demoted Group dropped');
 select throws_ok($$select public.set_sidebar_view('10000000-0000-0000-0000-000000000001','{"conversations":{"then":"colour"}}',2)$$,'23514',null,'an unknown Then by choice is refused');
 select throws_ok($$select public.set_sidebar_view('10000000-0000-0000-0000-000000000001','{"conversations":{"folded":[1]}}',2)$$,'23514',null,'a folded inner group that is not a string is refused');

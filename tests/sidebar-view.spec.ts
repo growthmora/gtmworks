@@ -85,14 +85,14 @@ test('Sort, Group and Filter change the Conversations as named, Pinned stays on 
  const menu=await openConversationsMenu(page);
  // A choice is a radio item, a filter a checkbox item; each changes the list at once and leaves the menu open.
  await expect(menu.getByRole('menuitemradio',{name:'Last activity'})).toHaveAttribute('aria-checked','true');
- await expect(menu.getByRole('menuitemradio',{name:'By day'})).toHaveAttribute('aria-checked','true');
+ await expect(menu.getByRole('menuitemradio',{name:'By status'})).toHaveAttribute('aria-checked','true');
  await menu.getByRole('group',{name:'Group'}).getByRole('menuitemradio',{name:'None',exact:true}).click();
  await menu.getByRole('menuitemradio',{name:'Name'}).click();
  await expect.poll(()=>rowsShown(page)).toEqual(['Echo brief','Alpha notes','Bravo draft','Charlie plan','Delta copy']);
  expect(await groupsShown(page)).toEqual(['pinned','all']);
  await menu.getByRole('menuitemradio',{name:'By Agent'}).click();
  await expect.poll(()=>groupsShown(page)).toEqual(['pinned',`agent:${lead}`,`agent:${mira}`]);
- await expect(page.locator('#sb-conversations .thread-group h2')).toHaveText(['Pinned','Lead','Mira']);
+ await expect(page.locator('#sb-conversations .thread-head .sb-label')).toHaveText(['Pinned','Lead','Mira']);
  expect(await rowsShown(page)).toEqual(['Echo brief','Bravo draft','Charlie plan','Alpha notes','Delta copy']);
  // Unread only: the two unread ones; the head says three are hidden, and the unread count still counts both.
  await menu.getByRole('menuitemcheckbox',{name:'Unread only'}).click();
