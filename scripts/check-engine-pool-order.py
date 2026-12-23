@@ -1,7 +1,8 @@
 """The account order patch on the pinned Engine (#621, scripts/engine-pool-order.sh), in a throwaway container of it.
 
 Run by scripts/ci-install-check.sh, once per step with the step's HERMES_HOME: `root` on the Engine's root home, then
-`borrowed` on an Agent's profile home under it, then `recorded` on the root again. Tokens are unsigned test JWTs, the quota probe is
+`borrowed` on an Agent's profile home under it, then `recorded` on the root again, and `signed_in` on a
+home of its own. Tokens are unsigned test JWTs, the quota probe is
 answered offline, and the model call is never made: the Engine's own recovery step (recover_with_credential_pool) is given a usage-limit failure
 as its classifier reports one, so nothing reaches OpenAI.
 """
@@ -9,6 +10,7 @@ import asyncio
 import base64
 import json
 import sys
+import time
 from types import SimpleNamespace
 
 from agent.agent_runtime_helpers import recover_with_credential_pool
@@ -50,9 +52,9 @@ def running_on(pool, entry):
     return agent
 
 
-def exhaust(agent):
+def exhaust(agent, **more):
     return recover_with_credential_pool(agent, status_code=429, has_retried_429=True,
-                                        classified_reason=FailoverReason.rate_limit, error_context=LIMIT)[0]
+                                        classified_reason=FailoverReason.rate_limit, error_context={**LIMIT, **more})[0]
 
 
 def root():
@@ -155,5 +157,45 @@ def recorded():
     assert client.put("/api/credentials/pool/openai-codex/order?profile=default", json={"entries": "x"}).status_code == 400
 
 
-{"root": root, "borrowed": borrowed, "recorded": recorded}[sys.argv[1]]()
+# #4353
+def signed_in():
+    # The first ChatGPT account, signed in as Settings signs one in: the Engine keeps it in the pool and once more beside
+    # it. Switched off, it is taken from neither place, whatever is left of the others.
+    from agent.auxiliary_client import _resolve_codex_credential_and_base
+    from hermes_cli.auth_codex import _save_codex_tokens, resolve_codex_runtime_credentials
+    from hermes_cli.runtime_provider import resolve_runtime_provider
+    part = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip("=")
+    jwt = lambda who: part({"alg": "none"}) + "." + part({"sub": who, "exp": 4102444800}) + ".t"
+    _save_codex_tokens({"access_token": jwt("first"), "refresh_token": "r"})
+    pool = load_pool("openai-codex")
+    first = pool.entries()[0].id
+    pool.add_entry(PooledCredential(provider="openai-codex", id="second", label="second", auth_type=AUTH_TYPE_OAUTH, priority=1,
+                                    source=SOURCE_MANUAL_DEVICE_CODE, access_token=jwt("second"), refresh_token="r"))
+
+    def used():
+        try:
+            chat = resolve_runtime_provider(requested="openai-codex")["api_key"]
+        except Exception as error:
+            chat = str(error)
+        side = _resolve_codex_credential_and_base()[0]
+        name = {jwt("first"): "first", jwt("second"): "second"}
+        return name.get(chat, chat), name.get(side, side)
+    assert used() == ("first", "first"), used()
+    order([{"id": first, "off": True}, {"id": "second", "off": False}])
+    assert used() == ("second", "second"), used()
+    # The other one runs out: its limit is said, and the account that is off stays unused.
+    pool = load_pool("openai-codex")
+    assert exhaust(running_on(pool, pool.select()), reset_at=time.time() + 3600) is False
+    said, side = used()
+    assert "first" not in (said, side) and side is None and "quota" in said.lower(), (said, side)
+    order([{"id": first, "off": True}, {"id": "second", "off": True}])
+    said, side = used()
+    assert said.startswith("No usable credentials found") and side is None, (said, side)
+    # It is signed in all the same, and one press brings it back.
+    assert resolve_codex_runtime_credentials(read_only=True)["api_key"] == jwt("first")
+    order([{"id": first, "off": False}, {"id": "second", "off": True}])
+    assert used() == ("first", "first"), used()
+
+
+{"root": root, "borrowed": borrowed, "recorded": recorded, "signed_in": signed_in}[sys.argv[1]]()
 print("engine pool order " + sys.argv[1] + ": ok")

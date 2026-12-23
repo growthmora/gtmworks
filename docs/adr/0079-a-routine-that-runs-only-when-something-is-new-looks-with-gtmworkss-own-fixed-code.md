@@ -38,7 +38,10 @@ and [ADR 0020](0020-full-power-first-limits-only-after-a-real-problem.md), and c
 5. **The check may read and nothing else.** It calls three read tools of the App by name (`app_read.py` READS), through the
    Agent's own sign-in.
 6. **It never guesses "nothing new".** Whatever goes wrong fails the script, so the Agent is woken and told. What was seen moves on
-   only when the Run's model has answered, so the worst case is that something is told twice.
+   only when the Run's model has answered. A Run that answered once and then failed, or that a restart cut off, may have left
+   the work undone, so the next look tells what that Run was told once more and says that it did not finish. Each record is
+   told twice at most, so one that breaks every Run told of it does not start one at every look for good; the Routine's row
+   says that its last run did not finish.
 7. **Hermes keeps the Routine, the plugin keeps what was seen** ([ADR 0039](0039-a-new-feature-lives-in-one-of-three-homes.md)).
    gtmworks's database keeps only that a person changed the choice.
 

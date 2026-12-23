@@ -91,3 +91,15 @@ own fixed file, for "Only when something is new" (#4204, ADR 0079, [routine-look
 holds one says "Runs a script on the engine" on its row, and its other fields still change. `/loop`, `/heartbeat` and
 `/suggestions` are chat commands with no route of their own: the Routines tab opens the Agent's chat with the command in
 its box (`lib/said-command.mjs`).
+
+## How a run ended
+
+Measured on 2026-12-23 on the same pinned image: a job whose model answered one tool call and then refused, five seconds an answer.
+
+| Question | Answer |
+| --- | --- |
+| When `last_run_at` is stamped | As the run **ends**, after its result was delivered (`cron/jobs.py` `_record_run_outcome`): 13.9 s after that run's `started_at`. |
+| What the run history says of it | Nothing: its row's title is the session's own, as any finished run's. The Engine names a stopped and a missed run in the title (`web_routers/cron.py` `_with_cancel_reasons`, `_execution_status_title`), and a failed one only when it left no session. |
+| Where it is said | The job's own ledger, `cron/executions.py` `list_executions`: `completed`, `failed`, `cancelled`, `missed`, or `unknown` for one whose owner went away, as in a restart. A session's row names its run by `cron_execution_id`. gtmworks's plugin adds the ledger's word to each row (`GET /api/plugins/gtmworks/routine-runs/<job>`, `ended_as`). |
+| Whether a run is still going | `scheduler_owned`. `is_active` is five minutes without a word, which a long tool call outlasts. |
+| `last_status` | `ok`, `error`, `blocked_config` (stopped before its script and its model), `delivery_failed`, `cancelled`, and `delivery_queued` for a run that went well and whose result waits to be sent. |

@@ -42,15 +42,16 @@ function AdAccountsDialog({company,saved,closed}:{company:string,saved:()=>void,
  }),[company]);
  useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); },[]);
  useEffect(()=>{ void load(); },[load]);
+ // An account picked before that can no longer be read stays ticked until a person takes it off.
+ const accounts=read?.state==='read'?read.accounts:null, picked=read?.state==='read'?read.picked:[];
+ // Sent with what was picked when the list was read, so only what this person ticked and unticked changes.
  const save=async()=>{
   setSaving(true); setFailed(false);
-  const answer=await ask<{state:string}>('/api/numbers/accounts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,accounts:ticked})});
+  const answer=await ask<{state:string}>('/api/numbers/accounts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,accounts:ticked,was:picked})});
   setSaving(false);
   if(answer?.state!=='saved') { setFailed(true); return; }
   saved(); box.current?.close();
  };
- // An account picked before that can no longer be read stays ticked until a person takes it off.
- const accounts=read?.state==='read'?read.accounts:null, picked=read?.state==='read'?read.picked:[];
  return <dialog ref={box} className="gw modal modal--sm cf-dlg ad-dlg" aria-labelledby={`${id}-title`} onClose={closed}>
   <form className="modal__inner" onSubmit={event=>{ event.preventDefault(); void save(); }}>
    <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id={`${id}-title`}>{t('numbersAdAccounts')}</h2><p className="modal__sub">{t('numbersAdAccountsSub')}</p></div>
