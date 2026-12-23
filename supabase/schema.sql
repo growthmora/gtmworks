@@ -12158,6 +12158,10 @@ begin
  delete from auth.oauth_authorizations
   where user_id=person and client_id=client and status='approved' and authorization_code is not null;
  delete from public.outside_assistant_uses where person_id=person and client_id=client;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,person_id,action,details,source,source_id,created_at)
+  values(c,auth.uid(),public.log_actor_kind(c,auth.uid()),(select name from public.people where id=auth.uid()),'member',person,'assistant_ended',
+   jsonb_build_object('person_name',(select name from public.people where id=person),'assistant',(select left(client_name,120) from auth.oauth_clients where id=client),'private','owners','teller',person),
+   'company_links',nextval('public.company_link_log_seq'),now());
 end $$;
 
 ALTER FUNCTION public.revoke_company_outside_assistant(c uuid, person uuid, client uuid, granted timestamp with time zone) OWNER TO postgres;
