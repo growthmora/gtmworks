@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { plannedSeconds, shardTimes } from './browser-shards.mjs';
 
@@ -9,7 +9,8 @@ import { plannedSeconds, shardTimes } from './browser-shards.mjs';
 // database when their own files changed, and the specs stage when a browser spec changed; `integration` and `install`
 // are `false` on a pull request whatever changed, so no browser shard, image, cloud walk or install area runs on a PR
 // head, whose own full run the queue's run on the newest main would only repeat, but for the cloud walk of a change to the
-// pages it opens (`cloudWalk` below, asked with --cloud-walk). A change to the CI definition, `scripts/`
+// pages it opens (`cloudWalk` below, asked with --cloud-walk) and the whole suite of a change to sign-in, sessions or
+// Roles (`wholeSuite` below). A change to the CI definition, `scripts/`
 // or the Dockerfile gets no heavier check on a pull request either: `Full suite after merge` runs it after the merge, and a session that wants
 // the whole suite first dispatches the workflow with `full=true`. With --main (a push to main, or a group of the merge
 // queue, #1219) the fast gate runs unless every file is a document (#2800, decision 0175, ADR 0055): the components, the
@@ -115,6 +116,41 @@ export const inArea = (suite, path) => Object.values(suites[suite]).some(pattern
  */
 export const cloudWalk = paths => !paths.length || paths.some(path => !isDocument(path) && /^(app|components|lib|addons)\/|^scripts\/cloud-/.test(path));
 
+// Who is signed in, for how long, and what their Role reaches: every screen stands on these, so no choice of specs by a
+// file's name finds what a change to them breaks.
+const identityFiles = [
+  // The request layer, and the pages and routes that let a person in, out, or tell them they are.
+  /^proxy\.ts$/,
+  /^app\/(sign-in|auth|password|forgot-password|join|first-owner|first-run|no-company|oauth)\//,
+  /^app\/api\/(session|account\/sign-out)\//,
+  /^app\/(session-lost|set-password-form|link-check)\.tsx?$/,
+  // The session's cookie and token, the clients that carry it, and the gates that read it.
+  /^lib\/(supabase|supabase-config|supabase-settings|browser-supabase|cookie-session|session-token|session-reaches-server|drawn-for|second-step|password|socket-person|company-reader)\.(ts|mjs)$/,
+  /^lib\/(outside-assistant|outside-assistant-gate|plan-board-gate)\.(ts|mjs)$/,
+  // Roles: what each is, and the acts that give or change one. `lib/route-permissions.mjs` is not here: nearly every
+  // change to it adds a new route's row, which its own node tests hold (25 more pull requests of 560 in ten days).
+  /^lib\/(member-roles|company-owners)\.mjs$/, /^addons\/plan-board\/store\/access\.mjs$/,
+  /^app\/(member|add-member|invite-link|password-link)-actions\.ts$/,
+];
+// The same in the database, where a migration's name does not say it: a function that answers who a person is or what they
+// may do, a rule on the Members' table or on the auth service's, or what the API checks before each request.
+const identitySql = new RegExp([
+  String.raw`\b(create|alter|drop)\s+(or\s+replace\s+)?function\s+(if\s+exists\s+)?public\.(is_\w+|can_\w+|conversation_can_\w+|agent_visible_to|session_person|check_request|check_outside_assistant|guard_member|(add_company|invite|remove)_member|\w*(invite|password|owner)_links?\w*|complete_setup|create_company_with_owner|set_install_owner)\s*\(`,
+  String.raw`\b(create|alter|drop)\s+(or\s+replace\s+)?(policy|trigger)\b[^;]*?\son\s+(public\.members|auth\.\w+)\b`,
+  String.raw`\balter\s+table\s+(if\s+exists\s+)?(only\s+)?(public\.members|auth\.\w+)\b`,
+  String.raw`\balter\s+role\s+authenticator\b`,
+].join('|'), 'i');
+const readSql = path => existsSync(path) ? readFileSync(path, 'utf8') : '';
+
+/**
+ * Whether a pull request changes sign-in, sessions or Roles, and so runs the whole suite before it merges (ADR 0055, as
+ * amended): on 2026-12-23 such changes were behind several red runs of `Full suite after merge`, whatever specs their own
+ * runs had chosen.
+ * @param {string[]} paths @param {(path: string) => string} [read] a migration's SQL, empty when it is gone
+ */
+export const wholeSuite = (paths, read = readSql) => paths.some(path => identityFiles.some(pattern => pattern.test(path))
+  || (/^supabase\/migrations\/[^/]+\.sql$/.test(path) && !path.endsWith('.verify.sql') && identitySql.test(read(path).replace(/--.*$/gm, ''))));
+
 const changedSpecs = paths => paths.filter(path => inArea('specs', path));
 
 /**
@@ -180,6 +216,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // A pull request over the repeat's budget (#2317) is asked for the browser suite once, as the queue runs it, and for no
   // repeat: its own head gets a real verdict from every spec, never a stage that cannot finish.
   const overBudget = !main && paths !== null && overSpecBudget(paths);
+  const whole = !main && paths !== null && wholeSuite(paths);
   for (const suite of ['components', 'database', 'integration', 'specs', 'install', 'smoke', 'boot']) {
     const patterns = Object.values(suites[suite] ?? {}).flat();
     let runs;
@@ -195,12 +232,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       // The repeated specs stage is a pull request's own, when a browser spec changed (#2342, #2432): a change to the CI
       // definition, `scripts/` or a test helper does not ask for it, and the queue and main never run it.
       runs = paths === null ? !main : !main && !overBudget && touches(patterns);
-    } else if (overBudget && suite === 'integration') {
+    } else if (whole || (overBudget && suite === 'integration')) {
       runs = true;
     } else if (main) {
       runs = paths === null || !paths.every(isDocument);
     } else {
-      // The browser suite and the install proof are the full suite's (#2494, #2800): a pull request's head runs neither.
+      // The browser suite and the install proof are the full suite's (#2494, #2800): any other pull request's head runs neither.
       runs = suite !== 'integration' && suite !== 'install' && (paths === null || touches(patterns));
     }
     console.log(`${suite}=${runs}`);

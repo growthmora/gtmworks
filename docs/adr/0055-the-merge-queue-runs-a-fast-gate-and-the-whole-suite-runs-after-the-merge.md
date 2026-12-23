@@ -8,6 +8,12 @@ date: 2026-12-11
 Omar's decision 0175 (2026-12-11, vault `businesses/gtmworks/decisions/0175-light-merge-gate-full-e2e-after-merge-until-first-users.md`,
 #2800). This changes #2494, under which a pull request ran the light stage and the merge queue ran the whole suite.
 
+> Amended on 2026-12-23 (#4182): a pull request that changes sign-in, sessions or Roles runs the whole suite on its own
+> head, inside the required `check`, before it can enter the queue (`wholeSuite` in `scripts/ci-areas.mjs`). Such a change
+> reaches every screen, and that day several turned `main` red though their own chosen specs were green. It costs those
+> pull requests, about 8 in 100, some 23 minutes in place of 12. The queue's fast gate and every other pull request stay as
+> below.
+
 ## Context
 
 - On 2026-12-11 the merge queue merged 4 pull requests in 4 hours, where it had merged about 97 a day before. 17 of its

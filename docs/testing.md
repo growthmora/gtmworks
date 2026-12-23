@@ -25,8 +25,10 @@ A pull request runs the light stage only (#2494): `changes`, `fast` (the static 
 node tests, in shards, #4182), `database` when the database changed, the repeated `specs` stage when a browser spec changed, `area-specs` (the
 browser specs of the app areas it changes, once, #3536; a shared-shell change runs the cross-screen set, #3941; a change that can alter what a screen draws runs the layout walk, #4272) when it
 changes an app area with browser specs, a shared-shell or shared-component file or a file that draws, and `flaky-repeat`
-when the pull request closes an issue labelled `flaky`; `check` is still the one required status, and it reads those. No
-browser shard, image, chat's open time or install area runs on a pull request's head (the cloud walk does when the change can break it), whatever the change touches, a change to the CI definition, `ci.sh`, `scripts/`, the `Dockerfile`
+when the pull request closes an issue labelled `flaky`; `check` is still the one required status, and it reads those. A
+pull request that changes sign-in, sessions or Roles runs the whole suite before it merges, every shard and install area
+(`wholeSuite` in `scripts/ci-areas.mjs`, below). No
+browser shard, image, chat's open time or install area runs on any other pull request's head (the cloud walk does when the change can break it), whatever the change touches, a change to the CI definition, `ci.sh`, `scripts/`, the `Dockerfile`
 or the install path included: the merge queue tests the pull request on the newest `main`, so a head's own full run is
 thrown away whenever `main` moves, and its result decides no merge. Until gtmworks has its first outside user (#2800, decision 0175,
 [ADR 0055](adr/0055-the-merge-queue-runs-a-fast-gate-and-the-whole-suite-runs-after-the-merge.md)), the merge queue and a
@@ -47,18 +49,18 @@ running full run holds such an edit.
 | `node` | the node tests (`tests/**/*.test.mjs`), in shards (#4182); on a pull request also the node and component tests it adds or changes, up to ten times over ("Changed tests are repeated" below) | yes | yes | yes | `Time zones` and `Clock ahead`, as below | |
 | `fast` | lint, types, unused code, the catalogues, OpenAPI, the Engine probes' syntax, the screens as components | yes; the component step when screens, `lib/`, the dependencies or their tests change | yes | yes | `Time zones`: the node and component tests in two zones; `Clock ahead`: the same with the clock 3 days ahead | |
 | `database` | the schema snapshot, row-level security, grants, migrations replayed on legacy data | when `supabase/` or a database test changes | yes | yes | | |
-| `supabase-images` | nothing: it warms the stacks' image cache and never fails a run | never | yes | yes | in `Full suite after merge` | |
-| `image` | the app image builds, once for the run | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
-| `sandbox-image` | the work sandbox image builds, once for the run, beside the app image, for the install areas alone (#4182) | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
+| `supabase-images` | nothing: it warms the stacks' image cache and never fails a run | with the whole suite | yes | yes | in `Full suite after merge` | |
+| `image` | the app image builds, once for the run | when it changes sign-in, sessions or Roles, or is past the specs budget | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
+| `sandbox-image` | the work sandbox image builds, once for the run, beside the app image, for the install areas alone (#4182) | when it changes sign-in, sessions or Roles | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `smoke` | the fast gate's browser smoke set, `tests/smoke.json`: sign-in, a Conversation the Agent replies in, the day's main flow (#2800) | never | yes | yes | | |
 | `boot` | the app image builds, and the app and its worker start from it and answer their health check (`scripts/ci-image.sh`, #2800) | never | yes | yes | | |
-| `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
+| `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | when it changes sign-in, sessions or Roles, or is past the specs budget | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `specs` | the browser specs a pull request adds or changes, each ten times with no retry | when a browser spec changes | never | never | | |
 | `area-specs` | the browser specs of the app areas a pull request changes, each once (#3536), split over as many runners as their measured time asks for (#4182): each changed file under `app/c/[slug]/<area>/`, `app/api/<area>/` and `lib/<area>*` maps to that area's specs (`scripts/area-specs.mjs`, the one map, with the stage's time budget beside it), an Add-on's folder maps to its area (`addons/plan-board/` → `plan-board*`), a shared component to the area whose specs cover it (`components/paperclip/KanbanBoard.tsx` → `kanban*`), and a shared-shell file (`app/shell/**`, `app/shell.tsx`, `app/frame.tsx`, `app/layout.tsx`, `app/tokens.css`, `lib/design-tokens.mjs`) selects the cross-screen set (`layout-walk`, `role-check`, `app`, `design-components`, `member-load`, `member-page-reads` and the smoke set, #3941), the text contrast spec runs beside the areas whose screens it measures (Settings and its Routines, Chat, Agents, Numbers, the board and the shared shell, #3958), the layout walk runs beside any change to a `.tsx` or `.css` file under `app/`, `components/` or `lib/`, to the interface's words (`lib/messages/`) or to an Add-on's `public/`, `messages/` or page modules (`*pages.mjs`) (#4272), every spec whose name starts with the first word of a changed file's runs too, whatever its area (`app/conversation/shelf.tsx` → `conversation-*`, `conversation-shelf` first, #4182), an area whose folder the change deletes included, leaving out the specs the `specs` stage repeats, read from that stage's own list (`scripts/pr-specs.sh`, #3557); past the budget the layout walk and the role check are taken first when they are selected, then the specs that share the most words with a changed file's name, from the shortest, each one that still fits the stage's planned time (#4272, #4182), and the job names the specs it left, only those with no room, to `Full suite after merge` | when a changed file is in an app area with browser specs, a shared component or shell file, or a file that draws a screen | never | never | | |
 | `flaky-repeat` | the tests of every `flaky` issue the pull request closes, each 50 times with no retry (#2545) | when the body closes a `flaky` issue, on every event of the pull request, an edit included | never | never | | |
-| `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
+| `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | when it changes sign-in, sessions or Roles, or is past the specs budget | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `cloud-verify` | the main journey, walked on the dev server a cloud session uses | when a file under `app/`, `components/`, `lib/` or `addons/`, or one of the walk's own scripts (`scripts/cloud-*`), changes (`cloudWalk`, `scripts/ci-areas.mjs`) | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
-| `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
+| `install` | the Docker install, update, backup, restore, release and one-line install, one area per entry | when it changes sign-in, sessions or Roles | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `flaky-record` | a browser test that passed only on its retry is written to the flaky test ledger, and its issue opens or reopens when it is due (#2902); judged by nothing | never | after the smoke set | after the smoke set and `chat-open`, and after the browser suite in `Full suite after merge` | in `Full suite after merge` | |
 | `budgets` | the measured navigation budgets; a failure opens `budget-regression` | never | never | in `Full suite after merge` | in `Full suite after merge` | |
 | `install-measure` | the disk and memory Agent profiles take, for the README; judged by nothing | never | never | in `Full suite after merge` | in `Full suite after merge` | |
@@ -89,7 +91,14 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   either, a mechanical change to every fixture for one (#2317), cannot repeat in any time limit: it is asked for no repeat and for the
   browser suite once instead, as the whole suite runs it (the image, the shards, the chat's open time and the cloud walk),
   so its own `check` gets a real verdict from every spec on its head, and `ci.sh specs` skips with one line if it is ever
-  started over the budget. It asks for the install proof never, and for the browser suite on no other change, so a change to the CI
+  started over the budget. A pull request that changes sign-in, sessions or Roles is asked for the whole suite, the browser
+  suite and every install area, beside its repeated specs (`wholeSuite`, ADR 0055 as amended): every screen stands on them,
+  so no choice of specs finds what such a change breaks. The files are listed there; a migration is told by its SQL (a
+  function that says who a person is or what they may do, a rule on the Members' table or the auth service's, what the API
+  checks before each request), and `lib/route-permissions.mjs` is left out, as nearly every change to it adds a new route's
+  row. It is about 8 in 100 pull requests (44 of the 560 of 2026-12-13 to 23), and their `check` takes about 23 minutes
+  in place of 12. A test that is red on `main` too is red there as well, so its fix goes first. No other change asks for the install
+  proof or the browser suite, so a change to the CI
   definition itself (`ci.yml`, `ci.sh`, anything under `scripts/`), the `Dockerfile`, the install's own path or the proxy
   suite's files runs the light stage too, and an empty, malformed or unreadable change list asks for the light stage's
   suites alone. A push to `main` runs the fast gate (`smoke` and `boot` in place of the shards and the install proof,
@@ -174,11 +183,11 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   `fast` already ran (`next.config.mjs`); a release image and a local build keep both. It uploads the image as the
   `gtmworks-image` artifact, kept for a day and stored uncompressed. `integration`, the install proof and the
   measurement job wait for it and load that image from the artifact: no shard and no install area builds an image of its
-  own, and `check` is red when the build failed or was cancelled. A pull request asks for neither, so it builds no
+  own, and `check` is red when the build failed or was cancelled. A pull request that asks for neither builds no
   image (#2494).
 - `integration` is the whole-app browser suite: the production-shaped proxy suite, then the functional journeys and
   first run, on the image the `image` job built, loaded from its artifact (a shard builds nothing, #403). A pull
-  request runs none of it (#2494): the shards belong to `Full suite after merge` (#2800) and a manual run with `-f full=true` (or
+  request runs none of it (#2494) unless it changes sign-in, sessions or Roles or is past the specs budget (above): the shards belong to `Full suite after merge` (#2800) and a manual run with `-f full=true` (or
   `-f e2e=true`), and a session that wants a browser verdict on its own change before it queues runs `./ci.sh integration
   --light` here, or dispatches the full run. A browser spec a pull request adds or changes still repeats in `specs`.
   It runs as shards at the same time, as many as the workflow's matrix names (#335), each running the
@@ -589,7 +598,7 @@ pass alone, such as two migrations with one version (#1071), no longer both merg
 - A release is proven only by a green push run on `main` for its exact commit, never by a group's run
   (`tests/release.test.mjs`). The push that moves `main` to a group's head runs for that head only, so a commit inside
   a group of several, or of a group that merges with the group behind it, may have no push run to prove it (#1324).
-- A pull request's own run is the light stage only (#2494), and the queue's group runs the fast gate, which decides the
+- A pull request's own run is the light stage only (#2494), or the whole suite when it changes sign-in, sessions or Roles, and the queue's group runs the fast gate, which decides the
   merge. A fault only the whole suite catches is found after the merge, by `Full suite after merge`, which opens its
   `priority:p0` ticket and blocks nothing; a group the fast gate turns red is removed, and the groups behind it rebuild.
 
