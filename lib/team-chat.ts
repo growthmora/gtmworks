@@ -330,7 +330,8 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  const failedMessage=held&&['failed','stopped','lost'].includes(held.state)?unansweredMessageId(read.messages,messages,held.delivery):null;
  return {state:'found',agent:row,session:opened.session,writer:writable.data===true,more:read.more,nextOffset:offset+read.messages.length,readAt,
   // A Turn the Engine closed with its stop line is over, though that line may be one it hides (#2082).
-  writing:offset===0&&(held?held.state==='running':(openTurn(messages)||delegationOpen(read.messages))&&!isStopRow(read.messages.at(-1))),failedMessage,
+  // A Run that could not be read now says nothing: the chat itself does, as it does for another Member's page (#4214).
+  writing:offset===0&&(held&&held.state!=='unreachable'?held.state==='running':(openTurn(messages)||delegationOpen(read.messages))&&!isStopRow(read.messages.at(-1))),failedMessage,
   record:{conversation:{id:row.id,agent_id:row.id,agent_name:row.name,face:row.id},messages,usage:null,pending:false,failed:false,working:null,canStop:false}};
 }
 
@@ -477,12 +478,13 @@ export async function answerTeamChat(db:Database,{company,agent,person,prompt,gi
 }
 
 /** The writer's row for the Run just started, written once the Engine answers its delivery id. A Run queued behind another
- * turn has it only when its turn starts, so this waits for it, and stops when the Run ends or the wait does: a message
+ * turn has it only when its turn starts, so this waits for it, and stops when the Run ends or the wait does (fifty minutes:
+ * the turn before it may wait on a Member's answer, and the sender's own session, which writes the row, lasts an hour, #4214): a message
  * whose row is not written shows as a Member's, with no name. Rejects with the database's own error when it refused the
  * write until the wait ended.
  * @param {Database} db @param {{runs:{read:(run:string)=>Promise<{state:string,delivery?:string}>}}} engine
  * @param {{company:string,agent:string,run:string,waitMs?:number}} held */
-export async function recordTeamChatWriter(db:Database,engine:{runs:{read:(run:string)=>Promise<{state:string,delivery?:string}>}},{company,agent,run,waitMs=4*60*1000}:{company:string,agent:string,run:string,waitMs?:number}) {
+export async function recordTeamChatWriter(db:Database,engine:{runs:{read:(run:string)=>Promise<{state:string,delivery?:string}>}},{company,agent,run,waitMs=50*60*1000}:{company:string,agent:string,run:string,waitMs?:number}) {
  const end=Date.now()+waitMs;
  // A Run admitted at once answers its delivery in the first read; one queued behind another turn answers it when its turn
  // starts, so the wait falls back to a slower check rather than asking the Engine twice a second for minutes. A read that
@@ -503,7 +505,7 @@ export async function recordTeamChatWriter(db:Database,engine:{runs:{read:(run:s
    // without a delivery is no failure and returns above.
    if(Date.now()>end) throw new Error(`write_team_chat_writer: ${error.message||'refused'}`);
   }
-  await new Promise(resolve=>setTimeout(resolve,attempt<20?500:5000));
+  await new Promise(resolve=>setTimeout(resolve,attempt<20?500:attempt<80?5000:15000));
  }
 }
 
