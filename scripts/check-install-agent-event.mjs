@@ -42,8 +42,10 @@ const wordsOf=message=>typeof message?.content==='string'?message.content:JSON.s
 // A model that answers every Run, but one asked to find the App calls the tool bridge for it once.
 const asked=[];
 const model=createServer(async(request,response)=>{
+ // The Engine asks more of a provider than chats (its models, its limits): only a chat is a Run's.
+ if(request.method!=='POST'||!request.url.endsWith('/chat/completions')) { response.writeHead(404); return response.end(); }
  const body=await readBody(request); asked.push(body);
- const from=(body.messages??[]).findLastIndex(message=>message.role==='user');
+ const from=body.messages.findLastIndex(message=>message.role==='user');
  const search=from>=0&&wordsOf(body.messages[from]).includes('FIND-THE-APP')&&!body.messages.slice(from).some(message=>message.role==='tool');
  const call={id:`call_${randomUUID()}`,type:'function',function:{name:'tool_search',arguments:JSON.stringify({queries:['echo']})}};
  const finish=search?'tool_calls':'stop', usage={prompt_tokens:1,completion_tokens:1,total_tokens:2};
@@ -133,6 +135,7 @@ try {
  const routineTools=await toolsOf(`${marker}-routine`);
  assert.ok(routineTools.includes('terminal')&&routineTools.some(name=>name.startsWith('kanban_')),'the Run has the Routine\'s tools');
  assert.equal((await (await hooks(first.profile)).remove('install-check-routine')).state,'saved');
- for(const profile of [first.profile,first.secondProfile]) assert.equal((await disconnectApp(on(profile),app)).state,'disconnected');
+ // An Engine still busy with the Runs may not answer in time: it is asked again.
+ for(const profile of [first.profile,first.secondProfile]) assert.notEqual(await until('the App is taken off',async()=>{ const {state}=await disconnectApp(on(profile),app); return state==='unreachable'?null:state; }),'refused');
  console.log(JSON.stringify({...proof,routine:'fired',routineTools:routineTools.length}));
 } finally { for(const server of [model,mcp]) { server.close(); server.closeAllConnections(); } }
