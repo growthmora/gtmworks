@@ -149,5 +149,8 @@
   "providersUsageUnknown": "Not known now",
   "providersUsageModels": "{0} (some models only)",
   "providersUsageUsed": "{0}% spent",
-  "providersUsageResets": "{0}% spent, resets at {1}"
+  "providersUsageResets": "{0}% spent, resets at {1}",
+  "providersUsageReadAt": "Last read {0}",
+  "providersUsageRefresh": "Refresh",
+  "providersUsageRefreshing": "Refreshing…"
 }

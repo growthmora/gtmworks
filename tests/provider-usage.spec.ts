@@ -76,6 +76,40 @@ test('a Manager reads the same usage, and no account label reaches their page ei
  await meters(page,'A Manager');
 });
 
+// #4159: the Engine answers its model list from a cache while it starts a refresh behind it. Refresh asks now and once
+// more a few seconds later, so the second read brings the newer usage; it only reads, so a Manager can press it too.
+test('Refresh asks the Engine again a few seconds later and shows the newer usage with no reload',async({page})=>{
+ await signIn(page,'manager@example.com','/c/rs-learning/settings?section=models');
+ await meters(page,'A Manager');
+ const chatgpt=page.locator('#pv-d-sub-openai-codex-c0dex1');
+ await expect(chatgpt.locator('#pv-d-sub-openai-codex-c0dex1-models')).toContainText('gpt-5.5');
+ await expect(chatgpt.locator('#pv-d-sub-openai-codex-c0dex1-usage-read')).toHaveText(/^Last read /);
+ const before=structuredClone(fake.settings.providerUsage);
+ let refreshing=false;
+ let reads=0;
+ fake.settings.onModelOptions=()=>{
+  if(!refreshing) return;
+  reads++;
+  if(reads===1) fake.settings.providerUsage['openai-codex']={accounts:[
+   {id:'codex:acct:1',label:'first@example.com',state:'ready',resets_at:null,windows:[{label:'Session',used_percent:41,resets_at:null,scope:'account'},{label:'Weekly',used_percent:12,resets_at:null,scope:'account'}]},
+   {id:'codex:acct:2',label:'second@example.com',state:'unknown',resets_at:null,windows:[]}]};
+ };
+ try {
+  const refresh=chatgpt.getByRole('button',{name:'Refresh'});
+  refreshing=true;
+  await refresh.click();
+  await expect(refresh).toHaveText('Refreshing…');
+  await expect(refresh).toBeDisabled();
+  await expect(chatgpt.getByRole('meter',{name:/^Session 41% spent/})).toHaveAttribute('aria-valuenow','41',{timeout:30000});
+  await expect(refresh).toHaveText('Refresh');
+  await expect(chatgpt.locator('#pv-d-sub-openai-codex-c0dex1-usage-read')).toHaveText(/^Last read /);
+  expect(reads).toBe(2);
+ } finally {
+  fake.settings.onModelOptions=null;
+  fake.settings.providerUsage=before;
+ }
+});
+
 // Defined only when asked for (DELIVERY_SHOTS=1), as no test is skipped from inside it.
 if(process.env.DELIVERY_SHOTS) test('the delivery screenshots',async({browser})=>{
  mkdirSync('design/compare/3707',{recursive:true});
