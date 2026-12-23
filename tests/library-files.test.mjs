@@ -55,6 +55,11 @@ test('search, the source segment and the Agent chips filter together, and none o
  assert.deepEqual(filterLibrary(rows,{q:'excel',source:'tasks',agent:'a1'}).map(row=>row.waiting),[true]);
 });
 
+test('an Arabic name is found however its hamza, its marks or its teh marbuta were typed',()=>{
+ const arabic=[file({key:'r9-0',name:'خطة الإعلانات.pdf'})];
+ for(const q of ['اعلانات','الاعلانات','خطه','خُطّة']) assert.equal(filterLibrary(arabic,{q,source:'all',agent:'all'}).length,1,q);
+});
+
 test('the Agent chips are the Agents that have a file, in the Company\'s order', () => {
  assert.deepEqual(libraryAgents(rows,[lead,{id:'a9',name:'Coder'},ads,critic]).map(agent=>agent.name),['Lead','Ads','Critic']);
  assert.deepEqual(libraryAgents([],[lead]),[]);
