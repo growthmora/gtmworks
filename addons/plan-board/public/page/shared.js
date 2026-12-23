@@ -122,7 +122,7 @@ export async function api(method, path, body, own = false, headers = {}) {
   // The board's queue, one write after another (ADR 0064): one the API never answers must not hold the rest for ever.
   const stop = writes && own ? new AbortController() : null;
   const timer = stop && setTimeout(() => stop.abort(), writeLimit);
-  if (writes) writesOut++;
+  if (writes) { writesOut++; toldOfWrites(); }
   try {
     const [url, init] = requestOf(method, path, body, own, headers);
     const asked = (writes && frame ? frame : globalThis).fetch(url, { ...init, signal: stop?.signal });
@@ -144,7 +144,7 @@ export async function api(method, path, body, own = false, headers = {}) {
     // A write the limit let go may still have been saved, so its caller reads the board again, as after a refusal.
     if (stop?.signal.aborted && !error?.lost) throw lost(error);
     throw error;
-  } finally { clearTimeout(timer); if (writes) writesOut--; }
+  } finally { clearTimeout(timer); if (writes) { writesOut--; toldOfWrites(); } }
 }
 let writesOut = 0;
 /** The queue's write sent last, answered or not: what is handed over as the page is left waits for it (leaving.js). */
@@ -152,6 +152,9 @@ let sent = null;
 export const lastSent = () => sent;
 /** Whether a write the page sent is not answered yet. */
 export const writing = () => writesOut > 0;
+let toldOfWrites = () => {};
+/** Work run each time a write is sent or answered (leaving.js). @param {() => void} work */
+export const onWrites = work => { toldOfWrites = work; };
 /** An element with its attributes and children; text is always set as text. */
 export function el(tag, attributes = {}, ...children) {
   const made = document.createElement(tag);
