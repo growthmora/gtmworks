@@ -137,7 +137,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   browser tab, so each test starts with its session and local storage empty (`tests/components/fresh-storage.ts`, #1001). `./ci.sh fast`
   starts them all at once (`scripts/ci-fast.mjs`), prints each one's output whole when it ends and lists each one's
   result; `check` lists them again, so a red lint shows beside the green rest. `./ci.sh static` is the same without
-  the component tests and `./ci.sh components` is the component tests alone. The job restores `node_modules` by the
+  the component tests, `./ci.sh components` is the component tests alone, and `./ci.sh tree` is what reads the checkout
+  alone, for before a push (`docs/agents/checks.md`, #4182). The job restores `node_modules` by the
   lock file's hash and Chromium by Playwright's version, each saved straight after a fresh install, so the bundler's
   own cache (`node_modules/.vite`) is never restored and the component tests always start it cold.
   Each step also writes its output as it runs to `ci-ledger/<job>/<step>.log`; a red step's output is printed last, after the step list. A cache

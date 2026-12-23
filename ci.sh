@@ -10,7 +10,7 @@ lanes=${GTMWORKS_TEST_LANES:-1}
 # releases (#3710).
 install_usage='install [first-install | companies | agents | agents-sandbox | backup | backup-engines | proxy | rollback | update | previous-archive | release-update | sandbox-update | sandbox-update-failed | staged-update | staged-update-failed | sandbox-rollback | sizes | engines-update | one-line | updater | measure | pair-handoff]'
 usage() {
-  echo "usage: ./ci.sh check | fast | static | components | node | database | images | integration | smoke | boot | specs | area-specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | $install_usage" >&2
+  echo "usage: ./ci.sh check | tree | fast | static | components | node | database | images | integration | smoke | boot | specs | area-specs | flaky-repeat | disorder <seed> | chat-open | cloud-verify | budgets | $install_usage" >&2
 }
 install_chromium() {
   # The navigation budgets' browser and its system packages, as they have always installed them (#224); the browser
@@ -96,6 +96,10 @@ case "${1:-check}" in
    components | node) chosen=(--only "$1");;
   esac
   node scripts/ci-fast.mjs "$dir" ${chosen[@]+"${chosen[@]}"}
+  ;;
+ tree)
+  # Before a push: the rules the repository holds its own files to, alone (treeSteps in scripts/ci-fast.mjs, #4182).
+  node scripts/ci-fast.mjs "$(ledger_dir tree)" --tree
   ;;
  database)
   # Migrations replayed and verified, row-level security and grants, on lane 0's stack.

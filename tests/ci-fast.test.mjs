@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { choose, outputLine, run, stepLimit, steps } from '../scripts/ci-fast.mjs';
+import { choose, outputLine, run, stepLimit, steps, treeSteps, treeTests } from '../scripts/ci-fast.mjs';
 
 // The fast job (#258, spec #255 D1): static, unit and component tests run as parallel steps of one command, and each
 // step reports its own result, so a red lint leaves the rest green and readable.
@@ -45,6 +45,35 @@ test('on GitHub a green step folds into a group and a red one stays open with an
   assert.match(text, /^::group::fast knip: success \([\d.]+ s\)\nclean\n::endgroup::$/m);
   assert.doesNotMatch(text, /::group::fast lint/);
   assert.match(text, /^::error title=fast lint::lint failed \(exit 2\); its output is in the log below$/m);
+});
+
+// #4182: a red `node` step said only that its output was in the log, tens of thousands of lines of it.
+test('a red step whose record names its failing tests ends on each with its file, line and reason: on GitHub as an error on the file, ten at most', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'ci-fast-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const failing = [{ file: 'tests/a.test.mjs', line: 3, name: 'a row: one, each', failure: 'Expected values:', detail: 'Expected values: + 100%' }, { file: 'tests/b.test.mjs', line: 9, name: 'b', failure: 'boom' }];
+  writeFileSync(join(dir, 'node-failures.jsonl'), failing.map(line => `${JSON.stringify(line)}\n`).join(''));
+  const said = async env => { const { written, write } = quiet(); await run([{ name: 'node', command: 'echo the log; exit 1' }, { name: 'lint', command: 'echo no record; exit 1' }], { write, env: { LEDGER: dir, ...env } }); return written.join(''); };
+  assert.match(await said({}), /the log\nfailed: tests\/a\.test\.mjs:3 a row: one, each: Expected values: \+ 100%\nfailed: tests\/b\.test\.mjs:9 b: boom\n/);
+  const github = await said({ GITHUB_ACTIONS: 'true' });
+  assert.match(github, /the log\n::error file=tests\/a\.test\.mjs,line=3,title=a row%3A one%2C each::Expected values: \+ 100%25\n::error file=tests\/b\.test\.mjs,line=9,title=b::boom\n/);
+  writeFileSync(join(dir, 'node-failures.jsonl'), Array.from({ length: 12 }, (_, at) => `${JSON.stringify({ file: 'tests/a.test.mjs', line: at, name: `case ${at}`, failure: 'no' })}\n`).join(''));
+  const many = await said({ GITHUB_ACTIONS: 'true' });
+  assert.equal(many.match(/^::error file=/gm)?.length, 10);
+  assert.match(many, /^failed: tests\/a\.test\.mjs:11 case 11: no$/m);
+});
+
+// #4182: most first runs a good pull request failed were on a rule the repository holds its own files to.
+test('`./ci.sh tree` runs the quick checks of the checkout and the tests that read nothing else, each of them a file there is', () => {
+  assert.deepEqual(treeSteps.map(({ name }) => name), ['discovery', 'docs', 'i18n', 'temporary', 'knip', 'tree']);
+  const command = treeSteps.at(-1)?.command ?? '';
+  for (const name of treeTests) {
+    const file = `tests/${name}.test.mjs`;
+    assert.ok(command.includes(` ${file}`), file);
+    // One that needs a lane, a browser or an Engine is no quick check of the checkout.
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /from '\.\/(?:fake-hermes|lane-hermes|fresh-seed|pg)[^']*'|from 'playwright/, file);
+  }
+  assert.match(readFileSync('ci.sh', 'utf8'), /^ tree\)\n(?: {2}#.*\n)* {2}node scripts\/ci-fast\.mjs "\$\(ledger_dir tree\)" --tree$/m);
 });
 
 test('every step waits for the gate and none starts when it fails', async t => {
