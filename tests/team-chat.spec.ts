@@ -847,4 +847,12 @@ test('the files an Agent names in a team chat are a chip, and an image that open
   await expect(replyIn(page)).toContainText('page.html');
   expect((await page.request.get(href)).status()).toBe(503);
  } finally { fake.settings.sandboxDown=false; }
+ // The Agent's own message to a profile that is no Agent is one line, with the file it named under it.
+ fake.settings.sessions.get(chatOf().id)!.messages.push({role:'assistant',content:'',finish_reason:'tool_calls',timestamp:Date.now()/1000,
+  tool_calls:[{id:'to-root',type:'function',function:{name:'message_agent',arguments:JSON.stringify({target:'hermes',message:`Look at this:\n/work/${mainProfile}/design/page.html`})}}]});
+ await page.reload();
+ const line=page.locator('.note[data-kind=profileTo]').last();
+ await expect(line).toContainText('Look at this:');
+ await expect(line).not.toContainText('/work/');
+ expect(await (await page.request.get((await line.locator('a.file-chip',{hasText:'page.html'}).getAttribute('href'))!)).text()).toBe(html.toString());
 });
