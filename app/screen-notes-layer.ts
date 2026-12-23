@@ -568,6 +568,11 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   if (draft && !beingWritten()) closeDraft(); else hideBox();
  };
  const beingWritten = () => !!draft && (!!draft.text.trim() || draft.recording || draft.transcribing || draft.saving);
+ // A reload or a closed tab asks first over words not saved, and the page listens for its end only while there are some
+ // (#4301, #4580): a page that always listens is held back by the browser each time it is left.
+ const unsaved = () => beingWritten() || [...written].some(([from, value]) => value.trim() && value !== notes.find(note => from === `edit:${note.id}`)?.words);
+ const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+ const asks = () => { if (!signal.aborted && unsaved()) window.addEventListener('beforeunload', ask); else window.removeEventListener('beforeunload', ask); };
  const openDraft = (picked: Picked) => {
   listOpen = false; list.hidden = true;
   if (draft) clearRecording(draft);
@@ -633,7 +638,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  };
  const readSession = async () => {
   if (!sessionId) return;
-  try { const answer = await api<{ notes?: Note[] }>(`/api/screen-notes?${new URLSearchParams({ company: config.company, session: sessionId })}`); if (answer.notes) { notes = answer.notes; listRead = false; } renderChrome(); }
+  try { const answer = await api<{ notes?: Note[] }>(`/api/screen-notes?${new URLSearchParams({ company: config.company, session: sessionId })}`); if (answer.notes) { notes = answer.notes; listRead = false; asks(); } renderChrome(); }
   catch { /* the bar's count holds until the list is opened */ }
  };
  const readList = async () => {
@@ -703,6 +708,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   hot.innerHTML = `<span>${esc(text)}</span>`;
  };
  const renderBox = () => {
+  asks();
   if (!draft || !mode) { hideBox(); return; }
   const target = draft;
   const active = box.contains(document.activeElement) && document.activeElement instanceof HTMLTextAreaElement ? document.activeElement : null;
@@ -744,7 +750,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   const textarea = box.querySelector<HTMLTextAreaElement>('textarea');
   if (textarea) {
    textarea.value = target.text;
-   textarea.addEventListener('input', () => { target.text = textarea.value; });
+   textarea.addEventListener('input', () => { target.text = textarea.value; asks(); });
    if (active && selection) { textarea.focus(); textarea.setSelectionRange(selection[0], selection[1]); }
   }
   box.querySelector<HTMLButtonElement>('[data-sn="cancel"]')?.addEventListener('click', () => { closeDraft(); on = true; renderChrome(); });
@@ -793,6 +799,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   </article>`;
  };
  const renderList = () => {
+  asks();
   if (!listOpen) { list.hidden = true; list.innerHTML = ''; return; }
   list.hidden = false;
   const sorted = notes.slice().sort((a, b) => Date.parse(b.madeAt) - Date.parse(a.madeAt));
@@ -811,7 +818,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   const press = (act: string, run: (id: string) => unknown) => list.querySelectorAll<HTMLButtonElement>(`[data-sn="${act}"]`).forEach(button => button.addEventListener('click', () => { void run(button.dataset.id || ''); }));
   // The words as the box holds them now: `written` has them from the first letter on.
   const wordsOf = (box: string) => list.querySelector<HTMLTextAreaElement>(`[data-sn-box="${box}"]`)?.value ?? written.get(box) ?? '';
-  list.querySelectorAll<HTMLTextAreaElement>('[data-sn-box]').forEach(area => area.addEventListener('input', () => written.set(area.dataset.snBox!, area.value)));
+  list.querySelectorAll<HTMLTextAreaElement>('[data-sn-box]').forEach(area => area.addEventListener('input', () => { written.set(area.dataset.snBox!, area.value); asks(); }));
   press('edit', id => { written.set(`edit:${id}`, notes.find(note => note.id === id)?.words ?? ''); renderList(); });
   press('unediting', id => { written.delete(`edit:${id}`); renderList(); });
   press('keep', async id => {
@@ -908,8 +915,6 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  window.addEventListener('resize', () => { syncShields(); if (draft) renderBox(); renderHot(); }, { signal });
  const onVisible = () => { if (document.visibilityState === 'visible' && listOpen) void readList(); };
  document.addEventListener('visibilitychange', onVisible, { signal });
- // A reload or a closed tab asks first, as it does over any words not saved.
- window.addEventListener('beforeunload', event => { if (beingWritten() || [...written].some(([from, value]) => value.trim() && value !== notes.find(note => from === `edit:${note.id}`)?.words)) event.preventDefault(); }, { signal });
 
  // The host document's own observer watches dialogs opening and closing and frames appearing.
  const topObserver = new MutationObserver(list => {
@@ -935,7 +940,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  }, unmount: () => {
   if (!mounted) return;
   mounted = false;
-  listeners.abort();
+  listeners.abort(); asks();
   topObserver.disconnect();
   for (const view of views.values()) view.observer?.disconnect();
   views.clear(); shieldsByFrame.clear();

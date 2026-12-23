@@ -160,3 +160,38 @@ test('the list drawn again keeps what is being written in its boxes, and an answ
  await expect.poll(() => area('answer').value).toBe('');
  expect(posts.map(post => post.body.answer)).toEqual(['The second one']);
 });
+
+test('the browser is asked to hold the page back only while words are not saved (#4580)', async () => {
+ layer.unmount();
+ const held = new Set<unknown>(), { addEventListener: add, removeEventListener: remove } = window;
+ vi.spyOn(window, 'addEventListener').mockImplementation((...asked: unknown[]) => { if (asked[0] === 'beforeunload') held.add(asked[1]); Reflect.apply(add, window, asked); });
+ vi.spyOn(window, 'removeEventListener').mockImplementation((...asked: unknown[]) => { if (asked[0] === 'beforeunload') held.delete(asked[1]); Reflect.apply(remove, window, asked); });
+ notes = [{ id: 'a', session: 's', words: 'Old words', state: 'saved' }, { id: 'b', session: 's', words: 'Asked', state: 'needs_answer', question: 'Which?' }];
+ layer = mountScreenNotes({ slug: 'a', company: 'c', person, admin: false, agent: 'g', version: 'test' });
+ layer.open();
+ expect(held.size).toBe(0);
+ // The box: empty, written in, emptied, spoken in, saved.
+ await pick('one'); expect(held.size).toBe(0);
+ type(box()!, 'First'); expect(held.size).toBe(1);
+ type(box()!, ''); expect(held.size).toBe(0);
+ microphone(); button('rec').click();
+ await expect.poll(() => held.size).toBe(1);
+ button('recstop').click();
+ await expect.poll(() => box()?.value).toBe('spoken words'); expect(held.size).toBe(1);
+ button('save').click();
+ await expect.poll(() => held.size, { timeout: 10000 }).toBe(0);
+ expect(saved()).toEqual(['spoken words']);
+ // The list's boxes: an edit opened and not changed is nothing to lose, and words written are until they are sent or cancelled.
+ button('list').click();
+ await expect.poll(() => document.querySelector('[data-sn="edit"][data-id="a"]')).not.toBeNull();
+ document.querySelector<HTMLButtonElement>('[data-sn="edit"][data-id="a"]')!.click(); expect(held.size).toBe(0);
+ const area = (from: string) => document.querySelector<HTMLTextAreaElement>(`[data-sn-${from}]`)!;
+ type(area('edit'), 'New words'); expect(held.size).toBe(1);
+ button('unediting').click(); expect(held.size).toBe(0);
+ type(area('answer'), 'The second one'); expect(held.size).toBe(1);
+ button('answer').click();
+ await expect.poll(() => held.size).toBe(0);
+ // The layer taken off with words in it leaves nothing behind.
+ type(area('answer'), 'Again'); expect(held.size).toBe(1);
+ layer.unmount(); expect(held.size).toBe(0);
+});
