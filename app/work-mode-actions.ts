@@ -10,7 +10,7 @@ type Row={id:number,label:string,role:string};
 const roles=new Set(['manager','contributor','viewer']);
 
 // First run (#9, #186, #953): the Owner works alone or with a team. Alone opens the workspace at once; "With a team" is
-// answered in a second step, and "team" is saved only when that step ends, by "Open the workspace" or "Skip". Opening
+// answered in a second step, and "team" is saved only when that step ends, by "Make invite links" or "Skip". Opening
 // with a team makes an Invite link for each Person named (ADR 0019: no email is sent), shows each once to copy, then
 // opens the Owner's one Conversation with the main Agent. A refusal keeps the step open with its error and no answer
 // saved. A saved answer names the Conversation to open: the question leaves first and then goes there (#130).

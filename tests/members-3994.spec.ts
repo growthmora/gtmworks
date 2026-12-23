@@ -91,7 +91,7 @@ test('a person removed from the Company is told so at 390 and 1440, and can sign
   await signIn(page, 'viewer@example.com', '/c/rs-learning/home');
   await expect(page).toHaveURL(/\/no-company\?removed=RS%20Learning$/);
   await expect(page.getByRole('heading', { name: 'You were removed from RS Learning.' })).toBeVisible();
-  await expect(page.getByText('You no longer have access to its agents, chats and settings. An Administrator of RS Learning can add you back.')).toBeVisible();
+  await expect(page.getByText('An Administrator can add you back.')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/c/rs-learning/home');
@@ -153,8 +153,8 @@ test('a former Member with a new invite recovers their own account and keeps one
   await settings.getByRole('button', { name: 'Make an invite link' }).click();
   await page.locator('#lnk-label').fill(name);
   await page.locator('#lnk-role').selectOption('viewer');
-  await settings.getByRole('button', { name: 'Make the link' }).click();
-  const link = await settings.getByLabel(`Invite link for ${name}`).inputValue();
+  await settings.getByRole('button', { name: 'Make link' }).click();
+  const link = await settings.getByRole('textbox',{name:`Invite link for ${name}`}).inputValue();
   await settings.locator('section[aria-labelledby="lnk-h"]').getByRole('button', { name: 'Done' }).click();
   expect((await laneRowsAsync(`select person_id from public.company_links where secret_hash='${hash(link.split('#code=')[1])}'`))).toEqual([{ person_id: person }]);
 

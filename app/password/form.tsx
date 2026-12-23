@@ -4,6 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { setupCodeFromHash } from '@/lib/setup-link.mjs';
 import { Button } from '@/components/paperclip/ui/button';
 import { Input } from '@/components/paperclip/ui/input';
+import { named } from '@/lib/bidi';
 import { BackToSignIn } from '@/app/sign-in/form';
 import { LinkUnchecked, linkUnread } from '@/app/link-check';
 const onHashChange=(changed:()=>void)=>{ window.addEventListener('hashchange',changed); return ()=>window.removeEventListener('hashchange',changed); };
@@ -39,7 +40,7 @@ export default function PasswordLinkForm({invalid}:{invalid?:PasswordLinkInvalid
  if(checked?.state==='unchecked') return <LinkUnchecked again={()=>{ setChecked(undefined); setAsked(now=>now+1); }}/>;
  if(!code || checked?.state!=='open') return <div className="mt-6 space-y-4"><p role="alert">{t('passwordLinkNeedsNew')}</p><BackToSignIn/></div>;
  return <form action="/password/submit" method="post" onSubmit={()=>setPending(true)} className="mt-6 space-y-4">
-  <p className="text-sm"><bdi>{t('passwordLinkFor',checked.person??'',checked.company??'')}</bdi></p>
+  <div className="space-y-1 text-sm"><p>{named(t,'passwordLinkFor',checked.person??'',checked.company??'')}</p><p className="text-muted-foreground">{t('passwordLinkSignsOut')}</p></div>
   <input type="hidden" name="code" value={code}/>
   {/* The account's email, for the browser's password manager to keep the new password with; the server never reads it. */}
   <input type="email" name="username" value={checked.email} autoComplete="username" readOnly hidden/>

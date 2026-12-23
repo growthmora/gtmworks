@@ -41,6 +41,7 @@ export default function FirstRunForm({invalid,owner=false}:{invalid?:Invalid,own
  if(checked?.state==='unchecked') return <LinkUnchecked again={()=>{ setChecked(undefined); setAsked(now=>now+1); }}/>;
  if(!code || checked?.state!=='open') return <div className="mt-6 space-y-4"><p role="alert">{t(owner?'firstOwnerNeedsLink':'setupNeedsLink')}</p>{owner&&<BackToSignIn/>}</div>;
  return <form action={endpoint} method="post" onSubmit={()=>setPending(true)} className="mt-6 space-y-4">
+  <p className="text-sm text-muted-foreground">{t('firstRunAdministrator')}</p>
   <input type="hidden" name="code" value={code}/>
   {/* The new Company's days are this browser's (#4341); the form is drawn in the browser alone. */}
   <input type="hidden" name="timezone" value={browserZone()??''}/>

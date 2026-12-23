@@ -15,7 +15,7 @@ const company='10000000-0000-0000-0000-000000000001';
 const viewer='20000000-0000-0000-0000-000000000004';
 const rows=async <T,>(sql:string)=>(await laneRowsAsync(sql)) as T[];
 const hash=(secret:string)=>createHash('sha256').update(secret).digest('hex');
-const refusedPage='This password link was already used, was replaced by a newer one, or has ended. Ask an Administrator or a Manager of your Company for a new one.';
+const refusedPage='This link was used, replaced or has ended. Ask an Administrator or Manager of your Company for a new one.';
 const newPassword='viewer-new-password-954';
 const alertWith=(page:Page,text:string)=>page.getByRole('alert').filter({hasText:text});
 
@@ -44,7 +44,7 @@ test('Forgot password sends no email and says whom to ask',async({page})=>{
  await page.goto('/sign-in');
  await page.getByRole('link',{name:'Forgot password?'}).click();
  await expect(page).toHaveURL(/\/forgot-password$/);
- await expect(page.getByRole('status').filter({hasText:'Ask an'})).toHaveText('Ask an Administrator or a Manager of your Company for a password link. They make one in Settings › Members; it works once, for 24 hours.');
+ await expect(page.getByRole('status').filter({hasText:'Ask an'})).toHaveText('Ask an Administrator or Manager of your Company for a password link (Settings › Members). gtmworks sends no email.');
  // Nothing to send: no email field and no button.
  await expect(page.getByLabel('Email')).toHaveCount(0);
  await expect(page.getByRole('button')).toHaveCount(0);
@@ -69,14 +69,14 @@ test('a Manager makes a password link for a Viewer; a preview leaves it unused; 
  // One password opens every Company of a Member: the RS Learning Manager is refused one for a Contributor who is also
  // in Aleem, where the Manager is no Member.
  await dialog.getByRole('button',{name:'Make a password link for عضو'}).click();
- await expect(dialog.getByRole('row').filter({hasText:'عضو'}).getByRole('alert')).toHaveText('You can’t make a password link for this Member: it opens every Company they are in, so it takes an Administrator of each one (or a Manager where they are not an Administrator).');
+ await expect(dialog.getByRole('row').filter({hasText:'عضو'}).getByRole('alert')).toHaveText('This link opens every Company they’re in. It takes an Administrator of each one, or a Manager where they aren’t an Administrator.');
  await dialog.getByRole('button',{name:'Make a password link for مشاهد'}).click();
  const field=dialog.getByRole('textbox',{name:'Password link for مشاهد'});
  await expect(field).toHaveValue(/\/password#code=[a-f0-9]{64}$/);
  const link=await field.inputValue();
  const secret=link.split('#code=')[1];
- await dialog.getByRole('button',{name:'Copy the link'}).click();
- await expect(page.getByText('Link copied. Send it to مشاهد any way you like.')).toBeVisible();
+ await dialog.getByRole('button',{name:'Copy link'}).click();
+ await expect(page.getByText('Link copied. Send it to مشاهد.')).toBeVisible();
  expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe(link);
  // Only the secret's hash is kept, and it ends after 24 hours.
  const [kept]=(await rows<{secret_hash:string,hours:number,used_at:string|null}>(`select secret_hash,(extract(epoch from ends_at-created_at)/3600)::int as hours,used_at from public.company_links where kind='password' and person_id='${viewer}'`));
@@ -98,7 +98,7 @@ test('a Manager makes a password link for a Viewer; a preview leaves it unused; 
  await person.getByLabel('New password').fill('too-short');
  await person.getByLabel('Confirm password').fill('too-short');
  await person.getByRole('button',{name:'Save and sign in'}).click();
- await expect(alertWith(person,'Use at least 10 characters for your password.')).toBeVisible();
+ await expect(alertWith(person,'Use at least 10 characters.')).toBeVisible();
  expect((await rows<{used_at:string|null}>(`select used_at from public.company_links where secret_hash='${hash(secret)}'`))[0].used_at).toBeNull();
  await person.getByLabel('New password').fill(newPassword);
  await person.getByLabel('Confirm password').fill(newPassword);
@@ -208,7 +208,7 @@ test('a password link for an account with a verified authenticator sets the pass
  await person.getByLabel('Confirm password').fill('new-password-954');
  await person.getByLabel('Verification code').fill(wrongCode(factor!.totp.secret));
  await person.getByRole('button',{name:'Save and sign in'}).click();
- await expect(alertWith(person,'That code is not right. Lost your authenticator app too? The install owner gets you a password link from the gtmworks command on the server.')).toBeVisible();
+ await expect(alertWith(person,'Wrong code. Lost your authenticator app? The install owner makes your link with the gtmworks command on the server.')).toBeVisible();
  expect(await signsIn('new-password-954')).toBe(false);
  expect(await signsIn('old-password-954')).toBe(true);
  expect(await unused()).toBeNull();

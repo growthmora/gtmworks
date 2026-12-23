@@ -43,7 +43,7 @@ test('sign-in, then consent names the assistant and its Role; Deny grants nothin
   await signIn(page, 'omar@example.com', authorizeOutsideAssistant(clientId, first.challenge));
   await expect(page).toHaveURL(/\/oauth\/consent\?authorization_id=/);
   await expect(page.getByRole('heading', { name: 'Connect Claude' })).toBeVisible();
-  await expect(page.getByText('Administrator · RS Learning')).toBeVisible();
+  await expect(page.getByText(/^Administrator · .*RS Learning/)).toBeVisible();
   await expect(page.getByText(new RegExp(`sends you back to ${new URL(outsideAssistantRedirect).host.replaceAll('.', '\\.')}`))).toBeVisible();
   await page.getByRole('button', { name: 'Deny' }).click();
   await page.waitForURL(new RegExp(`^${outsideAssistantRedirect.replaceAll('.', '\\.')}\\?`));
@@ -137,7 +137,8 @@ test('a person with no Company keeps Revoke on the no-company page', async ({ br
   await expect(flow.page.getByText('Claude', { exact: true })).toBeVisible();
   await expect(flow.page.getByText(/Last used /)).toBeVisible();
   await flow.page.getByRole('button', { name: 'Revoke Claude' }).click();
-  await expect(flow.page.getByText('No assistant has access.')).toBeVisible();
+  // Nothing left to end, so the section goes.
+  await expect(flow.page.getByText('Assistants with access')).toHaveCount(0);
   const refused = await request.post(`${outsideAssistantOrigin}/mcp`, {
    headers: { authorization: `Bearer ${flow.tokens.access_token}`, 'content-type': 'application/json' },
    data: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } },

@@ -42,7 +42,7 @@ export function FirstRunGate({question,children}:{question:ReactNode|null,childr
 // answer is kept on the Company only when the second step ends; once it is saved the question leaves with the dialog's
 // exit and the workspace opens on the Owner's Conversation with the main Agent (#130; design-reference: closeDlg). A save
 // that fails keeps the question with its error. The action comes as a prop, so its component test needs no server.
-export default function FirstRunChoice({slug,company,companyName,person,personName,lead,brand,mark,finish}:{slug:string,company:string,companyName:string,person?:string,personName:string,lead:{id:string,name:string}|null,brand:ReactNode,mark:ReactNode,finish:FirstRunFinish}) {
+export default function FirstRunChoice({slug,company,person,personName,lead,brand,mark,finish}:{slug:string,company:string,person?:string,personName:string,lead:{id:string,name:string}|null,brand:ReactNode,mark:ReactNode,finish:FirstRunFinish}) {
  const {t}=useI18n();
  const [mode,setMode]=useState<Mode|null>(null);
  const [step,setStep]=useState<'mode'|'invite'>('mode');
@@ -87,7 +87,7 @@ export default function FirstRunChoice({slug,company,companyName,person,personNa
   <span className="fr-art__plus"><ShellIcon name="plus"/></span>
   {lead?<AgentFace agent={lead.id} size={32}/>:<span className="me__av"/>}
  </span>;
- const choices:[Mode,string,string][]=[['alone',t('firstRunAlone'),t('firstRunAloneHint',name)],['team',t('firstRunTeam'),t('firstRunTeamHint',name)]];
+ const choices:[Mode,string][]=[['alone',t('firstRunAlone')],['team',t('firstRunTeam')]];
  // While the Invite links are on their way the step stays: going back then would not stop the answer being saved (#186).
  const back=()=>{ if(pending||links.length) return; focusTo.current='fr-mode-team'; setStep('mode'); };
  const addRow=()=>{ const id=nextRow.current; nextRow.current=id+1; const added=freshRow(id); focusTo.current=`fr-label-${added.id}`; setRows(current=>[...current,added]); };
@@ -111,61 +111,56 @@ export default function FirstRunChoice({slug,company,companyName,person,personNa
   <div className="fr__body"><form className="fr__col" action={action} noValidate>
    {step==='mode'?<>
     <div className="fr__head">
-     <p className="fr__eyebrow">{t('firstRunWelcome')} <bdi>{brand}</bdi> · <bdi>{companyName}</bdi></p>
      <h1 className="fr__title" id="fr-title">{t('firstRunQuestion')}</h1>
      <p className="fr__sub">{t('firstRunQuestionSub',name)}</p>
     </div>
-    <div className="fr__choices" role="radiogroup" aria-labelledby="fr-title">{choices.map(([value,title,hint])=><label key={value} className="cr-kind fr-choice">
-     <input className="fr-choice__input" id={`fr-mode-${value}`} type="radio" name="mode" value={value} checked={mode===value} onChange={()=>setMode(value)} aria-labelledby={`fr-mode-${value}-t`} aria-describedby={`fr-mode-${value}-d`}/>
-     {art(value)}<span className="cr-kind__t" id={`fr-mode-${value}-t`}>{title}</span><span className="cr-kind__d" id={`fr-mode-${value}-d`}>{hint}</span>
+    <div className="fr__choices" role="radiogroup" aria-labelledby="fr-title">{choices.map(([value,title])=><label key={value} className="cr-kind fr-choice">
+     <input className="fr-choice__input" id={`fr-mode-${value}`} type="radio" name="mode" value={value} checked={mode===value} onChange={()=>setMode(value)} aria-labelledby={`fr-mode-${value}-t`}/>
+     {art(value)}<span className="cr-kind__t" id={`fr-mode-${value}-t`}>{title}</span>
      {mode===value&&<span className="cr-kind__check" aria-hidden="true"><ShellIcon name="check"/></span>}
     </label>)}</div>
     {result?.error&&<p className="fr__error" role="alert">{t(result.error)}</p>}
-    <div className="fr__actions"><span className="fr__hint" id="fr-go-hint">{mode?'':t('firstRunPick')}</span>
+    <div className="fr__actions">
      {mode==='team'
-      ?<button type="button" className="btn btn--primary" id="fr-go" disabled={pending} aria-describedby="fr-go-hint" onClick={()=>{ focusTo.current=`fr-label-${rows[0].id}`; setStep('invite'); }}>{t('firstRunContinue')}</button>
-      :<button type="submit" name="choice" value="alone" className="btn btn--primary" id="fr-go" disabled={!mode||pending} aria-describedby="fr-go-hint">{t('firstRunOpen')}</button>}
+      ?<button type="button" className="btn btn--primary" id="fr-go" disabled={pending} onClick={()=>{ focusTo.current=`fr-label-${rows[0].id}`; setStep('invite'); }}>{t('firstRunContinue')}</button>
+      :<button type="submit" name="choice" value="alone" className="btn btn--primary" id="fr-go" disabled={!mode||pending}>{t('firstRunContinue')}</button>}
     </div>
    </>:showingLinks?<>
     <div className="fr__head">
-     <p className="fr__eyebrow">{t('firstRunStepTwo')}</p>
      <h1 className="fr__title" id="fr-title">{t('firstRunLinksTitle')}</h1>
-     <p className="fr__sub">{t('firstRunLinksSub')}</p>
+     <p className="fr__sub" id="fr-links-d">{t('firstRunLinksSub')}</p>
     </div>
-    <div className="fr-rows" role="group" aria-labelledby="fr-title">{links.map((link,index)=><div className="fr-row" key={`${link.label}-${index}`}>
-     <div className="set-field"><label className="set-label" htmlFor={`fr-link-${index}`}>{t('inviteLinkFor',link.label)}</label>
-      <div className="inv-row inv-row--link"><input className="set-input" id={`fr-link-${index}`} type="text" dir="ltr" readOnly value={link.link} aria-describedby="fr-links-d" onFocus={event=>event.currentTarget.select()}/>
-       <button type="button" className="btn btn--primary inv-go inv-go--flush" onClick={()=>void copy(index,link.link,link.label)}><SettingsIcon name="copy"/><span aria-live="polite">{copied===index?t('settingsBackupCopied'):t('inviteLinkCopy')}</span></button></div>
+    <div className="fr-rows" role="group" aria-labelledby="fr-title">{links.map((link,index)=><div key={`${link.label}-${index}`}>
+     <div className="set-field"><span className="set-label"><bdi>{link.label}</bdi></span>
+      <div className="fr-link"><input aria-label={t('inviteLinkFor',link.label)} className="set-input" id={`fr-link-${index}`} type="text" dir="ltr" readOnly value={link.link} aria-describedby="fr-links-d" onFocus={event=>event.currentTarget.select()}/>
+       <button type="button" className="btn btn--secondary" onClick={()=>void copy(index,link.link,link.label)}><SettingsIcon name="copy"/><span aria-live="polite">{copied===index?t('settingsBackupCopied'):t('inviteLinkCopy')}</span></button></div>
      </div></div>)}</div>
-    <p className="set-hint" id="fr-links-d">{t('inviteLinkOnce')}</p>
     {result?.error&&<p className="fr__error" role="alert">{t(result.error)}</p>}
     <div className="fr__actions">{opened
-     ?<button type="button" className="btn btn--primary" id="fr-open-done" onClick={()=>setAcknowledged(true)}>{t('firstRunOpen')}</button>
-      :<button type="submit" name="choice" value="save" className="btn btn--primary" id="fr-open-done" disabled={pending} onClick={()=>{ setKeptLinks(links); setAcknowledged(true); }}>{t('firstRunOpen')}</button>}</div>
+     ?<button type="button" className="btn btn--primary" id="fr-open-done" onClick={()=>setAcknowledged(true)}>{t('teamDone')}</button>
+      :<button type="submit" name="choice" value="save" className="btn btn--primary" id="fr-open-done" disabled={pending} onClick={()=>{ setKeptLinks(links); setAcknowledged(true); }}>{t('teamDone')}</button>}</div>
    </>:<>
     <div className="fr__head">
      <button type="button" className="link-btn fr__back" id="fr-back" disabled={pending} onClick={back}><ShellIcon name="forward"/><span>{t('firstRunBack')}</span></button>
-     <p className="fr__eyebrow">{t('firstRunStepTwo')}</p>
      <h1 className="fr__title" id="fr-title">{t('firstRunTeamTitle')}</h1>
      <p className="fr__sub">{t('firstRunTeamSub')}</p>
     </div>
     <div className="fr-rows" role="group" aria-labelledby="fr-title">{rows.map((row,index)=><div className="fr-row" key={row.id}>
-     <div className="set-field"><label className="set-label" htmlFor={`fr-label-${row.id}`}>{t('inviteLinkLabel')} <span className="num">{index+1}</span></label>
-      {/* Enter in a name opens the links: Skip, the form's first submit button, would otherwise be its default and save
+     <div className="set-field"><label className={index?'sr-only':'set-label'} htmlFor={`fr-label-${row.id}`}>{t('inviteLinkLabel')}<span className="sr-only"> {index+1}</span></label>
+      {/* Enter in a name makes the links: Skip, the form's first submit button, would otherwise be its default and save
           the answer with none made (#186). */}
-      <input className="set-input" id={`fr-label-${row.id}`} type="text" dir="auto" autoComplete="off" maxLength={120} placeholder={t('inviteLinkLabelExample')} value={row.label}
+      <input className="set-input" id={`fr-label-${row.id}`} type="text" dir="auto" autoComplete="off" maxLength={120} value={row.label}
        aria-required="true" onChange={event=>setLabel(row.id,event.target.value)}
        onKeyDown={event=>{ if(event.key==='Enter'&&!event.nativeEvent.isComposing) { event.preventDefault(); document.getElementById('fr-open')?.click(); } }}/>
      </div>
-     <div className="set-field"><label className="set-label" htmlFor={`fr-role-${row.id}`}>{t('settingsRole')}</label>
+     <div className="set-field"><label className={index?'sr-only':'set-label'} htmlFor={`fr-role-${row.id}`}>{t('settingsRole')}<span className="sr-only"> {index+1}</span></label>
       <select className="set-input" id={`fr-role-${row.id}`} value={row.role} onChange={event=>setRole(row.id,event.target.value)}>{roles.map(role=><option key={role.key} value={role.key}>{role.name}</option>)}</select></div>
      {rows.length>1?<button type="button" className="circle-btn fr-row__rm" aria-label={`${t('firstRunRemoveMember')} ${index+1}`} onClick={()=>removeRow(index)}><ShellIcon name="x"/></button>:<span className="fr-row__rm od-spacer" aria-hidden="true"/>}
     </div>)}</div>
     <div><button type="button" className="link-btn fr-add" id="fr-add" onClick={addRow}><ShellIcon name="plus"/><span>{t('firstRunAddMember')}</span></button></div>
-    <dl className="fr-roles">{roles.map(role=><div className="fr-roles__r" key={role.key}><dt>{role.name}</dt><dd>{role.description}</dd></div>)}</dl>
     {result?.error&&<p className="fr__error" role="alert">{t(result.error)}</p>}
     <div className="fr__actions"><button type="submit" name="choice" value="skip" className="btn btn--secondary" disabled={pending}>{t('firstRunSkip')}</button>
-     <button type="submit" name="choice" value="open" className="btn btn--primary" id="fr-open" disabled={pending}>{t('firstRunOpen')}</button></div>
+     <button type="submit" name="choice" value="open" className="btn btn--primary" id="fr-open" disabled={pending||!rows.some(row=>row.label.trim())}>{t('firstRunMakeLinks')}</button></div>
    </>}
    <input type="hidden" name="company" value={company}/><input type="hidden" name="slug" value={slug}/>
    <input type="hidden" name="mode" value={mode??''}/><input type="hidden" name="rows" value={data}/><input type="hidden" name="made" value={String(links.length)}/>

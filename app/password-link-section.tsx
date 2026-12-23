@@ -43,7 +43,7 @@ export function PasswordLinkMade({made,close}:{made:MadePasswordLink,close:()=>v
  const copy=async()=>{
   if(!await writeClipboard(made.link)) return;
   setCopied(true); clearTimeout(timer.current); timer.current=setTimeout(()=>setCopied(false),2000);
-  toast(t('passwordLinkCopied',made.name),{icon:'link'});
+  toast(t('inviteLinkCopied',made.name),{icon:'link'});
  };
  return <section className="inv-sec" aria-labelledby="pwl-h">
   <h3 className="dp-label" id="pwl-h"><span>{t('passwordLinkMadeFor',made.name)}</span><button type="button" className="link-btn" onClick={close}>{t('teamDone')}</button></h3>

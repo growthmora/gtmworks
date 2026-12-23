@@ -1,10 +1,9 @@
 'use client';
 import { PersonFace } from './person-face';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
 import { inviteeName } from '@/lib/invitee-name.mjs';
-import { SettingsIcon } from './settings-icons';
 import { InviteLinkSection, type MakeLink } from './invite-link-section';
 import { PasswordLinkButton, PasswordLinkMade, type MakePasswordLink, type MadePasswordLink } from './password-link-section';
 import { AddMemberSection, type AddMember } from './add-member-section';
@@ -18,6 +17,7 @@ import { useStaleRow } from './member-row-answer';
 import { useMembersList } from './settings-members-list';
 import { MemberMeta } from './member-meta';
 import { whileSaving } from './while-saving';
+import { named } from '@/lib/bidi';
 
 // The Team table (#15, #185, #187; design-reference: teamTableHTML): one row per Member, the main Agent shown to all,
 // and a switch per Agent beside it. Settings, Company and the Team dialog in the account menu draw the same table, so it
@@ -112,17 +112,22 @@ function CancelInviteLink({link,label,cancelLink}:{link:string,label:string,canc
   <button type="button" className="link-btn" disabled={pending} aria-label={t('inviteLinkCancelLabel',label)} onClick={cancel}>{t('inviteLinkCancel')}</button></span>;
 }
 
+// Who made every one of these links, when one Person did: said once above the list, and on each row only when they differ.
+const makerOf=(links:TeamLink[])=>links.length>0&&links.every(link=>link.made_by_name===links[0].made_by_name)?links[0].made_by_name:null;
+
+// The heading over the rows of the Team table that are no Members: what they are, said once.
+const GroupRow=({cols,children}:{cols:number,children:ReactNode})=><tr className="ta-group"><th scope="row" colSpan={cols}>{children}</th></tr>;
+
 // A pending Invite link (#951) in the Team table: its label, the Role it gives, who made it and when it ends, with the
 // Administrator's Cancel. A used link leaves this list (the Person shows as a Member), and a cancelled or ended one stops
 // working at once. The row takes its cancel as a prop, so its component test renders it with no server action.
-function InviteLinkRow({link,cancelLink,cols}:{link:TeamLink,cancelLink:CancelLink,cols:number}) {
+function InviteLinkRow({link,oneMaker,cancelLink,cols}:{link:TeamLink,oneMaker:boolean,cancelLink:CancelLink,cols:number}) {
  const {t,locale}=useI18n();
  const day=new Date(link.ends_at).toLocaleDateString(locale,{day:'numeric',month:'short',timeZone:'UTC'});
  return <tr><th scope="row" colSpan={cols}><span className="ta-link">
   <span className="ta-who"><span className="me__av pp-av" aria-hidden="true">{initial(link.label)}</span>
    <span className="od-field"><span className="ta-name"><bdi>{link.label}</bdi></span>
-    <span className="ta-role">{t(link.role)}{link.agents?.length?<> · {t('inviteLinkAgentsNamed',link.agents.join(', '))}</>:null}{link.made_by_name?<> · {t('inviteLinkMadeBy',link.made_by_name)}</>:null} · {t('inviteLinkEnds',day)}</span>
-    <span className="badge ta-pending"><SettingsIcon name="clock"/>{t('inviteLinkBadge')}</span></span></span>
+    <span className="ta-role">{t(link.role)}{link.agents?.length?<> · {t('inviteLinkAgentsNamed',link.agents.join(', '))}</>:null}{link.made_by_name&&!oneMaker?<> · {t('inviteLinkMadeBy',link.made_by_name)}</>:null} · {t('inviteLinkEnds',day)}</span></span></span>
   <CancelInviteLink link={link.id} label={link.label} cancelLink={cancelLink}/>
  </span></th></tr>;
 }
@@ -135,8 +140,7 @@ export function EndedInvitations({ended}:{ended:TeamEndedInvitation[]}) {
   {ended.map(invitation=>{const name=inviteeName(invitation.email); return <li className="panel-row" key={invitation.id}>
    <span className="me__av pp-av" aria-hidden="true">{initial(name)}</span>
    <span className="panel-row__text"><span className="panel-row__t"><bdi>{name}</bdi></span>
-    <span className="panel-row__d">{t(invitation.role)} · <bdi dir="ltr">{invitation.email}</bdi></span>
-    <span className="badge ta-pending"><SettingsIcon name="clock"/>{t('settingsInviteEnded')}</span></span>
+    <span className="panel-row__d">{t(invitation.role)} · <bdi dir="ltr">{invitation.email}</bdi></span></span>
   </li>;})}
  </ul>;
 }
@@ -144,19 +148,18 @@ export function EndedInvitations({ended}:{ended:TeamEndedInvitation[]}) {
 // The same pending links (#951) where no Team table is drawn: a Company worked alone sees its first teammate's link in a
 // short list, with the same Cancel, instead of losing track of it until someone joins.
 export function PendingLinks({links,cancelLink}:{links:TeamLink[],cancelLink:CancelLink}) {
- const {t,locale}=useI18n();
- return <ul className="panel-card" aria-label={t('inviteLinks')}>
+ const {t,locale}=useI18n(); const maker=makerOf(links), oneMaker=maker!==null;
+ return <>{maker&&<p className="set-hint">{named(t,'inviteLinkMadeBy',maker)}</p>}<ul className="panel-card" aria-label={t('inviteLinks')}>
   {links.map(link=>{
    const day=new Date(link.ends_at).toLocaleDateString(locale,{day:'numeric',month:'short',timeZone:'UTC'});
    return <li className="panel-row" key={link.id}>
     <span className="me__av pp-av" aria-hidden="true">{initial(link.label)}</span>
     <span className="panel-row__text"><span className="panel-row__t"><bdi>{link.label}</bdi></span>
-     <span className="panel-row__d">{t(link.role)}{link.agents?.length?<> · {t('inviteLinkAgentsNamed',link.agents.join(', '))}</>:null}{link.made_by_name?<> · {t('inviteLinkMadeBy',link.made_by_name)}</>:null} · {t('inviteLinkEnds',day)}</span>
-     <span className="badge ta-pending"><SettingsIcon name="clock"/>{t('inviteLinkBadge')}</span></span>
+     <span className="panel-row__d">{t(link.role)}{link.agents?.length?<> · {t('inviteLinkAgentsNamed',link.agents.join(', '))}</>:null}{link.made_by_name&&!oneMaker?<> · {t('inviteLinkMadeBy',link.made_by_name)}</>:null} · {t('inviteLinkEnds',day)}</span></span>
     <CancelInviteLink link={link.id} label={link.label} cancelLink={cancelLink}/>
    </li>;
   })}
- </ul>;
+ </ul></>;
 }
 
 // An Agent's name in its own cell, beside its switch: a Member's row is a block (app/settings.css), its Agents in columns
@@ -173,7 +176,7 @@ export function TeamTable({company,members,ended,links=[],agents,allowed,userId,
  // not on their own.
  const changeFor=(member:TeamMember)=>change&&(owner||(member.role!=='owner'&&member.person_id!==userId))?change:undefined;
  const who=(member:TeamMember)=>{const label=member.people?.name||t('member'); return <span className="ta-who"><PersonFace person={member.person_id} name={label} className="me__av pp-av"/><span className="od-field"><span className="ta-name" title={label}><bdi>{label}</bdi>{member.person_id===userId&&<> <span className="ch-you">{t('settingsYouMark')}</span></>}</span><span className="ta-sub"><span className="ta-role">{t(member.role)}</span> · <MemberMeta member={member}/></span></span></span>;};
- const others=agents.filter(agent=>!agent.is_default);
+ const others=agents.filter(agent=>!agent.is_default); const maker=makerOf(links);
  // The search, sort and filter of Settings' long lists (#3427, app/settings-members-list.tsx): the Members it finds, in
  // the order chosen. A Member it leaves out stays drawn, hidden, so a save under way on their row, its answer and a
  // password link being made outlive the search (one link at a time per Member). The ended invitations and the pending Invite links are no Members, so they show only in the whole list.
@@ -191,9 +194,11 @@ export function TeamTable({company,members,ended,links=[],agents,allowed,userId,
     :others.map(agent=><td key={agent.id}><AgentName agent={agent}/><AgentSwitch company={company} target={member.person_id} agent={agent.id} agentName={agent.name} personName={name} on={allowed.has(`${member.person_id}:${agent.id}`)} label={`${member.people?.name||t('member')} · ${agent.name}`} save={save}/></td>)}
   </tr>;})}
   {/* An email invitation from before Invite links (#953), ended by the migration: its name, Role and why it is done. */}
-  {!narrowed&&ended.map(invitation=>{const name=inviteeName(invitation.email); return <tr key={invitation.id}><th scope="row" colSpan={agents.length+1}><span className="ta-who"><span className="me__av pp-av" aria-hidden="true">{initial(name)}</span><span className="od-field"><span className="ta-name"><bdi>{name}</bdi></span><span className="ta-role">{t(invitation.role)} · <bdi dir="ltr">{invitation.email}</bdi></span><span className="badge ta-pending"><SettingsIcon name="clock"/>{t('settingsInviteEnded')}</span></span></span></th></tr>;})}
+  {!narrowed&&ended.length>0&&<GroupRow cols={agents.length+1}>{t('settingsInviteEnded')}</GroupRow>}
+  {!narrowed&&ended.map(invitation=>{const name=inviteeName(invitation.email); return <tr key={invitation.id}><th scope="row" colSpan={agents.length+1}><span className="ta-who"><span className="me__av pp-av" aria-hidden="true">{initial(name)}</span><span className="od-field"><span className="ta-name"><bdi>{name}</bdi></span><span className="ta-role">{t(invitation.role)} · <bdi dir="ltr">{invitation.email}</bdi></span></span></span></th></tr>;})}
    {/* An Invite link (#951) still waiting for its Person: its label, Role, maker, end, and Cancel. */}
-   {!narrowed&&owner&&cancelLink&&links.map(link=><InviteLinkRow key={link.id} link={link} cancelLink={cancelLink} cols={agents.length+1}/>)}
+   {!narrowed&&owner&&cancelLink&&links.length>0&&<GroupRow cols={agents.length+1}>{t('inviteLinks')}{maker&&<> · {named(t,'inviteLinkMadeBy',maker)}</>}</GroupRow>}
+   {!narrowed&&owner&&cancelLink&&links.map(link=><InviteLinkRow key={link.id} link={link} oneMaker={maker!==null} cancelLink={cancelLink} cols={agents.length+1}/>)}
   </tbody></table></div>
  {none}
  {passwordLink&&<PasswordLinkMade key={passwordLink.link} made={passwordLink} close={()=>setPasswordLink(null)}/>}

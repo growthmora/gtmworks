@@ -72,7 +72,7 @@ test('a refused link names no inviter, Role or Agents', async () => {
  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 410, json: async () => ({}) })));
  window.location.hash=`#code=${secret}`;
  const screen=await show();
- await expect.element(screen.getByRole('alert')).toHaveTextContent('This invite link can’t be used any more. Ask your Administrator for a new one.');
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('This link no longer works. Ask your Administrator for a new one.');
  // The page is no dead end for someone who already has an account (#4086).
  await expect.element(screen.getByRole('link', { name: 'Back to sign in' })).toHaveAttribute('href', '/sign-in');
  await expect.element(screen.getByText(/invited you/)).not.toBeInTheDocument();
@@ -96,7 +96,7 @@ test('a refused link is still called used, with the way back to sign in', async 
  vi.stubGlobal('fetch',vi.fn(async()=>({ok:false,status:410})));
  window.location.hash=`#code=${secret}`;
  const screen=await show();
- await expect.element(screen.getByRole('alert')).toHaveTextContent('This invite link can’t be used any more. Ask your Administrator for a new one.');
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('This link no longer works. Ask your Administrator for a new one.');
  await expect.element(screen.getByRole('link',{name:'Back to sign in'})).toBeVisible();
 });
 
@@ -104,7 +104,7 @@ test('one already a Member has their Company to open, and a way out for another 
  open({member:true});
  window.location.hash=`#code=${secret}`;
  const screen=await show();
- await expect.element(screen.getByRole('status')).toHaveTextContent('You’re already a member of this company, so your role and agents stay as they are.');
+ await expect.element(screen.getByRole('status')).toHaveTextContent('You’re already a Member. Your Role and Agents stay as they are.');
  await expect.element(screen.getByRole('link',{name:'Home'})).toHaveAttribute('href','/');
  await expect.element(screen.getByRole('button',{name:'Log out'})).toBeVisible();
 });
