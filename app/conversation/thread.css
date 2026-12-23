@@ -1,5 +1,8 @@
 /* Pulled in by app/shell.css at its place in the cascade (#1753): the transcript, its placeholder and its turns (app/conversation/turns.tsx). */
 .gw .transcript {
+  /* What a screen reader is told at the thread's end is placed in the thread: placed outside it, it stood as far down as the
+     whole conversation is long, and on a phone the page itself scrolled that far (#4138). */
+  position: relative;
   overflow-y: auto; overflow-x: hidden; min-height: 0; overscroll-behavior: contain; padding: calc(var(--gw-head-h) + 24px) 16px 24px;
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 var(--gw-head-h)); mask-image: linear-gradient(180deg, transparent 0, #000 var(--gw-head-h));
 }

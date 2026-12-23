@@ -276,6 +276,9 @@ function AddResultsPanel({results,setResults,company,nameOf,say,open}:{results:A
 }
 
 export function AppDetail(props:{place:AppsPlace,company:string,owner:boolean,item:AppItem,text:Text,failed:boolean,agent?:string}) {
+ // The page opens at its top: pressed far down the list, it stood where the list had been scrolled to, with its name and
+ // what it does off the screen (#4138).
+ useEffect(()=>{ document.getElementById('apps-back')?.scrollIntoView?.({block:'center'}); },[props.item.key]);
  // The outcomes of an Add are held here, above the switch below (#3042): a preset's card (Odoo) becomes the added server's
  // own card once the list is read again after the Add, so its form gives way to the App's page, which shows them still.
  // They are the App's they were given for only.

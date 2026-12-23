@@ -160,7 +160,8 @@ test('each count goes red on a planted fault, at both sizes',async({browser})=>{
    if(count==='sideways'||count==='small'&&size.width>=768) continue;
    expect(found[count].join('\n'),`${count} at ${size.width}`).toContain('Planted');
   }
-  expect(found.sideways).toHaveLength(1);
+  // Too wide, too tall (the app's page itself scrolls neither way), and a part that scrolls on past its end (#4138).
+  expect(found.sideways).toHaveLength(3);
   expect(errors.slice(before)).toContain('A planted console error');
   await close();
  }

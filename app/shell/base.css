@@ -51,6 +51,10 @@
 /* ---------- frame ---------- */
 .gw.app-layout { display: grid; grid-template-columns: var(--gw-sidebar-w) minmax(0, 1fr); height: 100vh; height: 100dvh; overflow: hidden; }
 .gw .shell { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+/* Each part of the app that scrolls holds everything placed in it, a label only a screen reader hears included. Such a
+   label with nothing positioned around it was placed on what holds the part, or on the document, as far down as the page is
+   long: that grew by as much, and a finger pushed the page, or the whole app, up over an empty screen (#4138). */
+.gw :is(.app-content, .sov-main, .ag-page, .dp-scroll) { position: relative; }
 /* The page beside the sidebar fades in each time a page opens (design-reference: .view-enter, setView); app/frame.tsx
    replays it when the pathname changes. The page drawn in the region fades, as the reference's view does over the main's
    background; the sidebar, the top bar and the details panel stay put: on a chat page (.convo) the chat fades and the
