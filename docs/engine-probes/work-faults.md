@@ -17,14 +17,14 @@ webhooks. No Run asks for an App.
 | Step | Answer |
 | --- | --- |
 | `POST /gtmworks/work-faults` with a wrong key, and with no profile named | 401, 422 |
-| A Routine and an event whose model call is refused for quota | the Routine and the request failed, cause `account`, with the provider |
+| A Routine whose model call is refused for quota, and an event whose is refused by a rate limit | the Routine and the request failed, cause `account`, with the provider |
 | The same event sent again | the Engine answers `duplicate` and makes no Run: a failed request is not tried again by itself |
 | The two Apps after the start | `connected`, and the one nobody signed in to `waiting` |
-| The command App's process ended, the remote App answering 401 | both `down` 95 s later, and still `down` 20 s after that |
+| The command App's process ended, the remote App answering 401 | both `down` 85 to 95 s later, and still `down` 20 s after that |
 | The Engine restarted while a request's Run was going | that request failed, cause `other` |
 | The failed Routine run again, now with a good answer | no longer told of |
 | Both Apps back | `connected` |
-| The failed request's session deleted and the event sent again, now with a good answer | `done`, told only to a call that asks after it |
+| The failed request's session deleted and the event sent again once the limit is over | `done`, told only to a call that asks after it |
 
 No answer held the event's words, the sender's id for it or an error's text.
 

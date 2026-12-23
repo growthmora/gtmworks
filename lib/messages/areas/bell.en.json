@@ -42,9 +42,9 @@
   "bellAppDisconnected": "Disconnected: {0}",
   "bellAppDisconnectedFix": "Agents can’t use it until it is connected again. Open it in Settings › Apps.",
   "bellRoutineFailed": "Routine failed: {0} ({1})",
-  "bellRoutineFailedFix": "Open it to see its last run. This goes away after its next good run, or once it is paused or deleted.",
+  "bellRoutineFailedFix": "Open it to see its last run. This goes after its next good run.",
   "bellRequestFailed": "Request from outside failed: {0} ({1})",
-  "bellRequestFailedFix": "The Agent took it from this webhook and didn’t finish. It isn’t tried again by itself: see to it, then mark it handled.",
+  "bellRequestFailedFix": "The Agent didn’t finish, and it isn’t tried again by itself. See to it, then mark it handled.",
   "bellMarkHandled": "Mark handled",
   "bellMarkHandledOf": "Mark handled: {0}"
 }

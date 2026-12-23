@@ -25,8 +25,8 @@ async function setUp(t,{ai_on=true}={}) {
  settings.profiles.set(`cs-${company.replaceAll('-','')}`,{provider:'',model:'',env:{},config:{model:{}},credentials:{}});
  const account=(id,more={})=>({id,label:'someone@example.com',auth_type:'oauth',source:'manual:device_code',priority:0,access_token:'secret-token',...more});
  settings.defaultPool['openai-codex']=[account('main')];
- const db={agents,ai_on,open:[],told:{},handled:new Set(),written:[],made:0,rpc:async(name,args)=>{
-  if(name==='company_alerts_work') return {data:[{company_id:company,ai_on:db.ai_on,agents:db.agents,accounts:[],alerts:db.open.map(({kind,subject,reason,names})=>({kind,subject,reason,names})),accounts_told:db.told}],error:null};
+ const db={agents,ai_on,accounts:[],open:[],told:{},handled:new Set(),written:[],made:0,rpc:async(name,args)=>{
+  if(name==='company_alerts_work') return {data:[{company_id:company,ai_on:db.ai_on,agents:db.agents,accounts:db.accounts,alerts:db.open.map(({kind,subject,reason,names})=>({kind,subject,reason,names})),accounts_told:db.told}],error:null};
   db.written.push(args); const raised=[];
   for(const row of db.open.filter(row=>row.kind===args.k&&args.over.includes(row.subject))) { db.open.splice(db.open.indexOf(row),1); if(args.k==='ai_account') db.told[row.subject]=new Date().toISOString(); }
   for(const fault of args.faults) {
@@ -87,6 +87,17 @@ test('a Routine that failed is told until its next good run, or until it is paus
  held(lead).served=false; assert.deepEqual(await pass(),[]);
 });
 
+test('a Routine whose run failed is told though its next look at an App found nothing new', async t => {
+ const {settings,db,pass,job}=await setUp(t);
+ job('aaaa01',{script:'gtmworks-look-aaaa01.py'});
+ settings.looks.set('aaaa01',{job:'aaaa01',source:'odoo',kind:'crm.lead',name:'Lead',filter:null,where:null,looked_at:seconds(),outcome:'nothing',saved:1,ran_at:seconds()-60,ran_as:'failed'});
+ db.told={'openai-codex':new Date().toISOString()};
+ assert.deepEqual(await pass(),[],'why it failed is no longer known, and an account\'s alert covers it');
+ db.told={'openai-codex':new Date(Date.now()-86400000).toISOString()};
+ assert.deepEqual((await pass()).map(row=>row.slice(0,2)),[['routine',`${lead}/aaaa01`]]);
+ settings.looks.get('aaaa01').ran_as='completed'; assert.deepEqual(await pass(),[]);
+});
+
 test('a request from outside that failed is told until it succeeds, or an Administrator marks it handled', async t => {
  const {settings,db,pass,held}=await setUp(t);
  const alert=id=>['request',`${lead}/leads/${id}`,'failed','leads','Lead'];
@@ -122,7 +133,10 @@ test('an AI account that stopped is the one alert, not one for each Routine and 
  // It fails for a moment weeks later, too short for an alert of its own: then the Routine's is the only word of it.
  db.told['openai-codex']=new Date(Date.now()-20*86400000).toISOString();
  assert.deepEqual((await pass()).map(row=>row[0]),['routine','request']);
- stop(); assert.deepEqual((await pass()).map(row=>row[0]),['routine','request','ai_account'],'and one already told is ended by its own good run alone');
+ // Every account switched off by a person raises no alert, so what fails then is told itself.
+ db.open.length=0; db.told={}; db.accounts=[{provider:'openai-codex',account:'main',enabled:false,name:null}]; stop();
+ assert.deepEqual((await pass()).map(row=>row[0]),['routine','request']); db.accounts=[];
+ assert.deepEqual((await pass()).map(row=>row[0]),['routine','request','ai_account'],'and one already told is ended by its own good run alone');
 });
 
 test('with accounts that could not be read a failure of theirs waits, and with AI off nothing new is told', async t => {

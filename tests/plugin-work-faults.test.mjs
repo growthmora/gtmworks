@@ -39,13 +39,14 @@ print(json.dumps([say('connected'), say('lazy'), say('failed'), say('configured'
 
 test('a Routine is told of when its last run did not end well, with why, when, and whether a person stopped it', () => {
  const {answer,out}=run(String.raw`
-jobs = [{'id': 'never'}, {'id': 'good', 'last_status': 'ok', 'last_error': None}, {'id': 'sent', 'last_status': 'delivery_queued'},
+jobs = [{'id': 'never'}, {'id': 'good', 'last_status': 'ok', 'last_error': None}, {'id': 'sent', 'last_status': 'delivery_queued'}, {'id': 'looks', 'last_status': 'ok', 'script': 'gtmworks-look-looks.py'},
     {'id': 'bad', 'last_status': 'error', 'last_error': 'private words', 'last_run_at': '2027-01-02T03:04:05+00:00'},
     {'id': 'account', 'last_status': 'error', 'last_error': 'No usable credentials found', 'last_failure': {'at': 5}, 'provider': 'openrouter'},
     {'id': 'undelivered', 'last_status': 'delivery_failed', 'last_error': 'rejected your API key'}, {'id': 'stopped', 'last_status': 'cancelled'}]
 print(json.dumps(mod.routine_faults(jobs, lambda job: mod._named(job.get('provider') or 'anthropic'))))`);
- assert.deepEqual(answer.map(row=>[row.id,row.stopped,row.cause,row.at,...row.providers]),[['bad',false,'other',1798859045,'anthropic'],
+ assert.deepEqual(answer.map(row=>[row.id,row.stopped,row.cause,row.at,...row.providers]),[['looks',false,'other',null,'anthropic'],['bad',false,'other',1798859045,'anthropic'],
   ['account',false,'account',5,'openrouter'],['undelivered',false,'other',null,'anthropic'],['stopped',true,'other',null,'anthropic']]);
+ assert.deepEqual(answer.filter(row=>row.quiet).map(row=>row.id),['looks'],'a look that found nothing hides how the run before it ended');
  assert.doesNotMatch(out,/private words|credentials|rejected/);
 });
 
@@ -73,15 +74,16 @@ took('tool', 'terminal', 'failed', result={'error': 'private words'})
 took('stopped', 'terminal', 'cancelled')
 took('again', 'terminal', 'failed'); took('again', 'terminal', 'completed')
 took('going', 'terminal', 'failed'); took('going', 'started', None)
+took('chatted', 'terminal', 'failed'); took('talk', 'terminal', 'completed', session='session-chatted', principal='person:one')
 took('old', 'terminal', 'failed', ago=8 * day)
 took('chat', 'terminal', 'failed', source='telegram', principal=who('chat', platform='telegram'))
 found = lambda asked=(): mod.request_faults(db, profile, asked, 'openai-codex', result_key='result.', now=now)
-names = {mod.request_id(who(event)): event for event in ('good', 'quota', 'cut', 'tool', 'stopped', 'again', 'going', 'old', 'chat')}
+names = {mod.request_id(who(event)): event for event in ('good', 'quota', 'cut', 'tool', 'stopped', 'again', 'going', 'chatted', 'old', 'chat')}
 rows = found()
 print(json.dumps({'rows': rows, 'names': [names[row['id']] for row in rows], 'open': [[names[row['id']], row['state']] for row in found([mod.request_id(who('good')), mod.request_id(who('old'))]) if row['id'] not in {one['id'] for one in rows}]}))`);
  assert.deepEqual(answer.rows.map((row,index)=>[answer.names[index],row.webhook,row.state,row.cause,row.providers.join()]),[
-  ['quota','leads','failed','account','openai-codex,anthropic'],['cut','leads','failed','other','openai-codex'],['tool','leads','failed','other','openai-codex'],
-  ['again','leads','done','other','openai-codex'],['going','leads','going','other','openai-codex']]);
+  ['chatted','leads','failed','other','openai-codex'],['going','leads','going','other','openai-codex'],['again','leads','done','other','openai-codex'],
+  ['tool','leads','failed','other','openai-codex'],['cut','leads','failed','other','openai-codex'],['quota','leads','failed','account','openai-codex,anthropic']],'newest first; a person\'s own turn in the session ends nothing');
  assert.ok(answer.rows.every(row=>/^[0-9a-f]{32}$/.test(row.id)));
  assert.deepEqual(answer.open,[['good','done']],'one too old for the Engine to tell of is not said to be done');
  assert.doesNotMatch(out,/private words|webhook:v2|messaging/);

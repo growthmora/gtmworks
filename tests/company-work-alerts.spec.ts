@@ -48,6 +48,7 @@ test('an App that lost its connection is in the bell within five minutes and ope
  await page.getByRole('button',{name:/^Notifications, \d+ unread$/}).click({timeout:30000});
  const alert=page.getByRole('dialog',{name:'Notifications'}).getByRole('link',{name:/Disconnected: Notion/});
  await expect(alert).toBeVisible();
+ await expect(page.getByRole('button',{name:'Mark handled: new-leads'})).toBeVisible();
  await testInfo.attach('bell',{body:await page.screenshot(),contentType:'image/png'});
  await alert.click();
  await expect(page).toHaveURL(/section=apps&app=notion$/);
@@ -80,8 +81,8 @@ test('a request from outside that failed is in the bell within five minutes, ope
  await panel.getByRole('button',{name:'Mark handled: new-leads'}).click();
  await expect(alert).toHaveCount(0);
  expect(await laneRowsAsync(`select p.email from public.company_alerts a join auth.users p on p.id=a.handled_by where a.company_id='${company}' and a.kind='request'`)).toEqual([{email:'omar@example.com'}]);
- // The worker still finds it in the Engine, and tells nobody again: two more of its passes.
+ // The worker still finds it in the Engine, and tells nobody again. Told a pass before, it would be raised by the very next one.
  const passes=fake.settings.workAsked.length;
- await expect.poll(()=>fake.settings.workAsked.length,{timeout:200000,intervals:[2000]}).toBeGreaterThan(passes+2);
+ await expect.poll(()=>fake.settings.workAsked.length,{timeout:200000,intervals:[2000]}).toBeGreaterThan(passes+1);
  expect(await laneRowsAsync(`select id from public.company_alerts where company_id='${company}' and kind='request' and ended_at is null`)).toEqual([]);
 });

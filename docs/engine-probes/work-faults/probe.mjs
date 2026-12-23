@@ -45,7 +45,7 @@ await main(async () => {
  await add('command', { command: 'python3', args: ['/opt/probe/app.py'] });
  await add('remote', { url: 'http://127.0.0.1:9990/mcp' });
  await add('unsigned', { url: 'http://127.0.0.1:9990/mcp', auth: 'oauth' });
- await hook('fine', 'REPLY fine'); await hook('quota', 'REFUSE fake-model'); await hook('slow', 'DELAY 600');
+ await hook('fine', 'REPLY fine'); await hook('quota', 'LIMIT 90'); await hook('slow', 'DELAY 600');
  expect('a wrong key', (await api('/gtmworks/work-faults', { method: 'POST', key: 'wrong', body: { profiles: { [agent]: [] } } })).status, 401);
  expect('no profile named', (await api('/gtmworks/work-faults', { method: 'POST', body: {} })).status, 422);
 
@@ -75,9 +75,7 @@ await main(async () => {
  const back = await until('a good Run ends the Routine\'s, and the Apps are back', now => !now.routines.length && app(now, 'command') === 'connected' && app(now, 'remote') === 'connected', 240);
  // The request's session deleted, and the event sent once more: its good Run is what is left.
  const open = back.now.requests.find(one => one.webhook === 'quota').id;
- for (const { id, source } of (await must('sessions', manage(`/api/sessions?profile=${agent}&limit=50`))).sessions) if (source === 'webhook') await manage(`/api/sessions/${id}?profile=${agent}`, { method: 'DELETE' });
- await must('change the webhook', manage(`/api/webhooks/${agent}-quota?profile=${agent}`, { method: 'DELETE' }));
- await hook('quota', 'REPLY fine');
+ for (const { id, source } of (await must('sessions', manage(`/api/sessions?profile=${agent}&limit=50`))).sessions) if (source === 'webhook') await must('delete the session', api(`/p/${agent}/api/sessions/${id}`, { method: 'DELETE' }));
  expect('it is taken as new', await send('quota', 'event-quota'), 'accepted');
  const done = await until('the request succeeds', now => now.requests.some(one => one.id === open && one.state === 'done'), 60, [open]);
  expect('told as done only to who asks after it', [done.now.requests.filter(one => one.id === open).length, (await told()).requests.filter(one => one.id === open).length], [1, 0]);

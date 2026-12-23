@@ -42,9 +42,11 @@ export function useCompanyAlerts(company:string|undefined) {
  },[company]);
  // A read that failed leaves what is shown: an alert is taken away only by an answer that lacks it.
  const read=useCallback(()=>{ if(company) void ask().catch(()=>{}); },[ask,company]);
+ const act=(body:{alert:string|null,read?:boolean,handled?:true})=>ask({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,...body})});
  /** One alert, or every one (null), marked read or unread. */
- const mark=(alert:string|null,to:boolean)=>ask({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,alert,read:to})});
- const handle=(alert:string)=>ask({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,alert,handled:true})});
+ const mark=(alert:string|null,to:boolean)=>act({alert,read:to});
+ /** A request's alert ended by hand. */
+ const handle=(alert:string)=>act({alert,handled:true});
  return {alerts,read,mark,handle};
 }
 
@@ -59,8 +61,8 @@ export function BellAlerts({slug,alerts,onMark,onHandle,onOpen}:{slug:string,ale
     <span className="bell-note__due">{t(fix)}</span>
     <time className="bell-note__at" dateTime={alert.raised_at}>{when(alert.raised_at,t)}</time>
    </Link>
-   {handled&&<button type="button" className="btn btn--secondary btn--sm" aria-label={t('bellMarkHandledOf',alert.names[0])} onClick={()=>onHandle(alert)}>{t('bellMarkHandled')}</button>}
    <button type="button" className="bell-icon-btn" aria-label={mark} title={mark} onClick={()=>onMark(alert,!alert.read)}><ShellIcon name={alert.read?'unread':'check'}/></button>
+   {handled&&<div className="bell-note__act"><button type="button" className="btn btn--secondary btn--sm" aria-label={t('bellMarkHandledOf',alert.names[0])} onClick={()=>onHandle(alert)}>{t('bellMarkHandled')}</button></div>}
   </li>;
  })}</ul>;
 }

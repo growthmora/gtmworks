@@ -33,7 +33,7 @@ from pathlib import Path
 PROFILE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 REQUEST = re.compile(r"^[0-9a-f]{32}$")
 PATH = "/gtmworks/work-faults"
-# The most profiles one call names, and the most open requests it asks after on each.
+# The most profiles one call names, and the most requests it asks after, and is told of, on each: the newest.
 MOST = 1000
 # How old a request's Run may be and still be told as failed: a failure found long after says nothing a person can act on.
 WINDOW = 7 * 24 * 3600
@@ -87,16 +87,20 @@ def app_state(status: str, *, held: str | None, dropped: bool, unsigned: bool) -
 
 
 def routine_faults(jobs, provider_of, classify=None) -> list[dict]:
-    """Each job whose last run did not end well: its id, whether a person stopped it, when, why and on which providers."""
+    """Each job whose last run did not end well, or may not have (``quiet``): its id, whether a person stopped it, when, why
+    and on which providers."""
     rows = []
     for job in jobs:
         status = job.get("last_status")
-        if status is None or status in ("ok", "delivery_queued"):
+        well = status is None or status in ("ok", "delivery_queued")
+        # A look that found nothing new (routine_looks.py) hides how the run before it ended.
+        quiet = well and str(job.get("script") or "").startswith("gtmworks-look-")
+        if well and not quiet:
             continue
         failure = job.get("last_failure") if isinstance(job.get("last_failure"), dict) else {}
         # A result that could not be delivered is the delivery's failure, whatever its words name.
         cause = "other" if status == "delivery_failed" else cause_of(None, job.get("last_error"), classify)
-        rows.append({"id": job.get("id"), "stopped": status == "cancelled", "cause": cause,
+        rows.append({"id": job.get("id"), "stopped": status == "cancelled", "quiet": quiet, "cause": cause,
                      "at": _epoch(job.get("last_run_at") or failure.get("at")), "providers": provider_of(job)})
     return rows
 
@@ -128,15 +132,15 @@ def _webhook_of(principal: str, profile: str) -> str | None:
     return route.removeprefix(f"{profile}-") or None
 
 
-_RUNS = """SELECT a.seq, a.admission_id, a.principal_id, a.target_session_id, a.status, a.outcome, s.started_at, s.ended_at
+_RUNS = """SELECT a.seq, a.admission_id, a.principal_id, a.status, s.started_at, s.ended_at
 FROM sessions s JOIN session_admissions a ON a.target_session_id = s.id
 WHERE s.source = 'webhook' AND s.started_at >= ? AND a.principal_id LIKE 'messaging:%' AND """
 # A Run a restart cut off is `unknown`, and Hermes never starts it again. One interrupted had nobody there to stop it.
-_FAILED = "(a.status = 'unknown' OR (a.status = 'terminal' AND a.outcome IN ('failed', 'interrupted', 'rejected'))) ORDER BY a.seq"
+_FAILED = "(a.status = 'unknown' OR (a.status = 'terminal' AND a.outcome IN ('failed', 'interrupted', 'rejected'))) ORDER BY a.seq DESC LIMIT 1000"
 _DONE = "a.status = 'terminal' AND a.outcome = 'completed' ORDER BY a.seq"
-# What came after it for the same request: the same delivery taken again, or its own session carried on.
-_LATER = """SELECT status, outcome FROM session_admissions WHERE seq > ? AND (principal_id = ? OR target_session_id = ?)
-ORDER BY seq DESC LIMIT 1"""
+# What came after it for the same request: the same delivery taken again.
+# A person's own turn in that session is another's, and says nothing of the request.
+_LATER = "SELECT status, outcome FROM session_admissions WHERE seq > ? AND principal_id = ? ORDER BY seq DESC LIMIT 1"
 _WHY = """SELECT json_extract(value, '$.result.failure_reason'), json_extract(value, '$.result.error'),
 json_extract(value, '$.result.provider') FROM state_meta WHERE key = ?"""
 
@@ -146,11 +150,11 @@ def request_faults(db, profile: str, asked, provider: str | None, *, result_key=
     `asked` ones that succeeded since. `db` is the profile's state.db, open for reading."""
     since = (time.time() if now is None else now) - WINDOW
     rows: dict[str, dict] = {}
-    for seq, admission, principal, session, status, _outcome, started, ended in db.execute(_RUNS + _FAILED, (since,)):
+    for seq, admission, principal, status, started, ended in db.execute(_RUNS + _FAILED, (since,)):
         webhook = _webhook_of(principal, profile)
         if webhook is None:
             continue
-        later = db.execute(_LATER, (seq, principal, session)).fetchone()
+        later = db.execute(_LATER, (seq, principal)).fetchone()
         state = "failed" if later is None else "done" if later == ("terminal", "completed") else \
             "going" if later[0] in ("queued", "started") else "failed"
         reason, error, ran_on = db.execute(_WHY, (result_key + admission,)).fetchone() or (None, None, None)
