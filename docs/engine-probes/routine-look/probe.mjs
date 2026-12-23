@@ -72,16 +72,16 @@ await main(async () => {
  expect('once its Run started, nothing of it is new again', [(await asked('MARK-SALES')).length - s, (await asked('MARK-PARTNERS')).length - p], [0, 0]);
  expect('the row says when it looked and what it saved', [now[sales.id].looked_at > Date.now() / 1000 - 130, now[sales.id].saved >= 2, now[sales.id].ran_at > 0], [true, true, true]);
 
- // An Agent cannot give a script, by the tool or through the Engine's tool bridge.
+ // An Agent cannot give a script. It reaches the scheduling tool through the Engine's tool bridge, so the last call, which
+ // asks for none, is what shows that the others were refused and not lost.
  const names = async () => (await must('the jobs', manage(`/api/cron/jobs?${q}`))).map(job => job.name).sort();
  const had = await names();
- const args = JSON.stringify({ action: 'create', name: 'HACK', prompt: 'x', schedule: '1h', script: `gtmworks-look-${sales.id}.py` });
- for (const line of [`CALL cronjob_manage ${args}`, `CALL tool_call ${JSON.stringify({ name: 'cronjob_manage', arguments: JSON.parse(args) })}`, `CALL cronjob_manage ${JSON.stringify({ action: 'update', job_id: sales.id, script: '' })}`]) {
-  const run = await startRun(P, `MARK-AGENT\n${line}`); await waitRun(P, run.run_id);
- }
- expect('an Agent\'s script is refused, and the person\'s choice stays', [await names(), (await must('the job', manage(`/api/cron/jobs/${sales.id}?${q}`))).script], [had, `gtmworks-look-${sales.id}.py`]);
- const fine = await startRun(P, `MARK-AGENT\nCALL cronjob_manage ${JSON.stringify({ action: 'create', name: 'FINE', prompt: 'x', schedule: '12h' })}`); await waitRun(P, fine.run_id);
- expect('a Routine an Agent makes without one is made', (await names()).filter(name => !had.includes(name)), ['FINE']);
+ const agentAsks = async args => { const run = await startRun(P, `MARK-AGENT\nCALL tool_call ${JSON.stringify({ name: 'cronjob_manage', arguments: args })}`); await waitRun(P, run.run_id); };
+ const made = { action: 'create', prompt: 'x', schedule: '12h' };
+ for (const args of [{ ...made, name: 'HACK', script: `gtmworks-look-${sales.id}.py` }, { ...made, name: 'HACK', no_agent: true, script: 'x.py' }, { ...made, name: 'HACK', monitor: 'x.sh' },
+  { ...made, name: 'HACK', workdir: '/opt/data' }, { action: 'update', job_id: sales.id, script: '' }, { action: 'update', job_id: sales.id, monitor: 'https://example.com' }, { ...made, name: 'FINE' }]) await agentAsks(args);
+ const kept = await must('the job', manage(`/api/cron/jobs/${sales.id}?${q}`));
+ expect('an Agent\'s script is refused, the person\'s choice stays, and a Routine without one is made', [(await names()).filter(name => !had.includes(name)), kept.script, kept.monitor_url], [['FINE'], `gtmworks-look-${sales.id}.py`, null]);
 
  expect('turned off, the job has no script', [await ask('off', { job: sales.id }), (await must('the job', manage(`/api/cron/jobs/${sales.id}?${q}`))).script], [{ state: 'off' }, null]);
  const off = (await asked('MARK-SALES')).length;

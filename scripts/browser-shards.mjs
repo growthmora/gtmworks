@@ -12,6 +12,7 @@
 // of them, and else one at a time: `inWorkers` counts the same way.
 //
 //   node scripts/browser-shards.mjs 3/6            shard 3 of 6: its spec files and pieces, one per line (ci.sh integration)
+//   node scripts/browser-shards.mjs 1/3 <file>...  the same for these spec files alone (the `area-specs` job, #4182)
 //   node scripts/browser-shards.mjs affected       the spec files a change affects, from git diff --name-only -z on stdin
 //                                                  (`all` when every spec is), for `./ci.sh integration --light` (#2364)
 //   node scripts/browser-shards.mjs times <report.json>...
@@ -281,10 +282,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const match = /^(\d+)\/(\d+)$/.exec(arg ?? '');
     const [current, total] = match ? [Number(match[1]), Number(match[2])] : [];
     if (!match || current < 1 || current > total) {
-      console.error('usage: node scripts/browser-shards.mjs <current>/<total> | affected | times <report.json>...');
+      console.error('usage: node scripts/browser-shards.mjs <current>/<total> [<spec file>...] | affected | times <report.json>...');
       process.exit(2);
     }
     const workers = Number(process.env.GTMWORKS_TEST_LANES || 1);
-    for (const file of shardFiles(piecesOf(suiteFiles()), measured(), total, workers, [PROXY_SECONDS])[current - 1]) console.log(`tests/${file}`);
+    // Named spec files are split among themselves: shard 1 of them runs no proxy suite first.
+    const named = new Set(rest.map(path => basename(path)));
+    const files = suiteFiles().filter(({ file }) => named.size === 0 || named.has(file));
+    for (const file of shardFiles(piecesOf(files), measured(), total, workers, named.size ? [] : [PROXY_SECONDS])[current - 1]) console.log(`tests/${file}`);
   }
 }

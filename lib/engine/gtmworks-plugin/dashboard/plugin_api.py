@@ -572,6 +572,15 @@ def routine_runs(job: str, profile: str = Query(min_length=1, max_length=64), li
     return {"runs": look_store.runs(rows, past, limit), "limit": limit}
 
 
+# The profile's sessions of the last `days`, only the columns Settings › Usage counts by, in one answer.
+@router.get("/usage-sessions")
+async def get_usage_sessions(profile: str = Query(min_length=1, max_length=64), days: int = Query(ge=1, le=365)):
+    if not usage_outcomes.PROFILE.match(profile):
+        raise HTTPException(status_code=422, detail="a profile is named")
+    from hermes_cli.web_routers import sessions as engine_sessions
+    return await asyncio.to_thread(engine_sessions._with_db, profile, lambda db: usage_outcomes.sessions(db, days), read_only=True)
+
+
 class Reads(BaseModel):
     paths: list[str] = Field(min_length=1, max_length=profile_reads.MAX)
 
@@ -583,6 +592,23 @@ class Reads(BaseModel):
 # JSON object a line; any other gets them all at once, as gtmworks's web before the lines did, which an update runs beside
 # this plugin for a moment.
 LINES = "application/x-ndjson"
+
+
+def _store_mark(profile: str):
+    """What says a profile's session store was written: its database's and write-ahead log's times and sizes."""
+    from hermes_cli.web_server_sessions import _session_db_path_for_profile
+    store = pathlib.Path(_session_db_path_for_profile(profile))
+    marks = []
+    for file in (store, store.with_name(store.name + "-wal")):
+        try:
+            at = file.stat()
+            marks.append((at.st_mtime_ns, at.st_size))
+        except FileNotFoundError:
+            marks.append(None)
+    return tuple(marks) if marks[0] else None
+
+
+unchanged = profile_reads.Unchanged(_store_mark)
 
 
 @router.post("/reads")
@@ -629,7 +655,8 @@ async def reads(request: Request, body: Reads):
     if lines:
         async def landing():
             async with client() as through:
-                async for answer in profile_reads.stream(asked, calling(through)):
+                call = calling(through)
+                async for answer in profile_reads.stream(asked, lambda path: unchanged.answer(path, call)):
                     yield profile_reads.line(answer)
         return StreamingResponse(landing(), media_type=LINES)
     async with client() as through:

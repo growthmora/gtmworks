@@ -52,7 +52,7 @@ export function seedDraft(agent: string, values: Values) {
   if (state.saved[key] !== values[key]) changed = true;
  }
  if (changed) generation += 1;
- if (changed || added) { state = { agent, saved, draft }; emit(); }
+ if (changed || added) { state = { agent, saved, draft }; if (!differs()) failure = null; emit(); }
 }
 
 // The fields whose draft differs from what was saved, as the one object the save bar sends.

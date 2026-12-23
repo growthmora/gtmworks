@@ -8,7 +8,8 @@ import { PersonFace } from '@/app/person-face';
 import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
 import { ReplyFiles } from '@/app/reply-files';
-import { Bubble } from '@/app/reply-markdown';
+import { Bubble, Words } from '@/app/reply-markdown';
+import { ownDirection } from '@/lib/bidi';
 import { AgentBubble } from '@/app/agent-reply';
 import { artifactsBefore } from '@/lib/reply-embeds.mjs';
 import { referenceIcons } from '@/app/conversation-composer';
@@ -45,6 +46,7 @@ import { BranchedFrom, ReplyActions, ReplyFace, SenderReading, branchable, useOp
 import { useConversationText } from '@/app/conversation/text';
 import { EditBox, EditButton, type Rerun } from '@/app/conversation/rerun';
 import { UnsentLine } from '@/app/conversation/unsent';
+import { shownName, useAgentRenames } from '@/app/agent-renames';
 
 const replyCardIds=(messages:ConversationRecord['messages'])=>messages.flatMap(message=>message.cards?.flatMap(card=>card.kind==='reply'?[card.card.id]:[])??[]);
 // What each drawn message is known by for its rise (lib/arrivals), and the element it is drawn as (its key in the list).
@@ -114,7 +116,11 @@ const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||mess
 // under their messages, each run again from the Engine's row of the message (app/conversation/rerun.tsx).
 export function ConversationTurns({slug,company,record,writer,asked,details=false,live:engineLive,names=false,branching,subagentsEnded,rerun}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean,branching?:Branching,subagentsEnded?:()=>void,rerun?:Rerun}) {
  const {t}=useI18n(); const {c,cb}=useConversationText(); const zone=useZone();
- const {conversation,messages,pending,failed}=record;
+ const renamed=useAgentRenames();
+ const {conversation:drawnConversation,messages:drawnMessages,pending,failed}=record;
+ // A name this tab saved since the page was drawn (#4165) is the one the Conversation shows, its replies' sender lines too.
+ const conversation=useMemo(()=>drawnConversation.agent_id?{...drawnConversation,agent_name:shownName(renamed,drawnConversation.agent_id,drawnConversation.agent_name)}:drawnConversation,[drawnConversation,renamed]);
+ const messages=useMemo(()=>drawnMessages.map(message=>message.author==='agent'&&(!message.face||message.face===conversation.face)&&message.author_name!==conversation.agent_name?{...message,author_name:conversation.agent_name}:message),[drawnMessages,conversation.agent_name,conversation.face]);
  // A Conversation two or more people wrote in names each person's message with its writer's name and photo (#3903), as
  // a Team chat names every Member; a Conversation one person wrote in looks as it did.
  const showNames=names||new Set(messages.filter(message=>message.author==='person'&&(message.author_id||message.author_name)).map(message=>message.author_id??`name:${message.author_name}`)).size>1;
@@ -295,7 +301,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     {references.length>0&&<div className="msg-refs" onClick={words.trim()?undefined:event=>row.tap(event,drawn[index].element)}>{references.map((reference,at)=><span key={at} className="rchip-set rchip-set--ref" data-ref={reference.kind}><span className="rchip"><ShellIcon name={referenceIcons[reference.kind]}/><bdi className="rchip__n" dir="auto">{reference.name}</bdi></span></span>)}</div>}
     {editing===message.id&&rerun?<EditBox c={c} message={message} time={clock(message.created_at)} agent={conversation.agent_name}
       later={messages.slice(index+1).some(later=>later.author!=='engine')} close={()=>setEditing(null)} say={setSaid} rerun={words=>rerun.edit(message,words)}/>
-    :!!words.trim()&&<Bubble className="bubble bubble--user" c={c} time={showNames?undefined:<ReaderTime at={message.created_at} withDay className="bubble__time"/>} onClick={event=>row.tap(event,drawn[index].element)}>{words}</Bubble>}
+    :!!words.trim()&&<Bubble className="bubble bubble--user" c={c} dir={ownDirection(words)} time={showNames?undefined:<ReaderTime at={message.created_at} withDay className="bubble__time"/>} onClick={event=>row.tap(event,drawn[index].element)}><Words text={words}/></Bubble>}
    </>; })()}
    {/* A message being sent has no stored files to open yet: their names alone (#756). */}
    {!!message.files?.length&&message.kind==='sending'&&<div className="msg-files">{message.files.map(file=>/^https?:\/\//i.test(file.name)

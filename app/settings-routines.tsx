@@ -154,7 +154,8 @@ export function RoutinesSection({company,state,agents,canManage,now,agent:wanted
 // A create answers the Routine the Engine made (`routine`), so the Agent's details can mark the new row.
 export async function send(company:string,agent:string,action:RoutineAction,fields:Record<string,unknown>={}):Promise<{error:string|null,unlogged:boolean,routine?:Routine|null}> {
  const response=await fetch('/api/agent-routines',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,action,...fields})}).catch(()=>null);
- if(!response) return {error:'routineFailed',unlogged:false};
+ // No answer came (#4222): it may be done, and a Routine made twice runs, and is paid for, twice.
+ if(!response) return {error:'routineLost',unlogged:false};
  const body=await response.json().catch(()=>null) as {error?:string,logged?:boolean,routine?:Routine|null}|null;
  if(response.ok) return {error:null,unlogged:body?.logged===false,routine:body?.routine??null};
  // A model or a Skill the Agent may not use, and a change the Engine answered without, say so in their own words (#1258).
