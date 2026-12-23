@@ -1,0 +1,5 @@
+{
+ "issue": 4454,
+ "date": "2026-12-23",
+ "en": { "title": "The Activity log keeps private Conversations private", "body": "A line about what was in someone’s private Conversation, such as the title of one they deleted, is now read by that person and the Company’s Administrators only: a Manager no longer sees it, older lines included." }
+}

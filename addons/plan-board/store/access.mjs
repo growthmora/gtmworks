@@ -60,6 +60,14 @@ export const readsBoard=readsBoardOf('$2');
 /** Whether a person of the Company reads a board (readsBoardOf), or an Agent that is its member (agentOn, #3421). @param {Connection} db @param {string} company @param {string} board @param {string} person */
 export const personReads=async(db,company,board,person)=>(await db.query(`select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$3 and ${readsBoard}
  union all select 1 where ${agentOn('$2::uuid','$3::uuid','$1::uuid')}`,[company,board,person])).length>0;
+/**
+ * Whether the person asking may choose `person` for a Plan card, a checklist's item or a description's mention (#4452): one
+ * who reads the board (personReads), and to a Guest one of the board's own members alone, as the list they choose from
+ * (boards.mjs `contents`) names nobody else of the Company. Asked of a
+ * choice alone: a card copied, merged, moved or made from an item keeps whom it already names, whoever does it. @param {Connection} db @param {Asker} by @param {string} board @param {string} person
+ */
+export const mayChoose=async(db,by,board,person)=>await personReads(db,by.company,board,person)
+ &&(by.role!==guest||(await db.query('select 1 from plan_board.members where board_id=$1 and person_id=$2',[board,person])).length>0);
 /** @param {{id:string,name:string,made_at:Date,visibility:string,starred?:boolean,closed_at?:Date|null,template?:boolean}} row @param {BoardRole|null} role the person's @returns {Board} */
 export const boardOf=(row,role)=>({id:row.id,name:row.name,madeAt:row.made_at.toISOString(),visibility:row.visibility,role,starred:Boolean(row.starred),closed:Boolean(row.closed_at),template:Boolean(row.template)});
 

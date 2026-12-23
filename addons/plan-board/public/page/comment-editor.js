@@ -2,7 +2,7 @@ import { api, el, t } from './shared.js';
 import { cardOf, initials, myself, personOf } from './card.js';
 import { agentFace } from './faces.js';
 import { visiting } from './who.js';
-import { held } from './state.js';
+import { held, personNamed } from './state.js';
 import { icon } from '../card-icons.js';
 import { linkName, linkOption, linksFound } from './mention-links.js';
 import { showShare } from './sharing.js';
@@ -27,12 +27,13 @@ function offerAgents() {
 /**
  * A box to write a comment in: Markdown with a formatting bar, and @ offering the board's members and the Agents picked
  * for the person (#1384). A mention is shown as @ and the name while typed, and kept as the person's or Agent's id when saved. Ctrl+Enter (⌘+Enter) saves; Escape leaves
- * an edit, or closes the list of people.
+ * an edit, or closes the list of people. `known`: the people an edited comment mentions already, named as it names them
+ * when the board does not (#4452).
  */
-export function commentEditor({ body = '', label, save, saved, cancel, left }) {
+export function commentEditor({ body = '', label, save, saved, cancel, left, known = [] }) {
   offerAgents();
   const mentioned = mentionsBox(key => key.startsWith('agent:') ? offeredAgents.find(one => `agent:${one.id}` === key)?.name ?? t('anAgent')
-    : /^(card|board):/.test(key) ? linkName(key) : personOf(key).name);
+    : /^(card|board):/.test(key) ? linkName(key) : personNamed(key)?.name ?? known.find(one => one.id === key)?.name ?? personOf(key).name);
   const handle = mentioned.handle;
   const typed = mentioned.written(body);
   const listId = `mentions-${Math.random().toString(36).slice(2)}`;
