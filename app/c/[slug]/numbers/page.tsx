@@ -22,17 +22,17 @@ import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { PersonFace } from '@/app/person-face';
 import { pageReadAt, visibleSections } from '@/lib/settings-sections.mjs';
 
-// The Numbers page (#35, design-reference: renderDashboard). The four figures, the leads chart and the channel table
+// The Numbers page (#35, design-reference: renderDashboard). The figures and their charts by day and by channel (#4201)
 // are read only from the Company's connected apps. "The Agents' work" (#3369) is the Agents' own: the Tasks they finished
 // and stopped on from the board's read, and Conversations, tokens and the Engine's estimated cost from Settings' Usage
 // read, with the link there. "Waiting on you" lists the reader's rows and the Cards of the Engine's
 // board that wait on them; "What the agents did this week" lists the Tasks an Agent finished or stopped on that week on
 // the board, the Routines that ran that week in the Engine (#3402) and an Agent's own acts in the log (#3284): the board's
 // and the Routines' are read in the browser (numbers-board.tsx), as the
-// sidebar's count and Waiting on you read them. The spend is read in the browser from the Company's Meta Ads app
-// (spend.tsx, #4198); no app is read for the other figures yet, so the empty state says no app reports figures here and
-// never that none is connected (#3384). The figures are money, so an Administrator and a Manager alone are drawn them, and
-// the spend's own route refuses anyone else.
+// sidebar's count and Waiting on you read them. The figures are read in the browser from the Company's Meta Ads and Odoo
+// apps (campaigns.tsx, #4198, #4199, #4200); with neither, the empty state stands in the charts' place and says no app reports
+// figures here, never that none is connected (#3384). They are money, so an Administrator and a Manager alone are drawn
+// them, and their own routes refuse anyone else.
 // The page, its title and its period switch are drawn first; the figures follow, with the reference's placeholder in
 // their place until they arrive (#172).
 
@@ -67,7 +67,6 @@ async function Figures({db,company,slug,period,writer,role,queue,t}:{db:Db,compa
  ]);
  const feed=(agentRows||[]) as LogRow[];
  const people=await logPeople(db,company);
- const noApp=<NoApp t={t} slug={slug} apps={visibleSections(role).some(([key])=>key==='apps')}/>;
  const waitFace=(item:typeof items[number])=>{
   // A permission request (#165) is its Agent's, so it shows the Agent's face (design-reference: renderDashboard's face(w.agent)).
   if(item.agent) return <span className="lg-face" aria-hidden="true"><AgentFace agent={item.agent.id} size={28}/></span>;
@@ -75,21 +74,14 @@ async function Figures({db,company,slug,period,writer,role,queue,t}:{db:Db,compa
   return <SystemMark/>;
  };
  return <div className="dash__inner">
-  {roleAtLeast(role,'manager')&&<AppNumbers company={company} period={period} owner={roleAtLeast(role,'owner')}/>}
+  {roleAtLeast(role,'manager')&&<AppNumbers company={company} period={period} owner={roleAtLeast(role,'owner')}
+   noApp={<NoApp t={t} slug={slug} apps={visibleSections(role).some(([key])=>key==='apps')}/>}/>}
   {/* The Agents' own figures for the period (#3369): from the board's read and Settings' Usage read, for the Roles that
       may open Usage. */}
   <AgentsFigures company={company} slug={slug} period={period} canUsage={roleAtLeast(role,'manager')}/>
   <div className="dash-row">
-   <section className="panel" aria-labelledby="h-chart"><div className="panel__h"><h2 id="h-chart">{t('numbersLeadsPerDay')}</h2></div>
-    <div className="chart-empty">{noApp}</div></section>
-   <WaitingPanel company={company} slug={slug} writer={writer} count={items.length}>{items.map(item=><WaitingRow key={`${item.kind}:${item.id}`} t={t} slug={slug} writer={writer} item={item} face={waitFace(item)}/>)}</WaitingPanel>
-  </div>
-  <div className="dash-row">
-   <section className="panel" aria-labelledby="h-chan"><div className="panel__h"><h2 id="h-chan">{t('numbersByChannel')}</h2></div>
-    {/* No app reports a channel yet (#30), so no table is drawn: its seven columns would be wider than a phone and cut the
-        empty state across them (#3284). The table arrives with the first app. */}
-    {noApp}</section>
    <AgentsWeek company={company} slug={slug} role={role} asked={pageReadAt()} logged={feed.map(row=>({id:row.id,at:row.created_at,node:<><WhoFace who={whoOf(row,people,t)}/><div className="feed__body"><span className="feed__t"><FeedText row={row} people={people} t={t} slug={slug} role={role}/></span><FeedWhen value={row.created_at}/></div></>}))}/>
+   <WaitingPanel company={company} slug={slug} writer={writer} count={items.length}>{items.map(item=><WaitingRow key={`${item.kind}:${item.id}`} t={t} slug={slug} writer={writer} item={item} face={waitFace(item)}/>)}</WaitingPanel>
   </div>
  </div>;
 }

@@ -111,8 +111,10 @@ export const accountIcons={
  * a person's own pages' (`me`, #1395) or the import's (#1398)
  * @param {boolean} [shortcuts] whether the person's keyboard shortcuts are on (#1841), read by the shortcuts list and the board
  * @param {string} [heading] the page's name in its head row inside gtmworks's Work page (#3704), its title unless said
+ * @param {string} [first] the API read the page's script makes first, as `api` (page/shared.js) asks it: named in the head, so
+ * the browser asks for it beside the scripts and `api`'s own ask is given that answer. It waited for every script before
  */
-export function page(at,title,body,canChange=writes(at.role),script='',shortcuts=true,heading=title) {
+export function page(at,title,body,canChange=writes(at.role),script='',shortcuts=true,heading=title,first='') {
  const t=wordsOf();
  // Inside gtmworks's Work page every page of a person's but a board, which draws its own, starts with the Work page's head
  // row (#3704, design-reference-layout): the Work tabs, the page's name, and what the Add-on's own top bar held that
@@ -130,6 +132,7 @@ export function page(at,title,body,canChange=writes(at.role),script='',shortcuts
  return `<!doctype html><html lang="en" style="color-scheme:dark" data-wired="false"><head><meta charset="utf-8">`
   +`<script>if(window.name==='gw-plan')document.documentElement.dataset.inWork='true'</script>`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
+  +(first?`<link rel="preload" as="fetch" crossorigin="anonymous" href="api/${escape(first)}">`:'')
   // The page's look as one stylesheet (#2801, assets.mjs sheetsOf), the top bar's in it on a person's page.
   +`<link rel="stylesheet" href="${assetsPath}/${sheetsOf({bell:at.role!==visitor})}">`
   +scriptsOf(script,at.role===visitor)+`</head>`
@@ -357,7 +360,7 @@ export function boardPage(at,board,card,settings) {
   +workTabsOf(t,at)
   +`<h1 id="board-name"><bdi>${escape(name)}</bdi></h1><p class="role" id="your-role">${escape(role)}</p><div class="board-tools" id="board-tools"></div>`
   +`<p class="live" id="live" data-live="${at.role===visitor?'off':'opening'}" data-open="${escape(t('live'))}" data-reconnecting="${escape(t('liveReconnecting'))}" data-closed="${escape(t('liveClosed'))}" aria-live="polite"></p></header>`
-  +`<div class="canvas" id="canvas" aria-busy="true"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'),'start',settings.shortcuts);
+  +`<div class="canvas" id="canvas" aria-busy="true"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'),'start',settings.shortcuts,name,`boards/${encodeURIComponent(board.id)}`);
 }
 /** The Markdown of a description drawn as elements, as page/description.js draws it, for a page with no scripts. @param {string} markdown */
 function markdownOf(markdown) {
