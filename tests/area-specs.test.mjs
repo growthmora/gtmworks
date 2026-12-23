@@ -246,6 +246,10 @@ test('a change that can alter what a screen draws runs the layout walk on the pu
     ['lib/failure-notice.tsx'],
     ['addons/plan-board/public/tokens.css'],
     ['addons/plan-board/public/app.js'],
+    // The words a screen shows, and the Add-on's page modules.
+    ['lib/messages/areas/settings.en.json'],
+    ['addons/plan-board/messages/en.json'],
+    ['addons/plan-board/account-pages.mjs'],
   ]) {
     assert.ok(selectSpecs(paths).run.includes(walk), paths.join(' '));
     // The `specs` stage repeats the walk when the pull request edits it: it is not run again here.

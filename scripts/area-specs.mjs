@@ -40,9 +40,10 @@ const SMOKE_SPECS = smokeSpecs(readFileSync(new URL('../tests/smoke.json', impor
 const CONTRAST_SPEC = 'contrast.spec.ts';
 
 /** The layout walk opens every place of the shell, Settings, an Agent's tabs and the Plan board, so a change to any file that
- * draws runs it, whatever its area (#4272): a component or a stylesheet, or a file an Add-on serves its page from. */
+ * draws runs it, whatever its area (#4272): a component, a stylesheet, the interface's words, and an Add-on's page modules,
+ * words and `public/` files. */
 const WALK_SPEC = 'layout-walk.spec.ts';
-const DRAWS = /^(?:(?:app|components|lib)\/.*\.(?:tsx|css)|addons\/[^/]+\/public\/.*)$/;
+const DRAWS = /^(?:(?:app|components|lib)\/.*\.(?:tsx|css)|lib\/messages\/.*\.json|addons\/[^/]+\/(?:(?:public|messages)\/.*|(?:[\w-]+-)?pages\.mjs))$/;
 
 /** The specs that open every screen, chosen before any other when a change is past the budget (#4272). */
 const FIRST_SPECS = [WALK_SPEC, 'role-check.spec.ts'];
@@ -595,16 +596,16 @@ export function selectSpecs(paths, { repeated = [], areas = appAreas(), specs = 
   const named = [...new Set([...areas, ...paths.map(appSegment).filter(Boolean)])];
   const chosen = new Set();
   for (const area of new Set(paths.flatMap(path => areasOf(path, named)))) {
-    for (const spec of specsOf(area, specs)) if (!skip.has(`tests/${spec}`)) chosen.add(spec);
+    for (const spec of specsOf(area, specs)) chosen.add(spec);
   }
-  if (paths.some(path => DRAWS.test(path)) && specs.includes(WALK_SPEC) && !skip.has(`tests/${WALK_SPEC}`)) chosen.add(WALK_SPEC);
-  const all = [...chosen].sort();
+  if (paths.some(path => DRAWS.test(path)) && specs.includes(WALK_SPEC)) chosen.add(WALK_SPEC);
+  const all = [...chosen].filter(spec => !skip.has(`tests/${spec}`)).sort();
   const planned = files => plannedSeconds(files, times, lanes);
   let run = all;
   if (planned(all) > budget) {
-    const first = spec => (FIRST_SPECS.indexOf(spec) + 1) || FIRST_SPECS.length + 1;
+    const rank = spec => (FIRST_SPECS.indexOf(spec) + 1) || FIRST_SPECS.length + 1;
     const seconds = new Map(all.map(spec => [spec, planned([spec])]));
-    const order = [...all].sort((a, b) => first(a) - first(b) || seconds.get(a) - seconds.get(b) || a.localeCompare(b));
+    const order = [...all].sort((a, b) => rank(a) - rank(b) || seconds.get(a) - seconds.get(b) || a.localeCompare(b));
     run = [];
     // Again until nothing more fits: a file added can move the others to other lanes and make room for one passed over.
     for (let before = -1; before < run.length;) {
