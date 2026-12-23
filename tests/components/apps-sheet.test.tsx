@@ -100,6 +100,13 @@ const countingShell = (owner = true, company = `c-${++companies}`, person = 'p-o
 </></div>;
 const dialog = () => document.querySelector<HTMLDialogElement>('dialog.apps-sheet')!;
 const appsButton = () => document.querySelector<HTMLButtonElement>('#btn-apps')!;
+// What the sheet says an app's state is: the word on its card, else its group's heading, which says it once for every card
+// under it (#4458).
+const told = (key: string) => {
+ const card = dialog().querySelector(`[aria-labelledby="app-t-${key}"]`);
+ return card?.querySelector('.app__state')?.textContent || card?.closest('.apps-sec')?.querySelector('.apps-sec__h')?.textContent;
+};
+const connectedHeading = () => dialog().querySelector('#apps-h-on')?.textContent;
 // The sheet's leave is watched from before the press that closes it (#480): a press that takes longer than the leave
 // itself on a slow machine still sees `is-closing` put on the sheet before the sheet goes. The waits for the sheet to go
 // and the focus to come back allow for the whole component suite sharing one busy browser (#501), where the 190 ms leave
@@ -139,13 +146,13 @@ test('the sidebar button opens the sheet with the keyboard in the search field, 
  await closedBack(appsButton(), () => page.elementLocator(dialog()).click({ position: { x: -20, y: 20 } }));
 });
 
-test('the count on the button is the sheet\'s badge, read once after the page is drawn and again when the sheet opens', async () => {
+test('the count on the button is the sheet\'s own, read once after the page is drawn and again when the sheet opens', async () => {
  const seen = engine(items);
  const screen = await render(shell());
  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
  expect(seen.reads).toBe(1);
  await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
- await expect.element(screen.getByRole('dialog').getByText('1 connected')).toBeVisible();
+ await expect.element(screen.getByRole('dialog').getByRole('heading', { name: 'Connected 1' })).toBeVisible();
  expect(seen.reads).toBe(2);
 });
 
@@ -175,7 +182,7 @@ test('when the signed-in person changes, the apps held for the one before are no
  expect(appsButton().textContent).toBe('Connect apps');
  await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
  await expect.element(screen.getByRole('searchbox', { name: 'Search apps' })).toHaveFocus();
- expect(dialog().querySelectorAll('.app-card, .apps-count, .tpl-cats')).toHaveLength(0);
+ expect(dialog().querySelectorAll('.app-card, .apps-sec, .tpl-cats')).toHaveLength(0);
  await userEvent.keyboard('{Escape}');
  await expect.poll(() => document.querySelector('dialog.apps-sheet'), busyBrowser).toBeNull();
  // The Owner signing back in reads again rather than finding their old copy.
@@ -247,7 +254,7 @@ test('while the apps are being read the sheet draws its head with the search fie
  expect(appsButton().textContent).toBe('Connect apps');
  await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
  await expect.element(screen.getByRole('searchbox', { name: 'Search apps' })).toHaveFocus();
- expect(dialog().querySelectorAll('.app-card, .apps-count, .tpl-cats')).toHaveLength(0);
+ expect(dialog().querySelectorAll('.app-card, .apps-sec, .tpl-cats')).toHaveLength(0);
 });
 
 test('an Engine that cannot be read leaves the count out of the button, and the sheet says only so, as Settings does', async () => {
@@ -376,7 +383,7 @@ test('an app whose test never reached the Engine says it could not be checked, a
  await expect.element(screen.getByRole('heading', { name: 'Linear' })).toBeVisible();
  await expect.poll(() => tests).toEqual(['linear']);
  await expect.element(screen.getByRole('dialog').getByText('Invalid key')).toBeVisible();
- expect(dialog().querySelector('.sheet__meta .badge')?.textContent).toBe('Needs attention');
+ expect(dialog().querySelector('.ro-note')?.textContent).toBe(`${text.attentionNote}Invalid key`);
  expect(tests, 'Klaviyo, unchecked too, is not tested with it').toEqual(['linear']);
  expect(lists, 'the list is not read again').toBe(listed);
 });
@@ -457,15 +464,14 @@ test('opening the sheet reads the apps again and keeps each tested app\'s state 
  await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
  await expect.poll(() => seen.lists).toBe(2);
  await expect.poll(() => seen.tests.length).toBe(4);
- const card = (key: string) => dialog().querySelector(`[aria-labelledby="app-t-${key}"] .app__state`)?.textContent;
- expect([card('klaviyo'), card('notion')], 'the last test\'s states while the new tests run').toEqual(['Connected', 'Needs attention']);
- expect(dialog().querySelector('.apps-count')?.textContent).toBe('1 connected');
+ expect([told('klaviyo'), told('notion')], 'the last test\'s states while the new tests run').toEqual(['Connected 1', 'Needs attention']);
+ expect(connectedHeading()).toBe('Connected 1');
  expect(appsButton().textContent).toBe('Connect apps1 connected · 1 to reconnect');
  // The new tests answer: Klaviyo now needs attention, and the sheet and the count follow them.
  states.klaviyo = 'attention';
  try {
   held.forEach(go => go());
-  await expect.poll(() => card('klaviyo')).toBe('Needs attention');
+  await expect.poll(() => told('klaviyo')).toBe('Needs attention 2');
   await expect.element(appsButton()).toHaveTextContent('Connect apps0 connected · 2 to reconnect');
  } finally { states.klaviyo = 'connected'; }
 });
@@ -481,9 +487,8 @@ test('opening the sheet again before the new tests answer keeps each tested app\
  await expect.poll(() => dialog()).toBeNull();
  await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
  await expect.poll(() => seen.tests.length).toBe(6);
- const card = (key: string) => dialog().querySelector(`[aria-labelledby="app-t-${key}"] .app__state`)?.textContent;
- expect([card('klaviyo'), card('notion')], 'the last answered test\'s states, through a second read').toEqual(['Connected', 'Needs attention']);
- expect(dialog().querySelector('.apps-count')?.textContent).toBe('1 connected');
+ expect([told('klaviyo'), told('notion')], 'the last answered test\'s states, through a second read').toEqual(['Connected 1', 'Needs attention']);
+ expect(connectedHeading()).toBe('Connected 1');
  expect(appsButton().textContent).toBe('Connect apps1 connected · 1 to reconnect');
 });
 
@@ -494,11 +499,10 @@ test('after an app is changed, each app that is on reads checking again until it
  seen.test = hang;
  await appsChanged({ company: 'c-changed', person: 'p-owner' });
  await screen.getByRole('menuitem', { name: /^Connect apps/ }).click();
- await expect.poll(() => dialog().querySelector('[aria-labelledby="app-t-klaviyo"] .app__state')?.textContent).toBe(text.stateChecking);
- // #2513: while a test has not answered, no connected number is told: the sidebar says none, the sheet says "Checking…".
+ await expect.poll(() => told('klaviyo')).toBe(text.stateChecking);
+ // #2513: while a test has not answered, no connected number is told: neither the sidebar nor the group's heading says one.
  expect(appsButton().textContent).toBe('Connect apps');
- expect(dialog().querySelector('.apps-count')?.textContent).toBe(text.stateChecking);
- expect(dialog().querySelector('.apps-count .num')).toBeNull();
+ expect(connectedHeading()).toBe('Connected');
 });
 
 test('a test that never answers leaves its app checking, not the state the last test gave', async () => {
@@ -518,7 +522,7 @@ test('a test that never answers leaves its app checking, not the state the last 
   // Known end: the two apps that are on are each asked once at the first read, once as the sheet opens and five times more.
   await expect.poll(() => askedHere().length).toBe(4);
   expect(askedHere().slice(2).sort(), 'the sheet opening tests each app that is on').toEqual(['klaviyo', 'notion']);
-  expect(dialog().querySelector('.apps-count')?.textContent).toBe('1 connected');
+  expect(connectedHeading()).toBe('Connected 1');
   await settled(dialog().querySelector('#apps-body')!, 'the Connect apps list', { advance: () => vi.advanceTimersToNextTimerAsync() });
   // Longer than the whole pause of the five asks again: nothing more is asked once each app is given up.
   await vi.advanceTimersByTimeAsync(300000);
@@ -526,7 +530,7 @@ test('a test that never answers leaves its app checking, not the state the last 
  expect(askedHere().filter(app => app === 'klaviyo')).toHaveLength(7);
  expect(askedHere().filter(app => app === 'notion')).toHaveLength(7);
  expect(askedHere()).toHaveLength(14);
- await expect.poll(() => dialog().querySelector('[aria-labelledby="app-t-klaviyo"] .app__state')?.textContent, busyBrowser).toBe(text.stateChecking);
+ await expect.poll(() => told('klaviyo'), busyBrowser).toBe(text.stateChecking);
  expect(appsButton().textContent).toBe('Connect apps');
 });
 
@@ -546,7 +550,7 @@ test('the list is busy while the apps and their tests are read, and settles when
  expect(body.getAttribute('aria-busy'), 'tests still out').toBe('true');
  held.splice(0).forEach(go => go());
  await settled(body, 'the Connect apps list');
- expect(dialog().querySelector('[aria-labelledby="app-t-klaviyo"] .app__state')?.textContent).toBe('Connected');
+ expect(told('klaviyo')).toBe('Connected 1');
 });
 
 // #458: a card that needs a token or a declared field opens the sheet at that app's page.

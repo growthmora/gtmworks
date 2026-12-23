@@ -70,7 +70,7 @@ test('a search no App answers lists the Skills that reach it with their Agents',
  const sheet=sheetOf(page);
  const reach=sheet.locator('#apps-reach');
  await expect(sheet.locator('.tpl-empty b')).toHaveText('No app matches “gmail”');
- await expect(reach.getByRole('heading',{name:'These Skills your Agents already have may reach it:'})).toBeVisible();
+ await expect(reach.getByRole('heading',{name:'Your Agents’ Skills that may reach it'})).toBeVisible();
  const skills=reach.locator('.apps-reach__skill');
  await expect(skills).toHaveCount(2);
  await expect(skills.nth(0)).toContainText('google-workspace');
@@ -80,7 +80,7 @@ test('a search no App answers lists the Skills that reach it with their Agents',
  await expect(skills.nth(1).locator('a')).toHaveText(['inbox-triage','Writer']);
  await expect(skills.nth(0).locator('a').first()).toHaveAttribute('href',`/c/rs-learning/agents/${lead}/learning#set-h-skills`);
  await expect(skills.nth(1).locator('a').first()).toHaveAttribute('href',`/c/rs-learning/agents/${writer}/learning#set-h-skills`);
- await expect(reach).toContainText('If it has an MCP server, it can be added as “Your own tool (MCP)”.');
+ await expect(reach).toContainText('If it has an MCP server:');
  await expect(reach.locator('#apps-reach-none')).toHaveCount(0);
  // The same words a part of the name or the description holds, in the case typed.
  await sheet.locator('#apps-q').fill('SHEETS');
@@ -101,9 +101,9 @@ test('a search no App and no Skill answers says nothing reaches it today, and Yo
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await searchFor(page,'whatsapp');
  const sheet=sheetOf(page);
- await expect(sheet.locator('#apps-reach-none')).toHaveText('Nothing in gtmworks reaches “whatsapp” today.');
+ await expect(sheet.locator('#apps-reach-none')).toHaveText('No Agent’s Skill reaches it either.');
  await expect(sheet.locator('.apps-reach__skill')).toHaveCount(0);
- await expect(sheet.locator('#apps-reach-own-line')).toContainText('Your own tool (MCP)');
+ await expect(sheet.locator('#apps-reach-own-line')).toContainText('Add your own tool');
  await sheet.locator('#apps-reach-own').click();
  await expect(sheet.locator('#own-name')).toBeVisible();
 });
@@ -117,7 +117,7 @@ test('a Viewer is never shown a Skill of an Agent they do not see, and has no bu
   await expect(reach.locator('.apps-reach__skill code')).toHaveText(['google-workspace']);
   await expect(reach).not.toContainText('inbox-triage');
   await expect(reach).not.toContainText('Writer');
-  await expect(reach).toContainText('An Administrator adds it.');
+  await expect(reach).toContainText('If it has an MCP server, an Administrator can add it.');
   await expect(reach.locator('#apps-reach-own')).toHaveCount(0);
  } finally { await context.close(); }
 });

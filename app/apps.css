@@ -7,25 +7,26 @@
 .gw .sov-apps .apps-head { padding: 0 0 var(--s4); }
 .gw :is(.sov-apps, .apps-sheet) .apps-head { container-type: inline-size; }
 .gw :is(.sov-apps, .apps-sheet) .sheet__top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
-/* A title never shrinks below a few words' width (#2699): what sits beside it (the tally's badges) moves under it. */
+/* A title never shrinks below a few words' width (#2699): what sits beside it (the state's badge) moves under it. */
 .gw :is(.sov-apps, .apps-sheet) .sheet__title { flex: 1 1 0; min-width: min(9em, 100%); overflow-wrap: break-word; }
 .gw .sov-apps .sheet__top > .sheet__title { flex: 0 1 auto; min-width: 0; }
 .gw .apps-wait { visibility: hidden; }
 /* What stands under the list waits for it too: shown first, it would be thrown down the page as the apps arrive. */
 .gw .sov:has(.apps-wait) .dp-sec { display: none; }
 .gw div.apps-wait { padding-block: 2px; }
-.gw :is(.sov-apps, .apps-sheet) .apps-tallies { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-width: 0; }
-@container (max-width: 34rem) {
-  .gw :is(.sov-apps, .apps-sheet) .sheet__top > .apps-tallies { order: 1; flex-basis: 100%; }
-}
 /* The search and "Add your own tool" share a row (#2706), as Hermes Desktop's toolbar holds its search and "Add MCP
-   server"; the search takes what is left, and on a very narrow width the button moves under it. */
+   server"; the search takes what is left. In the sheet and on a phone it takes a row of its own, and the buttons share the
+   next (#4458). The categories wrap: a row that scrolls cut the last ones off. */
 .gw :is(.sov-apps, .apps-sheet) .apps-find { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
 .gw :is(.sov-apps, .apps-sheet) .apps-find > .sl-bar { flex: 1 1 24rem; min-width: 0; margin: 0; }
 .gw :is(.sov-apps, .apps-sheet) .apps-own-btn { flex: none; }
+@container (max-width: 40rem) {
+  .gw :is(.sov-apps, .apps-sheet) .apps-find { gap: 8px; }
+  .gw :is(.sov-apps, .apps-sheet) .apps-find > .sl-bar { display: contents; }
+  .gw :is(.sov-apps, .apps-sheet) .apps-find .sl-find { flex-basis: 100%; }
+}
+.gw :is(.sov-apps, .apps-sheet) .tpl-cats { flex-wrap: wrap; overflow: visible; }
 .gw :is(.sov-apps, .apps-sheet) .sheet__meta { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
-.gw :is(.sov-apps, .apps-sheet) .badge:is(.apps-count, .apps-tally) { align-self: center; --od-icon-size: 12px; color: var(--gw-text-2); }
-.gw :is(.sov-apps, .apps-sheet) .badge--warn { background: var(--gw-wait-bg); color: var(--gw-wait-text); font-weight: var(--gw-fw-semibold); }
 .gw :is(.sov-apps, .apps-sheet) .apps-sub { margin: 0; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
 .gw .sov-apps .apps-sub { max-width: 72ch; }
 .gw :is(.sov-apps, .apps-sheet) .apps-body { display: flex; flex-direction: column; gap: var(--s5); }
@@ -40,16 +41,14 @@
 /* On the Settings page an app's card is the page's box (#3806). */
 .gw .sov-page .app-card { border-radius: var(--gw-r-sm); background: var(--gw-bg-raise); border: 1px solid var(--gw-line-1); box-shadow: none; }
 .gw :is(.sov-apps, .apps-sheet) .app__top { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
-.gw :is(.sov-apps, .apps-sheet) .app__titles { display: grid; min-width: 0; }
-.gw :is(.sov-apps, .apps-sheet) .app__name { margin: 0; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); line-height: 1.5; }
-.gw :is(.sov-apps, .apps-sheet) .app__cat { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw :is(.sov-apps, .apps-sheet) .app__name { min-width: 0; overflow-wrap: anywhere; margin: 0; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); line-height: 1.5; }
 .gw :is(.sov-apps, .apps-sheet) .app__use { margin: 0; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
-.gw :is(.sov-apps, .apps-sheet) .od-clamp-2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-.gw :is(.sov-apps, .apps-sheet) .app__foot { display: flex; align-items: center; gap: var(--s2); margin-top: auto; padding-top: 2px; }
+.gw :is(.sov-apps, .apps-sheet) .app__foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--s2); margin-top: auto; padding-top: 2px; }
+.gw :is(.sov-apps, .apps-sheet) .app__foot:empty { display: none; }
 .gw :is(.sov-apps, .apps-sheet) .app__state { flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; gap: 6px; font-size: var(--gw-fs-xs); color: var(--gw-text-1); --od-icon-size: 14px; }
 .gw :is(.sov-apps, .apps-sheet) .app__state--off { color: var(--gw-text-3); }
 .gw :is(.sov-apps, .apps-sheet) .app__state--warn { color: var(--gw-wait-text); font-weight: var(--gw-fw-semibold); }
-.gw :is(.sov-apps, .apps-sheet) .app__state .fstack { margin-inline-start: 4px; }
+.gw :is(.sov-apps, .apps-sheet) .app__state .fstack .num { margin-inline-start: 4px; }
 .gw :is(.sov-apps, .apps-sheet) .apps-detail { gap: var(--s5); }
 .gw :is(.sov-apps, .apps-sheet) .app-hero { display: flex; align-items: flex-start; gap: var(--s3); }
 .gw :is(.sov-apps, .apps-sheet) .app-hero p { margin: 0; flex: 1 1 0; min-width: 0; font-size: var(--gw-fs-msg); line-height: 1.7; color: var(--gw-text-1); }
@@ -105,16 +104,17 @@
 .gw .apps-sheet .fstack .fw + .fw { margin-inline-start: -5px; }
 @media (hover: hover) { .gw .apps-sheet button.panel-row:hover:not([aria-disabled="true"]) { background: var(--gw-bg-hover); } }
 
-/* #458: the care note on an app that reaches customer records or money, and the Owner's own-server form in the sheet. */
-.gw :is(.sov-apps, .apps-sheet) .app__care { margin-top: 2px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+/* #458: the Owner's own-server form in the sheet. */
 .gw .apps-sheet .set-field { display: grid; gap: 6px; }
 .gw .apps-sheet .set-field > span { font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 .gw .apps-sheet .set-field input, .gw .apps-sheet .set-field select {
   width: 100%; min-height: 40px; padding: 8px 12px; border-radius: var(--gw-r-sm); border: 1px solid var(--gw-border-1);
   background: var(--gw-bg-pane); color: var(--gw-text-1); font: inherit;
 }
+/* A link inside a line of text shows that it is one (#4458). */
+.gw :is(.sov-apps, .apps-sheet) :is(#app-guide, #app-client-guide, #own-taken-open) { text-decoration: underline; }
 .gw :is(.sov-apps, .apps-sheet) .own-form { display: grid; gap: 12px; }
-.gw .apps-sheet .own-form { padding: var(--s3); }
+.gw :is(.sov-apps, .apps-sheet) .own-form { padding: var(--s3); }
 /* #1021: a command server's key rows: a name, a hidden value and its Remove, in the token field's look. */
 .gw :is(.sov-apps, .apps-sheet) .own-keys { display: grid; gap: 10px; }
 .gw :is(.sov-apps, .apps-sheet) .own-keys > .set-label { font-size: var(--gw-fs-sm); color: var(--gw-text-2); }

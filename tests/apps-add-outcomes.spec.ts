@@ -95,17 +95,17 @@ test('an Add whose Activity line could not be written says added with its line m
   const readAgain=page.waitForRequest(request=>{ const url=new URL(request.url()); return request.method()==='GET'&&url.pathname==='/api/company-apps'&&!['test','history','kept','agent'].some(name=>url.searchParams.has(name)); });
   await sheet.locator('#own-add').click();
   await expect(sheet.locator(`#own-result-${lead}`)).toContainText('Lead: added');
-  await expect(sheet.locator(`#own-result-log-${lead}`)).toHaveText('Its line in the Activity log wasn’t written. Press Write the line to write it for Lead.');
+  await expect(sheet.locator(`#own-result-log-${lead}`)).toHaveText('Its Activity log line wasn’t written.');
   await readAgain;
   await expect(sheet.locator(`#own-result-${lead}`)).not.toContainText('not added');
  } finally { await laneRunAsync(`grant execute on function ${fn} to authenticated`); }
  expect(await lines('lost-line-crm')).toBe(0);
  expect(fake.settings.profiles.get(profile)!.config.mcp_servers?.['lost-line-crm']?.enabled,'the server is on').toBe(true);
  await sheet.locator('#own-add').click();
- await expect(sheet.locator(`#own-result-${lead}`)).toHaveText('Lead: had it already; its line in the Activity log is written now');
+ await expect(sheet.locator(`#own-result-${lead}`)).toHaveText('Lead: already had it; its Activity log line is written now');
  expect(await lines('lost-line-crm')).toBe(1);
  await sheet.locator('#own-add').click();
- await expect(sheet.locator(`#own-result-${lead}`)).toHaveText('Lead: had it already, left as it was');
+ await expect(sheet.locator(`#own-result-${lead}`)).toHaveText('Lead: already had it, unchanged');
  expect(await lines('lost-line-crm'),'an ordinary repeated Add writes no line').toBe(1);
 });
 
@@ -142,13 +142,13 @@ test('a preset whose Activity line could not be written is finished from the App
   await page.locator('#own-add').click();
   // The list read after the Add holds the server under the preset's name: the form gives way to the App's own page.
   await expect(page.getByRole('heading',{level:4,name:'Who uses it'})).toBeVisible();
-  await expect(page.locator(`#own-result-log-${lead}`)).toHaveText('Its line in the Activity log wasn’t written. Press Write the line to write it for Lead.');
+  await expect(page.locator(`#own-result-log-${lead}`)).toHaveText('Its Activity log line wasn’t written.');
  } finally { await laneRunAsync(`grant execute on function ${fn} to authenticated`); }
  expect(await lines('open-design')).toBe(0);
  expect(fake.settings.profiles.get(profile)!.config.mcp_servers?.['open-design']?.enabled,'the server is on').toBe(true);
  await expect(page.locator('#own-add'),'the App page has no Add').toHaveCount(0);
  await page.locator(`#own-result-write-${lead}`).click();
- await expect(page.locator(`#own-result-log-${lead}`)).toHaveText('Its line in the Activity log is written now.');
+ await expect(page.locator(`#own-result-log-${lead}`)).toHaveText('Its Activity log line is written now.');
  await expect(page.locator(`#own-result-write-${lead}`)).toHaveCount(0);
  expect(await lines('open-design'),'the missing line is written once').toBe(1);
  const [{later}]=await laneRowsAsync<{later:boolean}>(`select (details->>'recorded_later')::boolean as later from public.company_log where company_id='${company}' and action='app_connected' and details->>'app'='open-design'`);
