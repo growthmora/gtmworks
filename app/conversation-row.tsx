@@ -75,7 +75,7 @@ export function RowWho({chat,agent,place,person}:{chat:Chat,agent?:string,place:
  return <>
   <RowOwner chat={chat} place={place} person={person} size={16}/>
   {words?<span className="thread-item__line" dir="auto">{words}</span>
-   :<>{chat.agent&&<AgentFace agent={chat.agent} size={16}/>}<span className="thread-item__who"><bdi>{agent}</bdi></span></>}
+   :<>{chat.agent&&<AgentFace agent={chat.agent} size={16}/>}<span className="thread-item__who">{agent}</span></>}
  </>;
 }
 

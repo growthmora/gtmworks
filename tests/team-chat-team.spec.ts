@@ -50,7 +50,7 @@ test.afterEach(()=>{
 });
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
 // An Agent's face in the sidebar opens its Team chat and carries its new-arrival mark (#2080).
-const entry=(page:Page,name:string)=>page.locator('.sidebar .agent-tile:not(.agent-tile--new)').filter({hasText:name});
+const entry=(page:Page,name:string)=>page.locator('.sidebar .agent-tile').filter({hasText:name});
 
 test('a Member who is not shown the Agent finds no team chat for it, on the page and on its routes',async({page})=>{
  test.setTimeout(120000);

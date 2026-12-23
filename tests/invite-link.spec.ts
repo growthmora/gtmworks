@@ -16,7 +16,7 @@ const id=(n:number)=>`95000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 const [lead,ads,seo]=[1,2,3].map(n=>id(10+n));
 // A Person with an account who is no Member of the Company yet (#952).
 const existing={id:id(20),name:'Hala Farouk',email:'hala-952@example.test',password:'hala-farouk-password'};
-const names=(page:Page)=>page.locator('.sidebar .agent-tile:not(.agent-tile--new) .agent-tile__name');
+const names=(page:Page)=>page.locator('.sidebar .agent-tile .agent-tile__name');
 const hash=(secret:string)=>createHash('sha256').update(secret).digest('hex');
 const joiner={name:'Nour Salah',email:'nour-950@example.test',password:'nour-salah-password'};
 

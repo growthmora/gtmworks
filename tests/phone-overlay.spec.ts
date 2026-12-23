@@ -135,7 +135,7 @@ test('Screen notes join the phone shell\'s one overlay owner: opening them close
  await expect(page.locator('.sn-layer')).toHaveCount(1);
  await page.getByRole('button', { name: /^Open menu/ }).click();
  await expect(page.locator('#sidebar')).toHaveClass(/is-open/);
- await page.locator('.sn-menu-row').click();
+ await page.locator('#drawer-notes').click();
  await expect(page.locator('.sn-bar')).toBeVisible();
  await expect(page.locator('#sidebar')).not.toHaveClass(/is-open/);
  await expect(page.locator('.lead-dock')).toHaveCount(0);
