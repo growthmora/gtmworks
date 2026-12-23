@@ -29,6 +29,10 @@ fake.settings.adAnswers={
   return own.length?{state:'read',app:'meta-ads',current:spent(days,1,'12345.67'),previous:spent(2*days,days+1,'9800.5')}:{state:'pick'};
  },
 };
+// Every Agent's Odoo app holds three kinds of record, so a Routine may run only when something is new in one (#4204).
+fake.settings.lookKinds=[{id:'res.partner',name:'Contact'},{id:'crm.lead',name:'Lead'},{id:'sale.order',name:'Sales Order'}];
+fake.settings.lookFields=[{id:'name',name:'Reference',type:'char',compares:['contains','is','not'],options:[]},
+ {id:'state',name:'Status',type:'selection',compares:['is','not'],options:[{id:'draft',name:'Quotation'},{id:'sale',name:'Sales Order'}]},{id:'amount_total',name:'Total',type:'monetary',compares:['is','more','less'],options:[]}];
 console.log(`fake Hermes listening on http://${host}:8642 (management ${host}:9119), key ${fake.settings.key}`);
 const stop=async()=>{ await fake.close(); process.exit(0); };
 process.on('SIGTERM',stop);

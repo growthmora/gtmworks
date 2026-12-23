@@ -4,10 +4,10 @@ Routine. It asks gtmworks's plugin in the gateway, which holds the Apps' connect
 asleep, any other text is put before the Run's task, and a non-zero exit wakes the Agent with the fault's words.
 
 It takes no argument and reads nothing a person or an Agent wrote: the Routine is the one its file is named by
-(look_store.py script_name), the profile the folder that file is in, and the key is that profile's own.
+(look_store.py script_name), the profile the folder that file is in, the key that profile's own, and the address the one the
+gateway wrote as it started.
 """
 import json
-import os
 import re
 import sys
 import urllib.error
@@ -27,8 +27,9 @@ def main(script: str) -> int:
     try:
         body = json.dumps({"profile": home.name, "job": job.group(1),
                            "key": (home / "plugin-data" / "gtmworks" / "look.key").read_text(encoding="ascii")}).encode()
-        request = urllib.request.Request(f"http://127.0.0.1:{int(os.environ.get('API_SERVER_PORT') or 8642)}/gtmworks/routine-look",
-                                         data=body, headers={"Content-Type": "application/json"})
+        # The profile's folder is <the Engine's data>/profiles/<name>.
+        address = (home.parents[1] / "plugin-data" / "gtmworks" / "look.address").read_text(encoding="ascii").strip()
+        request = urllib.request.Request(f"{address}/gtmworks/routine-look", data=body, headers={"Content-Type": "application/json"})
         # The gateway is on this machine: an install's outbound proxy is not asked for it.
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=WAIT) as answer:
             said = json.load(answer)

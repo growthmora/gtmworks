@@ -11,7 +11,8 @@ The App's connection lives in this process, the gateway, so the look is made her
 - ``POST /gtmworks/routine-looks/kinds`` and ``/fields``: what there is to choose from, with the Engine's key;
 - ``POST /gtmworks/routine-looks/on`` and ``/off``: the choice turned on or off for one Routine, with the Engine's key;
 - ``POST /gtmworks/routine-look``: one look, asked by the script, which holds the profile's own look key and not the
-  Engine's (Hermes hands a script no key).
+  Engine's. Hermes hands a script neither the Engine's key nor the listener's address, which is the install network's alone
+  and never loopback (scripts/engine-listener-address.py), so the gateway writes the address down as it starts (`ADDRESS`).
 
 What a look saw counts as seen only once the Run it started was answered by its model (`began`), so a Run that could not
 start is told the same again. A look that fails is never "nothing new": its script fails, and Hermes wakes the Agent with
@@ -50,6 +51,8 @@ ASKED_SECONDS = 50.0
 WORKERS = 4
 # How long after a look that woke nobody the empty session Hermes made for it is taken off.
 SWEEP_AFTER = 20.0
+# Where the listener answers, in the Engine's own data folder; look_script.py reads it.
+ADDRESS = Path("plugin-data") / NAME / "look.address"
 ASLEEP = '{"wakeAgent": false}'
 STUB = '''"""Written by gtmworks for the Routine this file is named by; its choice "Only when something is new" writes and removes it."""
 import runpy
@@ -302,7 +305,8 @@ def register(ctx) -> None:
         except Exception as error:  # noqa: BLE001 - what is left is taken off after the next look
             logger.info("gtmworks: a look's empty session was left: %s", type(error).__name__)
 
-    def wire(app, adapter) -> None:
+    # Hermes wires a plugin's factories once each by their qualified name, so this one's is not ad_spend.py's `wire`.
+    def wire_looks(app, adapter) -> None:
         import asyncio
         from concurrent.futures import ThreadPoolExecutor
         from aiohttp import web
@@ -329,11 +333,16 @@ def register(ctx) -> None:
                 return web.json_response(said)
             return handle
 
+        from gateway.platforms.shared_ingress import listener_base_url
+        from hermes_constants import get_process_hermes_home
+        address = get_process_hermes_home() / ADDRESS
+        address.parent.mkdir(parents=True, exist_ok=True)
+        address.write_text(listener_base_url(adapter._host, adapter._port), encoding="ascii")
         app.router.add_post("/gtmworks/routine-look", route("look"))
         for act in ACTS:
             app.router.add_post(f"/gtmworks/routine-looks/{act}", route(act))
 
-    ctx.register_platform_handler("api_server", wire)
+    ctx.register_platform_handler("api_server", wire_looks)
     ctx.register_hook("post_api_request", lambda **_kwargs: began(ctx))
 
 

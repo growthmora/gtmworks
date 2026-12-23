@@ -190,11 +190,14 @@ class Gate(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 server = HTTPServer(('127.0.0.1', 0), Gate); threading.Thread(target=server.serve_forever, daemon=True).start()
 import subprocess
+address = root / 'plugin-data/gtmworks/look.address'; address.parent.mkdir(parents=True)
 def gate(answer, port=server.server_port):
     said['answer'] = answer
-    ran = subprocess.run([sys.executable, str(stub)], capture_output=True, text=True, env={'PATH': os.environ['PATH'], 'API_SERVER_PORT': str(port), 'http_proxy': 'http://127.0.0.1:9'})
+    address.write_text(f'http://127.0.0.1:{port}')
+    ran = subprocess.run([sys.executable, str(stub)], capture_output=True, text=True, env={'PATH': os.environ['PATH'], 'http_proxy': 'http://127.0.0.1:9'})
     return [ran.returncode, ran.stdout.strip(), ran.stderr.strip()]
 out['gate'] = [gate({'say': looks.ASLEEP}), gate({'say': 'New: أمر'}), gate({'failed': True, 'say': 'Odoo is down.'}), gate({}), gate(None, port=9)]
+address.unlink(); out['gate'].append([subprocess.run([sys.executable, str(stub)], capture_output=True, text=True).returncode, '', 'The check for something new could not be made'])
 out['gate_asked'] = [said['asked'][0], said['asked'][1]['profile'] == home.name, said['asked'][1]['job'], said['asked'][1]['key'] == key()]
 
 # Off: the script, the file and what was kept go. A Routine deleted leaves nothing once another is turned on.
@@ -214,6 +217,16 @@ out['tool_let'] = [refused(action='create', prompt='x', schedule='1h'), refused(
 rows = [{'id': 'local-3', 'message_count': 0, 'scheduler_owned': False, 'is_active': True, 'started_at': 30}, {'id': 'local-9', 'message_count': 0, 'scheduler_owned': True, 'started_at': 40},
         {'id': 'cron_output:x:1', 'title': 'COMPLETED · Script gate', 'started_at': 20}, {'id': 'cron_output:x:2', 'title': 'FAILED · no model', 'started_at': 10}, {'id': 'local-2', 'message_count': 4, 'started_at': 5}]
 out['runs'] = [row['id'] for row in store.runs(rows, [{'id': 'local-2', 'message_count': 4, 'started_at': 5}, {'id': 'local-1', 'message_count': 2, 'started_at': 1}, {'id': 'local-0', 'message_count': 0, 'started_at': 0}], 10)]
+# What the plugin registers: Hermes wires two factories of one plugin with one qualified name once (gateway/platforms/base.py
+# _wire_plugin_handlers), so each module's has its own.
+factories = []
+class Ctx:
+    def register_platform_handler(self, platform, factory): factories.append(factory.__qualname__)
+    def register_hook(self, *a): pass
+    call_mcp = None
+sys.modules['gtmworks_plugin'].apps = importlib.import_module('gtmworks_plugin.apps')
+for name in ('ad_spend', 'routine_looks'): importlib.import_module('gtmworks_plugin.' + name).register(Ctx())
+out['factories'] = [len(factories), len(set(factories))]
 out['tools'] = sorted({tool for tool, _ in app.calls})
 print(json.dumps(out))
 `;
@@ -269,10 +282,10 @@ test('the looks of a Routine that runs only when something is new',async t=>{
  });
  await t.test('a look is made for the profile\'s own key alone',()=>assert.deepEqual(out.keys,['PermissionError','PermissionError','PermissionError','ValueError','ValueError']));
  await t.test('the script hands Hermes\'s gate the answer, and fails when there is none',()=>{
-  const [none,some,failed,empty,nobody]=out.gate;
+  const [none,some,failed,empty,nobody,nowhere]=out.gate;
   assert.deepEqual(none,[0,asleep,'']); assert.deepEqual(some,[0,'New: أمر','']);
   assert.equal(failed[0],1); assert.match(failed[2],/^Odoo is down\. This is not the same as nothing new/);
-  for(const one of [empty,nobody]) { assert.equal(one[0],1); assert.equal(one[1],''); assert.match(one[2],/^The check for something new could not be made/); }
+  for(const one of [empty,nobody,nowhere]) { assert.equal(one[0],1); assert.equal(one[1],''); assert.match(one[2],/^The check for something new could not be made/); }
   assert.deepEqual(out.gate_asked,['/gtmworks/routine-look',true,'abc123abc123',true]);
  });
  await t.test('turned off, nothing of it is left; a deleted Routine\'s is swept',()=>{
@@ -282,5 +295,6 @@ test('the looks of a Routine that runs only when something is new',async t=>{
   assert.deepEqual(out.tool_refused,Array(10).fill(true)); assert.deepEqual(out.tool_let,Array(6).fill(false));
  });
  await t.test('the run history leaves out the looks that woke nobody',()=>assert.deepEqual(out.runs,['local-9','cron_output:x:2','local-2','local-1']));
+ await t.test('its routes are wired beside the ad spend\'s, by a name of their own',()=>assert.deepEqual(out.factories,[2,2]));
  await t.test('only read tools of the App were called',()=>assert.deepEqual(out.tools,['get_fields','list_models','search_records']));
 });
