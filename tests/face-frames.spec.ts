@@ -99,7 +99,9 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
   },seconds);
   return result;
  };
- const moving=await measure();
+ const runs=[await measure(),await measure(),await measure()];
+ const moving={...runs[0],longTasks:runs.reduce((n,one)=>n+one.longTasks,0),longest:Math.max(...runs.map(one=>one.longest)),
+  long:runs.flatMap((one,run)=>one.long.map(entry=>({...entry,run}))),resources:runs.flatMap((one,run)=>one.resources.map(entry=>({...entry,run})))};
  // The same ten seconds with no face on the page: what the page costs without them.
  await page.addStyleTag({content:'.sidebar .agent-tile .fw { display: none !important; }'});
  const without=await measure();
