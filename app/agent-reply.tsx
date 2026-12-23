@@ -1,6 +1,6 @@
 'use client';
 import { useMemo, useState } from 'react';
-import { Bubble, MarkdownBlocks, type FilePreviews } from '@/app/reply-markdown';
+import { Bubble, MarkdownBlocks, replyDirection, type FilePreviews } from '@/app/reply-markdown';
 import { FilePreview, ReplyCards } from '@/app/reply-cards';
 import { isRich, parseReply } from '@/lib/reply-markdown.mjs';
 import { previewKind, splitReply } from '@/lib/reply-embeds.mjs';
@@ -37,8 +37,9 @@ export function AgentBubble({text,c,files=[],href,fold=true,open,writing=false,b
  const {words,cards}=useMemo(()=>splitReply(parseReply(text)),[text]);
  const {previews,shown}=usePreviews(href?files:[]);
  const rich=isRich(words);
+ const dir=replyDirection(words);
  return <>
-  {!!words.length&&<Bubble className={`bubble bubble--agent md${rich?' bubble--md':''}`} c={c} fold={fold&&!writing} open={open} writing={writing}>
+  {!!words.length&&<Bubble className={`bubble bubble--agent md${rich?' bubble--md':''}`} c={c} dir={dir} fold={fold&&!writing} open={open} writing={writing}>
    <MarkdownBlocks blocks={words} c={c} files={files} href={href} previews={previews}/></Bubble>}
   <ReplyCards cards={cards} before={before} writing={writing} c={c}/>
   {href&&shown.map(({file,kind})=><FilePreview key={file.key} file={file} kind={kind} href={href(file)} agent={agent} c={c}
