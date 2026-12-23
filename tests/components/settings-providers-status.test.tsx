@@ -18,11 +18,14 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replac
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const back = '2026-12-13T19:40:00.000Z';
-// A time as Settings says it: the hour alone when it is today, with the day otherwise (a run near midnight, or on another
-// day than the fixtures', crosses it).
+// A time as Settings says it: the hour alone when it is today, the weekday and hour within the next six days, and the day
+// and month with the hour further away or already past on another day (#4159).
 const clock = (iso: string) => {
-  const date = new Date(iso); const today = new Date().toDateString() === date.toDateString();
-  return new Intl.DateTimeFormat('en', { ...(today ? {} : { weekday: 'short' as const }), hour: 'numeric', minute: '2-digit' }).format(date);
+  const date = new Date(iso); const today = new Date();
+  const days = Math.round((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000);
+  const format: Intl.DateTimeFormatOptions = days === 0 ? { hour: 'numeric', minute: '2-digit' }
+    : days > 0 && days <= 6 ? { weekday: 'short', hour: 'numeric', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' };
+  return new Intl.DateTimeFormat('en', format).format(date);
 };
 const agent = (id: string, name: string, model: string, fallback: string | null = null): AgentModels =>
   ({ id, name, own: true, choosable: true, model, effort: null, settings: [], fallback: { model: fallback } });

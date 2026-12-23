@@ -52,7 +52,7 @@ export async function GET(request:NextRequest) {
   const [{data:member},seen,record]=await Promise.all([db.from('members').select('role').eq('company_id',company).eq('person_id',user.id).is('removed_at',null).maybeSingle(),seenAgents(db,company),engineOf(company)]);
   const key=seen&&record?keptKey({company,engine:record.address,person:user.id,role:String(member?.role??''),seen,part:'apps'}):null;
   // An Engine read names its calls and its slowest route as a Settings part's does (#3266), so a slow list says what it waited on.
-  const written=(source:'engine'|'kept',profiles:number,engine?:ScopeStats)=>{ try { const ms=performance.now()-began; after(()=>{ try { console.log(settingsPartReadLine({company,part:'apps',ms,profiles,source,engine})); } catch { /* A broken log never breaks a read. */ } }); } catch { /* Nor does a log that cannot be scheduled. */ } };
+  const written=(source:'engine'|'kept',profiles:number,engine?:ScopeStats,authMs?:number)=>{ try { const ms=performance.now()-began; after(()=>{ try { console.log(settingsPartReadLine({company,part:'apps',ms,profiles,source,engine,authMs})); } catch { /* A broken log never breaks a read. */ } }); } catch { /* Nor does a log that cannot be scheduled. */ } };
   // The browser's first ask for a list it shows nothing of: what was last read, with no Engine call, or nothing kept.
   if(request.nextUrl.searchParams.get('kept')==='1') {
    const entry=key?keptRead(key):null;

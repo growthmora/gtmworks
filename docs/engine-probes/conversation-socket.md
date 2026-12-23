@@ -1180,3 +1180,25 @@ user row the session holds, which after a steer is the steer's wrapped words, no
 gtmworks runs it as Regenerate does on the person's last message (#1504). `/undo` runs on the Engine with `slash.exec`,
 refused while a Turn runs (21.18) or with nothing to take back (21.10); it answers the last message taken back and its
 notice (21.26, 21.28), which the box takes back into itself and the thread says in gtmworks's words.
+
+## 22. A turn that ends before it begins (#4183)
+
+`sh docs/engine-probes/conversation-socket/not-started.sh` prints these. `prompt.submit` answers `streaming` before the
+session's Agent is ready (its Apps reached, its provider's sign-in read), and a turn that ends in that time sends no
+`message.start`.
+
+```
+22.1 prompt.submit, and session.interrupt at once, answer: status streaming; {"status":"interrupted"}
+22.1 the session then sends: error "Turn cancelled before the agent was ready"
+22.2 the next message answers and sends: status streaming; message.start; message.complete {status: complete, text: "the next one", surface: none}
+22.3 a message to an Agent that cannot be built answers: status streaming
+22.3 the session sends: error "Hermes could not start the assistant for this session. Details: No Anthropic credentials found. Run 'hermes auth add anthropic' to sign in, or set ANTHROPIC_TOK"; message.complete {status: error, text: "The request failed. Your message was not answered. Details: No Anthropic credentials found. Run 'hermes auth add anthropic' to sign in, or set ANTHROPIC_TOKEN /", surface: agent_init_failed}
+22.4 a second message answers and sends: the same as 22.3
+22.5 a message with no provider signed in answers and sends: status streaming; error "Hermes could not start the assistant for this session. Details: Hermes is not connected to any AI provider yet. …"; message.complete {status: error, text: "The request failed. Your message was not answered. Details: Hermes is not connected to any AI provider yet. …", surface: agent_init_failed}
+```
+
+So an end with `status: error` and no start is the end of the message waiting to begin (22.3 to 22.5), and a stop is taken
+before the turn begins, told by one `error` event and no end (22.1). Read in code, not run: the same one event is all that
+comes when the session is taken by another owner before the turn (`prompt_turn.py` `_admit_prompt_turn`), while an `error`
+of a model switch (`model_switch.py`) says nothing of the turn, which goes on. So `lib/engine/turns/events.mjs` asks the
+Engine whether the session still runs before it takes an `error` for an end.

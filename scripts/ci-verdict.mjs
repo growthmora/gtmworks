@@ -1,6 +1,8 @@
 // The required `check` job's verdict (.github/workflows/ci.yml), like Hermes `all-checks-pass` (#76). Classification
 // and the fast job must succeed, and the fast job's steps (scripts/ci-fast.mjs, #258) are listed one by one: each must
-// succeed, except the component tests, which pass skipped only when the first job did not ask for them. Each long suite
+// succeed, except the component tests, which pass skipped only when the first job did not ask for them, and the node
+// tests, which run in shards on runners of their own (the `node` job, #4182) and are skipped here: that job's one result,
+// red when any shard is, must be a success on every run but an edit's. Each long suite
 // (scripts/ci-areas.mjs) passes only when it was skipped because the first job did not ask for it; one it asked for, or
 // whose need is unknown, must succeed. A pull request whose title or body alone is edited (#2407) runs no suite: `check`
 // reads the text again, and the fast job passes skipped there alone. The app image is one of them (#403): it runs when
@@ -103,16 +105,16 @@ function verdict() {
   const env = process.env;
   // The navigation budgets are not a stage: they run on main only and never judge a pull request (#257, #805).
   const stages = ['IMAGE', 'DATABASE', 'SMOKE', 'BOOT', 'INTEGRATION', 'SPECS', 'AREA_SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
-  const keys = ['CHANGES_RESULT', 'FAST_RESULT', 'EDIT_ONLY', 'COMPONENTS_RUN', ...stages.flatMap(stage => [`${stage}_RUN`, `${stage}_RESULT`])];
+  const keys = ['CHANGES_RESULT', 'FAST_RESULT', 'NODE_RESULT', 'EDIT_ONLY', 'COMPONENTS_RUN', ...stages.flatMap(stage => [`${stage}_RUN`, `${stage}_RESULT`])];
   console.log(keys.map(key => `${key}=${env[key] ?? ''}`).join(' '));
   const fast = new Map((env.FAST_STEPS ?? '').split(' ').filter(Boolean).map(pair => pair.split('=')));
   if (fast.size === 0) console.log('fast: no step results');
   for (const [step, result] of fast) console.log(`fast ${step}: ${result}`);
-  const expected = step => (step === 'components' && env.COMPONENTS_RUN === 'false' ? 'skipped' : 'success');
+  const expected = step => (step === 'node' || (step === 'components' && env.COMPONENTS_RUN === 'false') ? 'skipped' : 'success');
   const fastPasses = env.FAST_RESULT === 'success'
-    ? fast.size > 0 && fast.has('components') && [...fast].every(([step, result]) => result === expected(step))
-    // A title or body edited alone (#2407) starts `check` and no suite, so the fast job passes skipped there and nowhere else.
-    : env.EDIT_ONLY === 'true' && env.FAST_RESULT === 'skipped';
+    ? env.NODE_RESULT === 'success' && fast.has('components') && [...fast].every(([step, result]) => result === expected(step))
+    // A title or body edited alone (#2407) starts `check` and no suite, so the fast job and the node tests pass skipped there and nowhere else.
+    : env.EDIT_ONLY === 'true' && env.FAST_RESULT === 'skipped' && env.NODE_RESULT === 'skipped';
   const passes = env.CHANGES_RESULT === 'success' && fastPasses
     && stages.every(stage => env[`${stage}_RESULT`] === (env[`${stage}_RUN`] === 'false' ? 'skipped' : 'success'));
   if (!passes && env.SUPERSEDED_BY) {

@@ -2,6 +2,8 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { CompanyProviders, type ProviderKeysData, type ProviderModelsData } from '@/app/settings-providers';
+import { ToastHost } from '@/app/toast';
+import type { ProvidersUsage } from '@/app/settings-accounts';
 import type { CompanySignIns, SubscriptionAccount, SubscriptionState } from '@/lib/company-sign-in.mjs';
 import type { AnsweringAgent } from '@/lib/agents-answering.mjs';
 import type { Placed } from '@/lib/provider-order.mjs';
@@ -17,7 +19,7 @@ import '@/app/archive-confirm.css';
 // place, its name, Sign in again or Change the key, its models, and Remove the account, which asks first and names the
 // Agents that stop. The last row opens the Add an account dialog: a search box and a grid of the providers' logos.
 const refresh = vi.fn();
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings' }));
 // No dialog is torn out of the page here: each is React's, and vitest-browser-react unmounts every tree before the next
 // test. A dialog removed by hand while its close event still waited left React a node no longer on the page, and its
 // removal threw NotFoundError (removeChild) into whichever test ran next (#3172).
@@ -34,13 +36,15 @@ const keys = (extra: Partial<ProviderKeysData> = {}): ProviderKeysData => ({
   waiting: null, leftover: null, unknown: null, ...extra,
 });
 type Props = { owner?: boolean, signIns?: CompanySignIns['signIns'], available?: boolean, noEngine?: boolean, keys?: ProviderKeysData | null, models?: ProviderModelsData | null,
-  accounts?: SubscriptionAccount[] | null, keysOut?: string[] | null, names?: Record<string, string>, order?: Record<string, Placed> | null, agents?: AnsweringAgent[], agentsKnown?: boolean, limits?: Record<string, string> | null };
-const tree = ({ owner = true, signIns: signed = signIns('connected', 'notConnected'), available = true, noEngine = false, keys: held = keys(), models = null, accounts = [], keysOut = [], names, order, agents = [], agentsKnown, limits = {} }: Props = {}) =>
+  accounts?: SubscriptionAccount[] | null, keysOut?: string[] | null, names?: Record<string, string>, order?: Record<string, Placed> | null, agents?: AnsweringAgent[], agentsKnown?: boolean, limits?: Record<string, string> | null,
+  usage?: ProvidersUsage | null, usageReadAt?: number, refreshingUsage?: boolean, onRefreshUsage?: () => void };
+const tree = ({ owner = true, signIns: signed = signIns('connected', 'notConnected'), available = true, noEngine = false, keys: held = keys(), models = null, accounts = [], keysOut = [], names, order, agents = [], agentsKnown, limits = {}, usage, usageReadAt, refreshingUsage, onRefreshUsage }: Props = {}) =>
   <div className="gw"><div className="sov"><div className="sov-page sov-page--models"><>
     <CompanyProviders company={company} companyName={companyName} owner={owner} keys={held} models={models} names={names} order={order} agents={agents} agentsKnown={agentsKnown} limits={limits}
+      usage={usage} usageReadAt={usageReadAt} refreshingUsage={refreshingUsage} onRefreshUsage={onRefreshUsage}
       subscriptions={{ available, signIns: signed, accounts, keysOut, noEngine }}/>
     <section className="dp-sec" id="md-below">Below</section>
-  </></div></div></div>;
+  </></div></div><ToastHost/></div>;
 const providers = async (props: Props = {}, width = 1440) => {
   await page.viewport(width, 900);
   return render(tree(props));
@@ -48,11 +52,14 @@ const providers = async (props: Props = {}, width = 1440) => {
 const rows = () => [...document.querySelectorAll<HTMLElement>('#md-providers .pv-row')].map(row => row.innerText.replace(/\s+/g, ' ').trim());
 const details = () => [...document.querySelectorAll<HTMLElement>('.pv-detail')].map(detail => detail.id);
 const buttons = (detail: string) => [...document.querySelectorAll(`#${detail} button`)].map(button => button.getAttribute('aria-label') || button.textContent);
-// A time as Settings says it: the hour alone when it is today, with the day otherwise (a run near midnight, or on another
-// day than the fixtures', crosses it).
+// A time as Settings says it: the hour alone when it is today, the weekday and hour within the next six days, and the day
+// and month with the hour further away or already past on another day (#4159).
 const clock = (iso: string) => {
-  const date = new Date(iso); const today = new Date().toDateString() === date.toDateString();
-  return new Intl.DateTimeFormat('en', { ...(today ? {} : { weekday: 'short' as const }), hour: 'numeric', minute: '2-digit' }).format(date);
+  const date = new Date(iso); const today = new Date();
+  const days = Math.round((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000);
+  const format: Intl.DateTimeFormatOptions = days === 0 ? { hour: 'numeric', minute: '2-digit' }
+    : days > 0 && days <= 6 ? { weekday: 'short', hour: 'numeric', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' };
+  return new Intl.DateTimeFormat('en', format).format(date);
 };
 
 // #2702, #2705: a key whose usage ran out says it hit its limit, in its row and its details, as a subscription's does.
@@ -77,6 +84,25 @@ test('an account out of usage says when it is back and names the Agents on it no
   expect(document.querySelector('#pv-d-sub-openai-codex-86c091-kind')?.textContent).toBe(en.providersSubscription);
   expect(document.querySelector('#pv-d-sub-openai-codex-86c091-back')?.textContent).toMatch(new RegExp(`^${clock(soon)} \\(in (1 hour|2 hours|90 minutes)\\)$`));
   expect(document.querySelector('#pv-d-sub-openai-codex-86c091-agents')?.textContent).toBe('Lead');
+});
+
+// #4159: the Usage row says when the usage was last read and offers Refresh for a Manager too; it only reads, so the
+// button is there with no Provider change control, and says it is working while the read is under way.
+test('the Usage row says when it was last read and offers Refresh to a Manager, working while it asks', async () => {
+  const onRefreshUsage = vi.fn();
+  const accounts = [{ provider: 'openai-codex' as const, account: '86c091', exhausted: false }];
+  const usage: ProvidersUsage = { providers: {}, accounts: { '86c091': [{ label: 'Session', used: 100, resets: new Date(Date.now() + 27 * 86400000).toISOString(), account: true }] } };
+  const readAt = Date.parse('2026-12-23T00:28:00Z');
+  const props = { owner: false, signIns: signIns('connected', 'notConnected'), accounts, usage, usageReadAt: readAt, onRefreshUsage };
+  const screen = await providers(props);
+  const detail = screen.getByRole('region', { name: /^ChatGPT/ });
+  expect(document.querySelector('#pv-d-sub-openai-codex-86c091-usage-read')?.textContent).toMatch(/^Last read /);
+  await detail.getByRole('button', { name: en.providersUsageRefresh }).click();
+  expect(onRefreshUsage).toHaveBeenCalledTimes(1);
+  await screen.rerender(tree({ ...props, refreshingUsage: true }));
+  const working = document.querySelector<HTMLButtonElement>('#pv-d-sub-openai-codex-86c091-usage-refresh')!;
+  expect(working.textContent).toBe(en.providersUsageRefreshing);
+  expect(working.disabled).toBe(true);
 });
 
 test('every connected subscription and held key shows its state and details inline, with none opened as an accordion', async () => {
@@ -594,4 +620,64 @@ test('an order the database did not answer reads as unread, never as every accou
   expect(rows()).toEqual([`ChatGPT ${en.providersWorking}`, `ChatGPT 2 ${en.providersLimit}`, `Anthropic ${en.providersWorking}`, en.providersAdd]);
   expect(document.querySelector('#pv-d-sub-openai-codex-86c091-place-unread')?.textContent).toBe(en.providersOrderUnread);
   expect(document.querySelectorAll('#md-providers .pv-move, #md-providers [id$="-place-switch"]').length).toBe(0);
+});
+
+// #4163: each subscription account shows the email it is signed in with under its name and in "Signed in as", or "Email
+// not known"; a key has neither. The server leaves the email out for a Member, so their rows have no email line.
+test('a subscription account shows its signed-in email, an unknown email says so, and a key has neither', async () => {
+  const withEmails: SubscriptionAccount[] = [
+    { provider: 'openai-codex', account: '86c091', exhausted: false, email: 'person@example.com' },
+    { provider: 'openai-codex', account: '61b59d', exhausted: false, email: null },
+    { provider: 'anthropic', account: 'c1a2u3', exhausted: false, email: 'claude@example.com' },
+  ];
+  await providers({ signIns: signIns('connected', 'connected'), accounts: withEmails });
+  expect(rows()).toEqual([`ChatGPT person@example.com ${en.providersWorking}`, `ChatGPT 2 ${en.providersEmailUnknown} ${en.providersWorking}`,
+    `Claude claude@example.com ${en.providersWorking}`, `Anthropic ${en.providersWorking}`, en.providersAdd]);
+  const first = document.querySelector('#pv-d-sub-openai-codex-86c091');
+  expect(first?.querySelector('#pv-d-sub-openai-codex-86c091-email')?.textContent).toBe('person@example.com');
+  expect(first?.textContent).toContain(en.providersSignedInAs);
+  const unknown = document.querySelector('#pv-d-sub-openai-codex-61b59d');
+  expect(unknown?.querySelector('#pv-d-sub-openai-codex-61b59d-email')?.textContent).toBe(en.providersEmailUnknown);
+  const key = document.querySelector('#pv-d-key-anthropic');
+  expect(key?.querySelector('[id$="-email"]')).toBeNull();
+  expect(key?.textContent).not.toContain(en.providersSignedInAs);
+  document.body.innerHTML = '';
+  // A Member's answer has no email property: neither line is drawn.
+  await providers({ owner: false, signIns: signIns('connected', 'connected'), accounts: accounts.slice(0, 3) });
+  expect(rows()).toEqual([`ChatGPT ${en.providersWorking}`, `ChatGPT 2 ${en.providersLimit}`, `Claude ${en.providersWorking}`, `Anthropic ${en.providersWorking}`]);
+  expect(document.querySelector('[id$="-email"]')).toBeNull();
+});
+
+test('a long email wraps on a phone and never widens the page', async () => {
+  const long = `${'a'.repeat(120)}@example.com`;
+  await providers({ signIns: signIns('connected', 'notConnected'), accounts: [{ provider: 'openai-codex', account: '86c091', exhausted: false, email: long }] }, 390);
+  const line = document.querySelector<HTMLElement>('#pv-row-sub-openai-codex-86c091-email');
+  expect(line?.textContent).toBe(long);
+  expect(line?.getAttribute('title')).toBe(long);
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+  expect(line?.scrollWidth).toBeLessThanOrEqual(line?.clientWidth ?? 0);
+});
+
+test('a usage read for a replaced account says it is being read until the new number lands', async () => {
+  const usage: ProvidersUsage = { providers: { 'openai-codex': 'reading' }, accounts: {} };
+  await providers({ signIns: signIns('connected', 'notConnected'), accounts: [{ provider: 'openai-codex', account: '86c091', exhausted: false }], usage });
+  const detail = document.querySelector('#pv-d-sub-openai-codex-86c091');
+  expect(detail?.querySelector('#pv-d-sub-openai-codex-86c091-usage')?.textContent).toContain(en.providersUsageReading);
+  expect(detail?.querySelector('[role="meter"]')).toBeNull();
+});
+
+test('finishing a sign-in names the email that was connected, and another account names its own email', async () => {
+  const sent: Record<string, unknown>[] = [];
+  vi.stubGlobal('fetch', (_: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body)) as Record<string, unknown>; sent.push(body);
+    const answer = body.intent === 'start' ? { session: 'session-email', code: 'ABCD-1234', link: 'https://sign-in.example/device', interval: 1 }
+      : { status: 'approved', email: 'new@example.com', accounts: ['86c091', '61b59d'], emails: { '86c091': 'old@example.com', '61b59d': 'new@example.com' } };
+    return Promise.resolve(new Response(JSON.stringify(answer)));
+  });
+  const screen = await providers({ signIns: signIns('connected', 'notConnected'), accounts: accounts.filter(row => row.provider === 'openai-codex') });
+  await screen.getByRole('button', { name: en.providersSignInAgainLabel.replace('{0}', 'ChatGPT') }).click();
+  await expect.poll(() => sent.length, { timeout: 5000 }).toBe(2);
+  await expect.element(page.getByText(en.signInDoneAs.replace('{0}', 'old@example.com'))).toBeVisible();
+  await screen.unmount();
+  refresh.mockReset();
 });

@@ -666,3 +666,43 @@ test('the pen opens the Member\'s private Conversation with the Agent, which sti
  await expect(page.locator('.msg[data-author=agent] .steps__toggle').last()).toContainText('Used 1 tool',{timeout:20000});
  expect(fake.settings.runs.length,'no Run was started').toBe(runs);
 });
+
+// #4157: a Team chat whose first server read failed says so with Try again, reads again on its own until one lands, and
+// draws the chat in the line's place with no reload.
+test('a team chat whose first read fails draws itself when the next read lands, with no reload',async({page})=>{
+ test.setTimeout(60000);
+ let reads=0;
+ fake.settings.messagesFail=()=>reads++===0;
+ try {
+  const loaded=page.waitForResponse(response=>response.request().resourceType()==='document'&&response.status()===200&&new URL(response.url()).pathname===`/c/rs-learning/team/${lead}`);
+  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+  const first=await loaded;
+  expect(await first.text(),'the server drew the line for its failed first read').toContain('The team chat could not be read.');
+  const documents:string[]=[];
+  page.on('request',request=>{ if(request.resourceType()==='document') documents.push(request.url()); });
+  await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Mona'})).toBeVisible({timeout:15000});
+  await expect(page.locator('.note[data-outcome="unread"]')).toHaveCount(0);
+  expect(reads,'the first read failed and the next one landed').toBeGreaterThanOrEqual(2);
+  expect(documents,'the chat took the line\'s place with no reload').toEqual([]);
+ } finally { fake.settings.messagesFail=()=>false; }
+});
+
+test('a team chat whose first read failed offers Try again, which reads it at once from the keyboard',async({page})=>{
+ test.setTimeout(60000);
+ let failing=true; let reads=0;
+ fake.settings.messagesFail=()=>{ reads++; return failing; };
+ try {
+  await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+  const button=page.getByRole('button',{name:'Try again'});
+  await expect(button).toBeVisible();
+  await expect(page.locator('.note[data-outcome="unread"]')).toContainText('The team chat could not be read.');
+  const before=reads;
+  failing=false;
+  await button.focus();
+  await expect(button).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Mona'})).toBeVisible({timeout:10000});
+  expect(reads,'Try again read the chat').toBeGreaterThan(before);
+  await expect(page.locator('.note[data-outcome="unread"]')).toHaveCount(0);
+ } finally { fake.settings.messagesFail=()=>false; }
+});

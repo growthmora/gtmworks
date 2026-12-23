@@ -1,0 +1,8 @@
+{
+ "issue": 4157,
+ "date": "2026-12-23",
+ "en": {
+  "title": "A team chat that couldn’t be read tries again",
+  "body": "When the first read of an agent’s team chat fails, the error line has a Try again button and the chat reads again on its own until it loads, with no reload."
+ }
+}

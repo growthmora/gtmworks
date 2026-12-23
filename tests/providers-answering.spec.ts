@@ -71,7 +71,7 @@ test('every account working: all agents are answering, last check and Check now,
  await expect(line(page)).toContainText('Last check');
  await expect(page.locator('#md-status-check')).toHaveText('Check now');
  expect((await agentRows(page)).sort()).toEqual(['Critic Answering · gpt-5.5','Lead Answering · gpt-5.5']);
- await expect.poll(()=>accountRows(page),{timeout:30000}).toEqual(['ChatGPT Working','Claude Working','Add an account']);
+ await expect.poll(()=>accountRows(page),{timeout:30000}).toEqual(['ChatGPT Email not known Working','Claude Working','Add an account']);
  await expect(page.locator('#md-status .pvs-card')).toHaveAttribute('data-state','all');
 });
 
@@ -83,7 +83,7 @@ test('ChatGPT out of usage: both stopped, the reason and the back time; Continue
  await expect(line(page)).toContainText('There’s no fallback model to continue on.');
  // Stopped first, each saying until when.
  expect(await agentRows(page)).toEqual([expect.stringMatching(/^(Lead|Critic) Stopped until /),expect.stringMatching(/^(Lead|Critic) Stopped until /)]);
- await expect.poll(()=>accountRows(page)).toEqual([expect.stringMatching(/^ChatGPT Hit its limit · back at /),'Claude Working','Add an account']);
+ await expect.poll(()=>accountRows(page)).toEqual([expect.stringMatching(/^ChatGPT Email not known Hit its limit · back at /),'Claude Working','Add an account']);
 
  // The status part brings the ChatGPT account into view, and its inline details name the Agents on it now.
  const openAccount=page.locator('#md-status-open');
@@ -139,7 +139,7 @@ test('on a phone every account shows its inline details, the page fits, and Remo
  await page.setViewportSize({width:390,height:844});
  await signIn(page,'omar@example.com',models);
  await expect(heading(page)).toHaveText('All agents are answering',{timeout:30000});
- await expect.poll(()=>accountRows(page),{timeout:30000}).toEqual(['ChatGPT Working','Claude Working','Add an account']);
+ await expect.poll(()=>accountRows(page),{timeout:30000}).toEqual(['ChatGPT Email not known Working','Claude Working','Add an account']);
  // No accordion: every account's details are drawn inline, with the models and settings rows still closed.
  await expect(page.locator('#md-providers .pv-row[aria-expanded]')).toHaveCount(0);
  await expect(page.locator('#pv-d-sub-openai-codex-c0dex1')).toBeVisible();

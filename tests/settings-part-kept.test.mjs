@@ -81,12 +81,15 @@ test('the settings_part_read line names the part, its time, the profiles read an
   // #3216: an Engine read says what it spent on the Engine's answers, whole numbers only; a kept read says nothing of it.
   const spent = { engineMs: 380.4, asked: 40, joined: 3, landed: 52, body: 'secret' };
   assert.deepEqual(JSON.parse(settingsPartReadLine({ company, part: 'models', ms: 412.6, profiles: 19, source: 'engine', engine: spent }, { now: new Date('2026-12-13T08:00:00Z') })),
-    { event: 'settings_part_read', at: '2026-12-13T08:00:00.000Z', company, part: 'models', ms: 413, profiles: 19, source: 'engine', engineMs: 380, asked: 40, joined: 3, landed: 52, calls: 0, dropped: 0 });
+    { event: 'settings_part_read', at: '2026-12-13T08:00:00.000Z', company, part: 'models', ms: 413, profiles: 19, source: 'engine', engineMs: 380, joinMs: 0, callsMs: 0, queueMs: 0, asked: 40, joined: 3, landed: 52, calls: 0, dropped: 0, lost: 0 });
   // #3266: and its own calls to the Engine, the slowest by its route alone (no profile, no query) with its time, and the
   // batches a write in another request dropped, so a slow part's line names the call it waited on.
-  const traced = { ...spent, calls: 21, dropped: 1, slowest: '/api/plugins/gtmworks/reads', slowestMs: 14103.7 };
-  assert.deepEqual(JSON.parse(settingsPartReadLine({ company, part: 'keys', ms: 21980, profiles: 1, source: 'engine', engine: traced }, { now: new Date('2026-12-13T08:00:00Z') })),
-    { event: 'settings_part_read', at: '2026-12-13T08:00:00.000Z', company, part: 'keys', ms: 21980, profiles: 1, source: 'engine', engineMs: 380, asked: 40, joined: 3, landed: 52, calls: 21, dropped: 1, slowest: '/api/plugins/gtmworks/reads', slowestMs: 14104 });
+  // A keys read of 21 s named a slowest call of 0 ms: the line also says how long the read waited before the part's own work
+  // began, on another read's call alone, on its own calls and behind the Company's other key reads, the route that landed last
+  // and how many the Engine gave no answer for.
+  const traced = { ...spent, joinMs: 120.2, callsMs: 900.6, queueMs: 7, lost: 2, calls: 21, dropped: 1, slowest: '/api/plugins/gtmworks/reads', slowestMs: 14103.7, last: '/api/model/options', lastMs: 378.8 };
+  assert.deepEqual(JSON.parse(settingsPartReadLine({ company, part: 'keys', ms: 21980, profiles: 1, source: 'engine', engine: traced, authMs: 44.4 }, { now: new Date('2026-12-13T08:00:00Z') })),
+    { event: 'settings_part_read', at: '2026-12-13T08:00:00.000Z', company, part: 'keys', ms: 21980, profiles: 1, source: 'engine', authMs: 44, engineMs: 380, joinMs: 120, callsMs: 901, queueMs: 7, asked: 40, joined: 3, landed: 52, calls: 21, dropped: 1, lost: 2, slowest: '/api/plugins/gtmworks/reads', slowestMs: 14104, last: '/api/model/options', lastMs: 379 });
   assert.equal(JSON.parse(settingsPartReadLine({ company, part: 'keys', ms: 1, source: 'engine', engine: { ...traced, slowest: '/api/env?profile=ag-1 x' } })).slowest, null, 'a route that is not a bare path is not written');
   assert.deepEqual(Object.keys(JSON.parse(settingsPartReadLine({ company, part: 'keys', ms: 3, source: 'kept', engine: spent }))).sort(), ['at', 'company', 'event', 'ms', 'part', 'profiles', 'source']);
 });
