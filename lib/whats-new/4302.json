@@ -1,0 +1,8 @@
+{
+ "issue": 4302,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Moving between chats stays quick with many agents",
+  "body": "The list of chats is read again only when an agent did something, so your agents' server is no longer kept busy by pages that are just open."
+ }
+}
