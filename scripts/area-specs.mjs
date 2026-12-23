@@ -278,6 +278,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/team_watch.py',
   'lib/engine/gtmworks-plugin/teamchat.py',
   'lib/engine/gtmworks-plugin/usage_outcomes.py',
+  'lib/engine/gtmworks-plugin/webhooks.py',
   'lib/engine/gtmworks-plugin/zips.py',
   'lib/engine/handle.mjs',
   'lib/engine/handle/seen-agents.mjs',

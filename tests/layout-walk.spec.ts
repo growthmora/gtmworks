@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { test, expect, freshSeed, laneRunAsync as query, laneRowsAsync, type Page } from './fresh-seed';
 import type { Browser } from '@playwright/test';
 import { laneHermes } from './lane-hermes';
+import { giveWebhook } from './fake-hermes-webhooks.mjs';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 import { motionEnded, settled } from './settled';
@@ -45,8 +46,7 @@ test.beforeAll(async({},testInfo)=>{
  // Its quick commands alias (#3707 closing slice), and one incoming webhook, on the profiles the Tool and Settings tabs
  // read: the walk measures the rows and, for an Administrator, the forms.
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{quick_commands:{weekly:{type:'alias',target:'/goal Write the weekly report'}}},credentials:{}});
- fake.settings.webhooksOn=true;
- fake.settings.webhooks.set('weekly-lead-from-the-website-form',{name:'weekly-lead-from-the-website-form',events:['form.submitted','lead.created'],prompt:'A new lead arrived: add it to Triage and tell the account manager in the team chat.',deliver:'log',url:'https://engine.example/webhooks/weekly-lead-from-the-website-form',secret_set:true,enabled:true});
+ giveWebhook(fake.settings,profile,'weekly-lead-from-the-website-form',{events:['form.submitted','lead.created'],prompt:'A new lead arrived: add it to Triage and tell the account manager in the team chat.'});
  // Usage's Insights (#3707 closing slice): one session with tokens and the Engine's ranked tools and Skills.
  fake.settings.sessions.set('walk-usage',{profile,messages:[{role:'assistant',tool_calls:[
   {function:{name:'web_search',arguments:'{"query":"weekly report"}'}},

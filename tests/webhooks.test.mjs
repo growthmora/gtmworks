@@ -1,52 +1,73 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeHermes } from './fake-hermes.mjs';
-import { createWebhook, enableWebhooks, readWebhooks, removeWebhook, toggleWebhook } from '../lib/engine/webhooks.mjs';
+import { createWebhook, readWebhooks, removeWebhook, toggleWebhook } from '../lib/engine/webhooks.mjs';
 
-// Incoming webhooks that wake an Agent (#3707 closing slice): the Engine's own webhook routes on one profile (v0.23.0
-// hermes_cli/web_routers/ops.py): the platform is switched on, a route added with a secret shown once, toggled and removed.
+// Incoming webhooks that wake an Agent (#3707 closing slice, #4203): the Engine's own webhook routes on one profile (v0.23.0
+// hermes_cli/web_routers/ops.py) make one with a secret shown once, toggle and remove it, and gtmworks's plugin copies
+// each change to the Engine's listener.
 const make = async () => {
  const fake = await fakeHermes();
- fake.settings.profiles.set('co-test', { soul: '', provider: 'auto', model: '', key: fake.settings.key, config: {}, credentials: {} });
- return { fake, connection: { address: fake.address, managementAddress: fake.managementAddress, profile: 'co-test', key: fake.settings.key } };
+ fake.settings.bundledPlugin = true;
+ const on = profile => {
+  fake.settings.profiles.set(profile, { soul: '', provider: 'auto', model: '', key: fake.settings.key, config: {}, credentials: {} });
+  return { address: fake.address, managementAddress: fake.managementAddress, profile, key: fake.settings.key };
+ };
+ return { fake, on };
 };
+const main = `co-${'1'.repeat(32)}`, other = `ag-${'2'.repeat(32)}`;
 
-test('webhooks are read, the platform turned on, a route created with its secret once, toggled and removed', async () => {
- const { fake, connection } = await make();
+test('a webhook is made with its secret once, toggled and removed, and the listener follows each change', async () => {
+ const { fake, on } = await make();
+ const connection = on(main), listener = () => fake.settings.webhookCopies.get(`${main}-new-lead`);
  try {
-  assert.deepEqual(await readWebhooks(connection), { state: 'found', enabled: false, items: [] });
-  assert.equal((await enableWebhooks(connection)).state, 'saved');
-  assert.deepEqual(await readWebhooks(connection), { state: 'found', enabled: true, items: [] });
-  const made = await createWebhook(connection, { name: 'New-Lead', events: ['form.submitted'], prompt: 'Add the lead to Triage' });
+  assert.deepEqual(await readWebhooks(connection), { state: 'found', items: [] });
+  const made = await createWebhook(connection, { name: 'New-Lead', events: ['form.submitted'], prompt: 'Read the lead' });
   assert.equal(made.state, 'saved');
-  assert.equal(made.item.name, 'new-lead');
-  assert.deepEqual(made.item.events, ['form.submitted']);
-  assert.equal(made.item.enabled, true);
-  assert.equal(made.item.secretSet, true);
-  assert.match(made.item.url, /\/webhooks\/new-lead$/);
-  assert.match(made.secret, /^whsec_/);
-  const read = await readWebhooks(connection);
-  assert.equal(read.items.length, 1);
-  assert.equal(read.items[0].prompt, 'Add the lead to Triage');
+  assert.deepEqual(made.item, { name: 'new-lead', description: 'Webhook: new-lead', events: ['form.submitted'], deliver: 'log', prompt: 'Read the lead', enabled: true, secretSet: true });
+  assert.equal(listener().secret, made.secret);
+  assert.deepEqual((await readWebhooks(connection)).items, [made.item], 'read with no secret');
   assert.equal((await toggleWebhook(connection, 'new-lead', false)).state, 'saved');
+  assert.equal(listener().enabled, false);
   assert.equal((await readWebhooks(connection)).items[0].enabled, false);
   assert.equal((await toggleWebhook(connection, 'missing', false)).state, 'unreachable');
   assert.equal((await removeWebhook(connection, 'new-lead')).state, 'saved');
-  assert.deepEqual((await readWebhooks(connection)).items, []);
+  assert.equal(listener(), undefined);
   assert.equal((await removeWebhook(connection, 'new-lead')).state, 'unreachable');
  } finally { await fake.close(); }
 });
 
-test('a webhook name and prompt are checked before anything reaches the Engine', async () => {
- const { fake, connection } = await make();
+test('two Agents each have a webhook of the same name', async () => {
+ const { fake, on } = await make();
+ const one = on(main), two = on(other);
  try {
-  assert.equal((await enableWebhooks(connection)).state, 'saved');
+  for (const connection of [one, two]) assert.equal((await createWebhook(connection, { name: 'lead', events: [], prompt: 'x' })).state, 'saved');
+  assert.equal((await removeWebhook(one, 'lead')).state, 'saved');
+  assert.deepEqual((await readWebhooks(one)).items, []);
+  assert.equal((await readWebhooks(two)).items.length, 1);
+ } finally { await fake.close(); }
+});
+
+test('a change the plugin did not take is not called saved', async () => {
+ const { fake, on } = await make();
+ const connection = on(main);
+ try {
+  assert.equal((await createWebhook(connection, { name: 'lead', events: [], prompt: 'x' })).state, 'saved');
+  fake.settings.bundledPlugin = false;
+  assert.notEqual((await toggleWebhook(connection, 'lead', false)).state, 'saved');
+  assert.deepEqual({ ...await createWebhook(connection, { name: 'next', events: [], prompt: 'x' }), state: '' }, { state: '', item: null, secret: null });
+ } finally { await fake.close(); }
+});
+
+test('a webhook name and prompt are checked before anything reaches the Engine', async () => {
+ const { fake, on } = await make();
+ const connection = on(main);
+ try {
   for (const input of [{ name: 'Bad Name', events: [], prompt: 'x' }, { name: 'ok', events: [], prompt: '  ' }]) {
    assert.deepEqual(await createWebhook(connection, input), { state: 'invalid', item: null, secret: null });
   }
   assert.equal(fake.settings.webhooks.size, 0);
   // An Engine that refuses the key is refused, not unreachable.
-  const refused = await readWebhooks({ ...connection, key: 'wrong' });
-  assert.equal(refused.state, 'refused');
+  assert.equal((await readWebhooks({ ...connection, key: 'wrong' })).state, 'refused');
  } finally { await fake.close(); }
 });

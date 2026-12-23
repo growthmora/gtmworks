@@ -193,6 +193,7 @@
   "logActKanbanPassed": "passed a Task in review",
   "logActKanbanSentBack": "sent a Task back",
   "logActAppGivenOnMake": "had {1} make {0}, and {1} gave it",
+  "logActAgentEventRun": "started a run of {0} for an outside event, through the webhook",
   "logActReservedSkillRenamed": "renamed a skill of {0} so the company’s shared skill can be used by every agent:",
   "logActReservedSharedSkillRenamed": "renamed the company’s own skill so gtmworks’s shared skill can be used by every agent:",
   "logAutoNothingNeeded": "gtmworks did this on its own, and nothing is needed from you.",

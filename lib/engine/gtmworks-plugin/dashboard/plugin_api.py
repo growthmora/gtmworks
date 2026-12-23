@@ -25,7 +25,8 @@ person stopped marked as theirs on the bare boundary the Engine closed it with (
 Conversation's own messages, read where its next Turn would be written and never in a sub-agent's session (#3534,
 session_reads.py), which the Engine's own read takes for the session when the sub-agent's row lost its mark, and that row's
 mark given back before a resume, so the Engine's resume lands on the Conversation's own session (#3558); and, for one
-profile, its latest failed turn for Settings › Usage's no-failed-run streak (#4041, usage_outcomes.py). Only the hub check
+profile, its latest failed turn for Settings › Usage's no-failed-run streak (#4041, usage_outcomes.py), and its webhooks made to work
+on the Engine's one listener (#4203, webhooks.py). Only the hub check
 reaches out of the Engine, to the hub's own sources, as the Engine's own hub routes do."""
 from __future__ import annotations
 
@@ -70,6 +71,7 @@ stops = _beside("stops")
 session_reads = _beside("session_reads")
 usage_outcomes = _beside("usage_outcomes")
 quick_commands = _beside("quick_commands")
+webhooks = _beside("webhooks")
 
 router = APIRouter()
 
@@ -575,6 +577,18 @@ async def reads(request: Request, body: Reads):
             except ValueError:
                 return answer.status_code, None
         return {"ok": True, "answers": await profile_reads.read(asked, call)}
+
+
+# An Agent's webhooks (#4203, ADR 0078, gtmworks-plugin/webhooks.py): asked after each change made through the Engine's own
+# webhook routes, and to read them. It makes the Engine's listener answer for them and gives them back, without a secret.
+@router.post("/webhooks")
+def webhooks_settle(profile: str = Query(max_length=64)):
+    try:
+        return {"ok": True, "webhooks": webhooks.settle(profile)}
+    except webhooks.Invalid:
+        raise HTTPException(status_code=422, detail="Not an Agent's profile") from None
+    except webhooks.Missing:
+        raise HTTPException(status_code=404, detail="Unknown profile") from None
 
 
 class Restart(BaseModel):

@@ -850,6 +850,13 @@ test('a Skill renamed off a reserved name says whose it was, why, and its two na
  assert.match(i18n('en').t('logActReservedSkillRenamed', 'Faye'), /^renamed a skill of Faye so the company’s shared skill can be used by every agent:$/);
 });
 
+// #4203: an outside system's event that started a Run names the Agent and the webhook it came through.
+test('an event that started a Run says whose Run and through which webhook', () => {
+ const line = describeEntry({ subject: 'agent', action: 'agent_event_run', actor_kind: 'system', actor_id: null, agent_id: 'a-1', details: { webhook: 'new-lead', agent_name: 'Lead' } });
+ assert.deepEqual([line.act, line.obj], [['logActAgentEventRun', { text: 'Lead' }], 'new-lead']);
+ assert.equal(i18n('en').t('logActAgentEventRun', 'Lead'), 'started a run of Lead for an outside event, through the webhook');
+});
+
 // #3370: the period is read from the address as calendar days in the reader's zone, and the kind is the acts it holds.
 test('the period reads today, the last 7 or 30 days, or the two days chosen, in the reader\'s zone (#3370)', () => {
  const now = new Date('2026-12-14T10:00:00Z');

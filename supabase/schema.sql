@@ -9948,6 +9948,26 @@ $$;
 ALTER FUNCTION public.ready_role_looks(c uuid, roles text[]) OWNER TO postgres;
 
 --
+-- Name: record_agent_event(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_agent_event(c uuid, agent uuid, webhook text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare held public.hermes_agents;
+begin
+ if webhook is null or webhook !~ '^[a-z0-9][a-z0-9_-]{0,63}$' then raise exception 'agentEventInvalid' using errcode='22023'; end if;
+ select * into held from public.hermes_agents a where a.company_id=c and a.id=record_agent_event.agent;
+ if not found then raise exception 'agentEventAgentUnknown' using errcode='P0002'; end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
+  values(c,null,'system','gtmworks','agent',held.id,'agent_event_run',
+   jsonb_build_object('webhook',webhook,'agent_name',held.name),'hermes_agent_audit',nextval('public.agent_log_ids'),now());
+end $_$;
+
+ALTER FUNCTION public.record_agent_event(c uuid, agent uuid, webhook text) OWNER TO postgres;
+
+--
 -- Name: record_agent_profile(uuid, text, boolean); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -24582,6 +24602,13 @@ GRANT ALL ON FUNCTION public.ready_made_looks(c uuid, templates text[]) TO authe
 
 REVOKE ALL ON FUNCTION public.ready_role_looks(c uuid, roles text[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.ready_role_looks(c uuid, roles text[]) TO authenticated;
+
+--
+-- Name: FUNCTION record_agent_event(c uuid, agent uuid, webhook text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.record_agent_event(c uuid, agent uuid, webhook text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_agent_event(c uuid, agent uuid, webhook text) TO service_role;
 
 --
 -- Name: FUNCTION record_agent_profile(agent uuid, engine_profile text, subagents_written boolean); Type: ACL; Schema: public; Owner: postgres

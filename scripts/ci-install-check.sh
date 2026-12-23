@@ -903,6 +903,16 @@ grep -q hermesProfileNotShared profile-refusal.log || { cat profile-refusal.log 
 marker="memory-check-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 docker exec -i "$engine_id" sh -ec 'mkdir -p "/opt/data/profiles/$1/memories"; printf "%s\n" "The company code word is $2." >> "/opt/data/profiles/$1/memories/MEMORY.md"; chown -R hermes:hermes "/opt/data/profiles/$1/memories"' sh "$first" "$marker" || fail "write a memory in the first company's profile"
 engine_node "$engine_key" - verify "$marker" < scripts/check-install-profiles.mjs || fail "runs on each company profile answer, and a company's memory and knowledge stay in its own runs"
+# An outside system's signed event (#4203, ADR 0078), sent to the public address through the gateway, starts a Run of the
+# first Company's main Agent; the Activity log says so once, and the event's own words are in no log of the web server,
+# the gateway or the Engine.
+event_marker="event-check-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+EVENT_PROFILE="$first" engine_node "$engine_key" - "$event_marker" < scripts/check-install-agent-event.mjs || { engine_errors; fail 'a signed event sent to the public address starts one Run of its Agent'; }
+[[ $(db -c "select string_agg(l.details->>'webhook',',') from public.company_log l join public.hermes_agents a on a.id=l.agent_id where l.action='agent_event_run' and a.profile='$first'") == install-check ]] || fail 'the Activity log says once that an event started a Run, and through which webhook'
+{ compose logs --no-color web gateway; docker logs "$engine_id"; docker exec "$engine_id" sh -c 'cat /opt/data/logs/*.log /opt/data/profiles/*/logs/*.log 2> /dev/null || true'; } > event-logs.log 2>&1
+grep -q webhook event-logs.log || fail "the logs the event passed through are read"
+! grep -q "$event_marker" event-logs.log || fail "an event's words are in no log"
+rm -f event-logs.log
 # The toolsets this release turned on for every Agent are offered to an Agent's Run on the pinned Engine, with the fake
 # model standing in for the video provider and the xAI key another ticket of #1126 gives (#1120, ADR 0042). The profile
 # gets them first, then the Engine restarts as a Settings change reaches it, so the requirement checks see them from cold.
