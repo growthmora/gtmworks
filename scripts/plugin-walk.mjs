@@ -176,7 +176,7 @@ async function walk() {
  };
  for(const one of [kept.session,kept.card,kept.routine]) one.catch(()=>{});
  /** @type {At} */ const at={on,engine,kept,inReadScope,read:{readPath,readRowsNow,restoreSessionMarks,markStop,readLooks,manage,refusal}};
- /** @type {[string,{ok:boolean,older:boolean,said:string}][]} */ const said=[]; const left=Object.entries(steps).filter(([,step])=>!step.parts), alone=Object.entries(steps).filter(([,step])=>step.parts);
+ /** @type {[string,{ok:boolean,older:boolean,said:string}][]} */ const said=[]; const left=Object.entries(steps);
  const next=async()=>{ for(let one;(one=left.shift());) said.push(...await taken(...one)); };
  /** @returns {Promise<[string,{ok:boolean,older:boolean,said:string}][]>} */
  const taken=async(/** @type {string} */ name,/** @type {(typeof steps)[string]} */ {does,works,parts})=>{
@@ -186,9 +186,6 @@ async function walk() {
  };
  // A few at a time, as the app's own reads are: the Engine answers a busy listener late, which is no missing route.
  await Promise.all(Array.from({length:4},next));
- // The many-profile reads go after the steps that write: a write of this process overtakes a read beside it, and after three
- // the reader leaves the route to an ordinary call (lib/engine/read-batch.mjs), which this step would tell as a missing one.
- for(const one of alone) said.push(...await taken(...one));
  writeFileSync(out,JSON.stringify(Object.fromEntries(said)));
  process.exit(0);
 }
