@@ -65,7 +65,7 @@ test('the Owner gives a provider key and the Engine holds it; the page never dra
  await page.locator('#mdl-key-anthropic-value').fill(key);
  await row.getByRole('button',{name:'Save key'}).click();
  // The key is then a Provider of its own, whose details show inline, with no field left.
- await expect(page.locator('#pv-d-key-anthropic').getByRole('button',{name:'Replace key'})).toBeVisible();
+ await expect(page.locator('#pv-d-key-anthropic').getByRole('button',{name:'Change the key of Anthropic'})).toBeVisible();
  await expect(page.locator('#mdl-key-anthropic-value')).toHaveCount(0);
  expect(fake.settings.profiles.get(space)?.env?.ANTHROPIC_API_KEY).toBe(key);
  expect(await page.content()).not.toContain(key);
