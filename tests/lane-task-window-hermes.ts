@@ -7,5 +7,5 @@ import { installTaskWindowFake, withTaskWindow } from './task-window-fake.mjs';
 // Playwright's --only-changed repeat every spec that imports the shared fake.
 export async function laneTaskWindowHermes():Promise<Awaited<ReturnType<typeof fakeHermes>>> {
  installTaskWindowFake();
- return withTaskWindow(await fakeHermes({ host: hermesHostOf(), port: 8642, managementPort: 9119 }));
+ return withTaskWindow(await fakeHermes({ host: hermesHostOf(), port: 8642, managementPort: 9119, webhookPort: 8644 }));
 }

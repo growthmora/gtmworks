@@ -101,7 +101,7 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   be traced to its call.
 - `"event":"engine_state"`: a listener of a Company's Engine changed its health (#772, #781), written by the one
   transport (`lib/engine/transport.mjs`) for every caller, the web and the worker: one line per change of state, never
-  one per call. Fields: `engine` (its host and port), `listener` (`api` or `management`), `state` (`slow`: a call timed
+  one per call. Fields: `engine` (its host and port), `listener` (`api`, `management` or `webhook`), `state` (`slow`: a call timed
   out; `down`: nothing could connect; `up`: it answers again) and `cause` (`timedOut`, `refused`, `nameNotFound`,
   `noNetwork` or `failed`; null when `up`). A slow listener is asked one call at a time, after a wait of 250 ms that
   doubles with each timeout in a row up to 8 s (the Run lifecycle's calls, a Run's start, record, events, answer, permission and stop, go at their turn without it); a down one is asked one call at a time with no wait. A slow Engine reads

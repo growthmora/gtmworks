@@ -8,3 +8,4 @@ decision: new (#4226)
 ## Cases
 | `plan-board-leaving.spec.ts` "changes made just before going to another page of gtmworks are saved, a file among them (#4226)" | stays | New (#4226): the board's frame is taken off gtmworks's page by the real router, and what waited is read back from the store. |
 | `plan-board-leaving.spec.ts` "the Kanban tab waits for a change on its way, and closing or reloading the page asks first (#4226)" | stays | New (#4226): the browser's own question and a whole page opened in place of this one, which no unit test has. |
+| `plan-board-leaving.spec.ts` "the browser is asked to hold the page back only while something is unsaved (#4301)" | stays | New (#4301): the listeners are counted on gtmworks's own page, in the browser, before, during and after a save held on its way. |

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
 import { sharedSkillNames } from '../lib/shared-skills.mjs';
-import { everyAgentGets, noAgentGets, managedPlatforms, managedSettings, managedToolsets, fixedToolsets, profileConfig, profileSettingsDiffer, appToolset, forbiddenOf, companyProfile, isAgentProfile, isMainAgentProfile, mainAgentToolset, workFolder } from '../lib/agent-toolsets.mjs';
+import { eventToolsets, everyAgentGets, noAgentGets, managedPlatforms, managedSettings, managedToolsets, fixedToolsets, profileConfig, profileSettingsDiffer, appToolset, forbiddenOf, companyProfile, isAgentProfile, isMainAgentProfile, mainAgentToolset, workFolder } from '../lib/agent-toolsets.mjs';
 
 // The 36 toolsets the pinned release names for a session (toolsets.py, TOOLSETS keys of v0.23.0, without the `hermes-*`
 // entries, which are whole Hermes surfaces rather than a session's toolset), so a misspelt name fails here instead of
@@ -37,8 +37,11 @@ test('the install\'s managed configuration is this module\'s list, for the Run A
   const managed=load(readFileSync('scripts/engine-managed.yml','utf8'));
   // #1355: a Routine's run is the Engine's `cron` platform, which falls back to Hermes's default (no `kanban`, no video
   // tools, no X search, no plugin toolset) unless the managed file names it: every Agent gets the same list there too.
-  assert.deepEqual(managed.platform_toolsets,{api_server:[...managedToolsets],cli:[...managedToolsets],cron:[...managedToolsets]});
-  assert.deepEqual([...managedPlatforms],Object.keys(managed.platform_toolsets),'the module names every platform the file holds');
+  assert.deepEqual(managed.platform_toolsets,{api_server:[...managedToolsets],cli:[...managedToolsets],cron:[...managedToolsets],webhook:[...eventToolsets]});
+  // #4203: a Run an outside event started has no App and no plugin tool.
+  assert.deepEqual(eventToolsets,['web','vision','clarify','no_mcp']);
+  assert.deepEqual(managed.known_plugin_toolsets,{webhook:[mainAgentToolset]});
+  assert.deepEqual([...managedPlatforms,'webhook'],Object.keys(managed.platform_toolsets),'the module names every platform the file holds');
   assert.deepEqual(managedToolsets,[...everyAgentGets,mainAgentToolset]);
   assert.deepEqual(managed.agent.disabled_toolsets,[...noAgentGets]);
   assert.equal(managed.approvals.unattended_mode,'approve','code runs unattended');
