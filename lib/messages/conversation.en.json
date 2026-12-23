@@ -225,6 +225,7 @@
   "liveNotSent": "Couldn’t send what you said. Say it again.",
   "liveNotSentSpoken": "Sorry, I couldn’t reach {0} for that.",
   "liveMicDenied": "The microphone could not be opened. Allow it in the browser and try again.",
+  "liveMicGone": "The microphone went away, so the voice conversation ended. Connect it and start again.",
   "liveNotSetUp": "Voice isn’t set up yet. An Administrator sets this up.",
   "liveFailed": "The live voice conversation couldn’t start. Try again.",
   "liveOff": "Live voice is off for this Company. An Administrator turns it on.",
