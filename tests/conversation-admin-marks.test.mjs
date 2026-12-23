@@ -128,7 +128,7 @@ test('a message to the main Agent does not wait for the models offered: its mark
   await send(fake,contributor,session,'REPLY done','k5');
   assert.equal(mark(),undefined);
   letGo(); fake.settings.managedDelay=null;
-  await until(()=>fake.settings.managed.some(call=>String(call.path).startsWith('/api/plugins/gtmworks/owner-sessions/models')),'the models did not reach the plugin');
+  await until(()=>fake.settings.managed.some(call=>String(call.path).startsWith('/api/plugins/gtmworks/owner-sessions/offered')),'the models did not reach the plugin');
   assert.equal(mark(),undefined); assert.deepEqual(fake.settings.ownerModels,[]);
  } finally { letGo(); await fake.close(); }
 });
@@ -141,10 +141,10 @@ test('a plugin of an earlier release, which waits for no models, has them with t
   const session=`gtmworks-${crypto.randomUUID()}`;
   fake.settings.sessions.set(session,{profile:main,messages:[]});
   assert.equal((await provideProfile(install(fake),{name:spaceOfCompany(company),soul:'',config:profileConfig(spaceOfCompany(company))})).state,'configured');
-  fake.settings.earlierPlugin={revision:'0123456789ab',lacks:['/owner-sessions/models']}; forgetOlderPlugins();
+  fake.settings.earlierPlugin={revision:'0123456789ab',lacks:['/owner-sessions/offered']}; forgetOlderPlugins();
   await send(fake,owner,session,'REPLY done','k6');
   assert.deepEqual(fake.settings.ownerModels.at(-1),{session,access:[]});
-  assert.equal(fake.settings.managed.some(call=>String(call.path).startsWith('/api/plugins/gtmworks/owner-sessions/models')),false);
+  assert.equal(fake.settings.managed.some(call=>String(call.path).startsWith('/api/plugins/gtmworks/owner-sessions/offered')),false);
  } finally { await fake.close(); }
 });
 

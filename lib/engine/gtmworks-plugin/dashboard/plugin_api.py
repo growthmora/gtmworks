@@ -118,7 +118,7 @@ class Mark(BaseModel):
     members: Optional[list[Member]] = Field(default=None, max_length=1000)
     # The Company's default thinking level, which the make tool writes into a new Agent's own profile (#3986).
     effort: Optional[str] = Field(default=None, max_length=16)
-    # The models offered come after the message (#4510, `/owner-sessions/models`).
+    # The models offered come after the message (#4510, `/owner-sessions/offered`).
     pending: bool = False
 
 
@@ -145,7 +145,7 @@ def mark(body: Mark):
 
 
 # The models offered, given to the one mark that waits for them (#4510, marks.py `settle`).
-@router.post("/owner-sessions/models")
+@router.post("/owner-sessions/offered")
 def mark_models(body: Settled):
     access = None if body.access is None else [{"provider": one.provider, "models": one.models} for one in body.access]
     return {"ok": True, "session_id": body.session_id, "settled": marks.settle(body.session_id, body.marked, access, body.unread)}

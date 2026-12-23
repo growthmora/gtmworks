@@ -2685,7 +2685,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(turn==='lose') { request.socket.destroy(); return; }
     return send(response,200,{ok:true,profile:target,old,name});
    }
-   const pluginRoute=url.pathname.match(/^\/api\/plugins\/gtmworks\/owner-sessions(\/models)?$/);
+   const pluginRoute=url.pathname.match(/^\/api\/plugins\/gtmworks\/owner-sessions(\/offered)?$/);
    if(pluginRoute) {
     const named=url.searchParams.get('profile')||'default';
     if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
@@ -2701,7 +2701,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     }
     if(request.method==='POST') {
      // A plugin that has no route to give the models later knows no mark that waits for them.
-     const waits=body?.pending===true&&!lacksRoute(settings,'POST','/owner-sessions/models');
+     const waits=body?.pending===true&&!lacksRoute(settings,'POST','/owner-sessions/offered');
      if(typeof body?.session_id!=='string'||!body.session_id||typeof body?.person!=='string'||!body.person) return send(response,422,{detail:'session_id, person'});
      // #3371: the Company's Members and the Agents each may talk to, as the plugin's route takes them; a malformed list
      // is refused for the whole call, as the route's own model refuses it.

@@ -38,19 +38,25 @@ export const steps={
  'an Agent is renamed':{routes:['POST /agent-names'],does:({on})=>on(main).plugin.renameAgent({profile:agent,name:'Sara'}),works:said=>said.state==='renamed'&&said.name==='Sara'},
  'an Agent with no name is given one':{routes:['POST /agent-names/if-empty'],does:({on})=>on(main).plugin.nameUnnamedAgent({profile:unnamed,name:'Quill'}),works:said=>said.state==='renamed'},
  'what the team tools did is read':{routes:['GET /agent-acts'],does:({on})=>on(main).plugin.agentActs({}),works:said=>said.state==='found'},
- 'an Administrator\'s session is marked, and the mark taken off':{routes:['POST /owner-sessions','POST /owner-sessions/models','GET /owner-sessions','DELETE /owner-sessions'],
+ 'an Administrator\'s session is marked, and the mark taken off':{routes:['POST /owner-sessions','GET /owner-sessions','DELETE /owner-sessions'],
   does:async({on})=>{
    const {plugin}=on(main); const session=`s-${hex()}`, person=randomUUID();
    const mark={session,person,tools:['make','connections'],access:[{provider:'openrouter',models:null}],members:[{name:'Mona',role:'owner',agents:['Sara']}],effort:'high'};
    const marked=await plugin.markOwner(mark), held=await plugin.ownerSessions(), cleared=await plugin.forgetOwnerSession({session}), after=await plugin.ownerSessions();
-   // The models offered come after the message (#4510): to the mark that waits for them, and to no other.
-   const waits=await plugin.markOwner({...mark,access:undefined,unread:true,pending:true});
-   const given=[await plugin.settleOwner({session,marked:1,access:mark.access}),await plugin.settleOwner({session,marked:waits.pending??0,access:mark.access}),await plugin.settleOwner({session,marked:waits.pending??0,access:null})].map(({state})=>state);
+   await plugin.markOwner(mark);
    const all=await plugin.forgetOwner({person});
    const has=read=>read.sessions?.some((/** @type {any} */ one)=>one.session===session);
-   return {marked,given,held:has(held),cleared,after:has(after),all};
+   return {marked,held:has(held),cleared,after:has(after),all};
   },
-  works:said=>said.marked.state==='marked'&&said.held===true&&said.cleared.removed===1&&said.after===false&&said.all.removed===1&&said.given.join()==='gone,settled,gone'},
+  works:said=>said.marked.state==='marked'&&said.held===true&&said.cleared.removed===1&&said.after===false&&said.all.removed===1},
+ // The models offered come after the message (#4510): to the mark that waits for them, once, and to no other.
+ 'a mark is given the models offered':{routes:['POST /owner-sessions/offered'],
+  does:async({on})=>{
+   const {plugin}=on(main); const session=`s-${hex()}`, access=[{provider:'openrouter',models:null}];
+   const {pending=0}=await plugin.markOwner({session,person:randomUUID(),unread:true,pending:true});
+   return [await plugin.settleOwner({session,marked:1,access}),await plugin.settleOwner({session,marked:pending,access}),await plugin.settleOwner({session,marked:pending,access:null})];
+  },
+  works:said=>said.map((/** @type {any} */ one)=>one.state).join()==='gone,settled,gone'},
  'a Plan card\'s Run is granted and ended':{routes:['POST /plan-grants','DELETE /plan-grants'],
   does:async({on})=>[await on().plugin.grantPlanRun({session:'s1',grant:randomBytes(32).toString('base64url'),board:randomUUID(),card:randomUUID(),mention:randomUUID()}),await on().plugin.endPlanRun({session:'s1'})],
   works:([granted,ended])=>granted.state==='granted'&&ended.state==='ended'},
@@ -124,7 +130,7 @@ export const steps={
  // a step of its own for each (`parts`), so a kind a change adds is a new step.
  'a Settings part reads many profiles in one call':{routes:['POST /reads'],parts:true,
   does:async({engine,read,inReadScope,kept})=>{ await kept.session; const at=read.readPath;
-   const paths=Object.fromEntries(Object.entries(at).map(([name,path])=>[name,typeof path==='string'?path:['usage','usageSessions'].includes(name)?path(agent,7):name==='skillContent'?null:name==='reveal'?path(agent,'OPENCODE_GO_API_KEY'):path(agent)]).filter(([,path])=>path));
+   const paths=Object.fromEntries(Object.entries(at).map(([name,path])=>[name,typeof path==='string'?path:['usage','usageSessions'].includes(name)?path(agent,7):name==='skillContent'?null:name==='reveal'?path(agent,'OPENCODE_GO_API_KEY'):name==='routineWeek'?path(agent,Math.floor(Date.now()/1000)):path(agent)]).filter(([,path])=>path));
    return Object.fromEntries(await Promise.all(Object.entries(paths).map(async([name,path])=>[name,await inReadScope(()=>engine.prefetch([path]))||(await kept.lacks(path)?'older':'the plugin does not answer it')]))); },
   works:said=>said===true},
 };
