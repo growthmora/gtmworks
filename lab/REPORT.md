@@ -20,10 +20,10 @@ Cost runs as the request ordered it: work lost, then something untrue, then a pe
 | 10 | **"The message was not sent" when it was**, in a Team chat, while everyone could see it. A Team chat that could no longer be read said the Agent was writing for as long as the page stayed open. | Fixed, #4230 |
 | 11 | **"Could not send the message" while the Agent was answering it**, in a private chat and a new one. | Fix ready, its pull request not open yet (#4240) |
 | 12 | **An Agent's save that failed part way said nothing was saved.** Some of it was, and Cancel then showed text the Agent no longer had. Cancel also worked while Save was on its way. | Fixed, #4255 |
-| 13 | **Delete, archive, restore and rename said nothing changed when it had**, and Delete pressed again was refused for good. One failed read emptied All conversations with nothing to press. A command in an archived chat left it archived. | Fixed, #4254 |
+| 13 | **Delete, archive, restore and rename said nothing changed when it had**, and Delete pressed again was refused for good. One failed read emptied All conversations with nothing to press. A command in an archived chat left it archived. | Fix in review, #4254 |
 | 14 | **A page left open after signing out said nothing**, and a message sent from it answered "Conversation or agent not found". Any single failed read of a person's Role told them their Role could not write, and stopped a Team chat following its Agent until a reload. | Fix ready, its pull request not open yet (#4225) |
 | 15 | **The Agent got the same steer twice** when its answer was lost, and a queued message being steered was lost if the page closed. | Fix in review, #4286 |
-| 16 | **Labels that could not be read looked like none**: a list filtered by one hid every chat, and a label whose answer was lost was made twice. A waiting list that could not be read counted as nothing waiting. | Fixed, #4264 |
+| 16 | **Labels that could not be read looked like none**: a list filtered by one hid every chat, and a label whose answer was lost was made twice. A waiting list that could not be read counted as nothing waiting. | Fix in review, #4264 |
 | 17 | **An Agent's tabs failed where nobody looked**: an upload that failed after its person opened another tab, a note that could never be saved after the Agent changed it, and Library, Routines and quick commands with nothing to press. A Routine whose answer was lost was made twice, and each run is paid. | Fixed, #4244 |
 
 ## Left, with the reason
