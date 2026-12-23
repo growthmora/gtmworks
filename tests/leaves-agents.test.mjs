@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, existsSync, readdirSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -34,6 +34,7 @@ docker() {
   case "$*" in
     *'cat /app/install/scripts/engine-template.yml') cat "$RELEASE/template"; [ -z "\${IMAGE_FAILS:-}" ];;
     *'ls /app/install/supabase/migrations') cat "$RELEASE/migrations";;
+    *'cat /app/install/scripts/'*) cat "$RELEASE/mounted";;
     *'plugin-package-write.mjs manifest'*) cat "$RELEASE/plugin.yaml";;
     *'install-env.mjs missing') cat "$RELEASE/missing";;
     'compose --project-directory '*'config --hash *') grep -q '^NEW=' "$5" && echo 'auth auth-new-setting'; cat "$RELEASE/services";;
@@ -57,7 +58,8 @@ function ask(t, change = () => {}, { env = {}, run = 'leaves_agents "$INSTALL"',
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const write = (path, text) => { mkdirSync(join(root, path, '..'), { recursive: true }); writeFileSync(join(root, path), text); };
   for (const [path, text] of Object.entries({
-    'release/template': 'services:\n  engine: {}\n', 'release/migrations': '001.sql\n002_cutover.sql\n003.sql\n', 'release/plugin.yaml': yaml(now), 'release/missing': '',
+    'release/template': 'services:\n  engine: {}\n', 'release/migrations': '001.sql\n002_cutover.sql\n003.sql\n', 'release/plugin.yaml': yaml(now), 'release/missing': '', 'release/mounted': 'listen 8080;\n', 'install/scripts/nginx.conf': 'listen 8080;\n',
+    'release/docker-compose.install.yml': 'services:\n  db:\n    volumes:\n      - database:/data\n      - ./supabase/migrations:/migrations:ro\n  gateway:\n    volumes:\n      - ./scripts/nginx.conf:/etc/nginx/default.conf:ro\n',
     'release/services': `${services}web web-2\nworker worker-2\nplan-board board-2\n`,
     'install/.env.install': 'SECRET=1', 'install/scripts/engine-template.yml': '# as it runs\nservices:\n  engine: {}\n', 'install/applied': '001.sql\n002_cutover.sql\n',
     'install/.install-lock/previous-engine/engine-template.yml': 'services:\n  engine: {}\n', 'install/.install-lock/work-sandbox-image': 'sandbox-1\n',
@@ -93,6 +95,7 @@ const full = {
   'a service around the app that goes': [({ write }) => write('release/services', services.replace('storage storage-1\n', '')), around],
   'a setting a service around the app would get': [({ write }) => write('release/missing', 'NEW=1\n'), around],
   'a service around the app that is stopped': [({ write }) => write('install/services', running(services).replace('rest-1 running', 'rest-1 exited')), around],
+  'another configuration of the gateway': [({ write }) => write('release/mounted', 'listen 9090;\n'), 'it changes a file a service around the app reads (scripts/nginx.conf).'],
   'an image that cannot be read': [undefined, unread, { IMAGE_FAILS: '1' }],
   'a plugin that states no revision': [({ write }) => write('release/plugin.yaml', 'description: none\n'), 'the release\'s plugin could not be read.'],
   'a database that does not answer': [undefined, 'the migrations this install applied could not be read.', { DB_FAILS: '1' }],
@@ -116,5 +119,4 @@ test('an update with only the database copied stops before it migrates when it w
   assert.equal(ask(t, ({ write }) => write('release/plugin.yaml', yaml(next)), { ...late, env: { GTMWORKS_DATABASE_COPY: '' } }).status, 0);
   const at = text => { const index = install.indexOf(text); assert.ok(index > 0, text); return index; };
   assert.ok(at('\nagents_still_left || exit $?\n') < at('\nbackup_before_drop || exit 1\napply_migrations\n'));
-  assert.ok(!existsSync('.install-lock'));
 });

@@ -1080,6 +1080,11 @@ leaves_agents() {
   # The settings the release would add are in the services' definitions too.
   docker run --rm --env-file .env.install "$release_image" node /app/install/lib/install-env.mjs missing > "$la_next/missing" \
     && { cat .env.install; echo; cat "$la_next/missing"; } > "$la_next/.env.install" || { echo "$la_unread"; return 1; }
+  # What those services read from the install's files (the gateway's configuration) is in no definition's hash.
+  for la_file in $(sed -n 's/^ *- \.\/\([^:]*\.[a-z]*\):.*/\1/p' "$la_files/docker-compose.install.yml"); do
+    docker run --rm "$release_image" cat "/app/install/$la_file" > "$la_next/mounted" || { echo "$la_unread"; return 1; }
+    cmp -s "$la_next/mounted" "$la_file" || { echo "it changes a file a service around the app reads ($la_file)."; return 1; }
+  done
   # The app, the worker and the Plan board are what such an update replaces; every other service runs as it would be made.
   la_around() { grep -Ev '^(web|worker|plan-board) ' | sort; }
   docker compose --project-directory "$PWD" --env-file "$la_next/.env.install" -f "$la_files/docker-compose.install.yml" config --hash '*' > "$la_next/hashes" 2> /dev/null \

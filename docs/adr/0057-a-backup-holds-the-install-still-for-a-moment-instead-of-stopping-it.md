@@ -109,9 +109,9 @@ to a day of their work can be lost.
 1. **The release's own installer says whether the database is enough** (`install.sh leaves-agents`), before anything of
    it is placed, by what it would start against what runs: the same comparison that leaves the Agents running (#4490).
    It says no for a cutover the database has not applied, a service around the app (database, sign-in, the database's
-   API, storage, gateway) that would be made again or does not run, an Engine, work sandbox or helper that would be
+   API, storage, gateway) that would be made again, reads a changed file or does not run, an Engine, work sandbox or helper that would be
    started again, and anything it cannot read. The update asks again right before its first migration, and stops there as
-   a wait when the answer changed, so the next try takes the full backup.
+   a wait when the answer changed, and every try after it takes the full backup until an update is installed.
 2. **A copy counts only once it was read back whole** (`pg_restore` to nowhere). When it cannot be made or read, nothing
    is updated. It is a `pg_dump` of the one database, taken while everything serves: it holds nothing still.
 3. **The full backup runs once a night** from the updater's own run, from 03:00 server time, so nothing more is installed

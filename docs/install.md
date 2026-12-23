@@ -394,10 +394,10 @@ database first, which takes seconds, and the log says so and names the copy (`Da
 "[What each copy holds](#what-each-copy-holds)" says what that saves and what it does not. The update
 goes ahead only once the copy was read back whole; when it cannot be made, nothing is updated.
 Every other update takes the full backup: one that starts a Company's Engine or work sandbox
-again, applies a cutover or changes a service around the app, one the updater cannot tell, Update
+again, applies a cutover or changes a service around the app or a file it reads, one the updater cannot tell, Update
 now, `gtmworks update`, and every update of an install that follows tagged releases.
 
-Update backs up first and prints the archive's path (`--no-backup` skips it),
+Every other update takes the full backup first and prints the archive's path (`--no-backup` skips it). An update
 downloads the new release's two files, pulls its images by digest, applies its
 migrations from inside the new image and recreates the containers whose image
 changed — every Company's Engine included: an Engine whose image the release
@@ -556,7 +556,7 @@ place of a full backup.
 
 The updater takes a full backup by itself once a night, from 03:00 on the server's clock,
 whether or not anything was updated and whether or not automatic updates are on. One missed
-because the server was off is made when it is back. It never runs beside an update: Update now
+because the server was off is made when it is back, and an update that did not finish is finished before it. It never runs beside an update: Update now
 pressed meanwhile starts once the backup is made, and `gtmworks update` says to wait for it.
 Agents keep working through it, held still only for the moment every backup holds them; where
 Docker cannot do that, the nightly backup fails rather than stop them, and `gtmworks backup` takes

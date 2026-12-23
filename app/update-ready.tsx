@@ -140,18 +140,18 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
  // A nightly backup that failed (#4493) stays in the window until a full one is made; its dot goes once it was opened.
  const backup=state?.backup??null, backupNew=!!backup&&backup.failedAt!==backupSeen;
  const something=!!update||runs||failed||backupNew||fresh.length>0;
- const label=runs?(state.state==='requested'?t('updateWaitingTitle'):t('updatingTitle')):failed?t('updateFailedTitle'):backupNew?t('backupFailedTitle'):update?t('updateReady'):t('whatsNew');
- const words=unfinished&&!runs?t('updateFailedTitle'):!something&&backup?t('backupFailedTitle'):label;
+ const label=runs?(state.state==='requested'?t('updateWaitingTitle'):t('updatingTitle')):failed||unfinished?t('updateFailedTitle')
+  :backupNew?t('backupFailedTitle'):update?t('updateReady'):backup&&!fresh.length?t('backupFailedTitle'):t('whatsNew');
  const hide=()=>{ if(update) write(hiddenKey(person),updateKey(update)); closeWindow(); setUpdate(null); };
  const shownEnded=ended||unfinished;
  const progress=!!state&&!!opened&&(running(state.state)||shownEnded);
  return <>
   {/* In the rail its words are its name and title, its icon and dot what shows (the rail's items are a word or none). */}
-  {(something||unfinished||backup)&&(rail?<button type="button" className="rail-item rail-update" aria-haspopup="dialog" title={words} onClick={openWindow}>
+  {(something||unfinished||backup)&&(rail?<button type="button" className="rail-item rail-update" aria-haspopup="dialog" title={label} onClick={openWindow}>
    <span className="rail-well"><ShellIcon name="download"/>{something&&<span className="sb-update__dot rail-update__dot"/>}</span>
-   <span className="sr-only">{words}{something&&<> {t('updateDotNew')}</>}</span></button>
+   <span className="sr-only">{label}{something&&<> {t('updateDotNew')}</>}</span></button>
   :<button type="button" className="sb-item sb-update" aria-haspopup="dialog" onClick={openWindow}>
-   <ShellIcon name="download"/><span className="od-fill">{words}</span>
+   <ShellIcon name="download"/><span className="od-fill">{label}</span>
    {something&&<span className="sb-update__dot"><span className="sr-only"> {t('updateDotNew')}</span></span>}</button>)}
   {opened&&<Dialog open onOpenChange={next=>{ if(!next) closeWindow(); }}>
    <DialogContent showCloseButton={false} className="gw modal modal--upd">

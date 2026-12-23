@@ -3921,6 +3921,11 @@ test('an update held after it copied the database keeps no copy, and Agents that
  assert.equal(m.file('.install-release'),`${mainRef}\n`);
  assert.equal(existsSync(join(m.dir,'.gtmworks-auto-failed')),false,'a wait is not a failure');
  assert.equal(readFileSync(m.env.DB_FILE,'utf8'),'001.sql\n002.sql\n003.sql\n004.sql\n');
+ // The next try takes the full backup, though the release still says a copy is enough; the one after an install asks anew.
+ quiet();
+ ok(run());
+ assert.deepEqual(m.steps(),['backup','update']);
+ assert.equal(existsSync(join(m.dir,'.gtmworks-copy-refused')),false);
 });
 
 test('copies of the database go by number, apart from the full backups, and only when an update goes ahead', t => {
@@ -3976,6 +3981,7 @@ test('a copy of the database that cannot take the place of the one that serves c
   [{COPY_BREAKS:'1'},'001.sql',/could not be loaded whole/],
   [{},'001.sql\n999.sql',/holds migrations that the release this install runs does not carry \(999\.sql\)/],
   [{ENGINES_DIFFER:'1'},'001.sql',/does not name the same Companies' Engines this install has/],
+  [{ENGINES_DIFFER:'75'},'001.sql',/Another install step holds the install lock: run this again once it finishes/],
   [{SWAP_FAILS:'1'},'001.sql',/could not take the place of the database that serves/],
  ]) {
   const {m}=onMain(t);
@@ -4066,6 +4072,20 @@ test('the nightly backup never runs beside an update, and Update now goes first'
  auto.m.idle();
  ok(auto.tick());
  assert.deepEqual(auto.m.steps(),['backup','update']);
+});
+
+test('an update that did not finish is finished before the nightly backup, which follows it', t => {
+ const {m,tick}=nightly(t,{row:'button=t auto=t state=idle used=7200'});
+ ok(tick());
+ const release=m.file('.install-release');
+ rmSync(join(m.dir,'.install-release'));
+ m.tick(60); m.idle();
+ ok(tick());
+ // gtmworks install runs the installer with no operation of its own.
+ assert.deepEqual(m.installer(),[`${releases['v1.2.3'].hex} `],'the repair is not held by the backup that is due');
+ assert.equal(m.file('.install-release'),release);
+ ok(tick());
+ assert.deepEqual(m.steps(),['backup']);
 });
 
 test('a nightly backup that fails is recorded with the last good one, and any full backup after it ends that', t => {

@@ -226,7 +226,7 @@ test('a nightly backup that failed is said in the updates window with the date o
  const window = await openWindow(screen, /^The nightly backup failed/);
  await expect.element(window.getByRole('heading', { name: 'The nightly backup failed' })).toBeVisible();
  const section = () => (window.element().querySelector('[aria-labelledby="upd-backup"]')?.textContent ?? '').replace(/[⁦-⁩]/g, '');
- expect(section()).toContain(`It failed on ${day(backup.failedAt)}. The last good backup is from ${day(backup.lastGoodAt)}.`);
+ expect(section()).toContain(`It failed on ${day(backup.failedAt)}. The last good full backup is from ${day(backup.lastGoodAt)}.`);
  expect(section()).toContain('gtmworks backup');
  // Opening the window is seeing it: the dot goes, and the item stays while the failure stands.
  await window.getByRole('button', { name: 'Close' }).click();
@@ -236,7 +236,7 @@ test('a nightly backup that failed is said in the updates window with the date o
  await screen.rerender(shown(1));
  await expect.poll(itemText(screen)).toBe('The nightly backup failed (new)');
  await openWindow(screen, /^The nightly backup failed/);
- expect(section()).toContain('There is no good backup on the server.');
+ expect(section()).toContain('There is no good full backup on the server.');
  // A good one since: nothing to say, so no item.
  answering([{ ...idle, backup: null }]);
  await screen.rerender(shown(2));

@@ -69,7 +69,7 @@
   "updateNextFinish": "gtmworks finishes this update by itself in the next quiet hour while automatic updates are on, or with Update now from an hour after it stopped. Nobody needs to run a command on the server.",
   "backupFailedTitle": "The nightly backup failed",
   "backupFailedAt": "It failed on {0}.",
-  "backupLastGood": "The last good backup is from {0}.",
-  "backupNoneGood": "There is no good backup on the server.",
+  "backupLastGood": "The last good full backup is from {0}.",
+  "backupNoneGood": "There is no good full backup on the server.",
   "backupFailedNext": "The next one is tonight. To take one now, run on the server:"
 }
