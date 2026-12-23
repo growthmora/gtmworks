@@ -291,3 +291,20 @@ test('a page drawn for another Role than the reader has now is drawn again once,
  await next(); await next();
  expect(refresh).toHaveBeenCalledTimes(1);
 });
+
+afterEach(() => { segments.now = []; });
+test('the Plan board\'s page is not drawn again for another Role while it is open, and the next page is (#4431)', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ let polls = 0;
+ vi.stubGlobal('fetch', async () => { polls++; return Response.json({ agents: { reach: 'idle' }, role: 'viewer' }); });
+ const next = async () => { const before = polls; await vi.advanceTimersByTimeAsync(5000); await vi.waitFor(() => expect(polls).toBe(before + 1)); };
+ const page = () => <ShellPlace lead="reach" chatAgents={{}}><SidebarLive person="p-1" company="co-1" agents={['reach']} role="contributor" states={{ reach: 'idle' }}><p>Page</p></SidebarLive></ShellPlace>;
+ segments.now = ['plan', 'b', 'board-1'];
+ const screen = await render(page());
+ await next(); await next(); await next();
+ expect(refresh).not.toHaveBeenCalled();
+ segments.now = ['home'];
+ await screen.rerender(page());
+ await next();
+ await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+});
