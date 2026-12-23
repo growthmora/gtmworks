@@ -333,40 +333,51 @@ def settle(home, *, root: Path | None = None) -> None:
 
 def _renewed_by(root: Path, app: str, astray: Path) -> Path | None:
     """The token file of the sign-in a token in the Engine's own home renewed, or None when it is not certain which. The one
-    with its refresh token, where the vendor keeps it. Else the only one whose access token had ended and that was not
-    written since, when it ended just before the first renewal written there, which made the lock beside it."""
-    found, made = _token(astray), astray.stat().st_mtime
+    with its refresh token, where the vendor keeps it. Else the only one whose access token ended in the time before that
+    renewal and that was not written since, when it ended before the first renewal written there, which made the lock
+    beside it. A profile with the App on must have it, from the same vendor."""
+    token, written = _token(astray), astray.stat().st_mtime
     lock = astray.with_name(f"{app}{LOCK}")
-    first = min(made, lock.stat().st_mtime) if lock.is_file() else made
-    held = {Path(os.path.realpath(path)) for home in _homes(root) if (path := home / FOLDER / f"{app}{TOKEN}").is_file()}
-    signed = {path: token for path in held if (token := _token(path)).get("refresh_token")}
-    same = [path for path, token in signed.items() if token["refresh_token"] == found.get("refresh_token")]
-    if same:
-        return same[0] if len(same) == 1 else None
-    # A second of room: the end the Engine writes is a moment later than the one it goes by.
-    ended = {path: token["expires_at"] for path, token in signed.items() if isinstance(token.get("expires_at"), (int, float))
-             and token["expires_at"] <= made + 1 and path.stat().st_mtime <= made}
-    if not found.get("refresh_token") or len(ended) != 1:
+    first = min(written, lock.stat().st_mtime) if lock.is_file() else written
+    files = {home: Path(os.path.realpath(home / FOLDER / f"{app}{TOKEN}")) for home in _homes(root)}
+    signed = {path: own for path in set(files.values()) if (own := _token(path)).get("refresh_token")}
+    could = [path for path, own in signed.items() if own["refresh_token"] == token.get("refresh_token")]
+    if not could and token.get("refresh_token"):
+        # A second of room: the end the Engine writes is a moment later than the one it goes by.
+        could = [path for path, own in signed.items() if isinstance(own.get("expires_at"), (int, float))
+                 and first - RENEWED_WITHIN <= own["expires_at"] <= written + 1 and path.stat().st_mtime <= written]
+        if len(could) == 1 and signed[could[0]]["expires_at"] > first + 1:
+            return None
+    if len(could) != 1 or not any(path == could[0] and _entry(home, app) for home, path in files.items()):
         return None
-    [(path, end)] = ended.items()
-    return path if -1 <= first - end <= RENEWED_WITHIN else None
+    issuers = {one["hermes_issuer"] for one in (token, signed[could[0]]) if one.get("hermes_issuer")}
+    return could[0] if len(issuers) < 2 else None
 
 
 def bring_back(*, root: Path | None = None) -> None:
     """Every token of an App in the Engine's own home that renewed a profile's sign-in, moved to that sign-in, whose own
     refresh token the vendor may take no more. Left alone when it is not certain whose it is, or the Engine has the App itself."""
-    from hermes_cli.config import read_user_config_raw
     root = Path(root or _root())
     for astray in list((root / FOLDER).glob(f"*{TOKEN}")):
         app = astray.name.removesuffix(TOKEN)
-        if not APP.match(app) or app in ((read_user_config_raw(root / "config.yaml") or {}).get("mcp_servers") or {}):
+        if not APP.match(app):
             continue
-        with _fence(root / FOLDER / app):
-            mine = _renewed_by(root, app, astray) if astray.is_file() else None
-            if mine is None:
-                continue
-            with _fence(mine.with_name(mine.name.removesuffix(TOKEN))):
-                if _newer(astray, mine):
-                    os.replace(astray, mine)
-                    logger.info("gtmworks: a renewed sign-in of App %s was brought back to its Agent", app)
-                _clear(root, app)
+        try:
+            _bring_back(root, app, astray)
+        except Exception:  # noqa: BLE001 - the other Apps' are still brought back; this one is tried at the next start
+            logger.warning("gtmworks: a renewed sign-in of App %s was not brought back", app, exc_info=True)
+
+
+def _bring_back(root: Path, app: str, astray: Path) -> None:
+    from hermes_cli.config import read_user_config_raw
+    if app in ((read_user_config_raw(root / "config.yaml") or {}).get("mcp_servers") or {}):
+        return
+    with _fence(root / FOLDER / app):
+        renewed = _renewed_by(root, app, astray) if astray.is_file() else None
+        if renewed is None:
+            return
+        with _fence(renewed.with_name(renewed.name.removesuffix(TOKEN))):
+            if _newer(astray, renewed):
+                os.replace(astray, renewed)
+                logger.info("gtmworks: a renewed sign-in of App %s was brought back to its Agent", app)
+            _clear(root, app)

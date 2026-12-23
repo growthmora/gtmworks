@@ -29,6 +29,10 @@ A is the main Agent; B, C, D and E are others. D has the App in its settings fro
 | S8 | Turned off for A while its vendor window is open, B deleted, then off for C and D? | The others go on after each; no file is left after the last. |
 | S9 | An Agent signed in on its own before, then a second Agent? | The first works as it is; the second is given its sign-in with no window; both work. No file is left when both are deleted. |
 
+S8 found a fault while it was built: the worker of an ended sign-in goes on for some seconds, and where it finds no file it
+writes back those it read before it began (`hermes_cli/web_server_mcp.py`, `_run_dashboard_mcp_oauth`). The plugin removes
+them once that worker has ended.
+
 An App left idle, with no turn running, is a run of its own (#4551): `sh docs/engine-probes/shared-app-sign-in/run.sh idle`,
 about three minutes, as a connection seen well is not asked again for 90 s. A has a sign-in of its own; B and C share one.
 What runs is gtmworks's look at each App (`work_faults.py`), which its worker makes once a minute.
@@ -43,11 +47,7 @@ Before #4551 the look asked each App outside its profile's scope. The Engine wri
 asked (`HermesTokenStorage` made with no home, and the MCP library sends a request in its sender's context), so I1 left both
 tokens in the Engine's own home, and at I2 all three Apps were off with three renewals refused.
 
-S8 found a fault while it was built: the worker of an ended sign-in goes on for some seconds, and where it finds no file it
-writes back those it read before it began (`hermes_cli/web_server_mcp.py`, `_run_dashboard_mcp_oauth`). The plugin removes
-them once that worker has ended.
-
-The run:
+The run of the first table:
 
 ```
 S1 a sign-in there to share yet: false

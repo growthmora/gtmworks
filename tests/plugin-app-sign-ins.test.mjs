@@ -220,9 +220,9 @@ def at(path, when):
     os.utime(path, (when, when))
 def stood(name, token, made, ends):
     signed(name, token, ends); at(tokens(name) / 'miro.json', made)
-def astray(token, when, first=None, refresh=None):
+def astray(token, when, first=None, refresh=None, issuer=None):
     folder = base / 'mcp-tokens'; folder.mkdir(exist_ok=True)
-    (folder / 'miro.json').write_text(json.dumps({'access_token': token, 'refresh_token': refresh or 'r-' + token, 'expires_at': when + 3600}))
+    (folder / 'miro.json').write_text(json.dumps({'access_token': token, 'refresh_token': refresh or 'r-' + token, 'expires_at': when + 3600, 'hermes_issuer': issuer}))
     (folder / 'miro.meta.json').write_text('{}'); (folder / 'miro.json.refresh.lock').write_text('')
     at(folder / 'miro.json', when); at(folder / 'miro.json.refresh.lock', first or when)
 def left():
@@ -264,13 +264,36 @@ stood(A, 'a', 1000, 4600 - 3000)
 left_alone('ended long before', A)
 stood(A, 'a', 1000, 9000)
 left_alone('not ended', A)
+stood(A, 'a', 1000, 4600); on(A, enabled=False)
+left_alone('off in the only one', A)
+on(A)
+path = tokens(A) / 'miro.json'; path.write_text(json.dumps({**json.loads(path.read_text()), 'hermes_issuer': 'https://one.example'})); at(path, 1000)
+astray('new', 4767, issuer='https://other.example')
+left_alone('another vendor', A)
 stood(A, 'a', 1000, 4600)
 (base / 'config.yaml').write_text(yaml.safe_dump({'mcp_servers': {'miro': {'url': URL, 'auth': 'oauth'}}}))
 left_alone('the Engine has the App itself', A)
 said(**kept)
 `);
  assert.deepEqual(out,{'nobody has the App':['new',3],'two ended':['a','b','new',3],'signed in again since':['a','new',3],
-  'ended long before':['a','new',3],'not ended':['a','new',3],'the Engine has the App itself':['a','new',3]});
+  'ended long before':['a','new',3],'not ended':['a','new',3],'off in the only one':['a','new',3],'another vendor':['a','new',3],'the Engine has the App itself':['a','new',3]});
+});
+
+test('a sign-in that ended long before hides no other, and one App that cannot be read stops no other\'s', () => {
+ const out=run(astray+String.raw`
+stood(A, 'a', 1000, 4600); stood(B, 'b', 100, 200)
+astray('new', 4767)
+(base / 'mcp-tokens' / 'aaa.json').write_text('{}')
+fence = s._fence
+def busy(sign_in):
+    if sign_in.name == 'aaa':
+        raise TimeoutError('a renewal of the sign-in is still running')
+    return fence(sign_in)
+s._fence = busy
+s.bring_back()
+said(holds=[holds(A), holds(B)], left=left())
+`);
+ assert.deepEqual(out,{holds:['new','b'],left:[]});
 });
 
 test('a token whose vendor keeps one refresh token is known by it, and never replaces a later one', () => {
