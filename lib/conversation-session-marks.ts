@@ -76,7 +76,7 @@ export async function titleConversation(db:Database,company:string,id:string,tit
  * another tab may have archived it since the lists' last read. Nothing is logged: the person wrote, they did not
  * restore. The rows are read as the reader now; the answer is the Engine's write, which the caller runs after its own
  * answer, so a send's acknowledgement never waits on the Engine. Null when there is nothing to clear. */
-export async function unarchiveOnWrite(db:Database,company:string,id:string,person:string):Promise<(()=>Promise<void>)|null> {
+async function unarchiveOnWrite(db:Database,company:string,id:string,person:string):Promise<(()=>Promise<void>)|null> {
  const rows=await rowsOf(db,company,[id],person);
  const row=rows?.[0];
  if(!row?.agent_id||!row.hermes_session_id) return null;
