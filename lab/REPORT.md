@@ -69,7 +69,7 @@ The whole browser suite was run once here on a machine at seven times its load w
 
 ## Questions for Omar
 
-1. **Should a change to sign-in, sessions or roles run the whole suite before it merges?** Those are the ones that turn `main` red whatever specs are chosen. It would cost such a pull request about 23 minutes. Today only the session itself can decide to ask for it.
+1. **Should a change to sign-in, sessions or roles run the whole suite before it merges?** Answered yes on 2026-12-23 and built in #4464: it covers about 8 in 100 pull requests, whose checks take about 25 minutes in place of 12.
 2. **Should the 600-line rule stop a pull request in the merge queue?** It throws out a good change because of another one. It could fail only the pull request that takes the file past the limit. I left the rule as it is and split the file.
 3. **ADR numbers collide the same way**: two pull requests each take the next number. Migrations are named after their ticket and never collide. May ADRs be named so too?
 4. **May component tests wait longer than one second?** That is the tool's own default, used 1,657 times, and nobody chose it; browser tests wait ten. It failed a good pull request today (#4444), and #4422 asks to lengthen that one test's wait. One setting would cover them all. You asked for no limit to be raised, so I left it.
