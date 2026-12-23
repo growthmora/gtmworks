@@ -1,0 +1,8 @@
+{
+ "issue": 4292,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Two people can edit an agent's instructions",
+  "body": "When someone else saved an agent's instructions or its About while you were editing, your save replaced theirs without a word. You now see their text under yours before anything is replaced."
+ }
+}

@@ -3,15 +3,15 @@ export type AgentRoutines = { agent: string, name: string, connection: string, m
  | { agent: string, name: string, connection: string, main: boolean, state: 'refused' | 'unreachable' | 'failed', routines: null };
 export type CompanyRoutines = { state: 'found', agents: AgentRoutines[] } | { state: 'invalid' | 'failed' | 'noEngine', agents: null };
 export type OneAgentRoutines = { state: 'found', routines: Routine[] } | { state: 'invalid' | 'failed' | 'missing' | 'noEngine' | 'refused' | 'unreachable', routines: null };
-export type RoutineAction = 'create' | 'change' | 'pause' | 'resume' | 'run' | 'delete' | 'deliver' | 'edit' | 'model' | 'skills' | 'options' | 'blueprint';
+export type RoutineAction = 'create' | 'change' | 'pause' | 'resume' | 'run' | 'delete' | 'deliver' | 'edit' | 'model' | 'skills' | 'options' | 'look' | 'blueprint';
 export type RoutineChangeState = { state: 'done', routine: Routine | null, logged: boolean, zoneUnset?: true }
  | { state: 'notKept', routine: Routine }
  | { state: 'refused', reason?: string }
- | { state: 'missing' | 'invalid' | 'notAllowed' | 'noEngine' | 'busy' | 'refused' | 'unreachable' | 'failed' | 'modelNotOffered' | 'skillUnknown' | 'toolsetUnknown' | 'targetUnknown' | 'zoneUnknown' };
+ | { state: 'missing' | 'invalid' | 'notAllowed' | 'noEngine' | 'busy' | 'refused' | 'unreachable' | 'failed' | 'modelNotOffered' | 'skillUnknown' | 'toolsetUnknown' | 'targetUnknown' | 'zoneUnknown' | 'noApp' | 'ownScript' | 'watchesPage' | 'badValue' | 'unread' };
 export function readCompanyRoutines(db: unknown, request: { company: string }): Promise<CompanyRoutines>;
 export type CompanyRoutineWeek = { state: 'found', agents: import('./numbers.mjs').RoutineWeek[], partial: boolean } | { state: 'invalid' | 'failed' | 'noEngine', agents: null };
 export function readCompanyRoutineWeek(db: unknown, request: { company: string, since: number }): Promise<CompanyRoutineWeek>;
-export function changeAgentRoutine(db: unknown, request: { company: string, agent: unknown, action: unknown, routine?: unknown, name?: unknown, prompt?: unknown, schedule?: unknown, timezone?: unknown, toTeamChat?: unknown, model?: unknown, skills?: unknown, options?: unknown, blueprint?: unknown, values?: unknown, openTeamChat?: () => Promise<string>, access?: unknown }): Promise<RoutineChangeState>;
+export function changeAgentRoutine(db: unknown, request: { company: string, agent: unknown, action: unknown, routine?: unknown, name?: unknown, prompt?: unknown, schedule?: unknown, timezone?: unknown, toTeamChat?: unknown, model?: unknown, skills?: unknown, options?: unknown, look?: unknown, blueprint?: unknown, values?: unknown, openTeamChat?: () => Promise<string>, access?: unknown }): Promise<RoutineChangeState>;
 export function readAgentRoutines(db: unknown, request: { company: string, agent: unknown }): Promise<OneAgentRoutines>;
 export function readRoutineLastResult(db: unknown, request: { company: string, agent: unknown, routine: unknown }): Promise<RoutineLastResult | { state: 'invalid' | 'noEngine' }>;
 export function readRoutineRuns(db: unknown, request: { company: string, agent: unknown, routine: unknown }): Promise<import('./engine.mjs').RoutineRunsRead | { state: 'invalid' | 'noEngine', runs: null }>;
@@ -34,3 +34,5 @@ export type RoutineChoices = { state: 'found', agentModel: { provider: string, m
 export function readRoutineChoices(db: unknown, request: { company: string, agent: unknown, access?: unknown }): Promise<RoutineChoices>;
 // The Engine's blueprints an Agent's Routine may be made from (#3707).
 export function readRoutineBlueprints(db: unknown, request: { company: string, agent: unknown }): Promise<{ state: 'found', blueprints: RoutineBlueprint[] } | { state: 'invalid' | 'missing' | 'failed' | 'noEngine' | 'refused' | 'unreachable' }>;
+// What a Routine may look at before it runs (#4204): an App's kinds of record, or with `kind` the fields of one a filter may use.
+export function readRoutineLooks(db: unknown, request: { company: string, agent: unknown, source: unknown, kind?: unknown }): Promise<import('./engine.mjs').LookKinds | import('./engine.mjs').LookFields | { state: 'invalid' | 'missing' | 'failed' | 'noEngine' }>;

@@ -86,6 +86,8 @@ Read from the pinned image's source (`nousresearch/hermes-agent:v0.23.0`: `web_r
 
 Held, under ADR 0018 ("the tools that run inside the Engine's container stay off", the rule ADR 0042 applies to each
 toolset): `script`, `no_agent`, `monitor_script` and `workdir` run code or read a folder inside the Engine's container,
-so gtmworks writes none of them; the two capability rows say so. A job that already holds one says "Runs a script on the
-engine" on its row, and its other fields still change. `/loop`, `/heartbeat` and `/suggestions` are chat commands with
-no route of their own: the Routines tab opens the Agent's chat with the command in its box (`lib/said-command.mjs`).
+so gtmworks takes none of them from a person or an Agent; the two capability rows say so. The one script it writes is its
+own fixed file, for "Only when something is new" (#4204, ADR 0079, [routine-look](routine-look.md)). A job that already
+holds one says "Runs a script on the engine" on its row, and its other fields still change. `/loop`, `/heartbeat` and
+`/suggestions` are chat commands with no route of their own: the Routines tab opens the Agent's chat with the command in
+its box (`lib/said-command.mjs`).

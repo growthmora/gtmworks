@@ -1,0 +1,8 @@
+{
+ "issue": 4204,
+ "date": "2026-12-23",
+ "en": {
+  "title": "A Routine can run only when something is new",
+  "body": "Under a Routine’s “How it runs”, turn on “Only when something is new” and pick a kind of record in the Agent’s connected Odoo app: gtmworks looks first with no model, so a look that finds nothing costs nothing, and one that finds something runs the Agent and tells it what is new."
+ }
+}
