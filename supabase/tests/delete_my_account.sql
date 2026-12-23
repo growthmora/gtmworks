@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(13);
+select plan(14);
 -- #2583: a person deletes their own account: every membership of theirs is removed in one go, the last Administrator of a
 -- Company is refused with nothing changed, and a signed-out caller does nothing.
 -- The install's owner is refused whatever their Companies say, and nothing of theirs changes.
@@ -15,10 +15,14 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
 update public.people set username='multi_one', bio='In two Companies' where id=auth.uid();
 select is((select count(*)::int from public.members where person_id=auth.uid() and removed_at is null),2,'multi is a Member of two Companies');
+reset role;
+insert into public.push_subscriptions(company_id,person_id,endpoint,p256dh,auth) select company_id,person_id,'https://push.example.com/multi',repeat('A',87),repeat('A',22) from public.members where person_id='20000000-0000-0000-0000-000000000005' and removed_at is null;
+set local role authenticated;
 select lives_ok($$select public.delete_my_account()$$,'a Contributor deletes their account');
 reset role;
 select is((select count(*)::int from public.members where person_id='20000000-0000-0000-0000-000000000005' and removed_at is null),0,'none of their memberships is active');
 select is((select count(*)::int from public.members where person_id='20000000-0000-0000-0000-000000000005' and removed_at is not null),2,'both are kept as removed, as a Member''s removal keeps them');
+select is((select count(*)::int from public.push_subscriptions where person_id='20000000-0000-0000-0000-000000000005'),0,'the browsers they allowed are forgotten');
 select is((select username||bio from public.people where id='20000000-0000-0000-0000-000000000005') is null,true,'their username and bio are let go');
 select is((select banned_until from auth.users where id='20000000-0000-0000-0000-000000000005')>now()+interval '100 years',true,'their sign-in is closed in the same transaction');
 set local role authenticated;

@@ -14,7 +14,7 @@ const reply = (body: object, status = 200) => NextResponse.json(body, { status, 
 const refused: Record<string, [string, number]> = {
  invalid: ['quickCommandsInvalid', 400], exists: ['quickCommandsExists', 409],
  missing: ['quickCommandsMissing', 404], refused: ['quickCommandsNotAllowed', 403],
- unreachable: ['quickCommandsFailed', 502], failed: ['quickCommandsFailed', 502],
+ older: ['agentsOlder', 409], unreachable: ['quickCommandsFailed', 502], failed: ['quickCommandsFailed', 502],
 };
 
 async function targetOf(db: Awaited<ReturnType<typeof supabase>>, company: string, agent: string) {

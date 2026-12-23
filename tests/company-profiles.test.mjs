@@ -6,6 +6,7 @@ import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { provideProfile, readToolsets } from '../lib/engine/agents.mjs';
 import { readConfig } from '../lib/engine/config.mjs';
 import { readSignIns, startSignIn, pollSignIn, cancelSignIn, disconnectSignIn, readSubscriptionAccounts, readAccountStates, readKeysOut, removeSubscriptionAccount, removeProviderKey } from '../lib/engine/providers.mjs';
+import { forgetOlderPlugins } from '../lib/engine/older-plugin.mjs';
 import { prepareApp } from '../lib/engine/apps.mjs';
 import { readLimits, readPoolLimits } from '../lib/engine/models.mjs';
 import { keepCompanyProfiles, keepLeadSouls, leadSoul, baselineSoul } from '../lib/company-profiles.mjs';
@@ -448,6 +449,9 @@ test('an account whose reset has passed is not out, one its provider refused is 
   // An Engine whose plugin does not answer the route: an account with no mark still works, and a marked one is not known.
   fake.settings.pluginRouteGone=true;
   assert.deepEqual((await read()).map(found=>[found.account,found.dead??found.exhausted]),[['back',null],['used',null],['refused',null],['dead',true],['fine',false]]);
+  // One whose plugin is an earlier release's says so of each account it leaves not known (#4491).
+  fake.settings.pluginRouteGone=false; fake.settings.earlierPlugin={revision:'0123456789ab',lacks:['GET /account-states']}; forgetOlderPlugins();
+  assert.deepEqual((await read()).map(found=>[found.account,found.stateOlder]),[['back',true],['used',true],['refused',true],['dead',undefined],['fine',undefined]]);
  } finally { await fake.close(); }
 });
 
@@ -807,6 +811,8 @@ test('the Providers list reads each Agent\'s own pool, so an Agent the provider 
     // #4510: an Engine that still runs the plugin of an earlier release says nothing of the accounts: its pools and lists do.
     fake.settings.modelOptionsFail=false; fake.settings.pluginRouteGone=true;
     assert.deepEqual(await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two})),expected);
+    fake.settings.pluginRouteGone=false; fake.settings.earlierPlugin={revision:'0123456789ab',lacks:['GET /account-states']}; forgetOlderPlugins();
+    assert.deepEqual(await withDriver(SIGNINS,driver,()=>readCompanyKeysOut(owner.db,{company:two})),expected,'and as much of one whose revision says so (#4491)');
   } finally { await fake.close(); }
 });
 

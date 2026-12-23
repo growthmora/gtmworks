@@ -10,7 +10,7 @@ import { reply, withBoard, writing } from '../../guard';
 // board. The request runs as the signed-in person, so the database checks the row's Role again (ADR 0004). A change
 // answers with the board as it now reads; no answer names the Engine, its address, its key or a profile.
 const file='app/api/board/card/edit/route.ts';
-const failures:Record<string,[string,number]>={invalid:['cardInvalid',400],stale:['cardChanged',409],missing:['cardNotFound',404],noEngine:['boardNoEngine',503],
+const failures:Record<string,[string,number]>={older:['agentsOlder',409],invalid:['cardInvalid',400],stale:['cardChanged',409],missing:['cardNotFound',404],noEngine:['boardNoEngine',503],
  unreachable:['boardUnreachable',503],failed:['boardUnreachable',503],notKept:['cardNotKept',500]};
 // Why a move or a wait the Engine does not take was refused, in the words the board says it in.
 const refusals:Record<string,string>={waits:'cardMoveWaits',link:'cardWaitRefused',engine:'cardMoveRefused'};

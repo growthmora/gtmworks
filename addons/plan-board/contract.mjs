@@ -3,7 +3,8 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 // What gtmworks's gate tells the Plan board Add-on, and how the Add-on knows a request came through it (ADR 0045 item 1,
 // #1366). gtmworks's web server (lib/plan-board-gate.mjs) asks who the person is and whether they are a Member of the
 // Company the address names, then passes the request on with these headers; the Add-on trusts nothing else. The gate's
-// key is the install's secret (PLAN_BOARD_KEY, lib/install-env.mjs), held by gtmworks's web server and the Add-on alone:
+// key is the install's secret (PLAN_BOARD_KEY, lib/install-env.mjs), held by gtmworks's web server, its worker (which signs an
+// alert's push with it, #4439) and the Add-on alone:
 // a request that does not carry it, whatever else it says, did not come through the gate and gets the missing page.
 // This file is the one place both sides read the contract from; it imports nothing beyond Node's own modules, as the
 // Add-on's image has nothing else.
@@ -476,6 +477,13 @@ const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),cre
  * running when the one its files pin did not start, and answers that its Plan board is being updated.
  */
 export const contractPath='/contract';
+
+/**
+ * The two paths of the browsers a person allowed to show their notifications (#1377, #4439): the service worker that shows
+ * them and the route its page turns them on and off with. gtmworks answers both itself (lib/push-devices.mjs), whether or
+ * not the Plan board is on for the Company; they stay under the Add-on's path, where browsers have the worker registered.
+ */
+export const pushWorkerPath='/sw.js', pushDevicesPath='/api/push';
 /** Whether a request carries the install's gate key (`contractPath`'s ask, which names nobody). @param {Record<string,string|string[]|undefined>} headers @param {string} key */
 export function cameWithKey(headers,key) {
  const said=headers[gateHeaders.key];

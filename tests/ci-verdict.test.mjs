@@ -15,7 +15,7 @@ import { join, resolve } from 'node:path';
 // each must succeed; its component tests may be skipped only when the first job did not ask for them, and the node tests are
 // skipped there and judged by the one result of their own job's shards (#4182).
 const script = resolve('scripts/ci-verdict.mjs');
-const stages = ['IMAGE', 'SANDBOX_IMAGE', 'DATABASE', 'SMOKE', 'BOOT', 'INTEGRATION', 'SPECS', 'AREA_SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
+const stages = ['IMAGE', 'SANDBOX_IMAGE', 'DATABASE', 'SMOKE', 'BOOT', 'PLUGIN_BEFORE', 'INTEGRATION', 'SPECS', 'AREA_SPECS', 'FLAKY_REPEAT', 'CHAT_OPEN', 'CLOUD_VERIFY', 'INSTALL'];
 const fastSteps = 'discovery=success docs=success i18n=success probes=success openapi=success lint=success typecheck=success knip=success node=skipped components=success';
 const green = {
   CHANGES_RESULT: 'success', FAST_RESULT: 'success', NODE_RESULT: 'success', FAST_STEPS: fastSteps, COMPONENTS_RUN: 'true',
@@ -551,7 +551,7 @@ test('ci.yml decides the suites in its first job, gates each suite on it, and ju
   // The fast job's component step reads this output; without it the step would always run and never be skippable.
   assert.equal(jobs.changes.outputs.components, '${{ steps.classify.outputs.components }}');
   // The image build follows the browser suite's own answer (#403), and now the install proof's too (#406).
-  for (const [job, output] of [['database', 'database'], ['smoke', 'smoke'], ['boot', 'boot']]) {
+  for (const [job, output] of [['database', 'database'], ['smoke', 'smoke'], ['boot', 'boot'], ['plugin-before', 'plugin-before']]) {
     assert.equal(jobs.changes.outputs[output], `\${{ steps.classify.outputs.${output} }}`, output);
     assert.deepEqual(jobs[job].needs, ['changes'], job);
     assert.equal(jobs[job].if, `\${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.${output} != 'false') }}`, job);
@@ -573,7 +573,7 @@ test('ci.yml decides the suites in its first job, gates each suite on it, and ju
   const step = jobs.check.steps.at(-1);
   assert.equal(step.run, 'node scripts/ci-verdict.mjs');
   assert.equal(jobs.check.if, '${{ always() }}');
-  assert.deepEqual(jobs.check.needs, ['changes', 'fast', 'node', 'image', 'sandbox-image', 'database', 'smoke', 'boot', 'integration', 'chat-open', 'cloud-verify', 'specs', 'area-specs', 'flaky-repeat', 'install', 'edit-code-result']);
+  assert.deepEqual(jobs.check.needs, ['changes', 'fast', 'node', 'image', 'sandbox-image', 'database', 'smoke', 'boot', 'plugin-before', 'integration', 'chat-open', 'cloud-verify', 'specs', 'area-specs', 'flaky-repeat', 'install', 'edit-code-result']);
   // The image build is judged by what the full browser suite or the install proof asked for, by the job's own result,
   // and by the manual run the measurement always makes (#403, #411); a pull request asks for none (#2494).
   assert.equal(step.env.IMAGE_RUN, "${{ needs.changes.outputs.integration == 'true' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}");
@@ -582,9 +582,9 @@ test('ci.yml decides the suites in its first job, gates each suite on it, and ju
   assert.equal(step.env.INSTALL_RUN, '${{ needs.changes.outputs.install }}');
   assert.equal(step.env.INSTALL_RESULT, '${{ needs.install.result }}');
   // The fast gate's smoke set and boot proof are judged by their own answers and results (#2800).
-  for (const stage of ['smoke', 'boot']) {
-    assert.equal(step.env[`${stage.toUpperCase()}_RUN`], `\${{ needs.changes.outputs.${stage} }}`, stage);
-    assert.equal(step.env[`${stage.toUpperCase()}_RESULT`], `\${{ needs.${stage}.result }}`, stage);
+  for (const [stage, name] of [['smoke', 'SMOKE'], ['boot', 'BOOT'], ['plugin-before', 'PLUGIN_BEFORE']]) {
+    assert.equal(step.env[`${name}_RUN`], `\${{ needs.changes.outputs.${stage} }}`, stage);
+    assert.equal(step.env[`${name}_RESULT`], `\${{ needs.${stage}.result }}`, stage);
   }
   for (const key of Object.keys(green)) assert.ok(step.env[key], key);
   assert.deepEqual(Object.keys(step.env).filter(key => /BUDGETS|VISUAL|LANE/.test(key)), []);

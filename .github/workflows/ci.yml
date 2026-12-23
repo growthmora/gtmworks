@@ -107,6 +107,8 @@ jobs:
       install-areas: ${{ steps.classify.outputs.install-areas }}
       smoke: ${{ steps.classify.outputs.smoke }}
       boot: ${{ steps.classify.outputs.boot }}
+      plugin-before: ${{ steps.classify.outputs.plugin-before }}
+      plugin-base: ${{ steps.classify.outputs.plugin-base }}
       cloud-walk: ${{ steps.classify.outputs.cloud-walk }}
       edit-only: ${{ steps.classify.outputs.edit-only }}
       area-specs-run: ${{ steps.classify.outputs.area-specs-run }}
@@ -184,10 +186,14 @@ jobs:
           # known does, and the queue and main leave it to the whole suite.
           walk=false
           if [[ "$EVENT_NAME" == pull_request ]]; then walk=true; fi
+          # Whether the app is run with the plugin of the main build before the change (#4491, scripts/ci-areas.mjs
+          # `pluginBefore`): unless the change is known not to touch what that needs, or a run repeats named tests alone.
+          plugin=true
+          if [[ $REPEAT == true ]]; then plugin=false; fi
           # A title or body edited alone (#2407) changes no file: no suite runs, and `check` reads the text again. A new
           # base branch moves the diff, so an edit that retargets the pull request classifies as a push does.
           if [[ "$EVENT_NAME" == pull_request && "$EVENT_ACTION" == edited && -z "$BASE_FROM" ]]; then
-            printf 'components=false\ndatabase=false\nintegration=false\nspecs=false\ninstall=false\nsmoke=false\nboot=false\nedit-only=true\ninstall-areas=[]\n' >> "$GITHUB_OUTPUT"
+            printf 'components=false\ndatabase=false\nintegration=false\nspecs=false\ninstall=false\nsmoke=false\nboot=false\nplugin-before=false\nedit-only=true\ninstall-areas=[]\n' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           # The whole suite (#2800): `Full suite after merge` calls this workflow with `full`, on a push to main, nightly
@@ -225,6 +231,7 @@ jobs:
             if git diff --no-ext-diff --no-renames --name-only -z "$range" -- > "$RUNNER_TEMP/changed-files"; then
               # An answer the script cannot give keeps the event's own default above.
               if answer=$(node scripts/ci-areas.mjs $main < "$RUNNER_TEMP/changed-files"); then areas=$answer; fi
+              plugin=$(node scripts/ci-areas.mjs --plugin-before < "$RUNNER_TEMP/changed-files") || plugin=true
               if [[ "$EVENT_NAME" == pull_request ]]; then walk=$(node scripts/ci-areas.mjs --cloud-walk < "$RUNNER_TEMP/changed-files") || walk=true; fi
               # #3536/#3941: a pull request runs the browser specs of the app areas, Add-ons, shared components and shared
               # shell it changes, once (scripts/area-specs.mjs), unless it already runs the whole browser suite (over the
@@ -249,8 +256,12 @@ jobs:
               fi
             fi
           fi
+          # The main build before this change, whose plugin the `plugin-before` job runs the app with (#4491): a pull
+          # request's is its merge commit's first parent, a group's its base, a push's main's last green push.
+          if [[ "$EVENT_NAME" == pull_request ]]; then echo 'plugin-base=HEAD^1' >> "$GITHUB_OUTPUT"; else echo "plugin-base=$BASE_SHA" >> "$GITHUB_OUTPUT"; fi
           echo "$areas" | tee -a "$GITHUB_OUTPUT"
           echo "cloud-walk=$walk" | tee -a "$GITHUB_OUTPUT"
+          echo "plugin-before=$plugin" | tee -a "$GITHUB_OUTPUT"
           echo 'edit-only=false' >> "$GITHUB_OUTPUT"
           # The install job's matrix (#2368): every area, or none. Only the whole suite, a pull request that changes sign-in, sessions or Roles, and a manual run ask for any (#2494, #2800).
           all_areas=(first-install companies agents agents-sandbox backup backup-engines proxy rollback update previous-archive release-update sandbox-update sandbox-update-failed staged-update staged-update-failed sandbox-rollback sizes engines-update one-line updater)
@@ -749,6 +760,53 @@ jobs:
           path: playwright-report/*.log
           if-no-files-found: ignore
           retention-days: 14
+
+  # Whether the app still works with the plugin of the main build before the change (#4491): an install's pages may be updated
+  # while a Company's Engine still runs that plugin (scripts/plugin-before.mjs). The pinned Engine is started twice, with
+  # that plugin and with one of its routes taken out, which must fail, and the app of the build before and this one do the
+  # same walk on it (scripts/plugin-walk.mjs).
+  plugin-before:
+    needs: [changes]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.plugin-before != 'false') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        id: node
+        with:
+          node-version: 22
+      - name: restore dependencies
+        id: modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            !node_modules/.vite
+            !node_modules/.cache
+          key: node-modules-${{ runner.os }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+      - name: install dependencies
+        if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+        run: npm ci
+      - name: the app works with the plugin of the build before
+        env:
+          PLUGIN_BASE: ${{ needs.changes.outputs.plugin-base }}
+        run: ./ci.sh plugin-before
 
   # The measured navigation budgets (#224) on a machine no other job shares, in the whole suite (`Full suite after merge`,
   # #2800) and on a manual run only.
@@ -2075,7 +2133,7 @@ jobs:
         run: node scripts/pr-edit-code-result.mjs
 
   check:
-    needs: [changes, fast, node, image, sandbox-image, database, smoke, boot, integration, chat-open, cloud-verify, specs, area-specs, flaky-repeat, install, edit-code-result]
+    needs: [changes, fast, node, image, sandbox-image, database, smoke, boot, plugin-before, integration, chat-open, cloud-verify, specs, area-specs, flaky-repeat, install, edit-code-result]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -2200,6 +2258,8 @@ jobs:
           SMOKE_RESULT: ${{ needs.smoke.result }}
           BOOT_RUN: ${{ needs.changes.outputs.boot }}
           BOOT_RESULT: ${{ needs.boot.result }}
+          PLUGIN_BEFORE_RUN: ${{ needs.changes.outputs.plugin-before }}
+          PLUGIN_BEFORE_RESULT: ${{ needs.plugin-before.result }}
           INTEGRATION_RUN: ${{ needs.changes.outputs.integration }}
           INTEGRATION_RESULT: ${{ needs.integration.result }}
           SPECS_RUN: ${{ github.event_name == 'pull_request' && needs.changes.outputs.specs != 'false' }}

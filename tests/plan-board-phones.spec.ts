@@ -133,7 +133,7 @@ const gtmworks=gtmworksEn;
 test(`on a phone a Member installs the Plan board, uses every screen with a finger, drags cards, lists, items and dates, and gets its notifications`,async({browser})=>{
  // Every screen and every drag of the board in one journey: about a minute on a quiet machine.
  test.setTimeout(150_000);
- await query('delete from plan_board.push_subscriptions');
+ await query('delete from public.push_subscriptions');
  const context:BrowserContext=await browser.newContext(phone);
  const page=await context.newPage();
  try {
@@ -343,8 +343,8 @@ test(`on a phone a Member installs the Plan board, uses every screen with a fing
   await setting.tap();
   await expect(setting).toHaveAttribute('aria-checked','true');
   await expect(page.getByRole('main',{name:'Settings'}).getByText(gtmworks.accountPushPhoneOn)).toBeVisible();
-  expect((await laneRowsAsync('select person_id,language,endpoint like \'https://push.invalid/send/%\' as push from plan_board.push_subscriptions')))
-   .toEqual([{person_id:people.manager,language:'en',push:true}]);
+  expect((await laneRowsAsync('select person_id,endpoint like \'https://push.invalid/send/%\' as push from public.push_subscriptions')))
+   .toEqual([{person_id:people.manager,push:true}]);
   // A push the phone is brought is shown by the Plan board's worker, and opens its card under the Plan board's address.
   const registrations:Array<{registrationId:string,scopeURL:string,isDeleted:boolean}>=[];
   const versions:Array<{registrationId:string,status:string}>=[];
@@ -369,7 +369,7 @@ test(`on a phone a Member installs the Plan board, uses every screen with a fing
   await setting.tap();
   await expect(setting).toHaveAttribute('aria-checked','false');
   await expect(page.getByRole('main',{name:'Settings'}).getByText(gtmworks.accountPushPhoneOff)).toBeVisible();
-  expect((await laneRowsAsync('select count(*)::int as n from plan_board.push_subscriptions'))).toEqual([{n:0}]);
+  expect((await laneRowsAsync('select count(*)::int as n from public.push_subscriptions'))).toEqual([{n:0}]);
  } finally {
   await context.close();
  }
