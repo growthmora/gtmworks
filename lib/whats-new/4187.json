@@ -1,0 +1,5 @@
+{
+ "issue": 4187,
+ "date": "2026-12-23",
+ "en": { "title": "A copy on the Plan board is the whole card", "body": "Copying a board, a list or a card now brings each card’s description, checklists, files, cover and fields, and a board that shows a mirrored card can be copied." }
+}

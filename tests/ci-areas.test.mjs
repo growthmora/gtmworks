@@ -197,10 +197,9 @@ test('a pull request whose browser specs repeat past the budget of minutes runs 
   assert.equal(overSpecBudget(['tests/role-check.spec.ts', 'tests/layout-walk.spec.ts'], {}), false);
 });
 
-// #3756: the shard times are far shorter than a file takes in the `specs` job, where four lanes share one runner: the role
-// check, 950 s in a shard, took about 2250 s a repeat there, so ten of it planned 47.5 minutes and ran out the 90 (PR #3738,
-// run 50504638606). The plan scales the shard times by the job's measured slowdown, and the role check alone runs the
-// browser suite once in the shards.
+// #3756: the role check, its time kept as 950 s, took about 2250 s a repeat in the `specs` job, so ten of it planned 47.5
+// minutes and ran out the 90 (PR #3738, run 50504638606). The plan scales the shard times by the job's measured slowdown,
+// and the role check alone runs the browser suite once in the shards.
 test('a pull request changing only the role check runs the browser suite once, planned at the specs job\'s own pace (#3756)', () => {
   const pull = areas('tests/role-check.spec.ts');
   assert.equal(pull.specs, 'false');

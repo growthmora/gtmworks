@@ -1,12 +1,13 @@
 import { uuid } from '../contract.mjs';
 import { withdrawMovedActs } from './acts.mjs';
 import { Refused } from '../refused.mjs';
-import { idOf, lockedBoard, lockedList, memberReads, notFound } from './access.mjs';
+import { idOf, lockedBoard, lockedList, notFound } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { refuseOff } from './features.mjs';
-import { copyAttachments, copyChecklists, copyFiles, copyStickers, labelsThere, notErasing } from './copies.mjs';
+import { cardCopied, labelsThere, notErasing } from './copies.mjs';
+import { copyValues } from './custom-fields.mjs';
 import { origin, positionOf, spread, spreadAfter, step } from './positions.mjs';
-import { cardRow, listColumns, mirrored, nameOf, dateColumns, locationColumns } from './rows.mjs';
+import { cardRow, listColumns, mirrored, nameOf } from './rows.mjs';
 
 // A board's lists and their menu (#1368, #1380, #1701): adding, renaming, moving, archiving and restoring a list, and
 // copying it, moving it to another board, moving, sorting and archiving its cards.
@@ -215,7 +216,7 @@ export const listsStore=({inCompany})=>({
 
   /**
    * A copy of a list, by the name given, right after it on its board, with a copy of each of its open Plan cards in the
-   * same order, with their attachments (each file its own stored copy, #1375), covers and stickers; its colour and card
+   * same order, each whole (copies.mjs cardCopied) with its Custom Fields' values; its colour and card
    * limit come with it. The copy is an activity entry, and so is each card made.
    * @param {Asker} by @param {string} listId @param {{name?:unknown,board?:unknown}} body
    */
@@ -230,28 +231,11 @@ export const listsStore=({inCompany})=>({
    await recordActivity(db,by,{board:list.board,list:copy.id,kind:'list.copied',before:{list:list.id,name:list.name},after:{name,position}});
    // Each card copied on its own, so its entry names the very card it was copied from.
    const cards=[];
-   for(const source of await db.query('select id,cover_attachment from plan_board.cards where list_id=$1 and archived_at is null order by position,created_at,id',[list.id])) {
-    // With its dates, its members and its labels (#1372), and its description (#1373), whose images are copied as the new
-    // card's own files and named so in it; a template stays one, and a mirror shows the same card (#1379); its location (#1389).
-    const [made]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,${dateColumns},description,template,mirror_of,cover_colour,cover_photo,cover_size,${locationColumns},created_by)
-     select company_id,board_id,$2,name,position,${dateColumns},description,template,mirror_of,cover_colour,cover_photo,cover_size,${locationColumns},$3 from plan_board.cards where id=$1 returning id`,[source.id,copy.id,by.person]);
-    // Only the members the card shows (#1698, #2074, memberReads): one who no longer reads the board keeps their place on the
-    // card copied from, not on its copy.
-    await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by,added_at)
-     select m.company_id,m.board_id,$2,m.person_id,$3,m.added_at from plan_board.card_members m join plan_board.cards s on s.id=m.card_id
-     where m.card_id=$1 and ${memberReads('s')}`,[source.id,made.id,by.person]);
-    await db.query(`insert into plan_board.card_labels(company_id,board_id,card_id,label_id)
-     select company_id,board_id,$2,label_id from plan_board.card_labels where card_id=$1`,[source.id,made.id]);
-    await copyFiles(db,source.id,made.id,by.person);
-    // Its attachments (#1375), each file copied in the storage as the copy's own (#1719), and its cover made from the
-    // copy's attachment when it is one; a cover's colour, size or library photo (#1775) came with the row; its stickers
-    // (#1375) come with it where they stand.
-    const attachments=await copyAttachments(db,by.company,source.id,made.id,by.person);
-    if(source.cover_attachment&&attachments.has(source.cover_attachment)) await db.query('update plan_board.cards set cover_attachment=$2 where id=$1',[made.id,attachments.get(source.cover_attachment)]);
-    await copyStickers(db,by.company,source.id,made.id);
-    // And its checklists, each item ticked or not with its own member and due date (#1374).
-    await copyChecklists(db,by,source.id,made.id);
-    const card=await cardRow(db,made.id);
+   for(const source of await db.query('select id from plan_board.cards where list_id=$1 and archived_at is null order by position,created_at,id',[list.id])) {
+    // Whole (copies.mjs cardCopied), with its value of each of the board's Custom Fields, as a card copied alone keeps them (#4187).
+    const made=await cardCopied(db,by,source.id,{board:list.board,list:copy.id});
+    await copyValues(db,source.id,made);
+    const card=await cardRow(db,made);
     await recordActivity(db,by,{board:list.board,list:copy.id,card:card.id,kind:'card.created',after:{name:card.name,list:copy.id,position:card.position,copiedFrom:source.id}});
     cards.push(card);
    }
