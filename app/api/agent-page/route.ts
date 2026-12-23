@@ -76,8 +76,8 @@ export async function POST(request:NextRequest) {
  // Each refresh is profile-wide and asked after its own write, so the last one asked is the one that counts: an earlier
  // failure is covered by a later success, and a later failure leaves its own write unread by the open ones.
  let openKept=false;
- // A field refused after the name was written says the name was saved, so the page draws it everywhere at once.
- const written=()=>typeof saved.name==='string'?{saved:{name:saved.name}}:{};
+ // A field refused after others were written names those (#4220), so the page takes them as saved: the Engine holds them.
+ const written=()=>Object.keys(saved).length?{saved}:{};
  try {
   if(agentName!==undefined) {
    const changed=await changeAgentName(db,{company:body.company,agent:body.agent,name:agentName,person:user.id});
