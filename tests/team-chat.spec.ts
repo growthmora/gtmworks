@@ -725,18 +725,21 @@ test('the pen opens the Member\'s private Conversation with the Agent, which sti
 // draws the chat in the line's place with no reload.
 test('a team chat whose first read fails draws itself when the next read lands, with no reload',async({page})=>{
  test.setTimeout(60000);
- let reads=0;
- fake.settings.messagesFail=()=>reads++===0;
+ // Every read fails until the server's page is in: the worker's "Agent replies" pass and an earlier test's page read too, and
+ // one of theirs would take a failure kept for the first read alone.
+ let failing=true; let reads=0;
+ fake.settings.messagesFail=()=>{ reads++; return failing; };
  try {
   const loaded=page.waitForResponse(response=>response.request().resourceType()==='document'&&response.status()===200&&new URL(response.url()).pathname===`/c/rs-learning/team/${lead}`);
   await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
   const first=await loaded;
   expect(await first.text(),'the server drew the line for its failed first read').toContain('The team chat could not be read.');
+  failing=false; const before=reads;
   const documents:string[]=[];
   page.on('request',request=>{ if(request.resourceType()==='document') documents.push(request.url()); });
   await expect(page.locator('main .chat__h').filter({hasText:'Team chat with Mona'})).toBeVisible({timeout:15000});
   await expect(page.locator('.note[data-outcome="unread"]')).toHaveCount(0);
-  expect(reads,'the first read failed and the next one landed').toBeGreaterThanOrEqual(2);
+  expect(reads,'a read after the failed first one landed').toBeGreaterThan(before);
   expect(documents,'the chat took the line\'s place with no reload').toEqual([]);
  } finally { fake.settings.messagesFail=()=>false; }
 });
