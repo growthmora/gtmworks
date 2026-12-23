@@ -57,13 +57,22 @@ function BackupFailed({backup}:{backup:NonNullable<InstallUpdateState['backup']>
  </section>;
 }
 
+// The Companies whose Agents still wait for the version the pages run (#4492), in one line: each takes it by itself, so
+// nothing is asked of anyone.
+const waitWords={working:'agentsWaitWorking',unread:'agentsWaitUnread',backup:'agentsWaitBackup',failed:'agentsWaitFailed'} as const;
+function AgentsWaiting({agents}:{agents:NonNullable<InstallUpdateState['agents']>}) {
+ const {t}=useI18n();
+ return <p className="upd-out">{t('agentsWaiting')} {agents.map(({company,why},index)=><span key={index}>{index>0&&', '}<bdi>{company}</bdi> ({t(why in waitWords?waitWords[why as keyof typeof waitWords]:'agentsWaitUnread')})</span>)}.</p>;
+}
+
 // What the window shows, fixed when it opens: the entries not seen until then, and the update's result not closed until
 // then, so opening it (which records both as seen) does not take them away while it is open.
 type Opened={fresh:Entry[],older:Entry[],ended:boolean,at:string|null};
 
 // The one place for updates (#442, #443, #3098, #3409; T3 Code's update notice), the install owner's alone (#917): an item
 // at the foot of the rail (`rail`), on a phone at the foot of the drawer (#3701), with its dot, whenever there is something to say: a newer version waits, an update runs,
-// the last one failed, the nightly backup failed (#4493), or What's new holds entries not seen yet; with nothing to say there is no item. Pressing it opens
+// the last one failed, the nightly backup failed (#4493), or What's new holds entries not seen yet; Agents that wait for the
+// version that runs keep it with no dot (#4492); with nothing to say there is no item. Pressing it opens
 // the updates window: What's new, then the update that runs or how the last one ended, then the newer version with Update
 // now and the one command. Nothing opens by itself and nothing sits on the page: an update's start and its end are each a
 // toast that leaves after 8 seconds, and pressing it opens the window. Anyone but the install owner sees none of it; a
@@ -139,15 +148,17 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
  const runs=!!state&&running(state.state);
  // A nightly backup that failed (#4493) stays in the window until a full one is made; its dot goes once it was opened.
  const backup=state?.backup??null, backupNew=!!backup&&backup.failedAt!==backupSeen;
+ // Agents that wait keep the item, with no dot: they need nobody (#4492).
+ const agents=state?.agents?.length?state.agents:null;
  const something=!!update||runs||failed||backupNew||fresh.length>0;
  const label=runs?(state.state==='requested'?t('updateWaitingTitle'):t('updatingTitle')):failed||unfinished?t('updateFailedTitle')
-  :backupNew?t('backupFailedTitle'):update?t('updateReady'):backup&&!fresh.length?t('backupFailedTitle'):t('whatsNew');
+  :backupNew?t('backupFailedTitle'):update?t('updateReady'):backup&&!fresh.length?t('backupFailedTitle'):agents&&!fresh.length?t('updatesTitle'):t('whatsNew');
  const hide=()=>{ if(update) write(hiddenKey(person),updateKey(update)); closeWindow(); setUpdate(null); };
  const shownEnded=ended||unfinished;
  const progress=!!state&&!!opened&&(running(state.state)||shownEnded);
  return <>
   {/* In the rail its words are its name and title, its icon and dot what shows (the rail's items are a word or none). */}
-  {(something||unfinished||backup)&&(rail?<button type="button" className="rail-item rail-update" aria-haspopup="dialog" title={label} onClick={openWindow}>
+  {(something||unfinished||backup||agents)&&(rail?<button type="button" className="rail-item rail-update" aria-haspopup="dialog" title={label} onClick={openWindow}>
    <span className="rail-well"><ShellIcon name="download"/>{something&&<span className="sb-update__dot rail-update__dot"/>}</span>
    <span className="sr-only">{label}{something&&<> {t('updateDotNew')}</>}</span></button>
   :<button type="button" className="sb-item sb-update" aria-haspopup="dialog" onClick={openWindow}>
@@ -171,6 +182,7 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
      {/* The update that runs, or how the last one ended (#3098). */}
      {progress&&<UpdateProgress update={state} lost={lost} ended={shownEnded}/>}
      {backup&&<BackupFailed backup={backup}/>}
+     {agents&&<AgentsWaiting agents={agents}/>}
      {/* Update now finishes an update that did not finish, with no newer version offered too (#3411). */}
      {!update&&unfinished&&<InstallUpdate initial={state}/>}
      {/* A newer version: what it brings, the one command, and Update now while the install owner leaves it on (#443). */}
@@ -183,7 +195,7 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
       <InstallUpdate initial={state}/>
       <p className="upd-hint">{t('signInTerminalWho')}</p>
      </section>}
-     {!update&&!progress&&!backup&&!opened.fresh.length&&<p className="upd-run">{t('updateNothingNew')}</p>}
+     {!update&&!progress&&!backup&&!agents&&!opened.fresh.length&&<p className="upd-run">{t('updateNothingNew')}</p>}
     </div>
     {(update||ended&&outcome?.kind==='updated')&&<footer className="modal__foot upd-foot">
      {update&&<button type="button" className="btn btn--secondary" onClick={hide}>{t('updateReadyHide')}</button>}

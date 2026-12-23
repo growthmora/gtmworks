@@ -19,7 +19,9 @@ import { repository } from '../lib/repository.mjs';
 
 // Every run writes the revision of the files its template mounts into each Engine's file (#4499), which
 // tests/update-engine-files.test.mjs holds; a test about the rest of that file reads it without the line.
-const withoutFilesRevision=text=>text.replace(/^ENGINE_FILES_REVISION=.*\n/m,'');
+const withoutFilesRevision=text=>text.replace(/^ENGINE_(FILES_REVISION|TEMPLATE|SANDBOX_IMAGE)=.*\n/gm,'');
+// An Engine starts from its own release's folder (#4492), named by what is in it.
+const fromOwnRelease=command=>command.join(' ').replace(/-f \.engines\/\.releases\/[^ ]+\/scripts\/engine-template-\d+-\d+\.yml /,'-f <its release> ');
 
 test('CI prints the captured update log on every failed-update assertion', t => {
  const directory=mkdtempSync(join(tmpdir(),'gtmworks-update-log-'));
@@ -77,7 +79,7 @@ test('update preserves the serving containers on migration failure and hands the
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  for(const folder of ['scripts','bin','supabase/migrations']) mkdirSync(join(directory,folder),{recursive:true});
  copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
- for(const file of ['install-nginx.conf','install-gateway-real-ip.sh']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
+ for(const file of ['install-nginx.conf','install-gateway-real-ip.sh','engine-template.yml']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
  const existing='existing secrets\nHERMES_API_KEY='+'k'.repeat(64);
  writeFileSync(join(directory,'.env.install'),existing);
  writeFileSync(join(directory,'supabase/migrations/999_failure.sql'),"select 1/0;");
@@ -238,7 +240,7 @@ test('update checks the new gateway config before migrating and recreates the ga
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  for(const folder of ['scripts','bin','supabase/migrations']) mkdirSync(join(directory,folder),{recursive:true});
  copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
- for(const file of ['install-nginx.conf','install-gateway-real-ip.sh']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
+ for(const file of ['install-nginx.conf','install-gateway-real-ip.sh','engine-template.yml']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
  writeFileSync(join(directory,'.env.install'),'existing secrets\nHERMES_API_KEY='+'k'.repeat(64));
  writeFileSync(join(directory,'supabase/migrations/001_first.sql'),'select 1;');
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
@@ -325,7 +327,8 @@ esac
  const fixture=(mode)=>{
   const directory=mkdtempSync(join(tmpdir(),`gtmworks-several-${mode||'source'}-`));
   t.after(()=>rmSync(directory,{recursive:true,force:true}));
-  for(const folder of ['bin','lib','supabase/migrations']) mkdirSync(join(directory,folder),{recursive:true});
+  for(const folder of ['bin','lib','scripts','supabase/migrations']) mkdirSync(join(directory,folder),{recursive:true});
+  copyFileSync('scripts/engine-template.yml',join(directory,'scripts/engine-template.yml'));
   for(const name of ['install-env.mjs','setup-code.mjs','setup-link.mjs','settings.mjs','supabase-settings.mjs']) copyFileSync(join('lib',name),join(directory,'lib',name));
   writeFileSync(join(directory,'.env.install'),existing);
   writeFileSync(join(directory,'supabase/migrations/001_first.sql'),'select 1;');
@@ -340,8 +343,8 @@ esac
    writeFileSync(join(directory,'docker-compose.install.yml'),`name: gtmworks-install\nservices:\n  db:\n    image: ${image}\n`);
    command=['install.sh','update'];
   } else {
-   mkdirSync(join(directory,'scripts'));
-   for(const file of ['install.sh','install-nginx.conf','install-gateway-real-ip.sh']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
+   mkdirSync(join(directory,'scripts'),{recursive:true});
+   for(const file of ['install.sh','install-nginx.conf','install-gateway-real-ip.sh','engine-template.yml']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
    copyRepository(directory);
    command=mode==='install'?['scripts/install.sh']:['scripts/install.sh','update','main'];
   }
@@ -430,7 +433,8 @@ test('a release update pulls neither the release image nor the work sandbox imag
  const update=(held,heldPlatform='linux/amd64')=>{
   const directory=mkdtempSync(join(tmpdir(),'gtmworks-held-images-'));
   t.after(()=>rmSync(directory,{recursive:true,force:true}));
-  for(const folder of ['bin','lib','supabase/migrations']) mkdirSync(join(directory,folder),{recursive:true});
+  for(const folder of ['bin','lib','scripts','supabase/migrations']) mkdirSync(join(directory,folder),{recursive:true});
+  copyFileSync('scripts/engine-template.yml',join(directory,'scripts/engine-template.yml'));
   for(const name of ['install-env.mjs','setup-code.mjs','setup-link.mjs','settings.mjs','supabase-settings.mjs']) copyFileSync(join('lib',name),join(directory,'lib',name));
   writeFileSync(join(directory,'.env.install'),'existing secrets\nHERMES_API_KEY='+'a1'.repeat(32)+'\n');
   writeFileSync(join(directory,'supabase/migrations/001_first.sql'),'select 1;');
@@ -1508,8 +1512,8 @@ exit $status
  // Every Engine starts from its own folder again, and the app and the worker join each Engine's network.
  const after=readFileSync(join(directory,'commands'),'utf8').trimEnd().split('\n').map(line=>JSON.parse(line));
  for(const [name,folder] of [['gtmworks-engine-first','first'],['gtmworks-engine-second-company','second-company']]) {
-  assert.ok(after.some(command=>command.join(' ')===
-   `compose --project-name ${name} --env-file .engines/${folder}/.env -f scripts/engine-template.yml up -d --wait --wait-timeout 300`),`${name} starts from its own folder`);
+  assert.ok(after.some(command=>fromOwnRelease(command)===
+   `compose --project-name ${name} --env-file .engines/${folder}/.env -f <its release> up -d --wait --wait-timeout 300`),`${name} starts from its own folder`);
   assert.ok(after.some(command=>command.join(' ')===`network connect --alias web ${name} web-id`),after.map(command=>command.join(' ')).join('\n'));
   assert.ok(after.some(command=>command.join(' ')===`network connect ${name} worker-id`),after.map(command=>command.join(' ')).join('\n'));
  }
@@ -1702,7 +1706,7 @@ if(args[0]==='compose') {
  for(const path of paths) assert.equal(readFileSync(join(directory,'volumes',path,'saved'),'utf8'),'original');
  assert.doesNotMatch(restored.stdout,/Hermes data was not in this backup/);
  const commands=readFileSync(join(directory,'commands'),'utf8').trimEnd().split('\n').map(line=>JSON.parse(line));
- assert.ok(commands.some(command=>command.join(' ')==='compose --project-name gtmworks-engine-first --env-file .engines/first/.env -f scripts/engine-template.yml up -d --wait --wait-timeout 300'),'the first Engine starts from its own folder');
+ assert.ok(commands.some(command=>fromOwnRelease(command)==='compose --project-name gtmworks-engine-first --env-file .engines/first/.env -f <its release> up -d --wait --wait-timeout 300'),'the first Engine starts from its own folder');
 });
 
 // An archive made before the Agents' data was included still restores, says what it lacks, and refuses an unknown entry.
@@ -1712,7 +1716,7 @@ test('an archive made before Hermes data was included restores, says what it lac
  const paths=['var/lib/postgresql/data','etc/postgresql-custom','var/lib/storage'];
  const tree=join(directory,'tree');
  for(const folder of ['scripts','bin','volumes/opt/data',...paths.map(path=>`volumes/${path}`),...paths.map(path=>`tree/${path}`)]) mkdirSync(join(directory,folder),{recursive:true});
- copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
+ copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyFileSync('scripts/engine-template.yml',join(directory,'scripts/engine-template.yml')); copyRepository(directory);
  const secrets=Object.entries({...generateInstallEnv(),HERMES_API_KEY:'a1'.repeat(32)}).map(([name,value])=>`${name}=${value}`).join('\n');
  writeFileSync(join(directory,'.env.install'),'fresh keys',{mode:0o600});
  for(const path of paths) writeFileSync(join(tree,path,'saved'),'original',{mode:0o640});
@@ -1823,7 +1827,7 @@ test('installer preserves secrets, tightens permissions and streams ordered tran
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  for(const folder of ['scripts','bin','supabase/migrations']) mkdirSync(join(directory,folder),{recursive:true});
  copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
- for(const file of ['install-nginx.conf','install-gateway-real-ip.sh']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
+ for(const file of ['install-nginx.conf','install-gateway-real-ip.sh','engine-template.yml']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
  // 003 is the second step of a change the previous release could not run against (ADR 0023): it is a cutover.
  for(const name of ['002_second.sql','001_first.sql','001_first.verify.sql','003_third_cutover.sql']) writeFileSync(join(directory,'supabase/migrations',name),'select 1;');
  const secrets=Object.entries(generateInstallEnv()).map(([name,value])=>`${name}=${value}`).join('\n');
@@ -1882,7 +1886,7 @@ test('a run of the installer carries out an Add-on an Administrator waits for', 
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  for(const folder of ['scripts','bin','supabase/migrations']) mkdirSync(join(directory,folder),{recursive:true});
  copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
- for(const file of ['install-nginx.conf','install-gateway-real-ip.sh']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
+ for(const file of ['install-nginx.conf','install-gateway-real-ip.sh','engine-template.yml']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
  copyFileSync('docker-compose.install.yml',join(directory,'docker-compose.install.yml'));
  writeFileSync(join(directory,'.env.install'),Object.entries(generateInstallEnv()).map(([name,value])=>`${name}=${value}`).join('\n'));
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
@@ -1983,7 +1987,7 @@ test('a run of the installer on files without an Add-on the install has removes 
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  for(const folder of ['scripts','bin','supabase/migrations']) mkdirSync(join(directory,folder),{recursive:true});
  copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
- for(const file of ['install-nginx.conf','install-gateway-real-ip.sh']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
+ for(const file of ['install-nginx.conf','install-gateway-real-ip.sh','engine-template.yml']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
  const compose=readFileSync('docker-compose.install.yml','utf8');
  const without=compose.replace(/^  plan-board:\n(?:(?: {4}.*)?\n)*/m,'');
  assert.ok(without!==compose&&!/^  plan-board:/m.test(without)&&/^volumes:/m.test(without));
@@ -2152,7 +2156,7 @@ test('a migration transaction that deadlocks with the running app runs again who
   t.after(()=>rmSync(directory,{recursive:true,force:true}));
   for(const folder of ['scripts','bin','supabase/migrations']) mkdirSync(join(directory,folder),{recursive:true});
   copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
-  for(const file of ['install-nginx.conf','install-gateway-real-ip.sh']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
+  for(const file of ['install-nginx.conf','install-gateway-real-ip.sh','engine-template.yml']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
   writeFileSync(join(directory,'supabase/migrations/001_first.sql'),'select 1;');
   const secrets=Object.entries(generateInstallEnv()).map(([name,value])=>`${name}=${value}`).join('\n');
   writeFileSync(join(directory,'.env.install'),secrets,{mode:0o600});
@@ -2210,7 +2214,7 @@ test('a source install that skips building the app image says so in one line', t
   t.after(()=>rmSync(directory,{recursive:true,force:true}));
   for(const folder of ['scripts','bin','supabase/migrations']) mkdirSync(join(directory,folder),{recursive:true});
   copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
-  for(const file of ['install-nginx.conf','install-gateway-real-ip.sh']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
+  for(const file of ['install-nginx.conf','install-gateway-real-ip.sh','engine-template.yml']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
   writeFileSync(join(directory,'supabase/migrations/001_first.sql'),'select 1;');
   const secrets=Object.entries(generateInstallEnv()).map(([name,value])=>`${name}=${value}`).join('\n');
   writeFileSync(join(directory,'.env.install'),secrets,{mode:0o600});
@@ -2549,7 +2553,7 @@ test('the installer waits for every address to answer 200, and fails naming the 
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  for(const folder of ['scripts','bin','lib','supabase/migrations']) mkdirSync(join(directory,folder),{recursive:true});
  copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
- for(const file of ['install-nginx.conf','install-gateway-real-ip.sh']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
+ for(const file of ['install-nginx.conf','install-gateway-real-ip.sh','engine-template.yml']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
  writeFileSync(join(directory,'bin/docker'),probeShim,{mode:0o755});
  writeFileSync(join(directory,'probe-stub.mjs'),probeStub);
  const log=join(directory,'probe.log');
@@ -2711,7 +2715,7 @@ test('every Engine is started even when one fails, and the run fails naming the 
  for(const folder of ['scripts','bin']) mkdirSync(join(directory,folder),{recursive:true});
  copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
  copyFileSync('scripts/install-gateway-real-ip.sh',join(directory,'scripts/install-gateway-real-ip.sh'));
- copyFileSync('scripts/install-nginx.conf',join(directory,'scripts/install-nginx.conf'));
+ for(const file of ['install-nginx.conf','engine-template.yml']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
  writeFileSync(join(directory,'.env.install'),`KEYS=kept\n`);
  writeFileSync(join(directory,'bin/docker'),`#!/bin/sh
 printf '%s\\n' "$*" >> "$COMMANDS"
@@ -2721,7 +2725,7 @@ case "$*" in
  *'logs --since'*) echo 'worker: first pass finished (Agent replies)';;
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
- *'engine-template.yml up -d --wait'*)
+ *'/engine-template-'*'.yml up -d --wait'*)
   case "$*" in *"$FAIL_ENGINE"*) exit 1;; esac;;
  *' ps -q web'*) echo web-id;;
  *' ps -q worker'*) echo worker-id;;
@@ -2740,8 +2744,8 @@ esac
  const second=Fail=>run(Fail);
  assert.equal(second('gtmworks-engine-second-company').status,1);
  let commands=readFileSync(join(directory,'commands'),'utf8');
- assert.match(commands,/gtmworks-engine-first --env-file \.engines\/first\/\.env -f scripts\/engine-template\.yml up/);
- assert.match(commands,/gtmworks-engine-second-company --env-file \.engines\/second-company\/\.env -f scripts\/engine-template\.yml up/);
+ assert.match(commands,/gtmworks-engine-first --env-file \.engines\/first\/\.env -f \.engines\/\.releases\/[^ ]+\/scripts\/engine-template-\d+-\d+\.yml up/);
+ assert.match(commands,/gtmworks-engine-second-company --env-file \.engines\/second-company\/\.env -f \.engines\/\.releases\/[^ ]+\/scripts\/engine-template-\d+-\d+\.yml up/);
  let joined=readFileSync(join(directory,'joined'),'utf8');
  assert.match(joined,/network connect --alias web gtmworks-engine-first web-id/,'the Engine that started is joined');
  assert.doesNotMatch(joined,/network connect .*gtmworks-engine-second-company/);
@@ -2750,7 +2754,7 @@ esac
  assert.equal(first.status,1);
  assert.match(first.stderr,/The Engine gtmworks-engine-first did not start\./);
  commands=readFileSync(join(directory,'commands'),'utf8');
- assert.match(commands,/gtmworks-engine-second-company --env-file \.engines\/second-company\/\.env -f scripts\/engine-template\.yml up/);
+ assert.match(commands,/gtmworks-engine-second-company --env-file \.engines\/second-company\/\.env -f \.engines\/\.releases\/[^ ]+\/scripts\/engine-template-\d+-\d+\.yml up/);
  joined=readFileSync(join(directory,'joined'),'utf8');
  assert.match(joined,/network connect --alias web gtmworks-engine-second-company web-id/);
 });
@@ -2768,7 +2772,7 @@ test('an Engine start whose stop got no exit event is tried again once its named
  for(const folder of ['scripts','bin']) mkdirSync(join(directory,folder),{recursive:true});
  copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
  copyFileSync('scripts/install-gateway-real-ip.sh',join(directory,'scripts/install-gateway-real-ip.sh'));
- copyFileSync('scripts/install-nginx.conf',join(directory,'scripts/install-nginx.conf'));
+ for(const file of ['install-nginx.conf','engine-template.yml']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
  writeFileSync(join(directory,'.env.install'),`KEYS=kept\n`);
  const realDate=spawnSync('sh',['-c','command -v date'],{encoding:'utf8'}).stdout.trim();
  // The test's clock: `date +%s` reads it, `sleep` moves it on at once (and may interrupt the installer, INTERRUPT).
@@ -2790,7 +2794,7 @@ case "$*" in
   if [ -n "\${READ+set}" ]; then printf '%s\\n' "$READ"; exit "\${READ_STATUS:-0}"; fi
   [ "$at" -ge "\${STOPPED_AT:-0}" ] && echo "$FULL_ID false" || echo "$FULL_ID true";;
  *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
- *'engine-template.yml up -d --wait'*)
+ *'/engine-template-'*'.yml up -d --wait'*)
   # Docker's own answer, as it came on 2026-12-14 (ANSWER, for as many starts as STOP_FAILS says), after FIRST_TAKES
   # seconds of the test's clock.
   tried=$(cat "$TRIED" 2> /dev/null || echo 0); echo $((tried+1)) > "$TRIED"
@@ -2809,7 +2813,7 @@ esac
  const env={...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:join(directory,'commands'),JOINED:join(directory,'joined'),TRIED:join(directory,'tried'),CLOCK:join(directory,'clock'),GH_TOKEN:'',FULL_ID:full};
  const run=extra=>{ for(const name of ['commands','joined','tried']) rmSync(join(directory,name),{force:true}); writeFileSync(join(directory,'clock'),'1000\n'); return spawnSync('sh',['scripts/install.sh'],{cwd:directory,env:{...env,...extra},encoding:'utf8'}); };
  const commands=()=>readFileSync(join(directory,'commands'),'utf8');
- const startLines=()=>commands().split('\n').filter(line=>/gtmworks-engine-first .*engine-template\.yml up -d --wait/.test(line));
+ const startLines=()=>commands().split('\n').filter(line=>/gtmworks-engine-first .*engine-template-\d+-\d+\.yml up -d --wait/.test(line));
  const starts=()=>startLines().length;
  const reads=()=>commands().split('\n').filter(line=>line.startsWith('inspect -f {{.Id}} {{.State.Running}} '));
  const failed=(result,why,message=/and it (was not seen stopped|could not be read as that container) since\.|does not name that one container completely/)=>{
@@ -3295,7 +3299,8 @@ test('a plugin-only release recreates the Engine, the old profile copy goes befo
  assert.doesNotMatch(template,/lib\/engine\/gtmworks-plugin:/,'the source folder is not what the Engine loads');
  assert.match(installer,/^plugin_package=\.engines\/\.gtmworks-plugin$/m);
  assert.match(installer,/docker run --rm -v "\$PWD\/lib:\/code:ro" "\$node_image" node \/code\/engine\/plugin-package-write\.mjs manifest \/code\/engine\/gtmworks-plugin/,'one contract states the revision, from a read-only mount');
- assert.match(installer,/write_plugin_revisions\(\) \{\n\s+package_plugin \|\| return 1/,'the package is written before the revision is read');
+ assert.match(installer,/write_plugin_revisions\(\) \{\n\s+agents_release \|\| return 1\n[^}]*set_engine_release/,'the release\'s own folder is made before any Engine\'s file names it (#4492)');
+ assert.match(installer,/\nagents_release\(\) \{\n\s+package_plugin \|\| return 1\n\s+ar_plugin=\$\(plugin_release_revision\)/,'the package is written before the revision is read');
  assert.match(installer,/previous-engine\/gtmworks-plugin-package/,'the previous package is kept with the Engine files');
 });
 
@@ -3365,7 +3370,7 @@ test('an update that drops tables backs up and checks the install before its fir
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  for(const folder of ['scripts','bin','supabase/migrations','.engines/first']) mkdirSync(join(directory,folder),{recursive:true});
  copyFileSync('scripts/install.sh',join(directory,'scripts/install.sh')); copyRepository(directory);
- for(const file of ['install-nginx.conf','install-gateway-real-ip.sh']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
+ for(const file of ['install-nginx.conf','install-gateway-real-ip.sh','engine-template.yml']) copyFileSync(join('scripts',file),join(directory,'scripts',file));
  writeFileSync(join(directory,'.env.install'),'existing secrets\n');
  const key='a1'.repeat(32);
  writeFileSync(join(directory,'.engines/first/.env'),`ENGINE_NAME=gtmworks-engine-first\nENGINE_KEY=${key}\nENGINE_VOLUME=gtmworks-engine-first\nENGINE_NETWORK=gtmworks-engine-first\nSANDBOX_DISK=10g\n`,{mode:0o600});

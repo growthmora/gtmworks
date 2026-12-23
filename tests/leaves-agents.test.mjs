@@ -17,7 +17,9 @@ const fn = name => {
   return line.trimEnd().endsWith('}') ? line : install.slice(start + 1, install.indexOf('\n}\n', start) + 3);
 };
 const real = ['engine_project', 'engine_folder', 'sandbox_container', 'exit_container', 'screen_driver_container', 'engine_names', 'image_id_of', 'sandbox_reachable',
-  'template_lines', 'engine_unchanged', 'agents_unchanged', 'plugin_revision_in', 'leaves_agents', 'agents_still_left'].map(fn).join('');
+  'engine_line', 'engine_template_of', 'engine_template_before', 'template_name', 'agents_folder_of', 'engine_release_lines', 'set_engine_release', 'engine_files_revision', 'work_sandbox_ref',
+  'template_lines', 'engine_unchanged', 'agents_unchanged', 'agents_can_follow', 'plugin_revision_in', 'next_release_lines', 'leaves_agents', 'agents_still_left'].map(fn).join('')
+  + ['agents_releases', 'engine_release_names'].map(name => `${new RegExp(`^${name}=.*$`, 'm').exec(install)[0]}\n`).join('');
 
 // What Compose would hash is a line per service; the Engine's follows the plugin revision in the file it is given and the
 // sandbox's the image the release pins, as the template's own variables do.
@@ -27,12 +29,13 @@ node_image=node
 compose() { cat "$INSTALL/applied"; [ -z "\${DB_FAILS:-}" ]; }
 engine() {
   file=$(engine_folder "$1")/.env
-  echo "engine engine-$(sed -n 's/^ENGINE_PLUGIN_REVISION=//p' "$file")"
+  echo "engine engine-$(sed -n 's/^ENGINE_PLUGIN_REVISION=//p; s/^ENGINE_FILES_REVISION=//p' "$file" | paste -sd '' -)"
   echo "sandbox sandbox-\${SANDBOX_IMAGE:-$(cat "$INSTALL/.install-lock/work-sandbox-image")}"
 }
 docker() {
   case "$*" in
-    *'cat /app/install/scripts/engine-template.yml') cat "$RELEASE/template"; [ -z "\${IMAGE_FAILS:-}" ];;
+    *'cd /app/install && tar -cf - scripts/engine-*') tar -cf - -C "$RELEASE" scripts; [ -z "\${IMAGE_FAILS:-}" ];;
+    *'cat /app/release-source/plugin-revisions') cat "$RELEASE/plugin-revisions" 2> /dev/null;;
     *'ls /app/install/supabase/migrations') cat "$RELEASE/migrations";;
     *'cat /app/install/scripts/'*) cat "$RELEASE/mounted";;
     *'plugin-package-write.mjs manifest'*) cat "$RELEASE/plugin.yaml";;
@@ -58,7 +61,7 @@ function ask(t, change = () => {}, { env = {}, run = 'leaves_agents "$INSTALL"',
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const write = (path, text) => { mkdirSync(join(root, path, '..'), { recursive: true }); writeFileSync(join(root, path), text); };
   for (const [path, text] of Object.entries({
-    'release/template': 'services:\n  engine: {}\n', 'release/migrations': '001.sql\n002_cutover.sql\n003.sql\n', 'release/plugin.yaml': yaml(now), 'release/missing': '', 'release/mounted': 'listen 8080;\n', 'install/scripts/nginx.conf': 'listen 8080;\n',
+    'release/scripts/engine-template.yml': 'services:\n  engine: {}\n', 'release/migrations': '001.sql\n002_cutover.sql\n003.sql\n', 'release/plugin.yaml': yaml(now), 'release/missing': '', 'release/mounted': 'listen 8080;\n', 'install/scripts/nginx.conf': 'listen 8080;\n',
     'release/docker-compose.install.yml': 'services:\n  db:\n    volumes:\n      - database:/data\n      - ./supabase/migrations:/migrations:ro\n  gateway:\n    volumes:\n      - ./scripts/nginx.conf:/etc/nginx/default.conf:ro\n',
     'release/services': `${services}web web-2\nworker worker-2\nplan-board board-2\n`,
     'install/.env.install': 'SECRET=1', 'install/scripts/engine-template.yml': '# as it runs\nservices:\n  engine: {}\n', 'install/applied': '001.sql\n002_cutover.sql\n',
@@ -87,7 +90,7 @@ const unread = 'what the release changes could not be read.', around = 'it chang
 const full = {
   'another plugin': [({ write }) => write('release/plugin.yaml', yaml(next)), again('first')],
   'another work sandbox image': [undefined, again('first'), { PIN: 'sandbox-2' }],
-  'another Engine template': [({ write }) => write('release/template', 'services:\n  engine: {image: another}\n'), again('first')],
+  'another Engine template': [({ write }) => write('release/scripts/engine-template.yml', 'services:\n  engine: {image: another}\n'), again('first')],
   'one Company\'s Engine that runs as another release made it': [({ write }) => write('install/containers/engine-second', 'engine-older'), again('second')],
   'a cutover the database has not applied': [({ write }) => write('install/applied', '001.sql\n'), 'it applies a cutover (002_cutover.sql).'],
   'another database': [({ write }) => write('release/services', services.replace('db-1', 'db-2')), around],
@@ -105,6 +108,64 @@ for (const [why, [change, said, env]] of Object.entries(full)) test(`an update t
   const run = ask(t, change, { env });
   assert.equal(run.status, 1);
   assert.equal(run.said, said);
+});
+
+// #4499: a managed setting or a start hook the Engines mount is in no definition Compose hashes, so its revision is asked too.
+const mounting = 'services:\n  engine:\n    volumes:\n      - ./engine-managed.yml:/etc/hermes/config.yaml:ro\n';
+test('an update takes the full backup for a changed setting the Engines mount', t => {
+  const named = text => {
+    const dir = mkdtempSync(join(tmpdir(), 'gtmworks-files-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    mkdirSync(join(dir, 'scripts'));
+    writeFileSync(join(dir, 'scripts/engine-template.yml'), mounting); writeFileSync(join(dir, 'scripts/engine-managed.yml'), text);
+    return spawnSync('sh', ['-c', `engine_template=scripts/engine-template.yml\n${fn('engine_files_revision')}engine_files_revision`], { cwd: dir, encoding: 'utf8' }).stdout.trim();
+  };
+  const files = named('one: 1\n');
+  const runs = ({ write }) => {
+    for (const at of ['release/scripts', 'install/scripts']) { write(`${at}/engine-template.yml`, mounting); write(`${at}/engine-managed.yml`, 'one: 1\n'); }
+    for (const company of ['first', 'second']) { write(`install/.engines/${company}/.env`, `ENGINE_PLUGIN_REVISION=${now}\nENGINE_FILES_REVISION=${files}\n`); write(`install/containers/engine-${company}`, `engine-${now}${files}`); }
+  };
+  assert.deepEqual([ask(t, runs).status, ask(t, runs).said], [0, '']);
+  const changed = ask(t, at => { runs(at); at.write('release/scripts/engine-managed.yml', 'one: 2\n'); });
+  assert.deepEqual([changed.status, changed.said], [1, again('first')]);
+});
+
+// #4492: whether every Company's Agents can go on as they run while the pages move, and take the release later.
+const own = (company, { image = 'hermes:1', revision = now } = {}) => ({ write }) => {
+  const folder = `.engines/.releases/${revision}-${company}/scripts`;
+  write(`install/${folder}/engine-template-1.yml`, `services:\n  engine:\n    image: ${image}\n  sandbox:\n    image: sandbox\n`);
+  write(`install/.engines/${company}/.env`, `ENGINE_KEY=1\nENGINE_PLUGIN_REVISION=${revision}\nENGINE_TEMPLATE=${folder}/engine-template-1.yml\n`);
+};
+const follow = { run: 'leaves_agents "$INSTALL"', operation: 'agents-follow' };
+const later = at => {
+  for (const company of ['first', 'second']) own(company)(at);
+  // Another plugin, another work sandbox and another setting of the template: each Company takes them by itself.
+  at.write('release/plugin.yaml', yaml(next)); at.write('release/plugin-revisions', `${next}\n${now}\n`);
+  at.write('release/scripts/engine-template.yml', 'services:\n  engine:\n    image: hermes:1\n    init: true\n  sandbox:\n    image: sandbox\n');
+};
+test('the pages can go first when only the Agents change and the release names the plugin each Engine loaded', t => {
+  const run = ask(t, later, { ...follow, env: { PIN: 'sandbox-2' } });
+  assert.deepEqual([run.status, run.said, run.stderr], [0, '', '']);
+});
+for (const [why, change, said] of [
+  ['pins another Engine', ({ write }) => write('release/scripts/engine-template.yml', 'services:\n  engine:\n    image: hermes:2\n'), 'it pins another Engine than gtmworks-engine-first runs.'],
+  ['does not name the plugin one Engine loaded', own('second', { revision: 'cccccccccccc' }), 'its pages are not proven with the version gtmworks-engine-second runs.'],
+  ['names no plugin it is proven with', ({ remove }) => remove('release/plugin-revisions'), unread],
+  ['meets an Engine that has no files of its own yet', ({ write }) => write('install/.engines/second/.env', `ENGINE_PLUGIN_REVISION=${now}\n`), 'gtmworks-engine-second does not run from its own files yet.'],
+  ['applies a cutover', ({ write }) => write('install/applied', '001.sql\n'), 'it applies a cutover (002_cutover.sql).'],
+  ['changes a service around the app', ({ write }) => write('release/services', services.replace('db-1', 'db-2')), around],
+  ['meets an install with no Engine', ({ remove }) => remove('install/.engines'), 'this install has no Engine of its own yet.'],
+]) test(`the pages wait for the Agents when a release ${why}`, t => {
+  const run = ask(t, at => { later(at); change(at); }, follow);
+  assert.deepEqual([run.status, run.said], [1, said]);
+});
+test('the pages\' own update asks once more before its first migration, and waits when the Agents cannot follow any more', t => {
+  const asked = { run: 'agents_still_left', operation: 'update', env: { GTMWORKS_DATABASE_COPY: '/backups/database.dump', GTMWORKS_AGENTS_FOLLOW: 'yes' } };
+  const placed = at => { later(at); at.write('install/scripts/engine-template.yml', 'services:\n  engine:\n    image: hermes:1\n'); };
+  assert.deepEqual([ask(t, placed, asked).status, ask(t, placed, asked).said], [0, '']);
+  const run = ask(t, at => { placed(at); own('second', { revision: 'cccccccccccc' })(at); }, asked);
+  assert.equal(run.status, 76);
+  assert.match(run.said, /^The automatic update waits: only the database was copied, and its pages are not proven with the version gtmworks-engine-second runs\. Nothing was migrated/);
 });
 
 // The update's own asking, right before its first migration: a wait (76), so the next try takes the full backup.

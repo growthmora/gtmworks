@@ -7,7 +7,9 @@
 // The answer is the Engine's own live one (#3096): the pinned Engine's `active-work` control verb
 // (gateway/run_active_work_verb.py), asked by the updater inside each Engine through Hermes's own client of the
 // gateway's owner-only control socket, with `identify` before and after it. That verb reads the running loop, its
-// delegations included. The saved count of GET /health/detailed (gateway_busy and active_agents, which
+// delegations included. A private Conversation's Turn runs in the Engine's other process, which that verb does not see
+// (docs/engine-probes/agents-update.md, #4492): its management listener's own idle proof (GET /api/health/idle) answers for
+// it, asked beside the verb; an answer with no such field is an older updater's. The saved count of GET /health/detailed (gateway_busy and active_agents, which
 // gateway/platforms/api_server.py derives from gateway_state.json) can stay at 1 after the last Agent finished, so it
 // only speaks when the live check could not: a live answer that is missing, unsupported, malformed or from another
 // gateway is no proof of idle, and holds the update. "stopped" is the updater's own sight of an Engine whose container
@@ -36,7 +38,7 @@ function read(live) {
  if(live==='stopped') return {state:'stopped'};
  let reply;
  try { reply=JSON.parse(live); } catch { return {state:'unverified',why:'its live check did not answer'}; }
- const {home,before,work,after}=reply||{};
+ const {home,before,work,after,management}=reply||{};
  if(!before||!after||!work) return {state:'unverified',why:'its live check did not answer'};
  // The same gateway, the one that serves this Engine's home, answered identify, then active-work, then identify again.
  // An identity with no pid, start time or home names no gateway at all.
@@ -54,9 +56,17 @@ function read(live) {
   const shown=/^[a-z_]{1,32}$/.test(kind)?kind:'other';
   named[shown]=(named[shown]||0)+number;
  }
+ // The management listener's own work: a Turn, a side task or a sub-agent of a private Conversation, or a request that waits
+ // for its person's answer. It names no count, so it is one.
+ if(management!==undefined) {
+  if(management?.idle===false) named.conversation=1;
+  else if(management?.idle!==true) return {state:'unverified',why:'its private Conversations could not be asked about'};
+ }
+ const conversing=management?.idle===false;
  const units=Object.values(named).reduce((sum,number)=>sum+number,0);
- const count=Math.max(work.active_agents,units);
- return count>0?{state:'working',count,kinds:named}:{state:'idle'};
+ const count=Math.max(work.active_agents+(conversing?1:0),units);
+ // The saved count is the gateway's own, so it disagrees only with work the gateway runs.
+ return count>0?{state:'working',count,kinds:named,counted:count>(conversing?1:0)}:{state:'idle'};
 }
 const working=[], unverified=[], notes=[];
 await Promise.all(engines.map(async engine=>{
@@ -72,7 +82,7 @@ await Promise.all(engines.map(async engine=>{
  if(now.state==='working') {
   const kinds=Object.entries(now.kinds).sort(([left],[right])=>left.localeCompare(right)).map(([kind,number])=>`${number} ${kind}`);
   working.push({name,line:`Engine ${name}: ${agents(now.count)} (${[...kinds,'on its live check'].join(', ')})`});
-  if(count===0) notes.push({name,line:`Engine ${name}'s saved count says none, though its live check finds work`});
+  if(count===0&&now.counted) notes.push({name,line:`Engine ${name}'s saved count says none, though its live check finds work`});
  } else if(now.state==='idle') {
   if(count) notes.push({name,line:`Engine ${name} is idle on its live check, though its saved count says ${agents(count)}`});
  } else if(count===null) {

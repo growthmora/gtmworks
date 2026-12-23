@@ -398,15 +398,16 @@ test('an update moves the Engine key a previous release left in .env.install int
  assert.ok(written.startsWith(kept),written.slice(-120));
  assert.ok(!(update.stdout+update.stderr).includes(previous.HERMES_API_KEY),'the key is never printed');
  const run=install.commands();
- assert.ok(run.indexOf('install-env.mjs validate complete')<run.indexOf('engine-template.yml up'));
+ assert.ok(run.indexOf('install-env.mjs validate complete')<run.search(/engine-template-\d+-\d+\.yml up/));
  // The first Engine is its own Compose project, made from the shipped template with its own key, volume and network.
- assert.match(run,/compose --project-name gtmworks-engine-first --env-file \.engines\/first\/\.env -f scripts\/engine-template\.yml up -d --wait --wait-timeout 300/);
+ assert.match(run,/compose --project-name gtmworks-engine-first --env-file \.engines\/first\/\.env -f \.engines\/\.releases\/[^ ]+\/scripts\/engine-template-\d+-\d+\.yml up -d --wait --wait-timeout 300/);
  // The app is named `web` on the Engine's network, where the install's own checks and the fake model reach it; the
  // worker joins under its container name only.
  assert.match(run,/network connect --alias web gtmworks-engine-first web-id/);
  assert.match(run,/network connect gtmworks-engine-first worker-id/);
- // The mounted files' revision is tests/update-engine-files.test.mjs's to hold (#4499).
- assert.equal(install.engineEnv().replace(/^ENGINE_FILES_REVISION=.*\n/m,''),`ENGINE_NAME=gtmworks-engine-first\nENGINE_KEY=${previous.HERMES_API_KEY}\nENGINE_VOLUME=gtmworks-install_hermes\nENGINE_NETWORK=gtmworks-engine-first\nENGINE_PLUGIN_REVISION=\n`);
+ // The mounted files' revision is tests/update-engine-files.test.mjs's to hold (#4499), the release's own folder
+ // tests/install-plugin-package.test.mjs's (#4492).
+ assert.equal(install.engineEnv().replace(/^ENGINE_(FILES_REVISION|TEMPLATE|SANDBOX_IMAGE)=.*\n/gm,''),`ENGINE_NAME=gtmworks-engine-first\nENGINE_KEY=${previous.HERMES_API_KEY}\nENGINE_VOLUME=gtmworks-install_hermes\nENGINE_NETWORK=gtmworks-engine-first\nENGINE_PLUGIN_REVISION=\n`);
  // The address and key reach the registration script, and no line of the app or the worker carries them.
  const registration=run.split('\n').find(line=>line.includes('scripts/install-engine.mjs'));
  assert.ok(registration,run);
@@ -471,7 +472,7 @@ test('an install updated by the installer before ADR 0010 keeps running without 
  run=install.commands();
  assert.match(run,/install-env\.mjs validate complete\n/);
  assert.match(run,/up -d --no-deps --wait --wait-timeout 300 auth web worker\n/);
- assert.match(run,/compose --project-name gtmworks-engine-first --env-file \.engines\/first\/\.env -f scripts\/engine-template\.yml up -d --wait --wait-timeout 300/);
+ assert.match(run,/compose --project-name gtmworks-engine-first --env-file \.engines\/first\/\.env -f \.engines\/\.releases\/[^ ]+\/scripts\/engine-template-\d+-\d+\.yml up -d --wait --wait-timeout 300/);
 });
 
 test('update recreates the auth service with its password settings and waits until it is healthy (#41)', t => {

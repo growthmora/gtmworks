@@ -217,6 +217,23 @@ test('the Reload choice appears only while the host confirms the new version, an
  await expect.element(failed.getByRole('button', { name: 'Reload' })).not.toBeInTheDocument();
 });
 
+test('the Companies whose Agents wait for the new version are said in one line, with why, and need nobody (#4492)', async () => {
+ answering([{ ...idle, agents: [{ company: 'Acme', why: 'working' }, { company: 'شركة', why: 'backup' }, { company: 'Third', why: 'a later word' }] }]);
+ const screen = await render(shown());
+ // The item is there to open, with no dot.
+ await expect.poll(itemText(screen)).toBe('Updates');
+ const window = await openWindow(screen, /^Updates/);
+ const line = window.getByText(/^Agents still on the version before/);
+ await expect.element(line).toBeVisible();
+ expect(line.element().textContent).toBe('Agents still on the version before, which take the new one by themselves: Acme (an Agent is working), شركة (there is no full backup from the last 26 hours), Third (whether an Agent is working could not be read).');
+ expect([...line.element().querySelectorAll('bdi')].map(name => name.textContent)).toEqual(['Acme', 'شركة', 'Third']);
+ await window.getByRole('button', { name: 'Close' }).click();
+ // The last one took it: nothing to say, so no item.
+ answering([{ ...idle, agents: null }]);
+ await screen.rerender(shown(1));
+ await expect.element(item(screen, /Updates/)).not.toBeInTheDocument();
+});
+
 test('a nightly backup that failed is said in the updates window with the date of the last good one, until a full backup is made (#4493)', async () => {
  const backup = { failedAt: '2026-12-23T03:20:00Z', lastGoodAt: '2026-12-21T03:19:00Z' };
  const day = (when: string) => new Intl.DateTimeFormat('en', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(when));

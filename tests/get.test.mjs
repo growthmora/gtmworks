@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync, cpSync, copyFileSync, realpathSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync, cpSync, copyFileSync, realpathSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
@@ -90,8 +90,12 @@ case "$op" in
  # The files written since a kept backup, saved before it is put back (#4451): the real one is proved in install.test.mjs.
  save-since) [ -z "\${SAVE_FAILS:-}" ] || { echo 'tar: write error: No space left on device' >&2; exit 1; }
   echo "files written since $2" > "$3"; exit 0;;
- # Whether the release leaves every Company's Agents as they are (#4493): the real one is proved in leaves-agents.test.mjs.
- leaves-agents) [ -z "\${LEAVES_AGENTS:-}" ] || exit 0; echo 'it starts the Engine or the work sandbox of gtmworks-engine-first again, or what runs there could not be read.'; exit 1;;
+ # Whether every Company's Agents can take the release after the pages (#4492): the real one is proved in leaves-agents.test.mjs.
+ agents-follow) [ -z "\${AGENTS_FOLLOW:-}" ] || exit 0; echo 'it pins another Engine than gtmworks-engine-first runs.'; exit 1;;
+ # One Company's Agents updated alone (#4492): the real one is proved in company-agents-update.test.mjs. AGENTS_END is how
+ # it ends, a status and what it says.
+ agents) [ -z "\${AGENTS_END:-}" ] || { echo "\${AGENTS_END#* }"; exit "\${AGENTS_END%% *}"; }
+  { grep '^ENGINE_NAME=\|^ENGINE_KEY=' ".engines/$2/.env"; cat .engines/.release; } > ".engines/$2/.env.new" && mv ".engines/$2/.env.new" ".engines/$2/.env"; exit 0;;
  # Whether a copy of the database names the Companies' Engines the install has (#4493).
  same-engines) exit "\${ENGINES_DIFFER:-0}";;
  # An Add-on an Administrator asked for (#1367): its last line is the version that runs, or it fails with ADDON_FAILS's status.
@@ -113,6 +117,7 @@ esac
 if [ -n "\${GTMWORKS_DATABASE_COPY:-}" ] && [ -n "\${AGENTS_CHANGED:-}" ]; then
  echo 'The automatic update waits: only the database was copied, and it starts the Engine again. Nothing was migrated: the next try takes the full backup.'; exit 76
 fi
+[ -z "\${GTMWORKS_AGENTS_FOLLOW:-}" ] || echo 'pages alone' >> "$INSTALLER_LOG"
 [ -f .env.install ] || echo "SECRET=$$" > .env.install
 # A release whose image cannot be pulled fails before the record goes, as the real installer's docker pull does (#3098).
 case " \${PULL_FAIL_REFS:-} " in *" $release_image "*) echo "Error response from daemon: manifest for $release_image not found" >&2; exit 1;; esac
@@ -379,7 +384,9 @@ case "$*" in
  # (the Engines working, then its Unverified: and Note: lines, #3096), BUSY_FAIL an app that does not answer at all, and
  # ENGINES_ASKED a file that keeps what the updater handed it.
  # BUSY_LATER names a file that, once it exists, holds the Engines working from then on (#3079).
- *'exec -T web node scripts/engines-busy.mjs'*) cat >> "\${ENGINES_ASKED:-/dev/null}"; [ -z "\${BUSY_FAIL:-}" ] || exit 1; [ -z "\${BUSY_ENGINES:-}" ] || printf '%s\\n' "$BUSY_ENGINES"
+ *'exec -T web node scripts/engines-busy.mjs'*) asked=$(cat); printf '%s\\n' "$asked" >> "\${ENGINES_ASKED:-/dev/null}"; [ -z "\${BUSY_FAIL:-}" ] || exit 1; [ -z "\${BUSY_ENGINES:-}" ] || printf '%s\\n' "$BUSY_ENGINES"
+  # BUSY_ONE is one Engine at work, said only when that one is asked about (#4492).
+  [ -z "\${BUSY_ONE:-}" ] || case "$asked" in *"$BUSY_ONE"*) echo "Engine $BUSY_ONE: 1 Agent working";; esac
   [ -z "\${BUSY_LATER:-}" ] || [ ! -f "$BUSY_LATER" ] || cat "$BUSY_LATER"; exit 0;;
  *'exec -T web node'*) echo 'http://gateway:8080/api/health 200';;
  *'exec -i -u hermes gtmworks-engine-'*'hermes auth add anthropic'*) echo 'Open this address in a browser: https://claude.example/oauth';;
@@ -3870,17 +3877,18 @@ function onMain(t) {
  m.freeze(Date.UTC(2026,11,23,12)/1000);
  const quiet=()=>{ m.setRow('button=t auto=t state=idle used=7200'); m.idle(); m.clear(); m.clearUpdates(); };
  quiet();
- const run=(extra={},args=['updater'])=>m.gtmworks(args,{extra:{MAIN_HEX:migratingMain,LEAVES_AGENTS:'yes',TZ:'UTC',...extra}});
+ const run=(extra={},args=['updater'])=>m.gtmworks(args,{extra:{MAIN_HEX:migratingMain,AGENTS_FOLLOW:'yes',TZ:'UTC',...extra}});
  const copies=()=>readdirSync(join(m.dir,'backups')).filter(name=>name.startsWith('database-'));
  return {m,quiet,run,copies};
 }
 const mainBefore=`main@sha256:${mainHex}`;
 
-test('an automatic update that leaves the Agents alone copies only the database, reads the copy back, then installs', t => {
+test('an automatic update moves the pages alone: it copies only the database, reads the copy back, then installs', t => {
  const {m,run,copies}=onMain(t);
  writeFileSync(`${m.env.DB_FILE}.written`,'a message\n');
  ok(run());
  assert.deepEqual(m.steps(),['update'],'no full backup');
+ assert.ok(m.installer().includes('pages alone'),'no Engine and no work sandbox is the installer\'s to touch');
  assert.equal(m.file('.install-release'),`${mainRef.replace(mainHex,migratingMain)}\n`);
  const [name,...more]=copies();
  assert.deepEqual(more,[]);
@@ -3923,12 +3931,13 @@ test('any other update takes the full backup: Agents changed, unknown, Update no
   assert.ok(!setup.m.docker().includes('pg_dump'),why);
  };
  const changed=onMain(t);
- full(changed,{LEAVES_AGENTS:''},undefined,'it changes the Agents');
- assert.match(changed.m.file('.gtmworks-updater.log'),/^This update takes the full backup: it starts the Engine or the work sandbox of gtmworks-engine-first again, or what runs there could not be read\.$/m);
- // A release from before #4493 cannot say, so it is unknown.
+ full(changed,{AGENTS_FOLLOW:''},undefined,'the Agents cannot take it later');
+ assert.ok(!changed.m.installer().includes('pages alone'));
+ assert.match(changed.m.file('.gtmworks-updater.log'),/^This update takes the full backup: it pins another Engine than gtmworks-engine-first runs\.$/m);
+ // A release from before #4492 cannot say, so it is unknown.
  const older=onMain(t);
  const template=join(older.m.env.FIXTURE,'template-install.sh');
- writeFileSync(template,readFileSync(template,'utf8').replaceAll('leaves-agents','says-nothing'));
+ writeFileSync(template,readFileSync(template,'utf8').replaceAll('agents-follow','says-nothing'));
  full(older,{},undefined,'a release that cannot say');
  const asked=onMain(t);
  asked.m.setRow('button=t auto=t state=requested used=0');
@@ -3938,7 +3947,7 @@ test('any other update takes the full backup: Agents changed, unknown, Update no
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
  m.setRow('button=t auto=t state=idle used=7200'); m.idle(); m.clear();
- full({m,run:extra=>m.gtmworks(['updater'],{extra:{LEAVES_AGENTS:'yes',...extra}})},{},undefined,'tagged releases');
+ full({m,run:extra=>m.gtmworks(['updater'],{extra:{AGENTS_FOLLOW:'yes',...extra}})},{},undefined,'tagged releases');
 });
 
 test('an update held after it copied the database keeps no copy, and Agents that changed meanwhile hold it before a migration', t => {
@@ -4146,4 +4155,165 @@ test('a nightly backup that fails is recorded with the last good one, and any fu
  none.m.tick(60);
  ok(none.tick({BACKUP_FAILS:'1'}));
  assert.deepEqual(none.m.updates(),['read ','backup-failed ']);
+});
+
+// #4492 (ADR 0058): an automatic update moves the pages, and each Company's Agents take the new version by themselves.
+const linesOf=release=>`ENGINE_PLUGIN_REVISION=${release}\nENGINE_FILES_REVISION=1\nENGINE_TEMPLATE=.engines/.releases/${release}/scripts/engine-template-1.yml\nENGINE_SANDBOX_IMAGE=${release}\n`;
+/** An install on main with two Companies whose Agents wait for the release that runs, and a full backup from an hour ago. */
+function waitingAgents(t) {
+ const {m,copies}=onMain(t);
+ for(const company of ['busy','idle']) {
+  mkdirSync(join(m.dir,`.engines/${company}`),{recursive:true});
+  writeFileSync(join(m.dir,`.engines/${company}/.env`),`ENGINE_NAME=gtmworks-engine-${company}\nENGINE_KEY=key-${company}\n${linesOf('old')}`);
+ }
+ writeFileSync(join(m.dir,'.engines/.release'),linesOf('new'));
+ mkdirSync(join(m.dir,'backups'),{recursive:true});
+ const backup=join(m.dir,'backups/gtmworks-20261223T110000Z-1.tgz');
+ writeFileSync(backup,'a full backup');
+ const backedUp=(at=m.now()-3600)=>utimesSync(backup,at,at);
+ backedUp();
+ // One run of the updater with nothing newer on the channel, a person in the app a minute ago; BUSY_ONE is asked for anew.
+ const tick=(extra={},row='button=t auto=t state=idle used=60')=>{
+  m.setRow(row); m.clear(); m.clearUpdates();
+  return m.gtmworks(['updater'],{extra:{MAIN_HEX:mainHex,TZ:'UTC',GTMWORKS_UPDATE_FALLBACK_HOUR:'4',...extra}});
+ };
+ const took=company=>m.file(`.engines/${company}/.env`).endsWith(linesOf('new'));
+ return {m,copies,tick,took,backedUp,agents:()=>m.installer().filter(line=>/ agents /.test(line)).map(line=>line.split(' agents ')[1]),
+  // What the updates window is told: the last list written on the row.
+  told:()=>{ const line=m.docker().split('\n').findLast(one=>one.includes('step=agents-waiting')); return line&&JSON.parse(line.split('agents=')[1]).map(({engine,why})=>[engine.replace('gtmworks-engine-',''),why]); }};
+}
+
+test('of two Companies the idle one\'s Agents update while people work, and the busy one\'s after its Agent finished, with nobody pressing anything',t=>{
+ const {m,tick,took,agents,told}=waitingAgents(t);
+ const first=tick({BUSY_ONE:'gtmworks-engine-busy'});
+ ok(first);
+ assert.deepEqual([agents(),took('idle'),took('busy')],[['idle 0'],true,false]);
+ assert.deepEqual(told(),[['busy','working']]);
+ assert.deepEqual(m.steps(),[],'nothing else of the install is touched');
+ const status=m.gtmworks(['status']);
+ assert.match(status.stdout,/^The Agents of gtmworks-engine-busy still run the version before: an Agent is working\.$/m);
+ // Still working: nothing of it is asked but whether it works.
+ m.tick(60);
+ ok(tick({BUSY_ONE:'gtmworks-engine-busy'}));
+ assert.deepEqual([agents(),took('busy')],[[],false]);
+ m.tick(60);
+ ok(tick());
+ assert.deepEqual([agents(),took('busy'),told()],[['busy 0'],true,[]]);
+ // None waits: nothing is looked at again and nothing written.
+ m.tick(60);
+ ok(tick());
+ assert.deepEqual([agents(),told()],[[],undefined]);
+ assert.doesNotMatch(m.gtmworks(['status']).stdout,/still run the version before/);
+});
+
+test('work that begins between the look and the restart leaves the Company for the next run, and is no failure',t=>{
+ const {m,tick,took,agents,told}=waitingAgents(t);
+ ok(tick({AGENTS_END:'76 The Agents of gtmworks-engine-x wait: an Agent is working.'}));
+ assert.deepEqual([agents(),told()],[['busy 0','idle 0'],[['busy','working'],['idle','working']]]);
+ m.tick(60);
+ ok(tick());
+ assert.deepEqual([took('busy'),took('idle')],[true,true]);
+});
+
+test('an Engine whose state cannot be read is not restarted, whoever finds it unreadable',t=>{
+ const {m,tick,agents,told}=waitingAgents(t);
+ ok(tick({BUSY_FAIL:'1'}));
+ assert.deepEqual([agents(),told()],[[],[['busy','unread'],['idle','unread']]]);
+ m.tick(60);
+ ok(tick({AGENTS_END:'76 The Agents of gtmworks-engine-x wait: whether one works could not be read.'}));
+ assert.deepEqual(told(),[['busy','unread'],['idle','unread']]);
+});
+
+test('a Company whose Engine did not start on the new version is tried again after an hour, and holds nobody else',t=>{
+ const {m,tick,took,agents,told}=waitingAgents(t);
+ const failed=tick({BUSY_ONE:'gtmworks-engine-busy',AGENTS_END:'1 The Agents of gtmworks-engine-idle did not start on the new version: they run the version before again.'});
+ assert.match(failed.stderr,/^The Agents of gtmworks-engine-idle did not start on the new version: see .*\.gtmworks-agents\.log\.$/m);
+ assert.deepEqual(told(),[['busy','working'],['idle','failed']]);
+ m.tick(3540);
+ ok(tick());
+ assert.deepEqual([agents(),took('busy'),took('idle')],[['busy 0'],true,false],'the other Company goes; this one pauses');
+ m.tick(60);
+ ok(tick());
+ assert.deepEqual([agents(),took('idle')],[['idle 0'],true]);
+});
+
+test('a Company\'s Agents update only when a full backup was finished within the last 26 hours, and say so',t=>{
+ const {m,tick,took,agents,told,backedUp}=waitingAgents(t);
+ backedUp(m.now()-26*3600-1);
+ ok(tick());
+ assert.deepEqual([agents(),told()],[[],[['busy','backup'],['idle','backup']]]);
+ assert.match(m.gtmworks(['status']).stdout,/^The Agents of gtmworks-engine-idle still run the version before: there is no full backup from the last 26 hours\.$/m);
+ backedUp(m.now()-26*3600);
+ ok(tick());
+ assert.deepEqual([took('busy'),took('idle')],[true,true]);
+ // A copy of the database alone, or none at all, is no full backup.
+ const none=waitingAgents(t);
+ rmSync(join(none.m.dir,'backups'),{recursive:true}); mkdirSync(join(none.m.dir,'backups'));
+ writeFileSync(join(none.m.dir,'backups/database-20261223T110000Z-1.dump'),'PGDMP');
+ ok(none.tick());
+ assert.deepEqual([none.agents(),none.told()],[[],[['busy','backup'],['idle','backup']]]);
+});
+
+test('a Company that has waited 24 hours is tried at 04:00 with new work held back, once a night, and a working Agent still holds it',t=>{
+ const {m,tick,agents,told,backedUp}=waitingAgents(t);
+ const busy={BUSY_ONE:'gtmworks-engine-busy'}, still={...busy,AGENTS_END:'76 The Agents of gtmworks-engine-busy wait: an Agent is working.'};
+ ok(tick(busy));
+ const night=(hours,minutes=0)=>{ m.freeze(Date.UTC(2026,11,hours>=24?24:23,hours%24,minutes)/1000); backedUp(); };
+ // 04:00 of the first night: it has waited 16 hours.
+ night(24+4); ok(tick(busy)); assert.deepEqual(agents(),[]);
+ // Past the 24 hours, at another hour.
+ night(24+13); ok(tick(busy)); assert.deepEqual(agents(),[]);
+ m.freeze(Date.UTC(2026,11,25,4)/1000); backedUp();
+ ok(tick(still));
+ assert.deepEqual([agents(),told()],[['busy 300'],[['busy','working']]]);
+ m.tick(60); ok(tick(still)); assert.deepEqual(agents(),[],'once a night');
+ m.freeze(Date.UTC(2026,11,26,4)/1000); backedUp();
+ ok(tick(busy));
+ assert.deepEqual([agents(),told()],[['busy 300'],[]]);
+});
+
+test('an Agent at work holds neither the pages nor their way back, and a release that needs the Agents waits for them',t=>{
+ const {m,copies,tick,took}=waitingAgents(t);
+ const working={BUSY_ENGINES:'Engine gtmworks-engine-busy: 1 Agent working',MAIN_HEX:migratingMain}, quiet='button=t auto=t state=idle used=7200';
+ // A person in the app holds them as before.
+ ok(tick({...working,AGENTS_FOLLOW:'yes'}));
+ assert.deepEqual(m.steps(),[]);
+ assert.match(m.file('.gtmworks-updater.log'),/^The automatic update waits for a quiet hour: someone used gtmworks 1 minute ago\.$/m);
+ // A release the Agents cannot take later waits, and is not asked about again before it is quiet or another is out.
+ const together=tick(working,quiet);
+ ok(together);
+ assert.match(together.stdout,/^The automatic update waits: an Agent is working, and this release cannot go in without the Agents: it pins another Engine than gtmworks-engine-first runs\. Nothing was switched/m);
+ assert.deepEqual([m.steps(),copies()],[[],[]]);
+ ok(tick(working,quiet));
+ assert.doesNotMatch(m.docker(),/^pull /m);
+ assert.match(m.file('.gtmworks-updater.log'),/^The automatic update waits for a quiet hour: an Agent is working /m);
+ // Another build is out, whose pages can go first: the Agent goes on working.
+ const next=hex('7');
+ writeFileSync(join(m.env.FIXTURE,'migrations',next),'001.sql\n002.sql\n003.sql\n004.sql\n005.sql\n');
+ ok(tick({...working,AGENTS_FOLLOW:'yes',MAIN_HEX:next},quiet));
+ assert.deepEqual([m.steps(),copies().length],[['update'],1]);
+ assert.ok(m.installer().includes('pages alone'));
+ assert.equal(m.file('.install-release'),`${mainRef.replace(mainHex,next)}\n`);
+ assert.equal(took('busy'),false);
+ // One that never comes up goes back by the database's copy alone, and leaves the Agents alone on the way back too.
+ const broken=hex('6');
+ writeFileSync(join(m.env.FIXTURE,'migrations',broken),'001.sql\n002.sql\n003.sql\n004.sql\n005.sql\n006.sql\n');
+ const failed=tick({...working,AGENTS_FOLLOW:'yes',MAIN_HEX:broken,FAIL_REF:mainRef.replace(mainHex,broken),FAIL_AFTER_MIGRATE:'1'},quiet);
+ assert.equal(failed.status,1);
+ assert.equal(m.file('.install-release'),`${mainRef.replace(mainHex,next)}\n`,failed.stderr);
+ assert.deepEqual(m.installer().filter(line=>line.endsWith(' update')||line==='pages alone'),[`${broken} update`,'pages alone',`${next} update`,'pages alone']);
+});
+
+test('Update now updates everything together, the Companies that wait for the release that runs included',t=>{
+ const {m,tick,agents}=waitingAgents(t);
+ const asked='button=t auto=t state=requested used=0', working={BUSY_ENGINES:'Engine gtmworks-engine-busy: 1 Agent working'};
+ ok(tick({...working,MAIN_HEX:migratingMain,AGENTS_FOLLOW:'yes'},asked));
+ assert.deepEqual([m.steps(),agents()],[['backup','update'],[]]);
+ assert.ok(!m.installer().includes('pages alone'));
+ // Nothing newer is out, and Agents still wait: the same release goes over the whole install.
+ ok(tick({...working,MAIN_HEX:migratingMain},asked));
+ assert.deepEqual(m.steps(),['backup','update']);
+ for(const company of ['busy','idle']) writeFileSync(join(m.dir,`.engines/${company}/.env`),`ENGINE_NAME=gtmworks-engine-${company}\nENGINE_KEY=key\n${linesOf('new')}`);
+ ok(tick({...working,MAIN_HEX:migratingMain},asked));
+ assert.deepEqual(m.steps(),[],'none waits: already on the newest');
 });

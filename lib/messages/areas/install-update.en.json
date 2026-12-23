@@ -71,5 +71,10 @@
   "backupFailedAt": "It failed on {0}.",
   "backupLastGood": "The last good full backup is from {0}.",
   "backupNoneGood": "There is no good full backup on the server.",
-  "backupFailedNext": "The next one is tonight. To take one now, run on the server:"
+  "backupFailedNext": "The next one is tonight. To take one now, run on the server:",
+  "agentsWaiting": "Agents still on the version before, which take the new one by themselves:",
+  "agentsWaitWorking": "an Agent is working",
+  "agentsWaitUnread": "whether an Agent is working could not be read",
+  "agentsWaitBackup": "there is no full backup from the last 26 hours",
+  "agentsWaitFailed": "they did not start on the new version and are tried again within the hour"
 }
