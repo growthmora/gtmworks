@@ -2,7 +2,7 @@ import './tokens.css';
 import './shell.css';
 import { i18n } from '@/lib/i18n.mjs';
 import { signedInUser, supabase } from '@/lib/supabase';
-import { panelCookies } from '@/lib/panel-cookies';
+import { keptPanelWidth, panelCookies } from '@/lib/panel-cookies';
 import { SidebarPerson, SettingsGear } from './sidebar-foot';
 import Link from '@/lib/link';
 import { recentChats } from '@/lib/sidebar-chats';
@@ -120,7 +120,7 @@ type Company = {id:string,slug:string,name:string,work_mode?:string|null};
 // the signed-in person, for whom an Agent Lead made at their request is marked new until they open it (#13).
 // `role` is the Role's name as shown, `memberRole` the Role itself (lib/member-roles.mjs), for the search box.
 // `canWrite` is what the reader's Role lets them do (lib/company-reader): who can write a chat gets "N" for a
-// new one (app/new-chat-key); only the Owner gets the "New agent" tile (#1012). `installOwner` is whether they are also
+// new one (app/new-chat-key); only the Owner gets "New agent", the + of the Agents' head (#1012, #4436). `installOwner` is whether they are also
 // the install owner (#915, #917): Update ready, Update now and Backup are theirs alone.
 export default async function Shell({company,companies,personId,personName,role,memberRole='',owner=false,installOwner=false,canWrite=false,people=[],children}:{company?:Company,companies:Company[],personId:string,personName:string,role:string,owner?:boolean,installOwner?:boolean,canWrite?:boolean,people?:readonly {id:string,name:string,photo:string|null}[],children:ReactNode,memberRole?:string}) { const {t}=i18n();
  const slug=company?.slug;
@@ -148,7 +148,7 @@ export default async function Shell({company,companies,personId,personName,role,
     addons:<div className="sb-nav sb-addons">{addonCatalogue.map(addon=><SidebarAddon key={addon.key} company={id||''} addon={addon.key} on={addonsOn.includes(addon.key)} drawn={addonsReadAt}><div className="sb-row">
      <SidebarEntry className="sb-item" href={`/c/${slug}/${addon.path}`} entry={addon.path}><ShellIcon name={addon.icon}/><span className="od-fill">{t(addon.name)}</span></SidebarEntry>
     </div></SidebarAddon>)}</div>,
-    agents:<SidebarChats slug={slug} company={id||''} agents={agents.map(agent=>({id:agent.id,name:agent.name,is_default:agent.is_default,fresh:isNewFor(agent,personId)}))} owner={owner} writer={writer} team={team??{}}/>,
+    agents:<SidebarChats slug={slug} company={id||''} agents={agents.map(agent=>({id:agent.id,name:agent.name,is_default:agent.is_default,fresh:isNewFor(agent,personId)}))} owner={owner} writer={writer} team={team??{}} chats={chats} person={personId}/>,
     // Projects (#1497): the Engine's own projects of the Agents this person writes to; drawn only where the Company's
     // Conversations run on the Engine's socket.
     projects:writer?<SidebarProjects slug={slug} chats={chats} person={personId}/>:null,
@@ -175,9 +175,8 @@ export default async function Shell({company,companies,personId,personName,role,
  // On a phone the drawer opens with the Company and the rail's places, and ends with the person and Settings (#3418).
  const drawerTop=company&&slug?<div className="drawer-top"><div className="ws"><Switcher companies={companies} slug={company.slug}/></div></div>:null;
  const drawerFoot=slug?<>{company&&<OnlyAt narrow><div className="drawer-update"><UpdateReady person={personId} installOwner={installOwner}/></div></OnlyAt>}
-  <ScreenNotesMenuButton/>
-  <div className="sb-foot sidebar-bottom drawer-foot"><SidebarPerson slug={slug} person={personId} name={personName} role={role}/><SettingsGear slug={slug}/></div></>:null;
- const kept=await cookies().then(jar=>({rest:jar.get(panelCookies.rest)?.value!=='0',work:jar.get(panelCookies.work)?.value==='1'}),()=>({rest:true,work:false}));
+  <div className="sb-foot sidebar-bottom drawer-foot"><SidebarPerson slug={slug} person={personId} name={personName} role={role}/><ScreenNotesMenuButton/><SettingsGear slug={slug}/></div></>:null;
+ const kept=await cookies().then(jar=>({rest:jar.get(panelCookies.rest)?.value!=='0',work:jar.get(panelCookies.work)?.value==='1',width:keptPanelWidth(jar.get(panelCookies.width)?.value)}),()=>({rest:true,work:false,width:null}));
  // First run's one question (#9): while the Company has no answer, its Owner is asked before anything else, over an
  // inert workspace.
  const asking=!!company?.id&&owner&&workMode===null;

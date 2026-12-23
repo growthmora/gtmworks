@@ -175,6 +175,9 @@ test('the Agent name and state show beside the strip on hover and focus, leave o
  // Keyboard focus shows the same label, fill and lift.
  const resting = getComputedStyle(lead.element()).backgroundColor;
  (document.activeElement as HTMLElement | null)?.blur();
+ // The side panel's edge comes before the strip (#4436).
+ await userEvent.tab();
+ await expect.element(screen.getByRole('separator', { name: 'Side panel width' })).toHaveFocus();
  await userEvent.tab();
  await expect.element(lead).toHaveFocus();
  await expect.poll(() => tip()?.textContent).toBe('Lead · Idle');

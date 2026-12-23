@@ -18,9 +18,9 @@ type Note = {
  approvedAt: string | null; readyAt: string | null; liveAt: string | null; sentBackAt: string | null; sentBackCount: number; closedAt: string | null;
 };
 type Rect = { left: number; top: number; width: number; height: number };
-type Picked = { kind: 'element' | 'area' | 'page'; name: string; role: string | null; markup: string | null; box: Rect | null; element: Element | null; frame: HTMLIFrameElement | null };
+type Picked = { kind: 'element' | 'area' | 'page'; name: string; role: string | null; markup: string | null; box: Rect | null; element: Element | null; view: View | null };
 type Draft = {
- kind: Picked['kind']; name: string; role: string | null; markup: string | null; rect: Rect | null; element: Element | null;
+ kind: Picked['kind']; name: string; role: string | null; markup: string | null; rect: Rect | null; element: Element | null; view: View | null;
  path: string; text: string; capture: { dataUrl?: string; failed?: boolean } | null; capturePromise: Promise<{ dataUrl?: string; failed?: boolean }> | null;
  recording: boolean; transcribing: boolean; saveAfterRecord: boolean; error: string; voiceError: string | null;
  media: MediaRecorder | null; stream: MediaStream | null; chunks: Blob[]; started: number; clock: ReturnType<typeof setInterval> | null;
@@ -187,10 +187,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
    for (const element of stack) {
     if (element === root || root.contains(element)) continue;
     if (element === doc.documentElement || element === doc.body) continue;
-    // A drawing hidden from a screen reader has no name: the button, link or heading it sits in is picked, and the drawing
-    // itself only where there is none.
-    const target2 = element.closest('button,a,input,textarea,select,label,iframe,svg:not([aria-hidden="true"]),img,h1,h2,h3,h4,h5,h6,[role="button"],[role="link"],[role="menuitem"]') ?? element.closest('svg') ?? element;
-    return { element: target2, view };
+    return { element: partOf(element), view };
    }
    return doc.body && doc.body !== root ? { element: doc.body, view } : null;
   };
@@ -226,7 +223,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
    if (current?.moved && current.rect) {
     swallowClick = true;
     const rect = current.rect.width < 4 || current.rect.height < 4 ? { ...current.rect, width: Math.max(4, current.rect.width), height: Math.max(4, current.rect.height) } : current.rect;
-    openDraft({ kind: 'area', name: say('screenNotesArea'), role: null, markup: null, box: rect, element: null, frame: null });
+    openDraft({ kind: 'area', name: say('screenNotesArea'), role: null, markup: null, box: rect, element: null, view: null });
     return;
    }
    const found = elementAt(event, pointer.clientX, pointer.clientY);
@@ -348,12 +345,15 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
  const markupOf = (element: Element): string => {
   try { const html = element.outerHTML; return html.length > 600 ? `${html.slice(0, 600)}…` : html; } catch { return ''; }
  };
+ // What a pick on `element` points at. A drawing hidden from a screen reader has no name: the button, link or heading it
+ // sits in is picked, and the drawing itself only where there is none.
+ const partOf = (element: Element): Element => element.closest('button,a,input,textarea,select,label,iframe,svg:not([aria-hidden="true"]),img,h1,h2,h3,h4,h5,h6,[role="button"],[role="link"],[role="menuitem"]') ?? element.closest('svg') ?? element;
  const pickElement = (element: Element, view: View) => {
-  const info = { name: nameOf(element), role: roleOf(element), markup: markupOf(element), box: rectInTop(view, element), element, frame: view.frame };
+  const info = { name: nameOf(element), role: roleOf(element), markup: markupOf(element), box: rectInTop(view, element), element, view };
   pickedHot = null; selectedForKeyboard = null;
   openDraft({ kind: 'element', ...info });
  };
- const pickPage = () => openDraft({ kind: 'page', name: say('screenNotesWholePage'), role: 'page', markup: null, box: { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }, element: document.body, frame: null });
+ const pickPage = () => openDraft({ kind: 'page', name: say('screenNotesWholePage'), role: 'page', markup: null, box: { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }, element: document.body, view: null });
  const candidates = (): { element: Element; view: View }[] => {
   const all: { element: Element; view: View }[] = [];
   for (const view of views.values()) {
@@ -410,24 +410,35 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   }
   return out.toDataURL('image/jpeg', 0.25);
  };
+ // The picked part as its page shows it now. A page that drew the part again since the pick took the picked one away: what
+ // stands at the middle of the picked box under the same name is the part then, and nothing is when no such part does (#4484).
+ const shownPart = ({ element, view, rect, name }: Draft): Element | null => {
+  if (!element || element.isConnected || !view || !rect) return element;
+  const at = offsetOf(view);
+  const stack = docOf(view)?.elementsFromPoint(rect.left + rect.width / 2 - at.x, rect.top + rect.height / 2 - at.y) ?? [];
+  return stack.filter(one => !root.contains(one)).map(partOf).find(one => one.tagName === element.tagName && nameOf(one) === name) ?? null;
+ };
  const captureDraft = async (target: Draft): Promise<{ dataUrl?: string; failed?: boolean }> => {
   try {
    await loadSnap();
    const { snapdom } = await import('@zumer/snapdom');
-   const element = target.element ?? document.body;
+   const part = shownPart(target);
+   const element = part ?? document.body;
    const options: Record<string, unknown> = {
     fast: false, compress: true, format: 'png', exclude: (node: Element) => node.classList?.contains('sn-layer') || node.closest?.('.sn-layer') !== null,
     plugins: [{ name: 'screen-notes-mask', afterClone: (context: { clone?: Element | null }) => maskClone(context.clone) }],
    };
    let shot;
    try {
-    const clip = target.kind === 'page' ? 'viewport' : target.kind === 'area' && target.rect ? { x: target.rect.left + window.scrollX, y: target.rect.top + window.scrollY, width: target.rect.width, height: target.rect.height } : null;
+    const clip = target.kind === 'page' ? 'viewport' : !part && target.rect ? { x: target.rect.left + window.scrollX, y: target.rect.top + window.scrollY, width: target.rect.width, height: target.rect.height } : null;
     shot = await snapdom(element, { ...options, ...(clip ? { clip } : {}) });
    } catch {
-    if (target.element && target.kind !== 'page') shot = await snapdom(document.body, { ...options, clip: 'viewport' });
+    if (part && target.kind !== 'page') shot = await snapdom(document.body, { ...options, clip: 'viewport' });
     else throw new Error('capture failed');
    }
    const canvas = await shot.toCanvas();
+   // SnapDOM draws a part of no size as one pixel, and says nothing.
+   if (Math.max(canvas.width, canvas.height) <= Math.ceil(window.devicePixelRatio)) throw new Error('empty picture');
    target.capture = { dataUrl: shrinkCanvas(canvas) };
   } catch { target.capture = { failed: true }; }
   return target.capture;
@@ -530,7 +541,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   listOpen = false; list.hidden = true;
   if (draft) clearRecording(draft);
   const path = currentPath();
-  const target: Draft = { kind: picked.kind, name: picked.name, role: picked.role, markup: picked.markup, rect: picked.box, element: picked.element,
+  const target: Draft = { kind: picked.kind, name: picked.name, role: picked.role, markup: picked.markup, rect: picked.box, element: picked.element, view: picked.view,
    path, text: '', capture: null, capturePromise: null, recording: false, transcribing: false, saveAfterRecord: false,
    error: '', voiceError: null, media: null, stream: null, chunks: [], started: 0, clock: null, unavailable: false, micChecked: false, savedEdited: false };
   draft = target; on = true;

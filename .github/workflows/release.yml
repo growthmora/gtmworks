@@ -17,7 +17,8 @@
 # tagged gtmworks release pins the Add-on version gtmworks's catalogue offers (lib/addons.mjs) by digest, and fails before
 # building anything when that version is not published or its pinned image was built from a commit holding another
 # contract.mjs than the release (#1773). A main build ships the Add-on of its own commit instead (#3410): it builds
-# addons/plan-board as the moving tag main, or pins the published one again when that folder is unchanged.
+# addons/plan-board as the moving tag main, or pins the published one again when that folder is unchanged. The work
+# sandbox's image is pinned by its source the same way, for main and for a tag (#4490, sandbox-source).
 # The first push creates the package private. Its owner makes it public once (README, Releases); until then the install
 # test stops on the anonymous read below, and stable, latest and the GitHub Release are not published.
 name: Release
@@ -566,13 +567,69 @@ jobs:
           echo "Plan board Add-on: $ref@$digest, built from $revision"
           echo "image=$ref@$digest" >> "$GITHUB_OUTPUT"
 
-  # The work sandbox image every Company's sandbox runs (#392, ADR 0059), built from its one build file and pushed
-  # before the app image from the same commit, which records its digest: the install gets it the way it gets the app
-  # image, pinned by digest. Each platform is built on a runner of its own kind and pushed by digest; sandbox-index joins
-  # the two digests under the release tag only once both are pushed.
-  sandbox-build:
+  # The work sandbox image every Company's sandbox runs (#392, ADR 0059), before the app image, which records it: the
+  # install gets it the way it gets the app image, pinned by digest. It is published under the git tree of its source,
+  # sandbox/, and a release whose source was published already, main's or a tag's, pins that very image again (#4490):
+  # an install's update then leaves every Company's work sandbox running. Each platform of a new source is built on a
+  # runner of its own kind and pushed by digest; sandbox-index joins the two under the source's tag once both are pushed.
+  sandbox-source:
     needs: provenance
     if: ${{ needs.provenance.outputs.tag != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      tree: ${{ steps.sandbox-source.outputs.tree }}
+      build: ${{ steps.sandbox-source.outputs.build }}
+      image: ${{ steps.sandbox-source.outputs.image }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.provenance.outputs.sha }}
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ github.token }}
+      # The tag alone proves nothing, as it can be moved: the image must itself record the source it was built from, and
+      # hold both platforms. One that does not is built again.
+      # shortcut: main and a tag that both start on a new source build it twice, and the later moves its tag; the two then
+      # pin different images, which costs an install one more restart of its sandboxes. Main publishes a commit first.
+      - name: the work sandbox is built, unless the image published for this source records it
+        id: sandbox-source
+        env:
+          SHA: ${{ needs.provenance.outputs.sha }}
+        run: |
+          set -o pipefail
+          fail() { echo "::error::$1" >&2; exit 1; }
+          tree=$(git rev-parse HEAD:sandbox) || fail "sandbox cannot be read at $SHA"
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          ref="$IMAGE-sandbox:source-$tree"
+          # The registry's error goes under RUNNER_TEMP, never the checkout: tests read every tracked file (#1401).
+          registry_error="$RUNNER_TEMP/registry-error"
+          built= platforms=
+          if digest=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' 2> "$registry_error" | jq -r .digest); then
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "$ref names no digest: $digest"
+            index=$(docker buildx imagetools inspect --raw "$IMAGE-sandbox@$digest") || fail "$IMAGE-sandbox@$digest cannot be read"
+            built=$(jq -r '.annotations["io.gtmworks.sandbox.tree"] // empty' <<< "$index")
+            platforms=$(jq -r '[.manifests[]? | select(.platform.os == "linux") | .platform.architecture | select(. == "amd64" or . == "arm64")] | sort | join(" ")' <<< "$index")
+          # A source not published yet: ghcr answers `denied` for a tag of a package it has never held.
+          elif ! grep -Eq 'not found|denied' "$registry_error"; then
+            cat "$registry_error" >&2; fail "the published work sandbox image cannot be read"
+          fi
+          if [[ "$built" == "$tree" && "$platforms" == 'amd64 arm64' ]]; then
+            echo "::notice::sandbox is the tree $tree that $ref was built from: nothing is built, and $ref@$digest is pinned again."
+            echo "image=$ref@$digest" >> "$GITHUB_OUTPUT"
+          else
+            echo "sandbox is the tree $tree; the image published for it records ${built:-no source} for ${platforms:-no platform}: it is built from $SHA."
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  sandbox-build:
+    needs: [provenance, sandbox-source]
+    if: ${{ needs.provenance.outputs.tag != '' && needs.sandbox-source.outputs.build == 'true' }}
     strategy:
       matrix:
         include:
@@ -632,17 +689,18 @@ jobs:
           retention-days: 1
 
   sandbox-index:
-    needs: [provenance, sandbox-build]
-    if: ${{ needs.provenance.outputs.tag != '' }}
+    needs: [provenance, sandbox-source, sandbox-build]
+    if: ${{ !cancelled() && needs.provenance.result == 'success' && needs.sandbox-source.result == 'success' && needs.provenance.outputs.tag != '' && (needs.sandbox-source.outputs.build != 'true' || needs.sandbox-build.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
       packages: write
     outputs:
-      digest: ${{ steps.index.outputs.digest }}
+      image: ${{ steps.index.outputs.image || needs.sandbox-source.outputs.image }}
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: ${{ needs.sandbox-source.outputs.build == 'true' }}
         with:
           pattern: sandbox-digest-*
           path: ${{ runner.temp }}/digests
@@ -652,10 +710,12 @@ jobs:
           registry: ghcr.io
           username: ${{ github.repository_owner }}
           password: ${{ github.token }}
-      - name: join linux/amd64 and linux/arm64 under the release tag
+      - name: join linux/amd64 and linux/arm64 under the source's tag
         id: index
+        if: ${{ needs.sandbox-source.outputs.build == 'true' }}
         env:
-          TAG: ${{ needs.provenance.outputs.tag }}
+          SHA: ${{ needs.provenance.outputs.sha }}
+          TREE: ${{ needs.sandbox-source.outputs.tree }}
           DIGESTS: ${{ runner.temp }}/digests
         run: |
           set -o pipefail
@@ -663,13 +723,17 @@ jobs:
           amd64=$(cat "$DIGESTS/amd64" 2>/dev/null || true)
           arm64=$(cat "$DIGESTS/arm64" 2>/dev/null || true)
           for digest in "$amd64" "$arm64"; do
-            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "a platform of $IMAGE-sandbox:$TAG pushed no digest"
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "a platform of $IMAGE-sandbox:source-$TREE pushed no digest"
           done
-          ref="$IMAGE-sandbox:$TAG"
-          docker buildx imagetools create -t "$ref" "$IMAGE-sandbox@$amd64" "$IMAGE-sandbox@$arm64"
+          ref="$IMAGE-sandbox:source-$TREE"
+          docker buildx imagetools create \
+            --annotation "index:org.opencontainers.image.revision=$SHA" \
+            --annotation "index:io.gtmworks.sandbox.tree=$TREE" \
+            -t "$ref" \
+            "$IMAGE-sandbox@$amd64" "$IMAGE-sandbox@$arm64"
           digest=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' | jq -r .digest)
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "$ref names no digest: $digest"
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "image=$ref@$digest" >> "$GITHUB_OUTPUT"
 
   app-build:
     needs: [provenance, sandbox-index, plan-board-pin]
@@ -717,11 +781,11 @@ jobs:
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           # The image knows its own version (X.Y.Z or main) and so its channel, for Update ready (#442).
-          # It also names the work sandbox image built just before it from the same commit, by tag and digest, and the Plan
-          # board Add-on's image checked above, so a main build's install files pin those (release-assets.mjs, Dockerfile).
+          # It also names the work sandbox image of its commit's source, by tag and digest, and the Plan board Add-on's image
+          # checked above, so a main build's install files pin those (release-assets.mjs, Dockerfile).
           build-args: |
             GTMWORKS_VERSION=${{ needs.provenance.outputs.tag }}
-            GTMWORKS_SANDBOX_IMAGE=${{ env.IMAGE }}-sandbox:${{ needs.provenance.outputs.tag }}@${{ needs.sandbox-index.outputs.digest }}
+            GTMWORKS_SANDBOX_IMAGE=${{ needs.sandbox-index.outputs.image }}
             GTMWORKS_PLAN_BOARD_IMAGE=${{ needs.plan-board-pin.outputs.image }}
           cache-from: type=gha,scope=release-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=release-${{ matrix.arch }}
@@ -750,7 +814,7 @@ jobs:
       packages: write
     outputs:
       digest: ${{ steps.index.outputs.digest }}
-      sandbox-digest: ${{ needs.sandbox-index.outputs.digest }}
+      sandbox-image: ${{ needs.sandbox-index.outputs.image }}
       plan-board-image: ${{ needs.plan-board-pin.outputs.image }}
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -791,7 +855,7 @@ jobs:
         env:
           TAG: ${{ needs.provenance.outputs.tag }}
           DIGEST: ${{ steps.index.outputs.digest }}
-          SANDBOX_DIGEST: ${{ needs.sandbox-index.outputs.digest }}
+          SANDBOX_IMAGE: ${{ needs.sandbox-index.outputs.image }}
         run: |
           docker manifest inspect "$IMAGE:$TAG" | tee manifest.json
           for arch in amd64 arm64; do
@@ -800,13 +864,13 @@ jobs:
             echo "linux/$arch: $IMAGE@$digest"
           done
           echo "index: $IMAGE:$TAG@$DIGEST"
-          docker manifest inspect "$IMAGE-sandbox:$TAG" | tee sandbox-manifest.json
+          docker manifest inspect "$IMAGE-sandbox@${SANDBOX_IMAGE##*@}" | tee sandbox-manifest.json
           for arch in amd64 arm64; do
             digest=$(jq -r --arg arch "$arch" '.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest' sandbox-manifest.json)
-            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "no single linux/$arch image in $IMAGE-sandbox:$TAG" >&2; exit 1; }
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "no single linux/$arch image in $SANDBOX_IMAGE" >&2; exit 1; }
             echo "linux/$arch: $IMAGE-sandbox@$digest"
           done
-          echo "sandbox index: $IMAGE-sandbox:$TAG@$SANDBOX_DIGEST"
+          echo "sandbox index: $SANDBOX_IMAGE"
 
   # A skipped job reads as success, so a run that had a tag to publish and skipped its image ended green, and main went
   # unpublished for 8 of them in a row (#4343). This job runs only then, and ends the run red.
@@ -843,14 +907,14 @@ jobs:
         env:
           TAG: ${{ needs.provenance.outputs.tag }}
           DIGEST: ${{ needs.image.outputs.digest }}
-          SANDBOX_DIGEST: ${{ needs.image.outputs.sandbox-digest }}
+          SANDBOX_IMAGE: ${{ needs.image.outputs.sandbox-image }}
           PLAN_BOARD_IMAGE: ${{ needs.image.outputs.plan-board-image }}
         run: |
-          node scripts/release-assets.mjs "$IMAGE:$TAG@$DIGEST" release "$IMAGE-sandbox:$TAG@$SANDBOX_DIGEST" "$PLAN_BOARD_IMAGE"
+          node scripts/release-assets.mjs "$IMAGE:$TAG@$DIGEST" release "$SANDBOX_IMAGE" "$PLAN_BOARD_IMAGE"
           grep -n 'image:' release/docker-compose.install.yml
           if grep 'image:' release/docker-compose.install.yml | grep -v '@sha256:'; then echo 'an image is not pinned by digest' >&2; exit 1; fi
           grep -Fxq "    image: $PLAN_BOARD_IMAGE" release/docker-compose.install.yml || { echo 'the compose file does not run the Plan board Add-on this release pins' >&2; exit 1; }
-          grep -Eq "^sandbox_image=$IMAGE-sandbox:$TAG@sha256:[a-f0-9]{64}$" release/install.sh || { echo 'the install script does not pin the work sandbox image by tag and digest' >&2; exit 1; }
+          grep -Fxq "sandbox_image=$SANDBOX_IMAGE" release/install.sh || { echo 'the install script does not pin the work sandbox image by tag and digest' >&2; exit 1; }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-files
@@ -860,11 +924,11 @@ jobs:
       - name: the image reads with no account
         env:
           DIGEST: ${{ needs.image.outputs.digest }}
-          SANDBOX_DIGEST: ${{ needs.image.outputs.sandbox-digest }}
+          SANDBOX_IMAGE: ${{ needs.image.outputs.sandbox-image }}
           PLAN_BOARD_IMAGE: ${{ needs.image.outputs.plan-board-image }}
         run: |
           if ! docker manifest inspect "$IMAGE@$DIGEST" > /dev/null \
-            || ! docker manifest inspect "$IMAGE-sandbox@$SANDBOX_DIGEST" > /dev/null \
+            || ! docker manifest inspect "$IMAGE-sandbox@${SANDBOX_IMAGE##*@}" > /dev/null \
             || ! docker manifest inspect "$IMAGE-plan-board@${PLAN_BOARD_IMAGE##*@}" > /dev/null; then
             settings="https://github.com/users/$GITHUB_REPOSITORY_OWNER/packages/container/${GITHUB_REPOSITORY#*/}/settings"
             echo "::error::$IMAGE, $IMAGE-sandbox or $IMAGE-plan-board cannot be read without an account. Its owner sets each to Public once ($settings, and the same page of the -sandbox and -plan-board packages, Change visibility), then re-runs this workflow's failed jobs."
@@ -912,7 +976,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG_NAME: ${{ needs.provenance.outputs.release }}
           APP_IMAGE: ${{ env.IMAGE }}:${{ needs.provenance.outputs.tag }}@${{ needs.image.outputs.digest }}
-          SANDBOX_IMAGE: ${{ env.IMAGE }}-sandbox:${{ needs.provenance.outputs.tag }}@${{ needs.image.outputs.sandbox-digest }}
+          SANDBOX_IMAGE: ${{ needs.image.outputs.sandbox-image }}
           PLAN_BOARD_IMAGE: ${{ needs.image.outputs.plan-board-image }}
         run: |
           # Every page, drafts included; a failed request stops here rather than reading as no release.

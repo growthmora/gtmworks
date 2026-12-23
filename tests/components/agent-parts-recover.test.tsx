@@ -67,3 +67,14 @@ test('Routines that could not be read have Try again; one whose answer was lost 
  expect(posts).toHaveLength(1);
  await expect.poll(() => reads.count).toBe(before + 1);
 });
+
+test('Routines that can never be read there, answered 404, say so with no Try again, where a failed read keeps it', async () => {
+ answers(() => Response.json({ error: 'routineNotFound' }, { status: 404 }));
+ const shared = await render(<AgentRoutines company="co-1" agent="ag-1" name="Lead" canManage canWrite/>);
+ await expect.poll(alerts).toContain('This agent’s routines can’t be read right now.');
+ expect(shared.getByRole('button', { name: 'Try again' }).elements()).toHaveLength(0);
+ await shared.unmount();
+ answers(() => Response.json({ error: 'routineFailed' }, { status: 502 }));
+ const failed = await render(<AgentRoutines company="co-1" agent="ag-1" name="Lead" canManage canWrite/>);
+ await expect.element(failed.getByRole('button', { name: 'Try again' })).toBeVisible();
+});

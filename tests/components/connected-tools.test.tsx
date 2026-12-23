@@ -269,6 +269,21 @@ test('Connect on a row opens the app\'s page in the sheet when it needs a value 
  expect(toast).not.toHaveBeenCalled();
 });
 
+// #4487: Connect says whether another Agent has the App on, as the Company's list has it, so no vendor window opens for a
+// sign-in that is there already; the Agent's own state says nothing of that.
+for (const [other, state, shared] of [['ag-2', 'connected', true], ['ag-2', 'checking', true], ['ag-2', 'waiting', false], ['ag-1', 'checking', false]] as const) test(`Connect with ${other} reading ${state} says shared: ${shared}`, async () => {
+ signInToApp.mockReset(); signInToApp.mockResolvedValue({ state: 'manual' });
+ const company = `co-shared-${other}-${state}`;
+ vi.stubGlobal('fetch', () => Promise.resolve(Response.json({ apps: [{ key: 'mixpanel', name: 'Mixpanel', mark: 'MP', state,
+  agents: ['ag-1', 'ag-2'].map(id => ({ id, name: id, connection: id, main: id === 'ag-1', own: true, state: id === other ? state : 'off' })) }] })));
+ try {
+  await readApps({ company, person: '' }, { tests: false });
+  const screen = await drawn({ owner: true, company });
+  await screen.getByRole('button', { name: 'Connect' }).click();
+  await expect.poll(() => signInToApp.mock.calls[0]?.[0]).toMatchObject({ app: 'mixpanel', shared });
+ } finally { vi.unstubAllGlobals(); }
+});
+
 // #458: once the Owner connects that app on its page in the sheet, the sheet's store changes and the row is read again.
 test('after a handoff to the sheet, a connect there is read back into the row', async () => {
  signInToApp.mockReset(); signInToApp.mockResolvedValue({ state: 'manual' });
