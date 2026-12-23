@@ -1,0 +1,8 @@
+{
+ "issue": 4411,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Going back to an earlier version starts sooner",
+  "body": "gtmworks restore --version now reads the backup one time fewer before it starts, so going back with a large backup takes less time."
+ }
+}

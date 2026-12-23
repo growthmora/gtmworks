@@ -948,15 +948,16 @@ update_to() {
 # outside it, and each of them present. The Agents' data (opt/data, #349) is accepted when the archive holds it and not
 # required: an archive the installer made before #349 restores, and install.sh says what it lacks.
 check_archive() {
-  entries=$(docker run --rm -i "$alpine_image" tar -tzf - < "$archive") || fail "$archive cannot be read as a gtmworks backup archive. Nothing was changed."
   # The target release's own installer makes the same check a restore makes, before anything changes (#378, T4): the
   # archive's entries, the Engines it holds and their keys are one check, not two that can drift. A release made before
-  # this check keeps the copy below for archives it can restore.
+  # this check keeps the copy below for archives it can restore. A gzip archive has no index, so listing it is one full
+  # read: only that copy makes the list (#4411), and nothing after this function may use it.
   if grep -q 'check-restore' "$stage/install.sh"; then
     checked=$( ( cd "$stage" && sh ./install.sh check-restore "$archive" ) 2>&1 ) \
       || fail "$checked Nothing was changed."
     return 0
   fi
+  entries=$(docker run --rm -i "$alpine_image" tar -tzf - < "$archive") || fail "$archive cannot be read as a gtmworks backup archive. Nothing was changed."
   bad=$(printf '%s\n' "$entries" | while IFS= read -r entry; do
     case "$entry" in /*|*../*|../*|*/..|..) printf 'an unsafe path: %s\n' "$entry"; break;; esac
     case "$entry" in .env.install|engines.list|var/lib/postgresql/data/*|etc/postgresql-custom/*|var/lib/storage/*|opt/data|opt/data/*|engines|engines/*|.engines|.engines/*) ;; *) printf 'an entry no backup holds: %s\n' "$entry"; break;; esac
@@ -995,6 +996,19 @@ check_archive() {
     printf '%s\n' "$key" | grep -Eq '^[a-f0-9]{64}$' \
       || fail "$archive is not a gtmworks backup: the Engine $name has no usable key. Nothing was changed."
   done
+  # A release from before #349 refuses an archive holding the Agents' data, but only once the volumes are gone: ask its
+  # install.sh first.
+  if printf '%s\n' "$entries" | grep -Eq '^opt/data(/|$)' && ! grep -Fq 'opt/data/*' "$stage/install.sh"; then
+    fail "gtmworks $version cannot restore $archive: it holds the Agents' data, which releases before it cannot restore. Restore it with a newer release. Nothing was changed."
+  fi
+  # So does a release from before #385, whose restore knows no .engines/ (the Engines' keys).
+  if printf '%s\n' "$entries" | grep -Eq '^\.engines(/|$)' && ! grep -Fq '.engines/*' "$stage/install.sh"; then
+    fail "gtmworks $version cannot restore $archive: it holds the Engines' keys, which releases before it cannot restore. Restore it with a newer release. Nothing was changed."
+  fi
+  # And one from before #386, whose restore knows no engines/ (each Company's Engine data).
+  if printf '%s\n' "$entries" | grep -Eq '^engines/' && ! grep -Fq 'engines|engines/*' "$stage/install.sh"; then
+    fail "gtmworks $version cannot restore $archive: it holds each Company's Engine data, which releases before it cannot restore. Restore it with a newer release. Nothing was changed."
+  fi
 }
 # The archive's settings, checked as install.sh restore checks them (completed, then validated) but with the tool of the
 # release that will run them, before anything stops: a restore that refused them later would leave an empty install.
@@ -1071,19 +1085,6 @@ op_restore() {
   download_release "$version" "$stage"
   stage_command "$version"
   check_archive
-  # A release from before #349 refuses an archive holding the Agents' data, but only once the volumes are gone: ask its
-  # install.sh first.
-  if printf '%s\n' "$entries" | grep -Eq '^opt/data(/|$)' && ! grep -Fq 'opt/data/*' "$stage/install.sh"; then
-    fail "gtmworks $version cannot restore $archive: it holds the Agents' data, which releases before it cannot restore. Restore it with a newer release. Nothing was changed."
-  fi
-  # So does a release from before #385, whose restore knows no .engines/ (the Engines' keys).
-  if printf '%s\n' "$entries" | grep -Eq '^\.engines(/|$)' && ! grep -Fq '.engines/*' "$stage/install.sh"; then
-    fail "gtmworks $version cannot restore $archive: it holds the Engines' keys, which releases before it cannot restore. Restore it with a newer release. Nothing was changed."
-  fi
-  # And one from before #386, whose restore knows no engines/ (each Company's Engine data).
-  if printf '%s\n' "$entries" | grep -Eq '^engines/' && ! grep -Fq 'engines|engines/*' "$stage/install.sh"; then
-    fail "gtmworks $version cannot restore $archive: it holds each Company's Engine data, which releases before it cannot restore. Restore it with a newer release. Nothing was changed."
-  fi
   check_archive_settings
   archived=$(archive_migrations)
   carried=$(carried_for "$archived" "$stage/docker-compose.install.yml") || fail "Could not read the migrations of $release_ref. Nothing was changed."
