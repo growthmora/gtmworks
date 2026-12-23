@@ -5,6 +5,7 @@ import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 import { lockedSkills } from '../lib/shared-skills.mjs';
+import { drawnForHeader } from '../lib/drawn-for.mjs';
 import { businessLinesSkill, lineSkillName, linesOf, lineSkill } from '../lib/business-lines-skill.mjs';
 
 // An Administrator makes a Business line (#1157, spec #1050) in Settings → Business lines, over a fake Engine: the shared
@@ -371,12 +372,15 @@ for(const view of [{role:'Manager',email:'manager@example.com'},{role:'Contribut
   await expect(overlay.locator('#bl-rs-learning')).toContainText('Its tasks carry rs-learning');
   await expect(overlay.locator('#bl-line .panel-row__t')).toHaveText('الكورسات الأوفلاين واللايف');
   await expect(overlay.locator('#bl-new, #bl-name, #bl-add')).toHaveCount(0);
-  const refused=await page.request.post(action.url,{headers:action.headers,data:JSON.stringify([rsLearning,'Taken over','By someone who may not.'])});
+  // Sent as from this person's own page: one naming the Administrator's is refused before the Role is read (proxy.ts, #4393).
+  const [{id:person}]=await rows(`select id from auth.users where email='${view.email}'`);
+  const own=(sent:{headers:Record<string,string>})=>({...sent.headers,[drawnForHeader]:String(person)});
+  const refused=await page.request.post(action.url,{headers:own(action),data:JSON.stringify([rsLearning,'Taken over','By someone who may not.'])});
   expect(await refused.text()).toContain('businessLineNotAllowed');
-  const editRefused=await page.request.post(editAction.url,{headers:editAction.headers,data:JSON.stringify([rsLearning,'rs-learning',{name:'RS Platform',description:'Courses on demand, for working accountants.'},'Taken over','By someone who may not.'])});
+  const editRefused=await page.request.post(editAction.url,{headers:own(editAction),data:JSON.stringify([rsLearning,'rs-learning',{name:'RS Platform',description:'Courses on demand, for working accountants.'},'Taken over','By someone who may not.'])});
   expect(await editRefused.text()).toContain('businessLineNotAllowed');
   for(const sent of [removeAction,countAction]) {
-   const removeRefused=await page.request.post(sent.url,{headers:sent.headers,data:JSON.stringify([rsLearning,'line'])});
+   const removeRefused=await page.request.post(sent.url,{headers:own(sent),data:JSON.stringify([rsLearning,'line'])});
    expect(await removeRefused.text()).toContain('businessLineNotAllowed');
   }
   await expect(overlay.locator('#bl-rs-learning-edit, #bl-rs-learning-form, #bl-rs-learning-remove, #bl-rs-learning-removal')).toHaveCount(0);
