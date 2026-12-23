@@ -10,6 +10,7 @@
 import { useEffect, useState, useTransition } from 'react';
 import type { Routine, RoutineOptions } from '@/lib/engine.mjs';
 import type { RoutineChoices } from '@/lib/agent-routines.mjs';
+import { AgentsOlder, agentsOlder } from './agents-older';
 import { LookFields, choiceOf, draftOf, lookChanged, lookWrong } from './routine-look';
 import { toast } from './toast';
 import { send, warnUnlogged } from './settings-routines';
@@ -177,7 +178,7 @@ export function RoutineOptionsForm({t,company,agent,routine,idPrefix,onClose,onC
     :found&&<span className="set-hint">{t('routineAfterNone')}</span>}
   </fieldset>
   {held.onEngineDisk&&<p className="set-hint">{t('routineEngineDiskHint')}</p>}
-  {failed&&<span className="set-err" role="alert">{t(failed)}</span>}
+  {failed===agentsOlder?<span className="set-hint"><AgentsOlder company={company} onUpdated={()=>setFailed(null)}/></span>:failed&&<span className="set-err" role="alert">{t(failed)}</span>}
   <div className="panel-form__row panel-form__row--end">
    <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} onClick={()=>{ if(!pending) onClose(); }}>{t('routineCancel')}</button>
    <button type="submit" className="btn btn--primary btn--sm" {...whileSaving(pending)}>{t('routineSave')}</button></div>

@@ -7,6 +7,7 @@ import { adoptAgentActs, madeAgentTool } from '../lib/agent-acts.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { startConversationTurn } from '../lib/conversation-start.mjs';
 import { forgetTurns, turnEvents } from '../lib/engine/turns.mjs';
+import { forgetOlderPlugins } from '../lib/engine/older-plugin.mjs';
 
 // #3903: the main Agent's Administrator mark follows each Turn's writer. After an Administrator writes in a Contributor's
 // Conversation, the Contributor's next Turn has the mark cleared, so the main Agent's team tools refuse it.
@@ -96,5 +97,28 @@ test('a message to an Agent on its own model reads nothing the Providers offer, 
   assert.deepEqual(await asked(contributor,'k1'),{alone:[],together:0,lists:0});
   // No key here shares a provider with a subscription, so no model list is needed to say what is offered.
   assert.deepEqual(await asked(owner,'k2'),{alone:[],together:1,lists:0});
+ } finally { await fake.close(); }
+});
+
+// #4491: with a plugin of an earlier release that cannot take a mark off one session, the Contributor's Turn would run as the
+// Administrator's: nothing is sent, and they are told that it needs the newer version.
+test('a mark the Agents\' earlier plugin cannot clear never passes to a Contributor: their message is not sent', async () => {
+ const fake=await engineServing(company);
+ try {
+  const main=companyProfile(company);
+  assert.equal((await provideProfile(install(fake),{name:main,soul:'',config:profileConfig(main)})).state,'configured');
+  const session=`gtmworks-${crypto.randomUUID()}`;
+  fake.settings.sessions.set(session,{profile:main,messages:[]});
+  await send(fake,owner,session,'REPLY Hello.','k3');
+  for(const earlier of [{lacks:['DELETE /owner-sessions']},{lacks:[],refuses:['DELETE /owner-sessions']}]) {
+   fake.settings.earlierPlugin={revision:'0123456789ab',...earlier}; forgetOlderPlugins();
+   const held=fake.settings.sessions.get(session)?.messages.length;
+   const started=await startConversationTurn(reader(fake,session,false),service,{company,person:contributor,conversation:`c-${session}`,agent:lead,message:'Make one.',sendKey:crypto.randomUUID()});
+   assert.deepEqual([started.state,started.state==='refused'&&started.error],['refused','agentsOlder'],JSON.stringify(earlier));
+   assert.equal(fake.settings.sessions.get(session)?.messages.length,held,'nothing was sent');
+  }
+  // A session no Administrator wrote in has no mark to clear: a Contributor's own Conversation goes on.
+  const own=`gtmworks-${crypto.randomUUID()}`; fake.settings.sessions.set(own,{profile:main,messages:[]});
+  await send(fake,contributor,own,'REPLY Hello.','k4');
  } finally { await fake.close(); }
 });

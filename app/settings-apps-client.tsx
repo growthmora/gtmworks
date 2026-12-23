@@ -14,6 +14,7 @@ import { AgentFace } from '@/components/agent-face';
 import { SettingsIcon } from './settings-icons';
 import { InfoTip } from './settings-info';
 import { toast } from './toast';
+import { AgentsOlder, agentsOlder } from './agents-older';
 import { appsChanged, retestApp } from './company-apps-read';
 import { useAppsReader } from './apps-sheet-open';
 import { useSettingsRedraw } from './settings-redraw';
@@ -568,7 +569,7 @@ function CatalogueDetail({place,company,owner,item,text,failed,agent:askedFor,re
        <span className="tm-check" aria-hidden="true">{picked&&<ShellIcon name="check"/>}</span></button>; })}</div>
      <span className="set-err" id="app-pick-err" hidden={!pickError}>{say('pickOne')}</span></section>}
    {waiting&&<p className="set-hint" role="status">{named(say('waiting'),item.name)}</p>}
-   {error&&<p className="set-err" role="alert">{say(failureKey(error),item.name)}<Why said={failureReason(error)}/></p>}
+   {error===`error.${agentsOlder}`?<p className="set-hint"><AgentsOlder company={company} onUpdated={()=>setError('')}/></p>:error&&<p className="set-err" role="alert">{say(failureKey(error),item.name)}<Why said={failureReason(error)}/></p>}
    {results&&setResults&&<AddResultsPanel results={results} setResults={setResults} company={company} nameOf={nameOf} say={say}/>}
    {/* A server the Owner added keeps Remove while it is off for every Agent: it is still in their profiles. */}
    {owner&&(on||custom)&&(asking?<div className="app-off" role="group" aria-labelledby="app-off-t"><p id="app-off-t">{named(say(custom?'removeAsk':having.length>1?'disconnectAskMany':'disconnectAsk'),item.name,names(having.map(agent=>agent.id)))}</p>
@@ -789,7 +790,7 @@ function OwnTool({place,company,owner,item,text,agent:askedFor,results,setResult
       {face(agent)}<span className="panel-row__text"><span className="panel-row__t"><bdi>{agent.name}</bdi></span></span>
       <span className="tm-check" aria-hidden="true">{picked&&<ShellIcon name="check"/>}</span></button>; })}</div></section>}
    {following&&<p className="set-hint" role="status">{say('waiting',name.trim())}</p>}
-   {error&&<p className="set-err" role="alert" id="own-err" tabIndex={-1}>{say(errorKey)}<Why said={failureReason(error)}/>
+   {error===`error.${agentsOlder}`?<p className="set-hint" id="own-err" tabIndex={-1}><AgentsOlder company={company} onUpdated={()=>setError('')}/></p>:error&&<p className="set-err" role="alert" id="own-err" tabIndex={-1}>{say(errorKey)}<Why said={failureReason(error)}/>
     {taken&&<>{' '}<button type="button" className="link-btn" id="own-taken-open" onClick={()=>openApp(taken)}>{named(say('takenOpen'),taken)}</button></>}</p>}
    {results&&<AddResultsPanel results={results} setResults={setResults} company={company} nameOf={nameOf} say={say} open={openApp}/>}
    {tools&&<section className="apps-sec" id="own-tools-sec" tabIndex={-1} aria-labelledby="own-tools-h"><h4 className="apps-sec__h" id="own-tools-h">{say('toolsListed')} <span className="num muted">{tools.length}</span></h4>

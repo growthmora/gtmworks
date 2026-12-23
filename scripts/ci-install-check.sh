@@ -2708,8 +2708,9 @@ done < engines.txt
 # engines-update: an install this release made, with two Companies after `company add`, updates to a release that pins
 # another Engine image: every Company's Engine is recreated from the new template with its own volume, key and network,
 # and a Run on each answers afterwards (#386, ADR 0018). Before that, a release that changes only the pages leaves every
-# Engine, work sandbox and helper the same container with the same start time, and one that changes the plugin makes every
-# Engine again, and one that changes the work sandbox every sandbox (#4490). Its own area since the work sandbox image (#389) took the update
+# Engine, work sandbox and helper the same container with the same start time, one that changes the plugin makes every
+# Engine again, so does one that changes only a managed setting (#4499), and one that changes the work sandbox every
+# sandbox (#4490). Its own area since the work sandbox image (#389) took the update
 # area past its 12 minutes; it starts from this release's own files, not from the update area's install.
 engines_update() {
 cd "$root"
@@ -2787,6 +2788,28 @@ done < agents-before
 grep -Fx 'The Agents were replaced: this update started 2 of 2 Engines and 0 of 2 work sandboxes again, and left the rest running.' plugin-update.log || fail 'the plugin update says every Engine was replaced'
 [[ $(worker_first_event "$update_began") == die ]] || fail 'the plugin update stops the worker before the Engines start'
 main_agent_plugin_settled || fail "the main Agent's plugin is offered on every Company after the plugin update"
+# So does a release that changes only a file the Engines mount, a managed setting here (#4499): Compose does not see that
+# file's content, so the Engines' own files name its revision.
+docker build -q -t localhost:5000/gtmworks:0.0.1-settings - > /dev/null <<'DOCKERFILE' || fail 'build the release that changes a managed setting'
+FROM localhost:5000/gtmworks:0.0.1-plugin
+RUN echo '# another release' >> /app/install/scripts/engine-managed.yml
+DOCKERFILE
+settings=$(publish 0.0.1-settings) || fail 'push the release that changes a managed setting'
+( cd "$root" && node scripts/release-assets.mjs "$settings" release-settings "$sandbox" "$plan_board" ) || fail 'the release files that change a managed setting'
+cp "$root/release-settings/docker-compose.install.yml" "$root/release-settings/install.sh" . || fail 'the release files that change a managed setting in place'
+sh install.sh update > settings-update.log 2>&1 || { cat settings-update.log; fail 'update to the release that changes a managed setting'; }
+cat settings-update.log
+agents_containers > agents-settings || fail 'read every Engine, work sandbox and helper after the managed setting update'
+while read -r name before _; do
+  after=$(grep "^$name " agents-settings | cut -d' ' -f2)
+  case "$name" in
+    /gtmworks-engine-*)
+      [[ -n $after && $after != "$before" ]] || fail "the managed setting update made the Engine $name again"
+      [[ $(docker exec "${name#/}" tail -n 1 /etc/hermes/config.yaml) == '# another release' ]] || fail "the Engine $name started with the changed setting";;
+    /gtmworks-sandbox-*) [[ $after == "$before" ]] || fail "the managed setting update keeps the work sandbox $name";;
+  esac
+done < agents-plugin
+grep -Fx 'The Agents were replaced: this update started 2 of 2 Engines and 0 of 2 work sandboxes again, and left the rest running.' settings-update.log || fail 'the managed setting update says every Engine was replaced'
 # A release that changes the work sandbox alone makes every sandbox and exit again and leaves every Engine, so the worker
 # runs until the app's own start.
 docker build -q -t localhost:5000/gtmworks-sandbox:0.0.1-sandbox - > /dev/null <<DOCKERFILE || fail 'build the changed work sandbox image'
@@ -2795,7 +2818,7 @@ LABEL org.gtmworks.check=0.0.1
 DOCKERFILE
 changed_sandbox=$(publish_sandbox 0.0.1-sandbox) || fail 'push the changed work sandbox image'
 [[ $changed_sandbox != "$sandbox" ]] || fail 'the changed work sandbox image has its own digest'
-( cd "$root" && node scripts/release-assets.mjs "$plugin" release-sandbox "$changed_sandbox" "$plan_board" ) || fail 'the release files that change the work sandbox'
+( cd "$root" && node scripts/release-assets.mjs "$settings" release-sandbox "$changed_sandbox" "$plan_board" ) || fail 'the release files that change the work sandbox'
 cp "$root/release-sandbox/docker-compose.install.yml" "$root/release-sandbox/install.sh" . || fail 'the release files that change the work sandbox in place'
 worker_before=$(compose ps -q worker)
 update_began=$(date +%s)
@@ -2805,10 +2828,10 @@ agents_containers > agents-sandbox || fail 'read every Engine, work sandbox and 
 while read -r name before _; do
   after=$(grep "^$name " agents-sandbox | cut -d' ' -f2)
   case "$name" in
-    /gtmworks-engine-*) grep -Fxq "$(grep "^$name " agents-plugin)" agents-sandbox || fail "the work sandbox update leaves the Engine $name running";;
+    /gtmworks-engine-*) grep -Fxq "$(grep "^$name " agents-settings)" agents-sandbox || fail "the work sandbox update leaves the Engine $name running";;
     *) [[ -n $after && $after != "$before" ]] || fail "the work sandbox update made $name again";;
   esac
-done < agents-plugin
+done < agents-settings
 grep -Fx 'The Agents were replaced: this update started 0 of 2 Engines and 2 of 2 work sandboxes again, and left the rest running.' sandbox-only-update.log || fail 'the work sandbox update says every work sandbox was replaced'
 [[ $(compose ps -q worker) == "$worker_before" && -z $(worker_first_event "$update_began") ]] || fail 'the work sandbox update never stops the worker, whose image is the same'
 : > engines-before
@@ -2917,6 +2940,8 @@ grep -Fx "gtmworks v0.0.0: $first" one-line.log || fail 'the log shows the image
 if grep -Ei 'compose build|\[\+\] Building' one-line.log; then fail 'the one line builds nothing'; fi
 grep -Fx 'http://gateway:8080/api/health 200' one-line.log || fail 'the install health probe returns 200'
 cd "$dir"
+# The nightly backup is due at an hour of the clock (#4493): last taken far from now, so it stays out of this area.
+echo 99999999999 > .gtmworks-nightly-backup
 probe 'after the one line'
 # #1546: the release files run the Plan board Add-on's published image, pinned by digest, with no build. The updater's
 # step (install.sh addon) pulls and starts it on this release install, and its row records the version as the updater
@@ -3242,6 +3267,9 @@ next=$(sed -n 's/^release_image=//p' release-next/install.sh)
 { curl -fsSL "$GTMWORKS_GET" | sh -s -- --version v0.0.0 || fail 'the one line installs v0.0.0'; } 2>&1 | tee updater-install.log
 grep -F "'$HOME/.local/bin/gtmworks' updater > /dev/null 2>&1 # gtmworks updater" "$CRONTAB_FILE" || fail 'the line puts the updater in cron'
 cd "$dir"
+# The nightly backup is due at an hour of the clock (#4493): last taken far from now, so it stays out of this area's runs
+# of the updater whatever hour the area runs at, until its own check.
+echo 99999999999 > .gtmworks-nightly-backup
 # The app and work sandbox images v0.0.0 runs: its update keeps them and the update after it replaces them (#2110).
 app_before=$(cat .install-release) || fail 'read the release v0.0.0 runs'
 sandbox_before=$(cat .work-sandbox-image) || fail 'read the work sandbox image v0.0.0 runs'
@@ -3715,6 +3743,103 @@ grep -Eqx 'Removed 1 gtmworks download a newer one replaced, freeing about [0-9]
 [[ ! -f .gtmworks-pulled-new ]] || fail 'with nothing left that may go, the updater is not asked again'
 docker image rm "$download_3" "$untracked" ci-unrelated/gtmworks:latest > /dev/null || fail 'remove the images this check made'
 rm -f .gtmworks-pulled .gtmworks-pulled.lock
+database_copy_and_nightly
+}
+
+# #4493 (ADR 0057), at the end of the updater area, on the install it leaves on v0.0.4: an automatic update that leaves the
+# Agents alone copies the database alone, an update to a broken release is put back with that copy, and the nightly backup
+# is taken with nobody asking while an Agent works. Such an update belongs to an install on the main channel, which pulls
+# the published main image, so the install's record says main here and the update is run as the updater runs one, to a
+# release of this machine's registry.
+database_copy_and_nightly() {
+echo '== a copy of the database before an update that leaves the Agents alone (#4493)'
+docker build -q -t localhost:5000/gtmworks:0.0.5-ci - > /dev/null <<'DOCKERFILE' || fail 'build the release that changes only the pages and the database'
+FROM localhost:5000/gtmworks:0.0.4-ci
+RUN echo 'create table gtmworks_install.pages_probe(id integer);' > /app/install/supabase/migrations/99999999999999_pages_probe.sql
+DOCKERFILE
+docker build -q -t localhost:5000/gtmworks:0.0.6-ci - > /dev/null <<'DOCKERFILE' || fail 'build the broken release that changes only the pages and the database'
+FROM localhost:5000/gtmworks:0.0.5-ci
+RUN echo 'create table gtmworks_install.broken_pages_probe(id integer);' > /app/install/supabase/migrations/99999999999999_z_broken_pages_probe.sql \
+ && echo 'process.exit(1);' > /app/scripts/web-server.mjs
+DOCKERFILE
+docker build -q -t localhost:5000/gtmworks:0.0.7-ci - > /dev/null <<'DOCKERFILE' || fail 'build the release with a cutover'
+FROM localhost:5000/gtmworks:0.0.5-ci
+RUN echo 'select 1;' > /app/install/supabase/migrations/99999999999999_z_probe_cutover.sql
+DOCKERFILE
+local version image
+for version in 0.0.5 0.0.6 0.0.7; do
+  image=$(publish "$version-ci") || fail "push the release $version"
+  (cd "$workspace" && node scripts/release-assets.mjs "$image" "$releases/v$version" "$sandbox_4" "$plan_board") || fail "the files of the release $version"
+done
+fifth=$(sed -n 's/^release_image=//p' "$releases/v0.0.5/install.sh")
+# What the installer answers, on real containers: the pages alone need a copy of the database; a cutover, another work
+# sandbox (v0.0.3 pins its own) and a stopped service around the app need the full backup.
+leaves_agents() { (cd "$releases/$1" && sh ./install.sh leaves-agents "$dir"); }
+leaves_agents v0.0.5 || fail 'a release that changes only the pages and the database leaves the Agents as they are'
+said=$(leaves_agents v0.0.7) && fail 'a release with a cutover needs the full backup'
+[[ $said == 'it applies a cutover (99999999999999_z_probe_cutover.sql).' ]] || fail "the installer names the cutover: $said"
+said=$(leaves_agents v0.0.3) && fail 'a release with another work sandbox needs the full backup'
+[[ $said == 'it starts the Engine or the work sandbox of gtmworks-engine-first again, or what runs there could not be read.' ]] || fail "the installer names the Engine: $said"
+compose stop storage > /dev/null 2>&1 || fail 'stop a service around the app'
+if leaves_agents v0.0.5; then fail 'a service around the app that is stopped needs the full backup'; fi
+compose start storage > /dev/null 2>&1 || fail 'start the service around the app again'
+db -c "update public.install_updates set used_at=now() - interval '2 hours'" > /dev/null || fail 'the last use two hours ago'
+admin_db -c "create table gtmworks_install.copied(note text); insert into gtmworks_install.copied values('written before the copy');" > /dev/null || fail 'write a row before the copy'
+agents_containers > "$RUNNER_TEMP/copy-agents-before" || fail 'read the Agents before the update'
+archives_before=$(ls backups/gtmworks-*.tgz)
+automatic_update() { echo main > .gtmworks-version; GTMWORKS_AUTOMATIC_UPDATE=$(date +%s) gtmworks update --version "$1"; }
+{ automatic_update v0.0.5 || fail 'the automatic update that leaves the Agents alone'; } 2>&1 | tee "$RUNNER_TEMP/copy-update.log"
+copy=$(sed -n 's/^Database copy: //p' "$RUNNER_TEMP/copy-update.log" | tail -n 1)
+[[ $copy == "$dir"/backups/database-*.dump && $(stat -c %a "$copy") == 600 ]] || fail "the update names its copy of the database, the install user's alone"
+if grep '^Backup: ' "$RUNNER_TEMP/copy-update.log"; then fail 'the update takes no full backup'; fi
+[[ $(ls backups/gtmworks-*.tgz) == "$archives_before" ]] || fail 'the full backups stay as they were'
+[[ $(cat .install-release) == "$fifth" && $(db -c "select to_regclass('gtmworks_install.pages_probe') is not null") == t ]] || fail 'the update is installed, its migration applied'
+agents_containers | diff "$RUNNER_TEMP/copy-agents-before" - || fail 'the update leaves every Engine, work sandbox and helper running'
+gtmworks status | grep -F 'Copies of the database alone: 1, the newest database-' || fail 'gtmworks status counts the copy apart'
+# The broken release: its migration runs, it never comes up, and the copy it took goes back as the updater puts it back,
+# into an empty database that then takes the other's place. The row from before the copy is there and one written after is not.
+if automatic_update v0.0.6 > "$RUNNER_TEMP/copy-broken.log" 2>&1; then cat "$RUNNER_TEMP/copy-broken.log"; fail 'the update to the broken release must fail'; fi
+cat "$RUNNER_TEMP/copy-broken.log"
+copy=$(sed -n 's/^Database copy: //p' "$RUNNER_TEMP/copy-broken.log" | tail -n 1)
+[[ -f $copy && $(db -c "select to_regclass('gtmworks_install.broken_pages_probe') is not null") == t ]] || fail 'the broken release copied the database, then migrated it'
+admin_db -c "insert into gtmworks_install.copied values('written after the copy');" > /dev/null || fail 'write a row after the copy'
+grants() { db -c "select datacl from pg_database where datname='postgres'"; }
+grants_before=$(grants)
+{ gtmworks restore "$copy" --version v0.0.5 --yes || fail 'the copy of the database goes back with the release from before'; } 2>&1 | tee "$RUNNER_TEMP/copy-restore.log"
+[[ $(admin_db -c 'select note from gtmworks_install.copied') == 'written before the copy' ]] || fail 'the restored database holds the row from before the copy, and only that'
+[[ $(db -c "select to_regclass('gtmworks_install.broken_pages_probe') is null and to_regclass('gtmworks_install.pages_probe') is not null") == t ]] || fail 'the restored database is of the release from before'
+[[ $(cat .install-release) == "$fifth" && $(cat .gtmworks-version) == v0.0.5 ]] || fail 'the release from before runs'
+[[ $(grants) == "$grants_before" ]] || fail "the restored database keeps the database's own grants: $(grants), before $grants_before"
+[[ $(db -c "select string_agg(datname,' ' order by datname) from pg_database where not datistemplate") == postgres ]] || fail 'no other database is left behind'
+before_restore=$(sed -n 's/.* The database from before is in \(.*\)\.$/\1/p' "$RUNNER_TEMP/copy-restore.log")
+compose exec -T db pg_restore --data-only -t copied -f - < "$before_restore" | grep -Fx 'written after the copy' || fail 'the row written after is in the copy the restore took first'
+agents_containers | diff "$RUNNER_TEMP/copy-agents-before" - || fail 'the go-back leaves every Engine, work sandbox and helper running'
+probe 'after the copy of the database was put back'
+[[ $(owner read) == *' button-on' ]] || fail 'the Owner signs in on the restored database'
+echo '== the nightly backup, while an Agent works (#4493)'
+# Last taken two nights ago, as after a server that was off: one run of the updater takes it, with automatic updates off.
+gtmworks auto-update off || fail 'automatic updates off'
+echo $(( $(date +%s) - 172800 )) > .gtmworks-nightly-backup
+archives_before=$(ls backups/gtmworks-*.tgz)
+start_busy_engine 60
+gtmworks updater || { cat .gtmworks-backup.log; fail 'the run of the updater that takes the nightly backup'; }
+cat .gtmworks-backup.log
+nightly=$(ls backups/gtmworks-*.tgz | grep -Fvx "$archives_before") && [[ -s $nightly ]] || fail 'the nightly backup is a new full backup'
+grep -Fx 'The backup passed its check.' .gtmworks-backup.log || fail 'the nightly backup is checked'
+grep -E '^The backup held the install for [0-9]+ seconds' .gtmworks-backup.log || fail 'the nightly backup held the install for a moment'
+if grep -F 'stop for the second copy' .gtmworks-backup.log; then fail 'the nightly backup stops nothing'; fi
+end_busy_engine
+agents_containers | diff "$RUNNER_TEMP/copy-agents-before" - || fail 'the nightly backup starts no Engine, work sandbox or helper again'
+gtmworks updater || fail 'the run of the updater after the nightly backup'
+[[ $(ls backups/gtmworks-*.tgz | tail -n 1) == "$nightly" ]] || fail 'one nightly backup a night'
+# One with no room fails, and the row the updates window reads says when the last good one was taken.
+echo $(( $(date +%s) - 172800 )) > .gtmworks-nightly-backup
+PATH="$RUNNER_TEMP/low-space-bin:$PATH" gtmworks updater || fail 'the updater goes on after a nightly backup that failed'
+grep -F 'Not enough free space in ' .gtmworks-backup.log || fail 'the log says why the nightly backup failed'
+good=$(sed -E 's#.*gtmworks-([0-9T]+Z)-.*#\1#' <<< "$nightly")
+[[ $(db -c "select backup_failed_at > now() - interval '5 minutes' and backup_good_at='$good'::timestamptz from public.install_updates") == t ]] \
+  || fail 'the failed nightly backup is recorded with the last good one'
+probe 'after the nightly backups'
 }
 
 # staged-update and staged-update-failed: the staged removal of Agent levels (ADR 0023) against the release an existing

@@ -16,11 +16,13 @@ type Entry=WhatsNewEntry;
 type Update={version:string,date:string,entries:Entry[],addon?:string};
 // Lines of a newer version shown by title; the rest are counted (#442: "Plus N more").
 const shownLines=5;
-const updateCommand='gtmworks update';
+const updateCommand='gtmworks update', backupCommand='gtmworks backup';
 // An update's turn shows as a toast this long, then leaves by itself (#3409).
 const turnToastTime=8000;
 // Kept in this browser for each person (#442, Decisions): the update they hid until a newer one, and the entries they saw.
 export const hiddenKey=(person:string)=>`gtmworks.update.hidden:${person}`, seenKey=(person:string)=>`gtmworks.whatsNew.seen:${person}`;
+// The nightly backup's failure this browser has opened the window on (#4493), by when it failed.
+const backupSeenKey='gtmworks.backup.seen';
 const read=(key:string)=>{ try { return localStorage.getItem(key); } catch { return null; } };
 const write=(key:string,value:string)=>{ try { localStorage.setItem(key,value); } catch { /* shown again next time */ } };
 // Whether this browser keeps a record at all: one that keeps nothing is shown no What's new dot, rather than the same
@@ -43,13 +45,25 @@ function ago(date:string,locale:string) {
  return new Intl.RelativeTimeFormat(locale,{numeric:'auto'}).format(Math.min(0,days),'day');
 }
 
+// The nightly backup that failed (#4493), until a full backup is made again: when, and how old the last good one is.
+function BackupFailed({backup}:{backup:NonNullable<InstallUpdateState['backup']>}) {
+ const {t,locale}=useI18n();
+ const day=(at:string)=>new Intl.DateTimeFormat(locale,{dateStyle:'long',timeStyle:'short'}).format(new Date(at));
+ return <section className="upd-sec" aria-labelledby="upd-backup">
+  <h3 id="upd-backup" className="upd-sec__title">{t('backupFailedTitle')}</h3>
+  <p className="upd-out">{t('backupFailedAt',day(backup.failedAt))} {backup.lastGoodAt?t('backupLastGood',day(backup.lastGoodAt)):t('backupNoneGood')}</p>
+  <p className="upd-run">{t('backupFailedNext')}</p>
+  <div className="upd-actions"><code className="upd-cmd" dir="ltr" translate="no">{backupCommand}</code><CopyCommand command={backupCommand}/></div>
+ </section>;
+}
+
 // What the window shows, fixed when it opens: the entries not seen until then, and the update's result not closed until
 // then, so opening it (which records both as seen) does not take them away while it is open.
 type Opened={fresh:Entry[],older:Entry[],ended:boolean,at:string|null};
 
 // The one place for updates (#442, #443, #3098, #3409; T3 Code's update notice), the install owner's alone (#917): an item
 // at the foot of the rail (`rail`), on a phone at the foot of the drawer (#3701), with its dot, whenever there is something to say: a newer version waits, an update runs,
-// the last one failed, or What's new holds entries not seen yet; with nothing to say there is no item. Pressing it opens
+// the last one failed, the nightly backup failed (#4493), or What's new holds entries not seen yet; with nothing to say there is no item. Pressing it opens
 // the updates window: What's new, then the update that runs or how the last one ended, then the newer version with Update
 // now and the one command. Nothing opens by itself and nothing sits on the page: an update's start and its end are each a
 // toast that leaves after 8 seconds, and pressing it opens the window. Anyone but the install owner sees none of it; a
@@ -61,6 +75,7 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
  const [fresh,setFresh]=useState<Entry[]>([]);
  const [opened,setOpened]=useState<Opened|null>(null);
  const [resultSeen,setResultSeen]=useState<string|null>(()=>read(resultSeenKey));
+ const [backupSeen,setBackupSeen]=useState<string|null>(()=>read(backupSeenKey));
  const {update:state,lost}=useInstallUpdate(installOwner);
  useEffect(()=>{
   if(!installOwner) return;
@@ -96,6 +111,7 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
   if(shipped.length) write(seenKey(person),JSON.stringify(shipped.map(item=>item.issue)));
   setFresh([]);
   seeResult(state);
+  if(state?.backup) { write(backupSeenKey,state.backup.failedAt); setBackupSeen(state.backup.failedAt); }
  };
  const outcome=state?outcomeOf(state):null;
  // The window shows how an update ended when it had not been seen as the window opened, or ended while it was open.
@@ -121,18 +137,21 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
  // its outcome stays in the window with Update now, and its dot goes once the window was opened.
  const unfinished=!!state&&state.state==='failed'&&state.reason==='unfinished';
  const runs=!!state&&running(state.state);
- const something=!!update||runs||failed||fresh.length>0;
- const label=runs?(state.state==='requested'?t('updateWaitingTitle'):t('updatingTitle')):failed?t('updateFailedTitle'):update?t('updateReady'):t('whatsNew');
+ // A nightly backup that failed (#4493) stays in the window until a full one is made; its dot goes once it was opened.
+ const backup=state?.backup??null, backupNew=!!backup&&backup.failedAt!==backupSeen;
+ const something=!!update||runs||failed||backupNew||fresh.length>0;
+ const label=runs?(state.state==='requested'?t('updateWaitingTitle'):t('updatingTitle')):failed||unfinished?t('updateFailedTitle')
+  :backupNew?t('backupFailedTitle'):update?t('updateReady'):backup&&!fresh.length?t('backupFailedTitle'):t('whatsNew');
  const hide=()=>{ if(update) write(hiddenKey(person),updateKey(update)); closeWindow(); setUpdate(null); };
  const shownEnded=ended||unfinished;
  const progress=!!state&&!!opened&&(running(state.state)||shownEnded);
  return <>
   {/* In the rail its words are its name and title, its icon and dot what shows (the rail's items are a word or none). */}
-  {(something||unfinished)&&(rail?<button type="button" className="rail-item rail-update" aria-haspopup="dialog" title={unfinished&&!runs?t('updateFailedTitle'):label} onClick={openWindow}>
+  {(something||unfinished||backup)&&(rail?<button type="button" className="rail-item rail-update" aria-haspopup="dialog" title={label} onClick={openWindow}>
    <span className="rail-well"><ShellIcon name="download"/>{something&&<span className="sb-update__dot rail-update__dot"/>}</span>
-   <span className="sr-only">{unfinished&&!runs?t('updateFailedTitle'):label}{something&&<> {t('updateDotNew')}</>}</span></button>
+   <span className="sr-only">{label}{something&&<> {t('updateDotNew')}</>}</span></button>
   :<button type="button" className="sb-item sb-update" aria-haspopup="dialog" onClick={openWindow}>
-   <ShellIcon name="download"/><span className="od-fill">{unfinished&&!runs?t('updateFailedTitle'):label}</span>
+   <ShellIcon name="download"/><span className="od-fill">{label}</span>
    {something&&<span className="sb-update__dot"><span className="sr-only"> {t('updateDotNew')}</span></span>}</button>)}
   {opened&&<Dialog open onOpenChange={next=>{ if(!next) closeWindow(); }}>
    <DialogContent showCloseButton={false} className="gw modal modal--upd">
@@ -151,6 +170,7 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
      </section>}
      {/* The update that runs, or how the last one ended (#3098). */}
      {progress&&<UpdateProgress update={state} lost={lost} ended={shownEnded}/>}
+     {backup&&<BackupFailed backup={backup}/>}
      {/* Update now finishes an update that did not finish, with no newer version offered too (#3411). */}
      {!update&&unfinished&&<InstallUpdate initial={state}/>}
      {/* A newer version: what it brings, the one command, and Update now while the install owner leaves it on (#443). */}
@@ -163,7 +183,7 @@ export default function UpdateReady({person,installOwner,rail=false}:{person:str
       <InstallUpdate initial={state}/>
       <p className="upd-hint">{t('signInTerminalWho')}</p>
      </section>}
-     {!update&&!progress&&!opened.fresh.length&&<p className="upd-run">{t('updateNothingNew')}</p>}
+     {!update&&!progress&&!backup&&!opened.fresh.length&&<p className="upd-run">{t('updateNothingNew')}</p>}
     </div>
     {(update||ended&&outcome?.kind==='updated')&&<footer className="modal__foot upd-foot">
      {update&&<button type="button" className="btn btn--secondary" onClick={hide}>{t('updateReadyHide')}</button>}

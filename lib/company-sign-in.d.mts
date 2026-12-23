@@ -7,7 +7,7 @@ export type SubscriptionState='connected'|'mainAgentOnly'|'someAgentsOnly'|'notC
 // One subscription account of the root's (#618), as the Engine would use it now (#4488): `exhausted` while it is out of usage, null when the Engine
 // did not say, and `dead` once its provider refused its sign-in. `account` is the Engine's id for it, never a credential or the Engine's label. The
 // email it is signed in with is present only in an Administrator's answer (#4163), null when not known.
-export type SubscriptionAccount={provider:SignInProvider,account:string,exhausted:boolean|null,dead?:true,email?:string|null};
+export type SubscriptionAccount={provider:SignInProvider,account:string,exhausted:boolean|null,dead?:true,email?:string|null,older?:true,stateOlder?:true};
 // A provider's `dead`: the Engine took its only sign-in out of its pool once it was refused for good (#4488).
 export type CompanySignIns={profile:string|null,profiles:string[]|null,signIns:Record<SignInProvider,{state:SubscriptionState,flow:'device_code'|'external',dead?:true}>|null,accounts?:SubscriptionAccount[]|null,keysOut?:string[]|null,agentsOut?:AgentsOut,agentsUnread?:true,noEngine?:boolean,unread?:boolean};
 export function readCompanySignIns(db:SupabaseClient,request:{company:string,keysOut?:boolean,owner?:boolean}):Promise<CompanySignIns>;

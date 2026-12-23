@@ -9,6 +9,8 @@ import type { UsageRow } from '@/lib/company-app-items';
 import type { CompanyLearning } from '@/lib/company-learning.mjs';
 import type { CompanySkillPage } from '@/lib/company-skill-page.mjs';
 import type { AgentRoutines } from '@/lib/agent-routines.mjs';
+import { AgentsOlder } from './agents-older';
+import { useSettingsRedraw } from './settings-redraw';
 import { Head, Label } from './settings-page-parts';
 import { SettingsIcon } from './settings-icons';
 import { PersonFace } from './person-face';
@@ -153,6 +155,7 @@ export function KnowledgeText({company,part,title,canManage,person,edit,agents,a
 // sessions: the tools they called and the Skills they viewed or changed, the hours they started in, and the days since
 // a failed run, summed over the Company's profiles for the period.
 function UsageInsights({t,locale,company,rows}:{t:ReturnType<typeof useI18n>['t'],locale:string,company:string,rows:UsageRow[]}) {
+ const redraw=useSettingsRedraw();
  const tools=new Map<string,number>(); const skills=new Map<string,{views:number,edits:number}>();
  for(const row of rows) {
   if(row.company_id!==company) continue;
@@ -169,6 +172,7 @@ function UsageInsights({t,locale,company,rows}:{t:ReturnType<typeof useI18n>['t'
  const max=listed[0]?.[1]??1;
  const maxHour=hours?Math.max(1,...hours):1;
  return <section className="dp-sec" aria-labelledby="use-h-insights"><Label id="use-h-insights" info={t('usageInsightsHint')}>{t('usageInsights')}</Label>
+  {rows.some(row=>row.company_id===company&&row.older)&&<p className="set-hint"><AgentsOlder company={company} onUpdated={()=>redraw.inPlace()}/></p>}
   {!listed.length&&!named.length?<div className="panel-card"><p className="panel-empty">{t('usageInsightsNone')}</p></div>
    :<div className="panel-card use-insights">
     {listed.length>0&&<div role="group" aria-label={t('usageToolUse')}><p className="set-label">{t('usageToolUse')}</p>
