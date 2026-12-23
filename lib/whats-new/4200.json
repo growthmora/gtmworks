@@ -1,0 +1,8 @@
+{
+ "issue": 4200,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Numbers shows which campaigns bring sales",
+  "body": "Under the figures, each campaign now has its ad spend from Meta Ads beside its leads, sales, revenue and cost per sale from Odoo, and opens to what each of its ads spent; Administrators and Managers see it."
+ }
+}
