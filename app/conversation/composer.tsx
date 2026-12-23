@@ -99,7 +99,8 @@ export type Steer={stop?:()=>Promise<string|null>,answer?:(text:string)=>Promise
 // Turn, a retry waits or a lost turn holds the rest back; `held` while a reply waits to be continued (a rate limit's
 // retry, #1493). `person` is whose browser keeps the queue.
 export type QueueTurn={busy:boolean,held:boolean,person:string};
-// The waits before a queue refused because a Turn runs looks again: the first, doubled after each refusal up to the last.
+// The waits before a queue refused because a Turn runs, or whose hand-off got no answer, looks again: the first, doubled
+// each time in a row up to the last.
 const firstLookAgain=1000, lastLookAgain=8000;
 const isCommand=(typed:string)=>/^\/\w/.test(typed)&&!/^\/agent(\s|$)/.test(typed);
 // The typed session commands the page runs as their buttons do (#1509, B59; Hermes Desktop's slash-session-commands.ts):
@@ -171,9 +172,14 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  useEffect(()=>{ for(const id of [...handedOver.current.keys()]) if(!queue.entries.some(entry=>entry.id===id)) handedTo(id,null); },[queue]);
  // Each hand-off that settled, so the queue is looked at again after it: the Turn may have ended while it was on its way.
  const [handed,setHanded]=useState(0);
- // A look again after the server refused a hand-off because a Turn runs, and how many such refusals came in a row.
- const lookAgain=useRef<ReturnType<typeof setTimeout>|undefined>(undefined); const busyTries=useRef(0);
+ // A look again after the server refused a hand-off because a Turn runs, or did not answer it, and how many came in a row.
+ const lookAgain=useRef<ReturnType<typeof setTimeout>|undefined>(undefined); const lookTries=useRef(0);
  useEffect(()=>()=>clearTimeout(lookAgain.current),[]);
+ // The browser back on its network looks at once: nothing else wakes a queue whose Turn ended while it was off (#4175).
+ useEffect(()=>{
+  const back=()=>{ clearTimeout(lookAgain.current); lookTries.current=0; setHanded(count=>count+1); };
+  window.addEventListener('online',back); return ()=>window.removeEventListener('online',back);
+ },[]);
  // The next message is handed to the Engine as its own Turn: by one tab, reading the queue again in its turn, and only
  // while it is still the next one and the queue is not paused, unless it is the one Send next sends now (`alone`). The
  // server sends it only while no Turn runs, whichever tab or device started that Turn (`idle`). It stays kept, marked
@@ -188,7 +194,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  const hand=useCallback(async(id:string,alone=false)=>{
   const person=queueing?.person; if(!person||handing.current) return;
   // Looked at again only after a hand-off this tab made: another tab's on its way, or a Turn running, changes nothing.
-  handing.current=true; let again=false, busyRefused=false;
+  handing.current=true; let again=false, later=false;
   try {
    await oneHand(conversation.id,async()=>{
     const now=readQueue(person,conversation.id);
@@ -199,10 +205,11 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
     const answered=await sendNow(entry.text,entry.key,[],[],[],true,asked);
     if(typeof answered!=='string') { again=true; handedTo(id,answered&&'accepted' in answered?answered.accepted:null); change(queue=>queueActs.remove(queue,id)); }
     else if(answered==='queueUnknown') { again=true; change(queue=>queueActs.doubt(queue,id)); }
-    else if(answered==='queueBusy') { busyRefused=true; change(queue=>queueActs.handing(queue,id,false)); }
+    else if(answered==='queueBusy') { later=true; change(queue=>queueActs.handing(queue,id,false)); }
     // No answer at all (`conversationFailed`): the Engine may have taken it. It stays first, asked again under its key
-    // as the page next looks at the queue (a reload, a Turn's end). Refused otherwise, the queue pauses.
-    else if(answered==='conversationFailed') change(queue=>queueActs.handing(queue,id,false,{unsure:true}));
+    // as the page next looks at the queue: a moment later, longer each time in a row, or as the network comes back
+    // (#4175). Refused otherwise, the queue pauses.
+    else if(answered==='conversationFailed') { later=true; change(queue=>queueActs.handing(queue,id,false,{unsure:true})); }
     else change(queue=>queueActs.pause(queueActs.handing(queue,id,false)));
    });
   } finally {
@@ -210,14 +217,16 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
    // Refused because a Turn runs that this page may already have seen end (the server hears of a Turn's end a moment after
    // the page can, #3535): no end may come to wake the queue, so it looks again after a wait, longer each time it is
    // refused in a row.
-   if(busyRefused) { const wait=Math.min(firstLookAgain*2**busyTries.current,lastLookAgain); busyTries.current+=1; clearTimeout(lookAgain.current); lookAgain.current=setTimeout(()=>setHanded(count=>count+1),wait); }
-   else busyTries.current=0;
+   if(later) { const wait=Math.min(firstLookAgain*2**lookTries.current,lastLookAgain); lookTries.current+=1; clearTimeout(lookAgain.current); lookAgain.current=setTimeout(()=>setHanded(count=>count+1),wait); }
+   else lookTries.current=0;
    if(again) setHanded(count=>count+1);
   }
  },[queueing?.person,conversation.id,change]); // eslint-disable-line react-hooks/exhaustive-deps, react-hooks/memo-dependencies -- sendNow reads this render's sending
  const head=nextUp(queue);
  useEffect(()=>{
   if(!queueing||queueing.busy||queue.paused||!head||editing?.id===head.id) return;
+  // With no network the message would only be marked as maybe sent: it waits, whole, for the browser to be back on it.
+  if(navigator.onLine===false) return;
   void hand(head.id);
  },[queueing?.busy,queue.paused,head?.id,editing?.id,handed]); // eslint-disable-line react-hooks/exhaustive-deps
  const edit=(entry:Queued)=>{

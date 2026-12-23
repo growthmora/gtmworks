@@ -65,6 +65,7 @@ test('a commit whose suites are green passes, and the edit\'s own check runs are
 });
 
 test('a failed suite fails the edit and is named, and a cancelled one alone fails at the bound', async () => {
+  assert.equal(decide([...green, job(7, 'node (2)', 'completed', 'failure')]).state, 'red', 'a shard of the node tests is judged (#4182)');
   const failed = decide([...green, job(7, 'fast', 'completed', 'failure')]);
   assert.equal(failed.state, 'red');
   assert.ok(errors(failed).some(line => line.includes('newest fast result is failure')));

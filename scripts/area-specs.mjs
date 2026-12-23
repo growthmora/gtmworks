@@ -127,6 +127,7 @@ export const NO_BROWSER_SPECS = [
   'lib/app-oauth-client.mjs',
   'lib/app-origin.mjs',
   'lib/app-skills.mjs',
+  'lib/approval-asked.mjs',
   'lib/approval-queue.ts',
   'lib/arabic-search.mjs',
   'lib/archive-stops.ts',

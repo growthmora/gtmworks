@@ -151,6 +151,12 @@
 .gw .reply-card .permission__error { margin: -6px 0 0; padding: 0 16px 16px; font-size: var(--gw-fs-sm); color: var(--gw-danger-text); }
 .gw .reply-card.is-just .card__outcome .gw-icon path { stroke-dasharray: 40; stroke-dashoffset: 40; animation: gw-draw-check 380ms var(--gw-ease-out) 140ms forwards; }
 /* A request to allow an action (#163; design-reference: the approval card, .card, .kv, .card__actions, .card__outcome,
-   .card.is-just): the question card's frame, rows, buttons and outcome line, as one card system. Its title may be the
-   Engine's command, one long word. */
+   .card.is-just): the question card's frame, rows, buttons and outcome line, as one card system. */
 .gw .reply-card--permission .card__title { overflow-wrap: anywhere; }
+/* Its command (#4167): the command's line breaks kept, in the code font and left to right, its first lines shown and the
+   rest folded behind Show all until the person opens it, as a file preview folds (app/reply-cards.tsx). */
+.gw .reply-card .pcmd.is-folded { max-height: 232px; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent); mask-image: linear-gradient(180deg, #000 55%, transparent); }
+.gw .reply-card .pcmd__code { margin: 0; padding: 8px 10px; border-radius: var(--gw-r-xs); background: var(--gw-bg-subtle); font-family: var(--gw-font-mono); font-size: var(--gw-fs-xs); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; direction: ltr; text-align: left; unicode-bidi: plaintext; }
+.gw .reply-card .pcmd__more { display: inline-flex; align-items: center; min-height: 28px; margin-top: 4px; padding: 0 6px; border: 0; border-radius: var(--gw-r-xs); background: none; font: inherit; font-size: var(--gw-fs-xs); color: var(--gw-text-2); cursor: pointer; }
+@media (hover: hover) { .gw .reply-card .pcmd__more:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+@media (max-width: 599px) { .gw .reply-card .pcmd__more { min-height: 44px; } }

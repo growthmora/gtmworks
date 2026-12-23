@@ -52,9 +52,9 @@ export function accountState(t:(key:string,...values:string[])=>string,entry:Ent
  return {text:t('providersWorking'),dot:''};
 }
 
-export function CompanyProviders({company,companyName,owner,subscriptions:subs,keys,models=null,names={},order:read={},agents=[],agentsKnown=true,limits=null,usage=null,answeredAt=0,adding:addingShown,onAdding}:{company:string,companyName:string,owner:boolean,
+export function CompanyProviders({company,companyName,owner,subscriptions:subs,keys,models=null,names={},order:read={},agents=[],agentsKnown=true,limits=null,usage=null,usageReadAt=0,refreshingUsage=false,onRefreshUsage,answeredAt=0,adding:addingShown,onAdding}:{company:string,companyName:string,owner:boolean,
  subscriptions:ProvidersSubscriptions,keys:ProviderKeysData|null,models?:ProviderModelsData|null,names?:Record<string,string>,order?:Record<string,Placed>|null,
- agents?:AnsweringAgent[],agentsKnown?:boolean,limits?:Record<string,string>|null,usage?:ProvidersUsage|null,answeredAt?:number,adding?:string|null|false,onAdding?:(provider:string|null|false)=>void}) {
+ agents?:AnsweringAgent[],agentsKnown?:boolean,limits?:Record<string,string>|null,usage?:ProvidersUsage|null,usageReadAt?:number,refreshingUsage?:boolean,onRefreshUsage?:()=>void,answeredAt?:number,adding?:string|null|false,onAdding?:(provider:string|null|false)=>void}) {
  const {t}=useI18n();
  // An order the database did not answer is unread, never every Provider on: the list keeps the Engine's order and no
  // place or switch is drawn or changed until it is read.
@@ -114,6 +114,7 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
      </div>
      <div className="pv-detail" id={`pv-d-${entry.id}`} role="region" aria-labelledby={`pv-row-${entry.id}`}>
       <AccountDetail company={company} companyName={companyName} owner={owner} entry={entry} placed={placed} gate={gate} agents={servingOf(entry)?agents:[]} limits={limits} usage={windows}
+       usageReadAt={usageReadAt} refreshingUsage={refreshingUsage} onRefreshUsage={onRefreshUsage}
        keyed={(keys?.keys??[]).some(row=>row.set&&row.provider==='anthropic')} stops={()=>stopsWithout(entry)}
        models={models?models[entryId(entry.kind,entry.provider)]??[]:null}/>
      </div>
@@ -133,8 +134,8 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
 }
 
 // One account's row, inline: its facts, its switch and place, its name, its sign-in or key, its models and Remove.
-function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limits,usage,keyed,stops,models}:{company:string,companyName:string,owner:boolean,entry:Entry,placed:Entry[],gate:Gate,
- agents:AnsweringAgent[],limits:Record<string,string>|null,usage:UsageWindow[]|null|undefined,keyed:boolean,stops:()=>{id:string,name:string}[]|null,models:ProviderModelsData[string]|null}) {
+function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limits,usage,usageReadAt,refreshingUsage,onRefreshUsage,keyed,stops,models}:{company:string,companyName:string,owner:boolean,entry:Entry,placed:Entry[],gate:Gate,
+ agents:AnsweringAgent[],limits:Record<string,string>|null,usage:UsageWindow[]|null|undefined,usageReadAt:number,refreshingUsage:boolean,onRefreshUsage?:()=>void,keyed:boolean,stops:()=>{id:string,name:string}[]|null,models:ProviderModelsData[string]|null}) {
  const {t}=useI18n();
  const back=entry.out?limits?.[entry.provider]:undefined;
  // The Agents whose own model runs on this account now: those on its provider, given only to the account the Engine reaches
@@ -145,7 +146,7 @@ function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limit
   <div className={`panel-card${entry.kind==='key'?' md-keys':''}`}>
    <Fact label={t('providersKind')} id={`${id}-kind`}>{t(entry.kind==='key'?'providersKey':'providersSubscription')}</Fact>
    {entry.out&&<Fact label={t('providersBackAt')} id={`${id}-back`}>{back?t('providersBackAtValue',clockOf(back),fromNowOf(back)):t('providersBackAtUnknown')}</Fact>}
-   {usage!==undefined&&<Fact label={t('providersUsage')} id={`${id}-usage`}><Usage id={id} windows={usage}/></Fact>}
+   {usage!==undefined&&<Fact label={t('providersUsage')} id={`${id}-usage`}><Usage id={id} windows={usage} readAt={usageReadAt} refreshing={refreshingUsage} onRefresh={onRefreshUsage}/></Fact>}
    <Fact label={t('providersRunning')} id={`${id}-agents`}>{running.length?<bdi>{running.join(', ')}</bdi>:t('providersRunningNone')}</Fact>
    <NameFact company={company} owner={owner} entry={entry}/>
    {entry.kind==='subscription'
@@ -163,16 +164,21 @@ function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limit
 
 // How much of the account's usage is spent (#3707): a thin meter for each window the Engine read, with when it resets, the
 // one nearly out marked; "not known now" when the Engine could not read it. A window that caps one family of models only
-// says so, as spending it never stops the account.
-function Usage({id,windows}:{id:string,windows:UsageWindow[]|null}) {
+// says so, as spending it never stops the account. Beside the Refresh control is when the usage was last read (#4159).
+function Usage({id,windows,readAt,refreshing,onRefresh}:{id:string,windows:UsageWindow[]|null,readAt:number,refreshing:boolean,onRefresh?:()=>void}) {
  const {t}=useI18n();
- if(!windows) return <span>{t('providersUsageUnknown')}</span>;
- return <ul className="pv-usage">{windows.map((window,at)=>{ const name=window.account?window.label:t('providersUsageModels',window.label);
-  return <li key={`${window.label}-${at}`} className={`pv-usage__w${window.used>=nearlyOut?' is-near':''}`}>
-   <span className="pv-usage__t" id={`${id}-usage-${at}`}><bdi>{name}</bdi>{' '}{window.resets?t('providersUsageResets',String(window.used),clockOf(window.resets)):t('providersUsageUsed',String(window.used))}</span>
-   <span className="pv-usage__bar" role="meter" aria-labelledby={`${id}-usage-${at}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={window.used}>
-    <span className="pv-usage__fill" style={{inlineSize:`${window.used}%`}}/></span>
-  </li>; })}</ul>;
+ return <>
+  {windows?<ul className="pv-usage">{windows.map((window,at)=>{ const name=window.account?window.label:t('providersUsageModels',window.label);
+   return <li key={`${window.label}-${at}`} className={`pv-usage__w${window.used>=nearlyOut?' is-near':''}`}>
+    <span className="pv-usage__t" id={`${id}-usage-${at}`}><bdi>{name}</bdi>{' '}{window.resets?t('providersUsageResets',String(window.used),clockOf(window.resets)):t('providersUsageUsed',String(window.used))}</span>
+    <span className="pv-usage__bar" role="meter" aria-labelledby={`${id}-usage-${at}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={window.used}>
+     <span className="pv-usage__fill" style={{inlineSize:`${window.used}%`}}/></span>
+   </li>; })}</ul>:<span>{t('providersUsageUnknown')}</span>}
+  <span className="pv-usage__foot">
+   {readAt>0&&<span className="pv-usage__read" id={`${id}-usage-read`}>{t('providersUsageReadAt',clockOf(readAt))}</span>}
+   <button type="button" className="link-btn pv-usage__refresh" id={`${id}-usage-refresh`} disabled={refreshing} aria-busy={refreshing||undefined} onClick={()=>onRefresh?.()}>{t(refreshing?'providersUsageRefreshing':'providersUsageRefresh')}</button>
+  </span>
+ </>;
 }
 
 // Remove the account (#2705): it asks first, naming each Agent that will stop answering with its face, then takes the

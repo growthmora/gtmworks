@@ -48,9 +48,9 @@ function useChatLinking(chat:LinkedChat) {
 }
 
 // A row of the person's list, which drags to link it while a box that takes a link is open; faded while it is dragged.
-export function ChatRowLink({chat,here,href,children,two=false}:{chat:LinkedChat&{unread?:boolean},here:boolean,href:string,children:ReactNode,two?:boolean}) {
+export function ChatRowLink({chat,here,href,children,two=false,drawn}:{chat:LinkedChat&{unread?:boolean},here:boolean,href:string,children:ReactNode,two?:boolean,drawn?:(link:HTMLAnchorElement|null)=>void}) {
  const linking=useChatLinking(chat);
- return <Link className={`sb-item thread-item${two?' thread-item--two':''}${chat.unread?' is-unread':''}${linking.dragging?' is-dragged':''}`} href={href} aria-current={here?'true':undefined} title={chat.title} {...linking.drag}>{children}</Link>;
+ return <Link ref={drawn} className={`sb-item thread-item${two?' thread-item--two':''}${chat.unread?' is-unread':''}${linking.dragging?' is-dragged':''}`} href={href} aria-current={here?'true':undefined} title={chat.title} {...linking.drag}>{children}</Link>;
 }
 // The row's ⋯ menu, with "Link in the message" first while a box that takes a link is open.
 export function ChatRowMenu({chat,label,items,onOpen}:{chat:LinkedChat,label:string,items:MoreMenuItem[],onOpen?:(open:boolean)=>void}) {
