@@ -136,6 +136,23 @@ $$;
 ALTER FUNCTION public.addons_on(c uuid) OWNER TO postgres;
 
 --
+-- Name: administrator_alerts(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.administrator_alerts(c uuid) RETURNS TABLE(id uuid, kind text, subject text, reason text, names text[], raised_at timestamp with time zone, read boolean)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if not public.is_company_owner(c) then raise exception 'alertsNotAllowed' using errcode='42501'; end if;
+ return query select a.id,a.kind,a.subject,a.reason,a.names,a.raised_at,
+   exists(select 1 from public.company_alert_reads r where r.alert_id=a.id and r.person_id=auth.uid())
+  from public.company_alerts a where a.company_id=c and a.ended_at is null order by a.raised_at desc,a.id;
+end $$;
+
+ALTER FUNCTION public.administrator_alerts(c uuid) OWNER TO postgres;
+
+--
 -- Name: adopt_branch_conversation(uuid, text, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -3830,6 +3847,27 @@ $$;
 ALTER FUNCTION public.company_ai_on(c uuid) OWNER TO postgres;
 
 --
+-- Name: company_alerts_work(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.company_alerts_work() RETURNS TABLE(company_id uuid, ai_on boolean, agents jsonb, accounts jsonb, alerts jsonb)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select c.id,c.ai_enabled,
+  coalesce((select jsonb_agg(jsonb_build_object('id',a.id,'name',a.name,'profile',a.profile) order by a.is_default desc,a.name,a.id)
+   from public.hermes_agents a join public.company_profiles p on p.company_id=a.company_id
+   where a.company_id=c.id and (a.profile=p.profile or a.profile=public.agent_engine_profile(a.id))),'[]'::jsonb),
+  coalesce((select jsonb_agg(jsonb_build_object('provider',o.provider,'account',o.account,'enabled',o.enabled,'name',o.name) order by o.provider,o.account)
+   from public.provider_order o where o.company_id=c.id),'[]'::jsonb),
+  coalesce((select jsonb_agg(jsonb_build_object('kind',l.kind,'subject',l.subject,'reason',l.reason,'names',l.names) order by l.raised_at,l.id)
+   from public.company_alerts l where l.company_id=c.id and l.ended_at is null),'[]'::jsonb)
+ from public.companies c where c.engine_id is not null order by c.id;
+$$;
+
+ALTER FUNCTION public.company_alerts_work() OWNER TO postgres;
+
+--
 -- Name: company_app_agents(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -6711,6 +6749,27 @@ end $$;
 ALTER FUNCTION public.keep_archived_channel_people() OWNER TO postgres;
 
 --
+-- Name: keep_company_alerts(uuid, text, jsonb, text[]); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.keep_company_alerts(c uuid, k text, faults jsonb, over text[]) RETURNS SETOF uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ update public.company_alerts a set ended_at=now()
+  where a.company_id=c and a.kind=k and a.ended_at is null and a.subject=any(over);
+ update public.company_alerts a set reason=f.reason,names=f.names
+  from jsonb_to_recordset(faults) as f(subject text,reason text,names text[])
+  where a.company_id=c and a.kind=k and a.ended_at is null and a.subject=f.subject and (a.reason,a.names) is distinct from (f.reason,f.names);
+ return query insert into public.company_alerts(company_id,kind,subject,reason,names)
+  select c,k,f.subject,f.reason,f.names from jsonb_to_recordset(faults) as f(subject text,reason text,names text[])
+  on conflict (company_id,kind,subject) where ended_at is null do nothing returning id;
+end $$;
+
+ALTER FUNCTION public.keep_company_alerts(c uuid, k text, faults jsonb, over text[]) OWNER TO postgres;
+
+--
 -- Name: keep_conversation_newest(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -8364,6 +8423,27 @@ begin
 end $$;
 
 ALTER FUNCTION public.manage_hermes_agent_leased(c uuid, holder uuid, a uuid) OWNER TO postgres;
+
+--
+-- Name: mark_administrator_alerts(uuid, uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.mark_administrator_alerts(c uuid, alert uuid, is_read boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if not public.is_company_owner(c) then raise exception 'alertsNotAllowed' using errcode='42501'; end if;
+ if is_read then
+  insert into public.company_alert_reads(company_id,alert_id,person_id) select a.company_id,a.id,auth.uid() from public.company_alerts a
+   where a.company_id=c and a.ended_at is null and (alert is null or a.id=alert) on conflict do nothing;
+ else
+  delete from public.company_alert_reads r using public.company_alerts a
+   where r.alert_id=a.id and r.person_id=auth.uid() and a.company_id=c and a.ended_at is null and (alert is null or a.id=alert);
+ end if;
+end $$;
+
+ALTER FUNCTION public.mark_administrator_alerts(c uuid, alert uuid, is_read boolean) OWNER TO postgres;
 
 --
 -- Name: mark_agent_born(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -15411,6 +15491,53 @@ ALTER TABLE public.company_addons OWNER TO postgres;
 COMMENT ON TABLE public.company_addons IS 'Whether an Add-on is on for a Company, and who turned it on or off (#1367, ADR 0045).';
 
 --
+-- Name: company_alert_reads; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.company_alert_reads (
+    company_id uuid NOT NULL,
+    alert_id uuid NOT NULL,
+    person_id uuid NOT NULL,
+    read_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+ALTER TABLE public.company_alert_reads OWNER TO postgres;
+
+--
+-- Name: TABLE company_alert_reads; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.company_alert_reads IS 'Which Administrator read which alert; reading one never ends it (#4438).';
+
+--
+-- Name: company_alerts; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.company_alerts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    company_id uuid NOT NULL,
+    kind text NOT NULL,
+    subject text NOT NULL,
+    reason text NOT NULL,
+    names text[] NOT NULL,
+    raised_at timestamp with time zone DEFAULT now() NOT NULL,
+    ended_at timestamp with time zone,
+    CONSTRAINT company_alerts_ended_check CHECK ((ended_at >= raised_at)),
+    CONSTRAINT company_alerts_kind_check CHECK ((kind = 'ai_account'::text)),
+    CONSTRAINT company_alerts_names_check CHECK ((((cardinality(names) >= 1) AND (cardinality(names) <= 64)) AND (array_position(names, NULL::text) IS NULL))),
+    CONSTRAINT company_alerts_reason_check CHECK ((reason = ANY (ARRAY['quota'::text, 'signed_out'::text, 'key_refused'::text]))),
+    CONSTRAINT company_alerts_subject_check CHECK ((((char_length(subject) >= 1) AND (char_length(subject) <= 200)) AND (subject !~ '[[:cntrl:]]'::text)))
+);
+
+ALTER TABLE public.company_alerts OWNER TO postgres;
+
+--
+-- Name: TABLE company_alerts; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.company_alerts IS 'What a Company''s Administrators were told stopped its Agents: one open row per fault, ended when the fault is over and then kept, so a fault that comes back is a new one (#4438).';
+
+--
 -- Name: company_app_sign_ins; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -17439,6 +17566,27 @@ ALTER TABLE ONLY public.company_addons
     ADD CONSTRAINT company_addons_pkey PRIMARY KEY (company_id, addon);
 
 --
+-- Name: company_alert_reads company_alert_reads_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.company_alert_reads
+    ADD CONSTRAINT company_alert_reads_pkey PRIMARY KEY (alert_id, person_id);
+
+--
+-- Name: company_alerts company_alerts_company_id_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.company_alerts
+    ADD CONSTRAINT company_alerts_company_id_id_key UNIQUE (company_id, id);
+
+--
+-- Name: company_alerts company_alerts_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.company_alerts
+    ADD CONSTRAINT company_alerts_pkey PRIMARY KEY (id);
+
+--
 -- Name: company_app_sign_ins company_app_sign_ins_flow_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -18332,6 +18480,24 @@ CREATE UNIQUE INDEX channels_team_name ON public.channels USING btree (company_i
 --
 
 CREATE INDEX companies_engine_id ON public.companies USING btree (engine_id);
+
+--
+-- Name: company_alert_reads_alert; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX company_alert_reads_alert ON public.company_alert_reads USING btree (company_id, alert_id);
+
+--
+-- Name: company_alert_reads_person; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX company_alert_reads_person ON public.company_alert_reads USING btree (person_id);
+
+--
+-- Name: company_alerts_open; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE UNIQUE INDEX company_alerts_open ON public.company_alerts USING btree (company_id, kind, subject) WHERE (ended_at IS NULL);
 
 --
 -- Name: company_app_sign_ins_open; Type: INDEX; Schema: public; Owner: postgres
@@ -19537,6 +19703,34 @@ ALTER TABLE ONLY public.company_addons
 
 ALTER TABLE ONLY public.company_addons
     ADD CONSTRAINT company_addons_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: company_alert_reads company_alert_reads_company_id_alert_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.company_alert_reads
+    ADD CONSTRAINT company_alert_reads_company_id_alert_id_fkey FOREIGN KEY (company_id, alert_id) REFERENCES public.company_alerts(company_id, id) ON DELETE CASCADE;
+
+--
+-- Name: company_alert_reads company_alert_reads_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.company_alert_reads
+    ADD CONSTRAINT company_alert_reads_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: company_alert_reads company_alert_reads_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.company_alert_reads
+    ADD CONSTRAINT company_alert_reads_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+
+--
+-- Name: company_alerts company_alerts_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.company_alerts
+    ADD CONSTRAINT company_alerts_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
 
 --
 -- Name: company_app_sign_ins company_app_sign_ins_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
@@ -20931,6 +21125,18 @@ ALTER TABLE public.companies ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.company_addons ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: company_alert_reads; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.company_alert_reads ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: company_alerts; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.company_alerts ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: company_app_sign_ins; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
@@ -21768,6 +21974,13 @@ GRANT ALL ON FUNCTION public.add_company_member(c uuid, person uuid, member_role
 
 REVOKE ALL ON FUNCTION public.addons_on(c uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.addons_on(c uuid) TO authenticated;
+
+--
+-- Name: FUNCTION administrator_alerts(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.administrator_alerts(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.administrator_alerts(c uuid) TO authenticated;
 
 --
 -- Name: FUNCTION adopt_branch_conversation(c uuid, parent text, session text, conversation uuid); Type: ACL; Schema: public; Owner: postgres
@@ -22847,6 +23060,13 @@ GRANT ALL ON FUNCTION public.company_ai_on(c uuid) TO authenticated;
 GRANT ALL ON FUNCTION public.company_ai_on(c uuid) TO service_role;
 
 --
+-- Name: FUNCTION company_alerts_work(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.company_alerts_work() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.company_alerts_work() TO service_role;
+
+--
 -- Name: FUNCTION company_app_agents(c uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -23880,6 +24100,13 @@ REVOKE ALL ON FUNCTION public.keep_agent_profile_leftover() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.keep_archived_channel_people() FROM PUBLIC;
 
 --
+-- Name: FUNCTION keep_company_alerts(c uuid, k text, faults jsonb, over text[]); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.keep_company_alerts(c uuid, k text, faults jsonb, over text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.keep_company_alerts(c uuid, k text, faults jsonb, over text[]) TO service_role;
+
+--
 -- Name: FUNCTION keep_conversation_newest(); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -24360,6 +24587,13 @@ REVOKE ALL ON FUNCTION public.manage_hermes_agent(c uuid, a uuid) FROM PUBLIC;
 
 REVOKE ALL ON FUNCTION public.manage_hermes_agent_leased(c uuid, holder uuid, a uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.manage_hermes_agent_leased(c uuid, holder uuid, a uuid) TO authenticated;
+
+--
+-- Name: FUNCTION mark_administrator_alerts(c uuid, alert uuid, is_read boolean); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.mark_administrator_alerts(c uuid, alert uuid, is_read boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.mark_administrator_alerts(c uuid, alert uuid, is_read boolean) TO authenticated;
 
 --
 -- Name: FUNCTION mark_agent_born(agent uuid); Type: ACL; Schema: public; Owner: postgres

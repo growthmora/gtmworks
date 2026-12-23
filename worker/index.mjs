@@ -15,6 +15,7 @@ import { keepConversationRows } from '../lib/conversation-drift.mjs';
 import { keepBranchConversations } from '../lib/conversation-branch-adoption.mjs';
 import { logHeldAgentChanges } from '../lib/agent-change-log.mjs';
 import { keepProviderAccounts } from '../lib/provider-switches.mjs';
+import { keepCompanyAlerts } from '../lib/company-alerts.mjs';
 import { keepPlanBoardFiles } from '../lib/plan-board-files.mjs';
 import { keepPlanBoardMentions } from '../lib/plan-board-mentions.mjs';
 import { keepPlanBoardActs } from '../lib/plan-board-acts.mjs';
@@ -85,7 +86,7 @@ const switchMornings=async()=>{
  if(done.pending&&!stopping) setTimeout(switchMornings,60000).unref();
 };
 switchMornings();
-const keyWaits=new Map(); const providerAccounts=new Map(); const replies=new Map();
+const keyWaits=new Map(); const providerAccounts=new Map(); const alerts=new Map(); const replies=new Map();
 await Promise.all([
  // The exception for an Agent's reply (#1031, ADR 0036's exceptions to item 3): the Engine wakes no Agent when another
  // profile's reply to its message lands in its team chat, so this check starts that one Run.
@@ -112,6 +113,9 @@ await Promise.all([
  // Each Company's Engine takes its subscription accounts in the Owner's order, and each move it made from one account to
  // the next is logged once (#621).
  loop('Provider accounts',()=>keepProviderAccounts(db,{memory:providerAccounts}),10000),
+ // The Administrators are told in the bell when an AI account stops and no other can take over, and the alert ends with
+ // the fault: nobody need be on a page (#4438, lib/company-alerts.mjs).
+ loop('Company alerts',()=>keepCompanyAlerts(db,{memory:alerts}),60000),
  // A memory or skill change whose log the app could not write is logged once by this pass (#370).
  loop('Held changes',()=>logHeldAgentChanges(db),60000),
  // Plan board files a row names are written to the install's storage when they wait to be (a description image's copy,
