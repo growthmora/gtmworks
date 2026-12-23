@@ -109,6 +109,18 @@ test('an Administrator sets how an Agent asks first and what it keeps away from,
   ['security.website_blocklist.domains','*.onion'],['security.website_blocklist.enabled',true],['security.website_blocklist.domains',''],['security.website_blocklist.enabled',false]]);
 });
 
+test('a command added on a page opened before another Administrator added theirs keeps both, and the page shows both',async({page})=>{
+ const {id,profile}=await scout({approvals:{deny:['git push --force*']}});
+ await signIn(page,'omar@example.com',`/c/rs-learning/agents/${id}/tools`);
+ const never=panelOf(page).getByRole('group',{name:'Never run, whatever the mode'});
+ await expect(never.getByRole('listitem')).toHaveText(['git push --force*']);
+ // Another Administrator's change, after this page read the list.
+ configOf(profile).approvals.deny=['git push --force*','curl *'];
+ await never.getByRole('textbox',{name:'Command or pattern'}).fill('rm -rf /'); await never.getByRole('button',{name:'Add'}).click();
+ await expect.poll(()=>configOf(profile).approvals?.deny).toEqual(['git push --force*','curl *','rm -rf /']);
+ await expect(never.getByRole('listitem')).toHaveText(['git push --force*','curl *','rm -rf /']);
+});
+
 test('a Manager and a Viewer read how an Agent asks first and change nothing; every other approval and security key is refused, whoever asks',async({page})=>{
  const {id,profile}=await scout({approvals:{mode:'manual',deny:['git push --force*']},security:{website_blocklist:{enabled:true,domains:['pastebin.com']}}});
  await access(manager,id); await access(viewer,id);

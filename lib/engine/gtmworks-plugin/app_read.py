@@ -2,7 +2,8 @@
 
 The App's connection lives in the gateway's process, so a read is a route on the gateway's own listener, added with the
 Engine's ``register_platform_handler`` and calling the App through ``ctx.call_mcp`` (docs/engine-probes/app-read.md). Each
-App's own reads are a module of their own: ad_spend.py (Meta Ads) and sales.py (Odoo).
+App's own reads are a module of their own: ad_spend.py (Meta Ads), sales.py (Odoo) and odoo_records.py (Odoo, for a
+Routine's look, #4204, whose routes are routine_looks.py's).
 
 A request names ``company``, the Company's main profile, and ``profiles``, its Agents' profiles, both named by gtmworks,
 which alone knows whose they are and which Role may ask (app/api/numbers). What a module keeps, it keeps in the main
@@ -33,7 +34,7 @@ NAME = "gtmworks"
 # Every tool gtmworks may call with no model, by App. A tool that writes or spends is never added here.
 READS = {
     "meta-ads": ("ads_get_ad_accounts", "ads_get_ad_entities"),
-    "odoo": ("aggregate_records", "get_fields"),
+    "odoo": ("aggregate_records", "get_fields", "search_records", "list_models"),
 }
 DAYS = (7, 30)
 # A reading is given again for this long before the App is asked again.
@@ -77,7 +78,9 @@ def read_tool(call, server: str, tool: str, arguments: dict) -> dict:
         raise Unread("call") from error
     if isinstance(said, dict) and said.get("ok") is False and isinstance(said.get("error"), str):
         raise Unread("answer", said["error"])
-    if not isinstance(said, dict) or said.get("ok") is not True or said.get("truncated"):
+    if isinstance(said, dict) and said.get("truncated"):
+        raise Unread("cut")
+    if not isinstance(said, dict) or said.get("ok") is not True:
         raise Unread("answer")
     for body in (said.get("structuredContent"), said.get("result")):
         if isinstance(body, str):

@@ -10,7 +10,7 @@ import { agentRenamed } from './agent-renames';
 import { SettingsIcon } from './settings-icons';
 import { GuardedSectionLink } from './settings-guard-link';
 import { SetCount } from './settings-count';
-import { changedValues, commitDraft, draftStamp, focusFirstField, isCurrentDraft, registerFirstField, registerSave, restoreDraft, seedDraft, setDraftFailure, setDraftValue, useBarFlash, useDraftDirty, useDraftFailure, useDraftState, useDraftValue } from './settings-draft';
+import { changedMeanwhile, changedValues, commitDraft, openedOn, useDraftNow, draftStamp, focusFirstField, isCurrentDraft, registerFirstField, registerSave, restoreDraft, seedDraft, setDraftFailure, setDraftValue, useBarFlash, useDraftDirty, useDraftFailure, useDraftState, useDraftValue } from './settings-draft';
 import { useSettingsList } from './settings-list-bar';
 import { byText } from '@/lib/settings-list.mjs';
 import { refreshOnceReached } from './refresh-reached';
@@ -23,7 +23,7 @@ import { whileSaving } from './while-saving';
 // About is the description of the Agent's own Engine profile, with the reference's placeholder and hint.
 export function AgentAbout({agent,name,description}:{agent:string,name:string,description:string}) {
  const {t}=useI18n();
- const about=useDraftValue(agent,'about',description);
+ const about=useDraftValue(agent,'about',description); const now=useDraftNow(agent,'about');
  const field=useRef<HTMLTextAreaElement>(null);
  // The draft starts from what the server read, once for this Agent; a read that changed while nothing is unsaved wins.
  useEffect(()=>{ seedDraft(agent,{about:description}); },[agent,description]);
@@ -32,6 +32,7 @@ export function AgentAbout({agent,name,description}:{agent:string,name:string,de
   <label className="sr-only" htmlFor="set-desc">{t('settingsAboutFor',name)}</label>
   <textarea className="set-input set-textarea" id="set-desc" rows={3} dir="auto" value={about} placeholder={t('settingsAboutPh')} aria-describedby="set-desc-hint"
    onChange={event=>setDraftValue(agent,'about',event.target.value)} ref={field}/>
+  {now!==undefined&&<div id="set-desc-now"><p className="set-hint">{t('settingsNowText')}</p><p className="ro-text ro-text--lines" dir="auto">{now||t('settingsNowEmpty')}</p></div>}
  </div></div>;
 }
 
@@ -108,7 +109,7 @@ export function AgentSkills({agent,name,slug,learning,skills,editable}:{agent:st
 // no text that would push the file past that size; there is no placeholder (the reference's name demo Agents).
 export function AgentInstructions({agent,name,instructions,sectionChars,limit}:{agent:string,name:string,instructions:string,sectionChars:number,limit:number}) {
  const {t}=useI18n();
- const text=useDraftValue(agent,'instructions',instructions);
+ const text=useDraftValue(agent,'instructions',instructions); const now=useDraftNow(agent,'instructions');
  // The draft starts from what the server read, once for this Agent; a read that changed while nothing is unsaved wins.
  useEffect(()=>{ seedDraft(agent,{instructions}); },[agent,instructions]);
  const allowed=Math.max(0,limit-sectionChars);
@@ -117,6 +118,7 @@ export function AgentInstructions({agent,name,instructions,sectionChars,limit}:{
   <textarea className="set-input set-textarea set-textarea--tall" id="set-instr" rows={6} dir="auto" value={text} maxLength={allowed}
    aria-describedby="set-instr-hint set-instr-count" onChange={event=>setDraftValue(agent,'instructions',event.target.value.slice(0,allowed))}/>
   <div className="set-hint-row set-hint-row--end"><SetCount id="set-instr-count" count={text.length+sectionChars} limit={limit}/></div>
+  {now!==undefined&&<div id="set-instr-now"><p className="set-hint">{t('settingsNowText')}</p><p className="ro-text ro-text--lines" dir="auto">{now||t('settingsNowEmpty')}</p></div>}
  </div></div>;
 }
 
@@ -172,9 +174,10 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
   // Only what was changed goes, so a draft older than someone else's save sends back nothing it did not change.
   if(Object.keys(changed).some(key=>key.startsWith('archive.'))) changes.archive={...('archive.on' in changed?{on:archiveOn==='on'}:{}),...('archive.days' in changed?{days:Number(archiveDays)}:{})};
   if(saving||!Object.keys(changes).length) return;
+  const texts=['about','instructions'].filter(key=>key in changes);
   setSaving(true); setFailed(null);
   try {
-   const response=await fetch('/api/agent-page',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,changes})});
+   const response=await fetch('/api/agent-page',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent,changes,...(texts.length?{was:openedOn(agent,texts)}:{})})});
    const answer=await response.json().catch(()=>null);
    if(!isCurrentDraft(stamp)) return;
    const kept=answer?.saved&&typeof answer.saved==='object'?answer.saved as Record<string,unknown>:null;
@@ -206,6 +209,13 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
    if(Object.keys(patch).length) commitDraft(patch,sent,stamp);
    // A saved About is asked for again wherever gtmworks shows the Agent, including a list this page opens next.
    if('about' in patch) invalidateAgentAbouts();
+   // Someone else saved a text this page also changed (#4292): nothing was written over it, and the page shows both.
+   if(answer?.error==='agentPageChanged'&&answer.now&&typeof answer.now==='object') {
+    changedMeanwhile(Object.fromEntries(Object.entries(answer.now as Record<string,unknown>).filter((entry):entry is [string,string]=>typeof entry[1]==='string')),stamp);
+    setFailed('settingsChangedMeanwhile');
+    if(typeof patch.name==='string') renamed(patch.name);
+    return;
+   }
    // Written before another field was refused (#4220): what was is saved, and the rest stays on the bar with its own line.
    if(!response.ok||!kept||unwritten.length) {
     const some=Object.keys(patch).length>0;

@@ -14,7 +14,8 @@ import { isUuid } from '@/lib/uuid.mjs';
 // caller's (400); anything else that throws is ours (500). Its text and name, its own model and its own Skills (#1258)
 // are three more changes, `edit`, `model` and `skills`: a model or a Skill the Agent may not use is refused before the
 // Engine is asked, and one the Engine answered without is not kept (409, with the Routine as it holds it). How it runs
-// beyond its schedule (#3707) is one more, `options`, and a Routine made from one of the Engine's blueprints is `blueprint`.
+// beyond its schedule (#3707) is one more, `options`; that it runs only when something is new in an App
+// (#4204) is `look`, what to look at or null; and a Routine made from one of the Engine's blueprints is `blueprint`.
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 function refused(state:string) {
  if(state==='missing') return reply({error:'routineNotFound'},404);
@@ -27,6 +28,13 @@ function refused(state:string) {
  if(state==='skillUnknown') return reply({error:'routineSkillUnknown'},400);
  if(state==='toolsetUnknown') return reply({error:'routineToolsetUnknown'},400);
  if(state==='targetUnknown') return reply({error:'routineTargetUnknown'},400);
+ // An App the Agent does not have, a job with a script of its own, and an App that did not answer (#4204): nothing changed.
+ if(state==='noApp') return reply({error:'routineLookNoApp'},409);
+ if(state==='ownScript') return reply({error:'routineLookOwnScript'},409);
+ // A page watched beside the look, and a value Odoo cannot compare the field with.
+ if(state==='watchesPage') return reply({error:'routineLookWatchesPage'},409);
+ if(state==='badValue') return reply({error:'routineLookBadValue'},400);
+ if(state==='unread') return reply({error:'routineLookUnread'},502);
  return reply({error:'routineFailed'},state==='unreachable'||state==='noEngine'?503:502);
 }
 // One Agent's Routines for its details (#205): any Member reads them for an Agent they are shown. With `routine`, that
@@ -79,7 +87,7 @@ export async function POST(request:NextRequest) {
   if(!await routeAllowed(db,'app/api/agent-routines/route.ts','POST',body.company,user.id)) return reply({error:'routineNotAllowed'},403);
   const company=body.company; const agent=body.agent;
   const changed=await changeAgentRoutine(db,{company,agent,action:body.action,routine:body.routine,name:body.name,prompt:body.prompt,schedule:body.schedule,timezone:body.timezone,
-   toTeamChat:body.toTeamChat,model:body.model,skills:body.skills,options:body.options,blueprint:body.blueprint,values:body.values,openTeamChat:()=>typeof agent==='string'?openTeamChat(db,{company,agent}):Promise.resolve('missing')});
+   toTeamChat:body.toTeamChat,model:body.model,skills:body.skills,options:body.options,look:body.look,blueprint:body.blueprint,values:body.values,openTeamChat:()=>typeof agent==='string'?openTeamChat(db,{company,agent}):Promise.resolve('missing')});
   if(changed.state==='notKept') return reply({error:'routineNotKept',routine:changed.routine},409);
   // A blueprint's slot the Engine refused, in its own words (#3707), so the form can say which.
   if(changed.state==='refused'&&'reason' in changed&&typeof changed.reason==='string') return reply({error:'routineRefused',reason:changed.reason},400);

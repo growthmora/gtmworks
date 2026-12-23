@@ -69,6 +69,8 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
  const owner=roleAtLeast(role,'owner'), canManage=roleAtLeast(role,'manager'), canWrite=roleAtLeast(role,'contributor');
  const main=agents.find(agent=>agent.is_default);
  if(!address.agent) {
+  // One time for every tile, so they share one read of the Agents' profiles.
+  const readAt=pageReadAt();
   // Only an Administrator adds an Agent, by asking the main Agent for one (#1012).
   const ask=owner&&main?<Link className="ag-head-btn" href={`/c/${slug}/chat?new=agent`} aria-label={t('settingsAskLead',main.name)}><SettingsIcon name="chat"/><span>{t('settingsAskLead',main.name)}</span></Link>:undefined;
   // An Administrator imports an Agent exported from another Company (#3998); every other Role is offered no control.
@@ -82,7 +84,7 @@ export default async function AgentsPlace({params,searchParams}:{params:Promise<
      <AgentFace agent={agent.id} size={40} state={state} dot/>
      <span className="ag-tile__t"><span className="ag-tile__name"><bdi>{agent.name}</bdi>{agent.is_default&&<span className="badge">{t('mainAgent')}</span>}</span>
       <span className="ag-tile__about"><AgentAboutLine agent={agent.id}/></span>
-      <AgentMissingMeta company={company.id} agent={agent.id} asked={pageReadAt()}><span className="ag-tile__state">{t(faceStateWords[state])}</span></AgentMissingMeta></span>
+      <AgentMissingMeta company={company.id} agent={agent.id} asked={readAt}><span className="ag-tile__state">{t(faceStateWords[state])}</span></AgentMissingMeta></span>
     </Link></li>};})}/>
   </div></main></Page>;
  }

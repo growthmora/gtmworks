@@ -5,7 +5,7 @@ import { withDriver, engineServing } from './engine-records.mjs';
 import { settingLog } from './setting-log.mjs';
 import { readFileSync } from 'node:fs';
 import { readConfig, readSavedConfig, readConfigSchema, readConfigDefaults, writeConfig } from '../lib/engine/config.mjs';
-import { engineSettings, engineOwnsSetting, settingsSchemaProblems, readSettings, writeSetting, readAgentSettings, changeCompanySetting } from '../lib/engine-settings.mjs';
+import { engineSettings, engineOwnsSetting, settingsSchemaProblems, readSettings, writeSetting, writeSettings, readAgentSettings, changeCompanySetting } from '../lib/engine-settings.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { messages as appMessages } from '../lib/i18n.mjs';
 // A profile's handle on the Company's Engine, as the settings reader and writer take it.
@@ -402,6 +402,28 @@ test('an Agent\'s approval policy and safety keys are written, lists included; e
    assert.deepEqual(await writeSetting(at_,{setting,value:'x'}),{state:'owned'},setting);
   }
   assert.equal(requestsOf(fake,'PUT').length,before,'no bad or owned value reached the Engine');
+ } finally { await fake.close(); }
+});
+
+test('a list changed on a page that read it before another Administrator did keeps both changes (#4246)', async () => {
+ const fake=await engineServing(company);
+ try {
+  setup(fake);
+  profileOn(fake,agentProfile(writer),{approvals:{deny:['git push --force*','curl *']},security:{website_blocklist:{enabled:true,domains:['*.onion']}}});
+  const at_=await profileOf(agentProfile(writer)); const config=()=>fake.settings.profiles.get(agentProfile(writer)).config;
+  // This page read only the first line; it adds one, then takes the first away.
+  const added=await writeSettings(at_,{pairs:[['approvals.deny',['git push --force*','rm -rf /']]],was:{'approvals.deny':['git push --force*']}});
+  assert.deepEqual(added,{state:'saved',values:[{key:'approvals.deny',old:['git push --force*','curl *'],new:['git push --force*','curl *','rm -rf /']}]});
+  await writeSettings(at_,{pairs:[['approvals.deny',['rm -rf /']]],was:{'approvals.deny':['git push --force*','rm -rf /']}});
+  assert.deepEqual(config().approvals.deny,['curl *','rm -rf /']);
+  // One another Administrator already took away or put in is no change.
+  assert.equal((await writeSettings(at_,{pairs:[['approvals.deny',['gone','curl *']]],was:{'approvals.deny':['gone']}})).state,'unchanged');
+  // The blocklist stays on while another's site is in it.
+  await writeSettings(at_,{pairs:[['security.website_blocklist.domains',[]],['security.website_blocklist.enabled',false]],was:{'security.website_blocklist.domains':['pastebin.com']}});
+  assert.deepEqual(config().security.website_blocklist,{enabled:true,domains:['*.onion']});
+  // With no list read before, the list is the one sent, as ever.
+  await writeSettings(at_,{pairs:[['approvals.deny',['only this']]]});
+  assert.deepEqual(config().approvals.deny,['only this']);
  } finally { await fake.close(); }
 });
 

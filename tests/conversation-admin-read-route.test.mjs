@@ -25,8 +25,8 @@ const chats=[
  {id:adminChat,company_id:company,person_id:people.admin2,agent_id:'a3902000-0000-4000-8000-000000000001',agent_name:'Lead',hermes_session_id:'s-admin',lead_opening:false,created_at:'2026-12-20T10:00:00Z'},
 ];
 
-function loadRoute(caller) {
- const db={auth:{getUser:async()=>({data:{user:{id:caller}}})},
+function loadRoute(caller,permission='allowed') {
+ const db={auth:{getUser:async()=>({data:{user:caller?{id:caller}:null}})},
   rpc:async(name,args)=>{
    if(name==='is_company_owner') return {data:roles[caller]==='owner'&&args.c===company,error:null};
    return {data:null,error:{message:`unexpected ${name}`}};
@@ -48,7 +48,7 @@ function loadRoute(caller) {
   '@/lib/conversation-access':access,
   '@/lib/conversation-messages':{conversationMessagesPage:async()=>({state:'found',messages:[{id:1,author:'person',author_name:'Mona',body:'Hello',created_at:'2026-12-21T00:00:00Z'}],nextOffset:1,hasMore:false}),conversationUsage:async()=>({input:1,output:2})},
   '@/lib/conversation-branch':{conversationBranches:async()=>({may:false,complete:true,from:null,branches:[]}),branchConversation:async()=>({state:'refused',error:'conversationFailed',status:500})},
-  '@/lib/route-permissions.mjs':{routeAllowed:async()=>true},
+  '@/lib/route-permissions.mjs':{routePermission:async()=>permission},
   '@/lib/uuid.mjs':{isUuid},
   '@/lib/supabase-config':{supabaseConfig:{url:'http://db.test',anonKey:'anon'}},
   '@supabase/supabase-js':{createClient:()=>db},

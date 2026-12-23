@@ -33,13 +33,13 @@ function usePreviews(files:MessageFile[]) {
 
 // `before`: how many of each artifact came earlier in the Conversation, for its version. `agent`: whose page a preview
 // shows. The bubble is drawn only when the reply has words beside its cards.
-export function AgentBubble({text,c,files=[],href,fold=true,open,writing=false,before,agent}:{text:string,c:Text,files?:MessageFile[],href?:FileHref,fold?:boolean,open?:boolean,writing?:boolean,before?:Map<string,number>,agent?:string}) {
+export function AgentBubble({text,c,files=[],href,writing=false,before,agent}:{text:string,c:Text,files?:MessageFile[],href?:FileHref,writing?:boolean,before?:Map<string,number>,agent?:string}) {
  const {words,cards}=useMemo(()=>splitReply(parseReply(text)),[text]);
  const {previews,shown}=usePreviews(href?files:[]);
  const rich=isRich(words);
  const dir=replyDirection(words);
  return <>
-  {!!words.length&&<Bubble className={`bubble bubble--agent md${rich?' bubble--md':''}`} c={c} dir={dir} fold={fold&&!writing} open={open} writing={writing}>
+  {!!words.length&&<Bubble className={`bubble bubble--agent md${rich?' bubble--md':''}`} dir={dir} writing={writing}>
    <MarkdownBlocks blocks={words} c={c} files={files} href={href} previews={previews}/></Bubble>}
   <ReplyCards cards={cards} before={before} writing={writing} c={c}/>
   {href&&shown.map(({file,kind})=><FilePreview key={file.key} file={file} kind={kind} href={href(file)} agent={agent} c={c}

@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { usePart } from './agent-details-parts';
-import { savedToast, send, useSave } from './settings-saved';
+import { savedToast, send, useSave, type Answer } from './settings-saved';
 import { toast } from './toast';
 import { PageIcon } from './c/[slug]/log/icons';
 import { ShellIcon } from '@/components/shell-icon';
@@ -56,15 +56,19 @@ function Safety({company,agent,name,settings,readAt,owner,own}:{company:string,a
  const blocked=useSave<string[]>(held('blocked'),list('blocked'),readAt);
  const [confirmOff,setConfirmOff]=useState(false);
  const canChange=owner&&own;
- const write=async<T,>(saved:ReturnType<typeof useSave<T>>,value:T,body:object,label:string)=>{
+ const write=async<T,>(saved:ReturnType<typeof useSave<T>>,value:T,body:object,label:string,now?:(answer:Answer)=>T)=>{
   if(!canChange) return;
-  const answer=await saved.save(value,()=>send('/api/agent-settings',{company,agent,...body}));
+  const answer=await saved.save(value,()=>send('/api/agent-settings',{company,agent,...body}),now);
   if(answer.newest&&answer.ok) savedToast(t,answer,t('safetySaved',name,label));
   if(answer.newest&&!answer.ok) toast(t(refusalWords(answer.error)),{icon:'shield'});
  };
  const one=<T,>(saved:ReturnType<typeof useSave<T>>,key:Key,value:T,label:string)=>write(saved,value,{setting:keys[key],value},label);
+ // A list is saved with the one this page changed (#4246), so the server puts the change onto the list as it is now, and the
+ // page shows what the Agent then holds, another Administrator's lines included.
+ const lines=(saved:ReturnType<typeof useSave<string[]>>,key:Key,next:string[],label:string,more:object={})=>write(saved,next,{settings:{[keys[key]]:next,...more},was:{[keys[key]]:saved.value}},label,
+  answer=>{ const now=(answer.data?.values as Record<string,unknown>|undefined)?.[keys[key]]; return Array.isArray(now)?now.filter((item):item is string=>typeof item==='string'):next; });
  // The sites it never opens are on while the list holds one: the list and the switch are one save.
- const sites=(next:string[])=>write(blocked,next,{settings:{[keys.blocked]:next,[keys.blockOn]:next.length>0}},t('safetyBlocked'));
+ const sites=(next:string[])=>lines(blocked,'blocked',next,t('safetyBlocked'),{[keys.blockOn]:next.length>0});
  const chooseMode=(value:string)=>{ if(value===mode.value) return; if(value==='off') { setConfirmOff(true); return; } setConfirmOff(false); void one(mode,'mode',value,t('safetyMode')); };
  const breakerValue=breaker.value;
  const breakerChoices=breakerValue!==null&&!breakers.includes(breakerValue)?[...breakers,breakerValue]:breakers;
@@ -83,7 +87,7 @@ function Safety({company,agent,name,settings,readAt,owner,own}:{company:string,a
    </div>}
    <Chips id="sa-deny" label={t('safetyNeverRun')} none={t('safetyNeverRunNone')} items={deny.value} saving={deny.saving} canChange={canChange}
     field={t('safetyNeverRunAdd')} placeholder={t('safetyNeverRunPlaceholder')} bad={t('safetyNeverRunBad')} ok={commandOk}
-    onChange={next=>one(deny,'deny',next,t('safetyNeverRun'))}/>
+    onChange={next=>lines(deny,'deny',next,t('safetyNeverRun'))}/>
    <ul className="panel-card">
     <li className="panel-row ag-pick">
      <span className="panel-row__text"><label className="panel-row__t" htmlFor="sa-routine">{t('safetyRoutine')}</label></span>
