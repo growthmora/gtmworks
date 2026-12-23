@@ -67,6 +67,13 @@ export const steps={
  'a session is listed, read, and its last words told':{routes:['GET /session-list','GET /session-messages','POST /session-words'],
   does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); return [await sessions.newest({limit:50}),await sessions.messages(session),await sessions.words([session]).then((/** @type {any} */ said)=>({...said,sessions:said.sessions&&Object.fromEntries(said.sessions)})),session]; },
   works:([list,page,words,session])=>list.state==='found'&&!!list.mark&&list.sessions.some((/** @type {any} */ one)=>one.id===session)&&page.messages?.some((/** @type {any} */ one)=>one.content==='the reply')&&/the reply/.test(words.sessions?.[session]?.words??'')},
+ 'one message of a session is found again':{routes:['GET /session-message'],
+  does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); const reply=(/** @type {any} */ one)=>one?.content==='the reply'; const row=(await sessions.messages(session)).messages?.find(reply)?.id; return sessions.find(session,reply,{row}); },
+  works:said=>said.state==='found'},
+ // What the alerts are raised from, in no place of its own: with a plugin that lacks it, nothing is told.
+ 'what stands failed in the Agents\' work is asked':{routes:['POST /gtmworks/work-faults'],
+  does:async({on})=>{ const {work,plugin}=on(main); const told=await work.faults({[agent]:[]}); return told??{state:await plugin.knows('POST','/gtmworks/work-faults')?'failed':'older'}; },
+  works:said=>!!said[agent]},
  'a session is made ready for its next Turn':{routes:['POST /session-marks'],does:async({read,kept,on})=>read.restoreSessionMarks(kept.connection(agent),await kept.session,on),works:said=>said.state==='found'},
  'a stopped Turn is asked to be marked':{routes:['POST /turn-stops'],does:async({read,kept})=>read.markStop(kept.connection(agent),{profile:agent,session:await kept.session}),works:said=>said.state==='unchanged'},
  'usage is read, with its kinds of work and its failed runs':{routes:['GET /usage-sessions','GET /usage-outcomes'],does:async({on,kept})=>{ await kept.session; return on().sessions.usage(7); },works:said=>said.state==='found'&&said.byKind!==null&&said.failedRun===false},

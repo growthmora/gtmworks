@@ -16,7 +16,7 @@
 // lib/engine/plugin-breaks/ (its README says what is in it). `prove` then proves nothing, and `revisions` names this
 // commit's own plugin alone, so an install whose Engines run the one before gets the pages only with their Agents.
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -63,6 +63,13 @@ function treeOf(commit,folder) {
  if(ran.status!==0) throw new Error(`the files of ${commit}: ${ran.stderr.trim()}`);
  symlinkSync(resolve('node_modules'),join(folder,'node_modules'));
  return folder;
+}
+/** The routes the app may ask of the plugin, as its source serves them: its dashboard's, and each it adds to the gateway but
+ * the look its own script asks for (routine_looks.py). @param {string} folder */
+export function pluginRoutes(folder) {
+ const dashboard=[...readFileSync(join(folder,'dashboard/plugin_api.py'),'utf8').matchAll(/^@router\.(get|post|put|delete|websocket)\("([^"]+)"\)/gm)].map(([,method,path])=>`${method.toUpperCase()} ${path}`);
+ const gateway=readdirSync(folder).filter(file=>file.endsWith('.py')).flatMap(file=>[...readFileSync(join(folder,file),'utf8').matchAll(/"(\/gtmworks\/[a-z/-]+)"/g)].map(([,path])=>`POST ${path}`));
+ return [...dashboard,...gateway].filter(route=>route!=='POST /gtmworks/routine-look');
 }
 /** The plugin without one route, as a plugin from before it. @param {string} folder @param {string} route */
 export function withoutRoute(folder,route) {

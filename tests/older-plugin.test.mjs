@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { engineServing } from './engine-records.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { inReadScope } from '../lib/engine/read-scope.mjs';
 import { readPath } from '../lib/engine/read-paths.mjs';
 import { forgetOlderPlugins } from '../lib/engine/older-plugin.mjs';
+import { pluginRoutes } from '../scripts/plugin-before.mjs';
 import { pluginRevision, releasePlugin } from '../lib/engine/plugin.mjs';
 
 // #4491: a Company's Engine may still run the plugin of an earlier release. What that plugin lacks is told apart from a
@@ -119,15 +119,15 @@ test('what an earlier plugin does not know how to read is `older`, not a bad req
 });
 
 test('every route of the plugin is one of those acts, or says here why it has no line',()=>{
- const source=readFileSync(new URL('../lib/engine/gtmworks-plugin/dashboard/plugin_api.py',import.meta.url),'utf8');
- const routes=[...source.matchAll(/^@router\.(get|post|put|delete|websocket)\("([^"]+)"\)/gm)].map(([,method,path])=>`${method.toUpperCase()} ${path}`);
- const gateway=['ad_spend.py','sales.py'].flatMap(file=>[...readFileSync(new URL(`../lib/engine/gtmworks-plugin/${file}`,import.meta.url),'utf8').matchAll(/"(\/gtmworks\/[a-z/-]+)": "/g)].map(([,path])=>`POST ${path}`));
- assert.ok(routes.length>30&&gateway.length>8,'the plugin\'s routes are read from its source');
+ const routes=pluginRoutes('lib/engine/gtmworks-plugin');
+ assert.ok(routes.length>40,'the plugin\'s routes are read from its source');
  const none=new Map([
   ['GET /owner-sessions','asked by the install proof alone'],
   ['DELETE /plan-grants','a grant ends by itself, and its Run is over'],
   ['POST /reads','each route is asked by itself then (tests/plugin-profile-reads.test.mjs)'],
   ['GET /session-list','the Engine\'s own list is read then (tests/hermes-session-list.test.mjs)'],
+  ['GET /session-message','the session is read back page by page then, as before (tests/hermes-session-messages.test.mjs)'],
+  ['POST /gtmworks/work-faults','nothing is told of what failed, so no alert is raised or taken down (lib/company-work-faults.mjs)'],
   ['POST /session-marks','the resume goes on, held by its own guards (tests/conversation-turns-subagents.test.mjs)'],
   ['POST /turn-stops','the Turn is stopped; only its mark in the session is missing'],
   ['GET /oauth-relay/{server}','the same plugin starts the sign-in this finishes, so there is none to finish'],
@@ -136,7 +136,7 @@ test('every route of the plugin is one of those acts, or says here why it has no
   ['POST /app-sign-ins/prune','that plugin shares no sign-in, so a deleted Agent leaves none'],
   ['WEBSOCKET /team-chat-watch','the chat is read from its session, as while the Engine is away'],
  ]);
- assert.deepEqual([...routes,...gateway].filter(route=>!acts.some(([,needs])=>needs===route)&&!none.has(route)),[]);
+ assert.deepEqual(routes.filter(route=>!acts.some(([,needs])=>needs===route)&&!none.has(route)),[]);
 });
 
 // The plugin answers one call only when it knows every path in it, so one path of a newer release would send a whole

@@ -5,7 +5,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writ
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
-import { example, judge, withoutRoute } from '../scripts/plugin-before.mjs';
+import { example, judge, pluginRoutes, withoutRoute } from '../scripts/plugin-before.mjs';
 import { saysOlder, steps } from '../scripts/plugin-walk.mjs';
 
 // #4491: the check that runs the app with the plugin of the main build before a change (scripts/plugin-before.mjs). The
@@ -30,12 +30,10 @@ test('an answer says the plugin is behind in any of its parts',()=>{
 });
 
 test('every route of the plugin is taken by a step of the walk, and the controlled example is one of them',()=>{
- const source=(/** @type {string} */ file)=>readFileSync(join('lib/engine/gtmworks-plugin',file),'utf8');
- const routes=[...source('dashboard/plugin_api.py').matchAll(/^@router\.(get|post|put|delete|websocket)\("([^"]+)"\)/gm)].map(([,method,path])=>`${method.toUpperCase()} ${path}`);
- const gateway=['ad_spend.py','sales.py'].flatMap(file=>[...source(file).matchAll(/"(\/gtmworks\/[a-z/-]+)": "/g)].map(([,path])=>`POST ${path}`));
+ const routes=pluginRoutes('lib/engine/gtmworks-plugin');
  const taken=new Set(Object.values(steps).flatMap(step=>step.routes));
- assert.ok(routes.length>30&&gateway.length>8);
- assert.deepEqual([...routes,...gateway].filter(route=>!taken.has(route)),[],'add a step for it to scripts/plugin-walk.mjs');
+ assert.ok(routes.length>40&&routes.includes('POST /gtmworks/work-faults'));
+ assert.deepEqual(routes.filter(route=>!taken.has(route)),[],'add a step for it to scripts/plugin-walk.mjs');
  assert.ok(steps[example.step].routes.includes(example.route));
 });
 
