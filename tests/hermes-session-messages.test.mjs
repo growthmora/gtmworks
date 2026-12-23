@@ -357,3 +357,38 @@ test('a dashboard that serves no plugin read leaves the session unread now, neve
   assert.equal((await readSessionMessages(connection(fake),'route-gone')).state,'missing','the route\'s own answer for a session it does not hold');
  } finally { await fake.close(); }
 });
+
+// #4414: the message a file's key names is asked of the plugin by its number, however long ago it was written.
+test('a message is found by its number or its row past 1,000 newer ones, with how many are newer than it (#4414)',async()=>{
+ const fake=await fakeHermes();
+ try {
+  const numberOf=(/** @type {string|number} */ key)=>Number.parseInt(createHash('sha1').update(String(key)).digest('hex').slice(0,10),16);
+  const stub={role:'tool',content:'[pruned]',timestamp:4,id:40,message_uid:'uid-tool'};
+  const messages=[{...replied(1,'Old reply'),id:10,message_uid:'uid-old'},{role:'tool',content:'diff',timestamp:2,id:20,message_uid:'uid-tool'},
+   ...Array.from({length:1100},(_,n)=>({...replied(n+10,`Newer ${n}`),id:100+n})),stub];
+  fake.settings.sessions.set('session-old',{profile,messages});
+  const find=(/** @type {any[]} */ ...asked)=>findSessionMessage(connection(fake),'session-old',...asked);
+  const old=await find(()=>true,{message:numberOf('uid-old')});
+  assert.deepEqual([old.state,old.state==='found'&&old.message.content,old.state==='found'&&old.offset],['found','Old reply',1102]);
+  // A message drawn as several lines is numbered from its own number up.
+  assert.equal((await find(()=>true,{message:numberOf('uid-old')+3})).state,'missing');
+  assert.equal((await find(()=>true,{message:numberOf('uid-old')+3,below:49})).state,'found');
+  // One with no uid is numbered by its row.
+  const row=await find(()=>true,{message:numberOf(100)}); assert.equal(row.state==='found'&&row.message.content,'Newer 0');
+  // Two rows of one message: the newest that matches.
+  const drawn=await find((/** @type {any} */ message)=>message.content==='diff',{message:numberOf('uid-tool')});
+  assert.equal(drawn.state==='found'&&drawn.offset,1101);
+  assert.equal((await find(()=>false,{message:numberOf('uid-tool')})).state,'missing');
+  // The Engine's own row, as a reaction names a reply.
+  const reacted=await find(()=>true,{row:10}); assert.equal(reacted.state==='found'&&reacted.message.content,'Old reply');
+  assert.equal((await find(()=>true,{row:9999})).state,'missing');
+  assert.equal((await findSessionMessage(connection(fake),'session-none',()=>true,{row:1})).state,'missing');
+  // A match that is no one message is walked for, from the newest back, and so is every one on a plugin without the read.
+  const newest=await find((/** @type {any} */ message)=>message.role==='assistant'); assert.equal(newest.state==='found'&&newest.offset,1);
+  fake.settings.pluginFindGone=true;
+  assert.equal((await find((/** @type {any} */ message)=>message.id===1199,{row:1199})).state,'found');
+  assert.equal((await find((/** @type {any} */ message)=>message.id===10,{row:10})).state,'missing');
+  fake.settings.pluginRouteGone=true;
+  assert.equal((await find(()=>true,{row:1199})).state,'unreachable');
+ } finally { await fake.close(); }
+});

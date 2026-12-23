@@ -42,3 +42,14 @@ export function keepSent(place:string,sent:readonly SentMessage[]) {
  const accepted=sent.filter(each=>each.run);
  try { if(accepted.length) sessionStorage.setItem(place,JSON.stringify(accepted)); else sessionStorage.removeItem(place); } catch { /* The list stays in memory. */ }
 }
+
+// The Run of the reader's latest send, once the session holds its message (#4414): the page opened again names it, so a Run that
+// ended with no reply is read from the Engine and never guessed open from the message's age. Kept until the reader's next send,
+// or until it is read as answered.
+const runPlace=(place:string)=>`${place}:run`;
+export function readRun(place:string):string|null {
+ try { return sessionStorage.getItem(runPlace(place)); } catch { return null; }
+}
+export function keepRun(place:string,run:string|null) {
+ try { if(run) sessionStorage.setItem(runPlace(place),run); else sessionStorage.removeItem(runPlace(place)); } catch { /* The next page guesses, as without it. */ }
+}

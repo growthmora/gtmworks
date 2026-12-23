@@ -9,6 +9,9 @@ import ts from 'typescript';
 import * as fileAnswers from '../lib/reply-file-answer.mjs';
 import { routePermission } from '../lib/route-permissions.mjs';
 import { isUuid } from '../lib/uuid.mjs';
+import { fakeHermes } from './fake-hermes.mjs';
+import { findSessionMessage } from '../lib/engine/sessions.mjs';
+import { readBotChat } from '../lib/engine/bot-chat.mjs';
 
 // #4445: a Team chat hands over the files its Agents name, as a private Conversation does: drawn from the Bot Chat's session
 // under each message, read with the folder of the Agent that wrote it, and served by one route to whoever may read the chat.
@@ -103,11 +106,12 @@ test('names alone are looked for in the folder of the Agent that wrote them, the
 });
 
 /** The real route, asked by `who` for `key` in the Lead's Team chat, whose session is `session`. */
-function world(session,{sandbox='running',held={},unread}={}) {
+function world(session,{sandbox='running',held={},unread,reads}={}) {
  const downloads=[];
  const engineOf=one=>({profile:one.profile,
   botChat:{held:async()=>({state:'found',session:'bot-1'}),read:async(_session,{offset})=>offset>=session.length?{state:'found',messages:[],prefix:[],suffix:[]}:{state:'found',messages:session,prefix:[],suffix:[],more:false}},
   sessions:{find:async(_session,match)=>{ const found=session.findIndex(match); return found<0?{state:'missing'}:{state:'found',message:session[found],offset:session.length-1-found}; }},
+  ...reads,
   files:{download:async({folder,name,root:where,space:sharedSpace})=>{
    downloads.push(`${sharedSpace??one.profile}/${folder?`${folder}/`:''}${name}`);
    if(sandbox!=='running'&&where==='work') return {state:'unreachable'};
@@ -169,4 +173,35 @@ test('a stopped work sandbox answers 503, never a file that is gone, and a file 
  assert.equal((await world([answer]).get(people.member,keyOf(answer,0))).status,404);
  const from={role:'user',content:`Message from 🤖 Reach (@${reach.profile}): ${work(reach,'leads.csv')}`,display_kind:'internal_notification',...at()};
  assert.equal((await world([from],{unread:reach.agent}).get(people.member,keyOf(from,0))).status,503,'the other Agent\'s place not read now');
+});
+
+// #4414: a Team chat is one chat for its Agent's whole life, and "Load earlier messages" pages back with no limit, so a file
+// opens however long ago it was named: the message is found by its number, never by walking the newest pages.
+test('a file named more than 1,000 messages ago is drawn on its page and opens by its key, over the Engine\'s own reads',async()=>{
+ const fake=await fakeHermes();
+ try {
+  const answer=reply(`${work(lead,'design/page.html')}`);
+  // Two Agents asked in one message: it is drawn as two lines, the second numbered after the first.
+  const asks=['Hello',`Use ${work(lead,'brief.pdf')}`].map((message,n)=>({id:`m${n}`,type:'function',function:{name:'message_agent',arguments:JSON.stringify({target:reach.profile,message})}}));
+  const relayed={role:'assistant',content:'',finish_reason:'tool_calls',tool_calls:asks,...at()};
+  const newer=Array.from({length:1100},(_,n)=>n%2?reply(`Answer ${n}`):person(`Question ${n}`));
+  const session=[person('hi'),answer,relayed,...newer];
+  fake.settings.sessions.set('bot-1',{profile:lead.profile,messages:session});
+  const connection={address:fake.address,managementAddress:fake.managementAddress,profile:lead.profile,key:fake.settings.key};
+  const reads={sessions:{find:(...asked)=>findSessionMessage(connection,...asked)},
+   botChat:{held:async()=>({state:'found',session:'bot-1'}),read:(id,page)=>readBotChat(connection,id,page)}};
+  const page=await reads.botChat.read('bot-1',{offset:1100,limit:50});
+  const {thread,files}=draw(page.messages);
+  const shown=thread.find(each=>each.files?.some(one=>one.name==='page.html'));
+  assert.ok(shown,'the page of 1,100 messages ago draws the file');
+  const {get}=world([],{reads,held:{[`${lead.profile}/design/page.html`]:bytes('<h1>Page</h1>'),[`${lead.profile}/brief.pdf`]:bytes('pdf')}});
+  fake.settings.managementRequests.length=0;
+  const opened=await get(people.member,shown.files[0].key);
+  assert.deepEqual([opened.status,opened.body],[200,'<h1>Page</h1>']);
+  assert.equal(fake.settings.managementRequests.length,1,'found in one read');
+  const handed=[...files.named].find(([,one])=>one.path.endsWith('brief.pdf'));
+  assert.ok(handed,'a message to another Agent hands its file over');
+  assert.equal((await get(people.member,handed[0])).body,'pdf');
+  assert.equal((await get(people.member,'f999999-0')).status,404,'a number no message has');
+ } finally { await fake.close(); }
 });
