@@ -12,6 +12,9 @@ import { readModelAccess, readProviderModels } from '../lib/provider-models.mjs'
 import { readCompanyModels } from '../lib/engine-settings.mjs';
 import { readCompanySpeech } from '../lib/company-speech.mjs';
 import { readAgentUsage, readCompaniesUsage, readCompanyApps } from '../lib/company-apps.mjs';
+import { readCompanyWebSearch } from '../lib/web-search.mjs';
+import { readCompanyVideo } from '../lib/video-provider.mjs';
+import { readToolKeys } from '../lib/tool-keys.mjs';
 import { readCompanyLearning } from '../lib/company-learning.mjs';
 import { readCompanyRoutines } from '../lib/agent-routines.mjs';
 
@@ -208,6 +211,23 @@ test(`which models a Company of ${AGENTS} Agents is offered is one call to the E
   delete fake.settings.profiles.get(space).env.ANTHROPIC_API_KEY;
   const apart=await asked();
   assert.deepEqual([apart.alone,apart.lists],[[],[[]]],'with none shared, no list is read');
+ } finally { await fake.close(); }
+});
+
+// Settings › Tools (#4405): its three reads are routes of their own, outside the Settings parts, and each asked the Engine
+// once for each Agent.
+test(`the keys, the web search and the video backend of Settings › Tools are one call each for ${AGENTS} Agents`,async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake); const db=database();
+  fake.settings.profiles.get(people[2].profile).env.FIRECRAWL_API_KEY='test-only-exa';
+  const once=async read=>{ fake.settings.managed.length=0; fake.settings.batches.length=0; const found=await inReadScope(read); assert.deepEqual([engineCalls(fake),fake.settings.batches.length],[[],1]); return found; };
+  const web=await once(()=>readCompanyWebSearch(db,{company}));
+  const video=await once(()=>readCompanyVideo(db,{company}));
+  for(const read of [web,video]) { assert.equal(read.state,'found'); assert.equal(read.agents.length,AGENTS); }
+  const keys=await once(()=>readToolKeys(db,service,{company}));
+  assert.deepEqual(keys.keys.find(key=>key.name==='FIRECRAWL_API_KEY').leftover.map(row=>row.name),[people[2].name],'each Agent\'s own keys are told apart');
+  assert.deepEqual(keys.unknown,[]);
  } finally { await fake.close(); }
 });
 

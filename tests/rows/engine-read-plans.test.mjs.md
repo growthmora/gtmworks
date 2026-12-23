@@ -12,6 +12,7 @@ promise, one stalled route of the Routines or the keys' quota of 20 Agents is lo
 promise, the usage of 20 Agents, and one Agent's own, are one call to the Engine each and read what the calls one by one read (#4237).
 promise: The Apps part names no catalogue while the one last read of that Engine is kept, sees an App turned on all the same, and reads it again after a write to the Engine (#4354).
 promise: Which models a Company of 20 Agents is offered is one call to the Engine whoever asks, inside a Settings part's scope or outside any, and one more for the lists a key and a subscription of one provider share (#4403).
+promise: The tools' keys, the web search and the video backend of Settings › Tools are one call to the Engine each for 20 Agents, each Agent's own told apart (#4405).
 runtime: 17 s
 also guarded by: settings-engine-fanout.spec.ts (the same in the browser, each call 150 ms)
 decision: new
@@ -23,3 +24,4 @@ decision, extended (#4215)
 decision, extended (#4354)
 decision, extended (#4403)
 decision, extended (#4237)
+decision, extended (#4405)

@@ -1,0 +1,8 @@
+{
+ "issue": 4405,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Settings › Tools shows at once",
+  "body": "The keys, the web search and the video choices you saw last are there as the page opens, and are checked again behind it."
+ }
+}
