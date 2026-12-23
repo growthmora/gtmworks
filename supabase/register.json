@@ -230,6 +230,14 @@
    "why": "An Activity log row a setting save owes: the Engine took the change and the row was not written, so the next save of that setting completes it (#1545).",
    "goes": "When that setting's row is written, or the next save of the setting replaces the owed value."
   },
+  "company_alerts": {
+   "group": "people",
+   "why": "That a Company's Administrators were told of a fault that stopped its Agents: which fault, in which words, when, and when it was over, one open row per fault (#4438). Whether an account works is read from the Engine each time and is not here."
+  },
+  "company_alert_reads": {
+   "group": "people",
+   "why": "Which Administrator read which alert; reading one never ends it (#4438)."
+  },
   "provider_order": {
    "group": "exception",
    "why": "The Owner's order of a Company's Provider accounts, their switches and names.",
@@ -590,6 +598,11 @@
    "kind": "copies from the Engine",
    "does": "Gives each Company's Engine its subscription accounts in the Owner's order, and copies each move the Engine made from one account to the next into the Activity log once (#621).",
    "why": "The Engine keeps only its last 100 moves and logs none of them for a person; a written exception of ADR 0036, it goes with the edits of item 7 once Hermes takes them."
+  },
+  "Company alerts": {
+   "kind": "checks and corrects",
+   "does": "Asks each Company's Engine once a minute whether an AI account stopped with no other to take over, raises one alert for its Administrators when it did and ends it when the fault is over (#4438).",
+   "why": "The Engine tells no person that an account failed, and nobody need be on a page when it does."
   },
   "Held changes": {
    "kind": "serves the Activity log",

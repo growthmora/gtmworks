@@ -86,7 +86,14 @@ const pluginTurn=async(settings,path,work)=>{
  finally { const next=held.waiting.shift()??held.last.shift(); if(next) next(); else held.open--; }
 };
 const batchableProfile='profile=[a-z0-9][a-z0-9_-]{0,63}';
-const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/(?:image_gen|video_gen|web)/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|analytics/usage\\?${batchableProfile}&days=(?:7|30|90)|plugins/gtmworks/usage-(?:sessions\\?${batchableProfile}&days=(?:7|30|90)|outcomes\\?${batchableProfile})|skills/content\\?${batchableProfile}&name=[a-z0-9][a-z0-9_.-]{0,63}|plugins/gtmworks/subscription-accounts(?:\\?${batchableProfile})?|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
+const batchableRead=new RegExp(`^/api/(?:config(?:/schema)?(?:\\?${batchableProfile}(?:&include_defaults=false)?)?|config/defaults|(?:env|model/options|tools/toolsets/(?:image_gen|video_gen|web)/config|providers/oauth|credentials/pool|mcp/catalog|skills|learning/graph|cron/jobs)(?:\\?${batchableProfile})?|profiles|analytics/usage\\?${batchableProfile}&days=(?:7|30|90)|plugins/gtmworks/usage-(?:sessions\\?${batchableProfile}&days=(?:7|30|90)|outcomes\\?${batchableProfile})|skills/content\\?${batchableProfile}&name=[a-z0-9][a-z0-9_.-]{0,63}|plugins/gtmworks/(?:subscription-accounts|account-states)(?:\\?${batchableProfile})?|env/reveal\\?${batchableProfile}&key=(?:${servedEnvs().join('|')}))$`);
+// The credential pool a profile reads: the root's, its own entries in place of the root's, and its ANTHROPIC_API_KEY last.
+const poolOf=(/** @type {any} */ settings,/** @type {string} */ named)=>{
+ const pool={...settings.defaultPool,...(named!=='default'?settings.profilePools.get(named):null)};
+ const env=(named==='default'?settings.defaultEnv:settings.profiles.get(named)?.env)||{};
+ if(env.ANTHROPIC_API_KEY) pool.anthropic=[...pool.anthropic||[],{id:'envkey',label:'ANTHROPIC_API_KEY',auth_type:'api_key',source:'env:ANTHROPIC_API_KEY',priority:(pool.anthropic||[]).length,access_token:env.ANTHROPIC_API_KEY}];
+ return pool;
+};
 const pluginLoaded=(settings,name)=>settings.bundledPlugin===true||settings.pluginsLoaded.has(name);
 // The ChatGPT token's profile claim, built from parts so the provider-host guard (#266) reads no real host in tests.
 const codexProfileClaim='https://'+['api','openai','com'].join('.')+'/profile';
@@ -894,6 +901,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // install's `gtmworks sign-in claude`) puts a Claude subscription with no ~/.anthropic_oauth.json, so the Engine's own
   // sign-in status does not see it (#438).
   defaultPool:/** @type {Record<string,{id:string,label:string,auth_type:'oauth'|'api_key',source:string,priority:number,access_token:string,last_status?:string|null,place?:number,off?:boolean}[]>} */({}),
+  // #4438: the providers whose first sign-in was refused for good, which the Engine takes out of the pool at once.
+  lostSignIns:/** @type {Set<string>} */(new Set()),
   // A profile's own pool entries, by profile then provider: where a profile holds entries of a provider, its pool lists
   // those instead of the root's (read_credential_pool), as the shared space's keys are its own (#2965).
   profilePools:/** @type {Map<string,Record<string,{id:string,label:string,auth_type:'oauth'|'api_key',source:string,priority:number,access_token:string,last_status?:string|null}[]>>} */(new Map()),
@@ -2495,6 +2504,20 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     }
     return send(response,200,{accounts});
    }
+   // #4438: what each account of a profile's own pool can do now (gtmworks-plugin/account_states.py): the pool's entries as
+   // the pool route below gives them, with the plugin's reading of each mark. `errorCode` and `cooled` on an entry stand for
+   // `last_error_code` and `model_cooldowns`; `lostSignIns` names a provider whose refused sign-in the Engine took out.
+   if(url.pathname==='/api/plugins/gtmworks/account-states') {
+    const named=url.searchParams.get('profile')||'';
+    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
+    if(named!=='default'&&!settings.profiles.has(named)) return send(response,404,{detail:`Profile '${named}' does not exist.`});
+    if(settings.pluginRouteGone) return send(response,404,{detail:'Not Found'});
+    if(settings.poolFail||settings.poolFailAt.has(named)) return send(response,500,{detail:'Internal Server Error'});
+    return send(response,200,{accounts:[...Object.entries(poolOf(settings,named)).flatMap(([provider,entries])=>entries.map((/** @type {any} */ entry)=>({provider,account:entry.id,
+     kind:entry.auth_type==='api_key'?'key':'subscription',cooled:entry.cooled??[],
+     state:!['dead','exhausted'].includes(entry.last_status??'')?'working':entry.last_status==='dead'||entry.errorCode===401?entry.auth_type==='api_key'?'key_refused':'signed_out':'quota'}))),
+     ...[...settings.lostSignIns].map(provider=>({provider,account:null,kind:'subscription',state:'signed_out',cooled:[]}))]});
+   }
    // #3707 closing slice: an Agent profile's alias quick commands, kept in its config.yaml quick_commands and mirrored
   // into the socket catalogue as "User commands" (gtmworks-plugin/quick_commands.py). Only aliases are listed or written.
   // #4204: the profile's looks, and one Routine's run history without the looks that woke nobody.
@@ -4050,9 +4073,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(settings.poolNamedFail&&url.searchParams.has('profile')) return send(response,500,{detail:'Internal Server Error'});
     // One profile's pool failing alone (#2997): the shared space's, which holds the Company's keys, while the root's answers.
     if(settings.poolFailAt.has(scoped)) return send(response,500,{detail:'Internal Server Error'});
-    const pool={...settings.defaultPool,...(scoped!=='default'?settings.profilePools.get(scoped):null)};
-    const env=(scoped==='default'?settings.defaultEnv:settings.profiles.get(scoped)?.env)||{};
-    if(env.ANTHROPIC_API_KEY) pool.anthropic=[...pool.anthropic||[],{id:'envkey',label:'ANTHROPIC_API_KEY',auth_type:'api_key',source:'env:ANTHROPIC_API_KEY',priority:(pool.anthropic||[]).length,access_token:env.ANTHROPIC_API_KEY}];
+    const pool=poolOf(settings,scoped);
     return send(response,200,{providers:Object.entries(pool).filter(([,entries])=>entries.length).map(([provider,entries])=>({provider,
      entries:entries.map((entry,at)=>({index:at+1,id:entry.id,label:entry.label,auth_type:entry.auth_type,source:entry.source,priority:entry.priority,last_status:entry.last_status??null,request_count:0,token_preview:`...${entry.access_token.slice(-4)}`,has_refresh:entry.auth_type==='oauth'}))}))});
    }
