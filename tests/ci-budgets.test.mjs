@@ -17,7 +17,7 @@ const githubLimit = 360;
 // install lane run by hand, as its floor's measurement (#3681).
 // `supabase-images` is not part of it either: it only warms a cache, never fails a run, and after a cache-key change it
 // pulls every Supabase image, so its limit is not one of the check's.
-const fullCheck = ['changes', 'fast', 'image', 'database', 'smoke', 'boot', 'integration', 'specs', 'area-specs', 'flaky-repeat', 'chat-open', 'cloud-verify', 'install', 'check', 'edit-code-result'];
+const fullCheck = ['changes', 'fast', 'node', 'image', 'database', 'smoke', 'boot', 'integration', 'specs', 'area-specs', 'flaky-repeat', 'chat-open', 'cloud-verify', 'install', 'check', 'edit-code-result'];
 
 const text = readFileSync('.github/workflows/ci.yml', 'utf8');
 const { jobs } = load(text);
