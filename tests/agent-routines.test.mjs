@@ -523,6 +523,26 @@ test('a Routine\'s earlier runs list their time, duration, outcome and result, a
  } finally { await fake.close(); }
 });
 
+// #4365: a job that names no zone, as one an Agent made in a chat, runs by its Agent's own clock, so its times are told in it.
+test('a Routine with no time zone of its own is told in the one its Agent runs by', async () => {
+ const fake=await twoAgents();
+ try {
+  await createRoutine(at(fake,adsProfile),{name:'Asked in a chat',prompt:'Report',schedule:'0 9 * * *'});
+  await createRoutine(at(fake,adsProfile),{name:'Made in Settings',prompt:'Report',schedule:'0 9 * * *',timezone:'America/New_York'});
+  const job=fake.settings.cron.get(adsProfile)[0]; assert.equal(job.timezone,undefined);
+  Object.assign(job,{next_run_at:'2026-12-24T09:00:00+02:00'});
+  const zones=async()=>(await readRoutines(at(fake,adsProfile))).routines.map(routine=>routine.timezone);
+  assert.deepEqual(await zones(),[null,'America/New_York'],'no zone set for the Agent: the Engine\'s own clock');
+  fake.settings.profiles.get(adsProfile).config.timezone='Africa/Cairo';
+  assert.deepEqual(await zones(),['Africa/Cairo','America/New_York']);
+  const routine=(await readRoutines(at(fake,adsProfile))).routines[0]; const t=i18n().t;
+  assert.equal(whenOf(t,'en',routine.nextRunAt,routine.timezone,new Date('2026-12-23T12:00:00Z')),'Tomorrow 9:00 AM');
+  // Whose clock it is is no reason to call the Routines unread.
+  fake.settings.managedFail=(method,path)=>String(path).startsWith('/api/config')?503:null;
+  assert.deepEqual(await zones(),[null,'America/New_York']);
+ } finally { fake.settings.managedFail=null; await fake.close(); }
+});
+
 // #1825: a run opens from its own session, which must be one of the Agent's own jobs' runs; the page reads its prompt,
 // its steps as the Conversation draws them, and the text it ended with, never a copy kept here.
 test('a Routine\'s run is found under its own job alone, and reads its prompt, steps and final text', async () => {
