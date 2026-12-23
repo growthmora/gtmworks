@@ -6,6 +6,7 @@ import { giveSharedSpace } from './shared-space';
 import { openMore, signIn } from './sign-in';
 import { dropKept } from './drop-kept';
 import { knowledgeSkill } from '../lib/company-knowledge-skill.mjs';
+import { drawnForHeader } from '../lib/drawn-for.mjs';
 
 // The Company knowledge (#27) in the settings overlay: a Manager fills an empty part and clears it again, every edit is
 // logged, and a Contributor reads it with no way to change it, on the page or on the server. The text is the shared
@@ -13,6 +14,7 @@ import { knowledgeSkill } from '../lib/company-knowledge-skill.mjs';
 // brand voice, last edited by the Manager.
 const rsLearning='10000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
+const contributor='20000000-0000-0000-0000-000000000003';
 const profile=`co-${rsLearning.replaceAll('-','')}`;
 const space=`cs-${rsLearning.replaceAll('-','')}`;
 const voice='بنكلّم خريج تجارة أو محاسب في أول طريقه زي زميل أكبر منه بسنتين، مش زي مدرّس.\n• إعلانات مصر بالعامية المصرية، وإعلانات الرياض وجدة بلهجة سعودية خفيفة.\n• المقالات بفصحى بسيطة، والعنوان فيه السنة.\n• اسم RS Learning بيتكتب بالإنجليزي دايماً، من غير ترجمة.\n• مفيش علامات تعجب ولا إيموجي في نص الإعلان.\n• نبدأ بالفايدة اللي هتوصل للطالب، وبعدها تفاصيل الكورس.';
@@ -229,7 +231,8 @@ test('a Contributor reads the knowledge with no Edit button, and the server refu
  await expect(page).toHaveURL(/\/settings\?section=knowledge&part=banned$/);
  await expect(overlay.locator('.know-empty')).toHaveText('Nothing is written here yet. An Administrator or a Manager writes it.');
 
- // The request a Manager's Save sends (here with nothing changed), sent again with the Contributor's session and new text.
+ // The request a Manager's Save sends (here with nothing changed), sent again with the Contributor's session and new text,
+ // naming the Contributor as a page of theirs does: named for the Manager, proxy.ts refuses it before the Role is checked.
  const other=await browser.newContext(); const managerPage=await other.newPage();
  let action:{url:string,headers:Record<string,string>};
  try {
@@ -239,7 +242,7 @@ test('a Contributor reads the knowledge with no Edit button, and the server refu
   action={url:request.url(),headers:request.headers()};
   await expect(managerPage.locator('.toast')).toHaveText('Nothing changed.');
  } finally { await other.close(); }
- const refused=await page.request.post(action.url,{headers:action.headers,data:JSON.stringify([rsLearning,'voice',voice,'Taken over'])});
+ const refused=await page.request.post(action.url,{headers:{...action.headers,[drawnForHeader]:contributor},data:JSON.stringify([rsLearning,'voice',voice,'Taken over'])});
  expect(await refused.text()).toContain('companyKnowledgeNotAllowed');
  expect(skill()).toBe(before.skill);
  expect(await logged('voice')).toEqual(before.logged);
