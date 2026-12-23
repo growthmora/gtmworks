@@ -230,21 +230,21 @@ for name, rows in {'a day left out': [{'date_start': '2026-12-16', **amount('10'
                    'another currency': [{'date_start': '2026-12-16', **amount('10')}, {'date_start': '2026-12-19', **amount('20', 'USD')}],
                    'none': [], 'twice': [{'date_start': '2026-12-16', **amount('10')}] * 2, 'outside': [{'date_start': '2026-12-01', **amount('30')}], 'no day': [{'date_start': None}],
                    'too much': [{'date_start': f'2026-12-{day}', **amount('9')} for day in range(16, 23)]}.items():
-    app = lone(); lone_company = spender(app); app.change = days(rows)
-    said = first(lone_company.charts(7)); out['spend_gap'][name] = [said['days'], named(said['channels'])]
-app = lone(); lone_company = spender(app)
+    app = lone(); alone = spender(app); app.change = days(rows)
+    said = first(alone.charts(7)); out['spend_gap'][name] = [said['days'], named(said['channels'])]
+app = lone(); alone = spender(app)
 app.change = lambda tool, asked: Meta.said([{'id': '1', **amount('30')}], additional_info={'row_limit_capped': 'x'}) if asked.get('breakdowns') else None
-out['capped'] = first(lone_company.charts(7))['channels']
-app = lone(); lone_company = spender(app)
+out['capped'] = first(alone.charts(7))['channels']
+app = lone(); alone = spender(app)
 app.change = lambda tool, asked: Meta.said([{'id': '1', **amount('30')}]) if asked.get('breakdowns') else None
-out['no_platform'] = first(lone_company.charts(7))['channels']
+out['no_platform'] = first(alone.charts(7))['channels']
 app.change = lambda tool, asked: failed
 clock['at'] += 10000
-out['spend_unread'] = lone_company.charts(7)
+out['spend_unread'] = alone.charts(7)
 # Yesterday's spend grew between the figure and its days.
-app = lone(); lone_company = spender(app); lone_company.spend(7, False)
+app = lone(); alone = spender(app); alone.spend(7, False)
 app.spent['1']['2026-12-22'] = {'facebook': 100}
-said = first(lone_company.charts(7)); out['grew'] = [said['days'], named(said['channels']), lone_company.spend(7, False)['current']['spend']]
+said = first(alone.charts(7)); out['grew'] = [said['days'], named(said['channels']), alone.spend(7, False)['current']['spend']]
 # One of two accounts could not give a day: that day is none for the two together, and the other currency's chart is whole.
 app = Meta({'1': {'2026-12-16': {'facebook': 1000}}, '2': {'2026-12-16': {'facebook': 100}, '2026-12-17': {'facebook': 100}}, '3': {'2026-12-16': {'facebook': 100}}}, {'3': 'USD'})
 both = spender(app)
@@ -253,9 +253,9 @@ out['one_of_two'] = [[each['unit'], each['days']] for each in both.charts(7)['sp
 # The channels a hair short of the total, and by more than one in a thousand; and more than it.
 out['short'] = {}
 for short, value in {'a hair': '29.99', 'too much': '29.9', 'over': '30.01'}.items():
-    app = lone(); lone_company = spender(app)
+    app = lone(); alone = spender(app)
     app.change = lambda tool, asked: Meta.said([{'id': '1', 'publisher_platform': 'facebook', **amount(value)}]) if asked.get('breakdowns') else None
-    out['short'][short] = named(first(lone_company.charts(7))['channels'])
+    out['short'][short] = named(first(alone.charts(7))['channels'])
 # The accounts' time zones: the Company's midnight by another name is no other day.
 def zones(name, **more):
     app = Meta({'1': {}, '2': {}}, zones={'1': 'Africa/Tripoli', '2': name}); own = spender(app)
@@ -269,10 +269,10 @@ app.spent['2']['2026-12-17'] = {'facebook': 500}
 said = both.charts(7)['spend']; after = both.spend(7, False)['current']
 out['one_changed'] = [before['spend'][0]['value'], said['series'][0]['total'], said['series'][0]['days'][:2], after['spend'][0]['value'], before['at'] == said['at'] == after['at']]
 # Channels that never come to the total are not asked for each time the page opens.
-app = lone(); lone_company = spender(app)
+app = lone(); alone = spender(app)
 app.change = lambda tool, asked: Meta.said([{'id': '1', 'publisher_platform': 'facebook', **amount('20')}]) if asked.get('breakdowns') else None
-once = lone_company.charts(7); calls = len(app.calls)
-out['never_whole'] = [first(once)['channels'], lone_company.charts(7) == once, len(app.calls) - calls]
+once = alone.charts(7); calls = len(app.calls)
+out['never_whole'] = [first(once)['channels'], alone.charts(7) == once, len(app.calls) - calls]
 out['pick'] = company(ads.Company, lone()).charts(7)
 
 out['tools'] = sorted({tool for app in (two, many, paid) for tool, _ in app.calls})
