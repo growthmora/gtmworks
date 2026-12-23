@@ -43,6 +43,28 @@ test('the last result of a Routine that ran offers Open the run, naming that run
  expect(again.getByRole('link', { name: 'Open the run' }).query()).toBeNull();
 });
 
+// #4382: a run that failed may have written something first, which read as its result.
+test('what a failed run wrote before it failed is never shown as its result', async () => {
+ vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({result:{...result(null),outcome:'failed',text:'Reading the ads'}}),{status:200})));
+ const screen = await render(<><div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={{...routine,lastStatus:'failed'}} canManage={false} now={new Date().toISOString()}/></div></>);
+ await screen.getByRole('button', { name: 'Show the last result of “Weekly report”' }).click();
+ await expect.element(screen.getByText('The last run didn’t finish. This is what it wrote before that:')).toBeVisible();
+ await expect.element(screen.getByText('Reading the ads')).toBeVisible();
+});
+
+// #4382: the Engine holds a Routine that made its last run as switched off and completed, and refuses to switch it on.
+test('a Routine that has made all its runs is done, not paused, and has no switch that cannot work', async () => {
+ const once:Routine={...routine,schedule:{kind:'once',expr:null,minutes:null,display:null},on:false,state:'completed'};
+ const row=(one:Routine)=><div className="gw"><RoutineRow t={t} company="co-1" agent={agent} agentName="Meta Ads" routine={one} canManage now={new Date().toISOString()}/></div>;
+ const screen = await render(row(once));
+ await expect.element(screen.getByText('Done · it has made all its runs')).toBeVisible();
+ expect(screen.getByText(/Paused/).query()).toBeNull();
+ expect(screen.getByRole('switch', { name: 'Weekly report', exact: true }).query()).toBeNull();
+ await screen.rerender(row({...once,state:'paused'}));
+ await expect.element(screen.getByText('Paused · won’t run until you turn it back on')).toBeVisible();
+ await expect.element(screen.getByRole('switch', { name: 'Weekly report', exact: true })).toBeVisible();
+});
+
 // #3996: the earlier runs of a Routine read from the Engine when asked: each with when it started, how long it took, how
 // it ended and what it answered, newest first, and a run with a session opens its run page.
 test('the earlier runs of a Routine show their time, duration, outcome and result when asked', async () => {

@@ -562,6 +562,7 @@ test('a run that failed or was cut off is told as failed everywhere, however lon
   assert.deepEqual((await readRoutineWeek(at(fake,adsProfile),{since:now-7*86400})).routines.map(week=>[week.runs.length,week.failed]),[[4,true]]);
   const page=await readAgentRun(session({agents:rows}).db,{company,agent:ads,session:last,routine:routine.id});
   assert.deepEqual([page.run.outcome,page.run.text],['failed','Half of 4'],'what it wrote before it failed is no result');
+  const shown=(await readLastResult(at(fake,adsProfile),{id:routine.id})).result; assert.deepEqual([shown.outcome,shown.text],['failed','Half of 4']);
   // An Engine whose ledger forgot them, or an older plugin: the newest is still the job's last status, the others are not guessed.
   for(const [id,found] of fake.settings.sessions) if(id.startsWith(`cron_${routine.id}`)) found.endedAs=null;
   assert.deepEqual(await outcomes(),['failed','finished','finished','finished']);
