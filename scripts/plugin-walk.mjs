@@ -70,6 +70,10 @@ export const steps={
  'one message of a session is found again':{routes:['GET /session-message'],
   does:async({on,kept})=>{ const session=await kept.session; const {sessions}=on(); const reply=(/** @type {any} */ one)=>one?.content==='the reply'; const row=(await sessions.messages(session)).messages?.find(reply)?.id; return sessions.find(session,reply,{row}); },
   works:said=>said.state==='found'},
+ // With a plugin that lacks it the newest pages are read, as before (#4482).
+ 'the messages a session\'s files are listed from are read':{routes:['GET /session-files'],
+  does:async({on,kept})=>on().sessions.files(await kept.session),
+  works:said=>said.state==='found'&&said.messages.some((/** @type {any} */ one)=>one.content==='the reply')},
  // A message the plugin cannot say this of is known by its row, as before, in no place of its own.
  'the row a message is on now is told':{routes:['GET /session-rows'],
   does:async({on,kept,read})=>{ const session=await kept.session; const row=(await on().sessions.messages(session)).messages?.at(-1)?.id; const told=await read.readRowsNow(kept.connection(agent),session,[row]);

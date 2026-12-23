@@ -483,7 +483,7 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   if(offset===0) await stopMarked(found.id);
   // Who wrote each person's message is read beside the session read (#3903): the Engine never waits on it, and a
   // Conversation with one writer still draws its messages the same.
-  const written=found.person_id?conversationWriters(db,{company,conversation:found.id,owner:found.person_id}).catch(()=>({byRow:new Map(),owner:null})):null;
+  const written=found.person_id?conversationWriters(db,{company,conversation:found.id,owner:found.person_id}).catch(()=>()=>null):null;
   const read=await target.engine.sessions.messages(session,{offset,limit});
   if(read.state==='missing'&&await profileLost()) return {state:'agentMissing'};
   // The opened Conversation's first send gave it a session id before its Run started: a start the Engine refused leaves
@@ -503,8 +503,8 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   // kept is never opened again, and nothing here fails the page. It is kept before the page answers, so the link it draws
   // always finds its sign-in; a page that cannot hold one asks the Engine nothing more (newestTurnMaySignIn, #3078).
   if(offset===0&&newestTurnMaySignIn(read.prefix,read.messages)) {
-   const newestRow=read.messages.findLast(message=>message?.role==='user'&&!engineNote(message)&&message.id!==undefined&&Number.isSafeInteger(message.id)&&message.id>0)?.id;
-   const writer=await conversationWriterAt(db,{company,conversation:found.id,row:newestRow,fallback:found.person_id??''});
+   const newest=read.messages.findLast(message=>message?.role==='user'&&!engineNote(message)&&message.id!==undefined&&Number.isSafeInteger(message.id)&&message.id>0);
+   const writer=await conversationWriterAt(db,{company,conversation:found.id,row:newest?.id,uid:uidOf(newest),fallback:found.person_id??''});
    await noteToolSignIns(db,{company,conversation:found.id,profile:target.engine.profile,session,person:writer,on:target.engine}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
   }
   const trust=await personImageTrust(target.engine,session,[...read.messages,...read.prefix,...read.suffix]);
@@ -522,10 +522,10 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   }
   named=await withLinkedChats(db,company,found.person_id,named);
   if(written) {
-   const {byRow,owner}=await written;
+   const writerOf=await written;
    named=named.map(message=>{
     if(message.author!=='person') return message;
-    const who=(message.row!==undefined?byRow.get(message.row):undefined)??owner;
+    const who=writerOf(message);
     return who?{...message,author_id:who.id,author_name:who.name,author_photo:who.photo}:message;
    });
   }

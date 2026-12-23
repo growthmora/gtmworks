@@ -1,9 +1,9 @@
 file: `face-frames.spec.ts`
 promise: The faces' cost (#697, spec #694): sixteen Agents in the sidebar, each a 56px face moving, two of them working (each on a Turn held open on the Engine's socket, #1511)
-promise, on a CPU slowed four times, for ten seconds with the pointer resting near them, keep 50 frames a second or more, and add no long task (the same ten seconds with the faces off the page have as many or more).
+promise, on a CPU slowed four times, with the pointer resting near them, keep 50 frames a second or more, and add no long task (windows with the faces, against windows with the faces off the page).
 promise: Runs in the `chat-open` job with a machine to itself, on a pull request too.
 promise: The two working Agents' Conversations hold their open Engine Run on the row since #883.
-runtime: 30 s
+runtime: 70 s
 also guarded by: components/face-life.test.tsx (what moves and what stays still)
 decision: new (#697)
 

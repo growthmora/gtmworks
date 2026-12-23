@@ -35,8 +35,9 @@ export function onTheFakeEngine() {
   connection={address:fake.address,managementAddress:fake.managementAddress,key:KEY,profile:PROFILE};
  });
  after(()=>{ forgetTurns(); return fake.close(); });
- // These run with no database: a retry's writer may still send, unless a case says otherwise (#4324).
- beforeEach(()=>{ forgetTurns(); forgetListeners(); retryWriter.maySend=async()=>true; });
+ // These run with no database: a retry's writer may still send, and its record is moved nowhere, unless a case says
+ // otherwise (#4324, #4482).
+ beforeEach(()=>{ forgetTurns(); forgetListeners(); retryWriter.maySend=async()=>true; retryWriter.moved=async()=>{}; });
 }
 
 // Polled, never a fixed wait.
@@ -107,3 +108,25 @@ export const startOn=async(profile,session,input)=>{
  assert.equal(answer.status,202);
  return (await answer.json()).run_id;
 };
+// Who wrote each message, kept as the database keeps it (#4482, supabase/tests/conversation_writer_rows.sql proves its own
+// functions): a record by its send's key, given its message's row and uid, and moved to the row a retry sent it again on.
+export function writerRecords() {
+ /** @type {{conversation_id:string,send_key:string,person_id:string,message_row:number|null,message_uid:string|null}[]} */
+ const records=[]; const calls=[];
+ const rpc=async(name,args)=>{
+  calls.push({name,args});
+  if(name==='record_conversation_writer') {
+   let kept=records.find(each=>each.conversation_id===args.conversation&&each.send_key===args.send_key);
+   if(!kept) records.push(kept={conversation_id:args.conversation,send_key:args.send_key,person_id:args.person,message_row:args.message_row??null,message_uid:args.message_uid??null});
+   if(args.message_row&&(!args.message_uid||kept.message_row===null||kept.message_row===args.message_row)) {
+    kept.message_uid=args.message_uid??(kept.message_row===args.message_row?kept.message_uid:null); kept.message_row=args.message_row;
+   }
+  }
+  return {data:true,error:null};
+ };
+ return {records,calls,service:{rpc},of:conversation=>records.filter(each=>each.conversation_id===conversation).map(({person_id,message_row,message_uid})=>[person_id,message_row,message_uid]),
+  moved:async({conversation,from,to})=>{
+   const kept=records.find(each=>each.conversation_id===conversation&&(each.message_row===to.row||(each.message_uid&&from.uid?each.message_uid===from.uid:each.message_row===from.row)));
+   if(kept) { kept.message_uid=to.uid??(kept.message_row===to.row?kept.message_uid:null); kept.message_row=to.row; }
+  }};
+}

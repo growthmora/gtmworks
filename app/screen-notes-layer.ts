@@ -47,6 +47,28 @@ const roleWord = (role: string | null) => role === 'button' ? say('screenNotesRo
  : role === 'image' || role === 'svg' || role === 'img' ? say('screenNotesRolePicture')
  : role === 'iframe' || role === 'frame' ? say('screenNotesRoleFrame') : say('screenNotesRolePart');
 
+// What a page shows that no note may carry (#4104): what is typed in a box, a one-time link or a key shown once.
+const secretBoxes = 'input[type="password"],input[autocomplete="one-time-code"],input[data-secret],[data-secret],#lnk-link,#pwl-link,.fr-link input';
+const secretMask = '••••••••';
+const boxLike = (element: Element) => element.matches('textarea,input:not([type="button"],[type="submit"],[type="reset"],[type="checkbox"],[type="radio"])');
+/** The secrets in `clone`, a copy of `element`, drawn as dots: the copy itself too, and a key shown in a part around it. */
+const maskSecrets = (clone: Element, element: Element | null) => {
+ const found = [...clone.querySelectorAll(`${secretBoxes},.ag-setup code`)];
+ if (element?.closest('.ag-setup')) found.push(...clone.querySelectorAll('code'), ...(clone.matches('code') ? [clone] : []));
+ if (clone.matches(secretBoxes) || element?.matches(secretBoxes)) found.push(clone);
+ for (const node of found) {
+  if (node.tagName.toLowerCase() === 'input') { node.setAttribute('value', secretMask); try { (node as HTMLInputElement).value = secretMask; } catch { /* clone */ } }
+  else node.textContent = secretMask;
+ }
+};
+/** `element` as a note may tell it: no secret, and nothing of what is typed in its boxes. */
+const tellable = (element: Element): Element => {
+ const copy = element.cloneNode(true) as Element;
+ maskSecrets(copy, element);
+ for (const one of [copy, ...copy.querySelectorAll('input,textarea')]) if (boxLike(one)) { one.removeAttribute('value'); if (one.tagName.toLowerCase() === 'textarea') one.textContent = ''; }
+ return copy;
+};
+
 let activeController: { open: () => void; toggle: () => void; pathChanged: () => void; unmount: () => void } | null = null;
 let stateReader: (() => { mode: boolean; picking: boolean }) | null = null;
 /** Open Screen notes from the Shell's button or the phone's menu. */
@@ -338,12 +360,14 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   return 'part';
  };
  const nameOf = (element: Element): string => {
-  const attr = element.getAttribute('aria-label') || element.getAttribute('alt') || element.getAttribute('title') || element.getAttribute('placeholder') || (element as HTMLInputElement).value || '';
-  const text = (element.textContent || '').trim().replace(/\s+/g, ' ');
+  const attr = element.getAttribute('aria-label') || element.getAttribute('alt') || element.getAttribute('title') || element.getAttribute('placeholder') || (boxLike(element) ? '' : (element as HTMLInputElement).value) || '';
+  // Copied only where it holds a box or a key: the name is read at each move of the pointer.
+  const told = element.closest('.ag-setup') || element.matches('textarea,[data-secret]') || element.querySelector('textarea,[data-secret],.ag-setup') ? tellable(element) : element;
+  const text = (told.textContent || '').trim().replace(/\s+/g, ' ');
   return (attr || text || roleWord(roleOf(element))).slice(0, 200);
  };
  const markupOf = (element: Element): string => {
-  try { const html = element.outerHTML; return html.length > 600 ? `${html.slice(0, 600)}…` : html; } catch { return ''; }
+  try { const html = tellable(element).outerHTML; return html.length > 600 ? `${html.slice(0, 600)}…` : html; } catch { return ''; }
  };
  // What a pick on `element` points at. A drawing hidden from a screen reader has no name: the button, link or heading it
  // sits in is picked, and the drawing itself only where there is none.
@@ -385,16 +409,6 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   snapLoaded = true;
   await import('@zumer/snapdom');
  };
- const maskClone = (clone: Element | null | undefined) => {
-  if (!clone) return;
-  const mask = '••••••••';
-  clone.querySelectorAll('input[type="password"],input[autocomplete="one-time-code"],input[data-secret],[data-secret],#lnk-link,#pwl-link,.ag-setup code').forEach(node => {
-   if (node instanceof HTMLInputElement || node.tagName.toLowerCase() === 'input') {
-    node.setAttribute('value', mask);
-    try { (node as HTMLInputElement).value = mask; } catch { /* clone */ }
-   } else node.textContent = mask;
-  });
- };
  const shrinkCanvas = (canvas: HTMLCanvasElement): string => {
   const max = 1280;
   const scale = Math.min(1, max / Math.max(canvas.width, canvas.height));
@@ -426,7 +440,7 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
    const element = part ?? document.body;
    const options: Record<string, unknown> = {
     fast: false, compress: true, format: 'png', exclude: (node: Element) => node.classList?.contains('sn-layer') || node.closest?.('.sn-layer') !== null,
-    plugins: [{ name: 'screen-notes-mask', afterClone: (context: { clone?: Element | null }) => maskClone(context.clone) }],
+    plugins: [{ name: 'screen-notes-mask', afterClone: (context: { clone?: Element | null }) => { if (context.clone) maskSecrets(context.clone, element); } }],
    };
    let shot;
    try {
