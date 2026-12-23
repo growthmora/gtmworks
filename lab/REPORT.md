@@ -11,18 +11,19 @@ Cost runs as the request ordered it: work that did not happen and nobody was tol
 | 1 | **New orders and leads were dropped when a Run failed.** A Routine that runs only when something is new counted what it had been told as seen, even when its Run failed or a restart cut it off. The next look said nothing was new. They are now told once more, with a line that the Run before did not finish. *(Pinned Engine)* | Fixed, #4348 |
 | 2 | **A one-time Routine set for the night was dropped without a word** if the Engine was off at that moment for more than two minutes. It never ran and was gone from the list. It now runs as soon as the Engine is back. *(Pinned Engine)* | Fixed, #4385 |
 | 3 | **An Agent did not get all of a form's answers.** An event was cut after 4,000 characters, and Arabic was sent as codes that took six characters a letter, so a form in Arabic ended after some 600 letters. Nothing said so. It now arrives whole, in its own letters, up to 50,000 characters. *(Pinned Engine)* | Fixed, #4351 |
-| 4 | **A Run that failed or was cut off read "Finished"** in a Routine's history, on its own page and in the week on Numbers. *(Pinned Engine)* | Fixed, #4346 |
+| 4 | **A Run that failed or was cut off read "Finished"** in a Routine's history, on its own page and in the week on Numbers. Looks made each minute through a night would have made it read so again by the morning. *(Pinned Engine)* | Fixed, #4346 and #KEPT |
 | 5 | **A ChatGPT account that was switched off was still used** once the others had run out. *(Pinned Engine)* | Fixed, #4369 |
 | 6 | **A large ad account's campaigns could never be read.** Each try started from nothing and ran out of time, and it held up the figures above it meanwhile. | Fixed, #4371 |
-| 7 | **An account whose sign-in had ended read "Working".** Every Agent on it was stopped, and the page said all of them were answering. | Fixed and tested on its branch, #4360. It changes a screen #4290 is rewriting, so it goes out after that one |
+| 7 | **An account whose sign-in had ended read "Working".** Every Agent on it was stopped, and the page said all of them were answering. | Fixed, #4390 |
 | 8 | **Numbers left open overnight told the evening as today**: "Read Today · 5:11 PM" at 8:53 in the morning. Its week left out every Routine that ran in the night, a failed one too. | Fixed, #4381 |
 | 9 | **Numbers said "Nothing waiting on you", or showed a short week, when it had failed to read them.** | Fixed, #4376 |
 | 10 | **Two Administrators changing what counts as a sale, or the ad accounts, lost one of the two changes.** | Fixed, #4370 |
-| 11 | **An Inbox left open did not show what came in**, though the bell beside it counted it. | Fixed, #4377 |
-| 12 | **A Routine an Agent made in a chat showed its times in UTC.** One that runs at 9:00 in Cairo said 7:00. *(Pinned Engine)* | Fixed, #ZONE |
-| 13 | **A phone or computer whose browser was given a new push address went quiet**, with nothing said. | Fixed, #4384 |
-| 14 | **The times a Routine missed were counted as a run.** After the Engine was off, one that ran twice "ran 3 times" on Numbers, and "Last result" could say that the last run wrote nothing. *(Pinned Engine)* | Fixed, #MISSED |
-| 15 | **A Routine that had made all its runs read "Paused"**, with a switch that could not work, and what a failed run wrote before it failed read as its result. | Fixed and tested on its branch, #4382. It waits for #4290, as 7 does |
+| 11 | **Two Managers editing one Routine's text: the first one's was gone without a word**, and the Routine worked every night from the other. | Fixed, #TEXT |
+| 12 | **An Inbox left open did not show what came in**, though the bell beside it counted it. | Fixed, #4377 |
+| 13 | **A Routine an Agent made in a chat showed its times in UTC.** One that runs at 9:00 in Cairo said 7:00. *(Pinned Engine)* | Fixed, #4389 |
+| 14 | **A phone or computer whose browser was given a new push address went quiet**, with nothing said. | Fixed, #4384 |
+| 15 | **The times a Routine missed were counted as a run.** After the Engine was off, one that ran twice "ran 3 times" on Numbers, and "Last result" could say that the last run wrote nothing. *(Pinned Engine)* | Fixed, #4392 |
+| 16 | **A Routine that had made all its runs read "Paused"**, with a switch that could not work, and what a failed run wrote before it failed read as its result. | Fixed, #ROW |
 
 ## Questions for Omar
 
@@ -39,8 +40,7 @@ The first two are the ones that keep a team from leaving it overnight.
 
 ## Left, with the reason
 
-- **Change time opens at "Every day, 9:00"** for a schedule it cannot show, such as every 15 minutes on weekdays. The row above says the real one. The screen is #4290's.
-- **Two Managers editing one Routine's text**: the last one saved wins, and the other is not told. The same screen.
+- **Change time opens at "Every day, 9:00"** for a schedule it cannot show, such as every 15 minutes on weekdays. The row above it says the real one, and nothing changes until Save.
 - **An App that stays down wakes the Agent at every look**, and each costs a Run. Decided in ADR 0079, so that a look never guesses "nothing new".
 - **Changing the time of a Routine that is done is refused** with a vague line. The Engine re-arms one only by its own command. It can be deleted and made again.
 - **A Routine cut off by a restart is not run late for the times the Engine was then off.** Any other is. Seen once on the pinned Engine: the cut-off Run read Failed, no missed row was written, and the next Run came at the Routine's next time. It is the Engine's own rule, which gtmworks does not patch.
@@ -53,10 +53,10 @@ The first two are the ones that keep a team from leaving it overnight.
 - **Webhooks:** the same event twice, also after a restart; a wrong signature, an old time, a webhook switched off or deleted and an Agent deleted, which all get the same answer; two webhooks of one name; a lost answer when making one.
 - **Numbers:** each app failing, answering in part, answering in 12 seconds and answering nonsense, in the browser; no sales or no leads to divide by; campaigns and days adding up to the total to the cent; the days on which clocks change; 7 against 30 days.
 - **Apps and Providers:** accounts tried in their order, one switched off or moved while another is changed, a key out of usage, an image model's fallback. Mostly read in the code, with the likely ones run; no fault beyond 5 and 7.
-- **Notifications:** who is told and who no longer may be, a browser that is gone, marks and counts, an email service that refuses. Mostly read in the code, with the likely ones run; no fault beyond 11 and 13.
+- **Notifications:** who is told and who no longer may be, a browser that is gone, marks and counts, an email service that refuses. Mostly read in the code, with the likely ones run; no fault beyond 12 and 14.
 - **The worker's loops:** each was read for what it does when the Engine is down or answers in part. None deletes a Conversation or a Task's row unless the Engine itself says it is gone.
-- **A short night on the pinned Engine**, with all of this together: a look each minute, a slow Routine cut off by a stop of six minutes, a one-time Routine due in that time, and two events, one of them sent while the Engine was off and sent again. Every order was told once, each event started one Run, the one-time Routine ran once, and what gtmworks listed was what the model had been asked. It is how 14 was found.
-- **Pages left open overnight:** Home, the Activity log and the Inbox read in the morning as they do after a reload, with 8 and 11 fixed.
+- **A short night on the pinned Engine**, with all of this together: a look each minute, a slow Routine cut off by a stop of six minutes, a one-time Routine due in that time, and two events, one of them sent while the Engine was off and sent again. Every order was told once, each event started one Run, the one-time Routine ran once, and what gtmworks listed was what the model had been asked. It is how 15 was found.
+- **Pages left open overnight:** Home, the Activity log and the Inbox read in the morning as they do after a reload, with 8 and 12 fixed.
 
 ## What the fake Engine cannot judge
 
@@ -68,5 +68,5 @@ Short steps for Hermes on the live install, with a test Agent. Each says what sh
 4. **A one-time Routine over a restart.** Set one for five minutes ahead, stop the Engine for four minutes over that moment, and start it. It runs within a minute or two, once.
 5. **A switched-off account.** With two ChatGPT accounts, switch the first off and run a Routine. The provider's own usage page shows nothing on the first.
 6. **The real ad account.** Open Numbers for 30 days on the largest account. The campaigns come, after a few tries if they must, and add up to the spend above them.
-7. **An ended sign-in.** Sign a test account out at its provider and run a Routine on it. After #4360 is in, Settings › Providers says "Signed out · sign in again".
+7. **An ended sign-in.** Sign a test account out at its provider and run a Routine on it. Settings › Providers says "Signed out · sign in again".
 8. **A phone overnight.** Leave Numbers and the Inbox open on a phone and look in the morning. Every time says Yesterday, and the night's Routines and mentions are there.
