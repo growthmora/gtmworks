@@ -169,6 +169,21 @@ test('About shows the installed version, What\'s new from the release notes and 
  for (const link of licenses.getByRole('link').elements()) expect(link.getAttribute('target')).toBe('_blank');
 });
 
+// #4185: Help in the rail opened GitHub, which asks for an account a team member may not have. It opens here, and GitHub
+// is the last thing offered, said to need an account.
+test('About starts with Help: the box for who can write, the Company\'s Administrators, and the project on GitHub last', async () => {
+ const screen = await render(<AboutSection t={i18n().t} locale="en-US" entries={whatsNew} writer/>);
+ const help = screen.getByRole('region', { name: 'Help' });
+ await expect.element(help.getByText(/^Type \? in an empty message box/)).toBeVisible();
+ await expect.element(help.getByText(/^An Administrator can change your role/)).toBeVisible();
+ const project = help.getByRole('link', { name: /^Ask the gtmworks project/ });
+ await expect.element(project).toHaveAttribute('href', '/support');
+ await expect.element(project.getByText(/You need a GitHub account/)).toBeVisible();
+ // A Viewer has no message box.
+ await screen.rerender(<AboutSection t={i18n().t} locale="en-US" entries={whatsNew}/>);
+ await expect.element(help.getByText(/^Type \? in an empty message box/)).not.toBeInTheDocument();
+});
+
 test('About names a main build and a source build', async () => {
  const screen = await about('main');
  await expect.element(screen.getByRole('region', { name: 'Version' })).toHaveTextContent('Versiongtmworksmain');

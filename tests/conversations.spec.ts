@@ -269,7 +269,10 @@ test('A Viewer has no composer and the server refuses their message',async({page
   const context=await browser.newContext(); const viewer=await context.newPage();
   try {
    await signIn(viewer,'viewer@example.com','/c/rs-learning/home');
-   await viewer.locator('.sidebar').getByRole('link',{name:'New chat',exact:true}).click();
+   // No New chat is offered them (#4185); its address still opens, and says why there is no box.
+   await expect(viewer.locator('.sidebar').getByRole('heading',{name:'Chats',exact:true})).toBeVisible();
+   await expect(viewer.locator('.sidebar').getByRole('link',{name:'New chat',exact:true})).toHaveCount(0);
+   await viewer.goto('/c/rs-learning/chat');
    const chat=viewer.locator('.chat');
    await expect(chat.locator('.ro-line')).toHaveText('Your account is view-only: you read without writing or approving, and you can’t ask for a new agent.');
    await expect(chat.getByLabel('Message',{exact:true})).toHaveCount(0);
