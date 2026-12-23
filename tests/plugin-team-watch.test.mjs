@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 // #2081: the plugin's route that watches an Agent's Team chat (ADR 0041 items 4 and 8). The module that decides what it
 // attaches to and what it lets a caller ask (team_watch.py) is run alone, with stand-ins for the socket and the Engine's
 // own gateway client; the route's own glue (the Engine's key checked before it accepts, the profile's chat named by the
-// Engine) is read in plugin_api.py. The real route, on the pinned Engine, is the probe's question 5
+// Engine) is read in plugin_api.py, and its closes are run with stand-ins too (#4502). The real route, on the pinned Engine, is the probe's question 5
 // (docs/engine-probes/team-chat-viewer.md).
 const plugin=join(dirname(fileURLToPath(import.meta.url)),'..','lib/engine/gtmworks-plugin');
 const script=String.raw`
@@ -268,6 +268,78 @@ test('a question and a Permission request are answered by the prompt\'s id and g
 test('what is no call is let go, and a gateway that drops ends the watch',()=>{
  assert.deepEqual(out.noise,{ended:false,answers:[]});
  assert.deepEqual(out.dropped,{ended:true,log:['connected','closed']});
+});
+
+// #4502: the route itself (plugin_api.py) run with stand-ins for the web framework, its watch ended each way it can end,
+// over a socket whose page is there, is gone (Starlette raises WebSocketDisconnect from close) or was closed already
+// (Starlette's RuntimeError).
+const closing=String.raw`
+import asyncio, importlib.util, json, os, pathlib, sys, types
+
+def stub(name, **members):
+    module = types.ModuleType(name)
+    module.__dict__.update(members)
+    sys.modules[name] = module
+
+class Router:
+    def __getattr__(self, method):
+        return lambda *a, **k: lambda route: route
+class HTTPException(Exception):
+    pass
+class WebSocketDisconnect(Exception):
+    def __init__(self, code=1000, reason=None):
+        self.code = code
+given = lambda *a, **k: None
+stub('fastapi', APIRouter=Router, HTTPException=HTTPException, Query=given, Request=object, WebSocket=object, WebSocketDisconnect=WebSocketDisconnect)
+stub('pydantic', BaseModel=object, Field=given)
+stub('starlette')
+stub('starlette.concurrency', run_in_threadpool=given)
+stub('starlette.responses', StreamingResponse=object)
+
+spec = importlib.util.spec_from_file_location('plugin_api', pathlib.Path(sys.argv[1]) / 'dashboard/plugin_api.py')
+api = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(api)
+os.environ['HERMES_DASHBOARD_SESSION_TOKEN'] = 'key'
+
+class Socket:
+    def __init__(self, fails):
+        self.fails, self.closes = fails, []
+    async def accept(self):
+        pass
+    async def close(self, code=1000, reason=None):
+        self.closes.append([code, reason])
+        if self.fails is not None:
+            raise self.fails
+
+async def main():
+    out = {}
+    for ending, ended in {'end': None, 'refused': api.team_watch.Refused('no_chat'), 'dropped': ConnectionError('Gateway disconnected')}.items():
+        async def watch(*a, **k):
+            if ended is not None:
+                raise ended
+        api.team_watch.watch = watch
+        for page, fails in {'there': None, 'gone': WebSocketDisconnect(1006), 'closed': RuntimeError('Cannot call "send" once a close message has been sent.'),
+                            'fault': ValueError('a fault of our own')}.items():
+            socket = Socket(fails)
+            try:
+                await api.team_chat_watch(socket, 'alpha', 'key')
+                raised = None
+            except Exception as error:
+                raised = type(error).__name__
+            out[ending + ':' + page] = {'closes': socket.closes, 'raised': raised}
+    print(json.dumps(out))
+
+asyncio.run(main())
+`;
+
+test('a page already gone when its watch ends raises nothing from the route, and one still there is told why (#4502)',()=>{
+ const ended=spawnSync('python3',['-c',closing,plugin],{encoding:'utf8',timeout:60000});
+ assert.equal(ended.status,0,ended.stderr);
+ const route=JSON.parse(ended.stdout);
+ for(const [ending,close] of Object.entries({end:[1000,null],refused:[4004,'no_chat'],dropped:[1011,'gateway']})) {
+  for(const page of ['there','gone','closed']) assert.deepEqual(route[`${ending}:${page}`],{closes:[close],raised:null},`${ending}, the page ${page}`);
+  assert.equal(route[`${ending}:fault`].raised,'ValueError',`${ending}: any other error is still told`);
+ }
 });
 
 test('the route checks the Engine\'s key before it accepts, and names the chat from the Engine, never from the caller',()=>{

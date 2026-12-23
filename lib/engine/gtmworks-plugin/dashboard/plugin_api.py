@@ -47,7 +47,7 @@ import pathlib
 from contextlib import asynccontextmanager
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query, Request, WebSocket
+from fastapi import APIRouter, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import StreamingResponse
@@ -853,6 +853,15 @@ async def _gateway(profile: str):
         yield client
 
 
+async def _close(websocket: WebSocket, code: int = 1000, reason: Optional[str] = None) -> None:
+    """Close an accepted socket. A page that is already gone (WebSocketDisconnect) or a socket already closed (Starlette's
+    RuntimeError) is closed, not a fault: raised, the server writes its whole traceback to the Engine's log (#4502)."""
+    try:
+        await websocket.close(code=code, reason=reason)
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+
+
 @router.websocket("/team-chat-watch")
 async def team_chat_watch(websocket: WebSocket, profile: str = Query(default="", max_length=64), token: str = Query(default="", max_length=512)):
     key = os.environ.get("HERMES_DASHBOARD_SESSION_TOKEN", "")
@@ -867,9 +876,9 @@ async def team_chat_watch(websocket: WebSocket, profile: str = Query(default="",
     try:
         await team_watch.watch(websocket, profile, chat_of=chat_of, connect=_gateway)
     except team_watch.Refused as refused:
-        await websocket.close(code=4004, reason=refused.reason)
+        await _close(websocket, code=4004, reason=refused.reason)
         return
     except Exception:  # noqa: BLE001 - a gateway that cannot be reached or drops ends the watch; gtmworks attaches again
-        await websocket.close(code=1011, reason="gateway")
+        await _close(websocket, code=1011, reason="gateway")
         return
-    await websocket.close()
+    await _close(websocket)
