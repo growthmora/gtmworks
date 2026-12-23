@@ -66,9 +66,15 @@ export function AgentStrip({slug,agents,owner,writer,team={}}:{slug:string,agent
  const marks=useSidebarTeam()??team;
  const openTeam=place.section==='team'?place.agent:undefined;
  const [open,setOpen]=useState<string|null>(null);
+ const [tip,setTip]=useState<{key:string,name:string,state?:string,y:number}|null>(null);
  const id=useId();
  const card=useRef<HTMLDivElement>(null);
  const faces=useRef(new Map<string,HTMLButtonElement>());
+ const showTip=(element:Element, told:{key:string,name:string,state?:string})=>{
+  const box=element.getBoundingClientRect();
+  setTip({...told,y:box.top+box.height/2});
+ };
+ const hideTip=(key:string)=>setTip(told=>told?.key===key?null:told);
  const current=agents.find(agent=>agent.id===open);
  const currentState=current?states(current.id)??'idle':'idle';
  const currentName=current?shownName(renamed,current.id,current.name):'';
@@ -87,17 +93,22 @@ export function AgentStrip({slug,agents,owner,writer,team={}}:{slug:string,agent
   {agents.map(agent=>{
    const state=states(agent.id)??'idle';
    const name=shownName(renamed,agent.id,agent.name);
-   const label=name+' · '+t(faceStateWords[state]);
+   const stateWord=t(faceStateWords[state]);
+   const label=name+' · '+stateWord;
    const news=!!marks[agent.id]&&agent.id!==openTeam;
    return <button key={agent.id} type="button" className="aface" ref={node=>{ if(node) faces.current.set(agent.id,node); else faces.current.delete(agent.id); }}
-    aria-haspopup="dialog" aria-expanded={open===agent.id} aria-controls={open===agent.id?id:undefined} aria-label={label} title={label}
+    aria-haspopup="dialog" aria-expanded={open===agent.id} aria-controls={open===agent.id?id:undefined} aria-label={label}
     aria-current={place.section==='team'&&place.agent===agent.id?'page':undefined}
+    onPointerEnter={event=>{ if(event.pointerType!=='touch') showTip(event.currentTarget,{key:agent.id,name,state:stateWord}); }}
+    onPointerLeave={()=>hideTip(agent.id)} onFocus={event=>showTip(event.currentTarget,{key:agent.id,name,state:stateWord})} onBlur={()=>hideTip(agent.id)}
     onClick={()=>setOpen(open===agent.id?null:agent.id)}>
     <AgentFace agent={agent.id} size={24} state={state} dot live/>
     {news&&state!=='waiting'&&<span className="newdot" data-new aria-hidden="true"/>}
    </button>;
   })}
-  {owner&&<><span className="astrip-sep"/><Link href={`/c/${slug}/chat?new=agent`} aria-label={t('newAgent')} title={t('newAgent')}><ShellIcon name="plus"/></Link></>}
+  {owner&&<><span className="astrip-sep"/><Link href={`/c/${slug}/chat?new=agent`} aria-label={t('newAgent')}
+   onPointerEnter={event=>{ if(event.pointerType!=='touch') showTip(event.currentTarget,{key:'new-agent',name:t('newAgent')}); }}
+   onPointerLeave={()=>hideTip('new-agent')} onFocus={event=>showTip(event.currentTarget,{key:'new-agent',name:t('newAgent')})} onBlur={()=>hideTip('new-agent')}><ShellIcon name="plus"/></Link></>}
  </aside>
  {current&&<div ref={card} className="astrip-card" id={id} role="dialog" aria-label={currentName}>
   <div className="astrip-card__head">
@@ -114,5 +125,6 @@ export function AgentStrip({slug,agents,owner,writer,team={}}:{slug:string,agent
    <Link className="astrip-card__act" href={agentPageHref(slug,current.id,'activity')}>{t('agentCardScreen')}</Link>
   </div>
  </div>}
+ {tip&&tip.key!==open&&<span className="astrip-tip" role="tooltip" style={{top:tip.y}}><bdi>{tip.name}</bdi>{tip.state&&<> · {tip.state}</>}</span>}
  </>;
 }
