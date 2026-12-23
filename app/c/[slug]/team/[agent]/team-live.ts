@@ -58,8 +58,9 @@ export function useTeamLive({company,agent,began,ended}:{company:string,agent:st
     let said=''; let thoughtSaid=''; let got=false; let unreachable=false; let open=false;
     try {
      const response=await fetch(`/api/team-chat-live?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store',signal:stopped.signal});
-     // Not allowed, or the Agent gone: no later read can answer.
-     if(response.status===401||response.status===403||response.status===404) { await response.arrayBuffer().catch(()=>{}); return; }
+     // Not allowed, or the Agent gone: no later read can answer. Signed out is asked again, slower each time (#4225): the person
+     // may sign in again in another tab, and a card waiting on an answer comes back.
+     if(response.status===403||response.status===404) { await response.arrayBuffer().catch(()=>{}); return; }
      if(!response.ok||!response.body) throw new Error('unread');
      const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
      let buffer='';
