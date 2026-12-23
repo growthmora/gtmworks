@@ -113,6 +113,34 @@ test('a message the Engine took whose answer was lost, sent again from its resto
  expect(fake.settings.chat.prompts.slice(created)).toEqual(['Draft the Friday post']);
 });
 
+// #4176: a page closed while the message was on its way lost it, files and all.
+test('a message with a file still being sent when the page closes is back in the box with its file, and sent again starts one Turn',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=conversationOnEngine();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await openConversation(page,conversation);
+ // The request is held on its way, as a slow upload is, and dies with the page: the server never has it.
+ let left=()=>{}; const going=new Promise<void>(resolve=>{ left=resolve; });
+ await page.route('**/api/conversations',route=>{ if(route.request().method()==='POST') { left(); return; } return route.continue(); });
+ const starts=fake.settings.chat.prompts.length;
+ await page.locator('.composer input[type=file]').setInputFiles({name:'تقرير.csv',mimeType:'text/csv',buffer:Buffer.from('week,spend\n1,100\n')});
+ await box(page).fill('Read the report'); await box(page).press('Enter');
+ await going;
+ const asked=page.waitForEvent('dialog'); page.once('dialog',dialog=>void dialog.accept());
+ await page.goto('about:blank');
+ expect((await asked).type()).toBe('beforeunload');
+ await page.unrouteAll({behavior:'ignoreErrors'});
+ await openConversation(page,conversation);
+ await expect(box(page)).toHaveValue('Read the report');
+ await expect(page.locator('.composer__ctx')).toContainText('This message was on its way when the page closed.');
+ await expect(page.locator('.att-row')).toContainText('تقرير.csv');
+ expect(fake.settings.chat.prompts.slice(starts)).toEqual([]);
+ await box(page).press('Enter');
+ await expect.poll(()=>fake.settings.chat.prompts.slice(starts).filter((said:string)=>said.includes('Read the report')).length,{timeout:20000}).toBe(1);
+ await page.reload(); await ready(page);
+ await expect(box(page)).toHaveValue('');
+});
+
 test('Undo empties the box; an image the browser no longer holds is named and the words stay',async({page})=>{
  test.setTimeout(120000);
  const conversation=conversationOnEngine();
