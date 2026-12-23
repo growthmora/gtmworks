@@ -187,7 +187,8 @@ export const load = () => {
     }
     // The board read last stays shown, and is read again by itself, which is said once. A change that was not saved is what
     // the person is told of, however often the read after it fails: the board shows it until that read is back (#4194).
-    if (held.board) { if (held.unsaved) notice(t('saveFailedAway')); else if (!behind) notice(t('boardBehind')); held.unsaved = false; }
+    // A read refused because their session ended goes on asking them to sign in: no connection is down (#4452).
+    if (held.board) { if (held.unsaved) notice(error.reason === 'signedOut' ? failedWith(error) : t('saveFailedAway')); else if (!behind) notice(t('boardBehind')); held.unsaved = false; }
     else canvas.replaceChildren(el('p', { class: 'empty', text: t('loadFailed') }));
     behind = true;
     // Every change that came meanwhile was saved before the next read begins, which holds it.

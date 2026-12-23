@@ -20,7 +20,8 @@ const adderBoard=async(db,by,id,{lock=true}={})=>{
 };
 /**
  * A person of the Company, by their id or by their email typed whole, with their Role in the Company ('guest' for a Guest
- * of it, #1371); refused when the Company has nobody so, whom an Admin invites as a Guest instead (inviteGuest).
+ * of it, #1371); refused when the Company has nobody so, whom an Admin invites as a Guest instead (inviteGuest). A Guest
+ * names one by email alone, as nobody of the Company is offered to them (`invitable`, #4452).
  * @param {Connection} db @param {Asker} by @param {{person?:unknown,email?:unknown}} body @returns {Promise<{id:string,name:string,companyRole:string}>}
  */
 async function personOf(db,by,body) {
@@ -32,7 +33,7 @@ async function personOf(db,by,body) {
   if(!agent) throw new Refused(404,'noSuchAgent');
   return agent;
  }
- const [found]=typeof body.person==='string'&&uuid.test(body.person)
+ const [found]=typeof body.person==='string'&&uuid.test(body.person)&&by.role!==guest
   ?await db.query('select person_id as id,name,role as "companyRole" from plan_board.people where person_id=$1 and company_id=$2',[body.person.toLowerCase(),by.company])
   :typeof body.email==='string'&&body.email.trim()
    ?await db.query('select person_id as id,name,role as "companyRole" from plan_board.people where email=lower($1) and company_id=$2',[body.email.trim(),by.company])
@@ -113,12 +114,14 @@ export const membersStore=({inCompany})=>({
   /**
    * People of the Company a board Admin may invite: not on the board yet, whose name holds what was typed, or whose
    * email is what was typed, whole. Each comes with their Role in the Company, so a Viewer is offered Observer alone.
-   * Nobody's email is answered back. @param {Asker} by @param {string} boardId @param {string} typed
+   * Nobody's email is answered back. A Guest whom the board lets add members is offered nobody: the Company's people are
+   * not theirs to know (#4452), and they add someone by an email they already have, typed whole.
+   * @param {Asker} by @param {string} boardId @param {string} typed
    */
   invitable:(by,boardId,typed)=>inCompany(by,async db=>{
    const access=await adderBoard(db,by,boardId);
    const said=typed.replace(/\s+/g,' ').trim();
-   if(!said) return [];
+   if(!said||by.role===guest) return [];
    const people=await db.query(`select p.person_id as id,p.name,p.role as "companyRole" from plan_board.people p where p.company_id=$2
     and not exists(select 1 from plan_board.members m where m.board_id=$1 and m.person_id=p.person_id)
     and (strpos(lower(p.name),lower($3))>0 or p.email=lower($3)) order by p.name,p.person_id limit 10`,[access.id,by.company,said]);

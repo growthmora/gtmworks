@@ -15,7 +15,7 @@ import { roleOf } from '../card-role.mjs';
 import { drawQuick } from './quick-editor.js';
 import { drawCardFields, fieldsShown } from './custom-fields.js';
 import { drawCardLocation, locationAction } from './map.js';
-import { held } from './state.js';
+import { held, personNamed } from './state.js';
 import { busyOf, region } from './settled.js';
 import { day, when } from './activity-words.js';
 import { chip } from './front-parts.js';
@@ -47,7 +47,7 @@ export { day, when, initials };
 const pad = number => String(number).padStart(2, '0');
 export const localDate = at => `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
 export const localTime = at => `${pad(at.getHours())}:${pad(at.getMinutes())}`;
-export const personOf = id => (held.board?.people ?? []).find(person => person.id === id) ?? { id, name: '?' };
+export const personOf = id => personNamed(id) ?? { id, name: '?' };
 import { agentClass, initials, withPhoto } from './faces.js';
 
 /** The open card: its id, the popover open in it, and what the popovers hold while they are open. */

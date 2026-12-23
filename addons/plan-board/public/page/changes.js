@@ -3,12 +3,12 @@ import { roleOf } from '../card-role.mjs';
 import { behind, boardId, busy, listOf, load, placed, refresh } from './board.js';
 import { ageOf, draw } from './lists.js';
 import { cardOf, closeCard, foundOf, myself } from './card.js';
-import { readHistory } from './comments.js';
+import { peopleIn, readHistory } from './comments.js';
 import { drawVisibility, readPeople, shareOpen } from './sharing.js';
 import { gone, readArchived } from './board-menu.js';
 import { readActivity } from './activity.js';
 import { noticed } from './shortcuts.js';
-import { held } from './state.js';
+import { held, personNamed } from './state.js';
 import { drawAgain } from './drawn-again.js';
 
 // Everyone's changes, as they happen (#1369, #1701): each change the socket brings put on the board in the order it was
@@ -91,6 +91,8 @@ const touch = (id, at) => {
   }
   return false;
 };
+/** Someone a Guest's page has no name for, as it holds the board's members and those the board named when read (#4452): the board is read again for them. */
+const unnamed = id => Boolean(held.board.named) && !personNamed(id);
 const byPosition = (one, other) => one.position - other.position;
 /**
  * One change of someone else's put on the board, as the store made it; false when the page cannot (a list restored
@@ -198,7 +200,7 @@ function apply({ entry, spreadOut }) {
     case 'card.member_added': case 'card.member_removed': case 'card.label_added': case 'card.label_removed': {
       const found = cardOf(entry.card);
       const [field, id] = entry.kind.includes('member') ? ['members', (entry.after ?? entry.before).person] : ['labels', (entry.after ?? entry.before).label];
-      if (!found || (field === 'members' && !held.board.people.some(person => person.id === id)) || (field === 'labels' && !held.board.labels.some(label => label.id === id))) return false;
+      if (!found || (field === 'members' && !personNamed(id)) || (field === 'labels' && !held.board.labels.some(label => label.id === id))) return false;
       const others = found.card[field].filter(one => one !== id);
       // A card's labels stand in the order the board's were made, as the store reads them.
       found.card[field] = !entry.kind.endsWith('_added') ? others
@@ -248,13 +250,16 @@ function apply({ entry, spreadOut }) {
       // With Hide votes on, a person who has not voted holds no voters, as the store sends them none (#2825): another's
       // vote is not put on the card, and their own from another page reads the board again, which sends them every voter.
       if (held.board.settings?.votesHidden && !found.voters.includes(myself)) { if (person === myself && entry.kind === 'card.voted') return false; break; }
+      if (entry.kind === 'card.voted' && unnamed(person)) return false;
       found.voters = entry.kind === 'card.voted' ? [...found.voters.filter(one => one !== person), person] : found.voters.filter(one => one !== person);
       if (held.board.settings?.votesHidden && person === myself && entry.kind === 'card.unvoted') found.voters = [];
       break;
     }
     case 'card.repeated': { const found = cardOf(entry.card); if (!found) return false; Object.assign(found.card, { start: after.start, due: after.due, complete: false }); break; }
     // Its description (#1373); an image put on it is in the description once that is saved.
-    case 'card.described': { const found = cardOf(entry.card); if (!found) return false; found.card.description = after.description; break; }
+    case 'card.described': { const found = cardOf(entry.card); if (!found) return false;
+      if (peopleIn(after.description).some(unnamed)) return false;
+      found.card.description = after.description; break; }
     case 'card.file_added': break;
     // A card's checklists and their items (#1374).
     case 'checklist.added': case 'checklist.renamed': case 'checklist.moved': case 'checklist.deleted':
@@ -328,6 +333,8 @@ function apply({ entry, spreadOut }) {
       }
       if (['member.removed', 'member.left'].includes(entry.kind)) held.board.members = held.board.members.filter(one => one !== person);
       if (shareOpen) readPeople();
+      // Who a Guest may choose is the board's members (#4452): the list is read again without the one who left.
+      if (held.board.named && ['member.removed', 'member.left'].includes(entry.kind)) return 'read';
       break;
     }
     // The board menu (#1381): its name, description and settings follow; a board closed or reopened, or whose
@@ -427,6 +434,7 @@ function applyChecklist({ kind, card: cardId, before, after }) {
       at.item.position = after.position;
       to.items.push(at.item);
     } else {
+      if (kind === 'item.member_changed' && after.member && unnamed(after.member)) return false;
       const field = { 'item.renamed': 'name', 'item.checked': 'checked', 'item.unchecked': 'checked', 'item.member_changed': 'member', 'item.due_changed': 'due' }[kind];
       at.item[field] = after[field];
     }
