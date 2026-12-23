@@ -22,7 +22,7 @@ const boardOf = (name, lastChange = 1) => ({ id: 'b1', name: 'Plan', closed: fal
 const only = (method, path) => { const open = page.open(method, path); assert.equal(open.length, 1, `one ${method} ${path} open, not ${open.length}`); return open[0]; };
 
 test('each owner of a read that can be asked again while one is open reads through read-order.js (#3082)', () => {
-  for (const name of ['board', 'comments', 'dashboard', 'search', 'bell', 'me']) {
+  for (const name of ['board', 'comments', 'dashboard', 'search', 'notes-live', 'me']) {
     const source = readFileSync(new URL(`../addons/plan-board/public/page/${name}.js`, import.meta.url), 'utf8');
     assert.match(source, /import \{ readOrder \} from '\.\/read-order\.js';/, `${name}.js orders its reads with read-order.js`);
     const counter = /\b\w+Turn\s*=\s*0\b|\+\+[\w.]*(Turn|asks|loading)\b/.exec(source)?.[0];
@@ -97,23 +97,6 @@ test('the search drop: what the box held before is never drawn over what it hold
   assert.ok(!shown.includes('Share the plan'), 'the answer for words no longer in the box is not drawn');
 });
 
-test('the bell: the panel read for a filter since changed is not drawn over the one read for it now (#3082)', async () => {
-  // The panel's first read, asked as the page was read, is answered.
-  for (const one of page.open('GET', /^notifications\?/)) one.answer({ notifications: [], unread: 0 });
-  await drawn();
-  const unread = page.document.getElementById('bell-unread'), count = page.document.getElementById('bell-count');
-  unread.checked = true;
-  unread.dispatchEvent(new Event('change'));
-  const onlyUnread = only('GET', /^notifications\?unread=1/);
-  unread.checked = false;
-  unread.dispatchEvent(new Event('change'));
-  only('GET', 'notifications?').answer({ notifications: [], unread: 2 });
-  await drawn();
-  onlyUnread.answer({ notifications: [], unread: 7 });
-  await drawn();
-  assert.equal(count.textContent, '2');
-});
-
 test('the Dashboard: a change sent before the view was left leaves the next opening\'s change waiting (#3082, CodeRabbit on #3135)', async () => {
   held.view = 'dashboard';
   lists.draw();
@@ -138,23 +121,4 @@ test('the Dashboard: a change sent before the view was left leaves the next open
   dashboard.leaveDashboard();
   held.view = null;
   lists.draw();
-});
-
-test('the bell: More pressed twice adds the next page once (#3082, CodeRabbit on #3135)', async () => {
-  const notes = from => ({ notifications: Array.from({ length: 50 }, (_, at) => ({ id: from + at, kind: 'comment', read: true, at: '2026-12-12T10:00:00Z', card: { id: `n${from + at}`, name: `Card ${from + at}` }, board: { id: 'b1', name: 'Plan' } })), unread: 0 });
-  const unread = page.document.getElementById('bell-unread');
-  unread.checked = false;
-  unread.dispatchEvent(new Event('change'));
-  only('GET', 'notifications?').answer(notes(1));
-  await drawn();
-  const more = page.document.getElementById('bell-more');
-  more.click();
-  more.click();
-  const [first, second] = page.open('GET', /^notifications\?before=/);
-  assert.ok(first && second, 'both asked');
-  first.answer(notes(51));
-  await drawn();
-  second.answer(notes(51));
-  await drawn();
-  assert.equal(page.document.querySelectorAll('.bell-note').length, 100);
 });

@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { SearchBoxButton } from './command-search';
-import { useShellFrame } from './frame';
+import { useNarrow, useShellFrame } from './frame';
 import { ShellBell } from './shell-bell';
 import { ScreenNotesButton } from './screen-notes';
 
@@ -14,7 +14,7 @@ import { ScreenNotesButton } from './screen-notes';
 // Agent yet has the bar without Lead's button: there is nobody to ask. `bell`: the Company's Plan board path while it has the
 // Plan board on, whose notifications the bell holds (app/shell-bell, #3706).
 export function ShellTop({slug,lead,viewer,face,bell}:{slug:string,lead?:string,viewer:boolean,face?:ReactNode,bell?:string}) {
- const {t}=useI18n(); const router=useRouter();
+ const {t}=useI18n(); const router=useRouter(); const narrow=useNarrow();
  const {panel,foldable,togglePanel,dock,setDock}=useShellFrame();
  return <header className="shell-top">
   <span className="shell-word">{t('shellWordmark')}</span>
@@ -25,7 +25,7 @@ export function ShellTop({slug,lead,viewer,face,bell}:{slug:string,lead?:string,
   <div className="top-end">
    {lead&&<button type="button" className="top-lead" aria-pressed={dock} aria-keyshortcuts="Control+J Meta+J" aria-label={t(viewer?'dockOpenRead':'dockOpen',lead)} onClick={()=>setDock(!dock)}>{face}<span>{viewer?lead:t('askLead',lead)}</span><kbd className="kbd" aria-hidden="true">{t('askLeadKey')}</kbd></button>}
    <div className="top-notes"><ScreenNotesButton/></div>
-   {bell&&<div className="top-bell"><ShellBell slug={slug} plan={bell}/></div>}
+   {bell&&!narrow&&<div className="top-bell"><ShellBell slug={slug} plan={bell}/></div>}
   </div>
  </header>;
 }

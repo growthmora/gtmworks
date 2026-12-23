@@ -2,6 +2,9 @@ import { test, expect, freshSeed, laneRowsAsync, laneRunAsync as query } from '.
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { planBoardKey } from './lane.mjs';
 import { resolve } from 'node:path';
+import { createECDH, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { messages as appMessages } from '../lib/i18n.mjs';
 import { pathToFileURL } from 'node:url';
 import { settled } from './settled';
 import { signIn } from './sign-in';
@@ -32,6 +35,7 @@ const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 // and each page load asks the gate's sign-in and Role checks for the Add-on's 54 files (#2216).
 const home='/c/rs-learning/home';
 const en=catalogues.en;
+const accountWords=JSON.parse(readFileSync('lib/messages/areas/settings-account.en.json','utf8')) as Record<string,string>;
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
 test.describe.configure({mode:'serial'});
@@ -313,13 +317,14 @@ test('the database keeps each Company to its own notifications and browsers (row
  await expect(asAddon(aleem,`insert into plan_board.push_subscriptions(company_id,person_id,endpoint,p256dh,auth,language) values ('${rs}','${people.manager}','https://push.example.com/x','${'A'.repeat(87)}','${'A'.repeat(22)}','en')`)).rejects.toThrow(/row-level security/);
 });
 
-const t=en;
-test(`a Member reads their notifications in the bell, grouped by card, marks them read, filters them and turns on desktop notifications`,async({browser})=>{
+const t=appMessages;
+const settingsOf=(page:Page)=>page.getByRole('main',{name:'Settings'});
+const unreadCount=(page:Page,count:number)=>page.getByRole('button',{name:fill(t.bellUnread,String(count))});
+
+test(`a Member reads their notifications in the app's one bell, grouped by card, marks them read, filters them, and a notification made while the Plan board is open shows at once`,async({browser})=>{
  await query('delete from plan_board.notifications; delete from plan_board.push_subscriptions');
  const author=await signedIn(browser,'reviewer@example.com',home);
  const reader=await signedIn(browser,'manager@example.com');
- await reader.context.grantPermissions(['notifications'],{origin:new URL(reader.page.url()).origin});
- await reader.context.addInitScript(pushService);
  try {
   const board=(await call(author.request,'POST','boards',{name:`Plan en`})).body.id as string;
   expect((await call(author.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
@@ -330,120 +335,100 @@ test(`a Member reads their notifications in the bell, grouped by card, marks the
   await call(author.request,'POST',`cards/${launch}/members`,{person:people.manager});
   await call(author.request,'POST',`cards/${brief}/members`,{person:people.manager});
 
-  // The bell on the Plan board's home page counts what is unread: put on the board, put on two cards, mentioned.
+  // The one bell is gtmworks's, in the app bar; the Plan board's own is gone.
   await reader.page.goto(frame);
   const inner=inside(reader.page);
-  // The bell's reads answered and drawn before they are checked (#2890), so a read never races the check (#2374, #1833).
-  const bellPanel=inner.locator('#bell-panel');
-  await settled(bellPanel,'the bell');
+  await expect(inner.locator('#bell')).toHaveCount(0);
+  const bell=unreadCount(reader.page,4);
+  await expect(bell).toBeVisible({timeout:10000});
   await expect(inner.locator('html')).toHaveAttribute('lang','en');
-  const bell=inner.getByRole('button',{name:fill(t.notificationsUnread,'4')});
-  await expect(bell).toBeVisible();
   await bell.click();
-  const panel=inner.getByRole('dialog',{name:t.notificationsTitle});
+  const panel=reader.page.getByRole('dialog',{name:t.bellLabel});
   await expect(panel).toBeVisible();
-  await settled(bellPanel,'the bell');
+  await settled(panel,'the bell');
   // Grouped by card, the card whose notification is newest first: Brief (added, mentioned), then Launch (added), then
   // the board's own (put on it).
   const groups=panel.locator('.bell-group');
   await expect(groups).toHaveCount(3);
-  await expect(groups.nth(0).locator('.bell-group-name')).toHaveText('Brief');
-  await expect(groups.nth(0).locator('.bell-group-board')).toContainText(`Plan en`);
-  await expect(groups.nth(0).locator('.bell-note-text')).toHaveText([fill(t.noteAddedToCard,'مراجع','Brief'),fill(t.noteMentioned,'مراجع','Brief')]);
-  await expect(groups.nth(0).locator('.bell-note-quote')).toHaveText(['Look @مدير']);
+  await expect(groups.nth(0).locator('.bell-group__t')).toContainText('Brief');
+  await expect(groups.nth(0).locator('.bell-group__b')).toContainText(`Plan en`);
+  await expect(groups.nth(0).locator('.bell-note__said')).toHaveText([fill(en.noteAddedToCard,'مراجع','Brief'),fill(en.noteMentioned,'مراجع','Brief')]);
+  await expect(groups.nth(0).locator('.bell-note__quote')).toHaveText(['Look @مدير']);
   // Every notification is in the panel: no more are offered.
-  await expect(panel.getByRole('button',{name:t.moreNotifications})).toBeHidden();
-  await expect(groups.nth(1).locator('.bell-note-text')).toHaveText([fill(t.noteAddedToCard,'مراجع','Launch')]);
-  await expect(groups.nth(2).locator('.bell-group-name')).toHaveText(fill(t.noteBoardGroup,`Plan en`));
-  await expect(groups.nth(2).locator('.bell-note-text')).toHaveText([fill(t.noteAddedToBoard,'مراجع',`Plan en`,t.roleMember)]);
+  await expect(panel.getByRole('button',{name:t.bellMore})).toBeHidden();
+  await expect(groups.nth(1).locator('.bell-note__said')).toHaveText([fill(en.noteAddedToCard,'مراجع','Launch')]);
+  await expect(groups.nth(2).locator('.bell-group__t')).toContainText(fill(en.noteBoardGroup,`Plan en`));
+  await expect(groups.nth(2).locator('.bell-note__said')).toHaveText([fill(en.noteAddedToBoard,'مراجع',`Plan en`,en.roleMember)]);
 
-  // A new one arrives as it is made, while the panel is open.
+  // A new one arrives as it is made, while the panel is open, within a few seconds rather than the once-a-minute count.
+  const made=Date.now();
   await call(author.request,'POST',`cards/${launch}/attachments`,{url:'https://example.com/launch',name:'Plan.pdf'});
-  await expect(inner.getByRole('button',{name:fill(t.notificationsUnread,'5')})).toBeVisible();
-  await expect(groups.nth(0).locator('.bell-group-name')).toHaveText('Launch');
-  await expect(groups.nth(0).locator('.bell-note-text').first()).toHaveText(fill(t.noteAttachmentAdded,'مراجع','Launch','Plan.pdf'));
+  await expect(unreadCount(reader.page,5)).toBeVisible({timeout:5000});
+  expect(Date.now()-made).toBeLessThan(5000);
+  await expect(groups.nth(0).locator('.bell-group__t')).toContainText('Launch');
+  await expect(groups.nth(0).locator('.bell-note__said').first()).toHaveText(fill(en.noteAttachmentAdded,'مراجع','Launch','Plan.pdf'));
 
   // Filtered to mentions: the mention alone.
-  await panel.getByRole('combobox',{name:t.noteFilter}).selectOption({label:t.noteFilterMentions});
-  await settled(bellPanel,'the bell');
+  await panel.getByRole('button',{name:t.bellFilterMentions}).click();
+  await settled(panel,'the bell');
   await expect(panel.locator('.bell-note')).toHaveCount(1);
-  await expect(panel.locator('.bell-note-text')).toHaveText(fill(t.noteMentioned,'مراجع','Brief'));
-  await panel.getByRole('combobox',{name:t.noteFilter}).selectOption({label:t.noteFilterAll});
-  await settled(bellPanel,'the bell');
+  await expect(panel.locator('.bell-note__said')).toHaveText(fill(en.noteMentioned,'مراجع','Brief'));
+  await panel.getByRole('button',{name:t.bellFilterAll}).click();
+  await settled(panel,'the bell');
   await expect(panel.locator('.bell-note')).toHaveCount(5);
 
-  // One marked read: the count goes down, and Only show unread leaves it out; marked unread again, it is back.
+  // One marked read: the count goes down, and Only unread leaves it out; marked unread again, it is back.
   const mentionNote=panel.locator('.bell-note[data-kind="mentioned"]');
-  await mentionNote.getByRole('button',{name:t.markRead}).click();
-  await expect(inner.getByRole('button',{name:fill(t.notificationsUnread,'4')})).toBeVisible();
-  await expect(mentionNote).not.toHaveClass(/unread/);
-  await panel.getByRole('checkbox',{name:t.onlyUnread}).check();
-  await settled(bellPanel,'the bell');
+  await mentionNote.getByRole('button',{name:t.bellMarkRead}).click();
+  await expect(unreadCount(reader.page,4)).toBeVisible();
+  await expect(mentionNote).not.toHaveClass(/is-unread/);
+  await panel.getByRole('switch',{name:t.bellOnlyUnread}).click();
+  await settled(panel,'the bell');
   await expect(panel.locator('.bell-note')).toHaveCount(4);
-  await panel.getByRole('checkbox',{name:t.onlyUnread}).uncheck();
-  await settled(bellPanel,'the bell');
-  await mentionNote.getByRole('button',{name:t.markUnread}).click();
-  await expect(inner.getByRole('button',{name:fill(t.notificationsUnread,'5')})).toBeVisible();
+  await panel.getByRole('switch',{name:t.bellOnlyUnread}).click();
+  await settled(panel,'the bell');
+  await mentionNote.getByRole('button',{name:t.bellMarkUnread}).click();
+  await expect(unreadCount(reader.page,5)).toBeVisible();
   // A card's group marked read: its notifications alone.
-  await panel.getByRole('button',{name:fill(t.markCardRead,'Launch')}).click();
-  await expect(inner.getByRole('button',{name:fill(t.notificationsUnread,'3')})).toBeVisible();
+  await panel.getByRole('button',{name:fill(t.bellMarkCard,'Launch')}).click();
+  await expect(unreadCount(reader.page,3)).toBeVisible();
   expect((await laneRowsAsync(`select count(*)::int as n from plan_board.notifications where card_id='${launch}' and read_at is null`))).toEqual([{n:0}]);
 
-  // Desktop notifications: the browser asks first (allowed here), then this browser is the Member's.
-  await panel.getByRole('button',{name:t.desktopOn}).click();
-  await expect(panel.getByText(t.desktopIsOn)).toBeVisible();
-  await expect(panel.getByRole('button',{name:t.desktopOff})).toBeVisible();
-  expect((await laneRowsAsync('select person_id,language,endpoint like \'https://push.invalid/send/%\' as push from plan_board.push_subscriptions')))
-   .toEqual([{person_id:people.manager,language:'en',push:true}]);
-  // The push service brings a notification: the service worker shows it, as the Add-on wrote it.
-  const cdp=await reader.context.newCDPSession(reader.page);
-  const registrations:Array<{registrationId:string,scopeURL:string,isDeleted:boolean}>=[];
-  cdp.on('ServiceWorker.workerRegistrationUpdated',({registrations:updated})=>registrations.push(...updated));
-  await cdp.send('ServiceWorker.enable');
-  await expect.poll(()=>registrations.filter(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`)).length,{timeout:10000}).toBeGreaterThan(0);
-  const registration=registrations.find(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`))!;
-  // The notification is read once the worker's own showNotification has settled: a read before the browser has displayed
-  // it makes Chrome delete it, and then no read finds it (#1833, watchingShown).
-  const shown=await watchingShown(reader.context,addon);
-  const said=fill(t.noteCommented,'مراجع','Brief');
-  await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
-   data:JSON.stringify({title:`Plan en`,body:said,path:`c/${brief}`,tag:`card-${brief}`,lang:'en',for:people.manager,neutral:t.pushNeutral})});
-  const addonFrame=reader.page.frames().find(one=>one.url().includes(addon))!;
-  await shown.settled();
-  await expect.poll(()=>addonFrame.evaluate(async()=>(await (await navigator.serviceWorker.getRegistration(new URL('sw.js',document.baseURI).href))!.getNotifications()).map(one=>[one.title,one.body,one.tag,one.dir])),{timeout:10000}).
-   toEqual([[`Plan en`,said,`card-${brief}`,'auto']]);
-  // Turned off: this browser is no longer theirs.
-  await panel.getByRole('button',{name:t.desktopOff}).click();
-  await expect(panel.getByText(t.desktopTurnedOff)).toBeVisible();
-  expect((await laneRowsAsync('select count(*)::int as n from plan_board.push_subscriptions'))).toEqual([{n:0}]);
-
   // A notification opens its card at its own address, and is read.
-  await panel.locator('.bell-note[data-kind="mentioned"] .bell-note-open').click();
+  await panel.locator('.bell-note[data-kind="mentioned"] .bell-note__t').click();
   await expect(reader.page).toHaveURL(new RegExp(`${frame}/c/${brief}$`));
   await expect(inside(reader.page).getByRole('dialog',{name:'Brief'})).toBeVisible();
-  await expect(inside(reader.page).getByRole('button',{name:fill(t.notificationsUnread,'2')})).toBeVisible();
+  await expect(unreadCount(reader.page,2)).toBeVisible();
   // The card closed, mark all as read: nothing unread is left, and the bell says only its name.
   await reader.page.keyboard.press('Escape');
   await expect(inside(reader.page).getByRole('dialog',{name:'Brief'})).toBeHidden();
-  await inside(reader.page).getByRole('button',{name:fill(t.notificationsUnread,'2')}).click();
-  await inside(reader.page).getByRole('dialog',{name:t.notificationsTitle}).getByRole('button',{name:t.markAllRead}).click();
-  await expect(inside(reader.page).getByRole('button',{name:t.notifications,exact:true})).toBeVisible();
+  await unreadCount(reader.page,2).click();
+  const again=reader.page.getByRole('dialog',{name:t.bellLabel});
+  await again.getByRole('button',{name:t.bellMarkAll}).click();
+  await expect(reader.page.getByRole('button',{name:t.bellLabel,exact:true})).toBeVisible();
   expect((await laneRowsAsync(`select count(*)::int as n from plan_board.notifications where person_id='${people.manager}' and read_at is null`))).toEqual([{n:0}]);
   await reader.page.screenshot({path:test.info().outputPath(`bell-en.png`)});
+  // Preferences opens Settings › Your account at the Plan board's notification choices, not at the top of the page.
+  await reader.page.getByRole('link',{name:t.bellPreferences}).click();
+  await expect(reader.page).toHaveURL(/\/c\/rs-learning\/settings\?section=account#account-planboard$/);
+  await expect(reader.page.locator('#account-planboard')).toBeInViewport();
  } finally { for(const one of [author,reader]) await one.context.close(); }
 });
 
-test('a push reaches a browser\'s desktop as it was written only while its person is signed in there; otherwise the neutral line, and another person signed in there ends it (#1799)',async({browser})=>{
+test(`a push reaches a browser's desktop as it was written only while its person is signed in there; otherwise the neutral line, and another person signed in there ends it (#1799)`,async({browser})=>{
  await query('delete from plan_board.notifications; delete from plan_board.push_subscriptions');
  const reader=await signedIn(browser,'manager@example.com');
  await reader.context.grantPermissions(['notifications'],{origin:new URL(reader.page.url()).origin});
  await reader.context.addInitScript(pushService);
  try {
-  await reader.page.goto(frame);
-  await inside(reader.page).getByRole('button',{name:en.notifications,exact:true}).click();
-  const panel=inside(reader.page).getByRole('dialog',{name:en.notificationsTitle});
-  await panel.getByRole('button',{name:en.desktopOn}).click();
-  await expect(panel.getByText(en.desktopIsOn)).toBeVisible();
+  await reader.page.goto('/c/rs-learning/settings?section=account');
+  const settings=settingsOf(reader.page);
+  const toggle=settings.getByRole('switch',{name:accountWords.accountPushDesktop});
+  await expect(toggle).toBeVisible();
+  await expect(toggle).toHaveAttribute('aria-checked','false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked','true');
+  await expect(settings.getByText(accountWords.accountPushDesktopOn)).toBeVisible();
   const [row]=(await laneRowsAsync(`select endpoint,person_id,company_id,(extract(epoch from made_at)*1000000)::bigint::text as made from plan_board.push_subscriptions`));
   expect(row.person_id).toBe(people.manager);
 
@@ -468,14 +453,11 @@ test('a push reaches a browser\'s desktop as it was written only while its perso
    await watching.settled(before);
   };
   /** The notifications the browser shows now, each closed once read. */
-  const shown=()=>{
-   const addonFrame=reader.page.frames().find(one=>one.url().includes(addon))!;
-   return addonFrame.evaluate(async()=>{
-    const all=await (await navigator.serviceWorker.getRegistration(new URL('sw.js',document.baseURI).href))!.getNotifications();
-    for(const one of all) one.close();
-    return all.map(one=>[one.title,one.body,one.tag]);
-   });
-  };
+  const shown=()=>reader.page.evaluate(async()=>{
+   const all=await (await navigator.serviceWorker.getRegistration(location.origin + '/c/rs-learning/plan/addon/sw.js'))!.getNotifications();
+   for(const one of all) one.close();
+   return all.map(one=>[one.title,one.body,one.tag]);
+  });
   const seen=async()=>{ let got:string[][]=[]; await expect.poll(async()=>(got=await shown()).length,{timeout:10000}).toBeGreaterThan(0); return got; };
 
   // The same person signed in: the board's name and the sentence, as before.
@@ -490,54 +472,165 @@ test('a push reaches a browser\'s desktop as it was written only while its perso
 
   // Another person signs in to the same browser: the neutral line, and the first person's subscription is gone.
   await signIn(reader.page,'reviewer@example.com',frame);
-  await expect(inside(reader.page).getByRole('button',{name:en.notifications,exact:true})).toBeVisible();
+  await expect(inside(reader.page).getByRole('button',{name:t.bellLabel,exact:true})).toBeVisible({timeout:10000});
   await deliverAndAwaitShown();
   expect(await seen()).toEqual([[en.pushNeutral,'','plan-board']]);
-  await expect.poll(async ()=>(await laneRowsAsync('select count(*)::int as n from plan_board.push_subscriptions')),{timeout:10000}).toEqual([{n:0}]);
+  await expect.poll(async ()=>(await laneRowsAsync(`select count(*)::int as n from plan_board.push_subscriptions`)),{timeout:10000}).toEqual([{n:0}]);
 
   // The person signed in now allows desktop notifications there. A late push for the first person, at the address that
   // is theirs now, shows the neutral line and leaves their subscription theirs.
-  await reader.page.goto(frame);
-  await inside(reader.page).getByRole('button',{name:en.notifications,exact:true}).click();
-  await panel.getByRole('button',{name:en.desktopOn}).click();
-  await expect(panel.getByText(en.desktopIsOn)).toBeVisible();
+  await reader.page.goto('/c/rs-learning/settings?section=account');
+  const theirsToggle=settingsOf(reader.page).getByRole('switch',{name:accountWords.accountPushDesktop});
+  await expect(theirsToggle).toHaveAttribute('aria-checked','false');
+  await theirsToggle.click();
+  await expect(theirsToggle).toHaveAttribute('aria-checked','true');
   const [theirs]=(await laneRowsAsync(`select endpoint,person_id from plan_board.push_subscriptions`));
   expect(theirs.person_id).toBe(people.reviewer);
   await deliverAndAwaitShown(theirs.endpoint);
   expect(await seen()).toEqual([[en.pushNeutral,'','plan-board']]);
-  expect((await laneRowsAsync('select endpoint,person_id from plan_board.push_subscriptions'))).toEqual([theirs]);
+  expect((await laneRowsAsync(`select endpoint,person_id from plan_board.push_subscriptions`))).toEqual([theirs]);
  } finally { await reader.context.close(); }
 });
 
-test('a browser\'s desktop notifications stay their person\'s when another person signs in there, off for them until they turn them on, then theirs alone (#2078)',async({browser})=>{
+test(`a browser's desktop notifications stay their person's when another person signs in there, off for them until they turn them on, then theirs alone (#2078)`,async({browser})=>{
  await query('delete from plan_board.notifications; delete from plan_board.push_subscriptions');
  const reader=await signedIn(browser,'manager@example.com');
  await reader.context.grantPermissions(['notifications'],{origin:new URL(reader.page.url()).origin});
  await reader.context.addInitScript(keptPushService);
  try {
-  await reader.page.goto(frame);
-  await inside(reader.page).getByRole('button',{name:en.notifications,exact:true}).click();
-  const panel=inside(reader.page).getByRole('dialog',{name:en.notificationsTitle});
-  await panel.getByRole('button',{name:en.desktopOn}).click();
-  await expect(panel.getByText(en.desktopIsOn)).toBeVisible();
-  const [first]=(await laneRowsAsync('select endpoint,person_id from plan_board.push_subscriptions'));
+  await reader.page.goto('/c/rs-learning/settings?section=account');
+  const settings=settingsOf(reader.page);
+  const toggle=settings.getByRole('switch',{name:accountWords.accountPushDesktop});
+  await expect(toggle).toBeVisible();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked','true');
+  const [first]=(await laneRowsAsync(`select endpoint,person_id from plan_board.push_subscriptions`));
   expect(first.person_id).toBe(people.manager);
 
   // Another person signs in to the same browser and opens the Plan board: its load tells the Add-on of the browser, which
-  // renews nothing of the Member's. The browser stays the Member's, and the bell shows desktop notifications off.
+  // renews nothing of the Member's. The browser stays the Member's, and Settings shows desktop notifications off.
   await reader.context.clearCookies();
   const renewed=reader.page.waitForResponse(answer=>answer.url().endsWith('/api/push')&&answer.request().method()==='PUT');
   await signIn(reader.page,'reviewer@example.com',frame);
   expect(await (await renewed).json()).toEqual({subscribed:false});
   expect((await laneRowsAsync('select endpoint,person_id from plan_board.push_subscriptions'))).toEqual([first]);
-  await inside(reader.page).getByRole('button',{name:en.notifications,exact:true}).click();
-  await expect(panel.getByRole('button',{name:en.desktopOn})).toBeVisible();
-  await expect(panel.getByText(en.desktopIsOn)).toBeHidden();
+  await reader.page.goto('/c/rs-learning/settings?section=account');
+  const second=settingsOf(reader.page).getByRole('switch',{name:accountWords.accountPushDesktop});
+  await expect(second).toBeVisible();
+  await expect(second).toHaveAttribute('aria-checked','false');
+  await expect(settingsOf(reader.page).getByText(accountWords.accountPushDesktopOff)).toBeVisible();
 
   // They turn them on: the browser is theirs, and the Member gets nothing there afterwards.
-  await panel.getByRole('button',{name:en.desktopOn}).click();
-  await expect(panel.getByText(en.desktopIsOn)).toBeVisible();
+  await second.click();
+  await expect(second).toHaveAttribute('aria-checked','true');
+  await expect(settingsOf(reader.page).getByText(accountWords.accountPushDesktopOn)).toBeVisible();
   expect((await laneRowsAsync('select endpoint,person_id from plan_board.push_subscriptions'))).toEqual([{endpoint:first.endpoint,person_id:people.reviewer}]);
   expect((await laneRowsAsync(`select count(*)::int as n from plan_board.push_subscriptions where person_id='${people.manager}'`))).toEqual([{n:0}]);
  } finally { await reader.context.close(); }
+});
+
+test(`the browser switch in Settings works on, off, blocked and unavailable, and a browser that allowed notifications before still gets them (#4131)`,async({browser})=>{
+ await query('delete from plan_board.notifications; delete from plan_board.push_subscriptions');
+ const editor=await signedIn(browser,'reviewer@example.com',home);
+ try {
+  // A browser that already allowed notifications before the switch moved: its subscription is in the browser and its
+  // row is the person's, and opening Settings shows it on and brings a push without turning anything on again.
+  const ecdh=createECDH('prime256v1'); ecdh.generateKeys();
+  const keys={p256dh:ecdh.getPublicKey().toString('base64url'),auth:randomBytes(16).toString('base64url')};
+  const endpoint='https://push.invalid/send/existing';
+  const install=await pushKeys(planBoardKey);
+  const context=await browser.newContext({viewport:{width:1280,height:900}});
+  await context.addInitScript(keptPushService);
+  await context.addInitScript(({endpoint,p256dh,auth,key})=>{
+   localStorage.setItem('plan-board-test-push',JSON.stringify({endpoint,p256dh,auth,key}));
+  },{endpoint,...keys,key:install.publicKey});
+  const page=await context.newPage();
+  await signIn(page,'manager@example.com','/c/rs-learning/home');
+  await context.grantPermissions(['notifications'],{origin:new URL(page.url()).origin});
+  expect((await call(editor.request,'PUT','push',{endpoint,keys})).body).toEqual({subscribed:true});
+  const [existing]=(await laneRowsAsync(`select company_id,(extract(epoch from made_at)*1000000)::bigint::text as made from plan_board.push_subscriptions where endpoint='${endpoint}'`)) as Array<{company_id:string,made:string}>;
+  const {made}=existing;
+  // The browser already had the Plan board's worker and subscription from before the switch moved.
+  await page.evaluate(async()=>{ await navigator.serviceWorker.register('/c/rs-learning/plan/addon/sw.js'); });
+  await page.goto('/c/rs-learning/settings?section=account');
+  const settings=settingsOf(page);
+  const toggle=settings.getByRole('switch',{name:accountWords.accountPushDesktop});
+  await expect(toggle).toHaveAttribute('aria-checked','true');
+  await expect(settings.getByText(accountWords.accountPushDesktopOn)).toBeVisible();
+  await expect.poll(async()=>(await laneRowsAsync(`select person_id from plan_board.push_subscriptions where endpoint='${endpoint}'`))).toEqual([{person_id:people.manager}]);
+  const cdp=await context.newCDPSession(page);
+  const registrations:Array<{registrationId:string,scopeURL:string,isDeleted:boolean}>=[];
+  cdp.on('ServiceWorker.workerRegistrationUpdated',({registrations:updated})=>registrations.push(...updated));
+  await cdp.send('ServiceWorker.enable');
+  await expect.poll(()=>registrations.filter(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`)).length,{timeout:10000}).toBeGreaterThan(0);
+  const registration=registrations.find(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`))!;
+  const watching=await watchingShown(context,addon);
+  const card='71000000-0000-4000-8000-000000000001';
+  await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
+   data:JSON.stringify({title:'Launch plan',body:fill(en.noteMentioned,'Sara','Brief'),path:`c/${card}`,tag:`card-${card}`,id:1,lang:'en',for:people.manager,neutral:en.pushNeutral,
+    endpoint,made,mark:install.mark(existing.company_id,people.manager,endpoint,made)})});
+  await watching.settled();
+  const shown=await page.evaluate(async()=>(await (await navigator.serviceWorker.getRegistration(location.origin + '/c/rs-learning/plan/addon/sw.js'))!.getNotifications()).map(one=>[one.title,one.body]));
+  expect(shown).toEqual([['Launch plan','Sara mentioned you on Brief']]);
+  // Off, then on again, from the switch itself.
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked','false');
+  await expect(settings.getByText(accountWords.accountPushDesktopOff)).toBeVisible();
+  await expect.poll(async()=>(await laneRowsAsync(`select count(*)::int as n from plan_board.push_subscriptions`))).toEqual([{n:0}]);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked','true');
+  await expect.poll(async()=>(await laneRowsAsync(`select person_id from plan_board.push_subscriptions`))).toEqual([{person_id:people.manager}]);
+  await context.close();
+
+  // Blocked by the browser, and a browser that cannot show notifications at all: the switch is off and disabled, and
+  // each says why.
+  for(const [script,title,sentence] of [
+   [()=>{ Object.defineProperty(Notification,'permission',{get:()=> 'denied',configurable:true}); },accountWords.accountPushDesktop,accountWords.accountPushDesktopBlocked],
+   [()=>{ Object.defineProperty(window,'Notification',{value:undefined,configurable:true}); Object.defineProperty(window,'PushManager',{value:undefined,configurable:true}); },accountWords.accountPushDesktop,accountWords.accountPushDesktopUnavailable],
+  ] as const) {
+   const shown=await browser.newContext({viewport:{width:1280,height:900}});
+   const blocked=await shown.newPage();
+   await blocked.addInitScript(script);
+   await signIn(blocked,'reviewer@example.com','/c/rs-learning/settings?section=account');
+   const box=settingsOf(blocked);
+   const control=box.getByRole('switch',{name:title});
+   await expect(control).toBeDisabled();
+   await expect(control).toHaveAttribute('aria-checked','false');
+   await expect(box.getByText(sentence)).toBeVisible();
+   await shown.close();
+  }
+ } finally { await editor.context.close(); }
+});
+
+test('every Plan board page has one bell at 1440 and 390, the app bar\'s, and none inside the frame (#4131)',async({browser})=>{
+ const {board,card}=await (async()=>{
+  const admin=await signedIn(browser,'reviewer@example.com',home);
+  try {
+   const made=(await call(admin.request,'POST','boards',{name:'One bell'})).body.id as string;
+   const list=(await call(admin.request,'POST',`boards/${made}/lists`,{name:'Ideas'})).body.id as string;
+   const cardId=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'A card'})).body.id as string;
+   return {board:made,card:cardId};
+  } finally { await admin.context.close(); }
+ })();
+ const context=await browser.newContext({viewport:{width:1440,height:900}});
+ const page=await context.newPage();
+ try {
+  await signIn(page,'manager@example.com',frame);
+  const inner=inside(page);
+  for(const size of [{width:1440,height:900}, {width:390,height:844}]) {
+   await page.setViewportSize(size);
+   for(const path of ['','home','templates','cards','activity','views',`b/${board}`,`c/${card}`]) {
+    await page.goto(`${frame}${path?'/'+path:''}`);
+    await expect(inner.locator('main').first()).toBeVisible();
+    if(path.startsWith('c/')) {
+     await expect(inner.getByRole('dialog',{name:'A card'})).toBeVisible();
+     await expect(inner.locator('#bell')).toHaveCount(0);
+     continue;
+    }
+    await expect(page.locator('.bell-btn')).toHaveCount(1,{timeout:10000});
+    await expect(page.locator('.bell-btn')).toBeVisible({timeout:10000});
+    await expect(inner.locator('#bell')).toHaveCount(0);
+   }
+  }
+ } finally { await context.close(); }
 });

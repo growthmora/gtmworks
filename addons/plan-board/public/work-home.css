@@ -1,6 +1,6 @@
 /* The Plan board's pages around its boards in gtmworks's new look (#3704, spec #3698, design-reference-layout: Home,
    Templates, Your cards): inside gtmworks's Work page each starts with the page's one 44 px head row (the Work tabs, the
-   page's name, Create, the bell and the information menu), then the page's whole width with the 220 px left
+   page's name, Create and the information menu), then the page's whole width with the 220 px left
    navigation of 28 px rows, its groups labelled, and the page's sections. A board's tile is its ground 96 px tall with its
    name, its visibility and its star on it. It comes after home.css, workspace.css and account.css (the sheets are joined
    in name order, assets.mjs); the values are tokens.css's, written by scripts/plan-board-tokens.mjs (#808). */
@@ -20,9 +20,8 @@ html:not([data-in-work]) .work-head { display: none; }
 .wh-plus { font-size: 16px; line-height: 1; }
 .wh-btn:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: 2px; }
 .wh-acts .tb-create { height: var(--pb-row); padding: 0 10px; border-radius: var(--pb-r-6); font-size: var(--pb-fs-sm); }
-.wh-acts .tb-icon, .wh-acts .bell { width: var(--pb-row); height: var(--pb-row); border-radius: var(--pb-r-6); color: var(--pb-text-2); background: none; }
-.wh-acts .tb-icon:hover, .wh-acts .bell:hover { background: var(--pb-hover); color: var(--pb-text-1); }
-.wh-acts .bell-icon { width: 16px; height: 16px; }
+.wh-acts .tb-icon { width: var(--pb-row); height: var(--pb-row); border-radius: var(--pb-r-6); color: var(--pb-text-2); background: none; }
+.wh-acts .tb-icon:hover { background: var(--pb-hover); color: var(--pb-text-1); }
 
 /* ───────── the boards home: the page's whole width, the 220 px navigation and the sections ───────── */
 html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
@@ -133,11 +132,9 @@ html body:has(#hm-main) { background: var(--pb-pane); color: var(--pb-text-1); }
   .wh-title { display: none; }
   .hm-wrap { font-size: var(--pb-fs-base); }
   .wh-btn span:not(.wh-plus):not(.menu-icon) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .wh-btn, .wh-acts .tb-icon, .wh-acts .bell, .wh-acts .tb-create { min-width: var(--pb-row-touch); height: var(--pb-row-touch); justify-content: center; }
+  .wh-btn, .wh-acts .tb-icon, .wh-acts .tb-create { min-width: var(--pb-row-touch); height: var(--pb-row-touch); justify-content: center; }
   /* Create is drawn smaller than the finger's place it keeps, so it does not fill the bar from edge to edge. */
   .wh-acts .tb-create, .wh-btn.wh-primary { border: 6px solid transparent; border-radius: calc(var(--pb-r-6) + 6px); background-clip: padding-box; }
-  /* the bell fills the head row (44 px at least) on a phone: its count sits inside the bell's corner, not over the frame's top edge (#3764) */
-  .wh-acts .bell .bell-count { inset-block-start: 4px; inset-inline-end: 4px; }
   .hm-wrap { display: block; }
   .hm-side { position: static; display: flex; gap: 4px; overflow-x: auto; padding: 4px; border-inline-end: 0; border-block-end: 1px solid var(--pb-line-1); min-height: 0; scrollbar-width: none; }
   .hm-side .hm-nav { margin: 0; flex: none; }

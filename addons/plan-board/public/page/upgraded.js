@@ -1,5 +1,5 @@
 // An open page and the Add-on that drew it (#3074, #3505). Each of the page's sockets, the board's (live.js) and the
-// bell's /live (bell.js), says in its hello the version of the Add-on it reaches now. A page drawn by another never
+// notifications' /live (notes-live.js), says in its hello the version of the Add-on it reaches now. A page drawn by another never
 // reloads itself: it keeps working with its own shapes while it offers a non-blocking Refresh choice, and only when the
 // hello names a later version (the Add-on that switched after readiness). A later hello naming no later version, as a
 // rollback does, withdraws the choice. Nothing modal, no layout shift: the offer is a fixed line at the bottom of the

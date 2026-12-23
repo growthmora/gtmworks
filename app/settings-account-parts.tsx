@@ -3,6 +3,7 @@ import { useEffect, useId, useState, useSyncExternalStore, useTransition } from 
 import { useI18n } from '@/lib/i18n-client';
 import { whileSaving } from './while-saving';
 import { applyReduceMotion } from './reduce-motion-mark';
+import { pushDevice, pushState, setPush } from '@/addons/plan-board/public/page/push-client.js';
 
 // Settings › Your account's own parts (#3418): the person's density (#3701), their Plan board choices, and leaving their
 // account (every device signed out, or the account deleted). Each acts on the signed-in person alone.
@@ -87,6 +88,50 @@ async function addon<T>(slug:string,method:'GET'|'PUT',path:string,body?:object)
  return await answer.json() as T;
 }
 
+
+const noDeviceChange=()=>()=>{};
+const deviceKey=()=>{ const one=pushDevice(); return `${one.phone?'p':'d'}${one.installed?'i':'b'}${one.apple?'a':'o'}`; };
+
+type PushStatus='reading'|'on'|'off'|'blocked'|'unavailable';
+/** This browser's notifications for the Plan board's notifications (#4131): on, off, blocked or unavailable here, saved in
+ * this browser's own push subscription and the Add-on's push routes, the same ones the Plan board's old bell used. */
+function BrowserPush({slug}:{slug:string}) {
+ const {t}=useI18n(); const id=useId();
+ const root=`/c/${slug}/plan/addon/`;
+ const [state,setState]=useState<PushStatus>('reading');
+ const key=useSyncExternalStore(noDeviceChange,deviceKey,()=>'dio');
+ const device={phone:key[0]==='p',installed:key[1]==='i',apple:key[2]==='a'};
+ const [saying,setSaying]=useState('');
+ const [error,setError]=useState('');
+ const [pending,startTransition]=useTransition();
+ useEffect(()=>{
+  let live=true;
+  void pushState(root).then(state=>{ if(live) setState(state); },()=>{ if(live) setState('unavailable'); });
+  return ()=>{ live=false; };
+ },[root]);
+ const flip=()=>{ if(pending||state==='reading'||state==='blocked'||state==='unavailable') return; startTransition(async()=>{
+  const before=state; const on=state!=='on';
+  setError(''); setSaying('');
+  try {
+   const next=await setPush(root,on);
+   setState(next);
+   setSaying(t(next==='on'?(device.phone?'accountPushPhoneOn':'accountPushDesktopOn'):next==='blocked'?'accountPushDesktopBlocked':device.phone?'accountPushPhoneOff':'accountPushDesktopOff'));
+  } catch { setState(before); setError(t(device.phone?'accountPushPhoneFailed':'accountPushDesktopFailed')); }
+ }); };
+ const title=t(device.phone?'accountPushPhone':'accountPushDesktop');
+ const deviceSaid=state==='blocked'?t('accountPushDesktopBlocked')
+  :state==='unavailable'?(device.phone&&!device.installed&&device.apple?t('accountPushPhoneInstallFirst'):t(device.phone?'accountPushPhoneUnavailable':'accountPushDesktopUnavailable'))
+  :state==='reading'?t('accountPushReading')
+  :state==='on'?t(device.phone?'accountPushPhoneOn':'accountPushDesktopOn')
+  :saying||t(device.phone?'accountPushPhoneOff':'accountPushDesktopOff');
+ const cannot=state==='reading'||state==='blocked'||state==='unavailable';
+ return <div className="panel-row">
+  <span className="panel-row__text"><span className="panel-row__t" id={`${id}-push`}>{title}</span><span className="panel-row__d" id={`${id}-push-d`} role="status">{deviceSaid}</span></span>
+  <button type="button" role="switch" className="switch" aria-checked={state==='on'} aria-labelledby={`${id}-push`} aria-describedby={`${id}-push-d`} disabled={cannot} {...whileSaving(pending)} onClick={flip}/>
+  {error&&<span className="set-err" role="alert">{error}</span>}
+ </div>;
+}
+
 // The person's own Plan board choices, read and written through the Add-on's routes behind the gate (#3418): email
 // notifications (app's addons/plan-board/routes/email.mjs), colour-blind mode, keyboard shortcuts and AI
 // (routes/boards.mjs, routes/agent.mjs). Drawn only where this Company has the Plan board on. Each change is saved as it
@@ -127,7 +172,7 @@ export function PlanBoardChoices({slug,person}:{slug:string,person:string}) {
   <span className="panel-row__text"><span className="panel-row__t" id={`${id}-${name}`}>{t(label)}</span><span className="panel-row__d" id={`${id}-${name}-d`}>{t(hint)}</span></span>
   <button type="button" role="switch" className="switch" aria-checked={!!board?.[name]} aria-labelledby={`${id}-${name}`} aria-describedby={`${id}-${name}-d`} {...whileSaving(pending)} onClick={()=>changeBoard({[name]:!board?.[name]})}/>
  </div>;
- return <section className="dp-sec pb-choices" aria-labelledby={`${id}-h`}>
+ return <section className="dp-sec pb-choices" id="account-planboard" tabIndex={-1} aria-labelledby={`${id}-h`}>
   <h4 className="dp-label" id={`${id}-h`}>{t('accountPlanBoard')}</h4>
   <p className="set-hint">{t('accountPlanBoardSub')}</p>
   {state==='reading'?<div className="panel-card"><p className="panel-empty" aria-busy="true">{t('accountPlanBoardReading')}</p></div>
@@ -144,6 +189,7 @@ export function PlanBoardChoices({slug,person}:{slug:string,person:string}) {
        {emailEvents.map(event=><label key={event} className="pb-event"><input type="checkbox" checked={email.events.includes(event)} {...whileSaving(pending)} onChange={changed=>changeEmail({events:changed.target.checked?[...email.events,event]:email.events.filter(kept=>kept!==event)})}/>{t(eventWords[event])}</label>)}
       </fieldset></>
       :<div className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('accountEmailFrequency')}</span><span className="panel-row__d">{t('accountEmailNotSending')}</span></span></div>}
+     <BrowserPush slug={slug}/>
     </div>
     <div className="panel-card">
      {toggle('colourBlind','accountColourBlind','accountColourBlindHint')}
