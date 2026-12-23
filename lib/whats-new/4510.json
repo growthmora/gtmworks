@@ -1,0 +1,8 @@
+{
+ "issue": 4510,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Pages open faster",
+  "body": "Chats show their messages before the details beside them, and Numbers, Settings and the sidebar wait less for the Agents."
+ }
+}

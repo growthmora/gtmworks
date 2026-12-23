@@ -22,14 +22,17 @@ type Read<T>={state:'loading'}|{state:'failed'}|{state:'found',value:T};
 // A read that fails keeps what the part last read and is asked again after a pause, longer each time, while it is shown
 // (#898, ADR 0030); with nothing read yet it shows its own unread line meanwhile.
 const againAfter=[3000,10000,30000];
-export function usePart<T>(url:string,parse:(body:unknown)=>T|null):[Read<T>,()=>void] {
+// `shared`: a read another part of the same tab makes too, asked once for both (app/agent-routines-read.ts); null is a failed one.
+export function usePart<T>(url:string,parse:(body:unknown)=>T|null,shared?:()=>Promise<unknown>):[Read<T>,()=>void] {
  const [read,setRead]=useState<Read<T>>({state:'loading'}); const [asked,setAsked]=useState(0);
  // A request is out: the part's region is busy through it, and settled in the pause before a failed one is asked again (#2752).
  const [out,setOut]=useState(false);
  useEffect(()=>{
   const stopped=new AbortController(); let timer:ReturnType<typeof setTimeout>|undefined; let tries=0;
-  const ask=()=>{ if(stopped.signal.aborted) return; setOut(true); void settingsReads(()=>fetch(url,{cache:'no-store',signal:stopped.signal}),stopped.signal).then(async response=>{
-   const body=response.ok?await response.json() as unknown:null; if(!response.ok) await response.arrayBuffer().catch(()=>{});
+  const asked=async()=>{ const response=await settingsReads(()=>fetch(url,{cache:'no-store',signal:stopped.signal}),stopped.signal);
+   if(response.ok) return await response.json() as unknown;
+   await response.arrayBuffer().catch(()=>{}); return null; };
+  const ask=()=>{ if(stopped.signal.aborted) return; setOut(true); void (shared??asked)().then(body=>{
    if(stopped.signal.aborted) return;
    const value=body===null?null:parse(body);
    if(!stopped.signal.aborted) setOut(false);
