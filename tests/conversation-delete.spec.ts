@@ -163,18 +163,24 @@ test('deleting a Conversation whose reply waits for a limit\'s reset lets that r
   const zein=await attachZein();
   fake.settings.profiles.set(zein.profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
   const chat=await conversation(fake,zein,`Limited ${randomUUID().slice(0,6)}`);
+  const kept=await conversation(fake,zein,`Kept ${randomUUID().slice(0,6)}`);
+  const sent=(words:string)=>fake.settings.chat.submitted.filter((each:{text:string})=>each.text.includes(words)).length;
+  const limited=async(id:string,words:string)=>{
+   await page.goto(`/c/rs-learning/conversations/${id}`);
+   const box=page.getByLabel('Message',{exact:true}); await expect(box).toBeVisible({timeout:20000});
+   await box.fill(`LIMIT 20\nREPLY ${words}`); await box.press('Enter');
+   await expect(page.locator('[data-outcome="retry-at"]')).toBeVisible({timeout:20000});
+   expect(sent(`REPLY ${words}`)).toBe(1);
+  };
   await ownerSignIn(page,`/c/rs-learning/conversations/${chat.id}`);
-  const box=page.getByLabel('Message',{exact:true}); await expect(box).toBeVisible({timeout:20000});
-  await box.fill('LIMIT 12\nREPLY never sent again'); await box.press('Enter');
-  await expect(page.locator('[data-outcome="retry-at"]')).toBeVisible({timeout:20000});
-  const sent=()=>fake.settings.chat.submitted.filter((each:{text:string})=>each.text.includes('never sent again')).length;
-  expect(sent()).toBe(1);
+  await limited(chat.id,'never sent again');
   await page.getByRole('button',{name:'More: this conversation'}).click();
   await page.getByRole('menuitem',{name:'Delete the conversation'}).click();
   await page.getByRole('dialog',{name:'Delete this conversation?'}).getByRole('button',{name:'Delete for good'}).click();
   await expect(page).toHaveURL(/\/c\/rs-learning\/conversations$/,{timeout:20000});
-  // Past the reset and the second the retry waits after it: only time can show that nothing comes.
-  await page.waitForTimeout(15000);
-  expect(sent()).toBe(1);
+  // A Conversation limited after it, and kept, has its own retry go: the deleted one's reset is past by then.
+  await limited(kept.id,'sent again');
+  await expect.poll(()=>sent('REPLY sent again'),{timeout:60000}).toBe(2);
+  expect(sent('REPLY never sent again')).toBe(1);
  } finally { await fake.close(); }
 });
