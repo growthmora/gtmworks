@@ -2,7 +2,7 @@
  "issue": 4340,
  "date": "2026-12-23",
  "en": {
-  "title": "Updates reach your server sooner",
-  "body": "The check of the backup an update takes now reads the backup once instead of once for every question, so an update with a large backup finishes sooner and keeps the server's disk busy for less time."
+  "title": "Updates with a large backup finish sooner",
+  "body": "The check of the backup an update takes now reads the backup once instead of once for every question, so the update spends far less time on it and keeps the server's disk busy for less time."
  }
 }

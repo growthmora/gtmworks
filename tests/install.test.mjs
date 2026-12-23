@@ -3057,6 +3057,16 @@ ${archiveReadHere}
  const linked=run(pack('linked',three,tree=>{ rmSync(join(tree,'.engines/second/.env')); symlinkSync(join(directory,'outside'),join(tree,'.engines/second/.env')); }));
  assert.equal(linked.status,1);
  assert.match(linked.stderr,/^Unsafe backup path\. The first refused entry: l.* \.engines\/second\/\.env -> /m);
+ // An archive whose members cannot all be unpacked is still refused in the listing's own words: here the settings are a
+ // link and a folder at once.
+ const twice=pack('twice',three,tree=>{ mkdirSync(join(tree,'settings')); writeFileSync(join(tree,'settings/x'),'x'); });
+ const unpacked=join(directory,'twice');
+ rmSync(join(unpacked,'.env.install')); symlinkSync(join(directory,'outside'),join(unpacked,'.env.install'));
+ const remade=spawnSync('tar',['-czf',twice,'-C',unpacked,'.env.install','--transform=s#^settings#.env.install#','settings','engines.list','.engines','engines','work','var/lib/postgresql/data','etc/postgresql-custom','var/lib/storage'],{encoding:'utf8'});
+ assert.equal(remade.status,0,remade.stderr);
+ const both=run(twice);
+ assert.equal(both.status,1);
+ assert.match(both.stderr,/^Unsafe backup path\. The first refused entry: l.* \.env\.install -> /m);
  // An archive cut short is unreadable, never a small one.
  const cut=join(directory,'cut.tgz'),complete=readFileSync(join(directory,'three.tgz'));
  writeFileSync(cut,complete.subarray(0,complete.length-20));

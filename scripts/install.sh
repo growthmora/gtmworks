@@ -2526,6 +2526,7 @@ check_backup() {
   for entry in var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install; do
     grep -Fx "$entry" "$checked/entries" >/dev/null || { echo 'Incomplete backup.' >&2; return 1; }
   done
+  [ -f "$checked/env.install" ] || { echo 'Could not read the backup.' >&2; return 1; }
   # A backup of this release names in engines.list every Engine its Companies name (#378, C4): each must be in the archive
   # with its data and its key, or a Company would come back without its own Engine. An archive without that list was made
   # by a release before it, and keeps the rules below.
@@ -2591,7 +2592,7 @@ check_backup() {
   for name in $engine_key_folders; do
     printf '%s\n' "$name" | grep -Eq '^[a-z0-9-]+$' \
       || { echo "The backup names an Engine folder that is not usable: $name" >&2; return 1; }
-    engine_file=$(cat "$checked/engine.$name") || { echo 'Could not read the backup.' >&2; return 1; }
+    engine_file=$(cat "$checked/engine.$name" 2> /dev/null) || { echo 'Could not read the backup.' >&2; return 1; }
     printf '%s\n' "$engine_file" | sed -n 's/^ENGINE_KEY=//p' | grep -Eqx '[a-f0-9]{64}' \
       || { echo "The backup's Engine $name has no usable key." >&2; return 1; }
     check_limits "$(printf '%s\n' "$engine_file" | sed -n 's/^SANDBOX_MEMORY=//p')" "$(printf '%s\n' "$engine_file" | sed -n 's/^SANDBOX_CPUS=//p')" \
@@ -2605,26 +2606,29 @@ check_backup() {
 # leaves in $checked: `entries`, every entry's name; `listing`, every entry with its mode and member type; and the small
 # files the check and a restore read, `engines.list`, `env.install` and one `engine.<folder>` for each Engine's .env.
 #
-# The archive is not trusted, and nothing is known to be safe until the listing is whole. So only those exact names are
-# unpacked, into an empty folder of the helper's own that goes with it, and only a regular file is copied out, under a
-# name written here: a link in the archive can neither place a file on this machine nor bring one of its files back. The
+# The archive is not trusted, and nothing is known to be safe until the listing is whole. So only those files are
+# unpacked, into an empty folder of the helper's own that goes with it, and only a regular file at one of those exact
+# paths is copied out, under a name written here: a link in the archive can neither place a file on this machine nor bring one of its files back. The
 # archive comes in on standard input, as get.sh hands it over, so it needs no second copy on the disk.
 read_backup() {
   rm -rf "$checked" && mkdir "$checked" || return 1
   docker run --rm -i -v "$PWD/$checked:/checked" "$alpine_image" sh -ec '
     mkdir /tmp/members
-    mkfifo /tmp/list /tmp/take
+    mkfifo /tmp/listed /tmp/unpacked
     # Each reader takes the stream to its end even where its tar gave up, so none holds the others up.
-    { tar -tvf - > /checked/listing || : > /tmp/unread; cat > /dev/null; } < /tmp/list &
+    { tar -tvf - > /checked/listing || : > /tmp/unread; cat > /dev/null; } < /tmp/listed &
     {
-      # tar fails for a name the archive does not hold; which names it must hold is the check above.
-      tar -xf - -C /tmp/members .env.install engines.list ".engines/*/.env" 2> /tmp/refused \
-        || grep -qi "not found in archive" /tmp/refused || { cat /tmp/refused >&2; : > /tmp/unread; }
+      # tar fails for a name the archive does not hold, which an older archive may not. Any other failure takes nothing
+      # out, and the check above, which reads the listing first, says why the archive is refused.
+      tar -xf - -C /tmp/members .env.install engines.list ".engines/*/.env" 2> /tmp/failed \
+        || grep -Eqix "tar: ([.]env[.]install|engines[.]list|[.]engines/[*]/[.]env): not found in archive" /tmp/failed \
+        || { cat /tmp/failed >&2; : > /tmp/untaken; }
       cat > /dev/null
-    } < /tmp/take &
-    { gzip -dc || : > /tmp/unread; } | tee /tmp/list /tmp/take | { tar -tf - > /checked/entries || : > /tmp/unread; cat > /dev/null; }
+    } < /tmp/unpacked &
+    { gzip -dc || : > /tmp/unread; } | tee /tmp/listed /tmp/unpacked | { tar -tf - > /checked/entries || : > /tmp/unread; cat > /dev/null; }
     wait
     [ ! -e /tmp/unread ]
+    [ ! -e /tmp/untaken ] || exit 0
     take() { if [ -f "$1" ] && [ ! -L "$1" ]; then cat "$1" > "/checked/$2"; fi; }
     take /tmp/members/.env.install env.install
     take /tmp/members/engines.list engines.list
