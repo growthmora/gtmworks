@@ -24,8 +24,8 @@ const drawn=new Map<string,number>();
 // until then a scroll the browser makes on its own keeps no place, and one the person makes ends the wait where they are.
 const placeWait=8000;
 type Place={part:string,down:number};
-const partName=(part:Element)=>part.getAttribute('data-figure')??part.getAttribute('aria-labelledby')??'';
-const parts=(box:Element)=>[...box.querySelectorAll('.kpi[data-figure],.panel[aria-labelledby]')];
+const partName=(part:Element)=>part.getAttribute('data-figure')??part.querySelector('h2')?.textContent??'';
+const parts=(box:Element)=>[...box.querySelectorAll('.kpi[data-figure],.panel')];
 const down=(box:Element,part:Element)=>part.getBoundingClientRect().top-box.getBoundingClientRect().top;
 const placeIn=(box:Element):Place|null=>{ const part=parts(box).findLast(one=>down(box,one)<=box.clientHeight/2); return part&&box.scrollTop>0?{part:partName(part),down:down(box,part)}:null; };
 export function DashPlace() {

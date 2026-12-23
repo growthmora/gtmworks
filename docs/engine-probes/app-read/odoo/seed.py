@@ -39,11 +39,16 @@ def paid(price, *parts):
             {"payment_date": ago(days).date(), "amount": amount, "journal_id": bank.id})._create_payments()
 
 
+# Two campaigns Odoo shows by one name (it tells them apart by a second name of its own), one that brought nothing, and one
+# archived since (#4200).
+winter, summer, copy, _quiet, gone = [E["utm.campaign"].create({"title": title}) for title in ("حملة الشتاء – خصم 20%", "Summer", "Summer", "Quiet", "Gone")]
 week = orders(250, 3, 10.1, source_id=E["utm.source"].create({"name": "Spring page"}).id)
+for campaign, own in ((winter, week[:20]), (summer, week[20:30]), (copy, week[30:35])):
+    own.campaign_id = campaign
 # The last second of a day in Cairo, and the first of the next (#4201).
 midnight = datetime.combine(ago(3).date(), time(), ZoneInfo("Africa/Cairo")).astimezone(timezone.utc).replace(tzinfo=None)
 week[0].date_order, week[1].date_order = midnight - timedelta(seconds=1), midnight
-orders(3, 3, 7.5, pricelist_id=dollars.id)
+orders(3, 3, 7.5, pricelist_id=dollars.id).campaign_id = winter
 orders(9, 3, 99, confirm=False)
 orders(40, 10, 5)
 paid(1000, (4, 1000))
@@ -63,6 +68,9 @@ leads = E["crm.lead"].create([{"name": f"Lead {n}", "type": "opportunity" if n %
 E.flush_all()
 E.cr.execute("UPDATE crm_lead SET create_date = %s WHERE id IN %s", (ago(3), tuple(leads.ids)))
 E.invalidate_all()
+leads[:30].campaign_id = winter
+leads[30:35].campaign_id = gone
+gone.active = False
 leads[:20].action_archive()
 key = E["res.users.apikeys"].with_user(E.ref("base.user_admin"))._generate("rpc", "probe", datetime.utcnow() + timedelta(days=1))
 E.cr.commit()

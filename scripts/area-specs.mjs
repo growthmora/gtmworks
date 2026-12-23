@@ -71,6 +71,7 @@ export const AREA_SPECS = {
   library: ['library*.spec.ts', 'agent-library*.spec.ts'],
   settings: ['settings*.spec.ts', CONTRAST_SPEC],
   chat: ['chat*.spec.ts', CONTRAST_SPEC],
+  'agent-events': ['agent-webhooks*.spec.ts'],
   agents: ['agents*.spec.ts', 'agent-copy*.spec.ts', CONTRAST_SPEC],
   // Copying an Agent between Companies (#3998): its screen and the two routes its browser spec drives.
   'agent-copy': ['agent-copy*.spec.ts'],
@@ -297,6 +298,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/gtmworks-plugin/team_watch.py',
   'lib/engine/gtmworks-plugin/teamchat.py',
   'lib/engine/gtmworks-plugin/usage_outcomes.py',
+  'lib/engine/gtmworks-plugin/webhooks.py',
   'lib/engine/gtmworks-plugin/zips.py',
   'lib/engine/handle.mjs',
   'lib/engine/handle/seen-agents.mjs',

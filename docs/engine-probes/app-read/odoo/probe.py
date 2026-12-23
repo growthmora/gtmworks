@@ -77,6 +77,11 @@ expect("by day and by channel, days cut in Cairo: a second before midnight is th
        [[[0, 0, 0, 1, 252, 0, 0], came[0]], [[0, 0, 0, 0, 130, 0, 0], came[1]]])
 expect("the same with each day asked by itself, for a clock that names no zone", charts(datetime.timezone(ZoneInfo("Africa/Cairo").utcoffset(datetime.datetime.now()))),
        [[[0, 0, 0, 1, 252, 0, 0], came[0]], [[0, 0, 0, 0, 130, 0, 0], came[1]]])
+by_campaign = company().campaigns(7)
+amounts = lambda rows: {row["campaign"]: [row["count"], *sorted(f"{one['value']} {one['currency']}" for one in row.get("revenue", []))] for row in rows}  # noqa: E731
+expect("the orders by campaign, two of one name together", amounts(by_campaign["sales"]["rows"]), {"حملة الشتاء – خصم 20%": [23, "202.0 EGP", "22.5 USD"], "Summer": [15, "151.5 EGP"], None: [215, "2171.5 EGP"]})
+expect("the leads by campaign, one archived since included", amounts(by_campaign["leads"]["rows"]), {"حملة الشتاء – خصم 20%": [30], "Gone": [5], None: [95]})
+expect("every campaign Odoo knows, by the name it shows", sorted(by_campaign["known"]["names"]), ["Gone", "Quiet", "Summer", "حملة الشتاء – خصم 20%"])
 wholly = {"filter": '[["invoice_status", "=", "invoiced"], ["invoice_ids.move_type", "=", "out_invoice"], ["invoice_ids.payment_state", "in", ["paid", "in_payment"]], ["invoice_ids", "not any", [["state", "=", "posted"], ["payment_state", "not in", ["paid", "in_payment"]]]]]', "date": "invoice_ids.matched_payment_ids.date"}
 expect("orders invoiced and paid in full, on their first payment's day, none half paid", company().save(wholly, {"filter": '[["type", "=", "opportunity"]]'}), {"state": "saved", "days": 30, "sales": 2, "leads": 65})
 expect("one paid in two parts is one sale, in the first part's period", figures(), [[1, sums(EGP="1000.0"), 65], [1, sums(EGP="500.0"), 0]])

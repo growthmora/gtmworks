@@ -3,12 +3,15 @@ app_read.py:
 
 - ``POST /gtmworks/sales`` ``{company, profiles, days, fresh}``: what was sold, for how much, and how many leads came in, in
   the last `days` whole days and in as many days before those, with the rule they were counted by;
-- ``POST /gtmworks/sales/charts`` ``{company, profiles, days}``: the same period's sales and leads by day and by channel (#4201);
+- ``POST /gtmworks/sales/charts`` ``{company, profiles, days}``: the same sales and leads of the last `days` by day and by channel
+  (#4201);
+- ``POST /gtmworks/sales/campaigns`` ``{company, profiles, days}``: the same of the last `days`, for each campaign (#4200);
 - ``POST /gtmworks/sales/rule`` ``{company, profiles, sales, leads}``: the rule replaced, once Odoo has counted by it.
   ``sales`` is ``{filter, date}`` and ``leads`` ``{filter}``; null for either is the rule a Company starts with.
 
 Every total is Odoo's own: ``aggregate_records`` counts and adds inside Odoo and answers one row a currency, so no order is
-read and none is missed. An order's amount is its total, tax included, in its own currency.
+read and none is missed. An order's amount is its total, tax included, in its own currency. A period's campaigns are those
+same orders and leads in Odoo's own groups, so what they come to is kept as the period's total, and the two never differ.
 
 A Company starts with confirmed orders on their order date, and every lead, a lost one included, on the day it was made. A
 rule is an Odoo filter on ``sale.order``, with the field whose date an order counts on, and one on ``crm.lead``. Either may
@@ -40,7 +43,7 @@ from .app_read import CURRENCY, Unread, by_channel, by_day, days_in, days_of, na
 
 APP = "odoo"
 TOTALS_TOOL, FIELDS_TOOL = app_read.READS[APP]
-ORDERS, LEADS = "sale.order", "crm.lead"
+ORDERS, LEADS, CAMPAIGNS = "sale.order", "crm.lead", "utm.campaign"
 AMOUNT = "amount_total:sum"
 # The channel a lead or an order came through, as Odoo's own links and forms record it (its UTM source).
 CHANNEL = "source_id"
@@ -229,10 +232,10 @@ def _count(group: dict) -> int:
     return count
 
 
-def sales_total(call, domain: list) -> dict:
-    """How many orders the filter finds and what they come to, one amount a currency."""
+def _sold(groups: list[dict]) -> dict:
+    """The orders of these rows and what they come to, one amount a currency."""
     count, sums = 0, {}
-    for group in _groups(call, {"model": ORDERS, "groupby": ["currency_id"], "aggregates": ["__count", AMOUNT], "domain": domain}):
+    for group in groups:
         unit, amount = group.get("currency_id"), group.get(AMOUNT)
         currency = unit[1] if isinstance(unit, (list, tuple)) and len(unit) == 2 else None
         if not isinstance(currency, str) or not CURRENCY.match(currency):
@@ -245,12 +248,61 @@ def sales_total(call, domain: list) -> dict:
     return {"count": count, "revenue": [{"currency": currency, "value": format(value, "f")} for currency, value in sums.items()]}
 
 
+def _came(groups: list[dict]) -> dict:
+    return {"count": sum(_count(group) for group in groups)}
+
+
+def _orders(call, domain: list, *by: str) -> list[dict]:
+    return list(_groups(call, {"model": ORDERS, "groupby": [*by, "currency_id"], "aggregates": ["__count", AMOUNT], "domain": domain}))
+
+
+def _leads(call, domain: list, *by: str) -> list[dict]:
+    """Odoo archives a lost lead, which was a lead all the same."""
+    return list(_groups(call, {"model": LEADS, **({"groupby": list(by)} if by else {}), "aggregates": ["__count"], "domain": domain,
+                               "context": {"active_test": False}}))
+
+
+def sales_total(call, domain: list) -> dict:
+    """How many orders the filter finds and what they come to, one amount a currency."""
+    return _sold(_orders(call, domain))
+
+
 def leads_total(call, domain: list) -> dict:
-    """How many leads the filter finds. Odoo archives a lost lead, which was a lead all the same."""
-    groups = list(_groups(call, {"model": LEADS, "aggregates": ["__count"], "domain": domain, "context": {"active_test": False}}))
+    """How many leads the filter finds."""
+    groups = _leads(call, domain)
     if len(groups) != 1:
         raise Unread("groups")
-    return {"count": _count(groups[0])}
+    return _came(groups)
+
+
+def _by_campaign(groups: list[dict], total) -> dict:
+    """`total` of each campaign's rows and of all of them. Two campaigns Odoo shows by one name are one, and what has no
+    campaign is the row whose campaign is None."""
+    rows: dict[str | None, list[dict]] = {}
+    for group in groups:
+        found = group.get("campaign_id", 0)
+        if found is not False and not (isinstance(found, (list, tuple)) and len(found) == 2 and isinstance(found[1], str)):
+            raise Unread("campaign")
+        rows.setdefault(found[1] if found else None, []).append(group)
+    return {"rows": [{"campaign": name, **total(own)} for name, own in rows.items()], "total": total(groups)}
+
+
+def sales_campaigns(call, domain: list) -> dict:
+    return _by_campaign(_orders(call, domain, "campaign_id"), _sold)
+
+
+def leads_campaigns(call, domain: list) -> dict:
+    return _by_campaign(_leads(call, domain, "campaign_id"), _came)
+
+
+def campaign_names(call) -> dict:
+    """Every campaign Odoo knows, an archived one included, by the name its orders and leads show it by: one that brought
+    nothing is told from one Odoo never heard of."""
+    names = [group.get("title") for group in _groups(call, {"model": CAMPAIGNS, "groupby": ["title"], "aggregates": ["__count"],
+                                                            "domain": [], "context": {"active_test": False}})]
+    if not all(isinstance(name, str) for name in names):
+        raise Unread("names")
+    return {"names": names}
 
 
 def _name(group: dict, by: str) -> str | None:
@@ -313,6 +365,21 @@ def shown(rule: dict) -> dict:
             "leads": leads and {"filter": leads["text"]}}
 
 
+def orders_of(rule: dict | None, span: dict, zone) -> list:
+    """The filter of the orders a rule counts in these days."""
+    rule = rule or FIRST_SALES
+    return counted(rule, edge(span["since"], rule["type"], zone), edge(span["until"], rule["type"], zone, 1))
+
+
+def leads_of(rule: dict | None, span: dict, zone) -> list:
+    return [*(rule["filter"] if rule else []), ["create_date", ">=", edge(span["since"], "datetime", zone)],
+            ["create_date", "<", edge(span["until"], "datetime", zone, 1)]]
+
+
+def _key(profile: str, read, domain: list) -> str:
+    return hashlib.sha256(json.dumps([profile, read.__name__, domain]).encode()).hexdigest()
+
+
 class Company(app_read.Company):
     """One Company's sales and leads."""
 
@@ -321,8 +388,9 @@ class Company(app_read.Company):
     def _reader(self, rule: dict) -> str:
         return rule["profile"] if rule["profile"] in self.holders else self.holders[0]
 
-    def sales(self, days: int, fresh: bool) -> dict:
-        asked = self.clock()
+    def _read(self, asked_of, what: str = "") -> dict:
+        """`asked_of(rule, here, part)`, with the state of an answer about the rule's figures. `part(read, *more)` is one of
+        them, `read(profile, *more)`, which may be unread and leave the others. `what` is whose turn it waits for."""
         if not self.holders:
             return {"state": "no_app"}
         with self.scope(self.main):
@@ -331,86 +399,91 @@ class Company(app_read.Company):
 
         def part(read, *more) -> dict:
             try:
-                return {"state": "read", **read(profile, *more, asked, fresh)}
+                return {"state": "read", **read(profile, *more)}
             except Unread as unread:
                 logger.info("gtmworks: Odoo's totals could not be read through %s: %s %s", profile, unread, refusal(unread) or "")
                 return {"state": "unread"}
         try:
-            with self._alone():
-                return {"state": "read", "app": APP, "rule": shown(rule), **{
-                    name: {**span, "sales": part(self._sales, rule["sales"], span, here.tzinfo), "leads": part(self._leads, rule["leads"], span, here.tzinfo)}
-                    for name, span in periods(here.date(), days).items()}}
+            with self._alone(what):
+                return {"state": "read", "app": APP, **asked_of(rule, here, part)}
         except Unread:
             return {"state": "unread"}
+
+    def sales(self, days: int, fresh: bool) -> dict:
+        asked = self.clock()
+        return self._read(lambda rule, here, part: {"rule": shown(rule), **{
+            name: {**span, "sales": part(self._sales, rule["sales"], span, here.tzinfo, asked, fresh),
+                   "leads": part(self._leads, rule["leads"], span, here.tzinfo, asked, fresh)}
+            for name, span in periods(here.date(), days).items()}})
 
     def charts(self, days: int) -> dict:
         """The sales and the leads of the last `days` whole days by day and by channel, each the whole of the figure `sales`
         gives, counted by the same rule through the same sign-in."""
-        if not self.holders:
-            return {"state": "no_app"}
-        with self.scope(self.main):
-            rule, here = kept_rule(), self.now()
-        profile, span = self._reader(rule), periods(here.date(), days)["current"]
-        order = rule["sales"] or FIRST_SALES
-        # Odoo groups by a date of the order's own. A date on another record may be several, and the order counts on the first.
-        own = order["path"][0][0] if len(order["path"]) == 1 else None
+        def read(rule, here, part) -> dict:
+            span, order = periods(here.date(), days)["current"], rule["sales"] or FIRST_SALES
+            # Odoo groups by a date of the order's own. A date on another record may be several, and the order counts on the first.
+            own = order["path"][0][0] if len(order["path"]) == 1 else None
+            return {**span, "sales": part(self._chart, ORDERS, self._sales, rule["sales"], orders_of, own, order["type"], span, here.tzinfo),
+                    "leads": part(self._chart, LEADS, self._leads, rule["leads"], leads_of, "create_date", "datetime", span, here.tzinfo)}
+        return self._read(read, " charts")
 
-        def chart(model: str, count, domain, field: str | None, kind: str) -> dict:
-            def daily(_total: dict, asked: float, fresh: bool) -> list:
-                starts = {edge(day, kind, here.tzinfo): day for day in days_in(span)}
-                if field:
-                    said = self._through(profile, lambda call: counts_by(call, model, domain, f"{field}:day", getattr(here.tzinfo, "key", None)))
-                    # An Odoo that does not know this time zone cuts its days elsewhere, without a word.
-                    if all(start in starts for start, _ in said):
-                        return [[starts[start], found] for start, found in said]
-                return [[day, self._day(count, profile, day, here.tzinfo, asked, fresh)] for day in starts.values()]
+    def _chart(self, profile: str, model: str, count, rule: dict | None, filter_of_days, field: str | None, kind: str, span: dict, zone) -> dict:
+        """What `count` finds by `rule` in `span`, by day and by channel."""
+        domain = filter_of_days(rule, span, zone)
+
+        def daily(_said: dict, asked: float, fresh: bool) -> list:
+            starts = {edge(day, kind, zone): day for day in days_in(span)}
+            if field:
+                said = self._through(profile, lambda call: counts_by(call, model, domain, f"{field}:day", getattr(zone, "key", None)))
+                # An Odoo that does not know this time zone cuts its days elsewhere, without a word.
+                if all(start in starts for start, _ in said):
+                    return [[starts[start], found] for start, found in said]
+            return [[day, one_day(day, asked, fresh)] for day in starts.values()]
+
+        def one_day(day: str, asked: float, fresh: bool) -> int | None:
             try:
-                total, parts = self._parts(
-                    self._key(profile, model, domain), "count", lambda asked, fresh: count(profile, span, here.tzinfo, asked, fresh),
-                    {"days": daily, "channels": lambda *_: self._through(profile, lambda call: counts_by(call, model, domain, CHANNEL))})
+                return count(profile, rule, {"since": day, "until": day}, zone, asked, fresh)["count"]
             except Unread:
-                return {"state": "unread"}
-            return {"state": "read", "at": total["at"], "series": [{"unit": None, "total": total["count"], "days": by_day(*parts["days"], span), "channels": by_channel(*parts["channels"])}]}
-        try:
-            with self._alone(" charts"):
-                return {"state": "read", "app": APP, **span,
-                        "sales": chart(ORDERS, lambda profile, *more: self._sales(profile, rule["sales"], *more), self._sold(rule["sales"], span, here.tzinfo), own, order["type"]),
-                        "leads": chart(LEADS, lambda profile, *more: self._leads(profile, rule["leads"], *more), self._came(rule["leads"], span, here.tzinfo), "create_date", "datetime")}
-        except Unread:
-            return {"state": "unread"}
+                return None
+        total, parts = self._parts(
+            _key(profile, counts_by, [model, *domain]), "count", lambda asked, fresh: count(profile, rule, span, zone, asked, fresh),
+            {"days": daily, "channels": lambda *_: self._through(profile, lambda call: counts_by(call, model, domain, CHANNEL))})
+        return {"at": total["at"], "series": [{"unit": None, "total": total["count"], "days": by_day(*parts["days"], span), "channels": by_channel(*parts["channels"])}]}
 
-    def _day(self, count, profile: str, day: str, zone, asked: float, fresh: bool) -> int | None:
-        """One day asked by itself, or None when it could not be read."""
-        try:
-            return count(profile, {"since": day, "until": day}, zone, asked, fresh)["count"]
-        except Unread:
-            return None
+    def campaigns(self, days: int) -> dict:
+        """The sales and the leads of the last `days` for each campaign, and the campaigns Odoo knows."""
+        asked = self.clock()
 
-    @staticmethod
-    def _sold(rule: dict | None, span: dict, zone) -> list:
-        """The filter of the sales of a period."""
-        rule = rule or FIRST_SALES
-        return counted(rule, edge(span["since"], rule["type"], zone), edge(span["until"], rule["type"], zone, 1))
-
-    @staticmethod
-    def _came(rule: dict | None, span: dict, zone) -> list:
-        """The filter of the leads of a period."""
-        return [*(rule["filter"] if rule else []), ["create_date", ">=", edge(span["since"], "datetime", zone)],
-                ["create_date", "<", edge(span["until"], "datetime", zone, 1)]]
+        def read(rule, here, part) -> dict:
+            span = periods(here.date(), days)["current"]
+            return {**span, "sales": part(self._grouped, sales_campaigns, sales_total, orders_of(rule["sales"], span, here.tzinfo), asked),
+                    "leads": part(self._grouped, leads_campaigns, leads_total, leads_of(rule["leads"], span, here.tzinfo), asked),
+                    "known": part(self._names, asked)}
+        return self._read(read)
 
     def _sales(self, profile: str, rule: dict | None, span: dict, zone, asked: float, fresh: bool) -> dict:
-        return self._total(profile, sales_total, self._sold(rule, span, zone), asked, fresh)
+        return self._total(profile, sales_total, orders_of(rule, span, zone), asked, fresh)
 
     def _leads(self, profile: str, rule: dict | None, span: dict, zone, asked: float, fresh: bool) -> dict:
-        return self._total(profile, leads_total, self._came(rule, span, zone), asked, fresh)
-
-    @staticmethod
-    def _key(profile: str, what: str, domain: list) -> str:
-        return hashlib.sha256(json.dumps([profile, what, domain]).encode()).hexdigest()
+        return self._total(profile, leads_total, leads_of(rule, span, zone), asked, fresh)
 
     def _total(self, profile: str, read, domain: list, asked: float, fresh: bool) -> dict:
-        key = self._key(profile, read.__name__, domain)
+        key = _key(profile, read, domain)
         return self._kept(key, asked, fresh) or self._keep(key, self._through(profile, lambda call: read(call, domain)))
+
+    def _grouped(self, profile: str, read, total, domain: list, asked: float) -> dict:
+        """The rows of `read`, given again only while no newer `total` of the same filter is kept, and kept as that total."""
+        key, whole_key = _key(profile, read, domain), _key(profile, total, domain)
+        whole, kept = self._kept(whole_key, asked, False), self._kept(key, asked, False)
+        if kept and not (whole and whole["at"] > kept["at"]):
+            return kept
+        said = self._through(profile, lambda call: read(call, domain))
+        self._keep(whole_key, said["total"])
+        return self._keep(key, {"rows": said["rows"]})
+
+    def _names(self, profile: str, asked: float) -> dict:
+        key = _key(profile, campaign_names, [])
+        return self._kept(key, asked, False) or self._keep(key, self._through(profile, campaign_names))
 
     def save(self, sales: dict | None, leads: dict | None) -> dict:
         """The rule replaced once Odoo has counted by it, with what it counts in the last 30 days; what Odoo refuses is
@@ -471,10 +544,13 @@ def answer(body, act: str, company_of) -> dict:
     days = days_of(body)
     if act == "charts":
         return company_of(main, profiles).charts(days)
+    if act == "campaigns":
+        return company_of(main, profiles).campaigns(days)
     return company_of(main, profiles).sales(days, body.get("fresh") is True)
 
 
-ROUTES = {"/gtmworks/sales": "sales", "/gtmworks/sales/charts": "charts", "/gtmworks/sales/rule": "rule"}
+ROUTES = {"/gtmworks/sales": "sales", "/gtmworks/sales/charts": "charts", "/gtmworks/sales/campaigns": "campaigns",
+          "/gtmworks/sales/rule": "rule"}
 
 
 def register(ctx) -> None:

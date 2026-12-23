@@ -7,7 +7,7 @@ import { fakeHermes } from '../tests/fake-hermes.mjs';
 import { hermesHostOf } from '../tests/lane.mjs';
 
 const host=hermesHostOf(0);
-const fake=await fakeHermes({host,port:8642,managementPort:9119});
+const fake=await fakeHermes({host,port:8642,managementPort:9119,webhookPort:8644});
 // gtmworks's plugin is loaded for every profile, as an install's Engine loads it (#1056): an Agent mentioned on a Plan
 // card reads its card and comments through it (#1384).
 fake.settings.bundledPlugin=true;
@@ -40,6 +40,15 @@ fake.settings.adAnswers={
   return own.length?{state:'read',app:'meta-ads',since:day(days),until:day(1),spend:{state:'read',at:readAt,zones:['America/Los_Angeles'],series:own.map(({currency})=>({unit:currency,total:'12345.67',days:daily(1234567,days).map(money),
    channels:byChannel(1234567,['facebook','instagram','audience_network']).map(one=>({...one,value:money(one.value)}))}))}}:{state:'pick'};
  },
+ // Its campaigns and one campaign's ads (#4200), which come to the spend above and to the sales below.
+ '/gtmworks/ad-campaigns':({company,days})=>{
+  const own=accounts.filter(one=>picked.get(company)?.includes(one.id));
+  const rows=[['حملة الشتاء – خصم 20%','6200.5'],['Summer course','4100'],['Old offer','2000.17'],['Never ran','0']];
+  return own.length?{state:'read',app:'meta-ads',since:day(days),until:day(1),at:Date.now()/1000,other:own.map(({currency})=>({currency,value:'45'})),
+   rows:rows.map(([campaign,value])=>({campaign,spend:own.map(({currency})=>({currency,value}))}))}:{state:'pick'};
+ },
+ '/gtmworks/ad-campaigns/ads':({days,campaign})=>({state:'read',app:'meta-ads',since:day(days),until:day(1),at:Date.now()/1000,other:[],
+  ads:campaign==='Summer course'?[{id:'1',name:'Video 1',currency:'EGP',value:'3000'},{id:'2',name:'فيديو 2 – شهادة عميل',currency:'EGP',value:'1100'},{id:'3',name:'Static',currency:'EGP',value:'0'}]:[]}),
  // Its Odoo app (#4199, sales.py): a rule is taken as it is written, but for a filter on a field named "wrong".
  '/gtmworks/sales':({company,days})=>{
   const period=(from,to,leads,sales,value)=>({since:day(from),until:day(to),leads:{state:'read',at:readAt,count:leads},sales:{state:'read',at:readAt,count:sales,revenue:[{currency:'EGP',value}]}});
@@ -47,6 +56,12 @@ fake.settings.adAnswers={
  },
  '/gtmworks/sales/charts':({days})=>({state:'read',app:'odoo',since:day(days),until:day(1),leads:drawn(412,days,['Facebook',null,'صفحة الحجز','Instagram','Google','Referral','Newsletter','WhatsApp']),
   sales:drawn(57,days,[null,'Facebook','صفحة الحجز','Instagram'])}),
+ '/gtmworks/sales/campaigns':({days})=>{
+  const at=Date.now()/1000,egp=value=>[{currency:'EGP',value}];
+  return {state:'read',app:'odoo',since:day(days),until:day(1),known:{state:'read',at,names:['حملة الشتاء – خصم 20%','Summer course','Referral week','Never ran']},
+   sales:{state:'read',at,rows:[{campaign:'حملة الشتاء – خصم 20%',count:31,revenue:egp('93000')},{campaign:'Referral week',count:4,revenue:egp('12000')},{campaign:null,count:22,revenue:egp('66000')}]},
+   leads:{state:'read',at,rows:[{campaign:'حملة الشتاء – خصم 20%',count:210},{campaign:'Summer course',count:88},{campaign:null,count:114}]}};
+ },
  '/gtmworks/sales/rule':({company,sales,leads})=>{
   if(sales?.filter.includes('wrong')) return {state:'refused',part:'sales',why:'odoo',said:"Invalid field 'sale.order.wrong' in request"};
   rules.set(company,{sales,leads}); return {state:'saved',days:30,sales:57,leads:412};

@@ -17,7 +17,7 @@ import { AgentFace } from '@/components/agent-face';
 import { NoApp, WaitingRow } from './parts';
 import { DashPlace, NumbersPlaceholder, PeriodSwitch } from './numbers-client';
 import { AgentsFigures, AgentsWeek, WaitingPanel } from './numbers-board';
-import { AppFigures } from './figures';
+import { AppNumbers } from './campaigns';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { PersonFace } from '@/app/person-face';
 import { pageReadAt, visibleSections } from '@/lib/settings-sections.mjs';
@@ -30,7 +30,7 @@ import { pageReadAt, visibleSections } from '@/lib/settings-sections.mjs';
 // the board, the Routines that ran that week in the Engine (#3402) and an Agent's own acts in the log (#3284): the board's
 // and the Routines' are read in the browser (numbers-board.tsx), as the
 // sidebar's count and Waiting on you read them. The figures are read in the browser from the Company's Meta Ads and Odoo
-// apps (figures.tsx, #4198, #4199); with neither, the empty state stands in the charts' place and says no app reports
+// apps (campaigns.tsx, #4198, #4199, #4200); with neither, the empty state stands in the charts' place and says no app reports
 // figures here, never that none is connected (#3384). They are money, so an Administrator and a Manager alone are drawn
 // them, and their own routes refuse anyone else.
 // The page, its title and its period switch are drawn first; the figures follow, with the reference's placeholder in
@@ -74,7 +74,7 @@ async function Figures({db,company,slug,period,writer,role,queue,t}:{db:Db,compa
   return <SystemMark/>;
  };
  return <div className="dash__inner">
-  {roleAtLeast(role,'manager')&&<AppFigures company={company} period={period} owner={roleAtLeast(role,'owner')}
+  {roleAtLeast(role,'manager')&&<AppNumbers company={company} period={period} owner={roleAtLeast(role,'owner')}
    noApp={<NoApp t={t} slug={slug} apps={visibleSections(role).some(([key])=>key==='apps')}/>}/>}
   {/* The Agents' own figures for the period (#3369): from the board's read and Settings' Usage read, for the Roles that
       may open Usage. */}

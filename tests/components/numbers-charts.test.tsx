@@ -2,8 +2,9 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import { AppFigures } from '@/app/c/[slug]/numbers/figures';
+import { Charts } from '@/app/c/[slug]/numbers/charts';
 import type { AdSpend } from '@/lib/engine/ad-spend.mjs';
-import type { Charted, Charts, Series } from '@/lib/engine/charts.mjs';
+import type { Charted, Charts as ChartsRead, Series } from '@/lib/engine/charts.mjs';
 import type { SalesRead } from '@/lib/engine/sales.mjs';
 import '@/app/globals.css';
 import '@/app/tokens.css';
@@ -22,8 +23,8 @@ const chart = (series: Partial<Series>[], when = at): Charted => ({ state: 'read
 const spend: Partial<Series> = { unit: 'EGP', total: 1234.5, days: [1000, 0, 0, 34.5, 200, 0, 0], channels: [{ name: 'audience_network', value: 1200 }, { name: 'facebook', value: 34.5 }] };
 const leads: Partial<Series> = { days: [4, 0, null, 0, 5, null, 0], channels: [{ name: 'صفحة الحجز', value: 5 }, { name: null, value: 4 }] };
 const sales: Partial<Series> = { days: [1, 0, 2, 0, 0, 3, 0], channels: [{ name: null, value: 6 }] };
-const ofSpend = (...series: Partial<Series>[]): Charts => ({ state: 'read', ...span, spend: chart(series.length ? series : [spend]) });
-const ofSales = (more: Partial<Extract<Charts, { state: 'read' }>> = {}): Charts => ({ state: 'read', ...span, leads: chart([leads]), sales: chart([sales]), ...more });
+const ofSpend = (...series: Partial<Series>[]): ChartsRead => ({ state: 'read', ...span, spend: chart(series.length ? series : [spend]) });
+const ofSales = (more: Partial<Extract<ChartsRead, { state: 'read' }>> = {}): ChartsRead => ({ state: 'read', ...span, leads: chart([leads]), sales: chart([sales]), ...more });
 type Answers = { spend?: unknown[], sales?: unknown[], ofSpend?: unknown[], ofSales?: unknown[] };
 /** Each route's answers in turn, its last one again after; what was asked. */
 const stub = (answers: Answers = {}) => {
@@ -36,7 +37,7 @@ const stub = (answers: Answers = {}) => {
  return asked;
 };
 const figures = (owner = true) => render(<div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner">
- <AppFigures company="c1" period="7" owner={owner} noApp={<p>No app reports figures here yet</p>}/></div></div></main></div>);
+ <AppFigures company="c1" period="7" owner={owner} below={(spend, sales) => <Charts company="c1" period="7" owner={owner} spend={spend} sales={sales} noApp={<p>No app reports figures here yet</p>}/>}/></div></div></main></div>);
 const panel = (id: 'h-days' | 'h-channels') => document.querySelector(`section[aria-labelledby="${id}"]`)!;
 const cells = (id: 'h-days' | 'h-channels') => [...panel(id).querySelectorAll('.chart')];
 const bars = (cell: Element) => [...cell.querySelectorAll('.chart__bars > span')].map(day => day.hasAttribute('data-gap') ? 'gap' : Math.round(day.querySelector('i')!.getBoundingClientRect().height));

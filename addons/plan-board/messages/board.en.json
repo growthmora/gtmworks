@@ -53,6 +53,7 @@
   "repeat": "Repeats",
   "reminder": "Reminder",
   "startAfterDue": "The start date has to be on or before the due date.",
+  "datesNewer": "Not saved: someone changed this card’s due date just before you. The card shows theirs.",
   "save": "Save",
   "roleAdmin": "Admin",
   "roleMember": "Member",

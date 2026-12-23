@@ -285,3 +285,39 @@ test('the charts by day and by channel are drawn for an Administrator and a Mana
   }
  } finally { fake.settings.adAnswers={}; }
 });
+
+// #4200: the campaigns are both apps' answers joined by name, under the top row they come to.
+test('an Administrator reads the campaigns beside their sales, orders them and opens one to its ads on a phone; a Contributor and a Viewer are given none of it',async({page,browser})=>{
+ const at=Date.now()/1000,days={since:'2026-12-16',until:'2026-12-22'},before={since:'2026-12-09',until:'2026-12-15'},egp=(value:string)=>[{currency:'EGP',value}],winter='حملة الشتاء – خصم 20%';
+ const sold={state:'read',at,count:16,revenue:egp('38000')},came={state:'read',at,count:100},spent={state:'read',at,spend:egp('1500')};
+ fake.settings.adAnswers={
+  '/gtmworks/ad-spend':()=>({state:'read',current:{...days,...spent},previous:{...before,...spent}}),
+  '/gtmworks/sales':()=>({state:'read',rule:{sales:null,leads:null},current:{...days,sales:sold,leads:came},previous:{...before,sales:sold,leads:came}}),
+  '/gtmworks/ad-campaigns':()=>({state:'read',...days,at,rows:[{campaign:winter,spend:egp('1000')},{campaign:'Summer',spend:egp('500')}],other:[]}),
+  '/gtmworks/ad-campaigns/ads':({campaign}:{campaign:string})=>({state:'read',...days,at,ads:[{id:'1',name:`ad of ${campaign}`,currency:'EGP',value:'1000'}],other:[]}),
+  '/gtmworks/sales/campaigns':()=>({state:'read',...days,known:{state:'read',at,names:[winter]},sales:{state:'read',at,rows:[{campaign:winter,count:4,revenue:egp('8000')},{campaign:null,count:12,revenue:egp('30000')}]},leads:{state:'read',at,rows:[{campaign:null,count:100}]}}),
+ };
+ try {
+  await page.setViewportSize({width:390,height:844});
+  const main=await open(page); const table=main.getByRole('table'),line=(name:string)=>table.getByRole('row').filter({has:page.getByRole('rowheader',{name})});
+  await expect(line('Total').getByRole('cell')).toHaveText([/1,500/,'100','16',/38,000/,/93\.75/]);
+  // Under the figures the charts by day and by channel, then the campaigns.
+  expect((await main.getByRole('heading',{level:2}).allTextContents()).slice(0,3)).toEqual(['By day','By channel','Campaigns']);
+  await expect(line('Summer').getByRole('cell')).toHaveText(['EGP 500','Not in Odoo']);
+  await table.getByRole('button',{name:'Sales'}).press('Enter');
+  await expect(table.getByRole('rowheader').first()).toHaveText('No campaign');
+  await table.getByRole('button',{name:winter}).press('Enter');
+  await expect(line(`ad of ${winter}`).getByRole('cell').first()).toHaveText('EGP 1,000');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  for(const email of ['reviewer@example.com','viewer@example.com']) {
+   const context=await browser.newContext(); const theirs=await context.newPage();
+   try {
+    await signIn(theirs,email,numbers);
+    await expect(theirs.getByRole('main').getByRole('heading',{name:'What the agents did this week'})).toBeVisible();
+    await expect(theirs.getByRole('main').getByRole('table')).toHaveCount(0);
+    const said=await theirs.evaluate(company=>Promise.all(['campaigns','campaigns/ads'].map(async path=>(await fetch(`/api/numbers/${path}?company=${company}&campaign=Summer`)).status)),rs);
+    expect(said,email).toEqual([403,403]);
+   } finally { await context.close(); }
+  }
+ } finally { fake.settings.adAnswers={}; }
+});

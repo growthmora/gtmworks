@@ -7,8 +7,9 @@ import type { Charted, Charts as ChartsRead, Series } from '@/lib/engine/charts.
 import type { SalesRead } from '@/lib/engine/sales.mjs';
 import { FeedWhen } from '../log/log-client';
 import { useAppRead, type AppRead } from './app-read';
+import { odoo } from './figures';
 import { metaAds } from './spend';
-import { dateRange, odoo } from './tile';
+import { dateRange } from './tile';
 
 // The spend, the leads and the sales by day and by channel (#4201), each from its figure's own App and adding up to it.
 // The charts are asked for once the figures are there, and again when a figure is read anew. The plugin adds them up to the
@@ -38,8 +39,8 @@ export function Charts({company,period,owner,spend,sales,noApp}:{company:string,
  const {t}=useI18n();
  const spent=spend.read?.state==='read'?spend.read.current:null, sold=sales.read?.state==='read'?sales.read.current:null;
  const at={spend:spent?.state==='read'?spent.at:0,leads:sold?.leads.state==='read'?sold.leads.at:0,sales:sold?.sales.state==='read'?sold.sales.at:0};
- const spendCharts=useAppRead<ChartsRead>('/api/numbers/charts?of=spend',company,period,at.spend?String(at.spend):null);
- const salesCharts=useAppRead<ChartsRead>('/api/numbers/charts?of=sales',company,period,at.leads||at.sales?`${at.leads}|${at.sales}`:null);
+ const spendCharts=useAppRead<ChartsRead>('/api/numbers/charts',company,period,'&of=spend',at.spend?String(at.spend):null);
+ const salesCharts=useAppRead<ChartsRead>('/api/numbers/charts',company,period,'&of=sales',at.leads||at.sales?`${at.leads}|${at.sales}`:null);
  const chartsOf=(name:Name)=>(name==='spend'?spendCharts:salesCharts).read;
  const chartedOf=(name:Name):Charted|null=>{ const read=chartsOf(name); return !read?null:read.state==='read'&&read[name]||{state:'unread'}; };
  // A spend is read at its oldest account's reading, so one account read anew shows in the amount alone.
