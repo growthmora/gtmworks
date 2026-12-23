@@ -47,7 +47,8 @@ READS = {APP: (ACCOUNTS_TOOL, ENTITIES_TOOL)}
 DAYS = (7, 30)
 # A reading is given again for this long before the app is asked again.
 KEPT_FOR = 15 * 60
-# One request's whole time; gtmworks waits a little longer (lib/engine/ad-spend.mjs).
+# One request's whole time from when it arrived, its wait for a worker included; gtmworks waits a little longer
+# (lib/engine/ad-spend.mjs), so nothing is read or saved for a caller already told that it was not.
 SECONDS = 50.0
 CALL_SECONDS = 30.0
 # Small enough for a page to stay under the Engine's 64 KB cap on a plugin's result.
@@ -243,11 +244,12 @@ def _keep(key: str, reading: dict) -> None:
 
 class Company:
     """One Company's reads: `scope(profile)` enters a profile of the Engine, `holders` are its profiles that have the app
-    on, and `call` is the Engine's ``call_mcp`` with a time limit of its own."""
+    on, `call` is the Engine's ``call_mcp`` with a time limit of its own, and `until` is when the request's time is over
+    (``time.monotonic``)."""
 
-    def __init__(self, main: str, holders: list[str], scope, call, *, clock=time.time, today=None, seconds: float = SECONDS):
+    def __init__(self, main: str, holders: list[str], scope, call, *, clock=time.time, today=None, until: float):
         self.main, self.holders, self.scope, self.call, self.clock, self.today = main, holders, scope, call, clock, today
-        self.until = time.monotonic() + seconds
+        self.until = until
 
     def _left(self) -> float:
         left = self.until - time.monotonic()
@@ -311,6 +313,10 @@ class Company:
             if any(ident not in allowed for ident in ids):
                 return {"state": "unknown"}
             chosen = [allowed[ident] for ident in dict.fromkeys(ids)]
+        try:
+            self._left()
+        except Unread:
+            return {"state": "unread"}
         with self.scope(self.main):
             _keep_picked(chosen)
         return {"state": "saved"}
@@ -400,14 +406,14 @@ ROUTES = {"/gtmworks/ad-accounts": "accounts", "/gtmworks/ad-accounts/pick": "pi
 def register(ctx) -> None:
     from . import apps
 
-    def company_of(main: str, profiles: list[str]) -> Company:
+    def company_of(main: str, profiles: list[str], until: float) -> Company:
         from gateway.run import _profile_runtime_scope
         from hermes_cli.profiles import get_profile_dir
         homes = {name: Path(get_profile_dir(name)) for name in profiles}
         if not homes[main].is_dir():
             raise ValueError("company")
         holders = [name for name, home in homes.items() if home.is_dir() and APP in apps.held(home)]
-        return Company(main, holders, lambda name: _profile_runtime_scope(homes[name]), ctx.call_mcp)
+        return Company(main, holders, lambda name: _profile_runtime_scope(homes[name]), ctx.call_mcp, until=until)
 
     def wire(app, adapter) -> None:
         import asyncio
@@ -421,10 +427,11 @@ def register(ctx) -> None:
                 refused = adapter._check_auth(request)
                 if refused is not None:
                     return refused
+                until = time.monotonic() + SECONDS
                 try:
                     body = await request.json()
                     return web.json_response(await asyncio.get_running_loop().run_in_executor(
-                        workers, answer, body, act, company_of))
+                        workers, answer, body, act, lambda main, profiles: company_of(main, profiles, until)))
                 except ValueError as error:
                     return web.json_response({"detail": str(error)}, status=422)
             return handle

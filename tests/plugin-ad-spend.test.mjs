@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path';
 // call is docs/engine-probes/app-read.md.
 const plugin=join(dirname(fileURLToPath(import.meta.url)),'..','lib/engine/gtmworks-plugin');
 const script=String.raw`
-import contextlib, datetime, importlib.util, json, os, pathlib, sqlite3, sys, threading, types
+import contextlib, datetime, importlib.util, json, os, pathlib, sqlite3, sys, threading, time, types
 
 root = pathlib.Path(sys.argv[2])
 home = {'value': None}
@@ -71,7 +71,7 @@ def company(main, apps, holders=None, seconds=50.0):
     def call(server, tool, arguments, timeout):
         return apps[home['value']](server, tool, arguments, timeout)
     return ads.Company(main, list(apps) if holders is None else holders, scope, call, clock=lambda: now['at'],
-                       today=lambda: datetime.date(2026, 12, 23), seconds=seconds)
+                       today=lambda: datetime.date(2026, 12, 23), until=time.monotonic() + seconds)
 out = {}
 A, B = 'co-' + 'a' * 32, 'co-' + 'b' * 32
 
@@ -199,6 +199,15 @@ company(G, {'ag-1': sees, 'ag-2': blind}).pick(['1'])
 company(G, {'ag-1': sees, 'ag-2': blind}).spend(7, False)
 out['turned_off'] = company(G, {'ag-1': sees, 'ag-2': blind}, holders=['ag-2']).spend(7, False)['current']['state']
 
+# A save whose time ran out, waiting for a worker or on the App, changes nothing: its caller was told it was not saved.
+late = company(G, {'ag-1': sees, 'ag-2': blind})
+def ends(tool, arguments):
+    late.until = 0
+blind.change = ends
+out['late_save'] = [company(G, {'ag-1': sees, 'ag-2': blind}, seconds=0).pick([]), late.pick(['2']), None]
+blind.change = None
+out['late_save'][2] = company(G, {'ag-1': sees, 'ag-2': blind}).accounts()['picked']
+
 # A read that ran out of time goes on from what it kept.
 D = 'co-' + 'd' * 32
 many = Meta([account(n) for n in range(1, 7)], {(str(n), now7): ('1', 'EGP') for n in range(1, 7)})
@@ -219,7 +228,7 @@ def hold(tool, arguments):
 app.change = hold
 got = []
 lock = threading.local()
-threads = [threading.Thread(target=lambda: got.append(ads.Company(A, [A], fixed, lambda s, t, a, x: app(s, t, a, x), clock=lambda: now['at'], today=lambda: datetime.date(2026, 12, 23)).spend(7, False))) for _ in range(2)]
+threads = [threading.Thread(target=lambda: got.append(ads.Company(A, [A], fixed, lambda s, t, a, x: app(s, t, a, x), clock=lambda: now['at'], today=lambda: datetime.date(2026, 12, 23), until=time.monotonic() + 50).spend(7, False))) for _ in range(2)]
 @contextlib.contextmanager
 def fixed(profile):
     yield
@@ -258,7 +267,18 @@ class Router:
     def add_post(self, path, handler): routes[path] = handler
 class Adapter:
     def _check_auth(self, request): return None if request.key else [401, None]
+budget = {}
+module.Company = lambda *args, until, **kwargs: budget.update(until=until)
+gateway = types.ModuleType('gateway.run'); gateway._profile_runtime_scope = None
+profiles = types.ModuleType('hermes_cli.profiles'); profiles.get_profile_dir = lambda name: '/'
+apps = types.ModuleType('gp.apps'); apps.held = lambda home: []
+sys.modules.update({'gateway': types.ModuleType('gateway'), 'gateway.run': gateway, 'hermes_cli': types.ModuleType('hermes_cli'), 'hermes_cli.profiles': profiles})
+importlib.import_module('gp.apps').held = apps.held
 def answered(body, act, company_of):
+    if body == 'slow':
+        started = time.monotonic(); time.sleep(0.2); company_of('a', ['a'])
+        out['from_arrival'] = budget['until'] - started <= module.SECONDS
+        return {}
     ran.append([act, threading.current_thread().name.rsplit('_', 1)[0]])
     if body == 'bad': raise ValueError('days')
     return {'state': 'pick'}
@@ -268,6 +288,7 @@ class Asked:
     def __init__(self, key, body): self.key, self.body = key, body
     async def json(self): return self.body
 out['routes'] = [factories[0][0], sorted(routes), [asyncio.run(routes['/gtmworks/ad-spend'](Asked(*one))) for one in ((False, {}), (True, {}), (True, 'bad'))], ran]
+asyncio.run(routes['/gtmworks/ad-spend'](Asked(True, 'slow')))
 print(json.dumps(out))
 `;
 const folder=mkdtempSync(join(tmpdir(),'ad-spend-'));
@@ -360,4 +381,10 @@ test('a reading is not given again once the App is off for the Agent whose sign-
 test('the routes check the Engine\'s key first and work on threads of their own, never the gateway\'s',()=>{
  assert.deepEqual(said().routes,['api_server',['/gtmworks/ad-accounts','/gtmworks/ad-accounts/pick','/gtmworks/ad-spend'],
   [[401,null],[200,{state:'pick'}],[422,{detail:'days'}]],[['spend','gtmworks-ad-spend'],['spend','gtmworks-ad-spend']]]);
+});
+
+test('a request\'s time runs from its arrival, and a save whose time is over changes nothing',()=>{
+ const out=said();
+ assert.equal(out.from_arrival,true);
+ assert.deepEqual(out.late_save,[{state:'unread'},{state:'unread'},['1']]);
 });
