@@ -78,6 +78,13 @@ const ended:RoutineRunData={...running,outcome:'text',text:'Spend 806 EGP, 22 le
 ],seconds:null}};
 const drawn=(initial:RoutineRunData) => render(<><div className="gw"><RoutineRun initial={initial} company="co-1" agent={agent} routine={routine.id} session="cron_aa000000a1_1765184400000"/></div></>);
 
+// #4344: what a run wrote before it failed is shown, and never as if it were its result.
+test('a run that failed says so above what it wrote', async () => {
+ const screen = await drawn({...ended,outcome:'failed',text:'Half of the report.'});
+ await expect.element(screen.getByText('Half of the report.')).toBeVisible();
+ expect([...document.querySelectorAll('.plan-run-note, .plan-run-text')].map(node => node.textContent)).toEqual(['Write the weekly report.', 'Failed', 'Half of the report.']);
+});
+
 // #3996: a Routine's run page lists the earlier runs apart from the one shown, with time, duration, outcome and result.
 test('a run page lists the earlier runs without repeating the run shown', async () => {
  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })));

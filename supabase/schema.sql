@@ -5198,6 +5198,34 @@ $$;
 ALTER FUNCTION public.end_handovers_stopped(ids bigint[]) OWNER TO postgres;
 
 --
+-- Name: end_links_with_maker(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.end_links_with_maker() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare ended public.company_links;
+begin
+ -- Asked here and not on the trigger, which would tie it to the column and bar a later change of its type.
+ if new.role is not distinct from old.role and new.removed_at is not distinct from old.removed_at then return null; end if;
+ for ended in update public.company_links l set cancelled_at = now()
+  where l.company_id = new.company_id and l.made_by = new.person_id and l.used_at is null and l.cancelled_at is null and l.ends_at > now()
+   and ((l.kind = 'invite' and (new.removed_at is not null or new.role <> 'owner'))
+     or (l.kind = 'guest' and (new.removed_at is not null or new.role = 'viewer')))
+  returning l.* loop
+  if ended.kind = 'invite' then
+   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at)
+    values(ended.company_id,auth.uid(),public.log_actor_kind(ended.company_id,auth.uid()),(select name from public.people where id=auth.uid()),'member','invite_link_cancelled',
+     jsonb_build_object('label',ended.label,'role',ended.role,'private','managers'),'company_links',nextval('public.company_link_log_seq'),now());
+  end if;
+ end loop;
+ return null;
+end $$;
+
+ALTER FUNCTION public.end_links_with_maker() OWNER TO postgres;
+
+--
 -- Name: end_permission_delivery(uuid, uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -18786,6 +18814,12 @@ CREATE TRIGGER member_audit_trigger AFTER INSERT OR DELETE OR UPDATE ON public.m
 CREATE TRIGGER member_ends_guest AFTER INSERT OR UPDATE OF removed_at ON public.members FOR EACH ROW WHEN ((new.removed_at IS NULL)) EXECUTE FUNCTION public.member_ends_guest();
 
 --
+-- Name: members member_ends_links; Type: TRIGGER; Schema: public; Owner: postgres
+--
+
+CREATE TRIGGER member_ends_links AFTER UPDATE ON public.members FOR EACH ROW EXECUTE FUNCTION public.end_links_with_maker();
+
+--
 -- Name: members member_guard; Type: TRIGGER; Schema: public; Owner: postgres
 --
 
@@ -23085,6 +23119,12 @@ GRANT ALL ON FUNCTION public.edit_screen_note(n uuid, w text, voice_error_text t
 --
 
 REVOKE ALL ON FUNCTION public.end_handovers_stopped(ids bigint[]) FROM PUBLIC;
+
+--
+-- Name: FUNCTION end_links_with_maker(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.end_links_with_maker() FROM PUBLIC;
 
 --
 -- Name: FUNCTION end_permission_delivery(c uuid, conversation uuid, held timestamp with time zone); Type: ACL; Schema: public; Owner: postgres

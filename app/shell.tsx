@@ -17,7 +17,7 @@ import { agentFaceStates, type AgentFaceState } from '@/lib/agent-face-states';
 import { renderOf } from '@/lib/open-turns-read.mjs';
 import { headers } from 'next/headers';
 import { ShellIcon } from '@/components/shell-icon';
-import { CallableAgentsProvider, ComposerPlaceProvider } from '@/app/conversation-composer';
+import { CallableAgentsProvider, ComposerPlaceProvider } from '@/app/composer-place';
 import Switcher from '@/app/c/[slug]/[[...section]]/switcher';
 import RecentChats from './recent-chats';
 import SidebarProjects from './sidebar-projects';
