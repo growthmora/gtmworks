@@ -63,7 +63,7 @@ test('the install job runs the scan inside the first Engine with the real secret
  const install=installJob().steps.map(step=>step.run||'').join('\n');
  const line=install.split('\n').find(text=>text.includes('check-hermes-keys.py'));
  assert.ok(line,'the scan runs');
- for(const name of ['POSTGRES_PASSWORD','PGSODIUM_ROOT_KEY','SUPABASE_JWT_SECRET','SUPABASE_SERVICE_ROLE_KEY','WEBHOOK_ENCRYPTION_KEY','SETUP_CODE']) assert.ok(line.includes(name),name);
+ for(const name of ['POSTGRES_PASSWORD','PGSODIUM_ROOT_KEY','SUPABASE_JWT_SECRET','SUPABASE_JWT_SIGNING_KEYS','SUPABASE_JWT_VERIFY_KEYS','SUPABASE_SERVICE_ROLE_KEY','WEBHOOK_ENCRYPTION_KEY','SETUP_CODE']) assert.ok(line.includes(name),name);
  assert.match(line,/\.env\.install \| docker exec -i -u hermes "\$name"/);
  // Every Engine's own folder is scanned, the first and each Company's.
  assert.match(install,/for folder in \.engines\/\*\/; do/);

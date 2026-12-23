@@ -50,3 +50,9 @@ After the change above, a Member's Company home still asked its reads in two rou
 Measured on the stand-in (`tests/member-page-reads.spec.ts`), the requests a Member's Company home asks went from 21 in 4 rounds (before #3672), to 15 in 2 rounds (the check above), to 4 in 1 round. The server's own read of the Company's Engine record is kept by the server once read and is not counted.
 
 A known follow-up, kept as it is here (decided by Hermes on #3672): the Conversations part of `company_page_reads` has no limit. The read it folds paged 1,000 rows at a time but read every page, so it was unbounded in total too. A Member with very many Conversations gets them in one answer per page drawn. A limit would change which Conversations the sidebar and All conversations list, so it needs its own decision.
+
+## Addendum: Auth signs with a key of the install's own (2026-12-23, #4456)
+
+Auth gives a client that asks for `openid`, as ChatGPT does, an ID token only when it holds an asymmetric key. So the installer now makes each install an ES256 key, which signs every token, and keeps the install's secret as a key that only verifies (`lib/install-env.mjs`). PostgREST and Storage hold the secret and the public part, so in point 3 a token signed by either passes. Only Auth holds the private key.
+
+The decision above stands. The app could now check a signature with the published key, but a signature alone still misses a session ended elsewhere and a closed account, the reason that option was rejected. The key is hard to take back: a release from before it refuses the tokens it signed until they expire (`docs/install.md`).

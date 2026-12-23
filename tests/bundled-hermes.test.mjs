@@ -357,7 +357,7 @@ ${archiveReadArm({entries:"printf '%s\\n' .env.install var/lib/postgresql/data/ 
   file=; previous=; all="$*"
   for argument do [ "$previous" = --env-file ] && file=$argument; previous=$argument; done
   if [ -n "$file" ]; then
-   exec env -i PATH="$PATH" sh -c 'set -a; case "$1" in /*) . "$1";; *) . "./$1";; esac; set +a; shift; exec node "$@"' sh "$file" "$INSTALL_ENV" \${all##*install-env.mjs }
+   exec env -i PATH="$PATH" node --env-file="$file" "$INSTALL_ENV" \${all##*install-env.mjs }
   fi
   exec node "$INSTALL_ENV" \${all##*install-env.mjs };;
  *'exec -T db psql'*)
@@ -477,6 +477,10 @@ test('update recreates the auth service with its password settings and waits unt
  const install=installDirectory(t,'scripts/install.sh',generateInstallEnv());
  const update=install.run();
  assert.equal(update.status,0,update.stderr);
+ // The database's API and Storage hold the install's keys before Auth signs with them (#4456).
+ const commands=install.commands();
+ const verifiers=commands.search(/up -d --no-deps --wait --wait-timeout 300 rest storage\n/);
+ assert.ok(verifiers>0&&verifiers<commands.search(/up -d --no-deps --wait --wait-timeout 300 auth web worker\n/),commands);
  // compose up recreates a service whose settings changed; --wait needs auth's healthcheck to pass before success.
  assert.match(install.commands(),/up -d --no-deps --wait --wait-timeout 300 auth web worker\n/);
  assert.ok(compose.services.auth.healthcheck?.test,'auth has a healthcheck for --wait');

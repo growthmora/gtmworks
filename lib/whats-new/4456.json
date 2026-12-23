@@ -1,0 +1,5 @@
+{
+ "issue": 4456,
+ "date": "2026-12-23",
+ "en": { "title": "ChatGPT connects to an installed server", "body": "Add your install’s /mcp address in ChatGPT, sign in and approve: it now connects, where it used to fail right after you approved." }
+}
