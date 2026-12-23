@@ -29,7 +29,7 @@ type Drawer={open:boolean,setOpen:(open:boolean)=>void,covered:boolean,overlay:O
 const DrawerContext=createContext<Drawer>({open:false,setOpen:()=>{},covered:false,overlay:'none',menu:{current:null},opening:null});
 // The phone shell's one overlay layer (#3984, ADR 0075): the drawer and Lead's dock are one state, so opening one closes
 // the other and two never stack. A new overlay of the shell joins this type in the pull request that adds it.
-export type Overlay='none'|'drawer'|'dock'|'notes';
+export type Overlay='none'|'drawer'|'dock'|'notes'|'sheet';
 // A press whose page has not landed this long after it draws that page's loading frame (#771): a page that was prepared
 // (lib/link) lands sooner and is drawn with no frame before it; anything slower shows its frame within the time a
 // person reads as at once.
@@ -51,8 +51,10 @@ export function OnlyAt({narrow,children}:{narrow:boolean,children:ReactNode}) {
 // page folds it apart from the rest, closed until they open it, as the design does. The dock opens beside any page (⌘J).
 // `covers`: the open dock covers the page (a phone), as a modal dialog. `setDock(false,true)` closes it for a page the
 // person is leaving to, so no Back step is spent on it (app/overlay-back).
-type ShellFrame={panel:boolean,foldable:boolean,togglePanel:()=>void,dock:boolean,covers:boolean,setDock:(open:boolean,leaving?:boolean)=>void};
-const ShellFrameContext=createContext<ShellFrame>({panel:true,foldable:true,togglePanel:()=>{},dock:false,covers:false,setDock:()=>{}});
+// `sheet`: the row of the drawer's list whose sheet shows (#4435, app/conversation-sheet), by the id its ⋯ gave; `setSheet(null)`
+// closes it back to the drawer, and it is null where no shell is around the list.
+type ShellFrame={panel:boolean,foldable:boolean,togglePanel:()=>void,dock:boolean,covers:boolean,setDock:(open:boolean,leaving?:boolean)=>void,sheet:string|null,setSheet:((row:string|null)=>void)|null};
+const ShellFrameContext=createContext<ShellFrame>({panel:true,foldable:true,togglePanel:()=>{},dock:false,covers:false,setDock:()=>{},sheet:null,setSheet:null});
 export const useShellFrame=()=>useContext(ShellFrameContext);
 export type PanelKept={rest:boolean,work:boolean};
 const keepPanel=(name:string,on:boolean)=>{ document.cookie=`${name}=${on?1:0}; path=/; max-age=31536000; samesite=lax`; };
@@ -69,7 +71,10 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
  const place=useShellPlace(); const isChat=chat??place.chat;
  const [overlay,setOverlay]=useState<Overlay>('none');
  const open=overlay==='drawer', dockOpen=overlay==='dock';
- const closeOverlay=useCallback(()=>setOverlay('none'),[]);
+ // A row's sheet gives way to the drawer it was opened from; every other overlay to the page.
+ const closeOverlay=useCallback((depth:number)=>setOverlay(was=>depth&&was==='sheet'?'drawer':'none'),[]);
+ const [sheetOf,setSheetOf]=useState<string|null>(null); const sheet=overlay==='sheet'?sheetOf:null;
+ const setSheet=useCallback((row:string|null)=>{ if(row) setSheetOf(row); setOverlay(was=>row?'sheet':was==='sheet'?'drawer':was); },[]);
  const narrow=useSyncExternalStore(subscribe,()=>window.matchMedia(narrowQuery).matches,()=>false);
  // Screen notes join the phone shell's one overlay owner (#4104, ADR 0075): opening them closes the drawer or the dock,
  // and opening either of those closes them. On a computer they are not an overlay that covers anything, so the dock leaves
@@ -94,7 +99,7 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
  // The page is hidden behind an overlay, so it is inert and does not scroll. Screen notes hide nothing: the page is what
  // the person points at, and the browser finds no inert part under a finger (#4399).
  const covered=narrow&&overlay!=='none'&&overlay!=='notes';
- const leave=useOverlayBack(overlay!=='none',narrow,closeOverlay);
+ const leave=useOverlayBack(overlay==='none'?0:overlay==='sheet'?2:1,narrow,closeOverlay);
  // One way in for each overlay: `layer` opens it (closing the other) or closes it if it is the one open; `away` closes it for
  // a new page, and is kept only when that overlay is the one closing ("N" under the dock leaves the dock and its Back as
  // they are).
@@ -110,7 +115,7 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
  const pathname=usePathname();
  // A new page closes the drawer, whatever opened it (a link, Back, a redirect).
  const [shown,setShown]=useState(pathname);
- if(shown!==pathname) { setShown(pathname); setOverlay(was=>was==='drawer'?'none':was); }
+ if(shown!==pathname) { setShown(pathname); setOverlay(was=>was==='drawer'||was==='sheet'?'none':was); }
  const drawer=useRef<HTMLElement>(null); const shell=useRef<HTMLDivElement>(null);
  // A press on a link in the drawer closes it too, wherever the link leads (#1456): a link to the page shown, or one that
  // changes only the search ("New agent" from Chats, /chat?new=agent), keeps the pathname, and the drawer would stay over
@@ -127,14 +132,15 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
  useEffect(()=>{ const close=()=>setOpen(false); drawerClosers.add(close); return ()=>{ drawerClosers.delete(close); }; },[setOpen]);
  // On a narrow screen the open drawer covers the page: the page behind it (all but the menu button) is inert, so
  // neither the keyboard nor assistive technology reaches it.
- const wasOpen=useRef(false);
+ const wasOpen=useRef(false); const before=useRef<Overlay>('none');
  // While the drawer covers the page it holds the keyboard: focus moves into it, Tab and Shift+Tab wrap inside it,
  // Escape closes it, and closing it in any way gives focus back to the menu button. While it covers the page it is
  // announced as a modal dialog; beside the page it stays a labelled landmark.
  useEffect(()=>{
   // Closing gives focus back to the menu button, unless a new chat's composer waits for it or has already taken it.
   if(!open) {
-   if(wasOpen.current) { const composer=shell.current?.querySelector<HTMLTextAreaElement>('.app-content .composer__input');
+   // To a row's sheet the focus goes with it, and the sheet gives it back to its row.
+   if(wasOpen.current&&current.current!=='sheet') { const composer=shell.current?.querySelector<HTMLTextAreaElement>('.app-content .composer__input');
     // Words asked for the composer (the search box's "Ask …") are its to take, with the focus.
     if(composer&&composerWordsWaiting()) offerComposerFocusAgain();
     else if(composer&&takeComposerFocus(location.pathname+location.search)!==null) composer.focus();
@@ -143,7 +149,7 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
   }
   wasOpen.current=true;
   const targets=()=>Array.from(drawer.current?.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])')||[]).filter(node=>node.getClientRects().length>0);
-  targets()[0]?.focus();
+  if(before.current!=='sheet') targets()[0]?.focus();
   const keys=(event:KeyboardEvent)=>{
    // An open modal dialog (the apps sheet opened from the drawer, or any other) holds the keyboard: its Escape closes it alone.
    if(document.querySelector('dialog:modal')) return;
@@ -158,6 +164,7 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
   document.addEventListener('keydown',keys);
   return ()=>document.removeEventListener('keydown',keys);
  },[open,setOpen]);
+ useEffect(()=>{ before.current=overlay; },[overlay]);
  // The page a person pressed a link to, in this Company, while it is on its way (lib/page-opening): after frameAfter its
  // loading frame takes the page's place in the page's own frame (PageFrame), and the page left stays mounted, out of sight,
  // lands. A link to the page shown (a Card's sheet, a filter) draws none.
@@ -178,8 +185,8 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
  // design-reference-layout: app/home.js, noPanel).
  const bare=place.section==='agents'||place.section==='settings'||/^\/c\/[^/]+\/plan\/?$/.test(pathname);
  const panel=bare?false:work?panels.work:panels.rest;
- const frame=useMemo<ShellFrame>(()=>({panel,foldable:!bare,dock:dockOpen,covers:dockOpen&&narrow,setDock:setDockOpen,
-  togglePanel:()=>setPanels(was=>{ const next=work?{...was,work:!was.work}:{...was,rest:!was.rest}; keepPanel(panelCookies[work?'work':'rest'],work?next.work:next.rest); return next; })}),[panel,bare,dockOpen,narrow,setDockOpen,work]);
+ const frame=useMemo<ShellFrame>(()=>({panel,foldable:!bare,dock:dockOpen,covers:dockOpen&&narrow,setDock:setDockOpen,sheet,setSheet,
+  togglePanel:()=>setPanels(was=>{ const next=work?{...was,work:!was.work}:{...was,rest:!was.rest}; keepPanel(panelCookies[work?'work':'rest'],work?next.work:next.rest); return next; })}),[panel,bare,dockOpen,narrow,setDockOpen,sheet,setSheet,work]);
  // ⌘J (Ctrl J) opens and closes the dock from any page, by the key's place, as ⌘K's search does.
  useEffect(()=>{
   if(!dock) return;
@@ -252,7 +259,8 @@ export function PageFrame({title,breadcrumb,actions,back,children}:{title:string
  </>;
 }
 
-// A phone's top bar ends with search, Lead and, while the Company has the Plan board on, its bell (#4131; the desktop
+// A phone's top bar ends with search, Lead and, while the Company has the Plan board on or the reader is an
+// Administrator (#4438), its bell (#4131; the desktop
 // top bar holds the same one), so a phone and an installed Plan board still reach the person's notifications.
 function PhoneTop() {
  const {t}=useI18n(); const {setDock,dock}=useShellFrame(); const shown=useContext(PhoneTopContext); const narrow=useNarrow();
@@ -260,12 +268,12 @@ function PhoneTop() {
  return <div className="m-top-end">
   <button type="button" className="circle-btn" aria-label={t('search')} aria-haspopup="dialog" onClick={openSearchBox}><ShellIcon name="search"/></button>
   {shown.lead&&<button type="button" className="circle-btn m-lead" aria-label={t(shown.viewer?'dockOpenRead':'dockOpen',shown.lead)} aria-pressed={dock} onClick={()=>setDock(!dock)}>{shown.face}</button>}
-  {narrow&&shown.slug&&shown.bell&&<div className="top-bell"><ShellBell slug={shown.slug} plan={shown.bell}/></div>}
+  {narrow&&shown.slug&&(shown.bell||shown.alertsOf)&&<div className="top-bell"><ShellBell slug={shown.slug} plan={shown.bell} alertsOf={shown.alertsOf}/></div>}
  </div>;
 }
 // `lead`: the main Agent's name, none while the Company has no Agent (then the head holds search alone); `bell`: the Plan
-// board's path while the Company has it on.
-export const PhoneTopContext=createContext<{lead?:string,viewer:boolean,face:ReactNode,slug?:string,bell?:string}|null>(null);
+// board's path while the Company has it on; `alertsOf`: the Company's id for an Administrator, as the top bar's.
+export const PhoneTopContext=createContext<{lead?:string,viewer:boolean,face:ReactNode,slug?:string,bell?:string,alertsOf?:string}|null>(null);
 
 // The title of the page at `path` (below the Company's address) as its loading frame names it, or '' when only its data
 // says it (a Conversation's is "Chats", as its page's own top bar).

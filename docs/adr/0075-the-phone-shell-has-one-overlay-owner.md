@@ -19,7 +19,7 @@ into the drawer's footer.
 
 ## Decision
 
-1. **One owner.** The phone shell's overlay layer is one state in `app/frame.tsx`: `overlay: 'none' | 'drawer' | 'dock'`
+1. **One owner.** The phone shell's overlay layer is one state in `app/frame.tsx`: `overlay: 'none' | 'drawer' | 'dock' | 'notes' | 'sheet'`
    (the `Overlay` type). Opening one closes the other; two never show at once. `setOpen` (the drawer) and `setDock`
    (the dock) stay the parts' ways in, and both write that one state.
 2. **An open overlay covers the page.** While one is open on a phone, everything behind it is inert and the page does not
@@ -30,6 +30,9 @@ into the drawer's footer.
    Screen notes (`'notes'`, #4104, ADR 0077) are the one overlay that hides nothing: the person points at the page, so
    under them it is never inert, and the notes' layer keeps every press and swipe from it while picking; paused, the page
    is used and scrolls as ever, and the notes stay open over the next page, where Back closes them first (#4399).
+   A Conversation row's sheet (`'sheet'`, #4435) is opened from the drawer's list: the drawer gives way to it, so one shows, and
+   comes back when it closes, where the person left the list. It takes a second history entry, so Back closes the sheet to the
+   drawer and the next Back closes the drawer.
 3. **Back and Escape close the open one, and stay on the page.** Opening an overlay adds a history entry of the same
    address; the phone's Back closes it (`app/overlay-back.ts`). Closed by its own control, Escape or the scrim, it takes
    that entry back, so the next Back leaves the page as before. Closed for a new page (a link in the drawer, "N", the

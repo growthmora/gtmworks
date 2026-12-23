@@ -631,3 +631,19 @@ test('a saved view drops Administrator-only person choices for anyone else, and 
  const member = sidebarView(stored, { admin: false });
  assert.deepEqual(member.saved[0].conversations, { sort: 'name', group: 'status', then: 'day', rows: 'two', unread: false, agents: [], everyone: false, people: [], labels: [] }, 'a demoted Administrator\'s saved People view reads as the default arrangement');
 });
+
+test('a snooze set to its last activity, as Undo sets it, puts a Conversation back as it was, whatever had brought it there (#4435)', () => {
+ const now = new Date(2026, 11, 16, 13, 0), at = (hour, minute = 0) => new Date(2026, 11, 16, hour, minute).toISOString();
+ for (const [what, was] of [
+  ['never snoozed, unread', { at: at(8), readAt: at(7), archived: false }],
+  ['never snoozed, read', { at: at(8), readAt: at(9), archived: false }],
+  ['marked unread', { at: at(8), readAt: null, archived: false }],
+  ['back by its time', { at: at(8), readAt: at(9), snoozedAt: at(10), snoozedUntil: at(12), archived: false }],
+  ['back early, by a Turn', { at: at(11), readAt: at(9), snoozedAt: at(10), snoozedUntil: at(20), archived: false }],
+ ]) {
+  const before = settleSnooze(was, now);
+  assert.equal(before.snoozed, false, what);
+  assert.equal(settleSnooze({ ...was, snoozedAt: at(13), snoozedUntil: at(23) }, now).snoozed, true, what);
+  assert.deepEqual(settleSnooze({ ...was, snoozedAt: at(13), snoozedUntil: before.at }, now), before, what);
+ }
+});

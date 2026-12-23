@@ -64,8 +64,8 @@ select results_eq($$select actor_id,actor_kind,action,details->'card',details->>
   ('e8000000-0000-0000-0000-000000000002'::uuid,'agent','agent_card_shown','{"kind":"draft","title":"Campaign plan"}'::jsonb,'true','20000000-0000-0000-0000-000000000003')$$,
  'each card shown is logged once, privately, as the Agent delivering it, with its kind and title');
 
--- Who reads them: each card only its Conversation's person, the Owner included; each log row its person, the Owner and
--- the Manager.
+-- Who reads them: each card only its Conversation's person, the Owner included; each log row its person and the
+-- Owner (#4454).
 create temporary table seen(n int, cards int, others int, logged int);
 grant insert on seen to authenticated;
 set local role authenticated;
@@ -80,8 +80,8 @@ insert into seen select 4,(select count(*) from public.reply_cards),(select coun
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
 insert into seen select 5,(select count(*) from public.reply_cards),(select count(*) from public.reply_cards where conversation_id<>'e9000000-0000-0000-0000-000000000005'),(select count(*) from public.company_log where action='agent_card_shown');
 reset role;
-select results_eq($$select * from seen order by n$$,$$values (1,1,0,3),(2,1,0,3),(3,1,0,1),(4,0,0,0),(5,0,0,0)$$,
- 'each person reads the card of their own Conversation and no other, the Owner included; the log rows are read by their person, the Owner and the Manager, and not by another Contributor or the Viewer');
+select results_eq($$select * from seen order by n$$,$$values (1,1,0,3),(2,1,0,1),(3,1,0,1),(4,0,0,0),(5,0,0,0)$$,
+ 'each person reads the card of their own Conversation and no other, the Owner included; the log rows are read by their person and the Owner, and not by the Manager for another person''s Conversation, another Contributor or the Viewer');
 delete from public.member_agent_access where person_id='20000000-0000-0000-0000-000000000003' and agent_id='e8000000-0000-0000-0000-000000000002';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);

@@ -8,6 +8,8 @@ export function cancelSignIn(connection:import('../engine.mjs').EngineConnection
 export function disconnectSignIn(connection:import('../engine.mjs').EngineConnection,provider:string):Promise<{state:'disconnected'|'nothing'|'refused'|'unreachable'|'failed'}>;
 export function readSubscriptionAccounts(connection:import('../engine.mjs').EngineConnection,options?:{email?:boolean,owner?:boolean}):Promise<{state:'found'|'refused'|'unreachable'|'failed',accounts:{provider:SignInProvider,account:string,exhausted:boolean,dead?:true,email?:string|null}[]|null}>;
 export function readKeysOut(connection:import('../engine.mjs').EngineConnection):Promise<string[]|null>;
+export type AccountStateRow={provider:string,account:string|null,kind:'subscription'|'key',state:'working'|'quota'|'signed_out'|'key_refused'|'unknown',cooled:string[]};
+export function readAccountStates(connection:import('../engine.mjs').EngineConnection):Promise<{state:'found'|'refused'|'unreachable'|'failed',accounts:AccountStateRow[]|null}>;
 export function removeSubscriptionAccount(connection:import('../engine.mjs').EngineConnection,provider:string,account:string):Promise<{state:'disconnected'|'nothing'|'refused'|'unreachable'|'failed'}>;
 export function writeAccountOrder(connection:import('../engine.mjs').EngineConnection,provider:string,entries:{account:string,off:boolean}[]):Promise<{state:'written'|'unsupported'|'refused'|'unreachable'|'failed'}>;
 export type AccountSwitch={id:string,provider:SignInProvider,from:string,to:string,at:number};

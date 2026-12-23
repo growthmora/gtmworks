@@ -2,7 +2,6 @@
   "conversationSnoozeMenu": "Snooze…",
   "conversationSnoozeChange": "Change snooze…",
   "conversationUnsnooze": "Unsnooze",
-  "conversationSnoozedToast": "Snoozed",
   "conversationUnsnoozedToast": "Unsnoozed",
   "conversationSnoozeFailed": "The snooze didn’t save. Try again.",
   "conversationSnoozeTitle": "Snooze conversation",
