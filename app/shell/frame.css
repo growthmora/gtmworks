@@ -10,12 +10,26 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 
 /* ---------- the frame: the rail down the start edge, the top bar across, the panel, the page and the dock ---------- */
 .gw.app-layout.has-rail {
-  grid-template-columns: var(--gw-rail-w) var(--gw-panel-w) minmax(0, 1fr) auto auto;
+  grid-template-columns: var(--gw-rail-w) var(--gw-panel-now) minmax(0, 1fr) auto auto;
   grid-template-rows: var(--gw-top-h) minmax(0, 1fr);
   grid-template-areas: "rail top top top top" "rail panel main agents dock";
   background: var(--gw-bg-pane); color: var(--gw-text-1);
   font-size: var(--gw-fs-row-now); font-weight: var(--gw-fw-regular); line-height: 1.5;
 }
+/* The panel's width (#4436): 300px on a wide window and 248px below it, or the width the person dragged it to
+   (`--gw-panel-kept`, app/panel-edge.tsx), which gives way on a narrower window so the chat keeps 320px. What the wider
+   panel takes, the Agent's details give, down to 264px, so the chat keeps its column and its gutters. */
+@media (min-width: 768px) { .gw.app-layout.has-rail { --gw-panel-now: clamp(var(--gw-panel-w), var(--gw-panel-kept, var(--gw-panel-w)), max(var(--gw-panel-w), 100vw - var(--gw-rail-w) - var(--gw-strip-w) - 320px)); } }
+@media (min-width: 1024px) { .gw.app-layout.has-rail { --gw-panel-now: clamp(var(--gw-panel-w), var(--gw-panel-kept, var(--gw-panel-w)), max(var(--gw-panel-w), 100vw - var(--gw-rail-w) - var(--gw-strip-w) - var(--gw-details-w) - 320px)); } }
+@media (min-width: 1280px) {
+  .gw.app-layout.has-rail { --gw-panel-now: clamp(var(--gw-panel-w), var(--gw-panel-kept, var(--gw-panel-wide-w)), var(--gw-panel-most-w)); }
+  .gw.app-layout.has-rail[data-panel="1"] { --gw-details-now: clamp(var(--gw-details-least-w), 100vw - var(--gw-rail-w) - var(--gw-panel-now) - var(--gw-strip-w) - var(--gw-chat-col) - 32px, var(--gw-details-w)); }
+}
+.gw .panel-edge { position: absolute; z-index: 20; inset-block: 0; inset-inline-end: -6px; width: 8px; cursor: col-resize; touch-action: none; user-select: none; outline: none; }
+.gw .panel-edge::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: 1px; width: 2px; transition: background-color var(--gw-dur-fast) var(--gw-ease-out); }
+@media (hover: hover) { .gw .panel-edge:hover::after { background: var(--gw-border-1); } }
+.gw .panel-edge.is-dragging::after { background: var(--gw-text-3); }
+.gw .panel-edge:focus-visible::after { background: var(--gw-focus); }
 /* The shell's own parts take the shell's face; each page keeps the face its own stylesheet gives it, so the grid names
    none (#3835: a face set here reached every page, the Home's figures included, past DESIGN.md's). */
 .gw .shell-rail, .gw .shell-top, .gw .shell-tabbar, .gw .frame-head, .gw .lead-dock, .gw .astrip { font-family: var(--gw-font); }
@@ -192,19 +206,8 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
 .gw.has-rail .sidebar .sb-sec { margin-top: 12px; }
 .gw.has-rail .sidebar .sb-label, .gw.has-rail .sidebar .lhead__t { font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-3); }
 .gw.has-rail .sidebar .sb-all { margin: 4px 0 0; }
-/* The Agents as rows (design-reference-layout: each Agent's face, name and what its Team chat is doing). */
-.gw.has-rail .sidebar .agent-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
-.gw.has-rail .sidebar .agent-cell { display: flex; align-items: center; }
-.gw.has-rail .sidebar .agent-tile {
-  flex-direction: row; justify-content: flex-start; gap: 8px; width: 100%; min-height: var(--gw-row-now); padding: 2px 8px; border-radius: var(--gw-r-xs); text-align: start;
-}
-.gw.has-rail .sidebar .agent-tile__name { text-align: start; font-size: var(--gw-fs-row-now); font-weight: var(--gw-fw-medium); line-height: 1.3; flex: 0 1 auto; }
-.gw .agent-tile__text { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; flex: 1 1 0; min-width: 0; }
-.gw .agent-tile__line { flex: 1 0 100%; min-width: 0; font-size: var(--gw-fs-2xs); line-height: 1.3; color: var(--gw-text-3); white-space: nowrap; overflow: hidden; }
-.gw.has-rail .sidebar .agent-tile__news { position: static; outline: 0; }
-.gw.has-rail .sidebar .agent-tile__plus { width: 24px; height: 24px; }
-.gw.has-rail .sidebar .agent-tile--new { padding-block: 2px; }
-.gw.has-rail .sidebar .agent-cell__pen { top: 50%; transform: translateY(-50%); inset-inline-end: 4px; inset-block-start: 50%; }
+/* The sections' heads are one height, with no air under them (#4436). */
+.gw.has-rail .sidebar :is(.sb-head, .prj-head, .lhead) { min-height: 28px; margin: 0; padding-block: 0; padding-inline: 8px 6px; }
 
 /* ---------- a phone's top bar (design-reference-layout: mtop()): the menu, the place, search and Lead, over the page's own
    head. A frame with no rail (no Company) draws it at every width, where its menu still opens the sidebar (#218). A head
@@ -270,9 +273,12 @@ html[data-density="comfortable"] .gw { --gw-row-now: var(--gw-row-lg); --gw-fs-r
   .gw .drawer-update .sb-update { min-height: 44px; }
   .gw .drawer-top { padding: 8px 12px 4px; }
   .gw .drawer-foot { display: flex; }
-  .gw.has-rail .sidebar .agent-tile { min-height: var(--gw-row-touch); }
-  .gw.has-rail .sidebar .agent-cell { flex-direction: row; }
-  .gw.has-rail .sidebar .agent-cell__pen { position: static; transform: none; }
+  /* The foot fades the list above it; with Update ready between them there is nothing to fade. */
+  .gw .drawer-update + .drawer-foot::before { content: none; }
+  .gw .panel-edge { display: none; }
+  .gw.has-rail > .sidebar > .sb-scroll { padding-inline: 8px; scrollbar-gutter: auto; scrollbar-width: none; }
+  .gw.has-rail .sidebar .sb-sec { margin-top: 4px; }
+  .gw.has-rail .sidebar :is(.sb-head, .prj-head, .lhead) { min-height: 44px; padding-inline-end: 0; }
   .gw .shell-tabbar {
     grid-area: tabs; display: flex; align-items: stretch; justify-content: space-around; height: calc(var(--gw-tabbar-h) + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom); background: var(--gw-bg-chrome); border-top: 1px solid var(--gw-line-1);

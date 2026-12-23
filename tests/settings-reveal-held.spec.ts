@@ -1,5 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
-import { execFileSync } from 'node:child_process';
+import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { giveSharedSpace } from './shared-space';
@@ -12,7 +11,6 @@ import { signIn } from './sign-in';
 // copy still waited in its segment: every id of the part twice, as #2564 found on Settings → Models. Here the reveal is held
 // until the page's reads have landed and been drawn, so that moment comes on every run, then let go, and every change of
 // the document is watched for an id two elements hold at once.
-const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const co=`co-${hex}`;
@@ -26,7 +24,7 @@ test.beforeAll(async({},testInfo)=>{
  const profile=()=>({soul:'',provider:'anthropic',model:'claude-opus-4-6',key:fake.settings.key,config:{},credentials:{},env:{ANTHROPIC_API_KEY:'sk-ant-playwright-test-only-0123456789'}});
  await giveSharedSpace(fake,company,profile());
  fake.settings.profiles.set(co,{...profile(),description:'Leads the work.'});
- query(`do $$ begin
+ await laneRunAsync(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead',true,'${co}');
   insert into public.company_profiles(company_id,profile,tools_confirmed,skills_shared) values ('${company}','${co}',true,true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false,skills_shared=true;
@@ -77,7 +75,7 @@ test('Your account holds each id once while its note waits for its reveal, the A
  expect((await abouts).ok(),'the Abouts were read').toBe(true);
  // The Abouts have reached the page (Lead's tile in the sidebar names its About), and what the reads brought has been
  // drawn (the page has stopped changing), while the parts still wait in their segments.
- await expect(page.locator('.agent-tile[title="Lead · Leads the work."]'),'the Abouts reached the page').toBeAttached({timeout:30000});
+ await expect(page.locator('.agent-tile[title^="Lead · Leads the work."]'),'the Abouts reached the page').toBeAttached({timeout:30000});
  await settled(page);
  const waiting=await take(page);
  await expect(page.locator('div[hidden][id^="S:"] #ac-h-note'),'the note waits, hidden, for its reveal').toBeAttached();

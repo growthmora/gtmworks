@@ -514,7 +514,7 @@ test.describe('on a phone', () => {
   await layerShown(page);
   await page.locator('.mobile-menu').click();
   await expect(page.locator('#sidebar')).toHaveClass(/is-open/);
-  await page.locator('.sn-menu-row').click();
+  await page.locator('#drawer-notes').click();
   await expect(page.locator('.sn-bar')).toBeVisible();
   await expect(page.locator('#sidebar')).not.toHaveClass(/is-open/);
   await expect(page.locator('.lead-dock')).toHaveCount(0);
@@ -532,7 +532,7 @@ test.describe('on a phone', () => {
   await page.locator('.mobile-menu').click();
   await expect(page.locator('#sidebar')).toHaveClass(/is-open/);
   await expect(page.locator('.sn-bar')).toBeHidden();
-  await page.locator('.sn-menu-row').click();
+  await page.locator('#drawer-notes').click();
   await expect(page.locator('.sn-bar')).toBeVisible();
   await expect(page.locator('#sidebar')).not.toHaveClass(/is-open/);
  });
