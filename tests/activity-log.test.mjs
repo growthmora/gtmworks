@@ -244,6 +244,13 @@ test('Card, Member and Agent rows say who changed what', () => {
  assert.deepEqual([passwordCancelled.act, passwordCancelled.obj], [['logActPasswordLinkCancelled'], 'Nour']);
  assert.deepEqual(i18n().t('logActPasswordLinkCancelled'), 'ended an earlier password link for');
  assert.deepEqual([i18n().t('logActPasswordLinkMade'), i18n().t('logActPasswordLinkUsed')], ['made a password link for', 'set a new password with a password link']);
+ // A Member's Outside assistant an Administrator ended (#2140) names both; one who left by themselves removed nobody.
+ const assistantEnded = describeEntry({ subject: 'member', action: 'assistant_ended', person_id: lead, details: { person_name: 'Nour', assistant: 'Claude', private: 'owners', teller: lead } });
+ assert.deepEqual([assistantEnded.act, assistantEnded.obj, assistantEnded.to], [['logActAssistantEnded'], 'Nour', { text: 'Claude' }]);
+ const left = describeEntry({ subject: 'member', action: 'member_removed', actor_id: lead, person_id: lead, details: { person_name: 'Nour' } });
+ const removedByAnother = describeEntry({ subject: 'member', action: 'member_removed', actor_id: seo, person_id: lead, details: { person_name: 'Nour' } });
+ assert.deepEqual([left.act, left.obj, removedByAnother.act, removedByAnother.obj], [['logActMemberLeft'], undefined, ['logActMemberRemoved'], 'Nour']);
+ assert.deepEqual(['logActAssistantEnded', 'logActMemberLeft'].map(name => i18n().t(name)), ['ended an outside assistant of', 'left the company']);
  const long = describeEntry({ subject: 'card', action: 'card_changed', details: { field: 'title', old: 'x'.repeat(200), new: 'y' } });
  assert.equal(long.from.text.length, 80);
  // Every act and value key has words.
