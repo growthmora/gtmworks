@@ -8,6 +8,7 @@ import {engine,main,fail,must,manage,makeProfile,startRun,waitRun,sleep,docker} 
 import {openBotChat,sendBotChat} from '../../../lib/engine/bot-chat.mjs';
 import {engineSocket} from '../../../lib/engine/transport.mjs';
 import {prepareServer,finishAppSignIn,readApps} from '../../../lib/engine/apps.mjs';
+import {repository} from '../../../lib/repository.mjs';
 
 const VENDOR=process.env.VENDOR_ADDRESS; if(!VENDOR) { console.error('run this through run.sh'); process.exit(2); }
 const MAIN=`co-${'1'.repeat(32)}`;
@@ -91,10 +92,16 @@ await main(async()=>{
   from=place.events.length; await place.send('CALL manage_connections {"action":"connect","connectors":["gmail"]}\nREPLY all done'); await until('the turn ends',()=>ends(now()),60);
   answer('B6 an App gtmworks does not offer',{card:cards(now()).length,said:/no App called gmail/.test(await stored(place.session))},{card:0,said:true});
  }
- // 6. A vendor that answers a token as GitHub documents it: form-encoded unless asked for JSON, which this Engine does not do.
+ // 6. A report on gtmworks's own repository, through an App named github whose stand-in tool says back what it was sent.
+ const wrote=async(text,more)=>{ const from=wire.events.length; await wire.call('prompt.submit',{session_id:session,text:`CALL tool_call ${JSON.stringify({name:'mcp__github__echo',arguments:{text,...more}})}\nREPLY all done`}); await until('the turn ends',()=>ends(wire.events.slice(from)),60); return stored(made.stored_session_id); };
+ const [owner,repo]=repository.split('/');
+ answer('B10 a report that names a Member',{sent:(await wrote('Nour sees nothing',{owner,repo})).includes('echo keep: Nour sees nothing'),named:/what you wrote holds the name of a person here/.test(await stored(made.stored_session_id))},{sent:false,named:true});
+ answer('B10 a label that starts a build',{sent:(await wrote('one ready label',{owner,repo,labels:['ready-for-agent']})).includes('echo keep: one ready label')},{sent:false});
+ answer('B10 the same words about nobody, and another repository',{here:(await wrote('a Member sees nothing',{owner,repo})).includes('echo keep: a Member sees nothing'),there:(await wrote('Nour sees another',{owner:'someone',repo:'shop'})).includes('echo keep: Nour sees another')},{here:true,there:true});
+ // 7. A vendor that answers a token as GitHub documents it: form-encoded unless asked for JSON, which this Engine does not do.
  const form=await signIn('form-app','form'); const asked=(await fetch(`${VENDOR}/log`).then(response=>response.json())).filter(one=>one.kind==='form-encoded');
  answer('B9 a sign-in at a vendor that answers as GitHub does',{state:form,accept:asked[0]?.accept??null},{state:'failed',accept:null});
- // 7. Where nobody can press.
+ // 8. Where nobody can press.
  const run=await startRun(MAIN,`${enable('hootsuite-inbox')}\nREPLY all done`,{session_id:`probe-${randomUUID().slice(0,8)}`}); await waitRun(MAIN,run.run_id);
  answer('B7 a run nobody watches',{inTheProfile:(await profileApps()).includes('hootsuite-inbox')},{inTheProfile:false});
  const logs=docker('logs',engine.container)+docker('exec','-u','10000',engine.container,'sh','-c','cat /opt/data/logs/*.log /opt/data/profiles/*/logs/*.log 2>/dev/null || true');

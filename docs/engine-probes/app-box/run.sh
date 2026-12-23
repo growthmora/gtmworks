@@ -26,5 +26,10 @@ SUBNET=$(docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' "$ENGINE_
 export VENDOR_ADDRESS=http://$SUBNET.30:9123 ACCESS_TTL=${ACCESS_TTL:-8}
 docker run -d --name "probe-$NAME-vendor" --network "$ENGINE_NETWORK" --ip "$SUBNET.30" -e VENDOR_PUBLIC="$VENDOR_ADDRESS" -e ACCESS_TTL \
   -v "$REPO/docs/engine-probes/team-tools/vendor.mjs:/vendor.mjs:ro" node:22.14.0-alpine3.21 node /vendor.mjs >/dev/null
+# gtmworks's own server, as the plugin asks it what is private in a report (app/api/agent-reports): here a stand-in that knows
+# one Member, Nour. Nothing in this probe reaches GitHub.
+docker run -d --name "probe-$NAME-web" --network "$ENGINE_NETWORK" --network-alias web node:22.14.0-alpine3.21 node -e '
+require("http").createServer((q,r)=>{let b="";q.on("data",c=>b+=c).on("end",()=>{const t=JSON.parse(b).texts.join(" ");
+r.setHeader("content-type","application/json");r.end(JSON.stringify({found:/Nour/.test(t)?[{kind:"member",words:"Nour"}]:[],version:{kind:"release",name:"v0.0.1"}}))})}).listen(3000)' >/dev/null
 cd "$REPO"
 node "$HERE/probe.mjs"
