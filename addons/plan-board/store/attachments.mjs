@@ -47,17 +47,21 @@ const lockedAttachment=async(db,by,id)=>{
  if(!attachment||attachment.card!==card.id) throw notFound();
  return {card,attachment};
 };
+/** A locked card's cover as an activity entry says it, or null. @param {any} card */
+export const coverNow=card=>{
+ // A photo is kept as contract.mjs photoOf reads it, in its key order, so the same photo twice writes nothing.
+ const photo=card.cover_photo?photoOf(card.cover_photo):null;
+ return card.cover_attachment||card.cover_colour||photo
+  ?{attachment:card.cover_attachment,colour:card.cover_colour,...photo?{photo}:{},size:card.cover_size}:null;
+};
 /**
  * A card's cover set as asked (null takes it off), and an activity entry with the cover before and after; the same
  * cover writes nothing. An AI act's cover the person adds (#1385, store/acts.mjs) is set by it too. @param {Connection} db @param {Asker} by @param {any} card the card as read locked
  * @param {{attachment?:string|null,colour?:string|null,photo?:unknown,size?:string}|null} cover
  */
 export const coverSet=async(db,by,card,cover)=>{
- // A photo is kept as contract.mjs photoOf reads it, in its key order, so the same photo twice writes nothing.
- const was=card.cover_photo?photoOf(card.cover_photo):null;
  const is=cover?.photo?photoOf(cover.photo):null;
- const before=card.cover_attachment||card.cover_colour||was
-  ?{attachment:card.cover_attachment,colour:card.cover_colour,...was?{photo:was}:{},size:card.cover_size}:null;
+ const before=coverNow(card);
  const after=cover&&(cover.attachment||cover.colour||is)
   ?{attachment:cover.attachment??null,colour:cover.colour??null,...is?{photo:is}:{},size:cover.size??card.cover_size}:null;
  if(JSON.stringify(before)===JSON.stringify(after)) return;

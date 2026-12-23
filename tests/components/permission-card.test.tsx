@@ -1,6 +1,7 @@
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
+import { page, userEvent } from 'vitest/browser';
 import { ReplyCard } from '@/app/reply-card';
 import type { DecidePermission, PermissionOutcome } from '@/app/permission-card';
 import { locale } from '@/lib/i18n.mjs';
@@ -15,6 +16,7 @@ type Request = Extract<Card, { kind: 'permission' }>;
 const request = (more: Partial<Request> = {}): Request => ({ id: 7, kind: 'permission', title: 'delete the old exports', description: 'delete the old exports', command: 'rm -r /srv/exports', choices: ['once', 'always', 'deny'], state: 'open', ...more } as Request);
 const words = {
  en: { label: 'Approval request: delete the old exports', command: 'Command', deny: 'Deny', always: 'Always allow', once: 'Allow once', wait: 'Waiting for someone on the team to approve', closed: 'Closed with no answer',
+  runCommand: 'Run a command', showAll: 'Show all', showLess: 'Show less',
   outcome: { once: 'Allowed once', always: 'Always allowed', deny: 'Not allowed' }, refused: 'Your role cannot start or write in a conversation.' }
 };
 const everyone: PermissionChoice[] = ['once', 'always', 'deny'];
@@ -168,13 +170,51 @@ test('while a press is on its way every button is disabled and the pressed one i
  expect(actions()).toBeNull();
 });
 
+// #4167: the Engine's approval card never uses the command as its title; with no description it says a plain sentence,
+// and a long command keeps its line breaks, code font and left-to-right direction, folded until Show all so the buttons
+// stay in view at desktop and phone widths, keyboard included.
+test('a 39,000-character command with no reason has a plain title, folds its row until Show all, and keeps the buttons in view', async () => {
+ const sheets = await Promise.all(['app/tokens.css', 'app/shell.css'].map(async file => (await import(/* @vite-ignore */ `/${file}?inline`)).default as string));
+ const styles = sheets.map(css => Object.assign(document.createElement('style'), { textContent: css }));
+ document.head.append(...styles);
+ onTestFinished(() => styles.forEach(style => style.remove()));
+ const command = Array.from({ length: 650 }, (_, at) => `echo "line ${at + 1} — كتابة عربية طويلة تكفي لتلتف على عدة أسطر في الهاتف والكمبيوتر"`).join('\n');
+ expect(command.length).toBeGreaterThan(39_000);
+ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+  await page.viewport(width, height);
+  const screen = await render(<div dir="ltr" className="gw"><div><ReplyCard card={request({ title: '', description: '', command })} fresh={false} decide={async () => ({ state: 'closed', first: false })} may={everyone}/></div></div>);
+  const group = screen.getByRole('group', { name: `Approval request: ${words.en.runCommand}` });
+  await expect.element(group).toBeVisible();
+  expect(group.element().querySelector('.card__title')?.textContent).toBe(words.en.runCommand);
+  const code = group.element().querySelector('.pcmd__code')!;
+  expect(code.textContent).toBe(command);
+  expect(code.matches(':dir(ltr)'), 'the command is left to right').toBe(true);
+  expect(getComputedStyle(code).fontFamily).toContain('mono');
+  expect(getComputedStyle(code).whiteSpace).toBe('pre-wrap');
+  expect(group.element().querySelector('.pcmd')!.classList.contains('is-folded')).toBe(true);
+  const actions = group.element().querySelector('.card__actions')!.getBoundingClientRect();
+  expect(actions.bottom, `the buttons stay in view at ${width}px`).toBeLessThanOrEqual(height);
+  const more = group.getByRole('button', { name: words.en.showAll });
+  await expect.element(more).toBeVisible();
+  expect(more.element().getAttribute('aria-expanded')).toBe('false');
+  (more.element() as HTMLElement).focus();
+  await userEvent.keyboard('{Enter}');
+  await expect.poll(() => group.element().querySelector('.pcmd')!.classList.contains('is-folded')).toBe(false);
+  await expect.element(group.getByRole('button', { name: words.en.showLess })).toBeVisible();
+  expect(getComputedStyle(group.element().querySelector('.pcmd')!).maxHeight).toBe('none');
+  expect(code.getBoundingClientRect().height).toBeGreaterThan(220);
+  expect(code.scrollHeight).toBe(code.clientHeight);
+  await screen.unmount();
+ }
+});
+
 test('a request that arrives while the chat is open rises in, and one already there does not', async () => {
  const sheets = await Promise.all(['app/tokens.css', 'app/shell.css'].map(async file => (await import(/* @vite-ignore */ `/${file}?inline`)).default as string));
  const styles = sheets.map(css => Object.assign(document.createElement('style'), { textContent: css }));
  document.head.append(...styles);
  onTestFinished(() => styles.forEach(style => style.remove()));
  const screen = await render(<><div dir="ltr" className="gw"><ReplyCard card={request()} fresh decide={async () => ({ state: 'closed', first: false })} may={everyone}/>
-  <ReplyCard card={request({ id: 8, title: 'send the report' })} fresh={false} decide={async () => ({ state: 'closed', first: false })} may={everyone}/></div></>);
+  <ReplyCard card={request({ id: 8, title: 'send the report', description: 'send the report' })} fresh={false} decide={async () => ({ state: 'closed', first: false })} may={everyone}/></div></>);
  expect(getComputedStyle(screen.getByRole('group', { name: words.en.label }).element()).animationName).toBe('gw-rise');
  expect(getComputedStyle(screen.getByRole('group', { name: 'Approval request: send the report' }).element()).animationName).toBe('none');
 });

@@ -2,3 +2,12 @@
    covers the screen from its top edge down to the tab bar, so the head row above the Plan board's frame is not drawn, and
    the card's own head holds Close. PlanBoardFrame marks the frame `data-card="open"` while the page inside shows a card. */
 @media (max-width: 767px) { .gw :is(.m-top, .frame-head):has(~ .app-content .plan-board-frame[data-card="open"]) { display: none; } }
+
+/* A Plan board opened without the Company's bar (a Guest's page): the app's own bell over it, so it still reaches the
+   person's notifications (#4131). */
+main.plan-board-frame.has-solo-bell { display: flex; flex-direction: column; }
+main.plan-board-frame > header.m-top { display: flex; flex: none; }
+main.plan-board-frame > header.m-top .m-top-end { display: flex; align-items: center; margin-inline-start: auto; }
+main.plan-board-frame > header.m-top .top-bell { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; }
+main.plan-board-frame > header.m-top .top-bell .bell-btn { width: 44px; height: 44px; }
+main.plan-board-frame.has-solo-bell > iframe { flex: 1 1 auto; min-height: 0; height: auto; }
