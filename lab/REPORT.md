@@ -19,7 +19,7 @@ Cost runs as the request ordered it: work lost, then something untrue, then a pe
 | 9 | **A reply waiting for a limit's reset was thrown away** by a later message the Engine refused. A deleted chat's reply was still sent at the reset. | Fixed, #4234 |
 | 10 | **A queued message was stuck** after the network dropped as the reply before it ended: "1 queued" until a reload. | Fixed, #4212 |
 | 11 | **"The message was not sent" when it was**, in a Team chat, while everyone could see it. A Team chat that could no longer be read said the Agent was writing for as long as the page stayed open. | Fixed, #4230 |
-| 12 | **"Could not send the message" while the Agent was answering it**, in a private chat and a new one. | Fix ready, its pull request opens next (#4240) |
+| 12 | **"Could not send the message" while the Agent was answering it**, in a private chat and a new one. | Fix in review, #4330 |
 | 13 | **An Agent's save that failed part way said nothing was saved.** Some of it was, and Cancel then showed text the Agent no longer had. Cancel also worked while Save was on its way. | Fixed, #4255 |
 | 14 | **Delete, archive, restore and rename said nothing changed when it had**, and Delete pressed again was refused for good. One failed read emptied All conversations with nothing to press. A command in an archived chat left it archived. | Fixed, #4254 |
 | 15 | **A page left open after signing out said nothing**, and a message sent from it answered "Conversation or agent not found". Any single failed read of a person's Role told them their Role could not write, and stopped a Team chat following its Agent until a reload. | Fixed, #4316 |
