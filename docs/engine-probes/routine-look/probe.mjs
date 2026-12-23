@@ -64,8 +64,9 @@ await main(async () => {
  expect('a Run whose model never answered is not counted as begun', [(await asked('MARK-PARTNERS')).length, (await looks())[partners.id].ran_at], [0, null]);
  state.fault = []; save();
  await put(partners, { provider: null, model: null, base_url: null });
- // Hermes itself tries a Run that did not reach its model again after five minutes; by hand it need not be waited for.
- await must('Run now', manage(`/api/cron/jobs/${partners.id}/trigger?${q}`, { method: 'POST', timeout: 60000 }));
+ // Hermes itself tries a Run that did not reach its model again after five minutes; by hand it need not be waited for, once
+ // the Run that is still trying has given up.
+ await until('Run now is taken', 240, async () => (await manage(`/api/cron/jobs/${partners.id}/trigger?${q}`, { method: 'POST', timeout: 60000 })).status === 200);
  const again = (await asked('MARK-PARTNERS'))[0];
  expect('what that Run would have been told is not lost', prompt(again).includes('P-NEW'), true);
  const [s, p] = [(await asked('MARK-SALES')).length, (await asked('MARK-PARTNERS')).length];

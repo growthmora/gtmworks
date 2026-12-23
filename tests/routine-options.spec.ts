@@ -233,6 +233,7 @@ test('a Manager has a Routine run only when something is new, the row says so wi
   body:JSON.stringify({company,agent,action:'look',routine,look:{source:'odoo',kind:'sale.order',filter:null,script:'x.py'}})})).status,[company,id,report]);
  expect(answer).toBe(400);
  Object.assign(fake.settings.looks.get(report),{looked_at:Date.now()/1000-60,outcome:'nothing',saved:14});
+ await page.context().clearCookies();
  await signIn(page,'viewer@example.com',`/c/rs-learning/agents/${id}/routines`);
  await expect(tabRow(page,'Weekly report')).toContainText('Wake-ups saved: 14');
  await expect(tabRow(page,'Weekly report').getByRole('button',{name:'How Weekly report runs'})).toBeHidden();
