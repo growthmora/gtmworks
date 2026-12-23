@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing } from './engine-records.mjs';
 import { isEngineReadBatch } from './fake-hermes.mjs';
-import { companyEngine, inReadScope } from '../lib/engine/handle.mjs';
+import { companyEngine, inReadScope, readStats } from '../lib/engine/handle.mjs';
+import { measuredRead } from '../lib/settings-part-kept.mjs';
 import { listenerHealth } from '../lib/engine/transport.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { readCompanyKeysOut, readCompanySignIns } from '../lib/company-sign-in.mjs';
@@ -303,38 +304,27 @@ test(`the Models screen's first read for ${AGENTS} Agents asks one settings desc
 });
 
 // #2521: one route of the batch that never answers is the plugin's 504 for that route alone, inside the web side's deadline:
-// the other 19 answers are kept and used, and the listener is not marked slow by the batch call.
-test(`one stalled route of a batch of ${AGENTS} Agents' Routines is a 504 beside the others, which are used without a second read`,async()=>{
- const fake=await engineServing(company);
- try {
-  seed(fake);
-  const db=database();
-  const alone=await parts.routines(db);
-  const stalled=people[3].profile;
-  fake.settings.managed.length=0; fake.settings.batches.length=0; fake.settings.batchedReads.length=0;
-  fake.settings.batchedStall=path=>path.includes(`profile=${stalled}`);
-  const together=await inReadScope(()=>parts.routines(db));
-  assert.deepEqual(together,alone,'the part reads what it read apart, the stalled Agent\'s Routines included');
-  assert.equal(fake.settings.batches.length,1,'one batch call: the healthy answers were not dropped and asked again');
-  assert.deepEqual(engineCalls(fake).map(call=>call.path),[`/api/cron/jobs?profile=${stalled}`],'only the stalled route is read again, as an ordinary call; the other 19 answers are used');
-  assert.equal(listenerHealth({address:fake.address,managementAddress:fake.managementAddress},'management').state,'answering','the listener is not marked slow');
- } finally { await fake.close(); }
-});
-
-// #3433: the quota asks every Agent's model list in its one call; a list that stalls there is asked once more on its own,
-// never in a second batch that would wait out the stall again.
-test(`one stalled model list of the quota of ${AGENTS} Agents is read once more alone, with no second batch`,async()=>{
- const fake=await engineServing(company);
- try {
-  seed(fake);
-  const db=database();
-  const alone=await parts.keysOut(db);
-  const stalled=people[3].profile;
-  fake.settings.managed.length=0; fake.settings.batches.length=0; fake.settings.batchedReads.length=0;
-  fake.settings.batchedStall=path=>path===`/api/model/options?profile=${stalled}`;
-  const together=await inReadScope(()=>parts.keysOut(db));
-  assert.deepEqual(together,alone,'the quota reads what it read apart');
-  assert.equal(fake.settings.batches.length,1,'one batch call: the stalled list is not batched again');
-  assert.deepEqual(engineCalls(fake).map(call=>call.path),[`/api/model/options?profile=${stalled}`],'only the stalled list is read again, as an ordinary call');
- } finally { await fake.close(); }
-});
+// the other 19 answers are kept and used, and the listener is not marked slow by the batch call. Nor by a second ask of the
+// stalled route: that ordinary call waited 5 s more on the same stall, and its timeout made every chat and part of the
+// listener wait its turn one at a time. The Agent reads as not answered, the read is no good one, and the browser asks again.
+for(const [part,route] of [['routines','/api/cron/jobs'],['keysOut','/api/model/options']]) {
+ test(`one stalled route of the ${part} of ${AGENTS} Agents is lost to that Agent alone: one call, no second ask, no slow listener`,async()=>{
+  const fake=await engineServing(company);
+  try {
+   seed(fake);
+   const db=database();
+   const stalled=people[3].profile;
+   const whole=await measuredRead(()=>inReadScope(()=>parts[part](db)));
+   assert.equal(whole.good,true);
+   fake.settings.managed.length=0; fake.settings.batches.length=0;
+   fake.settings.batchedStall=path=>path===`${route}?profile=${stalled}`;
+   const read=await measuredRead(()=>inReadScope(async()=>({value:await parts[part](db),lost:readStats()?.lost})));
+   assert.equal(read.value.lost,1,'the stalled route is lost');
+   assert.equal(read.good,false,'a read to be asked again, never kept over a good one');
+   if(part==='routines') assert.deepEqual(read.value.value.agents.filter(one=>one.agent!==people[3].agent),whole.value.agents.filter(one=>one.agent!==people[3].agent),'every other Agent reads as it does whole');
+   assert.equal(fake.settings.batches.length,1,'one batch call');
+   assert.deepEqual(engineCalls(fake),[],'and no other call to the Engine');
+   assert.equal(listenerHealth({address:fake.address,managementAddress:fake.managementAddress},'management').state,'answering','the listener is not marked slow');
+  } finally { await fake.close(); }
+ });
+}

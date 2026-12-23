@@ -8,7 +8,7 @@ import { boardCopied, copyLabels, copyStored, listDropped } from './copies.mjs';
 import { copyFields } from './custom-fields.mjs';
 import { featureColumns } from './features.mjs';
 import { spread } from './positions.mjs';
-import { cardColumns, mirrored, nameOf, locationColumns } from './rows.mjs';
+import { cardColumns, mirrored, nameOf, dateColumns, locationColumns } from './rows.mjs';
 
 // The board menu (#1381, #1701): a board's name, description, visibility and settings, a person's star and watch, a copy,
 // closing, deleting and joining, and its archived items.
@@ -170,8 +170,8 @@ export const boardMenuStore=({inCompany})=>({
      if(!keepCards&&!keepTemplates) return;
      for(const original of await db.query('select id,template from plan_board.cards where list_id=$1 and archived_at is null and ($2 or template) order by position,created_at,id',[from,keepCards])) {
       if(!keepTemplates&&original.template) continue;
-      const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,${locationColumns},template,created_by)
-       select company_id,$2,$3,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,${locationColumns},template,$4 from plan_board.cards where id=$1 returning ${cardColumns}`,[original.id,board,copy.id,by.person]);
+      const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,${dateColumns},${locationColumns},template,created_by)
+       select company_id,$2,$3,name,position,${dateColumns},${locationColumns},template,$4 from plan_board.cards where id=$1 returning ${cardColumns}`,[original.id,board,copy.id,by.person]);
       // Its members, those who read the copy (#1683), and its labels, the copy's own (#1683), as a list's copy keeps them.
       await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by,added_at)
        select m.company_id,$2,$3,m.person_id,$4,m.added_at from plan_board.card_members m

@@ -1,0 +1,4 @@
+name: appread
+version: 1.0.0
+description: "The probe plugin of #4198: calls one tool of a connected App from the gateway's own HTTP listener, with no model."
+author: gtmworks

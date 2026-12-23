@@ -42,6 +42,7 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Query, Request, WebSocket
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
+from starlette.responses import StreamingResponse
 
 # The dashboard imports this file on its own; the plugin's modules sit beside its __init__.py.
 def _beside(name: str):
@@ -543,7 +544,12 @@ class Reads(BaseModel):
 # The Engine's own read routes of the list in profile_reads.py, answered in one call (#2478): each path is asked of the
 # dashboard's own application in process, with the headers this request came with (so the Engine's own key check and
 # profile scope are the ones every request meets), and answered as {path, status, body}. A path that is not on the list
-# is refused for the whole call, 422, before any is asked.
+# is refused for the whole call, 422, before any is asked. A caller that accepts lines is sent each answer as it lands, one
+# JSON object a line; any other gets them all at once, as gtmworks's web before the lines did, which an update runs beside
+# this plugin for a moment.
+LINES = "application/x-ndjson"
+
+
 @router.post("/reads")
 async def reads(request: Request, body: Reads):
     try:
@@ -551,8 +557,9 @@ async def reads(request: Request, body: Reads):
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
     import httpx
+    lines = LINES in request.headers.get("accept", "")
     kept = {name: value for name, value in request.headers.items()
-            if name.lower() not in ("content-length", "content-type", "transfer-encoding", "accept-encoding", "connection")}
+            if name.lower() not in ("accept", "content-length", "content-type", "transfer-encoding", "accept-encoding", "connection")}
     transport = httpx.ASGITransport(app=request.app)
 
     async def env_of(profile: str) -> dict:
@@ -563,7 +570,10 @@ async def reads(request: Request, body: Reads):
         from hermes_cli.web_routers._common import scoped_to_thread
         return await scoped_to_thread(profile, load_env)
 
-    async with httpx.AsyncClient(transport=transport, base_url="http://engine", headers=kept, follow_redirects=False) as client:
+    def client() -> httpx.AsyncClient:
+        return httpx.AsyncClient(transport=transport, base_url="http://engine", headers=kept, follow_redirects=False)
+
+    def calling(through: httpx.AsyncClient):
         async def call(path: str):
             if path.startswith("/api/env/reveal?"):
                 # A profile's key or address for a provider that lists its own models (profile_reads.REVEALED, #2499).
@@ -571,12 +581,24 @@ async def reads(request: Request, body: Reads):
                     return await profile_reads.reveal(path, env_of)
                 except HTTPException as refused:
                     return refused.status_code, {"detail": refused.detail}
-            answer = await client.get(path)
+            answer = await through.get(path)
+            if lines:
+                # The route's own JSON text, passed on as it is (profile_reads.line); an answer that is no JSON has none.
+                return answer.status_code, answer.text if "json" in answer.headers.get("content-type", "") else None
             try:
                 return answer.status_code, answer.json()
             except ValueError:
                 return answer.status_code, None
-        return {"ok": True, "answers": await profile_reads.read(asked, call)}
+        return call
+
+    if lines:
+        async def landing():
+            async with client() as through:
+                async for answer in profile_reads.stream(asked, calling(through)):
+                    yield profile_reads.line(answer)
+        return StreamingResponse(landing(), media_type=LINES)
+    async with client() as through:
+        return {"ok": True, "answers": await profile_reads.read(asked, calling(through))}
 
 
 # An Agent's webhooks (#4203, ADR 0078, gtmworks-plugin/webhooks.py): asked after each change made through the Engine's own

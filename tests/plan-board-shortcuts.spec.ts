@@ -33,7 +33,7 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
  return {status:answer.status(),body:text?JSON.parse(text):null};
 }
 type Entry={id:number,kind:string,card:string|null,before:Record<string,unknown>|null,after:Record<string,unknown>|null,undo:string|null,reverses:number|null};
-type Card={id:string,name:string,list:string,labels:string[],members:string[],voters:string[],watching?:boolean,due:string|null,reminder:number|null,complete?:boolean,attachments?:{url:string}[]};
+type Card={id:string,name:string,list:string,labels:string[],members:string[],voters:string[],watching?:boolean,due:string|null,reminder:number|null,complete?:boolean,attachments?:{url:string}[],cover?:{colour:string|null}|null};
 type Read={lastChange:number,lists:{id:string,name:string,cards:Card[]}[],archivedCards:Card[],labels:{id:string,name:string,colour:string}[]};
 const contents=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}`)).body as Read;
 const activity=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}/activity`)).body as Entry[];
@@ -254,6 +254,53 @@ test('through the gate, Z puts a Plan card back into the slot its own move sprea
 
 const inside=(page:Page)=>page.frameLocator('iframe');
 const frontOf=(board:FrameLocator,id:string)=>board.locator(`#canvas li.card[data-card="${id}"]`);
+
+test('through the gate, Z takes back the person\'s own act alone: never what their rule did, nor over what someone changed since (#4179)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ const other=await signedIn(browser,'manager@example.com');
+ try {
+  const board=(await call(request,'POST','boards',{name:'Undo together'})).body.id as string;
+  expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
+  const list=async(name:string)=>(await call(request,'POST',`boards/${board}/lists`,{name})).body.id as string;
+  const [ideas,doing,done]=[await list('Ideas'),await list('Doing'),await list('Done')];
+  const post=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Post'})).body.id as string;
+  const [green]=(await contents(request,board)).labels;
+  const now=async()=>cardIn(await contents(request,board),post);
+  const day=(days:number)=>new Date(Date.UTC(new Date().getUTCFullYear()+1,2,days,9)).toISOString();
+  const dated=(by:APIRequestContext,due:string,seen:string|null)=>call(by,'PATCH',`cards/${post}`,{dates:{start:null,due,repeat:null,reminder:null},due:seen});
+  const undo=(since:number)=>call(request,'POST',`boards/${board}/undo`,{since});
+  const nothing={status:409,body:{error:'nothingToUndo'}};
+  const since=(await contents(request,board)).lastChange;
+
+  // A date the person set that someone moved since is theirs; the person's own change over it is undone to it.
+  await dated(request,day(5),null);
+  await dated(other.page.request,day(9),day(5));
+  expect(await undo(since)).toEqual(nothing);
+  expect((await now())?.due).toBe(day(9));
+  await dated(request,day(12),day(9));
+  expect((await undo(since)).body.act).toBe('undo');
+  expect((await now())?.due).toBe(day(9));
+
+  // A card the person moved that someone moved on since stays where they put it; so does a cover changed since.
+  await call(request,'PATCH',`cards/${post}`,{list:doing,position:500});
+  await call(other.page.request,'PATCH',`cards/${post}`,{list:done,position:500});
+  await call(request,'PUT',`cards/${post}/cover`,{colour:'red'});
+  await call(other.page.request,'PUT',`cards/${post}/cover`,{colour:'blue'});
+  expect(await undo(since)).toEqual(nothing);
+  expect(await now()).toMatchObject({listName:'Done',due:day(9),cover:{colour:'blue'}});
+
+  // A rule runs as the person who made it: what it does to someone else's card is not that person's last act.
+  expect((await call(request,'POST',`boards/${board}/rules`,{name:'Label new cards',trigger:{kind:'card',event:'created',list:doing,by:'anyone'},actions:[{do:'label',label:green.id}]})).status).toBe(201);
+  const later=(await contents(request,board)).lastChange;
+  await call(request,'PATCH',`cards/${post}`,{name:'Post renamed'});
+  const theirs=(await call(other.page.request,'POST',`lists/${doing}/cards`,{name:'Theirs'})).body.id as string;
+  await expect.poll(async()=>cardIn(await contents(request,board),theirs)?.labels,{timeout:15000}).toEqual([green.id]);
+  expect((await undo(later)).body.act).toBe('undo');
+  expect((await now())?.name).toBe('Post');
+  expect(cardIn(await contents(request,board),theirs)?.labels).toEqual([green.id]);
+ } finally { await Promise.all([context.close(),other.context.close()]); }
+});
 
 test(`a Member uses every keyboard shortcut of a board, undoes, makes again and repeats with Z, Shift+Z and R, and opens the shortcuts list with ? (#1391)`,async({browser})=>{
  test.setTimeout(300_000);

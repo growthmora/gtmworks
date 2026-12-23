@@ -7,7 +7,6 @@ import { colours } from './labels.mjs';
 import { assetsPath, pageScript, sheetsOf } from './assets.mjs';
 import { cataloguesOf } from './messages.mjs';
 import { ownStickers } from './stickers.mjs';
-import { noteFilters } from './store/notifications.mjs';
 import { shortcuts as shortcutRows } from './shortcuts.mjs';
 import { createWorkspace, popularTemplates, upNextSection, templatesGallery, workspaceExport } from './workspace-pages.mjs';
 
@@ -49,8 +48,6 @@ const roleWords=/** @type {const} */({admin:'roleAdmin',member:'roleMember',obse
 export const writes=(/** @type {string} */ role)=>role!=='viewer'&&role!==visitor;
 export const makesBoards=(/** @type {string} */ role)=>writes(role)&&role!==guest;
 
-/** The words of the bell's filter, by its choice (store/notifications.mjs noteFilters). */
-const filterWords=/** @type {const} */({mentions:'noteFilterMentions',comments:'noteFilterComments',assigned:'noteFilterAssigned',dates:'noteFilterDates',cards:'noteFilterCards',boards:'noteFilterBoards'});
 /**
  * The search box at the top of every page of a person's (#1390): it offers the first cards and boards found as the person
  * types, and Enter opens the search page with all of them (page/search.js). @param {(name:string,...values:string[])=>string} t
@@ -59,9 +56,9 @@ const searchBoxOf=t=>`<form class="search-box" id="search-box" role="search" met
  +`<input type="search" id="search-q" name="q" dir="auto" maxlength="500" autocomplete="off" placeholder="${escape(t('searchPlaceholder'))}" aria-controls="search-suggestions" aria-expanded="false">`
  +`<div class="search-suggestions" id="search-suggestions" hidden></div></form>`;
 /**
- * The Plan board's bell (#1377), at the top of every page of a person's: the count of their unread notifications, and its
- * panel, which page/bell.js fills. Beside it the app bar Trello draws (#2351): the apps, logo and search at its start, its
- * Create button, and the notifications, information and account at its end. @param {(name:string,...values:string[])=>string} t
+ * The app bar Trello draws (#2351) at the top of a page opened alone: the apps, logo and search at its start, its Create
+ * button, and the information and account at its end. The notifications are gtmworks's own bell (#4131).
+ * @param {(name:string,...values:string[])=>string} t
  */
 const topbarIcons={
  apps:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 3h4v4H3zM8 3h4v4H8zM13 3h4v4h-4zM3 8h4v4H3zM8 8h4v4H8zM13 8h4v4h-4zM3 13h4v4H3zM8 13h4v4H8zM13 13h4v4h-4z" fill="currentColor"/></svg>',
@@ -88,24 +85,11 @@ const homeIcons={
  home:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3.5 9 10 3.5 16.5 9v7.5h-4.5v-5h-4v5H3.5Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
  close:'<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
 };
-const bellOf=t=>`<div class="top-bar" role="banner"><div class="tb-start">`
+const topBarOf=t=>`<div class="top-bar" role="banner"><div class="tb-start">`
  +`<button type="button" class="tb-icon" id="tb-apps" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('switchTo'))}" title="${escape(t('switchTo'))}">${topbarIcons.apps}</button>`
  +`<a class="tb-logo" href="./" aria-label="${escape(t('allBoards'))}">${topbarIcons.mark}<span class="tb-word">gtmworks</span></a></div>`
  +`<div class="tb-mid">${searchBoxOf(t)}<button type="button" class="tb-create" id="tb-create" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('createBtn'))}"><span class="tb-create-text">${escape(t('createBtn'))}</span><span class="tb-create-plus" aria-hidden="true">+</span></button></div>`
- +`<div class="tb-end"><button type="button" class="tb-icon" id="tb-news" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('whatsNew'))}" title="${escape(t('whatsNew'))}">${topbarIcons.news}</button><div class="bell-place"><button type="button" class="bell" id="bell" aria-haspopup="dialog" aria-expanded="false" aria-controls="bell-panel" aria-label="${escape(t('notifications'))}">`
- +`<svg class="bell-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.4 15.4A1 1 0 0 0 5.3 17h13.4a1 1 0 0 0 .9-1.6L18 12.6V9a6 6 0 0 0-6-6Zm-2.5 15a2.5 2.5 0 0 0 5 0Z" fill="currentColor"/></svg>`
- +`<span class="bell-count" id="bell-count" hidden>0</span></button>`
- +`<section class="bell-panel" id="bell-panel" role="dialog" aria-modal="false" aria-labelledby="bell-title" aria-busy="true" hidden>`
- +`<header class="bell-head"><h2 id="bell-title">${escape(t('notificationsTitle'))}</h2><button type="button" class="bell-close" id="bell-close" aria-label="${escape(t('close'))}">×</button></header>`
- +`<div class="bell-body"><div class="bell-tools"><label class="bell-toggle"><input type="checkbox" id="bell-unread"> ${escape(t('onlyUnread'))}</label>`
- +`<span class="bell-filter"><label for="bell-filter">${escape(t('noteFilter'))}</label> <select id="bell-filter"><option value="">${escape(t('noteFilterAll'))}</option>`
- +Object.entries(noteFilters).map(([name,kinds])=>`<option value="${name}" data-kinds="${kinds.join(' ')}">${escape(t(filterWords[/** @type {keyof typeof filterWords} */(name)]))}</option>`).join('')
- +`</select></span><button type="button" class="bell-read-all" id="bell-read-all">${escape(t('markAllRead'))}</button></div>`
- +`<div class="bell-desktop"><button type="button" id="bell-desktop" hidden></button><p class="note" id="bell-desktop-said" role="status"></p></div>`
- // The person's email notifications (#1396), once the install sends email (page/email-notifications.js).
- +`<section class="bell-email" id="bell-email" aria-labelledby="bell-email-title" hidden></section>`
- +`<p class="empty" id="bell-empty" hidden></p><ul class="bell-groups" id="bell-groups" hidden></ul>`
- +`<button type="button" class="bell-more" id="bell-more" hidden>${escape(t('moreNotifications'))}</button></div></section></div>`
+ +`<div class="tb-end"><button type="button" class="tb-icon" id="tb-news" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('whatsNew'))}" title="${escape(t('whatsNew'))}">${topbarIcons.news}</button>`
  +`<button type="button" class="tb-icon" id="tb-info" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('infoMenu'))}" title="${escape(t('infoMenu'))}">${topbarIcons.info}</button>`
  +`<button type="button" class="tb-icon tb-avatar" id="tb-account" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(t('accountMenu'))}" title="${escape(t('accountMenu'))}">${topbarIcons.person}</button></div></div>`;
 /**
@@ -132,13 +116,13 @@ export function page(at,title,body,canChange=writes(at.role),script='',shortcuts
  const t=wordsOf();
  // Inside gtmworks's Work page every page of a person's but a board, which draws its own, starts with the Work page's head
  // row (#3704, design-reference-layout): the Work tabs, the page's name, and what the Add-on's own top bar held that
- // gtmworks's frame does not (page/menus.js moves Create, the bell and the information menu into it). It shows there alone
+ // gtmworks's frame does not (page/menus.js moves Create and the information menu into it). It shows there alone
  // (work-pages.css), where gtmworks's own head row is not drawn above it.
  const head=at.role===visitor||script==='start'?'':`<header class="work-head" id="work-head">${workTabsOf(t,at)}<p class="wh-title"><bdi>${escape(heading)}</bdi></p><div class="wh-acts" id="work-head-acts"></div></header>`;
  // The words the page's script draws the board with.
  const said=JSON.stringify(catalogues.en).replace(/</g,'\\u003c');
  // The page's modules run in this order, bundled as one script (assets.mjs, #3452): its own, the board's app, and on a
- // person's page the bell (#1377), the search box beside it (#1390) and the menus; a visitor, who has no person, has none
+ // person's page the notification socket (#1377, #4131), the search box beside it (#1390) and the menus; a visitor, who has no person, has none
  // of those. The last, on every page, says the page is wired (#3226): the root element is drawn `data-wired="false"` and
  // page/wired.js sets it.
  // Inside gtmworks's Work page (#3702) the page is marked before it is first drawn, so its own top bar, which gtmworks's
@@ -146,10 +130,10 @@ export function page(at,title,body,canChange=writes(at.role),script='',shortcuts
  return `<!doctype html><html lang="en" style="color-scheme:dark" data-wired="false"><head><meta charset="utf-8">`
   +`<script>if(window.name==='gw-plan')document.documentElement.dataset.inWork='true'</script>`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
-  // The page's look as one stylesheet (#2801, assets.mjs sheetsOf), the bell's in it when it shows the bell.
+  // The page's look as one stylesheet (#2801, assets.mjs sheetsOf), the top bar's in it on a person's page.
   +`<link rel="stylesheet" href="${assetsPath}/${sheetsOf({bell:at.role!==visitor})}">`
   +scriptsOf(script,at.role===visitor)+`</head>`
-  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${at.companyAi===false?' data-company-ai="off"':''}${at.role===visitor?'':` data-person="${escape(at.person)}" data-shortcuts="${shortcuts?'on':'off'}"`}>${at.role===visitor?'':bellOf(t)}${head}${body}`
+  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${at.companyAi===false?' data-company-ai="off"':''}${at.role===visitor?'':` data-person="${escape(at.person)}" data-shortcuts="${shortcuts?'on':'off'}"`}>${at.role===visitor?'':topBarOf(t)}${head}${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
   +`<script type="application/json" id="reactions">${JSON.stringify(quickReactions)}</script>`
@@ -170,6 +154,48 @@ export function page(at,title,body,canChange=writes(at.role),script='',shortcuts
   +`</div></div></body></html>`;
 }
 /**
+ * The left navigation beside Home and the pages it leads to: the boards' own, and an Administrator's Guests, Reported
+ * content and Import (#4184), each marked while it is open. @param {import('./contract.mjs').GateAt} at
+ * @param {'boards'|'home'|'collection'|'templates'|'export'|'guests'|'abuse-reports'|'import'} view
+ */
+function sideOf(at,view) {
+ const t=wordsOf();
+ const manages=writes(at.role);
+ const workspace=at.companyName||t('workspaceWord');
+ // The Company's own pages beside the Plan board, opened in gtmworks's place by the frame (#2360): its Members and Settings
+ // are gtmworks's, not a second copy drawn here.
+ const company=at.prefix.replace(/\/plan\/addon$/,'');
+ const membersHref=`${company}/settings?section=members`, settingsHref=`${company}/settings`;
+ const icon=(/** @type {keyof typeof homeIcons} */ name)=>homeIcons[name];
+ const navLink=(/** @type {string} */ href,/** @type {string} */ word,/** @type {boolean} */ current,/** @type {string} */ iconName,/** @type {boolean} */ external=false)=>
+  `<li><a href="${escape(href)}"${current?' aria-current="page"':''}${external?' target="_top"':''}>${icon(/** @type {any} */(iconName))}<span>${escape(t(word))}</span></a></li>`;
+ // A Company Administrator sees and removes the Company's Guests (#1371), reads the reports people sent from a board's menu
+ // (#2450) and brings a board in (#1398): the left navigation's Install owner group (#3704, design-reference-layout).
+ const ownerLinks=at.role==='owner'?navLink('guests','guests',view==='guests','people')+navLink('abuse-reports','reportsTitle',view==='abuse-reports','flag')+navLink('import','importBoard',view==='import','upload'):'';
+ // The left navigation (#2360), in the layout's groups (#3704, design-reference-layout: Home): Home and Templates; the
+ // Company, named, with its Boards, Views, gtmworks's Members and Settings and an Administrator's Export, and Create
+ // Workspace for the install owner; the person's own pages; and an Administrator's Guests, Reported content and Import. A
+ // Guest has no Company of theirs: their boards are the first group's.
+ const group=(/** @type {string} */ label,/** @type {string} */ links,/** @type {string} */ id)=>links?`<nav class="hm-nav" aria-labelledby="${id}"><h2 class="hm-label" id="${id}"><bdi>${escape(label)}</bdi></h2><ul>${links}</ul></nav>`:'';
+ return `<aside class="hm-side"><nav class="hm-nav" aria-label="${escape(t('navBoards'))}"><ul>`
+  // Home is the page /plan opens (#3798, design-reference-layout: Home): Boards goes to its Company's boards on it.
+  +navLink('./','homeTab',view==='home'||view==='boards','home')+(at.role===guest?navLink('./#company-boards','navBoards',false,'board'):'')+navLink('templates','templates',view==='templates','template')+'</ul></nav>'
+  +(at.role===guest?'':group(workspace,navLink('./#company-boards','navBoards',view==='collection','board')+navLink('views','views',false,'card')
+   +navLink(membersHref,'members',false,'people',true)+(manages?navLink(settingsHref,'settingsTab',false,'gear',true):'')
+   +(at.role==='owner'?navLink('export','exportNav',view==='export','download'):''),'hm-company')
+   // Create Workspace (#2458): a Workspace is a Company, which only the install owner makes, on gtmworks's server.
+   +(at.makesCompanies?createWorkspace(t,{icon}):''))
+  +group(t('navYou'),navLink('cards','myCards',false,'card')+navLink('activity','myActivity',false,'clock')+(at.role===guest?navLink('views','companyViews',false,'card'):navLink(`${settingsHref}?section=account`,'yourAccount',false,'person',true)),'hm-you')
+  +group(t('navInstallOwner'),ownerLinks,'hm-owner')+'</aside>';
+}
+/**
+ * One of an Administrator's pages beside that navigation: its name and what is on it.
+ * @param {import('./contract.mjs').GateAt} at @param {'guests'|'abuse-reports'|'import'} view @param {string} title @param {string} heading @param {string} body
+ * @param {'home'|'board-import'} script @param {boolean} shortcuts @param {boolean} [canChange] @param {string} [look] the page's own classes
+ */
+export const besideHome=(at,view,title,heading,body,script,shortcuts,canChange=writes(at.role),look='guests-page')=>page(at,title,
+ `<main class="home hm-wrap" id="hm-main" data-view="${view}">${sideOf(at,view)}<div class="hm-content hm-page ${look}"><h1>${escape(heading)}</h1>${body}</div></main>`,canChange,script,shortcuts);
+/**
  * The Company's boards, the person's starred ones first and marked (#1381), the form that makes one for a Member who may
  * write (from scratch or from a template, #1383), the gallery of the Company's templates the person reads, each made into
  * a board from there, its boards in one collection when one is chosen, its closed boards, each opened to reopen or delete
@@ -185,20 +211,11 @@ export function page(at,title,body,canChange=writes(at.role),script='',shortcuts
  */
 export function homePage(at,boards,said='',closed=[],{collections=[],collection=null,templates=[],shortcuts=true,recent=[],view='boards',upNext=[],dismissed=false,category=null,exports=[]}={}) {
  const t=wordsOf();
- const makes=makesBoards(at.role), manages=writes(at.role);
+ const makes=makesBoards(at.role);
  const workspace=at.companyName||t('workspaceWord');
  const initial=[...workspace][0]??'';
- // The Company's own pages beside the Plan board, opened in gtmworks's place by the frame (#2360): its Members and Settings
- // are gtmworks's, not a second copy drawn here.
- const company=at.prefix.replace(/\/plan\/addon$/,'');
- const membersHref=`${company}/settings?section=members`, settingsHref=`${company}/settings`;
  const icon=(/** @type {keyof typeof homeIcons} */ name)=>homeIcons[name];
- const navLink=(/** @type {string} */ href,/** @type {string} */ word,/** @type {boolean} */ current,/** @type {string} */ iconName,/** @type {boolean} */ external=false)=>
-  `<li><a href="${escape(href)}"${current?' aria-current="page"':''}${external?' target="_top"':''}>${icon(/** @type {any} */(iconName))}<span>${escape(t(word))}</span></a></li>`;
  const link=(/** @type {import('./db.mjs').Board} */ board)=>`<li class="btile-cell" data-name="${escape(board.name)}" data-active="${escape(board.activeAt??board.madeAt)}">${boardTile(t,board)}</li>`;
- // A Company Administrator sees and removes the Company's Guests (#1371), reads the reports people sent from a board's menu
- // (#2450) and brings a board in (#1398): the left navigation's Install owner group (#3704, design-reference-layout).
- const ownerLinks=at.role==='owner'?navLink('guests','guests',false,'people')+navLink('abuse-reports','reportsTitle',false,'flag')+navLink('import','importBoard',false,'upload'):'';
  const visibilityChoice=(/** @type {string} */ name)=>`<select id="${name}" name="visibility">`
   +['company','private','public'].map(one=>`<option value="${one}">${escape(t(visibilityWords[/** @type {'company'} */(one)]))}</option>`).join('')+'</select>';
  const listed=boards.filter(board=>!board.template);
@@ -264,23 +281,8 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
   +`<div class="hm-sec-h">${icon('board')}<h2 id="company-boards-title">${escape(t('companyBoardsOf',workspace))}</h2></div>`
   +`${boardsBar}${heading}${list}${createPop}</section>`;
  const guestBlock=at.role!==guest?'':`<section class="hm-sec hm-ws-block" id="company-boards" aria-labelledby="guest-boards-title"><div class="hm-sec-h">${icon('board')}<h2 id="guest-boards-title">${escape(t('guestBoards'))}</h2></div><p class="note">${escape(t('guestBoardsSaid'))}</p>${boardsBar}${heading}${list}</section>`;
- // The left navigation (#2360), in the layout's groups (#3704, design-reference-layout: Home): Home and Templates; the
- // Company, named, with its Boards, Views, gtmworks's Members and Settings and an Administrator's Export, and Create
- // Workspace for the install owner; the person's own pages; and an Administrator's Guests, Reported content and Import. A
- // Guest has no Company of theirs: their boards are the first group's.
- const group=(/** @type {string} */ label,/** @type {string} */ links,/** @type {string} */ id)=>links?`<nav class="hm-nav" aria-labelledby="${id}"><h2 class="hm-label" id="${id}"><bdi>${escape(label)}</bdi></h2><ul>${links}</ul></nav>`:'';
- const nav=`<aside class="hm-side"><nav class="hm-nav" aria-label="${escape(t('navBoards'))}"><ul>`
-  // Home is the page /plan opens (#3798, design-reference-layout: Home): Boards goes to its Company's boards on it.
-  +navLink('./','homeTab',(view==='home'||view==='boards')&&!collection,'home')+(at.role===guest?navLink('./#company-boards','navBoards',false,'board'):'')+navLink('templates','templates',view==='templates','template')+'</ul></nav>'
-  +(at.role===guest?'':group(workspace,navLink('./#company-boards','navBoards',Boolean(collection),'board')+navLink('views','views',false,'card')
-   +navLink(membersHref,'members',false,'people',true)+(manages?navLink(settingsHref,'settingsTab',false,'gear',true):'')
-   +(at.role==='owner'?navLink('export','exportNav',view==='export','download'):''),'hm-company')
-   // Create Workspace (#2458): a Workspace is a Company, which only the install owner makes, on gtmworks's server.
-   +(at.makesCompanies?createWorkspace(t,{icon}):''))
-  +group(t('navYou'),navLink('cards','myCards',false,'card')+navLink('activity','myActivity',false,'clock')+(at.role===guest?navLink('views','companyViews',false,'card'):navLink(`${settingsHref}?section=account`,'yourAccount',false,'person',true)),'hm-you')
-  +group(t('navInstallOwner'),ownerLinks,'hm-owner')+'</aside>';
  const pageName=t(view==='templates'?'templates':view==='export'?'exportNav':collection?'navBoards':'homeTab');
- return page(at,t('planBoards'),`<main class="home hm-wrap" id="hm-main" data-view="${view}" data-photos="${at.photos===true&&makes}">${nav}<div class="hm-content">`
+ return page(at,t('planBoards'),`<main class="home hm-wrap" id="hm-main" data-view="${view}" data-photos="${at.photos===true&&makes}">${sideOf(at,collection?'collection':view)}<div class="hm-content">`
   +(view==='templates'?templatesGallery(t,templates,{category,makes,visibilityChoice,icon,dismissed,workspace:at.companyName??''})
    :view==='export'?workspaceExport(t,exports,{icon})
    // The boards page says in one line what the Plan board is for (#2940, #2789), at its foot: design-reference-layout has no line above Home (#3798).
@@ -476,8 +478,7 @@ export function invitationPage(at,token,invitation,shortcuts=true) {
  */
 export function importPage(at,shortcuts=true) {
  const t=wordsOf();
- return page(at,t('importBoard'),`<main class="home import-page" id="import"><a class="back" href="./">${escape(t('allBoards'))}</a><h1>${escape(t('importBoard'))}</h1>`
-  +`<p>${escape(t('importSaid'))}</p><div id="import-body"></div></main>`,writes(at.role),'board-import',shortcuts);
+ return besideHome(at,'import',t('importBoard'),t('importBoard'),`<p>${escape(t('importSaid'))}</p><div id="import-body"></div>`,'board-import',shortcuts,writes(at.role),'import-page');
 }
 /**
  * The Company's Guests, for a Company Administrator (#1371): each one's name and the boards they are on with their role,
@@ -497,7 +498,6 @@ export function guestsPage(at,guests,said='',shortcuts=true) {
   +(some.length?`<ul class="guests">${some.map(row).join('')}</ul>`:`<p class="note">${escape(t('guestsGroupNone'))}</p>`)+'</section>';
  const rows=guests.length?`<div id="guests">${group('guestsSingleBoard',guests.filter(one=>one.boards.length<2),'guests-single')}${group('guestsMultiBoard',guests.filter(one=>one.boards.length>1),'guests-multi')}</div>`
   :`<p class="empty">${escape(t('noGuests'))}</p>`;
- return page(at,t('guests'),`<main class="home guests-page"><a class="back" href="./">${escape(t('allBoards'))}</a><h1>${escape(t('guestsTitle'))}</h1>`
-  +`<p>${escape(t('guestsSaid'))}</p>${said?`<p class="said" role="status">${escape(said)}</p>`:''}${rows}</main>`,undefined,'',shortcuts);
+ return besideHome(at,'guests',t('guests'),t('guestsTitle'),`<p>${escape(t('guestsSaid'))}</p>${said?`<p class="said" role="status">${escape(said)}</p>`:''}${rows}`,'home',shortcuts);
 }
 

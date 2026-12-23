@@ -515,11 +515,11 @@ for(const [role,email] of roles) for(const size of sizes){
    await page.goto(`/c/${slug}/plan${path?`/${path}`:''}`);
    await expect(page.frameLocator('iframe[name="gw-plan"]').locator('main').first()).toBeVisible();
    await settledPlan(page);
-   // The Administrator's seeded unread count, card and activity (#3764) are drawn before the page is measured: the bell
-   // reads its count after the page settles, and a page measured without them would pass without walking them.
+   // The Administrator's seeded unread count, card and activity (#3764, #4131) are drawn before the page is measured:
+   // the app's bell reads its count after the page settles, and a page measured without them would pass without walking them.
    if(role==='Administrator'){
     const inner=page.frameLocator('iframe[name="gw-plan"]');
-    if(['','home','templates','cards','activity','export'].includes(path)) await expect(inner.locator('#bell-count')).toBeVisible();
+    if(['','home','templates','cards','activity','export'].includes(path)) await expect(page.locator('.top-bell .bell-count')).toBeVisible();
     if(path==='cards') await expect(inner.locator('.my-card-name',{hasText:'Brief the next reel'})).toBeVisible();
     if(path==='activity') await expect(inner.locator('#my-activity a',{hasText:'Walked board'})).toBeVisible();
    }

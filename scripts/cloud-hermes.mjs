@@ -15,6 +15,20 @@ fake.settings.bundledPlugin=true;
 const card=fake.settings.kanban.task({title:'Weekly report for the team',status:'running',body:'## Steps\n- [x] Read the week’s numbers\n- [ ] Write the report\n- [ ] Send it to the team'}).id;
 fake.settings.kanban.comment(card,'Omar Abdo','Cover 29 Oct to 4 Nov, please.');
 fake.settings.kanban.run(card,{});
+// Every Company's Meta Ads app sees two ad accounts, none picked yet (#4198), so Numbers asks for them and then shows a
+// spend: the plugin's own answers (lib/engine/gtmworks-plugin/ad_spend.py), kept here by the Company's profile.
+const picked=new Map();
+const accounts=[{id:'100000000000001',name:'RS Learning',business:'RS',currency:'EGP',usable:true,reason:null},{id:'100000000000002',name:'Another business',business:'',currency:'USD',usable:true,reason:null}];
+const day=back=>new Date(Date.now()-back*86400000).toISOString().slice(0,10);
+fake.settings.adAnswers={
+ '/gtmworks/ad-accounts':({company})=>({state:'read',partial:false,accounts,picked:picked.get(company)??[]}),
+ '/gtmworks/ad-accounts/pick':body=>{ picked.set(body.company,body.accounts); return {state:'saved'}; },
+ '/gtmworks/ad-spend':({company,days})=>{
+  const own=accounts.filter(one=>picked.get(company)?.includes(one.id));
+  const spent=(from,to,value)=>({since:day(from),until:day(to),state:'read',at:Date.now()/1000,spend:own.map(({currency})=>({currency,value}))});
+  return own.length?{state:'read',app:'meta-ads',current:spent(days,1,'12345.67'),previous:spent(2*days,days+1,'9800.5')}:{state:'pick'};
+ },
+};
 console.log(`fake Hermes listening on http://${host}:8642 (management ${host}:9119), key ${fake.settings.key}`);
 const stop=async()=>{ await fake.close(); process.exit(0); };
 process.on('SIGTERM',stop);

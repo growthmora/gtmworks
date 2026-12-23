@@ -98,6 +98,11 @@ agent:
 plugins:
   enabled: [gtmworks]
   disabled: []
+  # The one App the plugin itself may call, with no Agent and no model (#4198): the Numbers page reads the ad spend from it.
+  # The Engine's list names Apps, not tools; the tools it may call are the plugin's own (gtmworks-plugin/ad_spend.py READS).
+  entries:
+    gtmworks:
+      mcp_allowlist: [meta-ads]
 # The Engine's webhook listener (#4203, ADR 0078): on for every Engine, since a profile's own switch starts none (only the
 # root profile's does), and bound to the install network's address alone, as the two other listeners are
 # (engine-listener-address.sh): Hermes's own default is every address, the work sandbox's network included. The app's
