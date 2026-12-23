@@ -5,7 +5,8 @@ select plan(12);
 -- token passes only with the key gtmworks's own /mcp sends; a person's own sign-in, a request with none and the server's
 -- own pass as before, and no person's role reads the key.
 select ok(exists(select 1 from pg_db_role_setting s join pg_roles r on r.oid=s.setrole where r.rolname='authenticator'
- and 'pgrst.db_pre_request=public.check_outside_assistant'=any(s.setconfig)),'the API asks the check before every request');
+ and 'pgrst.db_pre_request=public.check_request'=any(s.setconfig))
+ and position('check_outside_assistant()' in pg_get_functiondef('public.check_request()'::regprocedure))>0,'the API asks the check before every request, with the session''s own (#3672)');
 select set_config('test.door',(select key from public.outside_assistant_door),true);
 set local role authenticated;
 select set_config('request.headers','{"accept":"*/*"}',true);
