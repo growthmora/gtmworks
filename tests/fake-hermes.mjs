@@ -1752,13 +1752,13 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`;
    if(!run.botChat) push(run.id,{event:'tool.started',tool:step.tool,preview:step.preview??null,tool_call_id:call});
    watched?.step(step,call);
-   found.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:step.tool,arguments:'{}'}}],finish_reason:'tool_calls',timestamp:at()});
+   found.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:step.tool,arguments:JSON.stringify(step.args??{})}}],finish_reason:'tool_calls',timestamp:at()});
    await wait(settings.livePace);
    stepped='done';
    if(run.stopped) { stepped='open'; found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:'{"output": "[Command interrupted]", "exit_code": 130, "error": null}',timestamp:at()}); break; }
    if(!run.botChat) push(run.id,{event:'tool.completed',tool:step.tool,tool_call_id:call,error:step.failed===true});
    watched?.stepDone(step,call);
-   found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:'{"success": true}',timestamp:at()});
+   found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:step.result??'{"success": true}',timestamp:at()});
   }
   // #1384: a Run of an Agent mentioned on a Plan card, with its tools' grant.
   if(!run.stopped&&settings.planGrants.get(run.profile)?.has(run.sessionId)&&await planTurn(run,found)==='failed') {
