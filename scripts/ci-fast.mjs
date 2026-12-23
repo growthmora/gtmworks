@@ -6,7 +6,7 @@ import { rules } from './ci-classify.mjs';
 
 // Node's test runner on `files`, offline as `npm test` runs them (#266; the flags must come before the files), its failing tests
 // also written to $LEDGER/<step>-failures.jsonl.
-const nodeTests = (step, share, files) => `node --import ./tests/offline.mjs --test ${share}--test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/node-test-failures.mjs --test-reporter-destination="$LEDGER/${step}-failures.jsonl" ${files}`;
+export const nodeTests = (step, share, files) => `node --import ./tests/offline.mjs --test ${share}--test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/node-test-failures.mjs --test-reporter-destination="$LEDGER/${step}-failures.jsonl" ${files}`;
 
 // The fast layer (#258, spec #255 D1): the static checks, the node tests and the component tests, run at the same time
 // as one command that CI, an agent and a person run alike. Each step keeps its own output and result, so a red step is

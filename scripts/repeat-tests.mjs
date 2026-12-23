@@ -1,0 +1,86 @@
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, copyFileSync, mkdirSync, rmSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
+import { pathToFileURL } from 'node:url';
+import { nodeTests, run } from './ci-fast.mjs';
+
+// The node and component test files a pull request adds or changes, run again and again with no retry (#4182), as the `specs`
+// stage repeats its browser specs (#2342): a test that fails one run in ten passed its own pull request's one run, then threw
+// others out of the merge queue, three in twenty minutes (#4362). A round alone on a quiet runner finds none of them, so each
+// kind is repeated as CI meets it, measured on the tests that had broken the queue:
+// - component tests share a browser with the rest of the suite, so a round is copies of each file side by side in one
+//   (numbers-tiles.test.tsx: 0 of 50 runs alone, 3 of 30 as copies);
+// - node tests ran at a low priority beside the other checks, so a round has a busy process on every core (four tries of the
+//   whole stage on each as it was: pair-driver.test.mjs red in 4, pair-probes.test.mjs in 3, engine-transport.test.mjs in 1;
+//   none in ten rounds alone).
+// No round of a kind begins after `LIMIT`, so slow files are repeated less and the job says how often. The first red round ends
+// it, its failing tests named as the `node` and `fast` jobs name theirs.
+//
+//   node scripts/repeat-tests.mjs list <base sha>       writes `node=<n>` and `components=<n>`, how many files of each there are,
+//                                                       to GITHUB_OUTPUT (stdout without it)
+//   node scripts/repeat-tests.mjs run <base sha> <dir>  repeats them, the red round's logs under <dir>/<kind>-<round>
+export const ROUNDS = 10;
+/** No round of a kind begins this long after its first one did. */
+export const LIMIT = 2 * 60 * 1000;
+
+const quoted = files => files.map(file => `'${file.replaceAll("'", "'\\''")}'`).join(' ');
+
+/** How many copies of each component test file a round runs side by side: ten of a few files, fewer of many. */
+export const copiesOf = files => Math.max(2, Math.min(10, Math.floor(40 / files)));
+/** The copies' names, each beside its file, where its own imports still resolve. */
+export const copyNames = files => files.flatMap(file => Array.from({ length: copiesOf(files.length) }, (_, n) => file.replace(/\.test\.tsx$/, `.again-${n + 1}.test.tsx`)));
+
+/** The busy processes are the step's own, not this script's: Linux shares the processor between sessions first, and each step
+ * leads one, so busy processes of another session would weigh no more on it than one process does. They go with the step. */
+export const nodeStep = (files, cores = availableParallelism()) => ({ name: 'node', command: `for core in $(seq ${cores}); do node -e 'for (;;);' & done; trap 'kill $(jobs -p)' EXIT; nice -n 10 ${nodeTests('node', '', quoted(files))}` });
+export const componentStep = files => ({ name: 'components', command: `npm run test:components -- --reporter=default \${GITHUB_ACTIONS:+--reporter=github-actions} ${quoted(copyNames(files))}` });
+
+/** Runs `step` until a round is red, `rounds` are done or `limit` has passed. Resolves to `{ rounds, passed }`. */
+export async function repeat(step, dir, { rounds = ROUNDS, limit = LIMIT, now = Date.now, env = process.env, write = text => process.stdout.write(text) } = {}) {
+  const began = now();
+  for (let done = 1; ; done++) {
+    const ledger = `${dir}/${step.name}-${done}`;
+    mkdirSync(ledger, { recursive: true });
+    const output = [];
+    const [{ result }] = await run([step], { env: { ...env, LEDGER: ledger }, write: text => output.push(text) });
+    if (result !== 'success') {
+      write(`round ${done} of the changed ${step.name} tests is red, after ${done - 1} green: a test that fails now and then throws other pull requests out of the merge queue, so its cause is fixed here (docs/testing.md, "Changed tests are repeated")\n${output.join('')}`);
+      return { rounds: done, passed: false };
+    }
+    rmSync(ledger, { recursive: true, force: true });
+    if (done >= rounds || now() - began >= limit) {
+      write(`${step.name}: ${done} rounds green in ${((now() - began) / 1000).toFixed(0)} s\n`);
+      return { rounds: done, passed: true };
+    }
+  }
+}
+
+/** The files, from the list the `specs` stage's own script reads (scripts/pr-specs.sh). */
+const changed = base => execFileSync('bash', ['scripts/pr-specs.sh', base, 'tests'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+
+async function main([mode, base, dir]) {
+  if (!['list', 'run'].includes(mode) || !base || (mode === 'run' && !dir)) throw new Error('usage: node scripts/repeat-tests.mjs list <base sha> | run <base sha> <folder>');
+  const files = changed(base), node = files.filter(file => file.endsWith('.test.mjs')), components = files.filter(file => file.endsWith('.test.tsx'));
+  if (mode === 'list') {
+    const lines = `node=${node.length}\ncomponents=${components.length}\n`;
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, lines); else process.stdout.write(lines);
+    return;
+  }
+  if (!files.length) { console.log('this pull request adds or changes no node or component test'); return; }
+  let passed = true;
+  if (components.length) {
+    console.log(`component tests, ${copiesOf(components.length)} copies of each side by side: ${components.join(' ')}`);
+    const copies = copyNames(components);
+    try {
+      copies.forEach((copy, at) => copyFileSync(components[Math.floor(at / copiesOf(components.length))], copy));
+      ({ passed } = await repeat(componentStep(components), dir));
+    } finally { for (const copy of copies) rmSync(copy, { force: true }); }
+  }
+  if (node.length) {
+    console.log(`node tests, beside a busy process on every core: ${node.join(' ')}`);
+    passed = (await repeat(nodeStep(node), dir)).passed && passed;
+  }
+  process.exitCode = passed ? 0 : 1;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main(process.argv.slice(2));

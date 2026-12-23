@@ -428,6 +428,35 @@ jobs:
           # queue group, where that part of the guard is skipped.
           GTMWORKS_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: ./ci.sh node
+      # The node and component tests a pull request adds or changes, repeated with no retry under the load CI puts on them
+      # (#4182), as the `specs` stage repeats its browser specs: a test that fails one run in ten passed the one run here,
+      # then threw other pull requests out of the merge queue (#4362). The first shard does it, the shortest of the three;
+      # neither kind begins a round after two minutes (scripts/repeat-tests.mjs).
+      - name: the changed tests
+        id: changed
+        if: ${{ github.event_name == 'pull_request' && matrix.shard == 1 }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/repeat-tests.mjs list "$BASE_SHA"
+      - name: browser version
+        id: browser-version
+        if: ${{ steps.changed.outcome == 'success' && steps.changed.outputs.components != '0' }}
+        run: echo "version=$(node -p "require('playwright-core/package.json').version")-$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: restore the browser
+        id: browser
+        if: ${{ steps.browser-version.outcome == 'success' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.browser-version.outputs.version }}
+      - name: install the browser
+        if: ${{ steps.browser.outcome == 'success' && steps.browser.outputs.cache-hit != 'true' }}
+        run: npx playwright install chromium
+      - name: repeat the changed tests
+        if: ${{ steps.changed.outcome == 'success' && (steps.changed.outputs.node != '0' || steps.changed.outputs.components != '0') }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: ./ci.sh again "$BASE_SHA"
       # The failing tests by name, for `Full suite after merge`'s tickets, as the `fast` job keeps its own (#3633).
       - name: keep the failing tests' reports
         if: ${{ failure() && steps.tests.outcome == 'failure' }}

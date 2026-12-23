@@ -44,7 +44,7 @@ running full run holds such an edit.
 | Check | What it proves | Pull request | Merge queue | Push to `main` | Nightly | Release |
 |---|---|---|---|---|---|---|
 | `changes` | which suites a change needs | yes | yes | yes | | |
-| `node` | the node tests (`tests/**/*.test.mjs`), in shards (#4182) | yes | yes | yes | `Time zones` and `Clock ahead`, as below | |
+| `node` | the node tests (`tests/**/*.test.mjs`), in shards (#4182); on a pull request also the node and component tests it adds or changes, up to ten times over ("Changed tests are repeated" below) | yes | yes | yes | `Time zones` and `Clock ahead`, as below | |
 | `fast` | lint, types, unused code, the catalogues, OpenAPI, the Engine probes' syntax, the screens as components | yes; the component step when screens, `lib/`, the dependencies or their tests change | yes | yes | `Time zones`: the node and component tests in two zones; `Clock ahead`: the same with the clock 3 days ahead | |
 | `database` | the schema snapshot, row-level security, grants, migrations replayed on legacy data | when `supabase/` or a database test changes | yes | yes | | |
 | `supabase-images` | nothing: it warms the stacks' image cache and never fails a run | never | yes | yes | in `Full suite after merge` | |
@@ -226,6 +226,13 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   `chat-steps.spec.ts`, `message-drawn.spec.ts`, `face-frames.spec.ts` and `settings-engine-fanout.spec.ts`, one worker and no other browser beside it, #346, #697) and the navigation time budgets (project `measured`) are empty here: they run in
   their own jobs with the machine to themselves (`chat-open`, #421, and `budgets`), and a failure in one group skips none
   of the next.
+- **Changed tests are repeated** (#4182): the first `node` shard of a pull request also repeats the node and component test files
+  it adds or changes, up to ten rounds with no retry and none begun after two minutes (`./ci.sh again <base sha>`,
+  `scripts/repeat-tests.mjs`). Repeated alone on a quiet runner, the tests that had broken the merge queue passed every time, so
+  a round of component tests is ten copies of each file side by side in one browser (fewer when many files changed), and node
+  tests run at a low priority beside a busy process on every core. The first red round fails the job with its failing tests
+  named: a wait on the machine's clock, or a box measured while it still moves, is fixed there and not by the next session
+  whose pull request meets it (#4362).
 - `specs` repeats the browser specs a pull request adds or changes (#2342), ten times each with no retry: a test that
   fails one run in three would still pass a pull request's one run often enough to reach the merge queue, where every
   pull request behind it paid. `./ci.sh specs <base>` takes the spec files the pull
