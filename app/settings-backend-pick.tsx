@@ -1,22 +1,23 @@
 'use client';
 import { useI18n } from '@/lib/i18n-client';
 import { send } from './settings-saved';
-import { useSettingsPart } from './settings-part-read';
+import { partUrl, useSettingsPart } from './settings-part-read';
+import { goodInShape } from '@/lib/settings-part-good.mjs';
 import { AppliedLines, useCompanyApply } from './company-apply';
 
 // One of the Engine's own backends, picked on Settings › Tools for every Agent at once and never stored (#3707): what the
-// Agents search the web with (lib/web-search.mjs) and what they make videos with (lib/video-provider.mjs). The route reads
+// Agents search the web with (lib/web-search.mjs) and what they make videos with (lib/video-provider.mjs). The part reads
 // the backends the Engine says the Company can use now, by its own row names, and what each Agent's profile holds; a pick
-// is applied through the same route. A backend the Agents hold that is no longer offered stays named in the line.
+// is applied through its route. A backend the Agents hold that is no longer offered stays named in the line.
 // `words` is the message prefix of the picker's words and of the route's error codes (`<words>NotAllowed`, …).
 type Option={key:string,name:string};
 type PickData={options:Option[],agents:{id:string,name:string,value:string|null}[],readAt:number};
-const good=(data:PickData)=>Array.isArray(data?.options)&&Array.isArray(data?.agents);
 type Held={key:string|null};
 
-export function BackendPick({company,asked,route,id,words}:{company:string,asked:number,route:string,id:string,words:string}) {
+export function BackendPick({company,asked,part,route,id,words}:{company:string,asked:number,part:'webSearch'|'videoBackend',route:string,id:string,words:string}) {
  const {t}=useI18n();
- const read=useSettingsPart<PickData>(`${route}?${new URLSearchParams({company})}`,asked,good);
+ const good=(data:PickData)=>goodInShape(part,data);
+ const read=useSettingsPart<PickData>(partUrl(company,part),asked,good);
  // An answer not in the route's shape (one the read kept while a new one failed) is an unread part, never drawn.
  const data=read.data&&good(read.data)?read.data:undefined;
  if(!data&&read.state==='reading') return <div className="ws-pick" aria-busy="true">

@@ -157,7 +157,7 @@ export async function send(company:string,agent:string,action:RoutineAction,fiel
  if(response.ok) return {error:null,unlogged:body?.logged===false,routine:body?.routine??null};
  // A model or a Skill the Agent may not use, and a change the Engine answered without, say so in their own words (#1258).
  // A toolset or a channel the Agent cannot use, and a change the Engine refused (#3707), likewise.
- const said=['routineBusy','routineZoneUnknown','routineModelNotOffered','routineSkillUnknown','routineNotKept','routineToolsetUnknown','routineTargetUnknown','routineRefused','routineLookNoApp','routineLookOwnScript','routineLookWatchesPage','routineLookBadValue','routineLookUnread'];
+ const said=['routineBusy','routineZoneUnknown','routineModelNotOffered','routineSkillUnknown','routineNotKept','routineTextChanged','routineToolsetUnknown','routineTargetUnknown','routineRefused','routineLookNoApp','routineLookOwnScript','routineLookWatchesPage','routineLookBadValue','routineLookUnread'];
  return {error:body?.error&&said.includes(body.error)?body.error:'routineFailed',unlogged:false,routine:body?.routine??null};
 }
 // An Agent's Routines by their id, for the ones a Routine follows (#3707).
@@ -441,6 +441,8 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
  const opened=useRef({name:routine.name,prompt:routine.prompt,model:modelText(routine.model),skills:routine.skills});
  const [empty,setEmpty]=useState(false);
  const [failed,setFailed]=useState<string[]>([]);
+ // The text another person saved while this one was being written: nothing was written over it, and the next Save is over it.
+ const [theirs,setTheirs]=useState<string|null>(null);
  const [choices,setChoices]=useState<Choices>({state:'loading'});
  useEffect(()=>{
   let live=true;
@@ -473,9 +475,9 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
   const finalSkills=found?skills:routine.skills;
   if(text.trim()!==base.prompt&&!text.trim()&&!finalSkills.length) { setEmpty(true); document.getElementById(`${idPrefix}-text`)?.focus(); return; }
   startTransition(async()=>{
-   setFailed([]);
+   setFailed([]); setTheirs(null);
    // Only the part the person changed is sent: a name saved alone leaves the text another person wrote meanwhile.
-   const textChange:[RoutineAction,Record<string,unknown>][]=textChanged?[['edit',{...(nameChanged?{name:name.trim()}:{}),...(promptChanged?{prompt:text.trim()}:{})}]]:[];
+   const textChange:[RoutineAction,Record<string,unknown>][]=textChanged?[['edit',{...(nameChanged?{name:name.trim()}:{}),...(promptChanged?{prompt:text.trim(),was:base.prompt}:{})}]]:[];
    const skillsChange:[RoutineAction,Record<string,unknown>][]=skillsChanged?[['skills',{skills}]]:[];
    const modelChange:[RoutineAction,Record<string,unknown>][]=found&&model!==base.model?[['model',{model:model||null}]]:[];
    // In the order the Engine accepts each step: text given before Skills are taken away, Skills given before the text is.
@@ -483,6 +485,7 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
    const errors:string[]=[]; let done=0; let unlogged=false;
    for(const [action,fields] of changes) {
     const answer=await send(company,agent,action,{routine:routine.id,...fields});
+    if(answer.error==='routineTextChanged'&&answer.routine) { const {prompt}=answer.routine; opened.current={...opened.current,prompt}; setTheirs(prompt); }
     if(answer.error) { errors.push(answer.error); continue; }
     done++; unlogged||=answer.unlogged;
     if(action==='edit') opened.current={...opened.current,...(nameChanged?{name:name.trim()}:{}),...(promptChanged?{prompt:text.trim()}:{})};
@@ -521,6 +524,7 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
    </fieldset>
   </>}
   {failed.map(error=><span key={error} className="set-err" role="alert">{t(error)}</span>)}
+  {theirs!==null&&<span className="rt-result__text" dir="auto">{theirs}</span>}
   <div className="panel-form__row panel-form__row--end">
    <button type="button" className="btn btn--secondary btn--sm" {...whileSaving(pending)} onClick={()=>{ if(!pending) onClose(); }}>{t('routineCancel')}</button>
    <button type="submit" className="btn btn--primary btn--sm" {...whileSaving(pending)}>{t('routineSave')}</button></div>

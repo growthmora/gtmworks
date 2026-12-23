@@ -5,13 +5,13 @@ export type CompanyRoutines = { state: 'found', agents: AgentRoutines[] } | { st
 export type OneAgentRoutines = { state: 'found', routines: Routine[] } | { state: 'invalid' | 'failed' | 'missing' | 'noEngine' | 'refused' | 'unreachable', routines: null };
 export type RoutineAction = 'create' | 'change' | 'pause' | 'resume' | 'run' | 'delete' | 'deliver' | 'edit' | 'model' | 'skills' | 'options' | 'look' | 'blueprint';
 export type RoutineChangeState = { state: 'done', routine: Routine | null, logged: boolean, zoneUnset?: true }
- | { state: 'notKept', routine: Routine }
+ | { state: 'notKept' | 'textChanged', routine: Routine }
  | { state: 'refused', reason?: string }
  | { state: 'missing' | 'invalid' | 'notAllowed' | 'noEngine' | 'busy' | 'refused' | 'unreachable' | 'failed' | 'modelNotOffered' | 'skillUnknown' | 'toolsetUnknown' | 'targetUnknown' | 'zoneUnknown' | 'noApp' | 'ownScript' | 'watchesPage' | 'badValue' | 'unread' };
 export function readCompanyRoutines(db: unknown, request: { company: string }): Promise<CompanyRoutines>;
 export type CompanyRoutineWeek = { state: 'found', agents: import('./numbers.mjs').RoutineWeek[], partial: boolean } | { state: 'invalid' | 'failed' | 'noEngine', agents: null };
 export function readCompanyRoutineWeek(db: unknown, request: { company: string, since: number }): Promise<CompanyRoutineWeek>;
-export function changeAgentRoutine(db: unknown, request: { company: string, agent: unknown, action: unknown, routine?: unknown, name?: unknown, prompt?: unknown, schedule?: unknown, timezone?: unknown, toTeamChat?: unknown, model?: unknown, skills?: unknown, options?: unknown, look?: unknown, blueprint?: unknown, values?: unknown, openTeamChat?: () => Promise<string>, access?: unknown }): Promise<RoutineChangeState>;
+export function changeAgentRoutine(db: unknown, request: { company: string, agent: unknown, action: unknown, routine?: unknown, name?: unknown, prompt?: unknown, was?: unknown, schedule?: unknown, timezone?: unknown, toTeamChat?: unknown, model?: unknown, skills?: unknown, options?: unknown, look?: unknown, blueprint?: unknown, values?: unknown, openTeamChat?: () => Promise<string>, access?: unknown }): Promise<RoutineChangeState>;
 export function readAgentRoutines(db: unknown, request: { company: string, agent: unknown }): Promise<OneAgentRoutines>;
 export function readRoutineLastResult(db: unknown, request: { company: string, agent: unknown, routine: unknown }): Promise<RoutineLastResult | { state: 'invalid' | 'noEngine' }>;
 export function readRoutineRuns(db: unknown, request: { company: string, agent: unknown, routine: unknown }): Promise<import('./engine.mjs').RoutineRunsRead | { state: 'invalid' | 'noEngine', runs: null }>;
