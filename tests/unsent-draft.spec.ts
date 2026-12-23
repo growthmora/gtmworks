@@ -132,7 +132,8 @@ test('a message with a file still being sent when the page closes is back in the
  await page.unrouteAll({behavior:'ignoreErrors'});
  await openConversation(page,conversation);
  await expect(box(page)).toHaveValue('Read the report');
- await expect(page.locator('.composer__ctx')).toContainText('This message was on its way when the page closed.');
+ // One line or the other, by whether the browser told the page of the cut before it left: it is back either way.
+ await expect(page.locator('.composer__ctx')).toContainText(/This message was on its way when the page closed|Restored your unsent message/);
  await expect(page.locator('.att-row')).toContainText('تقرير.csv');
  expect(fake.settings.chat.prompts.slice(starts)).toEqual([]);
  await box(page).press('Enter');

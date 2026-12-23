@@ -458,7 +458,10 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // files above all, may never have reached the server. As the page goes it is kept with its send key, and comes back in the
  // box, which says it may have gone; sent again unchanged, the key answers the Turn it started. Files still going out
  // ask the person first, as the browser asks of a form half sent.
+ // A browser cuts the request off before it says the page goes, so the message is let go here only once the box has been drawn
+ // with its answer, a refused one back in it.
  const going=useRef<Omit<KeptDraft,'sent'|'from'>|null>(null);
+ useEffect(()=>{ if(!busy) going.current=null; },[busy]);
  useEffect(()=>{
   if(!keepPerson||!keepPlace) return;
   const left=()=>{ if(going.current&&draftOwnedBy(keepPerson)) keepSending(keepPerson,keepPlace,going.current); };
@@ -955,8 +958,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   if(chip) setChips([]);
   if(fromBox&&references.length) setReferences([]);
   setBlocked(null);
-  const mine={text:said,files:carried.map(file=>file.name),key,...(rest?{after:rest}:{}),links:[...linked],chats:chats.map(({id,title})=>({id,title}))}; going.current=mine;
-  const answered=await send(said,key,carried,rest,[...linked],chats).finally(()=>{ flying.current=false; if(going.current===mine) going.current=null; });
+  going.current={text:said,files:carried.map(file=>file.name),key,...(rest?{after:rest}:{}),links:[...linked],chats:chats.map(({id,title})=>({id,title}))};
+  const answered=await send(said,key,carried,rest,[...linked],chats).finally(()=>{ flying.current=false; });
   setBusy(false);
   const failure=failureOf(answered);
   // A command the Role does not allow comes back as it was typed, with the line that says who can run it (#1490).
