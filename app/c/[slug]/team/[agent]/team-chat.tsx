@@ -232,7 +232,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
   const response=await fetch('/api/team-chat-stop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,agent:agent.id})}).catch(()=>null);
   if(!response?.ok) {
    const body=await response?.json().catch(()=>null) as {error?:string}|null;
-   return typeof body?.error==='string'&&/^teamChat[A-Za-z]+$/.test(body.error)?body.error:'teamChatStopFailed';
+   return typeof body?.error==='string'&&/^(teamChat[A-Za-z]+|signedOut)$/.test(body.error)?body.error:'teamChatStopFailed';
   }
   await syncRef.current().catch(()=>null);
   return null;
@@ -279,7 +279,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
    pendingKnown.current.delete(mine.id);
    if(!sent.length) setOpen(false);
    const body=await response?.json().catch(()=>null) as {error?:string}|null;
-   const key=typeof body?.error==='string'&&(/^teamChat[A-Za-z]+$/.test(body.error)||/^attach[A-Za-z]+Refused$/.test(body.error)||body.error==='conversationTooLong')?body.error:'teamChatFailed';
+   const key=typeof body?.error==='string'&&(/^(teamChat[A-Za-z]+|signedOut)$/.test(body.error)||/^attach[A-Za-z]+Refused$/.test(body.error)||body.error==='conversationTooLong')?body.error:'teamChatFailed';
    return key;
   }
   return null;

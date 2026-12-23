@@ -3,6 +3,7 @@ import { act, useState, type ComponentProps, type ComponentType } from 'react';
 import { render } from 'vitest-browser-react';
 import { SidebarLive, AgentTile, useAgentLost } from '@/app/sidebar-live';
 import { ShellPlace } from '@/app/shell-place';
+import { ToastHost } from '@/app/toast';
 import { useReportRun, type WatchedRun } from '@/lib/live-runs';
 import '@/app/globals.css';
 import '@/app/tokens.css';
@@ -230,4 +231,35 @@ test('an Agent hidden while its chat is open keeps the page and tells it, while 
  await expect.poll(lost).toBe('true');
  expect(asked[0]).toBe('/api/sidebar?company=co-1&person=p-1&watch=reach');
  expect(refresh).not.toHaveBeenCalled();
+});
+
+test('a page open after its session ended says so once two polls in a row do, with Sign in, and lets the line go when they answer again (#4225)', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ let status = 401;
+ vi.stubGlobal('fetch', async () => status === 200 ? answer({ reach: 'idle' }) : new Response('{"error":"sidebarRefused"}', { status }));
+ const screen = await render(<>
+  <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}><p>Page</p></SidebarLive><ToastHost/>
+ </>);
+ const line = screen.getByText('You are signed out, so this page no longer follows what happens. What you wrote and did not send is kept.');
+ await vi.advanceTimersByTimeAsync(5000);
+ // One refusal may be the auth server's moment.
+ await expect.element(line).not.toBeInTheDocument();
+ await vi.advanceTimersByTimeAsync(5000);
+ await expect.element(line).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
+ // Signed in again in another tab.
+ status = 200;
+ await vi.advanceTimersByTimeAsync(6000);
+ await expect.element(line).not.toBeInTheDocument();
+});
+
+test('a page open after another account signed in on the browser says so, with Reload (#4225)', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ vi.stubGlobal('fetch', async () => new Response('{"error":"readerChanged"}', { status: 409 }));
+ const screen = await render(<>
+  <SidebarLive person="p-1" company="co-1" agents={['reach']} states={{ reach: 'idle' }}><p>Page</p></SidebarLive><ToastHost/>
+ </>);
+ await vi.advanceTimersByTimeAsync(10000);
+ await expect.element(screen.getByText('Another account is signed in on this browser, so this page no longer works.')).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Reload' })).toBeVisible();
 });

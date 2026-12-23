@@ -31,6 +31,7 @@ import { earlyEnterBox, earlyEnterKept, earlyEnterTaken } from '@/lib/early-ente
 import { claimDrafts, draftOwnedBy, keepDraft, keepDraftFiles, readDraft, readDraftFiles } from '@/lib/unsent-draft';
 import { commandUses, countCommandUse } from '@/lib/command-notes';
 import { useBoxFloat } from '@/app/floating-box';
+import { signInHref } from '@/app/session-lost';
 import { ChatDropLayer, LinkChatPicker, LinkedChatPreview, LinkedChatTile, useChatLinks, type LinkedChat } from '@/app/conversation/linked-chat';
 import { useChatLinkStore } from '@/app/conversation/linked-chat-row';
 import { QuickHelp } from '@/app/conversation/quick-help';
@@ -1060,6 +1061,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   {/* A message the Engine could not take stays in the box (#877): the line says why it was not sent, and Try again
      sends it again with the same key, so a Run the Engine did start is the one it replays. */}
   {line&&<p role="alert" className="composer-error" data-outcome={notSent.has(line)?'not-sent':undefined}>{t(line,maxFiles)}
+   {line==='signedOut'&&<> <a className="link-btn" href={signInHref()}>{t('signInAgain')}</a></>}
    {notSent.has(line)&&canSend&&<> <button type="button" className="link-btn" disabled={busy} onClick={()=>void submit()}>{t('conversationSendAgain')}</button></>}</p>}
   {leftOut&&<p role="alert" className="composer-error">{leftOut.text}{leftOut.link&&linksOffered&&<> <button type="button" className="composer-error__link" onClick={event=>{ event.stopPropagation(); setPlusOpen(false); setLinkField(true); }}>{t('attachLinkInstead')}</button></>}</p>}
   {dictation.error&&<p role="alert" className="composer-error">{t(dictation.error)}{dictation.help}</p>}

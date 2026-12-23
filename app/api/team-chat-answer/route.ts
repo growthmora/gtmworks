@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
-import { routeAllowed } from '@/lib/route-permissions.mjs';
+import { routePermission } from '@/lib/route-permissions.mjs';
 import { answerTeamChat, teamChatChoices, type TeamChatGiven } from '@/lib/team-chat';
 import { isUuid } from '@/lib/uuid.mjs';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
@@ -31,7 +31,7 @@ function givenOf(part:unknown):TeamChatGiven|null {
 export async function POST(request:NextRequest) {
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
-  if(!user) return refuse('teamChatNotFound',401);
+  if(!user) return refuse('signedOut',401);
   // A page of another site cannot answer for a Member (as every write route here).
   if(crossSiteWrite(request.headers)) return refuse('teamChatNotAllowed',403);
   let body: unknown; try { body=await request.json(); } catch { return refuse('teamChatAnswerFailed',400); }
@@ -42,7 +42,10 @@ export async function POST(request:NextRequest) {
   const given=Array.isArray(parts)&&parts.length===1?givenOf(parts[0]):null;
   const chosen=typeof choice==='string'&&choices.has(choice as PermissionChoice)?choice as PermissionChoice:null;
   if((parts===undefined)===(choice===undefined)||parts!==undefined&&!given||choice!==undefined&&!chosen) return refuse('teamChatAnswerFailed',400);
-  if(!await routeAllowed(db,'app/api/team-chat-answer/route.ts','POST',company,user.id)) return refuse('teamChatNotAllowed',403);
+  // Signed out, refused and could not be checked are three answers (#4225): a Role that could not be read refuses nobody.
+  const allowed=await routePermission(db,'app/api/team-chat-answer/route.ts','POST',company,user.id);
+  if(allowed==='failed') return refuse('teamChatAnswerFailed',503);
+  if(allowed!=='allowed') return refuse('teamChatNotAllowed',403);
   const answered=await answerTeamChat(db,{company,agent,person:user.id,prompt,...(given?{given}:{}),...(chosen?{choice:chosen}:{})});
   switch(answered.state) {
   // A question's answer as the private Conversation's route answers a card of parts, and a choice as its decided request.

@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { agentEngine, companyEngine, followSubagents, turnEnded, turnRows, withShelf } from '@/lib/engine/handle.mjs';
 import { ranOutAccounts } from '@/lib/ran-out-accounts.mjs';
 import { placedName, readProviderNames } from '@/lib/provider-names.mjs';
-import { routeAllowed } from '@/lib/route-permissions.mjs';
+import { routePermission } from '@/lib/route-permissions.mjs';
 import type { LiveDelta, LiveDetail, LiveLine, LiveRetry, LiveSent, LiveSteer, LiveThought, LiveWait } from '@/lib/live-steps.mjs';
 import { turnLines, type LiveAskingLine } from '@/lib/conversation-live.mjs';
 import { createClient } from '@supabase/supabase-js';
@@ -50,11 +50,14 @@ const service=()=>createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_R
 export async function GET(request:NextRequest) {
  try {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
-  if(!user) return refuse('conversationNotFound',401);
+  if(!user) return refuse('signedOut',401);
   const params=request.nextUrl.searchParams;
   const company=params.get('company'); const conversation=params.get('conversation');
   if(!isUuid(company)||!isUuid(conversation)) return refuse('conversationFailed',400);
-  if(!await routeAllowed(db,'app/api/conversation-live/route.ts','GET',company,user.id)) return refuse('conversationNotAllowed',403);
+  // Signed out, refused and could not be checked are three answers (#4225): a Role that could not be read refuses nobody.
+  const allowed=await routePermission(db,'app/api/conversation-live/route.ts','GET',company,user.id);
+  if(allowed==='failed') return refuse('conversationUnchecked',503);
+  if(allowed!=='allowed') return refuse('conversationNotAllowed',403);
   // The Conversation's owner or an Administrator of its Company (lib/conversation-access).
   const read=await readableConversation<{id:string,agent_id:string|null,hermes_session_id:string|null}>(db,{company,person:user.id,conversation,columns:'id,agent_id,hermes_session_id'});
   if(read.state!=='found') return refuse('conversationNotFound',404);
