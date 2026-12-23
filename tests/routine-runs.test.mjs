@@ -104,7 +104,7 @@ test('a profile or Company the Engine did not answer for is left out, and a list
  try {
   const {routine}=await createRoutine(at(fake,adsProfile),{name:'Leads',prompt:'Check the leads',schedule:'*/15 * * * *'});
   running(fake,adsProfile,routine,new Date(Date.now()-60_000));
-  fake.settings.managedFail=(method,path)=>path.startsWith('/api/cron/jobs')&&path.includes(adsProfile)?500:null;
+  fake.settings.managedFail=(method,path)=>path.startsWith('/api/plugins/gtmworks/routine-week')&&path.includes(adsProfile)?500:null;
   const refused=await readCompanyRoutines(company,{db:service()});
   assert.equal(refused[adsProfile],undefined,'a profile the Engine refused is left out, so its last answer is kept');
   assert.deepEqual(refused[leadProfile].runs,[],'and the rest answer');
@@ -114,6 +114,24 @@ test('a profile or Company the Engine did not answer for is left out, and a list
   engineRecord(company,fake);
   const db=service(); db.agentsFail=true;
   await assert.rejects(readCompanyRoutines(company,{db}),/agents refused/,'a list the database did not give fails the read');
+ } finally { await fake.close(); }
+});
+
+// #4510: this read is made every 15 seconds while a page is open. It was a call for each Agent's list and one for each Routine.
+test('what every Agent runs now is one call to the Engine, and an Engine whose plugin is of an earlier release answers the same',async()=>{
+ const fake=await engine();
+ try {
+  for(const profile of [leadProfile,adsProfile]) for(const name of ['One','Two']) {
+   const {routine}=await createRoutine(at(fake,profile),{name,prompt:'Work',schedule:'0 9 * * *'});
+   if(name==='Two') running(fake,profile,routine,new Date(Date.now()-60_000));
+  }
+  const when=()=>new Date('2026-12-23T10:00:00Z');
+  fake.settings.managed.length=0;
+  const read=await readCompanyRoutines(company,{db:service(),now:when});
+  assert.deepEqual(Object.values(read).map(({runs})=>runs.length),[1,1]);
+  assert.deepEqual([fake.settings.batches.length,fake.settings.managed.length],[1,1],'one call, the batch');
+  fake.settings.pluginRouteGone=true;
+  assert.deepEqual(await readCompanyRoutines(company,{db:service(),now:when}),read);
  } finally { await fake.close(); }
 });
 
@@ -154,7 +172,7 @@ test('an answer is published as its own profile returns, while a later profile i
   running(fake,leadProfile,leadRoutine,new Date(Date.now()-60_000));
   running(fake,adsProfile,adsRoutine,new Date(Date.now()-60_000));
   // The first profile (lead) answers at once; the second's Engine read is held, as a slow Engine does.
-  fake.settings.managedDelay=(method,path)=>method==='GET'&&String(path).startsWith('/api/cron/jobs')&&path.includes(adsProfile)?600:null;
+  fake.settings.batchedDelay=path=>path.includes(adsProfile)?600:null;
   forgetRunningRoutines();
   const refresh=refreshCompanyRoutines(company,{db:service()});
   const end=Date.now()+2000;
@@ -163,7 +181,7 @@ test('an answer is published as its own profile returns, while a later profile i
   assert.equal(heldRoutines(company)[ads],undefined);
   await refresh;
   assert.deepEqual(Object.keys(heldRoutines(company)).sort(),[lead,ads].sort(),'and the second arrives when it answers');
- } finally { fake.settings.managedDelay=null; await fake.close(); }
+ } finally { await fake.close(); }
 });
 
 test('an answered profile replaces its runs at once, and one the Engine did not answer for keeps its last runs to age out', () => {
