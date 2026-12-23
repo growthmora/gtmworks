@@ -47,6 +47,8 @@ export function useCardLabel(columnName:(column:string)=>string,waitingPage=fals
   return [card.title,card.board?`${t('board')}: ${card.board.name}`:'',columnName(card.column),...symbolsOf(card).map(symbol=>symbolName(t,symbol)),warned,stale,waitsOn,t('boardCardAssignee',who),card.needsAssignee?t('boardCardNeedsAssignee'):'',card.line?`${t('businessLine')}: ${lineWords(card.line)}`:'',card.comments?comments:''].filter(Boolean).join(' · ');
  };
 }
+// What a column's own name already says of every Task in it: its tiles do not draw it again (#4457); their names keep it.
+const columnSays:Record<string,CardSymbol['kind']>={running:'working',scheduled:'scheduled'};
 const symbolsOf=(card:BoardCard):(CardSymbol|{kind:'onYou'})[]=>[...card.symbol?[card.symbol]:[],...card.waits?.mine?[{kind:'onYou'} as const]:[]];
 const symbolName=(t:(key:string,...values:unknown[])=>string,symbol:CardSymbol|{kind:'onYou'})=>symbol.kind==='waits'?t(...counted('symWaitsN',symbol.count)):t(symbolKey[symbol.kind]);
 
@@ -87,46 +89,49 @@ function TaskAge({at}:{at:number|null|undefined}) {
 /**
  * What a tile of the Engine's board draws inside it (spec #831, #834, #2156; the Engine's own page: TaskCard; in the new
  * layout, design-reference-layout: Work › Kanban's task tile, #3705): its title, which opens it, the symbol of what it is
- * doing and its priority when above 0; below, its Agent's face and name (and "Needs assignee" when it is Ready with no
- * Agent), the waiting tag when it waits on the reader ("Waiting on your answer" for an Agent's question, "Waiting on you"
- * for anything else, in the waiting colour) or on a person by name, "Stale" when it sat too long and waits on no one here,
- * its warning badge, its Business line when the Company has lines (#1158), the board it is on where the place reads every
- * board (#3338), its comments, the Tasks it is linked to, its id and its age; then its children done of all, with a bar.
+ * doing and its priority when above 0; below, its Agent's face and name ("Needs an Agent" in its place when it is Ready with
+ * no Agent), a tag when it waits on a person by name, or on the reader with no question or review symbol to say it (that
+ * symbol is in the waiting colour only when it waits on the reader, #4457), "Stale" when it sat too long and waits on no one here,
+ * its warning badge, its Business line when it has one (#1158; a Task of the whole Company says nothing, #4457), the board
+ * it is on where the place reads every board (#3338), its comments, the Tasks it is linked to and its age; then its
+ * children done of all, with a bar. In a lane (`inLane`) the lane's head names the Agent, so its tiles do not (#4457).
  * Each count shows only above zero. `pick` draws the box that chooses it for the bulk bar (#2160), at the tile's end
  * corner, shown on hover, on focus and once chosen; `link` adds to the title's link what the board's drag and keyboard
  * moves need (#837).
  */
-export function BoardCardBody({card,href,open,pick=null,link}:{card:BoardCard,href:string,open?:(event:MouseEvent<HTMLAnchorElement>)=>void,pick?:Pick,link?:LinkProps}) {
+export function BoardCardBody({card,href,open,pick=null,link,inLane=false}:{card:BoardCard,href:string,inLane?:boolean,open?:(event:MouseEvent<HTMLAnchorElement>)=>void,pick?:Pick,link?:LinkProps}) {
  const {t}=useI18n();
  const warned=useWarningWords();
  const who=card.agent?.name||t('boardCardNoOne');
  const comments=t(...counted('boardCardComments',card.comments));
- const shown=(card.symbol?[card.symbol]:[]) as CardSymbol[];
+ const shown=(card.symbol&&card.symbol.kind!==columnSays[card.column]?[card.symbol]:[]) as CardSymbol[];
  const {warnings,progress}=card;
  const priority=card.priority??0; const linked=card.linked??0;
  const waits=card.waits;
- const waitTag=waits?.mine?<span className="kt-tag kt-tag--wait" data-sym="onYou" title={t('symOnYou')}>{t(card.symbol?.kind==='question'?'boardTileWaitingAnswer':'boardTileWaitingYou')}</span>
+ // What waits on the reader is said once: by the question or review symbol, in the waiting colour, or by a tag when it has neither.
+ const asks=card.symbol?.kind==='question'||card.symbol?.kind==='review';
+ const waitTag=waits?.mine?asks?null:<span className="kt-tag kt-tag--wait" data-sym="onYou">{t('boardTileWaitingYou')}</span>
   :waits?.person?<span className="kt-tag kt-tag--on">{t('boardWaitingOn',waits.person.name.trim().split(/\s+/)[0]||waits.person.name)}</span>:null;
  return <>
   <span className="kt-head">
    <a {...link} className="kcard__title authored-title" dir="auto" href={href} onClick={open}><strong>{card.title}</strong></a>
-   {shown.length>0&&<span className="kt-syms">{shown.map(symbol=>{ const look=symbols[symbol.kind]; const name=symbolName(t,symbol);
-    return <span key={symbol.kind} className={`sym sym--${look.tone}`} data-sym={symbol.kind} role="img" aria-label={name} title={name}>
+   {shown.length>0&&<span className="kt-syms">{shown.map(symbol=>{ const look=symbols[symbol.kind]; const mine=asks&&!!waits?.mine;
+    const name=mine?t(symbol.kind==='question'?'boardTileWaitingAnswer':'boardTileWaitingReview'):symbolName(t,symbol);
+    return <span key={symbol.kind} className={`sym sym--${asks&&!mine?'mute':look.tone}`} data-sym={symbol.kind} data-mine={mine||undefined} role="img" aria-label={name} title={name}>
      {look.icon?<ShellIcon name={look.icon}/>:<span className="sym__dot"/>}{symbol.kind==='waits'&&symbol.count>1&&<span className="sym__n num" aria-hidden="true">{symbol.count}</span>}</span>; })}</span>}
    {priority>0&&<span className={`kt-pri num${priority>=3?' is-high':''}`} title={t('boardCardPriority',priority)}>{t('boardCardPriorityBadge',priority)}</span>}
   </span>
   <span className="kcard__foot">
-   <span className="kt-face" title={who}>{card.agent?<AgentFace agent={card.agent.id} size={16}/>:<span className="cw-noone" style={{'--av':'16px'} as CSSProperties} aria-hidden="true"/>}</span>
-   <span className="kt-who od-truncate" dir="auto">{card.agent?card.agent.name:t('boardNoAgent')}</span>
+   {!inLane&&<span className="kt-agent"><span className="kt-face" title={who}>{card.agent?<AgentFace agent={card.agent.id} size={16}/>:<span className="cw-noone" style={{'--av':'16px'} as CSSProperties} aria-hidden="true"/>}</span>
+   {!card.needsAssignee&&<span className="kt-who" dir="auto">{card.agent?card.agent.name:t('boardNoAgent')}</span>}</span>}
    {card.needsAssignee&&<span className="kt-needs" title={t('boardCardNeedsAssigneeHint')}>{t('boardCardNeedsAssignee')}</span>}
    {waitTag}
    {card.stale&&!waits?.mine&&<span className={`kt-tag kt-tag--stale is-${card.stale}`} title={t(card.stale==='red'?'boardStaleRed':'boardStaleAmber')}>{t('boardTileStale')}</span>}
    {warnings&&warnings.count>0&&<span className={`kt-warn kt-warn--${warnings.severity}`} role="img" aria-label={warned.summary(warnings)} title={warned.summary(warnings)}><ShellIcon name="alert"/></span>}
-   {card.line&&<CardLineName line={card.line} className="kt-line"/>}
+   {card.line&&card.line.kind!=='whole'&&<CardLineName line={card.line} icon={false} className="kt-line"/>}
    {card.board&&<span className="kt-board" title={`${t('board')}: ${card.board.name}`}><ShellIcon name="board"/><bdi>{card.board.name}</bdi></span>}
    {card.comments>0&&<span className="kt-m kt-comments" title={comments}><ShellIcon name="chat"/><span className="num">{card.comments}</span></span>}
    {linked>0&&<span className="kt-m kt-links" title={t(...counted('boardCardLinks',linked))}><ShellIcon name="link"/><span className="num">{linked}</span></span>}
-   <span className="kt-id num" title={t('boardCardIdHint')}>{card.id}</span>
    <TaskAge at={card.createdAt}/>
   </span>
   {progress&&<span className="kt-progress"><span className="kt-bar" aria-hidden="true"><i style={{'--p':progress.total?progress.done/progress.total:0} as CSSProperties}/></span>

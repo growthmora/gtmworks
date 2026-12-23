@@ -135,7 +135,6 @@ function CardLog({company,board=boardChoice(company),card,c}:{company:string;boa
  };
  return <div className="cw-log-wrap">
   <div className="cw-log__head">
-   <h3 className="cw-log__h">{c('cwLog')}</h3>
    <button type="button" className="btn btn--secondary btn--sm" disabled={state==='reading'} onClick={refresh}>{c('cwLogRefresh')}</button>
   </div>
   {state==='failed'&&<p className="cw-said is-bad" role="alert">{c('cwLogFailed')}</p>}
@@ -322,7 +321,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
    whoOf={file=>[file.by?'person' in file.by?file.by.person:file.by.agent?.name??c('cwAnAgent'):'',file.at!=null?at(file.at):''].filter(Boolean).join(' · ')} onAdded={read.reread} onRemoved={read.reread}/>}
   {card&&<div className="cwp cwp--made" data-label={c('cwMadeBy')}><span className="cwp__s">{card.madeBy&&<span className="cwp__ic" title={c('cwMadeBy')} aria-hidden="true">{'agent' in card.madeBy?<AgentFace agent={card.madeBy.agent.id} size={20}/>:<Letter name={card.madeBy.person.name} size={20}/>}</span>}
    <span className="od-truncate"><span className="sr-only">{c('cwMadeBy')}: </span>{card.madeBy?<><bdi>{'agent' in card.madeBy?card.madeBy.agent.name:card.madeBy.person.name}</bdi>{card.createdAt!=null&&' · '}</>:card.createdAt==null&&'—'}{card.createdAt!=null&&<span className="num">{at(card.createdAt,{})}</span>}</span></span>
-   <span className="cwp__ic cwp__src" role="img" aria-label={c('cwFromBoard')} title={c('cwFromBoard')}><ShellIcon name="board"/></span></div>}
+   <span className="cwp__id num" title={c('cwTaskId')}><span className="sr-only">{c('cwTaskId')}: </span>{card.id}</span></div>}
  </div></aside>;
  // ---- Comments, Activity, Runs ----
  const tabs:[Tab,ShellIconName,string,number|null][]=[['comments','chat',c('cwComments'),card?card.comments.length:null],['activity','history',c('cwActivity'),card?card.activity.length:null],['runs','play',c('cwRuns'),card?card.runs.length:null],['log','terminal',c('cwLog'),null]];
@@ -343,8 +342,8 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
  const comments=(list:CompanyCard['comments'])=>list.length?byDay(list,comment=>{
   const who='person' in comment.author?comment.author.person:comment.author.agent?.name??c('cwAnAgent');
   const face='person' in comment.author?<Letter name={comment.author.person} size={28}/>:comment.author.agent?<AgentFace agent={comment.author.agent.id} size={28}/>:<NoOne size={28}/>;
-  return <li key={comment.id} className="lg-row lg-row--note">{face}<div className="lg-body"><p className="lg-line"><b className="lg-name"><bdi>{who}</bdi></b> <span className="lg-act">{c('cwCommented')}</span></p>
-   {comment.body.trim()&&<div className="lg-note lg-note--md" dir={ownDirection(comment.body)}><CardDescription body={comment.body} c={c}/></div>}{card&&<CardFileChips files={card.files.filter(file=>file.comment===comment.id)} href={file=>fileHref(card.id,file.key)} c={c}/>}<p className="lg-meta"><span className="lg-time num">{time(comment.at)}</span></p></div></li>;
+  return <li key={comment.id} className="lg-row lg-row--note">{face}<div className="lg-body"><p className="lg-line"><b className="lg-name"><bdi>{who}</bdi></b> <span className="lg-time num">{time(comment.at)}</span></p>
+   {comment.body.trim()&&<div className="lg-note lg-note--md" dir={ownDirection(comment.body)}><CardDescription body={comment.body} c={c}/></div>}{card&&<CardFileChips files={card.files.filter(file=>file.comment===comment.id)} href={file=>fileHref(card.id,file.key)} c={c}/>}</div></li>;
  }):empty('cwNoComments');
  const activity=(list:CompanyCard['activity'])=>list.length?byDay(list,event=>{
   const actor=event.agent?.name??event.by??null;
@@ -398,7 +397,7 @@ export function CardWindow({company,id,me,seen,writer,board=[],lines=[],columns=
       <div className="cw-h-row"><h3 className="cw-h" id="cw-h-children">{c('cwChildResults')}</h3><span className="cw-h__n">{c('cwChildResultsDone',card.childResults.filter(child=>child.status==='done').length,card.childResults.length)}</span></div>
       <ul className="cw-child-list">{card.childResults.map(child=><li key={child.id} className="cw-child">
        <div className="cw-child__head"><bdi className="od-truncate" dir="auto">{child.title||child.id}</bdi><span className="cw-child__status">{columnText(workflow,child.status)}</span></div>
-       {child.result?<div className="cw-run__n" dir={ownDirection(child.result)}><CardDescription body={child.result} c={c}/></div>:<p className="cw-said">{c('cwChildNoResult')}</p>}
+       {child.result?<div className="cw-run__n" dir={ownDirection(child.result)}><CardDescription body={child.result} c={c}/></div>:null}
       </li>)}</ul></section>}
     </div>
     {read.state!=='missing'&&<section className="cw-feed" aria-label={c('cwFeed')}>

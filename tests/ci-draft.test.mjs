@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { load } from 'js-yaml';
@@ -462,7 +462,7 @@ test('one job builds the app image for the whole suite, and the browser suite lo
   assert.equal(build.with.tags, 'gtmworks:ci');
   // Its own layers are kept between runs, so a change that leaves the dependencies alone restores them.
   assert.equal(build.with['cache-from'], 'type=gha');
-  assert.equal(build.with['cache-to'], 'type=gha,mode=max');
+  assert.equal(build.with['cache-to'], 'type=gha,mode=max,ignore-error=true');
   assert.match(build.with.outputs, /^type=docker,dest=\$\{\{ runner\.temp \}\}\/gtmworks-image\.tar$/);
   // One archive, handed over as an artifact that is dropped after a day and stored as it is.
   const upload = ci.jobs.image.steps.find(step => (step.uses ?? '').startsWith('actions/upload-artifact@'));
@@ -476,6 +476,17 @@ test('one job builds the app image for the whole suite, and the browser suite lo
   assert.deepEqual(download.with, { name: 'gtmworks-image', file: 'gtmworks-image.tar', sha256: '${{ needs.image.outputs.image-sha256 }}' });
   const load = ci.jobs.integration.steps.find(step => /docker load/.test(step.run ?? ''));
   assert.match(load.run, /gtmworks-image\.tar/);
+});
+
+// #4552: the app image was built and exported, then the job failed because GitHub's cache answered `not_found` while its
+// layers were saved. The cache only saves the next build's time, so no workflow lets a failed save fail a build.
+test('a layer cache that cannot be saved fails no image build, in any workflow (#4552)', () => {
+  const folder = resolve('.github/workflows');
+  const saves = readdirSync(folder).filter(file => file.endsWith('.yml')).flatMap(file =>
+    Object.entries(load(readFileSync(join(folder, file), 'utf8')).jobs).flatMap(([name, job]) =>
+      (job.steps ?? []).filter(step => step.with?.['cache-to']).map(step => [`${file} ${name}: ${step.name}`, step.with['cache-to']])));
+  assert.ok(saves.length > 0, 'the workflows keep their layer caches');
+  for (const [step, cache] of saves) assert.ok(cache.split(',').includes('ignore-error=true'), step);
 });
 
 test('the image job runs when the full browser suite or the install proof is asked for, and each waits for it (#403, #406)', () => {

@@ -15,6 +15,7 @@
 .gw.modal.cf-dlg .set-input { width: 100%; }
 .gw.modal.cf-dlg .set-input[type="file"] { height: auto; padding: 5px; }
 .gw.modal.cf-dlg .cf-list { list-style: none; padding: 0; display: grid; gap: var(--s3); }
+.gw.modal.cf-dlg :is(p + .cf-list, .cf-list + p, section + section) { margin-top: var(--s3); }
 .gw.modal.cf-dlg .cf-row { display: flex; align-items: flex-start; gap: var(--s3); font-size: var(--gw-fs-base); line-height: 1.6; }
 .gw.modal.cf-dlg .cf-face { display: inline-flex; flex: none; margin-top: 1px; }
 .gw.modal.cf-dlg .cf-mark { width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--gw-bg-tertiary); color: var(--gw-text-2); }
