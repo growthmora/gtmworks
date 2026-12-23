@@ -3300,20 +3300,6 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     }))});
    }
    const sessionMessages=url.pathname.match(/^\/api\/sessions\/([^/]+)\/messages$/);
-   // The rows a session's files are listed from (#4482, gtmworks-plugin/session_reads.py files): every row of it here, the
-   // newest `pluginFilesMost` an answer, older ones asked for with `skip`. Which rows the plugin tells is proven on its own
-   // Python (tests/conversation-files-list.test.mjs). `pluginFilesGone`: a plugin from before it.
-   if(url.pathname==='/api/plugins/gtmworks/session-files'&&request.method==='GET') {
-    if(settings.pluginRouteGone||settings.pluginFilesGone) return send(response,404,{detail:'Not Found'});
-    const asked=url.searchParams.get('session')??''; const named=settings.sessions.get(asked);
-    if(!named||settings.chat?.unstored?.has(asked)||named.profile!==(url.searchParams.get('profile')||'default')) return send(response,404,{detail:'Session not found'});
-    const id=resumeTip(asked,{subagents:false}); const found=settings.sessions.get(id)??named;
-    const end=Math.max(0,found.messages.length-Number(url.searchParams.get('skip')??0)); const from=Math.max(0,end-(settings.pluginFilesMost??Infinity));
-    if(settings.messagesFail(found.messages.length-end,end-from)) return send(response,500,{detail:'Internal Server Error'});
-    return send(response,200,{session_id:id,profile:found.profile,messages:found.messages.slice(from,end).map(message=>({...message,
-     ...(message.message_uid==null&&message.id==null?{message_uid:uidOf(message)}:{}),
-     ...(Array.isArray(message.content)?{content:message.content.map((/** @type {any} */ part)=>part?.type==='text'?part.text:'\n[image]').join('')}:{})})),more:from>0});
-   }
    // One message by its number or its row, of the same rows (#4414, gtmworks-plugin/session_reads.py find). `pluginFindGone`: a
    // plugin from before it.
    const pluginFind=url.pathname==='/api/plugins/gtmworks/session-message';
@@ -3506,7 +3492,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    const stored=settings.boardArchives.get(archivePath)??settings.fileBytes.get(archivePath)?.body;
    if(!stored) return send(response,404,{detail:`Archive not found: ${archivePath}`});
    let parsed,root;
-   try { parsed=parseTarGz(stored,{maxTotal:64*1024*1024,maxFile:10*1024*1024,maxEntries:1000}); root=archiveRoot(parsed); }
+   try { parsed=parseTarGz(stored,{maxTotal:512*1024*1024,maxFile:512*1024*1024,maxEntries:20000}); root=archiveRoot(parsed); }
    catch(error) { return send(response,400,{detail:`Bad profile archive: ${/** @type {Error} */(error).message}`}); }
    if(!root) return send(response,400,{detail:'Profile archive must contain exactly one top-level directory.'});
    const requested=typeof body?.name==='string'&&body.name.trim()?body.name.trim():root;

@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { engineServing } from './engine-records.mjs';
 import { hermesEngine } from '../lib/engine/contract.mjs';
 import { setProviderKey } from '../lib/engine/providers.mjs';
 import { companyProfile } from '../lib/agent-toolsets.mjs';
 import { exportAgentFile, importAgentFile, portableSettings } from '../lib/agent-copy.mjs';
-import { parseTarGz, buildTarGz, archiveRoot } from '../lib/tar-gz.mjs';
+import { parseTarGz, pickFromTarGz, buildTarGz, archiveRoot } from '../lib/tar-gz.mjs';
 import { describeEntry } from '../lib/activity-log.mjs';
 import { permitted, requiredFor, routePermissions } from '../lib/route-permissions.mjs';
 
@@ -360,22 +361,6 @@ async function copied({ about = {}, files = [], prepare = () => {} }, check) {
  } finally { await source.close(); await target.close(); }
 }
 
-test('a key inside any file of a Skill is masked in the file and the rest of that file travels', () => {
- const key = `ghp_${'a1B2'.repeat(9)}`;
- const pem = '-----BEGIN OPENSSH PRIVATE KEY-----\nMARKERBODY\nMARKERBODY2\n-----END OPENSSH PRIVATE KEY-----';
- return copied({ about: { soul: `Post with ${key}.` }, files: [
-  ['skills/kit/SKILL.md', 'Kit.'], ['skills/kit/publish.rb', `TOKEN = "${key}"\nputs "نشر"\n`], ['skills/kit/id_rsa', `${pem}\n`],
-  ['skills/kit/logo.png', Buffer.from([0x89, 0x50, 0xff, 0x00, 0xfe])],
- ] }, ({ exported, files }) => {
-  const sent = filesOf(exported.body);
-  assert.equal(contains(sent, key), false);
-  assert.equal(contains(sent, 'MARKERBODY'), false, 'the whole private key block goes');
-  assert.equal(Buffer.from(files.get('SOUL.md')).toString(), 'Post with ***.');
-  assert.equal(Buffer.from(files.get('skills/kit/publish.rb')).toString(), 'TOKEN = "***"\nputs "نشر"\n');
-  assert.deepEqual([...files.get('skills/kit/logo.png')], [0x89, 0x50, 0xff, 0x00, 0xfe], 'a picture is left as it is');
- });
-});
-
 test('a Skill switched off on the Agent stays off on the copy', () => copied({
  about: { config: { skills: { disabled: ['old-tone', 'company-knowledge'], external_dirs: ['/opt/data/profiles/cs-company/skills'] } } },
  files: [['skills/old-tone/SKILL.md', 'Off.'], ['skills/new-tone/SKILL.md', 'On.']],
@@ -396,4 +381,50 @@ test('the copy keeps the file\'s model though its Company\'s key comes to it lat
    assert.equal((await engine.giveProviders({ name: profile, space, keeper: mainB })).state, 'provided');
    assert.deepEqual([held.provider, held.model], kept ? [provider, model] : ['openrouter', 'anthropic/claude-opus-4.6']);
   });
+});
+
+test('an Agent with a long history is exported, and only what travels counts towards the size', () => copied({
+ files: [
+  ['state.db', Buffer.alloc(101 * 1024 * 1024)],
+  ...Array.from({ length: 5001 }, (_, at) => [`attachments/${at}.txt`, 'x']),
+  ['skills/kit/SKILL.md', 'Kit.'],
+  ['skills/kit/film.bin', randomBytes(12 * 1024 * 1024)],
+  ...Array.from({ length: 1200 }, (_, at) => [`skills/kit/examples/${at}.md`, `Example ${at}`]),
+ ],
+}, ({ exported, imported, files }) => {
+ assert.equal(exported.state, 'exported');
+ assert.equal(imported.state, 'imported', 'a file gtmworks wrote is one it takes back');
+ assert.equal(files.get('skills/kit/film.bin').length, 12 * 1024 * 1024);
+ assert.equal([...files.keys()].filter(path => path.startsWith('skills/kit/examples/')).length, 1200);
+}));
+
+test('a key inside any file of a Skill is masked in the file and the rest of that file travels', () => {
+ const key = `ghp_${'a1B2'.repeat(9)}`;
+ const pem = '-----BEGIN OPENSSH PRIVATE KEY-----\nMARKERBODY\nMARKERBODY2\n-----END OPENSSH PRIVATE KEY-----';
+ return copied({ about: { soul: `Post with ${key}.` }, files: [
+  ['skills/kit/SKILL.md', 'Kit.'], ['skills/kit/publish.rb', `TOKEN = "${key}"\nputs "نشر"\n`], ['skills/kit/id_rsa', `${pem}\n`],
+  ['skills/kit/logo.png', Buffer.from([0x89, 0x50, 0xff, 0x00, 0xfe])],
+ ] }, ({ exported, files }) => {
+  const sent = filesOf(exported.body);
+  assert.equal(contains(sent, key), false);
+  assert.equal(contains(sent, 'MARKERBODY'), false, 'the whole private key block goes');
+  assert.equal(Buffer.from(files.get('SOUL.md')).toString(), 'Post with ***.');
+  assert.equal(Buffer.from(files.get('skills/kit/publish.rb')).toString(), 'TOKEN = "***"\nputs "نشر"\n');
+  assert.deepEqual([...files.get('skills/kit/logo.png')], [0x89, 0x50, 0xff, 0x00, 0xfe], 'a picture is left as it is');
+ });
+});
+
+test('an archive read as it arrives passes over what is not wanted whatever its name, holds what is to every rule, and never answers half of itself', async () => {
+ const soul = path => path.endsWith('SOUL.md');
+ const from = (bytes, size = 700) => new ReadableStream({ start(out) { for (let at = 0; at < bytes.length; at += size) out.enqueue(new Uint8Array(bytes.subarray(at, at + size))); out.close(); } });
+ const text = randomBytes(40_000).toString('hex');
+ const bytes = evilTar([{ path: 'root/work/a\\..\\b', data: Buffer.from('x') }, { path: 'root/link', type: '2', link: '/etc/passwd', data: Buffer.alloc(0) }, { path: 'root/SOUL.md', data: Buffer.from(text) }, { path: 'root/last.txt' }]);
+ for (const size of [97, 511, 700, 1 << 20]) {
+  const { files } = await pickFromTarGz(from(bytes, size), soul);
+  assert.deepEqual([...files.keys()], ['root/SOUL.md']);
+  assert.equal(files.get('root/SOUL.md').toString(), text);
+ }
+ await assert.rejects(pickFromTarGz(from(bytes.subarray(0, bytes.length - 200)), soul), 'a stream cut short is a failure');
+ await assert.rejects(pickFromTarGz(from(bytes), soul, { maxFile: 1000 }), { code: 'tooLarge' });
+ await assert.rejects(pickFromTarGz(from(evilTar([{ path: 'root/SOUL.md' }, { path: 'root/SOUL.md' }])), soul), { code: 'invalid' });
 });
