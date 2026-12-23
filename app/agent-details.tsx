@@ -26,12 +26,19 @@ const overlayQuery='(max-width: 1023px)';
 const subscribe=(notify:()=>void)=>{const media=window.matchMedia(overlayQuery);media.addEventListener('change',notify);return ()=>media.removeEventListener('change',notify);};
 export type DetailsPanel={overlay:boolean,expanded:boolean,toggle:(opener?:HTMLElement|null)=>void,open:(opener?:HTMLElement|null)=>void,close:()=>void,returnFocus:()=>void};
 
+// The kept choice as a chat opens. One reached without a reload may be drawn from a page the browser held from before the
+// last press (next.config: staleTimes), so in the browser the cookie answers before the server's reading of it.
+const keptHere=(fromServer:boolean)=>{
+ const kept=typeof document==='undefined'?undefined:document.cookie.split('; ').find(item=>item.startsWith(`${panelCookies.details}=`));
+ return kept?!kept.endsWith('=0'):fromServer;
+};
+
 // Beside the chat the panel starts as the person left it (`keptOpen`, from the server's cookie) and the title pill or
 // its own button hides or shows it; over the chat it starts closed and they open it (design-reference: state.detailsOpen,
 // toggle-details). Opening it over the chat leaves the kept choice alone.
 export function useDetailsPanel(keptOpen=true):DetailsPanel {
  const overlay=useSyncExternalStore(subscribe,()=>window.matchMedia(overlayQuery).matches,()=>false);
- const [beside,setBeside]=useState(keptOpen); const [over,setOver]=useState(false);
+ const [beside,setBeside]=useState(()=>keptHere(keptOpen)); const [over,setOver]=useState(false);
  const opener=useRef<HTMLElement|null>(null);
  const set=useCallback((next:boolean,from?:HTMLElement|null)=>{
   if(next) opener.current=from??null;

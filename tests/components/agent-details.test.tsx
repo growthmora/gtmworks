@@ -66,7 +66,7 @@ test('the chat head has a visible details button that shows and hides the panel,
 });
 
 test('a chat the server drew with the kept choice closed starts closed, and opening it keeps the choice', async () => {
- document.cookie = 'gw-details=1; path=/';
+ document.cookie = 'gw-details=0; path=/';
  const screen = await chat(1440, false);
  const details = panel(screen);
  await expect.element(details).not.toBeVisible();

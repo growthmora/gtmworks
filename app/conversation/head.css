@@ -35,6 +35,8 @@
 @media (max-width: 767px) {
   .gw .chat__top .circle-btn:not(.head-pen) { width: 44px; height: 44px; }
   .gw .chat__top .head-pen { height: 44px; }
+  /* The title that opens the details is pressed, so it takes a finger's height as the buttons beside it do (#4171). */
+  .gw .chat__top button.head-pill { height: 44px; }
   .gw .chat__sub { display: none; }
 }
 /* The chat's Card on the board, in the bar's end corner (#144; design-reference: .chat__corner, .corner-pill) */

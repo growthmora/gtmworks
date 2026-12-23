@@ -130,6 +130,24 @@ for(const [width,height] of [[900,900],[390,844]] as const) test(`at ${width} px
  expect(await page.evaluate(()=>document.cookie)).not.toContain('gw-details=0');
 });
 
+test('at 1440 px the wide choice holds in a chat opened before it was made, reached again without a reload',async({page})=>{
+ test.setTimeout(120000);
+ await page.setViewportSize({width:1440,height:900});
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${mona}`);
+ await expect(details(page)).toBeVisible({timeout:20000});
+ const tile=(name:string)=>page.locator('.sidebar .agent-tile').filter({hasText:name});
+ await tile('Nour').click();
+ await expect(details(page,'Nour')).toBeVisible({timeout:20000});
+ await headButton(page,'Hide details').click();
+ await expect(details(page,'Nour')).not.toBeVisible();
+ // The browser still holds Mona's chat as the server drew it with the panel open (next.config: staleTimes).
+ await tile('Mona').click();
+ await expect(page).toHaveURL(new RegExp(`/team/${mona}$`));
+ await expect(page.locator('.chat .head-pill')).toHaveAccessibleName(/Mona/);
+ await expect(headButton(page,'Show details')).toBeVisible();
+ await expect(details(page)).not.toBeVisible();
+});
+
 test('the Team chat panel shows a Member and a Viewer none of another person\'s private Conversations or files, and a Viewer gets no control their Role lacks',async({browser})=>{
  test.setTimeout(180000);
  const memberContext=await browser.newContext({viewport:{width:1440,height:900}});
@@ -173,4 +191,10 @@ for(const width of [390,900,1440]) test(`the chat head with the details button a
  await expect(page.locator('.chat__top #btn-details')).toBeVisible();
  const layout=await measure(page,'.chat__top');
  expect(faultsIn(layout),`the chat head at ${width}`).toEqual([]);
+ // The new chat's and the Team chat's heads hold the same button and title beside what is their own.
+ for(const chat of chats().slice(1)) {
+  await page.goto(chat.path);
+  await expect(page.locator('.chat__top #btn-details')).toBeVisible();
+  expect(faultsIn(await measure(page,'.chat__top')),`${chat.name}: its head at ${width}`).toEqual([]);
+ }
 });
