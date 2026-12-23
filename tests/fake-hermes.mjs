@@ -1332,7 +1332,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    const same=rows.find(row=>row.account===account);
    if(same) { same.access_token=token; if(same.source==='device_code') settings.defaultCredentials['openai-codex']=token; return; }
    const first=!rows.length;
-   if(first) settings.defaultCredentials['openai-codex']=token;
+   if(first) { settings.defaultCredentials['openai-codex']=token; settings.lostSignIns.delete('openai-codex'); }
    rows.push({id:randomUUID().replaceAll('-','').slice(0,6),label:`${account}@example.com`,auth_type:'oauth',source:first?'device_code':'manual:device_code',priority:rows.length,access_token:token,account});
   }};
  const profileOf=name=>name==='default'?{config:settings.defaultConfig,credentials:settings.defaultCredentials}:settings.profiles.get(name);
@@ -2520,8 +2520,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     return send(response,200,{accounts});
    }
    // #4438: what each account of a profile's own pool can do now (gtmworks-plugin/account_states.py): the pool's entries as
-   // the pool route below gives them, with the plugin's reading of each mark. `errorCode` and `cooled` on an entry stand for
-   // `last_error_code` and `model_cooldowns`; `lostSignIns` names a provider whose refused sign-in the Engine took out.
+   // the pool route below gives them, with the plugin's reading of each mark. `errorCode`, `resetAt` and `cooled` on an entry
+   // stand for `last_error_code`, `last_error_reset_at` (in seconds: once past, the mark stays and the account works, #4488)
+   // and `model_cooldowns`; `lostSignIns` names a provider whose refused sign-in the Engine took out.
    if(url.pathname==='/api/plugins/gtmworks/account-states') {
     const named=url.searchParams.get('profile')||'';
     if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
@@ -2530,7 +2531,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     if(settings.poolFail||settings.poolFailAt.has(named)) return send(response,500,{detail:'Internal Server Error'});
     return send(response,200,{accounts:[...Object.entries(poolOf(settings,named)).flatMap(([provider,entries])=>entries.map((/** @type {any} */ entry)=>({provider,account:entry.id,
      kind:entry.auth_type==='api_key'?'key':'subscription',cooled:entry.cooled??[],
-     state:!['dead','exhausted'].includes(entry.last_status??'')?'working':entry.last_status==='dead'||entry.errorCode===401?entry.auth_type==='api_key'?'key_refused':'signed_out':'quota'}))),
+     state:!['dead','exhausted'].includes(entry.last_status??'')?'working':entry.last_status==='dead'||entry.errorCode===401?entry.auth_type==='api_key'?'key_refused':'signed_out':entry.resetAt<=Date.now()/1000?'working':'quota'}))),
      ...[...settings.lostSignIns].map(provider=>({provider,account:null,kind:'subscription',state:'signed_out',cooled:[]}))]});
    }
    // #3707 closing slice: an Agent profile's alias quick commands, kept in its config.yaml quick_commands and mirrored
@@ -4164,7 +4165,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      // A Claude status read from a key is refused before anything is cleared (oauth.py 659-672, 775-785); otherwise the
      // sign-in file and the provider's whole pool section in the scoped store go (clear_provider_auth).
      if(provider==='anthropic'&&anthropicStatus().source==='env_var') return send(response,400,{detail:'Anthropic Account cannot be disconnected automatically. Remove the API key from Settings → Keys instead.'});
-     if(scoped==='default'&&settings.defaultPool[provider]?.length) { delete settings.defaultPool[provider]; delete home.credentials[provider]; return send(response,200,{ok:true,provider}); }
+     // The provider's kept state goes too, and with it the word that its first sign-in was refused (`lostSignIns`).
+     if(scoped==='default'&&(settings.defaultPool[provider]?.length||settings.lostSignIns.has(provider))) { settings.lostSignIns.delete(provider); delete settings.defaultPool[provider]; delete home.credentials[provider]; return send(response,200,{ok:true,provider}); }
      if(!home.credentials[provider]) return send(response,409,{detail:`No stored credentials were removed for ${provider==='anthropic'?'Anthropic Account':'ChatGPT or Codex Subscription'}.`});
      delete home.credentials[provider]; return send(response,200,{ok:true,provider});
     }
