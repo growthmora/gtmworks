@@ -1063,6 +1063,11 @@ test('a page opened cold asks for one stylesheet and one bundled script, and nam
   assert.ok(preloaded.length<=5,`${path}: ${preloaded.length} files`);
   assert.equal(new Set(preloaded).size,preloaded.length);
   assert.ok(!preloaded.some(named=>named.includes('saved-searches')),'a module imported only when needed waits until then');
+  // The board itself is asked for beside them, once, at the address and with the credentials the page's own first read asks
+  // it (page/shared.js requestOf), or the browser would read it twice: it waited for every script before (#4312).
+  const first=[...html.matchAll(/<link rel="preload" as="fetch" crossorigin="anonymous" href="([^"]+)">/g)].map(found=>found[1]);
+  assert.deepEqual(first,[`api/boards/${path.slice('/b/'.length)}`],path);
+  assert.ok(html.indexOf('<base ')<html.indexOf(first[0])&&html.indexOf(first[0])<html.indexOf('rel="stylesheet"'),'after the address it is read under, ahead of what the page waits for');
  }
  // Every page's script holds its modules, in their order, and imports nothing but another of the bundle's chunks.
  for(const [script,visitor] of [['',false],['',true],['start',false],['start',true],['home',false],['me',false],['board-import',false],['company-views',false]]) {
