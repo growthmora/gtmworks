@@ -25,8 +25,9 @@ type Sentence=NonNullable<ReturnType<typeof readRoutineSentence>>;
 
 export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:string,agent:string,name:string,canManage:boolean,canWrite:boolean}) {
  const {t}=useI18n(); const {suggest}=use(DetailsChat); const {slug}=useParams<{slug:string}>();
- // Until the read lands the section is its heading alone; a failed read says the list can't be read.
- const [routines,setRoutines]=useState<Routine[]|null|undefined>();
+ // Until the read lands the section is its heading alone; a failed read says the list can't be read, with Try again, over the
+ // list it was to read again (#4222).
+ const [routines,setRoutines]=useState<Routine[]|null|undefined>(); const [unread,setUnread]=useState(false);
  const [reads,setReads]=useState(0);
  const [now,setNow]=useState(()=>new Date().toISOString());
  useEffect(()=>{
@@ -34,7 +35,7 @@ export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:s
   void fetch(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,{cache:'no-store'})
    // The body is read whatever the answer, so a refusal's request ends too and the page goes idle.
    .then(async response=>{ const body=await response.json().catch(()=>null); return response.ok&&Array.isArray(body?.routines)?body.routines as Routine[]:null; }).catch(()=>null)
-   .then(found=>{ if(live) { setRoutines(found); setNow(new Date().toISOString()); } });
+   .then(found=>{ if(live) { setUnread(!found); setRoutines(was=>found??was??null); setNow(new Date().toISOString()); } });
   return ()=>{ live=false; };
  },[company,agent,reads]);
  const readAgain=useCallback(()=>setReads(count=>count+1),[]);
@@ -60,7 +61,8 @@ export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:s
   setFailed(null);
   const {error,unlogged,routine}=await send(company,agent,'create',{name:read.name??t('agentRoutineNewName'),prompt:read.prompt,schedule,timezone:read.zone??browserZone()});
   creating.current=false;
-  if(error) { setFailed(error); return; }
+  // One the Engine made though its answer was lost shows in the list, rather than inviting a second one.
+  if(error) { setFailed(error); readAgain(); return; }
   if(routine) setFlash(routine.id);
   toast(t('agentRoutineIsOn',sentence));
   warnUnlogged(t,unlogged);
@@ -111,8 +113,8 @@ export function AgentRoutines({company,agent,name,canManage,canWrite}:{company:s
  return <section ref={section} className="dp-sec" id="dp-routines" aria-labelledby="dp-rt-h">
   <h3 className="dp-label" id="dp-rt-h"><span>{t('agentRoutines')}{count>0&&<> <span className="muted num">{count}</span></>}</span>
    {canManage&&routines&&<button ref={addButton} type="button" className="link-btn" aria-expanded={adding} onClick={open}>{t('agentRoutineAdd')}</button>}</h3>
-  {routines===null?<div className="panel-card"><p className="panel-empty">{t('agentRoutineUnread')}</p></div>
-   :routines&&<>
+  {unread&&<div className="panel-card"><p className="panel-empty" role="alert">{t('agentRoutineUnread')} <button type="button" className="link-btn" onClick={readAgain}>{t('tryAgain')}</button></p></div>}
+  {routines&&<>
     {(count>0||form)&&<ul className="panel-card">{routines.map(routine=><RoutineRow key={routine.id} t={t} company={company} agent={agent} agentName={name} routine={routine} canManage={canManage} now={now} onChanged={readAgain} idPrefix="dp-rt" flash={flash===routine.id} names={routineNames(routines)}/>)}{form}</ul>}
     {!count&&<div className="panel-card"><div className="rt-empty">
      <p className="panel-empty"><bdi>{t('agentRoutinesNone',name)}</bdi></p>

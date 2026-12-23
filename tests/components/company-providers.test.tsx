@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { CompanyProviders, type ProviderKeysData, type ProviderModelsData } from '@/app/settings-providers';
+import { ToastHost } from '@/app/toast';
 import type { ProvidersUsage } from '@/app/settings-accounts';
 import type { CompanySignIns, SubscriptionAccount, SubscriptionState } from '@/lib/company-sign-in.mjs';
 import type { AnsweringAgent } from '@/lib/agents-answering.mjs';
@@ -18,7 +19,7 @@ import '@/app/archive-confirm.css';
 // place, its name, Sign in again or Change the key, its models, and Remove the account, which asks first and names the
 // Agents that stop. The last row opens the Add an account dialog: a search box and a grid of the providers' logos.
 const refresh = vi.fn();
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings' }));
 // No dialog is torn out of the page here: each is React's, and vitest-browser-react unmounts every tree before the next
 // test. A dialog removed by hand while its close event still waited left React a node no longer on the page, and its
 // removal threw NotFoundError (removeChild) into whichever test ran next (#3172).
@@ -43,7 +44,7 @@ const tree = ({ owner = true, signIns: signed = signIns('connected', 'notConnect
       usage={usage} usageReadAt={usageReadAt} refreshingUsage={refreshingUsage} onRefreshUsage={onRefreshUsage}
       subscriptions={{ available, signIns: signed, accounts, keysOut, noEngine }}/>
     <section className="dp-sec" id="md-below">Below</section>
-  </></div></div></div>;
+  </></div></div><ToastHost/></div>;
 const providers = async (props: Props = {}, width = 1440) => {
   await page.viewport(width, 900);
   return render(tree(props));
@@ -619,4 +620,64 @@ test('an order the database did not answer reads as unread, never as every accou
   expect(rows()).toEqual([`ChatGPT ${en.providersWorking}`, `ChatGPT 2 ${en.providersLimit}`, `Anthropic ${en.providersWorking}`, en.providersAdd]);
   expect(document.querySelector('#pv-d-sub-openai-codex-86c091-place-unread')?.textContent).toBe(en.providersOrderUnread);
   expect(document.querySelectorAll('#md-providers .pv-move, #md-providers [id$="-place-switch"]').length).toBe(0);
+});
+
+// #4163: each subscription account shows the email it is signed in with under its name and in "Signed in as", or "Email
+// not known"; a key has neither. The server leaves the email out for a Member, so their rows have no email line.
+test('a subscription account shows its signed-in email, an unknown email says so, and a key has neither', async () => {
+  const withEmails: SubscriptionAccount[] = [
+    { provider: 'openai-codex', account: '86c091', exhausted: false, email: 'person@example.com' },
+    { provider: 'openai-codex', account: '61b59d', exhausted: false, email: null },
+    { provider: 'anthropic', account: 'c1a2u3', exhausted: false, email: 'claude@example.com' },
+  ];
+  await providers({ signIns: signIns('connected', 'connected'), accounts: withEmails });
+  expect(rows()).toEqual([`ChatGPT person@example.com ${en.providersWorking}`, `ChatGPT 2 ${en.providersEmailUnknown} ${en.providersWorking}`,
+    `Claude claude@example.com ${en.providersWorking}`, `Anthropic ${en.providersWorking}`, en.providersAdd]);
+  const first = document.querySelector('#pv-d-sub-openai-codex-86c091');
+  expect(first?.querySelector('#pv-d-sub-openai-codex-86c091-email')?.textContent).toBe('person@example.com');
+  expect(first?.textContent).toContain(en.providersSignedInAs);
+  const unknown = document.querySelector('#pv-d-sub-openai-codex-61b59d');
+  expect(unknown?.querySelector('#pv-d-sub-openai-codex-61b59d-email')?.textContent).toBe(en.providersEmailUnknown);
+  const key = document.querySelector('#pv-d-key-anthropic');
+  expect(key?.querySelector('[id$="-email"]')).toBeNull();
+  expect(key?.textContent).not.toContain(en.providersSignedInAs);
+  document.body.innerHTML = '';
+  // A Member's answer has no email property: neither line is drawn.
+  await providers({ owner: false, signIns: signIns('connected', 'connected'), accounts: accounts.slice(0, 3) });
+  expect(rows()).toEqual([`ChatGPT ${en.providersWorking}`, `ChatGPT 2 ${en.providersLimit}`, `Claude ${en.providersWorking}`, `Anthropic ${en.providersWorking}`]);
+  expect(document.querySelector('[id$="-email"]')).toBeNull();
+});
+
+test('a long email wraps on a phone and never widens the page', async () => {
+  const long = `${'a'.repeat(120)}@example.com`;
+  await providers({ signIns: signIns('connected', 'notConnected'), accounts: [{ provider: 'openai-codex', account: '86c091', exhausted: false, email: long }] }, 390);
+  const line = document.querySelector<HTMLElement>('#pv-row-sub-openai-codex-86c091-email');
+  expect(line?.textContent).toBe(long);
+  expect(line?.getAttribute('title')).toBe(long);
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+  expect(line?.scrollWidth).toBeLessThanOrEqual(line?.clientWidth ?? 0);
+});
+
+test('a usage read for a replaced account says it is being read until the new number lands', async () => {
+  const usage: ProvidersUsage = { providers: { 'openai-codex': 'reading' }, accounts: {} };
+  await providers({ signIns: signIns('connected', 'notConnected'), accounts: [{ provider: 'openai-codex', account: '86c091', exhausted: false }], usage });
+  const detail = document.querySelector('#pv-d-sub-openai-codex-86c091');
+  expect(detail?.querySelector('#pv-d-sub-openai-codex-86c091-usage')?.textContent).toContain(en.providersUsageReading);
+  expect(detail?.querySelector('[role="meter"]')).toBeNull();
+});
+
+test('finishing a sign-in names the email that was connected, and another account names its own email', async () => {
+  const sent: Record<string, unknown>[] = [];
+  vi.stubGlobal('fetch', (_: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body)) as Record<string, unknown>; sent.push(body);
+    const answer = body.intent === 'start' ? { session: 'session-email', code: 'ABCD-1234', link: 'https://sign-in.example/device', interval: 1 }
+      : { status: 'approved', email: 'new@example.com', accounts: ['86c091', '61b59d'], emails: { '86c091': 'old@example.com', '61b59d': 'new@example.com' } };
+    return Promise.resolve(new Response(JSON.stringify(answer)));
+  });
+  const screen = await providers({ signIns: signIns('connected', 'notConnected'), accounts: accounts.filter(row => row.provider === 'openai-codex') });
+  await screen.getByRole('button', { name: en.providersSignInAgainLabel.replace('{0}', 'ChatGPT') }).click();
+  await expect.poll(() => sent.length, { timeout: 5000 }).toBe(2);
+  await expect.element(page.getByText(en.signInDoneAs.replace('{0}', 'old@example.com'))).toBeVisible();
+  await screen.unmount();
+  refresh.mockReset();
 });

@@ -93,7 +93,7 @@ test(`a Member's account pages and the shortcuts dialog are drawn as Trello's (#
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   // gtmworks's own routes the old pages used (#2582): a body past the profile route's limit is refused before it is held
-  // whole, and /support sends the person to the project's tracker.
+  // whole, and /support, the last thing Settings › About's Help offers, sends the person to the project's tracker.
   const huge=await page.request.put('/api/profile',{headers:{'Content-Type':'application/json'},data:JSON.stringify({person:'x',bio:'a'.repeat(20000)})});
   expect(huge.status()).toBe(413);
   const sent=await page.request.get('/support',{maxRedirects:0});

@@ -49,11 +49,12 @@ running full run holds such an edit.
 | `database` | the schema snapshot, row-level security, grants, migrations replayed on legacy data | when `supabase/` or a database test changes | yes | yes | | |
 | `supabase-images` | nothing: it warms the stacks' image cache and never fails a run | never | yes | yes | in `Full suite after merge` | |
 | `image` | the app image builds, once for the run | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
+| `sandbox-image` | the work sandbox image builds, once for the run, beside the app image, for the install areas alone (#4182) | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `smoke` | the fast gate's browser smoke set, `tests/smoke.json`: sign-in, a Conversation the Agent replies in, the day's main flow (#2800) | never | yes | yes | | |
 | `boot` | the app image builds, and the app and its worker start from it and answer their health check (`scripts/ci-image.sh`, #2800) | never | yes | yes | | |
 | `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `specs` | the browser specs a pull request adds or changes, each ten times with no retry | when a browser spec changes | never | never | | |
-| `area-specs` | the browser specs of the app areas a pull request changes, each once (#3536): each changed file under `app/c/[slug]/<area>/`, `app/api/<area>/` and `lib/<area>*` maps to that area's specs (`scripts/area-specs.mjs`, the one map, with the stage's time budget beside it), an Add-on's folder maps to its area (`addons/plan-board/` → `plan-board*`), a shared component to the area whose specs cover it (`components/paperclip/KanbanBoard.tsx` → `kanban*`), and a shared-shell file (`app/shell/**`, `app/shell.tsx`, `app/frame.tsx`, `app/layout.tsx`, `app/tokens.css`, `lib/design-tokens.mjs`) selects the cross-screen set (`layout-walk`, `role-check`, `app`, `design-components`, `member-load`, `member-page-reads` and the smoke set, #3941), the text contrast spec runs beside the areas whose screens it measures (Settings and its Routines, Chat, Agents, Numbers, the board and the shared shell, #3958), an area whose folder the change deletes included, leaving out the specs the `specs` stage repeats, read from that stage's own list (`scripts/pr-specs.sh`, #3557); past the budget the first shard that fits runs and the job names the specs it left to `Full suite after merge` | when a changed file is in an app area with browser specs, or a shared component or shell file | never | never | | |
+| `area-specs` | the browser specs of the app areas a pull request changes, each once (#3536), split over as many runners as their measured time asks for (#4182): each changed file under `app/c/[slug]/<area>/`, `app/api/<area>/` and `lib/<area>*` maps to that area's specs (`scripts/area-specs.mjs`, the one map, with the stage's time budget beside it), an Add-on's folder maps to its area (`addons/plan-board/` → `plan-board*`), a shared component to the area whose specs cover it (`components/paperclip/KanbanBoard.tsx` → `kanban*`), and a shared-shell file (`app/shell/**`, `app/shell.tsx`, `app/frame.tsx`, `app/layout.tsx`, `app/tokens.css`, `lib/design-tokens.mjs`) selects the cross-screen set (`layout-walk`, `role-check`, `app`, `design-components`, `member-load`, `member-page-reads` and the smoke set, #3941), the text contrast spec runs beside the areas whose screens it measures (Settings and its Routines, Chat, Agents, Numbers, the board and the shared shell, #3958), an area whose folder the change deletes included, leaving out the specs the `specs` stage repeats, read from that stage's own list (`scripts/pr-specs.sh`, #3557); past the budget the first shard that fits runs and the job names the specs it left to `Full suite after merge` | when a changed file is in an app area with browser specs, or a shared component or shell file | never | never | | |
 | `flaky-repeat` | the tests of every `flaky` issue the pull request closes, each 50 times with no retry (#2545) | when the body closes a `flaky` issue, on every event of the pull request, an edit included | never | never | | |
 | `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `cloud-verify` | the main journey, walked on the dev server a cloud session uses | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
@@ -180,7 +181,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   `-f e2e=true`), and a session that wants a browser verdict on its own change before it queues runs `./ci.sh integration
   --light` here, or dispatches the full run. A browser spec a pull request adds or changes still repeats in `specs`.
   It runs as shards at the same time, as many as the workflow's matrix names (#335), each running the
-  spec files `scripts/browser-shards.mjs` gives it, split by measured time (#653), on a GitHub-hosted runner with
+  spec files `scripts/browser-shards.mjs` gives it, split by measured time (#653) and a file in parallel mode in pieces, by
+  the line its tests are declared at (#4182), on a GitHub-hosted runner with
   stacks of its own; the proxy suite runs in shard 1 only, and each shard uploads its screenshots, report and server
   logs under its own number. Its dependencies and its browser come from the caches the `fast` job keeps, restored by
   the same keys (the
@@ -214,7 +216,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   lane whose Auth names another issuer than the lane's address (a stack `cloud:up` or `npm run dev` built, #3814). CI
   builds a fresh database for each run and skips it.
   Each functional spec file starts from the seed (`tests/fresh-seed.ts`); tests inside one file still run in order,
-  unless the file is in parallel mode (`test.describe.configure({mode:'parallel'})`, `conversations.spec.ts` and
+  unless the file is in parallel mode (`test.describe.configure({mode:'parallel'})`, `conversations.spec.ts`, `layout-walk.spec.ts` and
   `role-check.spec.ts`): each of its tests then takes a worker and that worker's lane, and each lane that takes the file
   up runs its `beforeAll` on its own stack. The role check (#3929) runs its four Roles at both widths and the Plan
   board, card and pages-around checks that way: each test is independent, its oracle tests put back the rows they plant,
@@ -227,7 +229,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   fails one run in three would still pass a pull request's one run often enough to reach the merge queue, where every
   pull request behind it paid. `./ci.sh specs <base>` takes the spec files the pull
   request adds or changes (`git diff --name-only` against its base), starts the lanes the workflow sets, builds the app,
-  and runs `npx playwright test <those files> --repeat-each=10 --retries=0`; Playwright's own report names the spec, the
+  and runs `npx playwright test <those files> --repeat-each=10 --retries=0`, the ten shared between two or five runners
+  when they are planned past ten minutes (#4182); Playwright's own report names the spec, the
   line and how many repeats failed. Only those files repeat, never the specs that import a changed helper (#2432): that
   selection is often the whole suite, whose ten repeats cannot fit the job's hour, and the whole suite runs after the merge. A pull request that changes only a helper has no spec to
   repeat, so the stage is skipped, and so is it for a pull request over the budget of spec files (#2317), which runs the
@@ -527,13 +530,14 @@ whole browser suite for about 25 minutes, and a flake anywhere in it ejected goo
   is defined once in `ci.yml`. On `main` it is never cancelled mid-run: a push that lands meanwhile waits, and a newer one
   takes its place. A run by hand on another branch is cancelled by a newer one there (#3626). Nothing requires it.
 - **Each of its failures is a ticket by itself** (`scripts/full-suite-tickets.mjs`): one `bug`, `priority:p0`,
-  `ready-for-agent` issue for the browser tests that failed every attempt and share a spec file and first error line (one
-  root cause, each test an acceptance line, #3848), one for each other test, and one CI incident, also `area:ci`, for every
+  `ready-for-agent` issue for the browser tests that failed every attempt in the same way (one root cause, each test an
+  acceptance line, #3848): in one file, or in several when the failure names the element of the page that was wrong
+  (`faultOf`, #4182), one for each other test, and one CI incident, also `area:ci`, for every
   failing job whose failure names no test (an install area, the cloud walk, a shard that never reached its tests): the
   jobs are evidence of one fault more often than not, so one session owns them, with a check for each job and the jobs
-  grouped by the step they failed at (#3598; run 49889974857 had opened 22 job tickets and 22 sessions). Past ten failing
-  tests in one run, each failing job lists them in the incident instead. A ticket still open for the same title (`Full
-  suite after merge fails: …`, every open `priority:p0` issue read) gets a comment with the new run; a job new to the open
+  grouped by the step they failed at (#3598; run 49889974857 had opened 22 job tickets and 22 sessions). Past ten ways of failing
+  in one run, each failing job lists its tests in the incident instead. A ticket still open for the same title (`Full
+  suite after merge fails: …`, every open `priority:p0` issue read), or whose acceptance lines hold each of the tests, gets a comment with the new run; a job new to the open
   incidents is added to the checks of the newest one nobody is building (`building`), read again just before the write,
   and otherwise opens an incident of its own, so it always has a ticket that holds it; a job whose own ticket from before
   is still open gets its comment there. An incident's body stays under GitHub's limit: failing tests it cannot hold go

@@ -13,7 +13,7 @@ import { nameLimit } from '@/lib/provider-names.mjs';
 import type { Placed } from '@/lib/provider-order.mjs';
 import { subscriptionById, subscriptionIds as subscriptions, type SubscriptionProvider } from '@/lib/subscription-providers.mjs';
 import { agentsAnswering, type AnsweringAgent } from '@/lib/agents-answering.mjs';
-import { answeringAccounts, clockOf, entriesOf, fromNowOf, knownProviders, nearlyOut, partial, tileOf, usageOf, type Entry, type KeyRow, type ProvidersUsage, type UsageWindow } from './settings-accounts';
+import { answeringAccounts, clockOf, entriesOf, fromNowOf, knownProviders, nearlyOut, partial, tileOf, usageOf, type Entry, type KeyRow, type ProvidersUsage, type UsageState } from './settings-accounts';
 import { useSettingsRedraw } from './settings-redraw';
 import { useVisitState } from './visit-state';
 
@@ -42,12 +42,12 @@ const stateText:Record<SubscriptionState,string>={connected:'signInConnected',ma
 // (back at the time the Engine gives), not known (its pool could not be read), nearly out (a window that stops the whole
 // account is `nearlyOut` spent, #3707), or working.
 // `answeredAt` is when the Engine last answered the read of the accounts; `usage` is the account's windows (usageOf).
-export function accountState(t:(key:string,...values:string[])=>string,entry:Entry,limits:Record<string,string>|null,answeredAt=0,usage?:UsageWindow[]|null):{text:string,dot:''|'part'|'off'|'out'} {
+export function accountState(t:(key:string,...values:string[])=>string,entry:Entry,limits:Record<string,string>|null,answeredAt=0,usage?:UsageState):{text:string,dot:''|'part'|'off'|'out'} {
  if(!entry.on) return {text:t('providersOff'),dot:'off'};
  if(partial(entry.state)) return {text:t('providersPartly'),dot:'part'};
  if(entry.out) { const back=limits?.[entry.provider]; return {text:back?t('providersLimitUntil',clockOf(back)):t('providersLimit'),dot:'out'}; }
  if(entry.out===null) return {text:answeredAt?t('providersUnsureSince',clockOf(answeredAt)):t('providersUnsure'),dot:'part'};
- const most=Math.max(-1,...(usage??[]).filter(window=>window.account).map(window=>window.used));
+ const most=Math.max(-1,...(Array.isArray(usage)?usage:[]).filter(window=>window.account).map(window=>window.used));
  if(most>=nearlyOut) return {text:t('providersNearlyOut',String(most)),dot:'part'};
  return {text:t('providersWorking'),dot:''};
 }
@@ -110,6 +110,7 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
      <div className="panel-row pv-row" id={`pv-row-${entry.id}`}>
       <AppTile app={tileOf(entry)}/>
       <span className="panel-row__text"><span className="panel-row__t"><bdi>{entry.name}</bdi></span>
+       {entry.kind==='subscription'&&entry.email!==undefined&&<span className="panel-row__d pv-row__email" id={`pv-row-${entry.id}-email`} title={entry.email??undefined}>{entry.email?<bdi dir="ltr">{entry.email}</bdi>:t('providersEmailUnknown')}</span>}
        <span className="panel-row__d"><span className={`pv-dot${state.dot?` pv-dot--${state.dot}`:''}`} aria-hidden="true"/><span id={`pv-row-${entry.id}-state`}>{state.text}</span></span></span>
      </div>
      <div className="pv-detail" id={`pv-d-${entry.id}`} role="region" aria-labelledby={`pv-row-${entry.id}`}>
@@ -135,7 +136,7 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
 
 // One account's row, inline: its facts, its switch and place, its name, its sign-in or key, its models and Remove.
 function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limits,usage,usageReadAt,refreshingUsage,onRefreshUsage,keyed,stops,models}:{company:string,companyName:string,owner:boolean,entry:Entry,placed:Entry[],gate:Gate,
- agents:AnsweringAgent[],limits:Record<string,string>|null,usage:UsageWindow[]|null|undefined,usageReadAt:number,refreshingUsage:boolean,onRefreshUsage?:()=>void,keyed:boolean,stops:()=>{id:string,name:string}[]|null,models:ProviderModelsData[string]|null}) {
+ agents:AnsweringAgent[],limits:Record<string,string>|null,usage:UsageState|undefined,usageReadAt:number,refreshingUsage:boolean,onRefreshUsage?:()=>void,keyed:boolean,stops:()=>{id:string,name:string}[]|null,models:ProviderModelsData[string]|null}) {
  const {t}=useI18n();
  const back=entry.out?limits?.[entry.provider]:undefined;
  // The Agents whose own model runs on this account now: those on its provider, given only to the account the Engine reaches
@@ -145,6 +146,7 @@ function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limit
  return <>
   <div className={`panel-card${entry.kind==='key'?' md-keys':''}`}>
    <Fact label={t('providersKind')} id={`${id}-kind`}>{t(entry.kind==='key'?'providersKey':'providersSubscription')}</Fact>
+   {entry.kind==='subscription'&&entry.email!==undefined&&<Fact label={t('providersSignedInAs')} id={`${id}-email`}>{entry.email?<bdi dir="ltr">{entry.email}</bdi>:t('providersEmailUnknown')}</Fact>}
    {entry.out&&<Fact label={t('providersBackAt')} id={`${id}-back`}>{back?t('providersBackAtValue',clockOf(back),fromNowOf(back)):t('providersBackAtUnknown')}</Fact>}
    {usage!==undefined&&<Fact label={t('providersUsage')} id={`${id}-usage`}><Usage id={id} windows={usage} readAt={usageReadAt} refreshing={refreshingUsage} onRefresh={onRefreshUsage}/></Fact>}
    <Fact label={t('providersRunning')} id={`${id}-agents`}>{running.length?<bdi>{running.join(', ')}</bdi>:t('providersRunningNone')}</Fact>
@@ -165,10 +167,10 @@ function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limit
 // How much of the account's usage is spent (#3707): a thin meter for each window the Engine read, with when it resets, the
 // one nearly out marked; "not known now" when the Engine could not read it. A window that caps one family of models only
 // says so, as spending it never stops the account. Beside the Refresh control is when the usage was last read (#4159).
-function Usage({id,windows,readAt,refreshing,onRefresh}:{id:string,windows:UsageWindow[]|null,readAt:number,refreshing:boolean,onRefresh?:()=>void}) {
+function Usage({id,windows,readAt,refreshing,onRefresh}:{id:string,windows:UsageState,readAt:number,refreshing:boolean,onRefresh?:()=>void}) {
  const {t}=useI18n();
  return <>
-  {windows?<ul className="pv-usage">{windows.map((window,at)=>{ const name=window.account?window.label:t('providersUsageModels',window.label);
+  {windows==='reading'?<span>{t('providersUsageReading')}</span>:windows?<ul className="pv-usage">{windows.map((window,at)=>{ const name=window.account?window.label:t('providersUsageModels',window.label);
    return <li key={`${window.label}-${at}`} className={`pv-usage__w${window.used>=nearlyOut?' is-near':''}`}>
     <span className="pv-usage__t" id={`${id}-usage-${at}`}><bdi>{name}</bdi>{' '}{window.resets?t('providersUsageResets',String(window.used),clockOf(window.resets)):t('providersUsageUsed',String(window.used))}</span>
     <span className="pv-usage__bar" role="meter" aria-labelledby={`${id}-usage-${at}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={window.used}>
@@ -438,11 +440,22 @@ function SubscriptionActions({company,companyName,owner,provider,name,state,row=
    setStarted(null);
    const listed=answer.body.accounts;
    const approved=answer.ok&&status==='approved';
+   const connectedEmail=typeof answer.body.email==='string'&&answer.body.email?answer.body.email:null;
+   const accountEmails=answer.body.emails&&typeof answer.body.emails==='object'&&!Array.isArray(answer.body.emails)?answer.body.emails as Record<string,unknown>:null;
+   const emailOf=(id:string|null)=>id&&accountEmails&&typeof accountEmails[id]==='string'?String(accountEmails[id]):connectedEmail;
    // Checked only when the pool could be read after the approval: an unread one says the account was not checked.
    const checked=approved&&!!started.known?Array.isArray(listed)?listed.some(id=>!started.known!.includes(String(id)))?'other':'same':'unread':null;
-   if(checked==='other') setNote({key:'providersSignedInOther',args:[name],alert:true});
+   if(checked==='other') {
+    const added=Array.isArray(listed)?String(listed.find(id=>!started.known!.includes(String(id)))):null;
+    const addedEmail=emailOf(added);
+    setNote(addedEmail?{key:'providersSignedInOtherAs',args:[addedEmail,name],alert:true}:{key:'providersSignedInOther',args:[name],alert:true});
+   }
    else if(checked==='unread') setNote({key:'providersSignedInUnchecked',args:[name]});
-   else if(approved) toast(t('signInDone'));
+   else if(approved) {
+    const connected=emailOf(account);
+    if(connected) toast(t('signInDoneAs',connected));
+    else toast(t('signInDone'));
+   }
    else setNote({key:answer.ok?'signInEnded':String(answer.body.error||'signInFailed'),alert:true});
    redraw.inPlace();
   };

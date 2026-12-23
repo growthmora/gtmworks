@@ -21,6 +21,8 @@
   "settingsSaved": "Saved. {0} will use the new settings from the next message",
   "settingsSavedOpenKept": "Saved. {0} will use the new settings in new conversations, but conversations already open keep the old ones until you start a new one",
   "settingsBackSaved": "Back to your saved settings",
+  "settingsSomeSaved": "Some of your changes were saved. The ones still here weren't: try saving them again.",
+  "settingsSaveUnknown": "No answer came, so your changes may be saved already. Save again to be sure.",
   "settingsSaveFailed": "Could not save the settings. Try again.",
   "settingsSkillsEmpty": "No skills yet. Tell {0} in the chat what it does, and it’ll suggest the skills it needs.",
   "settingsSkillOn": "On",

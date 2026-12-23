@@ -16,6 +16,8 @@ import { engineKey, heldAsk, newConversationStore } from '@/app/conversation/eng
 import { useSaidCommand } from '@/app/said-command';
 import { useAgentLost } from '@/app/sidebar-live';
 import { AgentNoAccess } from '@/app/agent-no-access';
+import { shownName, useAgentRenames } from '@/app/agent-renames';
+import { conversationTitle } from '@/lib/conversation-title.mjs';
 
 // Drawn as the reference's chat (design-reference: renderChat): a floating title pill, the Conversation's messages and
 // composer (app/conversation-thread.tsx), its usage, and the Agent's details beside it while the Agent is still
@@ -30,6 +32,9 @@ import { AgentNoAccess } from '@/app/agent-no-access';
 // person's (an Administrator's read, #3902) draws no composer and no acts.
 export default function ConversationView({slug,agent,details,tab,company,conversation,title,titled=false,unnamed=false,writer,own=true,person='',personName='',first,invites,archived=false,children}:{slug:string,agent:DetailsAgent|null,details:Promise<AgentDetailsView>|null,tab?:DetailsTab,company:string,conversation:ThreadConversation,title:string,titled?:boolean,unnamed?:boolean,writer:boolean,own?:boolean,person?:string,personName?:string,first?:'alone'|'team',invites?:number,archived?:boolean,children:ReactNode}) {
  const panel=useDetailsPanel();
+ const renamed=useAgentRenames();
+ const shownConversation=useMemo(()=>conversation.agent_id?{...conversation,agent_name:shownName(renamed,conversation.agent_id,conversation.agent_name)}:conversation,[conversation,renamed]);
+ const shownAgent=useMemo(()=>agent?{...agent,name:shownName(renamed,agent.id,agent.name)}:agent,[agent,renamed]);
  const [isArchived,setArchived]=useState(archived);
  // This chat's own archive and restore show at once; the server's answer, read again after one from elsewhere (the
  // sidebar's menu), wins whenever it changes.
@@ -38,21 +43,22 @@ export default function ConversationView({slug,agent,details,tab,company,convers
  const composer=useRef<MessageBoxHandle>(null); const [live]=useState(newLive); const [store]=useState(()=>newConversationStore(company,conversation.id));
  // The same object for the page's life: a new context value reaching a transcript that still streams in would make React
  // draw it again in the browser and leave the streamed copy hidden in the page (#172, #253).
- const view=useMemo(()=>({slug,agent,company,conversation,writer,person,personName,suggest:(text:string,later?:boolean)=>composer.current?.insert(text,later),live,store}),[slug,agent,company,conversation,writer,person,personName,live,store]);
+ const view=useMemo(()=>({slug,agent:shownAgent,company,conversation:shownConversation,writer,person,personName,suggest:(text:string,later?:boolean)=>composer.current?.insert(text,later),live,store}),[slug,shownAgent,company,shownConversation,writer,person,personName,live,store]);
  const fill=useCallback((text:string)=>composer.current?.fill(text),[]);
  // A chat opened from its Agent's Learning tab with /refine written in its box (#3707).
  useSaidCommand(fill,writer);
  // Read aloud (#1482) works in the person's own Conversation with an Agent, for a person who may write here; the same object for the
  // page's life, as `view` is.
- const agentId=conversation.agent_id; const agentName=conversation.agent_name; const agentFace=conversation.face;
+ const agentId=shownConversation.agent_id; const agentName=shownConversation.agent_name; const agentFace=shownConversation.face;
  const lost=useAgentLost(agentId);
- const reading=useMemo(()=>writer&&agentId&&person?{company,conversation:conversation.id,person,slug,agent:{id:agentId,name:agentName,face:agentFace}}:null,[writer,agentId,agentName,agentFace,company,conversation.id,person,slug]);
+ const reading=useMemo(()=>writer&&agentId&&person?{company,conversation:shownConversation.id,person,slug,agent:{id:agentId,name:agentName,face:agentFace}}:null,[writer,agentId,agentName,agentFace,company,shownConversation.id,person,slug]);
+ const shownTitle=unnamed?conversationTitle({agent:shownConversation.agent_name}):title;
  if(lost) return <div className="convo"><AgentNoAccess name={agentName}/></div>;
- return <ReadAloudPlace where={reading}><ChatView value={view}>{first&&<FirstRunToast mode={first} agent={conversation.agent_name} invites={invites}/>}<div className="convo"><div className="chat">
-  <ChatHead panel={panel} agent={agent} conversation={conversation} title={title} titled={titled} unnamed={unnamed} more={own?<ChatMore slug={slug} company={company} conversation={conversation} title={title} unnamed={unnamed} archived={isArchived} changed={setArchived}/>:undefined}/>
-  <Transcript ask={heldAsk(engineKey(company,conversation.id))}>{children}</Transcript>
-  {own&&<ChatComposer company={company} conversation={conversation} writer={writer} person={person} box={composer} archived={isArchived} restored={()=>setArchived(false)}/>}
- </div>{agent&&details&&<AgentDetails panel={panel} agent={agent} details={details} tab={tab} slug={slug} suggest={writer?fill:undefined}/>}</div></ChatView></ReadAloudPlace>;
+ return <ReadAloudPlace where={reading}><ChatView value={view}>{first&&<FirstRunToast mode={first} agent={shownConversation.agent_name} invites={invites}/>}<div className="convo"><div className="chat">
+  <ChatHead panel={panel} agent={shownAgent} conversation={shownConversation} title={shownTitle} titled={titled} unnamed={unnamed} more={own?<ChatMore slug={slug} company={company} conversation={shownConversation} title={shownTitle} unnamed={unnamed} archived={isArchived} changed={setArchived}/>:undefined}/>
+  <Transcript ask={heldAsk(engineKey(company,shownConversation.id))}>{children}</Transcript>
+  {own&&<ChatComposer company={company} conversation={shownConversation} writer={writer} person={person} box={composer} archived={isArchived} restored={()=>setArchived(false)}/>}
+ </div>{shownAgent&&details&&<AgentDetails panel={panel} agent={shownAgent} details={details} tab={tab} slug={slug} suggest={writer?fill:undefined}/>}</div></ChatView></ReadAloudPlace>;
 }
 
 // The transcript's boundary renders only when the transcript itself changes. This frame renders again while it

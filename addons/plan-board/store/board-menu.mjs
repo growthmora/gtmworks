@@ -1,14 +1,15 @@
 import { boardSettings, uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { boardFor, boardOf, mayMakeBoards, notFound, readBoard, readsBoard, roleOn, settingColumns, visibilities } from './access.mjs';
+import { boardFor, boardOf, mayMakeBoards, notFound, readBoard, roleOn, settingColumns, visibilities } from './access.mjs';
 import { recordActivity, mirrorsOfBoard } from './activity.mjs';
 import { withdrawActs } from './acts.mjs';
+import { scheduledAnew } from './automation.mjs';
 import { withdrawMentions } from './comments.mjs';
-import { boardCopied, copyLabels, copyStored, listDropped } from './copies.mjs';
+import { boardCopied, cardCopied, copyLabels, copyStored, listDropped } from './copies.mjs';
 import { copyFields } from './custom-fields.mjs';
 import { featureColumns } from './features.mjs';
-import { spread } from './positions.mjs';
-import { cardColumns, mirrored, nameOf, dateColumns, locationColumns } from './rows.mjs';
+import { spreadAfter } from './positions.mjs';
+import { cardRow, mirrored, nameOf } from './rows.mjs';
 
 // The board menu (#1381, #1701): a board's name, description, visibility and settings, a person's star and watch, a copy,
 // closing, deleting and joining, and its archived items.
@@ -79,6 +80,7 @@ export const boardMenuStore=({inCompany})=>({
     if(typeof body.closed!=='boolean') throw new Refused(400,'closedInvalid');
     if(body.closed!==access.closed) {
      await db.query(`update plan_board.boards set closed_at=${body.closed?'now()':'null'} where id=$1`,[access.id]);
+     if(!body.closed) await scheduledAnew(db,access.id);
      await recordActivity(db,by,{board:access.id,kind:body.closed?'board.closed':'board.reopened',before:{closed:access.closed},after:{closed:body.closed}});
     }
     return {id:access.id,closed:body.closed};
@@ -126,7 +128,7 @@ export const boardMenuStore=({inCompany})=>({
   /**
    * A copy of a board the person reads (#1381), by the name and visibility given, its maker its first Admin: its
    * description, settings and background, its labels (#1683), its open lists in order with what is set on each, and,
-   * unless `cards` is false, each one's open Plan cards with their dates, members and labels (#1683). An uploaded
+   * unless `cards` is false, each one's open Plan cards whole (copies.mjs cardCopied, #4187). An uploaded
    * background is a file of the copy's own (#1774). Archived items stay behind. Each label, list and card made is an
    * activity entry of the copy, a list or card naming what it was copied from. Its template cards come with it unless
    * `templates` is false (#3704), with or without its other cards, each still a template. Only a person who makes boards copies one
@@ -170,15 +172,8 @@ export const boardMenuStore=({inCompany})=>({
      if(!keepCards&&!keepTemplates) return;
      for(const original of await db.query('select id,template from plan_board.cards where list_id=$1 and archived_at is null and ($2 or template) order by position,created_at,id',[from,keepCards])) {
       if(!keepTemplates&&original.template) continue;
-      const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,${dateColumns},${locationColumns},template,created_by)
-       select company_id,$2,$3,name,position,${dateColumns},${locationColumns},template,$4 from plan_board.cards where id=$1 returning ${cardColumns}`,[original.id,board,copy.id,by.person]);
-      // Its members, those who read the copy (#1683), and its labels, the copy's own (#1683), as a list's copy keeps them.
-      await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by,added_at)
-       select m.company_id,$2,$3,m.person_id,$4,m.added_at from plan_board.card_members m
-       where m.card_id=$1 and exists(select 1 from plan_board.people p where p.company_id=m.company_id and p.person_id=m.person_id and ${readsBoard})`,[original.id,board,card.id,by.person]);
-      await db.query(`insert into plan_board.card_labels(company_id,board_id,card_id,label_id)
-       select $1,$2,$3,t.made from plan_board.card_labels x join unnest($5::uuid[],$6::uuid[]) as t(was,made) on t.was=x.label_id where x.card_id=$4`,
-       [by.company,board,card.id,original.id,[...labels.keys()],[...labels.values()]]);
+      // Whole, as a list's copy makes it (copies.mjs cardCopied, #4187): with its members who read the copy and the copy's own labels (#1683).
+      const card=await cardRow(db,await cardCopied(db,by,original.id,{board,list:copy.id,labels}));
       await valuesCopied(original.id,card.id);
       await recordActivity(db,by,{board,list:copy.id,card:card.id,kind:'card.created',after:{name:card.name,list:copy.id,position:card.position,copiedFrom:original.id}});
      }
@@ -251,10 +246,13 @@ export const boardMenuStore=({inCompany})=>({
    if(body.act==='delete'&&listIds.length) throw new Refused(400,'actInvalid');
    if(!cardIds.length&&!listIds.length) throw new Refused(400,'itemsInvalid');
    const lists=listIds.length?await db.query(`update plan_board.lists set archived_at=null where board_id=$1 and id=any($2::uuid[]) and archived_at is not null returning id,position`,[access.id,listIds]):[];
-   for(const list of lists) await recordActivity(db,by,{board:access.id,list:list.id,kind:'list.restored',before:{archived:true},after:{archived:false}});
+   let listsBack=null;
+   for(const list of lists) listsBack=await recordActivity(db,by,{board:access.id,list:list.id,kind:'list.restored',before:{archived:true},after:{archived:false}});
    const found=cardIds.length?await db.query(`select c.id,c.name,c.list_id as list,c.position,l.archived_at is not null as "listArchived" from plan_board.cards c
     join plan_board.lists l on l.id=c.list_id where c.board_id=$1 and c.id=any($2::uuid[]) and c.archived_at is not null order by c.position,c.id`,[access.id,cardIds]):[];
    const done=[], waiting=[];
+   /** The last change of each list a card came back to, told with where its cards stand after it (#4263). @type {Map<string,import('./frame.mjs').Change>} */
+   const cardsBack=new Map();
    for(const card of found) {
     if(body.act==='delete') {
      // Written before the card goes, while its mirrors (#1379), which go with it, still name it, so their boards are told.
@@ -271,13 +269,13 @@ export const boardMenuStore=({inCompany})=>({
     } else if(card.listArchived) waiting.push(card.id);
     else {
      await db.query('update plan_board.cards set archived_at=null where id=$1',[card.id]);
-     await recordActivity(db,by,{board:access.id,list:card.list,card:card.id,kind:'card.restored',before:{archived:true},after:{archived:false,list:card.list,position:card.position}});
+     cardsBack.set(card.list,await recordActivity(db,by,{board:access.id,list:card.list,card:card.id,kind:'card.restored',before:{archived:true},after:{archived:false,list:card.list,position:card.position}}));
      done.push({id:card.id,list:card.list});
     }
    }
    // A card restored between others, or several restored at one place, may stand too close to tell apart.
-   if(body.act==='restore') for(const list of new Set(done.map(card=>/** @type {string} */(card.list)))) await spread(db,'cards',list);
-   if(body.act==='restore'&&lists.length) await spread(db,'lists',access.id);
+   for(const [list,change] of cardsBack) await spreadAfter(db,change,'cards',list);
+   if(listsBack) await spreadAfter(db,listsBack,'lists',access.id);
    return {act:body.act,lists:lists.map(list=>list.id),cards:done.map(card=>card.id),waiting};
   }),
 });

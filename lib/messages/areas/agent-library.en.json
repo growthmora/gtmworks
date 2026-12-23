@@ -36,5 +36,6 @@
   "agentLibraryLatest": "· latest",
   "agentLibraryDownload": "Download {0}",
   "agentLibraryDownloading": "Downloading “{0}”",
-  "agentLibraryUnreadable": "The Library can’t be read right now. Try again in a minute."
+  "agentLibraryFolderFailedAway": "The folder “{0}” wasn’t made. Try again.",
+  "agentLibraryUnreadable": "The Library can’t be read right now."
 }

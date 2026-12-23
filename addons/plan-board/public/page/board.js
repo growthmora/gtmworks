@@ -3,12 +3,14 @@ import { drain, letGo } from './changes.js';
 import { draw } from './lists.js';
 import { closeCard, foundOf, openCard } from './card.js';
 import { readHistory } from './comments.js';
-import { closed, readArchived } from './board-menu.js';
+import { closed, gone, readArchived } from './board-menu.js';
 import { readActivity } from './activity.js';
 import { held } from './state.js';
 import { hold, region } from './settled.js';
 import { readOrder } from './read-order.js';
 import { boardDrawn } from './timings.js';
+import { itsTurn, waits } from './leaving.js';
+import { drawAgain } from './drawn-again.js';
 
 // The board as the page holds it (#1368, #1369, #1701): read from the Add-on's API, read again when it may be missing
 // something, and every write of it, one after another in the order they were made.
@@ -69,9 +71,8 @@ export const boardGone = () => {
   noHello();
   held.gone = true;
   boardReads.anew();
-  held.board = null;
   clearTimeout(readAgain);
-  canvas.replaceChildren(el('p', { class: 'empty', text: t('boardMissing') }));
+  gone();
 };
 /**
  * A board read before its socket's hello that shows a mirror is read again when the hello comes (heardFrom), so it is not
@@ -137,7 +138,7 @@ export const load = () => {
     // board, and reads it again once that write is saved (its own change comes back marked as its own, not applied).
     if (held.writesMade !== writesBefore) { if (held.waiting > 0) held.stale = true; else held.loadAgain = true; return; }
     // Closed or reopened while this page missed it (its socket was down): the page is drawn again for what it is now.
-    if (Boolean(read.closed) !== closed) { location.reload(); return; }
+    if (Boolean(read.closed) !== closed) { drawAgain(); return; }
     boardReads.draw(mine);
     held.board = read;
     held.lastChange = read.lastChange ?? 0;
@@ -150,6 +151,7 @@ export const load = () => {
     // Every write of this page is saved and in what was read.
     held.ownOnItsWay = 0;
     readTries = 0;
+    held.unsaved = false;
     if (behind) { behind = false; say(canChange ? '' : editRefusal()); }
     if (held.composer && !listOf(held.composer.list)) held.composer = null;
     draw();
@@ -166,12 +168,13 @@ export const load = () => {
     if (held.gone || boardReads.older(mine)) return;
     // A board deleted, or no longer the person's to see, is not read again.
     if (error.status === 404 || error.status === 403) {
-      held.board = null;
-      canvas.replaceChildren(el('p', { class: 'empty', text: t(error.status === 404 ? 'boardMissing' : 'loadFailed') }));
+      gone();
+      if (error.status === 403) canvas.replaceChildren(el('p', { class: 'empty', text: t('loadFailed') }));
       return;
     }
-    // The board read last stays shown, and is read again.
-    if (held.board) notice(t('loadFailed'));
+    // The board read last stays shown, and is read again by itself, which is said once. A change that was not saved is what
+    // the person is told of, however often the read after it fails: the board shows it until that read is back (#4194).
+    if (held.board) { if (held.unsaved) notice(t('saveFailedAway')); else if (!behind) notice(t('boardBehind')); held.unsaved = false; }
     else canvas.replaceChildren(el('p', { class: 'empty', text: t('loadFailed') }));
     behind = true;
     // Every change that came meanwhile was saved before the next read begins, which holds it.
@@ -217,6 +220,8 @@ Object.assign(held, { ownOnItsWay: 0 });
 // Writes the API never answered within their limit (#3166), whose change may still come on the socket after the board was
 // read again: a change of one of theirs is read again, never taken as one this page already drew (changes.js `drain`).
 Object.assign(held, { lost: 0 });
+// A write of this page was not saved, and the board has not been read since (#4194).
+Object.assign(held, { unsaved: false });
 /** The lists whose move is still waiting, and how many of their moves wait. */
 export const moving = new Map();
 /**
@@ -234,7 +239,9 @@ export const write = (method, path, body, { gone, headers, changes, answered, us
   held.waiting++;
   held.writesMade++;
   const drawnAll = holdRedrawn();
+  const one = waits({ method, path, body, headers });
   const run = held.writes.then(async () => {
+    if (!itsTurn(one)) return null;
     try {
       const made = await api(method, typeof path === 'function' ? path() : path, typeof body === 'function' ? body() : body, true, headers);
       if (usable && !usable(made)) throw Object.assign(new Error('unusable answer'), { lost: true });
@@ -244,7 +251,7 @@ export const write = (method, path, body, { gone, headers, changes, answered, us
       return made;
     }
     // A refusal its caller answers itself (`answered`, #3421: a description saved over a newer one) is not said here.
-    catch (error) { if (error?.lost) held.lost++; if (!answered?.(error)) notice(gone && error?.status === 404 ? t(gone) : failedWith(error)); held.stale = true; return null; }
+    catch (error) { if (error?.lost) held.lost++; if (!answered?.(error)) { notice(gone && error?.status === 404 ? t(gone) : failedWith(error)); held.unsaved = true; } held.stale = true; return null; }
     finally { if (--held.waiting === 0 && held.stale) { held.stale = false; await load(); } }
   });
   held.writes = run.then(() => {}, () => {});

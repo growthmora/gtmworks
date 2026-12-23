@@ -5,7 +5,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, w
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
-import { BODY_LIMIT, INCIDENT_LABELS, INCIDENT_TITLE, TEST_TICKET_LIMIT, TICKET_LABELS, charter, closedTicket, closerFix, failingTests, fastTests, fileTickets, fixCommit, fixPulls, jobName, lacksFix, onMain, ticketTitle, tickets } from '../scripts/full-suite-tickets.mjs';
+import { BODY_LIMIT, INCIDENT_LABELS, INCIDENT_TITLE, TEST_TICKET_LIMIT, TICKET_LABELS, charter, closedTicket, closerFix, failingTests, fastTests, faultOf, fileTickets, fixCommit, fixPulls, jobName, lacksFix, onMain, ticketTitle, tickets } from '../scripts/full-suite-tickets.mjs';
 import { pages } from '../scripts/gh-rest.mjs';
 
 // #2800 (decision 0175, ADR 0055): `Full suite after merge` blocks nothing, so each of its failures opens a `priority:p0`,
@@ -30,7 +30,7 @@ test('a test that failed every attempt is a failing test, and one that passed on
     ['a skipped test', 'skipped', [result('skipped')]],
   )];
   assert.deepEqual(failingTests(shards), [
-    { shard: '3', name: 'frame.spec.ts › the sidebar opens', where: 'tests/frame.spec.ts:7', failure: 'Error: expect(locator).toBeVisible()' },
+    { shard: '3', name: 'frame.spec.ts › the sidebar opens', where: 'tests/frame.spec.ts:7', failure: 'Error: expect(locator).toBeVisible()', shared: false },
   ]);
 });
 
@@ -89,6 +89,48 @@ test('failing tests in one file with the same first error line open one ticket w
   const github = fakeGh({ open: [{ number: 50, title: out[0].title, body: '' }] });
   file(github, out);
   assert.deepEqual(github.written.map(item => item.path), ['repos/o/r/issues/50/comments']);
+});
+
+// #4182: one change hid the frame's head and broke tests of five files at once, each a ticket of its own (#3827 to #3835), and
+// one button 32 px tall opened a ticket for each Role that met it (#4058, #4059, #4060).
+test('a browser failure names its cause in one line: the locator, the two elements it found, the line that compared, what a timeout waited for', () => {
+  const visible = locator => `Error: \u001b[2mexpect(\u001b[22mlocator).toBeVisible() failed\n\nLocator:  ${locator}\nExpected: visible\nReceived: hidden`;
+  assert.deepEqual(faultOf(visible("locator('.frame-head').first()")), { failure: "Error: expect(locator).toBeVisible() failed: locator('.frame-head')", shared: true });
+  assert.deepEqual(faultOf(visible("getByRole('list').locator('li').nth(-1)")).failure, "Error: expect(locator).toBeVisible() failed: getByRole('list').locator('li')");
+  assert.deepEqual(faultOf("Error: expect(locator).toBeVisible() failed\n\nLocator: getByText('Gone')\nError: strict mode violation: getByText('Gone') resolved to 2 elements:\n  1) <p>"), { failure: "Error: expect(locator).toBeVisible() failed: getByText('Gone') resolved to 2 elements", shared: true });
+  assert.deepEqual(faultOf('Error: expect(received).toEqual(expected) // deep equality\n\n- Expected\n\n  165 |   a();\n> 166 |   expect(placeholders.seen()).toEqual([]);\n      |   ^'), { failure: 'Error: expect(received).toEqual(expected) // deep equality: expect(placeholders.seen()).toEqual([]);', shared: false });
+  assert.equal(faultOf('Test timeout of 60000ms exceeded.', "Error: locator.click: Test timeout of 60000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Send' })\n").failure, "Test timeout of 60000ms exceeded: waiting for getByRole('button', { name: 'Send' })");
+  // A message of the test's own is its cause, and says so already.
+  assert.deepEqual(faultOf('Error: small: button "Leave a note" 299×36, on the drawer\nViewer at 390: 1 fault'), { failure: 'Error: small: button "Leave a note" 299×36, on the drawer', shared: false });
+  assert.deepEqual(faultOf(undefined), { failure: 'no error message', shared: false });
+});
+
+test('one element of the page that fails tests of several files opens one ticket, and a later run where fewer fail comments on it', () => {
+  const jobs = [{ name: 'suite / integration (3)', conclusion: 'failure', html_url: 'https://x/job/3' }];
+  const hidden = "Error: expect(locator).toBeVisible() failed\n\nLocator:  locator('.frame-head')\nExpected: visible\nReceived: hidden";
+  const report = names => ({ suites: names.map(([name, title]) => reportOf(name, [title, 'unexpected', [result('failed', hidden)]]).suites[0]) });
+  // More tests than the limit, and still one fault: one ticket, not a list in the CI incident.
+  const files = [['app.spec.ts', 'fonts load'], ['role-check.spec.ts', 'the role check'], ...Array.from({ length: TEST_TICKET_LIMIT }, (_, n) => ['layout-walk.spec.ts', `the walk ${n}`])];
+  const [ticket, ...others] = tickets({ jobs, shards: [{ shard: '3', report: report(files) }], sha, runUrl });
+  assert.equal(others.length, 0);
+  assert.equal(ticket.title, "Full suite after merge fails: Error: expect(locator).toBeVisible() failed: locator('.frame-head')");
+  assert.match(ticket.body, /^The browser tests in `tests\/app\.spec\.ts`, `tests\/role-check\.spec\.ts`, `tests\/layout-walk\.spec\.ts` failed/);
+  assert.equal((ticket.body.match(/passes again on `main`/g) ?? []).length, files.length);
+  // The next run, where one of them fails alone, is titled for that test and still finds the ticket that holds it.
+  const [alone] = tickets({ jobs, shards: [{ shard: '3', report: report(files.slice(0, 1)) }], sha, runUrl });
+  assert.equal(alone.title, 'Full suite after merge fails: app.spec.ts › fonts load');
+  const github = fakeGh({ open: [{ number: 51, title: ticket.title, body: ticket.body }] });
+  file(github, [alone]);
+  assert.deepEqual(github.written.map(item => item.path), ['repos/o/r/issues/51/comments']);
+  // One the ticket does not hold opens its own.
+  const [new_] = tickets({ jobs, shards: [{ shard: '3', report: report([['board.spec.ts', 'the board opens']]) }], sha, runUrl });
+  const beside = fakeGh({ open: [{ number: 51, title: ticket.title, body: ticket.body }] });
+  file(beside, [new_]);
+  assert.deepEqual(beside.written.map(item => item.path), ['repos/o/r/issues']);
+  // A run older than the fix that closed the ticket is held back the same way.
+  const fixed = fakeGh({ ...heldBack, closed: [closedIssue(39, ticket.title, { body: ticket.body })] });
+  file(fixed, [alone]);
+  assert.deepEqual(fixed.written.map(item => item.path), ['repos/o/r/issues/39/comments']);
 });
 
 test('the failing jobs that name no failing test are one CI incident; check, the ticket job, the flaky record, the image cache and the budgets are not in it (#3598)', () => {
@@ -982,7 +1024,7 @@ test('a needs-info incident whose jobs a later run comments in full is marked re
 // side peek, in an incident. #3865, closed as completed by #3868's 99292d2 23 seconds after that test failed, held the same
 // test: the run lacked the fix, and the job opened #3873 for a fault already fixed.
 test('an incident\'s job whose failing tests a closed incident held, with a fix its run lacks, comments there and opens nothing (#3873)', () => {
-  const many = Array.from({ length: TEST_TICKET_LIMIT }, (_, index) => [`a walk ${index}`, 'unexpected', [result('failed', 'not visible')]]);
+  const many = Array.from({ length: TEST_TICKET_LIMIT }, (_, index) => [`a walk ${index}`, 'unexpected', [result('failed', `not visible ${index}`)]]);
   const peek = ['the window opens as a side peek', 'unexpected', [result('failed', 'deep equality')]];
   const jobs = [1, 3].map(n => ({ name: `suite / integration (${n})`, conclusion: 'failure', html_url: `https://x/job/${n}`, step: 'integration' }));
   const [before] = tickets({ jobs: jobs.slice(0, 1), shards: [shard(1, peek), shard(3, ...many)], sha: 'old000', runUrl });

@@ -11,7 +11,7 @@ import { readCompanyKeys } from '../lib/provider-keys.mjs';
 import { readProviderModels } from '../lib/provider-models.mjs';
 import { readCompanyModels } from '../lib/engine-settings.mjs';
 import { readCompanySpeech } from '../lib/company-speech.mjs';
-import { readCompanyApps } from '../lib/company-apps.mjs';
+import { readAgentUsage, readCompaniesUsage, readCompanyApps } from '../lib/company-apps.mjs';
 import { readCompanyLearning } from '../lib/company-learning.mjs';
 import { readCompanyRoutines } from '../lib/agent-routines.mjs';
 
@@ -38,13 +38,15 @@ const seed=fake=>{
  fake.settings.defaultCredentials.anthropic='test-only-claude-oauth';
  fake.settings.defaultCredentials['openai-codex']='root-codex-token';
  fake.settings.subscriptionModels.anthropic=['claude-opus-4-6','claude-sonnet-4-6'];
+ // Work of the period on two of them, one session older than it.
+ for(const [at,days] of [[1,2],[2,3],[2,60]]) fake.settings.sessions.set(`s-${at}-${days}`,{profile:people[at].profile,source:'cron',model:'claude-opus-4-6',started_at:Math.floor(Date.now()/1000)-days*86400,input_tokens:100*days,output_tokens:10,messages:[]});
 };
 // The person's own session, as the database answers an Owner who sees every Agent.
 function database() {
  const rows=[{agent:'a1',name:'Lead',profile:main},...people];
  const db={
   rpc:async(name)=>{
-   if(name==='is_company_owner') return {data:true,error:null};
+   if(name==='is_company_owner'||name==='can_manage_company') return {data:true,error:null};
    if(name==='company_engine_target') return {data:[{profile:main,profiles:[main,...people.map(row=>row.profile)]}],error:null};
    if(name==='company_key_profiles') return {data:[{profile:space,kind:'space',agent:null,name:null},{profile:main,kind:'company',agent:'a1',name:'Lead'},
     ...people.map(row=>({profile:row.profile,kind:'agent',agent:row.agent,name:row.name}))],error:null};
@@ -72,6 +74,8 @@ const parts={
  apps:db=>readCompanyApps(db,{company,test:false}),
  learning:db=>readCompanyLearning(db,{company}),
  routines:db=>readCompanyRoutines(db,{company}),
+ // Usage asked the Engine three to twenty-two times a profile, 72 calls for 11 of them.
+ usage:db=>readCompaniesUsage(db,{companies:[company],days:30}),
 };
 // The management calls the Engine took apart from the batch's own, and the batches.
 const engineCalls=fake=>fake.settings.managed.filter(call=>!isEngineReadBatch(call));
@@ -292,14 +296,28 @@ test(`the Models screen's first read for ${AGENTS} Agents asks one settings desc
    '/api/profiles':1,'/api/config/defaults':1,'/api/config':1+AGENTS+AGENTS,'/api/config/schema':1,
    '/api/tools/toolsets/image_gen/config':AGENTS,'/api/model/options':1,'/api/env/reveal':2,
    '/api/providers/oauth':1+AGENTS,'/api/credentials/pool':2,'/api/env':1,
+   '/api/plugins/gtmworks/subscription-accounts':1,
   },'one description, the shared space\'s list, each profile\'s config, saved settings and image backend, and the sign-ins of the root and each profile (#3274)');
   assert.deepEqual(asked.filter(path=>kind(path)==='/api/model/options'),[`/api/model/options?profile=${space}`]);
   assert.deepEqual(asked.filter(path=>kind(path)==='/api/config/schema'),[`/api/config/schema?profile=${main}`]);
-  assert.equal(asked.length,1+1+1+2*AGENTS+1+AGENTS+1+2+1+AGENTS+2+1,`${asked.length} routes`);
+  assert.equal(asked.length,1+1+1+2*AGENTS+1+AGENTS+1+2+1+AGENTS+2+1+1,`${asked.length} routes`);
   // One Agent's picker: its own list beside the space's, in its one call.
   fake.settings.batches.length=0;
   await inReadScope(()=>readCompanyModels(db,{company,agent:people[0].agent,owner:true}));
   assert.deepEqual(fake.settings.batches[0].filter(path=>kind(path)==='/api/model/options').sort(),[`/api/model/options?profile=${people[0].profile}`,`/api/model/options?profile=${space}`].sort());
+ } finally { await fake.close(); }
+});
+
+test('one Agent\'s own usage is one call of its three routes',async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake);
+  const db=database(); const ask={company,agent:people[1].agent,days:30};
+  const alone=await readAgentUsage(db,ask);
+  assert.equal(alone.usage.byKind.routines,210,'its Routine\'s session of the period, by kind');
+  fake.settings.managed.length=0; fake.settings.batches.length=0;
+  assert.deepEqual(await inReadScope(()=>readAgentUsage(db,ask)),alone);
+  assert.deepEqual([fake.settings.batches.map(batch=>batch.length),engineCalls(fake)],[[3],[]]);
  } finally { await fake.close(); }
 });
 

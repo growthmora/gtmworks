@@ -3,6 +3,8 @@ import { cache } from 'react';
 import { supabase } from './supabase';
 import { readAgentTools, readCompanyApps, readCompaniesUsage, testAgentTool, testCompanyApp, type AgentTool, type AgentsUsage } from './company-apps.mjs';
 import { appsUnreadLine } from './diagnostics.mjs';
+import { seenAgents } from './engine/handle.mjs';
+import { engineOf } from './company-engine.mjs';
 import { appSearchWords, presetOf } from './app-catalogue.mjs';
 import en from './messages/apps.en.json';
 import type { AppItem } from '@/app/settings-apps-client';
@@ -77,11 +79,26 @@ export const agentToolTest=cache(async(company:string,agent:string,app:string)=>
 // profile, by Company name, with its slug for the Agent's own chat. A Company whose Engine or database does not answer
 // has no rows; a profile Hermes does not answer for has unknown usage (nulls).
 export type UsageRow=AgentsUsage&{company_id:string,company_name:string,company_slug:string};
+type Managed={company_id:string,companies:{name:string,slug:string}|null};
+const managedCompanies=cache(async(person:string):Promise<Managed[]|null>=>{
+ const {data,error}=await (await supabase()).from('members').select('company_id,companies(name,slug)').eq('person_id',person).in('role',['owner','manager']).is('removed_at',null);
+ return error?null:((data||[]) as unknown as Managed[]).sort((a,b)=>(a.companies?.name||'').localeCompare(b.companies?.name||''));
+});
 export const managedUsage=cache(async(person:string,days:number):Promise<UsageRow[]>=>{
  const db=await supabase();
- const {data}=await db.from('members').select('company_id,companies(name,slug)').eq('person_id',person).in('role',['owner','manager']).is('removed_at',null);
- const managed=((data||[]) as unknown as {company_id:string,companies:{name:string,slug:string}|null}[]).sort((a,b)=>(a.companies?.name||'').localeCompare(b.companies?.name||''));
+ const managed=await managedCompanies(person)??[];
  // One read for every Company, its profiles a few calls at a time across them all (#899).
  const reads=await readCompaniesUsage(db,{companies:managed.map(({company_id})=>company_id),days});
  return managed.flatMap(({company_id,companies},at)=>(reads[at]||[]).map(entry=>({...entry,company_id,company_name:companies?.name||'',company_slug:companies?.slug||''})));
 });
+// What the reader's usage is read of, for the key its last good read is kept under (lib/settings-part-kept.mjs): every
+// Company they manage, its Engine, and each Agent they see there with the name its row shows. Null when any is unknown.
+export async function usageView(person:string):Promise<{agent:string,profile:string}[]|null> {
+ const db=await supabase();
+ const managed=await managedCompanies(person); if(!managed) return null;
+ const views=await Promise.all(managed.map(async({company_id,companies})=>{
+  const [seen,record]=await Promise.all([seenAgents(db,company_id),engineOf(company_id)]);
+  return seen?[{agent:[company_id,companies?.slug,companies?.name,record?.address].join(' '),profile:''},...seen.map(row=>({agent:`${row.agent} ${row.name}`,profile:row.profile}))]:null;
+ }));
+ return views.some(view=>view===null)?null:views.flatMap(view=>view!);
+}

@@ -166,18 +166,21 @@ test('the install and measurement jobs share one composite action for their mach
   assert.equal(loadBoth['continue-on-error'], undefined, 'a failed load fails the job');
   for (const name of ['install', measureJob]) {
     const used = ci.jobs[name].steps.find(step => step.uses === './.github/actions/install-machine');
-    assert.deepEqual(used.with, { 'image-sha256': '${{ needs.image.outputs.image-sha256 }}', 'sandbox-sha256': '${{ needs.image.outputs.sandbox-sha256 }}' }, `${name} passes the action the image job's two digests`);
+    assert.deepEqual(used.with, { 'image-sha256': '${{ needs.image.outputs.image-sha256 }}', 'sandbox-sha256': '${{ needs.sandbox-image.outputs.sandbox-sha256 }}' }, `${name} passes the action the two image jobs' digests`);
     assert.equal(ci.jobs[name].steps.at(-1).run, 'bash scripts/ci-install-machine.sh stop', `${name} removes the machine`);
   }
 });
 
-// #608: the work sandbox image is built only when its files changed: the image job restores it from the cache under their
+// #608: the work sandbox image is built only when its files changed: its job restores it from the cache under their
 // hash and builds and saves it on a miss. #2485: every run uploads it as an artifact for its install areas, because the
 // cache can lose an entry saved minutes before (run 48541247993) and then every area failed.
-test('the image job builds the work sandbox image only when no image of its files is kept and hands it to the areas as an artifact', () => {
-  const image = ci.jobs.image;
-  // #3305: the job's outputs are the archives' digests alone; no area reads a cache key.
-  assert.deepEqual(image.outputs, { 'image-sha256': '${{ steps.digests.outputs.image }}', 'sandbox-sha256': '${{ steps.digests.outputs.sandbox }}' });
+test('the sandbox image job builds the work sandbox image only when no image of its files is kept and hands it to the areas as an artifact', () => {
+  const image = ci.jobs['sandbox-image'];
+  // #3305: each image job's output is its archive's digest alone; no area reads a cache key.
+  assert.deepEqual(image.outputs, { 'sandbox-sha256': '${{ steps.digests.outputs.sandbox }}' });
+  assert.deepEqual(ci.jobs.image.outputs, { 'image-sha256': '${{ steps.digests.outputs.image }}' });
+  // #4182: the browser shards load the app image alone, so they wait for no work sandbox.
+  assert.deepEqual(ci.jobs.integration.needs, ['changes', 'image']);
   const key = image.steps.find(step => step.id === 'sandbox');
   assert.match(key.run, /^echo "key=install-sandbox-image-\$\{\{ hashFiles\('sandbox\/\*\*'\) \}\}" >> "\$GITHUB_OUTPUT"$/);
   const restore = image.steps.find(step => step.id === 'sandbox-cache');
@@ -194,14 +197,14 @@ test('the image job builds the work sandbox image only when no image of its file
   assert.equal(image.steps.some(step => step.with?.['fail-on-cache-miss']), false, 'the job is not red over the cache');
   const upload = image.steps.find(step => step.name === 'upload the work sandbox image');
   assert.equal(upload.uses, 'actions/upload-artifact@v4');
-  assert.equal(upload.if, "${{ steps.sandbox.outputs.key != '' }}", 'every run with the image uploads it, a hit or a build');
+  assert.equal(upload.if, undefined, 'every run with the image uploads it, a hit or a build');
   assert.deepEqual(upload.with, { name: 'gtmworks-sandbox-image', path: restore.with.path, 'retention-days': 1, 'compression-level': 0 });
   assert.ok(image.steps.indexOf(upload) > image.steps.indexOf(save), 'the artifact is made of the file the build or the cache left');
 });
 
 test('the install job runs under today\'s install condition and a successful image build', () => {
-  assert.equal(job.if, "${{ !cancelled() && needs.image.result == 'success' && (needs.changes.result != 'success' || needs.changes.outputs.install != 'false') }}");
-  assert.deepEqual(job.needs, ['changes', 'image']);
+  assert.equal(job.if, "${{ !cancelled() && needs.image.result == 'success' && needs.sandbox-image.result == 'success' && (needs.changes.result != 'success' || needs.changes.outputs.install != 'false') }}");
+  assert.deepEqual(job.needs, ['changes', 'image', 'sandbox-image']);
 });
 
 test('only the areas that update from a fixed release fetch the pull request\'s full history: they build an earlier release from its commit', () => {
@@ -285,7 +288,7 @@ test('the measurement is an area of its own and prints the same line of numbers'
 test('the profile-size measurement is a job of its own, and the required check does not need it', () => {
   const job = ci.jobs[measureJob];
   assert.ok(job, `${measureJob} exists`);
-  assert.deepEqual(job.needs, ['changes', 'image']);
+  assert.deepEqual(job.needs, ['changes', 'image', 'sandbox-image']);
   assert.doesNotMatch(String(job.if), /pull_request/);
   assert.match(String(job.if), /github\.event_name == 'push'/);
   assert.match(String(job.if), /github\.event_name == 'workflow_dispatch'/);
