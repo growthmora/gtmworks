@@ -59,7 +59,7 @@
 @keyframes gw-count-pop { from { transform: scale(.6); } }
 .gw .sb-count--none .sb-count__n { background: var(--gw-bg-tertiary); color: var(--gw-text-2); font-weight: var(--gw-fw-regular); }
 .gw .sb-sec { margin-top: 24px; }
-.gw .sb-label { margin: 0; padding: 0 12px 8px; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-regular); line-height: 1.6; color: var(--gw-text-3); letter-spacing: normal; text-transform: none; font-family: var(--gw-font); }
+.gw .sb-label { margin: 0; padding: 0; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-regular); line-height: 1.6; color: var(--gw-text-3); letter-spacing: normal; text-transform: none; font-family: var(--gw-font); }
 @media (prefers-reduced-motion: reduce) {
   .gw .app-content.view-enter > :not(.convo-page), .gw .app-content.view-enter > .convo-page .convo > :not(.details, .dp-scrim) { animation: none; }
 }

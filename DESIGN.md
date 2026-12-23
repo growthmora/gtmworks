@@ -323,7 +323,7 @@ components:
   nav-group-label:
     textColor: '{colors.gw-text-3}'
     typography: '{typography.nav-group-label}'
-    padding: 0px 12px 8px
+    padding: 0px
   column-title:
     textColor: '{colors.gw-text-1}'
     typography: '{typography.column-title}'

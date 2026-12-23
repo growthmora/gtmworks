@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { test, expect, freshSeed, laneRunAsync, type Page } from './fresh-seed';
+import { laneHermes } from './lane-hermes';
+import { giveSharedSpace } from './shared-space';
 import { openNavigation, signIn } from './sign-in';
 import { consoleErrors, expectNoFaults, faultsIn, measureScrolled, type Fault } from './layout-walk';
 
@@ -11,19 +13,27 @@ const omar='20000000-0000-0000-0000-000000000001';
 const slug='rs-learning';
 // Long ones in both languages, the first of the list after Lead (the database orders them by name).
 const names=['A senior international partnerships and lifecycle marketing manager','مديرة المحتوى والحملات الإعلانية الموسمية للسوق المحلي','Critic','Distribution & Analytics',...Array.from({length:13},(_,at)=>`Helper ${at+1}`)];
-const agents=[{id:randomUUID(),name:'Lead'},...names.map(name=>({id:randomUUID(),name}))];
-const add=(list:typeof agents)=>laneRunAsync(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ${list.map(({id,name})=>`('${id}','${company}',gen_random_uuid(),'${name}',${name==='Lead'},'${name==='Lead'?`co-${company.replaceAll('-','')}`:`ag-${id.replaceAll('-','')}`}')`).join(',')} on conflict do nothing`);
+const agents=['Lead',...names].map((name,at)=>{ const id=randomUUID(); return {id,name,profile:at?`ag-${id.replaceAll('-','')}`:`co-${company.replaceAll('-','')}`}; });
+let fake:Awaited<ReturnType<typeof laneHermes>>;
+const add=(list:typeof agents)=>laneRunAsync(`insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values ${list.map(({id,name,profile})=>`('${id}','${company}',gen_random_uuid(),'${name}',${name==='Lead'},'${profile}')`).join(',')} on conflict do nothing`);
 const five=agents.slice(0,5), rest=agents.slice(5);
 const sidebar=(page:Page)=>page.locator('#sidebar');
 const chat=`/c/${slug}/chat/${agents[0].id}`;
 
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
+ fake=await laneHermes();
+ await giveSharedSpace(fake,company);
+ for(const {profile} of agents) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  await add(five);
  // Twelve Conversations with them: three finished since they were read, the rest read.
- await laneRunAsync(`delete from public.conversations where company_id='${company}';
+ await laneRunAsync(`insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${agents[0].profile}',true)
+   on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
+  delete from public.conversations where company_id='${company}';
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name,created_at,last_message_at,read_at) values ${Array.from({length:12},(_,at)=>`(gen_random_uuid(),'${company}','${omar}','${five[at%5].id}','${five[at%5].name}',now()-interval '${at*300+5} minutes',now()-interval '${at*300+5} minutes',${at<3?'null':'now()'})`).join(',')}`);
 });
+
+test.afterAll(async()=>{ await fake?.close(); });
 
 // The width of a part, whole pixels, and how many of the list's rows a person sees whole before scrolling: above the drawer's
 // foot on a phone, and the window's end.
