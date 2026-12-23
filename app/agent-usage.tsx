@@ -22,14 +22,14 @@ export function AgentUsagePart({company,agent,asked=0}:{company:string,agent:str
    <dd className={value===null?'num agent-use__none':'num'} aria-label={value===null?t('unavailable'):undefined}>{value===null?t('unavailable'):shown}</dd></div>;
  };
  // While it is read the section is the busy region and says so in words, as the Files tab does (#4011): the drawn lines are
- // a picture, never a placeholder standing for the page.
+ // a picture, never a placeholder standing for the page. The loading and unread words share one status region (#4149).
  const reading=!usage&&read.state==='reading';
+ const status=!usage?(reading?t('agentUsageLoading'):t('agentUsageUnread')):'';
  return <section className="dp-sec agent-use" aria-labelledby="dp-use-h" aria-busy={reading||undefined}>
   <h3 className="dp-label" id="dp-use-h"><span>{t('agentUsage')} <span className="muted">{t('agentUsagePeriod',30)}</span></span></h3>
-  {!usage
-   ? (reading?<><span className="sr-only">{t('agentUsageLoading')}</span><div className="panel-card sk-hold" aria-hidden="true"><div className="agent-use__sk sk sk-line"/></div></>
-    :<div className="panel-card"><p className="panel-empty">{t('agentUsageUnread')}</p></div>)
-   :<div className="panel-card"><dl className="agent-use__figures">
+  <div className={status&&!reading?'panel-card':'sr-only'} role="status">{status&&(reading?<span>{status}</span>:<p className="panel-empty">{status}</p>)}</div>
+  {reading&&<div className="panel-card sk-hold" aria-hidden="true"><div className="agent-use__sk sk sk-line"/></div>}
+  {usage&&<div className="panel-card"><dl className="agent-use__figures">
     {figure('tokens',t('usageTokens'),usage.input===null||usage.output===null?null:usage.input+usage.output,count(usage.input+usage.output))}
     {figure('apiCalls',t('usageApiCalls'),usage.apiCalls,usage.apiCalls===null?t('unavailable'):count(usage.apiCalls))}
     {figure('cost',t('usageCost'),usage.cost,usage.cost===null?t('unavailable'):usageMoney(usage.cost,locale))}

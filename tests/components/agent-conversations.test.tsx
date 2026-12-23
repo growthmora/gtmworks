@@ -32,6 +32,7 @@ test('the Agent Activity Conversations lists a chat with its gauge and changes i
  const screen = await render(<div className="gw"><div className="ag-panel"><AgentConversations company="co-1" agent="ag-1" agentName="Lead" slug="rs-learning" writer asked={1}/></div></div>);
  await expect.poll(() => screen.container.querySelector('[data-conversation="cv-1"]') !== null).toBe(true);
  const row = screen.container.querySelector('[data-conversation="cv-1"]');
+ expect(screen.container.querySelector('[role="status"]')?.contains(row!)).toBe(false);
  expect(row!.querySelector('a')?.getAttribute('href')).toBe('/c/rs-learning/conversations/cv-1');
  expect(row!.textContent).toContain('Plan the launch');
  await expect.element(screen.getByText('1% of its memory of the chat used · 1.2k of 200k tokens in context')).toBeVisible();
@@ -47,4 +48,25 @@ test('the Agent Activity Conversations lists a chat with its gauge and changes i
  await expect.element(fastSwitch).toHaveAttribute('aria-checked', 'true');
  expect(posted).toEqual([{ company: 'co-1', conversation: 'cv-1', key: 'fast', value: true }]);
  await expect.element(options.getByRole('button', { name: 'Plan first' })).toBeVisible();
+});
+
+// #4149: its loading and unread words share one status region, so a screen reader hears the change; the list is outside it.
+test('the Agent Activity Conversations announces loading then unread in one status region', async () => {
+ let answer!: (response: Response) => void;
+ const pending = new Promise<Response>(resolve => { answer = resolve; });
+ vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+  if (String(url).includes('part=agentConversations')) {
+   if (String(url).includes('kept=1')) return Response.json({ kept: false });
+   return pending;
+  }
+  return new Response('{}', { status: 404 });
+ }));
+ const screen = await render(<div className="gw"><div className="ag-panel"><AgentConversations company="co-1" agent="ag-status" agentName="Lead" slug="rs-learning" writer asked={1}/></div></div>);
+ const status = screen.container.querySelector('[role="status"]');
+ await expect.poll(() => status?.textContent).toBe('Loading conversations');
+ expect(status!.querySelector('ul, [data-conversation]')).toBeNull();
+ answer(new Response('{}', { status: 500 }));
+ await expect.poll(() => status?.textContent).toBe('The Agent’s conversations can’t be read right now.');
+ expect(screen.container.querySelector('[role="status"]')).toBe(status);
+ expect(status!.querySelector('ul, [data-conversation]')).toBeNull();
 });
