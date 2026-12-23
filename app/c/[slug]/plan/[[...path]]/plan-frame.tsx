@@ -26,6 +26,19 @@ const cardAt=(path:string)=>/^\/c\//.test(path);
 /** Whether the page inside draws an open card: a card gone since its link was made draws none at its address, and a card closed
  * by the board itself (deleted elsewhere) leaves the address as it was. A Table cell's editor is no card. */
 const showsCard=(at:Window)=>Boolean(at.document.querySelector('.card-backdrop:not([hidden]) > .card-back:not(.cell-host)'));
+// What the page inside had changed and not saved yet as it was left (#4226, the Add-on's leaving.js): its writes that
+// waited their turn, sent here in their order once the one on its way is answered. The person goes on using gtmworks
+// meanwhile; closing the tab before they are saved asks first.
+let saving=0;
+const stay=(event:BeforeUnloadEvent)=>event.preventDefault();
+async function saveRest(event:Event) {
+ const {after,writes}=(event as CustomEvent<{after:Promise<Response>|null,writes:{url:string,init:RequestInit}[]}>).detail;
+ if(!saving++) window.addEventListener('beforeunload',stay);
+ try {
+  await after?.catch(()=>{});
+  for(const {url,init} of writes) { const answer=await fetch(url,init).catch(()=>null); await answer?.body?.cancel().catch(()=>{}); }
+ } finally { if(!--saving) window.removeEventListener('beforeunload',stay); }
+}
 export function PlanBoardFrame({title,frame,addon,page,alone=false,choices}:{title:string,frame:string,addon:string,page:string,alone?:boolean,choices?:{reduceMotion:boolean,suggestions:boolean}}) {
  const inside=useRef<HTMLIFrameElement>(null);
  // Whether the page inside draws the Work page's one head row, with the Work page's tabs in it (#3702, #3704): every page
@@ -95,7 +108,15 @@ export function PlanBoardFrame({title,frame,addon,page,alone=false,choices}:{tit
   window.addEventListener('planboard:settings',pass);
   // The page inside asks for gtmworks's search box (#3702): ⌘K, or `/` on a board, whose own top bar is not drawn here.
   window.addEventListener('planboard:search',openSearchBox);
-  return ()=>{ window.removeEventListener('planboard:settings',pass); window.removeEventListener('planboard:search',openSearchBox); };
+  // Kept once this frame is gone: the page inside hands over what it has not saved as it goes, which may be after.
+  window.addEventListener('planboard:left',saveRest);
+  // The whole page is about to go: the person is asked first while the page inside has something unsaved.
+  const leaving=(event:BeforeUnloadEvent)=>{
+   const at=inside.current?.contentWindow as (Window&typeof globalThis)|null|undefined;
+   try { if(at&&!at.dispatchEvent(new at.CustomEvent('planboard:leaving',{cancelable:true}))) event.preventDefault(); } catch { /* not readable */ }
+  };
+  window.addEventListener('beforeunload',leaving);
+  return ()=>{ window.removeEventListener('planboard:settings',pass); window.removeEventListener('planboard:search',openSearchBox); window.removeEventListener('beforeunload',leaving); };
  },[]);
  // A page that finished loading before this frame was hydrated fired its load unheard: it is read once now.
  useEffect(()=>{
