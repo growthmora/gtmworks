@@ -5,6 +5,7 @@
 // those who may change it choose it in "How it runs" (`LookFields`): an App, a kind of record and a filter, each read from
 // the App when the choice is opened (/api/agent-routines/looks) and kept by the Engine. No script and no command is taken.
 import { useEffect, useState } from 'react';
+import { AgentsOlder, agentsOlder } from './agents-older';
 import { lookSources as sources } from '@/lib/look-sources.mjs';
 import type { LookFilter, LookFields as FieldsRead, LookKinds, RoutineLook } from '@/lib/engine.mjs';
 
@@ -35,7 +36,7 @@ export function LookFact({t,look,when}:{t:T,look:RoutineLook|null,when:(iso:stri
 }
 
 // One read of the App, `no` when the Agent does not have it and `unread` when it did not answer, tried again on a press.
-type Read<Found>={state:'loading'}|{state:'no'|'unread'}|({state:'found'}&Found);
+type Read<Found>={state:'loading'}|{state:'no'|'unread'|'older'}|({state:'found'}&Found);
 function useLookRead<Found>(address:string|null,again:number):Read<Found> {
  const [read,setRead]=useState<{for:string,read:Read<Found>}|null>(null);
  const key=`${address}#${again}`;
@@ -44,7 +45,7 @@ function useLookRead<Found>(address:string|null,again:number):Read<Found> {
   const stop=new AbortController();
   void fetch(address,{cache:'no-store',signal:stop.signal}).then(async response=>{
    const body=await response.json().catch(()=>null);
-   return response.ok&&body?{state:'found' as const,...body}:{state:body?.error==='routineLookNoApp'?'no' as const:'unread' as const};
+   return response.ok&&body?{state:'found' as const,...body}:{state:body?.error===agentsOlder?'older' as const:body?.error==='routineLookNoApp'?'no' as const:'unread' as const};
   }).catch(()=>({state:'unread' as const})).then(found=>{ if(!stop.signal.aborted) setRead({for:key,read:found}); });
   return ()=>stop.abort();
  },[address,key]);
@@ -70,7 +71,7 @@ export function LookFields({t,company,agent,idPrefix,held,draft,wrong,limited,on
   const next=fieldChoices.find(each=>each.id===name);
   onChange({...draft,filter:next?{field:name,compare:next.compares[0]??'is',value:''}:noFilter});
  };
- const trouble=(read:Read<unknown>)=>(read.state==='no'||read.state==='unread')&&<p className="set-hint" role="alert">{t(read.state==='no'?'routineLookNoAppHint':'routineLookUnreadHint',app)}{' '}
+ const trouble=(read:Read<unknown>)=>read.state==='older'?<p className="set-hint"><AgentsOlder company={company} onUpdated={()=>setAgain(now=>now+1)}/></p>:(read.state==='no'||read.state==='unread')&&<p className="set-hint" role="alert">{t(read.state==='no'?'routineLookNoAppHint':'routineLookUnreadHint',app)}{' '}
   {read.state==='unread'&&<button type="button" className="link-btn" onClick={()=>setAgain(again+1)}>{t('routineLookAgain')}</button>}</p>;
  return <fieldset className="rt-field rt-group" aria-describedby={id('d')}>
   <legend className="rt-field__l">{t('routineLook')}</legend>
@@ -89,7 +90,7 @@ export function LookFields({t,company,agent,idPrefix,held,draft,wrong,limited,on
     {wrong==='kind'&&<span className="set-hint" id={id('kind-d')}>{t('routineLookKindWrong')}</span>}</div>}
    {kinds.state==='found'&&draft.kind&&<>
     {trouble(fields)}
-    {fields.state!=='unread'&&<div className="rt-field"><label className="rt-field__l" htmlFor={id('field')}>{t('routineLookWhere')}</label>
+    {fields.state!=='unread'&&fields.state!=='older'&&<div className="rt-field"><label className="rt-field__l" htmlFor={id('field')}>{t('routineLookWhere')}</label>
      <select className="set-input" id={id('field')} value={filter.field} disabled={fields.state==='loading'} onChange={event=>pick(event.target.value)}>
       <option value="">{t('routineLookAny')}</option>{fieldChoices.map(each=><option key={each.id} value={each.id}>{`${each.name} (${each.id})`}</option>)}
       {filter.field&&!field&&<option value={filter.field}>{known?.where?.field??filter.field}</option>}</select></div>}

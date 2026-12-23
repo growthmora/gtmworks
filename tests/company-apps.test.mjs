@@ -1,3 +1,4 @@
+import { forgetOlderPlugins } from '../lib/engine/older-plugin.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -1773,6 +1774,24 @@ test('an Engine that cannot share a sign-in opens no window; one that cannot sha
   assert.deepEqual(await change('poll',{agent:lead}),{status:200,body:{status:'connected',agents:[lead,writer]}});
   assert.deepEqual(omar.logged,[['app_connected','klaviyo',lead],['app_connected','klaviyo',writer]]);
  } finally { await fake.close(); }
+});
+test('with a plugin that shares no sign-in, one Agent signs in and turns off as before, and several are told in one line', async () => {
+ const {fake,omar,change,back,states,flows}=await threeAgents();
+ try {
+  fake.settings.earlierPlugin={revision:'0123456789ab',lacks:['join','share','leave','prune'].map(step=>`POST /app-sign-ins/${step}`)}; forgetOlderPlugins();
+  const written=fake.settings.managed.filter(one=>one.method!=='GET').length;
+  assert.deepEqual(await change('connect',{agents:[lead,writer]}),{status:409,body:{error:'agentsOlder'}});
+  assert.equal(fake.settings.managed.filter(one=>one.method!=='GET').length,written,'nothing is written first');
+  assert.deepEqual([flows(),omar.logged],[0,[]]);
+  assert.deepEqual(await back(await change('connect',{agent:lead})),{slug:'rs-consultations',outcome:'connected'});
+  assert.deepEqual(await change('poll',{agent:lead}),{status:200,body:{status:'connected',agents:[lead]}});
+  assert.deepEqual(omar.logged,[['app_connected','klaviyo',lead]]);
+  assert.deepEqual(await change('disconnect',{agent:lead}),{status:200,body:{status:'off'}});
+  assert.deepEqual(await states(),{Lead:'off',Writer:'off',Analyst:'off'});
+  await back(await change('connect',{agent:writer}));
+  assert.deepEqual(await change('disconnect'),{status:200,body:{status:'off'}});
+  assert.deepEqual(serversOf(fake,writerRow.profile),{});
+ } finally { await fake.close(); forgetOlderPlugins(); }
 });
 test('several Agents are taken only by a Connect that signs in, each once and each an Agent of its own', async () => {
  const {fake,change,flows}=await threeAgents();

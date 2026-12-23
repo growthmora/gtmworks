@@ -284,6 +284,19 @@ for (const [other, state, shared] of [['ag-2', 'connected', true], ['ag-2', 'che
  } finally { vi.unstubAllGlobals(); }
 });
 
+// #4517: a server a person added is in no catalogue, so Connect says its sign-in kind as the Company's list has it.
+test('Connect says the sign-in kind the Company\'s list has for the App', async () => {
+ signInToApp.mockReset(); signInToApp.mockResolvedValue({ state: 'manual' });
+ vi.stubGlobal('fetch', () => Promise.resolve(Response.json({ apps: [{ key: 'own-docs', name: 'own-docs', mark: 'OD', source: 'custom', auth: 'header', state: 'off',
+  agents: [{ id: 'ag-1', name: 'Mona', connection: 'cn-1', main: true, own: true, state: 'off' }] }] })));
+ try {
+  await readApps({ company: 'co-kind', person: '' }, { tests: false });
+  const screen = await drawn({ owner: true, company: 'co-kind', tools: [{ ...tools[3], key: 'own-docs', name: 'own-docs' }] });
+  await screen.getByRole('button', { name: 'Connect' }).click();
+  await expect.poll(() => signInToApp.mock.calls[0]?.[0]).toMatchObject({ app: 'own-docs', auth: 'header' });
+ } finally { vi.unstubAllGlobals(); }
+});
+
 // #458: once the Owner connects that app on its page in the sheet, the sheet's store changes and the row is read again.
 test('after a handoff to the sheet, a connect there is read back into the row', async () => {
  signInToApp.mockReset(); signInToApp.mockResolvedValue({ state: 'manual' });

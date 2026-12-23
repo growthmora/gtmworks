@@ -1,0 +1,8 @@
+{
+ "issue": 4517,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Connecting an app that needs no sign-in window opens none",
+  "body": "In an agent’s Connected tools, Connect on an app that needs a token, or no sign-in at all, no longer opens an empty window, and a browser that blocks pop-ups no longer stops it."
+ }
+}

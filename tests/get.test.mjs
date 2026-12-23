@@ -367,14 +367,17 @@ case "$*" in
 esac
 exit 0
 `;
-// The schedulers the updater goes in (#443): systemctl answers only when the test gives the user a systemd manager,
+// The schedulers the updater goes in (#443): systemctl answers only when the test gives the user a systemd manager, and
+// enabling the timer leaves its link in the user's unit folder, as systemd's own does (#4499);
 // crontab keeps its table in a file, and loginctl says linger is off and cannot turn it on.
 const fakeSystemctl=`#!/bin/sh
 printf '%s\\n' "$*" >> "$SCHEDULER_LOG"
 [ -n "\${SYSTEMD_USER:-}" ] || exit 1
 case "$*" in
  '--user is-enabled gtmworks-updater.timer') [ -f "$SCHEDULER_LOG.enabled" ]; exit $?;;
- '--user enable --now gtmworks-updater.timer') : > "$SCHEDULER_LOG.enabled";;
+ '--user enable --now gtmworks-updater.timer') : > "$SCHEDULER_LOG.enabled"
+  units=\${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
+  mkdir -p "$units/timers.target.wants" && ln -sf "$units/gtmworks-updater.timer" "$units/timers.target.wants/gtmworks-updater.timer";;
 esac
 exit 0
 `;
@@ -1953,6 +1956,38 @@ test('where systemd user units exist the updater is a user timer, and the line s
  assert.match(installed.stdout,/sudo loginctl enable-linger /);
  assert.equal(m.crontab(),'','no cron line next to the timer');
  assert.match(m.gtmworks(['status'],{extra:{SYSTEMD_USER:'1'}}).stdout,/^Updater: a systemd user timer, every minute$/m);
+});
+
+// #4499: one updater per machine. Two ran on one install: the cron line took the lock from the timer and held none of the
+// settings its owner had put on the timer.
+test('an install run where systemd does not answer keeps the timer that is enabled, and leaves no cron line', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3'],{extra:{SYSTEMD_USER:'1'}}));
+ // As cron runs it: no way to the user's systemd.
+ const again=m.gtmworks(['install']);
+ ok(again);
+ assert.equal(m.crontab(),'','no cron line beside the timer');
+ assert.match(again.stdout,/^The gtmworks updater stays the systemd user timer that is enabled here/m);
+ assert.match(m.gtmworks(['status']).stdout,/^Updater: a systemd user timer, every minute$/m);
+ // A machine that already holds both, whose cron line runs the install: the line goes, and the other lines stay.
+ writeFileSync(m.env.CRONTAB_FILE,"0 3 * * * backup-me\n* * * * * 'gtmworks' updater > /dev/null 2>&1 # gtmworks updater\n");
+ assert.match(m.gtmworks(['status']).stdout,/^Updater: a systemd user timer and a cron line, both every minute \(run gtmworks install to keep the timer alone\)$/m);
+ ok(m.gtmworks(['install']));
+ assert.equal(m.crontab(),'0 3 * * * backup-me\n');
+});
+
+test('an install with the timer takes the updater\'s line out of cron and leaves every other line as it was', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const updater=m.crontab();
+ assert.match(updater,/# gtmworks updater\n$/);
+ writeFileSync(m.env.CRONTAB_FILE,`0 3 * * * backup-me\n${updater}`);
+ ok(m.gtmworks(['install'],{extra:{SYSTEMD_USER:'1'}}));
+ assert.equal(m.crontab(),'0 3 * * * backup-me\n');
+ // A table with nothing of the updater's is not written again.
+ const held=statSync(m.env.CRONTAB_FILE).mtimeMs;
+ ok(m.gtmworks(['install'],{extra:{SYSTEMD_USER:'1'}}));
+ assert.equal(statSync(m.env.CRONTAB_FILE).mtimeMs,held);
 });
 
 test('a machine with neither systemd user units nor cron installs gtmworks and says the updater is missing', t => {

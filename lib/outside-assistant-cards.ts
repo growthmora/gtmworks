@@ -58,6 +58,8 @@ const boardMissing = 'That board was not found, or is not one this person may se
 const unreachable = 'The agent engine could not be reached. Try again.';
 // What a refusal of the browser's modules says to the assistant, in plain words it repeats to its person.
 const reasons: Record<string, string> = {
+ // The same line the screens say (lib/messages/areas/agents-older.en.json, #4491).
+ older: 'This needs the newer version of your Company’s Agents. It works by itself once they are updated.',
  invalid: 'That request is not valid: check the Task id and the words sent.',
  tooLong: `A Task's text can be up to ${commentLimit.toLocaleString('en-US')} characters. Shorten it and send again.`,
  missing: notFound,

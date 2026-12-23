@@ -1,0 +1,8 @@
+{
+ "issue": 4499,
+ "date": "2026-12-23",
+ "en": {
+  "title": "One updater per server, and Agent settings that arrive with the update",
+  "body": "Installing or updating gtmworks no longer leaves a cron line beside the systemd timer, and an update that changes only the settings gtmworks gives your Agents restarts them, so the new settings take hold at once."
+ }
+}

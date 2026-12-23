@@ -8,13 +8,14 @@ import { holdsNewer, joinNewest, joinOlder, oneQuestionEach, type Page } from '@
 // Conversation's rows itself: the rules of how a page joins the rows are in store-rows.ts, which only this file calls.
 //
 // `page`: the rows drawn, each question once; `mode`: whether they were read (`unread`: a first read failed, `missing`: the
-// Engine no longer holds the Agent's profile, #1058); `failed`: a refresh failed after a good read; `older`: the page
+// Engine no longer holds the Agent's profile, #1058); `needsNewer`: the last read needs a
+// newer version of the Company's Agents (#4491); `failed`: a refresh failed after a good read; `older`: the page
 // before the oldest drawn is being read; `moreFailed`: that read failed; `title`: the newest title a read of the
 // Conversation's session held, or null while none did.
 type Mode='reading'|'engine'|'unread'|'missing';
 export type Refreshed='read'|'again'|'stop';
-export type EngineRead=(Page&{state:'found'})|{state:'none'|'notSeen'|'missing'|'agentMissing'|'refused'|'unreachable'|'unread'};
-type View={page:Page|null,mode:Mode,unreadAgain:boolean,failed:boolean,older:boolean,moreFailed:boolean,hasMore:boolean,title:string|null};
+export type EngineRead=(Page&{state:'found'})|{state:'none'|'notSeen'|'missing'|'agentMissing'|'refused'|'unreachable'|'unread'|'older'};
+type View={page:Page|null,mode:Mode,unreadAgain:boolean,needsNewer:boolean,failed:boolean,older:boolean,moreFailed:boolean,hasMore:boolean,title:string|null};
 // What this browser keeps of the newest page between loads (engine-page.ts): the store tells it what to keep or forget.
 export type Keep={remember:(page:Page)=>void,forget:()=>void};
 // How a newest read's answer was taken. `stale`: a cut or a leave came after the read began, so its answer was dropped.
@@ -59,7 +60,7 @@ export type ConversationStore={
 
 export function createConversationStore(first:Page|null,keep:Keep):ConversationStore {
  const order=readOrder(); const filing=newFiling();
- let page=first; let mode:Mode=first?'engine':'reading'; let unreadAgain=false; let failed=false; let olderOut=false; let moreFailed=false;
+ let page=first; let mode:Mode=first?'engine':'reading'; let unreadAgain=false; let needsNewer=false; let failed=false; let olderOut=false; let moreFailed=false;
  let title:string|null=null; let titleOrder=0;
  // The reads numbered up to `fenced` were asked before a cut or a leave: their answers are dropped.
  let last=0; let fenced=0; let owedCut=false;
@@ -70,7 +71,7 @@ export function createConversationStore(first:Page|null,keep:Keep):ConversationS
  let rawPage:Page|null|undefined; let drawnPage:Page|null=null;
  const build=():View=>{
   if(page!==rawPage) { rawPage=page; drawnPage=page&&{...page,messages:oneQuestionEach(page.messages)}; }
-  return {page:drawnPage,mode,unreadAgain,failed,older:olderOut,moreFailed,hasMore:page?.hasMore??false,title};
+  return {page:drawnPage,mode,unreadAgain,needsNewer,failed,older:olderOut,moreFailed,hasMore:page?.hasMore??false,title};
  };
  let snapshot=build();
  const publish=()=>{
@@ -97,10 +98,12 @@ export function createConversationStore(first:Page|null,keep:Keep):ConversationS
    // longer does (an /undo). Ask again rather than leave the page behind. A failed read says nothing of the session: it may
    // answer later, so it is not the page the live read waits for.
    if(order.older(asked)) {
-    if(read.state==='unread'||read.state==='unreachable') return {outcome:'again'};
+    if(read.state==='unread'||read.state==='unreachable'||read.state==='older') return {outcome:'again'};
     const differs=read.state==='none'?holdsNewer(page,'none'):read.state==='found'&&holdsNewer(page,read);
     return differs?{outcome:'again',reconcile:true}:{outcome:'read'};
    }
+   // The Agents' plugin does not read a session this way yet (#4491): asked again, and said in its own line meanwhile.
+   needsNewer=read.state==='older';
    const cut=owedCut;
    if(read.state==='none'||read.state==='found') owedCut=false;
    // The Engine no longer holds the Agent's profile (#1058): it is not made again, and the page says it is missing. No later
@@ -125,7 +128,7 @@ export function createConversationStore(first:Page|null,keep:Keep):ConversationS
     else { page=empty; mode='engine'; failed=false; if(cut) keep.remember(empty); }
     publish(); drew(asked); return {outcome:'read'};
    }
-   const again=read.state==='unread'||read.state==='unreachable';
+   const again=read.state==='unread'||read.state==='unreachable'||needsNewer;
    if(page||mode==='engine') failed=true; else { mode='unread'; unreadAgain=again; }
    publish(); return {outcome:again?'again':'stop'};
   },

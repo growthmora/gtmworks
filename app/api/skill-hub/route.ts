@@ -16,6 +16,8 @@ const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'C
 const statuses:Record<string,number>={found:200,installed:200,updated:200,removed:200,invalid:400,notAllowed:403,notOwn:404,absent:404,
  exists:409,shared:409,current:409,edited:409,noEngine:409,refused:422,unreachable:503};
 function answer({state,...body}:{state:string,[key:string]:unknown}) {
+ // The running Engine's plugin does not read or update hub Skills yet (#4491): every place says that in one line.
+ if(state==='older') return reply({error:'agentsOlder'},409);
  const status=statuses[state]??502;
  return status===200?reply({state,...body}):reply({error:`skillHub${state[0].toUpperCase()}${state.slice(1)}`,...(body.name?{name:body.name}:{})},status);
 }

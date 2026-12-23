@@ -4,6 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { moneyDigits, type Period } from '@/lib/numbers.mjs';
 import type { AdAccounts, AdSpend } from '@/lib/engine/ad-spend.mjs';
 import { ShellIcon } from '@/components/shell-icon';
+import { AgentsOlder } from '@/app/agents-older';
 import { ask, type AppRead } from './app-read';
 import { FigureTile, oldest } from './tile';
 
@@ -19,7 +20,7 @@ export function SpendTile({company,period,owner,spend:{read,reading,again}}:{com
  const shown=current?.state==='read'?current:null, before=previous?.state==='read'?previous:null;
  const unread=read!==null&&(read.state==='unread'||current?.state==='unread');
  return <><FigureTile name="spend" label={t('numbersSpend')} period={period} reading={reading} first={read===null} values={shown&&shown.spend.map(money)}
-   note={read?.state==='no_app'?t('numbersNoSource'):read?.state==='pick'?t(owner?'numbersSpendPick':'numbersSpendPickAsk'):unread?t('numbersUnread'):null} alert={unread}
+   note={read?.state==='older'?<AgentsOlder company={company} onUpdated={()=>again(false)}/>:read?.state==='no_app'?t('numbersNoSource'):read?.state==='pick'?t(owner?'numbersSpendPick':'numbersSpendPickAsk'):unread?t('numbersUnread'):null} alert={unread}
    app={metaAds} span={current} before={before&&before.spend.map(money)} beforeSpan={previous} at={oldest(shown?.at,before?.at)}>
    {read?.state==='pick'&&owner&&<button type="button" className="btn btn--secondary btn--sm kpi__act" onClick={()=>setChoosing(true)}>{t('numbersAdAccountsChoose')}</button>}
    {(unread||shown)&&<span className="kpi__acts">
@@ -34,7 +35,7 @@ export function SpendTile({company,period,owner,spend:{read,reading,again}}:{com
 // `saved` runs once the App's accounts are kept, also when the dialog was closed while they were being saved.
 function AdAccountsDialog({company,saved,closed}:{company:string,saved:()=>void,closed:()=>void}) {
  const {t}=useI18n(); const id=useId(); const box=useRef<HTMLDialogElement>(null);
- const [read,setRead]=useState<AdAccounts|null>(null); const [ticked,setTicked]=useState<string[]>([]);
+ const [read,setRead]=useState<AdAccounts|null>(null); const [older,setOlder]=useState(false); const [ticked,setTicked]=useState<string[]>([]);
  const [saving,setSaving]=useState(false); const [failed,setFailed]=useState(false);
  const load=useCallback(()=>ask<AdAccounts>(`/api/numbers/accounts?company=${encodeURIComponent(company)}`).then(answer=>{
   setRead(answer??{state:'unread'});
@@ -46,9 +47,10 @@ function AdAccountsDialog({company,saved,closed}:{company:string,saved:()=>void,
  const accounts=read?.state==='read'?read.accounts:null, picked=read?.state==='read'?read.picked:[];
  // Sent with what was picked when the list was read, so only what this person ticked and unticked changes.
  const save=async()=>{
-  setSaving(true); setFailed(false);
+  setSaving(true); setFailed(false); setOlder(false);
   const answer=await ask<{state:string}>('/api/numbers/accounts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,accounts:ticked,was:picked})});
   setSaving(false);
+  if(answer?.state==='older') { setOlder(true); return; }
   if(answer?.state!=='saved') { setFailed(true); return; }
   saved(); box.current?.close();
  };
@@ -58,6 +60,7 @@ function AdAccountsDialog({company,saved,closed}:{company:string,saved:()=>void,
     <button type="button" className="ibtn" aria-label={t('close')} onClick={()=>box.current?.close()}><ShellIcon name="x"/></button></header>
    <div className="modal__body" aria-busy={read===null}>
     {read===null?<p className="ad-note" role="status">{t('numbersAdAccountsReading')}</p>
+     :read.state==='older'?<p className="ad-note"><AgentsOlder company={company} onUpdated={()=>void load()}/></p>
      :!accounts?<p className="ad-note" role="alert">{t(read.state==='no_app'?'numbersNoSource':'numbersUnread')} {read.state==='unread'&&<button type="button" className="link-btn" onClick={()=>{ setRead(null); void load(); }}>{t('tryAgain')}</button>}</p>
      :!accounts.length?<p className="ad-note">{t('numbersAdAccountsNone')}</p>
      :<ul className="ad-list">{accounts.map(account=><li key={account.id}><label className="ad-row" data-closed={!account.usable&&!picked.includes(account.id)||undefined}>
@@ -65,6 +68,7 @@ function AdAccountsDialog({company,saved,closed}:{company:string,saved:()=>void,
        <span className="ad-row__text"><bdi>{account.name}</bdi><span className="ad-row__sub">{account.business&&<><bdi>{account.business}</bdi> · </>}{account.id} · {account.currency}</span>
         {!account.usable&&<span className="ad-row__sub">{t('numbersAdAccountsClosed')}{account.reason&&<>: <bdi>{account.reason}</bdi></>}</span>}</span></label></li>)}</ul>}
     {read?.state==='read'&&read.partial&&<p className="ad-note" role="status">{t('numbersAdAccountsPartial')}</p>}
+    {older&&<p className="ad-note"><AgentsOlder company={company} onUpdated={()=>setOlder(false)}/></p>}
     <span className="set-err" role="alert" hidden={!failed}>{t('numbersAdAccountsUnsaved')}</span>
    </div>
    <footer className="modal__foot modal__foot--end">
