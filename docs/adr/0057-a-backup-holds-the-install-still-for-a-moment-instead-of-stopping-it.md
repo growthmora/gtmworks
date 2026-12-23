@@ -92,3 +92,42 @@ whole stack, every Engine and every work sandbox, wrote and compressed the archi
 - An automatic update checks for the last time right before the installer starts. An installer that then takes its
   own backup (a release whose migrations drop tables, ADR 0036) takes it after that check; it serves while it copies,
   and a check inside the installer would need the Engines' busy read there too.
+
+## What is copied when (#4493, amended 2026-12-23)
+
+Every update used to take the full backup. On a large install it copies for about 20 minutes, any use of gtmworks in
+that time held the automatic update, and most of it is the Agents' own files, which most updates do not change. A copy
+of the database alone took about 3 seconds. Omar accepted the price on 2026-12-23: if the Agents' files are damaged, up
+to a day of their work can be lost.
+
+| When | What is copied |
+| --- | --- |
+| An automatic update of an install on the main channel that leaves every Company's Agents as they are | the database alone |
+| Any other automatic update, Update now, `gtmworks update`, an install that follows tagged releases, a cutover that drops tables | the full backup, as above |
+| Every night, on every install with the updater | the full backup, as above |
+
+1. **The release's own installer says whether the database is enough** (`install.sh leaves-agents`), before anything of
+   it is placed, by what it would start against what runs: the same comparison that leaves the Agents running (#4490).
+   It says no for a cutover the database has not applied, a service around the app (database, sign-in, the database's
+   API, storage, gateway) that would be made again or does not run, an Engine, work sandbox or helper that would be
+   started again, and anything it cannot read. The update asks again right before its first migration, and stops there as
+   a wait when the answer changed, so the next try takes the full backup.
+2. **A copy counts only once it was read back whole** (`pg_restore` to nowhere). When it cannot be made or read, nothing
+   is updated. It is a `pg_dump` of the one database, taken while everything serves: it holds nothing still.
+3. **The full backup runs once a night** from the updater's own run, from 03:00 server time, so nothing more is installed
+   on the host. It is due until it was made, so one missed while the server was off is made when it is back. It holds the
+   update lock from start to end.
+4. **The nightly backup never uses item 5 above.** Nobody chose its moment and an Agent may be working, so where Docker
+   cannot hold a container still it fails and says so, instead of stopping everything.
+5. **A copy is no full backup.** It has a name of its own (`database-<date>-<number>.dump`), is kept by the same number
+   counted apart, and is never what "the last good backup" names. A nightly backup that failed is shown in the install
+   owner's updates window with the date of the last good one, read from the archives still on the disk.
+6. **A copy goes back beside the database that serves.** It is loaded into an empty database of the same server; only a
+   whole one, that the release can run and that names the same Companies' Engines, takes the other's place, by renaming
+   both in one transaction. So a copy that fails changes nothing, and the server's roles and keys, which no copy of one
+   database holds, are the ones there. An update that copied only the database and does not come up is put back this way
+   with the release from before; no Engine is touched.
+
+Considered: a physical copy of the database's folder (it needs the held copy above, or a replication connection the
+install does not open, and a restore that replaces the volume); restoring over the serving database with
+`pg_restore --clean` (one that fails half way leaves neither).
