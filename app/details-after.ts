@@ -17,27 +17,32 @@ const longest=3000;
 export function useChatRead(chat:ChatRead|undefined,drawn:boolean) { useEffect(()=>{ if(drawn) chat?.done(); },[chat,drawn]); }
 
 export type Gate={open:()=>void,opened:Promise<void>|null};
-/** `shown`: the panel is on the screen. `box`: the element the tab is drawn in. `chat`: the chat beside it; an Agent's empty chat has none, with nothing to read. */
-export function useGateAfterChat(shown:boolean,box:RefObject<HTMLElement|null>,chat?:ChatRead):Gate {
+/** `shown`: the panel is on the screen. `box`: the element the tab is drawn in. `chat`: the chat beside it; an Agent's empty
+ chat has none, with nothing to read. `drawn` says whether the tab is on the page at all: a closed panel that was never opened
+ holds none, so nothing in it stands as still loading. */
+export function useGateAfterChat(shown:boolean,box:RefObject<HTMLElement|null>,chat?:ChatRead):{gate:Gate,drawn:boolean} {
  const hydrated=useHydrated();
  // Reached inside the app with no messages to come first, an open panel is drawn in the same frame as its chat.
- const [gate]=useState<Gate>(()=>{ const {done,when}=newChatRead(); return {open:done,opened:hydrated&&shown&&!chat?null:when}; });
+ const [atOnce]=useState(hydrated&&shown&&!chat); const [passed,setPassed]=useState(atOnce);
+ const [gate]=useState<Gate>(()=>{ const {done,when}=newChatRead(); return {open:()=>{ done(); setPassed(true); },opened:atOnce?null:when}; });
+ // Before the page has hydrated it does not know a phone's panel is closed.
+ const waits=shown&&hydrated&&!passed;
  useEffect(()=>{
-  if(!shown) return;
+  if(!waits) return;
   if(!chat) { gate.open(); return; }
   let live=true; const open=()=>{ if(live) gate.open(); };
   void chat.when.then(open); const timer=setTimeout(open,longest);
   return ()=>{ live=false; clearTimeout(timer); };
- },[shown,chat,gate]);
+ },[waits,chat,gate]);
  // Heard on the window, before React: it stops an event on a part not hydrated yet and keeps it for when it is.
  useEffect(()=>{
-  const heard=['pointerover','pointerdown','focusin'] as const; const leave=()=>heard.forEach(kind=>window.removeEventListener(kind,reached,true));
-  const reached=(event:Event)=>{ if(box.current?.contains(event.target as Node)) { leave(); gate.open(); } };
+  if(!waits) return;
+  const heard=['pointerover','pointerdown','focusin'] as const;
+  const reached=(event:Event)=>{ if(box.current?.contains(event.target as Node)) gate.open(); };
   heard.forEach(kind=>window.addEventListener(kind,reached,true));
-  void gate.opened?.then(leave);
-  return leave;
- },[box,gate]);
- return gate;
+  return ()=>heard.forEach(kind=>window.removeEventListener(kind,reached,true));
+ },[waits,box,gate]);
+ return {gate,drawn:shown||passed};
 }
 // Inside the tab's boundary: in the browser it leaves the tab as the server drew it until the gate is open.
 export function AfterChat({gate}:{gate:Gate}) { if(typeof window!=='undefined'&&gate.opened) use(gate.opened); return null; }

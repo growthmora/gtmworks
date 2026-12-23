@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { ComponentProps } from 'react';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { renderToString } from 'react-dom/server';
 import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
 import { AgentDetails, useDetailsPanel } from '@/app/agent-details';
@@ -55,11 +55,15 @@ test('a chat reached inside the app draws the tab once it has its messages', asy
 });
 
 test('a panel that is closed over the chat on a phone asks for nothing until it is opened', async () => {
- await page.viewport(390, 844); const chat = newChatRead(); opened(chat);
+ await page.viewport(390, 844); const chat = newChatRead(); const at = opened(chat);
  chat.done(); await pause();
  expect(asked).toEqual([]);
- await page.getByRole('button', { name: 'Details', exact: true }).click();
+ expect(at.querySelector('#dp-panel')?.childElementCount, 'nothing in it stands as still loading').toBe(0);
+ const details = page.getByRole('button', { name: 'Details', exact: true });
+ await details.click();
  await expect.poll(routines).toBe(1);
+ await userEvent.keyboard('{Escape}'); await details.click(); await pause();
+ expect(routines(), 'closed and opened again it is as it was left').toBe(1);
 });
 
 test('a person who reaches for the panel is not made to wait for the chat', async () => {

@@ -124,7 +124,7 @@ type Details=AgentDetailsView|Promise<AgentDetailsView>;
 export function AgentDetails({panel,agent,details,tab:first,slug,chat:chatRead,suggest}:{panel:DetailsPanel,agent:DetailsAgent,details:Details,tab?:DetailsTab,slug:string,chat?:ChatRead,suggest?:(sentence:string)=>void}) {
  const {t}=useI18n(); const about=useAgentAbout(agent.id);
  const [tab,setTab]=useState<Tab>(()=>pickTab(first??(details as AgentDetailsView).tab) as Tab);
- const {overlay,open:show,close:hide}=panel; const tabBox=useRef<HTMLDivElement>(null); const gate=useGateAfterChat(panel.expanded,tabBox,chatRead);
+ const {overlay,open:show,close:hide}=panel; const tabBox=useRef<HTMLDivElement>(null); const {gate,drawn}=useGateAfterChat(panel.expanded,tabBox,chatRead);
  // "See it in details" under a reply in which the Agent made a Routine (#205): the panel opens on Activity, where the
  // Routines section takes the ask.
  useEffect(()=>onShowRoutines(()=>{ show(); setTab('activity'); }),[show]);
@@ -157,7 +157,7 @@ export function AgentDetails({panel,agent,details,tab:first,slug,chat:chatRead,s
   </div>
   <div className="segmented dp-tabs" role="tablist" aria-label={t('chatDetailsOf',agent.name)} onKeyDown={move}>{tabs.map(item=>
    <button key={item.key} type="button" role="tab" id={`dp-tab-${item.key}`} aria-selected={tab===item.key} aria-controls="dp-panel" tabIndex={tab===item.key?0:-1} onClick={()=>{ gate.open(); setTab(item.key); }}>{t(item.label)}</button>)}</div>
-  <div id="dp-panel" role="tabpanel" aria-labelledby={`dp-tab-${tab}`} className="dp-sections" ref={tabBox}><DetailsChat value={chat}><Later details={details} part={tab} gate={gate}/></DetailsChat></div>
+  <div id="dp-panel" role="tabpanel" aria-labelledby={`dp-tab-${tab}`} className="dp-sections" ref={tabBox}><DetailsChat value={chat}>{drawn&&<Later details={details} part={tab} gate={gate}/>}</DetailsChat></div>
  </DetailsShell>;
 }
 
