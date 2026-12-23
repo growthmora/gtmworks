@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync, cpSync, copyFileSync, realpathSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync, cpSync, copyFileSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
@@ -84,6 +84,9 @@ case "$op" in
   # BACKUP_NAME names the archive as the real installer does (gtmworks-<UTC time>Z-<pid>.tgz), for the tests that prune.
   name=\${BACKUP_NAME:-gtmworks-test.tgz}; mkdir -p "$2"; : > "$2/$name"; echo 'Copying...'; echo "Backup: $2/$name"; exit 0;;
  restore) [ -z "\${RESTORE_FAILS:-}" ] || exit 1; exit 0;;
+ # The files written since a kept backup, saved before it is put back (#4451): the real one is proved in install.test.mjs.
+ save-since) [ -z "\${SAVE_FAILS:-}" ] || { echo 'tar: write error: No space left on device' >&2; exit 1; }
+  echo "files written since $2" > "$3"; exit 0;;
  # An Add-on an Administrator asked for (#1367): its last line is the version that runs, or it fails with ADDON_FAILS's status.
  # ADDON_RACE is the image a person's update started meanwhile, after this one and failing (#3474): it pinned the row
  # to its own image and marked it failed before this run's outcome is written. ADDON_STARTED is the image this
@@ -208,6 +211,10 @@ case "$*" in
  'inspect --format {{.Config.Image}} {{if .State.Health}}{{.State.Health.Status}}{{end}} id-plan-board-running')
   if [ -n "\${ADDON_IMAGE:-}" ]; then image=$ADDON_IMAGE; else image=$(sed -n '/^  plan-board:$/,/^  [^ ]/s/^    image: //p' docker-compose.install.yml | head -n 1); fi
   echo "$image \${ADDON_HEALTH-healthy}"; exit 0;;
+ # The database's own dump, and its check (#4451): what a dump holds here is what people wrote, in $DB_FILE.written.
+ *'exec -T db pg_dump '*) [ -z "\${DUMP_FAILS:-}" ] || { echo 'pg_dump: error: connection to server failed' >&2; exit 1; }
+  echo 'the database'; cat "$DB_FILE.written" 2> /dev/null; [ -z "\${AT_DUMP:-}" ] || sh -c "$AT_DUMP"; exit 0;;
+ *'exec -T db pg_restore --list') cat > /dev/null; exit 0;;
  'volume inspect gtmworks-install_database') [ -f "$DB_FILE" ]; exit $?;;
  'volume inspect -f {{.CreatedAt}} gtmworks-install_database')
   # A volume made anew (its data removed, then made again) has a new creation time.
@@ -463,7 +470,7 @@ function machine(t,{list=['v1.2.3','nightly','v1.10.0','v2.0.0-rc1','v1.3.0','v1
   docker:()=>read(logs.DOCKER_LOG),curl:()=>read(logs.CURL_LOG),// The updater's every run first asks the installer to mount the work disks after a restart (#507): listed apart.
   installer:()=>read(logs.INSTALLER_LOG).split('\n').filter(line=>line&&!line.endsWith(' disks')),
   // What the installer was asked to do, without the release that did it.
-  steps:()=>read(logs.INSTALLER_LOG).split('\n').filter(line=>/ (backup|update|install|restore)\b/.test(line)).map(line=>line.split(' ')[1]),
+  steps:()=>read(logs.INSTALLER_LOG).split('\n').filter(line=>/ (backup|update|install|restore|save-since)\b/.test(line)).map(line=>line.split(' ')[1]),
   disks:()=>read(logs.INSTALLER_LOG).split('\n').filter(line=>line.endsWith(' disks')),
   file:name=>read(join(dir,name)),
   clear:()=>{ for(const path of [logs.DOCKER_LOG,logs.CURL_LOG,logs.INSTALLER_LOG,logs.RESTORE_LOG]) rmSync(path,{force:true}); },
@@ -3009,12 +3016,83 @@ test('Update now and gtmworks update take their own backup when an automatic upd
  assert.deepEqual(own.m.steps(),['backup','update']);
 });
 
-test('an update put back from a kept backup says when that backup was taken', t => {
+// The new version migrates and never comes up, on a try that uses a kept backup: people wrote to the install since it was
+// taken, so what they wrote is saved before the backup is put back, and nothing is put back when it cannot be.
+const neverComesUp={FAIL_REF:ref('v1.10.0'),FAIL_AFTER_MIGRATE:'1'};
+const savedFolders=m=>readdirSync(join(m.dir,'backups')).filter(name=>name.startsWith('written-since-backup-'));
+test('an update put back from a kept backup first saves what was written since that backup', t => {
  const {m,kept,takenAt,next}=waited(t);
- const failed=next({FAIL_REF:ref('v1.10.0'),FAIL_AFTER_MIGRATE:'1'});
+ writeFileSync(`${m.env.DB_FILE}.written`,'a message written after the backup\n');
+ const failed=next(neverComesUp);
  assert.equal(failed.status,1);
+ assert.deepEqual(m.steps(),['update','save-since','restore','update'],'saved, then put back');
  assert.ok(m.installer().includes(`${hex('a')} restore ${kept}`),m.installer().join('\n'));
- assert.ok(failed.stdout.includes(`gtmworks v1.2.3 is back, with the data from before the update. Its backup was taken at ${utc(takenAt)}: what people wrote since then may be lost.`),failed.stdout);
+ assert.equal(m.file('.gtmworks-version'),'v1.2.3\n');
+ assert.deepEqual(m.outcomes(),['install restored ']);
+ const [name,...more]=savedFolders(m);
+ assert.deepEqual(more,[]);
+ const folder=join(m.dir,'backups',name);
+ assert.equal(readFileSync(join(folder,'database.dump'),'utf8'),'the database\na message written after the backup\n');
+ assert.equal(readFileSync(join(folder,'files.tgz'),'utf8'),`files written since ${takenAt}\n`);
+ assert.equal(statSync(folder).mode&0o777,0o700);
+ assert.equal(statSync(join(folder,'database.dump')).mode&0o777,0o600);
+ // The log and the run both say what the running install does not hold, and where it is.
+ const said=`The new version did not come up healthy: gtmworks v1.2.3 is back, with the data of the backup taken at ${utc(takenAt)}. What people and Agents wrote since then is not in it: it is saved in ${folder} (the database in database.dump, the files in files.tgz).`;
+ assert.ok(failed.stdout.includes(said),failed.stdout);
+ assert.ok(m.file('.gtmworks-updater.log').includes(said));
+ assert.equal(existsSync(join(m.dir,'backups/database-before-update.dump')),false,'moved, not copied');
+});
+test('a kept backup is not put back when what was written since it cannot be saved', t => {
+ const {m,kept,takenAt,next}=waited(t);
+ const failed=next({...neverComesUp,SAVE_FAILS:'1'});
+ assert.equal(failed.status,1);
+ assert.deepEqual(m.steps(),['update','save-since'],'no restore');
+ assert.deepEqual(m.outcomes(),['install unconfirmed ']);
+ assert.equal(readFileSync(m.env.DB_FILE,'utf8'),readFileSync(join(m.env.FIXTURE,'migrations',hex('c')),'utf8'),'the data stays as the update left it');
+ assert.ok(existsSync(kept));
+ const log=m.file('.gtmworks-updater.log');
+ for(const text of [failed.stderr,log]) {
+  assert.ok(text.includes(`what was written since the backup taken at ${utc(takenAt)} could not be saved`),text);
+  assert.ok(text.includes(`To go back to gtmworks v1.2.3 instead, and lose what people and Agents wrote since ${utc(takenAt)}: gtmworks restore '${kept}' --version v1.2.3 --no-backup`),text);
+ }
+ assert.match(log,/No space left on device/);
+ assert.doesNotMatch(failed.stdout,/is back/);
+ assert.deepEqual(savedFolders(m),[],'no folder that holds half of it');
+ // The copy of the database stays until the install runs a release whole: the repair the message names removes it.
+ const dump=join(m.dir,'backups/database-before-update.dump');
+ assert.ok(existsSync(dump));
+ ok(m.gtmworks(['install']));
+ assert.equal(existsSync(dump),false);
+});
+test('a kept backup whose put-back does not finish still says where what was written since is', t => {
+ const {m,next}=waited(t);
+ const failed=next({...neverComesUp,RESTORE_FAILS:'1'});
+ assert.equal(failed.status,1);
+ assert.deepEqual(m.outcomes(),['install unconfirmed ']);
+ assert.match(failed.stderr,/putting gtmworks v1\.2\.3 back did not finish: run gtmworks install\./);
+ assert.ok(failed.stderr.includes(`is saved in ${join(m.dir,'backups',savedFolders(m)[0])}.`),failed.stderr);
+});
+test('an update that cannot save the database takes a full backup instead of using a kept one', t => {
+ const {m,second,next}=waited(t);
+ ok(next({DUMP_FAILS:'1'}));
+ assert.deepEqual(m.steps(),['backup','update']);
+ const log=m.file('.gtmworks-updater.log');
+ assert.match(log,new RegExp(`^Backup: ${second}$`,'m'));
+ assert.doesNotMatch(log,/^Using the backup/m);
+ assert.deepEqual(readdirSync(join(m.dir,'backups')).filter(name=>name.endsWith('.dump')),[]);
+ // Its own fresh backup goes back as before, with nothing to save first.
+ const fresh=waited(t);
+ const failed=fresh.next({...neverComesUp,DUMP_FAILS:'1'});
+ assert.equal(failed.status,1);
+ assert.deepEqual(fresh.m.steps(),['backup','update','restore','update']);
+ assert.match(failed.stdout,/gtmworks v1\.2\.3 is back, with the data from before the update\.$/m);
+});
+test('someone who comes back while the database is saved holds the update, which removes the copy', t => {
+ const {m,comeBack,kept,next}=waited(t);
+ ok(next({AT_DUMP:comeBack}));
+ assert.deepEqual(m.steps(),[],'nothing switched');
+ assert.ok(existsSync(kept));
+ assert.deepEqual(readdirSync(join(m.dir,'backups')).filter(name=>name.endsWith('.dump')),[]);
 });
 
 test('a failed update shows the version still running: put back by the update, or by the updater from the backup', t => {

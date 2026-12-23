@@ -669,6 +669,7 @@ op_install() {
   fi
   run_installer
   record_target "$target"
+  forget_update_dump
   own_data
   publish_generation_pending
 }
@@ -817,6 +818,21 @@ kept_backup() {
   [ -f "$kept" ] && [ -n "$kept_checksum" ] && [ "$(archive_checksum "$kept")" = "$kept_checksum" ] || return 1
   archive_made=$kept backup_at=$kept_at backup_checksum=$kept_checksum
 }
+# The database as it is right before an update that uses a kept archive switches (#4451): people wrote to it after that
+# archive, and the updater puts the archive back when the new version does not come up. It is on the schema of the
+# release that runs, and is asked for before the last asking whether the install is quiet, so a use after it holds the try.
+# Nothing takes it for a backup (backup_archives). It goes once the install runs a release whole (forget_update_dump).
+update_dump=database-before-update.dump
+forget_update_dump() { rm -f "$dir/backups/$update_dump"; }
+dump_database() {
+  say 'Saving the database as it is now, beside the backup an earlier try took...'
+  forget_update_dump
+  if ( umask 077; compose exec -T db pg_dump -U supabase_admin -Fc -d postgres < /dev/null > "$dir/backups/$update_dump" ) \
+    && compose exec -T db pg_restore --list < "$dir/backups/$update_dump" > /dev/null; then return 0; fi
+  forget_update_dump
+  say 'The database could not be saved (see above), so this try does not use that backup.' >&2
+  return 1
+}
 # An update that goes ahead with a kept archive makes it the way back from the release it moves to: it is no longer a
 # wait's, so no later wait uses or removes it.
 forget_waiting_backup() { [ "$(waiting_line 2)" != "$archive" ] || rm -f "$dir/$waiting_record"; }
@@ -892,10 +908,10 @@ update_to() {
   archive=
   automatic_quiet || automatic_waits
   if [ "$backup" = yes ]; then
-    backup_checksum=
-    if kept_backup; then
+    if kept_backup && dump_database; then
       say 'Using the backup an earlier try took before it waited: it is less than 2 hours old, and the install still has the release, the data and the migrations it was taken on.'
     else
+      backup_checksum=
       say 'Backing up before the update: gtmworks keeps serving while it copies...'
       report_stage backup
       backup_at=$(date +%s)
@@ -2265,6 +2281,49 @@ warm_switch_to() {
   return 0
 }
 
+# A line of the updater that also goes in the update's own log, where a person looks for what the update did.
+tell() { say "$1"; say "$1" >> "$log"; }
+# The new version did not come up: the backup the update took ($archive) goes back with $back, the version from before. A
+# backup an earlier try took (#4451) is older than what people and Agents wrote meanwhile, and a restore replaces that, so
+# it is saved first, in a folder a person removes. When it cannot be saved, nothing is put back.
+put_back() {
+  written=
+  if grep -q '^Using the backup an earlier try took' "$log"; then
+    taken=$(moment "$kept_since")
+    written=$dir/backups/written-since-backup-$(date -u +%Y%m%dT%H%M%SZ)
+    if ! save_written "$written" >> "$log" 2>&1; then
+      tell "The new version did not come up healthy, and what was written since the backup taken at $taken could not be saved (see $log), so that backup was not put back: the data stays as it is. To finish the update, run gtmworks install. To go back to gtmworks $back instead, and lose what people and Agents wrote since $taken: gtmworks restore $(quote "$archive") --version $back --no-backup" >&2
+      return 1
+    fi
+  fi
+  data_before=$(data_created) || data_before=
+  if sh "$dir/gtmworks.sh" --command --dir "$dir" restore "$archive" --version "$back" --yes --no-backup >> "$log" 2>&1; then
+    if [ -z "$written" ]; then say "The new version did not come up healthy: gtmworks $back is back, with the data from before the update."
+    else tell "The new version did not come up healthy: gtmworks $back is back, with the data of the backup taken at $taken. What people and Agents wrote since then is not in it: it is saved in $written (the database in database.dump, the files in files.tgz). Remove that folder once nobody needs it."; fi
+    return 0
+  fi
+  say "The new version did not come up healthy, and putting gtmworks $back back did not finish: run gtmworks install." >&2
+  if [ -n "$written" ]; then
+    tell "What people and Agents wrote since the backup taken at $taken is saved in $written." >&2
+    # Saving it stopped the database. A restore that stopped before it replaced anything leaves it so, and the failure
+    # is recorded there.
+    if [ -n "$data_before" ] && [ "$(data_created)" = "$data_before" ] && compose start db >> "$log" 2>&1; then
+      tries=30
+      until updates read > /dev/null 2>&1 || [ "$tries" -eq 0 ]; do tries=$((tries-1)); sleep 1; done
+    fi
+  fi
+  return 1
+}
+# What was written since the kept backup, into the new folder $1: the database as the update saved it, then the files,
+# which stops everything until the restore.
+save_written() {
+  [ -s "$dir/backups/$update_dump" ] || { say "The database saved before the update is not in $dir/backups."; return 1; }
+  ( umask 077; mkdir "$1" ) && mv "$dir/backups/$update_dump" "$1/database.dump" || return 1
+  run_installer save-since "$kept_since" "$1/files.tgz" && return 0
+  # The data stays, so the copy of the database is again only the update's own.
+  mv "$1/database.dump" "$dir/backups/$update_dump" && rmdir "$1"
+  return 1
+}
 op_updater() {
   in_install
   mkdir -p "${update_lock%/*}" 2> /dev/null || return 0
@@ -2390,6 +2449,8 @@ ROW
   # Its stages (#3098): each update writes them to its own file, read below when it fails; Update now's also go on the
   # row the install owner's progress window reads.
   rm -f "$dir/$progress_file"
+  # When the backup an earlier try kept was taken, read before this try uses it and removes its record.
+  kept_since=$(waiting_line 3)
   progress=file
   [ "$why" != request ] || progress=row
   if [ -n "$eligibility_proof" ]; then
@@ -2397,6 +2458,8 @@ ROW
       GTMWORKS_ELIGIBLE_TAG_DIGEST="$eligibility_target_digest" GTMWORKS_ELIGIBLE_TAG_CHECKED="$eligibility_tag_checked"
   fi
   GTMWORKS_UPDATE_PROGRESS=$progress GTMWORKS_AUTOMATIC_UPDATE=$decided GTMWORKS_AUTOMATIC_FALLBACK=$fallback GTMWORKS_FINISH=$repair sh "$dir/gtmworks.sh" --command --dir "$dir" "$updater_step" >> "$log" 2>&1 || status=$?
+  # The database it saved beside a kept backup is for putting that backup back, below.
+  unfinished || forget_update_dump
   # Someone came back, or an Agent began working, after it was decided (#3079): nothing was switched, and it stays due,
   # with the time it has waited, for the next quiet hour or its fallback. It is not a failure, so no hour's pause.
   if [ "$status" -eq "$waits_status" ] && [ "$why" = auto ]; then
@@ -2474,12 +2537,8 @@ ROW
   fi
   if [ -z "$after" ]; then
     archive=$(sed -n 's/^Backup: //p' "$log" | tail -n 1)
-    if [ -n "$archive" ] && [ -n "$back" ] \
-      && sh "$dir/gtmworks.sh" --command --dir "$dir" restore "$archive" --version "$back" --yes --no-backup >> "$log" 2>&1; then
-      recovery=restored
-      # People wrote to the install after a backup an earlier try took (#4451): said, never left to be found out.
-      taken=$(sed -n 's/^The backup was taken at \(.*\)\.$/\1/p' "$log" | tail -n 1)
-      say "The new version did not come up healthy: gtmworks $back is back, with the data from before the update.${taken:+ Its backup was taken at $taken: what people wrote since then may be lost.}"
+    if [ -n "$archive" ] && [ -n "$back" ]; then
+      ! put_back || recovery=restored
     else
       say "The new version did not come up healthy, and putting gtmworks ${back:-(unrecorded)} back did not finish: run gtmworks install." >&2
     fi
