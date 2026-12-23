@@ -137,6 +137,7 @@ export const NO_BROWSER_SPECS = [
   'lib/engine/curator.mjs',
   'lib/engine/files.mjs',
   'lib/engine/gtmworks-plugin/__init__.py',
+  'lib/engine/gtmworks-plugin/account_states.py',
   'lib/engine/gtmworks-plugin/acts.py',
   'lib/engine/gtmworks-plugin/ad_spend.py',
   'lib/engine/gtmworks-plugin/app_read.py',
@@ -362,7 +363,10 @@ const SPEC_NAMES = {
   'app/recent-chats.tsx': 'sidebar',
   'app/conversation-row.tsx': 'sidebar',
   'app/conversation-places.tsx': 'sidebar',
+  'app/conversation-card.tsx': 'sidebar',
+  'app/conversation-sheet.tsx': 'sidebar',
   'app/shell/rows.css': 'sidebar',
+  'app/shell/row-facts.css': 'sidebar',
   'lib/session-words.ts': 'sidebar',
   'lib/session-word-reads.ts': 'sidebar',
   // A chat's Turns and sessions on the Engine, which only the chat's own specs drive.

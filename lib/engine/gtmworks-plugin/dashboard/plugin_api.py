@@ -31,7 +31,8 @@ webhooks made to work on the Engine's one listener (#4203, webhooks.py); and, fo
 profile, its Routines that run only when something is new, with when each last looked, and the run history of one without
 the looks that woke nobody (#4204, look_store.py); and, for the
 root profile's subscription accounts, each entry's email and whether the one provider-wide usage slot belongs to it
-(#4163, subscription_accounts.py). Only the hub check reaches out of the Engine, to the hub's own sources, as the
+(#4163, subscription_accounts.py), and, for any profile, what each of its AI accounts can do now (#4438,
+account_states.py). Only the hub check reaches out of the Engine, to the hub's own sources, as the
 Engine's own hub routes do, and the subscription accounts route asks Anthropic's own profile route for a Claude token's
 email."""
 from __future__ import annotations
@@ -81,6 +82,7 @@ quick_commands = _beside("quick_commands")
 look_store = _beside("look_store")
 webhooks = _beside("webhooks")
 subscription_accounts = _beside("subscription_accounts")
+account_states = _beside("account_states")
 
 router = APIRouter()
 
@@ -267,6 +269,13 @@ def line_skill(space: str = Query(min_length=1, max_length=64), slug: str = Quer
 @router.get("/subscription-accounts")
 def subscription_account_list():
     return subscription_accounts.accounts()
+
+
+# What each AI account this profile runs on can do now (#4438): working, out of quota, signed out or its key refused, for
+# the alert that the Agents stopped. Never a label, a token or an error's text (gtmworks-plugin/account_states.py).
+@router.get("/account-states")
+def account_state_list(profile: str = Query(default="default", max_length=64)):
+    return account_states.read(profile)
 
 
 class QuickCommand(BaseModel):

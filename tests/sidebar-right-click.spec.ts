@@ -335,13 +335,19 @@ test.describe('on a phone',()=>{
   const send=(type:'touchStart'|'touchMove'|'touchEnd',x?:number,y?:number)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:x===undefined?[]:[{x,y:y!}]});
   return {down:(x:number,y:number)=>send('touchStart',x,y),move:(x:number,y:number)=>send('touchMove',x,y),up:()=>send('touchEnd')};
  };
+ const sheet=(page:Page)=>page.locator('dialog.thread-sheet');
+ const sheetItems=async(page:Page)=>{ await expect(sheet(page)).toBeVisible(); return sheet(page).locator('.menu__item').allInnerTexts(); };
  // Each gesture has a page of its own: a scroll's fling goes on firing scroll events, which end a long press.
  const phone=async(page:Page)=>{
   await signIn(page,'omar@example.com','/c/rs-learning/chat');
   await openNavigation(page);
   const row=chatRow(page,2); await expect(row).toBeVisible({timeout:20000});
-  const expected=await dotsItems(page,row);
-  await openNavigation(page);
+  // On a phone the row's ⋯ opens a sheet (#4435), which the list gives way to and comes back from.
+  await row.locator('.thread-more').click();
+  const expected=await sheetItems(page);
+  await page.keyboard.press('Escape');
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page.locator('.sidebar.is-open')).toHaveCount(1);
   const {x,y}=await centre(row);
   const hand=await finger(page);
   // The page's clock stands still and its timers are the test's to run, so a half second passes at once and by no machine's speed.
@@ -356,18 +362,19 @@ test.describe('on a phone',()=>{
   await hand.move(x,y+40);
   await page.clock.runFor(900);
   await hand.up();
-  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(sheet(page)).toHaveCount(0);
  });
  test('a finger that rests for half a second opens the row\'s menu',async({page})=>{
   test.setTimeout(120000);
   const {x,y,hand,expected}=await phone(page);
   await hand.down(x,y);
   await page.clock.runFor(400);
-  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(sheet(page)).toHaveCount(0);
   await page.clock.runFor(200);
-  const menu=page.getByRole('menu'); await expect(menu).toBeVisible();
+  await expect(sheet(page)).toBeVisible();
   await hand.up();
-  expect(await itemsOf(menu)).toEqual(expected);
+  expect(await sheetItems(page)).toEqual(expected);
+  await expect(page.getByRole('menu')).toHaveCount(0);
   await expect(page).toHaveURL(/\/chat/);
  });
 });

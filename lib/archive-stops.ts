@@ -12,5 +12,6 @@ export type ArchiveIntent='stops'|'archive'|'restore';
 // or the person may not change it, is not among them), with the archive's `version` where its Undo names it (Cards:
 // an Undo restores only what that archive archived); or refused, when none changed, with `engine: 'down'` when the
 // Engine that keeps the mark did not answer (Conversations, #1098).
-export type ArchiveAnswer<Id>={state:'stops',stops:ArchiveStop[]}|{state:'done',done:Id[],version?:string}|{state:'refused',engine?:'down'};
+// `unpinned`: a restore that was to pin some again (a Conversation's Undo, #4435) and could not.
+export type ArchiveAnswer<Id>={state:'stops',stops:ArchiveStop[]}|{state:'done',done:Id[],version?:string,unpinned?:true}|{state:'refused',engine?:'down'};
 export const archiveIntents:readonly ArchiveIntent[]=['stops','archive','restore'];

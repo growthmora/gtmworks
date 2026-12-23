@@ -11,8 +11,9 @@ import { isUuid } from '@/lib/uuid.mjs';
 // own archived mark (#881, #1098), kept nowhere else: it is written on the Engine at the click, then the person's act is
 // logged (log_conversations_archived); a Conversation the Engine did not take is left as it was, and an Engine that is
 // down changes nothing (`engine: 'down'`). The page that asked reads itself again
-// (useConversationArchive), so nothing here imports the server's cache.
-export const archiveConversations=withActionLog('archiveConversations',async function archiveConversations(company:string,intent:ArchiveIntent,chats:string[]):Promise<ArchiveAnswer<string>> {
+// (useConversationArchive), so nothing here imports the server's cache. `pin`: the ones a restore that undoes an archive
+// pins again (#4435).
+export const archiveConversations=withActionLog('archiveConversations',async function archiveConversations(company:string,intent:ArchiveIntent,chats:string[],pin:string[]=[]):Promise<ArchiveAnswer<string>> {
  const db=await supabase(); const {data:{user}}=await db.auth.getUser();
  if(!user||!archiveIntents.includes(intent)||!await actionAllowed(db,'archiveConversations',company,undefined,user.id)) return {state:'refused'};
  const ids=(Array.isArray(chats)?chats:[]).filter(isUuid).slice(0,500);
@@ -32,10 +33,18 @@ export const archiveConversations=withActionLog('archiveConversations',async fun
  // The session's mark is the archive: one that is written stands even when its log is not.
  if(error) logActionFailure('archiveConversations',error);
  // Archiving a pinned Conversation unpins it (#1479), and restoring one unpins it again, so it comes back to its day,
- // not to Pinned, also when the unpin at its archive was not written. The archive stands either way: it is the session's.
- const {error:unpinned}=await db.rpc('pin_conversations',{c:company,chats:written.marked,pinned:false});
- if(unpinned) logActionFailure('archiveConversations',unpinned);
- return {state:'done',done:written.marked};
+ // not to Pinned, also when the unpin at its archive was not written; an Undo names the ones that were pinned (`pin`),
+ // which go back to Pinned. The archive stands either way: it is the session's.
+ const again=archived||!Array.isArray(pin)?[]:written.marked.filter(id=>pin.includes(id));
+ const rest=written.marked.filter(id=>!again.includes(id));
+ const marked=async(ids:string[],pinned:boolean)=>{
+  if(!ids.length) return true;
+  const {error:failed}=await db.rpc('pin_conversations',{c:company,chats:ids,pinned});
+  if(failed) logActionFailure('archiveConversations',failed);
+  return !failed;
+ };
+ const [,pinned]=await Promise.all([marked(rest,false),marked(again,true)]);
+ return {state:'done',done:written.marked,...(pinned?{}:{unpinned:true as const})};
 });
 
 // A Conversation's title is its session's title (#881): renaming writes it on the Engine. `invalid` is a title the

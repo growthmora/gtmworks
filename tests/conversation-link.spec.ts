@@ -58,8 +58,9 @@ const lastReply=(page:Page)=>page.locator('.msg[data-author=agent]').last();
 // is read once the row carries its first words, so the tile, the menu and the chip name the same title; 40 s covers the
 // list's 15 s freshness and the sidebar's 5 s poll on a loaded shard.
 const titleOnceNamed=async(page:Page,conversation:string,words:RegExp)=>{
- await expect(row(page,conversation)).toHaveAttribute('title',words,{timeout:40000});
- return (await row(page,conversation).getAttribute('title'))??'';
+ const title=row(page,conversation).locator('.thread-item__txt > .od-truncate');
+ await expect(title).toHaveText(words,{timeout:40000});
+ return (await title.textContent())??'';
 };
 let launch='';
 
