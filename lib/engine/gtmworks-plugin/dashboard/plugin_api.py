@@ -27,8 +27,11 @@ session_reads.py), which the Engine's own read takes for the session when the su
 mark given back before a resume, so the Engine's resume lands on the Conversation's own session (#3558); and, for one
 profile, its latest failed turn for Settings › Usage's no-failed-run streak (#4041, usage_outcomes.py); and, for one
 profile, its Routines that run only when something is new, with when each last looked, and the run history of one without
-the looks that woke nobody (#4204, look_store.py). Only the hub check
-reaches out of the Engine, to the hub's own sources, as the Engine's own hub routes do."""
+the looks that woke nobody (#4204, look_store.py); and, for the
+root profile's subscription accounts, each entry's email and whether the one provider-wide usage slot belongs to it
+(#4163, subscription_accounts.py). Only the hub check reaches out of the Engine, to the hub's own sources, as the
+Engine's own hub routes do, and the subscription accounts route asks Anthropic's own profile route for a Claude token's
+email."""
 from __future__ import annotations
 
 import asyncio
@@ -74,6 +77,7 @@ session_reads = _beside("session_reads")
 usage_outcomes = _beside("usage_outcomes")
 quick_commands = _beside("quick_commands")
 look_store = _beside("look_store")
+subscription_accounts = _beside("subscription_accounts")
 
 router = APIRouter()
 
@@ -252,6 +256,14 @@ def line_skill(space: str = Query(min_length=1, max_length=64), slug: str = Quer
         raise HTTPException(status_code=422, detail=str(error))
     except RuntimeError as error:
         raise HTTPException(status_code=500, detail=str(error))
+
+
+# The root profile's subscription accounts (#4163): each oauth entry gtmworks lists, its entry id, the email it is
+# signed in with (or null) and whether the Engine's one provider-wide usage slot belongs to it. Never a token, a token
+# preview, an account number or any other claim. The server leaves the email out for every Role but an Administrator.
+@router.get("/subscription-accounts")
+def subscription_account_list():
+    return subscription_accounts.accounts()
 
 
 class QuickCommand(BaseModel):

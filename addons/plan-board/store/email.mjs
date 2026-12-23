@@ -12,7 +12,7 @@ import { emailEventKinds, emailsKind, noteColumns, noteFrom, noteOf, stillReads 
 // The Plan board's email (#1396, spec #1365 stories 90 and 98, #1701).
 //
 // Email out. Each person chooses how often they are sent their notifications by email: never, periodically (all that
-// came since in one email, the first of them waiting at most `period`, about an hour) or instantly (each within moments);
+// came since in one email, the first of them waiting at most `period`, about an hour, and none past the due date it reminds of) or instantly (each within moments);
 // and of which events (store/notifications.mjs emailEventKinds, as the REA reading records them, and mentions). A person with
 // no choice yet is sent them periodically, of every event. A notification is marked to be sent when it is made
 // (store/notifications.mjs), while the install sends email; it is sent while it is still unread, its person still reads
@@ -295,7 +295,8 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
   /**
    * The emails due now (../mail-out.mjs), for each Company the Plan board is on for (#1798): each person's notifications
    * still to be sent, unread, of a board they still read and of an event they are still emailed, that are due — instantly,
-   * or periodically once the first of them is `period` old — with the person's address and the Company's
+   * or periodically once the first of them is `period` old, or at once with a reminder of a due
+   * date nearer than that (#4192) — with the person's address and the Company's
    * address. A notification read, of a board no longer theirs to read, of a person with no address, of an event they are
    * no longer emailed, or a day old is not sent, and is no longer to be.
    * @param {{period:number}} options milliseconds
@@ -316,7 +317,10 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
        join plan_board.people p on p.company_id=n.company_id and p.person_id=n.person_id
        left join plan_board.email_settings s on s.company_id=n.company_id and s.person_id=n.person_id
        where n.company_id=$1 and n.mail_pending and (coalesce(s.frequency,'periodically')='instantly'
-        or (select min(m.made_at) from plan_board.notifications m where m.company_id=n.company_id and m.person_id=n.person_id and m.mail_pending)<=now()-$2*interval '1 millisecond')
+        or (select min(m.made_at) from plan_board.notifications m where m.company_id=n.company_id and m.person_id=n.person_id and m.mail_pending)<=now()-$2*interval '1 millisecond'
+        -- A reminder of a due date that would be gone by the time its period is up (#4192).
+        or exists(select 1 from plan_board.notifications m where m.company_id=n.company_id and m.person_id=n.person_id and m.mail_pending
+         and m.kind in ('dueSoon','itemDueSoon') and (m.about->>'due')::timestamptz<=now()+$2*interval '1 millisecond'))
        order by n.person_id,n.id`,[company,period]);
       if(!rows.length) return [];
       const [address]=await db.query('select slug from plan_board.company_address');

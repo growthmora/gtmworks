@@ -13,7 +13,7 @@ export const remindersStore=({inCompany,pool})=>({
 
   /**
    * The reminders that came due (#1372), for each Company the Plan board is on for (#1798), in transactions that name
-   * it: a card with a due date not done, whose reminder's time has come, gets one reminder for that due date, for its members who read its board, and then those who watch it (#1376). It reaches
+   * it: a card with a due date not done, whose reminder's time has come, gets one reminder for that due date (and another once its reminder is set nearer to it, store/cards.mjs changeDates, #4192), for its members who read its board, and then those who watch it (#1376). It reaches
    * them as a notification (#1377), made in the transaction that records it. A due date more than a day gone
    * (a reminder set on an old card, or an Add-on stopped for longer) is not reminded of: a reminder is for what is still
    * to be done soon, and a day late it is noise. A checklist item's reminders are recorded in a transaction of their own
