@@ -245,7 +245,7 @@ test(`a Member filters a board and searches their boards (#1390)`,async({browser
   await expect(panel).toBeVisible();
   await expect(panel.getByRole('searchbox',{name:t.filterKeyword})).toBeFocused();
   await expect(panel.locator('legend')).toHaveText([t.members,t.filterStatus,t.filterDue,t.labels,t.filterActive]);
-  const match=panel.getByLabel(t.filterMatch);
+  const match=panel.getByLabel(t.filterMatch,{exact:true});
   await expect(match).toHaveValue('any');
   await expect(match.locator('option:checked')).toHaveText(`${t.filterAnyMatch}: ${t.filterAnyMatchSaid}`);
   await expect(panel.locator('fieldset').nth(2).locator('label')).toHaveText([t.datesNone,t.overdue,t.dueNextDay,t.filterDueWeek,t.dueNextMonth]);
