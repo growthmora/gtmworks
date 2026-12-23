@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import { AgentsOlder, agentsOlder } from './agents-older';
 import { writeClipboard } from '@/lib/clipboard';
 import { ShellIcon } from '@/components/shell-icon';
 
@@ -10,13 +11,13 @@ import { ShellIcon } from '@/components/shell-icon';
 // route's secret once; gtmworks keeps none of it. The address is gtmworks's own public door (#4203, ADR 0078), and the
 // person who makes one reads how to sign beside the secret.
 type Hook={name:string,description:string,events:string[],deliver:string,prompt:string,url:string,enabled:boolean,secretSet:boolean};
-type Read={state:'reading'|'found'|'failed',items:Hook[]};
+type Read={state:'reading'|'found'|'failed'|'older',items:Hook[]};
 const nameOk=/^[a-z0-9][a-z0-9_-]{0,63}$/;
 async function fetchHooks(company:string,agent:string):Promise<Read>{
  try {
   const response=await fetch(`/api/agent-webhooks?${new URLSearchParams({company,agent})}`,{cache:'no-store'});
-  const body=await response.json().catch(()=>({})) as {items?:Hook[]};
-  return response.ok&&Array.isArray(body.items)?{state:'found',items:body.items}:{state:'failed',items:[]};
+  const body=await response.json().catch(()=>({})) as {items?:Hook[],error?:string};
+  return response.ok&&Array.isArray(body.items)?{state:'found',items:body.items}:{state:body.error===agentsOlder?'older':'failed',items:[]};
  } catch { return {state:'failed',items:[]}; }
 }
 
@@ -65,6 +66,7 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
   <h3 className="dp-label" id="ag-wh-h"><span>{t('webhooksTitle')}</span></h3>
   <p className="ag-note">{t('webhooksHint')} {t('webhooksTools')}</p>
   {read.state==='reading'?<div className="panel-card"><p className="panel-empty" role="status">{t('webhooksReading')}</p></div>
+   :read.state==='older'?<div className="panel-card"><p className="panel-empty"><AgentsOlder company={company} onUpdated={()=>void load()}/></p></div>
    :read.state==='failed'?<div className="panel-card"><p className="panel-empty" role="alert">{t('webhooksUnread')}<button type="button" className="link-btn" onClick={()=>void load()}>{t('engineRetry')}</button></p></div>
    :<div className="panel-card">
     {read.items.length?<ul className="ag-lines" aria-label={t('webhooksTitle')}>{read.items.map(hook=><li key={hook.name} className="panel-row" id={`ag-wh-${hook.name}`}>
@@ -91,6 +93,6 @@ export function AgentWebhooks({company,agent,owner}:{company:string;agent:string
     </div>:<button type="button" className="btn btn--secondary btn--sm" id="ag-wh-add" onClick={()=>setOpen(true)}><ShellIcon name="plus"/><span>{t('webhooksAdd')}</span></button>)}
     {!owner&&<p className="ag-note">{t('webhooksAdminOnly')}</p>}
    </div>}
-  {error&&<p className="set-err" role="alert">{t(error)}</p>}
+  {error===agentsOlder&&read.state!=='older'?<p className="panel-empty"><AgentsOlder company={company} onUpdated={()=>setError('')}/></p>:error&&error!==agentsOlder&&<p className="set-err" role="alert">{t(error)}</p>}
  </section>;
 }

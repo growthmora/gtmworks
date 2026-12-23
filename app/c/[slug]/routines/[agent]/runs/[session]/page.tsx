@@ -4,6 +4,7 @@ import Link from '@/lib/link';
 import { i18n } from '@/lib/i18n.mjs';
 import { supabase } from '@/lib/supabase';
 import { companyReader, removedHref } from '@/lib/company-reader';
+import { AgentsOlderPage } from '@/app/agents-older';
 import { readRoutineRun, readRoutineRuns } from '@/lib/agent-routines.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { AgentFace } from '@/components/agent-face';
@@ -29,7 +30,7 @@ export default async function RoutineRunPage({params,searchParams}:{params:Promi
  const {t}=i18n();
  const back=`/c/${slug}/settings?section=routines`;
  if(read.state!=='found') return <Page title={t('settingsRoutines')}><main className="plan-run">
-  <p className="plan-run-note" role="status">{t('routineRunUnread')}</p>
+  {read.state==='older'?<p className="plan-run-note"><AgentsOlderPage company={reader.company.id}/></p>:<p className="plan-run-note" role="status">{t('routineRunUnread')}</p>}
   <p><Link className="btn btn--secondary" href={back}>{t('routineRunBack')}</Link></p>
  </main></Page>;
  const run=read.run;

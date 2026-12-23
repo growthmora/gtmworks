@@ -14,6 +14,7 @@ import { useCallableAgents, useComposerPlace, type CallableAgent } from '@/app/c
 import { newId } from '@/lib/new-id';
 import { loadEmojiTable, loadedEmojiTable } from '@/lib/emoji-table';
 import { useReportTyping } from '@/lib/live-runs';
+import { AgentsOlder, agentsOlder } from '@/app/agents-older';
 import { useI18n } from '@/lib/i18n-client';
 import { faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
 import { useAgentStates } from './sidebar-live';
@@ -1056,7 +1057,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   </div>
   {/* A message the Engine could not take stays in the box (#877): the line says why it was not sent, and Try again
      sends it again with the same key, so a Run the Engine did start is the one it replays. */}
-  {line&&<p role="alert" className="composer-error" data-outcome={notSent.has(line)?'not-sent':undefined}>{t(line,maxFiles)}
+  {line===agentsOlder&&voice?<p className="composer-error"><AgentsOlder company={voice.company} onUpdated={()=>setError('')}/></p>:line&&<p role="alert" className="composer-error" data-outcome={notSent.has(line)?'not-sent':undefined}>{t(line,maxFiles)}
    {line==='signedOut'&&<> <a className="link-btn" href={signInHref()}>{t('signInAgain')}</a></>}
    {notSent.has(line)&&canSend&&<> <button type="button" className="link-btn" disabled={busy} onClick={()=>void submit()}>{t('conversationSendAgain')}</button></>}</p>}
   {leftOut&&<p role="alert" className="composer-error">{leftOut.text}{leftOut.link&&linksOffered&&<> <button type="button" className="composer-error__link" onClick={event=>{ event.stopPropagation(); setPlusOpen(false); setLinkField(true); }}>{t('attachLinkInstead')}</button></>}</p>}

@@ -37,7 +37,7 @@ export type SessionMessage={role:string,content?:unknown,timestamp?:number,tool_
 // The last messages of a session, a page at a time (#875). `prefix` is the page before the one asked for, when that one
 // starts in the middle of a turn: only its tool calls are read, so the first reply on the page still carries its steps.
 // `usage` is the session's token use, read beside the newest page only.
-export type SessionMessagesRead={state:'found',messages:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],more:boolean}|{state:'missing'|'refused'|'unreachable',messages:null,prefix:[],suffix:[],more:false,strayed?:true};
+export type SessionMessagesRead={state:'found',messages:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],more:boolean}|{state:'missing'|'refused'|'unreachable'|'older',messages:null,prefix:[],suffix:[],more:false,strayed?:true};
 export type Agent={name:string,instructions:string,model:string|null,ready:boolean,displayName?:string|null,description?:string,descriptionAuto?:boolean,botTitle?:string|null};
 export type AgentRequest={name:string,instructions:string,model?:string|null};
 export type CreatedAgent={state:'created',agent:Agent}|{state:'exists'|'refused'|'unreachable'|'failed',agent:null};
@@ -100,20 +100,20 @@ export type Routine={id:string,name:string,prompt:string,schedule:RoutineSchedul
 // when it last looked and how that ended (`nothing` new, something `new`, `failed`, or `asked` for by hand with nothing new),
 // the wake-ups it saved, and when its Agent last ran and how that run ended (`ranAs`, the Engine's own word). `unread` when the plugin did not say.
 export type LookFilter={field:string,compare:'is'|'not'|'contains'|'more'|'less',value:string};
-export type RoutineLook={state:'unread'}|{state:'found',source:string,kind:string,name:string,filter:LookFilter|null,where:{field:string,compare:string,value:string}|null,
+export type RoutineLook={state:'unread',older?:true}|{state:'found',source:string,kind:string,name:string,filter:LookFilter|null,where:{field:string,compare:string,value:string}|null,
  lookedAt:string|null,outcome:'nothing'|'new'|'failed'|'asked'|null,saved:number,ranAt:string|null,ranAs:string|null};
-export type LookKinds={state:'found',kinds:{id:string,name:string}[]}|{state:'noApp'|'unread'|'unreachable'};
-export type LookFields={state:'found',fields:{id:string,name:string,type:string,compares:LookFilter['compare'][],options:{id:string,name:string}[]}[]}|{state:'noApp'|'unread'|'unreachable'};
+export type LookKinds={state:'found',kinds:{id:string,name:string}[]}|{state:'noApp'|'unread'|'older'|'unreachable'};
+export type LookFields={state:'found',fields:{id:string,name:string,type:string,compares:LookFilter['compare'][],options:{id:string,name:string}[]}[]}|{state:'noApp'|'unread'|'older'|'unreachable'};
 export type RoutineOptions={repeat:{times:number|null,completed:number},graceMinutes:number|null,catchUp:boolean|null,effort:string|null,toolsets:string[]|null,
  alsoTo:string[],failuresTo:string|null,watchUrl:string|null,after:string[],onEngineDisk:boolean};
 // One of the Engine's blueprints (#3707): a ready-made Routine, its slots the form that fills it.
 export type RoutineBlueprintField={name:string,type:'time'|'enum'|'text'|'weekdays',label:string,help:string,optional:boolean,default:string,options:string[]};
 export type RoutineBlueprint={key:string,title:string,description:string,category:string,fields:RoutineBlueprintField[]};
 // A Routine's last result (#1029), read from the Engine when a person asks for it: null when it has not run yet.
-export type RoutineLastResult={state:'found',result:{at:string|null,session:string|null,outcome:'text'|'silent'|'empty'|'failed'|'running',text:string|null}|null}|{state:'missing'|'refused'|'unreachable'|'failed'};
+export type RoutineLastResult={state:'found',result:{at:string|null,session:string|null,outcome:'text'|'silent'|'empty'|'failed'|'running',text:string|null}|null}|{state:'missing'|'refused'|'unreachable'|'failed'|'older'};
 // One earlier run of a Routine (#3996): when it started, how long it took, how it ended and the text it answered.
 export type RoutineRunSummary={at:string|null,duration:number|null,outcome:'running'|'failed'|'cancelled'|'missed'|'finished',result:string|null,session:string|null};
-export type RoutineRunsRead={state:'found',runs:RoutineRunSummary[]}|{state:'missing'|'refused'|'unreachable'|'failed',runs:null};
+export type RoutineRunsRead={state:'found',runs:RoutineRunSummary[]}|{state:'missing'|'refused'|'unreachable'|'failed'|'older',runs:null};
 export type RoutineList={state:'found',routines:Routine[]}|{state:'refused'|'unreachable'|'failed',routines:null};
 export type RoutineChange={state:'done',routine:Routine}|{state:'missing'|'refused'|'busy'|'unreachable'|'failed'};
 // How marking a conversation's session archived, or not, ended (#674).

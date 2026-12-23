@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState, useTransition, type FormEvent } from 'react';
 import { useI18n } from '@/lib/i18n-client';
+import { AgentsOlder, agentsOlder } from './agents-older';
 import type { BusinessLine, BusinessLines as LinesRead } from '@/lib/business-lines.mjs';
 import { Label } from './settings-page-parts';
 import { SettingsIcon } from './settings-icons';
@@ -138,7 +139,7 @@ function RemoveLine({company,line,id,onCancel,onChanged}:{company:string,line:Bu
  return <div className="sub-step danger-confirm" id={`${id}-removal`} role="group" aria-label={t('linesRemoveLabel',line.name)} aria-busy={pending||!count&&!error||undefined}>
   {!count&&!error&&<p id={`${id}-counting`} role="status">{t('linesRemoveCounting')}</p>}
   {count&&error!=='businessLineInUse'&&<p id={`${id}-count`} role="status">{told}</p>}
-  {refusal&&<p className="set-err" id={`${id}-remove-err`} role="alert">{refusal}</p>}
+  {error===agentsOlder?<p className="set-hint" id={`${id}-remove-err`}><AgentsOlder company={company} onUpdated={()=>setError('')}/></p>:refusal&&<p className="set-err" id={`${id}-remove-err`} role="alert">{refusal}</p>}
   <div className="panel-form__row panel-form__row--end">
    <button type="button" className="btn btn--secondary btn--sm" id={`${id}-remove-cancel`} {...whileSaving(pending)} onClick={()=>{ if(!pending) onCancel(); }}>{t('cancel')}</button>
    {count&&!count.open&&<button type="button" className="btn btn--primary btn--sm" id={`${id}-remove-go`} {...whileSaving(pending)} onClick={remove}>{t('linesRemoveConfirm')}</button>}</div>

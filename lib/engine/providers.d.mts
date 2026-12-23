@@ -6,7 +6,7 @@ export function startSignIn(connection:import('../engine.mjs').EngineConnection,
 export function pollSignIn(connection:import('../engine.mjs').EngineConnection,provider:string,session:string):Promise<{state:'pending'|'approved'|'denied'|'expired'|'error'|'cancelled'|'refused'|'unreachable'|'failed'}>;
 export function cancelSignIn(connection:import('../engine.mjs').EngineConnection,session:string):Promise<{state:'cancelled'|'refused'|'unreachable'|'failed'}>;
 export function disconnectSignIn(connection:import('../engine.mjs').EngineConnection,provider:string):Promise<{state:'disconnected'|'nothing'|'refused'|'unreachable'|'failed'}>;
-export function readSubscriptionAccounts(connection:import('../engine.mjs').EngineConnection,options?:{email?:boolean,owner?:boolean}):Promise<{state:'found'|'refused'|'unreachable'|'failed',accounts:{provider:SignInProvider,account:string,exhausted:boolean,dead?:true,email?:string|null}[]|null}>;
+export function readSubscriptionAccounts(connection:import('../engine.mjs').EngineConnection,options?:{email?:boolean,owner?:boolean}):Promise<{state:'found'|'refused'|'unreachable'|'failed',accounts:{provider:SignInProvider,account:string,exhausted:boolean,dead?:true,email?:string|null,older?:true}[]|null}>;
 export function readKeysOut(connection:import('../engine.mjs').EngineConnection):Promise<string[]|null>;
 export type AccountStateRow={provider:string,account:string|null,kind:'subscription'|'key',state:'working'|'quota'|'signed_out'|'key_refused'|'unknown',cooled:string[]};
 export function readAccountStates(connection:import('../engine.mjs').EngineConnection):Promise<{state:'found'|'refused'|'unreachable'|'failed',accounts:AccountStateRow[]|null}>;

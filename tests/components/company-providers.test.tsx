@@ -125,6 +125,13 @@ test('an account whose state the Engine did not say is not sure', async () => {
   expect(rows()[0]).toBe(`ChatGPT ${en.providersUnsure}`);
 });
 
+// #4491: with Agents that run the version before, which cannot say it, the row says the one line in its state's place.
+test('an account whose state the running Agents are too old to say shows the line for that', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ older: true, version: 'a' })));
+  await providers({ signIns: signIns('connected', 'notConnected'), accounts: [{ provider: 'openai-codex', account: '86c091', exhausted: null, stateOlder: true }] });
+  expect(rows()[0]).toBe('ChatGPT This needs the newer version of your Company’s Agents. It works by itself once they are updated.');
+});
+
 // #4159: the Usage row says when the usage was last read and offers Refresh for a Manager too; it only reads, so the
 // button is there with no Provider change control, and says it is working while the read is under way.
 test('the Usage row says when it was last read and offers Refresh to a Manager, working while it asks', async () => {
