@@ -6,7 +6,7 @@ import { hydrateRoot } from 'react-dom/client';
 import { userEvent } from 'vitest/browser';
 import { MessageBox } from '@/app/conversation-composer';
 import { ComposerPlaceProvider } from '@/app/composer-place';
-import { keepDraft, keepDraftFiles, readDraft } from '@/lib/unsent-draft';
+import { keepDraft, keepDraftFiles, pageDrafts, readDraft } from '@/lib/unsent-draft';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 // The composer's settings link is the app's Link, which needs Next's router; a plain link stands in.
@@ -394,6 +394,22 @@ test('a box still open for the person who signed out writes nothing over the nex
  expect(kept()).not.toContain('Mine');
  expect(JSON.parse(kept() ?? '{}').person).toBe('p2');
  await leave();
+});
+
+test('a page left open for one person reads and empties none of the drafts of whoever signed in since', async () => {
+ pageDrafts('p1');
+ keepDraft('p1', 'c1', 'Mine', []);
+ // Another tab, where the next person signed in and wrote: the browser's drafts are theirs.
+ const theirs = JSON.stringify({ person: 'p2', drafts: { c1: { text: 'Theirs', files: [] } } });
+ localStorage.setItem('gtmworks:unsent', theirs);
+ expect(readDraft('p1', 'c1')).toBeNull();
+ keepDraft('p1', 'c1', '', []);
+ expect(kept()).toBe(theirs);
+ // The next person's own page reads them, and a page that opens for the first again claims the browser as it did.
+ pageDrafts('p2');
+ expect(readDraft('p2', 'c1')?.text).toBe('Theirs');
+ pageDrafts('p1');
+ expect(JSON.parse(kept() ?? '{}')).toEqual({ person: 'p1', drafts: {} });
 });
 
 test('a send refused after another person signed in writes nothing over their draft', async () => {

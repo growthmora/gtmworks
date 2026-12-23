@@ -86,9 +86,10 @@ export async function POST(request:NextRequest) {
   if(!isUuid(body.company)) return reply({error:'routineInvalid'},400);
   if(!await routeAllowed(db,'app/api/agent-routines/route.ts','POST',body.company,user.id)) return reply({error:'routineNotAllowed'},403);
   const company=body.company; const agent=body.agent;
-  const changed=await changeAgentRoutine(db,{company,agent,action:body.action,routine:body.routine,name:body.name,prompt:body.prompt,schedule:body.schedule,timezone:body.timezone,
+  const changed=await changeAgentRoutine(db,{company,agent,action:body.action,routine:body.routine,name:body.name,prompt:body.prompt,was:body.was,schedule:body.schedule,timezone:body.timezone,
    toTeamChat:body.toTeamChat,model:body.model,skills:body.skills,options:body.options,look:body.look,blueprint:body.blueprint,values:body.values,openTeamChat:()=>typeof agent==='string'?openTeamChat(db,{company,agent}):Promise.resolve('missing')});
   if(changed.state==='notKept') return reply({error:'routineNotKept',routine:changed.routine},409);
+  if(changed.state==='textChanged') return reply({error:'routineTextChanged',routine:changed.routine},409);
   // A blueprint's slot the Engine refused, in its own words (#3707), so the form can say which.
   if(changed.state==='refused'&&'reason' in changed&&typeof changed.reason==='string') return reply({error:'routineRefused',reason:changed.reason},400);
   return changed.state==='done'?reply({routine:changed.routine,logged:changed.logged,...(changed.zoneUnset?{zoneUnset:true}:{})}):refused(changed.state);
