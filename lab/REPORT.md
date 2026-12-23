@@ -150,10 +150,13 @@ Once a release with these is on it, over a working day, in the web process's log
 
 If `slow` still comes often, the seconds around it name the cause: look for the `settings_part_read` lines with the largest `callsMs`, and what their `slowest` is.
 
-## Questions for Omar
+## Question for Omar
 
-1. **The Engine's one process.** The rest of the wait in Settings is Hermes working through the Agents one at a time. Should this be raised with Hermes (one lock for each profile, not one for all), or is about a second after a save good enough? Nothing here can change it.
-2. **The faces hold still while a page opens.** They stop for the half second or so a pressed page takes, and go on as it lands; a pressed face still hops. It makes a chat open a quarter sooner on a slow computer. If you would rather they never pause, #4418 can be taken back by itself.
+**The Engine's one process.** The rest of the wait in Settings is Hermes working through the Agents one at a time. Should this be raised with Hermes (one lock for each profile, not one for all), or is about a second after a save good enough? Nothing here can change it.
+
+## Decided
+
+- **The faces hold still while a page opens** (#4418): kept, 2026-12-23. They stop for the half second or so a pressed page takes and go on as it lands; a pressed face still hops.
 
 ## Left with other sessions
 
