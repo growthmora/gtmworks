@@ -1,5 +1,6 @@
 import { api, colourOf, el, locale, notice, say, t } from './shared.js';
-import { chip, datesBadge } from './front-parts.js';
+import { followClock, today } from './follow-clock.js';
+import { chip, datesBadge, dueState } from './front-parts.js';
 import { hold, reading, region } from './settled.js';
 
 // Company views (#1389, spec #1365 story 74): a table or a calendar of the open Plan cards across the boards a person
@@ -192,4 +193,8 @@ function drawViews() {
   if (focused) document.getElementById(focused)?.focus();
 }
 
-if (body) start();
+if (body) {
+  start();
+  // A due date that goes by, and today on the calendar, while the page is open (#4191).
+  followClock(() => [today(), ...(read?.cards ?? []).map(dueState)].join(), () => { if (!read) return false; drawViews(); });
+}
