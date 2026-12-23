@@ -91,6 +91,18 @@
   .card-back :is(button, select, textarea, a[href], input:not([type="checkbox"], [type="radio"], [type="file"])) { min-width: var(--pb-row-touch); min-height: var(--pb-row-touch); }
   .card-back a.time { display: inline-flex; align-items: center; }
   .card-back .tick-hit { display: inline-grid; place-items: center; min-width: var(--pb-row-touch); min-height: var(--pb-row-touch); }
+  /* the comments stand on the card's own ground, after a line, as they do beside the board on a computer */
+  .card-back .card-side { background: transparent; border-block-start: 1px solid var(--pb-line-1); }
+  /* a checklist's title keeps a line it can be read on: its tools go under it when they do not fit beside it */
+  .card-back .checklist-head { display: flex; flex-wrap: wrap; gap: 0 8px; }
+  .card-back :is(.checklist-title, .checklist-title-input) { flex: 1 1 60%; }
+  .card-back .checklist-mark { flex: 0 0 28px; }
+  .card-back .checklist-tools { margin-inline-start: auto; }
+  /* a checklist's row: its handle, tick, name and tools on one line, each tool's drawing in the middle of its target */
+  .card-back .item-handle { inset-block-start: 10px; }
+  .card-back .item input[type="checkbox"] { margin-block: 0; }
+  .card-back .item-tools { padding-block: 0; }
+  .card-back .item-due, .card-back .item-actions { justify-content: center; }
   .card-back .card-data-item .face.add, .card-back .card-data-item .chip.add { width: var(--pb-row-touch); min-width: var(--pb-row-touch); height: var(--pb-row-touch); }
   .card-back .popover-head { grid-template-columns: var(--pb-row-touch) minmax(0, 1fr) var(--pb-row-touch); height: auto; padding-block: 4px; }
 }

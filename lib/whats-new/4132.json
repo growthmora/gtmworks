@@ -1,0 +1,5 @@
+{
+ "issue": 4132,
+ "date": "2026-12-23",
+ "en": { "title": "A new chat's options show up right after its first message", "body": "The panel beside an empty chat now lists that chat, with its options, once your first message is in, with no reload." }
+}

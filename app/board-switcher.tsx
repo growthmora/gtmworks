@@ -116,7 +116,7 @@ export default function BoardSwitcher({company,manage,onChanged,plan=null}:{comp
   const listed=await again();
   if(!listed) setBoards(now=>[...(now??[]).filter(board=>board.slug!==result.board!.slug),result.board!]);
   reset(); chooseBoard(company,result.board.slug);
-  toast(t('boardImported',result.board.name),{icon:'up'});
+  toast(t('boardImported',result.board.name),{icon:'send'});
  }
  const tasks=(board:Board)=>t(...counted('boardTasks',board.total));
  const row=(board:Board)=><li key={board.slug} className={`bsw__row${board.slug===choice?' is-current':''}`}>
@@ -143,7 +143,7 @@ export default function BoardSwitcher({company,manage,onChanged,plan=null}:{comp
     {boards&&<ul className="bsw__list" aria-label={t('boardSwitcher')}>{boards.map(row)}</ul>}
     {manage&&<div className="bsw__more">
      <button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ setName(''); setSlug(''); setTouchedSlug(false); setSaid(''); setMode('new'); }}><ShellIcon name="plus"/><span>{t('boardNew')}</span></button>
-     <button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ setFile(null); setSaid(''); setMode('import'); }}><ShellIcon name="up"/><span>{t('boardImport')}</span></button>
+     <button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ setFile(null); setSaid(''); setMode('import'); }}><ShellIcon name="send"/><span>{t('boardImport')}</span></button>
     </div>}
     {plan&&<PlanLine href={plan}/>}
    </>}

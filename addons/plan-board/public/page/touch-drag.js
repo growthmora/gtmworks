@@ -91,6 +91,20 @@ export function scrollNearEdges(boxes, at, scrolled) {
 }
 
 /**
+ * What a person carries: a copy of `source`, as wide, held in the open card or the page it was taken from, so it keeps the
+ * look that part gives it. Hung on the body it lost it: a Plan card was drawn below the window's foot, where nobody saw it (#4129).
+ */
+export function carriedCopy(source) {
+  const box = source.getBoundingClientRect(), ghost = document.createElement('div'), copy = source.cloneNode(true);
+  ghost.className = 'ghost';
+  ghost.style.width = `${box.width}px`;
+  for (const name of ['data-list', 'data-card', 'data-key']) copy.removeAttribute(name);
+  ghost.append(copy);
+  source.closest('.card-back, main').append(ghost);
+  return ghost;
+}
+
+/**
  * A finger's drag of `element`, for a part whose mouse drag is the browser's own (a checklist, a checklist's item, #1374),
  * which a phone does not give: held still on it (not on one of its controls), it is carried under the finger, the open card
  * scrolling near its top or bottom, and let go, `drop(over, y)` is called with the element it was let go over and where.
@@ -101,11 +115,7 @@ export function fingerDrag(element, drop) {
     whenHeld(event, () => {
       if (!element.isConnected || held.dragging) return;
       const box = element.getBoundingClientRect(), dx = event.clientX - box.left, dy = event.clientY - box.top;
-      const ghost = element.cloneNode(true);
-      // Over the open card, which stands above the board (touch-drag.css).
-      ghost.classList.add('ghost', 'over-card');
-      ghost.style.width = `${box.width}px`;
-      document.body.append(ghost);
+      const ghost = carriedCopy(element);
       element.classList.add('is-drag-src');
       document.body.classList.add('dragging');
       held.dragging = true;

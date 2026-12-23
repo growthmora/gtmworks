@@ -1,4 +1,4 @@
-import { el, t } from './shared.js';
+import { el, showHere, t } from './shared.js';
 import { boardId, refresh, write } from './board.js';
 import { draw } from './lists.js';
 import { closeBoardMenu, closed, drawBoardMenu, drawHead, heads, menuGraphic, morePanels, showPanel } from './board-menu.js';
@@ -192,6 +192,7 @@ function drawNav() {
   for (const category of categories()) nav.append(el('button', { type: 'button', 'data-pv': category,
     'aria-current': !held.puQuery && held.puView === category ? 'true' : undefined, text: t(category), onclick: () => {
       held.puView = category; held.puQuery = ''; held.puDetail = null; drawPowerUps(); document.querySelector(`#power-ups-directory [data-pv="${category}"]`)?.focus(); } }));
+  if (!held.puQuery) queueMicrotask(() => showHere(nav));
   return nav;
 }
 /** The directory's body: its search, its title, its cards or its one Power-Up opened. */

@@ -18,7 +18,8 @@
 .bell-toggle { display: inline-flex; align-items: center; gap: 8px; color: var(--pb-list-fg-subtle); cursor: pointer; }
 .bell-toggle input { appearance: none; width: 32px; height: 16px; margin: 0; border-radius: var(--pb-r-full); background: var(--pb-input-border); position: relative; flex: none; cursor: pointer; transition: background-color var(--pb-dur-fast); }
 .bell-toggle input::after { content: ""; position: absolute; inset-block-start: 2px; inset-inline-start: 2px; width: 12px; height: 12px; border-radius: var(--pb-r-full); background: #FFFFFF; transition: inset-inline-start var(--pb-dur-fast); }
-.bell-toggle input:checked { background: var(--pb-check-done-bg); }
+.bell-toggle input:checked { background: var(--pb-primary); }
+.bell-toggle input:checked::after { background: var(--pb-on-primary); }
 .bell-toggle input:checked::after { inset-inline-start: 18px; }
 .bell-filter { display: inline-flex; align-items: center; gap: 4px; }
 .bell-filter select { height: 24px; padding: 0 4px; border: 1px solid var(--pb-input-border); border-radius: var(--pb-r-4); background: var(--pb-input-bg); color: var(--pb-list-fg-subtle); font: inherit; }

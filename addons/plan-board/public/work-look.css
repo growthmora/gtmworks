@@ -128,7 +128,7 @@ body:has(.bulk-bar:not([hidden])) .board .lists { padding-block-end: 72px; }
 .face-card-action { display: flex; align-items: center; height: var(--pb-row); padding: 0 8px; border: 0; border-radius: var(--pb-r-6); background: var(--pb-btn2); color: var(--pb-text-1);
   font: var(--pb-fw-medium) var(--pb-fs-sm)/var(--pb-row) var(--pb-font); text-decoration: none; cursor: pointer; }
 .face-card-action:hover { background: var(--pb-btn2-hover); }
-.face-card-action.danger { color: var(--pb-danger); }
+.face-card-action.danger { background: none; color: var(--pb-danger); }
 
 /* the list pager: a phone's row of chips, one a list (list-pager.js) */
 .list-pager { display: none; }

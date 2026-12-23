@@ -7,7 +7,7 @@
 .feature { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--pb-space-md); padding: var(--pb-space-sm); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-sm); }
 .feature p { margin: 2px 0 0; }
 .feature [role="switch"] { flex: none; min-width: 64px; border-radius: var(--pb-radius-full); }
-.feature [role="switch"][aria-checked="true"] { background: var(--pb-colour-green); color: var(--pb-on-primary); }
+.feature [role="switch"][aria-checked="true"] { background: var(--pb-primary); color: var(--pb-on-primary); }
 
 /* The Custom Fields panel: the board's fields, a field's form and a dropdown's options. */
 .fields-list, .options-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--pb-space-xs); }
