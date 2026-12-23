@@ -13,7 +13,7 @@ import './board-bulk.css';
 
 // The bulk bar (spec #2118, #2160; the Engine's own page: BulkActionBar, selectedIds, moveSelected, applyBulk): a Member who
 // may write chooses several Tasks (a Task's box, Shift or Ctrl with a press, a column's select-all box) and acts on them at
-// once: → Todo, → Ready, Block, Unblock, Complete, Archive, a priority, or an Agent with "Reclaim first". Each act is one
+// once: → Todo, → Ready, Block, Unblock, Complete, Archive, a priority, or an Agent with "Stop running work first". Each act is one
 // call of the Engine's own bulk route for the whole selection (app/api/board/bulk), and so is dragging several chosen Tasks
 // into a column. The Engine decides Task by Task and the answer names those it left as they were, which the board says in
 // a line; a move is told with Undo where the Engine takes the Tasks back. Archive goes through its own route and its one
@@ -156,16 +156,14 @@ export function BulkBar({company,count,columnName,busy,onMove,onComplete,onArchi
     </select>
     <button type="button" className="btn btn--secondary btn--sm" disabled={stuck||!agent} onClick={()=>{ const value=agent==='__none__'?'':agent;
      onAssign(value,choices?.agents.find(one=>`agent:${one.id}`===agent)?.name??'',reclaim); setAgent(''); }}>{b('bulkApply')}</button>
-    <label className="bbar__check" title={b('bulkReclaimHint')}><input type="checkbox" checked={reclaim} onChange={event=>setReclaim(event.target.checked)}/><span>{b('bulkReclaim')}</span></label>
+    <label className="bbar__check"><input type="checkbox" checked={reclaim} onChange={event=>setReclaim(event.target.checked)}/><span>{b('bulkReclaim')}</span></label>
    </span>
    <button type="button" className="link-btn" onClick={onAll}>{b('bulkSelectAll')}</button>
   </div>
   {count>bulkLimit&&<p role="status" className="bbar__hint">{b('bulkTooMany',bulkLimit)}</p>}
   {completing&&<div className="bbar__complete">
    <label className="sr-only" htmlFor="bbar-summary">{b('bulkCompleteSummary')}</label>
-   <textarea className="set-input set-textarea" id="bbar-summary" rows={2} dir="auto" value={summary} maxLength={20000} placeholder={b('bulkCompleteHint')}
-    aria-describedby="bbar-summary-hint" onChange={event=>setSummary(event.target.value)}/>
-   <p className="bbar__hint" id="bbar-summary-hint">{b('bulkCompleteStored')}</p>
+   <textarea className="set-input set-textarea" id="bbar-summary" rows={2} dir="auto" value={summary} maxLength={20000} placeholder={b('bulkCompleteHint')} onChange={event=>setSummary(event.target.value)}/>
    <div className="bbar__send">
     <button type="button" className="btn btn--secondary btn--sm" onClick={()=>{ setCompleting(false); setSummary(''); }}>{b('bulkCancel')}</button>
     <button type="button" className="btn btn--primary btn--sm" disabled={stuck} onClick={complete}>{b('bulkCompleteSend')}</button>

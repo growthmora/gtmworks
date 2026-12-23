@@ -18,8 +18,10 @@ const itemSentences:Record<ArchiveStopKind,string>={run:'archiveStopRun',questio
 // first, as in the reference; Cancel, Escape or a press outside archives nothing, and "Archive and stop" archives. The
 // dialog is the reference's native one, over the Card's sheet when that is open, and the keyboard goes back where it was
 // when it closes. The Fallback model's apply (#937) asks with the same dialog: `lead` says what happens above the list,
-// `sentence` gives each line its own words (there, the Agent's name alone) and `confirmLabel` names its own action.
-export function ArchiveConfirm({stops,heading,sentence,lead,confirmLabel,confirm,cancel}:{stops:ArchiveStop[],heading:string,sentence?:(stop:ArchiveStop,agent:string)=>string,lead?:ReactNode,confirmLabel?:string,confirm:()=>void,cancel:()=>void}) {
+// `sentence` gives each line its own words (there, the Agent's name alone) and `confirmLabel` names its own action. With
+// `heads` (the board's Tasks, #4457) what stops is said once above the lines it is true of, and each line is the title and
+// its Agent. `more` is what follows the list.
+export function ArchiveConfirm({stops,heading,sentence,lead,more,heads,confirmLabel,confirm,cancel}:{stops:ArchiveStop[],heading:string,heads?:Record<ArchiveStopKind,string>,more?:ReactNode,sentence?:(stop:ArchiveStop,agent:string)=>string,lead?:ReactNode,confirmLabel?:string,confirm:()=>void,cancel:()=>void}) {
  const {t}=useI18n();
  const box=useRef<HTMLDialogElement>(null); const chosen=useRef(false); const pressed=useRef(false);
  useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); },[]);
@@ -28,6 +30,10 @@ export function ArchiveConfirm({stops,heading,sentence,lead,confirmLabel,confirm
  const words=sentence??((stop:ArchiveStop,agent:string)=>t(itemSentences[stop.kind],agent,'{1}'));
  const line=(stop:ArchiveStop)=>{ const [before,after]=words(stop,stop.agent||t('archiveStopAnAgent')).split('{1}');
   return after===undefined?<>{before}</>:<>{before}{quoted(stop.title)}{after}</>; };
+ const row=(stop:ArchiveStop,index:number)=><li key={`${stop.about}:${stop.kind}:${stop.agent_id??''}:${index}`} className="cf-row">
+  <span className="cf-face" aria-hidden="true">{stop.kind==='approval'?<span className="cf-mark"><ShellIcon name="review"/></span>:stop.agent_id||stop.agent?<AgentFace agent={stop.agent_id} name={stop.agent??undefined} size={24}/>:<span className="cf-mark"><ShellIcon name="spark"/></span>}</span>
+  <span className="cf-t">{heads?<>{quoted(stop.title)}{stop.kind!=='approval'&&<> · <bdi>{stop.agent||t('archiveStopAnAgent')}</bdi></>}</>:line(stop)}</span></li>;
+ const kinds=[...new Set(stops.map(stop=>stop.kind))];
  return <dialog ref={box} className="gw modal modal--sm cf-dlg" aria-labelledby="cf-title"
   onMouseDown={event=>{ pressed.current=event.target===event.currentTarget; }}
   onMouseUp={event=>{ const onSurface=pressed.current&&event.target===event.currentTarget; pressed.current=false; if(onSurface) close(false); }}
@@ -37,9 +43,8 @@ export function ArchiveConfirm({stops,heading,sentence,lead,confirmLabel,confirm
   onKeyDown={event=>{ if(event.key==='Escape'&&!event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); event.nativeEvent.stopImmediatePropagation(); close(false); } }}>
   <div className="modal__inner">
    <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="cf-title">{heading}</h2></div></header>
-   <div className="modal__body">{lead}<ul className="cf-list">{stops.map((stop,index)=><li key={`${stop.about}:${stop.kind}:${stop.agent_id??''}:${index}`} className="cf-row">
-    <span className="cf-face" aria-hidden="true">{stop.kind==='approval'?<span className="cf-mark"><ShellIcon name="review"/></span>:stop.agent_id||stop.agent?<AgentFace agent={stop.agent_id} name={stop.agent??undefined} size={24}/>:<span className="cf-mark"><ShellIcon name="spark"/></span>}</span>
-    <span className="cf-t">{line(stop)}</span></li>)}</ul></div>
+   <div className="modal__body">{lead}{heads?kinds.map(kind=><section key={kind} aria-label={heads[kind]}><p>{heads[kind]}</p><ul className="cf-list">{stops.filter(stop=>stop.kind===kind).map(row)}</ul></section>)
+    :<ul className="cf-list">{stops.map(row)}</ul>}{more}</div>
    <footer className="modal__foot modal__foot--end">
     <button type="button" className="btn btn--secondary" autoFocus onClick={()=>close(false)}>{t('cancel')}</button>
     <button type="button" className="btn btn--primary" onClick={()=>close(true)}>{confirmLabel??t('archiveAndStop')}</button></footer>

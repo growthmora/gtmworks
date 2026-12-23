@@ -66,7 +66,7 @@ const onTrashNow=(x:number,y:number)=>!!document.elementFromPoint(x,y)?.closest(
 // The Trash zone under the columns (#2161; the Engine's own page: TrashDropZone): a Task carried onto it is asked to be deleted for good,
 // and stays where it is until that is confirmed. `over` is whether the pointer is on it now.
 function KanbanTrash({label,hint,drop,over,carrying}:{label:string,hint:string,drop:string,over:boolean,carrying:boolean}) {
- return <div id="board-trash" data-board-trash className={`board-trash${carrying?' is-active':''}${over?' is-over':''}`} title={hint} role="note">
+ return <div id="board-trash" data-board-trash className={`board-trash${carrying?' is-active':''}${over?' is-over':''}`} role="note">
   <ShellIcon name="trash"/><span className="board-trash__t">{over?drop:label}</span><span className="sr-only">{hint}</span>
  </div>;
 }

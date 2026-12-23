@@ -59,6 +59,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A Conversation's files: one read by its key, and the Files tab's list | `lib/conversation-messages/files.ts` |
 | The Engine's own `user` rows no person wrote (a model or a personality switched, a Turn it began again): read as its notes, never drawn, counted as a message or found by search (#4477) | `lib/engine-notes.mjs` |
 | Whether two readings name one message of the person's: by its uid, else its row, never its words (#4477) | `lib/conversation-same-message.mjs` |
+| The Steps a Team chat's reply keeps once it lands, and a stopped Turn's (`replySteps`), read from the page's own rows; one opened is `teamChatStep` in `lib/team-chat.ts`, behind `app/api/team-chat-step/route.ts` (#4530) | `lib/team-chat-steps.ts` |
 | The files an Agent's message hands over, for a private Conversation and a Team chat: their numbers and kinds, the folders listed for a name written alone, and what a stopped work sandbox says of them (#4445) | `lib/reply-message-files.ts` |
 | A Team chat's files: each message read with the folder of the Agent that wrote it, and nothing of `attachments/` (#4445); one read by its key is `readTeamChatFile` in `lib/team-chat.ts`, its message found by its number however old (`findSessionMessage`, `gtmworks-plugin/session_reads.py` `find`, #4414), behind `app/c/[slug]/files/team/[agent]/[file]/route.ts` | `lib/team-chat-files.ts` |
 | The answer of both file routes: headers, `Range`, the ETag and the refusals | `lib/reply-file-answer.mjs` |
@@ -150,6 +151,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | A Team chat's watch when its Agent moves: its readers follow, a Stop asks the chat the Agent has now, a call on its way is answered from the old one, and a Stop or an answer whose place read overlaps the watch's own is declined (#2844, #2957, #3156) | `conversation-turns-team-moves.test.mjs` |
 | A Team chat's question and Permission request: the card, the first answer counting, a later one told taken (#2083) | `conversation-turns-team-answers.test.mjs` |
 | A Team chat's past question and Permission request drawn settled with who answered (#2834) | `team-chat-past-cards.test.mjs` |
+| The Steps a Team chat's reply keeps, and one of them opened (#4530) | `team-chat-reply-steps.test.mjs` |
 | A Team chat message's files on the Engine and their copies in the work folder (#2084, #3255) | `conversation-turns-team-files.test.mjs` |
 | A Team chat send with files tried again, at once or after its staging was lost (#2084) | `team-chat-sends.test.mjs` |
 | A Team chat message's words drawn without the Engine's blocks (#2084) | `team-chat-words.test.mjs` |
