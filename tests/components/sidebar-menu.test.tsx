@@ -5,10 +5,13 @@ import { page } from 'vitest/browser';
 import SidebarChats, { type SidebarAgent } from '@/app/sidebar-chats';
 import { AgentAboutsValue } from '@/app/agent-abouts';
 import { agentRenamed } from '@/app/agent-renames';
+import { SidebarLive } from '@/app/sidebar-live';
+import { SidebarViewProvider } from '@/app/sidebar-view';
+import type { AgentFaceState } from '@/lib/agent-face-states';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams() }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams(), useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 afterEach(async () => { Object.assign(document.documentElement, { lang: 'en', dir: 'ltr' }); await page.viewport(1440, 900); });
 
@@ -91,4 +94,64 @@ test('a name saved in this tab is drawn in the menu at once, until the layout is
  await expect.poll(name).toBe('Docs Desk');
  await screen.rerender(frame('Someone Else\'s Name'));
  await expect.poll(name).toBe('Someone Else\'s Name');
+});
+
+// #4436: an Agent is one line, 28 px on a computer: its face, its name, and Main where it is so. Its state is in the face's
+// mark, the tooltip and the accessible name, and New agent is the head's +, the Owner's alone.
+const many = (count: number): SidebarAgent[] => Array.from({ length: count }, (_, at) => ({ id: `a${at}`, name: at ? `Agent ${at}` : 'Lead', is_default: !at, fresh: false }));
+const crew = (count: number, { owner = true, states = {}, team = {} }: { owner?: boolean, states?: Record<string, AgentFaceState>, team?: Record<string, string> } = {}) =>
+ <SidebarLive company="co-1" person="p-1" agents={many(count).map(agent => agent.id)} states={states}><SidebarViewProvider company="co-1" person="p-1" initial={{ known: true, view: null, revision: 0 }} agents={[]} drawn={['agents']}>
+  <div className="gw app-layout has-rail"><aside className="sidebar is-open"><div className="sb-scroll"><SidebarChats slug="rs" company="co-1" agents={many(count)} owner={owner} writer team={team}/></div></aside></div>
+ </SidebarViewProvider></SidebarLive>;
+const listed = () => [...document.querySelectorAll('.agent-tile[data-agent]')].map(tile => tile.getAttribute('data-agent'));
+
+test('an Agent is one 28 px line that says its state in its tooltip and name, and New agent is the Owner\'s +', async () => {
+ const screen = await render(crew(5, { states: { a1: 'working' } }));
+ const tile = screen.getByRole('link', { name: 'Team chat with Agent 1 · Working' });
+ await expect.element(tile).toHaveAttribute('title', 'Agent 1 · Working');
+ for (const each of document.querySelectorAll('.agent-cell')) expect(each.getBoundingClientRect().height).toBe(28);
+ expect(tile.element().textContent).toBe('Agent 1');
+ expect(document.querySelector('[data-agent=a0]')!.textContent).toBe('LeadMain');
+ await expect.element(screen.getByRole('link', { name: 'New agent' })).toHaveAttribute('href', '/c/rs/chat?new=agent');
+ await screen.rerender(crew(5, { owner: false }));
+ await expect.element(screen.getByRole('link', { name: 'New agent' })).not.toBeInTheDocument();
+});
+
+test('of more than eight Agents six show, with every one that waits, works or has something new, then the number more', async () => {
+ const screen = await render(crew(8));
+ expect(listed()).toHaveLength(8);
+ await screen.rerender(crew(18, { states: { a14: 'working', a15: 'waiting', a3: 'asleep' }, team: { a16: '2026-12-08T09:00:00Z' } }));
+ await expect.poll(listed).toEqual(['a0', 'a1', 'a2', 'a14', 'a15', 'a16']);
+ const more = screen.getByRole('button', { name: '12 more' });
+ await expect.element(more).toHaveAttribute('aria-expanded', 'false');
+ await more.click();
+ expect(listed()).toHaveLength(18);
+ await screen.getByRole('button', { name: 'Show less' }).click();
+ expect(listed()).toHaveLength(6);
+});
+
+test('the fold gives one line of small faces on a computer, and on a phone, which starts with the faces, the names with their pens', async () => {
+ vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ view: null, revision: 1 })));
+ const screen = await render(crew(18));
+ const fold = screen.getByRole('button', { name: 'Agents section' });
+ const lines = () => new Set([...document.querySelectorAll('.agent-cell')].map(cell => Math.round(cell.getBoundingClientRect().top))).size;
+ await expect.element(fold).toHaveAttribute('aria-expanded', 'true');
+ await fold.click();
+ await expect.element(fold).toHaveAttribute('aria-expanded', 'false');
+ expect([listed().length, lines()]).toEqual([18, 1]);
+ expect(document.querySelector('.agent-grid')!.getBoundingClientRect().height).toBe(32);
+ await expect.element(screen.getByRole('link', { name: 'Team chat with Agent 1 · Idle' })).toBeVisible();
+ // The computer's faces are its own choice; so are the phone's names.
+ await page.viewport(390, 844);
+ await expect.element(fold).toHaveAttribute('aria-expanded', 'false');
+ expect(lines()).toBe(1);
+ await expect.element(screen.getByText('Agent 1', { exact: true })).toBeVisible();
+ const row = document.querySelector('.agent-grid')!;
+ expect(row.scrollWidth, 'the faces swipe').toBeGreaterThan(row.clientWidth);
+ await fold.click();
+ await expect.element(screen.getByRole('link', { name: 'New private conversation with Agent 1', exact: true })).toBeVisible();
+ expect(lines()).toBe(6);
+ await page.viewport(1440, 900);
+ await expect.element(fold).toHaveAttribute('aria-expanded', 'false');
+ vi.unstubAllGlobals();
 });

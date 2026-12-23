@@ -209,16 +209,15 @@ export function useAgentLost(agent:string|undefined|null):boolean {
   ()=>!!store&&!!agent&&Object.hasOwn(store.first().agents,agent)&&!Object.hasOwn(store.get().agents,agent),()=>false);
 }
 
-// An Agent's tile in the sidebar (design-reference-orb: the sidebar tile): its 56px face with the state dot, and a name
-// for assistive technology that ends with the state in words, both following the sidebar's poll. `named` is what comes
-// before the state: the name, Main, New and the Agent's line.
-// `size`: the face's size, the panel's rows draw a small one (#3701); `line`: a quiet line after the name, then the state.
-export function AgentTile({agent,href,current:drawn,named,title,size=56,line,children}:{agent:string,href:string,current?:boolean,named:string[],title:string,size?:number,line?:string,children:ReactNode}) {
+// An Agent's tile in the sidebar (design-reference-orb: the sidebar tile): its face with the state dot, and a name for
+// assistive technology and a tooltip that end with the state in words (#4436: no line of its own says it), all following
+// the sidebar's poll. `named` is what comes before the state in the name: the Agent's, Main, New and the Agent's line.
+export function AgentTile({agent,href,current:drawn,named,title,children}:{agent:string,href:string,current?:boolean,named:string[],title:string,children:ReactNode}) {
  // The tile of the Agent whose Team chat or private Conversation is open is the current one (app/shell-place).
  const place=useShellPlace(); const current=drawn??((place.chat||place.section==='team')&&place.agent===agent);
  const {t}=useI18n(); const state=useAgentState(agent); const shown=useShownState(agent);
- return <Link className="agent-tile" data-agent={agent} data-birth href={href} aria-current={current?'true':undefined} aria-label={[...named,t(faceStateWords[shown])].join(' · ')} title={title}>
-  <AgentFace agent={agent} size={size} state={state} dot live/>{line===undefined?children:<span className="agent-tile__text">{children}<span className="agent-tile__line" aria-hidden="true">{line} · {t(faceStateWords[shown])}</span></span>}
+ return <Link className="agent-tile" data-agent={agent} data-birth href={href} aria-current={current?'true':undefined} aria-label={[...named,t(faceStateWords[shown])].join(' · ')} title={`${title} · ${t(faceStateWords[shown])}`}>
+  <AgentFace agent={agent} size={24} state={state} dot live/><span className="agent-tile__text">{children}</span>
  </Link>;
 }
 

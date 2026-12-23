@@ -78,8 +78,8 @@ test('a Manager renames the Agent with the bar: the Engine profile keeps its id,
  await page.reload();
  await expect(overlay.locator('#set-name')).toHaveValue('Docs Desk');
  await expect(overlay.locator('.ag-hero__name')).toHaveText('Docs Desk');
- await expect(page.locator('.sidebar .agent-tile:not(.agent-tile--new) .agent-tile__name')).toContainText(['Docs Desk']);
- await expect(page.locator('.sidebar .agent-tile:not(.agent-tile--new) .agent-tile__name')).not.toContainText(['FAQ Tuesday']);
+ await expect(page.locator('.sidebar .agent-tile .agent-tile__name')).toContainText(['Docs Desk']);
+ await expect(page.locator('.sidebar .agent-tile .agent-tile__name')).not.toContainText(['FAQ Tuesday']);
  // The chat's title, the "+" menu and the "@" list offer it by its new name.
  await page.goto(`/c/rs-learning/chat/${agent}`);
  await expect(page.getByRole('heading',{level:2,name:'Docs Desk'})).toBeVisible();
@@ -186,7 +186,7 @@ test('a name saved beside an About the Engine refuses is drawn at once, and the 
   await expect(overlay.locator('#set-save-err')).toHaveText('The name was saved, but the other changes weren\'t. Try saving them again.');
   // The name is saved everywhere gtmworks draws it; About stays on the bar to save again.
   await expect(overlay.locator('.ag-hero__name')).toHaveText('Docs Corner');
-  await expect(page.locator('.sidebar .agent-tile:not(.agent-tile--new) .agent-tile__name')).toContainText(['Docs Corner']);
+  await expect(page.locator('.sidebar .agent-tile .agent-tile__name')).toContainText(['Docs Corner']);
   await expect(overlay.locator('#dp-savebar')).toBeVisible();
   await expect(overlay.locator('#set-desc')).toHaveValue('Answers the docs questions.');
   expect(await nameOf()).toBe('Docs Corner');
@@ -211,7 +211,7 @@ test('after a move inside Settings, a saved name is drawn in the sidebar at once
   await overlay.getByRole('button',{name:'Save',exact:true}).click();
   await expect(overlay.locator('#set-save-err')).toHaveText('The name was saved, but the other changes weren\'t. Try saving them again.');
   await expect(overlay.locator('.ag-hero__name')).toHaveText('Docs Room');
-  await expect(page.locator('.sidebar .agent-tile:not(.agent-tile--new) .agent-tile__name')).toContainText(['Docs Room']);
+  await expect(page.locator('.sidebar .agent-tile .agent-tile__name')).toContainText(['Docs Room']);
   // The page under the bar was drawn again, and the line is still there.
   await expect(page).not.toHaveURL(/redrawn=/);
   await expect(overlay.locator('#set-save-err')).toHaveText('The name was saved, but the other changes weren\'t. Try saving them again.');

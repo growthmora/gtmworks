@@ -6,50 +6,71 @@ import { AgentFace } from '@/components/agent-face';
 import { faceStateWords } from '@/lib/agent-face-states';
 import { Birth } from '@/components/face-moments';
 import { ShellIcon } from '@/components/shell-icon';
-import { AgentTile, useAgentStates, useSidebarTeam } from './sidebar-live';
+import { AgentTile, useAgentStates, useSidebarChats, useSidebarTeam } from './sidebar-live';
 import AgentGrid from './agent-grid';
 import { useShellPlace } from './shell-place';
 import { useAgentAbouts } from './agent-abouts';
 import { agentsRead, shownName, useAgentRenames } from './agent-renames';
 import NewPrivateChatLink from './new-private-chat-link';
-import { FoldButton, useSectionFold } from './sidebar-view';
+import { useNarrow } from './frame';
+import { useSidebarView } from './sidebar-view';
 import { agentPageHref } from '@/lib/agent-page.mjs';
+import { agentsByName, firstAgents, standingOf, toggleAgentNames } from '@/lib/sidebar.mjs';
+import type { SidebarChat } from '@/lib/sidebar-chats';
 
 export type SidebarAgent={id:string,name:string,is_default:boolean,fresh:boolean};
 
 // The menu's one list of Agents (ADR 0041 items 1 to 3, #2080). Pressing an Agent's face opens its Team chat, the chat every
 // Member who may talk to the Agent reads; a pen on the face, shown under the pointer or the focus, opens a new private
-// Conversation with it, and a Viewer, who writes nowhere, has none. The Owner's "New agent" tile stays here (#1012).
+// Conversation with it, and a Viewer, who writes nowhere, has none. The Owner's "New agent" is the head's + (#1012, #4436).
+// The head's chevron turns the names into one line of faces and back; a phone starts with the faces (#4436). Of more than
+// eight Agents six show, with every one that waits, works or has something new, then a press for the rest.
 // A face is marked while its Team chat's last message is newer than the moment the reader last opened it, as the sidebar's
 // poll reads it (lib/team-chat.ts teamChatMarks, #1028); `team` is the Shell's own read until the poll answers. The chat
 // open now is never marked. Nothing is kept here as seen: the open is the server's, recorded only once the shown page
 // read the chat, so a read that failed leaves the mark for when the reader leaves.
-export default function SidebarChats({slug,company,agents,owner,writer,team:drawn}:{slug:string,company:string,agents:readonly SidebarAgent[],owner:boolean,writer:boolean,team:Record<string,string>}) {
+export default function SidebarChats({slug,company,agents,owner,writer,team:drawn,chats:drawnChats=null,person}:{slug:string,company:string,agents:readonly SidebarAgent[],owner:boolean,writer:boolean,team:Record<string,string>,chats?:SidebarChat[]|null,person?:string}) {
  const {t}=useI18n(); const abouts=useAgentAbouts();
  // A name this tab saved since the layout drew these Agents, as Settings at their own address save one (#3139).
  const renamed=useAgentRenames();
  const shown=agents.map(listed=>({...listed,name:shownName(renamed,listed.id,listed.name)}));
  // A new read of the layout gives a new list: what it read stands over this tab's renames.
  useEffect(()=>{ agentsRead(agents.map(listed=>listed.id)); },[agents]);
- const marks=useSidebarTeam()??drawn;
+ const marks=useSidebarTeam()??drawn; const polledChats=useSidebarChats();
  const place=useShellPlace();
  const open=place.section==='team'?place.agent:undefined;
- // Folded by the chevron beside the head, the faces are not drawn, and stay so after a reload (#3426).
- const {folded}=useSectionFold('agents');
+ const {view,change}=useSidebarView(); const narrow=useNarrow(); const names=agentsByName(view,narrow);
+ const states=useAgentStates(); const fresh=(agent:SidebarAgent)=>agent.fresh||!!marks[agent.id]&&agent.id!==open;
+ const here=place.chat||place.section==='team'?place.agent:undefined;
+ const quiet=(agent:SidebarAgent)=>{ const state=states(agent.id)??'idle'; return state==='idle'||state==='asleep'; };
+ // A Conversation that waits on the reader, a question it ended on included (#4434), says so of its Agent too.
+ const asking=new Set((polledChats??drawnChats)?.flatMap(chat=>chat.agent&&standingOf(chat,person)==='waiting'?[chat.agent]:[]));
+ const busy=firstAgents(shown,agent=>agent.is_default||agent.id===here||fresh(agent)||asking.has(agent.id)||!quiet(agent)).map(agent=>agent.id).join(' ');
+ // Which ones show changes with their states: while the pointer or the keyboard is on the list it holds still, so a press
+ // never lands on another Agent than the one it was aimed at.
+ const [held,setHeld]=useState(false); const [first,setFirst]=useState(busy);
+ if(!held&&first!==busy) setFirst(busy);
+ const [whole,setWhole]=useState(false);
+ const few=shown.filter(agent=>first.split(' ').includes(agent.id)); const rest=shown.filter(agent=>!few.includes(agent));
+ const listed=names&&!whole?few:names?shown:[...few,...rest];
  return <section className="sb-sec" aria-labelledby="lbl-agents">
-  <div className="sb-head"><h2 className="sb-label" id="lbl-agents">{t('agents')}</h2><FoldButton section="agents" name={t('agents')} controls="sb-agents"/></div>
+  <div className="sb-head"><h2 className="sb-label" id="lbl-agents">{t('agents')}</h2>
+   <button type="button" className="ibtn sb-fold" aria-label={t('sbViewSectionNamed',t('agents'))} aria-expanded={names} aria-controls="sb-agents" title={t(names?'sbAgentsShowFaces':'sbAgentsShowNames')}
+    onClick={()=>{ setWhole(false); change(was=>toggleAgentNames(was,narrow)); }}><ShellIcon name="chevronDown"/></button>
+   {/* Only the Owner adds an Agent; any other Member tells them (#1012). */}
+   {owner&&<Link className="ibtn sb-newagent" href={`/c/${slug}/chat?new=agent`} aria-label={t('newAgent')} title={t('newAgent')}><ShellIcon name="plus"/></Link>}</div>
+  <div onPointerEnter={event=>setHeld(event.pointerType!=='touch')} onPointerLeave={()=>setHeld(false)} onFocus={event=>{ if(event.target.matches(':focus-visible')) setHeld(true); }} onBlur={()=>setHeld(false)}>
   {/* A tile that arrives during the visit flashes once (#134). */}
-  {!folded&&<AgentGrid id="sb-agents" company={company} agents={agents.map(agent=>agent.id)}>{shown.map(agent=>{ const about=abouts[agent.id]; const news=!!marks[agent.id]&&agent.id!==open; return <li key={agent.id} className="agent-cell">
-   <AgentTile agent={agent.id} href={`/c/${slug}/team/${agent.id}`} named={[t('teamChatWith',agent.name),agent.is_default&&t('mainAgent'),agent.fresh&&t('agentNew'),news&&t('teamChatNew'),about].filter((part):part is string=>!!part)} title={about?`${agent.name} · ${about}`:agent.name} size={24} line={t('teamChat')}>
+  <AgentGrid id="sb-agents" company={company} faces={!names} agents={agents.map(agent=>agent.id)}>{listed.map(agent=>{ const about=abouts[agent.id]; const news=!!marks[agent.id]&&agent.id!==open; return <li key={agent.id} className="agent-cell">
+   <AgentTile agent={agent.id} href={`/c/${slug}/team/${agent.id}`} named={[t('teamChatWith',agent.name),agent.is_default&&t('mainAgent'),agent.fresh&&t('agentNew'),news&&t('teamChatNew'),about].filter((part):part is string=>!!part)} title={about?`${agent.name} · ${about}`:agent.name}>
     <bdi className="agent-tile__name">{agent.name}</bdi>{agent.is_default&&<span className="agent-tile__main" aria-hidden="true">{t('mainAgent')}</span>}
     {agent.fresh&&<><span className="agent-tile__new" aria-hidden="true">{t('agentNew')}</span><Birth agent={agent.id}/></>}
     {news&&<span className="sb-unread sb-unread--dot agent-tile__news" data-new aria-hidden="true"/>}
    </AgentTile>
    {writer&&<NewPrivateChatLink className="agent-cell__pen" slug={slug} agent={agent.id} name={agent.name}/>}
   </li>})}
-  {/* Only the Owner adds an Agent; any other Member tells them (#1012). */}
-  {owner&&<li><Link className="agent-tile agent-tile--new" href={`/c/${slug}/chat?new=agent`}><span className="agent-tile__plus"><ShellIcon name="plus"/></span><span className="agent-tile__name">{t('newAgent')}</span></Link></li>}
-  </AgentGrid>}
+  {names&&!!rest.length&&<li className="agent-more"><button type="button" className="thread-showmore" aria-expanded={whole} onClick={()=>setWhole(!whole)}>{whole?t('sbAgentsLess'):t('sbAgentsMore',rest.length)}</button></li>}
+  </AgentGrid></div>
  </section>;
 }
 

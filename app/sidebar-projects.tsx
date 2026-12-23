@@ -57,16 +57,18 @@ export default function SidebarProjects({slug,chats:drawn,person}:{slug:string,c
  const {say,live}=useMoveSaid(); const [dragged,setDragged]=useState<string|null>(null);
  useLayoutEffect(()=>{ const height=section.current?.getBoundingClientRect().height; if(height&&projects?.read) keepHeight(projects.company,height); });
  if(!projects) return null;
- // Until the Engine's projects are read, the section's place is held (#3028): its heading at once and one line where its
- // rows come, the line a person with no project reads (kept unseen), or the height it last had in this browser, so the
- // Conversations under it do not move when the read lands under the pointer. Folded, it holds only its head.
+ // Until the Engine's projects are read, the section's place is held (#3028): its head, and room for its rows, the height
+ // it last had in this browser, so the Conversations under it do not move when the read lands under the pointer. Folded, it
+ // holds only its head. A section that held rows (taller than a head, 44px on a phone) or was folded keeps the head of one
+ // that has projects; any other is its name and its + alone, as a person with no project has it (#4436).
+ const had=sectionFolded||(held??0)>44;
  if(!projects.read) return <section className="sb-sec prj-sec" aria-labelledby="lbl-projects" aria-busy="true" style={held&&!sectionFolded?{minHeight:held}:undefined}>
   {/* The head the read draws, its buttons waiting: the same height, so nothing under it moves when the read lands. */}
   <div className="prj-head"><h2 className="sb-label" id="lbl-projects">{t('projects')}</h2>
-   <FoldButton section="projects" name={t('projects')} controls="sb-projects"/>
+   {had&&<FoldButton section="projects" name={t('projects')} controls="sb-projects"/>}
    <button type="button" className="ibtn prj-add" aria-label={t('projectOpenFolder')} title={t('projectOpenFolder')} aria-haspopup="dialog" disabled><ShellIcon name="plus"/></button>
-   <button type="button" className="ibtn sb-viewbtn" aria-label={t('sbViewProjects')} title={t('sbViewProjects')} aria-haspopup="menu" disabled><ShellIcon name="sort"/></button></div>
-  {!sectionFolded&&<ul className="prj-list" id="sb-projects" aria-labelledby="lbl-projects"><li className="prj-zero prj-wait" aria-hidden="true">{t('projectsNone')}</li></ul>}
+   {had&&<button type="button" className="ibtn sb-viewbtn" aria-label={t('sbViewProjects')} title={t('sbViewProjects')} aria-haspopup="menu" disabled><ShellIcon name="sort"/></button>}</div>
+  {had&&!sectionFolded&&<ul className="prj-list" id="sb-projects" aria-labelledby="lbl-projects"/>}
  </section>;
  const {act,refresh}=projects;
  const key=projectKey;
@@ -161,17 +163,17 @@ export default function SidebarProjects({slug,chats:drawn,person}:{slug:string,c
  };
  return <section ref={section} className="sb-sec prj-sec" aria-labelledby="lbl-projects">
   <div className="prj-head"><h2 className="sb-label" id="lbl-projects">{t('projects')}</h2>
-   <FoldButton section="projects" name={t('projects')} controls="sb-projects"/>
+   {!!all.length&&<FoldButton section="projects" name={t('projects')} controls="sb-projects"/>}
    <button type="button" className="ibtn prj-add" aria-label={t('projectOpenFolder')} title={t('projectOpenFolder')} aria-haspopup="dialog" onClick={()=>setPicking(true)}><ShellIcon name="plus"/></button>
    {/* Last in the head, as the Conversations': its menu opens under it to the inside, within the sidebar. */}
-   {menu}</div>
-  {filtered&&!sectionFolded&&<div className="sb-filterline"><FilterOn hidden={filteredOut} clear={()=>setProjects({agents:[]})}/></div>}
-  {!sectionFolded&&<ul className="prj-list" id="sb-projects" aria-labelledby="lbl-projects">{shown.map(row)}
+   {!!all.length&&menu}</div>
+  {!!all.length&&filtered&&!sectionFolded&&<div className="sb-filterline"><FilterOn hidden={filteredOut} clear={()=>setProjects({agents:[]})}/></div>}
+  {/* With no project the section is its head and its + (#4436). */}
+  {!!all.length&&!sectionFolded&&<ul className="prj-list" id="sb-projects" aria-labelledby="lbl-projects">{shown.map(row)}
    {!!hidden.length&&<li className="prj-hid"><button type="button" className="sb-item prj-hidbtn" aria-expanded={showHidden} onClick={()=>setShowHidden(!showHidden)}><ShellIcon name="eyeOff"/>
     <span className="od-fill">{t('projectsHidden',hidden.length)}</span><span className="prj-hidbtn__a">{t(showHidden?'projectsFold':'projectsShow')}</span></button></li>}
    {showHidden&&hidden.map(row)}
-   {!all.length&&<li className="prj-zero">{t('projectsNone')}</li>}
-   {!!all.length&&!shown.length&&!hidden.length&&<li className="prj-zero">{t('sbViewNoProjectMatch')}</li>}</ul>}
+   {!shown.length&&!hidden.length&&<li className="prj-zero">{t('sbViewNoProjectMatch')}</li>}</ul>}
   {live}
   {dialogs}
   {deleting&&<DeleteProject project={deleting} cancel={()=>setDeleting(null)} confirm={()=>void remove(deleting)}/>}

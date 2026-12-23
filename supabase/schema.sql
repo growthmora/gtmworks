@@ -13385,7 +13385,7 @@ declare
  saved_fields constant jsonb := '["sort","group","then","rows","unread","agents","everyone","people","labels"]';
  choices constant jsonb := '{"conversations":{"sort":["activity","created","name"],"group":["day","status","agent","person","project","none"],"rows":["one","two"]},"projects":{"sort":["activity","name","manual"]}}';
  extra_groups constant jsonb := '["label"]';
- lists constant jsonb := '{"conversations":{"agents":null,"people":null},"projects":{"agents":null,"order":null},"sections":{"order":["agents","projects","conversations","addons","more"],"hidden":["agents","projects","conversations","addons","more"],"folded":["agents","projects","conversations"]}}';
+ lists constant jsonb := '{"conversations":{"agents":null,"people":null},"projects":{"agents":null,"order":null},"sections":{"order":["agents","projects","conversations","addons","more"],"hidden":["agents","projects","conversations","addons","more"],"folded":["agents","open:agents","projects","conversations"]}}';
  extra_lists constant jsonb := '{"conversations":{"labels":null}}';
  then_lists constant jsonb := '{"conversations":{"folded":null}}';
  part text; field text; value jsonb; item jsonb; entry jsonb; saved jsonb;

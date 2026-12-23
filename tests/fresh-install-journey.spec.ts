@@ -102,7 +102,7 @@ test('a fresh install walks from the setup link to sign-in, Lead, the board, Age
  await page.locator('.shell-rail [data-place="chats"]').click();
  const agents=page.locator('.sidebar section[aria-labelledby="lbl-agents"]');
  await expect(agents.getByRole('heading',{name:'Agents'})).toBeVisible();
- const leadTile=agents.locator('.agent-tile:not(.agent-tile--new)');
+ const leadTile=agents.locator('.agent-tile');
  await expect(leadTile).toHaveCount(1);
  await expect(leadTile).toHaveAccessibleName(/^Team chat with Lead · Main · /);
  await expect(leadTile.locator('.agent-tile__main')).toHaveText('Main');
