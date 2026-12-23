@@ -6,6 +6,7 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 import { giveSharedSpace } from './shared-space';
 import { dropKept } from './drop-kept';
+import { pageRequests } from './page-quiet';
 import { i18n } from '../lib/i18n.mjs';
 
 // Settings shows every section's Engine-backed parts within a second of its page, however many Agents the Company has
@@ -205,6 +206,10 @@ test('Providers shows its real controls within a second of drawing on a cold vis
  test.setTimeout(240000);
  await page.setViewportSize({width:1440,height:900});
  const address='/c/rs-learning/settings?section=models';
+ const partReads=await pageRequests(page,url=>url.pathname==='/api/settings-parts');
+ // A page left open still reads its parts, one behind another: a read of it sent after the save, or after the count began,
+ // was counted as the next page's (#4422). So it ends its reads and is left before either.
+ const leave=async()=>{ await partReads.quiet('the page before'); await page.goto('about:blank'); };
  await signIn(page,'omar@example.com',address);
  await expect(page.locator('#md-default-value')).toBeVisible({timeout:60000});
  const reading=page.locator('.sov').getByText(en('settingsPartReading'),{exact:true});
@@ -280,17 +285,21 @@ test('Providers shows its real controls within a second of drawing on a cold vis
   expect(calls.length,`${name}: the sign-ins are one call`).toBe(1);
   expect(calls[0]?.filter(path=>path.startsWith('/api/providers/oauth?profile=')).length,`${name}: that call holds every profile's own sign-in`).toBeGreaterThanOrEqual(AGENTS);
  };
+ await leave();
  await dropKept(page,company,lead);
  await visit('cold');
  oneSignInCall('cold, both sign-ins on the root');
  // Partly kept: a save dropped everything, then a visit read every part but the keys and the sign-ins (the browser's own
  // requests for them never reached the server), so the models, the Providers' lists and speech are kept and those two
  // are not.
+ await leave();
  await dropKept(page,company,lead);
  await page.route(/\/api\/settings-parts\?.*part=(?:keys|signIns)(?:&|$)/,route=>route.abort());
  reads=[]; drawn=Date.now();
  await page.goto(address);
  await expect.poll(()=>['models','providers','speech'].filter(part=>!reads.some(read=>read.part===part&&read.good)),{timeout:30000}).toEqual([]);
+ // Left before its two reads are let through again: it asks each of them again on a pause.
+ await leave();
  await page.unroute(/\/api\/settings-parts\?.*part=(?:keys|signIns)(?:&|$)/);
  const kept=await visit('models kept, keys and sign-ins not');
  // The parts with nothing to show are read first: the reads behind what the kept parts show are asked once both answered.
@@ -301,6 +310,7 @@ test('Providers shows its real controls within a second of drawing on a cold vis
  const codex=fake.settings.defaultCredentials['openai-codex'];
  delete fake.settings.defaultCredentials['openai-codex'];
  try {
+  await leave();
   await dropKept(page,company,lead);
   await visit('cold, Claude alone on the root');
   oneSignInCall('cold, Claude alone on the root');

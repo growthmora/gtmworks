@@ -146,11 +146,12 @@ test('an Engine whose every reading is a new one is not asked without end', asyn
   : url.includes('of=spend') ? { ...ofSpend(), spend: chart([{ ...spend, total: next() % 1000 }], next()) } : ofSales({ leads: chart([leads], next()), sales: chart([sales], next()) })); });
  const waits = vi.spyOn(window, 'setTimeout');
  await figures();
- await expect.poll(() => asked.length).toBe(8);
+ // They go out in rounds, each once the last one's answers are drawn: longer than a poll's one second on a busy machine (#4422).
+ await expect.poll(() => asked.length, { timeout: 5000 }).toBe(8);
+ // The next one of each App is put off for the rest of its quarter of a minute, not dropped: the last answers are drawn by then.
+ await expect.poll(() => waits.mock.calls.filter(([, wait]) => Number(wait) > 10000 && Number(wait) <= 15000).length, { timeout: 5000 }).toBeGreaterThanOrEqual(2);
  await new Promise(resolve => setTimeout(resolve, 300));
  expect(asked).toHaveLength(8);
- // The next one is put off, not dropped.
- expect(waits.mock.calls.filter(([, wait]) => Number(wait) > 14000 && Number(wait) <= 15000).length).toBeGreaterThan(0);
  waits.mockRestore();
  expect(cells('h-days').map(cell => bars(cell).length)).toEqual([7, 7, 7]);
 });

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { openApps, openMore, showPanel, signIn } from './sign-in';
 import { framesDrawn } from './page-quiet';
+import { boxOf } from './box-of';
 import { idle } from './navigation-measure';
 import { watchPlaceholders, wholePages } from './slow-reads';
 
@@ -288,8 +289,8 @@ test('A Viewer has no composer and the server refuses their message',async({page
 // Omar's Conversation with Ads, six turns long, on its Engine session (#883), whose read the fake Engine holds (#172).
 const omar='20000000-0000-0000-0000-000000000001';
 // Found and measured in one task of the page's: the page's own placeholder takes the loading one's place in between, and a
-// box asked of the one just replaced is none (#4182).
-const where=(page:Page,selector:string)=>page.evaluate(selector=>{ const box=document.querySelector(selector)!.getBoundingClientRect(); return {x:Math.round(box.x),y:Math.round(box.y),width:Math.round(box.width),height:Math.round(box.height)}; },selector);
+// box asked of the one just replaced is none (#4182, tests/box-of.ts).
+const where=async(page:Page,selector:string)=>{ const box=await boxOf(page,selector); return {x:Math.round(box.x),y:Math.round(box.y),width:Math.round(box.width),height:Math.round(box.height)}; };
 
 test('a Conversation whose messages are slow shows the placeholder in its transcript, under its title and over its composer, then its messages at the newest',async({page})=>{
  const fake=await laneHermes();
