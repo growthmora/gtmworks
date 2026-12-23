@@ -21020,8 +21020,8 @@ ALTER TABLE public.company_log ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY company_log_read ON public.company_log FOR SELECT TO authenticated USING ((public.is_member(company_id) AND public.can_see_agent(company_id, agent_id) AND public.can_see_agent(company_id, actor_id) AND ((card_agent_id IS NULL) OR public.can_see_agent(company_id, card_agent_id) OR (actor_id = auth.uid()) OR ((details ->> 'teller'::text) = (auth.uid())::text)) AND ((card_conversation_agent_id IS NULL) OR public.can_see_agent(company_id, card_conversation_agent_id) OR (actor_id = auth.uid()) OR ((details ->> 'teller'::text) = (auth.uid())::text)) AND (((details ->> 'channel_id'::text) IS NULL) OR (actor_id = auth.uid()) OR ((details ->> 'teller'::text) = (auth.uid())::text) OR public.is_company_owner(company_id)) AND (((details ->> 'private'::text) IS NULL) OR (actor_id = auth.uid()) OR ((details ->> 'teller'::text) = (auth.uid())::text) OR
 CASE
-    WHEN ((details ->> 'private'::text) = 'owners'::text) THEN public.is_company_owner(company_id)
-    ELSE public.can_manage_company(company_id)
+    WHEN (((details ->> 'private'::text) = 'managers'::text) OR (((details ->> 'private'::text) = 'true'::text) AND (source = ANY (ARRAY['hermes_agent_audit'::text, 'outside_assistant'::text])))) THEN public.can_manage_company(company_id)
+    ELSE public.is_company_owner(company_id)
 END) AND ((source <> 'member_audit'::text) OR public.can_read_member_history(company_id))));
 
 --

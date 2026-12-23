@@ -155,8 +155,8 @@ function describe(entry) {
     case 'card.moved': return before.list === after.list ? t('historyMovedInList', listName(after.list)) : t('historyMoved', listName(before.list), listName(after.list));
     case 'card.renamed': return t('historyRenamed', before.name ?? '');
     case 'card.archived': return t('historyArchived');
-    case 'card.member_added': return after.person === entry.person.id ? t('historyJoined') : t('historyMemberAdded', personOf(after.person).name);
-    case 'card.member_removed': return before.person === entry.person.id ? t('historyLeft') : t('historyMemberRemoved', personOf(before.person).name);
+    case 'card.member_added': return after.person === entry.person.id ? t('historyJoined') : t('historyMemberAdded', entry.subjectName ?? personOf(after.person).name);
+    case 'card.member_removed': return before.person === entry.person.id ? t('historyLeft') : t('historyMemberRemoved', entry.subjectName ?? personOf(before.person).name);
     case 'card.label_added': return t('historyLabelAdded', labelOf(after));
     case 'card.label_removed': return t('historyLabelRemoved', labelOf(before));
     case 'card.start_changed': return after.start ? t('historyStartSet', day(after.start)) : t('historyStartRemoved');
@@ -300,6 +300,8 @@ function countComments(id, by) {
   redrawFront(found.card);
 }
 let pendingComments = 0;
+/** The people a text mentions, by id, each once. @param {string} text @returns {string[]} */
+export const peopleIn = text => [...new Set([...text.matchAll(/\(mention:([0-9a-f-]{36})\)/gi)].map(found => found[1].toLowerCase()))];
 /** A comment as the store answers it, one the history can draw (#3613): an answer cut short holds less, and is not one. */
 const drawable = made => typeof made?.id === 'string' && typeof made.madeAt === 'string' && typeof made.body === 'string'
   && Boolean(made.person || made.agent) && Array.isArray(made.reactions);
@@ -316,7 +318,7 @@ async function postComment(id, text, draft) {
   const mine = personOf(myself);
   const pending = { id: `pending-comment-${++pendingComments}`, pending: true, card: id, body: text, madeAt: new Date().toISOString(), editedAt: null,
     person: { id: myself, name: mine.name }, agent: null, copiedFrom: null, mention: null, files: [], reactions: [],
-    mentions: [...new Set([...text.matchAll(/\(mention:([0-9a-f-]{36})\)/gi)].map(found => found[1].toLowerCase()))].map(person => ({ id: person, name: personOf(person).name })),
+    mentions: peopleIn(text).map(person => ({ id: person, name: personOf(person).name })),
     agents: [...new Set([...text.matchAll(/\(agent:([0-9a-f-]{36})\)/gi)].map(found => found[1].toLowerCase()))].map(agent => agentsOffered().find(one => one.id === agent)).filter(Boolean) };
   const shown = cardHistory?.card === id;
   if (shown) { cardHistory.comments.unshift(pending); drawHistory(); }
@@ -374,7 +376,7 @@ function editComment(comment) {
     if (editEditor !== editor) return;
     editingComment = null; editEditor = null; drawHistory(); historyBox.querySelector(`[data-focus="edit-${comment.id}"]`)?.focus();
   };
-  const editor = commentEditor({ body: comment.body, label: t('editComment'), cancel: stop, saved: stop, save: async text => {
+  const editor = commentEditor({ body: comment.body, known: comment.mentions, label: t('editComment'), cancel: stop, saved: stop, save: async text => {
     const made = await write('PATCH', `comments/${comment.id}`, { body: text });
     if (!made) return false;
     replaceComment(made);

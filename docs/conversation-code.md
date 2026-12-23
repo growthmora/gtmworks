@@ -55,6 +55,9 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 |---|---|
 | A private Conversation's newest messages read as its page is opened and drawn with it, before the browser's own read (#3028) | `lib/conversation-messages/first.ts` |
 | A Conversation's files: one read by its key, and the Files tab's list | `lib/conversation-messages/files.ts` |
+| The files an Agent's message hands over, for a private Conversation and a Team chat: their numbers and kinds, the folders listed for a name written alone, and what a stopped work sandbox says of them (#4445) | `lib/reply-message-files.ts` |
+| A Team chat's files: each message read with the folder of the Agent that wrote it, and nothing of `attachments/` (#4445); one read by its key is `readTeamChatFile` in `lib/team-chat.ts`, behind `app/c/[slug]/files/team/[agent]/[file]/route.ts` | `lib/team-chat-files.ts` |
+| The answer of both file routes: headers, `Range`, the ETag and the refusals | `lib/reply-file-answer.mjs` |
 | A reply read aloud | `lib/conversation-messages/speak.ts` |
 | One Step of a reply opened | `lib/conversation-messages/step.ts` |
 | A Conversation a message links, checked as the sender's own and written as Hermes Desktop's `@session:` line; read back as the reader's own (#1505) | `lib/conversation-links.mjs` |
@@ -109,6 +112,8 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The shelf above the queue: the Agent's goal, to-do list and background processes, and what the person's browser keeps of it (hidden, dismissed) (#1508) | `shelf.tsx`, `shelf-store.ts` | `shelf.css` |
 | The side panel's list of Conversations: its groups, their folds and the places its rows keep (#4434; `lib/sidebar.mjs` arrangeConversations, standingOf, movePlaces) | `app/recent-chats.tsx`, `app/conversation-places.tsx` | `app/shell/rows.css` |
 | What a row of it says under its title: who it is and how it stands (#4434); what a Conversation ended with is read by gtmworks's plugin (`lib/session-words.ts`, `gtmworks-plugin/session_reads.py` last_words) | `app/conversation-row.tsx` | `app/shell/rows.css` |
+| The whole of a row (#4435): its facts, in the card a rested row opens beside the panel | `app/conversation-card.tsx` | `app/shell/row-facts.css` |
+| A row's ⋯ on a phone (#4435): the same facts and acts as a sheet, one of the shell's overlays (ADR 0075) | `app/conversation-sheet.tsx` | `app/shell/row-facts.css` |
 | A Conversation linked in a message (#1505): the list's row dragged or linked from its menu, and what the list and the box share | `linked-chat-row.tsx` | `app/shell/sidebar.css` |
 | A Conversation linked in a message (#1505): the tile and its preview, the drop layer, the line said as one is linked, the sent chip | `linked-chat.tsx` | `composer.css` |
 | An Agent's empty chat | | `empty-chat.css` |
@@ -144,6 +149,8 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | A Team chat send with files tried again, at once or after its staging was lost (#2084) | `team-chat-sends.test.mjs` |
 | A Team chat message's words drawn without the Engine's blocks (#2084) | `team-chat-words.test.mjs` |
 | A Team chat Run that ended with no reply tied to the message it delivered, never the chat's newest (#3250) | `team-chat-failed-turn.test.mjs` |
+| The files a Team chat's messages name, drawn and served to whoever may read it (#4445) | `team-chat-files.test.mjs` |
+| A file named alone on its line, looked for in the folder of the full path above it, in both kinds of chat (#4445) | `reply-bare-names.test.mjs` |
 | A background delegation's result row kept out of the Team chat thread on every page, and the writing line kept while the Agent works on it (#3332) | `team-chat-delegation.test.mjs` |
 | A connection card answered with Continue | `conversation-turns-connection-card.test.mjs` |
 | Sub-agents | `conversation-turns-subagents.test.mjs` |

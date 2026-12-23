@@ -24,6 +24,7 @@
 @import './screen-notes.css';
 @import './shell/inbox.css';
 @import './shell/rows.css';
+@import './shell/row-facts.css';
 @import './conversation/message-actions.css';
 @import './conversation/shelf.css';
 @import './conversation/queue.css';

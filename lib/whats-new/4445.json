@@ -1,0 +1,8 @@
+{
+ "issue": 4445,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Files an Agent makes open in the Team chat",
+  "body": "A file an Agent names in a Team chat is now one you can open, an image drawn in the reply itself, for everyone who reads the chat; a file named alone on its line opens too, there and in your own Conversations."
+ }
+}

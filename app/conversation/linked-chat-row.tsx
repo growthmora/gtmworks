@@ -3,7 +3,9 @@ import { useSyncExternalStore, type DragEvent as ReactDragEvent, type ReactNode 
 import { useI18n } from '@/lib/i18n-client';
 import Link from '@/lib/link';
 import { MoreMenu, type MoreMenuItem } from '@/app/more-menu';
-import { closeDrawer } from '@/app/frame';
+import { closeDrawer, useNarrow, useShellFrame } from '@/app/frame';
+import { RowSheet } from '@/app/conversation-sheet';
+import type { RowDoors } from '@/app/conversation-card';
 
 // A row of the person's list as a Conversation to link in a message (#1505; design-reference-conversation:
 // 1-box-draft-attachments, "Dragging onto the box"): dragged onto the open Conversation, or linked from its ⋯ menu ("Link
@@ -48,12 +50,14 @@ function useChatLinking(chat:LinkedChat) {
 }
 
 // A row of the person's list, which drags to link it while a box that takes a link is open; faded while it is dragged.
-export function ChatRowLink({chat,here,href,children,two=false,drawn}:{chat:LinkedChat&{unread?:boolean},here:boolean,href:string,children:ReactNode,two?:boolean,drawn?:(link:HTMLAnchorElement|null)=>void}) {
+export function ChatRowLink({chat,here,href,children,two=false,drawn,doors,describedBy}:{chat:LinkedChat&{unread?:boolean},here:boolean,href:string,children:ReactNode,two?:boolean,drawn?:(link:HTMLAnchorElement|null)=>void,doors?:RowDoors,describedBy?:string}) {
  const linking=useChatLinking(chat);
- return <Link ref={drawn} className={`sb-item thread-item${two?' thread-item--two':''}${chat.unread?' is-unread':''}${linking.dragging?' is-dragged':''}`} href={href} aria-current={here?'true':undefined} title={chat.title} {...linking.drag}>{children}</Link>;
+ return <Link ref={drawn} className={`sb-item thread-item${two?' thread-item--two':''}${chat.unread?' is-unread':''}${linking.dragging?' is-dragged':''}`} href={href} aria-current={here?'true':undefined} aria-describedby={describedBy} {...doors} {...linking.drag}>{children}</Link>;
 }
-// The row's ⋯ menu, with "Link in the message" first while a box that takes a link is open.
-export function ChatRowMenu({chat,label,items,onOpen}:{chat:LinkedChat,label:string,items:MoreMenuItem[],onOpen?:(open:boolean)=>void}) {
- const {item}=useChatLinking(chat);
+// The row's ⋯ menu, with "Link in the message" first while a box that takes a link is open; on a phone it opens as a sheet
+// (#4435), with the row's facts (`facts`, given the id its title takes) over the same items.
+export function ChatRowMenu({chat,label,items,onOpen,facts}:{chat:LinkedChat,label:string,items:MoreMenuItem[],onOpen?:(open:boolean)=>void,facts:(id:string)=>ReactNode}) {
+ const {item}=useChatLinking(chat); const narrow=useNarrow(); const {sheet,setSheet}=useShellFrame();
+ if(narrow&&setSheet) return <RowSheet sheet={sheet} setSheet={setSheet} label={label} items={item?[item,...items]:items} onOpen={onOpen} facts={facts}/>;
  return <MoreMenu label={label} look="thread-more" className="more-menu thread-menu" area=".thread-row" items={item?[item,...items]:items} onOpen={onOpen}/>;
 }

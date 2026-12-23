@@ -98,8 +98,8 @@ select results_eq($$select actor_id,actor_kind,actor_name,subject,agent_id,actio
   '{"hand":{"title":"انشر المقال"},"private":true,"teller":"20000000-0000-0000-0000-000000000003"}'::jsonb,current_setting('test.card')::bigint,current_setting('test.done_at')::timestamptz$$,
  'the press is logged once, privately, as the person who did it, with the step''s title');
 
--- Who reads them: each hand card only its Conversation's person, the Owner included; the done row its person, the Owner
--- and the Manager.
+-- Who reads them: each hand card only its Conversation's person, the Owner included; the done row its person and the
+-- Owner (#4454).
 create temporary table seen(n int, cards int, others int, logged int);
 grant insert on seen to authenticated;
 set local role authenticated;
@@ -114,8 +114,8 @@ insert into seen select 4,(select count(*) from public.reply_cards where kind='h
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000005',true);
 insert into seen select 5,(select count(*) from public.reply_cards where kind='hand'),(select count(*) from public.reply_cards where conversation_id<>'f9000000-0000-0000-0000-000000000005'),(select count(*) from public.company_log where action='agent_hand_done');
 reset role;
-select results_eq($$select * from seen order by n$$,$$values (1,1,0,1),(2,1,0,1),(3,1,0,1),(4,0,0,0),(5,3,0,0)$$,
- 'each person reads the hand cards of their own Conversation and no other, the Owner included; the done row is read by its person, the Owner and the Manager, and not by another Contributor or the Viewer');
+select results_eq($$select * from seen order by n$$,$$values (1,1,0,1),(2,1,0,0),(3,1,0,1),(4,0,0,0),(5,3,0,0)$$,
+ 'each person reads the hand cards of their own Conversation and no other, the Owner included; the done row is read by its person and the Owner, and not by the Manager, another Contributor or the Viewer');
 
 select * from finish();
 rollback;

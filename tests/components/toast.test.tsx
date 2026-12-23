@@ -134,6 +134,40 @@ test('a toast with an action stays 6 seconds, then takes the same leaving step',
  await expect.poll(() => toasts().length).toBe(0);
 });
 
+// #4435: a person who came to press Undo is never raced by its clock.
+test('a toast with an action stays while the pointer or the focus is on it, and has its 6 seconds again once both have left', async () => {
+ fakeClock();
+ const screen = await show(<button type="button">Elsewhere</button>);
+ toast('Archived', { action: { label: 'Undo', run() {} } });
+ await drawn();
+ const point = (type: string) => document.querySelector('.toast')!.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'mouse', relatedTarget: document.body }));
+ await vi.advanceTimersByTimeAsync(5000);
+ point('pointerover');
+ await vi.advanceTimersByTimeAsync(20000);
+ expect(leaving()).toHaveLength(0);
+ (screen.getByRole('button', { name: 'Undo' }).element() as HTMLElement).focus();
+ point('pointerout');
+ await vi.advanceTimersByTimeAsync(20000);
+ expect(leaving()).toHaveLength(0);
+ (screen.getByRole('button', { name: 'Elsewhere' }).element() as HTMLElement).focus();
+ await untilDrawn(() => vi.getTimerCount() > 0, 'the toast\'s clock');
+ await vi.advanceTimersByTimeAsync(5999);
+ expect(toasts()).toHaveLength(1);
+ expect(leaving()).toHaveLength(0);
+ await vi.advanceTimersByTimeAsync(1);
+ await expect.poll(() => leaving().length).toBe(1);
+});
+
+test('a toast whose raiser gave it a time keeps to it under the pointer: what its action takes back is timed too', async () => {
+ fakeClock();
+ await show();
+ toast('Forgotten', { time: 6000, action: { label: 'Undo', run() {} } });
+ await drawn();
+ document.querySelector('.toast')!.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', relatedTarget: document.body }));
+ await vi.advanceTimersByTimeAsync(6000);
+ await expect.poll(() => leaving().length).toBe(1);
+});
+
 test('a toast rises in and lifts out with the reference’s motion, and the toast that replaces it rises in again', async () => {
  fakeClock();
  const started: { name: string, duration: string, easing: string, fill: string, frames: (string | number | null | undefined)[][] }[] = [];

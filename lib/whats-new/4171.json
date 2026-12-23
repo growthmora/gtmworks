@@ -1,0 +1,8 @@
+{
+ "issue": 4171,
+ "date": "2026-12-23",
+ "en": {
+  "title": "The Agent’s details panel has a button of its own",
+  "body": "A button at the end of every chat’s head shows and hides the Agent’s details panel, in the Team chat too, and chats remember whether you left it open."
+ }
+}
