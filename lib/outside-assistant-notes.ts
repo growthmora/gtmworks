@@ -3,7 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { isUuid } from './uuid.mjs';
 import { noteColumns, noteOf, notePeople } from './screen-notes.mjs';
-import { companyNotFound, companyOf, failure, text, type PersonDb } from './outside-assistant-gate';
+import { companyNotFound, companyOf, failure, service, text, type PersonDb } from './outside-assistant-gate';
 
 // The Screen note tools of an Outside assistant (#4104, ADR 0077): an Administrator's assistant lists the Company's sent
 // notes, looks at a note's picture and writes back what became of it. The person's own database client acts with their
@@ -61,7 +61,8 @@ export function registerNoteTools(server: McpServer, { db }: Who) {
   if (ownerError) return failure('This person\'s Role could not be read. Try again.');
   if (owner !== true) return failure('This person is not an Administrator of that Company, so their Outside assistant cannot read its Screen notes.');
   if (typeof row.picture !== 'string' || !row.picture) return failure('That Screen note has no picture.');
-  const { data: file, error: fileError } = await db.storage.from('screen-notes').download(row.picture);
+  // Storage takes no assistant's token (scripts/install-nginx.conf): the server reads the picture of the note just read as them.
+  const { data: file, error: fileError } = await service().storage.from('screen-notes').download(row.picture);
   if (fileError || !file) return failure('That Screen note\'s picture could not be read.');
   const bytes = Buffer.from(await file.arrayBuffer());
   const ext = row.picture.split('.').pop();
