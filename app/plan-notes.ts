@@ -32,10 +32,14 @@ export function noteWords():Promise<NoteWords> {
  return wordsRead;
 }
 
+const asked=(filter:string,unreadOnly:boolean)=>{ const query=new URLSearchParams(); if(unreadOnly) query.set('unread','1'); if(filter) query.set('filter',filter); return query; };
+
 /** The person's notifications of one kind of the bell's filters ('' for every kind), only the unread ones or all, newest
  * first: `held` is null while reading and false when the Plan board does not answer; `more` says a page older than these
  * waits, which `next` reads; `reread` reads them again from the newest. Only the newest request's answer is kept, and a
- * change of kind clears what the last kind held (CodeRabbit on #3726). */
+ * change of kind clears what the last kind held (CodeRabbit on #3726). They follow what comes while the page is open as the
+ * bell's count does (each minute, when the window comes back, and when a Plan board page says so): what is new joins what is
+ * shown, and one of these reads that fails changes nothing. */
 export function usePlanNotes(slug:string,filter:string,unreadOnly:boolean,on=true) {
  const [notes,setNotes]=useState<{notes:Note[],unread:number,more:boolean}|null|false>(null);
  const latest=useRef(0);
@@ -43,7 +47,7 @@ export function usePlanNotes(slug:string,filter:string,unreadOnly:boolean,on=tru
   if(!on) return;
   const ask=++latest.current;
   if(!from.length) setNotes(null);
-  const query=new URLSearchParams(); if(unreadOnly) query.set('unread','1'); if(filter) query.set('filter',filter);
+  const query=asked(filter,unreadOnly);
   const last=from.at(-1); if(last) query.set('before',String(last.id));
   void addon<{unread:number,notifications:Note[]}>(slug,'GET',`notifications?${query}`).then(
    answer=>{ if(ask===latest.current) setNotes({notes:[...from,...answer.notifications],unread:answer.unread,more:answer.notifications.length>=pageSize}); },
@@ -52,6 +56,25 @@ export function usePlanNotes(slug:string,filter:string,unreadOnly:boolean,on=tru
  const reread=useCallback(()=>read([]),[read]);
  const next=useCallback(()=>{ if(notes&&notes.more) read(notes.notes); },[notes,read]);
  useEffect(()=>{ queueMicrotask(reread); },[reread]);
+ useEffect(()=>{
+  if(!on) return;
+  let newest=0;
+  const follow=()=>{
+   if(document.visibilityState!=='visible') return;
+   const shown=latest.current, ask=++newest;
+   void addon<{unread:number,notifications:Note[]}>(slug,'GET',`notifications?${asked(filter,unreadOnly)}`).then(({unread,notifications})=>{
+    if(ask===newest&&shown===latest.current) setNotes(held=>{
+     if(!held) return held;
+     // A whole page: older ones already shown stay under it. Less than one is every one there is.
+     const whole=notifications.length>=pageSize, last=notifications.at(-1), older=whole&&last?held.notes.filter(note=>note.id<last.id):[];
+     return {notes:[...notifications,...older],unread,more:whole&&(!older.length||held.more)};
+    });
+   },()=>{});
+  };
+  const every=setInterval(follow,60000);
+  document.addEventListener('visibilitychange',follow); window.addEventListener('planboard:notes',follow);
+  return ()=>{ newest=-1; clearInterval(every); document.removeEventListener('visibilitychange',follow); window.removeEventListener('planboard:notes',follow); };
+ },[slug,filter,unreadOnly,on]);
  return {held:notes,reread,next};
 }
 

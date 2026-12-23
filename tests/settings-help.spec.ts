@@ -11,7 +11,7 @@ const sections = ['company', 'members', 'agents', 'learning', 'models', 'apps', 
 // The explanations that were paragraphs under a name, by catalogue key; none may show until its "i" is opened.
 const help = ['settingsCompanySub', 'settingsAgentsSub', 'settingsUsageSub', 'settingsAccountSub', 'settingsModelsSub',
  'settingsKnowledgeSub', 'settingsLearningSub', 'settingsBackupSub', 'settingsRoutinesSub', 'settingsTeamHint',
- 'settingsModelsDefaultHint', 'settingsModelsEachHint', 'settingsSpeechHint', 'settingsLearnOwnerHint'] as const;
+ 'settingsSpeechHint', 'settingsLearnOwnerHint'] as const;
 const overlayOf = (page: Page) => page.locator('.sov');
 
 

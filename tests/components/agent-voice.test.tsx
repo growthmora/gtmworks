@@ -116,7 +116,7 @@ test('while the section has unsaved changes Listen is off with the line to save 
  await expect.element(listen).toBeEnabled();
  await screen.getByRole('radio', { name: '1.25×' }).click();
  await expect.element(listen).toBeDisabled();
- await expect.element(screen.getByText('Save your changes first: “Listen” plays the saved voice.')).toBeVisible();
+ await expect.element(screen.getByText('Save first: Listen plays the saved voice.')).toBeVisible();
  // Save sends the changed speed, the Engine keeps it, and Listen is back.
  await screen.getByRole('button', { name: 'Save', exact: true }).click();
  await expect.poll(() => document.getElementById('dp-savebar')?.hidden).toBe(true);
@@ -125,7 +125,7 @@ test('while the section has unsaved changes Listen is off with the line to save 
  const speedHelp = document.getElementById('set-speed-hint')!;
  expect(speedHelp.checkVisibility()).toBe(false);
  await screen.getByRole('button', { name: 'More about Voice speed' }).click();
- await expect.element(screen.getByText('1× is normal speed. Slower is clearer for numbers and names.')).toBeVisible();
+ await expect.element(screen.getByText('1× is normal; slower is clearer for numbers and names.')).toBeVisible();
 });
 
 test('the line beside Listen says the text goes to Microsoft', async () => {
@@ -168,7 +168,7 @@ test('a Listen answer that arrives after the speed changed is dropped, not playe
  await screen.getByRole('button', { name: 'Listen' }).click();
  await screen.getByRole('radio', { name: '1.25×' }).click();
  answer(answerFor({ dataUrl: 'data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAA', mimeType: 'audio/mpeg' }));
- await expect.element(screen.getByText('Save your changes first: “Listen” plays the saved voice.')).toBeVisible();
+ await expect.element(screen.getByText('Save first: Listen plays the saved voice.')).toBeVisible();
  await new Promise(resolve => setTimeout(resolve, 50));
  expect(FakeAudio.made).toHaveLength(0);
 });
@@ -184,13 +184,13 @@ test('a provider with no list of voices shows the saved voice, its one line, and
  const voice = screen.getByRole('combobox', { name: 'Voice' });
  await expect.element(voice).toBeDisabled();
  await expect.element(voice).toHaveValue('en-US-AriaNeural');
- await expect.element(screen.getByText('The agent engine offers no list of voices for this provider, so the saved voice stays.')).toBeVisible();
+ await expect.element(screen.getByText('The Engine lists no voices for this provider.')).toBeVisible();
 });
 
 test('ElevenLabs with no key says the list is not there yet, and the saved voice still shows', async () => {
  const screen = await voicePage(read({ provider: 'elevenlabs', voice: 'pNInz6obpgDQGcFmaJgB', voiceName: 'pNInz6obpgDQGcFmaJgB',
   list: { state: 'found', available: false, voices: [] } }));
- await expect.element(screen.getByText('The agent engine has no list of voices from this provider yet: its key isn’t set.')).toBeVisible();
+ await expect.element(screen.getByText('The Engine has no voices from this provider yet; set its key.')).toBeVisible();
  await expect.element(screen.getByRole('combobox', { name: 'Voice' })).toBeDisabled();
 });
 

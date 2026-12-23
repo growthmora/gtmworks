@@ -512,9 +512,8 @@ function RoutineEditor({t,company,agent,routine,idPrefix,onClose,onChanged}:{t:T
      <option value="">{agentModel}</option>
      {models.map(choice=><option key={choice.value} value={choice.value}>{choice.label}</option>)}
     </select></div>
-   <fieldset className="rt-field rt-skills" aria-describedby={`${idPrefix}-skills-d`}>
+   <fieldset className="rt-field rt-skills">
     <legend className="rt-field__l">{t('routineSkills')}</legend>
-    <span className="set-hint" id={`${idPrefix}-skills-d`}>{t('routineSkillsHint')}</span>
     {skillNames.length?skillNames.map(skill=><label key={skill} className="rt-skill"><input type="checkbox" checked={skills.includes(skill)} onChange={event=>toggle(skill,event.target.checked)}/>
      <span className="rt-skill__text"><bdi dir="ltr" className="rt-skill__name">{skill}</bdi>{describe(skill)&&<span className="rt-skill__d"><bdi>{describe(skill)}</bdi></span>}</span></label>)
      :<span className="set-hint">{t('routineSkillsNone')}</span>}

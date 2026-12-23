@@ -23,18 +23,20 @@ const face=(agent:{id:string,name:string}|null)=>agent?<span className="lg-face"
 // "Waiting for your approval": the Cards of every board that wait on the reader, each opening over Waiting on you on its
 // own board, then the rows the server drew (`children`, `count` of them). Its count is the sidebar pill's sum; until the
 // first read it shows the rows alone with no count, and "Nothing waiting" only once every board has been read. A read that
-// failed with nothing kept says so above the rows and counts nothing, never a zero it does not know.
-export function WaitingPanel({company,slug,writer,count,children}:{company:string,slug:string,writer:boolean,count:number,children:ReactNode}) {
+// failed with nothing kept says so above the rows and counts nothing, never a zero it does not know, and so does a list
+// the server could not read (`listUnread`).
+export function WaitingPanel({company,slug,writer,count,listUnread=false,children}:{company:string,slug:string,writer:boolean,count:number,listUnread?:boolean,children:ReactNode}) {
  const {t}=useI18n();
  const every=useEveryBoardCards(company);
  const unread=!every.cards&&every.state==='failed';
  const waiting=useWaitingCards(company);
  const cards=unread?undefined:waiting;
- const total=cards===undefined?undefined:count+cards.length;
+ const total=cards===undefined||listUnread?undefined:count+cards.length;
  return <section className="panel panel--wait" aria-labelledby="h-wait"><div className="panel__h"><h2 id="h-wait">{t(writer?'numbersWaitingYou':'numbersWaitingTeam')}</h2><span className="muted num">{total}</span></div>
   {unread&&<p className="wait-empty" role="status"><span>{t('numbersBoardUnread')}</span></p>}
+  {listUnread&&<p className="wait-empty" role="status"><span>{t('numbersWaitingUnread')}</span></p>}
   {cards?.length||count?<div className="panel-card">{cards?.map(card=><WaitingCard key={`${card.board?.slug??''}:${card.id}`} card={card} slug={slug} writer={writer}/>)}{children}</div>
-   :unread?null:cards===undefined?<div className="wait-empty" role="status"><span>{t('boardReading')}</span></div>
+   :unread||listUnread?null:cards===undefined?<div className="wait-empty" role="status"><span>{t('boardReading')}</span></div>
    :<div className="wait-empty"><b>{t('numbersNothingWaiting')}</b><span>{t('numbersNothingWaitingNote')}</span></div>}
  </section>;
 }
@@ -114,12 +116,12 @@ function useRoutineWeek(company:string,asked:number) {
 // "What the agents did this week": the Tasks an Agent finished or stopped on in the last seven days on every board of the
 // Company's Engine (lib/numbers.mjs agentsWeek), each naming its board and opening its Card on it, and the Routines each
 // Agent's profile ran that week, one line a Routine (#3402), among the log lines the
-// server drew (`logged`, an Agent's own acts gtmworks writes, a Skill it improved), newest first. The week's own read
+// server drew (`logged`, an Agent's own acts gtmworks writes, a Skill it improved; `logUnread` when it could not read them), newest first. The week's own read
 // (#3339) says when each stopped Task stopped, and carries the Tasks the Engine finished this week that a person has
 // since archived, so the week's cleanup takes none of them out. A done Task says its Agent's task is done, not who
 // finished it: a person may have moved it to Done while the Agent stays assigned. The week is seven days whatever
 // period the page shows.
-export function AgentsWeek({company,slug,role,asked=0,logged}:{company:string,slug:string,role:string,asked?:number,logged:{id:number,at:string,node:ReactNode}[]}) {
+export function AgentsWeek({company,slug,role,asked=0,logUnread=false,logged}:{company:string,slug:string,role:string,asked?:number,logUnread?:boolean,logged:{id:number,at:string,node:ReactNode}[]}) {
  const {t}=useI18n();
  // The week's own read of every board: only this part asks for each stop's time and the archived finished Tasks.
  const every=useEveryBoardCards(company,true);
@@ -151,9 +153,10 @@ export function AgentsWeek({company,slug,role,asked=0,logged}:{company:string,sl
  return <section className="panel" aria-labelledby="h-feed"><div className="panel__h"><h2 id="h-feed">{t('numbersAgentsDid')}</h2></div>
   {!every.cards&&every.state==='failed'&&<p className="wait-empty" role="status"><span>{t('numbersBoardUnread')}</span></p>}
   {routinesUnread&&<p className="wait-empty" role="status" data-routines-unread=""><span>{t('numbersRoutinesUnread')}</span></p>}
+  {logUnread&&<p className="wait-empty" role="status"><span>{t('numbersLogUnread')}</span></p>}
   {lines.length?<><ul className="feed">{lines.map(line=><li key={line.key}>{line.node}</li>)}</ul>
    {all.length>weekShown&&<p className="feed__more">{expanded?<button type="button" className="link-btn" onClick={()=>setExpandedFor(null)}>{t('numbersWeekShowFewer')}</button>:<><span>{t('numbersWeekMore',more)}</span><button type="button" className="link-btn" onClick={()=>setExpandedFor(asked)}>{t('numbersWeekShowRest')}</button></>}</p>}</>
-   :(!every.cards&&every.state==='failed')||routinesUnread?null:(!every.cards&&every.state==='reading')||routines===undefined?<div className="wait-empty" role="status"><span>{t('boardReading')}</span></div>
+   :(!every.cards&&every.state==='failed')||routinesUnread||logUnread?null:(!every.cards&&every.state==='reading')||routines===undefined?<div className="wait-empty" role="status"><span>{t('boardReading')}</span></div>
    :<div className="wait-empty"><span>{t('numbersAgentsNone')}</span></div>}
  </section>;
 }

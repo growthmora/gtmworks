@@ -9,7 +9,7 @@ import PasswordLinkForm, { passwordLinkInvalid, type PasswordLinkInvalid } from 
 
 type Mode='sign-in'|'first-run'|'first-owner'|'join'|'forgot'|'password-link';
 const copy={'sign-in':['signIn','welcomeBackToYourWorkspace'],'first-run':['setUpGtmworks','firstRunDescription'],'first-owner':['setUpGtmworks','firstOwnerDescription'],join:['joinTitle','joinDescription'],forgot:['forgotPassword','forgotPasswordDescription'],'password-link':['setNewPassword','passwordLinkDescription']} as const;
-export default function SignInScreen({next,wordmark,mode='sign-in',invalid,signIn=false}:{next:string,wordmark:ReactNode,mode?:Mode,invalid?:'setupInvalid'|'passwordTooShort'|'passwordsDoNotMatch'|'firstOwnerEmailTaken'|JoinInvalid|PasswordLinkInvalid,signIn?:boolean}) {
+export default function SignInScreen({next,wordmark,mode='sign-in',invalid,signIn=false}:{next:string,wordmark:ReactNode,mode?:Mode,invalid?:'setupInvalid'|'passwordTooShort'|'passwordTooLong'|'passwordsDoNotMatch'|'firstOwnerEmailTaken'|JoinInvalid|PasswordLinkInvalid,signIn?:boolean}) {
  const {t}=useI18n();
  const [title,description]=copy[mode];
  // Each form takes only the problems it can have; the password link's own two are no other form's.

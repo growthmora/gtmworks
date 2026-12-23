@@ -43,12 +43,10 @@ test('a Manager turns it on at 7 days and saves with the bar: the Agent\'s own p
  await expect(overlay.getByRole('heading',{name:'Conversations'})).toBeVisible();
  // Nothing saved reads as the Engine's own: off, three days, the days read-only while it is off.
  await expect(overlay.locator('#set-archive')).toHaveAttribute('aria-checked','false');
- await expect(overlay.locator('#set-archive-d')).toHaveText('Off: conversations stay until someone archives them');
  await expect(overlay.locator('#set-archive-days')).toHaveValue('3');
  await expect(overlay.locator('#set-archive-days')).toBeDisabled();
  await overlay.locator('#set-archive').click();
  await expect(overlay.locator('#set-archive')).toHaveAttribute('aria-checked','true');
- await expect(overlay.locator('#set-archive-d')).toContainText('moves to Archived within a day, where anyone can restore it');
  const days=overlay.locator('#set-archive-days');
  // A count the Engine would not take as whole days is not read as another one: a million, or a day and a half, puts
  // back the last whole-day count when the field is left.

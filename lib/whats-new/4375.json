@@ -1,0 +1,5 @@
+{
+ "issue": 4375,
+ "date": "2026-12-23",
+ "en": { "title": "A one-time routine is not lost when the server was off", "body": "A routine set to run once still runs if the server was off at that moment: it starts as soon as the server is back." }
+}

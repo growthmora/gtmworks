@@ -92,6 +92,28 @@ test('a one-time Routine runs once at the moment chosen, a past moment is the En
  } finally { await fake.close(); }
 });
 
+test('a one-time Routine whose moment passed while the Engine was off runs once it is back, unless a person chose to skip it (#4375)', async () => {
+ const fake=await twoAgents();
+ try {
+  const on=at(fake,adsProfile), when=Date.now()+3600e3, moment=new Date(when).toISOString().replace(/\.\d+Z$/,'Z');
+  const {routine:made}=await createRoutine(on,{name:'Tonight',prompt:'Post the launch',schedule:moment});
+  const {routine:daily}=await createRoutine(on,{name:'Moved to tonight',prompt:'Check the ads',schedule:'0 9 * * *'});
+  await changeRoutine(on,{id:daily.id,schedule:moment});
+  const {routine:skips}=await createRoutine(on,{name:'Only on time',prompt:'Say good luck',schedule:'0 9 * * *'});
+  await setRoutineOptions(on,{id:skips.id,options:{catchUp:false}});
+  assert.equal((await changeRoutine(on,{id:skips.id,schedule:moment})).routine.options.catchUp,false,'their choice stays');
+  await fake.stop(); await fake.start(when+6*3600e3);
+  // The first call after may find the connection of before, closed.
+  let listed=null; for(let asked=0;!listed&&asked<5;asked++) listed=(await readRoutines(on)).routines;
+  assert.deepEqual([made.id,daily.id].map(id=>{ const one=listed.find(each=>each.id===id); return one&&[one.state,one.lastStatus]; }),[['completed','ok'],['completed','ok']]);
+  assert.equal(listed.some(each=>each.id===skips.id),false,'the Engine takes one it skips away');
+  // Back to a repeating one, it is on the Engine's own rule again.
+  const {routine:once}=await createRoutine(on,{name:'Later',prompt:'Later',schedule:new Date(Date.now()+864e5).toISOString().replace(/\.\d+Z$/,'Z')});
+  assert.equal(once.options.catchUp,true);
+  assert.equal((await changeRoutine(on,{id:once.id,schedule:'0 9 * * *'})).routine.options.catchUp,null);
+ } finally { await fake.close(); }
+});
+
 test('the channels a result may go to are the Engine\'s connected platforms, never the task or a team chat', async () => {
  const fake=await twoAgents();
  try {

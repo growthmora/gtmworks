@@ -75,7 +75,6 @@ function Safety({company,agent,name,settings,readAt,owner,own}:{company:string,a
  return <>
   <section className="dp-sec ag-safety" aria-labelledby="sa-h">
    <h3 className="dp-label" id="sa-h"><span>{t('safetyAsksFirst')}</span></h3>
-   <p className="ag-note">{t('safetyAsksFirstSub')}</p>
    <div className="ag-choices" role="radiogroup" aria-label={t('safetyMode')} aria-busy={mode.saving||undefined}>
     {modes.map(([value,words])=><button key={value} type="button" role="radio" id={`sa-mode-${value}`} className={`ag-choice${value==='off'?' is-risk':''}`}
      aria-checked={mode.value===value} disabled={!canChange} onClick={()=>chooseMode(value)}>
@@ -115,8 +114,8 @@ function Safety({company,agent,name,settings,readAt,owner,own}:{company:string,a
    <h3 className="dp-label" id="sn-h"><span>{t('safetyNetwork')}</span></h3>
    <ul className="panel-card">
     <li className="panel-row">
-     <span className="panel-row__text"><span className="panel-row__t" id="sn-redact-t">{t('safetyRedact')}</span><span className="panel-row__d" id="sn-redact-d">{t('safetyRedactD')}</span></span>
-     <button type="button" className="switch" role="switch" id="sn-redact" aria-checked={redact.value===true} aria-labelledby="sn-redact-t" aria-describedby="sn-redact-d"
+     <span className="panel-row__text"><span className="panel-row__t" id="sn-redact-t">{t('safetyRedact')}</span></span>
+     <button type="button" className="switch" role="switch" id="sn-redact" aria-checked={redact.value===true} aria-labelledby="sn-redact-t"
       aria-busy={redact.saving||undefined} disabled={!canChange||redact.value===null} onClick={()=>one(redact,'redact',redact.value!==true,t('safetyRedact'))}/>
     </li>
    </ul>

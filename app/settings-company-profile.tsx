@@ -60,10 +60,10 @@ export function CompanyProfile({company,companyName,details,owner}:{company:stri
   } catch { setAi(!next); setAiError('companyAiFailed'); }
  }); };
  const field=(key:string,label:string,value:string,set:(v:string)=>void,extra:{hint?:string,type?:string,max:number,area?:boolean,dir?:'auto'|'ltr'})=>{
-  const common={className:'set-input',id:`${id}-${key}`,value,maxLength:extra.max,dir:extra.dir??'auto',onChange:(event:{target:{value:string}})=>{ set(event.target.value); setError(''); },'aria-describedby':extra.hint?`${id}-${key}-d`:undefined};
+  const common={className:'set-input',id:`${id}-${key}`,value,maxLength:extra.max,dir:extra.dir??'auto',onChange:(event:{target:{value:string}})=>{ set(event.target.value); setError(''); }};
   return <div className="set-field"><label className="set-label" htmlFor={`${id}-${key}`}>{t(label)}</label>
    {extra.area?<textarea rows={3} {...common} className="set-input set-textarea"/>:<input type={extra.type??'text'} {...common}/>}
-   {extra.hint&&<span className="set-hint" id={`${id}-${key}-d`}>{t(extra.hint)}</span>}</div>;
+   </div>;
  };
  // Anyone but an Administrator reads these as facts, never as fields to type in or a switch to press (ADR 0073).
  if(!owner) return <>
@@ -73,15 +73,15 @@ export function CompanyProfile({company,companyName,details,owner}:{company:stri
     {logo&&<FactRow label={t('companyLogo')} value={<span className="me__av pp-av"><img src={logo} alt="" className="co-logo"/></span>}/>}
    </div></section>
   <section className="dp-sec" aria-labelledby={`${id}-ai-h`}><h4 className="dp-label" id={`${id}-ai-h`}>{t('companyAiTitle')}</h4>
-   <div className="panel-card"><FactRow label={t('companyAiLabel')} value={t(ai?'companyAiIsOn':'companyAiIsOff')} hint={t('companyAiHint')}/></div></section>
+   <div className="panel-card"><FactRow label={t('companyAiLabel')} value={t(ai?'companyAiIsOn':'companyAiIsOff')}/></div></section>
  </>;
  return <>
   <section className="dp-sec" aria-labelledby={`${id}-h`}><h4 className="dp-label" id={`${id}-h`}>{t('companyDetails')}</h4>
    <div className="panel-card set-card">
     <form noValidate onSubmit={event=>{ event.preventDefault(); save(); }}>
-     {field('short','companyShortName',shortName,setShort,{hint:'companyShortNameHint',max:20,dir:'ltr'})}
+     {field('short','companyShortName',shortName,setShort,{max:20,dir:'ltr'})}
      {field('web','companyWebsite',website,setWebsite,{type:'url',max:200,dir:'ltr'})}
-     {field('desc','companyDescription',description,setDescription,{hint:'companyDescriptionHint',max:280,area:true})}
+     {field('desc','companyDescription',description,setDescription,{max:280,area:true})}
      {error&&<p className="set-err" role="alert">{t(error)}</p>}
      <button type="submit" className="btn btn--primary btn--sm" disabled={!pending&&!changed} {...whileSaving(pending)}>{t('saveCompanyDetails')}</button>
     </form>
@@ -100,8 +100,8 @@ export function CompanyProfile({company,companyName,details,owner}:{company:stri
    </div></section>
   <section className="dp-sec" aria-labelledby={`${id}-ai-h`}><h4 className="dp-label" id={`${id}-ai-h`}>{t('companyAiTitle')}</h4>
    <div className="panel-card"><div className="panel-row">
-    <span className="panel-row__text"><span className="panel-row__t" id={`${id}-ai`}>{t('companyAiLabel')}</span><span className="panel-row__d" id={`${id}-ai-d`}>{t('companyAiHint')}</span></span>
-    <button type="button" role="switch" className="switch" aria-checked={ai} aria-labelledby={`${id}-ai`} aria-describedby={`${id}-ai-d`} {...whileSaving(aiPending)} onClick={flip}/>
+    <span className="panel-row__text"><span className="panel-row__t" id={`${id}-ai`}>{t('companyAiLabel')}</span></span>
+    <button type="button" role="switch" className="switch" aria-checked={ai} aria-labelledby={`${id}-ai`} {...whileSaving(aiPending)} onClick={flip}/>
    </div></div>
    {aiError&&<p className="set-err" role="alert">{t(aiError)}</p>}
   </section></>;

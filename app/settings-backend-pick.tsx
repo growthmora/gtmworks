@@ -23,7 +23,6 @@ export function BackendPick({company,asked,route,id,words}:{company:string,asked
   {/* The field in its place while it is read, so the keys under it do not move when it comes. */}
   <div className="set-field"><label className="set-label" htmlFor={`${id}-reading`}>{t(`${words}Uses`)}</label>
    <select className="set-input" id={`${id}-reading`} disabled><option>{t(`${words}Reading`)}</option></select></div>
-  <p className="set-hint">{t(`${words}Hint`)}</p>
  </div>;
  if(!data) return <p className="set-hint" id={`${id}-unread`}>{t(`${words}UnreadNow`)}</p>;
  return <Picker company={company} data={data} route={route} id={id} words={words}/>;
@@ -41,13 +40,13 @@ function Picker({company,data,route,id,words}:{company:string,data:PickData,rout
  return <div className="ws-pick" id={id}>
   {options.length?<div className="set-field">
    <label className="set-label" htmlFor={`${id}-uses`}>{t(`${words}Uses`)}</label>
-   <select className="set-input" id={`${id}-uses`} value={apply.value??''} disabled={apply.applying} aria-busy={apply.applying||undefined} aria-describedby={`${id}-hint`}
+   <select className="set-input" id={`${id}-uses`} value={apply.value??''} disabled={apply.applying} aria-busy={apply.applying||undefined}
     onChange={event=>apply.pick(event.target.value)}>
     {!offered&&apply.value&&<option value={apply.value} disabled>{t(`${words}Other`,apply.value)}</option>}
     {options.map(option=><option key={option.key} value={option.key}>{option.name}</option>)}
    </select>
   </div>:<p className="set-hint" id={`${id}-none`}>{t(`${words}None`)}</p>}
-  <p className="set-hint" id={`${id}-hint`}>{t(`${words}Hint`)}</p>
+  {words==='videoBackend'&&<p className="set-hint" id={`${id}-hint`}>{t(`${words}Hint`)}</p>}
   <AppliedLines apply={apply} id={id} owner ownerOnly="" nameOf={nameOf}
    words={{differKey:`${words}Differ`,unread:t(`${words}Unread`,'{0}'),missing:t(`${words}Missing`,'{0}'),
     error:code=>t(code===`${words}NotAllowed`?`${words}OwnerOnly`:code===`${words}NotEnabled`?`${words}NotEnabled`:`${words}Error`)}}/>

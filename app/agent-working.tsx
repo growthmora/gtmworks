@@ -73,7 +73,6 @@ function Working({company,agent,name,settings,readAt,owner,own}:{company:string,
  return <>
   <section className="dp-sec ag-working" aria-labelledby="aw-pers-h">
    <h5 className="dp-label" id="aw-pers-h"><span>{t('workingPersonality')}</span></h5>
-   <p className="ag-note">{t('workingPersonalitySub')}</p>
    {/* A Role that cannot change it reads the one it has as text, as every other choice of an Agent's page reads for it
        (#615): a list of choices it cannot press would only say what it may not do. */}
    {canChange?<div className="ag-choices is-3" role="radiogroup" aria-labelledby="aw-pers-h" aria-busy={personality.saving||undefined}>
@@ -87,8 +86,8 @@ function Working({company,agent,name,settings,readAt,owner,own}:{company:string,
    <h5 className="dp-label" id="aw-tz-h"><span>{t('workingTimeZoneTitle')}</span></h5>
    <ul className="panel-card">
     <li className="panel-row ag-pick">
-     <span className="panel-row__text"><label className="panel-row__t" htmlFor="aw-tz">{t('workingTimeZone')}</label><span className="panel-row__d" id="aw-tz-d">{t('workingTimeZoneD')}</span></span>
-     <select className="set-input" id="aw-tz" dir="ltr" value={zone.value??''} aria-describedby="aw-tz-d" disabled={!canChange||zone.value===null||!zones.length} aria-busy={zone.saving||undefined}
+     <span className="panel-row__text"><label className="panel-row__t" htmlFor="aw-tz">{t('workingTimeZone')}</label></span>
+     <select className="set-input" id="aw-tz" dir="ltr" value={zone.value??''} disabled={!canChange||zone.value===null||!zones.length} aria-busy={zone.saving||undefined}
       onChange={event=>void one(zone,'zone',event.target.value,t('workingTimeZone'))}>
       {!zone.value&&<option value="" disabled>{t('workingTimeZoneUnset')}</option>}
       {withHeld(zones,zone.value||null).map(each=><option key={each} value={each}>{each}</option>)}
@@ -98,11 +97,10 @@ function Working({company,agent,name,settings,readAt,owner,own}:{company:string,
   </section>
   <section className="dp-sec ag-working" aria-labelledby="aw-ctx-h">
    <h5 className="dp-label" id="aw-ctx-h"><span>{t('workingContext')}</span></h5>
-   <p className="ag-note">{t('workingContextSub')}</p>
    <ul className="panel-card">
     <li className="panel-row">
-     <span className="panel-row__text"><span className="panel-row__t" id="aw-compress-t">{t('settingCompressionOn')}</span><span className="panel-row__d" id="aw-compress-d">{t('workingCompressOnD')}</span></span>
-     <button type="button" className="switch" role="switch" id="aw-compress" aria-checked={compress.value===true} aria-labelledby="aw-compress-t" aria-describedby="aw-compress-d"
+     <span className="panel-row__text"><span className="panel-row__t" id="aw-compress-t">{t('settingCompressionOn')}</span></span>
+     <button type="button" className="switch" role="switch" id="aw-compress" aria-checked={compress.value===true} aria-labelledby="aw-compress-t"
       aria-busy={compress.saving||undefined} disabled={!canChange||compress.value===null} onClick={()=>one(compress,'compress',compress.value!==true,t('settingCompressionOn'))}/>
     </li>
     <li className="panel-row ag-pick">
@@ -114,8 +112,8 @@ function Working({company,agent,name,settings,readAt,owner,own}:{company:string,
      </select>
     </li>
     <li className="panel-row ag-pick">
-     <span className="panel-row__text"><label className="panel-row__t" htmlFor="aw-cache">{t('settingPromptCache')}</label><span className="panel-row__d" id="aw-cache-d">{t('workingCacheD')}</span></span>
-     <select className="set-input" id="aw-cache" value={cache.value??''} aria-describedby="aw-cache-d" disabled={!canChange||cache.value===null} aria-busy={cache.saving||undefined}
+     <span className="panel-row__text"><label className="panel-row__t" htmlFor="aw-cache">{t('settingPromptCache')}</label></span>
+     <select className="set-input" id="aw-cache" value={cache.value??''} disabled={!canChange||cache.value===null} aria-busy={cache.saving||undefined}
       onChange={event=>one(cache,'cache',event.target.value,t('settingPromptCache'))}>
       {cache.value===null&&<option value="">{t('workingReading')}</option>}
       {caches.map(([value,words])=><option key={value} value={value}>{t(words)}</option>)}
@@ -131,8 +129,8 @@ function Working({company,agent,name,settings,readAt,owner,own}:{company:string,
      </select>
     </li>
     <li className="panel-row">
-     <span className="panel-row__text"><span className="panel-row__t" id="aw-loop-t">{t('settingLoopStop')}</span><span className="panel-row__d" id="aw-loop-d">{t('workingLoopStopD')}</span></span>
-     <button type="button" className="switch" role="switch" id="aw-loop" aria-checked={loopStop.value===true} aria-labelledby="aw-loop-t" aria-describedby="aw-loop-d"
+     <span className="panel-row__text"><span className="panel-row__t" id="aw-loop-t">{t('settingLoopStop')}</span></span>
+     <button type="button" className="switch" role="switch" id="aw-loop" aria-checked={loopStop.value===true} aria-labelledby="aw-loop-t"
       aria-busy={loopStop.saving||undefined} disabled={!canChange||loopStop.value===null} onClick={()=>one(loopStop,'loopStop',loopStop.value!==true,t('settingLoopStop'))}/>
     </li>
    </ul>
