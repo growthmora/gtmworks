@@ -87,6 +87,16 @@ db() { compose exec -T db psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -At
 # The stack's superuser over the container's own socket: for an Add-on's tables, which `postgres` does not reach (#1367).
 admin_db() { compose exec -T db psql -X -h /var/run/postgresql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -At "$@"; }
 migrations() { db -c 'select name from gtmworks_install.schema_migrations order by name'; }
+# The install's secrets no Engine, sandbox or exit may hold, as the NAME=value lines the keys scan reads on stdin (#4472).
+# SUPABASE_JWT_SIGNING_KEYS is a JSON list, so its private part has a line of its own: a copy of that part written any
+# other way is found too. A list without it is refused, so no scan passes for want of it.
+install_secrets() {
+  local private
+  private=$(sed -n 's/^SUPABASE_JWT_SIGNING_KEYS=.*"d":"\([^"]*\)".*/\1/p' .env.install)
+  [[ $private =~ ^[A-Za-z0-9_-]{43}$ ]] || { echo '.env.install holds no private part of SUPABASE_JWT_SIGNING_KEYS to scan for' >&2; return 1; }
+  grep -E '^(POSTGRES_PASSWORD|PGSODIUM_ROOT_KEY|SUPABASE_JWT_SECRET|SUPABASE_JWT_SIGNING_KEYS|SUPABASE_JWT_VERIFY_KEYS|SUPABASE_SERVICE_ROLE_KEY|WEBHOOK_ENCRYPTION_KEY|SETUP_CODE)=' .env.install || return 1
+  printf 'SUPABASE_JWT_SIGNING_KEY_PRIVATE=%s\n' "$private"
+}
 # Each install service's own address on the install network, so the Engine-network probe checks addresses as well
 # as names, which do not resolve there (#378, S5).
 install_service_ips() {
