@@ -9,7 +9,8 @@ import { motionEnded } from './settled';
 // - out: a control or a line of the shell cut by the visible edge of a clipping ancestor or of the window. Only an
 //   ancestor whose own CSS makes it scroll on that axis excuses it (a person scrolls to it);
 // - ellipsis: a control's own words cut with "…" when neither its name nor its title holds the full words; a
-//   Conversation's row shows its whole title in its card, or in its sheet on a phone (#4435, tests/sidebar-acts.spec.ts);
+//   Conversation's row shows its whole title and its Agent's whole name in its card, or in its sheet on a phone (#4435,
+//   tests/sidebar-acts.spec.ts);
 // - small: on a phone, a control of the shell a finger reaches by less than 44 × 44px, its invisible ::before band included;
 // - sideways: the page itself scrolls sideways, or the app's page scrolls at all: only its parts do, and a label placed
 //   outside them once let a finger push the whole app up over an empty screen, or a part on past its own end (#4138);
@@ -129,7 +130,7 @@ export function measureLayout({phone,parts,beyond,only}:{phone:boolean,parts:str
  for(const node of document.querySelectorAll('*')){
   if(!inShell(node)||!shown(node)||getComputedStyle(node).textOverflow!=='ellipsis'||node.scrollWidth<=node.clientWidth+1) continue;
   const control=node.closest('a[href],button,[role="button"],[role="menuitem"],[role="tab"],[role="option"],[role="link"]');
-  if(!control||node.matches('.thread-row > a.thread-item > .thread-item__txt > .od-truncate')) continue;
+  if(!control||node.matches('.thread-row > a.thread-item > .thread-item__txt > .od-truncate, .thread-row > a.thread-item .thread-item__who')) continue;
   const words=(node.textContent||'').replace(/\s+/g,' ').trim();
   const held=[control.getAttribute('aria-label'),control.getAttribute('title'),node.getAttribute('title')].some(full=>full&&full.includes(words));
   if(!held) ellipsis.push(name(control));

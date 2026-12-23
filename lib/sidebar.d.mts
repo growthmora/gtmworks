@@ -21,12 +21,15 @@ export type SavedView = { id: string, name: string, conversations: Omit<Conversa
 export type SidebarView = {
  conversations: ConversationView,
  projects: { sort: 'activity' | 'name' | 'manual', agents: string[], order: string[] },
- sections: { order: SidebarSection[], hidden: SidebarSection[], folded: SidebarSection[] },
+ sections: { order: SidebarSection[], hidden: SidebarSection[], folded: (SidebarSection | 'open:agents')[] },
  saved: SavedView[],
 };
 export const sidebarSections: readonly SidebarSection[];
 export const savedViewMost: number;
 export const defaultSidebarView: SidebarView;
+export function agentsByName(view: SidebarView, phone: boolean): boolean;
+export function toggleAgentNames(view: SidebarView, phone: boolean): SidebarView;
+export function firstAgents<T>(agents: readonly T[], busy: (agent: T) => boolean): T[];
 export function sidebarView(value: unknown, options?: { admin?: boolean }): SidebarView;
 export function addSavedView(view: SidebarView, name: string, id: string): SidebarView;
 export function renameSavedView(view: SidebarView, id: string, name: string): SidebarView;

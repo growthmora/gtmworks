@@ -102,7 +102,7 @@ test('in a Conversation the Contributor\'s "Call an agent" lists exactly the Age
   await plus.click();
   await expect(plus).toHaveAttribute('aria-expanded','true');
   await expect(page.getByRole('menuitem',{name:/^Attach a file/})).toBeFocused();
-  const seen=await page.locator('.sidebar .agent-tile:not(.agent-tile--new) .agent-tile__name').allTextContents();
+  const seen=await page.locator('.sidebar .agent-tile .agent-tile__name').allTextContents();
   expect(seen).not.toContain('Reach');
   // Connect apps is every Member's (#158; design-reference: plusMenuHTML's open-apps item), drawn once its code arrives,
   // among the product's own rows before the Agents (#2707). A Contributor has no Commands (#1202): the Agents follow under

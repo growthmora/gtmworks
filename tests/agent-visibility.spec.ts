@@ -43,7 +43,7 @@ test('the Owner shows an Agent to a Member, who then sees it while a hidden one 
  try {
   await signIn(member,'reviewer@example.com','/c/rs-learning/chat');
   await openNavigation(member);
-  await expect(member.locator('.sidebar .agent-tile:not(.agent-tile--new) .agent-tile__name')).toHaveText(['Lead','Meta Ads']);
+  await expect(member.locator('.sidebar .agent-tile .agent-tile__name')).toHaveText(['Lead','Meta Ads']);
   expect((await member.goto(`/c/rs-learning/chat/${seo}`))!.status()).toBe(404);
   await expect(member.getByRole('heading',{name:'Page not found'})).toBeVisible();
   const refused=await member.request.post('/api/conversations',{data:{company,conversation:randomUUID(),agent:seo,message:'Hello',sendKey:randomUUID()}});
@@ -54,7 +54,7 @@ test('the Owner shows an Agent to a Member, who then sees it while a hidden one 
   // with no reload, and its address is not found.
   await member.goto('/c/rs-learning/chat');
   await openNavigation(member);
-  const tiles=member.locator('.sidebar .agent-tile:not(.agent-tile--new) .agent-tile__name');
+  const tiles=member.locator('.sidebar .agent-tile .agent-tile__name');
   await expect(tiles).toHaveText(['Lead','Meta Ads']);
   const loaded=await member.evaluate(()=>performance.timeOrigin);
   await row.getByRole('switch',{name:'مراجع · Meta Ads'}).click();
@@ -72,7 +72,7 @@ test('the Owner shows an Agent to a Member, who then sees it while a hidden one 
   expect((await member.goto(`/c/rs-learning/chat/${ads}`))!.status()).toBe(404);
   await member.goto('/c/rs-learning/chat');
   await openNavigation(member);
-  await expect(member.locator('.sidebar .agent-tile:not(.agent-tile--new) .agent-tile__name')).toHaveText(['Lead']);
+  await expect(member.locator('.sidebar .agent-tile .agent-tile__name')).toHaveText(['Lead']);
  } finally { await context.close(); }
 
  // #1354: each switch is one line of the Activity log and of the Members change log, naming who, for whom and the Agent.

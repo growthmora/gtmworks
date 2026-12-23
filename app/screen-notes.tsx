@@ -41,5 +41,5 @@ export function ScreenNotesButton() {
 }
 export function ScreenNotesMenuButton() {
  const { t } = useI18n();
- return <button type="button" className="sn-menu-row" onClick={() => openScreenNotes()}><ShellIcon name="pencil"/><span>{t('screenNotesLeaveNote')}</span></button>;
+ return <button type="button" className="circle-btn" id="drawer-notes" aria-label={t('screenNotesLeaveNote')} title={t('screenNotesLeaveNote')} onClick={() => openScreenNotes()}><ShellIcon name="pencil"/></button>;
 }

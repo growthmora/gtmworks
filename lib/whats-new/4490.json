@@ -1,0 +1,8 @@
+{
+ "issue": 4490,
+ "date": "2026-12-23",
+ "en": {
+  "title": "An update leaves your Agents running when nothing of theirs changed",
+  "body": "When a new version changes only the pages, updating no longer restarts any Company's Agents, and the update says whether they were left running or replaced."
+ }
+}
