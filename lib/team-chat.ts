@@ -380,8 +380,8 @@ export async function teamChatPage(db:Database,{company,agent,make=true,offset=0
  * page draws it, so a key opens exactly what the page offered, from the folder of the Agent that wrote it, and nothing of an
  * Agent the reader is not shown or of an `attachments/` folder. `notNow` is an Engine or a work sandbox that cannot be read
  * now, never a file that is gone.
- * @param {Database} db @param {{company:string,agent:string,file:string}} target */
-export async function readTeamChatFile(db:Database,{company,agent,file}:{company:string,agent:string,file:string}):ReturnType<typeof readReplyFile> {
+ * @param {Database} db @param {{company:string,agent:string,file:string,look?:boolean}} target `look`: whether it is there and its size alone */
+export async function readTeamChatFile(db:Database,{company,agent,file,look}:{company:string,agent:string,file:string,look?:boolean}):ReturnType<typeof readReplyFile> {
  const key=/^f(\d{1,15})-\d{1,2}$/.exec(file);
  if(!key||!isUuid(company)||!isUuid(agent)) return {state:'missing'};
  const id=Number(key[1]);
@@ -412,7 +412,7 @@ export async function readTeamChatFile(db:Database,{company,agent,file}:{company
  if(!named) return {state:'missing'};
  const writer=named.profile===engine.profile?target:await targetOfProfile(db,company,shown,named.profile);
  if(writer.state!=='found') return {state:writer.state==='failed'?'notNow':'missing'};
- return readReplyFile(writer.engine,named.path,company);
+ return readReplyFile(writer.engine,named.path,company,{look});
 }
 type Shown=NonNullable<Awaited<ReturnType<typeof seenAgents>>>;
 // The other Agents the reader is shown, by profile.

@@ -16,7 +16,7 @@ import { readableConversation } from '../conversation-access';
 // folder in the Company's work sandbox, through the Engine's file routes. The Conversation's owner or an Administrator of
 // its Company reads it (lib/conversation-access). `notNow` is an Engine or a work sandbox that cannot be read now, never
 // a file that is gone.
-export async function readConversationFile(db:Database,{company,person,conversation,file}:{company:string,person:string,conversation:string,file:string}):Promise<{state:'found',name:string,type:string,body:Uint8Array<ArrayBuffer>}|{state:'missing'|'notNow'|'tooLarge'}> {
+export async function readConversationFile(db:Database,{company,person,conversation,file,look}:{company:string,person:string,conversation:string,file:string,look?:boolean}):Promise<{state:'found',name:string,type:string,body:Uint8Array<ArrayBuffer>}|{state:'missing'|'notNow'|'tooLarge'}> {
  const key=fileKey.exec(file);
  if(!key) return {state:'missing'};
  const id=Number(key[2]); const n=Number(key[3]);
@@ -46,13 +46,13 @@ export async function readConversationFile(db:Database,{company,person,conversat
  if(key[1]==='c') {
   const changed=await sessions.find(session,(each:SessionMessage)=>each.role==='tool'&&idOf(each)===id&&n<diffFiles(each).length,{message:id});
   if(changed.state!=='found') return {state:changed.state==='missing'?'missing':'notNow'};
-  return readReplyFile(target.engine,diffFiles(changed.message)[n].path,company);
+  return readReplyFile(target.engine,diffFiles(changed.message)[n].path,company,{look});
  }
  const reply=await sessions.find(session,(each:SessionMessage)=>each.role==='assistant'&&idOf(each)===id,{message:id});
  if(reply.state!=='found') return {state:reply.state==='missing'?'missing':'notNow'};
  const {paths,beside}=messageParts(reply.message,target.engine.profile);
  const path=[...paths,...beside][n];
- return path?readReplyFile(target.engine,path,company):{state:'missing'};
+ return path?readReplyFile(target.engine,path,company,{look}):{state:'missing'};
 }
 
 // One file of a Conversation as its Files tab lists it (#1331): its key under its message (the thread's own, so it opens

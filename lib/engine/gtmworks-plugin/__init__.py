@@ -39,6 +39,8 @@ sign-in it left waiting, so the person's way back finishes it (connections.py). 
 (#4449) is one sign-in their profiles link to: a picked Agent whose profile has files of its own again, after a sign-in
 here or one nobody finished, has its links back before its next turn calls a tool (app_sign_ins.py).
 
+A file a chat reply named that could not be handed over is told to the Agent as its next turn starts (handed.py).
+
 A ZIP a person attached to a private Conversation's message (#3534) is read by ``gtmworks_read_zip`` on every profile:
 its plain text, in the Engine where it was staged, for that Turn's session only (zips.py); the work sandbox cannot see
 the Engine's disk, and nothing is copied out of it.
@@ -93,7 +95,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, ad_spend, app_sign_ins, apps, auto_load, board, connections, generated, image_fallback, marks, plan, prompts, removals, routine_looks, routines, sales, saves, servers, surface, teamchat, webhooks, work_faults, zips
+from . import acts, ad_spend, app_sign_ins, apps, auto_load, board, connections, generated, handed, image_fallback, marks, plan, prompts, removals, routine_looks, routines, sales, saves, servers, surface, teamchat, webhooks, work_faults, zips
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -1206,6 +1208,12 @@ def _turn_started(**kwargs) -> None:
     servers.turn_started(_home(), _turn(kwargs))
 
 
+def _handed_over(conversation_history=None, platform="", **_kwargs):
+    """The Agent is told of a file its last reply named that the chat could not hand over (handed.py)."""
+    told = handed.note(conversation_history, str(platform or ""), str(_home()))
+    return {"context": told} if told else None
+
+
 def _turn_ended(**kwargs) -> None:
     servers.turn_ended(_home(), _turn(kwargs))
 
@@ -1299,6 +1307,8 @@ def register(ctx) -> None:
     # Every profile's turns are counted, so an asked MCP reload waits for none of them to be in progress (#2253, #1108).
     ctx.register_hook("pre_llm_call", _turn_started)
     ctx.register_hook("on_session_end", _turn_ended)
+    # A file the last reply named that did not arrive is told to the Agent beside the person's next message (handed.py).
+    ctx.register_hook("pre_llm_call", _handed_over)
     # A time zone written since the last read is the one each turn reads (#1245).
     ctx.register_hook("pre_llm_call", _clear_cached_time_zone)
     # Hermes's own connection tool, on every profile (#1133): who may start a sign-in, and where its answer goes. And each
