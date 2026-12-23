@@ -11392,6 +11392,7 @@ begin
  perform pg_advisory_xact_lock(hashtextextended('agent_name:'||c::text,0));
  perform public.check_agent_rename(c,agent,new_name,actor);
  select a.name into old from public.hermes_agents a where a.id=agent and a.company_id=c for update;
+ update public.conversations set agent_name=kept where company_id=c and agent_id=agent;
  if old=kept then return kept; end if;
  update public.hermes_agents set name=kept where id=agent and company_id=c;
  -- A name the Agent had before the list grew is stored already and is not copied: the row says it was withheld.

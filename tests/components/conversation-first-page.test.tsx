@@ -181,3 +181,22 @@ test('a chat reached inside the page stays drawn when its kept read goes while t
  await expect.poll(() => document.querySelector('[data-page]')?.getAttribute('data-tick') ?? 'waiting', { timeout: 4000 }).toBe('1');
  expect(page$()).toBe('Hello');
 });
+
+// #4165: the page's first HTML lays out each paragraph in its main language and isolates the other script's runs, as the
+// transcript does once hydrated.
+test('a reply in the server\'s first HTML reads right to left in its own words and isolates a Latin name and inline code', () => {
+ const arabic = '«Docs Desk» بيرد على أسئلة العملاء من المعرفة الموجودة في الشركة، ويراجع كل إجابة قبل أن يرسلها.';
+ const english = 'Plan the launch week and write the emails.';
+ const root = document.createElement('div');
+ root.innerHTML = renderToString(opened(`cv-first-${crypto.randomUUID()}`, fulfilled(page([
+  { ...person, body: '«Docs Desk» راجع الطلب ده' },
+  { ...reply, body: [arabic, english].join('\n\n') },
+ ]))));
+ const user = root.querySelector<HTMLElement>('.bubble--user')!;
+ expect([user.getAttribute('dir'), user.querySelector('bdi')?.textContent]).toEqual(['rtl', 'Docs Desk']);
+ const bubble = root.querySelector<HTMLElement>('.bubble--agent')!;
+ expect(bubble.getAttribute('dir')).toBe('rtl');
+ const paragraphs = [...bubble.querySelectorAll<HTMLElement>('p')];
+ expect(paragraphs.map(paragraph => paragraph.getAttribute('dir'))).toEqual(['rtl', 'ltr']);
+ expect([...paragraphs[0].querySelectorAll('bdi')].map(one => [one.textContent, one.getAttribute('dir')])).toEqual([['Docs Desk', 'ltr']]);
+});

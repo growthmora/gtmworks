@@ -810,7 +810,8 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   // Either way the plugin's own route keeps each profile's Owner sessions in `ownerSessions` and answers 404 Plugin not
   // found on a profile where the plugin is not loaded, as the dashboard does. The fake starts with it on, as every install
   // has it (#2939): only a test of the older per-profile place, or of an Engine with no plugin, turns it off.
-  // #4198: what gtmworks's plugin answers for the ad spend and the ad accounts (gtmworks-plugin/ad_spend.py), by route.
+  // #4198, #4199: what gtmworks's plugin answers for the ad spend, the ad accounts and the sales (gtmworks-plugin/ad_spend.py,
+  // sales.py), by route.
   adAnswers:/** @type {Record<string,(body:any)=>any>} */({}),adAsked:/** @type {{path:string,body:any}[]} */([]),
   bundledPlugin:true,bundledPluginDescription:'gtmworks: the plugin loaded with the install.',
   gatewayBusy:false,restarts:0,pluginsLoaded:/** @type {Map<string,string>} */(new Map()),
@@ -1985,9 +1986,9 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    const status=key&&request.headers.authorization===`Bearer ${key}`?settings.status:401;
    if(managed&&status===401) return send(response,401,{error:{message:request.headers.authorization,code:'gateway_auth_failed'}});
    if(status!==200) return send(response,status,{error:{message:request.headers.authorization}});
-   // #4198: gtmworks's plugin's routes on the gateway's own listener. An install with no Meta Ads app has no spend; a test
+   // #4198, #4199: gtmworks's plugin's routes on the gateway's own listener. An install with neither App has no figure; a test
    // gives `adAnswers` a function of the body for the route it needs answered.
-   if(request.method==='POST'&&request.url.startsWith('/gtmworks/ad-')) {
+   if(request.method==='POST'&&/^\/gtmworks\/(ad-|sales)/.test(request.url)) {
     const body=JSON.parse(raw||'{}'); settings.adAsked.push({path:request.url,body});
     return send(response,200,settings.adAnswers[request.url]?.(body)??{state:'no_app'});
    }

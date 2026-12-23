@@ -18,6 +18,9 @@ const other=randomUUID();
 // An Agent still on the Company's shared profile: its rename would rename the Company's profile, so it is never offered.
 const sharing=randomUUID();
 const profile=`ag-${agent.replaceAll('-','')}`;
+// #4165: a Conversation with a reply made before the rename, to show its sender line, message box and list row after it.
+const chat=randomUUID();
+const session=`session-${chat}`;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
@@ -31,11 +34,18 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.hermes_agents(id,company_id,connection_id,name,is_default,profile) values
    ('${agent}','${company}','${randomUUID()}','FAQ Tuesday',false,'${profile}'),
    ('${other}','${company}','${randomUUID()}','Writer',false,'ag-${other.replaceAll('-','')}');
+  insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,created_at) values
+   ('${chat}','${company}','20000000-0000-0000-0000-000000000001','${agent}','FAQ Tuesday','${session}',now()-interval '2 hours');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-'||replace('${company}','-',''),true)
    on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
   -- Both are shown the Agent, so the Contributor's refusal is their Role's, not an Agent they cannot see.
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}'),('${company}','${contributor}','${agent}'),('${company}','${viewer}','${agent}'),('${company}','${manager}','${other}');
  end $$;`);
+ const now=Math.floor(Date.now()/1000);
+ fake.settings.sessions.set(session,{profile,messages:[
+  {role:'user',content:'How do I reset my password?',timestamp:now-7200},
+  {role:'assistant',content:'Open Settings and choose your account.',timestamp:now-7190},
+ ]});
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
@@ -86,6 +96,23 @@ test('a Manager renames the Agent with the bar: the Engine profile keeps its id,
  // The Activity log reads the line in words: the Manager, the old name and the new one.
  await page.goto('/c/rs-learning/log');
  await expect(page.getByText('changed the name in the settings of Docs Desk').first()).toBeVisible({timeout:20000});
+});
+
+test('a Conversation with a reply made before the rename shows the new name on its sender line, in its message box and in All conversations',async({page})=>{
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${chat}`);
+ const turn=page.locator('.turn--agent').first();
+ await expect(turn.locator('.sender bdi')).toHaveText('Docs Desk',{timeout:20000});
+ await expect(turn.locator('.sender')).not.toContainText('FAQ Tuesday');
+ await expect(turn.locator('.bubble--agent')).toContainText('Open Settings and choose your account.');
+ await expect(page.getByRole('textbox',{name:'Message'})).toHaveAttribute('placeholder','Write to Docs Desk…');
+ await expect(page.locator('.chat__sub')).toHaveText('Private · with Docs Desk');
+ await page.goto('/c/rs-learning/conversations');
+ const row=page.locator('.cv-list .cv-row').filter({hasText:'How do I reset my password?'});
+ await expect(row).toBeVisible({timeout:20000});
+ await expect(row.locator('.cv-face')).toHaveAttribute('title','Docs Desk');
+ await page.getByRole('button',{name:'Filter conversations'}).click();
+ await expect(page.getByRole('dialog',{name:'Filter conversations'}).getByRole('checkbox',{name:/Docs Desk/})).toBeVisible();
+ await page.keyboard.press('Escape');
 });
 
 test('an empty, too long, secret-like or taken name is refused with its message, and nothing changes',async({page})=>{

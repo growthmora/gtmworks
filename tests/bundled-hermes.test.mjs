@@ -141,8 +141,8 @@ test('an Engine publishes no host port, joins its install network and its work n
   display:{message_reactions:true},
   platforms:{webhook:{enabled:true,extra:{host:'${API_SERVER_HOST}',port:8644}}},
   agent:{disabled_toolsets:['browser','tts','project','desktop_ui','catalog','onboarding']},
-  // #4198: the one App the plugin itself may call, for the Numbers page's ad spend.
-  plugins:{enabled:['gtmworks'],disabled:[],entries:{gtmworks:{mcp_allowlist:['meta-ads']}}}});
+  // #4198, #4199: the Apps the plugin itself may call, for the Numbers page's ad spend, leads and sales.
+  plugins:{enabled:['gtmworks'],disabled:[],entries:{gtmworks:{mcp_allowlist:['meta-ads','odoo']}}}});
  assert.deepEqual(managed.agent.disabled_toolsets,[...noAgentGets],'the managed list is the tools no Agent gets');
  // Nothing is copied between the Engine and the sandbox (#393): ssh_sync_files is false in the managed scope, and the
  // cont-init hook that adds that key to the pinned Engine runs before anything starts and fails the start if the pinned
