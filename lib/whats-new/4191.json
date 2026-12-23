@@ -1,0 +1,5 @@
+{
+ "issue": 4191,
+ "date": "2026-12-23",
+ "en": { "title": "An open Plan board follows the clock", "body": "A due date that passes turns late, and today moves on at midnight, on a board left open, with no reload." }
+}

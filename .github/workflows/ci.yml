@@ -247,8 +247,9 @@ jobs:
           if ((${#run_areas[@]})); then json=$(printf '"%s",' "${run_areas[@]}"); fi
           echo "install-areas=[${json%,}]" >> "$GITHUB_OUTPUT"
 
-  # The fast layers (#258, spec #255 D1): the static checks, the node tests and the component tests at the same time, in
-  # one command (scripts/ci-fast.mjs) whose steps each report a result that `check` lists. The dependencies are restored
+  # The fast layers (#258, spec #255 D1): the static checks and the component tests at the same time, in one command
+  # (scripts/ci-fast.mjs) whose steps each report a result that `check` lists; the node tests run beside it in the `node`
+  # job (#4182). The dependencies are restored
   # by the lock file's hash and the browser by Playwright's version, each saved straight after a fresh install, before
   # any test runs: the cache never holds the bundler's own (node_modules/.vite), so the component tests always start it
   # cold, as #218 found they must. Only the component step follows the first job's answer; an unknown answer runs it.
@@ -262,6 +263,7 @@ jobs:
       contents: read
     env:
       COMPONENTS: ${{ needs.changes.result == 'success' && needs.changes.outputs.components || 'true' }}
+      NODE_TESTS: 'false'
     outputs:
       steps: ${{ steps.fast.outputs.steps }}
     steps:
@@ -269,18 +271,12 @@ jobs:
       - id: checkout
         continue-on-error: true
         uses: actions/checkout@v4
-        with:
-          # The blocking-calls guard compares a pull request's changed specs with its base, which a shallow checkout
-          # does not hold (tests/blocking-calls.test.mjs, #2659).
-          fetch-depth: 0
       - name: wait before checking out again
         if: ${{ steps.checkout.outcome == 'failure' }}
         run: sleep $(( 60 + RANDOM % 60 ))
       - name: check out again
         if: ${{ steps.checkout.outcome == 'failure' }}
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: actions/setup-node@v4
         id: node
         with:
@@ -340,12 +336,9 @@ jobs:
         id: fast
         env:
           NPX_CACHE: ${{ runner.temp }}/npx-cache
-          # The base a pull request's blocking-calls guard compares its changed specs with (#2659); empty on a push or a
-          # queue group, where that part of the guard is skipped.
-          GTMWORKS_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: ./ci.sh fast
       # The failing tests' reports and each step's result (#3633), which `Full suite after merge` reads to name each failing
-      # component or node test in its ticket, as it names a browser shard's, and to keep a red step no test accounts for.
+      # component test in its ticket, as it names a browser shard's, and to keep a red step no test accounts for.
       # A components step stopped at its limit writes no JSON report; components-unfinished.json names what it ran (#3690).
       - name: keep the failing tests' reports
         if: ${{ failure() && steps.fast.outcome == 'failure' }}
@@ -355,7 +348,6 @@ jobs:
           path: |
             ci-ledger/fast/components.json
             ci-ledger/fast/components-unfinished.json
-            ci-ledger/fast/node-failures.jsonl
             ci-ledger/fast/steps.json
           if-no-files-found: ignore
           retention-days: 7
@@ -365,6 +357,76 @@ jobs:
         with:
           path: ${{ runner.temp }}/npx-cache
           key: npx-${{ runner.os }}-node-${{ steps.node.outputs.node-version }}-redocly-2.76.0
+
+  # The node tests, in shards on runners of their own (#4182). In the `fast` job they shared four cores with lint, types,
+  # knip and the component tests: that job was 11.3 of a queue group's 12.2 minutes at the median of the 154 green groups of
+  # 2026-12-21 and 22, the node tests its last half alone, and a test that met the crowded cores failed for the machine's
+  # sake (tests/pair-probes.test.mjs, five of eight failed groups). They need about 1030 s of processor time over some 570
+  # files, so three shards take each near three minutes. The matrix's one result is red when any shard is (`check`).
+  node:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.edit-only != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      # A failed checkout is tried once more after a wait, as the install job says (#3579, #3589).
+      - id: checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          # The blocking-calls guard compares a pull request's changed specs with its base, which a shallow checkout
+          # does not hold (tests/blocking-calls.test.mjs, #2659).
+          fetch-depth: 0
+      - name: wait before checking out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        run: sleep $(( 60 + RANDOM % 60 ))
+      - name: check out again
+        if: ${{ steps.checkout.outcome == 'failure' }}
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        id: node
+        with:
+          node-version: 22
+      # The dependencies the `fast` job keeps, by the same key; a miss installs them, and that job saves them.
+      - name: restore dependencies
+        id: modules
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            !node_modules/.vite
+            !node_modules/.cache
+          key: node-modules-${{ runner.os }}-node-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+      - name: install dependencies
+        if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+        run: npm ci
+      - name: the node tests
+        id: tests
+        env:
+          NODE_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          # The base a pull request's blocking-calls guard compares its changed specs with (#2659); empty on a push or a
+          # queue group, where that part of the guard is skipped.
+          GTMWORKS_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: ./ci.sh node
+      # The failing tests by name, for `Full suite after merge`'s tickets, as the `fast` job keeps its own (#3633).
+      - name: keep the failing tests' reports
+        if: ${{ failure() && steps.tests.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-tests-${{ matrix.shard }}
+          path: |
+            ci-ledger/node/node-failures.jsonl
+            ci-ledger/node/steps.json
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The stack's images, one archive in the Actions cache keyed by the Supabase CLI's version and the configuration lines
   # that choose images (scripts/supabase-images.sh, #259). With the key cached it only looks the key up; after a key
@@ -1927,7 +1989,7 @@ jobs:
         run: node scripts/pr-edit-code-result.mjs
 
   check:
-    needs: [changes, fast, image, database, smoke, boot, integration, chat-open, cloud-verify, specs, area-specs, flaky-repeat, install, edit-code-result]
+    needs: [changes, fast, node, image, database, smoke, boot, integration, chat-open, cloud-verify, specs, area-specs, flaky-repeat, install, edit-code-result]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -2040,6 +2102,7 @@ jobs:
           CHANGES_RESULT: ${{ needs.changes.result }}
           FAST_RESULT: ${{ needs.fast.result }}
           FAST_STEPS: ${{ needs.fast.outputs.steps }}
+          NODE_RESULT: ${{ needs.node.result }}
           COMPONENTS_RUN: ${{ needs.changes.outputs.components }}
           IMAGE_RUN: ${{ needs.changes.outputs.integration == 'true' || needs.changes.outputs.install != 'false' || github.event_name == 'workflow_dispatch' }}
           IMAGE_RESULT: ${{ needs.image.result }}

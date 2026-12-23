@@ -1,6 +1,9 @@
 {
   "permissionLabel": "Approval request: {0}",
+  "permissionRunCommand": "Run a command",
   "permissionCommand": "Command",
+  "permissionShowAll": "Show all",
+  "permissionShowLess": "Show less",
   "permissionDeny": "Deny",
   "permissionAlways": "Always allow",
   "permissionOnce": "Allow once",

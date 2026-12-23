@@ -20,6 +20,8 @@ export function nameOf(value,longest) {
 export const listColumns='l.id,l.name,l.position,l.archived_at as "archivedAt",l.colour,l.collapsed,l.pinned,l.card_limit as "cardLimit"';
 /** An instant as the API sends it, written in SQL: ISO 8601 in UTC to the millisecond, as Date#toISOString writes it. @param {string} column */
 const isoSql=column=>`to_char(${column} at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+/** A Plan card's dates' columns: what a copy of a card carries with it, all of them or none (#4178). */
+export const dateColumns='start_at,due_at,complete,repeat,repeat_zone,repeat_from,reminder';
 /** A Plan card's location's columns (#1389, store/map.mjs), set together or none: what a copy of a card carries with it. */
 export const locationColumns='location_name,location_address,location_lat,location_lng';
 /** A Plan card `c`'s location as the page reads it, or null. */

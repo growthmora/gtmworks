@@ -254,12 +254,11 @@ for (const [name, [anchor, make]] of Object.entries(buttonFor)) {
   anchor.dataset.menu = name;
 }
 // Inside gtmworks's Work page the Add-on's own top bar is not drawn (#3702, #3704): the page's one head row, a board's or
-// any other page's (pages.mjs page), ends with what the top bar holds that gtmworks's frame does not: Create, the bell and
+// any other page's (pages.mjs page), ends with what the top bar holds that gtmworks's frame does not: Create and
 // the information menu. On the boards home Create is the layout's two buttons instead, Create a board with AI and Create
 // board (design-reference-layout: Home), the second opening the page's own Create board dialog (page/home.js).
 if (inWork) {
   const boardHead = document.querySelector('.board-head'), row = boardHead ?? document.getElementById('work-head-acts');
-  const bellPlace = document.getElementById('bell')?.closest('.bell-place') ?? null;
   const createsHere = !boardHead && document.getElementById('create-board-button');
   const ai = createsHere && mayAskBoard() ? el('button', { type: 'button', class: 'wh-btn', id: 'head-create-ai', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': 'menu-pop' },
     icon('sparkle'), el('span', { text: t('createBoardAI') })) : null;
@@ -267,7 +266,7 @@ if (inWork) {
   const board = createsHere ? el('button', { type: 'button', class: 'wh-btn wh-primary', id: 'head-create-board', 'aria-haspopup': 'dialog', 'aria-controls': 'create-board' },
     el('span', { class: 'wh-plus', 'aria-hidden': 'true', text: '+' }), el('span', { text: t('createBoard') })) : null;
   board?.addEventListener('click', () => document.dispatchEvent(new CustomEvent('planboard:create-board', { detail: board })));
-  row?.append(...(createsHere ? [ai, board] : [createButton]).filter(Boolean), ...[bellPlace, infoButton].filter(Boolean));
+  row?.append(...(createsHere ? [ai, board] : [createButton]).filter(Boolean), infoButton);
 }
 document.addEventListener('pointerdown', event => {
   if (here && !panel.contains(event.target) && event.target !== here.anchor && !here.anchor.contains(event.target)) closeMenu(false);

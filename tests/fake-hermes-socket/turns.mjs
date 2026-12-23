@@ -403,7 +403,7 @@ export function turnsOf(ctx) {
  * @returns {[string[],(call:any)=>any][]} each method this part answers, by its names
  */
 export function turnCalls(ctx) {
- const {state,store,push,play,forward}=ctx;
+ const {state,store,push,play,forward,emit,infoOf}=ctx;
  return [
   [['prompt.submit'],async({ws,params,ok,fail,chatOf})=>{
    const holding=state.beforeSubmit; state.beforeSubmit=null;
@@ -452,6 +452,21 @@ export function turnCalls(ctx) {
    // A test may have the answer come once the turn has ended (#1511), as a busy Engine's can after a turn that fails at once.
    if(state.answerAfterTurn) { state.answerAfterTurn=false; void play(chat,read,undefined,images).then(answer); return true; }
    answer();
+   // An Agent the Engine cannot start (#4183, 22.3): it says so with an error event and the turn's end, and no start.
+   if(state.cannotStart) {
+    const text=`The request failed. Your message was not answered. Details: ${state.cannotStart}`;
+    emit(chat,'error',{message:`Hermes could not start the assistant for this session. Details: ${state.cannotStart}`});
+    emit(chat,'message.complete',{text,usage:{},status:'error',error:state.cannotStart,recoverable:true,error_surface:{layer:'runtime',code:'agent_init_failed',retryable:true}});
+    emit(chat,'session.info',infoOf(chat));
+    return true;
+   }
+   // A turn whose Agent is still starting (#4183): `startLater` is awaited before it begins. Stopped meanwhile, it never
+   // does, and the session sends one error event and no end (22.1).
+   if(state.startLater) {
+    const later=state.startLater; state.startLater=null; const mark=chat.starting={}; chat.running=true; chat.interrupted=false;
+    void later().then(()=>{ if(chat.starting!==mark) return; chat.starting=null; return play(chat,read,undefined,images); });
+    return true;
+   }
    void play(chat,read,undefined,images);
    return true;
   }],
@@ -476,6 +491,7 @@ export function turnCalls(ctx) {
    // The pinned Engine drops the messages queued behind the turn with it (`_interrupt_session_turn`,
    // tui_gateway/session_lifecycle.py: queued_prompt and queued_prompts are cleared on every interrupt).
    chat.queue=[];
+   if(chat.starting) { chat.starting=null; chat.running=false; emit(chat,'error',{message:'Turn cancelled before the agent was ready'}); return ok({status:'interrupted'}),true; }
    if(chat.running) {
     chat.interrupted=true; chat.steers=[];
     chat.unhold?.();

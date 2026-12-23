@@ -1,0 +1,8 @@
+{
+ "issue": 4167,
+ "date": "2026-12-23",
+ "en": {
+  "title": "A command the agent approved by itself is no longer shown as an approval request",
+  "body": "In a team chat, a Permission request is drawn only when the Engine asked a person, and a long command in a real request is folded behind Show all under a plain title."
+ }
+}
