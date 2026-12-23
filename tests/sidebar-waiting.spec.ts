@@ -234,12 +234,12 @@ test('on a phone the closed menu\'s button says how many wait, a dot when someth
  await shot(page,'phone');
  // Everything that waits is answered elsewhere, and only one of the two replies is unread.
  for(const title of ['Three ad angles','Pricing page']) said(title,{role:'user',content:'Yes',timestamp:Date.now()/1000},{role:'assistant',content:'It is done.',timestamp:Date.now()/1000+1});
- await laneRunAsync(`update public.conversations set read_at=now()+interval '1 minute' where id='${ids['Three ad angles']}'`);
+ await laneRunAsync(`update public.conversations set read_at=now()+interval '1 day' where id='${ids['Three ad angles']}'`);
  await page.reload();
  await expect(menu).toHaveAccessibleName('Open menu, 1 finished',{timeout:40000});
  await expect(menu.locator('.mobile-menu__dot')).toBeVisible();
  await expect(menu.locator('.mobile-menu__count')).toHaveCount(0);
- await laneRunAsync(`update public.conversations set read_at=now()+interval '1 minute' where id='${ids['Pricing page']}'`);
+ await laneRunAsync(`update public.conversations set read_at=now()+interval '1 day' where id='${ids['Pricing page']}'`);
  await expect(menu).toHaveAccessibleName('Open menu',{timeout:30000});
  await expect(menu.locator('.mobile-menu__dot')).toHaveCount(0);
 });

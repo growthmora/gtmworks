@@ -11,9 +11,9 @@ const memory=((globalThis as {[key:symbol]:unknown})[Symbol.for('gtmworks.sessio
 // A list waits this long for an answer that may say something it does not know yet, then is drawn with what it has.
 const wait=500;
 
-type Conversation={id:string,session:string|null,profile:string|null,active:string};
+type Conversation={id:string,session:string|null,profile:string|null,moved:string};
 const keyOf=(company:string,profile:string)=>`${company}:${profile}`;
-const asked=(chat:Conversation)=>({session:chat.session!,active:chat.active,heardAt:turnActivity(chat.id)});
+const asked=(chat:Conversation)=>({session:chat.session!,moved:chat.moved,heardAt:turnActivity(chat.id)});
 
 /** What a Conversation ended with, as last answered; asks the Engine nothing. */
 export const heldWords=(company:string,chat:Conversation):SessionWords|null=>chat.session&&chat.profile?wordsHeld(memory.get(keyOf(company,chat.profile)),asked(chat)):null;

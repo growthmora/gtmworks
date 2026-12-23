@@ -5,7 +5,7 @@ import { askWords, noWords, wordsHeld } from '../lib/session-word-reads.ts';
 // #4434: when the side panel asks what a Conversation ended with (lib/session-words.ts). A session is asked of once, then
 // only when it moved: an Agent whose store nothing was written to is asked nothing (#4305).
 const t0 = 1_000_000;
-const one = (session, active = 'then', heardAt = null) => ({ session, active, heardAt });
+const one = (session, moved = 'then', heardAt = null) => ({ session, moved, heardAt });
 // A store that answers each ask at once, and keeps what it was asked.
 const store = (answer = { asks: true, words: 'Which one?' }) => {
  const asks = [];

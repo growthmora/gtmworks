@@ -4,7 +4,7 @@ import type { SessionWords } from './engine.mjs';
 // memory only, ADR 0030, ADR 0033). An answer stands while its session does not move, so an Agent whose store was not
 // written to is asked nothing (#4305), and after a write only the sessions that moved are asked of:
 // - one never asked of,
-// - one whose last activity (`active`: its Engine session's, or a Turn this process heard) is another than its answer's,
+// - one that moved since its answer (`moved`: its last activity and its count of messages, lib/conversation-list.ts),
 // - one a Turn was heard in since its answer began, or whose Turn was heard after the Agent's list was last read when it was
 //   asked (`early`): the answer may be from before the Turn's last row was stored, so it is asked once more when the list was
 //   read after that Turn.
@@ -14,11 +14,11 @@ const retryEvery=15000;
 /** The most sessions one request names (gtmworks-plugin/session_reads.py MOST_ASKED); the rest go in further requests. */
 const mostAsked=200;
 
-type Kept={began:number,active:string,early:boolean,words:SessionWords|null};
+type Kept={began:number,moved:string,early:boolean,words:SessionWords|null};
 export type WordsKept={failed:number,sessions:Map<string,Kept>,reading:Promise<void>|null};
 export const noWords=():WordsKept=>({failed:0,sessions:new Map(),reading:null});
-/** One session with no Turn open: when it was last active, and when a Turn was last heard in it (ms), or null. */
-export type WordsAsked={session:string,active:string,heardAt:number|null};
+/** One session with no Turn open: what changes when something is written in it, and when a Turn was last heard in it (ms), or null. */
+export type WordsAsked={session:string,moved:string,heardAt:number|null};
 type Read=(sessions:string[])=>Promise<{state:'found',sessions:Map<string,SessionWords>}|{state:string}>;
 
 const heardSince=(kept:Kept,{heardAt}:WordsAsked)=>(heardAt??0)>=kept.began;
@@ -27,7 +27,7 @@ const unknown=(kept:Kept|undefined,one:WordsAsked)=>!kept||heardSince(kept,one);
 /** Begins an ask when one is due. Answers whether the caller should wait a moment for the one now out: it may say what is
  * not known of a session yet. `listBegan`: when the last read of the Agent's session list began (ms), 0 before any. */
 export function askWords(kept:WordsKept,asked:WordsAsked[],listBegan:number,read:Read|null,now:number=Date.now()):boolean {
- const due=asked.filter(one=>{ const held=kept.sessions.get(one.session); return unknown(held,one)||held!.active!==one.active||held!.early&&listBegan>(one.heardAt??0); });
+ const due=asked.filter(one=>{ const held=kept.sessions.get(one.session); return unknown(held,one)||held!.moved!==one.moved||held!.early&&listBegan>(one.heardAt??0); });
  if(read&&due.length&&!kept.reading&&now-kept.failed>=retryEvery) {
   const ask=async()=>{
    for(let from=0;from<due.length;from+=mostAsked) {
@@ -35,7 +35,7 @@ export function askWords(kept:WordsKept,asked:WordsAsked[],listBegan:number,read
     const answer=await read(part.map(one=>one.session));
     if(answer.state!=='found'||!('sessions' in answer)) { kept.failed=now; return; }
     // A session the store does not hold is kept as asked of, so it is not asked for again until it moves.
-    for(const {session,active,heardAt} of part) kept.sessions.set(session,{began:now,active,early:heardAt!==null&&heardAt>=listBegan,words:answer.sessions.get(session)??null});
+    for(const {session,moved,heardAt} of part) kept.sessions.set(session,{began:now,moved,early:heardAt!==null&&heardAt>=listBegan,words:answer.sessions.get(session)??null});
    }
    kept.failed=0;
   };
