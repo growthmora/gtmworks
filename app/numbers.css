@@ -26,14 +26,20 @@
 .gw .numbers-page .kpi__unit { font-size: var(--gw-fs-base); font-weight: var(--gw-fw-regular); color: var(--gw-text-2); margin-inline-start: 4px; }
 .gw .numbers-page .kpi__unit--pre { margin-inline-start: 0; margin-inline-end: 4px; }
 .gw .numbers-page .kpi__delta { display: inline-flex; align-items: center; gap: 4px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
-/* The spend's own tile (#4198): its lines wrap, and what a person may do stands under them. */
+/* A figure's tile (#4198): its lines wrap, and what a person may do stands under them. The row holds four; what a sale and a
+   lead bring and cost beyond them, the revenue and the cost per lead, share the row under it (#4199). */
+@media (min-width: 1280px) { .gw .numbers-page .kpi--wide { grid-column: span 2; } }
 .gw .numbers-page .kpi { align-content: start; }
 /* A reader who is shown no figures has no line above the panels either: they keep their distance from the bar. */
 .gw .numbers-page .dash:not(:has(.page-sub)) .dash__inner { padding-top: var(--s6); }
-.gw .numbers-page .kpi[data-figure="spend"] .kpi__val--none { min-height: 1.25em; }
+.gw .numbers-page .kpi__val--none { min-height: 1.25em; }
 .gw .numbers-page .kpi__act { justify-self: start; margin-top: var(--s1); }
 .gw .numbers-page .kpi__acts { display: flex; flex-wrap: wrap; gap: 4px var(--s3); }
 .gw .numbers-page .kpi__acts .link-btn { position: relative; padding-inline: 0; font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
+/* The rule a figure is counted by (#4199); an Odoo filter opens under its line. */
+.gw .numbers-page .kpi__rule { min-width: 0; }
+.gw .numbers-page .kpi__rule summary { position: relative; cursor: pointer; overflow-wrap: anywhere; }
+.gw .numbers-page .kpi__rule code { display: block; margin-top: 4px; font-family: var(--gw-font-mono); color: var(--gw-text-2); overflow-wrap: anywhere; }
 .gw.ad-dlg .ad-note { margin: 0; font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
 .gw.ad-dlg .ad-list { list-style: none; margin: 0; padding: 0; display: grid; max-height: 50vh; overflow-y: auto; }
 .gw.ad-dlg .ad-row { display: flex; align-items: flex-start; gap: var(--s3); min-height: 44px; padding: 8px 4px; cursor: pointer; }
@@ -41,6 +47,19 @@
 .gw.ad-dlg .ad-row input { flex: none; width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--gw-primary); }
 .gw.ad-dlg .ad-row__text { display: grid; min-width: 0; font-size: var(--gw-fs-sm); line-height: 1.5; overflow-wrap: anywhere; }
 .gw.ad-dlg .ad-row__sub { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw.ad-dlg .rule-part { display: grid; margin: 0 0 var(--s4); padding: 0; border: 0; min-width: 0; }
+.gw.ad-dlg .rule-part legend { padding: 0; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw.ad-dlg .rule-part .ad-row { align-items: center; min-width: 0; margin: 0; }
+.gw.ad-dlg .rule-part .ad-row input { margin: 0; }
+.gw.ad-dlg .set-err { color: var(--gw-danger-text); overflow-wrap: anywhere; }
+.gw.ad-dlg .rule-own { display: grid; gap: var(--s1); margin: 0 0 var(--s2); padding-inline-start: calc(20px + var(--s3)); }
+.gw.ad-dlg .rule-own .set-label:not(:first-child) { margin-top: var(--s2); }
+.gw.ad-dlg .rule-text { font-family: var(--gw-font-mono); font-size: var(--gw-fs-sm); }
+.gw.ad-dlg textarea.rule-text { height: auto; min-height: 72px; padding-block: 6px; resize: vertical; }
+.gw.ad-dlg .rule-guide { padding-inline: 0; }
+.gw.ad-dlg .rule-count { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); margin: var(--s4) 0 0; }
+.gw.ad-dlg .rule-count dt { font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
+.gw.ad-dlg .rule-count dd { margin: 0; font-size: var(--gw-fs-xl); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
 
 .gw .numbers-page .panel { padding: var(--s5); border-radius: var(--gw-r-lg); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3); min-width: 0; color: var(--gw-text-1); }
 .gw .numbers-page .panel__h { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s4); }
@@ -104,6 +123,7 @@
      and an invisible ring around each makes its tap area 44px without making the bar taller. */
   .gw .frame-head .topbar__actions .segmented a { position: relative; min-height: 0; }
   .gw .frame-head .segmented a::before { content: ""; position: absolute; inset: -9px 0; }
+  .gw .numbers-page .kpi__rule summary::before { content: ""; position: absolute; inset: -14px 0; }
   .gw .numbers-page .kpi__acts .link-btn::before { content: ""; position: absolute; inset: -14px -4px; }
   .gw .numbers-page .panel__h .agents-link { position: relative; }
   .gw .numbers-page .panel__h .agents-link::before { content: ""; position: absolute; inset: -11px 0; }

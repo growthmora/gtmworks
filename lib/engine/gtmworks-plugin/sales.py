@@ -1,0 +1,390 @@
+"""A Company's leads, sales and revenue, read from its connected Odoo app with no model (#4199), for the Numbers page, through
+app_read.py:
+
+- ``POST /gtmworks/sales`` ``{company, profiles, days, fresh}``: what was sold, for how much, and how many leads came in, in
+  the last `days` whole days and in as many days before those, with the rule they were counted by;
+- ``POST /gtmworks/sales/rule`` ``{company, profiles, sales, leads}``: the rule replaced, once Odoo has counted by it.
+  ``sales`` is ``{filter, date}`` and ``leads`` ``{filter}``; null for either is the rule a Company starts with.
+
+Every total is Odoo's own: ``aggregate_records`` counts and adds inside Odoo and answers one row a currency, so no order is
+read and none is missed. An order's amount is its total, tax included, in its own currency.
+
+A Company starts with confirmed orders on their order date, and every lead, a lost one included, on the day it was made. A
+rule is an Odoo filter on ``sale.order``, with the field whose date an order counts on, and one on ``crm.lead``. Either may
+reach a related record by a dotted name. When the date is on a record an order may have several of (a payment, an invoice):
+
+- the filter's conditions on that record, and on each one on the way to it, hold on one and the same record as the date, so
+  a draft payment made today never lets an order paid last month count today;
+- the order counts once, on the first such date, so an order paid in two parts is one sale.
+
+Days are the main profile's own, cut at its midnight; Odoo keeps its times in UTC. The rule is kept in the main profile's
+plugin data, with the profile whose sign-in counted by it: two Agents' Odoo users may be shown different records, so every
+figure is read through that one sign-in while it holds the App, and never through another when it fails.
+"""
+from __future__ import annotations
+
+import ast
+import contextlib
+import hashlib
+import json
+import logging
+import math
+import re
+from datetime import date, datetime, time, timedelta, timezone
+from decimal import Decimal
+
+from . import app_read
+from .app_read import CURRENCY, Unread, days_of, named, pages, periods, read_tool
+
+APP = "odoo"
+TOTALS_TOOL, FIELDS_TOOL = app_read.READS[APP]
+ORDERS, LEADS = "sale.order", "crm.lead"
+AMOUNT = "amount_total:sum"
+# What a saved rule is counted over at once.
+TRIED_DAYS = 30
+MOST_TEXT = 2000
+PATH = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,99}(\.[A-Za-z_][A-Za-z0-9_]{0,99}){0,4}$")
+# `path` is the date field's way from an order: each name, and whether it leads to several records.
+FIRST_SALES = {"filter": [["state", "in", ["sale", "done"]]], "path": [["date_order", False]], "type": "datetime"}
+# mcp-server-odoo answers for Odoo under this name; anything else is the Engine's own word that the App was not reached.
+TOOL_SAID = re.compile(r"^Error executing tool \w+: ")
+NOT_REACHED = ("connection error", "could not verify access", "not authenticated", "authentication failed", "cannot connect", "request timed out")
+ERROR_NAME = re.compile(r"^(Odoo error: )?([A-Za-z_][\w.]*(Error|Exception|Warning): )?")
+
+logger = logging.getLogger(__name__)
+
+
+class Wrong(app_read.Refused):
+    """A rule that cannot be used: ``why`` is not_filter, no_field, not_date or odoo (its own words in ``said``)."""
+
+    def __init__(self, why: str, **more):
+        super().__init__(why)
+        self.answer = {"why": why, **more}
+
+
+def _plain(value):
+    """A filter's value as JSON holds it; ValueError for what no filter has (a set, bytes, an infinite number)."""
+    if isinstance(value, (list, tuple)):
+        return [_plain(one) for one in value]
+    if value is None or isinstance(value, (str, bool, int)) or isinstance(value, float) and math.isfinite(value):
+        return value
+    raise ValueError("value")
+
+
+def filter_of(text: str) -> list:
+    """An Odoo filter from its text, as JSON or as Odoo's own screens write it, whole: each ``|``, ``&`` and ``!`` has its
+    conditions, so a date added after it is always asked too."""
+    try:
+        try:
+            read = json.loads(text)
+        except ValueError:
+            read = ast.literal_eval(text.strip())
+        read = _plain(read)
+        if not isinstance(read, list):
+            raise ValueError("list")
+        _whole(read)
+        return read
+    except (ValueError, SyntaxError, TypeError, RecursionError, MemoryError):
+        raise Wrong("not_filter") from None
+
+
+def _whole(terms: list) -> None:
+    at = 0
+    while at < len(terms):
+        at = _end(terms, at)
+
+
+def _end(terms: list, at: int) -> int:
+    """Where the expression that starts at `at` ends; ValueError when it is not whole."""
+    need = 1
+    while need:
+        if at >= len(terms):
+            raise ValueError("unfinished")
+        term = terms[at]
+        if isinstance(term, list):
+            if len(term) != 3 or not isinstance(term[0], (str, int)) or not isinstance(term[1], str):
+                raise ValueError("condition")
+            if term[1] in ("any", "not any") and isinstance(term[2], list):
+                _whole(term[2])
+            need -= 1
+        elif term in ("|", "&"):
+            need += 1
+        elif term != "!":
+            raise ValueError("term")
+        at += 1
+    return at
+
+
+def _expressions(terms: list) -> list[list]:
+    """The parts of a filter that all have to hold."""
+    parts, at = [], 0
+    while at < len(terms):
+        if terms[at] == "&":
+            at += 1
+            continue
+        end = _end(terms, at)
+        parts.append(terms[at:end])
+        at = end
+    return parts
+
+
+def _on_record(part: list, holder: str) -> list | None:
+    """A part of a filter as conditions of the record at `holder` itself, when all of it is about that record."""
+    if len(part) == 1 and part[0][0] == holder and part[0][1] == "any" and isinstance(part[0][2], list):
+        return part[0][2]
+    if "!" in part or not all(term in ("|", "&") or isinstance(term[0], str) and term[0].startswith(holder + ".") for term in part):
+        return None
+    return [term if isinstance(term, str) else [term[0][len(holder) + 1:], *term[1:]] for term in part]
+
+
+def _dated(names: list[str], terms: list, dates: list[tuple[str, str]]) -> tuple[list, list]:
+    """`terms` with the date reached by `names` held to `dates`: what is asked of this record itself, and what of the one
+    record on the way to the date, each condition about a record on that way held on that very record."""
+    if len(names) == 1:
+        return terms, [[names[0], how, when] for how, when in dates]
+    here, there = [], []
+    for part in _expressions(terms):
+        own = _on_record(part, names[0])
+        if own is None:
+            here += part
+        else:
+            there += own
+    return here, [[names[0], "any", [one for half in _dated(names[1:], there, dates) for one in half]]]
+
+
+def counted(rule: dict, start: str, end: str) -> list:
+    """The filter of what a rule counts from `start` up to, and not including, `end`."""
+    names = [name for name, _ in rule["path"]]
+    if not any(several for _, several in rule["path"]):
+        field = ".".join(names)
+        return [*rule["filter"], [field, ">=", start], [field, "<", end]]
+    here, [within] = _dated(names, rule["filter"], [(">=", start), ("<", end)])
+    _, [before] = _dated(names, rule["filter"], [("<", start)])
+    return [*here, within, [before[0], "not any", before[2]]]
+
+
+def edge(day: str, kind: str, zone, after: int = 0) -> str:
+    """The start of a day, `after` days later, as Odoo writes it: the day of a date, or its midnight here in UTC."""
+    start = date.fromisoformat(day) + timedelta(days=after)
+    if kind == "date":
+        return start.isoformat()
+    return datetime.combine(start, time(), zone).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def date_field(call, path: str) -> dict:
+    """The field an order counts on: its way from an order and whether it is a date or a time."""
+    if not PATH.match(path):
+        raise Wrong("no_field", field=path[:200])
+    model, way = ORDERS, []
+    names = path.split(".")
+    for at, name in enumerate(names):
+        said = read_tool(call, APP, FIELDS_TOOL, {"model": model, "field_names": [name], "attributes": ["type", "relation", "searchable"]})
+        fields = said.get("fields")
+        if not isinstance(fields, list):
+            raise Unread("fields")
+        found = next((one for one in fields if isinstance(one, dict) and one.get("name") == name), None)
+        if found is None:
+            raise Wrong("no_field", field=path)
+        kind, model = found.get("type"), found.get("relation")
+        way.append([name, kind in ("one2many", "many2many")])
+        if at == len(names) - 1:
+            if kind not in ("date", "datetime") or found.get("searchable") is False:
+                raise Wrong("not_date", field=path)
+            return {"path": way, "type": kind}
+        if kind not in ("many2one", "one2many", "many2many") or not isinstance(model, str):
+            raise Wrong("no_field", field=path)
+    raise Unread("path")
+
+
+def _groups(call, asked: dict):
+    """Every row of Odoo's own grouping."""
+    offset = 0
+
+    def more(page: dict):
+        nonlocal offset
+        if not page.get("has_more"):
+            return None
+        offset += len(page["groups"])
+        return {"offset": offset}
+
+    for page in pages(call, APP, TOTALS_TOOL, {**asked, "limit": 100}, more):
+        groups = page.get("groups")
+        if not isinstance(groups, list) or not all(isinstance(one, dict) for one in groups):
+            raise Unread("groups")
+        yield from groups
+
+
+def _count(group: dict) -> int:
+    count = group.get("__count")
+    if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+        raise Unread("count")
+    return count
+
+
+def sales_total(call, domain: list) -> dict:
+    """How many orders the filter finds and what they come to, one amount a currency."""
+    count, sums = 0, {}
+    for group in _groups(call, {"model": ORDERS, "groupby": ["currency_id"], "aggregates": ["__count", AMOUNT], "domain": domain}):
+        unit, amount = group.get("currency_id"), group.get(AMOUNT)
+        currency = unit[1] if isinstance(unit, (list, tuple)) and len(unit) == 2 else None
+        if not isinstance(currency, str) or not CURRENCY.match(currency):
+            raise Unread("currency")
+        if not isinstance(amount, (int, float)) or isinstance(amount, bool) or not math.isfinite(amount):
+            raise Unread("amount")
+        count += _count(group)
+        # Odoo adds in binary, so a sum may carry a stray last digit; no currency has more than four.
+        sums[currency] = sums.get(currency, Decimal(0)) + Decimal(str(round(amount, 4)))
+    return {"count": count, "revenue": [{"currency": currency, "value": format(value, "f")} for currency, value in sums.items()]}
+
+
+def leads_total(call, domain: list) -> dict:
+    """How many leads the filter finds. Odoo archives a lost lead, which was a lead all the same."""
+    groups = list(_groups(call, {"model": LEADS, "aggregates": ["__count"], "domain": domain, "context": {"active_test": False}}))
+    if len(groups) != 1:
+        raise Unread("groups")
+    return {"count": _count(groups[0])}
+
+
+def refusal(unread: Unread) -> str | None:
+    """Odoo's own reason when it was reached and would not count by the filter; None when it was not reached."""
+    if not unread.said or not TOOL_SAID.match(unread.said):
+        return None
+    said = TOOL_SAID.sub("", unread.said).strip()
+    if said.lower().startswith(NOT_REACHED):
+        return None
+    return ERROR_NAME.sub("", said)[:300] or None
+
+
+def _db():
+    db = app_read.plugin_data()
+    db.execute("CREATE TABLE IF NOT EXISTS app_rules (app TEXT PRIMARY KEY, profile TEXT NOT NULL, rule TEXT NOT NULL)")
+    return db
+
+
+def kept_rule() -> dict:
+    """The rule of the Company whose main profile's scope is entered: ``{profile, sales, leads}``, null for the first ones."""
+    with contextlib.closing(_db()) as db:
+        row = db.execute("SELECT profile, rule FROM app_rules WHERE app = ?", (APP,)).fetchone()
+    return {"profile": row[0], **json.loads(row[1])} if row else {"profile": None, "sales": None, "leads": None}
+
+
+def _keep_rule(profile: str, sales, leads) -> None:
+    with contextlib.closing(_db()) as db, db:
+        db.execute("INSERT OR REPLACE INTO app_rules VALUES (?, ?, ?)", (APP, profile, json.dumps({"sales": sales, "leads": leads})))
+
+
+def shown(rule: dict) -> dict:
+    """The rule as a person wrote it."""
+    sales, leads = rule["sales"], rule["leads"]
+    return {"sales": sales and {"filter": sales["text"], "date": ".".join(name for name, _ in sales["path"])},
+            "leads": leads and {"filter": leads["text"]}}
+
+
+class Company(app_read.Company):
+    """One Company's sales and leads."""
+
+    APP = APP
+
+    def _reader(self, rule: dict) -> str:
+        return rule["profile"] if rule["profile"] in self.holders else self.holders[0]
+
+    def sales(self, days: int, fresh: bool) -> dict:
+        asked = self.clock()
+        if not self.holders:
+            return {"state": "no_app"}
+        with self.scope(self.main):
+            rule, here = kept_rule(), self.now()
+        profile = self._reader(rule)
+
+        def part(read, *more) -> dict:
+            try:
+                return {"state": "read", **read(profile, *more, asked, fresh)}
+            except Unread as unread:
+                logger.info("gtmworks: Odoo's totals could not be read through %s: %s %s", profile, unread, refusal(unread) or "")
+                return {"state": "unread"}
+        try:
+            with self._alone():
+                return {"state": "read", "app": APP, "rule": shown(rule), **{
+                    name: {**span, "sales": part(self._sales, rule["sales"], span, here.tzinfo), "leads": part(self._leads, rule["leads"], span, here.tzinfo)}
+                    for name, span in periods(here.date(), days).items()}}
+        except Unread:
+            return {"state": "unread"}
+
+    def _sales(self, profile: str, rule: dict | None, span: dict, zone, asked: float, fresh: bool) -> dict:
+        rule = rule or FIRST_SALES
+        kind = rule["type"]
+        return self._total(profile, sales_total, counted(rule, edge(span["since"], kind, zone), edge(span["until"], kind, zone, 1)), asked, fresh)
+
+    def _leads(self, profile: str, rule: dict | None, span: dict, zone, asked: float, fresh: bool) -> dict:
+        domain = [*(rule["filter"] if rule else []), ["create_date", ">=", edge(span["since"], "datetime", zone)],
+                  ["create_date", "<", edge(span["until"], "datetime", zone, 1)]]
+        return self._total(profile, leads_total, domain, asked, fresh)
+
+    def _total(self, profile: str, read, domain: list, asked: float, fresh: bool) -> dict:
+        key = hashlib.sha256(json.dumps([profile, read.__name__, domain]).encode()).hexdigest()
+        return self._kept(key, asked, fresh) or self._keep(key, self._through(profile, lambda call: read(call, domain)))
+
+    def save(self, sales: dict | None, leads: dict | None) -> dict:
+        """The rule replaced once Odoo has counted by it, with what it counts in the last 30 days; what Odoo refuses is
+        said and nothing is kept. A part left as a Company starts with holds nothing back: an Odoo with no CRM has no leads."""
+        if not self.holders:
+            return {"state": "no_app"}
+        with self.scope(self.main):
+            before, here = kept_rule(), self.now()
+        span, asked = periods(here.date(), TRIED_DAYS)["current"], self.clock()
+        part = "sales"
+        try:
+            new_sales = sales and {"text": sales["filter"], "filter": filter_of(sales["filter"])}
+            part = "leads"
+            new_leads = leads and {"text": leads["filter"], "filter": filter_of(leads["filter"])}
+            for profile in sorted(self.holders, key=lambda name: name != self._reader(before)):
+                found = {}
+                try:
+                    part = "sales"
+                    tried = new_sales and {**new_sales, **self._through(profile, lambda call: date_field(call, sales["date"]))}
+                    for part, own, read in (("sales", tried, self._sales), ("leads", new_leads, self._leads)):
+                        try:
+                            found[part] = read(profile, own, span, here.tzinfo, asked, True)["count"]
+                        except Unread:
+                            if own:
+                                raise
+                            found[part] = None
+                except Unread as unread:
+                    said = refusal(unread)
+                    if said:
+                        raise Wrong("odoo", said=said) from unread
+                    continue
+                if found == {"sales": None, "leads": None}:
+                    continue
+                with self.scope(self.main):
+                    _keep_rule(profile, tried, new_leads)
+                return {"state": "saved", "days": TRIED_DAYS, **found}
+        except Wrong as wrong:
+            return {"state": "refused", "part": part, **wrong.answer}
+        return {"state": "unread"}
+
+
+def _part(body: dict, name: str, keys: tuple[str, ...]) -> dict | None:
+    part = body.get(name)
+    if part is None and name in body:
+        return None
+    if not isinstance(part, dict) or not all(isinstance(part.get(key), str) and len(part[key]) <= MOST_TEXT for key in keys):
+        raise ValueError(name)
+    return {key: part[key].strip() for key in keys}
+
+
+def answer(body, act: str, company_of) -> dict:
+    """One route's answer; ValueError when the request is not one it answers. `company_of(main, profiles)` is a Company."""
+    main, profiles = named(body)
+    if act == "rule":
+        sales, leads = _part(body, "sales", ("filter", "date")), _part(body, "leads", ("filter",))
+        return company_of(main, profiles).save(sales, leads)
+    days = days_of(body)
+    return company_of(main, profiles).sales(days, body.get("fresh") is True)
+
+
+ROUTES = {"/gtmworks/sales": "sales", "/gtmworks/sales/rule": "rule"}
+
+
+def register(ctx) -> None:
+    app_read.serve(ctx, Company, ROUTES, answer)
