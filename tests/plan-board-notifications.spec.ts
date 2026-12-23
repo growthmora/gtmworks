@@ -540,13 +540,15 @@ test(`the browser switch in Settings works on, off, blocked and unavailable, and
   const endpoint='https://push.invalid/send/existing';
   const install=await pushKeys(planBoardKey);
   const context=await browser.newContext({viewport:{width:1280,height:900}});
-  await context.addInitScript(keptPushService);
-  await context.addInitScript(({endpoint,p256dh,auth,key})=>{
-   localStorage.setItem('plan-board-test-push',JSON.stringify({endpoint,p256dh,auth,key}));
-  },{endpoint,...keys,key:install.publicKey});
   const page=await context.newPage();
   await signIn(page,'manager@example.com','/c/rs-learning/home');
   await context.grantPermissions(['notifications'],{origin:new URL(page.url()).origin});
+  // The browser already held this subscription before the switch moved: seeded for the next page, not about:blank.
+  await context.addInitScript(keptPushService);
+  await context.addInitScript(({endpoint,p256dh,auth,key})=>{
+   if(location.protocol==='about:') return;
+   try { localStorage.setItem('plan-board-test-push',JSON.stringify({endpoint,p256dh,auth,key})); } catch { /* another kind of document */ }
+  },{endpoint,...keys,key:install.publicKey});
   expect((await call(editor.request,'PUT','push',{endpoint,keys})).body).toEqual({subscribed:true});
   const [existing]=(await laneRowsAsync(`select company_id,(extract(epoch from made_at)*1000000)::bigint::text as made from plan_board.push_subscriptions where endpoint='${endpoint}'`)) as Array<{company_id:string,made:string}>;
   const {made}=existing;
@@ -586,8 +588,8 @@ test(`the browser switch in Settings works on, off, blocked and unavailable, and
   // Blocked by the browser, and a browser that cannot show notifications at all: the switch is off and disabled, and
   // each says why.
   for(const [script,title,sentence] of [
-   [()=>{ Object.defineProperty(Notification,'permission',{get:()=> 'denied',configurable:true}); },accountWords.accountPushDesktop,accountWords.accountPushDesktopBlocked],
-   [()=>{ Object.defineProperty(window,'Notification',{value:undefined,configurable:true}); Object.defineProperty(window,'PushManager',{value:undefined,configurable:true}); },accountWords.accountPushDesktop,accountWords.accountPushDesktopUnavailable],
+   [()=>{ if(location.protocol==='about:') return; Object.defineProperty(Notification,'permission',{get:()=> 'denied',configurable:true}); },accountWords.accountPushDesktop,accountWords.accountPushDesktopBlocked],
+   [()=>{ if(location.protocol==='about:') return; Object.defineProperty(window,'Notification',{value:undefined,configurable:true}); Object.defineProperty(window,'PushManager',{value:undefined,configurable:true}); },accountWords.accountPushDesktop,accountWords.accountPushDesktopUnavailable],
   ] as const) {
    const shown=await browser.newContext({viewport:{width:1280,height:900}});
    const blocked=await shown.newPage();
