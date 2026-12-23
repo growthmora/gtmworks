@@ -11,7 +11,7 @@ import en from '@/lib/messages/apps.en.json';
 import './sheet.css';
 import './settings.css';
 import './apps.css';
-import { AppsContext, useAppsCompany, useAppsReader, useAppsSheet, type Apps, type OpenApps } from './apps-sheet-open';
+import { AppsContext, useAppsCompany, useAppsReader, useAppsSheet, type Apps } from './apps-sheet-open';
 
 // Connect apps (#201; design-reference: openApps, renderApps, renderAppsBtn, the open-apps, apps-close, app-open and
 // apps-back cases, closeDlg): the apps Settings, Apps holds, drawn by the same components in a sheet docked at the

@@ -183,7 +183,7 @@ export default async function Shell({company,companies,personId,personName,role,
  const asking=!!company?.id&&owner&&workMode===null;
  const mark=<svg className="ws__mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--gw-accent)"/><path d="M21.5 11.5a7 7 0 1 0 1 7.5h-6.5" fill="none" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"/></svg>;
  const main=agents.find(agent=>agent.is_default);
- const question=asking&&company?<FirstRunChoice slug={company.slug} company={company.id} companyName={company.name} person={personId} personName={personName} lead={main?{id:main.id,name:main.name}:null} mark={mark} brand={<>gtm<span>works</span></>} finish={chooseWorkMode}/>:null;
+ const question=asking&&company?<FirstRunChoice slug={company.slug} company={company.id} person={personId} personName={personName} lead={main?{id:main.id,name:main.name}:null} mark={mark} brand={<>gtm<span>works</span></>} finish={chooseWorkMode}/>:null;
  // The one search box (#1476): Ctrl K or the sidebar's search button, over any page of the Company; what it offers is
  // the reader's Role's (lib/command-search.mjs).
  const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} installOwner={installOwner} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} roles={owner?readyRoleNames():undefined} plan={addonsOn.includes('plan-board')} conversations={searchBoxConversations} messages={searchBoxMessages} people={searchBoxPeople}/>:null;
@@ -194,7 +194,8 @@ export default async function Shell({company,companies,personId,personName,role,
  const phoneTop={lead:leadAgent?.name,viewer,face:leadAgent?<AgentFace agent={leadAgent.id} size={22}/>:null,slug,bell:work==='work/kanban'?undefined:work,alertsOf:owner?company?.id:undefined};
  // A writer's projects are read once for the sidebar, the open Conversation's head and the idea (app/projects.tsx).
  const viewed=company?.id?<SidebarViewProvider company={company.id} person={personId} initial={sidebarViewRead} agents={agents.map(agent=>({id:agent.id,name:agent.name}))} drawn={writer?sidebarSections:sidebarSections.filter(section=>section!=='projects')} admin={owner}><PhoneTopContext value={phoneTop}>{framedPage}</PhoneTopContext></SidebarViewProvider>:framedPage;
- const frame=company?.id&&writer?<ProjectsProvider company={company.id} slug={company.slug} person={personId} chats={chats}>{viewed}</ProjectsProvider>:viewed;
+ // Around a Viewer's page too, switched off, so a page drawn again for a changed Role keeps its place in the tree (#4468).
+ const frame=company?.id?<ProjectsProvider company={company.id} slug={company.slug} person={personId} on={writer} chats={chats}>{viewed}</ProjectsProvider>:viewed;
  // The apps sheet sits around the whole frame, so the sidebar and every composer's "+" open it (#202).
  const labels=company?.id?<ConversationLabelsProvider company={company.id} person={personId}>{frame}</ConversationLabelsProvider>:frame;
  const framed=company?.id?<AppsSheetProvider company={company.id} slug={company.slug} person={personId} owner={owner}>{labels}</AppsSheetProvider>:frame;

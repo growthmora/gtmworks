@@ -377,6 +377,15 @@ An automatic update asks again right before its backup and right before it switc
 versions: a Member who came back or an Agent that began working since it decided holds it.
 Nothing is switched, the release you run keeps serving, the backup it took is kept, and
 it waits for the next quiet hour (or its 04:00 fallback); the updater's log says why.
+That next try uses the kept backup instead of taking another while it is less than 2 hours
+old, the install still has the release, the data and the migrations it was taken on, and the
+file is unchanged. It saves the database as it is then first, and takes a full backup when it
+cannot. If the new version then does not come up, the updater saves what was written since that
+backup before it puts it back: `backups/written-since-backup-<date>/` holds `database.dump` (the
+whole database as it was right before the update, read with `pg_restore`) and `files.tgz` (the files written since, in Storage, the
+Engines and the work folders). The updater's log names the folder; nothing merges it back or
+removes it, so remove it yourself once nobody needs it. When it cannot be saved, nothing is put
+back, and the log gives the restore command and says what it would lose.
 Update now and `gtmworks update` never wait. An update is reported done only once the app
 and every Company's Engine answer.
 
@@ -390,7 +399,8 @@ the existing volumes and `.env.install`, downloads no source,
 and every file in the install folder stays owned by you. Its last line is the
 exact command that goes back to the release you ran before:
 `gtmworks update --version <previous>` when the update applied no migration, or,
-when it did, `gtmworks restore <archive> --version <previous>`. Before it changes
+when it did, `gtmworks restore <archive> --version <previous>`, with the time the backup
+was taken: what people wrote after it is lost. Before it changes
 anything, that command checks the archive as restore does (only a backup's own
 entries, each of them present) and refuses an archive whose database applied a
 migration `<previous>` does not carry, or whose `.env.install` that release's own

@@ -43,8 +43,8 @@ test('Make an invite link shows it on the public origin, and the new Person join
   await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=members');
   await page.getByRole('button', { name: 'Make an invite link' }).click();
   await page.getByLabel('Person’s name').fill('Proxy Invited');
-  await page.getByRole('button', { name: 'Make the link' }).click();
-  const link = await page.getByLabel('Invite link for Proxy Invited').inputValue();
+  await page.getByRole('button', { name: 'Make link' }).click();
+  const link = await page.getByRole('textbox',{name:'Invite link for Proxy Invited'}).inputValue();
   expect(link.startsWith('https://app.gtmworks.test/join#code=')).toBe(true);
   await context.clearCookies();
   await page.goto(link);

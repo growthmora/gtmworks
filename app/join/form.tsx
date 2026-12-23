@@ -5,6 +5,7 @@ import Link from '@/lib/link';
 import { setupCodeFromHash } from '@/lib/setup-link.mjs';
 import { Button } from '@/components/paperclip/ui/button';
 import { Input } from '@/components/paperclip/ui/input';
+import { named } from '@/lib/bidi';
 import { BackToSignIn } from '@/app/sign-in/form';
 import { LinkUnchecked, linkUnread } from '@/app/link-check';
 import { SignOutHere } from '@/app/no-company/sign-out';
@@ -24,9 +25,9 @@ const roles=new Set([...inviteRoleKeys,'guest']);
 // used, cancelled, ended or unknown link names nothing of its inviter, Role, Agents or Person.
 function JoinIntro({checked,t}:{checked:Checked,t:ReturnType<typeof useI18n>['t']}) {
  return <div className="space-y-1">
-  {checked.inviter&&<p className="text-sm"><bdi>{t('joinInvitedBy',checked.inviter)}</bdi></p>}
-  <p className="text-sm"><bdi>{checked.role==='guest'?t('joinCompanyAsGuest',checked.company??''):t('joinCompanyAs',checked.company??'',t(checked.role??''))}</bdi></p>
-  {!!checked.agents?.length&&<p className="text-sm"><bdi>{t('joinAgents',checked.agents.join(', '))}</bdi></p>}
+  {checked.inviter&&<p className="text-sm">{named(t,'joinInvitedBy',checked.inviter)}</p>}
+  <p className="text-sm">{checked.role==='guest'?named(t,'joinCompanyAsGuest',checked.company??''):named(t,'joinCompanyAs',checked.company??'',t(checked.role??''))}</p>
+  {!!checked.agents?.length&&<p className="text-sm">{named(t,'joinAgents',checked.agents.join(', '))}</p>}
  </div>;
 }
 

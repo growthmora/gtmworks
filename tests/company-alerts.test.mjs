@@ -83,7 +83,7 @@ test('what cannot be told raises nothing and ends nothing', async t => {
  settings.defaultPool['openai-codex']=[signIn('one',used)];
  assert.deepEqual(await aiAccountFaults(work({alerts,accounts:[{provider:'openai-codex',account:'one',enabled:false,name:null}]})),{faults:[],held:['openai-codex']},'switched off by a person');
  settings.pluginRouteGone=true;
- assert.deepEqual(await aiAccountFaults(work({alerts})),{faults:[],held:['openai-codex']},'an Engine whose plugin has no such route');
+ assert.deepEqual(await aiAccountFaults(work({alerts})),{faults:[],held:['openai-codex'],unread:['openai-codex']},'an Engine whose plugin has no such route');
  settings.pluginRouteGone=false;
  assert.deepEqual(await aiAccountFaults(work({ai_on:false})),{faults:[],held:[]},'with AI off an account that fails stops nobody');
  assert.equal((await aiAccountFaults(work({alerts,ai_on:false}))).faults.length,1,'and one that failed before is still out');
@@ -96,7 +96,7 @@ test('what cannot be told raises nothing and ends nothing', async t => {
  // A provider's pool the Engine could not load, though the Company holds a key of it.
  settings.profiles.get(space(company)).env.OPENROUTER_API_KEY='sk-or-secret'; settings.profiles.get('ag-lead').provider='openrouter';
  await withDriver({states:'providers.accountStates'},{states:async()=>({state:'found',accounts:[{provider:'openrouter',account:null,kind:'subscription',state:'unknown',cooled:[]}]})},async()=>
-  assert.deepEqual(await aiAccountFaults(work({alerts})),{faults:[],held:['openrouter']}));
+  assert.deepEqual(await aiAccountFaults(work({alerts})),{faults:[],held:['openrouter'],unread:['openrouter']}));
  settings.profiles.get('ag-lead').provider='openai-codex';
  engineRecord(company,null);
  assert.equal(await aiAccountFaults(work({alerts})),null,'an Engine that is not there');
