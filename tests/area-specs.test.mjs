@@ -5,16 +5,17 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AREA_SPECS, BUDGET_SECONDS, COMPONENT_AREAS, LANES, NO_BROWSER_SPECS, RUNNER_SECONDS, appAreas, appSegment, areasOf, selectSpecs, specsOf } from '../scripts/area-specs.mjs';
+import { plannedSeconds, shardTimes } from '../scripts/browser-shards.mjs';
 
 // #3536: a pull request runs, once, the browser specs of the app areas it changes. One map (scripts/area-specs.mjs) says
-// which specs an area has, with the stage's time budget beside it; past the budget the first shard that fits runs and the
+// which specs an area has, with the stage's time budget beside it; past the budget as many as fit run and the
 // rest are named as left to `Full suite after merge`.
 
 test('a change touching only the Numbers page selects tests/numbers-board.spec.ts, from the real repo (#3536)', () => {
   const { run, left } = selectSpecs(['app/c/[slug]/numbers/page.tsx']);
   assert.ok(run.includes('tests/numbers-board.spec.ts'), run.join(' '));
-  // with the contrast spec, which measures the page's text (#3958)
-  assert.ok(run.every(spec => /^tests\/numbers[^/]*\.spec\.ts$/.test(spec) || spec === 'tests/contrast.spec.ts'), run.join(' '));
+  // with the contrast spec, which measures the page's text (#3958), and the layout walk, which opens the page (#4272)
+  assert.ok(run.every(spec => /^tests\/numbers[^/]*\.spec\.ts$/.test(spec) || ['tests/contrast.spec.ts', 'tests/layout-walk.spec.ts'].includes(spec)), run.join(' '));
   assert.deepEqual(left, []);
 });
 
@@ -74,15 +75,14 @@ test('a deleted area\'s specs are selected from the changed path, its folder gon
   }
 });
 
-test('past the budget the first shard that fits runs, and the rest are named as left to the full suite', () => {
+test('past the budget as many specs as fit run, and the rest are named as left to the full suite', () => {
   const specs = Array.from({ length: 12 }, (_, n) => `numbers-${String(n).padStart(2, '0')}.spec.ts`);
   const times = Object.fromEntries(specs.map(spec => [spec, 300]));
   const options = { areas: ['numbers'], specs, times, budget: 20 * 60, lanes: 4 };
   // Twelve files of five minutes on four lanes plan 15 minutes: all fit, on three runners of five minutes each (#4182).
   assert.deepEqual(selectSpecs(['app/c/[slug]/numbers/page.tsx'], options), { runners: 3, run: specs.map(spec => `tests/${spec}`), left: [] });
   assert.equal(selectSpecs(['app/c/[slug]/numbers/page.tsx'], { ...options, specs: specs.slice(0, 4) }).runners, 1);
-  // With a ten-minute budget the split by measured time makes two shards whose first holds two rounds of four lanes:
-  // eight files run, the other four are left, and nothing is lost.
+  // A ten-minute budget has room for two rounds of four lanes: eight files run, the other four are left, and nothing is lost.
   const cut = selectSpecs(['app/c/[slug]/numbers/page.tsx'], { ...options, budget: 10 * 60 });
   assert.equal(cut.run.length, 8);
   assert.equal(cut.left.length, 4);
@@ -144,11 +144,12 @@ test('addons and components map to the area whose specs cover them (#3941)', () 
   const addon = selectSpecs(['addons/plan-board/public/tokens.css']);
   const board = [...addon.run, ...addon.left];
   assert.ok(board.length > 0, 'an Add-on change selects its specs');
-  assert.ok(board.every(spec => /^tests\/plan-board.*\.spec\.ts$/.test(spec)), board.join(' '));
+  // with the layout walk, which opens the board (#4272)
+  assert.ok(board.every(spec => /^tests\/plan-board.*\.spec\.ts$/.test(spec) || spec === 'tests/layout-walk.spec.ts'), board.join(' '));
   const kanban = selectSpecs(['components/paperclip/KanbanBoard.tsx']);
   assert.ok(kanban.run.length > 0, 'a shared component change selects its specs');
-  // with the contrast spec, which measures the board's text (#3958)
-  assert.ok(kanban.run.every(spec => /^tests\/kanban.*\.spec\.ts$/.test(spec) || spec === 'tests/contrast.spec.ts'), kanban.run.join(' '));
+  // with the contrast spec, which measures the board's text (#3958), and the layout walk (#4272)
+  assert.ok(kanban.run.every(spec => /^tests\/kanban.*\.spec\.ts$/.test(spec) || ['tests/contrast.spec.ts', 'tests/layout-walk.spec.ts'].includes(spec)), kanban.run.join(' '));
 });
 
 // #3941: the shared shell files select the cross-screen set, within the stage's budget; past it the overflow is `left`.
@@ -167,7 +168,7 @@ test('a shared-shell change selects the cross-screen set within the budget, and 
     assert.deepEqual(left, [], `${file} fits the stage's budget`);
     assert.deepEqual(run, want, file);
   }
-  // On a budget too small for the set, the first shard that fits runs and the rest are reported as left.
+  // On a budget too small for the set, what fits runs and the rest are reported as left.
   const times = Object.fromEntries(want.map(spec => [spec.slice('tests/'.length), 120]));
   const cut = selectSpecs([files[0]], { times, budget: 60 });
   assert.ok(cut.run.length > 0 && cut.left.length > 0, `${cut.run.length} run, ${cut.left.length} left`);
@@ -229,4 +230,59 @@ test('a change to a screen the contrast spec measures runs tests/contrast.spec.t
   for (const [area, spec] of [['settings', 'settings-team.spec.ts'], ['chat', 'chat-motion.spec.ts'], ['agents', 'agents-place.spec.ts'], ['numbers', 'numbers-board.spec.ts'], ['board', 'board.spec.ts'], ['kanban', 'kanban-board.spec.ts']]) {
     assert.ok(specsOf(area, ['contrast.spec.ts', spec]).includes(spec), area);
   }
+});
+
+// #4272: a change that can alter what a screen draws runs the layout walk on the pull request. Settings changes never
+// selected it (#4044, #4051), and the walk went red on `main` instead.
+test('a change that can alter what a screen draws runs the layout walk on the pull request (#4272)', () => {
+  const walk = 'tests/layout-walk.spec.ts';
+  for (const paths of [
+    ['app/settings.css'],
+    ['app/agent-webhooks.tsx', 'app/agents-place.css'],
+    ['app/c/[slug]/numbers/page.tsx'],
+    ['components/app-tile.tsx'],
+    // A component with no area of its own, and a drawing file of lib/.
+    ['components/not-mapped-yet.tsx'],
+    ['lib/failure-notice.tsx'],
+    ['addons/plan-board/public/tokens.css'],
+    ['addons/plan-board/public/app.js'],
+  ]) {
+    assert.ok(selectSpecs(paths).run.includes(walk), paths.join(' '));
+    // The `specs` stage repeats the walk when the pull request edits it: it is not run again here.
+    const { run, left } = selectSpecs(paths, { repeated: [walk] });
+    assert.equal([...run, ...left].includes(walk), false, paths.join(' '));
+  }
+  // What draws nothing asks for no walk.
+  for (const path of ['app/api/numbers/route.ts', 'lib/numbers-board.mjs', 'addons/plan-board/migrations/x.sql', 'docs/testing.md']) {
+    const { run, left } = selectSpecs([path]);
+    assert.equal([...run, ...left].includes(walk), false, path);
+  }
+});
+
+// #4272: the role check (2833 s of tests) stood alone in the first shard, so an over-budget change ran it and nothing else.
+test('one long spec file does not keep the others out of a stage that has time for them (#4272)', () => {
+  const page = ['app/c/[slug]/numbers/page.tsx'];
+  const short = Array.from({ length: 8 }, (_, n) => `numbers-short-${n}.spec.ts`);
+  const options = { areas: ['numbers'], budget: 600, lanes: 4 };
+  const times = { 'numbers-long.spec.ts': 590, ...Object.fromEntries(short.map(spec => [spec, 300])) };
+  const { run, left } = selectSpecs(page, { ...options, specs: ['numbers-long.spec.ts', ...short], times });
+  // 4 lanes of 600 s: the eight short files fill them, so the long one is what is left.
+  assert.deepEqual(run, short.map(spec => `tests/${spec}`));
+  assert.deepEqual(left, ['tests/numbers-long.spec.ts']);
+  // With two short files fewer a lane is free for the long one, and all of them run.
+  assert.deepEqual(selectSpecs(page, { ...options, specs: ['numbers-long.spec.ts', ...short.slice(2)], times }).left, []);
+  // A file longer than the whole budget keeps none of the others out, and one alone still runs.
+  const huge = { ...times, 'numbers-long.spec.ts': 9000 };
+  assert.deepEqual(selectSpecs(page, { ...options, specs: ['numbers-long.spec.ts', ...short.slice(2)], times: huge }), { runners: 2, run: short.slice(2).map(spec => `tests/${spec}`), left: ['tests/numbers-long.spec.ts'] });
+  assert.deepEqual(selectSpecs(page, { ...options, specs: ['numbers-long.spec.ts'], times: huge }).run, ['tests/numbers-long.spec.ts']);
+});
+
+test('with the committed times, a shell and Plan board change runs the walk, the role check and all that fits beside them (#4272)', () => {
+  const { run, left, runners } = selectSpecs(['app/frame.tsx', 'addons/plan-board/app.mjs']);
+  for (const spec of ['tests/layout-walk.spec.ts', 'tests/role-check.spec.ts']) assert.ok(run.includes(spec), run.join(' '));
+  assert.ok(run.length > 2, run.join(' '));
+  const planned = specs => plannedSeconds(specs.map(spec => spec.slice('tests/'.length)), shardTimes(), LANES);
+  assert.ok(planned(run) <= BUDGET_SECONDS);
+  assert.ok(runners <= BUDGET_SECONDS / RUNNER_SECONDS);
+  for (const spec of left) assert.ok(planned([...run, spec]) > BUDGET_SECONDS, `${spec} would still fit`);
 });
