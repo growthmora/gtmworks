@@ -138,3 +138,46 @@ test('an app that signs in only with the install\'s own client opens its own pag
  expect(open).not.toHaveBeenCalled();
  expect(fetch).not.toHaveBeenCalled();
 });
+
+// #4487: an App another Agent is signed in to connects with no sign-in (#4449), so the server is asked before any window.
+test('with another Agent signed in, an answer of connected opens no window', async () => {
+ const open = vi.spyOn(window, 'open');
+ const fetch = vi.fn(() => answer({ status: 'connected' }));
+ vi.stubGlobal('fetch', fetch);
+ await expect(signInToApp({ ...given, shared: true })).resolves.toEqual({ state: 'connected' });
+ expect(actions(fetch.mock.calls)).toEqual(['connect']);
+ expect(open).not.toHaveBeenCalled();
+});
+
+test('with another Agent signed in, the vendor\'s window opens only once the answer is its page, and is followed', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const opened = vendor();
+ let connect: (response: Response) => void = () => {};
+ const fetch = vi.fn((_url: string, init: RequestInit) => JSON.parse(String(init.body)).action === 'connect'
+  ? new Promise<Response>(resolve => { connect = resolve; }) : answer({ status: 'connected' }));
+ vi.stubGlobal('fetch', fetch);
+ const outcome = signInToApp({ ...given, shared: true });
+ await vi.advanceTimersByTimeAsync(100);
+ expect(window.open).not.toHaveBeenCalled();
+ connect(await answer({ url: 'https://vendor.example/sign-in' }));
+ await vi.advanceTimersByTimeAsync(5_000);
+ await expect(outcome).resolves.toEqual({ state: 'connected' });
+ expect(window.open).toHaveBeenCalledTimes(1);
+ expect(opened.location.href).toBe('https://vendor.example/sign-in');
+ expect(opened.opener).toBeNull();
+ expect(actions(fetch.mock.calls)).toEqual(['connect', 'poll']);
+});
+
+test('a browser that blocks that late window is told so with the sign-in cancelled, and the next press opens it first', async () => {
+ const open = vi.spyOn(window, 'open').mockReturnValue(null);
+ const fetch = vi.fn((_url: string, init: RequestInit) => answer(JSON.parse(String(init.body)).action === 'connect' ? { url: 'https://vendor.example/sign-in' } : { status: 'cancelled' }));
+ vi.stubGlobal('fetch', fetch);
+ const blocked = { ...given, app: 'notion', shared: true };
+ await expect(signInToApp(blocked)).resolves.toEqual({ error: 'connectBlocked' });
+ expect(actions(fetch.mock.calls)).toEqual(['connect', 'cancel']);
+ open.mockClear(); fetch.mockClear();
+ // Blocked again, now at the press: no sign-in is started.
+ await expect(signInToApp(blocked)).resolves.toEqual({ error: 'connectBlocked' });
+ expect(open).toHaveBeenCalledTimes(1);
+ expect(fetch).not.toHaveBeenCalled();
+});

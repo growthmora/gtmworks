@@ -113,7 +113,7 @@ export function CompanyProviders({company,companyName,owner,subscriptions:subs,k
       <AppTile app={tileOf(entry)}/>
       <span className="panel-row__text"><span className="panel-row__t"><bdi>{entry.name}</bdi></span>
        {entry.kind==='subscription'&&entry.email!==undefined&&<span className="panel-row__d pv-row__email" id={`pv-row-${entry.id}-email`} title={entry.email??undefined}>{entry.older?<AgentsOlder company={company} onUpdated={()=>redraw.inPlace()}/>:entry.email?<bdi dir="ltr">{entry.email}</bdi>:t('providersEmailUnknown')}</span>}
-       <span className="panel-row__d"><span className={`pv-dot${state.dot?` pv-dot--${state.dot}`:''}`} aria-hidden="true"/><span id={`pv-row-${entry.id}-state`}>{state.text}</span></span></span>
+       <span className="panel-row__d"><span className={`pv-dot${state.dot?` pv-dot--${state.dot}`:''}`} aria-hidden="true"/><span id={`pv-row-${entry.id}-state`}>{entry.on&&entry.stateOlder?<AgentsOlder company={company} onUpdated={()=>redraw.inPlace()}/>:state.text}</span></span></span>
      </div>
      <div className="pv-detail" id={`pv-d-${entry.id}`} role="region" aria-labelledby={`pv-row-${entry.id}`}>
       <AccountDetail company={company} companyName={companyName} owner={owner} entry={entry} placed={placed} gate={gate} agents={servingOf(entry)?agents:[]} limits={limits} usage={windows}
@@ -154,7 +154,7 @@ function AccountDetail({company,companyName,owner,entry,placed,gate,agents,limit
    <Fact label={t('providersRunning')} id={`${id}-agents`}>{running.length?<bdi>{running.join(', ')}</bdi>:t('providersRunningNone')}</Fact>
    <NameFact company={company} owner={owner} entry={entry}/>
    {entry.kind==='subscription'
-    ?<div className="sub-row" id={`sub-${entry.account?`${entry.provider}-${entry.account}`:entry.provider}`}><SubscriptionActions company={company} companyName={companyName} owner={owner} provider={entry.provider as SubscriptionProvider} name={entry.name} state={entry.state as SubscriptionState} account={entry.account}
+    ?<div className="sub-row" id={`sub-${entry.account?`${entry.provider}-${entry.account}`:entry.provider}`}><SubscriptionActions company={company} companyName={companyName} owner={owner} provider={entry.provider as SubscriptionProvider} name={entry.name} state={entry.state as SubscriptionState} dead={!!entry.dead} account={entry.account}
      known={placed.filter(found=>found.provider===entry.provider).map(found=>found.account!)}/></div>
     :<div className="md-key" id={`mdl-key-row-${entry.provider}`}><KeyActions company={company} owner={owner} row={{provider:entry.provider,label:entry.name,set:true}} out={entry.exhausted}/></div>}
   </div>
@@ -415,14 +415,14 @@ const quoted=(value:string)=>`"${value.replace(/[\\"$`]/g,char=>`\\${char}`)}"`;
 
 // One subscription's state and, for the Owner, its sign-in (#3, #384): ChatGPT's starts here (a code and a link) and is
 // followed until it is connected; Claude's is the install's command line only. A sign-in that serves some Agents only can
-// be replaced by one every Agent uses, and a connected one signs in again (#2705); taking one off is Remove the account,
-// which asks first. `row` draws it as a row of the dialog that adds an account, with its mark and only its sign-in: one
+// be replaced by one every Agent uses, and a connected one, or one whose sign-in ended (`dead`), signs in again (#2705,
+// #4488); taking one off is Remove the account, which asks first. `row` draws it as a row of the dialog that adds an account, with its mark and only its sign-in: one
 // already connected then adds another account beside it (#618). `account` is the Engine's id of the account shown, and
 // `known` the ids of every account of its provider the list shows.
 // Sign in again on a named ChatGPT account checks the account it signed in to (#3205): the Engine keeps an account's id
 // when the same account signs in again, so an id the list did not show is another login, added beside the named one, which
 // is then said to still need its sign-in, never "Signed in".
-function SubscriptionActions({company,companyName,owner,provider,name,state,row=false,account=null,known=[]}:{company:string,companyName:string,owner:boolean,provider:SubscriptionProvider,name:string,state:SubscriptionState,row?:boolean,account?:string|null,known?:string[]}) {
+function SubscriptionActions({company,companyName,owner,provider,name,state,dead=false,row=false,account=null,known=[]}:{company:string,companyName:string,owner:boolean,provider:SubscriptionProvider,name:string,state:SubscriptionState,dead?:boolean,row?:boolean,account?:string|null,known?:string[]}) {
  const {t}=useI18n(); const redraw=useSettingsRedraw();
  const [started,setStarted]=useState<Started|null>(null);
  const [note,setNote]=useState<{key:string,alert?:boolean,args?:string[]}|null>(null);
@@ -477,7 +477,7 @@ function SubscriptionActions({company,companyName,owner,provider,name,state,row=
  const another=row&&state==='connected';
  // A connected account signs in again (#2705): ChatGPT's starts here as a new sign-in does, and the Engine keeps the
  // account's id when the same account signs in (#618); Claude's is the install's command line, shown when asked for.
- const again=!row&&owner&&state==='connected';
+ const again=!row&&owner&&(state==='connected'||dead);
  const [command_,setCommand]=useState(false);
  const connect=owner&&(row||state==='notConnected'||partial(state)||again);
  const command=`gtmworks sign-in claude --company ${quoted(companyName)}`;
@@ -485,7 +485,7 @@ function SubscriptionActions({company,companyName,owner,provider,name,state,row=
  return <>
   <div className="panel-row">{row&&<AppTile app={tileOf({kind:'subscription',provider,name})} label={name}/>}
    <span className="panel-row__text"><span className={row?'panel-row__t':'panel-row__d'}>{row?<bdi>{name}</bdi>:t('providersStatus')}</span>
-    <span className={row?'panel-row__d':'panel-row__t'} id={`${row?'add-':''}sub-${account?`${provider}-${account}`:provider}-state`}>{t(stateText[state])}</span></span>
+    <span className={row?'panel-row__d':'panel-row__t'} id={`${row?'add-':''}sub-${account?`${provider}-${account}`:provider}-state`}>{t(dead?'providersSignedOut':stateText[state])}</span></span>
    {connect&&provider==='openai-codex'&&!started&&<button type="button" className={`btn ${again?'btn--secondary':'btn--primary'} btn--sm`} disabled={pending} aria-label={startLabel} onClick={()=>act('start')}>{t(again?'providersSignInAgain':another?'providersConnectAnother':'signInConnect')}</button>}
    {again&&provider==='anthropic'&&<button type="button" className="btn btn--secondary btn--sm" aria-expanded={command_} aria-label={startLabel} onClick={()=>setCommand(!command_)}>{t('providersSignInAgain')}</button>}
   </div>

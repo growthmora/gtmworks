@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { load } from 'js-yaml';
 import { generateInstallEnv } from '../lib/install-env.mjs';
@@ -61,13 +61,48 @@ test('the runtime scan finds a secret in the environment or a readable file, and
 
 test('the install job runs the scan inside the first Engine with the real secrets, never printing them', () => {
  const install=installJob().steps.map(step=>step.run||'').join('\n');
- const line=install.split('\n').find(text=>text.includes('check-hermes-keys.py'));
- assert.ok(line,'the scan runs');
- for(const name of ['POSTGRES_PASSWORD','PGSODIUM_ROOT_KEY','SUPABASE_JWT_SECRET','SUPABASE_JWT_SIGNING_KEYS','SUPABASE_JWT_VERIFY_KEYS','SUPABASE_SERVICE_ROLE_KEY','WEBHOOK_ENCRYPTION_KEY','SETUP_CODE']) assert.ok(line.includes(name),name);
- assert.match(line,/\.env\.install \| docker exec -i -u hermes "\$name"/);
+ const scans=install.split('\n').filter(text=>text.includes('$(cat scripts/check-hermes-keys.py)'));
+ assert.equal(scans.length,3,'an Engine, its sandbox and exit, and the Engine after the capacity profiles');
+ assert.match(scans[0],/\{ install_secrets \| docker exec -i -u hermes "\$name"/);
+ assert.match(install,/\{ \{ install_secrets && printf 'ENGINE_KEY=[^\n]+\n +\| docker exec -i -u pn "\$scanned"/);
+ assert.match(scans[2],/\{ install_secrets \| docker exec -i -u hermes "\$engine_id"/);
  // Every Engine's own folder is scanned, the first and each Company's.
  assert.match(install,/for folder in \.engines\/\*\/; do/);
  assert.match(install,/\[\[ \$engines_scanned -ge 2 \]\]/);
+});
+
+// The list the scans are given (#4472), run as the install proof runs it, in an install's folder.
+const installSecrets=folder=>spawnSync('bash',['-c','. "$1"; install_secrets','_',resolve('scripts/ci-install-lib.sh')],{cwd:folder,encoding:'utf8'});
+
+test('the scan\'s list holds each of the install\'s secrets, and the private part of Auth\'s signing key on its own', t => {
+ const root=mkdtempSync(join(tmpdir(),'hermes-list-')); t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const env=generateInstallEnv(); const {d}=JSON.parse(env.SUPABASE_JWT_SIGNING_KEYS)[0];
+ writeFileSync(join(root,'.env.install'),Object.entries(env).map(([name,value])=>`${name}=${value}\n`).join(''));
+ const listed=installSecrets(root);
+ assert.equal(listed.status,0,listed.stderr);
+ const names=['POSTGRES_PASSWORD','PGSODIUM_ROOT_KEY','SUPABASE_JWT_SECRET','SUPABASE_JWT_SIGNING_KEYS','SUPABASE_JWT_VERIFY_KEYS','SUPABASE_SERVICE_ROLE_KEY','WEBHOOK_ENCRYPTION_KEY','SETUP_CODE'];
+ assert.deepEqual(listed.stdout.trim().split('\n').sort(),[...names.map(name=>`${name}=${env[name]}`),`SUPABASE_JWT_SIGNING_KEY_PRIVATE=${d}`].sort());
+ // A readable file, then the environment, that holds the private part and nothing else of the key.
+ const files=join(root,'files'); mkdirSync(files);
+ const scan=(extra={})=>spawnSync('python3',['scripts/check-hermes-keys.py',files],{input:listed.stdout,encoding:'utf8',env:{PATH:process.env.PATH,...extra}});
+ const clean=scan(); assert.equal(clean.status,0,clean.stdout+clean.stderr);
+ const held=scan({OTHER:d});
+ assert.equal(held.status,1); assert.match(held.stdout,/the environment holds the value of SUPABASE_JWT_SIGNING_KEY_PRIVATE/);
+ writeFileSync(join(files,'key.txt'),d);
+ const filed=scan();
+ assert.equal(filed.status,1); assert.match(filed.stdout,/key\.txt holds the value of SUPABASE_JWT_SIGNING_KEY_PRIVATE/);
+ for(const result of [held,filed]) assert.ok(!(result.stdout+result.stderr).includes(d),'the value is never printed');
+});
+
+test('the scan\'s list is refused when the private part of Auth\'s signing key cannot be read, and prints no value', t => {
+ const root=mkdtempSync(join(tmpdir(),'hermes-no-key-')); t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const env=generateInstallEnv();
+ for(const keys of [undefined,env.SUPABASE_JWT_VERIFY_KEYS]) {
+  writeFileSync(join(root,'.env.install'),`POSTGRES_PASSWORD=${env.POSTGRES_PASSWORD}\n${keys?`SUPABASE_JWT_SIGNING_KEYS=${keys}\n`:''}`);
+  const refused=installSecrets(root);
+  assert.equal(refused.status,1); assert.equal(refused.stdout,'');
+  assert.equal(refused.stderr,'.env.install holds no private part of SUPABASE_JWT_SIGNING_KEYS to scan for\n');
+ }
 });
 
 test('the runtime scan reads large files in chunks, also finding a value split across two chunks', t => {

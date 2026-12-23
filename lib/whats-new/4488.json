@@ -1,0 +1,8 @@
+{
+ "issue": 4488,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Providers shows each AI account as it is now",
+  "body": "An account reads as working again as soon as its limit resets, and a ChatGPT account that was signed out stays in the list with Sign in again instead of disappearing."
+ }
+}
