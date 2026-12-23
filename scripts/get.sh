@@ -951,7 +951,8 @@ check_archive() {
   # The target release's own installer makes the same check a restore makes, before anything changes (#378, T4): the
   # archive's entries, the Engines it holds and their keys are one check, not two that can drift. A release made before
   # this check keeps the copy below for archives it can restore. A gzip archive has no index, so listing it is one full
-  # read: only that copy makes the list (#4411), and nothing after this function may use it.
+  # read: only that copy makes the list (#4411), and nothing after this function may use it. A release with the check
+  # refuses entries it cannot restore in that check, so the questions about older releases at the end are not for it.
   if grep -q 'check-restore' "$stage/install.sh"; then
     checked=$( ( cd "$stage" && sh ./install.sh check-restore "$archive" ) 2>&1 ) \
       || fail "$checked Nothing was changed."
