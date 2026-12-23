@@ -1,9 +1,9 @@
 {
-  "addonPlanBoardAbout": "Boards where your team organises the content plan and its own work, in lists of cards. An agent is only mentioned in a card's comments, and answers there.",
+  "addonPlanBoardAbout": "Boards where your team organises its content and work, in lists of cards.",
   "addonVersion": "Version {0}",
   "addonInstall": "Install",
   "addonRemove": "Remove",
-  "addonRemoveAsk": "This removes {0} for everyone in {1}. Its data is kept, and installing it again brings everything back.",
+  "addonRemoveAsk": "Removes {0} for everyone in {1}. Data is kept for reinstall.",
   "addonRemoveGo": "Remove for everyone",
   "addonUpdate": "Update",
   "addonOnHere": "On for this company",
@@ -17,9 +17,9 @@
   "addonUpdated": "Version {0} is installed and running.",
   "addonIsNewest": "Version {0} is the newest.",
   "addonFailed": "The server could not finish. Try again, or ask whoever runs your server.",
-  "addonNotAvailable": "This install cannot run add-ons yet.",
+  "addonNotAvailable": "This install can’t run add-ons yet.",
   "addonDeleteData": "Delete its data",
-  "addonDeleteDataHint": "Deletes everything this add-on keeps for this company, for good. It cannot be brought back.",
+  "addonDeleteDataHint": "Deletes this add-on’s data for this Company for good. It can’t be recovered.",
   "addonDeleteType": "Type {0} to confirm",
   "addonDeleteGo": "Delete for good",
   "addonDataDeleted": "Its data for this company is deleted.",
@@ -31,5 +31,5 @@
   "addonStillOn": "Remove it from this company before deleting its data.",
   "addonDataNotConfirmed": "Type the company’s name exactly as it is to confirm.",
   "addonActionFailed": "That did not work. Try again.",
-  "addonDoneUnread": "Your request was received. The list could not be read again yet, so it may still show the add-on as it was."
+  "addonDoneUnread": "Request received. The list couldn’t be reread yet."
 }

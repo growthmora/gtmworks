@@ -46,7 +46,7 @@ test('on an install that already runs it, an Administrator installs the Plan boa
   await expect(page.getByRole('heading',{name:'Add-ons',exact:true})).toBeVisible();
   // The official catalogue: the Plan board, what it does and its version, off for this Company.
   await expect(item(page)).toContainText('Plan board');
-  await expect(item(page)).toContainText('Boards where your team organises the content plan');
+  await expect(item(page)).toContainText('Boards where your team organises its content and work, in lists of cards.');
   await expect(page.locator('#addon-plan-board-version')).toHaveText('Version 0.10.0 · Not installed for this company');
   await expect(planEntry(page)).toHaveCount(0);
   await page.screenshot({path:test.info().outputPath('addons-before.png')});
@@ -121,7 +121,7 @@ test('deleting the Company\'s Plan board data is its own act, confirmed with the
   await page.locator('#addon-plan-board-remove-go').click();
   await page.locator('#addon-plan-board-delete').click();
   const go=page.locator('#addon-plan-board-delete-go');
-  await expect(page.getByText('Deletes everything this add-on keeps for this company, for good.')).toBeVisible();
+  await expect(page.getByText('Deletes this add-on’s data for this Company for good. It can’t be recovered.')).toBeVisible();
   await page.getByLabel('Type Aleem to confirm').fill('aleem');
   await expect(go).toBeDisabled();
   await page.getByLabel('Type Aleem to confirm').fill('Aleem');

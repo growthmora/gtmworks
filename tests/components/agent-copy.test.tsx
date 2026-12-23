@@ -33,8 +33,8 @@ test('the export dialog says what travels and what does not, and only then sends
  const screen = await render(<div className="gw"><ExportAgent company={company} agent={agent}/></div>);
  await screen.getByRole('button', { name: 'Export Writer' }).click();
  await expect.element(screen.getByRole('dialog')).toBeVisible();
- await expect.element(screen.getByText('What travels: its instructions, its own Skills and its settings.')).toBeVisible();
- await expect.element(screen.getByText('What doesn’t: keys and sign-ins, conversations, memory, uploaded files, Company knowledge, people, connected Apps and Routines.')).toBeVisible();
+ await expect.element(screen.getByText('Travels: instructions, own Skills and settings.')).toBeVisible();
+ await expect.element(screen.getByText('Not included: keys, sign-ins, conversations, memory, files, Company knowledge, people, Apps and Routines.')).toBeVisible();
  expect(fetchSpy).not.toHaveBeenCalled();
  await screen.getByRole('button', { name: 'Download file' }).click();
  await expect.poll(() => fetchSpy.mock.calls.length).toBe(1);
@@ -64,7 +64,7 @@ test('the import dialog chooses an Agent file, says the new Agent starts with no
  expect(form.get('company')).toBe(company);
  expect((form.get('file') as File).name).toBe('writer.tar.gz');
  await expect.element(screen.getByText('Imported Copy.')).toBeVisible();
- await expect.element(screen.getByText(/Copy starts with no connected Apps and no active Routines\. Connect its Apps on its Tools tab and add Routines on its Routines tab\./)).toBeVisible();
+ await expect.element(screen.getByText(/Copy starts with no Apps or Routines\. Connect Apps on Tools and add Routines on Routines\./)).toBeVisible();
  await expect.element(screen.getByRole('link', { name: 'Connect its Apps' })).toHaveAttribute('href', '/c/rs-learning/agents/4c000000-0000-0000-0000-000000000022/tools');
  await expect.element(screen.getByRole('link', { name: 'Add its Routines' })).toHaveAttribute('href', '/c/rs-learning/agents/4c000000-0000-0000-0000-000000000022/routines');
 });

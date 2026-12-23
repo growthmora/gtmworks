@@ -40,7 +40,7 @@ test('colour-blind mode and shortcuts switched in Settings are drawn on the boar
  await page.locator('.shell-rail #btn-settings').click();
  const settings=settingsOf(page);
  await settings.locator('#sov-nav-account').click();
- const blind=settings.getByRole('switch',{name:'Colour-blind friendly mode'}), keys=settings.getByRole('switch',{name:'Keyboard shortcuts'});
+ const blind=settings.getByRole('switch',{name:'Colour-blind friendly mode'}), keys=settings.getByRole('switch',{name:'Plan board shortcuts'});
  await blind.click();
  await expect(blind).toHaveAttribute('aria-checked','true');
  await keys.click();

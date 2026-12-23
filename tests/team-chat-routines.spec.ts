@@ -70,7 +70,7 @@ test('a Manager turns the switch on: the team chat is made, the job delivers to 
  await signIn(page,'manager@example.com','/c/rs-learning/settings?section=routines');
  await expect(chatSwitch(page)).toHaveAttribute('aria-checked','false');
  // The line under it says what it costs: the Agent answers each result.
- await expect(row(page,'Leads brief').locator('.rt-chat__d')).toHaveText('Mona answers each result in the chat, which is one more reply for each run.');
+ await expect(row(page,'Leads brief').locator('.rt-chat__d')).toHaveText('Mona answers each result in the chat, one more reply for each run.');
  await chatSwitch(page).click();
  await expect(chatSwitch(page)).toHaveAttribute('aria-checked','true');
  // The Engine's own setting on the job, and the Agent's team chat made for it to deliver into.

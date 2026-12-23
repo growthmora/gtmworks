@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
+import { forgetSaved } from '@/app/settings-saved';
 import { SpeechToText, FallbackModel, ImagesMadeWith, SideJobs, AgentFallbackModel, DefaultModel, EachAgent, AgentModel, DefaultEffort, type AgentModels, type ModelOption, type ImageOption, type SideJob } from '@/app/settings-models';
 import { ToastHost } from '@/app/toast';
 import { messages as appMessages } from '@/lib/i18n.mjs';
@@ -14,7 +15,7 @@ import '@/app/settings.css';
 // a member reads every value and has no control.
 const refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/settings' }));
-afterEach(() => { refresh.mockReset(); vi.unstubAllGlobals(); });
+afterEach(() => { refresh.mockReset(); vi.unstubAllGlobals(); forgetSaved(); });
 
 const company = '10000000-0000-0000-0000-000000000001';
 const key = 'sk-or-v1-component-test-0123456789abcdef';
@@ -491,7 +492,6 @@ test('Thinking before answering is a real choice for the Owner, saved as the Com
  }
  await expect.element(screen.getByRole('radio', { name: new RegExp(`^${en.settingsEffortMedium}`) })).toHaveAttribute('aria-checked', 'true');
  await expect.element(screen.getByText(en.settingsEffortMediumHint)).toBeVisible();
- await expect.element(screen.getByText(en.settingsEffortEachAgent)).toBeVisible();
  await screen.getByRole('radio', { name: new RegExp(`^${en.settingsEffortHigh}`) }).click();
  await expect.poll(() => sent.length).toBe(1);
  expect(sent[0]).toEqual({ url: '/api/company-effort', body: { company: '20000000-0000-0000-0000-000000000961', effort: 'high' } });
@@ -542,7 +542,6 @@ test('a Member who is not an Owner reads the default thinking level as a fact, n
  expect(fact?.textContent).toContain(en.settingsEffortMedium);
  expect(fact?.textContent).toContain(en.settingsEffortMediumHint);
  expect(document.querySelector('#md-effort-body')?.textContent).not.toContain('✓');
- await expect.element(screen.getByText(en.settingsEffortEachAgent)).toBeVisible();
  await expect.element(screen.getByText(en.settingsEffortOwnerOnly)).toBeVisible();
  await screen.unmount();
 });
@@ -949,8 +948,7 @@ test('a Fallback chain of several entries names each model by its own name', asy
 test('an Agent\'s page shows the Fallback model its profile holds as a fact, None and unread too', async () => {
   const held = await renderNode(<AgentFallbackModel company={company} agent="fb-page" fallback={{ model: opus }} readAt={Date.now()}/>);
   await expect.element(held.getByText(opusName)).toBeVisible();
-  await expect.element(held.getByText(en.settingsAgentFallbackHint)).toBeVisible();
-  expect(document.querySelectorAll('button,[role=radio]')).toHaveLength(0);
+   expect(document.querySelectorAll('button,[role=radio]')).toHaveLength(0);
   await held.unmount();
   const none = await renderNode(<AgentFallbackModel company={company} agent="fb-none" fallback={{ model: null }} readAt={Date.now()}/>);
   await expect.element(none.getByText(en.settingsFallbackNone)).toBeVisible();

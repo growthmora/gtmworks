@@ -44,7 +44,7 @@ test('a Viewer sees no outside-assistant set-up at 390 or 1440, while a Contribu
  await signIn(page,'reviewer@example.com','/c/rs-learning/settings?section=account');
  const overlay = page.getByRole('main', { name: 'Settings' });
  await expect(overlay.getByRole('heading', { name: 'Assistants with access' })).toBeVisible();
- await expect(overlay.getByText('No assistant has access. Add this install’s /mcp address to Claude to connect one.')).toBeVisible();
+ await expect(overlay.getByText('No assistant has access. Add this install’s /mcp address in Claude.')).toBeVisible();
 });
 
 test('About shows the installed version, What\'s new from the release notes and the licenses',async({page})=>{

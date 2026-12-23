@@ -1,7 +1,6 @@
 {
   "settingVideoProvider": "Videos are made with",
   "videoBackendUses": "Videos are made with",
-  "videoBackendHint": "Every agent makes videos with it from its next video, billed to the company’s key at that service. A backend shows here once its key is set below.",
   "videoBackendReading": "Reading what the agents make videos with…",
   "videoBackendUnreadNow": "The engine did not answer, so what the agents make videos with cannot be shown now.",
   "videoBackendNone": "No video backend can run now. Give one of the video keys below.",
@@ -12,8 +11,9 @@
   "videoBackendDifferMany": "Making videos another way than {2} on {0} of {1} agents.",
   "videoBackendUnread": "Couldn’t read what {0} makes videos with now.",
   "videoBackendMissing": "The company cannot use it on {0} now: that backend needs a key those agents do not have. Give it to them, or choose another.",
-  "videoBackendNotEnabled": "That backend cannot run now. Choose one the list offers.",
+  "videoBackendNotEnabled": "That backend can’t run now. Choose one the list offers.",
   "videoBackendError": "The video backend was not applied. Try again.",
   "videoBackendOwnerOnly": "Only an Administrator chooses what the agents make videos with.",
-  "videoBackendOther": "{0} (not offered now)"
+  "videoBackendOther": "{0} (not offered now)",
+  "videoBackendHint": "Every Agent makes videos with it, billed to the Company’s key."
 }
