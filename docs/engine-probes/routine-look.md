@@ -43,6 +43,7 @@ Four Routines of one profile, each once a minute: three with the choice (sales o
 | A Routine set to run a number of times | Each look counts as one, whatever it found (`cron/jobs.py` `mark_job_run`); "How it runs" says so. |
 | `monitor_url` beside a script | The page is looked at first, and one that did not change stops the run before the script, by hand too (`cron/scheduler.py` `_prepare_job_prompt`), so gtmworks takes one or the other. |
 | A prompt that reads as orders to the Agent | The Run is stopped, script output included (`cron/scheduler_prompt.py` `_scan_assembled_cron_prompt`). |
+| How a Run that began ended | `cron/executions.py` `get_execution`: `failed`, or `unknown` once a restart cut it off. The next look tells once more what that Run was told (#4347); seen here with a Run whose model refused after one tool call. |
 | A Run that did not reach its model | Hermes tries it again after five minutes (`cron/unreachable_retry.py`); what its look saw is told again. |
 | How an Agent reaches the scheduling tool | Through the Engine's tool bridge (`tool_call`), and `pre_tool_call` sees the tool by its own name, `cronjob_manage`. |
 | Two route factories of one plugin | Hermes wires each by plugin and qualified name (`gateway/platforms/base.py` `_wire_plugin_handlers`), so a second one called `register.<locals>.wire` is skipped without a word. Each module names its own. |

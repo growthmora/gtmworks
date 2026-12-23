@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 // Engine itself is scripts/check-install-agent-event.mjs's.
 const plugin = join(dirname(fileURLToPath(import.meta.url)), '..', 'lib/engine/gtmworks-plugin');
 const script = String.raw`
-import copy, importlib.util, json, pathlib, sys, types
+import copy, importlib.util, json, pathlib, re, sys, types
 files, writes, home = {}, [], [None]
 def module(name, **parts):
     made = types.ModuleType(name); made.__dict__.update(parts); sys.modules[name] = made; return made
@@ -40,6 +40,32 @@ files[one].pop(f'{one}-lead'); webhooks.settle(one); out['removed'] = sorted(fil
 files[one]['all'] = {'secret': 'new', 'prompt': 'Again', 'cron_job': 'job9'}
 files[one]['tell'] = {'secret': 's9', 'prompt': 'Paid: {sum}', 'deliver_only': True, 'deliver': 'slack'}
 webhooks.settle(one); out['redone'] = [files['default'][f'{one}-{name}'] for name in ('all', 'tell')]; out['own'] = sorted(files[one])
+# What a Run is told, from the message as Hermes renders it (webhook.py _render_prompt): the whole event cut at 4,000
+# characters and a list at 2,000, each letter that is not English written as six.
+def rendered(prompt, payload):
+    def part(found):
+        key = found.group(1)
+        if key == '__raw__': return json.dumps(payload, indent=2)[:4000]
+        value = payload
+        for name in key.split('.'): value = value.get(name, '{' + key + '}') if isinstance(value, dict) else '{' + key + '}'
+        return json.dumps(value, indent=2)[:2000] if isinstance(value, (dict, list)) else str(value)
+    return re.sub(r'\{([a-zA-Z0-9_.]+)\}', part, prompt)
+def told(name, payload, prompt=None, platform='webhook', **route):
+    home.append(one)
+    if prompt is not None: files[one][f'{one}-{name}'] = {'secret': 's', 'prompt': prompt, **route}; webhooks.settle(one)
+    text = rendered(files[one][f'{one}-{name}']['prompt'], payload)
+    event = types.SimpleNamespace(text=text, raw_message=payload, source=types.SimpleNamespace(platform=types.SimpleNamespace(value=platform), user_name=f'{one}-{name}'))
+    said = webhooks.whole(event); home.pop()
+    return [text, said and [said['action'], said['text']]]
+form = {'questions': [{'n': n, 'kind': 'text'} for n in range(90)], 'answers': [f'إجابة رقم {n}' for n in range(90)], 'customer': {'name': 'منى'}}
+out['whole'] = told('whole', form, 'Sum it up'); out['parts'] = told('parts', form, '{customer.name} said {answers} to {nothing}')
+out['small'] = told('whole', {'name': 'Mona', 'type': 'form'}); out['huge'] = told('whole', {'text': 'x' * 200000})
+out['odd'] = [told('whole', payload)[1] for payload in ([1, 2], 'words')] + [told('whole', {'text': 'ص\ud83d'})[1][1][-9:]]
+out['others'] = [told('whole', form, platform='telegram')[1]]
+files[one][f'{one}-theirs'] = {'secret': 's', 'prompt': 'As typed {__raw__}'}; home.append(one); out['others'].append(told('theirs', form)[1]); home.pop()
+# One that hands its events to a Routine does not pass the hook, so it says that it is cut, one completed before that too.
+files[one][f'{one}-job'] = {'secret': 's', 'cron_job': 'j', 'prompt': f'{webhooks.LEAD}Record it{webhooks.WHOLE}', 'profile': one, **mark}
+out['routine'] = [next(route['prompt'] for route in webhooks.settle(one) if route['name'] == 'job'), files[one][f'{one}-job']['prompt']]
 def refusal(name):
     try: webhooks.settle(name)
     except Exception as error: return type(error).__name__
@@ -48,10 +74,11 @@ out['lead'] = webhooks.LEAD
 print(json.dumps(out))
 `;
 
+let out;
 test('an Agent\'s webhooks are the same in its own file and the listener\'s, named and bound to it, and no other route is touched', () => {
  const ran = spawnSync('python3', ['-I', '-c', script, plugin], { encoding: 'utf8' });
  assert.equal(ran.status, 0, ran.stderr);
- const out = JSON.parse(ran.stdout), one = `co-${'1'.repeat(32)}`, two = `ag-${'2'.repeat(32)}`, gone = `ag-${'3'.repeat(32)}`;
+ out = JSON.parse(ran.stdout); const one = `co-${'1'.repeat(32)}`, two = `ag-${'2'.repeat(32)}`, gone = `ag-${'3'.repeat(32)}`;
  const untouched = ['root-own', `${one}-payment`, `${gone}-kept`];
  assert.deepEqual(out.one, [
   { name: 'all', description: '', events: [], prompt: 'Sum it up', deliver: 'log', enabled: false, secret_set: true },
@@ -78,4 +105,20 @@ test('an Agent\'s webhooks are the same in its own file and the listener\'s, nam
  assert.equal(tell.prompt, 'Paid: {sum}', 'words sent to people are as written');
  assert.deepEqual(out.own, [`${one}-all`, `${one}-tell`]);
  assert.deepEqual(out.refused, ['Invalid', 'Invalid', 'Invalid', 'Missing']);
+});
+
+// #4349
+test('a Run is told the whole event in its own letters, where Hermes cut it and wrote it in escapes', () => {
+ const [cut, [action, whole]] = out.whole;
+ assert.ok(!cut.includes('"customer"') && cut.includes('questions'), 'as Hermes writes it: the questions, and no answer');
+ assert.equal(action, 'rewrite'); assert.ok(whole.startsWith(`${out.lead}Sum it up\n\nThe event:\n{`));
+ for (const part of ['إجابة رقم 0', 'إجابة رقم 89', '"name": "منى"']) assert.ok(whole.includes(part), part);
+ assert.deepEqual(JSON.parse(whole.slice(whole.indexOf('{'))).answers.length, 90, 'the event as it came');
+ const [part, [, parts]] = out.parts;
+ assert.ok(!part.includes('89')); assert.match(parts, /منى said \[\n {2}"إجابة رقم 0"[\s\S]*"إجابة رقم 89"\n\] to \{nothing\}$/);
+ assert.equal(out.small[1], null, 'an event Hermes wrote whole is left as it is');
+ assert.match(out.huge[1][1].slice(-80), /x\n\(Cut here: this is the first 50,000 of its 200,016 characters\.\)$/, 'one too large says that it is cut');
+ assert.deepEqual(out.odd.slice(0, 2), [null, null]); assert.match(out.odd[2], /ص\?"\n\}$/, 'half a letter stops nothing');
+ assert.deepEqual(out.others, [null, null], 'no other message and no other route is touched');
+ assert.deepEqual(out.routine, ['Record it', `${out.lead}Record it\n\nThe event, cut after its first 4,000 characters:\n{__raw__}`]);
 });

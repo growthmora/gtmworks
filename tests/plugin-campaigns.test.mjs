@@ -173,6 +173,37 @@ meta.change = lambda tool, asked: broken['error'] if 'effective_status' in json.
 out['half'] = adv().campaigns(7)
 meta.change = None
 out['late'] = adv(seconds=0).campaigns(7)
+# #4357: an account of more campaigns than one request has time for: each try goes on from where the one before it ran out, through
+# the same sign-in, and the campaigns are the whole account's in the end. Here the time is over after four pages.
+crowd = Meta({f'm{n}': ('1', f'حملة {n}', 'ARCHIVED' if n % 3 == 0 else 'ACTIVE') for n in range(40)}, {f'x{n}': (f'm{n}', 'x', 'ACTIVE', '1.25') for n in range(40)})
+crew = lambda **more: company(ads, crowd, 'co-crowd', **more)
+crew().pick(['1'])
+left = {'n': 0}
+def over(tool, asked):
+    if asked.get('level') != 'campaign': return None
+    left['n'] -= 1
+    return {'ok': False, 'error': 'too slow'} if left['n'] < 0 else None
+crowd.change = over; tries = []
+for _ in range(8):
+    left['n'] = 4; tries.append(crew().campaigns(7)); now['at'] += 60
+    if tries[-1]['state'] == 'read': break
+listed = [one for tool, one in crowd.calls if one.get('level') == 'campaign']
+out['crowd'] = [[one['state'] for one in tries], len(tries[-1].get('rows', [])), tries[-1].get('other'), adds(crew().spend(7, False)['current'], tries[-1]) if tries[-1]['state'] == 'read' else None,
+                len({one['client_conversation_id'] for one in listed})]
+# A place the app no longer knows is not gone back to for good: the next try starts over.
+now['at'] += ads.app_read.KEPT_FOR + 1; left['n'] = 4; crew().campaigns(7)
+def lost(tool, asked): return {'ok': False, 'error': 'no such cursor'} if asked.get('cursor') == '12' else None
+crowd.change = lost; stuck = crew().campaigns(7)['state']; start = len(crowd.calls); crowd.change = None
+out['start_over'] = [stuck, crew().campaigns(7)['state'], crowd.calls[start][1].get('cursor')]
+# The figures at the top do not wait for the campaigns, however slow they are.
+import threading
+def waits(kind, app, read, top):
+    held, go = threading.Event(), threading.Event()
+    app.change = lambda tool, asked: held.set() or go.wait(5) and None if asked.get('level') == 'campaign' or 'campaign_id' in (asked.get('groupby') or []) else None
+    slow = threading.Thread(target=read); slow.start(); held.wait(5)
+    said = top(); app.change = None; go.set(); slow.join(); return said
+now['at'] += ads.app_read.KEPT_FOR + 1
+out['top_waits'] = [waits(ads, crowd, lambda: crew().campaigns(7), lambda: crew(seconds=2).spend(7, False))['state']]
 
 # Another Company on the same Engine has picked nothing.
 out['other_company'] = company(ads, meta, 'co-b').campaigns(7)
@@ -202,7 +233,7 @@ later = crm().campaigns(7)
 out['kept'] += [comes_to(later, crm().sales(7, False)['current']), crm().sales(7, False)['current']['sales']['count'] - top['sales']['count']]
 # The rule an Administrator set is the one the campaigns are counted by.
 with scope('co-a'):
-    sales._keep_rule('co-a', {'text': 'x', 'filter': [['state', '=', 'sent']], 'path': [['date_order', False]], 'type': 'date'}, {'text': 'y', 'filter': [['type', '=', 'lead']]})
+    sales._keep_rule(sales.kept_rule(), 'co-a', {'text': 'x', 'filter': [['state', '=', 'sent']], 'path': [['date_order', False]], 'type': 'date'}, {'text': 'y', 'filter': [['type', '=', 'lead']]})
 odoo.calls.clear(); crm().campaigns(7)
 out['rule'] = [one['domain'] for tool, one in odoo.calls if one['model'] != 'utm.campaign' and not one.get('offset')]
 
@@ -225,6 +256,8 @@ for kind, act, body in [(ads, 'campaigns', {'days': 8}), (ads, 'ads', {'days': 7
         kind.answer({'company': 'co-a', 'profiles': [], **body}, act, lambda main, profiles: 1 / 0); out['invalid'].append(body)
     except ValueError:
         pass
+slow_odoo = Odoo([([1, 'x'], 'EGP', 1)], [], ['x']); shop = lambda **more: company(sales, slow_odoo, 'co-crowd', **more)
+out['top_waits'].append(waits(sales, slow_odoo, lambda: shop().campaigns(7), lambda: shop(seconds=2).sales(7, False))['state'])
 print(json.dumps(out))
 `;
 const folder=mkdtempSync(join(tmpdir(),'campaigns-'));
@@ -306,3 +339,11 @@ test('only the read tools are called, and a request that names no period or no c
  assert.deepEqual(out.tools,['ads_get_ad_accounts','ads_get_ad_entities']);
  assert.deepEqual(out.invalid,[]);
 });
+
+test('an account of more campaigns than one request has time for is read whole in the tries it takes',()=>{
+ const out=said();
+ assert.deepEqual(out.crowd,[['unread','unread','unread','read'],40,[],true,1]);
+ assert.deepEqual(out.start_over,['unread','read',null]);
+});
+
+test('the figures at the top do not wait for a slow list of campaigns',()=>assert.deepEqual(said().top_waits,['read','read']));

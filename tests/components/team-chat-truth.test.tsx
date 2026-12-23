@@ -1,8 +1,8 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi, onTestFinished } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
-import { ComposerPlaceProvider } from '@/app/conversation-composer';
+import { ComposerPlaceProvider } from '@/app/composer-place';
 import TeamChat from '@/app/c/[slug]/team/[agent]/team-chat';
 import type { ConversationMessage } from '@/lib/conversations';
 import { fakeClock, untilDrawn } from './fake-clock';
@@ -56,6 +56,15 @@ test('a send no answer ever comes to says it may have been sent, and keeps its w
  await write(screen, 'Plan the launch');
  await expect.poll(() => screen.container.querySelector('.composer-error')?.textContent, { timeout: 5000 }).toContain('This message may have been sent already.');
  expect((screen.getByRole('textbox', { name: 'Message' }).element() as HTMLTextAreaElement).value).toBe('Plan the launch');
+});
+
+test('a send off the network was not sent, and says so at once (#4240)', async () => {
+ const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false); onTestFinished(() => online.mockRestore());
+ const { sent } = server({ read: () => page({ messages: [] }), send: lost });
+ const screen = await shown([]);
+ await write(screen, 'Plan the launch');
+ await expect.poll(() => screen.container.querySelector('.composer-error')?.textContent).toContain('The message was not sent. Try again.');
+ expect(sent).toHaveLength(1);
 });
 
 test('a chat that can no longer be read says so in place of "writing", and reads on once it can', async () => {

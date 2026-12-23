@@ -162,6 +162,13 @@ export function AgentSaveBar({company,agent,name}:{company:string,agent:string,n
   if(!flash) return;
   element.classList.remove('is-flash'); reflow(element); element.classList.add('is-flash');
  },[flash,dirty]);
+ // The browser's own ways out ask too (#4332): a closed tab, a reload, the address bar. Only while something is unsaved, so a page with
+ // nothing to lose holds no departure back (#4303).
+ useEffect(()=>{
+  if(!dirty) return;
+  const leaving=(event:BeforeUnloadEvent)=>event.preventDefault();
+  window.addEventListener('beforeunload',leaving); return ()=>window.removeEventListener('beforeunload',leaving);
+ },[dirty]);
  // While a save is on its way there is nothing to go back to yet (#4220): the Engine may hold the new values already.
  const discard=()=>{ if(saving) return; setFailed(null); restoreDraft(); toast(t('settingsBackSaved'),{icon:'x'}); };
  const write=async()=>{

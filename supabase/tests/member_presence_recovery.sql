@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(31);
+select plan(35);
 -- #3994: a link made for a former Member names that Person and lets only the server ask whether their account can
 -- recover through it; active memberships elsewhere, another Member's email, a closed account or another Person's name
 -- never recover; a removed person asks which Company removed them; and an Agent hidden after it was shown is named as
@@ -59,7 +59,16 @@ insert into public.company_guests(company_id,person_id,added_at) values ('100000
 select is(public.invite_link_recoverable_account(repeat('a2',32),'other-former-3994@example.test'),null::uuid,'nor one active as a Guest elsewhere');
 delete from public.company_guests where person_id='c3994000-0000-0000-0000-000000000002';
 
-select throws_ok($$select public.claim_invite_link(repeat('a1',32),'c3994000-0000-0000-0000-000000000002',null,null)$$,'55000','inviteLinkOtherPerson','a link named for one Person never joins another');
+-- A new Person who shares the former Member's name joins by the link made in it (ADR 0019: it works for whoever holds it),
+-- and the former Member's own account and place stay as they were.
+insert into public.company_links(company_id,kind,secret_hash,made_by,label,role,ends_at,person_id) values
+ ('10000000-0000-0000-0000-000000000001','invite',repeat('a6',32),'20000000-0000-0000-0000-000000000001','Hana Former','viewer',now()+interval '7 days','c3994000-0000-0000-0000-000000000001');
+insert into auth.users(id,email) values ('c3994000-0000-0000-0000-000000000005','hana-new-3994@example.test');
+select is(public.invite_link_recoverable_account(repeat('a6',32),'hana-new-3994@example.test'),null::uuid,'a new Person of the same name recovers no account through it');
+select lives_ok($$select public.claim_invite_link(repeat('a6',32),'c3994000-0000-0000-0000-000000000005','Hana Former','en')$$,'and joins with their own');
+select ok((select removed_at is null from public.members where company_id='10000000-0000-0000-0000-000000000001' and person_id='c3994000-0000-0000-0000-000000000005'),'as a Member of their own');
+select ok((select removed_at is not null from public.members where company_id='10000000-0000-0000-0000-000000000001' and person_id='c3994000-0000-0000-0000-000000000001'),'while the former Member is still a former one');
+select is(public.invite_link_recoverable_account(repeat('a6',32),'former-3994@example.test'),null::uuid,'whom the used link recovers no more');
 select lives_ok($$select public.claim_invite_link(repeat('a1',32),'c3994000-0000-0000-0000-000000000001',null,null)$$,'the named former Member claims their own link');
 select ok((select removed_at is null from public.members where company_id='10000000-0000-0000-0000-000000000001' and person_id='c3994000-0000-0000-0000-000000000001'),'and comes back as the same Person');
 

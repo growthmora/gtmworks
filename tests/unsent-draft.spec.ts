@@ -87,20 +87,22 @@ test('a message the Engine took whose answer was lost, sent again from its resto
  const conversation=await conversationOnEngine();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await openConversation(page,conversation);
- // The first post reaches the server and is taken; its answer never reaches the page.
- let first:{run?:string}|null=null;
+ // The post reaches the server and is taken; no answer reaches the page, however often it asks (#4240).
+ let first:{run?:string}|null=null; let cut=true;
  await page.route('**/api/conversations',async route=>{
-  if(first||route.request().method()!=='POST') return route.fallback();
-  const taken=await route.fetch(); first=await taken.json() as {run?:string}; await route.abort('failed');
+  if(!cut||route.request().method()!=='POST') return route.fallback();
+  const taken=await route.fetch(); first??=await taken.json() as {run?:string}; await route.abort('failed');
  });
  // The Turns the Engine was sent; a replay under the same key adds none.
  const created=fake.settings.chat.prompts.length;
  await box(page).fill('Draft the Friday post');
  await box(page).press('Enter');
  await expect.poll(()=>first?.run).toBeTruthy();
+ await expect(page.getByRole('alert').filter({hasText:'your message may be in the chat already'})).toBeVisible({timeout:20000});
  await expect(box(page)).toHaveValue('Draft the Friday post');
  // Back after a reload, the words are the unsent draft; sent again unchanged, they are the same message, and the server
  // answers with the Turn it already started.
+ cut=false;
  await page.reload(); await ready(page);
  await expect(box(page)).toHaveValue('Draft the Friday post');
  await expect(restoredLine(page)).toBeVisible();
@@ -141,6 +143,29 @@ test('a message with a file still being sent when the page closes is back in the
  await expect(box(page)).toHaveValue('');
 });
 
+// #4240: one answer lost on the way is asked for again, and the person never reads that the message did not go.
+for(const [where,path] of [['a Conversation',null],['a new chat','/c/rs-learning/chat']] as const) test(`a message in ${where} whose first answer is lost is one Turn, with no word that it was not sent`,async({page})=>{
+ test.setTimeout(120000);
+ const at=path??`/c/rs-learning/conversations/${await conversationOnEngine()}`;
+ await signIn(page,'omar@example.com',at); await ready(page);
+ const keys:string[]=[]; const said=`Answer lost once in ${where}`;
+ await page.route('**/api/conversations',async route=>{
+  if(route.request().method()!=='POST') return route.fallback();
+  keys.push((route.request().postDataJSON() as {sendKey:string}).sendKey);
+  if(keys.length>1) return route.fallback();
+  await route.fetch(); await route.abort('failed');
+ });
+ const starts=fake.settings.chat.prompts.length;
+ await box(page).fill(said); await box(page).press('Enter');
+ await expect(page.locator('.msg[data-author=agent]').filter({hasText:`Reply to: ${said}`})).toHaveCount(1,{timeout:20000});
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:said})).toHaveCount(1);
+ await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]{36}$/);
+ await expect(box(page)).toHaveValue('');
+ await expect(page.locator('.composer-error')).toHaveCount(0);
+ expect(keys).toEqual([keys[0],keys[0]]);
+ expect(fake.settings.chat.prompts.slice(starts)).toEqual([said]);
+});
+
 // #4239: the first message of a new chat is kept as every other box's is.
 test('words and an image written in a new chat are back after leaving it and after a reload, and sending clears them',async({page})=>{
  test.setTimeout(120000);
@@ -171,16 +196,18 @@ test('words and an image written in a new chat are back after leaving it and aft
 test('a new chat\'s first message whose answer was lost, sent again after a reload, is one Conversation and one Turn',async({page})=>{
  test.setTimeout(120000);
  await signIn(page,'omar@example.com','/c/rs-learning/chat'); await ready(page);
- let first:{run?:string}|null=null;
+ let first:{run?:string}|null=null; let cut=true;
  await page.route('**/api/conversations',async route=>{
-  if(first||route.request().method()!=='POST') return route.fallback();
-  const taken=await route.fetch(); first=await taken.json() as {run?:string}; await route.abort('failed');
+  if(!cut||route.request().method()!=='POST') return route.fallback();
+  const taken=await route.fetch(); first??=await taken.json() as {run?:string}; await route.abort('failed');
  });
  const before=(await list(`select id from public.conversations where company_id='${company}'`)).length;
  const starts=fake.settings.chat.prompts.length;
  await box(page).fill('Name the spring campaign'); await box(page).press('Enter');
  await expect.poll(()=>first?.run).toBeTruthy();
+ await expect(page.getByRole('alert').filter({hasText:'your message may be in the chat already'})).toBeVisible({timeout:20000});
  await expect(box(page)).toHaveValue('Name the spring campaign');
+ cut=false;
  await page.reload(); await ready(page);
  await expect(box(page)).toHaveValue('Name the spring campaign');
  await box(page).press('Enter');

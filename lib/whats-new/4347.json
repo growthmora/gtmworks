@@ -1,0 +1,5 @@
+{
+ "issue": 4347,
+ "date": "2026-12-23",
+ "en": { "title": "Something new is not lost when a run fails", "body": "A routine that runs only when something is new tells its agent again of what a run that did not finish was woken for." }
+}

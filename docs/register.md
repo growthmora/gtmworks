@@ -6,9 +6,9 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 104 |
+| Tables | 106 |
 |---|---|
-| people | 41 |
+| people | 43 |
 | install | 9 |
 | exception | 9 |
 | off | 45 |
@@ -42,7 +42,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `routine_results` | `routine_results_agent_id_fkey` | cascade |
 | `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
 
-## Tables: people (41)
+## Tables: people (43)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
@@ -72,10 +72,12 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `member_audit` | Each change to a Member (joined, Role changed, removed), kept as the source of its Activity log row. |  |
 | `member_invitations` | An invitation to a Company by email, with the Role the person will have. | `grant_publishing`, `grant_money_figures`, `grant_customer_data` |
 | `member_notes` | A Member's note to the Agents of a Company, how they like to work in their own words: only that Member reads or writes it. |  |
+| `outside_assistant_door` | The key /mcp shows the database's API with an Outside assistant's token, which the API takes from nowhere else (ADR 0051); made with the install's database and read by the server alone. |  |
 | `outside_assistant_uses` | When an Outside assistant last acted for a person, so their account page says when (ADR 0051); the grant itself stays in Supabase Auth. |  |
 | `member_activity` | When a Member was last active in a Company, written at most once in five minutes, so Settings › Members can say when each Member was last seen (#3704). |  |
 | `members` | Who belongs to which Company, and with which Role. | `grant_publishing`, `grant_money_figures`, `grant_customer_data` |
 | `people` | Each person who signs in: their name, their language and their account. |  |
+| `numbers_layouts` | How a Company lays out its Numbers page (#4202): its tiles in their order and those taken off it, the same for every Administrator and Manager. |  |
 | `sidebar_views` | Each person's own view of the sidebar in a Company (#3426): how their Conversations and projects are sorted, grouped and filtered, and which sections show, in which order, folded or not, so every device shows the same. |  |
 | `team_chat_answers` | Who answered an Agent's question or Permission request in its team chat (#2083): the Member, the Engine's id of the prompt and of the Bot Chat session it was answered in (#3122), and no text of the chat, the question or the answer. |  |
 | `team_chat_opens` | When each Member last opened each Agent's team chat (#1028), so the sidebar marks a chat with a newer message: no message, text or session of the chat. |  |

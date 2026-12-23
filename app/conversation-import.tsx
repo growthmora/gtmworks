@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
-import { newId } from '@/app/conversation-composer';
+import { newId } from '@/lib/new-id';
 import { continuePage } from '@/lib/page-fade';
 import './archive-confirm.css';
 import './conversation-import.css';

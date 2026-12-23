@@ -1,8 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
-import { AppFigures } from '@/app/c/[slug]/numbers/figures';
-import { Charts } from '@/app/c/[slug]/numbers/charts';
+import { AppNumbers } from '@/app/c/[slug]/numbers/tiles';
+import { numbersTiles } from '@/lib/numbers-tiles.mjs';
 import type { AdSpend } from '@/lib/engine/ad-spend.mjs';
 import type { Charted, Charts as ChartsRead, Series } from '@/lib/engine/charts.mjs';
 import type { SalesRead } from '@/lib/engine/sales.mjs';
@@ -37,7 +37,7 @@ const stub = (answers: Answers = {}) => {
  return asked;
 };
 const figures = (owner = true) => render(<div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner">
- <AppFigures company="c1" period="7" owner={owner} below={(spend, sales) => <Charts company="c1" period="7" owner={owner} spend={spend} sales={sales} noApp={<p>No app reports figures here yet</p>}/>}/></div></div></main></div>);
+ <AppNumbers company="c1" period="7" owner={owner} noApp={<p>No app reports figures here yet</p>} tiles={numbersTiles.filter(tile => tile !== 'campaigns')}/></div></div></main></div>);
 const panel = (id: 'h-days' | 'h-channels') => document.querySelector(`section[aria-labelledby="${id}"]`)!;
 const cells = (id: 'h-days' | 'h-channels') => [...panel(id).querySelectorAll('.chart')];
 const bars = (cell: Element) => [...cell.querySelectorAll('.chart__bars > span')].map(day => day.hasAttribute('data-gap') ? 'gap' : Math.round(day.querySelector('i')!.getBoundingClientRect().height));
@@ -54,7 +54,7 @@ test('the charts stand under the figures, each with its app, its days and when i
  for (const id of ['h-days', 'h-channels'] as const) expect(cells(id).map(cell => /From (Meta Ads|Odoo) · Dec 16 – Dec 22 · Read Today/.exec(cell.textContent!)?.[1])).toEqual(['Meta Ads', 'Odoo', 'Odoo']);
  expect(screen.getByText('Striped days could not be read.').elements()).toHaveLength(1);
  expect(cells('h-days')[1].textContent).toContain('Striped days');
- expect(panel('h-days').getBoundingClientRect().top).toBeGreaterThan(document.querySelector('.kpis')!.getBoundingClientRect().bottom);
+ expect(panel('h-days').getBoundingClientRect().top).toBeGreaterThan(Math.max(...[...document.querySelectorAll('.kpi')].map(tile => tile.getBoundingClientRect().bottom)));
  expect(panel('h-channels').getBoundingClientRect().top).toBeGreaterThan(panel('h-days').getBoundingClientRect().bottom);
 });
 

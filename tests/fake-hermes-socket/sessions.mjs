@@ -327,7 +327,11 @@ export function sessionCalls(ctx) {
    let chat=[...state.live.values()].find(each=>each.stored===stored);
    let continued=null;
    if(!chat) {
-    chat=liveChat(stored,profile); chat.titled=found.messages.length>0; if(!state.made.has(stored)) push(chat,{role:'session_meta',content:''});
+    chat=liveChat(stored,profile); chat.titled=found.messages.length>0;
+    // Only a session a Run made gets the Engine's own row on its first resume, dated now, and every list then draws its
+    // Conversation as active now, so unread. One a test put here is a Conversation's, which the socket made (#1511), unless
+    // the test says a Run did (`byRun`): opening it, or a list that counts it, leaves it as it was (#4182).
+    if(!state.made.has(stored)&&(found.byRun===true||settings.runs.some(run=>run.session===stored))) push(chat,{role:'session_meta',content:''});
     // A cold resume of a session whose turn a restart cut runs that turn again, after the answer, with the Engine's
     // note as its message (display_kind auto_continue); a person's prompt sent first takes its place.
     const marker=found.marker; delete found.marker;

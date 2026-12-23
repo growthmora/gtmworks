@@ -1,78 +1,39 @@
 'use client';
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
-import Link from '@/lib/link';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { locale } from '@/lib/i18n.mjs';
 import { knowledgeParts } from '@/lib/company-knowledge.mjs';
-import { PersonFace } from '@/app/person-face';
-import { AgentFace } from '@/components/agent-face';
-import { ShellIcon } from '@/components/shell-icon';
-import { ReplyFiles } from '@/app/reply-files';
-import { Bubble, Words } from '@/app/reply-markdown';
-import { ownDirection } from '@/lib/bidi';
-import { AgentBubble } from '@/app/agent-reply';
 import { artifactsBefore } from '@/lib/reply-embeds.mjs';
-import { referenceIcons } from '@/app/conversation-composer';
-import { leadingReferences } from '@/lib/reference-text.mjs';
-import { LinkedChatChip } from '@/app/conversation/linked-chat';
-import { useCommandNotes, type CommandNote } from '@/lib/command-notes';
+import { useConversationText } from '@/app/conversation/text';
 import { partUrl } from '@/app/settings-part-read';
-import { isAsked, readAloudable, type ConversationMessage, type LeadCard, type Thought } from '@/lib/conversations';
-import { StepsList } from '@/app/run-steps';
-import { ThinkingBlock } from '@/app/thinking-block';
+import { readAloudable, isAsked, type ConversationMessage, type MessageReaction, type Thought } from '@/lib/conversations';
+import type { Reaction } from '@/lib/message-reactions.mjs';
+import { useCommandNotes, type CommandNote } from '@/lib/command-notes';
 import { LiveTurn, WorkingLine, useLanding, type LiveRun } from '@/app/run-activity';
-import { SteerIn, SteerTag, viewParts } from '@/app/conversation/steer-in';
+import { SteerIn, viewParts } from '@/app/conversation/steer-in';
 import type { ShownSteer } from '@/app/conversation/engine-run';
-import { MadeCard } from '@/app/agent-card';
-import { AgentMadeToast, ReaderTime, clockOf, useZone } from '@/app/agent-made';
-import { MessageActions } from '@/app/message-actions';
-import { ReactionRow, useReactions } from '@/app/message-reactions';
-import type { Branching } from '@/app/conversation-branch';
-import { ReplyCard } from '@/app/reply-card';
-import { CompactedLine, FilesChanged, SubagentCard, useSubagentRelay, withRelay } from '@/app/turn-cards';
+import { useReportRun, watchedRun } from '@/lib/live-runs';
+import { useArrivals, useSentIntoNewChat } from '@/lib/arrivals';
+import { requestOf, useReadNewReplies } from '@/app/read-aloud';
+import { useVoiceLines, VoiceLine } from '@/app/live-voice';
+import { CommandLine } from '@/app/conversation/command-line';
+import { BackgroundEndNote, LimitLine, NoConnectionLine, RetryLine, StopNote } from '@/app/conversation/notes';
+import { useOpenRow, branchable } from '@/app/conversation/reply-row';
+import { useReactions } from '@/app/message-reactions';
+import { useSubagentRelay } from '@/app/turn-cards';
 import { ModelLine } from '@/app/model-line';
 import { modelOutcome } from '@/lib/model-causes';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import type { StepDetail } from '@/lib/step-detail.mjs';
-import { useReportRun, watchedRun } from '@/lib/live-runs';
-import { useArrivals, useSentIntoNewChat, type Arrival } from '@/lib/arrivals';
-import { linkLabel, pastedContent } from '@/lib/attachments.mjs';
-import { requestOf, useReadNewReplies } from '@/app/read-aloud';
-import { useVoiceLines, VoiceLine } from '@/app/live-voice';
-import { CardLine, RoutineLine, SignInLine } from '@/app/conversation/card-lines';
-import { CommandLine } from '@/app/conversation/command-line';
-import { BackgroundEndNote, CutNote, LimitLine, NoConnectionLine, RetryLine, StopNote, StoppedByNote, SummaryNote, NoticeNote } from '@/app/conversation/notes';
-import { BranchedFrom, ReplyActions, ReplyFace, SenderReading, branchable, useOpenRow } from '@/app/conversation/reply-row';
-import { useConversationText } from '@/app/conversation/text';
-import { EditBox, EditButton, type Rerun } from '@/app/conversation/rerun';
-import { UnsentLine } from '@/app/conversation/unsent';
 import { shownName, useAgentRenames } from '@/app/agent-renames';
+import { useZone } from '@/app/agent-made';
+import type { Branching } from '@/app/conversation-branch';
+import type { Rerun } from '@/app/conversation/rerun';
+import { Turn, arrivals, madeArrivals, profileLines, queuedBehind, type TurnProps } from '@/app/conversation/turn';
 
 const replyCardIds=(messages:ConversationRecord['messages'])=>messages.flatMap(message=>message.cards?.flatMap(card=>card.kind==='reply'?[card.card.id]:[])??[]);
-// What each drawn message is known by for its rise (lib/arrivals), and the element it is drawn as (its key in the list).
-// A message drawn as it was sent (`sending`, #756), and a turn still waiting (`queued`), are drawn again as the stored
-// message once the record holds it or its Run starts, under a new id, so the person's words are known by their text and
-// how many times it was said before, and are drawn as that one element: the stored message is the same one, the element
-// stays in place, and a rise it began goes on without starting again (#1072: a new chat's first read can land while the
-// message it sent still rises). A typed answer to a question is the person's words the same way. A made Agent's card is
-// known by its Agent.
-const saidKinds=new Set([undefined,'queued','sending','answer']);
-const arrivals=(messages:ConversationRecord['messages']):Arrival[]=>{
- const said=new Map<string,number>();
- return messages.map(message=>{
-  const element=`${message.kind||'m'}${message.id}`;
-  if(message.author!=='person'||!saidKinds.has(message.kind)) return {key:element,element};
-  const times=said.get(message.body)??0; said.set(message.body,times+1);
-  const key=`said:${times}:${message.body}`;
-  return {key,element:key};
- });
-};
-// A card can be drawn first in a turn of its own and moved into the Agent's reply once it is in, which draws it again
-// as a new element: the element names its turn, so the moved card stays still.
-const madeArrival=(message:ConversationRecord['messages'][number],agent:string):Arrival=>({key:`made:${agent}`,element:`${message.kind||'m'}${message.id}/made:${agent}`});
-const madeArrivals=(messages:ConversationRecord['messages']):Arrival[]=>messages.flatMap(message=>message.cards?.flatMap(card=>card.kind==='made'?[madeArrival(message,card.agent.id)]:[])??[]);
 // A team chat's line for a message to or from a profile that is no Agent of the Company (#1031), by its kind.
-const profileLines={profileFrom:'teamChatFromProfile',profileTo:'teamChatToProfile',profileReply:'teamChatReplyFromProfile'} as const;
+
 // The cause of a model error a retry cannot fix (#457), as the record names it.
 const refusalCause={credit:'noCredit',key:'keyRefused',model:'modelMissing',access:'noAccess'} as const;
 
@@ -106,7 +67,6 @@ export type EngineLive={view:LiveRun|null,steers?:readonly ShownSteer[],reply:st
  // A message not sent (#1940): its "Send again", by the drawn message's id, absent where it cannot be sent again.
  sendAgain?:{of:(id:number)=>(()=>void)|undefined,busy:boolean}};
 // A person's message the Engine queued behind the Run working now (#877), still waiting its turn.
-const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
 // `subagentsEnded` (#1488): told once every sub-agent a Turn handed work to ended while the page relayed them, so the page
 // reads on: the Engine answers their result in a Turn of its own.
 // `branching` (#1491): a person's own Conversation on the Engine's socket offers to branch from a reply, and draws where it
@@ -114,7 +74,7 @@ const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||mess
 // another was branched from.
 // `rerun` (#1504): a person's own Conversation on the Engine's socket offers Regenerate under the latest reply and Edit
 // under their messages, each run again from the Engine's row of the message (app/conversation/rerun.tsx).
-export function ConversationTurns({slug,company,record,writer,asked,details=false,live:engineLive,names=false,branching,subagentsEnded,rerun}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean,branching?:Branching,subagentsEnded?:()=>void,rerun?:Rerun}) {
+export function ConversationTurns({slug,company,record,writer,details=false,live:engineLive,names=false,branching,subagentsEnded,rerun}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean,branching?:Branching,subagentsEnded?:()=>void,rerun?:Rerun}) {
  const {t}=useI18n(); const {c,cb}=useConversationText(); const zone=useZone();
  const renamed=useAgentRenames();
  const {conversation:drawnConversation,messages:drawnMessages,pending,failed}=record;
@@ -143,15 +103,6 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // The sub-agents' cards fill as they work (#1488), from the live route's relay while the page shows one.
  const subagents=useMemo(()=>messages.flatMap(message=>message.subagents??[]),[messages]);
  const relay=useSubagentRelay(company,conversation.id,subagents,()=>subagentsEnded?.());
- // A Step of a reply opened (#1475) is read from the Engine's session (app/api/conversation-step); the Team chat's are
- // not its reader's own Conversation, and open to their raw line as before (`names`).
- const stepOf=(reply:number)=>async(step:number):Promise<StepDetail|null>=>{
-  const response=await fetch(`/api/conversation-step?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation.id)}&reply=${reply}&step=${step}`,{cache:'no-store'});
-  if(!response.ok) return null;
-  const read=await response.json() as {state?:string,detail?:StepDetail};
-  return read.state==='found'&&read.detail?read.detail:null;
- };
- const clock=(at:string)=>clockOf(at,zone);
  // What a Copy under a message last said, on one polite line a screen reader reads (#1477).
  const [said,setSaid]=useState('');
  const modelCause=record.noModel?'noModel' as const:record.modelRefused?refusalCause[record.modelRefused.reason]:null;
@@ -163,6 +114,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // Each artifact's version is counted across the Conversation (#1489): how many of each came in the Agent's earlier messages.
  // The last entry counts every message drawn, for the reply still being written after them.
  const artifacts=useMemo(()=>artifactsBefore([...messages.map(message=>message.author==='agent'?message.body:''),'']),[messages]);
+ const beforeKeys=useMemo(()=>artifacts.slice(0,-1).map(map=>map.size?JSON.stringify([...map].sort(([a],[b])=>a<b?-1:a>b?1:0)):undefined),[artifacts]);
  const {rises}=useArrivals([...drawn,...madeArrivals(messages)],{fresh:useSentIntoNewChat(conversation.id)});
  // While the Agent works, the line under the transcript and the turn's steps follow its Run live (#646). The reply that
  // lands after live steps were drawn takes their place without rising in again, its list open if the live one was.
@@ -187,18 +139,12 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const row=useOpenRow();
  // Reactions on a reply (#1492): the person's choice is drawn at once; a refused one says why on the polite line.
  const reacting=useReactions({company,conversation:conversation.id,failed:error=>setSaid(t(error))});
- // A reply its person may react to: their own Conversation, and the Engine's row of it (lib/conversation-messages.ts). A
- // reply that is only a file takes one too.
- const reactable=(message:ConversationMessage)=>writer&&message.reaction?.row!==undefined;
  useEffect(()=>{ reacting.settle(messages); },[messages]); // eslint-disable-line react-hooks/exhaustive-deps
- const isOn=(index:number)=>row.open===drawn[index].element;
  // Regenerate and edit (#1504): only someone who may write here, on a message the Engine names by its row. Regenerate is
  // the latest reply's alone, once it is done, and asks again for the person's last message; an edit of any message of the
  // person's goes on from its new words, a Turn still running stopped first.
  const [editing,setEditing]=useState<number|null>(null);
  const lastSaid=messages.findLastIndex(message=>message.author==='person');
- const editable=(message:ConversationMessage)=>writer&&!!rerun&&message.row!==undefined&&!message.kind&&!message.posting;
- const regenerable=(message:ConversationMessage,index:number)=>writer&&!!rerun&&!working&&message.id===newest&&index>lastSaid&&messages[lastSaid]?.row!==undefined&&!messages[lastSaid].kind;
  // The open Run's face, on the page and in a Card's sheet alike (#184, #700): thinking until its first step, working
  // after it, done once it ended well in front of the reader. A Run waiting on its person's answer (#138) has ended for
  // the face, as the reference's has when its question card is drawn, and waits on them; one that failed or was stopped
@@ -250,140 +196,62 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const rise=(index:number)=>rises(drawn[index])&&!isAsked(messages[index])&&!(messages[index].author==='agent'&&landing.landed(messages[index].id))?' msg-in':'';
  // The sender's face: the Conversation's Agent's, or the one the message itself names — a job command's answer is the
  // target Agent's, drawn with its own face (#358).
- // A file of the Conversation (#880), by its key under its message in the Engine's session.
- const fileHref=(file:{id:number,key?:string})=>`/c/${slug}/files/conversation/${conversation.id}/${file.key??''}`;
- const face=(size:number,agent?:string,name=conversation.agent_name)=><span aria-hidden="true"><AgentFace agent={agent||conversation.face} name={name} size={size}/></span>;
  // Where this Conversation parts from its person's others (#1491): the newest branch made from a reply (they come newest first), and the reply
  // this one was branched from.
  const from=branching?.lines?.from??null;
- const branchedAt=(message:ConversationMessage)=>message.author==='agent'?branching?.lines?.branches.find(branch=>branch.reply===message.id)?.conversation:undefined;
+ const tapRef=useRef(row.tap); const reactRef=useRef(reacting.react); const askRef=useRef(branching?.ask); const sendRef=useRef(engineLive?.sendAgain?.of);
+ useEffect(()=>{ tapRef.current=row.tap; reactRef.current=reacting.react; askRef.current=branching?.ask; sendRef.current=engineLive?.sendAgain?.of; });
+ const onTap=useCallback((event:MouseEvent<HTMLElement>,key:string)=>tapRef.current(event,key),[]);
+ const onReact=useCallback((reaction:MessageReaction,mine:Reaction|null)=>reactRef.current(reaction,mine),[]);
+ const askBranch=useCallback((message:ConversationMessage)=>askRef.current?.(message),[]);
+ const sendAgain=useCallback((id:number)=>sendRef.current?.(id)?.(),[]);
+ const laterAfter=useMemo(()=>{
+  const out=new Array<boolean>(messages.length); let seen=false;
+  for(let at=messages.length-1;at>=0;at--) { out[at]=seen; seen=seen||messages[at].author!=='engine'; }
+  return out;
+ },[messages]);
+ const keyOf=(message:ConversationMessage,index:number)=>{
+  if(message.kind==='plain') return `plain${message.id}`;
+  if(message.kind&&message.kind in profileLines) return `${message.kind}${message.id}`;
+  if(message.kind==='undelivered') return `undelivered${message.id}`;
+  if(message.kind==='replyUnread') return `replyUnread${message.id}`;
+  if(message.kind==='stoppedBy') return `stoppedBy${message.id}`;
+  if(message.kind==='routineFailed') return `routineFailed${message.id}`;
+  if(message.kind==='compacted') return `compacted${message.id}`;
+  if(message.kind==='notice'&&message.notice) return `notice${message.id}`;
+  if(message.kind==='limit') return `limit${message.id}`;
+  if(message.author==='engine') return `summary${message.id}`;
+  if(message.author==='person') return drawn[index].element;
+  return `${message.kind||'m'}${message.id}`;
+ };
  return <>
-  <ol className="turns" aria-label={t('conversationMessages')}>{withLiveTurn(withLines(messages.map((message,index)=>
-   // A turn of a kind this screen does not draw yet (#1027: another Agent's message, the Engine's own notice) is a plain
-   // line of the chat, never hidden.
-   message.kind==='plain'?<li key={`plain${message.id}`} className={`note${rise(index)}`} data-author="engine" data-kind="plain"><span dir="auto">{message.body}</span></li>
-   // A message to or from a profile that is no Agent of the Company (#1031: the Engine's root profile, the Company's
-   // shared space, an Agent this reader is not shown) is a plain line naming that profile, never hidden.
-   :message.kind&&message.kind in profileLines?<li key={`${message.kind}${message.id}`} className={`note${rise(index)}`} data-author="engine" data-kind={message.kind}><span><b><bdi>{t(profileLines[message.kind as keyof typeof profileLines],message.to||'')}</bdi></b> <bdi dir="auto">{message.body}</bdi></span></li>
-   // A message another profile was sent and that did not reach it (#1031): one line naming it, the Engine's words aside.
-   :message.kind==='undelivered'?<li key={`undelivered${message.id}`} className={`note${rise(index)}`} data-author="engine" data-kind="undelivered" role="status"><span><bdi>{t('teamChatUndelivered',message.to||'')}</bdi></span></li>
-   // A delivery whose result the Engine clipped, with no record of it in the chat (#3548): its outcome is not known here, so
-   // the line claims none, guesses no words, and never says undelivered.
-   :message.kind==='replyUnread'?<li key={`replyUnread${message.id}`} className={`note${rise(index)}`} data-author="engine" data-kind="replyUnread" role="status"><span><bdi>{t('teamChatReplyUnread',message.to||'')}</bdi></span></li>
-   // A Routine that failed says so in the team chat (#1029), in plain words, under its name; the Engine's notice is not shown.
-   // The stop of a Turn whose line the Engine hides (#2082): the name of who stopped it is the whole line.
-   :message.kind==='stoppedBy'?<li key={`stoppedBy${message.id}`} className={`turn turn--note${rise(index)}`} data-author="engine" data-kind="stoppedBy"><StoppedByNote name={message.stoppedBy||''}/></li>
-   :message.kind==='routineFailed'?<li key={`routineFailed${message.id}`} className={`note note--icon${rise(index)}`} data-author="engine" data-kind="routineFailed"><ShellIcon name="repeat" className="note__icon"/><span><bdi dir="auto">{t('teamChatRoutineFailed',message.to||'')}</bdi></span></li>
-   // The Engine's own compaction summary (#875) is the Engine's, never a person's message: one folded line between the
-   // turns, the words it kept of the turns it compacted, opening to its text (#2142).
-   // Where the Engine compacted a message it can no longer show (#1488): one plain line, in its place.
-   :message.kind==='compacted'?<li key={`compacted${message.id}`} className={`turn turn--note${rise(index)}`} data-author="engine" data-kind="compacted"><CompactedLine c={c}/></li>
-   // The Engine's Kanban notice (#2882): the Task and what happened to it, over the Agent's answer to it.
-   :message.kind==='notice'&&message.notice?<li key={`notice${message.id}`} className={`turn turn--note${rise(index)}`} data-author="engine" data-kind="notice"><NoticeNote notice={message.notice} at={message.created_at} agent={conversation.agent_name} slug={slug}/></li>
-   // A provider's rate limit that left the person's message with no reply (#1493, #2520), read from the session: its line
-   // and reset under the message. The newest one, just seen end here, is the live line under the transcript, with its buttons.
-   :message.kind==='limit'?(index===messages.length-1&&engineLive?.ending&&engineLive.limit?null
-    :<li key={`limit${message.id}`} className={`turn turn--note${rise(index)}`} data-author="engine" data-kind="limit"><LimitLine kept agent={conversation.agent_name} resets={message.resets}/></li>)
-   :message.author==='engine'?<li key={`summary${message.id}`} className={`turn turn--note${rise(index)}`} data-author="engine" data-kind="summary"><SummaryNote at={message.created_at} text={message.body}/></li>
-   :message.author==='person'?<li key={drawn[index].element} className={`turn turn--user msg${message.steer?' steer-in':''}${queuedBehind(message)?' is-queued':''}${message.posting?' is-sending':''}${isOn(index)?' is-on':''}${rise(index)}`} data-author="person" data-kind={message.kind} data-prompt={message.id} aria-busy={message.posting?true:undefined}>
-   {/* A team chat names the Member over every message they sent (#1027); a shared Conversation with more than one writer
-       names its writer too (#3903). A message whose row is gone is a Member's, unnamed. */}
-   {showNames&&<div className="sender">
-    <PersonFace person={message.author_id} name={message.author_name||t('teamChatMember')} photo={message.author_photo} size={28}/>
-    <bdi className="sender--user">{message.author_name||t('teamChatMember')}</bdi>
-    <ReaderTime at={message.created_at} withDay className="sender__time"/>
-   </div>}
-   {/* Words steered into a running Turn (#1499), where they landed: the small "Steer" line over them. */}
-   {message.steer&&<SteerTag/>}
-   {/* What the message references with "@" (#1501) is drawn above its words as chips, each by its own name, as the box
-       showed them (design-reference-conversation: "above the bubble in a sent message"). */}
-   {(()=>{ const {references,words}=leadingReferences(message.body); return <>
-    {references.length>0&&<div className="msg-refs" onClick={words.trim()?undefined:event=>row.tap(event,drawn[index].element)}>{references.map((reference,at)=><span key={at} className="rchip-set rchip-set--ref" data-ref={reference.kind}><span className="rchip"><ShellIcon name={referenceIcons[reference.kind]}/><bdi className="rchip__n" dir="auto">{reference.name}</bdi></span></span>)}</div>}
-    {editing===message.id&&rerun?<EditBox c={c} message={message} time={clock(message.created_at)} agent={conversation.agent_name}
-      later={messages.slice(index+1).some(later=>later.author!=='engine')} close={()=>setEditing(null)} say={setSaid} rerun={words=>rerun.edit(message,words)}/>
-    :!!words.trim()&&<Bubble className="bubble bubble--user" dir={ownDirection(words)} time={showNames?undefined:<ReaderTime at={message.created_at} withDay className="bubble__time"/>} onClick={event=>row.tap(event,drawn[index].element)}><Words text={words}/></Bubble>}
-   </>; })()}
-   {/* A message being sent has no stored files to open yet: their names alone (#756). */}
-   {!!message.files?.length&&message.kind==='sending'&&<div className="msg-files">{message.files.map(file=>/^https?:\/\//i.test(file.name)
-    ?<span key={file.id} className="file-chip file-chip--ref"><ShellIcon name="link"/><bdi dir="ltr">{linkLabel(file.name)}</bdi></span>
-    :<span key={file.id} className="file-chip"><ShellIcon name="clip"/><bdi dir="auto">{pastedContent.test(file.name)?t('attachPasted'):file.name}</bdi></span>)}</div>}
-   {/* A person's image on the Engine (#880) is drawn from the session that carried it to the Agent, as a thumbnail of
-       itself; it has no name of its own there. */}
-   {!!message.files?.length&&message.kind!=='sending'&&<div className="msg-files">{message.files.map(file=>file.key
-    ?<a key={file.key} className="file-thumb" href={fileHref(file)} target="_blank" rel="noreferrer" aria-label={t('attachOpen',file.name||c('conversationImage',file.id+1))} data-file={file.key}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- the file's own private route, never an optimised image */}
-      <img src={fileHref(file)} alt={file.name||c('conversationImage',file.id+1)} loading="lazy"/></a>
-    // A Turn's link (#1494) is a filled chip that opens the person's own address; a file it carried stays the Engine's,
-    // in the session's attachments, and is named only, a large paste as "Pasted content".
-    // A Conversation it linked (#1505) is a filled chip that opens it, when it is one of the reader's own.
-    :file.linked?<LinkedChatChip key={file.id} chat={file.chat} team={file.team} slug={slug}/>
-    :file.link?<a key={file.id} className="file-chip file-chip--ref" href={file.link} target="_blank" rel="noopener noreferrer"><ShellIcon name="link"/><bdi dir="ltr">{linkLabel(file.link)}</bdi></a>
-    :file.ref?<span key={file.id} className="file-chip" data-ref="file"><ShellIcon name="clip"/><bdi dir="auto">{file.pasted?t('attachPasted'):file.name}</bdi></span>
-    :<a key={file.id} className="file-chip" href={fileHref(file)} target="_blank" rel="noreferrer"><ShellIcon name="clip"/><bdi dir="auto">{file.name}</bdi></a>)}</div>}
-   {/* An Outside assistant's mark under the message it sent (#2135): the marker line the reader took off the Turn's text. */}
-   {message.via&&<span className="msg-via" data-via={message.via}>{t('conversationViaAssistant',message.via)}</span>}
-   {/* The Agent's own reaction to the person's message (#1492), with its face. */}
-   <ReactionRow reaction={message.reaction} agent={conversation.agent_name} face={conversation.face} c={c}/>
-   {/* Copy under a person's message (#1477), once it is sent: their own, or in a team chat a Member's, named. */}
-   {!!message.body.trim()&&!message.posting&&editing!==message.id&&<MessageActions user text={message.body} c={c} say={setSaid} open={isOn(index)}
-    label={showNames&&message.author_name?c('messageActsTheirs',message.author_name,clock(message.created_at)):c('messageActsYours',clock(message.created_at))}>
-    {editable(message)&&<EditButton c={c} message={message.id} open={()=>setEditing(message.id)}/>}</MessageActions>}
-   {queuedBehind(message)&&<span className="queued"><ShellIcon name="clock"/>{c('conversationQueued')}</span>}
-   {message.kind==='answer'&&message.failed&&<p className="note" role="status">{c('conversationAnswerNotDelivered')}</p>}
-   {message.lost&&<p className="note" data-outcome="lost">{t('conversationRunLost')}</p>}
-   {/* A team chat turn of the reader's that ended with no reply (#3250): said under the message it was, never the newest. */}
-   {message.unanswered&&<p className="note" role="alert" data-outcome="not-answered">{t('teamChatNotAnswered')}</p>}
-   {message.unsent&&<UnsentLine agent={conversation.agent_name} again={engineLive.sendAgain?.of(message.id)} busy={engineLive.sendAgain?.busy}/>}
-  </li>:<Fragment key={`${message.kind||'m'}${message.id}`}><li className={`turn turn--agent msg${isOn(index)?' is-on':''}${rise(index)}`} data-author="agent" data-kind={message.kind} data-reply={message.id} onClick={event=>row.tap(event,drawn[index].element)}>
-   <div className="sender">{readAloudable(message)?<ReplyFace size={names?28:20} reply={message.id} agent={message.face||conversation.face} name={message.author_name}/>:face(names?28:20,message.face,message.author_name)}<bdi>{message.author_name}</bdi>
-    {readAloudable(message)&&<SenderReading reply={message.id}/>}
-    {/* Another Agent's message or reply in a team chat, and this Agent's own message to another (#1031): the other side
-        named on the sender line, as the Engine's head names it, never the head itself. */}
-    {(message.kind==='fromAgent'||message.kind==='toAgent')&&message.to&&<span className="sender__to">{cb('agentMessageTo',message.to)}</span>}
-    {/* A Routine's result in the team chat (#1029): the Agent's own output, named as that Routine's. */}
-    {message.kind==='routine'&&message.to&&<span className="sender__to"><bdi dir="auto">{t('teamChatRoutineResult',message.to)}</bdi></span>}<ReaderTime at={message.created_at} withDay className="sender__time"/></div>
-   {/* The Turn's thinking (#1487), above its Steps, as the Engine kept it. */}
-   {message.thought&&<ThinkingBlock thought={message.thought} c={c}/>}
-   {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={landing.opened(message.id)} opening={names?undefined:{load:stepOf(message.id)}}
-    knowledge={knowledgeLine&&message.id===newest?cb('conversationKnowledge',conversation.agent_name,knowledgeLine):undefined}/>}
-   {/* The reply's words as Markdown (#1474), a link the Agent says still one its person can open (#1133). */}
-   {(!!message.body||!!message.files?.length)&&<AgentBubble text={message.body} c={c} files={message.files} href={fileHref} before={artifacts[index]} agent={message.author_name}/>}
-   <ReplyFiles files={message.files} missed={message.missed} href={fileHref}/>
-   {/* The cards the Turn left (#1488): the sub-agents it handed work to, then the files it changed. */}
-   {(!!message.subagents?.length||!!message.changed?.length)&&<div className="tcards">
-    {message.subagents?.map(sub=><SubagentCard key={sub.id} sub={withRelay(sub,relay)} agent={message.author_name} face={message.face||conversation.face} c={c} cb={cb}/>)}
-    {!!message.changed?.length&&<FilesChanged files={message.changed} href={fileHref} c={c} t={t}/>}</div>}
-   {/* The reactions on the reply (#1492): its person's own, which they take off by pressing it, and its Agent's. */}
-   <ReactionRow reaction={reacting.shown(message.reaction)} agent={message.author_name} face={message.face||conversation.face} c={c}
-    remove={reactable(message)?()=>reacting.react(message.reaction!,null):undefined}/>
-   {/* The row under the Agent's words (#1477; group 6's): Copy, "Copy full response" when its Turn wrote them in several
-       parts, Read aloud after them in a person's own Conversation (#1482), React where its reply can take one (#1492), and
-       ⋯ with Branch (#1491). */}
-   {(!!message.body.trim()||!!message.parts?.length||reactable(message)||regenerable(message,index))&&<ReplyActions message={message} readable={writer&&readAloudable(message)} c={c} say={setSaid}
-    latest={message.id===readable?.id||(message.id===newest&&!working)} open={isOn(index)} label={c('messageActsReply',message.author_name,clock(message.created_at))}
-    regenerate={regenerable(message,index)&&rerun?()=>{ setSaid(c('messageRerunningSay',message.author_name)); rerun.regenerate(messages[lastSaid]); }:undefined}
-    react={reactable(message)?{mine:reacting.shown(message.reaction)?.mine??null,label:c('messageReactTo',message.author_name,clock(message.created_at)),choose:mine=>reacting.react(message.reaction!,mine)}:undefined}
-    branch={writer&&branching?.lines?.may&&branchable(message)&&!(working&&message.id===newest)?{label:c('conversationMoreForReply',message.author_name,clock(message.created_at)),run:()=>branching.ask(message)}:undefined}/>}
-   {/* The reply another of its person's Conversations was branched from (#1491; design: .bnote): one quiet line. */}
-   {branchedAt(message)&&<p className="bnote"><ShellIcon name="branch"/><span>{c('conversationBranchMade')}</span><Link className="link-btn" href={`/c/${slug}/conversations/${branchedAt(message)}`}>{c('conversationOpenBranch')}</Link></p>}
-   {/* A tool the Engine could not run because the Company's work sandbox is down (#398): one plain line under the reply,
-       which the Conversation still gave. */}
-   {message.steps?.list.some(step=>step.sandbox)&&<p className="note" role="alert" data-outcome="sandbox">{t('workSandboxNotRunning')}</p>}
-   {message.cards?.map(card=>card.kind==='made'?<Fragment key={card.agent.id}><MadeCard slug={slug} agent={card.agent} fresh={rises(madeArrival(message,card.agent.id))}/>{card.agent.fresh&&<AgentMadeToast company={company} slug={slug} agent={card.agent}/>}</Fragment>
-    :<ReplyCard key={`reply${card.card.id}`} card={card.card} fresh={!isAsked(message)&&!drawnCards.has(card.card.id)} chips={record.lead===true} may={record.permit}/>)}
-   {/* Who answered a Team chat's past question or Permission request (#2834), as the live card says it (#2083). */}
-   {message.answeredBy&&<p className="note" data-outcome="answered-by">{t('teamChatAnsweredBy',message.answeredBy)}</p>}
-   {/* A turn its person stopped (#1330) keeps the stop note under what it did, read from the Engine's session on every
-       read; the newest one, just stopped here, takes over the line under the transcript and its Try again. */}
-   {/* A Team chat's Turn a Member stopped (#2082): the Engine's own line stays the Agent's, and who stopped it is beside it. */}
-   {message.stoppedBy&&<StoppedByNote name={message.stoppedBy}/>}
-   {message.stopped&&<StopNote said={!!message.body.trim()} agent={message.author_name} again={writer&&index===messages.length-1&&engineLive?.ending&&engineLive.stopped?engineLive.again:undefined}/>}
-   {/* A turn cut off before it replied (#1408), an Engine restart's, keeps its steps and says it was cut off under them,
-       so its person reads what was done before Try again asks for it once more. */}
-   {message.cut&&<CutNote agent={message.author_name} restarted={index===messages.length-1&&!!engineLive?.ending&&!!engineLive.restarted} again={writer&&index===messages.length-1?engineLive?.ending&&!engineLive.stopped?engineLive.again:engineLive?.retry:undefined}/>}
-  </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} slug={slug} routine={step.routine} details={details} rise={rise(index)}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise(index)}/>]:step.signIns?step.signIns.map(one=><SignInLine key={`${at}:${one.app}:${one.agent.id}`} company={company} signIn={one} rise={rise(index)}/>):[])}
-   {from&&message.author==='agent'&&message.id===from.reply&&<BranchedFrom slug={slug} from={from} agent={message.author_name} at={clock(from.at)}/>}</Fragment>)))}
-  </ol>
+  <ol className="turns" aria-label={t('conversationMessages')}>{withLiveTurn(withLines(messages.map((message,index)=>{
+   const isLast=index===messages.length-1;
+   const lastAsked=messages[lastSaid];
+   const regenerateFrom=writer&&!!rerun&&!working&&message.id===newest&&index>lastSaid&&lastAsked?.row!==undefined&&!lastAsked?.kind?lastAsked:undefined;
+   const branchMadeAt=message.author==='agent'?branching?.lines?.branches.find(branch=>branch.reply===message.id)?.conversation:undefined;
+   const fromThis=from&&message.author==='agent'&&message.id===from.reply?from:null;
+   const props:TurnProps={
+    message,slug,company,writer,details,names,showNames,agentName:conversation.agent_name,face:conversation.face,conversationId:conversation.id,zone,
+    drawnKey:drawn[index].element,rise:rise(index),open:row.open===drawn[index].element,editing:editing===message.id,setEditing,
+    latest:message.id===readable?.id||(message.id===newest&&!working),stepsOpened:landing.opened(message.id),regenerateFrom,later:laterAfter[index],
+    reaction:reacting.shown(message.reaction),artifactKey:message.author==='agent'?beforeKeys[index]:undefined,
+    knowledge:message.id===newest?knowledgeLine:'',relay:message.subagents?.length?relay:undefined,drawnCards,
+    canBranch:writer&&!!branching?.lines?.may&&branchable(message)&&!(working&&message.id===newest),
+    branchMadeAt,
+    fromConversation:fromThis?.conversation,fromTitle:fromThis?.title,fromAt:fromThis?.at,
+    tap:onTap,onReact,askBranch,setSaid,rerun,rises,sendAgain,
+    // Whether it can be sent again is a value, so the turn is drawn again as it changes; the refs are for presses alone (#4350).
+    canSendAgain:!!message.unsent&&!!engineLive?.sendAgain?.of(message.id),
+    sendAgainBusy:message.unsent?!!engineLive?.sendAgain?.busy:false,
+    stopAgain:message.stopped&&writer&&isLast&&engineLive?.ending&&engineLive.stopped?engineLive.again:undefined,
+    cutAgain:message.cut&&writer&&isLast?(engineLive?.ending&&!engineLive.stopped?engineLive.again:engineLive?.retry):undefined,
+    cutRestarted:!!message.cut&&isLast&&!!engineLive?.ending&&!!engineLive.restarted,
+    hideLimit:message.kind==='limit'&&isLast&&!!engineLive?.ending&&!!engineLive.limit,
+    lead:record.lead===true,permit:record.permit,
+   };
+   return <Turn key={keyOf(message,index)} {...props}/>;
+  })))}</ol>
   <p className="sr-only" aria-live="polite">{said}</p>
   {working&&!waitsOnPerson&&(engineLive?.noConnection?<NoConnectionLine/>:<WorkingLine view={live} thinking={engineLive?.thinking} wait={engineLive?.wait} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>)}
   {engineLive?.retrying&&<RetryLine at={engineLive.retrying.at} agent={conversation.agent_name} cancel={writer?engineLive.retrying.cancel:undefined}/>}
@@ -408,5 +276,4 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  </>;
 }
 
-// The tool calls the Engine reported for the reply's Run (#141; design-reference: stepsHTML, toggle-steps) are drawn by
 // StepsList (app/run-steps.tsx).

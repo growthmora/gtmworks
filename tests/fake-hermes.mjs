@@ -1298,7 +1298,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   turnStops:/** @type {{profile:string,session:string,after?:number|null}[]} */([]),
   // #3233: while set, a promise the plugin's turn-stops route waits on before it marks (a slow mark).
   turnStopHold:/** @type {Promise<unknown>|null} */(null),
-  sessions:/** @type {Map<string,{profile:string,messages:any[],input_tokens?:unknown,cache_read_tokens?:unknown,cache_write_tokens?:unknown,output_tokens?:unknown,model?:string,started_at?:number,ended_at?:number,estimated_cost?:unknown,actual_cost?:unknown,cost_status?:string,source?:string,cwd?:string}>} */(new Map()),
+  sessions:/** @type {Map<string,{profile:string,messages:any[],input_tokens?:unknown,cache_read_tokens?:unknown,cache_write_tokens?:unknown,output_tokens?:unknown,model?:string,started_at?:number,ended_at?:number,estimated_cost?:unknown,actual_cost?:unknown,cost_status?:string,source?:string,cwd?:string,byRun?:boolean}>} */(new Map()),
   // A ChatGPT sign-in on the root, as the pinned Engine with scripts/engine-codex-accounts.sh saves it (#618): the first
   // account is the singleton and its `device_code` pool row; another account is a `manual:device_code` row of its own
   // and the first stays as it was. `account` names the ChatGPT account the person signed in with; the same one again
@@ -1921,9 +1921,10 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   if(!failed) found.messages.push({role:'assistant',content:settings.reply(content,[],[],[]),finish_reason:'stop',timestamp:at+0.001});
  };
  // A job's run history, newest first (_list_cron_job_runs_sync): one row per cron session. A session the test marks
- // `active` is a run still going: no end, listed as active (#699).
+ // `active` is a run still going: no end, listed as active (#699) and held by its scheduler; `quiet` is one that wrote
+ // nothing for five minutes, which the Engine lists as active no more.
  const cronRuns=(owner,id)=>[...settings.sessions].filter(([session,found])=>found.profile===owner&&session.startsWith(`cron_${id}_`))
-  .map(([session,found])=>({id:session,source:'cron',started_at:found.started_at??0,ended_at:found.active?null:found.ended_at??found.started_at??0,is_active:found.active===true,title:found.runTitle??cronStore(owner).find(job=>job.id===id)?.name,profile:owner}))
+  .map(([session,found])=>({id:session,source:'cron',started_at:found.started_at??0,ended_at:found.active?null:found.ended_at??found.started_at??0,is_active:found.active===true&&found.quiet!==true,scheduler_owned:found.active===true,title:found.runTitle??cronStore(owner).find(job=>job.id===id)?.name,profile:owner}))
   .sort((a,b)=>b.started_at-a.started_at);
  // The profile that holds a job: the hint when it does, else whichever profile does (web_routers/cron.py _job_owner_profile).
  const cronOwner=(id,hint)=>hint&&settings.cron.get(hint)?.some(job=>job.id===id)?hint:[...settings.cron].find(([,jobs])=>jobs.some(job=>job.id===id))?.[0]??null;
@@ -2496,7 +2497,10 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
   if(url.pathname.startsWith('/api/plugins/gtmworks/routine-runs/')&&request.method==='GET') {
    const id=url.pathname.split('/').at(-1); const owner=url.searchParams.get('profile'); const limit=Number(url.searchParams.get('limit')??20);
    if(!cronStore(owner).some(job=>job.id===id)) return send(response,404,{detail:'Job not found'});
-   return send(response,200,{runs:cronRuns(owner,id).filter(run=>!settings.sessions.get(run.id)?.asleep).slice(0,limit),limit});
+   if(settings.cronRunsMalformed) return send(response,200,{runs:'unreadable'});
+   const looks=url.searchParams.get('looks')!=='false';
+   // Each run with how it ended in the Engine's own ledger (`endedAs`), null for one going or forgotten there.
+   return send(response,200,{runs:cronRuns(owner,id).filter(run=>!looks||!settings.sessions.get(run.id)?.asleep).slice(0,limit).map(run=>({...run,ended_as:settings.sessions.get(run.id)?.endedAs??null})),limit});
   }
   if(url.pathname==='/api/plugins/gtmworks/quick-commands') {
    const named=url.searchParams.get('profile')||'default';
@@ -4208,14 +4212,14 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      const end=()=>{
       if(ended) return;
       ended=true; settings.cronHeld.delete(end); clearTimeout(timer);
-      Object.assign(session,{active:false,ended_at:Math.max(Date.now()/1000,started+0.01)});
+      Object.assign(session,{active:false,ended_at:Math.max(Date.now()/1000,started+0.01),endedAs:settings.cronOutcome==='ok'?'completed':'failed'});
       // The one tool it used before it answered (#1825): a run opens with its Steps, as a chat reply's does.
       const call=`call_${Math.round(started*1000)}`;
       session.messages.push(
        {role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'web_search',arguments:'{"query":"weekly leads"}'}}],finish_reason:'tool_calls',timestamp:started+1},
        {role:'tool',tool_call_id:call,content:'{"success":true,"results":[]}',timestamp:started+1.5});
       if(settings.cronOutcome==='ok') session.messages.push({role:'assistant',content:typeof settings.cronReply==='function'?settings.cronReply(job):settings.cronReply,timestamp:started+2});
-      Object.assign(job,{enabled:true,state:'scheduled',paused_at:null,last_run_at:new Date(started*1000).toISOString(),last_status:settings.cronOutcome,last_error:settings.cronOutcome==='error'?'The model did not answer.':null,next_run_at:job.next_run_at||nextRun()});
+      Object.assign(job,{enabled:true,state:'scheduled',paused_at:null,last_run_at:new Date(session.ended_at*1000).toISOString(),last_status:settings.cronOutcome,last_error:settings.cronOutcome==='error'?'The model did not answer.':null,next_run_at:job.next_run_at||nextRun()});
       toBotChat(job,owner);
       // The run goes on whether or not the caller still waits for its answer (run_in_threadpool).
       if(lose) request.socket.destroy(); else if(!response.destroyed) send(response,200,annotated(job,owner));

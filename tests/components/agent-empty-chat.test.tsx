@@ -3,7 +3,7 @@ import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import AgentChat from '@/app/c/[slug]/chat/[[...agent]]/agent-chat';
-import { CallableAgentsProvider } from '@/app/conversation-composer';
+import { CallableAgentsProvider } from '@/app/composer-place';
 import { ShellPlace, useShellPlace } from '@/app/shell-place';
 import type { EmptyChat } from '@/app/agent-empty-chat';
 import type { AgentDetailsView } from '@/app/agent-details-server';
@@ -486,7 +486,7 @@ test('a mention added after a send that may have gone keeps naming the Agent the
  const field = screen.getByRole('textbox', { name: 'Message' });
  await userEvent.type(field, 'Plan the launch');
  await userEvent.keyboard('{Enter}');
- await expect.element(screen.getByRole('alert')).toHaveTextContent('Could not send the message. Try again.');
+ await expect.element(screen.getByRole('alert'), { timeout: 8000 }).toHaveTextContent('The answer was lost, so your message may be in the chat already. Send it again as it is to check: it never goes twice.');
  await userEvent.type(field, ' @Meta');
  await screen.getByRole('option', { name: /Meta Ads/ }).click();
  await userEvent.type(field, 'help');
