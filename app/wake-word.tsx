@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { startWakeCapture, type WakeCapture } from '@/lib/wake-capture';
 import { toast } from '@/app/toast';
+import { movedCode } from '@/lib/holding.mjs';
 import { textOf, useReadAloudPlace } from './read-aloud';
 import { useDictating, useLiveHeld, useWakeDeclined, wakeHeard } from './live-voice';
 
@@ -86,6 +87,8 @@ export function WakeEar() {
   socket.addEventListener('close',async event=>{
    if(held.current!==mine||mine.closing) return;
    mine.socket=null; mine.listening=false;
+   // Another process of gtmworks's server holds the listener from here on (#4494).
+   if(event.code===movedCode) { connect(mine,place); return; }
    // Once for each time the Engine listened: a session the read could not refresh is signed out, and the ear goes off.
    if(event.code!==signedOut||mine.renewed) { off(c('wakeFailed')); return; }
    mine.renewed=true;

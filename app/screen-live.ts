@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { movedCode } from '@/lib/holding.mjs';
 
 // The live stream of an Agent's Screen in its large view (#713, ADR 0060): one WebSocket to gtmworks's own
 // /api/display/ws (lib/screen-stream.mjs), open while the view is open on an awake Screen. Its binary frames are the
@@ -31,6 +32,7 @@ class StreamChannel {
   deliver(data: ArrayBuffer) { if (this.readyState === 'open') this.onmessage?.({ data }); else if (this.readyState === 'connecting') this.early.push(data); }
 }
 
+// `movedCode`: another process of gtmworks's server carries the Screen from here on (#4494), and its socket is opened at once.
 const retryMs = 2000;
 export function useScreenLive({ company, agent, on, target, onStale }: { company: string, agent: string, on: boolean, target: React.RefObject<HTMLDivElement | null>, onStale: () => void }, events: Events) {
   const [control, setControl] = useState<Control>('agent');
@@ -45,7 +47,12 @@ export function useScreenLive({ company, agent, on, target, onStale }: { company
   // The person closed the view: control that goes back as its stream ends goes back for that.
   const closed = useRef(false);
   const rfb = useRef<Rfb | null>(null);
-  const pending = useRef<string[]>([]);
+  // The socket that listens to the person: one that said who controls the Screen, which the server says once it takes what
+  // the page asks.
+  const listening = useRef<WebSocket | null>(null);
+  // What the person asked last and was not answered: asked once the next socket listens, pressed while none did or on one that
+  // closed because another process carries the Screen now (#4494), so a press at that moment is not lost.
+  const unanswered = useRef<string | null>(null);
 
   useEffect(() => {
     if (!on) return;
@@ -72,12 +79,12 @@ export function useScreenLive({ company, agent, on, target, onStale }: { company
       // A page that held control as its last socket dropped asks for it back (#752).
       const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/display/ws?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}${regaining.current ? '&resume=1' : ''}`;
       const open = new WebSocket(url); open.binaryType = 'arraybuffer'; socket.current = open;
-      open.addEventListener('open', () => { for (const message of pending.current.splice(0)) open.send(message); });
       open.addEventListener('message', event => {
         if (typeof event.data !== 'string') { channel?.deliver(event.data as ArrayBuffer); return; }
         let message: { control?: Control, by?: string, stream?: string, refused?: 'held' | 'notAllowed' | 'failed', given?: boolean } | null = null;
         try { message = JSON.parse(event.data); } catch { return; }
         if (!message) return;
+        if (message.given || message.refused || (message.control && listening.current === open)) unanswered.current = null;
         if (message.stream === 'open') void startStream(open);
         else if (message.stream === 'closed') stopStream();
         if (message.control) {
@@ -86,6 +93,7 @@ export function useScreenLive({ company, agent, on, target, onStale }: { company
           setControl(message.control); setBy(message.by ?? '');
           if (rfb.current) rfb.current.viewOnly = !mine.current;
           if (mine.current && !was) { if (!regained) handlers.current.taken(); rfb.current?.focus(); }
+          if (listening.current !== open) { listening.current = open; if (unanswered.current) open.send(unanswered.current); }
         }
         if (message.given) handlers.current.given();
         if (message.refused) handlers.current.refused(message.refused);
@@ -93,16 +101,17 @@ export function useScreenLive({ company, agent, on, target, onStale }: { company
       open.addEventListener('close', event => {
         if (socket.current === open) socket.current = null;
         stopStream();
+        if (listening.current === open) { listening.current = null; if (event.code !== movedCode) unanswered.current = null; }
         if (ended) return;
         const held = mine.current || regaining.current; mine.current = false; regaining.current = false;
         // A socket that dropped on its own while in control: the view still reads as theirs until the next socket says
         // whether it is (#752).
-        if (held && event.code !== 4001 && event.code !== 4404 && event.code !== 4401) { regaining.current = true; retry = setTimeout(connect, retryMs); return; }
+        if (held && event.code !== 4001 && event.code !== 4404 && event.code !== 4401) { regaining.current = true; retry = setTimeout(connect, event.code === movedCode ? 0 : retryMs); return; }
         setControl('agent'); setBy('');
         if (held) handlers.current.lost('other');
         if (event.code === 4001 || event.code === 4404) { onStale(); return; }
         if (event.code === 4401) onStale();
-        retry = setTimeout(connect, retryMs);
+        retry = setTimeout(connect, event.code === movedCode ? 0 : retryMs);
       });
     };
     connect();
@@ -113,14 +122,15 @@ export function useScreenLive({ company, agent, on, target, onStale }: { company
       const open = socket.current; socket.current = null;
       const held = mine.current || regaining.current; mine.current = false; regaining.current = false;
       open?.close(1000);
-      setControl('agent'); setBy(''); pending.current = [];
+      setControl('agent'); setBy(''); listening.current = null; unanswered.current = null;
       if (held) handlers.current.lost(closed.current ? 'closed' : 'other');
     };
   }, [on, company, agent, target, onStale]);
 
   const ask = useCallback((message: object) => {
     const text = JSON.stringify(message);
-    if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(text); else pending.current.push(text);
+    unanswered.current = text;
+    if (listening.current?.readyState === WebSocket.OPEN) listening.current.send(text);
   }, []);
   return { control, by, live, mine: control === 'mine', closedByPerson: useCallback(() => { closed.current = true; }, []), take: useCallback(() => ask({ take: true }), [ask]), giveBack: useCallback(() => ask({ giveBack: true }), [ask]) };
 }

@@ -107,5 +107,5 @@ test('a raw upgrade on // is refused without throwing, and a normal upgrade and 
  const normal = await raw(port, 'GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n');
  assert.match(normal, /^HTTP\/1\.1 200 OK\r\n/);
  assert.match(normal, /\r\n\r\nok$/);
- assert.match(readFileSync('scripts/web-server.mjs', 'utf8'), /guardUpgrades\(server, webUpgrade\(\{ upgrade \}\)\)/);
+ assert.match(readFileSync('scripts/web-server.mjs', 'utf8'), /guardUpgrades\(server, webUpgrade\(\{ upgrade: holdingUpgrades\(/);
 });
