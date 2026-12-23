@@ -214,7 +214,7 @@ test('an empty Library and a Library that cannot be read each say so', async () 
  folders({ '': [] });
  await expect.element((await drawn()).getByText('Nothing here yet. Files Lead makes in its folder of the company’s work folder, and the images and videos it generates, will show here.')).toBeVisible();
  folders({ '': null });
- await expect.element((await drawn()).getByText('The Library can’t be read right now. Try again in a minute.')).toBeVisible();
+ await expect.element((await drawn()).getByText(/The Library can’t be read right now/)).toBeVisible();
 });
 
 // #1639: in English a folder row's chevron and the breadcrumb's point right, the way on, as the reference's FLIP turns them.
@@ -236,4 +236,33 @@ test('the Library is above the Files list when the server draws it, and the file
  expect(html.indexOf('The Library')).toBeGreaterThan(-1);
  expect(html.indexOf('The Library')).toBeLessThan(html.indexOf('id="dp-files-h"'));
  expect(renderToString(detailsTabs({ t, slug: 'rs-learning', agent: 'ag-1', agentName: 'SEO', logCount: 0 }).files)).not.toContain('dp-library');
+});
+
+// #4222: a part that could not be read is read again by its button, and a failure is said wherever the reader has gone.
+test('a Library that could not be read has Try again, which reads it', async () => {
+ folders({});
+ const screen = await drawn();
+ await expect.element(screen.getByRole('alert')).toBeVisible();
+ folders(work);
+ await screen.getByRole('button', { name: 'Try again' }).click();
+ await expect.element(screen.getByRole('button', { name: /^reports/ })).toBeVisible();
+ await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+});
+
+test('an upload that fails after the reader opened another folder, or another tab, is said there', async () => {
+ for (const away of ['folder', 'tab'] as const) {
+  folders(work); toast.mockClear();
+  const listing = fetch; let refuse = () => {};
+  vi.stubGlobal('fetch', vi.fn((input: string, init?: RequestInit) => init?.method === 'PUT' ? new Promise<Response>(resolve => { refuse = () => resolve(Response.json({ error: 'agentLibraryExists' }, { status: 409 })); }) : listing(input, init)));
+  const screen = await drawn();
+  await expect.element(screen.getByRole('button', { name: /^reports/ })).toBeVisible();
+  const input = screen.container.querySelector<HTMLInputElement>('input[type=file]')!; const picked = new DataTransfer(); picked.items.add(new File(['x'], 'تقرير.csv')); input.files = picked.files; input.dispatchEvent(new Event('change', { bubbles: true }));
+  await expect.poll(() => toast.mock.calls.length).toBe(1);
+  if (away === 'folder') { await screen.getByRole('button', { name: /^reports/ }).click(); await expect.element(screen.getByText('q3.csv')).toBeVisible(); } else await screen.unmount();
+  refuse();
+  await expect.poll(() => toast.mock.calls.length).toBe(2);
+  expect(String(toast.mock.lastCall?.[0])).toContain('تقرير.csv');
+  expect(toast.mock.lastCall?.[1]).toMatchObject({ icon: 'alert' });
+  if (away === 'folder') await screen.unmount();
+ }
 });

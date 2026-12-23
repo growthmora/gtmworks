@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { test, expect, freshSeed, laneRunAsync as query, laneRowsAsync, type Page } from './fresh-seed';
 import type { Browser } from '@playwright/test';
 import { laneHermes } from './lane-hermes';
+import { giveWebhook } from './fake-hermes-webhooks.mjs';
 import { giveSharedSpace } from './shared-space';
 import { signIn } from './sign-in';
 import { motionEnded, settled } from './settled';
@@ -32,6 +33,9 @@ const scout='a3707000-0000-4000-8000-000000000002', scoutProfile=`ag-${scout.rep
 const givenScout=['20000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000004'];
 const scoutTabs=['/memory','/routines','/tools','/learning','/settings'];
 const agentTabs=['','/tasks','/files','/memory','/routines','/tools','/learning','/log','/settings'];
+// Each test is independent, as the role check's are: it needs only what beforeAll seeds on its lane's own stack. So the
+// tests spread over the lanes and, by the line each loop is declared at, over the shards (#4182).
+test.describe.configure({mode:'parallel'});
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  library=createServer((request,response)=>{
@@ -41,11 +45,8 @@ test.beforeAll(async({},testInfo)=>{
  await new Promise<void>(resolve=>library.listen(8645,photosHostOf(),()=>resolve()));
  // The Company's main Agent, whose Team chat the app opens on and Lead's dock shows.
  fake=await laneHermes();
- // Its quick commands alias (#3707 closing slice), and one incoming webhook, on the profiles the Tool and Settings tabs
- // read: the walk measures the rows and, for an Administrator, the forms.
+ // Its quick commands alias (#3707 closing slice): the walk measures the rows and, for an Administrator, the forms.
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{quick_commands:{weekly:{type:'alias',target:'/goal Write the weekly report'}}},credentials:{}});
- fake.settings.webhooksOn=true;
- fake.settings.webhooks.set('weekly-lead-from-the-website-form',{name:'weekly-lead-from-the-website-form',events:['form.submitted','lead.created'],prompt:'A new lead arrived: add it to Triage and tell the account manager in the team chat.',deliver:'log',url:'https://engine.example/webhooks/weekly-lead-from-the-website-form',secret_set:true,enabled:true});
  // Usage's Insights (#3707 closing slice): one session with tokens and the Engine's ranked tools and Skills.
  fake.settings.sessions.set('walk-usage',{profile,messages:[{role:'assistant',tool_calls:[
   {function:{name:'web_search',arguments:'{"query":"weekly report"}'}},
@@ -113,6 +114,8 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.envRows=[...fake.settings.envRows,{env:'TAVILY_API_KEY',provider:'',label:'',primary:false,password:true,category:'tool',
   description:'Tavily API key for AI-native web search and extract (optional — keyless works when Tavily is selected)',url:'https://app.tavily.com/home',tools:['web_search','web_extract']}];
  fake.settings.learnedSkills.set(scoutProfile,new Set(['weekly-report-for-the-board-and-the-team']));
+ // One incoming webhook, on the Agent whose Tools tab the walk opens (#4203).
+ giveWebhook(fake.settings,scoutProfile,'weekly-lead-from-the-website-form',{events:['form.submitted','lead.created'],prompt:'A new lead arrived: add it to Triage and tell the account manager in the team chat.'});
  fake.settings.memory.set(scoutProfile,{memory:['Drafts go to Mona by 4 PM, and the board pack goes out on the last Thursday of the month.'],profile:['Karim prefers short replies.']});
  fake.settings.learnedAt.set(`${scoutProfile}:memory:memory:0`,Date.UTC(2026,11,1,9)/1000);
  // Its Routines (#3707, the Routines slice): one with every run option set, the longest words each may hold, and one it
@@ -319,13 +322,14 @@ for(const [role,email] of roles) for(const size of sizes){
    const details=page.getByRole('complementary',{name:'Details: Lead',exact:true});
    if(await page.locator('#btn-details').getAttribute('aria-expanded')==='false') await page.locator('#btn-details').click();
    await expect(details).toBeVisible();
-   const options=details.getByRole('button',{name:'This chat’s options'}).first();
+   // Of this chat's own row: each chat's button comes with its own read, so the first one shown is not always the same.
+   const row=details.locator(`[data-conversation="${new URL(conversation).pathname.split('/').pop()}"]`), options=row.getByRole('button',{name:'This chat’s options'});
    await expect(options).toBeVisible({timeout:20000});
    await options.click();
-   await expect(details.getByRole('region',{name:'This chat’s options'}).first()).toBeVisible();
+   await expect(row.getByRole('region',{name:'This chat’s options'})).toBeVisible();
    await walk('the chat options',`${shellParts}, .chat-options`);
    await options.click();
-   await expect(details.getByRole('region',{name:'This chat’s options'})).toHaveCount(0);
+   await expect(row.getByRole('region',{name:'This chat’s options'})).toHaveCount(0);
    if(narrow) await details.getByRole('button',{name:'Close details'}).click();
    await page.getByRole('button',{name:/^More: attach/}).click();
    await walk('the + menu');

@@ -1,7 +1,7 @@
 import { Refused } from '../refused.mjs';
-import { readsBoard } from './access.mjs';
+import { agentOn, memberReads, readsBoard } from './access.mjs';
 import { recordActivity } from './activity.mjs';
-import { listColumns } from './rows.mjs';
+import { dateColumns, listColumns, locationColumns } from './rows.mjs';
 
 // A Plan card's parts as they are copied, moved or mirrored with it (#1375, #1379, #1380, #1701): its files, its labels
 // on the board it goes to, its checklists, the storage files the install deletes once nothing names them, and the copies
@@ -189,9 +189,49 @@ export async function copyChecklists(db,by,from,to) {
    where k.id=$1 returning id,board_id as board`,[checklist.id,to,by.person]);
   await db.query(`insert into plan_board.checklist_items(company_id,board_id,checklist_id,name,position,checked,person_id,due_at,created_by)
    select i.company_id,$2,$3,i.name,i.position,i.checked,
-    case when exists(select 1 from plan_board.people p where p.company_id=i.company_id and p.person_id=i.person_id and ${readsBoard}) then i.person_id end,
+    case when exists(select 1 from plan_board.people p where p.company_id=i.company_id and p.person_id=i.person_id and ${readsBoard}) or ${agentOn('$2::uuid','i.person_id','i.company_id')} then i.person_id end,
     i.due_at,$4 from plan_board.checklist_items i where i.checklist_id=$1`,[checklist.id,made.board,made.id,by.person]);
  }
+}
+/**
+ * A card's members put on its copy (#4187): those the card shows (#1698, #2074, memberReads) who read the board the copy
+ * is on, an Agent that is its member among them (#3421): one who no longer reads the card's own board keeps their place on
+ * it, not on the copy. @param {Connection} db @param {Asker} by @param {string} from @param {string} to @param {string} board the copy's
+ */
+export async function copyMembers(db,by,from,to,board) {
+ await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by,added_at)
+  select $1,$2,$3,m.person_id,$4,m.added_at from plan_board.card_members m join plan_board.cards s on s.id=m.card_id
+  where m.card_id=$5 and ${memberReads('s')} and (${agentOn('$2::uuid','m.person_id','$1::uuid')}
+   or exists(select 1 from plan_board.people p where p.company_id=$1 and p.person_id=m.person_id and ${readsBoard}))`,[by.company,board,to,by.person,from]);
+}
+/**
+ * A card copied with its list or its board (#1380, #1683, #4187), at its own position in the list `list` of the board
+ * `board`: its dates, its description and the images in it, its cover, its location, its members who read that board, its
+ * labels (`labels` maps them to the board's own, none on the card's own board), its attachments, stickers and checklists,
+ * each file a stored copy of its own; a template stays one, and a mirror shows the same card. Its Custom Fields' values are
+ * the caller's, which knows the fields they go to. A part is copied only when the card has it. Returns the copy's id.
+ * @param {Connection} db @param {Asker} by @param {string} from @param {{board:string,list:string,labels?:Map<string,string>}} to
+ */
+export async function cardCopied(db,by,from,{board,list,labels}) {
+ const [has]=await db.query(`select c.cover_attachment as cover,position('](files/' in c.description)>0 as files,
+  exists(select 1 from plan_board.attachments x where x.card_id=c.id) as attachments,exists(select 1 from plan_board.card_stickers x where x.card_id=c.id) as stickers,
+  exists(select 1 from plan_board.checklists x where x.card_id=c.id) as checklists from plan_board.cards c where c.id=$1`,[from]);
+ const [made]=await db.query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,${dateColumns},description,template,mirror_of,cover_colour,cover_photo,cover_size,${locationColumns},created_by)
+  select company_id,$2,$3,name,position,${dateColumns},description,template,mirror_of,cover_colour,cover_photo,cover_size,${locationColumns},$4 from plan_board.cards where id=$1 returning id`,[from,board,list,by.person]);
+ await copyMembers(db,by,from,made.id,board);
+ if(labels) await db.query(`insert into plan_board.card_labels(company_id,board_id,card_id,label_id)
+  select $1,$2,$3,t.made from plan_board.card_labels x join unnest($5::uuid[],$6::uuid[]) as t(was,made) on t.was=x.label_id where x.card_id=$4`,[by.company,board,made.id,from,[...labels.keys()],[...labels.values()]]);
+ else await db.query('insert into plan_board.card_labels(company_id,board_id,card_id,label_id) select company_id,board_id,$2,label_id from plan_board.card_labels where card_id=$1',[from,made.id]);
+ if(has.files) await copyFiles(db,from,made.id,by.person);
+ // Its attachments (#1375), each file copied in the storage as the copy's own (#1719), and its cover made from the copy's
+ // attachment when it is one; a cover's colour, size or library photo (#1775) came with the row.
+ if(has.attachments) {
+  const attachments=await copyAttachments(db,by.company,from,made.id,by.person);
+  if(has.cover&&attachments.has(has.cover)) await db.query('update plan_board.cards set cover_attachment=$2 where id=$1',[made.id,attachments.get(has.cover)]);
+ }
+ if(has.stickers) await copyStickers(db,by.company,from,made.id);
+ if(has.checklists) await copyChecklists(db,by,from,made.id);
+ return made.id;
 }
 /**
  * A new board copied from `source` (#1381, #1383), by its name and visibility, with the columns named copied: its maker

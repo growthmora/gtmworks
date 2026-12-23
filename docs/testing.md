@@ -23,8 +23,8 @@ suite runs when its own files change, as the list below the table says.
 
 A pull request runs the light stage only (#2494): `changes`, `fast` (the static checks and the component tests), `node` (the
 node tests, in shards, #4182), `database` when the database changed, the repeated `specs` stage when a browser spec changed, `area-specs` (the
-browser specs of the app areas it changes, once, #3536; a shared-shell change runs the cross-screen set, #3941) when it
-changes an app area with browser specs or a shared-shell or shared-component file, and `flaky-repeat`
+browser specs of the app areas it changes, once, #3536; a shared-shell change runs the cross-screen set, #3941; a change that can alter what a screen draws runs the layout walk, #4272) when it
+changes an app area with browser specs, a shared-shell or shared-component file or a file that draws, and `flaky-repeat`
 when the pull request closes an issue labelled `flaky`; `check` is still the one required status, and it reads those. No
 browser shard, image, chat's open time, cloud walk or install area runs on a pull request's head, whatever the change touches, a change to the CI definition, `ci.sh`, `scripts/`, the `Dockerfile`
 or the install path included: the merge queue tests the pull request on the newest `main`, so a head's own full run is
@@ -49,11 +49,12 @@ running full run holds such an edit.
 | `database` | the schema snapshot, row-level security, grants, migrations replayed on legacy data | when `supabase/` or a database test changes | yes | yes | | |
 | `supabase-images` | nothing: it warms the stacks' image cache and never fails a run | never | yes | yes | in `Full suite after merge` | |
 | `image` | the app image builds, once for the run | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
+| `sandbox-image` | the work sandbox image builds, once for the run, beside the app image, for the install areas alone (#4182) | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `smoke` | the fast gate's browser smoke set, `tests/smoke.json`: sign-in, a Conversation the Agent replies in, the day's main flow (#2800) | never | yes | yes | | |
 | `boot` | the app image builds, and the app and its worker start from it and answer their health check (`scripts/ci-image.sh`, #2800) | never | yes | yes | | |
 | `integration` | the whole-app browser suite: the proxy suite, the journeys, first run | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `specs` | the browser specs a pull request adds or changes, each ten times with no retry | when a browser spec changes | never | never | | |
-| `area-specs` | the browser specs of the app areas a pull request changes, each once (#3536): each changed file under `app/c/[slug]/<area>/`, `app/api/<area>/` and `lib/<area>*` maps to that area's specs (`scripts/area-specs.mjs`, the one map, with the stage's time budget beside it), an Add-on's folder maps to its area (`addons/plan-board/` → `plan-board*`), a shared component to the area whose specs cover it (`components/paperclip/KanbanBoard.tsx` → `kanban*`), and a shared-shell file (`app/shell/**`, `app/shell.tsx`, `app/frame.tsx`, `app/layout.tsx`, `app/tokens.css`, `lib/design-tokens.mjs`) selects the cross-screen set (`layout-walk`, `role-check`, `app`, `design-components`, `member-load`, `member-page-reads` and the smoke set, #3941), the text contrast spec runs beside the areas whose screens it measures (Settings and its Routines, Chat, Agents, Numbers, the board and the shared shell, #3958), an area whose folder the change deletes included, leaving out the specs the `specs` stage repeats, read from that stage's own list (`scripts/pr-specs.sh`, #3557); past the budget the first shard that fits runs and the job names the specs it left to `Full suite after merge` | when a changed file is in an app area with browser specs, or a shared component or shell file | never | never | | |
+| `area-specs` | the browser specs of the app areas a pull request changes, each once (#3536), split over as many runners as their measured time asks for (#4182): each changed file under `app/c/[slug]/<area>/`, `app/api/<area>/` and `lib/<area>*` maps to that area's specs (`scripts/area-specs.mjs`, the one map, with the stage's time budget beside it), an Add-on's folder maps to its area (`addons/plan-board/` → `plan-board*`), a shared component to the area whose specs cover it (`components/paperclip/KanbanBoard.tsx` → `kanban*`), and a shared-shell file (`app/shell/**`, `app/shell.tsx`, `app/frame.tsx`, `app/layout.tsx`, `app/tokens.css`, `lib/design-tokens.mjs`) selects the cross-screen set (`layout-walk`, `role-check`, `app`, `design-components`, `member-load`, `member-page-reads` and the smoke set, #3941), the text contrast spec runs beside the areas whose screens it measures (Settings and its Routines, Chat, Agents, Numbers, the board and the shared shell, #3958), the layout walk runs beside any change to a `.tsx` or `.css` file under `app/`, `components/` or `lib/`, to the interface's words (`lib/messages/`) or to an Add-on's `public/`, `messages/` or page modules (`*pages.mjs`) (#4272), an area whose folder the change deletes included, leaving out the specs the `specs` stage repeats, read from that stage's own list (`scripts/pr-specs.sh`, #3557); past the budget the layout walk and the role check are taken first when they are selected, then the other specs from the shortest, each one that still fits the stage's planned time (#4272), and the job names the specs it left, only those with no room, to `Full suite after merge` | when a changed file is in an app area with browser specs, a shared component or shell file, or a file that draws a screen | never | never | | |
 | `flaky-repeat` | the tests of every `flaky` issue the pull request closes, each 50 times with no retry (#2545) | when the body closes a `flaky` issue, on every event of the pull request, an edit included | never | never | | |
 | `chat-open` | the chat opens within a second; sixteen moving faces keep their frame rate | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
 | `cloud-verify` | the main journey, walked on the dev server a cloud session uses | never | never (#2800) | never; in `Full suite after merge` | in `Full suite after merge` | |
@@ -180,7 +181,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   `-f e2e=true`), and a session that wants a browser verdict on its own change before it queues runs `./ci.sh integration
   --light` here, or dispatches the full run. A browser spec a pull request adds or changes still repeats in `specs`.
   It runs as shards at the same time, as many as the workflow's matrix names (#335), each running the
-  spec files `scripts/browser-shards.mjs` gives it, split by measured time (#653), on a GitHub-hosted runner with
+  spec files `scripts/browser-shards.mjs` gives it, split by measured time (#653) and a file in parallel mode in pieces, by
+  the line its tests are declared at (#4182), on a GitHub-hosted runner with
   stacks of its own; the proxy suite runs in shard 1 only, and each shard uploads its screenshots, report and server
   logs under its own number. Its dependencies and its browser come from the caches the `fast` job keeps, restored by
   the same keys (the
@@ -214,7 +216,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   lane whose Auth names another issuer than the lane's address (a stack `cloud:up` or `npm run dev` built, #3814). CI
   builds a fresh database for each run and skips it.
   Each functional spec file starts from the seed (`tests/fresh-seed.ts`); tests inside one file still run in order,
-  unless the file is in parallel mode (`test.describe.configure({mode:'parallel'})`, `conversations.spec.ts` and
+  unless the file is in parallel mode (`test.describe.configure({mode:'parallel'})`, `conversations.spec.ts`, `layout-walk.spec.ts` and
   `role-check.spec.ts`): each of its tests then takes a worker and that worker's lane, and each lane that takes the file
   up runs its `beforeAll` on its own stack. The role check (#3929) runs its four Roles at both widths and the Plan
   board, card and pages-around checks that way: each test is independent, its oracle tests put back the rows they plant,
@@ -227,7 +229,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   fails one run in three would still pass a pull request's one run often enough to reach the merge queue, where every
   pull request behind it paid. `./ci.sh specs <base>` takes the spec files the pull
   request adds or changes (`git diff --name-only` against its base), starts the lanes the workflow sets, builds the app,
-  and runs `npx playwright test <those files> --repeat-each=10 --retries=0`; Playwright's own report names the spec, the
+  and runs `npx playwright test <those files> --repeat-each=10 --retries=0`, the ten shared between two or five runners
+  when they are planned past ten minutes (#4182); Playwright's own report names the spec, the
   line and how many repeats failed. Only those files repeat, never the specs that import a changed helper (#2432): that
   selection is often the whole suite, whose ten repeats cannot fit the job's hour, and the whole suite runs after the merge. A pull request that changes only a helper has no spec to
   repeat, so the stage is skipped, and so is it for a pull request over the budget of spec files (#2317), which runs the
