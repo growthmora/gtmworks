@@ -14,8 +14,8 @@ promise: (#1025)
 promise: An app the Engine never tested reads unchecked with Try again, never Reconnect, and a missing OAuth client hides only sign-in actions, so checking an existing connection stays offered; a refused test shows the Engine's own short reason beside each Agent it refused.
 promise: Each key row has an "as a file" switch that Test sends, and the card marks which keys are files, in both languages; a value input is marked by the picked Agents' own servers, naming them when they differ (#1022).
 promise: Replace values sends only the keys typed, by name, to each Agent that has the server on, says when none is typed and reads whole in Egyptian Arabic (#1023).
-promise: Connected holds only a working App and Waiting for you the App that waits for its sign-in, needs attention or the Engine could not check; Connected gives no number while a test runs (#2513), and a state every waiting App shares is said once, as their heading (#4458).
-promise: A search no App answers lists the Skills that reach it with their Agents linked to each Agent's tools, offers "Your own tool (MCP)" to an Administrator and says an Administrator adds it to anyone else, says no Skill reaches it when none does and that the Skills could not be read when an Agent's cannot, in both languages (#2515).
+promise: Connected holds only a working App and Waiting for you the App that waits for its sign-in, needs attention or is being checked; the count says Checking… with no number while a test runs (#2513).
+promise: A search no App answers lists the Skills that reach it with their Agents linked to each Agent's tools, offers "Your own tool (MCP)" to an Administrator and says an Administrator adds it to anyone else, says nothing reaches it when no Skill does and that the Skills could not be read when an Agent's cannot, in both languages (#2515).
 promise: A shared Skill links to the Skills page, an App hidden only by the open category offers no Skills, and a read that failed after a good one says the Skills cannot be read (#2515).
 promise: An App that waits for its sign-in reads Manage on its card, a server the Owner added included, never Sign in, and the card still says it waits (#2516).
 promise: An App's page shows only the history read for that App, and a read again that fails leaves the lines out (#2809).
@@ -35,4 +35,3 @@ decision, extended (#2908)
 decision, extended (#2706)
 decision, extended (#3042)
 decision, extended (#3111)
-decision, extended (#4458)

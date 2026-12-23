@@ -318,6 +318,11 @@ test('sorted by name, Apps that all share a state say it once in the heading, an
   expect(screen.container.querySelectorAll('.app__state')).toHaveLength(0);
   await screen.rerender(<AppsList company={company} place={settings} owner items={set({ notion: 'connected', canva: 'connected' })} text={text}/>);
   await expect.element(screen.getByRole('heading', { name: 'Connected 2' })).toBeVisible();
+  // No number while one of them is still checked, as in the groups (#2513); "All" is not a claim, so it keeps its own.
+  await screen.rerender(<AppsList company={company} place={settings} owner items={set({ notion: 'connected', canva: 'checking' })} text={text}/>);
+  await expect.element(screen.getByRole('heading', { name: 'Connected', exact: true })).toBeVisible();
+  await screen.rerender(<AppsList company={company} place={settings} owner items={set({ notion: 'connected', canva: 'checking', gamma: 'waiting' })} text={text}/>);
+  await expect.element(screen.getByRole('heading', { name: 'All 3' })).toBeVisible();
   await screen.rerender(<AppsList company={company} place={settings} owner items={set({ notion: 'connected', canva: 'off' })} text={text}/>);
   await expect.element(screen.getByRole('article', { name: 'Notion' }).getByText('Connected')).toBeVisible();
 });
@@ -730,6 +735,7 @@ test('a keyed command server asks for its key values when it is turned on for an
   const made: AppItem = { key: 'odoo', name: 'Odoo', mark: 'OD', category: 'more', source: 'custom', auth: 'command', command: 'uvx', args: ['odoo-mcp'], keys: ['ODOO_API_KEY', 'GA4_TOKEN'], state: 'off',
     use: text['use.command'], can: text['can.app'], words: 'odoo', agents: [agent(lead, 'Lead', true, 'off'), agent(writer, 'Writer', true, 'off')] };
   const screen = await render(<AppDetail place={settings} company="c-1" owner item={made} text={text} failed={false}/>);
+  await expect.element(screen.getByText(text['keysAgain'])).toBeVisible();
   await screen.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect.element(screen.getByText(text['keysNeeded'])).toBeVisible();
   expect(sent).toEqual([]);
@@ -783,6 +789,7 @@ test('a rotated key is sent by name to every Agent that has the server on, and t
     use: text['use.command'], can: text['can.app'], words: 'odoo',
     agents: [{ ...agent(lead, 'Lead', true, 'connected'), keys: ['ODOO_API_KEY', 'GA4_TOKEN'] }, { ...agent(writer, 'Writer', true, 'connected'), keys: ['ODOO_API_KEY', 'GA4_TOKEN'] }, { ...agent(analyst, 'Analyst', true, 'off'), keys: ['ODOO_API_KEY', 'GA4_TOKEN'] }] };
   const screen = await render(<AppDetail place={settings} company="c-1" owner item={made} text={text} failed={false}/>);
+  await expect.element(screen.getByText(text['keysAgain'])).toBeVisible();
   await expect.element(screen.getByText(text['keysReplaceHint'])).toBeVisible();
   await screen.getByRole('button', { name: text['keysReplace'] }).click();
   await expect.element(screen.getByText(text['keysReplaceNone'])).toBeVisible();

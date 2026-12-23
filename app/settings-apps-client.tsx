@@ -122,7 +122,9 @@ export function AppsList({place,company,owner,items:read,busy=false,text}:{place
  };
  // Apps that all wait for the same thing say it once, in their heading.
  const sameWait=(list:AppItem[])=>list.length>1&&list.every(item=>item.state===list[0].state)?stateWord[list[0].state]:undefined;
- const same=sameWait(groups.waiting), sameShown=sameWait(shown);
+ const same=sameWait(groups.waiting), sameShown=sameWait(shown), allOn=shown.every(working);
+ // "Connected" gives no number while one of its apps is still checked (#2513).
+ const settled=(list:AppItem[])=>!list.some(item=>item.state==='checking');
  const group=(title:string,list:AppItem[],id:string,{counted=true,told=false}={})=>list.length>0&&<section className="apps-sec" aria-labelledby={id}><h4 className="apps-sec__h" id={id}>{title}{counted&&<> <span className="num muted">{list.length}</span></>}</h4><div className="apps-grid">{list.map(item=>card(item,told))}</div></section>;
  return <>
   <header className="apps-head" onPointerDown={()=>{ focused.current=null; }}>
@@ -145,8 +147,8 @@ export function AppsList({place,company,owner,items:read,busy=false,text}:{place
    onBlur={event=>{ if(event.relatedTarget) focused.current=null; }}>{read===undefined?<div className="panel-card"><p className="panel-empty" role="status">{say('reading')}</p></div>
    :read===null?<div className="panel-card"><p className="panel-empty">{say('unreadable')}</p></div>
    :!read.length?<div className="panel-card"><p className="panel-empty">{say('noneOffered')}</p></div>
-   :shown.length?sort==='name'?group(say(sameShown??(shown.every(working)?'groupOn':'category.all')),shown,'apps-h-all',{told:!!sameShown})
-    :<>{group(say('groupOn'),groups.connected,'apps-h-on',{counted:!groups.connected.some(item=>item.state==='checking')})}{group(say(same??'groupWait'),groups.waiting,'apps-h-wait',{told:!!same})}{group(say('groupOff'),groups.off,'apps-h-off')}</>
+   :shown.length?sort==='name'?group(say(sameShown??(allOn?'groupOn':'category.all')),shown,'apps-h-all',{counted:!allOn||settled(shown),told:!!sameShown})
+    :<>{group(say('groupOn'),groups.connected,'apps-h-on',{counted:settled(groups.connected)})}{group(say(same??'groupWait'),groups.waiting,'apps-h-wait',{told:!!same})}{group(say('groupOff'),groups.off,'apps-h-off')}</>
    :<div className="tpl-empty"><b>{needle?say('noMatch',query.trim()):say('noneHere')}</b>
     {needle&&!items.some(item=>startsWords(item.words,needle))&&<Reaching place={place} company={company} owner={owner} items={items} query={query.trim()} say={say}/>}
     {(needle||shown.length<items.length)&&<div className="tpl-empty__acts"><button type="button" className="btn btn--secondary btn--sm" onClick={clear}>{say(needle?'clear':'clearFilter')}</button></div>}</div>}</ReadRegion>
