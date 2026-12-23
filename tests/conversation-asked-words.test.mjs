@@ -82,6 +82,12 @@ test('words beside any other call stay out of the thread, as before', () => {
  assert.deepEqual(drawn(read(session)).map(({body})=>body),['Check the numbers','They hold.']);
 });
 
+test('words written beside a command the Engine approved by itself stay out of the thread', () => {
+ const session=[person('Write the document'),call('c1','terminal',{command:"cat > /work/doc <<'EOF'\nhello\nEOF"},'I will write the document now.'),
+  result('c1','terminal',{output:'',exit_code:0,error:null,approval:'Command was flagged (script execution via heredoc) and auto-approved by smart approval.'}),reply('The document is written.')];
+ assert.deepEqual(drawn(read(session)).map(({body})=>body),['Write the document','The document is written.']);
+});
+
 test('"Copy full response" copies each part of the Turn\'s words once, those drawn above the question included', () => {
  const session=[person('Write the message'),...asked('c1','Which tone?','Professional'),reply('Done: the message is below.')];
  const shown=read(session);

@@ -74,6 +74,8 @@ class Context:
         pass
     def register_tool(self, *args, **kwargs):
         pass
+    def register_platform_handler(self, *args, **kwargs):
+        pass
 module.register(Context())
 
 def prompt(info):

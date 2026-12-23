@@ -390,3 +390,22 @@ test('the Memory tab shows its skeleton, then the notes; a failed read is its ow
   expect(failed.container.querySelector('.sk')).toBeNull();
  } finally { failing.mockRestore(); }
 });
+
+// #4222: a note the Agent changed since the page was read keeps its old id here, so every try on it is refused until the notes
+// are read again.
+test('a note refused as changed is read again once its editor closes, never under the words being typed; forgotten, at once', async () => {
+ const reread = vi.fn();
+ vi.stubGlobal('fetch', responder({ error: 'agentMemoryStale' }, 409));
+ const screen = await drawn({ canEdit: true, canForget: true, reread });
+ await screen.getByRole('button', { name: /^Edit: Prefers short/ }).click();
+ await screen.getByRole('textbox', { name: 'Edit note' }).fill('Prefers very short subject lines.');
+ await screen.getByRole('button', { name: 'Save', exact: true }).click();
+ await expect.element(screen.getByText('This note changed since you opened it. Close the editor and try again.')).toBeVisible();
+ expect(reread).not.toHaveBeenCalled();
+ await expect.element(screen.getByRole('textbox', { name: 'Edit note' })).toHaveValue('Prefers very short subject lines.');
+ await screen.getByRole('button', { name: 'Cancel' }).click();
+ expect(reread).toHaveBeenCalledTimes(1);
+ await screen.getByRole('button', { name: /^Forget this: Omar works/ }).click();
+ window.dispatchEvent(new Event('pagehide'));
+ await expect.poll(() => reread.mock.calls.length).toBe(2);
+});

@@ -349,6 +349,24 @@ const sendNext=async(page:Page)=>{
  await page.getByRole('menuitem',{name:/Send next/}).click();
 };
 
+// #4175: nothing woke a queue whose Turn ended while the page was off its network.
+test('a message queued while the network is down as the reply ends is sent, once, when the page is back online, with no reload',async({page,context})=>{
+ test.setTimeout(120000);
+ const conversation=await fresh();
+ const stored=await holding(page,conversation);
+ await send(page,'REPLY after the network');
+ await expect(panel(page).locator('.queue__head')).toContainText('1 queued');
+ await context.setOffline(true);
+ release(stored);
+ await expect.poll(()=>liveOf(stored).running,{timeout:20000}).toBe(false);
+ await expect(page.locator('.chat')).toContainText('No connection',{timeout:20000});
+ await expect(panel(page).locator('.queue__head')).toContainText('1 queued');
+ await context.setOffline(false);
+ await expect(replies(page)).toHaveText([/first answer/,/after the network/],{timeout:40000});
+ await expect(panel(page)).toHaveCount(0);
+ expect(sentToEngine(stored)).toEqual(['DELAY 60\nREPLY first answer','REPLY after the network']);
+});
+
 test('past the server\'s memory of its send key, a queued message the Engine took whose answer was lost is not sent again: it is kept "Maybe sent", and Send next sends it anew',async({page})=>{
  test.setTimeout(120000);
  const {stored}=await answerLost(page,'REPLY taken long ago');

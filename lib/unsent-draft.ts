@@ -19,7 +19,9 @@
 // links (#1505), each by its id and the title the list showed: they always come back too, and the server checks each again.
 // `from` is the text a Card's title or description, or a Company knowledge page, opened on (#1746): a save is made over
 // it, so one changed meanwhile is refused as changed (#1743, #1359) exactly as it was before the reload.
-export type KeptDraft={text:string,files:string[],key?:string,after?:string,links?:string[],chats?:{id:string,title:string}[],from?:string};
+// `sent`: the page closed while the message was on its way (#4176), so it may have gone: it comes back with its key, and the
+// box says so rather than calling it unsent.
+export type KeptDraft={text:string,files:string[],key?:string,sent?:true,after?:string,links?:string[],chats?:{id:string,title:string}[],from?:string};
 type Entry={person:string,drafts:Record<string,KeptDraft>};
 
 const entryKey='gtmworks:unsent';
@@ -68,7 +70,7 @@ export function readDraft(person:string,place:string):KeptDraft|null {
  // An empty page that changed what it opened on is a draft too: the person cleared it (#1746).
  if(!kept.text&&!kept.files.length&&!links.length&&!chats.length&&!(typeof kept.from==='string'&&kept.from!==kept.text)) return null;
  const files=kept.files.filter(name=>typeof name==='string');
- return {text:kept.text,files,...(typeof kept.key==='string'&&kept.key?{key:kept.key}:{}),...(typeof kept.after==='string'&&kept.after?{after:kept.after}:{}),...(links.length?{links}:{}),...(chats.length?{chats}:{}),...(typeof kept.from==='string'?{from:kept.from}:{})};
+ return {text:kept.text,files,...(typeof kept.key==='string'&&kept.key?{key:kept.key}:{}),...(typeof kept.after==='string'&&kept.after?{after:kept.after}:{}),...(links.length?{links}:{}),...(chats.length?{chats}:{}),...(typeof kept.from==='string'?{from:kept.from}:{}),...(kept.sent===true?{sent:true as const}:{})};
 }
 // The words, the attachments' names and their send key, its links and its linked Conversations; a box that says what it
 // opened on keeps nothing, and one with no box of its own to say it (a comment, an answer) keeps only what it holds.
@@ -80,6 +82,15 @@ export function keepDraft(person:string,place:string,text:string,files:string[],
  const changed=typeof from==='string'&&from!==text;
  if(text||files.length||links.length||chats.length||changed) entry.drafts[place]={text,files,...(key?{key}:{}),...(after?{after}:{}),...(links.length?{links}:{}),...(chats.length?{chats:chats.map(chat=>({id:chat.id,title:chat.title}))}:{}),...(typeof from==='string'?{from}:{})}; else delete entry.drafts[place];
  writeEntry(entry);
+}
+
+// A message still on its way as its page closes (#4176): kept whole, with the key it went under, so the box can offer it
+// again. Its files are on the shelf already, where they stay until the send is answered.
+export function keepSending(person:string,place:string,draft:Omit<KeptDraft,'sent'|'from'>) {
+ keepDraft(person,place,draft.text,draft.files,draft.key,draft.after,draft.links,draft.chats);
+ const entry=readEntry(person); const kept=entry.drafts[place];
+ if(!draftOwnedBy(person)||!kept) return;
+ entry.drafts[place]={...kept,sent:true}; writeEntry(entry);
 }
 
 let opened:Promise<IDBDatabase>|null=null;

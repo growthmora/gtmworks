@@ -1,0 +1,5 @@
+{
+ "issue": 4131,
+ "date": "2026-12-23",
+ "en": { "title": "The Plan board has one bell", "body": "The Plan board now uses gtmworks's own bell, which updates at once while a board is open; browser notifications are turned on and off in Settings › Your account." }
+}

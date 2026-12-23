@@ -56,6 +56,8 @@ class Context:
         hooks.setdefault(name, []).append(hook)
     def register_tool(self, *args, **kwargs):
         pass
+    def register_platform_handler(self, *args, **kwargs):
+        pass
 module.register(Context())
 render = sections[module.RULE_SECTION]
 

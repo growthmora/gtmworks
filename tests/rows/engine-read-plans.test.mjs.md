@@ -8,10 +8,14 @@ promise: The Providers part asks for the shared space's model list and its key a
 promise: The Models page of a Company of 20 Agents sharing an OpenCode Go key asks the Engine for every profile's key and address in the one call (call by call it is two for each profile), reads the provider once, not again within five minutes, and offers the models it offered before (#2499).
 promise, #3274: the sign-ins of a Company of 20 Agents are one call holding the root's three routes and every profile's own, whether the root holds both sign-ins or lacks one.
 promise, the Models screen's first read for 20 Agents asks one settings description, the shared space's list alone and each profile's cheap reads, and one Agent's picker asks its own list in one call (#2997).
-runtime: 1 s
+promise, one stalled route of the Routines or the keys' quota of 20 Agents is lost to that Agent alone: one call, no second ask of it, a read that is no good one, and a listener not marked slow (#2521, #3433, #4215).
+promise, the usage of 20 Agents, and one Agent's own, are one call to the Engine each and read what the calls one by one read (#4237).
+runtime: 17 s
 also guarded by: settings-engine-fanout.spec.ts (the same in the browser, each call 150 ms)
 decision: new
 decision, extended (#2499)
 decision, extended (#2478, the production reading)
 decision, extended (#2997)
 decision, extended (#3274)
+decision, extended (#4215)
+decision, extended (#4237)

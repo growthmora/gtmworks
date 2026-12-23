@@ -72,7 +72,7 @@ test('a Task an Agent finished two days ago and one it stopped on are its week, 
  await expect(figure('cost')).toHaveText('$3.78');
  await expect(work.getByText('Runs and chats counts every run of a Task or a Routine and every chat with an Agent. The cost is the Engine’s estimate, in US dollars.',{exact:true})).toBeVisible();
  await expect(work.getByRole('link',{name:'See usage'})).toHaveAttribute('href','/c/rs-learning/settings?section=usage');
- await expect(main.locator('.kpis .kpi__val--none'),'the four ad figures stay unavailable').toHaveText(['—','—','—','—']);
+ await expect(main.locator('.kpis .kpi__val--none'),'the apps\' figures stay unavailable').toHaveText(Array(6).fill('—'));
  const week=main.locator('section[aria-labelledby="h-feed"]');
  await expect(week.locator('.feed li')).toHaveCount(2);
  await expect(week.locator('.feed li .feed__t')).toHaveText(['Ads is blocked on “Weekly report”','Ads’s task is done: “Write the reel script”']);
@@ -151,4 +151,89 @@ test('a board never read says so in both panels, and neither claims nothing is t
   await expect(main.getByText('Nothing waiting on you')).toHaveCount(0);
   await expect(main.getByText('No agent finished or stopped on a task',{exact:false})).toHaveCount(0);
  } finally { fake.settings.managedFail=null; }
+});
+
+// #4198: the spend is the Company's Meta Ads app's, through the Engine (the plugin's answers, tests/fake-hermes.mjs).
+test('an Administrator picks the ad accounts and reads the spend; a Manager reads it, and a Contributor and a Viewer are drawn no money',async({page,browser})=>{
+ let picked:string[]=[];
+ const period=(since:string,until:string,value:string)=>({since,until,state:'read',at:Date.now()/1000,spend:[{currency:'EGP',value}]});
+ fake.settings.adAnswers={
+  '/gtmworks/ad-accounts':()=>({state:'read',partial:false,picked,accounts:[{id:'1',name:'RS Learning ads',business:'RS',currency:'EGP',usable:true,reason:null},{id:'2',name:'Another business',business:'',currency:'USD',usable:true,reason:null}]}),
+  '/gtmworks/ad-accounts/pick':({accounts}:{accounts:string[]})=>{ picked=accounts; return {state:'saved'}; },
+  '/gtmworks/ad-spend':()=>picked.length?{state:'read',app:'meta-ads',current:period('2026-12-16','2026-12-22','1234.56'),previous:period('2026-12-09','2026-12-15','900')}:{state:'pick'},
+ };
+ try {
+  await page.setViewportSize({width:1440,height:900});
+  const main=await open(page); const tile=main.locator('.kpi[data-figure="spend"]');
+  await tile.getByRole('button',{name:'Choose ad accounts'}).click();
+  const dialog=page.getByRole('dialog',{name:'Ad accounts'});
+  await dialog.getByRole('checkbox',{name:/RS Learning ads/}).check();
+  await dialog.getByRole('button',{name:'Save'}).click();
+  await expect(tile.locator('.kpi__final')).toHaveText('1,235');
+  await expect(tile).toContainText('Before: EGP 900 · Dec 9 – Dec 15');
+  expect(picked).toEqual(['1']);
+  for(const [email,sees] of [['manager@example.com',true],['reviewer@example.com',false],['viewer@example.com',false]] as const) {
+   const context=await browser.newContext(); const theirs=await context.newPage();
+   try {
+    await signIn(theirs,email,numbers);
+    await expect(theirs.getByRole('main').getByRole('heading',{name:'What the agents did this week'})).toBeVisible();
+    await expect(theirs.locator('.kpis')).toHaveCount(sees?1:0);
+    if(sees) await expect(theirs.locator('.kpi[data-figure="spend"] .kpi__final')).toHaveText('1,235');
+    const status=await theirs.evaluate(async company=>(await fetch(`/api/numbers/spend?company=${company}`)).status,rs);
+    expect(status,email).toBe(sees?200:403);
+   } finally { await context.close(); }
+  }
+ } finally { fake.settings.adAnswers={}; }
+});
+
+// #4199: the leads, sales and revenue are the Company's Odoo app's, totalled by Odoo and read through the Engine as the
+// spend is, by the rule an Administrator sets.
+test('an Administrator sets what counts as a sale and reads the cost of one; a Manager reads it, and a Contributor and a Viewer are given none of it',async({page,browser})=>{
+ let rule:{sales:{filter:string,date:string}|null,leads:{filter:string}|null}={sales:null,leads:null};
+ const at=Date.now()/1000;
+ const spent=(since:string,until:string,value:string)=>({since,until,state:'read',at,spend:[{currency:'EGP',value}]});
+ const sold=(since:string,until:string,count:number)=>({since,until,sales:{state:'read',at,count,revenue:[{currency:'EGP',value:String(count*3000)}]},leads:{state:'read',at,count:412}});
+ fake.settings.adAnswers={
+  '/gtmworks/ad-spend':()=>({state:'read',app:'meta-ads',current:spent('2026-12-16','2026-12-22','12000'),previous:spent('2026-12-09','2026-12-15','9000')}),
+  '/gtmworks/sales':()=>({state:'read',app:'odoo',rule,current:sold('2026-12-16','2026-12-22',rule.sales?40:60),previous:sold('2026-12-09','2026-12-15',30)}),
+  '/gtmworks/sales/rule':({sales,leads}:typeof rule)=>{
+   if(sales?.date==='state') return {state:'refused',part:'sales',why:'not_date',field:'state'};
+   rule={sales,leads}; return {state:'saved',days:30,sales:151,leads:1204}; },
+ };
+ try {
+  await page.setViewportSize({width:1440,height:900});
+  const main=await open(page); const tile=(name:string)=>main.locator(`.kpi[data-figure="${name}"]`);
+  await expect(tile('costPerSale').locator('.kpi__final')).toHaveText('200');
+  await expect(tile('sales')).toContainText('Confirmed orders, by order date');
+  await tile('sales').getByRole('button',{name:'What counts as a sale'}).click();
+  const dialog=page.getByRole('dialog',{name:'What counts'});
+  await dialog.getByRole('radio',{name:'Orders that match an Odoo filter'}).check();
+  await dialog.getByRole('textbox',{name:'Filter'}).fill('[["invoice_ids.payment_state", "=", "paid"]]');
+  await dialog.getByRole('textbox',{name:/^Date field/}).fill('state');
+  await dialog.getByRole('button',{name:'Save'}).click();
+  await expect(dialog.getByRole('alert')).toHaveText('state is not a date Odoo can filter by.');
+  expect(rule.sales).toBeNull();
+  await dialog.getByRole('textbox',{name:/^Date field/}).fill('invoice_ids.invoice_date');
+  await dialog.getByRole('button',{name:'Save'}).click();
+  await expect(dialog.getByText('Saved. In the last 30 days this counts:')).toBeVisible();
+  await expect(dialog.getByRole('definition').first()).toHaveText('151');
+  await dialog.getByRole('button',{name:'Done'}).click();
+  await expect(tile('costPerSale').locator('.kpi__final')).toHaveText('300');
+  await expect(tile('sales')).toContainText('Orders by a filter, by invoice_ids.invoice_date');
+  for(const [email,sees] of [['manager@example.com',true],['reviewer@example.com',false],['viewer@example.com',false]] as const) {
+   const context=await browser.newContext(); const theirs=await context.newPage();
+   try {
+    await signIn(theirs,email,numbers);
+    const own=theirs.getByRole('main');
+    await expect(own.getByRole('heading',{name:'What the agents did this week'})).toBeVisible();
+    if(sees) { await expect(own.locator('.kpi[data-figure="revenue"] .kpi__final')).toHaveText('120,000'); await expect(own.getByRole('button',{name:/What counts/})).toHaveCount(0); }
+    else await expect(own.locator('.kpi')).toHaveCount(0);
+    // Asked by their own session past the page, the server decides the same.
+    const said=await theirs.evaluate(async company=>{ const answer=await fetch(`/api/numbers/sales?company=${company}&period=7`); return [answer.status,(await answer.text()).includes('120000')]; },rs);
+    expect(said,email).toEqual(sees?[200,true]:[403,false]);
+    const set=await theirs.evaluate(async company=>(await fetch('/api/numbers/sales',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,sales:null,leads:null})})).status,rs);
+    expect([set,rule.sales?.date],email).toEqual([403,'invoice_ids.invoice_date']);
+   } finally { await context.close(); }
+  }
+ } finally { fake.settings.adAnswers={}; }
 });

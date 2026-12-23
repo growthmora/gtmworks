@@ -287,7 +287,7 @@ export function toggleComplete(card) {
 /** Whether a card front shows its labels' names, as the person last chose with `;` on this browser (#1378). */
 const namesKey = 'plan-board:label-names';
 Object.assign(held, { labelNames: (() => { try { return localStorage.getItem(namesKey) === 'true'; } catch { return false; } })() });
-// The cards with unread notifications, as the bell tells them (#3702), every board's: the board is drawn again with the
+// The cards with unread notifications, as the notification socket tells them (#3702, notes-live.js), every board's: the board is drawn again with the
 // counts only when one of its own cards' changed, so a reading about other boards' cards does not draw it again under a
 // person's pointer.
 Object.assign(held, { unreadCards: {} });
@@ -411,7 +411,7 @@ export const votesSaid = count => t({ one: 'votesOne', two: 'votesTwo', few: 'vo
  */
 function badgesOf(card, mirror = null) {
   const badges = [];
-  // How many of the person's notifications about the card are unread (#3702), from the bell (bell.js tellUnread).
+  // How many of the person's notifications about the card are unread (#3702), from the notification socket (notes-live.js tellUnread).
   const unread = held.unreadCards?.[card.id] ?? 0;
   if (unread) badges.push(el('span', { class: 'badge badge-unread', role: 'img', 'aria-label': t('unreadBadge', unread), title: t('unreadBadge', unread) },
     icon('bell', 12), el('span', { 'aria-hidden': 'true', text: String(unread) })));

@@ -27,20 +27,23 @@ profile = 'ag-' + 'a' * 32
 out = {}
 good = [
     '/api/profiles', '/api/config/defaults', '/api/providers/oauth', '/api/credentials/pool', '/api/credentials/pool?profile=default',
+    '/api/plugins/gtmworks/subscription-accounts?profile=default',
     f'/api/config?profile={profile}', f'/api/config?profile={profile}&include_defaults=false', f'/api/config/schema?profile={profile}',
     f'/api/env?profile={profile}', f'/api/model/options?profile={profile}', f'/api/tools/toolsets/image_gen/config?profile={profile}',
     f'/api/providers/oauth?profile={profile}', f'/api/mcp/catalog?profile={profile}',
     f'/api/skills?profile={profile}', f'/api/skills/content?profile={profile}&name=social-post-copy', f'/api/learning/graph?profile={profile}', f'/api/cron/jobs?profile={profile}',
+    f'/api/analytics/usage?profile={profile}&days=30', f'/api/plugins/gtmworks/usage-sessions?profile={profile}&days=7', f'/api/plugins/gtmworks/usage-outcomes?profile={profile}',
 ] + [f'/api/env/reveal?profile={profile}&key={name}' for name in reads.REVEALED]
 out['good'] = reads.check(good) == good
 out['revealed'] = list(reads.REVEALED)
 bad = [
     '/api/env?profile=x;rm', '/api/env?profile=', '/api/env?profile=A', '/api/plugins/gtmworks/owner-sessions', '/api/env/reveal?profile=x',
+    '/api/plugins/gtmworks/subscription-accounts', '/api/plugins/gtmworks/subscription-accounts?profile=', '/api/plugins/gtmworks/subscription-accounts?x=1',
     '/api/config/defaults?profile=x', '/api/profiles?x=1', '//api/env', 'api/env', '/api/env?profile=x&include_defaults=false',
     '/api/env/reveal?profile=x&key=API_SERVER_KEY', '/api/env/reveal?profile=x&key=OPENROUTER_API_KEY', '/api/env/reveal?profile=x&key=',
     '/api/env/reveal?key=OPENCODE_GO_API_KEY', '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY&x=1', '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY_2',
     '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY;rm', '/api/env/reveal', '/api/env/reveal?profile=x', '/api/env/reveal?profile=x&key=OPENCODE_GO_API_KEY\n',
-    '/api/mcp/servers?profile=x', '/api/skills/content?profile=x', '/api/skills/content?profile=x&name=../etc', '/api/skills/content?profile=x&name=a&x=1', '/api/model/options?profile=' + 'a' * 65, '/api/env?profile=x#y', 7, None,
+    '/api/mcp/servers?profile=x', '/api/skills/content?profile=x', '/api/skills/content?profile=x&name=../etc', '/api/skills/content?profile=x&name=a&x=1', '/api/model/options?profile=' + 'a' * 65, '/api/env?profile=x#y', '/api/analytics/usage?profile=x', '/api/analytics/usage?profile=x&days=365', '/api/plugins/gtmworks/usage-sessions?profile=x', 7, None,
 ]
 out['bad'] = []
 for path in bad:
@@ -101,6 +104,90 @@ mixed = ['/api/env?profile=fails', '/api/env?profile=slow', '/api/env?profile=mi
 answers = asyncio.run(reads.read(mixed, call, seconds=0.2))
 out['mixed'] = [(one['status'], one['body']) for one in answers]
 
+# A route that waits gives its place back, so what is asked beside it is answered: eleven model lists whose provider does not
+# answer, asked first, and the env tables after them. Nothing here is timed: the lists are let go by hand.
+async def beside():
+    let_go = asyncio.Event()
+    started = []
+    async def waiting(path):
+        started.append(path)
+        if path.startswith('/api/model/options'):
+            await let_go.wait()
+        return (200, {})
+    lists = [f'/api/model/options?profile=ag-{i:032x}' for i in range(11)]
+    landed = []
+    async def collect(asked, **limits):
+        async for one in reads.stream(asked, waiting, **limits):
+            landed.append((one['path'], one['status']))
+    stuck = asyncio.ensure_future(collect(lists, seconds=60, patience=0.01))
+    await asyncio.sleep(0)
+    await collect(paths[:20], seconds=60, patience=0.01)
+    out['beside'] = [len(landed), all(path in paths and status == 200 for path, status in landed)]
+    out['lists_begun'] = len([path for path in started if path in lists])
+    let_go.set()
+    await stuck
+    out['lists_after'] = len(landed)
+asyncio.run(beside())
+
+# A route past its time is a 504 then, though its thread cannot be stopped and runs on; its path is not asked again while it
+# does, and is once it has ended.
+async def thread_runs_on():
+    ended = asyncio.Event()
+    asked = []
+    async def unstoppable(path):
+        asked.append(path)
+        while not ended.is_set():
+            try:
+                await ended.wait()
+            except asyncio.CancelledError:
+                pass  # as a call on Starlette's thread pool: cancelled, it still ends only with its thread
+        return (200, {})
+    one = ['/api/model/options?profile=stuck']
+    first = await reads.read(one, unstoppable, seconds=0.05, patience=0.01)
+    again = await reads.read(one, unstoppable, seconds=0.05, patience=0.01)
+    out['left'] = [first[0]['status'], again[0]['status'], len(asked)]
+    ended.set()
+    await asyncio.sleep(0.01)
+    after = await reads.read(one, unstoppable, seconds=0.05, patience=0.01)
+    out['after_left'] = [after[0]['status'], len(asked)]
+asyncio.run(thread_runs_on())
+
+# A usage answer is counted once while the profile's store is not written, for MINUTES at most; any other route is always asked.
+async def same():
+    marks = {'a': 1, 'b': 1}
+    clock = {'at': 0.0}
+    counted = []
+    async def count(path):
+        counted.append(path)
+        return (200 if 'b&' not in path else 500, len(counted))
+    memo = reads.Unchanged(marks.get, lambda: clock['at'])
+    a, b = '/api/analytics/usage?profile=a&days=7', '/api/analytics/usage?profile=b&days=7'
+    seen = [await memo.answer(a, count), await memo.answer(a, count)]
+    marks['a'] = 2
+    seen.append(await memo.answer(a, count))
+    clock['at'] = memo.MINUTES * 60.0
+    seen.append(await memo.answer(a, count))
+    out['same'] = [value for _, value in seen]
+    out['same_failed'] = [(await memo.answer(b, count))[1] != (await memo.answer(b, count))[1], (await memo.answer('/api/env?profile=a', count))[1] != (await memo.answer('/api/env?profile=a', count))[1]]
+    gone = '/api/analytics/usage?profile=gone&days=7'
+    out['same_gone'] = (await memo.answer(gone, count))[1] != (await memo.answer(gone, count))[1]
+asyncio.run(same())
+
+# The answers come as they land, a JSON line each, the Engine's own JSON text passed on as it is.
+async def landing():
+    first = asyncio.Event()
+    async def by_hand(path):
+        if 'later' in path:
+            await first.wait()
+        return (200, '{"a": "é\\n"}')
+    order = []
+    async for one in reads.stream(['/api/env?profile=later', '/api/env?profile=sooner'], by_hand):
+        order.append(one['path'])
+        first.set()
+    out['landing'] = order
+asyncio.run(landing())
+out['lines'] = [reads.line({'path': '/api/env', 'status': 200, 'body': body}) for body in ('{"a": 1}', None, {'a': 'x\ny'}, '{\n"a": 1}')]
+
 # A reveal is answered from the profile's .env as the Engine's own load_env reads it, never through the reveal route's
 # five per 30 seconds (#2478): every one of a Company's profiles is answered, a variable the profile lacks is the route's 404.
 envs = {f'ag-{i:032x}': {'OPENCODE_GO_API_KEY': f'sk-go-{i}', 'API_SERVER_KEY': 'never'} for i in range(19)}
@@ -139,6 +226,16 @@ test('the plugin answers only the Engine\'s read routes it lists, each once and 
  assert.ok(out.small_after<=6,`a batch of two asked behind one of forty is answered after ${out.small_after} of the forty, not after all of them (#3266)`);
  assert.equal(out.all_answered,true,'every route of both is answered');
  assert.deepEqual(out.mixed,[[502,null],[504,null],[404,{detail:'x'}],[200,{path:'/api/env?profile=fine'}]],'a route that raises is a 502, one that runs out of time a 504, a refusal its own status, and the others are answered');
+ assert.deepEqual(out.beside,[20,true],'twenty env tables asked behind eleven model lists that do not answer are all answered while the lists wait');
+ assert.equal(out.lists_begun,2,'and no third list is begun while one of them is late');
+ assert.equal(out.lists_after,31,'the lists are answered once their provider is');
+ assert.deepEqual(out.left,[504,504,1],'a route past its time is a 504 then, and its path is not asked again while it still runs');
+ assert.deepEqual(out.after_left,[200,2],'once it has ended it is');
+ assert.deepEqual(out.landing,['/api/env?profile=sooner','/api/env?profile=later'],'each answer is given as it lands');
+ assert.deepEqual(out.lines,['{"path":"/api/env","status":200,"body":{"a": 1}}\n','{"path":"/api/env","status":200,"body":null}\n',
+  '{"path":"/api/env","status":200,"body":{"a": "x\\ny"}}\n','{"path":"/api/env","status":200,"body":{"a": 1}}\n'],'one line each, whatever the body holds');
+ assert.deepEqual(out.same,[1,1,2,3],'a period is counted once while the store is not written, again after a write and after ten minutes');
+ assert.deepEqual([...out.same_failed,out.same_gone],[true,true,true],'a failed count, another route and a profile with no store are asked every time');
  assert.equal(out.revealed_all,true,'every key and address of 19 profiles is answered, the value or the route\'s own 404, none refused as too many (#2478)');
  assert.equal(out.revealed_reads,38,'each from the profile\'s own .env');
  assert.equal(out.reveal_other,'refused','a variable that is no provider\'s key or address is never revealed');
@@ -334,19 +431,25 @@ test('an answer asked before a write is not used by a read after it, in this rea
     assert.equal(fake.settings.managed.length,calls,'another part of the page takes the answer that landed before the test');
    },{since:drawn});
   }
-  // A write that overlaps the call itself: its answers may be from before the write, so none is kept.
-  let release=()=>{}; const held=new Promise(resolve=>{ release=resolve; });
-  fake.settings.managedDelay=(method,path)=>isEngineReadBatch({method,path})?held:null;
+  // A write that overlaps the call itself: its answers may be from before the write, so none is kept, and the routes are
+  // asked again together, never one by one.
+  let release=()=>{}; const held=new Promise(resolve=>{ release=resolve; }); let asks=0;
+  fake.settings.managedDelay=(method,path)=>isEngineReadBatch({method,path})&&asks++===0?held:null;
+  fake.settings.batches.length=0;
   await inReadScope(async()=>{
-   const asking=prefetchReads(connection,[configOf(agent)]);
+   const asking=prefetchReads(connection,[configOf(agent),configOf(other)]);
    await new Promise(resolve=>setTimeout(resolve,50));
    await inReadScope(write);
+   // What the write changed: the answer kept is the one from after it.
+   fake.settings.profiles.get(agent).config.agent.reasoning_effort='low';
    release();
-   assert.equal(await asking,false,'nothing kept from a call a write overlapped');
+   assert.equal(await asking,true,'asked again after the write');
+   assert.equal(fake.settings.batches.length,2,'in one more call');
+   assert.equal(readStats()?.dropped,1,'the overtaken call is counted');
    fake.settings.managedDelay=null;
    const calls=fake.settings.managed.length;
-   assert.equal((await manage(connectionOf(fake,agent),configOf(agent))).response.ok,true);
-   assert.equal(fake.settings.managed.length,calls+1,'the part reads it as an ordinary call, after the write');
+   assert.equal((await manage(connectionOf(fake,agent),configOf(agent))).result.agent.reasoning_effort,'low','read after the write');
+   assert.equal(fake.settings.managed.length,calls,'from what the second call kept');
   });
  } finally { await fake.close(); }
 });
@@ -477,4 +580,47 @@ test('a read counts its own Engine calls, names the slowest by its route alone, 
   assert.equal(await named(`/api/mcp/servers/notion/test?profile=${agent}`),'/api/mcp/servers/:name/test');
   assert.equal(await named(`/api/x/${main}`),'/api/x/:name','a Company profile anywhere');
  } finally { fake.settings.managedDelay=null; await fake.close(); }
+});
+
+// A read waited for the whole of another read's call when it had joined one route of it: the sign-ins of the Models screen took
+// 912 ms beside its other parts and 146 ms alone, and one stalled route held every part of the page for 22 s (the pinned image,
+// 11 profiles). Each route's answer is given to every read that waits for it as it lands. The stalled route is held by hand.
+test('a route that stalls holds only the reads that need it: the others get theirs as they land, joined or their own',async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake);
+  const connection=connectionOf(fake); const list=`/api/model/options?profile=${agent}`;
+  fake.settings.batchedStall=path=>path===list;
+  let modelsDone=false;
+  const models=inReadScope(()=>prefetchReads(connection,[configOf(main),list]).then(()=>{ modelsDone=true; return {...readStats()}; }));
+  await new Promise(resolve=>setImmediate(resolve));
+  const keys=await inReadScope(async()=>{
+   assert.equal(await prefetchReads(connection,[configOf(main),configOf(other)]),true);
+   return {...readStats()};
+  });
+  assert.equal(modelsDone,false,'the read that asked the stalled route still waits for it');
+  assert.deepEqual([keys.asked,keys.joined,keys.lost],[1,1,0],'the other joined one route of it and asked its own');
+  assert.equal(keys.last,'/api/config','and says which route it waited for longest');
+  assert.equal(fake.settings.batches.length,2);
+  // The stalled one runs out of the plugin's time: no answer for that read, which does not ask it again.
+  const calls=fake.settings.managed.length;
+  const stats=await models;
+  assert.equal(stats.lost,1,'counted as lost');
+  assert.equal(stats.last,'/api/model/options');
+  assert.equal(fake.settings.managed.length,calls);
+ } finally { fake.settings.batchedStall=null; await fake.close(); }
+});
+
+test('an Engine whose plugin answers a batch whole, as the release before the lines does, is read the same',async()=>{
+ const fake=await engineServing(company);
+ try {
+  seed(fake);
+  fake.settings.batchedLines=false;
+  await inReadScope(async()=>{
+   assert.equal(await prefetchReads(connectionOf(fake),[configOf(main),configOf(agent)]),true);
+   const calls=fake.settings.managed.length;
+   assert.equal((await manage(connectionOf(fake,agent),configOf(agent))).response.ok,true);
+   assert.equal(fake.settings.managed.length,calls,'answered from what was kept');
+  });
+ } finally { await fake.close(); }
 });
