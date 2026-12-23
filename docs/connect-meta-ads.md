@@ -49,3 +49,13 @@ to Meta (`www.facebook.com/…/dialog/oauth?client_id=<App ID>…`), and Meta se
 
 If Meta still refuses, the page says why, and the web app's log has one `app_sign_in_failed` line with Meta's answer
 (`docs/production-logs.md`).
+
+## 4. See the spend on Numbers
+
+One Meta sign-in often sees the ad accounts of several businesses, so **Numbers** shows no spend until an Administrator
+presses **Choose ad accounts** there and ticks the ones that are this Company's. It then shows what they spent in the last
+7 or 30 whole days, today left out, and in as many days before. Days are the Company's main Agent's own, from its time
+zone, and each ad account counts them in its own.
+
+An App just connected can take about two minutes to be readable: until then the spend says **Could not be read**, with
+**Try again**. The page only reads: it calls Meta's two read tools and nothing else.
