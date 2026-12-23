@@ -7,10 +7,14 @@ import { fetchFor } from '@/lib/drawn-for.mjs';
 
 /** Every write this page sends says whom it was drawn for (proxy.ts refuses it once another person is signed in), its server
  * actions and the Plan board's, which are sent through this page, among them; until the page goes. */
+let drawnFor:string|null=null;
+/** The person this page was drawn for, for a write that goes past the request proxy (app/set-password-form.tsx: the password
+ * goes straight to the auth service); null on a page of no Company. */
+export const pagePerson=()=>drawnFor;
 export function writesAre(person:string) {
- let standing=true;
+ let standing=true; drawnFor=person;
  window.fetch=fetchFor(window.fetch.bind(window),{person,origin:location.origin,on:()=>standing});
- return ()=>{ standing=false; };
+ return ()=>{ standing=false; drawnFor=null; };
 }
 
 /** Sign in, and back to this page. */
