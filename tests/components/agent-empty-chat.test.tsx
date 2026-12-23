@@ -3,7 +3,7 @@ import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import AgentChat from '@/app/c/[slug]/chat/[[...agent]]/agent-chat';
-import { CallableAgentsProvider } from '@/app/conversation-composer';
+import { CallableAgentsProvider } from '@/app/composer-place';
 import { ShellPlace, useShellPlace } from '@/app/shell-place';
 import type { EmptyChat } from '@/app/agent-empty-chat';
 import type { AgentDetailsView } from '@/app/agent-details-server';

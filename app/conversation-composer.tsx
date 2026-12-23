@@ -1,5 +1,5 @@
 'use client';
-import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { prefersReducedMotion } from '@/lib/motion';
@@ -10,7 +10,8 @@ import { referenceText } from '@/lib/reference-text.mjs';
 import { isRedo, isUndo, undoHistory } from '@/lib/composer-undo.mjs';
 import { completedShortcode } from '@/lib/emoji-shortcodes.mjs';
 import { useAgentAbouts } from '@/app/agent-abouts';
-import { shownName, useAgentRenames } from '@/app/agent-renames';
+import { useCallableAgents, useComposerPlace, type CallableAgent } from '@/app/composer-place';
+import { newId } from '@/lib/new-id';
 import { loadEmojiTable, loadedEmojiTable } from '@/lib/emoji-table';
 import { useReportTyping } from '@/lib/live-runs';
 import { useI18n } from '@/lib/i18n-client';
@@ -38,8 +39,6 @@ import { QuickHelp } from '@/app/conversation/quick-help';
 
 // Loaded when drawn, so a composer outside a Company's pages loads neither.
 const ConnectApps=lazy(()=>import('./plus-menu-apps'));
-// crypto.randomUUID needs a secure context; an install reached over plain http still gets a v4 id.
-export const newId=()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;};
 
 // The reference's composer (design-reference: composerHTML): one rounded box with the "+" button, the text, the
 // microphone and the send arrow. The microphone dictates (#160, app/composer-mic.tsx) for the Agent named by `voice`; a
@@ -110,28 +109,6 @@ function useSendFlights() {
  };
  const drawn=shown.map(({id,host,left,top,width,height})=>createPortal(<span key={id} className="gw send-fly" aria-hidden="true" style={{left,top,width,height}}><ShellIcon name="send"/></span>,host,String(id)));
  return {fly,drawn};
-}
-export type CallableAgent={id:string,connection_id:string,name:string,status?:AgentFaceState};
-const CallableAgents=createContext<CallableAgent[]>([]);
-// Hands down the Agents as the layout drew them: a value made anew with each draw or rename would make React draw every part
-// still streaming in under it a second time, beside the server's hidden copy (#4025, #172).
-export function CallableAgentsProvider({agents,children}:{agents:CallableAgent[],children:ReactNode}) {
- return <CallableAgents value={agents}>{children}</CallableAgents>;
-}
-// A name saved at Settings' own address shows in the "+" menu and the "@" list at once (#3173); a read of the layout
-// replaces these Agents when the next draw lands.
-function useCallableAgents():CallableAgent[] {
- const agents=useContext(CallableAgents); const renamed=useAgentRenames();
- return useMemo(()=>agents.map(agent=>({...agent,name:shownName(renamed,agent.id,agent.name)})),[agents,renamed]);
-}
-// Where the composer is: the Company, whether the reader is its Owner, and who they are (whose unsent message the box
-// keeps, #1478).
-export type ComposerPlace={company:string,owner:boolean,person?:string};
-const Place=createContext<ComposerPlace|null>(null);
-// Read by a made Agent's card too (#2517): its Apps are read for the Company, and taken away only by its Owner.
-export const useComposerPlace=()=>useContext(Place);
-export function ComposerPlaceProvider({place,children}:{place:ComposerPlace|null,children:ReactNode}) {
- return <Place value={place}>{children}</Place>;
 }
 // The Commands "/" offers (design-reference: CMDS), the same list the "+" menu names (#159; lib/composer-mentions.mjs
 // commandList): an Administrator's only, read from the composer's place (#1202).
@@ -313,7 +290,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // An empty field, or a sent one, stops it.
  useReportTyping(!text.trim()||!to?[]:[to]);
  const callable=useCallableAgents();
- const place=useContext(Place);
+ const place=useComposerPlace();
  const commands=commandList({administrator:!!place?.owner});
  // The Agent the words call (#3238), read as the send reads them (lib/composer-mentions.mjs: mentionedAgent), so a new
  // chat can name it in its head line and its box before Send. The words a send takes are reported itself, since an early
@@ -1155,7 +1132,7 @@ function AttachedImage({file,remove}:{file:File,remove:()=>void}) {
 // menu into the link field (`linkField`), which Esc or Cancel closes, the focus back on "+".
 function PlusMenu({open,setOpen,agents,commands,attach,anyFile=false,pickFile,insert,link,agent}:{open:boolean,setOpen:(open:boolean)=>void,agents:CallableAgent[],commands:Command[],attach:boolean,anyFile?:boolean,pickFile:()=>void,insert:(text:string)=>void,agent?:string,link?:{open:boolean,agent:string,add:(link:string)=>void,set:(open:boolean)=>void}}) {
  const {t}=useI18n();
- const place=useContext(Place);
+ const place=useComposerPlace();
  const button=useRef<HTMLButtonElement>(null); const menu=useRef<HTMLDivElement>(null);
  const items=()=>[...menu.current?.querySelectorAll<HTMLButtonElement>('.menu__item')??[]];
  useEffect(()=>{
