@@ -88,8 +88,9 @@ const ConnectApps=lazy(()=>import('./plus-menu-apps'));
 // into its emoji as its closing colon is typed (lib/emoji-shortcodes.mjs), and an undo gives the shortcode back.
 // `later`: words given back to the person (a steer let go as Stop is on its way, #1837) go in once the box is free; a
 // suggestion pressed while it sends is left, as ever.
-// `read`: the words in the box now, as a queued message taken in to be edited leaves them aside (#1500).
-export type MessageBoxHandle={insert:(sentence:string,later?:boolean)=>void,fill:(sentence:string)=>void,read:()=>string};
+// `read`: the words in the box now, as a queued message taken in to be edited leaves them aside (#1500). `took`: the message on
+// its way was taken, told by a page that leaves for its Conversation without ending the send (#4239): nothing of it is kept.
+export type MessageBoxHandle={insert:(sentence:string,later?:boolean)=>void,fill:(sentence:string)=>void,read:()=>string,took:()=>void};
 // design-reference: flySend. On every send, a copy of the arrow starts over the button, in the open dialog that holds
 // the composer or the page, and leaves upward; it is gone 420 milliseconds later and never takes the pointer, the keyboard or a screen
 // reader's attention. With reduced motion there is none.
@@ -508,7 +509,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   // The same text draws nothing new, so the caret is put at its end here.
   if(sentence===text) { const box=field.current; box?.focus(); box?.setSelectionRange(sentence.length,sentence.length); return; }
   put(sentence,sentence.length);
- },read:()=>text}),[busy,text]); // eslint-disable-line react-hooks/exhaustive-deps -- put reads the same text
+ },read:()=>text,took:()=>{ going.current=null; }}),[busy,text]); // eslint-disable-line react-hooks/exhaustive-deps -- put reads the same text
  useEffect(()=>{
   if(busy||!insertLater.current.length) return;
   const words=insertLater.current.join('\n'); insertLater.current=[];

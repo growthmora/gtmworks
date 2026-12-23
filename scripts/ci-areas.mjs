@@ -8,7 +8,8 @@ import { plannedSeconds, shardTimes } from './browser-shards.mjs';
 // A pull request runs the light stage only (#2494, which replaces #2364's light browser job): the components and the
 // database when their own files changed, and the specs stage when a browser spec changed; `integration` and `install`
 // are `false` on a pull request whatever changed, so no browser shard, image, cloud walk or install area runs on a PR
-// head, whose own full run the queue's run on the newest main would only repeat. A change to the CI definition, `scripts/`
+// head, whose own full run the queue's run on the newest main would only repeat, but for the cloud walk of a change to the
+// pages it opens (`cloudWalk` below, asked with --cloud-walk). A change to the CI definition, `scripts/`
 // or the Dockerfile gets no heavier check on a pull request either: `Full suite after merge` runs it after the merge, and a session that wants
 // the whole suite first dispatches the workflow with `full=true`. With --main (a push to main, or a group of the merge
 // queue, #1219) the fast gate runs unless every file is a document (#2800, decision 0175, ADR 0055): the components, the
@@ -105,6 +106,15 @@ const isDocument = path => !path.startsWith('public/') && (path.startsWith('desi
 /** Whether a path belongs to a suite's area, as the levels above draw it. */
 export const inArea = (suite, path) => Object.values(suites[suite]).some(patterns => patterns.some(pattern => pattern.test(path)));
 
+/**
+ * Whether a pull request's change can break the cloud walk (`npm run cloud:verify`), which opens the app's main pages one
+ * after another: the app's screens and routes, what they are built from, the Add-ons it passes through, and the walk's own
+ * scripts. #4300 replaced words the walk waited for on Numbers and merged with the walk skipped, so main failed it. An
+ * empty or unreadable list walks.
+ * @param {string[]} paths
+ */
+export const cloudWalk = paths => !paths.length || paths.some(path => !isDocument(path) && /^(app|components|lib|addons)\/|^scripts\/cloud-/.test(path));
+
 const changedSpecs = paths => paths.filter(path => inArea('specs', path));
 
 /**
@@ -150,6 +160,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (process.argv[2] === '--spec-runners') {
     const runners = specRunners(readFileSync(0, 'utf8').split('\0').filter(Boolean));
     console.log(JSON.stringify(Array.from({ length: runners }, (_, n) => n + 1)));
+    process.exit(0);
+  }
+  // Whether the pull request of the changed files on stdin (NUL-separated) runs the cloud walk.
+  if (process.argv[2] === '--cloud-walk') {
+    console.log(cloudWalk(readFileSync(0, 'utf8').split('\0').filter(Boolean)));
     process.exit(0);
   }
   const main = process.argv[2] === '--main';

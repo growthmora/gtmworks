@@ -141,6 +141,55 @@ test('a message with a file still being sent when the page closes is back in the
  await expect(box(page)).toHaveValue('');
 });
 
+// #4239: the first message of a new chat is kept as every other box's is.
+test('words and an image written in a new chat are back after leaving it and after a reload, and sending clears them',async({page})=>{
+ test.setTimeout(120000);
+ const tile=page.locator('.composer__files img');
+ await signIn(page,'omar@example.com','/c/rs-learning/chat'); await ready(page);
+ await page.locator('.composer input[type=file]').setInputFiles({name:'brief.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71,13,10,26,10])});
+ await box(page).fill('Plan the winter launch');
+ await expect(tile).toBeVisible();
+ await page.goto('/c/rs-learning/home');
+ for(const back of [()=>page.goto('/c/rs-learning/chat'),()=>page.reload()]) {
+  await back(); await ready(page);
+  await expect(box(page)).toHaveValue('Plan the winter launch');
+  await expect(restoredLine(page)).toBeVisible();
+  await expect(tile).toBeVisible();
+ }
+ // Another new chat, a new Agent's, is another box.
+ await page.goto('/c/rs-learning/chat?new=agent'); await ready(page);
+ await expect(box(page)).toHaveValue('');
+ await page.goto('/c/rs-learning/chat'); await ready(page);
+ await expect(tile).toBeVisible();
+ await box(page).press('Enter');
+ await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
+ await page.goto('/c/rs-learning/chat'); await ready(page);
+ await expect(box(page)).toHaveValue('');
+ await expect(tile).toHaveCount(0);
+});
+
+test('a new chat\'s first message whose answer was lost, sent again after a reload, is one Conversation and one Turn',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com','/c/rs-learning/chat'); await ready(page);
+ let first:{run?:string}|null=null;
+ await page.route('**/api/conversations',async route=>{
+  if(first||route.request().method()!=='POST') return route.fallback();
+  const taken=await route.fetch(); first=await taken.json() as {run?:string}; await route.abort('failed');
+ });
+ const before=(await list(`select id from public.conversations where company_id='${company}'`)).length;
+ const starts=fake.settings.chat.prompts.length;
+ await box(page).fill('Name the spring campaign'); await box(page).press('Enter');
+ await expect.poll(()=>first?.run).toBeTruthy();
+ await expect(box(page)).toHaveValue('Name the spring campaign');
+ await page.reload(); await ready(page);
+ await expect(box(page)).toHaveValue('Name the spring campaign');
+ await box(page).press('Enter');
+ await expect(page).toHaveURL(/\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
+ await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Name the spring campaign'})).toHaveCount(1,{timeout:20000});
+ expect((await list(`select id from public.conversations where company_id='${company}'`)).length).toBe(before+1);
+ expect(fake.settings.chat.prompts.slice(starts)).toEqual(['Name the spring campaign']);
+});
+
 test('Undo empties the box; an image the browser no longer holds is named and the words stay',async({page})=>{
  test.setTimeout(120000);
  const conversation=await conversationOnEngine();

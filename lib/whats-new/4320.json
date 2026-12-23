@@ -1,0 +1,8 @@
+{
+ "issue": 4320,
+ "date": "2026-12-23",
+ "en": {
+  "title": "The Agents list settles sooner",
+  "body": "The list asks once for what every Agent's tile shows, not once a tile, so a Company with many Agents sees it sooner."
+ }
+}
