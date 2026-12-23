@@ -17,6 +17,10 @@ JOB = re.compile(r"^[0-9a-f]{6,64}$")
 FIELDS = ("job", "source", "look", "set_at", "seen", "pending", "pending_run", "looked_at", "outcome", "saved", "ran_at", "ran", "told", "before")
 
 
+# How long a Run that did not finish is remembered as such.
+ENDS_FOR = 90 * 86400
+
+
 def script_name(job: str) -> str:
     """The one file of a profile's ``scripts/`` folder a Routine's look runs, named by the Routine."""
     return f"gtmworks-look-{job}.py"
@@ -38,6 +42,7 @@ def _db():
             except sqlite3.OperationalError as error:  # the other of the two processes added it first
                 if "duplicate column" not in str(error):
                     raise
+    db.execute("CREATE TABLE IF NOT EXISTS routine_ends (run TEXT PRIMARY KEY, ended_as TEXT NOT NULL, kept_at REAL NOT NULL)")
     return db
 
 
@@ -110,6 +115,28 @@ def listed(ended_as=lambda run: None) -> list[dict]:
              "filter": row["look"]["filter"], "where": row["look"]["where"], "looked_at": row["looked_at"],
              "outcome": row["outcome"], "saved": row["saved"], "ran_at": row["ran_at"],
              "ran_as": ended_as(row["ran"]) if row["ran"] else None} for row in _read("ORDER BY job")]
+
+
+def keep_ends(ends: dict) -> None:
+    """How the profile's Runs that did not finish ended (`ends`, by the Run), kept after Hermes's own ledger forgets them. It
+    keeps a profile's last thousand fires, every Routine's together, and a look each minute fills that in a night: a Run that
+    failed would read as any that finished."""
+    db, now = _db(), time.time()
+    try:
+        with db:
+            db.executemany("INSERT OR IGNORE INTO routine_ends (run, ended_as, kept_at) VALUES (?, ?, ?)", [(run, said, now) for run, said in ends.items()])
+            db.execute("DELETE FROM routine_ends WHERE kept_at < ?", (now - ENDS_FOR,))
+    finally:
+        db.close()
+
+
+def ended_as(run: str) -> str | None:
+    db = _db()
+    try:
+        row = db.execute("SELECT ended_as FROM routine_ends WHERE run = ?", (run,)).fetchone()
+    finally:
+        db.close()
+    return row[0] if row else None
 
 
 def runs(rows: list[dict], sessions: list[dict], limit: int) -> list[dict]:

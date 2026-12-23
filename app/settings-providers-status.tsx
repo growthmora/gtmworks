@@ -10,7 +10,7 @@ import { fallbackErrorKey, useFallbackApply, type AgentModels } from './settings
 // a heading with a coloured mark, the reason in one line, the one press that brings them back, and one row per Agent
 // with its face, the stopped ones first. All answer: when it was last checked, and Check now. Some only on the Fallback
 // model: how many, on which model, until when, and letting them wait without it. Some stopped: why (a limit and when it
-// is back, an account switched off or removed), continuing them on a working model until it is back (the Fallback
+// is back, an account switched off, signed out or removed), continuing them on a working model until it is back (the Fallback
 // model, with Undo) and opening that account. Not sure: when the last answer came, and Try again. Only an Administrator
 // changes the Fallback model; every Member reads the rest. An Agent with no model yet (a fresh install) is stopped for want
 // of one, and an Administrator with no account yet is offered Add an account.
@@ -38,7 +38,7 @@ export function AgentsStatus({company,owner,answering,unread,agents,readAt,provi
  const head=answering.state==='stopped'?t(...counted('settingsStatusStopped',answering.count))
   :answering.state==='unknown'?t('settingsStatusUnsure',everyone?t('settingsStatusTheAgents'):answering.unsure.join(t('settingsStatusAnd')))
   :t('settingsStatusAll');
- const reasonLine=answering.reason==='none'?t('settingsStatusNoModel'):answering.reason==='off'?t('settingsStatusOff',provider):answering.reason==='removed'?t('settingsStatusRemoved',provider)
+ const reasonLine=answering.reason==='none'?t('settingsStatusNoModel'):answering.reason==='off'?t('settingsStatusOff',provider):answering.reason==='removed'?t('settingsStatusRemoved',provider):answering.reason==='signedOut'?t('settingsStatusSignedOut',provider)
   :t(`settingsStatus${keyed(answering.provider)?'Key':''}${answering.until?'LimitUntil':'Limit'}`,provider,at(answering.until));
  const line=answering.state==='stopped'?answering.reason!=='none'&&answering.noFallback?`${reasonLine} ${t('settingsStatusNoFallback')}`:reasonLine
   :answering.state==='fallback'?t(...counted(answering.until?'settingsStatusOnFallbackUntil':'settingsStatusOnFallback',answering.count,String(answering.count),modelText(answering.fallback),provider,at(answering.until)))

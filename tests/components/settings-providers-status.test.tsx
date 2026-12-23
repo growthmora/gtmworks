@@ -168,3 +168,10 @@ test('not sure: the heading names who, when the last answer came, and Try again 
   await draw({ company: 'c-unread', agents: [agent('a1', 'Lead', 'anthropic/claude-opus-4-6')], accounts: null });
   expect(head()).toBe(en.settingsStatusUnsure.replace('{0}', en.settingsStatusTheAgents));
 });
+
+// #4360
+test('an account whose sign-in ended is the reason said, with the way to it', async () => {
+  const screen = await draw({ company: 'c-signed-out', agents: [agent('a1', 'Lead', 'anthropic/claude-opus-4-6')], accounts: [{ ...claude(true), dead: true }] });
+  await expect.element(screen.getByText('The Claude account is signed out. Sign in again to bring them back. ' + en.settingsStatusNoFallback)).toBeVisible();
+  await expect.element(screen.getByRole('button', { name: en.settingsStatusOpen.replace('{0}', 'Claude') })).toBeVisible();
+});

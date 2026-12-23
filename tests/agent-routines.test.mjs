@@ -524,6 +524,26 @@ test('a Routine\'s earlier runs list their time, duration, outcome and result, a
  } finally { await fake.close(); }
 });
 
+// #4365: a job that names no zone, as one an Agent made in a chat, runs by its Agent's own clock, so its times are told in it.
+test('a Routine with no time zone of its own is told in the one its Agent runs by', async () => {
+ const fake=await twoAgents();
+ try {
+  await createRoutine(at(fake,adsProfile),{name:'Asked in a chat',prompt:'Report',schedule:'0 9 * * *'});
+  await createRoutine(at(fake,adsProfile),{name:'Made in Settings',prompt:'Report',schedule:'0 9 * * *',timezone:'America/New_York'});
+  const job=fake.settings.cron.get(adsProfile)[0]; assert.equal(job.timezone,undefined);
+  Object.assign(job,{next_run_at:'2026-12-24T09:00:00+02:00'});
+  const zones=async()=>(await readRoutines(at(fake,adsProfile))).routines.map(routine=>routine.timezone);
+  assert.deepEqual(await zones(),[null,'America/New_York'],'no zone set for the Agent: the Engine\'s own clock');
+  fake.settings.profiles.get(adsProfile).config.timezone='Africa/Cairo';
+  assert.deepEqual(await zones(),['Africa/Cairo','America/New_York']);
+  const routine=(await readRoutines(at(fake,adsProfile))).routines[0]; const t=i18n().t;
+  assert.equal(whenOf(t,'en',routine.nextRunAt,routine.timezone,new Date('2026-12-23T12:00:00Z')),'Tomorrow 9:00 AM');
+  // Whose clock it is is no reason to call the Routines unread.
+  fake.settings.managedFail=(method,path)=>String(path).startsWith('/api/config')?503:null;
+  assert.deepEqual(await zones(),[null,'America/New_York']);
+ } finally { fake.settings.managedFail=null; await fake.close(); }
+});
+
 // #4344: how a run ended is the Engine's own ledger's to say, wherever it is told: its history, the week on Numbers, the row's last
 // result and the run's page. The Engine's rows alone leave a run that failed, or one a restart cut off, looking like any
 // that finished, and the job's last status is stamped as a run ends, minutes after it started.
@@ -553,6 +573,28 @@ test('a run that failed or was cut off is told as failed everywhere, however lon
   // A result that waits to be delivered is not a run that did not finish.
   job.last_status='delivery_queued'; assert.equal((await readRoutines(at(fake,adsProfile))).routines[0].lastStatus,'ok');
   for(const status of ['delivery_failed','blocked_config','cancelled']) { job.last_status=status; assert.equal((await readRoutines(at(fake,adsProfile))).routines[0].lastStatus,'failed',status); }
+ } finally { await fake.close(); }
+});
+
+// #4386: back from being off, the Engine writes one row for the times it missed, which is no run of the Routine.
+test('the times the Engine was off for are told as missed, and never counted or read as a run', async () => {
+ const fake=await twoAgents();
+ try {
+  const {routine}=await createRoutine(at(fake,adsProfile),{name:'Every minute',prompt:'Report',schedule:'* * * * *'});
+  const now=Math.floor(Date.now()/1000);
+  const put=(n,start,fields)=>fake.settings.sessions.set(`cron_${routine.id}_${n}`,{profile:adsProfile,started_at:start,ended_at:start,messages:[],...fields});
+  const words=text=>[{role:'user',content:'Report',timestamp:now},{role:'assistant',content:text,timestamp:now}];
+  put(1,now-900,{endedAs:'failed',messages:words('Half')}); put(2,now-300,{endedAs:'missed',runTitle:'MISSED · missed ×5'});
+  const read=()=>Promise.all([readRoutineWeek(at(fake,adsProfile),{since:now-7*86400}),readLastResult(at(fake,adsProfile),{id:routine.id}),readRoutineRuns(at(fake,adsProfile),{id:routine.id})]);
+  let [week,last,history]=await read();
+  assert.deepEqual(week.routines.map(one=>[one.runs.length,one.failed]),[[1,true]]);
+  assert.equal(last.result.text,'Half'); assert.deepEqual(history.runs.map(run=>run.outcome),['missed','failed']);
+  put(3,now-299,{endedAs:'completed',messages:words('All there')});
+  [week,last,history]=await read();
+  assert.deepEqual(week.routines.map(one=>[one.runs.length,one.failed]),[[2,false]]); assert.equal(last.result.text,'All there');
+  fake.settings.sessions.delete(`cron_${routine.id}_1`); fake.settings.sessions.delete(`cron_${routine.id}_3`);
+  [week,last,history]=await read();
+  assert.deepEqual([week.routines,last.result,history.runs.length],[[],null,1],'it has not run, and its history says what it missed');
  } finally { await fake.close(); }
 });
 
