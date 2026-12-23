@@ -532,6 +532,26 @@ async def session_messages(profile: str = Query(min_length=1, max_length=64), se
             "pagination": {"limit": limit, "offset": offset, "order": "latest", "returned": len(shown)}}
 
 
+# One message of a session as `session-messages` shows it, by the number gtmworks draws it under or by its row, with how many
+# are newer (#4414, session_reads.py find): what a file a message names is opened from, however long ago it was named.
+@router.get("/session-message")
+async def session_message(profile: str = Query(min_length=1, max_length=64), session: str = Query(min_length=1, max_length=200),
+                          message: Optional[int] = Query(default=None, ge=0), below: int = Query(default=0, ge=0, le=session_reads.MOST_BELOW),
+                          row: Optional[int] = Query(default=None, ge=1), inline_images: bool = True):
+    if not session_reads.PROFILE.match(profile) or not session_reads.SESSION.match(session) or (message is None) == (row is None):
+        raise HTTPException(status_code=422, detail="a profile, a stored session and one message are named")
+    from hermes_cli.web_routers import sessions as engine_sessions
+    read = await asyncio.to_thread(engine_sessions._with_db, profile, lambda db: session_reads.find(
+        db, session, message=message, below=below, row=row), read_only=True)
+    if read is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    landed, found = read
+    shown = await asyncio.to_thread(engine_sessions._project_for_display, [each for _, each in found],
+                                    home=engine_sessions._history_profile_home(profile), inline_images=inline_images)
+    return {"session_id": landed, "profile": engine_sessions._serving_profile(profile),
+            "found": [{"offset": offset, "message": each} for (offset, _), each in zip(found, shown, strict=True)]}
+
+
 class SessionMarks(BaseModel):
     profile: str = Field(min_length=1, max_length=64)
     session: str = Field(min_length=1, max_length=200)

@@ -386,7 +386,8 @@ export async function readTeamChatFile(db:Database,{company,agent,file}:{company
  const chat=await engine.botChat.held();
  if(chat.state!=='found'||!('session' in chat)) return {state:chat.state==='missing'?'missing':'notNow'};
  // A message to several Agents is drawn as one line for each, numbered from the message's own id (agentLines).
- const at=await engine.sessions.find(chat.session,(each:SessionMessage)=>{ const line=id-idOf(each); return line===0||line>0&&line<50&&(agentTurn(each,[each])?.length??0)>line; });
+ const below=49;
+ const at=await engine.sessions.find(chat.session,(each:SessionMessage)=>{ const line=id-idOf(each); return line===0||line>0&&line<=below&&(agentTurn(each,[each])?.length??0)>line; },{message:id,below});
  if(at.state!=='found') return {state:at.state==='missing'?'missing':'notNow'};
  const shown=await seenAgents(db,company);
  if(!shown) return {state:'notNow'};

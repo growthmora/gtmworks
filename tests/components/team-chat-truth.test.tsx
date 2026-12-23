@@ -242,3 +242,46 @@ test('a message stored after a reload, whose Run then failed, still says it was 
  await expect.poll(() => rows(again)[0], { timeout: 8000 }).toContain('has no credit left');
  expect(rows(again)).toHaveLength(1);
 }, 30000);
+
+test('the page opened again names the Run of a stored message: still not answered, and another Member\'s newer one goes on being written', async () => {
+ const mine = person(1, 'Out of credit', 1); let messages: ConversationMessage[] = []; let named: (string | null)[] = [];
+ // A read that names no Run guesses by the newest message's age that the Agent is writing.
+ server({ read: run => { named.push(run); return run === 'run-1' ? page({ messages, failedMessage: 1, runEnd: { unstored: false, cause: 'noCredit' } }) : page({ messages, writing: messages.length > 0 }); }, send: () => { messages = [mine]; return started('run-1'); } });
+ const first = await shown([]);
+ await write(first, 'Out of credit');
+ await expect.poll(() => rows(first)[0], { timeout: 8000 }).toContain('has no credit left');
+ await first.unmount();
+ const again = await shown(messages, { writing: true });
+ await expect.poll(() => rows(again)[0]).toContain('has no credit left');
+ await expect.poll(() => working(again)).toBeNull();
+ await new Promise(resolve => setTimeout(resolve, 6000));
+ expect(working(again), 'the next reads, which name no Run, bring nothing back').toBeNull();
+ await again.unmount();
+ // Another Member wrote after it: that one is open, and the ended Run never says it is not.
+ messages = [mine, { ...person(2, 'Newer words', 0), author_name: 'Nour' }]; named = [];
+ const third = await shown(messages, { writing: true });
+ let gone = false; const watch = new MutationObserver(() => { gone ||= !working(third); });
+ watch.observe(document.body, { subtree: true, childList: true, attributes: true });
+ await expect.poll(() => rows(third)[0]).toContain('has no credit left');
+ await expect.poll(() => named.slice(0, 2)).toEqual(['run-1', null]);
+ await expect.poll(() => named.length, { timeout: 8000 }).toBeGreaterThan(2);
+ watch.disconnect();
+ expect(gone, 'the Agent was writing all along').toBe(false);
+}, 30000);
+
+test('the Run of an answered message is not kept, and that of an older send is let go by the next', async () => {
+ let runs = 0; let messages: ConversationMessage[] = []; const named: (string | null)[] = [];
+ server({ read: run => { named.push(run); return page({ messages, ...(run === 'run-1' ? { failedMessage: 1, runEnd: { unstored: false } } : run === 'run-2' ? { runEnd: { unstored: false } } : {}) }); }, send: () => started(`run-${++runs}`) });
+ const screen = await shown([]);
+ await write(screen, 'First words'); await expect.poll(() => runs).toBe(1);
+ messages = [person(1, 'First words', 0)];
+ await expect.poll(() => rows(screen)[0], { timeout: 8000 }).toContain('did not answer this turn');
+ await write(screen, 'Second words'); await expect.poll(() => runs).toBe(2);
+ messages = [...messages, person(2, 'Second words', 0), agent(3, 'Answered', 0)];
+ await expect.poll(() => rows(screen).at(-1), { timeout: 8000 }).toContain('Answered');
+ await expect.poll(() => sessionStorage.length).toBe(0);
+ await screen.unmount(); named.length = 0;
+ const again = await shown(messages);
+ await expect.poll(() => named.length).toBeGreaterThan(0);
+ expect(named[0]).toBeNull(); expect(rows(again)[0]).not.toContain('did not answer');
+}, 30000);

@@ -3217,7 +3217,11 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     return send(response,200,{sessions:told});
    }
    const sessionMessages=url.pathname.match(/^\/api\/sessions\/([^/]+)\/messages$/);
-   const pluginMessages=url.pathname==='/api/plugins/gtmworks/session-messages';
+   // One message by its number or its row, of the same rows (#4414, gtmworks-plugin/session_reads.py find). `pluginFindGone`: a
+   // plugin from before it.
+   const pluginFind=url.pathname==='/api/plugins/gtmworks/session-message';
+   if(pluginFind&&settings.pluginFindGone) return send(response,404,{detail:'Not Found'});
+   const pluginMessages=pluginFind||url.pathname==='/api/plugins/gtmworks/session-messages';
    if((sessionMessages||pluginMessages)&&request.method==='GET') {
     if(pluginMessages) settings.pluginMessageReads=(settings.pluginMessageReads??0)+1;
     // A dashboard whose profile has no gtmworks plugin loaded (or an earlier one) serves no such route (#3534 review).
@@ -3228,10 +3232,10 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
     // The read lands where a resume would (#3400): the session's deepest child holding messages; the plugin's never in a
     // sub-agent's (#3534).
     const id=resumeTip(asked,{subagents:!pluginMessages||!!settings.pluginReadStrays}); const found=settings.sessions.get(id)??named;
-    const limit=Math.min(Number(url.searchParams.get('limit')??500),500); const offset=Number(url.searchParams.get('offset')??0);
+    const limit=pluginFind?Infinity:Math.min(Number(url.searchParams.get('limit')??500),500); const offset=Number(url.searchParams.get('offset')??0);
     if(settings.messagesFail(offset,limit)) return send(response,500,{detail:'Internal Server Error'});
     let messages=found.messages;
-    if(url.searchParams.get('include_compacted')!=='true') {
+    if(!pluginFind&&url.searchParams.get('include_compacted')!=='true') {
      const summary=messages.findIndex(message=>message.role==='user'&&String(message.content).startsWith('[CONTEXT COMPACTION'));
      messages=summary>=0?messages.slice(summary):messages.filter(message=>!message.compacted);
     }
@@ -3257,6 +3261,13 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
      }));
      return Object.keys(labels).length?{...message,tool_call_labels:labels}:message;
     });
+    if(pluginFind) {
+     const asked=(/** @type {string} */ name)=>url.searchParams.has(name)?Number(url.searchParams.get(name)):null;
+     const row=asked('row'); const number=asked('message'); const below=asked('below')??0;
+     if((row===null)===(number===null)||below>49) return send(response,422,{detail:'a profile, a stored session and one message are named'});
+     const named=(/** @type {any} */ message)=>row!==null?message.id===row:[number-Number.parseInt(createHash('sha1').update(String(message.message_uid??message.id)).digest('hex').slice(0,10),16)].every(under=>under>=0&&under<=below);
+     return send(response,200,{session_id:id,profile:found.profile,found:page.map((message,at)=>({offset:page.length-1-at,message})).filter(each=>named(each.message)).reverse()});
+    }
     return send(response,200,{session_id:id,profile:found.profile,messages:page,pagination:{limit,offset,order:latest?'latest':'oldest',returned:page.length}});
    }
    // The Engine's own logs, system stats, hooks, diagnostic actions and delegation routing (#3707 closing slice), as the
@@ -4514,7 +4525,7 @@ export async function fakeHermes({port=0,managementPort=0,webhookPort=0,host='12
    if(typeof pause==='number') setTimeout(ended,pause); else Promise.resolve(pause).then(ended,ended);
    return;
    }
-   if(settings.sessionDelay>0&&request.method==='GET'&&/^\/api\/(sessions\/[^/]+\/messages|plugins\/gtmworks\/session-messages)(\?|$)/.test(request.url||'')) { if(Number.isFinite(settings.sessionDelay)) setTimeout(()=>manage(request,response),settings.sessionDelay); return; }
+   if(settings.sessionDelay>0&&request.method==='GET'&&/^\/api\/(sessions\/[^/]+\/messages|plugins\/gtmworks\/session-messages?)(\?|$)/.test(request.url||'')) { if(Number.isFinite(settings.sessionDelay)) setTimeout(()=>manage(request,response),settings.sessionDelay); return; }
    // `memoryDelay` holds a memory read that long (#769), Infinity for ever; `memoryAtOnce` is the most memory reads it held at once.
    if(settings.memoryDelay>0&&request.method==='GET'&&/^\/api\/learning\/(graph|node)(\?|$)/.test(request.url||'')) {
    settings.memoryInFlight++; settings.memoryAtOnce=Math.max(settings.memoryAtOnce,settings.memoryInFlight);

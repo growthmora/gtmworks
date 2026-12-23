@@ -1,0 +1,8 @@
+{
+ "issue": 4414,
+ "date": "2026-12-23",
+ "en": {
+  "title": "Old files open, and a failed message stays failed",
+  "body": "A file an Agent named long ago in a Team chat or in your own Conversation opens however much was written since, and a Team chat message that was not answered still says so after a reload, in place of “Writing the reply…”."
+ }
+}
