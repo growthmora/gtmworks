@@ -34,7 +34,7 @@ const same=(one:Amount[],other:Amount[])=>{
  return sums(one)===sums(other);
 };
 
-export function Campaigns({company,period,spend,sales}:{company:string,period:Period,spend:AppRead<AdSpend>,sales:AppRead<SalesRead>}) {
+function Campaigns({company,period,spend,sales}:{company:string,period:Period,spend:AppRead<AdSpend>,sales:AppRead<SalesRead>}) {
  const {t}=useI18n(); const id=useId();
  const {read,reading,again}=useAppRead<CampaignTable>('/api/numbers/campaigns',company,period);
  const top=useRef({spend:spend.read,sales:sales.read}); const asked=useRef(new Set<string>()), compared=useRef<CampaignTable|null>(null);

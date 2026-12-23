@@ -168,6 +168,8 @@
   .gw .numbers-page .kpi__acts .link-btn::before { content: ""; position: absolute; inset: -14px -4px; }
   .gw .numbers-page .camps__table th:first-child { width: auto; min-width: 136px; max-width: 160px; }
   .gw .numbers-page .camps__sort { min-height: 44px; }
+  /* What Odoo lacks whole stays in sight beside the name as the table is scrolled. */
+  .gw .numbers-page .camps__lacks .camps__none { position: sticky; inset-inline-start: 168px; display: inline-block; }
   .gw .numbers-page .camps__open::before { content: ""; position: absolute; inset: -13px 0; }
   .gw .numbers-page .camps .link-btn::before { content: ""; position: absolute; inset: -14px -4px; }
   .gw .numbers-page .camps__name { padding-inline-start: 0; }

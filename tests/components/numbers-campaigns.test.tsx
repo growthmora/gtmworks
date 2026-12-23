@@ -206,6 +206,9 @@ for (const width of [390, 1440]) test(`the names stay beside their figures, Arab
  const bdi = opener.querySelector('bdi')!; expect(getComputedStyle(bdi).direction).toBe('rtl');
  expect(opener.closest('tr')!.children[1].textContent).toBe('EGP 1,000');
  if (width === 390) {
+  // Scrolled to the last column, a row still says which app has none of it.
+  const lacks = document.querySelector('.camps__lacks .camps__none')!.getBoundingClientRect();
+  expect(lacks.left).toBeGreaterThanOrEqual(box.right); expect(lacks.right).toBeLessThanOrEqual(edge.right);
   for (const button of document.querySelectorAll<HTMLElement>('.camps__sort')) expect(button.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
   for (const button of document.querySelectorAll<HTMLElement>('.camps__open')) expect(button.getBoundingClientRect().height - 2 * parseFloat(getComputedStyle(button, '::before').top)).toBeGreaterThanOrEqual(44);
  }
