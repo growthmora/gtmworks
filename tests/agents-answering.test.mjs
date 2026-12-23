@@ -236,3 +236,12 @@ test('the model to continue on is not one cooled for an Agent answering on its o
  assert.deepEqual(unread.agents.map(row=>[row.id,row.state]),[['a1','stopped'],['a5','answering']]);
  assert.deepEqual(unread.suggestion,goOption);
 });
+
+// #4360
+test('an Agent on an account whose sign-in ended is stopped for that, and never as on a limit that comes back', () => {
+ const dead={...claude,out:true,dead:true};
+ const read=accounts=>(({state,reason,until})=>[state,reason,until])(agentsAnswering({agents:[lead],accounts,known,limits:{},options}));
+ assert.deepEqual(read([dead]),['stopped','signedOut',null]);
+ assert.deepEqual(read([dead,{...claude,out:true}]),['stopped','limit',null],'one of them only ran out, and comes back');
+ assert.equal(read([dead,claude])[0],'all'); assert.deepEqual(read([{...dead,on:false}]),['stopped','off',null]);
+});

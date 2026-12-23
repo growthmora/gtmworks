@@ -86,6 +86,14 @@ test('an account out of usage says when it is back and names the Agents on it no
   expect(document.querySelector('#pv-d-sub-openai-codex-86c091-agents')?.textContent).toBe('Lead');
 });
 
+// #4360: an account whose provider ended its sign-in is signed out, with no time it is back.
+test('an account whose sign-in ended says so, and offers Sign in again', async () => {
+  await providers({ signIns: signIns('connected', 'notConnected'), accounts: [{ provider: 'openai-codex', account: '86c091', exhausted: false, dead: true }] });
+  expect(rows()[0]).toBe('ChatGPT Signed out · sign in again');
+  expect(document.querySelector('#pv-d-sub-openai-codex-86c091-back')).toBeNull();
+  await expect.element(page.getByRole('button', { name: 'Sign in to ChatGPT again' })).toBeVisible();
+});
+
 // #4159: the Usage row says when the usage was last read and offers Refresh for a Manager too; it only reads, so the
 // button is there with no Provider change control, and says it is working while the read is under way.
 test('the Usage row says when it was last read and offers Refresh to a Manager, working while it asks', async () => {
