@@ -1,0 +1,5 @@
+{
+ "issue": 4355,
+ "date": "2026-12-23",
+ "en": { "title": "Numbers keeps both people's changes", "body": "When two administrators change what counts as a sale or a lead, or the ad accounts, at the same time, neither loses the other's choice." }
+}
