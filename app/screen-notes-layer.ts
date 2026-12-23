@@ -837,7 +837,12 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   press('unediting', id => { written.delete(`edit:${id}`); renderList(); renderBar(); });
   press('keep', async id => {
    try { await api(`/api/screen-notes/${id}`, 'PATCH', { company: config.company, words: wordsOf(`edit:${id}`) }); written.delete(`edit:${id}`); showToast(say('screenNotesUpdated')); await readList(); }
-   catch { showToast(say('screenNotesEditFailed')); }
+   catch (error) {
+    showToast(say('screenNotesEditFailed'));
+    // Refused, and not lost on the way: the note may have been sent meanwhile, so the list is read again.
+    const { status } = error as { status?: number };
+    if (status && status < 500) await readList();
+   }
   });
   press('del', async id => {
    try { await api(`/api/screen-notes/${id}?${new URLSearchParams({ company: config.company })}`, 'DELETE'); notes = notes.filter(note => note.id !== id); showToast(say('screenNotesDeleted')); await readList(); }

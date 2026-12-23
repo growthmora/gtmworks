@@ -23,6 +23,7 @@ beforeEach(() => {
   const body = init?.body ? JSON.parse(String(init.body)) : {};
   posts.push({ path, body });
   if (hold) await hold;
+  if (method === 'PATCH' && notes.some(note => path.endsWith(note.id) && note.state !== 'saved')) return Response.json({ error: 'screenNoteNotAllowed' }, { status: 403 });
   if (path === '/api/screen-notes') { const note = { id: `n${posts.length}`, session: String(body.session), words: String(body.words), state: 'saved' }; notes.push(note); return Response.json({ note: noteRow(note) }); }
   return Response.json({});
  });
@@ -228,4 +229,12 @@ test('an edit with nothing changed goes with its note when it is sent', async ()
  notes = sent; button('list').click();
  await expect.poll(() => document.querySelector('.sn-item')).not.toBeNull();
  expect(area('edit')).toBeNull();
+});
+
+test('Save on an edit whose note was sent meanwhile is refused, and leaves the words to copy or drop', async () => {
+ await editing('First, changed');
+ notes[0].state = 'sent';
+ button('keep').click();
+ await expect.poll(() => button('keep')).toBeNull();
+ expect(area('edit').value).toBe('First, changed'); expect(area('edit').readOnly).toBe(true);
 });
