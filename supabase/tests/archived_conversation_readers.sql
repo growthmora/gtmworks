@@ -25,7 +25,7 @@ insert into decisions
  union all select 'public.log_conversation_archive(uuid,boolean,uuid)','exempt','inside the database only: it writes the log row of the one Conversation an archive, a restore or a message just changed, and lists none'
  union all select fn,'exempt','answers for, or writes in, the one Conversation its caller names, archived or not: an archived Conversation still opens and reads as it was, and a message its person or an Administrator writes there brings it back (restore_written_conversation); it lists no Conversations' from unnest(array[
   'public.conversation_agent(uuid,uuid)','public.conversation_handovers(uuid)','public.conversation_live_run(uuid)','public.conversation_stop_target(uuid,uuid)',
-  'public.conversation_can_act(uuid,uuid,uuid)','public.record_conversation_writer(uuid,uuid,uuid,uuid,bigint)',
+  'public.conversation_can_act(uuid,uuid,uuid)','public.record_conversation_writer(uuid,uuid,uuid,uuid,bigint,text)',
   'public.conversation_working_for(uuid)','public.send_conversation_message(uuid,uuid,uuid,text,uuid,text,uuid)','public.reserve_conversation_turn(uuid,uuid,uuid,uuid,text)',
   'public.reserve_conversation_run(uuid,uuid,uuid,uuid,text)','public.reserve_conversation_files(uuid,uuid,uuid,jsonb)','public.reserve_conversation_files(uuid,uuid,uuid,jsonb,uuid)','public.discard_conversation_files(uuid,uuid,uuid)','public.discard_conversation_files(uuid,uuid,uuid,uuid)',
   'public.claim_conversation_turn(uuid)','public.set_conversation_model(uuid,uuid,jsonb)','public.answer_question(uuid,uuid,bigint,integer,text,uuid,integer[])',
@@ -34,7 +34,7 @@ insert into decisions
   'public.pin_run_model(uuid,uuid)','public.refuse_run_model(uuid,uuid)','public.refuse_conversation_model(uuid,uuid,jsonb)','public.answer_agent_request(uuid,bigint,boolean,text)']) fn
  union all select 'public.start_engine_conversation(uuid,uuid,uuid,text)','exempt','a send on the Engine (#876, #883) in the one Conversation its caller names: the app brings an archived one back in its Engine, where the mark is kept since #1098, and it lists no Conversations'
  union all select fn,'exempt','asks whether a person may send in the one Conversation its caller names (#4324), archived or not: a message sent there brings it back; it lists none' from unnest(array[
-  'public.conversation_may_send(uuid,uuid,uuid)','public.conversation_writer_may_send(uuid,bigint)']) fn
+  'public.conversation_may_send(uuid,uuid,uuid)','public.conversation_writer_may_send(uuid,bigint,text)']) fn
  union all select 'public.log_outside_assistant_act(uuid,uuid,text,text)','exempt','the Activity log row of an act an Outside assistant made (#2136: a message, a steer, a stop, an answer, a Permission choice) in the one Conversation its caller names, archived or not: it reads that row for its Agent and lists no Conversations'
  union all select 'public.branch_conversation(uuid,uuid,uuid,uuid,text)','exempt','a branch (#1491) of the one Conversation its caller names, archived or not, into a new row of theirs: it reads that row for its Agent and lists no Conversations'
  union all select 'public.branch_conversation_row(uuid,uuid,uuid,uuid,text)','exempt','a branch (#1491, #1694) of the one Conversation its caller names, archived or not, into a new row of theirs, answering the row of that Engine session: it reads that row for its Agent and lists no Conversations'

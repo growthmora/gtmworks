@@ -237,7 +237,10 @@ test('messages sent all through the takeover each start one Turn, and one sent a
  await until(async()=>(await seen(b,busy.conversation)).turn===null,'both to end'); next.close();
  assert.deepEqual(promptsOf(busy.session).map(text=>text.split('REPLY ')[1]),['first','second']);
  // Who wrote it is told to the database once its row is known, by the process that then holds.
- await until(()=>rpcsAsked.filter(({name,args})=>name==='record_conversation_writer'&&args.send_key==='behind'&&args.message_row).length===1,'its writer to be kept');
+ const kept=()=>rpcsAsked.filter(({name,args})=>name==='record_conversation_writer'&&args.send_key==='behind'&&args.message_row).map(({args})=>args);
+ await until(()=>kept().some(({message_uid})=>message_uid),'its writer to be kept');
+ // Once with the row, and once with the message's own uid beside it (#4482).
+ assert.equal(kept().length,2); assert.equal(kept()[0].message_uid,null); assert.equal(kept()[1].message_row,kept()[0].message_row);
  const slowest=Math.max(...sent.map(({took})=>took));
  t.diagnostic(`sending a message: ${sent.length} sent, the slowest answered in ${Math.round(slowest)} ms`);
  assert.ok(slowest<2000,`a send waited ${slowest} ms`);
@@ -251,6 +254,26 @@ test('a retry scheduled for a rate limit is sent once, by the process that holds
  await until(()=>fake.settings.sessions.get(on.session).messages.some(row=>row.role==='assistant'&&row.content==='after the reset'),'the retry');
  const cuts=fake.settings.chat.heard.filter(({method,params})=>method==='prompt.submit'&&params.truncate_before_row_id&&params.session_id===chatOf(on.session).live);
  assert.equal(cuts.length,1); oneActor(on.session,1);
+});
+
+// #4482: who wrote a message sent again goes with it, also when the process changes before the message's uid is known.
+test('a message sent again at a limit\'s reset just before the takeover has its writer moved by the process that holds then',async()=>{
+ const a=await web('owner'), b=await web('page');
+ const on=await sends(a,'LIMIT 2\nDELAY 1\nREPLY written after');
+ await until(async()=>(await seen(a,on.conversation)).memory?.includes('end'),'the limit to end the Turn');
+ const moves=()=>rpcsAsked.filter(({name,args})=>name==='move_conversation_writer'&&args.conversation===on.conversation).map(({args})=>args);
+ try {
+  // The plugin says nothing of a message's uid until the new process holds.
+  fake.settings.pluginRowsGone=true;
+  await until(()=>moves().length,'the row of the message sent again to be told');
+  assert.equal(await takeOver(b,a),'took');
+  assert.ok(moves().every(({to_uid})=>to_uid===null));
+ } finally { fake.settings.pluginRowsGone=false; }
+ await until(()=>moves().some(({to_uid})=>to_uid),'its uid to be told');
+ const first=moves()[0], last=moves().at(-1); const row=fake.settings.sessions.get(on.session).messages.findLast((/** @type {any} */ message)=>message.role==='user');
+ assert.deepEqual([last.from_row,last.to_row,last.to_uid],[first.from_row,row.id,row.message_uid]);
+ assert.notEqual(last.from_row,last.to_row);
+ await release(on.session);
 });
 
 test('a new process that dies before it said it has the record changes nothing: the old one holds again, and what waited is done there',async()=>{
