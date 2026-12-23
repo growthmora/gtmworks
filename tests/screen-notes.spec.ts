@@ -511,18 +511,17 @@ test.describe('on a phone', () => {
  };
  test('a tap picks the part under the finger, in the page, its top bar and the tab bar, and presses nothing', async ({ page }) => {
   test.setTimeout(180000);
-  await signIn(page, 'omar@example.com', '/c/rs-learning/home');
+  // A chat with nothing said: what it draws comes with the page, where Home's figures arrive later and move its parts.
+  await signIn(page, 'omar@example.com', `/c/rs-learning/chat/${lead}`);
   await layerShown(page);
+  await expect(page.locator('.try-one__btn')).toBeVisible();
   await start(page);
   // The keyboard passes over the closed drawer: it starts at the first part that is seen.
   await page.keyboard.press('Tab');
   await expect(page.locator('.sn-hot span')).toContainText('Open menu');
-  const heading = await noteOn(page, page.getByRole('heading', { name: 'Recent tasks' }), 'Recent tasks', 'The heading');
+  const heading = await noteOn(page, page.locator('.main-h'), 'LeadMain', 'The heading');
   expect(heading.role).toBe('heading');
   expect(heading.markup).toMatch(/^<h2/);
-  await page.goto(`/c/rs-learning/chat/${lead}`);
-  await layerShown(page);
-  await start(page);
   const here = page.url();
   const composer = page.locator('.composer__input');
   await expect(composer).toHaveValue('');
