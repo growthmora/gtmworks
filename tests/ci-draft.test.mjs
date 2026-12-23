@@ -103,7 +103,7 @@ const documentFiles = ['docs/testing.md', 'README.md'];
 // database, the smoke set and the boot proof, `check`, the flaky record of the smoke set's report and the images' cache.
 const gateJobs = ['boot', 'changes', 'check', 'database', 'fast', 'flaky-record', 'node', 'smoke', 'supabase-images'];
 // The first job's answer when `Full suite after merge` calls the workflow with `full` (#2800): every suite, whatever changed.
-const full = { components: 'true', database: 'true', integration: 'true', specs: 'false', install: 'true', smoke: 'false', boot: 'false', 'cloud-walk': 'false', 'plugin-before': 'true', 'edit-only': 'false', 'install-areas': JSON.stringify(['first-install', 'companies', 'agents', 'agents-sandbox', 'backup', 'backup-engines', 'proxy', 'rollback', 'update', 'previous-archive', 'release-update', 'sandbox-update', 'sandbox-update-failed', 'staged-update', 'staged-update-failed', 'sandbox-rollback', 'sizes', 'engines-update', 'one-line', 'updater']) };
+const full = { components: 'true', database: 'true', integration: 'true', specs: 'false', install: 'true', smoke: 'false', boot: 'false', 'cloud-walk': 'false', 'plugin-before': 'true', 'edit-only': 'false', 'install-areas': JSON.stringify(['first-install', 'companies', 'agents', 'agents-sandbox', 'backup', 'backup-engines', 'proxy', 'rollback', 'update', 'previous-archive', 'release-update', 'sandbox-update', 'sandbox-update-failed', 'staged-update', 'staged-update-failed', 'sandbox-rollback', 'sizes', 'engines-update', 'one-line', 'updater', 'company-agents']) };
 
 test('marking a pull request ready starts no run by itself: the pull request event types leave out ready_for_review', () => {
   assert.equal(ci.on.pull_request.types.includes('ready_for_review'), false);

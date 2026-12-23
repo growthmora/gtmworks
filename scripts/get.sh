@@ -2980,7 +2980,7 @@ op_switch() {
   case "$step" in
     button-on) say 'Update now is on: Administrators see the button when a newer gtmworks is out, and the updater installs it when one of them asks.';;
     button-off) say 'Update now is off: Administrators see no button, and the updater ignores any request. Update with: gtmworks update';;
-    auto-on) say "Automatic updates are on: the updater installs each newer gtmworks of this install's channel by itself, backing up first, once an hour has passed with no one using gtmworks and no Agent working; while it stays quiet, each newer version goes in the minute it is out. An update that finds no quiet hour for 24 hours runs at 04:00, once no Agent is working.";;
+    auto-on) say "Automatic updates are on: the updater installs each newer gtmworks of this install's channel by itself, backing up first, once an hour has passed with no one using gtmworks and no Agent working; while it stays quiet, each newer version goes in the minute it is out. An update that finds no quiet hour for 24 hours runs at 04:00, once no Agent is working. On the main channel a working Agent holds only its own Company's Agents, which take the version by themselves once they have finished.";;
     auto-off) say 'Automatic updates are off: a newer gtmworks waits for an Administrator to click Update now, or for gtmworks update.';;
   esac
   [ -n "$(updater_kind)" ] || say 'The updater is not installed on this machine yet: run gtmworks install.'

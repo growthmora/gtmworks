@@ -324,7 +324,7 @@ test('backup and restore is an area of its own and the first-install job no long
   assert.doesNotMatch(first, /backup/, 'the first-install area runs no backup check');
   assert.match(script, /^ backup\) backup;;$/m, 'the proof has a backup area of its own');
   // The area is one command of the repo, and its sentence names it on a failure.
-  assert.match(readFileSync(resolve('ci.sh'), 'utf8'), /install \[first-install \| companies \| agents \| agents-sandbox \| backup \| backup-engines \| proxy \| rollback \| update \| previous-archive \| release-update \| sandbox-update \| sandbox-update-failed \| staged-update \| staged-update-failed \| sandbox-rollback \| sizes \| engines-update \| one-line \| updater \| measure \| pair-handoff\]/);
+  assert.match(readFileSync(resolve('ci.sh'), 'utf8'), /install \[first-install \| companies \| agents \| agents-sandbox \| backup \| backup-engines \| proxy \| rollback \| update \| previous-archive \| release-update \| sandbox-update \| sandbox-update-failed \| staged-update \| staged-update-failed \| sandbox-rollback \| sizes \| engines-update \| one-line \| updater \| company-agents \| measure \| pair-handoff\]/);
 });
 
 // #553: the two areas that held the install job longest are each split in two, every check kept and run once: the agents
