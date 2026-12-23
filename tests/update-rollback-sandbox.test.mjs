@@ -266,6 +266,14 @@ test('an update killed while it wrote the Engines\' revisions stops the retry be
   assert.match(retried.stderr, /Run the install command \(sh scripts\/install\.sh\) to finish the files on disk, or restore a backup \(sh scripts\/install\.sh restore <archive>\), then run the update again\./);
   assert.equal(readFileSync(join(install.dir, '.install-lock/previous-engine/plugin-revisions'), 'utf8'), kept, 'the snapshot is left as it was');
   assert.equal(readFileSync(join(install.dir, '.install-lock/previous-engine/gtmworks-plugin-package/plugin.yaml'), 'utf8'), pluginYaml('aaaaaaaaaaaa'));
+  // The same for the mounted files' revision (#4499), the plugin of both releases one.
+  releaseOnDisk(install, { plugin: 'aaaaaaaaaaaa', engines: {} });
+  for (const [name, revision] of [['first', '2-2'], ['acme', '1-1']]) writeFileSync(join(install.dir, `.engines/${name}/.env`), `ENGINE_PLUGIN_REVISION=aaaaaaaaaaaa\nENGINE_FILES_REVISION=${revision}\n`);
+  const settings = install.run('release_image=; keep_previous_engine');
+  assert.notEqual(settings.status, 0);
+  assert.match(settings.stderr, /The files on disk are not one release: the Engines' files in \.engines name different revisions of the settings the Engines mount\. Nothing was changed\./);
+  assert.equal(readFileSync(join(install.dir, '.install-lock/previous-engine/plugin-revisions'), 'utf8'), kept, 'the snapshot is left as it was');
+  releaseOnDisk(install, { plugin: 'bbbbbbbbbbbb', engines: { first: 'bbbbbbbbbbbb', acme: 'aaaaaaaaaaaa' } });
   // A release install holds its own install.sh where it stands: the sentence names that one, not a checkout's (#3358).
   const release = install.run('release_image=gtmworks:latest@sha256:0123456789abcdef; keep_previous_engine');
   assert.notEqual(release.status, 0);

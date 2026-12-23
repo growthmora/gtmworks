@@ -1340,7 +1340,8 @@ previous_engine_kept() {
 # The files on disk are one release before they are kept as the previous one (#3358): an update killed between the copy of
 # its plugin package and the write of its revision into every Engine's file leaves one release's plugin beside another's
 # revisions, and the update stops with a sentence, before anything changes, rather than keep what a rollback cannot
-# restore.
+# restore. So does one killed between two Engines' files, which leaves them naming two revisions of the mounted files
+# (#4499): every run writes the same one into each.
 refuse_plugin_not_one_release() {
   stated=$(plugin_release_revision)
   # A release from before #3206 mounts its source folder and holds no package: its own plugin.yaml states the revision.
@@ -1351,6 +1352,15 @@ refuse_plugin_not_one_release() {
     named=$(engine_plugin_revision "$name")
     [ "$named" = "$stated" ] || {
       echo "The files on disk are not one release: $(engine_folder "$name")/.env names the plugin revision ${named:-none}, and the plugin package on disk states ${stated:-none}. Nothing was changed. Run the install command ($installer) to finish the files on disk, or restore a backup ($installer restore <archive>), then run the update again." >&2
+      return 1
+    }
+  done
+  files_named=
+  for name in $(engine_names); do
+    # The mark before the value tells an Engine whose file names none from no Engine read yet.
+    files_named=${files_named:-=$(engine_named_files_revision "$name")}
+    [ "$files_named" = "=$(engine_named_files_revision "$name")" ] || {
+      echo "The files on disk are not one release: the Engines' files in .engines name different revisions of the settings the Engines mount. Nothing was changed. Run the install command ($installer) to finish the files on disk, or restore a backup ($installer restore <archive>), then run the update again." >&2
       return 1
     }
   done

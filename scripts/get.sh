@@ -2626,7 +2626,7 @@ install_updater() {
     say 'The gtmworks updater runs every minute (a systemd user timer): Update now, and automatic updates (gtmworks auto-update on).'
   elif timer_enabled; then
     drop_cron_updater
-    say "The gtmworks updater stays the systemd user timer that is enabled here: this run could not reach the user's systemd, so its unit is as it was."
+    say "The gtmworks updater stays the systemd user timer that is enabled here: this run could not reach the user's systemd, so its unit is as it was. If this machine no longer runs systemd, remove $(updater_units)/timers.target.wants/gtmworks-updater.timer and run gtmworks install again."
   elif command -v crontab > /dev/null 2>&1; then
     # env runs the command with each quoted NAME=value: a quoted assignment alone would be read as the command's name.
     entry="* * * * * env $(printf '%s\n' "$environment" | while IFS= read -r pair; do printf '%s ' "$(quote "$pair")"; done | sed 's/%/\\%/g')$(quote "$command") updater > /dev/null 2>&1 # gtmworks updater"
