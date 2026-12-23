@@ -106,7 +106,7 @@ test('Apps are filtered to the connected or not and sorted by name in one list',
  fake.settings.profiles.get(profile)!.config.mcp_servers={klaviyo:installed('klaviyo'),notion:installed('notion')};
  fake.settings.appTokens.add(`${profile}:klaviyo`);
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=apps');
- await expect(page.locator('.apps-count')).toHaveText('1 connected');
+ await expect(page.locator('#apps-h-on')).toHaveText('Connected 1');
  const names=page.locator('.sov .app-card .app__name');
  const all=await names.count();
  await choose(page,'Filter: All','Connected');

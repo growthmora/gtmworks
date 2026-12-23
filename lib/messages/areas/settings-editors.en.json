@@ -10,6 +10,5 @@
   "editorsCopyAddress": "Copy address",
   "editorsCopyCommand": "Copy command",
   "pluginsTitle": "Plugins",
-  "pluginsHeld": "Plugins are held to gtmworks’s own plugin.",
-  "pluginsHeldBody": "Other plugins and meeting bots stay off."
+  "pluginsHeld": "Only gtmworks’s own plugin is on. Other plugins and meeting bots stay off."
 }

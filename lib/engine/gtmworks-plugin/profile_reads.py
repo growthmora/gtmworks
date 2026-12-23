@@ -98,6 +98,7 @@ ALLOWED = re.compile(
     rf"|cron/jobs(?:\?{_PROFILE})?"
     r"|profiles"
     rf"|analytics/usage\?{_PROFILE}&days=(?:7|30|90)"
+    rf"|plugins/gtmworks/routine-week\?{_PROFILE}&since=\d{{1,11}}"
     rf"|plugins/gtmworks/usage-(?:sessions\?{_PROFILE}&days=(?:7|30|90)|outcomes\?{_PROFILE})"
     rf"|plugins/gtmworks/(?:subscription-accounts|account-states)\?{_PROFILE}"
     rf"|env/reveal\?{_PROFILE}&key=(?:{'|'.join(REVEALED)})"
@@ -331,18 +332,25 @@ class Unchanged:
     SETTINGS: a profile's settings, its table of variables and what each of its tools can use, 6 to 47 ms each of that same
     process and worked out from its few settings files alone (settings_files.py), which change when a person or an Agent
     changes a setting: a Settings page asked over a hundred of them again at every open (#4510). A model list, a sign-in's
-    state and a key's mark are not here: they change with the clock and with what a provider answers, not with a file."""
+    state and a key's mark are not here: they change with the clock and with what a provider answers, not with a file.
 
-    USAGE = ("/api/analytics/usage", "/api/plugins/gtmworks/usage-sessions", "/api/plugins/gtmworks/usage-outcomes")
+    WEEK: what a profile's Routines did (routine_week.py), whose mark is the store, the jobs and their ledger. An answer `stands`
+    refuses is not held: one that names a run still going changes with the clock.
+    """
+
+    USAGE = ("/api/analytics/usage", "/api/plugins/gtmworks/usage-sessions", "/api/plugins/gtmworks/usage-outcomes",
+             "/api/plugins/gtmworks/routine-week")
     SETTINGS = ("/api/config", "/api/env", "/api/model/moa", "/api/tools/toolsets/image_gen/config",
                 "/api/tools/toolsets/video_gen/config", "/api/tools/toolsets/web/config")
     MINUTES = 10
 
-    def __init__(self, kinds: tuple, stamp: Callable[[str, str], object], now: Callable[[], float] = time.monotonic, most: int = 120) -> None:
+    def __init__(self, kinds: tuple, stamp: Callable[[str, str], object], now: Callable[[], float] = time.monotonic, most: int = 120,
+                 stands: Callable[[str, object], bool] = lambda path, body: True) -> None:
         self.kinds = kinds
         self.stamp = stamp
         self.now = now
         self.most = most
+        self.stands = stands
         self.held: "dict[str, tuple[object, float, tuple[int, object]]]" = {}
 
     def _profile(self, path: str) -> "str | None":
@@ -377,7 +385,7 @@ class Unchanged:
             return given
         counted_at = self.now()
         status, body = await call(path)
-        if mark is not None and status == 200:
+        if mark is not None and status == 200 and self.stands(path, body):
             self.held[path] = (mark, counted_at, (status, body))
             while len(self.held) > self.most:
                 del self.held[next(iter(self.held))]

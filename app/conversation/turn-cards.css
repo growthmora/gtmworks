@@ -86,13 +86,17 @@
 .gw .md--sm { display: grid; gap: 8px; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
 .gw .md--sm h2 { font-size: var(--gw-fs-msg); color: var(--gw-text-1); }
 .gw .md--sm h3 { margin: 4px 0 0; font-size: var(--gw-fs-sm); color: var(--gw-text-1); }
+/* A link nobody loaded yet: one row (#4398). */
+.gw .linkrow { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding-inline: 12px 8px; }
+.gw .linkrow > .gw-icon { width: 16px; height: 16px; flex: none; color: var(--gw-text-3); }
+.gw .linkrow__at { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--gw-text-2); }
+.gw .linkrow .tcard__btn { padding: 0 10px; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); }
 /* An embed: its consent prompt before anything loads from outside, keeping the content's shape. */
 .gw .gate {
   display: grid; justify-items: center; align-content: center; gap: 10px; min-height: 168px; margin: 0 12px 12px; padding: 24px 16px;
   border-radius: var(--gw-r-sm); background: var(--gw-bg-subtle); box-shadow: var(--gw-bubble-ring); text-align: center;
 }
 .gw .gate--video { aspect-ratio: 16 / 9; min-height: 0; }
-.gw .gate--link { min-height: 0; padding-block: 16px; }
 .gw .gate--diagram { min-height: 0; padding-block: 16px; }
 .gw .tcard__btn > .gw-icon { width: 14px; height: 14px; }
 .gw .gate__ic { display: inline-flex; color: var(--gw-text-3); }
@@ -122,6 +126,10 @@
   .gw :is(.tcard__btn, .tcard__link, .tcard__x, .tcard .link-btn) { position: relative; }
   .gw :is(.tcard__btn, .tcard__link, .tcard__x, .tcard .link-btn)::before { content: ""; position: absolute; inset: -8px 0; }
   .gw .lcard__img { width: 64px; }
+  /* A phone's row has no room for both words beside the address: Open link is its icon, named to a screen reader. */
+  .gw .linkrow { gap: 6px; padding-inline: 10px 4px; }
+  .gw .linkrow .tcard__link { justify-content: center; min-width: 44px; padding: 0; }
+  .gw .linkrow .tcard__link > span { display: none; }
   .gw .gate--video { aspect-ratio: auto; min-height: 188px; }
   .gw .apage { height: 360px; }
 }
