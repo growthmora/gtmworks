@@ -81,6 +81,8 @@ function engine(first: Read, step: (body: Record<string, string>) => object = ()
 }
 // Each test draws its own Company: the browser keeps each Company's last read across the pages it is drawn on.
 let companies = 0;
+// A part that reads the apps beside the button, as the composer's "+" menu does.
+const Listed = ({ company, person }: { company: string, person: string }) => { useCompanyApps({ company, person }, { tests: false }); return null; };
 // A part of the page that shows the apps' states, as Settings › Apps does: these cases test the sheet's store, whose
 // reading with tests the page's own part asks for (#3892). The closed sheet alone asks no test, proved below.
 function Tested({ company, person }: { company: string, person: string }) { useCompanyApps({ company, person }, { tests: true }); return null; }
@@ -151,7 +153,7 @@ test('the count on the button is the sheet\'s badge, read once after the page is
 test('a Viewer\'s Connect apps button shows no count after the apps are read', async () => {
  const seen = engine(items);
  await render(<div className="gw"><>
-  <AppsSheetProvider company={`c-${++companies}`} person="p-viewer" owner={false}><AppsButton showCount={false}/></AppsSheetProvider>
+  <AppsSheetProvider company={`c-${++companies}`} person="p-viewer" owner={false}><AppsButton showCount={false}/><Listed company={`c-${companies}`} person="p-viewer"/></AppsSheetProvider>
   <ToastHost/>
  </></div>);
  await expect.poll(() => seen.reads).toBe(1);
