@@ -140,6 +140,8 @@ test('an Engine publishes no host port, joins its install network and its work n
   memory:{write_approval:false},
   // #1492: every Agent hears of a person's reaction at the start of its next Turn (docs/engine-probes/message-reactions.md).
   display:{message_reactions:true},
+  // ADR 0082: no chat is told it is a terminal; the words are the plugin's (tests/plugin-surface.test.mjs).
+  platform_hints:managed.platform_hints,
   platforms:{webhook:{enabled:true,extra:{host:'${API_SERVER_HOST}',port:8644}}},
   agent:{disabled_toolsets:['browser','tts','project','desktop_ui','catalog','onboarding']},
   // #4198, #4199, #4204: the Apps the plugin itself may call, for the Numbers page's ad spend, leads and sales and a Routine's look.

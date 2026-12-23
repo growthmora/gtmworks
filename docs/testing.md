@@ -179,8 +179,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   served.
 - `image` builds the app image once per run, when the full browser suite or the install proof is asked for, and on every
   manual run, where the profile-size measurement runs (#403, #406, #408),
-  with its layers kept between runs (`cache-from: type=gha`, `cache-to: type=gha,mode=max`), so a change that leaves the
-  dependencies alone restores them. It passes `NEXT_SKIP_CHECKS=true`, so `next build` repeats no lint and no type check
+  with its layers kept between runs (`cache-from: type=gha`, `cache-to: type=gha,mode=max,ignore-error=true`), so a
+  change that leaves the dependencies alone restores them, and a save GitHub's cache refuses fails no build (#4552). It passes `NEXT_SKIP_CHECKS=true`, so `next build` repeats no lint and no type check
   `fast` already ran (`next.config.mjs`); a release image and a local build keep both. It uploads the image as the
   `gtmworks-image` artifact, kept for a day and stored uncompressed. `integration`, the install proof and the
   measurement job wait for it and load that image from the artifact: no shard and no install area builds an image of its

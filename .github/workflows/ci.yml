@@ -949,7 +949,8 @@ jobs:
           # An archive instead of `load`: the shards are other runners, and only a file can travel as an artifact.
           outputs: type=docker,dest=${{ runner.temp }}/gtmworks-image.tar
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # A failed save only costs the next build its cache: the image is exported already (#4552).
+          cache-to: type=gha,mode=max,ignore-error=true
       - name: upload the image
         uses: actions/upload-artifact@v4
         with:
@@ -1021,7 +1022,7 @@ jobs:
           tags: gtmworks-work-sandbox:local
           outputs: type=docker,dest=${{ runner.temp }}/gtmworks-sandbox-image.tar
           cache-from: type=gha,scope=sandbox
-          cache-to: type=gha,mode=max,scope=sandbox
+          cache-to: type=gha,mode=max,ignore-error=true,scope=sandbox
       # A failed save only warns, and the next run builds the image again: nothing reads this entry in this run.
       - name: keep the work sandbox image
         if: ${{ steps.sandbox-cache.outputs.cache-hit != 'true' }}
@@ -1059,7 +1060,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: false
           cache-from: type=gha,scope=sandbox-browser
-          cache-to: type=gha,mode=max,scope=sandbox-browser
+          cache-to: type=gha,mode=max,ignore-error=true,scope=sandbox-browser
 
   # The whole-app browser suite: the production-shaped proxy suite in the image and the journeys, in ten shards at the
   # same time (#335; six since #404, seven since #653, eight since #710, ten since #755), each on a runner and stacks of its own. ci.sh gives each shard its

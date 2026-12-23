@@ -52,7 +52,8 @@ type Session={mode:Mode,started:number};
 // `send` sends the box with the dictation's words put in (#3558, #3587): a Send pressed while recording (`finishAndSend`, and
 // Enter in this box while it records) or while the words are being written (`sendWhenWritten`) waits for them and sends
 // them with the box instead of only putting them in; `sending` holds while it waits. A dictation that fails sends nothing.
-export function useComposerDictation({target,insert,field,holds,usable,onStart,send:sendBox}:{target?:DictationTarget,insert:(text:string)=>void,field:()=>void,holds?:(node:Node|null)=>boolean,usable?:()=>boolean,onStart?:()=>void,send?:(words:string)=>void}) {
+// `closed` takes the words of a recording whose box was closed while they were being written.
+export function useComposerDictation({target,insert,closed,field,holds,usable,onStart,send:sendBox}:{target?:DictationTarget,insert:(text:string)=>void,closed?:(text:string)=>void,field:()=>void,holds?:(node:Node|null)=>boolean,usable?:()=>boolean,onStart?:()=>void,send?:(words:string)=>void}) {
  // The clock's own count, so reaching the longest recording stops it once, outside React's state updater.
  const counted=useRef(0);
  const {t}=useI18n();
@@ -96,7 +97,9 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
  // Each recording is its own session: a permission that comes back late, or a recorder's callback from a session the
  // person already replaced, is let go instead of taking the live session's stream, audio or recorder.
  const sessionNo=useRef(0);
+ // As the box was last drawn, so the words join what it holds when they come, not what it held as the recording began.
  const insertNow=useRef(insert); insertNow.current=insert;
+ const closedNow=useRef(closed); closedNow.current=closed;
  // The box's send as it was last drawn, so the words go with what the box holds when they come.
  const sendNow=useRef(sendBox); sendNow.current=sendBox;
  // The recording a Send waits for, by its session number (0: none): another recording's words never take it (#3611 review).
@@ -124,12 +127,12 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
  // The field may change while React draws the recording's end: the focus is looked at once that draw is done.
  const focusAfterDraw=()=>setTimeout(giveFocusBack,0);
  const targetNow=useRef(target); targetNow.current=target;
- const placeKeyNow=useRef(placeKey); placeKeyNow.current=placeKey;
  // What the last draw was for: every change of it invalidates an answer already on its way, even one that comes back to
  // the same Agent (A → B → A), so an old recording is never put into the box the person is looking at.
  const lastPlaceKey=useRef(placeKey);
- // What a recording was started for, and the insert of the composer it was started in: a later pick never redirects it.
- const recordingFor=useRef<{key:string,target:DictationTarget,insert:(text:string)=>void}|null>(null);
+ // What a recording was started for: a later pick never redirects it. `turn` counts the picks.
+ const recordingFor=useRef<{target:DictationTarget,turn:number}|null>(null);
+ const turnNow=useRef(0);
  const finishing=useRef(false);
 
  const put=(next:Session|null)=>{ live.current=next; if(mounted.current) setSession(next); };
@@ -185,8 +188,7 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
   const id=++sessionNo.current;
   const assets=assetsOf(id);
   const place=targetNow.current;
-  // The recording belongs to the Agent it started on, and its words to the composer it started in.
-  recordingFor.current={key:placeKeyOf(place),target:place,insert:insertNow.current};
+  recordingFor.current={target:place,turn:turnNow.current};
   finishing.current=false;
   setError(''); setSeconds(0); counted.current=0; recordingLimit.current=limits.current.get(placeKeyOf(place))??LIMIT_S; setLimit(recordingLimit.current); put({mode,started:Date.now()});
   onStart?.();
@@ -213,6 +215,8 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
    try { made=new Recorder(media,{mimeType:'audio/webm'}); } catch { made=new Recorder(media); }
    assets.chunks=[];
    made.ondataavailable=event=>{ if(id!==sessionNo.current) return; if(event.data?.size) assets.chunks.push(event.data); };
+   // It stops by itself when its microphone goes away (unplugged, or taken back by the person): what it heard is kept.
+   made.onstop=()=>{ if(id===sessionNo.current&&live.current) finish(true); };
    assets.recorder=made; made.start();
    // The microphone is open and recording: the clock counts from here, and the wave follows it.
    setOpening(false);
@@ -244,17 +248,19 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
    const dataUrl=await audioUrl(blob);
    const response=await fetch('/api/dictation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...place.target,dataUrl,mimeType:blob.type||'audio/webm'})});
    const body=await response.json().catch(()=>null);
-   // A newer recording, or another Agent picked while this one was being written, owns the box now: its answer is not
-   // this composer's to put in.
-   if(!mounted.current||id!==sessionNo.current||place.key!==placeKeyNow.current) return;
+   // Another Agent picked while this one was being written owns the box now: its answer is not this composer's to put in.
+   if(place.turn!==turnNow.current) return;
    if(response.ok&&typeof body?.text==='string') {
     const words=body.text.trim();
-    if(sendAfter.current===id&&sendNow.current) { const go=sendNow.current; letSendGo(); go(words); return; }
-    if(words) place.insert(words); return;
+    if(!mounted.current) { if(words) closedNow.current?.(words); return; }
+    // A newer recording never costs this one its words: they go in the box, and only the newest is sent by a Send.
+    if(id===sessionNo.current&&sendAfter.current===id&&sendNow.current) { const go=sendNow.current; letSendGo(); go(words); return; }
+    if(words) insertNow.current(words); return;
    }
+   if(!mounted.current||id!==sessionNo.current) return;
    if(response.ok&&body?.state==='unavailable') { setUnavailable(true); setNoProvider({owner:body.owner===true,slug:typeof body.slug==='string'?body.slug:''}); setError('chatDictationUnavailable'); return; }
    setError('chatDictationFailed');
-  } catch { if(mounted.current&&id===sessionNo.current&&place.key===placeKeyNow.current) setError('chatDictationFailed'); }
+  } catch { if(mounted.current&&id===sessionNo.current) setError('chatDictationFailed'); }
   finally { doneWriting(id); giveFocusBack(); }
  }
  function finish(keep:boolean) {
@@ -311,10 +317,13 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
   skipTimer.current=setTimeout(()=>{skipClick.current=false;},0);
  }
  function onPointerCancel() {
+  // Only the finger on the microphone: a page scrolled by touch cancels its own pointer, and ends no recording.
+  const held=press.current; if(!held) return;
   press.current=null;
   if(modeTimer.current) { clearTimeout(modeTimer.current); modeTimer.current=null; }
   skipClick.current=false;
-  finish(false);
+  // The browser took the finger away, not the person: a hold keeps its words, as a release does.
+  finish(Date.now()-held.started>HOLD_MS);
  }
  function onClick() {
   if(skipClick.current) { skipClick.current=false; return; }
@@ -347,7 +356,7 @@ export function useComposerDictation({target,insert,field,holds,usable,onStart,s
   if(lastPlaceKey.current===placeKey) return;
   lastPlaceKey.current=placeKey;
   if(live.current) finishNow.current(false);
-  sessionNo.current+=1;
+  sessionNo.current+=1; turnNow.current+=1;
   recordingFor.current=null;
  },[placeKey]);
  useEffect(()=>{
