@@ -85,7 +85,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, apps, auto_load, board, connections, generated, image_fallback, marks, plan, removals, routines, saves, servers, teamchat, zips
+from . import acts, ad_spend, apps, auto_load, board, connections, generated, image_fallback, marks, plan, removals, routines, saves, servers, teamchat, zips
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -1281,6 +1281,8 @@ def register(ctx) -> None:
     # Any Agent's images may fall back to Gemini when OpenAI is out, under the Company's monthly cap (#3697,
     # image_fallback.py): the image backend `codex-gemini`, which a profile's `image_gen.provider` may name.
     image_fallback.register(ctx)
+    # What the Company's ad accounts spent, read from its Meta Ads app with no model for the Numbers page (#4198).
+    ad_spend.register(ctx)
     if MAIN_PROFILE.match(_profile()):
         # The team tools are named in the main Agent's own section of the prompt, whatever its instructions say.
         section(TEAM_SECTION, lambda _info: TEAM_RULE, TEAM_RULE)
