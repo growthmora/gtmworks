@@ -278,6 +278,33 @@ test('on a phone the drawer and the dock are one overlay: opening one closes the
  await expect.poll(()=>!!(history.state as {gwOverlay?:boolean}|null)?.gwOverlay).toBe(false);
 });
 
+// Screen notes are in the same one state, but hide nothing (#4399): the page is what the person points at, so it stays
+// live and scrolls, and only an overlay that hides it makes it inert.
+test('on a phone Screen notes close the drawer or the dock and leave the page, its top bar and its tab bar live', async () => {
+ route.pathname = '/c/rs-learning/home'; await page.viewport(390, 844);
+ const screen = await render(<Frame sidebar={<nav aria-label="Navigation"/>} tabbar={<nav className="shell-tabbar" aria-label="Places"/>}
+  dock={<aside className="lead-dock" aria-label="Lead's dock"><DockClose/></aside>}><PageFrame title="Home"><main className="page">The page</main></PageFrame></Frame>);
+ const layout = () => document.querySelector<HTMLElement>('.app-layout')!;
+ const inert = () => ['.app-content', '.m-title', '.page-title', '.shell-tabbar'].filter(part => document.querySelector(part)!.closest('[inert]'));
+ const notes = (open: boolean) => window.dispatchEvent(new CustomEvent('gw:screen-notes-overlay', { detail: { open } }));
+ await screen.getByRole('button', { name: 'Open menu' }).click();
+ await expect.element(screen.getByRole('dialog', { name: 'Main menu' })).toBeVisible();
+ expect(inert()).toEqual(['.app-content', '.m-title', '.page-title', '.shell-tabbar']);
+ notes(true);
+ await expect.element(sidebar()).not.toBeVisible();
+ expect(inert()).toEqual([]);
+ expect(layout().dataset.overlay).toBeUndefined();
+ await userEvent.keyboard('{Control>}j{/Control}');
+ await expect.poll(() => document.querySelector('.lead-dock')).not.toBeNull();
+ expect(inert()).toEqual(['.app-content', '.m-title', '.page-title', '.shell-tabbar']);
+ expect(layout().dataset.overlay).toBe('dock');
+ notes(true);
+ await expect.poll(() => document.querySelector('.lead-dock')).toBeNull();
+ expect(inert()).toEqual([]);
+ notes(false);
+ await expect.poll(()=>!!(history.state as {gwOverlay?:boolean}|null)?.gwOverlay).toBe(false);
+});
+
 // A page that has its own controls in its bar has a title there too, and a phone's top bar over it says the same name.
 // The eye reads it once at each size; a screen reader has the page's heading at both.
 for (const [width, bar] of [[390, 'm-title'], [1440, 'page-title']] as const) test(`at ${width} px a page with its own controls shows its name once`, async () => {

@@ -24,7 +24,7 @@ export function useNarrow() { return useSyncExternalStore(subscribe,()=>window.m
 // The reference's frame: the sidebar beside the page, and below 768px a drawer that slides in over a scrim.
 // One sidebar is rendered for both, so its links and menus exist once. The frame is drawn once by the Company's layout
 // (#789) and stays while its pages change under it; each page draws its own top bar and content (PageFrame) inside it.
-// `covered`: on a phone an overlay (the drawer or Lead's dock) covers the page; `overlay` says which.
+// `covered`: on a phone an overlay hides the page (the drawer or Lead's dock); `overlay` says which.
 type Drawer={open:boolean,setOpen:(open:boolean)=>void,covered:boolean,overlay:Overlay,menu:RefObject<HTMLButtonElement|null>,opening:string|null};
 const DrawerContext=createContext<Drawer>({open:false,setOpen:()=>{},covered:false,overlay:'none',menu:{current:null},opening:null});
 // The phone shell's one overlay layer (#3984, ADR 0075): the drawer and Lead's dock are one state, so opening one closes
@@ -91,7 +91,9 @@ export function Frame({sidebar,chat,rail,top,tabbar,agentStrip,dock,drawerTop,dr
   if(narrow&&wasNotes.current) window.dispatchEvent(new Event('gw:screen-notes-hidden'));
   wasNotes.current=false;
  },[overlay,narrow]);
- const covered=overlay!=='none'&&narrow;
+ // The page is hidden behind an overlay, so it is inert and does not scroll. Screen notes hide nothing: the page is what
+ // the person points at, and the browser finds no inert part under a finger (#4399).
+ const covered=narrow&&overlay!=='none'&&overlay!=='notes';
  const leave=useOverlayBack(overlay!=='none',narrow,closeOverlay);
  // One way in for each overlay: `layer` opens it (closing the other) or closes it if it is the one open; `away` closes it for
  // a new page, and is kept only when that overlay is the one closing ("N" under the dock leaves the dock and its Back as

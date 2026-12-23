@@ -166,7 +166,8 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   const isShield = (event: Event) => event.target instanceof Element && !!event.target.closest('.sn-shield');
   const block = (event: Event) => {
    if (shellMenu(event)) return false;
-   if (!on || draft || listOpen) return false;
+   // A press beside the open box is kept from the page too: it would lose the note being written (#4399).
+   if (!on || listOpen) return false;
    if (!view.frame && inView(event) && !isShield(event)) return false;
    event.preventDefault?.();
    event.stopPropagation();
@@ -188,7 +189,8 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
    for (const element of stack) {
     if (element === root || root.contains(element)) continue;
     if (element === doc.documentElement || element === doc.body) continue;
-    const target2 = element.closest('button,a,input,textarea,select,label,iframe,svg,img,h1,h2,h3,h4,h5,h6,[role="button"],[role="link"],[role="menuitem"]') ?? element;
+    // A drawing hidden from a screen reader has no name: what it sits in is picked, a button of an icon alone among them.
+    const target2 = element.closest('button,a,input,textarea,select,label,iframe,svg:not([aria-hidden="true"]),img,h1,h2,h3,h4,h5,h6,[role="button"],[role="link"],[role="menuitem"]') ?? element.closest('svg') ?? element;
     return { element: target2, view };
    }
    return doc.body && doc.body !== root ? { element: doc.body, view } : null;
@@ -212,16 +214,13 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
   };
   const down = (event: Event) => {
    swallowClick = false;
-   if (!block(event)) return;
+   if (!block(event) || draft) return;
    const pointer = event as PointerEvent;
    const at = pointOf(pointer);
    drag = { x: at.x, y: at.y, moved: false, rect: null };
   };
   const up = (event: Event) => {
-   if (!on || draft || listOpen) return;
-   if (shellMenu(event)) return;
-   if (!view.frame && inView(event) && !isShield(event)) return;
-   event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
+   if (!block(event) || draft) return;
    const pointer = event as PointerEvent;
    const current = drag;
    drag = null;
@@ -240,8 +239,6 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
     event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation();
     return;
    }
-   if (!on || draft || listOpen) return;
-   if (!view.frame && inView(event) && !isShield(event)) return;
    block(event);
   };
   const keys = (event: KeyboardEvent) => onKey(event, view);
@@ -366,7 +363,8 @@ export function mountScreenNotes(config: ScreenNotesConfig) {
    for (const element of doc.querySelectorAll(selector)) {
     if (element === root || root.contains(element)) continue;
     const rect = element.getBoundingClientRect();
-    if (rect.width < 1 || rect.height < 1) continue;
+    // A phone's closed drawer keeps its size and is not seen.
+    if (rect.width < 1 || rect.height < 1 || !element.checkVisibility({ visibilityProperty: true })) continue;
     const at = offsetOf(view);
     if (rect.bottom + at.y < 0 || rect.top + at.y > window.innerHeight * 3) continue;
     all.push({ element, view });

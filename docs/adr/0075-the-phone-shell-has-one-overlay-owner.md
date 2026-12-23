@@ -27,6 +27,8 @@ into the drawer's footer.
    the safe area, as a modal dialog with its one head (Lead, Private or Team, open as a full chat, close). The page's
    top bar and tab bar are under it, and the page it frames shows its chat alone, with no top bar or chat head of its
    own (`lib/early-frame.ts`). The dock's note is a line under its head, above the chat and its composer.
+   Screen notes (`'notes'`, #4104, ADR 0077) are the one overlay that hides nothing: the person points at the page, so
+   under them it is neither inert nor held still, and the notes' layer keeps every press from it while picking (#4399).
 3. **Back and Escape close the open one, and stay on the page.** Opening an overlay adds a history entry of the same
    address; the phone's Back closes it (`app/overlay-back.ts`). Closed by its own control, Escape or the scrim, it takes
    that entry back, so the next Back leaves the page as before. Closed for a new page (a link in the drawer, "N", the
