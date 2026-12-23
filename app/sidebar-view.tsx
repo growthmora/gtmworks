@@ -146,8 +146,12 @@ export function useSectionFold(section:SidebarSection) {
 /** The button beside a section's head that folds and opens it (`controls`: its body's id), named for its section. */
 export function FoldButton({section,name,controls}:{section:SidebarSection,name:string,controls:string}) {
  const {t}=useI18n(); const {folded,toggle}=useSectionFold(section);
- return <button type="button" className="ibtn sb-fold" aria-label={t('sbViewSectionNamed',name)} aria-expanded={!folded} aria-controls={folded?undefined:controls}
-  title={t(folded?'sbViewUnfold':'sbViewFold',name)} data-section={section} onClick={toggle}><ShellIcon name="chevronDown"/></button>;
+ return <HeadChevron name={t('sbViewSectionNamed',name)} title={t(folded?'sbViewUnfold':'sbViewFold',name)} open={!folded} controls={folded?undefined:controls} press={toggle}/>;
+}
+
+/** The chevron of a section's head, down while what it `controls` is open. */
+export function HeadChevron({name,title,open,controls,press}:{name:string,title:string,open:boolean,controls?:string,press:()=>void}) {
+ return <button type="button" className="ibtn sb-fold" aria-label={name} aria-expanded={open} aria-controls={controls} title={title} onClick={press}><ShellIcon name="chevronDown"/></button>;
 }
 
 /** How a filter that hides rows says so in its section's head: one press clears it. */

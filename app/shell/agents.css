@@ -40,10 +40,14 @@
 @media (hover: hover) { .gw .agent-tile:hover { --ring: var(--gw-bg-active-solid); background: var(--gw-bg-hover); } }
 @media (hover: none) { .gw .agent-cell__pen { opacity: 1; } .gw .agent-cell:has(.agent-cell__pen) .agent-tile { padding-inline-end: 32px; } }
 
-/* ---------- one line of faces, which scrolls sideways to the panel's own edges ---------- */
-.gw .agent-grid.is-faces { display: flex; margin-inline: -8px; padding-inline: 8px; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
-.gw .is-faces .agent-cell { flex: none; }
-.gw .is-faces .agent-tile { flex: none; justify-content: center; width: 32px; min-height: 32px; padding: 0; border-radius: var(--gw-r-sm); }
+/* ---------- one line of faces, to the panel's own edges: a computer's ends with the number more, whose press gives them
+   all, on as many lines as they take; a phone's scrolls sideways ---------- */
+.gw .agent-grid.is-faces { display: flex; align-items: center; margin-inline: -8px; padding-inline: 8px; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+.gw .agent-grid.is-faces:has(.agent-more [aria-expanded="true"]) { flex-wrap: wrap; }
+.gw .is-faces .agent-cell { flex: 0 1 32px; min-width: 26px; }
+.gw .is-faces .agent-more { flex: none; }
+.gw .is-faces .agent-more .thread-showmore { width: auto; padding-inline: 6px; white-space: nowrap; }
+.gw .is-faces .agent-tile { justify-content: center; min-height: 32px; padding: 0; border-radius: var(--gw-r-sm); }
 .gw .is-faces :is(.agent-tile__main, .agent-tile__new, .agent-cell__pen) { display: none; }
 .gw .is-faces .agent-tile__news { position: absolute; top: 2px; inset-inline-end: 2px; outline: 2px solid var(--ring); }
 @media (min-width: 768px) { .gw .is-faces .agent-tile__text { flex: none; width: 0; } .gw .is-faces .agent-tile__text > .agent-tile__name { display: none; } }
@@ -57,8 +61,9 @@
   .gw .agent-cell:has(.agent-cell__pen) .agent-tile { padding-inline-end: 8px; }
   .gw .agent-more .thread-showmore { padding-inline-start: 40px; }
   .gw .agent-grid.is-faces { gap: 4px; padding-inline: 0; }
+  .gw .is-faces .agent-cell { flex: none; }
   .gw .is-faces .face { --s: 40px !important; }
-  .gw .is-faces .agent-cell .agent-tile { flex-direction: column; justify-content: flex-start; gap: 6px; width: 72px; min-height: 88px; padding: 6px 0 4px; }
+  .gw .is-faces .agent-cell .agent-tile { flex: none; flex-direction: column; justify-content: flex-start; gap: 6px; width: 72px; min-height: 88px; padding: 6px 0 4px; }
   .gw .is-faces .agent-tile__text { flex: none; justify-content: center; width: 100%; }
   .gw .is-faces .agent-tile__text > .agent-tile__name {
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex: none; width: calc(100% + 4px); white-space: normal; overflow-wrap: anywhere; text-align: center;

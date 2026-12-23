@@ -76,6 +76,22 @@ test('the width kept is drawn from the first frame, gives way on a narrower wind
  expect(wide()).toBe(420);
 });
 
+test('a move that shows no other width in a narrow window leaves the width kept as it was', async () => {
+ const edge = await show(1024, 420);
+ const shown = wide();
+ (edge.element() as HTMLElement).focus();
+ await userEvent.keyboard('{ArrowRight}');
+ drag(edge.element(), [60]);
+ expect([wide(), kept()]).toEqual([shown, undefined]);
+ await page.viewport(1440, 800);
+ expect(wide()).toBe(420);
+ await page.viewport(1024, 800);
+ // Narrower than the window allows is a choice, kept as it shows.
+ await userEvent.keyboard('{ArrowLeft}');
+ await expect.poll(wide).toBe(shown - 8);
+ expect(kept()).toBe(String(shown - 8));
+});
+
 test('what the cookie says is a width the edge allows, or none', () => {
  expect(['340', '9', '9000', '', 'wide', '3e2', undefined].map(keptPanelWidth)).toEqual([340, 248, 420, null, null, null, null]);
 });

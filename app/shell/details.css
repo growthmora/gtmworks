@@ -23,7 +23,8 @@
 .gw .segmented { display: flex; justify-content: center; gap: 2px; padding: 4px 16px 10px; }
 .gw .segmented button { padding: 4px 10px; border-radius: var(--gw-r-full); font-size: var(--gw-fs-sm); line-height: 18px; color: var(--gw-text-2); }
 .gw .dp-tabs { justify-content: stretch; gap: 0; margin: 4px 16px 8px; padding: 2px; border-radius: var(--gw-r-full); }
-.gw .dp-tabs button { flex: 1 1 auto; min-width: 0; padding: 5px 0; text-align: center; white-space: nowrap; }
+/* Equal, until the panel is so narrow (#4436) that a word needs more than its share. */
+.gw .dp-tabs button { flex: 1 1 0; min-width: min-content; padding: 5px 4px; text-align: center; white-space: nowrap; }
 .gw .dp-tabs button[aria-selected="true"] { background: var(--gw-bg-tertiary); color: var(--gw-text-1); }
 @media (hover: hover) { .gw .dp-tabs button:not([aria-disabled="true"]):hover { color: var(--gw-text-1); } }
 .gw .panel-empty { margin: 0; padding: 10px 8px; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-3); text-wrap: pretty; }

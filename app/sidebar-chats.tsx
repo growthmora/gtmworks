@@ -13,7 +13,7 @@ import { useAgentAbouts } from './agent-abouts';
 import { agentsRead, shownName, useAgentRenames } from './agent-renames';
 import NewPrivateChatLink from './new-private-chat-link';
 import { useNarrow } from './frame';
-import { useSidebarView } from './sidebar-view';
+import { HeadChevron, useSidebarView } from './sidebar-view';
 import { agentPageHref } from '@/lib/agent-page.mjs';
 import { agentsByName, firstAgents, standingOf, toggleAgentNames } from '@/lib/sidebar.mjs';
 import type { SidebarChat } from '@/lib/sidebar-chats';
@@ -48,18 +48,19 @@ export default function SidebarChats({slug,company,agents,owner,writer,team:draw
  const busy=firstAgents(shown,agent=>agent.is_default||agent.id===here||fresh(agent)||asking.has(agent.id)||!quiet(agent)).map(agent=>agent.id).join(' ');
  // Which ones show changes with their states: while the pointer or the keyboard is on the list it holds still, so a press
  // never lands on another Agent than the one it was aimed at.
- const [held,setHeld]=useState(false); const [first,setFirst]=useState(busy);
+ const [pointed,setPointed]=useState(false); const [keyed,setKeyed]=useState(false); const held=pointed||keyed; const [first,setFirst]=useState(busy);
  if(!held&&first!==busy) setFirst(busy);
  const [whole,setWhole]=useState(false);
  const few=shown.filter(agent=>first.split(' ').includes(agent.id)); const rest=shown.filter(agent=>!few.includes(agent));
- const listed=names&&!whole?few:names?shown:[...few,...rest];
+ // A phone's line of faces swipes, so it holds them all, those first; a computer's has the number more, as the names do.
+ const swipes=narrow&&!names;
+ const listed=swipes?[...few,...rest]:whole?shown:few;
  return <section className="sb-sec" aria-labelledby="lbl-agents">
   <div className="sb-head"><h2 className="sb-label" id="lbl-agents">{t('agents')}</h2>
-   <button type="button" className="ibtn sb-fold" aria-label={t('sbViewSectionNamed',t('agents'))} aria-expanded={names} aria-controls="sb-agents" title={t(names?'sbAgentsShowFaces':'sbAgentsShowNames')}
-    onClick={()=>{ setWhole(false); change(was=>toggleAgentNames(was,narrow)); }}><ShellIcon name="chevronDown"/></button>
+   <HeadChevron name={t('sbAgentsNames')} title={t(names?'sbAgentsShowFaces':'sbAgentsShowNames')} open={names} controls="sb-agents" press={()=>{ setWhole(false); change(was=>toggleAgentNames(was,narrow)); }}/>
    {/* Only the Owner adds an Agent; any other Member tells them (#1012). */}
    {owner&&<Link className="ibtn sb-newagent" href={`/c/${slug}/chat?new=agent`} aria-label={t('newAgent')} title={t('newAgent')}><ShellIcon name="plus"/></Link>}</div>
-  <div onPointerEnter={event=>setHeld(event.pointerType!=='touch')} onPointerLeave={()=>setHeld(false)} onFocus={event=>{ if(event.target.matches(':focus-visible')) setHeld(true); }} onBlur={()=>setHeld(false)}>
+  <div onPointerEnter={event=>setPointed(event.pointerType!=='touch')} onPointerLeave={()=>setPointed(false)} onFocus={event=>setKeyed(event.target.matches(':focus-visible'))} onBlur={()=>setKeyed(false)}>
   {/* A tile that arrives during the visit flashes once (#134). */}
   <AgentGrid id="sb-agents" company={company} faces={!names} agents={agents.map(agent=>agent.id)}>{listed.map(agent=>{ const about=abouts[agent.id]; const news=!!marks[agent.id]&&agent.id!==open; return <li key={agent.id} className="agent-cell">
    <AgentTile agent={agent.id} href={`/c/${slug}/team/${agent.id}`} named={[t('teamChatWith',agent.name),agent.is_default&&t('mainAgent'),agent.fresh&&t('agentNew'),news&&t('teamChatNew'),about].filter((part):part is string=>!!part)} title={about?`${agent.name} · ${about}`:agent.name}>
@@ -69,7 +70,7 @@ export default function SidebarChats({slug,company,agents,owner,writer,team:draw
    </AgentTile>
    {writer&&<NewPrivateChatLink className="agent-cell__pen" slug={slug} agent={agent.id} name={agent.name}/>}
   </li>})}
-  {names&&!!rest.length&&<li className="agent-more"><button type="button" className="thread-showmore" aria-expanded={whole} onClick={()=>setWhole(!whole)}>{whole?t('sbAgentsLess'):t('sbAgentsMore',rest.length)}</button></li>}
+  {!swipes&&!!rest.length&&<li className="agent-more"><button type="button" className="thread-showmore" aria-expanded={whole} onClick={()=>setWhole(!whole)}>{whole?t('sbAgentsLess'):t('sbAgentsMore',rest.length)}</button></li>}
   </AgentGrid></div>
  </section>;
 }

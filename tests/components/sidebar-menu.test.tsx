@@ -133,16 +133,22 @@ test('of more than eight Agents six show, with every one that waits, works or ha
 test('the fold gives one line of small faces on a computer, and on a phone, which starts with the faces, the names with their pens', async () => {
  vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ view: null, revision: 1 })));
  const screen = await render(crew(18));
- const fold = screen.getByRole('button', { name: 'Agents section' });
+ const fold = screen.getByRole('button', { name: 'Agent names' });
  const lines = () => new Set([...document.querySelectorAll('.agent-cell')].map(cell => Math.round(cell.getBoundingClientRect().top))).size;
  await expect.element(fold).toHaveAttribute('aria-expanded', 'true');
  await fold.click();
  await expect.element(fold).toHaveAttribute('aria-expanded', 'false');
- expect([listed().length, lines()]).toEqual([18, 1]);
+ expect([listed().length, lines()]).toEqual([6, 1]);
  expect(document.querySelector('.agent-grid')!.getBoundingClientRect().height).toBe(32);
  await expect.element(screen.getByRole('link', { name: 'Team chat with Agent 1 · Idle' })).toBeVisible();
+ await screen.getByRole('button', { name: '12 more' }).click();
+ expect(listed(), 'a mouse reaches every face').toHaveLength(18);
+ expect(lines()).toBeGreaterThan(1);
+ await screen.getByRole('button', { name: 'Show less' }).click();
+ expect([listed().length, lines()]).toEqual([6, 1]);
  // The computer's faces are its own choice; so are the phone's names.
  await page.viewport(390, 844);
+ await expect.poll(() => listed().length).toBe(18);
  await expect.element(fold).toHaveAttribute('aria-expanded', 'false');
  expect(lines()).toBe(1);
  await expect.element(screen.getByText('Agent 1', { exact: true })).toBeVisible();

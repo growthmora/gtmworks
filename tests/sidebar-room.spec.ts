@@ -106,7 +106,7 @@ test.describe('on a phone',()=>{
   await expect(last).toBeInViewport({ratio:1});
   await expect(sidebar(page).getByText('Critic',{exact:true}).first()).toBeVisible();
   // The fold gives the names, each with its pen, and is kept for the person.
-  const fold=sidebar(page).getByRole('button',{name:'Agents section'});
+  const fold=sidebar(page).getByRole('button',{name:'Agent names'});
   await expect(fold).toHaveAttribute('aria-expanded','false');
   const saved=page.waitForResponse(answer=>answer.url().endsWith('/api/sidebar/view')&&answer.request().method()==='PUT');
   await fold.click();
@@ -131,7 +131,7 @@ for(const count of [5,18]) for(const size of [{width:390,height:844},{width:900,
   const errors=consoleErrors(page); const found:Fault[]=[];
   const walk=async(state:string)=>{ for(const fault of faultsIn(await measureScrolled(page,{sideways:true,parts:'#sidebar',only:'#sidebar'}))) found.push({state,fault}); };
   await listed(page);
-  const fold=sidebar(page).getByRole('button',{name:'Agents section'});
+  const fold=sidebar(page).getByRole('button',{name:'Agent names'});
   const dir='test-results/screenshots/sidebar-room'; await mkdir(dir,{recursive:true});
   for(const state of size.width<768?['faces','names']:['names','faces']) {
    await expect(fold).toHaveAttribute('aria-expanded',String(state==='names'));

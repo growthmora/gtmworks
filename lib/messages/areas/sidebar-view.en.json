@@ -101,5 +101,6 @@
   "sbAgentsShowNames": "Show names",
   "sbAgentsShowFaces": "Show faces",
   "sbAgentsMore": "{0} more",
-  "sbAgentsLess": "Show less"
+  "sbAgentsLess": "Show less",
+  "sbAgentsNames": "Agent names"
 }
