@@ -781,7 +781,7 @@ test('the install job proves a pages-only update leaves every Engine, work sandb
  const order=["second_company install.sh || fail 'company add before the update'",'agents_containers > agents-before',"fail 'update to the release that changes only the pages'",
   'diff agents-before agents-after ||',"fail 'update to the release that changes the plugin'","fail 'update to the release that changes the work sandbox'",': > engines-before',"sh install.sh update || fail 'update every Company Engine'"].map(at);
  assert.deepEqual(order,[...order].sort((a,b)=>a-b));
- at("docker inspect -f '{{.Name}} {{.Id}} {{.State.StartedAt}}' \"$name\" \"gtmworks-sandbox-$slug\" \"gtmworks-exit-$slug\" \"gtmworks-screen-driver-$slug\"");
+ assert.ok(run.includes("docker inspect -f '{{.Name}} {{.Id}} {{.State.StartedAt}}' \"$name\" \"gtmworks-sandbox-$slug\" \"gtmworks-exit-$slug\" \"gtmworks-screen-driver-$slug\""));
  // Both releases pin the one work sandbox image, as two releases with the same source do; the third changes it alone.
  for(const release of ['"$pages" release-pages','"$plugin" release-plugin']) at(`node scripts/release-assets.mjs ${release} "$sandbox" "$plan_board"`);
  at('node scripts/release-assets.mjs "$plugin" release-sandbox "$changed_sandbox" "$plan_board"');

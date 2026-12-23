@@ -2746,17 +2746,6 @@ while read -r company profile address; do
 done < engines.txt
 # A release that differs only in the pages (#4490): the app is replaced and nothing of the Agents is, by each container's
 # own id and start time, and the worker runs until the app's own replacement makes the new one.
-agents_containers() {
-  local folder name slug
-  for folder in .engines/*/; do
-    name=$(engine_value "$folder" NAME); slug=${name#gtmworks-engine-}
-    docker inspect -f '{{.Name}} {{.Id}} {{.State.StartedAt}}' "$name" "gtmworks-sandbox-$slug" "gtmworks-exit-$slug" "gtmworks-screen-driver-$slug" || return 1
-  done
-}
-worker_first_event() {
-  docker events --since "$1" --until "$(date +%s)" --filter type=container --filter label=com.docker.compose.project=gtmworks-install \
-    --filter label=com.docker.compose.service=worker --filter event=create --filter event=die --format '{{.Action}}' | head -n 1
-}
 docker build -q -t localhost:5000/gtmworks:0.0.1-pages - > /dev/null <<'DOCKERFILE' || fail 'build the release that changes only the pages'
 FROM localhost:5000/gtmworks:0.0.0-ci
 RUN echo 'another page' > /app/public/another-page.txt
