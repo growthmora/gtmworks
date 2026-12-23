@@ -4,7 +4,7 @@ import { engineServing, withNoEngine } from './engine-records.mjs';
 import { nudgeCompanyDispatcher } from '../lib/company-board-cards.mjs';
 import { routePermission } from '../lib/route-permissions.mjs';
 
-// Spec #2118 (#2156): "Nudge dispatcher" asks the Company's Engine's dispatcher for one tick now, for a Member who may
+// Spec #2118 (#2156): "Start ready tasks" asks the Company's Engine's dispatcher for one tick now, for a Member who may
 // write (an Administrator, a Manager or a Contributor); a Viewer, and anyone who is no Member, is refused before the Engine
 // is asked. The Engine's own answer (what it spawned) goes nowhere: only that it was asked.
 const company='10000000-0000-0000-0000-000000000001';
@@ -27,7 +27,7 @@ test('the route asks for a Member who may write: Administrator, Manager and Cont
  assert.equal(await routePermission(people('contributor'),file,'GET',company,'p'),'refused');
 });
 
-test('Nudge dispatcher asks the Engine for one dispatcher tick, and answers only that it asked', async () => {
+test('Start ready tasks asks the Engine for one dispatcher tick, and answers only that it asked', async () => {
  const fake=await engineServing(company);
  try {
   const waiting=fake.settings.kanban.task({title:'Draft the newsletter',status:'ready',assignee:'ag-3b0000000000000000000000000000aa'}).id;
@@ -45,7 +45,7 @@ test('Nudge dispatcher asks the Engine for one dispatcher tick, and answers only
  } finally { await fake.close(); }
 });
 
-test('Nudge dispatcher says why it could not: no Company, no Engine, an Engine that does not answer', async () => {
+test('Start ready tasks says why it could not: no Company, no Engine, an Engine that does not answer', async () => {
  assert.deepEqual(await nudgeCompanyDispatcher(reader,{company:'nope'}),{state:'invalid'});
  await withNoEngine(company,async()=>{ assert.deepEqual(await nudgeCompanyDispatcher(reader,{company}),{state:'noEngine'}); });
  const fake=await engineServing(company);
@@ -57,7 +57,7 @@ test('Nudge dispatcher says why it could not: no Company, no Engine, an Engine t
 
 // #3103: the tick is the board the Member chose (#2162), never the default board in its place. One ready Task with an
 // Agent waits on each of three boards; each nudge starts only its own board's Task, in any order and on a second visit.
-test('Nudge dispatcher asks for the tick on the board named, and only that board\'s Task starts', async () => {
+test('Start ready tasks asks for the tick on the board named, and only that board\'s Task starts', async () => {
  const fake=await engineServing(company);
  try {
   fake.settings.kanban.makeBoard({slug:'launch',name:'Launch'}); fake.settings.kanban.makeBoard({slug:'content',name:'Content'});

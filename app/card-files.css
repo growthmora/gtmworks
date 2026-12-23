@@ -6,7 +6,7 @@
 .gw .cw .cw-fl { display: grid; grid-template-columns: minmax(0, max-content) minmax(min-content, 1fr); align-items: center; gap: 2px; justify-items: start; min-width: 0; max-width: 100%; }
 .gw .cw .cw-fl > :not(.cw-file, .cw-chip__x) { grid-column: 1 / -1; }
 .gw .cw .cw-file { max-width: 100%; min-width: 0; color: var(--gw-text-1); }
-.gw .cw .cw-file bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gw .cw .cw-file bdi { min-width: 0; text-align: start; padding-block: 4px; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
 @media (hover: hover) { .gw .cw a.cw-file:hover { background: var(--gw-bg-secondary-hover); } }
 .gw .cw a.cw-file:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
 .gw .cw .cw-file.is-off { color: var(--gw-text-3); cursor: default; }
