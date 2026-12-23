@@ -81,6 +81,8 @@ halves, and what holds each is its own:
 - **The fallback.** A Company that has waited 24 hours is also tried at 04:00, once a night, with new work held back for up
   to five minutes while the running work finishes, since a look once a minute can always meet some. Work that goes on
   longer holds it, as it holds the fallback above.
+- **It finishes what an update began.** Companies that wait go on taking the release after automatic updates are turned
+  off, since the pages already run it; Update now, and `gtmworks update`, bring them all at once.
 - **What the install owner sees** is one line in the updates window, naming each Company that waits and why, for them
   alone; `gtmworks status` says the same by the Engine's name. The updater writes it on its own row
   (`install_updates.agents_waiting`): why its last look left a Company, never what an Agent does.

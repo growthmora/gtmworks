@@ -1747,6 +1747,8 @@ nightly_backup() {
   if [ "$nightly_status" -eq 0 ]; then
     # Written every night, not only after one that failed: a database put back may still hold an older failure.
     updates backup-good > /dev/null 2>&1 || true
+    # So may the Companies whose Agents waited then (#4492).
+    [ -n "$(agents_waiting)" ] || updates agents-waiting '[]' > /dev/null 2>&1 || true
     say "The nightly backup is made; its output is in $nightly_log."
     return 0
   fi
