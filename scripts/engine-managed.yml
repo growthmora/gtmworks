@@ -92,3 +92,8 @@ agent:
 plugins:
   enabled: [gtmworks]
   disabled: []
+  # The one App the plugin itself may call, with no Agent and no model (#4198): the Numbers page reads the ad spend from it.
+  # The Engine's list names Apps, not tools; the tools it may call are the plugin's own (gtmworks-plugin/ad_spend.py READS).
+  entries:
+    gtmworks:
+      mcp_allowlist: [meta-ads]

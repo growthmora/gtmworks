@@ -1,0 +1,5 @@
+{
+ "issue": 4178,
+ "date": "2026-12-23",
+ "en": { "title": "A monthly Plan card keeps its day", "body": "A card that repeats on the 31st is due on the last day of a shorter month, then on the 31st again, instead of staying on the 28th." }
+}

@@ -57,15 +57,22 @@ never sets `SENTRY_DSN` imports nothing for it and sends nothing.
   read before writes a `kept` line and an `engine` line. A part drawn where the page has none to give asks the route for
   it first (`GET /api/settings-parts?…&kept=1`), which writes the same `kept` line. Never a body or a key. The target on the production install is
   `ms` under 500 at p95 for `engine` and under 50 for `kept`.
-  An `engine` line of a Settings part also says what the read spent on the Engine's answers (#3216): `engineMs` (waiting
-  on gtmworks's plugin's answers, its own call or another read's it joined; the plugin answers every call's routes two at a
-  time, so this holds the plugin's queue too), `asked` (routes the read asked itself), `joined` (routes another read was
+  An `engine` line of a Settings part also says where its time went, in the order the read spends it (#4215): `authMs` (the
+  session, the reader's Role and the Agents they see, before the part's own read), `engineMs`, `callsMs` (the time at least
+  one call of its own outside the plugin's was open, its wait for a turn on the listener included) and `queueMs` (a `keys`
+  read's wait behind the Company's other key reads and changes); the rest of `ms` is the database and the server's own work.
+  `engineMs` is its wait on gtmworks's plugin's answers (#3216), its own call or another read's it joined; the plugin answers
+  every call's routes two at a time, so this holds the plugin's queue too, and `joinMs` of it is the time everything it asked
+  itself had landed and it waited only for a route another read had asked. `last` is the route that landed last, its path
+  alone, with `lastMs` from when the read asked for it: the route a slow part waited for. `lost` counts the routes the Engine gave no answer
+  for in the plugin's time (8 s a route) or the call's (20 s): the part is read again by the browser. It also counts
+  the routes: `asked` (routes the read asked itself), `joined` (routes another read was
   asking at the time) and `landed` (routes another part of the same page had asked of the Engine since the page was drawn,
-  taken as answered); the rest of `ms` is the server's own work. It names the call the read waited on (#3266): `calls`
+  taken as answered). It names the call the read waited on (#3266): `calls`
   (its own calls of the Engine: the plugin's batch, and each route it read one by one), `slowest` (the route of the
   longest of them, its path alone: no profile, app, query or id, each put as `:name`) with `slowestMs` (from when it was
   asked, its wait for a turn on the Engine's listener included), written only when it made a call, and
-  `dropped` (its batches a write to the Engine overlapped, whose answers were dropped and read one by one; an app's
+  `dropped` (its batches a write to the Engine overlapped, whose answers were dropped and asked again; an app's
   connection test, a reveal and a board's ticket are no write; any write by this web process counts, another Company's
   too, so `dropped` is in the line alone, never in the answer's header). The answer carries the rest in its `Server-Timing`
   header (`auth`, `engine` with those counts, `read`), which a browser's resource timings show beside the time the part

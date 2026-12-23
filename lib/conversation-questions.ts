@@ -11,6 +11,7 @@
 // are open, and only their live card shows; and a call on an older page whose result lies more than a page after it reads
 // as closed. Upgrade if the Engine records each answer as it comes, or a turn grows past a page.
 import { askedChoices, askedText } from './engine/handle.mjs';
+import { askedOutcome } from './approval-asked.mjs';
 
 export const questionTool='clarify';
 type SessionMessage={role?:unknown,content?:unknown,tool_calls?:unknown,tool_call_id?:unknown};
@@ -79,11 +80,9 @@ export function questionsAt(all:readonly SessionMessage[],index:number,newest:bo
 }
 
 // Whether a call of the session message at `index` of `all` asked its person's permission (#1637), read back from its
-// result, where the pinned Engine writes what came of it: a flagged command allowed carries its `approval` line
-// (docs/engine-probes/bot-mode.md, question 7d); one refused, withdrawn or never answered, its `BLOCKED:` error (the
-// probe's lines 4.4 and 4.7, question 7c). shortcut: a plugin's gate allowed leaves no mark, its tool's own answer being
-// the result (conversation-socket.md line 4.2), so the words beside it are not drawn after the Turn; upgrade if the
-// Engine records the approval on the row.
+// result through the one rule for a result that came from asking a person (lib/approval-asked.mjs, #4167).
+// shortcut: a plugin's gate allowed leaves no mark, its tool's own answer being the result (conversation-socket.md line
+// 4.2), so the words beside it are not drawn after the Turn; upgrade if the Engine records the approval on the row.
 export function permissionAsked(all:readonly SessionMessage[],index:number):boolean {
  const message=all[index];
  if(message?.role!=='assistant') return false;
@@ -92,7 +91,6 @@ export function permissionAsked(all:readonly SessionMessage[],index:number):bool
  const ids=new Set(calls.flatMap(each=>{ const id=record(each)?.id; return typeof id==='string'?[id]:[]; }));
  return all.slice(index+1).some(one=>{
   if(one?.role!=='tool'||typeof one.tool_call_id!=='string'||!ids.has(one.tool_call_id)) return false;
-  const result=record(parsed(one.content));
-  return !!result&&(typeof result.approval==='string'||result.status==='blocked'||typeof result.error==='string'&&result.error.startsWith('BLOCKED:'));
+  return askedOutcome(record(parsed(one.content)))!==null;
  });
 }

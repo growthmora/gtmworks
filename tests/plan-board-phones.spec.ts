@@ -323,15 +323,26 @@ test(`on a phone a Member installs the Plan board, uses every screen with a fing
    await fitsThePhone(inner);
   }
 
-  // Notifications: the bell offers them for this phone; allowed, this phone is the Member's.
+  // Notifications: the app's one bell is in the phone's top bar on the Plan board; the Plan board's own is gone, and the
+  // browser switch lives in Settings › Your account (#4131).
   await page.goto(frame);
-  await inner.locator('#bell').tap();
-  const bell=inner.getByRole('dialog',{name:t.notificationsTitle});
-  await expect(bell).toBeVisible();
-  await fitsThePhone(inner);
-  await bell.getByRole('button',{name:t.phoneOn}).tap();
-  await expect(bell.getByText(t.phoneIsOn)).toBeVisible();
-  await expect(bell.getByRole('button',{name:t.phoneOff})).toBeVisible();
+  const bell=page.locator('.m-top .bell-btn');
+  await expect(bell).toBeVisible({timeout:10000});
+  await expect(bell).toHaveCount(1);
+  await expect(inner.locator('#bell')).toHaveCount(0);
+  await bell.tap();
+  const panel=page.getByRole('dialog',{name:gtmworks.bellLabel});
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  // Allowed, this phone is the Member's from the switch in Settings.
+  await page.goto('/c/rs-learning/settings?section=account');
+  await expect(page.getByRole('main',{name:'Settings'})).toBeVisible();
+  const setting=page.getByRole('main',{name:'Settings'}).getByRole('switch',{name:gtmworks.accountPushPhone});
+  await expect(setting).toBeVisible();
+  await setting.tap();
+  await expect(setting).toHaveAttribute('aria-checked','true');
+  await expect(page.getByRole('main',{name:'Settings'}).getByText(gtmworks.accountPushPhoneOn)).toBeVisible();
   expect((await laneRowsAsync('select person_id,language,endpoint like \'https://push.invalid/send/%\' as push from plan_board.push_subscriptions')))
    .toEqual([{person_id:people.manager,language:'en',push:true}]);
   // A push the phone is brought is shown by the Plan board's worker, and opens its card under the Plan board's address.
@@ -350,14 +361,14 @@ test(`on a phone a Member installs the Plan board, uses every screen with a fing
   await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
    data:JSON.stringify({title:name,body:'One',path:`c/${one}`,tag:`card-${one}`,lang:'en',for:people.manager})});
   await watching.settled();
-  const addonFrame=page.frames().find(one=>one.url().includes(addon))!;
-  expect(await addonFrame.evaluate(async()=>(await (await navigator.serviceWorker.getRegistration(new URL('sw.js',document.baseURI).href))!.getNotifications()).map(one=>[one.title,one.body,one.dir,one.data.url])))
+  expect(await page.evaluate(async()=>(await (await navigator.serviceWorker.getRegistration(location.origin + '/c/rs-learning/plan/addon/sw.js'))!.getNotifications()).map(one=>[one.title,one.body,one.dir,one.data.url])))
    .toEqual([[name,'One','auto',new URL(`${frame}/c/${one}`,page.url()).href]]);
   // The installed app's scope holds the card's address, so the notification opens in it.
   expect(`${frame}/c/${one}`.startsWith(manifest.scope)).toBe(true);
   await page.screenshot({path:test.info().outputPath(`bell-en.png`)});
-  await bell.getByRole('button',{name:t.phoneOff}).tap();
-  await expect(bell.getByText(t.phoneTurnedOff)).toBeVisible();
+  await setting.tap();
+  await expect(setting).toHaveAttribute('aria-checked','false');
+  await expect(page.getByRole('main',{name:'Settings'}).getByText(gtmworks.accountPushPhoneOff)).toBeVisible();
   expect((await laneRowsAsync('select count(*)::int as n from plan_board.push_subscriptions'))).toEqual([{n:0}]);
  } finally {
   await context.close();

@@ -48,11 +48,11 @@ html:not([data-in-work]) .work-tabs { display: none; }
 .board-head .live[data-live="reconnecting"]::before { background: var(--pb-wait); }
 .board-head .live[data-live="closed"]::before { background: var(--pb-text-3); }
 .board-head .live:empty { display: none; }
-/* Create, the bell and the information menu end the row inside the Work page (board-menu.js). */
+/* Create and the information menu end the row inside the Work page (board-menu.js). */
 .board-head > .tb-create { height: var(--pb-row); padding: 0 10px; margin-inline-start: 4px; border-radius: var(--pb-r-6); font: var(--pb-fw-semibold) var(--pb-fs-sm)/var(--pb-row) var(--pb-font); }
-.board-head > .bell-place .bell, .board-head > .tb-icon { width: var(--pb-row); height: var(--pb-row); padding: 4px; border-radius: var(--pb-r-6); color: var(--pb-text-2); }
-.board-head > .bell-place .bell:hover, .board-head > .tb-icon:hover { background: var(--pb-hover); color: var(--pb-text-1); }
-.board-head > .bell-place .bell svg, .board-head > .tb-icon svg { width: 18px; height: 18px; }
+.board-head > .tb-icon { width: var(--pb-row); height: var(--pb-row); padding: 4px; border-radius: var(--pb-r-6); color: var(--pb-text-2); }
+.board-head > .tb-icon:hover { background: var(--pb-hover); color: var(--pb-text-1); }
+.board-head > .tb-icon svg { width: 18px; height: 18px; }
 /* A person who cannot change the board is told what lets them (CRITIQUE Fix 7, Fix 10). */
 .next-step { margin: 0; padding: 0 6px; max-width: 34ch; color: var(--pb-text-3); font-size: var(--pb-fs-xs); line-height: var(--pb-row); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
 .next-step[hidden] { display: none; }
@@ -166,7 +166,7 @@ body:has(.bulk-bar:not([hidden])) .board .lists { padding-block-end: 72px; }
   .board-head #star-button, .board-head .watch-eye, .board-head .live, .board-head .views-word { display: none; }
   .board-head #board-tools { overflow: visible; }
   .board-head #board-tools > :is(#visibility-button, #visibility-text, #share-button, #power-ups-button, #automation-button) { display: none; }
-  .board-head > .tb-create, .board-head > .bell-place, .board-head > .tb-icon { display: none; }
+  .board-head > .tb-create, .board-head > .tb-icon { display: none; }
   /* The next step takes its own line under the head, under Join board (CRITIQUE Fix 7). */
   .next-step { order: 99; flex: 1 0 100%; max-width: none; padding: 0 4px 6px; line-height: 16px; white-space: normal; }
   .filter-banner { display: none; }

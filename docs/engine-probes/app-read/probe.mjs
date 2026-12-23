@@ -1,0 +1,60 @@
+// Probe of #4198: a tool of a connected App called with no model, from gtmworks, through a route a plugin adds to the
+// gateway's own listener. Run it through run.sh.
+import { api, docker, engine, main, manage, must, makeProfile, sleep } from '../engine-stack/engine.mjs';
+
+const expect = (what, got, want) => { const said = JSON.stringify(got); const ok = said === JSON.stringify(want); console.log(`${ok ? 'ok ' : 'NOT'} ${what}: ${said}`); if (!ok) throw new Error(`${what}: expected ${JSON.stringify(want)}`); };
+const add = async (profile, server, script = 'server.py') => {
+ await must('add the App', manage(`/api/mcp/servers?profile=${profile}`, { method: 'POST', body: { name: server, command: 'python3', args: [`/opt/probe/${script}`, profile], auth: 'none', profile } }));
+ await must('turn it on', manage(`/api/config?profile=${profile}`, { method: 'PUT', body: { config: { mcp_servers: { [server]: { enabled: true } } } } }));
+};
+const call = (profile, tool, server = 'standin', options = {}) => api('/appread', { method: 'POST', body: { profile, server, tool }, ...options });
+const calls = () => docker('exec', engine.container, 'sh', '-c', 'cat /tmp/probe-app-read.log 2>/dev/null || true').split('\n').filter(Boolean);
+
+await main(async () => {
+ console.log(`Engine ${engine.image}`);
+ for (const profile of ['alpha', 'beta']) { await makeProfile(profile); await add(profile, 'standin'); }
+ await add('alpha', 'other');
+ await add('alpha', 'meta-ads', 'meta.py');
+ // No Run, no session: the gateway's own reconcile connects the servers.
+ const from = Date.now();
+ for (;;) {
+  const said = await Promise.all(['alpha', 'beta'].map(async one => (await call(one, 'whose')).json));
+  if (said.every(one => one?.ok)) break;
+  if (Date.now() - from > 180000) throw new Error(`never connected: ${JSON.stringify(said)}`);
+  await sleep(2000);
+ }
+ console.log(`ok  both profiles' App answers ${Math.round((Date.now() - from) / 1000)} s after it was added, with no Run made`);
+ expect('alpha\'s own App', (await call('alpha', 'whose')).json, { ok: true, result: '{"owner": "alpha"}' });
+ expect('beta\'s own App', (await call('beta', 'whose')).json, { ok: true, result: '{"owner": "beta"}' });
+ expect('a server that is not allowed', Object.keys((await call('alpha', 'whose', 'other')).json), ['refused']);
+ const before = calls().length;
+ const big = (await call('alpha', 'big')).json;
+ expect('70 000 characters come back cut and marked', { truncated: big.truncated, text: typeof big.result }, { truncated: true, text: 'string' });
+ expect('the App\'s own error', (await call('alpha', 'broken')).json, { ok: false, error: 'broken said no' });
+ expect('the allowlist names servers, not tools: the App\'s write tool runs', (await call('alpha', 'write')).json, { ok: true, result: 'write said no' });
+ expect('each call reached the App once', calls().length - before, 3);
+ expect('a wrong key', (await call('alpha', 'whose', 'standin', { key: 'wrong' })).status, 401);
+ expect('no key', (await call('alpha', 'whose', 'standin', { key: '' })).status, 401);
+ const control = await must('the management process', manage('/api/plugins/appread/call', { method: 'POST', body: { profile: 'alpha', server: 'standin', tool: 'whose' } }));
+ expect('the same call in the management process', JSON.parse(control.raw), { error: 'MCP server \'standin\' is not connected' });
+ const runs = await must('sessions', manage('/api/sessions?profile=alpha&limit=5'));
+ expect('sessions made in alpha', (runs.sessions ?? runs).length, 0);
+ // gtmworks's own plugin (lib/engine/gtmworks-plugin/ad_spend.py) on the same route, over a stand-in of Meta's server. Beta
+ // holds no such App, so its Company has none, whatever alpha's holds.
+ const ads = async (path, company, body = {}) => (await api(`/gtmworks/${path}`, { method: 'POST', timeout: 60000, body: { company, profiles: [company], ...body } })).json;
+ const tools = () => docker('exec', engine.container, 'sh', '-c', 'cat /tmp/probe-meta.log 2>/dev/null || true').split('\n').filter(Boolean);
+ let listed = null;
+ for (let at = 0; at < 60 && listed?.state !== 'read'; at++) { listed = await ads('ad-accounts', 'alpha'); if (listed?.state !== 'read') await sleep(2000); }
+ expect('gtmworks lists every page of the ad accounts', [listed.accounts.length, listed.picked], [30, []]);
+ expect('with none picked there is no spend', await ads('ad-spend', 'alpha', { days: 7 }), { state: 'pick' });
+ expect('two are picked', await ads('ad-accounts/pick', 'alpha', { accounts: ['1', '2'] }), { state: 'saved' });
+ const from2 = tools().length;
+ const spent = await ads('ad-spend', 'alpha', { days: 7 });
+ expect('the spend of both periods', [spent.state, spent.current.spend, spent.previous.spend], ['read', [{ currency: 'EGP', value: '1234.56' }], [{ currency: 'EGP', value: '1234.56' }]]);
+ const same = await ads('ad-spend', 'alpha', { days: 7 });
+ expect('asked again it is the kept reading', [same.current.at === spent.current.at, tools().length - from2], [true, 4]);
+ expect('the App\'s write tool was never called', tools().includes('ads_update_entity'), false);
+ expect('another Company', await ads('ad-spend', 'beta', { days: 7 }), { state: 'no_app' });
+ expect('the route with no key', (await api('/gtmworks/ad-spend', { method: 'POST', key: '', body: {} })).status, 401);
+ console.log('PROBE PASSED');
+});
