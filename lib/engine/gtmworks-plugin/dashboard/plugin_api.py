@@ -696,7 +696,7 @@ class Reads(BaseModel):
 LINES = "application/x-ndjson"
 
 
-def _store_mark(profile: str, route: str):
+def _store_mark(profile: str, route: str = ""):
     """What says a profile's session store was written: its database's and write-ahead log's times and sizes."""
     from hermes_cli.web_server_sessions import _session_db_path_for_profile
     store = pathlib.Path(_session_db_path_for_profile(profile))
