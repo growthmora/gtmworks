@@ -104,6 +104,17 @@ test('Back to another page keeps the box, and the note is saved for the page it 
  await expect.poll(() => posts[0]?.body.pagePath, { timeout: 10000 }).toBe('/numbers');
 });
 
+test('gtmworks\'s page listens for its own end only while words are not saved', async () => {
+ const add = vi.spyOn(window, 'addEventListener'), remove = vi.spyOn(window, 'removeEventListener');
+ const listening = () => add.mock.calls.filter(([name]) => String(name) === 'beforeunload').length - remove.mock.calls.filter(([name]) => String(name) === 'beforeunload').length;
+ await pick('one');
+ expect(listening()).toBe(0);
+ type(box()!, 'Half a note');
+ expect(listening()).toBe(1);
+ type(box()!, '');
+ expect(listening()).toBe(0);
+});
+
 test('put away by a phone\'s Back or by Close, the words wait for the notes to open again', async () => {
  await pick('one', 'Written on a phone');
  window.dispatchEvent(new Event('gw:screen-notes-hidden'));

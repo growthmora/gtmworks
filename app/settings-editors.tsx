@@ -36,7 +36,7 @@ export function EditorsAndApi({engineApi}:{engineApi:string|null}) {
   </section>
   <section className="dp-sec" aria-labelledby="ap-h-plugins">
    <h4 className="dp-label" id="ap-h-plugins"><span>{t('pluginsTitle')}</span></h4>
-   <div className="panel-card"><p className="panel-empty">{t('pluginsHeld')} {t('pluginsHeldBody')}</p></div>
+   <div className="panel-card"><p className="panel-empty">{t('pluginsHeld')}</p></div>
   </section>
  </>;
 }
