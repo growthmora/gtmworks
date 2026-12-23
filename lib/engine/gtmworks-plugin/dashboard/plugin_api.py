@@ -557,9 +557,14 @@ async def get_usage_outcomes(profile: str = Query(min_length=1, max_length=64)):
 @router.get("/routine-looks")
 def routine_looks(profile: str = Query(min_length=1, max_length=64)):
     from hermes_cli.web_server_profiles import _config_profile_scope
-    from cron.executions import get_execution
     with _config_profile_scope(profile):
-        return {"looks": look_store.listed(lambda run: (get_execution(run) or {}).get("status"))}
+        return {"looks": look_store.listed(_ended_as)}
+
+
+# How a Routine's run ended: by the Engine's own ledger, and by what the looks kept of it once the ledger forgot it.
+def _ended_as(run: str) -> str | None:
+    from cron.executions import get_execution
+    return (get_execution(run) or {}).get("status") or look_store.ended_as(run)
 
 
 # One Routine's run history, as the Engine's own route answers it (GET /api/cron/jobs/<id>/runs), each run with how it
@@ -579,6 +584,8 @@ def routine_runs(job: str, profile: str = Query(min_length=1, max_length=64), li
         rows = look_store.runs(rows, past, limit)
     with _config_profile_scope(profile):
         ended = {run["id"]: run["status"] for run in list_executions(job_id=job, limit=500)}
+        for run in {row.get("cron_execution_id") for row in rows} - ended.keys() - {None}:
+            ended[run] = _ended_as(run)
     return {"runs": [{**row, "ended_as": ended.get(row.get("cron_execution_id"))} for row in rows], "limit": limit}
 
 
