@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import TeamChat from '@/app/c/[slug]/team/[agent]/team-chat';
-import { ComposerPlaceProvider } from '@/app/conversation-composer';
+import { ComposerPlaceProvider } from '@/app/composer-place';
 import { AgentAboutsValue } from '@/app/agent-abouts';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import type { AgentDetailsView } from '@/app/agent-details-server';
