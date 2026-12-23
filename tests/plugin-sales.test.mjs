@@ -247,6 +247,15 @@ half = company(A, {A: odoo}).sales(7, True)
 out['half'] = [half['current']['sales']['state'], half['previous']['sales']['state']]
 odoo.change = None
 out['late'] = [company(A, {A: odoo}, seconds=0).sales(30, True)['state'], company(A, {A: odoo}, seconds=0).save(None, None)]
+# A rule Odoo counted by only once the request's time was over is not kept: its caller was told it was not saved.
+E = 'co-' + 'e' * 32
+slow = Odoo(); late = company(E, {E: slow})
+def ends(tool, arguments):
+    if arguments.get('model') == 'crm.lead': late.until = 0
+slow.change = ends
+out['late_save'] = [late.save(None, {'filter': '[["type", "=", "lead"]]'}), None]
+slow.change = None
+out['late_save'][1] = company(E, {E: slow}).sales(7, True)['rule']['leads']
 out['nothing'] = brief(company(B, {B: Odoo()}).sales(30, True)['current'])
 
 # Two Companies on one Engine: each its own rule and its own orders.
@@ -380,4 +389,8 @@ test('a request that is not one of the two is refused before anything is read',(
  const out=said();
  assert.deepEqual([out.invalid,out.made,out.routed],[[],[],['read','saved']]);
  assert.deepEqual(out.wired,[['api_server','api_server'],2],'both Apps\' routes are wired');
+});
+
+test('a rule whose request\'s time is over is not kept',()=>{
+ assert.deepEqual(said().late_save,[{state:'unread'},null]);
 });

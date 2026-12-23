@@ -37,10 +37,14 @@ READS = {
 DAYS = (7, 30)
 # A reading is given again for this long before the App is asked again.
 KEPT_FOR = 15 * 60
-# One request's whole time; gtmworks waits a little longer (lib/engine/app-read.mjs).
+# One request's whole time from when it arrived, its wait for a worker included; gtmworks waits a little longer
+# (lib/engine/app-read.mjs), so nothing is read or saved for a caller already told that it was not.
 SECONDS = 50.0
 CALL_SECONDS = 30.0
 MOST_PAGES = 200
+# Each App's routes have threads of their own. A request that waits on a slow App holds one of these for up to SECONDS,
+# never one of the gateway's own, which its Agents' work needs, nor one of another App's.
+WORKERS = 4
 PROFILE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 CURRENCY = re.compile(r"^[A-Z]{3}$")
 
@@ -135,6 +139,7 @@ class Company:
         self.until = time.monotonic() + seconds
 
     def _left(self) -> float:
+        """The seconds the request has left; Unread when there are none. Asked before a call of the App and before a save."""
         left = self.until - time.monotonic()
         if left <= 1:
             raise Unread("time")
@@ -200,27 +205,32 @@ def serve(ctx, kind, routes: dict[str, str], answer) -> None:
     company_of)` gives a route's answer, or raises ValueError when the request is not one it answers."""
     from . import apps
 
-    def company_of(main: str, profiles: list[str]):
+    def company_of(main: str, profiles: list[str], until: float):
         from gateway.run import _profile_runtime_scope
         from hermes_cli.profiles import get_profile_dir
         homes = {name: Path(get_profile_dir(name)) for name in profiles}
         if not homes[main].is_dir():
             raise ValueError("company")
         holders = [name for name, home in homes.items() if home.is_dir() and kind.APP in apps.held(home)]
-        return kind(main, holders, lambda name: _profile_runtime_scope(homes[name]), ctx.call_mcp)
+        return kind(main, holders, lambda name: _profile_runtime_scope(homes[name]), ctx.call_mcp, seconds=until - time.monotonic())
 
     def wire(app, adapter) -> None:
         import asyncio
+        from concurrent.futures import ThreadPoolExecutor
         from aiohttp import web
+
+        workers = ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix=f"gtmworks-{kind.APP}")
 
         def route(act: str):
             async def handle(request):
                 refused = adapter._check_auth(request)
                 if refused is not None:
                     return refused
+                until = time.monotonic() + SECONDS
                 try:
                     body = await request.json()
-                    return web.json_response(await asyncio.to_thread(answer, body, act, company_of))
+                    return web.json_response(await asyncio.get_running_loop().run_in_executor(
+                        workers, answer, body, act, lambda main, profiles: company_of(main, profiles, until)))
                 except ValueError as error:
                     return web.json_response({"detail": str(error)}, status=422)
             return handle
