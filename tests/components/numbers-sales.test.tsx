@@ -1,7 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
-import { AppFigures } from '@/app/c/[slug]/numbers/figures';
+import { AppNumbers } from '@/app/c/[slug]/numbers/tiles';
+import { isFigure, numbersTiles } from '@/lib/numbers-tiles.mjs';
 import type { AdSpend } from '@/lib/engine/ad-spend.mjs';
 import type { SalesRead } from '@/lib/engine/sales.mjs';
 import '@/app/globals.css';
@@ -35,7 +36,7 @@ const stub = (spends: unknown[], sales: unknown[], saves: unknown[] = []) => {
  });
  return asked;
 };
-const figures = (owner = true) => <div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner"><AppFigures company="c1" period="7" owner={owner}/></div></div></main></div>;
+const figures = (owner = true) => <div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner"><AppNumbers company="c1" period="7" owner={owner} tiles={numbersTiles.filter(isFigure)}/></div></div></main></div>;
 const tile = (name: string) => document.querySelector(`.kpi[data-figure="${name}"]`)!;
 const value = (name: string) => tile(name).querySelector('.kpi__final')?.parentElement?.textContent?.replace(tile(name).querySelector('.kpi__count')!.textContent!, '') ?? tile(name).querySelector('.kpi__val')!.textContent;
 const names = ['spend', 'leads', 'sales', 'costPerSale', 'revenue', 'costPerLead'];

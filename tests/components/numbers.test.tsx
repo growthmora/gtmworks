@@ -7,7 +7,8 @@ import type { ComponentProps } from 'react';
 import { AgentsFigures, AgentsWeek } from '@/app/c/[slug]/numbers/numbers-board';
 import type { UsageRow } from '@/lib/company-app-items';
 import { NoApp, WaitingRow } from '@/app/c/[slug]/numbers/parts';
-import { AppFigures } from '@/app/c/[slug]/numbers/figures';
+import { AppNumbers } from '@/app/c/[slug]/numbers/tiles';
+import { isFigure, numbersTiles } from '@/lib/numbers-tiles.mjs';
 import { PeriodSwitch } from '@/app/c/[slug]/numbers/numbers-client';
 import { PageFrame } from '@/app/frame';
 import { LogFilters } from '@/app/c/[slug]/log/log-client';
@@ -159,7 +160,7 @@ const numbers = (period: Period, reading: Reading | null = null, apps = true) =>
  return <><div className="gw"><PageFrame title={t('numbers')} actions={<PeriodSwitch slug="rs-learning" period={period}/>}><main className="numbers-page"><div className="dash">
   <p className="page-sub">{t('numbersSub')}</p>
   <div className="dash__inner" key={period}>
-   <AppFigures company="c1" period={period} owner={false}/>
+   <AppNumbers company="c1" period={period} owner={false} tiles={numbersTiles.filter(isFigure)}/>
    <div className="chart-empty"><NoApp t={t} slug="rs-learning" apps={apps}/></div>
   </div>
  </div></main></PageFrame></div></>;
@@ -398,7 +399,7 @@ const stubFigures = (cards = figureCards(), archivedDone: unknown[] = [], rows?:
 const agentsScreen = (company: string, period: Period, canUsage = true) => {
   const { t } = i18n();
   return <><div className="gw"><main className="numbers-page"><div className="dash"><div className="dash__inner">
-    <AppFigures company={company} period={period} owner={false}/>
+    <AppNumbers company={company} period={period} owner={false} tiles={numbersTiles.filter(isFigure)}/>
     <AgentsFigures company={company} slug="rs-learning" period={period} canUsage={canUsage}/>
   </div></div></main></div></>;
 };

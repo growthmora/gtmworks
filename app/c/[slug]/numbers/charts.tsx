@@ -35,12 +35,13 @@ function useFollow(newer:boolean,again:(fresh:boolean)=>void) {
  },[newer,again]);
 }
 
-export function Charts({company,period,owner,spend,sales,noApp}:{company:string,period:Period,owner:boolean,spend:AppRead<AdSpend>,sales:AppRead<SalesRead>,noApp?:ReactNode}) {
+/** The three figures' charts, read once for both panels, and not at all while neither is on the page (`on`, #4202). */
+export function useCharts({company,period,owner,spend,sales,on}:{company:string,period:Period,owner:boolean,spend:AppRead<AdSpend>,sales:AppRead<SalesRead>,on:boolean}):Figure[] {
  const {t}=useI18n();
  const spent=spend.read?.state==='read'?spend.read.current:null, sold=sales.read?.state==='read'?sales.read.current:null;
  const at={spend:spent?.state==='read'?spent.at:0,leads:sold?.leads.state==='read'?sold.leads.at:0,sales:sold?.sales.state==='read'?sold.sales.at:0};
- const spendCharts=useAppRead<ChartsRead>('/api/numbers/charts',company,period,'&of=spend',at.spend?String(at.spend):null);
- const salesCharts=useAppRead<ChartsRead>('/api/numbers/charts',company,period,'&of=sales',at.leads||at.sales?`${at.leads}|${at.sales}`:null);
+ const spendCharts=useAppRead<ChartsRead>('/api/numbers/charts',company,period,'&of=spend',on&&at.spend?String(at.spend):null);
+ const salesCharts=useAppRead<ChartsRead>('/api/numbers/charts',company,period,'&of=sales',on&&(at.leads||at.sales)?`${at.leads}|${at.sales}`:null);
  const chartsOf=(name:Name)=>(name==='spend'?spendCharts:salesCharts).read;
  const chartedOf=(name:Name):Charted|null=>{ const read=chartsOf(name); return !read?null:read.state==='read'&&read[name]||{state:'unread'}; };
  // A spend is read at its oldest account's reading, so one account read anew shows in the amount alone.
@@ -48,7 +49,6 @@ export function Charts({company,period,owner,spend,sales,noApp}:{company:string,
  const newer=(name:Name)=>{ const charted=chartedOf(name); return charted?.state==='read'&&charted.at>=at[name]&&charted.series.some(one=>one.total!==shown(name,one.unit)); };
  useFollow(newer('spend'),spend.again);
  useFollow(newer('leads')||newer('sales'),sales.again);
- if(spend.read?.state==='no_app'&&sales.read?.state==='no_app') return noApp;
  const figure=(name:Name,label:string,app:string):Figure=>{
   const [top,charts]:[AppRead<AdSpend>|AppRead<SalesRead>,AppRead<ChartsRead>]=name==='spend'?[spend,spendCharts]:[sales,salesCharts];
   const state=top.read?.state, missing=state==='read'&&!at[name], read=chartsOf(name), charted=missing?{state:'unread' as const}:state==='read'?chartedOf(name):null;
@@ -57,14 +57,15 @@ export function Charts({company,period,owner,spend,sales,noApp}:{company:string,
    why:state==='no_app'?t('numbersNoSource'):state==='pick'?t(owner?'numbersSpendPick':'numbersSpendPickAsk'):unread?t('numbersUnread'):null,
    busy:top.reading||state==='read'&&!missing&&charts.reading,again:()=>{ if(charted?.state==='read') top.again(true); else (state==='unread'||missing?top:charts).again(false); }};
  };
- const figures=[figure('spend',t('numbersSpend'),metaAds),figure('leads',t('numbersLeads'),odoo),figure('sales',t('numbersSales'),odoo)];
- return <>
-  <section className="panel" aria-labelledby="h-days"><div className="panel__h"><h2 id="h-days">{t('numbersByDay')}</h2></div>
-   <div className="charts">{figures.map(one=><Drawn key={one.name} figure={one} part="days">{(series,span)=><Days label={one.label} series={series} span={span}/>}</Drawn>)}</div>
-   <DaysTable figures={figures}/></section>
-  <section className="panel" aria-labelledby="h-channels"><div className="panel__h"><h2 id="h-channels">{t('numbersByChannel')}</h2></div>
-   <div className="charts">{figures.map(one=><Drawn key={one.name} figure={one} part="channels">{series=><Channels name={one.name} label={one.label} series={series}/>}</Drawn>)}</div></section>
- </>;
+ return [figure('spend',t('numbersSpend'),metaAds),figure('leads',t('numbersLeads'),odoo),figure('sales',t('numbersSales'),odoo)];
+}
+
+/** One panel of the charts: every figure by day, with its table, or by channel. */
+export function ChartsPanel({part,figures}:{part:'days'|'channels',figures:Figure[]}) {
+ const {t}=useI18n();
+ return <section className="panel" aria-labelledby={`h-${part}`}><div className="panel__h"><h2 id={`h-${part}`}>{t(part==='days'?'numbersByDay':'numbersByChannel')}</h2></div>
+  <div className="charts">{figures.map(one=><Drawn key={one.name} figure={one} part={part}>{(series,span)=>part==='days'?<Days label={one.label} series={series} span={span}/>:<Channels name={one.name} label={one.label} series={series}/>}</Drawn>)}</div>
+  {part==='days'&&<DaysTable figures={figures}/>}</section>;
 }
 
 // A figure's place in a panel: its charts, one a currency, or why there are none, then its App, its days and when it was read.

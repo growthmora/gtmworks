@@ -1,5 +1,5 @@
 'use client';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { prefersReducedMotion } from '@/lib/motion';
@@ -86,9 +86,9 @@ export function PeriodSwitch({slug,period}:{slug:string,period:Period}) {
 // and by channel (#4201), then the Agents' work (#3369), then the agents' week beside the waiting list.
 export function NumbersPlaceholder() {
  const {t}=useI18n();
- const block=(height:number,key?:number,wide=false)=><div key={key} className={wide?'sk kpi--wide':'sk'} style={{height,borderRadius:'var(--gw-r-lg)'}}/>;
+ const block=(height:number,key?:number,span?:number)=><div key={key} className="sk" style={{height,borderRadius:'var(--gw-r-lg)','--span':span} as CSSProperties}/>;
  return <div className="dash__inner sk-hold" aria-busy="true"><span className="sr-only">{t('numbersLoading')}</span>
-  <div className="kpis" aria-hidden="true">{[0,1,2,3,4,5].map(index=>block(118,index,index>3))}</div>
+  <div className="kpis" aria-hidden="true">{[0,1,2,3,4,5].map(index=>block(118,index,index>3?6:3))}</div>
   <div aria-hidden="true">{block(340)}</div>
   <div aria-hidden="true">{block(280)}</div>
   <div aria-hidden="true">{block(150)}</div>
@@ -96,7 +96,7 @@ export function NumbersPlaceholder() {
  </div>;
 }
 
-// The figures (figures.tsx). Each count keeps in `drawn` the number it shows, frame by frame, so the next period's counts
+// The figures (figures.tsx) and the panels between them, in one grid. Each count keeps in `drawn` the number it shows, frame by frame, so the next period's counts
 // start from what the eye saw, even mid-count. Once the tiles have read it, the row forgets the period just picked, so a
 // later opening of the page counts from zero again; a figure that turns out unavailable is forgotten by its tile. A child's
 // state is made before its parent's effect runs, so every tile has read both by then.

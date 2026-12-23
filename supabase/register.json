@@ -131,6 +131,10 @@
    "group": "people",
    "why": "Each person who signs in: their name, their language and their account."
   },
+  "numbers_layouts": {
+   "group": "people",
+   "why": "How a Company lays out its Numbers page (#4202): its tiles in their order and those taken off it, the same for every Administrator and Manager."
+  },
   "sidebar_views": {
    "group": "people",
    "why": "Each person's own view of the sidebar in a Company (#3426): how their Conversations and projects are sorted, grouped and filtered, and which sections show, in which order, folded or not, so every device shows the same."
