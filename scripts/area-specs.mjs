@@ -417,6 +417,7 @@ export const NO_BROWSER_SPECS = [
   'lib/model-causes.ts',
   'lib/motion.ts',
   'lib/navigation.ts',
+  'lib/new-id.ts',
   'lib/one-at-a-time.mjs',
   'lib/opens-here.ts',
   'lib/outside-assistant-cards.ts',
