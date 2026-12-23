@@ -37,8 +37,8 @@ const numbers = async ({ apps = true, fails = false, held }: { apps?: boolean, f
    current: { ...day, sales: { state: 'read', at, count: 4, revenue: [{ currency: 'EGP', value: '600' }] }, leads: { state: 'read', at, count: 4 } } });
   return Response.json({ state: 'unread' });
  });
- const drawn = kept.now, tree = (from: KeptLayout) => <div className="gw"><main className="numbers-page"><div className="dash">
-  <NumbersTiles company={company} period="7" owner drawn={from} noApp={<p>No app reports figures here yet</p>}><section className="panel after">The Agents’ work</section></NumbersTiles></div></main></div>;
+ const drawn = kept.now, tree = (from: KeptLayout, person = 'omar') => <div className="gw"><main className="numbers-page"><div className="dash">
+  <NumbersTiles company={company} person={person} period="7" owner drawn={from} noApp={<p>No app reports figures here yet</p>}><section className="panel after">The Agents’ work</section></NumbersTiles></div></main></div>;
  const screen = await render(tree(drawn));
  return { screen, asked, changes, kept, drawn, tree };
 };
@@ -176,6 +176,22 @@ test('a change still on its way when the period changes is drawn on the new page
  await next.unmount(); await render(tree(drawn));
  await expect.poll(tiles).toEqual(without('leads', 'sales'));
  expect(said).toEqual([]);
+});
+
+test('a change still on its way is not drawn for another person who signs in, whose own does not wait for it', async () => {
+ let letGo = () => {};
+ const { screen, changes, drawn, tree } = await numbers({ held: new Promise<void>(resolve => { letGo = resolve; }) });
+ await screen.getByRole('button', { name: 'Edit tiles' }).click();
+ await screen.getByRole('checkbox', { name: 'Show Leads' }).click();
+ await expect.poll(() => changes.length).toBe(1);
+ await screen.unmount(); const next = await render(tree(drawn, 'sara'));
+ expect(tiles()).toEqual(first);
+ await next.getByRole('button', { name: 'Edit tiles' }).click();
+ await next.getByRole('checkbox', { name: 'Show Sales' }).click();
+ await expect.poll(() => changes.length).toBe(2);
+ // Omar's is kept after Sara's, so theirs is the one told of another person.
+ letGo();
+ await expect.poll(() => said).toEqual(['Someone else changed the tiles too. This is the page now.']);
 });
 
 test('a change that was not kept goes back', async () => {

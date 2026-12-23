@@ -45,44 +45,47 @@ export function NumbersHead({children}:{children?:ReactNode}) {
  return <div className="tiles-head"><p className="page-sub">{t('numbersSub')}</p>{children}</div>;
 }
 
-// What this tab knows of each Company's layout past what the server drew: the newest one a change was answered, and the
+// What this tab knows, for each person and Company, of the layout past what the server drew: the newest one a change was answered, and the
 // changes still on their way. It is the tab's and not the page's, which a change of period draws anew: the new page is told
 // when an earlier change is kept, its own wait behind those (`queues`), and a page the browser kept from before a change
 // (Back) is drawn with it.
 type Own={newest:KeptLayout|null,waiting:TilesChange[]};
 const nothing:Own={newest:null,waiting:[]};
 const owns=new Map<string,Own>(), queues=new Map<string,Promise<void>>(), listeners=new Set<()=>void>();
-const ownOf=(company:string)=>owns.get(company)??nothing;
-const put=(company:string,own:Own)=>{ owns.set(company,own); listeners.forEach(told=>told()); };
+const ownOf=(key:string)=>owns.get(key)??nothing;
+const put=(key:string,own:Own)=>{ owns.set(key,own); listeners.forEach(told=>told()); };
 const subscribe=(told:()=>void)=>{ listeners.add(told); return ()=>{ listeners.delete(told); }; };
 const newer=(drawn:KeptLayout,newest:KeptLayout|null)=>newest&&newest.revision>drawn.revision?newest:drawn;
 
+// How long a change waits for its answer before the ones behind it go on.
+const answerWithin=20000;
+
 // The Company's layout and the changes to it. Each change is drawn at once and sent one at a time, as itself and never as a
 // whole layout, so the server makes it on what another person kept meanwhile and both stay; the answer is what is drawn.
-function useLayout(company:string,drawn:KeptLayout) {
- const {t}=useI18n(); const router=useRouter();
- const {newest,waiting}=useSyncExternalStore(subscribe,()=>ownOf(company),()=>nothing);
+function useLayout(company:string,person:string,drawn:KeptLayout) {
+ const {t}=useI18n(); const router=useRouter(); const key=`${person} ${company}`;
+ const {newest,waiting}=useSyncExternalStore(subscribe,()=>ownOf(key),()=>nothing);
  const send=async(one:TilesChange)=>{
-  const before=newer(drawn,ownOf(company).newest).revision;
-  const kept=await ask<KeptLayout&{state:string}>('/api/numbers/layout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,change:one})});
-  const own=ownOf(company);
-  put(company,{newest:kept?newer(kept,own.newest):own.newest,waiting:own.waiting.filter(other=>other!==one)});
+  const before=newer(drawn,ownOf(key).newest).revision;
+  const kept=await ask<KeptLayout&{state:string}>('/api/numbers/layout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,person,change:one}),signal:AbortSignal.timeout(answerWithin)});
+  const own=ownOf(key);
+  put(key,{newest:kept?newer(kept,own.newest):own.newest,waiting:own.waiting.filter(other=>other!==one)});
   // With no answer the change may still have been kept, so the page is read again and shows which.
   if(!kept) { toast(t('numbersTilesNotSaved'),{icon:'x'}); router.refresh(); }
   else if('reset' in one) toast(t('numbersTilesResetDone'),{icon:'restore'});
   else if(before>=0&&kept.revision>before+1) toast(t('numbersTilesOthers'));
  };
  const change=(one:TilesChange)=>{
-  const own=ownOf(company); put(company,{...own,waiting:[...own.waiting,one]});
-  queues.set(company,(queues.get(company)??Promise.resolve()).then(()=>send(one)));
+  const own=ownOf(key); put(key,{...own,waiting:[...own.waiting,one]});
+  queues.set(key,(queues.get(key)??Promise.resolve()).then(()=>send(one)));
  };
  return {layout:waiting.reduce<Layout>(changed,newer(drawn,newest)),change};
 }
 
 /** The Company's tiles under their line, then the rest of the page (`children`). */
-export function NumbersTiles({company,period,owner,drawn,noApp,children}:{company:string,period:Period,owner:boolean,drawn:KeptLayout,noApp:ReactNode,children?:ReactNode}) {
+export function NumbersTiles({company,person,period,owner,drawn,noApp,children}:{company:string,person:string,period:Period,owner:boolean,drawn:KeptLayout,noApp:ReactNode,children?:ReactNode}) {
  const {t}=useI18n(); const [editing,setEditing]=useState(false);
- const {layout,change}=useLayout(company,drawn);
+ const {layout,change}=useLayout(company,person,drawn);
  const tiles=layout.order.filter(tile=>!layout.hidden.includes(tile));
  return <><NumbersHead><button type="button" className="btn btn--secondary btn--sm" aria-haspopup="dialog" onClick={()=>setEditing(true)}>{t('numbersTilesEdit')}</button></NumbersHead>
   <div className="dash__inner">{tiles.length>0&&<AppNumbers company={company} period={period} owner={owner} noApp={noApp} tiles={tiles}/>}{children}</div>

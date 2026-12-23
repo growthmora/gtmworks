@@ -326,7 +326,8 @@ test('an Administrator reads the campaigns beside their sales, orders them and o
 test('an Administrator and a Manager lay out the tiles for each other at once, and a Contributor and a Viewer are given no control and refused',async({page,browser})=>{
  const tiles=(of:Page)=>of.locator('[data-tile]').evaluateAll(all=>all.map(one=>one.getAttribute('data-tile')));
  const first=['spend','leads','sales','costPerSale','revenue','costPerLead','days','channels','campaigns'];
- const ask=(of:Page,change:object)=>of.evaluate(async([company,change])=>(await fetch('/api/numbers/layout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,change})})).status,[rs,change] as const);
+ const omar='20000000-0000-0000-0000-000000000001';
+ const ask=(of:Page,change:object)=>of.evaluate(async([company,person,change])=>(await fetch('/api/numbers/layout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,person,change})})).status,[rs,omar,change] as const);
  const context=await browser.newContext(); const theirs=await context.newPage();
  try {
   await page.setViewportSize({width:1440,height:900});
