@@ -62,7 +62,9 @@ function useLive<T>(pick:(live:Live)=>T,outside:T):T {
 // reload. A draw that still lists the old Agents (its own read failed) is asked for again for the same answer only
 // once every `redrawEvery` answers: the page mends itself once the read does, and a read that keeps failing is not asked
 // for every 5 seconds. `role` is the reader's Role the page was drawn for: given another, the page is drawn again the same
-// way, so it offers what they may do now, and takes nothing they are writing.
+// way, so it offers what they may do now, and takes nothing they are writing. The Plan board's page is not (#4431): drawing it again
+// loads the board inside it anew, with what is being written there; its own socket closes, and the page is drawn for the new
+// Role once the person goes to another.
 export function SidebarLive({company,person,agents,role,states,children}:{company:string,person:string,agents:string[],role?:string,states:Record<string,AgentFaceState>,children:ReactNode}) {
  const {t}=useI18n(); const words=useRef(t); useEffect(()=>{ words.current=t; });
  const [session]=useState(sessionWatch);
@@ -79,6 +81,7 @@ export function SidebarLive({company,person,agents,role,states,children}:{compan
  const place=useShellPlace();
  const openAgent=place.agent&&(place.chat||place.section==='team')?place.agent:null;
  const openRef=useRef<string|null>(openAgent); useEffect(()=>{ openRef.current=openAgent; },[openAgent]);
+ const onPlan=useRef(false); useEffect(()=>{ onPlan.current=place.section==='plan'; },[place.section]);
  const hiddenOpen=useRef(new Set<string>());
  const drawn=standingKey(agents,role);
  const redrawn=useRef<{listed:string,answers:number}|null>(null);
@@ -102,7 +105,7 @@ export function SidebarLive({company,person,agents,role,states,children}:{compan
   };
   const redraw=(answer:SidebarNow)=>{
    if(!answer.agents||typeof answer.agents!=='object') return;
-   const listed=standingKey(Object.keys(answer.agents),role&&answer.role?answer.role:role);
+   const listed=standingKey(Object.keys(answer.agents),role&&answer.role&&!onPlan.current?answer.role:role);
    // Drawn again as it stands: a later change asks again, even for one a failed draw was asked for before.
    if(listed===drawn) { redrawn.current=null; return; }
    // The Agent this chat has open was hidden from the reader (#3467): keep the page where it is, so its chat tells them
