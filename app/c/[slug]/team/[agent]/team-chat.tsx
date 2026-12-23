@@ -3,6 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
+import { newChatRead, useChatRead } from '@/app/details-after';
 import { AgentDetails, HeadPill, useDetailsPanel, type DetailsAgent } from '@/app/agent-details';
 import type { AgentDetailsView } from '@/app/agent-details-server';
 import { ConversationTurns, useConversationText } from '@/app/conversation-thread';
@@ -68,7 +69,7 @@ const withoutLive=(record:ConversationRecord,asking:readonly Asking[]):Conversat
 
 export default function TeamChat({slug,company,agent,personName,record:first,writer,writing:openAtFirst,more:moreAtFirst,nextOffset:offsetAtFirst,details=null,detailsOpen=true}:{slug:string,company:string,agent:{id:string,name:string,connection_id?:string,main?:boolean,made?:DetailsAgent['made']},personName:string,record:ConversationRecord,writer:boolean,writing:boolean,more:boolean,nextOffset:number,details?:Promise<AgentDetailsView>|AgentDetailsView|null,detailsOpen?:boolean}) {
  const {t}=useI18n(); const {c,cb}=useConversationText();
- const panel=useDetailsPanel(detailsOpen);
+ const panel=useDetailsPanel(detailsOpen); const [chatRead]=useState(newChatRead);
  const renamed=useAgentRenames(); const agentName=shownName(renamed,agent.id,agent.name);
  const detailsAgent=useMemo<DetailsAgent>(()=>({id:agent.id,connection_id:agent.connection_id??'',name:agentName,main:agent.main===true,made:agent.made??null}),[agent.id,agent.connection_id,agent.main,agent.made,agentName]);
  const lost=useAgentLost(agent.id);
@@ -209,6 +210,8 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
  // read at once, so the reply is in before the live parts go.
  // shortcut: a turn still open after five minutes stops being followed by this read until the page is opened again (its
  // live Steps go on); upgrade if a team chat turn is seen to run that long.
+ // The page opens with its messages drawn: the details beside them read after this read is asked (app/details-after.ts).
+ useChatRead(chatRead,true);
  useEffect(()=>{
   let gone=false; let timer:ReturnType<typeof setTimeout>;
   const started=Date.now();
@@ -388,6 +391,6 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
     </div>
    </div>
   </div>
-  {details&&<AgentDetails key={agent.id} panel={panel} agent={detailsAgent} details={details} slug={slug} suggest={writer?text=>box.current?.fill(text):undefined}/>}
+  {details&&<AgentDetails key={agent.id} panel={panel} agent={detailsAgent} details={details} slug={slug} chat={chatRead} suggest={writer?text=>box.current?.fill(text):undefined}/>}
  </div>;
 }

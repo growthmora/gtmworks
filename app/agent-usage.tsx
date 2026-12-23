@@ -3,10 +3,10 @@ import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { usageMoney } from '@/lib/settings-sections.mjs';
 import { agentPageHref } from '@/lib/agent-page.mjs';
-import type { Routine } from '@/lib/engine.mjs';
 import type { ProfileUsage } from '@/lib/engine/sessions.mjs';
 import { partUrl, useSettingsPart } from './settings-part-read';
 import { usePart } from './agent-details-parts';
+import { readRoutinesOf, type RoutinesRead } from './agent-routines-read';
 
 // One Agent's own usage on its page (#3996), read live from its Engine profile by the reader's session (agentUsage part):
 // an Agent hidden from the reader reads nothing (lib/company-apps.mjs readAgentUsage). The route is the same Settings
@@ -38,13 +38,13 @@ export function AgentUsagePart({company,agent,asked=0}:{company:string,agent:str
  </section>;
 }
 
-const routinesOf=(body:unknown)=>{ const read=body as {routines?:unknown}; return Array.isArray(read?.routines)?read.routines as Routine[]:null; };
+const routinesOf=(read:unknown)=>Array.isArray(read)?read as Exclude<RoutinesRead,string>:null;
 // "Needs your attention" on an Agent's page (#3996): each of its Routines whose last run failed, read from the Engine
 // when the page is drawn, as Hermes Desktop's Agent overview says it. An Agent hidden from the reader has no Routines
 // from the route, so nothing shows.
 export function AgentNeeds({company,agent,slug}:{company:string,agent:string,slug:string}) {
  const {t,locale}=useI18n();
- const [read]=usePart(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,routinesOf);
+ const [read]=usePart(`/api/agent-routines?company=${encodeURIComponent(company)}&agent=${encodeURIComponent(agent)}`,routinesOf,()=>readRoutinesOf(company,agent));
  if(read.state!=='found') return null;
  const failed=read.value.filter(routine=>routine.lastStatus==='failed');
  if(!failed.length) return null;

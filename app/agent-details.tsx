@@ -18,6 +18,7 @@ import type { AgentDetailsView } from '@/app/agent-details-server';
 import { panelCookies } from '@/lib/panel-cookies';
 import { DetailsChat, onShowRoutines } from '@/app/details-routines';
 import { DetailsFace } from '@/app/agent-look-window';
+import { AfterChat, useGateAfterChat, type ChatRead, type Gate } from '@/app/details-after';
 
 export type DetailsAgent={id:string,connection_id:string,name:string,main:boolean,made?:Made|null};
 // The reference keeps the details beside the chat from 1024px up; below that they slide over it (design-reference:
@@ -118,11 +119,12 @@ function DetailsShell({panel,label,start,children}:{panel:DetailsPanel,label:str
 // and what its reads give (the state, the tab's lists) takes its place when they arrive. `tab` is then the open tab.
 type Details=AgentDetailsView|Promise<AgentDetailsView>;
 // `suggest` puts a sentence in this Agent's chat message field (the Routines section's "Try writing", #205); it is
-// missing for a reader who may not write.
-export function AgentDetails({panel,agent,details,tab:first,slug,suggest}:{panel:DetailsPanel,agent:DetailsAgent,details:Details,tab?:DetailsTab,slug:string,suggest?:(sentence:string)=>void}) {
+// missing for a reader who may not write. `chat` is the chat's own first read of its messages, which goes before the panel's
+// reads (app/details-after.ts, #4510).
+export function AgentDetails({panel,agent,details,tab:first,slug,chat:chatRead,suggest}:{panel:DetailsPanel,agent:DetailsAgent,details:Details,tab?:DetailsTab,slug:string,chat?:ChatRead,suggest?:(sentence:string)=>void}) {
  const {t}=useI18n(); const about=useAgentAbout(agent.id);
  const [tab,setTab]=useState<Tab>(()=>pickTab(first??(details as AgentDetailsView).tab) as Tab);
- const {overlay,open:show,close:hide}=panel;
+ const {overlay,open:show,close:hide}=panel; const tabBox=useRef<HTMLDivElement>(null); const gate=useGateAfterChat(panel.expanded,tabBox,chatRead);
  // "See it in details" under a reply in which the Agent made a Routine (#205): the panel opens on Activity, where the
  // Routines section takes the ask.
  useEffect(()=>onShowRoutines(()=>{ show(); setTab('activity'); }),[show]);
@@ -142,7 +144,7 @@ export function AgentDetails({panel,agent,details,tab:first,slug,suggest}:{panel
   event.preventDefault();
   const step=event.key==='ArrowLeft'?-1:1;
   const next=open[(from+step+open.length)%open.length].key;
-  setTab(next); document.getElementById(`dp-tab-${next}`)?.focus();
+  gate.open(); setTab(next); document.getElementById(`dp-tab-${next}`)?.focus();
  };
  return <DetailsShell panel={panel} label={t('chatDetailsOf',agent.name)} start={<Link className="circle-btn" id="dp-settings" href={agentPageHref(slug,agent.id,'settings')} aria-label={t('chatAgentSettings',agent.name)} title={t('settings')}><ShellIcon name="gear"/></Link>}>
   <div className="dp-id">
@@ -154,15 +156,18 @@ export function AgentDetails({panel,agent,details,tab:first,slug,suggest}:{panel
    </div>
   </div>
   <div className="segmented dp-tabs" role="tablist" aria-label={t('chatDetailsOf',agent.name)} onKeyDown={move}>{tabs.map(item=>
-   <button key={item.key} type="button" role="tab" id={`dp-tab-${item.key}`} aria-selected={tab===item.key} aria-controls="dp-panel" tabIndex={tab===item.key?0:-1} onClick={()=>setTab(item.key)}>{t(item.label)}</button>)}</div>
-  <div id="dp-panel" role="tabpanel" aria-labelledby={`dp-tab-${tab}`} className="dp-sections"><DetailsChat value={chat}><Later details={details} part={tab}/></DetailsChat></div>
+   <button key={item.key} type="button" role="tab" id={`dp-tab-${item.key}`} aria-selected={tab===item.key} aria-controls="dp-panel" tabIndex={tab===item.key?0:-1} onClick={()=>{ gate.open(); setTab(item.key); }}>{t(item.label)}</button>)}</div>
+  <div id="dp-panel" role="tabpanel" aria-labelledby={`dp-tab-${tab}`} className="dp-sections" ref={tabBox}><DetailsChat value={chat}><Later details={details} part={tab} gate={gate}/></DetailsChat></div>
  </DetailsShell>;
 }
 
 // One part of the details once they are read; until then an idle state and an empty tab. Kept apart (memo), so the panel
-// drawn again while a part still streams in does not draw that part a second time beside its streamed copy (#172).
-const Later=memo(function Later({details,part,agent}:{details:Details,part:'face'|'state'|Tab,agent?:string}) {
- return 'then' in details?<Suspense fallback={part==='face'||part==='state'?<Part view={{status:'idle'}} part={part} agent={agent}/>:null}><Read details={details} part={part} agent={agent}/></Suspense>:<Part view={details} part={part} agent={agent}/>;
+// drawn again while a part still streams in does not draw that part a second time beside its streamed copy (#172). A tab
+// (`gate`) comes after the chat's own messages.
+const Later=memo(function Later({details,part,agent,gate}:{details:Details,part:'face'|'state'|Tab,agent?:string,gate?:Gate}) {
+ const drawn='then' in details?<Read details={details} part={part} agent={agent}/>:<Part view={details} part={part} agent={agent}/>;
+ if(gate) return <Suspense fallback={null}><AfterChat gate={gate}/>{drawn}</Suspense>;
+ return 'then' in details?<Suspense fallback={<Part view={{status:'idle'}} part={part} agent={agent}/>}>{drawn}</Suspense>:drawn;
 });
 // The head's state in words: a Run the open chat sees waiting out a provider's usage limit says so (#3194), as its face does.
 function StateWords({agent,status}:{agent?:string,status:AgentFaceState}) {
