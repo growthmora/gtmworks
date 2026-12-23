@@ -10,3 +10,4 @@ decision: new
 
 | `settings-part-kept.spec.ts` "Models opened a second time after a reload shows what it read before, then the new read, while every Engine call takes three seconds" | stays | Only the whole app with a slow fake Engine shows a reload drawn from the web process's memory, the new read landing behind it, and the lines the server writes. |
 | `settings-part-kept.spec.ts` "a save written to the Engine drops what the web process kept, so the next open waits for the Engine again" | stays | A save through the real route and the web process's memory only meet in the running app. |
+| `settings-part-kept.spec.ts` "Models opened after the Owner sent a message still shows what it read before, with every Engine call held" | stays | A chat's own writes to the Engine and the kept reads of Settings only meet in the running app (#4248). |
