@@ -84,8 +84,9 @@ test('a board whose settings change under someone writing keeps their words unti
   await theirs.locator('body').evaluate(body=>{ body.dataset.drawnBefore='yes'; });
   const settings=(await admin.call('GET',`boards/${board}`)).body.settings as {companyEditing:boolean};
   expect((await admin.call('PATCH',`boards/${board}`,{companyEditing:!settings.companyEditing})).status).toBe(200);
-  // Longer than the page waits before it looks again: the words are still there.
-  await member.page.waitForTimeout(2500);
+  // A change made after it is on the page, so the setting's was heard: the words are still there.
+  expect((await admin.call('PATCH',`boards/${board}`,{name:'Launch in spring'})).status).toBe(200);
+  await expect(theirs.locator('#board-name')).toContainText('Launch in spring');
   await expect(box).toHaveValue('Shot at nine');
   await expect(theirs.locator('body')).toHaveAttribute('data-drawn-before','yes');
   await box.press('Control+Enter');
