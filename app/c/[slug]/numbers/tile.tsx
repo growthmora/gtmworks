@@ -10,7 +10,7 @@ import { FigureCount, figureStart, forgetFigure } from './numbers-client';
 export type Value={currency?:string,value:number,digits:number};
 
 /** The whole days read, in the App's own days: "Dec 16 – Dec 22". */
-const dateRange=({since,until}:{since:string,until:string},locale:string)=>{
+export const dateRange=({since,until}:{since:string,until:string},locale:string)=>{
  const name=new Intl.DateTimeFormat(locale,{day:'numeric',month:'short',timeZone:'UTC'});
  return `${name.format(new Date(`${since}T00:00:00Z`))} – ${name.format(new Date(`${until}T00:00:00Z`))}`;
 };

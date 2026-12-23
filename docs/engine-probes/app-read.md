@@ -57,6 +57,7 @@ server (`meta.py`, the shapes read live on 2026-12-23, on #4198). `beta` has no 
 | `POST /gtmworks/ad-spend` before any is picked | `{"state": "pick"}` |
 | after two are picked | `1234.56` EGP for the period and for the one before it |
 | asked again | the same reading, and the App is not called |
+| `POST /gtmworks/ad-spend/charts` (#4201) | the same reading by day and by channel, a day with no row a zero, the account's time zone named |
 | for `beta` | `{"state": "no_app"}` |
 | with no key | 401 |
 
@@ -69,6 +70,7 @@ revenue of #4199 (`gtmworks-plugin/sales.py`), whose routes stand on the same li
 | --- | --- |
 | `POST /gtmworks/sales` | 253 sales, `2525.0` EGP and `22.5` USD, and 130 leads, for both periods |
 | asked again | the same reading, and the App is not called |
+| `POST /gtmworks/sales/charts` (#4201) | the same sales and leads by day and by channel, `null` naming what has none |
 | `POST /gtmworks/sales/rule` with a filter Odoo refuses | `{"state": "refused", "part": "sales", "why": "odoo", "said": "Invalid field 'sale.order.wrong' in request"}`, and the rule in use stays |
 | with one it takes | `{"state": "saved", "days": 30, "sales": 253, "leads": 130}`, and it is the rule in use |
 | for `beta` | `{"state": "no_app"}` |
@@ -101,5 +103,9 @@ one week. What it settled:
 - **A refusal and an Odoo that is not there read differently.** The tool's own answer starts `Error executing tool
   aggregate_records:` and gives Odoo's reason (`Invalid field 'sale.order.wrong' in request`); with Odoo stopped it is
   `Cannot connect to Odoo server (next attempt in 1s)`.
+- **It groups by day in the time zone `context` names** (#4201): `date_order:day` with `{"tz": "Africa/Cairo"}` gives each
+  day's start in UTC, a second before midnight falling in the day before. A zone Odoo does not know is no error, it cuts at
+  UTC's midnight, so the starts are checked. Before 19 (tried on 17) the start is in `__range`, beside a name in the
+  user's language, and every group repeats the whole filter. A group with no `source_id` comes as `false`.
 - An unknown state in a filter (`["state", "=", "sold"]`) is no error: Odoo finds nothing. The count shown when a rule is
   saved is what tells it.

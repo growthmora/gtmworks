@@ -77,7 +77,7 @@ test('one app failing leaves the other\'s figures, and what needs both is unavai
  // Trying again asks Odoo alone.
  (tile('sales').querySelector('button') as HTMLElement).click();
  await expect.poll(() => tile('costPerSale').querySelector('.kpi__final')?.textContent).toBe('25.00');
- expect(asked.map(([url]) => url.split('?')[0]).sort()).toEqual(['/api/numbers/sales', '/api/numbers/sales', '/api/numbers/spend']);
+ expect(asked.map(([url]) => url.split('?')[0]).filter(url => url !== '/api/numbers/charts').sort()).toEqual(['/api/numbers/sales', '/api/numbers/sales', '/api/numbers/spend']);
  await other.unmount();
 });
 

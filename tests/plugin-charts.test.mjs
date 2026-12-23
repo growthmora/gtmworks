@@ -178,8 +178,8 @@ out['no_app'] = [company(sales.Company, Odoo(), holders=False).charts(7), compan
 
 class Meta:
     """The accounts' spend: by account, a day's amount by channel."""
-    def __init__(self, spent, currency=None):
-        self.spent, self.currency, self.calls, self.change = spent, currency or {}, [], None
+    def __init__(self, spent, currency=None, zones=None):
+        self.spent, self.currency, self.zones, self.calls, self.change = spent, currency or {}, zones or {}, [], None
     def __call__(self, server, tool, asked):
         assert server == 'meta-ads'
         self.calls.append([tool, asked])
@@ -189,6 +189,8 @@ class Meta:
         if tool == 'ads_get_ad_accounts':
             return {'ok': True, 'result': json.dumps({'ad_accounts': [{'ad_account_id': ident, 'currency': self.currency.get(ident, 'EGP'), 'is_ads_mcp_enabled': True, 'is_queryable': True} for ident in self.spent]})}
         ident, span = asked['ad_account_id'], json.loads(asked['time_range'])
+        if 'timezone_name' in asked['fields']:
+            return self.said([{'id': ident, 'name': 'x', 'timezone_name': self.zones.get(ident, 'Africa/Cairo')}])
         rows = {}
         for day, channels in self.spent[ident].items():
             if span['since'] <= day <= span['until']:
@@ -197,7 +199,7 @@ class Meta:
                     rows[key] = rows.get(key, 0) + cents
         if not rows and not asked.get('time_increment') and not asked.get('breakdowns'):
             rows = {('name', 'x'): 0}
-        return self.said([{'id': ident, key: value, **({'date_stop': value} if key == 'date_start' else {}), **({'amount_spent': {'value': f'{cents // 100}.{cents % 100:02d}', 'unit': self.currency.get(ident, 'EGP')}} if cents else {})} for (key, value), cents in rows.items()])
+        return self.said([{'id': ident, key: value, **({'date_stop': value} if key == 'date_start' else {}), **({'amount_spent': {'value': f'{cents // 100}.{cents % 100:02d}'.rstrip('0').rstrip('.'), 'unit': self.currency.get(ident, 'EGP')}} if cents else {})} for (key, value), cents in rows.items()])
     @staticmethod
     def said(rows, **more):
         return {'ok': True, 'result': json.dumps({'ad_entities': json.dumps(rows), **more})}
@@ -207,14 +209,14 @@ def spender(app, pick=None):
     made.pick(pick or list(app.spent))
     app.calls.clear()
     return made
-two = Meta({'1': {'2026-12-16': {'facebook': 10, 'instagram': 20}, '2026-12-19': {'facebook': 100000}, '2026-12-10': {'facebook': 5}, '2026-12-17': {'threads': 0}},
-            '2': {'2026-12-16': {'instagram': 20, None: 7}}, '3': {'2026-12-22': {'facebook': 550}}, '4': {}}, {'3': 'USD'})
+two = Meta({'1': {'2026-12-16': {'facebook': 10, 'instagram': 20}, '2026-12-19': {'facebook': 100000}, '2026-12-10': {'facebook': 5}},
+            '2': {'2026-12-16': {'instagram': 20, 'unknown': 7}}, '3': {'2026-12-22': {'facebook': 550}}, '4': {}}, {'3': 'USD'})
 main = spender(two)
 top = main.spend(7, False)['current']
 charts = main.charts(7)
 out['spend'] = charts
 out['spend_top'] = [top['spend'], top['at'] == charts['spend']['at']]
-out['spend_asked'] = [{key: asked.get(key) for key in ('level', 'fields', 'time_range', 'time_increment', 'breakdowns')} for tool, asked in two.calls if asked['ad_account_id'] == '1'][-2:]
+out['spend_asked'] = [{key: asked.get(key) for key in ('level', 'fields', 'time_range', 'time_increment', 'breakdowns')} for tool, asked in two.calls if asked.get('ad_account_id') == '1' and 'amount_spent' in asked['fields']][-2:]
 calls = len(two.calls)
 out['spend_kept'] = [main.charts(7) == charts, len(two.calls) - calls]
 
@@ -248,6 +250,19 @@ app = Meta({'1': {'2026-12-16': {'facebook': 1000}}, '2': {'2026-12-16': {'faceb
 both = spender(app)
 app.change = lambda tool, asked: Meta.said([{'id': '2', 'date_start': '2026-12-16', 'date_stop': '2026-12-16', **amount('1')}]) if asked.get('time_increment') and asked['ad_account_id'] == '2' else None
 out['one_of_two'] = [[each['unit'], each['days']] for each in both.charts(7)['spend']['series']]
+# The channels a hair short of the total, and by more than one in a thousand; and more than it.
+out['short'] = {}
+for short, value in {'a hair': '29.99', 'too much': '29.9', 'over': '30.01'}.items():
+    app = lone(); lone_company = spender(app)
+    app.change = lambda tool, asked: Meta.said([{'id': '1', 'publisher_platform': 'facebook', **amount(value)}]) if asked.get('breakdowns') else None
+    out['short'][short] = named(first(lone_company.charts(7))['channels'])
+# The accounts' time zones: the Company's midnight by another name is no other day.
+def zones(name, **more):
+    app = Meta({'1': {}, '2': {}}, zones={'1': 'Africa/Tripoli', '2': name}); own = spender(app)
+    app.change = more.get('change')
+    return own.charts(7)['spend']['zones']
+out['zones'] = [zones('Africa/Cairo'), zones('America/Los_Angeles'), zones('Nowhere/Here'), zones(None),
+                zones('x', change=lambda tool, asked: Meta.said([], additional_info={'unsupported_fields': 'timezone_name'}) if 'timezone_name' in asked['fields'] else None)]
 out['pick'] = company(ads.Company, lone()).charts(7)
 
 out['tools'] = sorted({tool for app in (two, many, paid) for tool, _ in app.calls})
@@ -304,23 +319,28 @@ test('leads or sales that could not be split leave the rest, and rows that are n
 
 test('the spend by day and by channel is the whole of the spend, one chart a currency, added to the cent',()=>{
  const out=said();
- assert.deepEqual(out.spend,{state:'read',app:'meta-ads',since:'2026-12-16',until:'2026-12-22',spend:{state:'read',at:out.spend.spend.at,series:[
-  {...egp('0.57','0','0','1000.00','0','0','0'),channels:[{name:'facebook',value:'1000.10'},{name:'instagram',value:'0.40'},{name:null,value:'0.07'}]},
-  {unit:'USD',days:['0','0','0','0','0','0','5.50'],channels:[{name:'facebook',value:'5.50'}]}]}});
- assert.deepEqual(out.spend_top,[[{currency:'EGP',value:'1000.57'},{currency:'USD',value:'5.50'}],true]);
+ assert.deepEqual(out.spend,{state:'read',app:'meta-ads',since:'2026-12-16',until:'2026-12-22',spend:{state:'read',at:out.spend.spend.at,zones:[],series:[
+  {...egp('0.57','0','0','1000','0','0','0'),channels:[{name:'facebook',value:'1000.1'},{name:'instagram',value:'0.4'},{name:null,value:'0.07'}]},
+  {unit:'USD',days:['0','0','0','0','0','0','5.5'],channels:[{name:'facebook',value:'5.5'}]}]}});
+ assert.deepEqual(out.spend_top,[[{currency:'EGP',value:'1000.57'},{currency:'USD',value:'5.5'}],true]);
  const asked={level:'ad_account',fields:['id','name','amount_spent'],time_range:'{"since": "2026-12-16", "until": "2026-12-22"}',time_increment:null,breakdowns:null};
  assert.deepEqual(out.spend_asked,[{...asked,time_increment:'1'},{...asked,breakdowns:['publisher_platform']}]);
  assert.deepEqual(out.spend_kept,[true,0]);
- assert.deepEqual(out.grew,[['10.00','0','0','20.00','0','0','1.00'],[['facebook','31.00']],[{currency:'EGP',value:'31.00'}]]);
+ assert.deepEqual(out.grew,[['10','0','0','20','0','0','1'],[['facebook','31']],[{currency:'EGP',value:'31'}]]);
 });
 
 test('a day Meta Ads left out is a zero only when the rest add up to the spend; otherwise it is none',()=>{
- const out=said(); const channels=[['facebook','30.00']]; const gap=['10',null,null,null,null,null,null];
+ const out=said(); const channels=[['facebook','30']]; const gap=['10',null,null,null,null,null,null];
  for(const name of ['a day left out','an amount that is none','another currency']) assert.deepEqual(out.spend_gap[name],[gap,channels],name);
  for(const name of ['none','twice','outside','no day','too much']) assert.deepEqual(out.spend_gap[name],[null,channels],name);
  assert.deepEqual([out.capped,out.no_platform],[null,null]);
- assert.deepEqual(out.one_of_two,[['EGP',['11.00',null,null,null,null,null,null]],['USD',['1.00','0','0','0','0','0','0']]]);
+ assert.deepEqual(out.short,{'a hair':[['facebook','29.99'],[null,'0.01']],'too much':null,over:null});
+ assert.deepEqual(out.one_of_two,[['EGP',['11',null,null,null,null,null,null]],['USD',['1','0','0','0','0','0','0']]]);
  assert.deepEqual([out.spend_unread,out.pick],[{state:'unread'},{state:'pick'}]);
+});
+
+test('a time zone that cuts the ad account\'s days elsewhere is named, and one that could not be read is none',()=>{
+ assert.deepEqual(said().zones,[[],['America/Los_Angeles'],[null],[null],[null]]);
 });
 
 test('only the read tools are called, and a request for another period is refused',()=>{

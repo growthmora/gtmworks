@@ -378,7 +378,7 @@ test('a reading is not given again once the App is off for the Agent whose sign-
 
 test('the routes check the Engine\'s key first and work on threads of their own, never the gateway\'s',()=>{
  const own=['spend','gtmworks-meta-ads'];
- assert.deepEqual(said().routes,[['/gtmworks/ad-accounts','/gtmworks/ad-accounts/pick','/gtmworks/ad-spend'],
+ assert.deepEqual(said().routes,[['/gtmworks/ad-accounts','/gtmworks/ad-accounts/pick','/gtmworks/ad-spend','/gtmworks/ad-spend/charts'],
   [[401,null],[200,{state:'pick'}],[422,{detail:'days'}],[200,{state:'pick'}]],[own,own,own]]);
 });
 

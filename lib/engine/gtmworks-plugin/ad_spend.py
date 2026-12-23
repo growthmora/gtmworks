@@ -20,18 +20,22 @@ import logging
 import re
 import secrets
 import string
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from . import app_read
-from .app_read import CURRENCY, Unread, by_channel, by_day, days_of, named, pages, periods
+from .app_read import CURRENCY, Unread, by_channel, by_day, days_in, days_of, named, pages, periods
 
 APP = "meta-ads"
 ACCOUNTS_TOOL, ENTITIES_TOOL = app_read.READS[APP]
 # Small enough for a page to stay under the Engine's 64 KB cap on a plugin's result.
 PAGE = 25
 ACCOUNT = re.compile(r"^[0-9]{1,32}$")
-# The app's own split of the spend by where the ads were shown.
-CHANNEL = "publisher_platform"
+# The app's own split of the spend by where the ads were shown, and its word for spend it has no place for.
+CHANNEL, NO_CHANNEL = "publisher_platform", "unknown"
+# The split may be a hair short of the account's own total: up to 0.70 in seven months was seen, under one in a million.
+SHORT = Decimal("0.001")
 AMOUNT = re.compile(r"^[0-9]{1,18}(\.[0-9]{1,6})?$")
 
 logger = logging.getLogger(__name__)
@@ -79,12 +83,12 @@ def _next_entities(page: dict):
     return _cursor(after.get("next_cursor")) if after else None
 
 
-def _entity_rows(call, account: dict, since: str, until: str, conversation: str, **more) -> list[dict]:
+def _entity_rows(call, account: dict, since: str, until: str, conversation: str, field: str = "amount_spent", **more) -> list[dict]:
     """The account's own rows over whole days, both included: one, or with `more` one a day or a channel.
 
     The app leaves ``amount_spent`` out when nothing was spent, and also when it no longer knows the field, which it then
     names in ``additional_info``, as it does when it cut the rows: zero is only the first."""
-    asked = {"ad_account_id": account["id"], "level": "ad_account", "fields": ["id", "name", "amount_spent"],
+    asked = {"ad_account_id": account["id"], "level": "ad_account", "fields": ["id", "name", field],
              "time_range": json.dumps({"since": since, "until": until}), "include_additional_context": False,
              "client_conversation_id": conversation, **more}
     rows = []
@@ -144,15 +148,38 @@ def account_days(call, account: dict, currency: str, since: str, until: str, con
     return [[day, value] for day, value in days.items()]
 
 
-def account_channels(call, account: dict, currency: str, since: str, until: str, conversation: str) -> list[list]:
-    """One account's spend on each channel the app gives, None as the name of what it names no channel for."""
-    channels = []
+def account_channels(call, account: dict, said: dict, since: str, until: str, conversation: str) -> list[list]:
+    """One account's spend on each channel the app gives, None as the name of what it names no channel for. What the
+    channels are short of `said`, the account's own total, is spend with no channel, while it is no more than SHORT of it."""
+    channels: dict = {}
     for row in _entity_rows(call, account, since, until, conversation, breakdowns=[CHANNEL]):
-        name = row.get(CHANNEL, False)
-        if name is not None and (not isinstance(name, str) or not name):
+        name = row.get(CHANNEL)
+        if not isinstance(name, str) or not name:
             raise Unread("channel")
-        channels.append([name, _part(row, currency)])
-    return channels
+        name = None if name == NO_CHANNEL else name
+        channels[name] = channels.get(name, Decimal(0)) + Decimal(_part(row, said["currency"]))
+    total = Decimal(said["value"])
+    short = total - sum(channels.values())
+    if 0 < short <= total * SHORT:
+        channels[None] = channels.get(None, Decimal(0)) + short
+    return [[name, format(value, "f")] for name, value in channels.items()]
+
+
+def account_zone(call, account: dict, since: str, until: str, conversation: str) -> str:
+    """The time zone the account's days are cut in."""
+    rows = _entity_rows(call, account, since, until, conversation, "timezone_name")
+    name = rows[0].get("timezone_name") if len(rows) == 1 else None
+    if not isinstance(name, str):
+        raise Unread("timezone")
+    return name
+
+
+def other_days(name: str | None, here, span: dict) -> bool:
+    """Whether days cut in the time zone called `name` are not the days cut in `here`."""
+    def cut(zone) -> list[float]:
+        days = [date.fromisoformat(day) for day in days_in(span)]
+        return [datetime.combine(day, time(), zone).timestamp() for day in [*days, days[-1] + timedelta(days=1)]]
+    return name is None or cut(ZoneInfo(name)) != cut(here)
 
 
 def total(readings: list[dict]) -> list[dict]:
@@ -298,29 +325,48 @@ class Company(app_read.Company):
 
     def charts(self, days: int) -> dict:
         """The spend of the last `days` whole days by day and by channel, each the whole of the figure `spend` gives and
-        read through the sign-in that gave it."""
+        read through the sign-in that gave it. ``zones`` are the time zones that cut the accounts' days elsewhere than the
+        Company's midnight, None for one that could not be read."""
         if not self.holders:
             return {"state": "no_app"}
         with self.scope(self.main):
             accounts = picked()
-            span = periods(self.now().date(), days)["current"]
+            here = self.now()
+        span = periods(here.date(), days)["current"]
         if not accounts:
             return {"state": "pick"}
         conversation = _conversation()
 
-        def account_charts(account: dict) -> tuple[float, tuple]:
+        def account_charts(account: dict) -> tuple[float, tuple, str | None]:
             whole = (span["since"], span["until"], conversation)
             total, parts = self._parts(
                 "|".join([account["id"], *whole[:2]]), "value", lambda asked, fresh: self._account(account, span, asked, fresh, conversation),
                 {"days": lambda said, *_: self._through(said["profile"], lambda call: account_days(call, account, said["currency"], *whole)),
-                 "channels": lambda said, *_: self._through(said["profile"], lambda call: account_channels(call, account, said["currency"], *whole))})
-            return total["at"], (total["currency"], by_day(*parts["days"], span), by_channel(*parts["channels"]))
+                 "channels": lambda said, *_: self._through(said["profile"], lambda call: account_channels(call, account, said, *whole))})
+            return total["at"], (total["currency"], by_day(*parts["days"], span), by_channel(*parts["channels"])), self._zone(account, total["profile"], whole)
         try:
             with self._alone(" charts"):
                 read = [account_charts(one) for one in accounts]
         except Unread:
             return {"state": "unread"}
-        return {"state": "read", "app": APP, **span, "spend": {"state": "read", "at": min(at for at, _ in read), "series": series([one for _, one in read])}}
+        zones = [zone for zone in dict.fromkeys(zone for *_, zone in read) if other_days(zone, here.tzinfo, span)]
+        return {"state": "read", "app": APP, **span,
+                "spend": {"state": "read", "at": min(at for at, *_ in read), "series": series([one for _, one, _ in read]), "zones": zones}}
+
+    def _zone(self, account: dict, profile: str, whole: tuple) -> str | None:
+        """The account's time zone, None when it could not be read or is not one known here. It is asked for by itself, so
+        that an app that no longer knows the field still gives the spend."""
+        key = f"{account['id']}|zone"
+        kept = self._kept(key, self.clock(), False)
+        if kept:
+            return kept["zone"]
+        try:
+            name = self._through(profile, lambda call: account_zone(call, account, *whole))
+            ZoneInfo(name)
+        except (Unread, KeyError, ValueError, OSError) as error:
+            logger.info("gtmworks: an ad account's time zone could not be read: %s", error)
+            return None
+        return self._keep(key, {"zone": name})["zone"]
 
 
 def answer(body, act: str, company_of) -> dict:

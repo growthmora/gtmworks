@@ -5,6 +5,7 @@ import { costEach, moneyDigits, type CostEach, type Period } from '@/lib/numbers
 import type { AdSpend } from '@/lib/engine/ad-spend.mjs';
 import type { Amount, SalesPeriod, SalesRead, SalesRule } from '@/lib/engine/sales.mjs';
 import { useAppRead, type AppRead } from './app-read';
+import { Charts } from './charts';
 import { FigureRow } from './numbers-client';
 import { SalesRuleDialog } from './sales-rule';
 import { metaAds, SpendTile } from './spend';
@@ -13,13 +14,13 @@ import { FigureTile, oldest, type Value } from './tile';
 // The top of Numbers (#4198, #4199): the spend from the Company's Meta Ads app, its leads, sales and revenue from its Odoo
 // app, and what one sale and one lead cost, worked out from the two. Administrators and Managers alone are drawn them, and
 // the routes give them to nobody else. An Administrator sets what counts as a sale and as a lead; the tiles say which rule
-// is in use.
+// is in use. Under them, the spend, the leads and the sales by day and by channel (charts.tsx, #4201).
 const odoo='Odoo';
 const count=(value:number):Value[]=>[{value,digits:0}];
 // An order's total, one amount a currency; nothing sold is 0 in no currency.
 const money=(sums:Amount[]):Value[]=>sums.length?sums.map(({currency,value})=>({currency,value:Number(value),digits:moneyDigits(Number(value))})):count(0);
 
-export function AppFigures({company,period,owner}:{company:string,period:Period,owner:boolean}) {
+export function AppFigures({company,period,owner,noApp}:{company:string,period:Period,owner:boolean,noApp?:ReactNode}) {
  const {t}=useI18n(); const [ruling,setRuling]=useState<SalesRule|null>(null);
  const spend=useAppRead<AdSpend>('/api/numbers/spend',company,period), sales=useAppRead<SalesRead>('/api/numbers/sales',company,period);
  const rule=sales.read?.state==='read'?sales.read.rule:null;
@@ -35,6 +36,7 @@ export function AppFigures({company,period,owner}:{company:string,period:Period,
    <OdooTile name="revenue" label={t('numbersRevenue')} period={period} sales={sales} part="sales" values={one=>one.sales.state==='read'?money(one.sales.revenue):null} rule={rule&&t('numbersRevenueNote')} wide/>
    <CostTile name="costPerLead" label={t('numbersCostPerLead')} period={period} spend={spend} sales={sales}/>
   </FigureRow>
+  <Charts company={company} period={period} owner={owner} spend={spend} sales={sales} noApp={noApp}/>
   {ruling&&<SalesRuleDialog company={company} rule={ruling} saved={()=>sales.again(false)} closed={()=>setRuling(null)}/>}</>;
 }
 

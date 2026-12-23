@@ -123,12 +123,12 @@ test('a Task finished this week and archived since is still the agents\' week',a
  await expect(week.locator(`a[data-card="${cards.archived}"]`)).toContainText('Sent the weekly report');
 });
 
-test('at 390 the By channel empty state and its button lie inside their panel',async({page})=>{
+test('at 390 the empty state in the charts\' place and its button lie inside the page',async({page})=>{
  await page.setViewportSize({width:390,height:844});
  const main=await open(page);
- const panel=main.locator('section[aria-labelledby="h-chan"]');
+ const panel=main.locator('.dash-empty');
  const box=(await panel.boundingBox())!;
- for(const part of [panel.locator('.wait-empty b'),panel.locator('.wait-empty span'),panel.getByRole('link',{name:'See your apps'})]) {
+ for(const part of [panel.locator('b'),panel.locator('span'),panel.getByRole('link',{name:'See your apps'})]) {
   await expect(part).toBeVisible();
   const inner=(await part.boundingBox())!;
   expect(inner.x).toBeGreaterThanOrEqual(box.x);
@@ -233,6 +233,41 @@ test('an Administrator sets what counts as a sale and reads the cost of one; a M
     expect(said,email).toEqual(sees?[200,true]:[403,false]);
     const set=await theirs.evaluate(async company=>(await fetch('/api/numbers/sales',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,sales:null,leads:null})})).status,rs);
     expect([set,rule.sales?.date],email).toEqual([403,'invoice_ids.invoice_date']);
+   } finally { await context.close(); }
+  }
+ } finally { fake.settings.adAnswers={}; }
+});
+
+// #4201: the same spend, leads and sales by day and by channel, each through the Engine from its figure's own app.
+test('the charts by day and by channel are drawn for an Administrator and a Manager, and a Contributor and a Viewer are given none of them',async({page,browser})=>{
+ const at=Date.now()/1000, span={since:'2026-12-16',until:'2026-12-22'}, before={since:'2026-12-09',until:'2026-12-15',state:'unread'};
+ const unread={since:before.since,until:before.until,sales:{state:'unread'},leads:{state:'unread'}};
+ const chart=(unit:string|null,days:(string|number)[],channels:{name:string|null,value:string|number}[])=>({state:'read',at,series:[{unit,days,channels}]});
+ fake.settings.adAnswers={
+  '/gtmworks/ad-spend':()=>({state:'read',app:'meta-ads',current:{...span,state:'read',at,spend:[{currency:'EGP',value:'1200'}]},previous:before}),
+  '/gtmworks/sales':()=>({state:'read',app:'odoo',rule:{sales:null,leads:null},current:{...span,sales:{state:'read',at,count:4,revenue:[{currency:'EGP',value:'9000'}]},leads:{state:'read',at,count:30}},previous:unread}),
+  '/gtmworks/ad-spend/charts':()=>({state:'read',app:'meta-ads',...span,spend:{...chart('EGP',['0','0','1200','0','0','0','0'],[{name:'instagram',value:'1200'}]),zones:['America/Los_Angeles']}}),
+  '/gtmworks/sales/charts':()=>({state:'read',app:'odoo',...span,leads:chart(null,[10,20,0,0,0,0,0],[{name:'صفحة الحجز',value:20},{name:null,value:10}]),sales:chart(null,[0,0,0,4,0,0,0],[{name:null,value:4}])}),
+ };
+ try {
+  await page.setViewportSize({width:1440,height:900});
+  const main=await open(page); const days=main.getByRole('region',{name:'By day'}),channels=main.getByRole('region',{name:'By channel'});
+  await expect(days.getByRole('img')).toHaveCount(3);
+  await expect(days.getByText('Meta Ads counts these days in America/Los Angeles time.')).toBeVisible();
+  // The table opens and is read with the keyboard alone.
+  await days.getByText('Show as a table').focus(); await page.keyboard.press('Enter');
+  await expect(days.getByRole('row',{name:/^Dec 18/})).toHaveText('Dec 181,20000');
+  await expect(days.getByRole('row',{name:/^Total/})).toHaveText('Total1,200304');
+  await expect(channels.getByRole('listitem')).toHaveText(['Instagram1,200','صفحة الحجز20','Not recorded10','Not recorded4']);
+  for(const [email,sees] of [['manager@example.com',true],['reviewer@example.com',false],['viewer@example.com',false]] as const) {
+   const context=await browser.newContext(); const theirs=await context.newPage();
+   try {
+    await signIn(theirs,email,numbers);
+    const own=theirs.getByRole('main');
+    await expect(own.getByRole('heading',{name:'What the agents did this week'})).toBeVisible();
+    if(sees) await expect(own.getByRole('region',{name:'By day'}).getByRole('img')).toHaveCount(3);
+    else await expect(own.locator('.chart,.dash-empty')).toHaveCount(0);
+    for(const of of ['spend','sales']) expect(await theirs.evaluate(async([company,of])=>(await fetch(`/api/numbers/charts?company=${company}&of=${of}`)).status,[rs,of]),`${email} ${of}`).toBe(sees?200:403);
    } finally { await context.close(); }
   }
  } finally { fake.settings.adAnswers={}; }
