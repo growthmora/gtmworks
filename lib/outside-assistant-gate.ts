@@ -1,6 +1,6 @@
 import 'server-only';
 import { createClient } from '@supabase/supabase-js';
-import type { personOf } from './cookie-session.mjs';
+import { personOf } from './cookie-session.mjs';
 import { supabaseConfig } from './supabase-config';
 import { isUuid } from './uuid.mjs';
 
@@ -65,4 +65,19 @@ export async function ownConversation(db:PersonDb,person:string,conversation:str
 /** The service client the Conversation's Engine work needs, as the browser's route makes it. */
 export function service() {
  return createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
+}
+
+// The key /mcp shows the database's API with an assistant's token, which the API takes from nowhere else
+// (public.check_outside_assistant). Read again after a minute, so a database put back from a backup, with a key of its own,
+// is met without a restart; a read that failed keeps nothing.
+const keyFor=60000;
+let doorKey:{key:string,read:number}|null=null;
+/** The person an assistant's token names, with their own database client, as personOf; `unread` when the server's key could not be read. */
+export async function assistantPerson(token:string) {
+ if(!doorKey||Date.now()-doorKey.read>keyFor) {
+  const {data,error}=await service().rpc('outside_assistant_door_key');
+  if(error||typeof data!=='string') { doorKey=null; return 'unread' as const; }
+  doorKey={key:data,read:Date.now()};
+ }
+ return personOf(token,{'x-gtmworks-assistant-door':doorKey.key});
 }
