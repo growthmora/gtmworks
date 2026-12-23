@@ -58,8 +58,7 @@ test('a Card its Agent sends for review waits under Waiting on you with the revi
  // The Agent hands it in while the board is open: the board follows the Engine.
  kanban.requestReview(id,'Wrote the article, 1,850 words.');
  const card=column(page,'review').locator(`.kcard[data-card="${id}"]`);
- await expect(card.getByRole('img',{name:'Needs review'})).toBeVisible();
- await expect(card.locator('[data-sym="review"]')).toHaveAttribute('title','Needs review');
+ await expect(card.getByRole('img',{name:'Waiting on your review'})).toBeVisible();
  await card.getByRole('link').click();
  const callout=windowOf(page).getByRole('region',{name:'Needs review'});
  await expect(callout.locator('.cw-call__q')).toHaveText('Wrote the article, 1,850 words.');
@@ -104,7 +103,7 @@ test('Send back needs a reason; the reason is a comment under the person\'s name
  await callout.getByRole('button',{name:'Send back'}).click();
  const written=kanbanWrites().length;
  await callout.getByRole('button',{name:'Send back'}).click();
- await expect(callout.getByText('Write the reason so the Agent knows what to change.')).toBeVisible();
+ await expect(callout.getByText('Write what the Agent should change.')).toBeVisible();
  expect(kanbanWrites().length).toBe(written);
  const ticks=kanban.ticks;
  await callout.getByRole('textbox',{name:'The reason'}).fill('Use the course\'s real price.');

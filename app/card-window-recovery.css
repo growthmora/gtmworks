@@ -13,7 +13,9 @@
 .gw .cw-diag__d { margin: 0; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); overflow-wrap: anywhere; }
 .gw .cw-diag__acts { display: grid; gap: var(--s2); }
 .gw .cw-diag__pick { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2); font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
-.gw .cw .cw-diag__sel { height: 32px; min-width: 160px; flex: 1; font-size: var(--gw-fs-sm); }
+.gw .cw .cw-diag__sel { height: 32px; padding-block: 0; min-width: 160px; flex: 1; font-size: var(--gw-fs-sm); }
 .gw .cw-endrun { display: grid; gap: var(--s2); margin-block-start: var(--s2); }
 .gw .cw-endrun__ask { display: grid; gap: var(--s2); }
 .gw .cw .cw-notify__b.is-on { border-color: var(--gw-border-1); background: var(--gw-bg-active); }
+/* The Engine names a platform by its id (telegram): drawn as a name. */
+.gw .cw .cw-notify__b > span { text-transform: capitalize; }
