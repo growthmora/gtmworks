@@ -307,14 +307,16 @@ test('a failed Step shows the error it answered', async () => {
  expect(panel.closest('.step')?.querySelector('.step__state')?.textContent).toBe('Failed');
 });
 
-test('the Team chat\'s Steps are not its reader\'s own Conversation: a Step with no label opens to nothing there', async () => {
- const fetched = vi.fn(async (url: string) => String(url).includes('/api/settings-parts') ? Response.json({ data: { state: 'none', pages: [] } }) : undefined);
+test('a Step of a Team chat\'s reply opens from the Team chat\'s own read, never a private Conversation\'s, with no knowledge line', async () => {
+ const fetched = vi.fn(async (url: string) => String(url).includes('/api/settings-parts') ? Response.json({ data: { state: 'found', pages: ['products'] } })
+  : String(url).includes('/api/team-chat-step') ? Response.json({ state: 'found', detail: detail(1) }) : new Response('{}', { status: 404 }));
  vi.stubGlobal('fetch', fetched);
  const screen = await render(<><div className="gw"><div className="chat">
   <ConversationTurns slug="rs-learning" company="co-1" record={record({ list: opened, seconds: 41 })} writer asked={() => {}} live={{ view: null, reply: '', working: false }} names/></div></div></>);
  await screen.getByRole('button', { expanded: false }).click();
- expect(document.querySelectorAll('.steps__list .step__open').length).toBe(1);
- expect(fetched.mock.calls.filter(([url]) => String(url).includes('/api/conversation-step'))).toEqual([]);
+ expect(names(await press(screen, 'terminal · ls -la /work'))).toEqual(['Command', 'Output']);
+ expect(fetched.mock.calls.map(([url]) => String(url)).filter(url => url.includes('-step'))).toEqual(['/api/team-chat-step?company=co-1&agent=cv-1&reply=2&step=1']);
+ expect(document.querySelector('.steps__note')).toBeNull();
 });
 
 test('a Step whose read did not answer is read again when it is opened again', async () => {
