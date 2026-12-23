@@ -123,6 +123,15 @@ after(() => {
  if(folder) rmSync(folder,{recursive:true,force:true});
 });
 
+/** The marks the candidate was asked with so far, from A's container over the run's network, or null when it refuses. The
+ * event loop stays free meanwhile, as the pages in flight are sent and timed on it. */
+const candidateSeen=()=>new Promise((/** @type {(marks:string[]|null)=>void} */ done)=>execFile('docker',['exec',`${run}-web`,'wget','-qO-','-T','1',`http://${candidate}:3000/seen`],(error,answer)=>done(error?null:JSON.parse(answer))));
+/** Waits until the candidate holds the requests with these marks. A freeze or a kill at a fixed time after the ask landed,
+ * on a busy machine, before the request had come or after its answer had gone (#4182). */
+async function reached(/** @type {string[]} */ ...marks) {
+ for(const end=Date.now()+20000;!await candidateSeen().then(seen=>marks.every(mark=>seen?.includes(mark)));await sleep(25)) if(Date.now()>end) assert.fail(`the candidate never received ${marks.join(', ')}`);
+}
+
 /** Two requests on one connection, as an HTTP/1.1 client sends them: the second on the same connection only when the
  * first answer kept it open, a new one otherwise. `between` runs between them. Each answer's status line, or null when
  * the connection ended with none. */
@@ -173,12 +182,13 @@ test('a candidate killed half-way through a page: the cut page is never passed o
 });
 
 test('a candidate frozen after a page\'s head was ready: a page process\'s read goes on to A whole, where a streamed one was cut (#3687)', { skip }, async () => {
- /** A page whose head and start are ready at once and whose rest is held 10 s, asked while the candidate freezes
-  * 300 ms in and is killed 400 ms later, as the route back kills a frozen candidate. */
+ /** A page whose head and start are ready at once and whose rest is held 10 s: the candidate freezes once it holds the
+  * request and is killed 400 ms later, as the route back kills a frozen candidate. */
  const frozen=async(/** @type {string} */ role,/** @type {string} */ path,/** @type {RequestInit} */ init={})=>{
   await freshCandidate(role);
-  const asked=page(`${path}?split=10000`,init);
-  await sleep(300);
+  const mark=`frozen-${process.pid}`;
+  const asked=page(`${path}?split=10000&mark=${mark}`,init);
+  await reached(mark);
   docker('pause',`${run}-candidate`);
   await sleep(400);
   docker('kill',`${run}-candidate`);
@@ -201,11 +211,11 @@ test('a frozen candidate: a read it holds goes on to A the moment it is killed, 
  // A page a working candidate takes 900 ms over is its own: no limit of the gateway hands it to A to render again.
  const slow=await page('/sign-in?ms=900&on=gB');
  assert.deepEqual([slow.status,slow.build],[200,'gB'],'a slow candidate answers its own page');
- // In flight on the candidate when it freezes: a read naming no build, and a write.
- const held=page('/sign-in?ms=300&on=gB');
- const mark=`write-${process.pid}`;
- const write=page(`/sign-in?mark=${mark}`,{method:'POST',body:'{}'});
- await sleep(100);
+ // In flight on the candidate when it freezes: a read naming no build, and a write, each held longer than the freeze.
+ const read=`read-${process.pid}`, mark=`write-${process.pid}`;
+ const held=page(`/sign-in?ms=10000&on=gB&mark=${read}`);
+ const write=page(`/sign-in?ms=10000&on=gB&mark=${mark}`,{method:'POST',body:'{}'});
+ await reached(read,mark);
  docker('pause',`${run}-candidate`);
  await sleep(400);
  // The kill runs beside the read, so the read's answer is timed from when the kill took effect: the docker call takes
@@ -224,24 +234,24 @@ test('a frozen candidate: a read it holds goes on to A the moment it is killed, 
 test('a stopping candidate finishes the page it was rendering, and its next visit goes to A at once', { skip }, async () => {
  await freshCandidate();
  const mark=`stopping-${process.pid}`;
- const rendering=page(`/sign-in?ms=1000&on=gB&mark=${mark}`);
- const seen=()=>{ try { return docker('exec',`${run}-web`,'wget','-qO-','-T','1',`http://${candidate}:3000/seen`); } catch { return ''; } };
- for(const end=Date.now()+10000;!seen().includes(mark);await sleep(25)) if(Date.now()>end) assert.fail('the candidate never received the stopping page');
+ const rendering=page(`/sign-in?ms=3000&on=gB&mark=${mark}`);
+ let drawn=false; void rendering.then(()=>{ drawn=true; });
+ await reached(mark);
  docker('kill','-s','TERM',`${run}-candidate`);
- await sleep(50);
+ // It takes no new connection once it has read the signal.
+ for(const end=Date.now()+2000;await candidateSeen();await sleep(25)) if(Date.now()>end) assert.fail('the stopping candidate still takes connections');
  const next=await page('/sign-in');
  assert.deepEqual([next.build],['gA'],'a refused connection goes on to A');
- assert.ok(next.took<200,`the next visit waited ${Math.round(next.took)} ms`);
+ assert.ok(!drawn,`the next visit waited ${Math.round(next.took)} ms, for the page the candidate was rendering`);
  const answer=await rendering;
- assert.deepEqual([answer.status,answer.build],[200,'gB'],'the page it was rendering reaches its visitor from the build that drew it');
- assert.ok(answer.took<1300,`in ${Math.round(answer.took)} ms, not rendered again by A`);
+ assert.deepEqual([answer.status,answer.build],[200,'gB'],'the page it was rendering reaches its visitor from the build that drew it, not rendered again by A');
 });
 
 test('the gateway\'s line of a page a frozen candidate held names each destination with its own times: how long the candidate held it, then A (#3672)', { skip }, async () => {
  await freshCandidate();
  const mark=`stages-${process.pid}`;
- const held=page(`/sign-in?ms=300&on=gB&pair=${mark}`);
- await sleep(100);
+ const held=page(`/sign-in?ms=10000&on=gB&pair=${mark}&mark=${mark}`);
+ await reached(mark);
  await dockerAsync('pause',`${run}-candidate`);
  await sleep(500);
  await dockerAsync('kill',`${run}-candidate`);
