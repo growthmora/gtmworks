@@ -192,6 +192,13 @@ left = both().accounts()
 out['left'] = [left['partial'], [[a['id'], a['usable']] for a in left['accounts']], left['picked'], both().pick(['1', '2']), both().pick(['1', '9']), both().spend(7, True)['current']['state']]
 out['taken_off'] = [both().pick(['1']), both().spend(7, False)['current']['spend']]
 
+# The App turned off for the Agent whose sign-in made a reading, on still for another that cannot see the account.
+G = 'co-' + 'e' * 32
+sees, blind = Meta([account(1)], {('1', now7): ('10', 'EGP')}), Meta([account(2)])
+company(G, {'ag-1': sees, 'ag-2': blind}).pick(['1'])
+company(G, {'ag-1': sees, 'ag-2': blind}).spend(7, False)
+out['turned_off'] = company(G, {'ag-1': sees, 'ag-2': blind}, holders=['ag-2']).spend(7, False)['current']['state']
+
 # A read that ran out of time goes on from what it kept.
 D = 'co-' + 'd' * 32
 many = Meta([account(n) for n in range(1, 7)], {(str(n), now7): ('1', 'EGP') for n in range(1, 7)})
@@ -235,6 +242,32 @@ for act, body in [('spend', {}), ('spend', {'company': A, 'profiles': [], 'days'
         pass
 out['made'] = list(made)
 out['routed'] = ads.answer({'company': A, 'profiles': [A, 'ag-1'], 'days': 7}, 'spend', company_of)['state']
+
+# The routes as the gateway is given them: its own key check first, and the work on threads of the plugin's own.
+import asyncio, importlib
+package = types.ModuleType('gp'); package.__path__ = [sys.argv[1]]; sys.modules['gp'] = package
+web = types.ModuleType('aiohttp.web'); web.json_response = lambda body, status=200: [status, body]
+sys.modules['aiohttp'] = types.ModuleType('aiohttp'); sys.modules['aiohttp'].web = web; sys.modules['aiohttp.web'] = web
+module = importlib.import_module('gp.ad_spend')
+factories, routes, ran = [], {}, []
+class Ctx:
+    call_mcp = None
+    def register_platform_handler(self, platform, factory): factories.append([platform, factory])
+module.register(Ctx())
+class Router:
+    def add_post(self, path, handler): routes[path] = handler
+class Adapter:
+    def _check_auth(self, request): return None if request.key else [401, None]
+def answered(body, act, company_of):
+    ran.append([act, threading.current_thread().name.rsplit('_', 1)[0]])
+    if body == 'bad': raise ValueError('days')
+    return {'state': 'pick'}
+module.answer = answered
+factories[0][1](types.SimpleNamespace(router=Router()), Adapter())
+class Asked:
+    def __init__(self, key, body): self.key, self.body = key, body
+    async def json(self): return self.body
+out['routes'] = [factories[0][0], sorted(routes), [asyncio.run(routes['/gtmworks/ad-spend'](Asked(*one))) for one in ((False, {}), (True, {}), (True, 'bad'))], ran]
 print(json.dumps(out))
 `;
 const folder=mkdtempSync(join(tmpdir(),'ad-spend-'));
@@ -318,4 +351,13 @@ test('a read that ran out of time is unread, and trying again goes on from what 
  const out=said();
  assert.deepEqual(out.out_of_time,['unread',4]);
  assert.deepEqual(out.goes_on,[egp('6'),12]);
+});
+
+test('a reading is not given again once the App is off for the Agent whose sign-in made it',()=>{
+ assert.equal(said().turned_off,'unread');
+});
+
+test('the routes check the Engine\'s key first and work on threads of their own, never the gateway\'s',()=>{
+ assert.deepEqual(said().routes,['api_server',['/gtmworks/ad-accounts','/gtmworks/ad-accounts/pick','/gtmworks/ad-spend'],
+  [[401,null],[200,{state:'pick'}],[422,{detail:'days'}]],[['spend','gtmworks-ad-spend'],['spend','gtmworks-ad-spend']]]);
 });

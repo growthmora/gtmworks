@@ -53,6 +53,9 @@ CALL_SECONDS = 30.0
 # Small enough for a page to stay under the Engine's 64 KB cap on a plugin's result.
 PAGE = 25
 MOST_PAGES = 200
+# The routes' own threads. A request that waits on a slow App holds one of these for up to SECONDS, never one of the
+# gateway's own, which its Agents' work needs.
+WORKERS = 4
 PROFILE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 ACCOUNT = re.compile(r"^[0-9]{1,32}$")
 CURRENCY = re.compile(r"^[A-Z]{3}$")
@@ -192,8 +195,8 @@ def _db():
     db = plugin_db(NAME)
     db.execute("CREATE TABLE IF NOT EXISTS ad_accounts (app TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, "
                "currency TEXT NOT NULL, profile TEXT NOT NULL, PRIMARY KEY (app, id))")
-    db.execute("CREATE TABLE IF NOT EXISTS ad_readings (key TEXT PRIMARY KEY, at REAL NOT NULL, currency TEXT NOT NULL, "
-               "value TEXT NOT NULL)")
+    db.execute("CREATE TABLE IF NOT EXISTS ad_account_readings (key TEXT PRIMARY KEY, at REAL NOT NULL, currency TEXT NOT NULL, "
+               "value TEXT NOT NULL, profile TEXT NOT NULL)")
     return db
 
 
@@ -221,8 +224,8 @@ def _keep_picked(accounts: list[dict]) -> None:
 def _kept(key: str) -> dict | None:
     db = _db()
     try:
-        row = db.execute("SELECT at, currency, value FROM ad_readings WHERE key = ?", (key,)).fetchone()
-        return {"at": row[0], "currency": row[1], "value": row[2]} if row else None
+        row = db.execute("SELECT at, currency, value, profile FROM ad_account_readings WHERE key = ?", (key,)).fetchone()
+        return {"at": row[0], "currency": row[1], "value": row[2], "profile": row[3]} if row else None
     finally:
         db.close()
 
@@ -231,9 +234,9 @@ def _keep(key: str, reading: dict) -> None:
     db = _db()
     try:
         with db:
-            db.execute("DELETE FROM ad_readings WHERE at < ?", (reading["at"] - KEPT_FOR,))
-            db.execute("INSERT OR REPLACE INTO ad_readings VALUES (?, ?, ?, ?)",
-                       (key, reading["at"], reading["currency"], reading["value"]))
+            db.execute("DELETE FROM ad_account_readings WHERE at < ?", (reading["at"] - KEPT_FOR,))
+            db.execute("INSERT OR REPLACE INTO ad_account_readings VALUES (?, ?, ?, ?, ?)",
+                       (key, reading["at"], reading["currency"], reading["value"], reading["profile"]))
     finally:
         db.close()
 
@@ -345,7 +348,8 @@ class Company:
         key = "|".join([APP, account["id"], span["since"], span["until"]])
         with self.scope(self.main):
             kept = _kept(key)
-        if kept and (kept["at"] > asked or not fresh and asked - kept["at"] < KEPT_FOR):
+        # A reading is the sign-in's that made it: with the App off for that Agent since, it is not given again.
+        if kept and kept["profile"] in self.holders and (kept["at"] > asked or not fresh and asked - kept["at"] < KEPT_FOR):
             return kept
         for profile in sorted(self.holders, key=lambda name: name != account["profile"]):
             try:
@@ -354,7 +358,7 @@ class Company:
             except Unread as unread:
                 logger.info("gtmworks: an ad account's spend could not be read through %s: %s", profile, unread)
                 continue
-            reading = {"at": self.clock(), "currency": currency, "value": format(value, "f")}
+            reading = {"at": self.clock(), "currency": currency, "value": format(value, "f"), "profile": profile}
             with self.scope(self.main):
                 _keep(key, reading)
             return reading
@@ -407,7 +411,10 @@ def register(ctx) -> None:
 
     def wire(app, adapter) -> None:
         import asyncio
+        from concurrent.futures import ThreadPoolExecutor
         from aiohttp import web
+
+        workers = ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix="gtmworks-ad-spend")
 
         def route(act: str):
             async def handle(request):
@@ -416,7 +423,8 @@ def register(ctx) -> None:
                     return refused
                 try:
                     body = await request.json()
-                    return web.json_response(await asyncio.to_thread(answer, body, act, company_of))
+                    return web.json_response(await asyncio.get_running_loop().run_in_executor(
+                        workers, answer, body, act, company_of))
                 except ValueError as error:
                     return web.json_response({"detail": str(error)}, status=422)
             return handle
