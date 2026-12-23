@@ -1130,7 +1130,9 @@ op_restore() {
   lock_update
   check_project_owner
   incomplete=
-  if [ -z "$version" ]; then run_installer restore "$archive"; stamp_generation; return; fi
+  # The data a restore puts back is not what a waiting update's backup holds, and this one keeps the data volume, so that
+  # backup is never used again (#4451, kept_backup).
+  if [ -z "$version" ]; then rm -f "$waiting_record"; run_installer restore "$archive"; stamp_generation; return; fi
   # Going back to a release: the archive is checked, and the current data backed up, before this install is made anew
   # with that release's files, the archive restored into it, and that release's migrations applied. The agent engine's
   # volume is kept.
@@ -2537,7 +2539,7 @@ ROW
   fi
   if [ -z "$after" ]; then
     archive=$(sed -n 's/^Backup: //p' "$log" | tail -n 1)
-    if [ -n "$archive" ] && [ -n "$back" ]; then
+    if [ -f "$archive" ] && [ -n "$back" ]; then
       ! put_back || recovery=restored
     else
       say "The new version did not come up healthy, and putting gtmworks ${back:-(unrecorded)} back did not finish: run gtmworks install." >&2

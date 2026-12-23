@@ -3397,9 +3397,11 @@ echo "$(( $(date +%s) - 3600 ))" > .gtmworks-auto-failed
 # ($kept_backup). The last use is then two hours ago again, for the next run of the updater.
 hold_after_backup() {
   : > .gtmworks-updater.log
-  ( until grep -q '^Backing up before the update' .gtmworks-updater.log; do sleep 0.2; done
+  # The line comes before the backup starts; an update that never gets there ends this wait after a minute.
+  ( for _ in $(seq 1 300); do ! grep -q '^Backing up before the update' .gtmworks-updater.log || break; sleep 0.2; done
+    grep -q '^Backing up before the update' .gtmworks-updater.log || exit 1
     db -c "update public.install_updates set used_at=now()" > /dev/null ) & someone=$!
-  GTMWORKS_UPDATE_QUIET_WAIT=5 gtmworks updater || { cat .gtmworks-updater.log; fail 'the updater while someone comes back'; }
+  GTMWORKS_UPDATE_QUIET_WAIT=5 gtmworks updater || { kill "$someone" 2> /dev/null; cat .gtmworks-updater.log; fail 'the updater while someone comes back'; }
   kept_backup=$(sed -n 's/^The automatic update waits: someone used gtmworks .* The backup it took is kept: //p' .gtmworks-updater.log)
   [[ $kept_backup == "$dir"/backups/*.tgz && -f $kept_backup ]] || { kill "$someone" 2> /dev/null; cat .gtmworks-updater.log; fail 'the update that waits keeps its backup'; }
   wait "$someone" || fail 'record the use during the backup'

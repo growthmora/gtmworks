@@ -3006,6 +3006,16 @@ test('an automatic update that waits for the install lock after its backup keeps
  assert.equal(m.file('.gtmworks-version'),'v1.10.0\n');
 });
 
+test('a kept backup is not used once a restore replaced the data it was taken on', t => {
+ const {m,next}=waited(t);
+ // A plain restore keeps the data volume, so only the restore itself can say the data is another.
+ const byHand=join(m.dir,'backups/by-hand.tgz');
+ writeFileSync(byHand,'');
+ ok(m.gtmworks(['restore',byHand]));
+ m.clear();
+ ok(next());
+ assert.deepEqual(m.steps(),['backup','update']);
+});
 test('Update now and gtmworks update take their own backup when an automatic update kept one', t => {
  const asked=waited(t);
  asked.m.setRow('button=t auto=t state=requested used=0');
